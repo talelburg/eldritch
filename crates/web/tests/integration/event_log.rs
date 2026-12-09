@@ -63,8 +63,14 @@ fn rows(container: &HtmlElement) -> Vec<Node> {
         .collect()
 }
 
+/// An appended batch gets its own row and every existing row stays in the
+/// drawer, as the node it was.
+///
+/// The DOM can't tell a row rebuilt in place from one left alone (Leptos
+/// reuses a re-run view's nodes and skips unchanged text), so this pins that
+/// the rows survive, not how much work the update did.
 #[wasm_bindgen_test]
-async fn an_appended_batch_renders_one_new_row_and_keeps_the_others() {
+async fn an_appended_batch_adds_its_row_beside_the_existing_ones() {
     let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
     store.update(|s| s.log.push(moved_to_cellar()));
     task::tick().await;
@@ -89,8 +95,13 @@ async fn an_appended_batch_renders_one_new_row_and_keeps_the_others() {
     );
 }
 
+/// An update that leaves the log alone leaves every row in place.
+///
+/// The DOM can't tell a row rebuilt in place from one left alone (Leptos
+/// reuses a re-run view's nodes and skips unchanged text), so this pins that
+/// the rows survive, not how much work the update did.
 #[wasm_bindgen_test]
-async fn an_update_that_leaves_the_log_alone_rebuilds_no_row() {
+async fn an_update_that_leaves_the_log_alone_keeps_every_row() {
     let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
     store.update(|s| {
         s.log.push(moved_to_cellar());
