@@ -221,18 +221,16 @@ pub struct Waiting {
 }
 
 impl Waiting {
-    /// The line saying `text` about `asked`, the investigators it waits on,
-    /// offering `state`'s account to reassign those whose holder is offline
-    /// when it is the creator.
+    /// The line saying `text` about `asked`, the investigators it waits on in
+    /// seating order, offering `state`'s account to reassign those whose
+    /// holder is offline when it is the creator.
     fn new(state: &ClientState, text: String, asked: &[InvestigatorId]) -> Self {
         let reassign = if state.is_creator(state.creator) {
-            let mut offline_held: Vec<InvestigatorId> = asked
+            asked
                 .iter()
                 .copied()
-                .filter(|id| offline(state, state.assigned.holder(*id)))
-                .collect();
-            offline_held.sort_by_key(|id| seat_rank(state, *id));
-            offline_held
+                .filter(|id| state.holder_offline(*id))
+                .collect()
         } else {
             Vec::new()
         };
@@ -404,7 +402,7 @@ fn tabs(state: &ClientState, placed: &PromptLayout) -> Vec<Tab> {
                 .iter()
                 .find(|(asked, _)| *asked == investigator)
                 .map(|(_, placement)| *placement),
-            offline: offline(state, state.assigned.holder(investigator)),
+            offline: state.holder_offline(investigator),
         })
         .collect()
 }
@@ -484,7 +482,8 @@ fn placements(state: &ClientState) -> PromptLayout {
         .iter()
         .all(|(_, placement)| *placement == Placement::Spinner);
     let above_board = (none_yours && !investigators.is_empty()).then(|| {
-        let asked: Vec<InvestigatorId> = investigators.iter().map(|(id, _)| *id).collect();
+        let mut asked: Vec<InvestigatorId> = investigators.iter().map(|(id, _)| *id).collect();
+        asked.sort_by_key(|id| seat_rank(state, *id));
         let text = waiting_text(state, request, &asked);
         AboveBoard::WaitingStrip(Waiting::new(state, text, &asked))
     });
@@ -522,8 +521,7 @@ fn lead_layout(state: &ClientState, lead: InvestigatorId) -> PromptLayout {
     let above_board = if state.holds(lead) {
         AboveBoard::LeadStrip(lead)
     } else {
-        let holder = state.assigned.holder(lead);
-        let mark = if offline(state, holder) {
+        let mark = if state.holder_offline(lead) {
             ", offline"
         } else {
             ""
@@ -531,7 +529,7 @@ fn lead_layout(state: &ClientState, lead: InvestigatorId) -> PromptLayout {
         let text = format!(
             "Waiting for the lead investigator, {} ({}{mark})",
             state.investigator_name(lead),
-            state.holder_name(holder),
+            state.holder_name(state.assigned.holder(lead)),
         );
         AboveBoard::LeadWaitingLine(Waiting::new(state, text, &[lead]))
     };
@@ -543,28 +541,27 @@ fn lead_layout(state: &ClientState, lead: InvestigatorId) -> PromptLayout {
 }
 
 /// The waiting strip's text: one clause per account holding an investigator
-/// the prompt asks, in seating order, then the prompt's text unless it is
-/// suppressed.
+/// the prompt asks, in the order of `asked`, which is in seating order, then
+/// the prompt's text unless it is suppressed.
 fn waiting_text(state: &ClientState, request: &InputRequest, asked: &[InvestigatorId]) -> String {
-    let mut asked = asked.to_vec();
-    asked.sort_by_key(|id| seat_rank(state, *id));
-    let mut clauses: Vec<(Option<AccountId>, Vec<String>)> = Vec::new();
-    for id in asked {
+    // Each holder's clause: the holder, whether they are offline, and the
+    // names of the investigators they hold.
+    let mut clauses: Vec<(Option<AccountId>, bool, Vec<String>)> = Vec::new();
+    for &id in asked {
         let holder = state.assigned.holder(id);
         let name = state.investigator_name(id);
-        match clauses.iter_mut().find(|(account, _)| *account == holder) {
-            Some((_, names)) => names.push(name),
-            None => clauses.push((holder, vec![name])),
+        match clauses
+            .iter_mut()
+            .find(|(account, _, _)| *account == holder)
+        {
+            Some((_, _, names)) => names.push(name),
+            None => clauses.push((holder, state.holder_offline(id), vec![name])),
         }
     }
     let clauses: Vec<String> = clauses
         .into_iter()
-        .map(|(holder, names)| {
-            let mark = if offline(state, holder) {
-                " (offline)"
-            } else {
-                ""
-            };
+        .map(|(holder, offline, names)| {
+            let mark = if offline { " (offline)" } else { "" };
             format!("{}{mark}: {}", state.holder_name(holder), names.join(", "))
         })
         .collect();
@@ -574,12 +571,6 @@ fn waiting_text(state: &ClientState, request: &InputRequest, asked: &[Investigat
         text.push_str(&request.prompt);
     }
     text
-}
-
-/// Whether `holder`, the account holding an investigator, is offline. An
-/// investigator nobody holds has nobody to be offline.
-fn offline(state: &ClientState, holder: Option<AccountId>) -> bool {
-    holder.is_some_and(|account| !state.is_online(account))
 }
 
 /// Where `id` sits: their place in the seating, then their id, so a game

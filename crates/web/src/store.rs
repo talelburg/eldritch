@@ -297,6 +297,15 @@ impl ClientState {
         self.online.contains(&account)
     }
 
+    /// Whether the account holding `investigator` is offline. An
+    /// investigator nobody holds has nobody to be offline.
+    #[must_use]
+    pub fn holder_offline(&self, investigator: InvestigatorId) -> bool {
+        self.assigned
+            .holder(investigator)
+            .is_some_and(|account| !self.is_online(account))
+    }
+
     /// Whether this client's account is `creator`, the account that created
     /// a game: the account it answers as on a game's page, or the one it is
     /// signed in as on any other. `false` for no creator.
