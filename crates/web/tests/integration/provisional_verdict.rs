@@ -22,6 +22,7 @@ use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
 };
 use game_core::test_support::{seat, TestSession};
+use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, LogPosition, ServerMessage};
 use web::skill_test_panel;
@@ -39,6 +40,7 @@ fn client(session: &TestSession) -> ClientState {
             answered: LogPosition(0),
             by: InvestigatorId(1),
             response: LoggedResponse::Confirm,
+            what: Answered::Confirm,
             prompt: LogPosition(1),
             state: Box::new(session.state().clone()),
             events: session.events().to_vec(),

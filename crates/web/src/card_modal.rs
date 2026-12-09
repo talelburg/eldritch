@@ -6,8 +6,8 @@
 //! the area the choice is made among (ADR 0011), one of the [`CardArea`]s: the
 //! searched top N of a deck, a whole deck being searched, the top N of a deck
 //! or of the encounter deck being looked at, or a discard pile. This module
-//! reads those two anchors and the cards at them from the client's own state.
-//! It never parses the prompt's text or an option's label.
+//! reads the cards at the area [`CardArea::of`] names from the client's own
+//! state. It never parses the prompt's text or an option's label.
 //!
 //! The modal is the **sole** surface for the choice, as the decision modal is
 //! for a decision: while it is up, the prompt strip renders neither the prompt
@@ -17,59 +17,21 @@
 //! search, Take for a discard pile, and Place next for looked-at cards, whose
 //! cards already placed are shown apart in a row labelled "top".
 //!
-//! [`live_card_modal`] and [`CardArea`] are pure and native-tested; the view's
+//! [`live_card_modal`] and [`CardAreaExt`] are pure and native-tested; the view's
 //! submit is wasm-only.
 
 #[cfg(target_arch = "wasm32")]
 use game_core::action::InputResponse;
-use game_core::engine::{InputRequest, OptionId, OptionTarget};
+use game_core::engine::{InputRequest, OptionId};
 use game_core::state::{CardCode, GameState, InvestigatorId};
 use leptos::prelude::*;
+use protocol::card_area::CardArea;
 
 use crate::card::Card;
 #[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
 use crate::store::{self, ClientState};
-
-/// The cards a card choice is made among, read from the prompt's area anchor.
-///
-/// The client reads each card's code from its own state, at the area's
-/// positions, so the area also says how many cards there are to show face
-/// down to an account that doesn't answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CardArea {
-    /// The top `count` cards of `investigator`'s deck, being searched (Old
-    /// Book of Lore 01031, Arcane Initiate 01063). `count` is already cut to
-    /// the cards the deck holds.
-    SearchedTopOfDeck {
-        /// The deck's owner.
-        investigator: InvestigatorId,
-        /// How many cards from the top.
-        count: usize,
-    },
-    /// `investigator`'s whole deck, being searched (Research Librarian 01032).
-    SearchedDeck(InvestigatorId),
-    /// The top `count` cards of `investigator`'s deck, being looked at and put
-    /// back in any order (Scrying 01061). Not a search (FAQ 2.13). `count` is
-    /// already cut to the cards the deck holds, and stays the whole region
-    /// looked at on every pick, the cards placed so far included.
-    LookedAtTopOfDeck {
-        /// The deck's owner.
-        investigator: InvestigatorId,
-        /// How many cards from the top.
-        count: usize,
-    },
-    /// The top `count` cards of the encounter deck, being looked at and put
-    /// back in any order (Scrying 01061), as [`CardArea::LookedAtTopOfDeck`].
-    LookedAtTopOfEncounterDeck {
-        /// How many cards from the top.
-        count: usize,
-    },
-    /// `investigator`'s discard pile, chosen from (Scavenging 01073). A
-    /// discard pile is open information, so its cards are face up to all.
-    DiscardPile(InvestigatorId),
-}
 
 /// What clicking an offered card does, as its button names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,79 +57,33 @@ impl Verb {
     }
 }
 
-impl CardArea {
-    /// The area `request` makes its choice among, when it is a card choice
-    /// this module renders: the request's anchor names one of the five areas,
-    /// and every option is anchored to a card in it. `None` for any other
-    /// prompt, which keeps its own surface.
-    #[must_use]
-    pub fn of(request: &InputRequest) -> Option<Self> {
-        let area = match request.target.as_ref()? {
-            OptionTarget::SearchedTopOfDeck {
-                investigator,
-                count,
-            } => CardArea::SearchedTopOfDeck {
-                investigator: *investigator,
-                count: usize::from(*count),
-            },
-            OptionTarget::PlayerDeck(investigator) => CardArea::SearchedDeck(*investigator),
-            OptionTarget::LookedAtTopOfDeck {
-                investigator,
-                count,
-            } => CardArea::LookedAtTopOfDeck {
-                investigator: *investigator,
-                count: usize::from(*count),
-            },
-            OptionTarget::LookedAtTopOfEncounterDeck { count } => {
-                CardArea::LookedAtTopOfEncounterDeck {
-                    count: usize::from(*count),
-                }
-            }
-            OptionTarget::DiscardPile(investigator) => CardArea::DiscardPile(*investigator),
-            _ => return None,
-        };
-        let every_option_in_it = !request.options.is_empty()
-            && request.options.iter().all(|option| {
-                option
-                    .target
-                    .as_ref()
-                    .and_then(|t| area.position_of(t))
-                    .is_some()
-            });
-        every_option_in_it.then_some(area)
-    }
-
-    /// Whose deck it is: `None` for the encounter deck.
-    #[must_use]
-    pub fn investigator(self) -> Option<InvestigatorId> {
-        match self {
-            CardArea::SearchedTopOfDeck { investigator, .. }
-            | CardArea::SearchedDeck(investigator)
-            | CardArea::LookedAtTopOfDeck { investigator, .. }
-            | CardArea::DiscardPile(investigator) => Some(investigator),
-            CardArea::LookedAtTopOfEncounterDeck { .. } => None,
-        }
-    }
-
-    /// Whether the area's cards are seen only by the investigator choosing
-    /// among them: a searched or looked-at deck. Everyone else sees them face
-    /// down on the board, and unnamed in the event log. A discard pile is
-    /// open information (`glossary/Discard_Piles.md`: *"Each discard pile is
-    /// open information"*).
-    #[must_use]
-    pub fn is_hidden(self) -> bool {
-        match self {
-            CardArea::SearchedTopOfDeck { .. }
-            | CardArea::SearchedDeck(_)
-            | CardArea::LookedAtTopOfDeck { .. }
-            | CardArea::LookedAtTopOfEncounterDeck { .. } => true,
-            CardArea::DiscardPile(_) => false,
-        }
-    }
-
+/// What the card modal and the choice row make of a [`CardArea`].
+///
+/// The verb on an offered card's button, the cards offered, and where the
+/// cards not offered go. The classification itself, which the event log reads
+/// too, is [`CardArea`]'s own.
+pub trait CardAreaExt {
     /// What an offered card's button does.
-    #[must_use]
-    pub fn verb(self) -> Verb {
+    fn verb(self) -> Verb;
+
+    /// The cards `request` offers from this area in `game`, top first: what
+    /// the modal shows with a verb.
+    fn offered(self, request: &InputRequest, game: &GameState) -> Vec<CardCode>;
+
+    /// Whether the cards not offered fold away under a count. A whole deck or
+    /// pile is too many to lay out; the top few are shown alongside the
+    /// offered ones, so a player sees what they passed over.
+    fn collapses_others(self) -> bool;
+
+    /// Whether the cards not offered are the ones placed so far. Scrying offers
+    /// only the cards still to place, and the engine has already moved each
+    /// one placed to the top, so the area's top positions that aren't offered
+    /// are the order built so far.
+    fn places_others(self) -> bool;
+}
+
+impl CardAreaExt for CardArea {
+    fn verb(self) -> Verb {
         match self {
             CardArea::SearchedTopOfDeck { .. } | CardArea::SearchedDeck(_) => Verb::Draw,
             CardArea::LookedAtTopOfDeck { .. } | CardArea::LookedAtTopOfEncounterDeck { .. } => {
@@ -177,100 +93,55 @@ impl CardArea {
         }
     }
 
-    /// The cards `request` offers from this area in `game`, top first: what
-    /// the modal shows with a verb.
-    #[must_use]
-    pub fn offered(self, request: &InputRequest, game: &GameState) -> Vec<CardCode> {
-        self.slots(game)
+    fn offered(self, request: &InputRequest, game: &GameState) -> Vec<CardCode> {
+        slots(self, game)
             .into_iter()
             .filter(|(position, _)| option_at(request, self, *position).is_some())
             .map(|(_, code)| code)
             .collect()
     }
 
-    /// The area's cards in `game`, top first, each with its position as an
-    /// anchor names it: from the top of a deck, from the bottom of a discard
-    /// pile.
-    fn slots(self, game: &GameState) -> Vec<(usize, CardCode)> {
-        let player = |investigator: InvestigatorId| game.investigators.get(&investigator);
-        match self {
-            CardArea::SearchedTopOfDeck {
-                investigator,
-                count,
-            }
-            | CardArea::LookedAtTopOfDeck {
-                investigator,
-                count,
-            } => player(investigator).map_or_else(Vec::new, |inv| {
-                inv.deck.iter().take(count).cloned().enumerate().collect()
-            }),
-            CardArea::SearchedDeck(investigator) => player(investigator)
-                .map_or_else(Vec::new, |inv| {
-                    inv.deck.iter().cloned().enumerate().collect()
-                }),
-            CardArea::LookedAtTopOfEncounterDeck { count } => game
-                .encounter_deck
-                .iter()
-                .take(count)
-                .cloned()
-                .enumerate()
-                .collect(),
-            CardArea::DiscardPile(investigator) => player(investigator)
-                .map_or_else(Vec::new, |inv| {
-                    inv.discard.iter().cloned().enumerate().rev().collect()
-                }),
-        }
-    }
-
-    /// Whether the cards not offered fold away under a count. A whole deck or
-    /// pile is too many to lay out; the top few are shown alongside the
-    /// offered ones, so a player sees what they passed over.
-    #[must_use]
-    pub fn collapses_others(self) -> bool {
+    fn collapses_others(self) -> bool {
         matches!(self, CardArea::SearchedDeck(_) | CardArea::DiscardPile(_))
     }
 
-    /// Whether the cards not offered are the ones placed so far. Scrying offers
-    /// only the cards still to place, and the engine has already moved each
-    /// one placed to the top, so the area's top positions that aren't offered
-    /// are the order built so far.
-    #[must_use]
-    pub fn places_others(self) -> bool {
+    fn places_others(self) -> bool {
         matches!(
             self,
             CardArea::LookedAtTopOfDeck { .. } | CardArea::LookedAtTopOfEncounterDeck { .. }
         )
     }
+}
 
-    /// The position in this area of the card `anchor` names, or `None` when it
-    /// names no card here.
-    fn position_of(self, anchor: &OptionTarget) -> Option<usize> {
-        if let (
-            CardArea::DiscardPile(pile),
-            OptionTarget::DiscardCard {
-                investigator,
-                index,
-            },
-        ) = (self, anchor)
-        {
-            return (investigator == &pile).then_some(index.to_usize());
+/// `area`'s cards in `game`, top first, each with its position as an
+/// anchor names it: from the top of a deck, from the bottom of a discard
+/// pile.
+fn slots(area: CardArea, game: &GameState) -> Vec<(usize, CardCode)> {
+    let player = |investigator: InvestigatorId| game.investigators.get(&investigator);
+    match area {
+        CardArea::SearchedTopOfDeck {
+            investigator,
+            count,
         }
-        let (deck, index) = match anchor {
-            OptionTarget::DeckCard {
-                investigator,
-                index,
-            } => (Some(*investigator), index.to_usize()),
-            OptionTarget::EncounterDeckCard { index } => (None, index.to_usize()),
-            _ => return None,
-        };
-        let within = match self {
-            CardArea::SearchedTopOfDeck { count, .. }
-            | CardArea::LookedAtTopOfDeck { count, .. }
-            | CardArea::LookedAtTopOfEncounterDeck { count } => index < count,
-            CardArea::SearchedDeck(_) => true,
-            CardArea::DiscardPile(_) => false,
-        };
-        (deck == self.investigator() && within).then_some(index)
+        | CardArea::LookedAtTopOfDeck {
+            investigator,
+            count,
+        } => player(investigator).map_or_else(Vec::new, |inv| {
+            inv.deck.iter().take(count).cloned().enumerate().collect()
+        }),
+        CardArea::SearchedDeck(investigator) => player(investigator).map_or_else(Vec::new, |inv| {
+            inv.deck.iter().cloned().enumerate().collect()
+        }),
+        CardArea::LookedAtTopOfEncounterDeck { count } => game
+            .encounter_deck
+            .iter()
+            .take(count)
+            .cloned()
+            .enumerate()
+            .collect(),
+        CardArea::DiscardPile(investigator) => player(investigator).map_or_else(Vec::new, |inv| {
+            inv.discard.iter().cloned().enumerate().rev().collect()
+        }),
     }
 }
 
@@ -359,7 +230,7 @@ pub fn live_card_modal(state: &ClientState) -> Option<CardModal> {
     let mut shown = Vec::new();
     let mut placed = Vec::new();
     let mut collapsed = Vec::new();
-    for (position, code) in area.slots(game) {
+    for (position, code) in slots(area, game) {
         match option_at(&request, area, position) {
             None if area.collapses_others() => collapsed.push(code),
             None if area.places_others() => placed.push(code),

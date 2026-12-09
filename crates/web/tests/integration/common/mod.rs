@@ -9,13 +9,13 @@ use futures::channel::mpsc::{self, UnboundedReceiver};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, Responder};
-use game_core::event::Event;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use js_sys::{Object, Reflect};
 use leptos::html::Div;
 use leptos::prelude::*;
 use leptos::task;
+use protocol::event_log::LogBatch;
 use protocol::live::LiveGame;
 use protocol::lobby::Member;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, ServerMessage};
@@ -453,20 +453,20 @@ pub(crate) fn hello(state: GameState, outcome: EngineOutcome) -> ClientState {
             prompt: LogPosition(0),
             state: Box::new(state),
             outcome,
-            events: Vec::new(),
+            log: Vec::new(),
         },
     );
     client
 }
 
 /// The text frame of a `Hello` from build `build`, carrying `state`,
-/// `outcome` and setup's `events`: what the transport hands
+/// `outcome` and the event log `log`: what the transport hands
 /// [`store::receive`].
 pub(crate) fn hello_frame(
     build: &str,
     state: GameState,
     outcome: EngineOutcome,
-    events: Vec<Event>,
+    log: Vec<LogBatch>,
 ) -> String {
     let assigned = you_hold(Some(&state), Some(&outcome));
     serde_json::to_string(&ServerMessage::Hello {
@@ -478,7 +478,7 @@ pub(crate) fn hello_frame(
         prompt: LogPosition(0),
         state: Box::new(state),
         outcome,
-        events,
+        log,
     })
     .expect("a Hello serializes")
 }

@@ -11,6 +11,7 @@ use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, Lo
 use game_core::test_support::{self, location, seat, TestSession};
 use leptos::prelude::*;
 use leptos::task;
+use protocol::event_log::Answered;
 use protocol::lobby::Member;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{AccountId, Applied, Assignment, ClientMessage, GameId, LogPosition, ServerMessage};
@@ -99,7 +100,7 @@ pub(crate) async fn mount_table_at(
         prompt: LogPosition(0),
         state: Box::new(game),
         outcome,
-        events: Vec::new(),
+        log: Vec::new(),
     })
     .expect("a Hello serializes");
     store::receive(&mut client, &frame);
@@ -295,6 +296,7 @@ fn next_prompt(outcome: EngineOutcome) -> ServerMessage {
         answered: LogPosition(0),
         by: ROLAND,
         response: LoggedResponse::Confirm,
+        what: Answered::Confirm,
         prompt: LogPosition(1),
         state: Box::new(table().build()),
         events: Vec::new(),

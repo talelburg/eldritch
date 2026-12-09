@@ -20,10 +20,13 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::{CardCode, GameState};
 use serde::{Deserialize, Serialize};
 
+pub mod card_area;
+pub mod event_log;
 pub mod live;
 pub mod lobby;
 pub mod logged_answer;
 
+use crate::event_log::{Answered, LogBatch};
 use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
 use crate::logged_answer::{LoggedResponse, ReplayFailure};
@@ -155,12 +158,12 @@ pub enum ServerMessage {
         state: Box<GameState>,
         /// Outcome of the most recent apply.
         outcome: EngineOutcome,
-        /// Events emitted during scenario setup (`seat_and_open`), so
-        /// the client's event log can show the opening draws, shuffles,
-        /// and weakness set-aside. Carried for both freshly-created and
-        /// reloaded games (the server persists them); empty only for games
-        /// created before this was added.
-        events: Vec<Event>,
+        /// The whole **event log**: setup's batch (the opening draws,
+        /// shuffles and weakness set-aside), then one batch per applied
+        /// answer, each under its header. The client installs it in place of
+        /// the log it held, so a reconnect, a reload or a second tab shows
+        /// the log a connection that saw every `Applied` shows.
+        log: Vec<LogBatch>,
     },
     /// The whole lobby: the first message on a socket to a game still in its
     /// lobby, and sent again to every connection after each change to it.
@@ -249,6 +252,10 @@ pub struct Applied {
     /// option's label, target and investigator, so every connection can say
     /// what was decided rather than what it last clicked.
     pub response: LoggedResponse,
+    /// What they answered, as the event log heads the batch: decided on the
+    /// server from the state and prompt before the answer, which a client
+    /// need not hold ([`Answered::of`]).
+    pub what: Answered,
     /// The log position of the prompt the game now awaits, the one after
     /// [`answered`](Self::answered).
     pub prompt: LogPosition,
@@ -831,13 +838,26 @@ mod tests {
     use game_core::test_support;
 
     use super::*;
+    use crate::event_log::{BatchHeader, MultiPick};
 
     #[test]
     fn hello_round_trips_through_json() {
         let state = GameStateBuilder::new()
             .with_seat(test_support::seat(1))
             .build();
-        let events = vec![Event::ScenarioStarted];
+        let log = vec![
+            LogBatch {
+                header: BatchHeader::Setup,
+                events: vec![Event::ScenarioStarted],
+            },
+            LogBatch {
+                header: BatchHeader::Answer {
+                    by: InvestigatorId(1),
+                    what: Answered::Confirm,
+                },
+                events: Vec::new(),
+            },
+        ];
         let assigned = Assignment::all_to(AccountId(7), [InvestigatorId(1)]);
         let members = vec![
             Member {
@@ -858,7 +878,7 @@ mod tests {
             prompt: LogPosition(0),
             state: Box::new(state.clone()),
             outcome: EngineOutcome::Done,
-            events: events.clone(),
+            log: log.clone(),
         };
 
         let json = serde_json::to_string(&msg).expect("serialize");
@@ -872,7 +892,7 @@ mod tests {
                 members: m,
                 assigned: a,
                 state: s,
-                events: e,
+                log: l,
                 ..
             } => {
                 assert_eq!(build, "a1b2c3");
@@ -881,7 +901,7 @@ mod tests {
                 assert_eq!(m, members, "the members round-trip through JSON");
                 assert_eq!(a, assigned, "the assignment round-trips through JSON");
                 assert_eq!(*s, state);
-                assert_eq!(e, events, "events round-trip through JSON");
+                assert_eq!(l, log, "the event log round-trips through JSON");
             }
             other => panic!("expected Hello, got {other:?}"),
         }
@@ -892,10 +912,16 @@ mod tests {
         let state = GameStateBuilder::new()
             .with_seat(test_support::seat(1))
             .build();
+        let mulligan = Answered::PickMultiple {
+            picking: MultiPick::Mulligan,
+            labels: vec!["Guts".into()],
+            hidden: true,
+        };
         let msg = ServerMessage::Applied(Applied {
             answered: LogPosition(0),
             by: InvestigatorId(1),
             response: LoggedResponse::Confirm,
+            what: mulligan.clone(),
             prompt: LogPosition(1),
             state: Box::new(state.clone()),
             events: Vec::new(),
@@ -909,12 +935,14 @@ mod tests {
             ServerMessage::Applied(Applied {
                 by,
                 response,
+                what,
                 state: s,
                 ..
             }) => {
                 assert_eq!(*s, state);
                 assert_eq!(by, InvestigatorId(1));
                 assert_eq!(response, LoggedResponse::Confirm);
+                assert_eq!(what, mulligan, "the header round-trips through JSON");
             }
             other => panic!("expected Applied, got {other:?}"),
         }
@@ -933,6 +961,7 @@ mod tests {
             answered: LogPosition(0),
             by: InvestigatorId(1),
             response: LoggedResponse::Skip,
+            what: Answered::Pass,
             prompt: LogPosition(1),
             state: Box::new(state),
             events: Vec::new(),

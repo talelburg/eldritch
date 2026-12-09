@@ -75,7 +75,7 @@ pub(crate) async fn mount_as(you: AccountId, outcome: Option<EngineOutcome>) -> 
         prompt: LogPosition(0),
         state: Box::new(seeded.state().clone()),
         outcome,
-        events: Vec::new(),
+        log: Vec::new(),
     })
     .expect("a Hello serializes");
     store::receive(&mut client, &frame);

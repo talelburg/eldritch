@@ -31,6 +31,7 @@ use game_core::test_support::{
 };
 use leptos::prelude::*;
 use leptos::task;
+use protocol::event_log::LogBatch;
 use protocol::live::LiveGame;
 use protocol::{AccountId, Assignment, LogPosition, ServerMessage};
 use wasm_bindgen::JsCast as _;
@@ -424,12 +425,13 @@ impl Table {
 }
 
 /// The in-process server's game at the prompt `session` rests at, seated as
-/// the table is, with `setup` the events its setup emitted.
+/// the table is, with `setup` the events its setup emitted: its event log is
+/// setup's batch, as the server's is.
 fn live_game(session: &TestSession, setup: Vec<Event>) -> LiveGame {
     LiveGame::new(
         session.state().clone(),
         test_support::awaiting_request(session.prompt().clone()),
-        setup,
+        vec![LogBatch::setup(setup)],
         LogPosition(0),
         tabs::assignment(),
         YOU,

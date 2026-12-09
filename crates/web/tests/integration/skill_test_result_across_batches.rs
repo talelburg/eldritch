@@ -35,6 +35,10 @@
 //! nothing, like Obscuring Fog 01168's, leaves the result and the acknowledge
 //! in one batch and never showed the bug.
 //!
+//! The same drive, stopped at the acknowledge pause, is the reconnect case:
+//! a client that reduces only the `Hello` a fresh connection is sent
+//! then must see the log and the panel a client that saw every `Applied` sees.
+//!
 //! It runs against `cards::TEST_REGISTRIES` — the real corpus with the
 //! synthetic test investigator composed in — plus one probe enemy,
 //! [`PROBE_MONSTER`].
@@ -54,6 +58,7 @@ use game_core::state::{
     LocationId, SkillKind,
 };
 use game_core::test_support::{self, enemy, location, seat, TestSession};
+use protocol::event_log::{Answered, LogBatch};
 use protocol::live::LiveGame;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{AccountId, Applied, Assignment, LogPosition, ServerMessage};
@@ -167,7 +172,9 @@ fn fight_ghoul(lita_in_play: bool) -> Vec<Pause> {
             investigator: OTHER,
             enemy: GHOUL,
         },
+        Until::TestEnded,
     )
+    .pauses
 }
 
 /// Dr. Milan Christopher.
@@ -177,6 +184,11 @@ const MILAN: &str = "01033";
 /// investigating against a `+0` bag: intellect 3 + 1 succeeds, and his `after`
 /// reaction opens a window between the result and the acknowledge.
 fn investigate_with_milan() -> Vec<Pause> {
+    investigate_with_milan_until(Until::TestEnded).pauses
+}
+
+/// [`investigate_with_milan`]'s drive, stopped at `until`.
+fn investigate_with_milan_until(until: Until) -> Driven {
     let mut state = GameStateBuilder::new()
         .with_registries(PROBE_REGISTRIES)
         .with_seat(seat(1).at(PARLOR).in_play([MILAN]))
@@ -191,23 +203,48 @@ fn investigate_with_milan() -> Vec<Pause> {
         &TurnAction::Investigate {
             investigator: KEEPER,
         },
+        until,
     )
 }
 
-/// Take `action` from the turn menu and answer every prompt through the end of
-/// the test, folding each apply into a `ClientState`. See [`fight_ghoul`].
-fn drive(state: GameState, action: &TurnAction) -> Vec<Pause> {
+/// Where [`drive`] stops.
+#[derive(Clone, Copy, PartialEq)]
+enum Until {
+    /// Once ST.8 has torn the test down.
+    TestEnded,
+    /// At the acknowledge pause, the first `Confirm`, before answering it.
+    Acknowledge,
+}
+
+/// A game [`drive`] played: the live game where it stopped, the client that
+/// reduced its first `Hello` and then every `Applied`, and each pause that
+/// client rendered.
+struct Driven {
+    live: LiveGame,
+    client: ClientState,
+    pauses: Vec<Pause>,
+}
+
+/// The one account, holding every investigator, as the creator does.
+const PLAYER: AccountId = AccountId(1);
+
+/// Take `action` from the turn menu and answer every prompt up to `until`,
+/// folding the game's first `Hello` and then each apply into a `ClientState`.
+/// See [`fight_ghoul`].
+fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
     let idx = enumerate::legal_actions(&state, PROBE_REGISTRIES.cards)
         .iter()
         .position(|a| a == action)
         .expect("the action is legal on this board");
     let seeded = TestSession::new(state, PROBE_REGISTRIES);
-    // One account holds every investigator, as the creator does.
-    let player = AccountId(1);
+    let player = PLAYER;
+    // A staged board emitted no setup events; the server still sends setup's
+    // batch.
+    let setup = vec![LogBatch::setup(Vec::new())];
     let mut live = LiveGame::new(
         seeded.state().clone(),
         test_support::awaiting_request(seeded.prompt().clone()),
-        Vec::new(),
+        setup,
         LogPosition::default(),
         Assignment::all_to(player, seeded.state().investigators.keys().copied()),
         player,
@@ -217,6 +254,7 @@ fn drive(state: GameState, action: &TurnAction) -> Vec<Pause> {
         InputResponse::PickSingle(OptionId(u32::try_from(idx).expect("action index fits u32")));
 
     let mut client = ClientState::default();
+    store::reduce(&mut client, live.hello_for(player));
     let mut pauses = Vec::new();
     // Generous bound: the longest path here is four applies. A runaway loop is a
     // failure, not a hang.
@@ -250,6 +288,9 @@ fn drive(state: GameState, action: &TurnAction) -> Vec<Pause> {
             prompt: request.kind,
             acknowledge_live: skill_test_panel::acknowledge_is_live(&client),
         });
+        if until == Until::Acknowledge && request.kind == InputKind::Confirm {
+            break;
+        }
         // The test is over once ST.8 has torn it down; past that is turn
         // plumbing, which drives into the next action menu.
         if test_ended {
@@ -264,7 +305,11 @@ fn drive(state: GameState, action: &TurnAction) -> Vec<Pause> {
             other => panic!("unexpected prompt kind {other:?}"),
         };
     }
-    pauses
+    Driven {
+        live,
+        client,
+        pauses,
+    }
 }
 
 /// Whether the panel's acknowledge state was live at the acknowledge
@@ -301,6 +346,44 @@ fn an_investigation_through_milans_reaction_window_still_shows_the_result() {
     assert!(panel_acknowledges(&investigate_with_milan()));
 }
 
+/// A client that connects at the acknowledge pause reduces only the
+/// `Hello` it is sent, and sees the event log and the panel's result that a
+/// client that reduced every `Applied` sees, though the result arrived in an
+/// earlier batch than the pause.
+#[test]
+fn a_client_connecting_at_the_acknowledge_pause_sees_what_one_that_saw_every_batch_sees() {
+    let Driven {
+        live,
+        client: stayed,
+        pauses,
+    } = investigate_with_milan_until(Until::Acknowledge);
+    assert_eq!(
+        pauses.last().map(|p| p.prompt),
+        Some(InputKind::Confirm),
+        "the drive stopped at the acknowledge pause",
+    );
+    let last = stayed.log.last().expect("the drive logged its answers");
+    assert!(
+        !last.events.iter().any(|e| matches!(
+            e,
+            Event::SkillTestSucceeded { .. } | Event::SkillTestFailed { .. }
+        )),
+        "the result arrived in an earlier batch than the pause: {:?}",
+        stayed.log,
+    );
+
+    let mut fresh = ClientState::default();
+    store::reduce(&mut fresh, live.hello_for(PLAYER));
+
+    assert_eq!(fresh.log, stayed.log, "the same event log, batch for batch");
+    let summary = skill_test_panel::summarize(&stayed);
+    assert!(
+        summary.is_some(),
+        "the panel shows the result being confirmed"
+    );
+    assert_eq!(skill_test_panel::summarize(&fresh), summary);
+}
+
 /// The latch is not a leak: once the test is torn down the result is gone, so a
 /// later un-anchored `Confirm` cannot resurrect the last test's result.
 #[test]
@@ -312,6 +395,7 @@ fn the_result_does_not_survive_the_end_of_its_own_test() {
             answered: LogPosition(0),
             by: InvestigatorId(1),
             response: LoggedResponse::Confirm,
+            what: Answered::Confirm,
             prompt: LogPosition(1),
             state: Box::new(board(false)),
             events: vec![

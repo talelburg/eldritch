@@ -20,9 +20,10 @@
 use game_core::engine::InputRequest;
 use game_core::state::{CardCode, GameState, InvestigatorId};
 use leptos::prelude::*;
+use protocol::card_area::CardArea;
 
 use crate::card::Card;
-use crate::card_modal::CardArea;
+use crate::card_modal::CardAreaExt as _;
 
 /// What the row shows: a caption and the cards under it.
 #[derive(Debug, Clone, PartialEq, Eq)]

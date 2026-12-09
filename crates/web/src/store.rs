@@ -1,19 +1,18 @@
 //! Reactive client store: `ClientState` + the pure `ServerMessage` reducer.
 
 use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::{EngineOutcome, InputRequest, OptionTarget, Responder};
+use game_core::engine::{EngineOutcome, InputRequest, Responder};
 use game_core::event::Event;
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::{ChaosToken, Continuation, GameState, TokenResolution};
+use game_core::state::{ChaosToken, GameState, TokenResolution};
 use leptos::prelude::*;
+use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
-use protocol::logged_answer::LoggedResponse;
 use protocol::{
     AccountId, Applied, Assignment, GameEntry, GameId, LogPosition, Refusal, ServerMessage,
     SignInMethod, SignedIn,
 };
 
-use crate::card_modal::CardArea;
 use crate::names;
 use crate::socket_ending::SocketEnding;
 
@@ -99,67 +98,6 @@ const SAVE_ERROR: &str = "Couldn't save, try again.";
 /// console.
 const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 
-/// One applied submit's worth of events, for the event-log view.
-///
-/// It keeps what caused it rather than a rendered header, so the log decides
-/// what to print when it draws the batch: a card only the investigator who
-/// looked may see is named only to the account holding them *then*
-/// ([`ClientState::log_header`], [`ClientState::log_line`]).
-#[derive(Debug, Clone, PartialEq)]
-pub struct LogBatch {
-    /// What caused the batch.
-    pub header: BatchHeader,
-    /// The events emitted by that submit, in order.
-    pub events: Vec<Event>,
-}
-
-/// What caused a [`LogBatch`]: setup, or an answer.
-#[derive(Debug, Clone, PartialEq)]
-pub enum BatchHeader {
-    /// The batch a `Hello` carries: scenario setup's events.
-    Setup,
-    /// An answer `by` gave to a prompt.
-    Answer {
-        /// The investigator who answered.
-        by: InvestigatorId,
-        /// What they answered.
-        what: Answered,
-    },
-}
-
-/// What an answer in the log answered, decided when its batch arrives from
-/// the prompt it answered.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Answered {
-    /// One option picked, by its label.
-    Pick {
-        /// The picked option's label.
-        label: String,
-        /// Whether the option is a card in an area only the investigator
-        /// answering looks at: a searched or looked-at deck
-        /// ([`CardArea::is_hidden`]).
-        hidden: bool,
-    },
-    /// Several options picked at once, by their labels, under what the pick
-    /// did.
-    PickMultiple {
-        /// What the pick did.
-        picking: MultiPick,
-        /// Each picked option's label, in order.
-        labels: Vec<String>,
-        /// Whether the picked cards are seen only by the investigator
-        /// answering: a mulligan's, from a hand the others see face down.
-        hidden: bool,
-    },
-    /// A pass.
-    Pass,
-    /// The Mythos draw: the `Confirm` anchored to the encounter deck
-    /// (ADR 0011).
-    DrawEncounterCard,
-    /// Any other `Confirm`.
-    Confirm,
-}
-
 /// The chaos token a reveal drew, with how it resolved — the pair
 /// `Event::ChaosTokenRevealed` carries, latched for the result panel.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -235,13 +173,14 @@ pub struct ClientState {
     /// resolution). The skill-test panel's header shows it, and its result
     /// pairs it with the latched `SkillTestSucceeded`/`Failed` margin to show
     /// total-vs-difficulty.
-    /// Cleared by `Hello`.
+    /// Rebuilt by `Hello` from its log.
     pub last_skill_test_difficulty: Option<i8>,
     /// The chaos token drawn by the most recent reveal, captured from
     /// `Event::ChaosTokenRevealed` with how it resolved. Latched for the same
     /// reason as the difficulty: a symbol token whose ST.4 effect suspends for
     /// input puts the reveal in an earlier batch than the outcome.
-    /// Cleared by a new test's `SkillTestStarted` and by `Hello`.
+    /// Cleared by a new test's `SkillTestStarted`, and rebuilt by `Hello`
+    /// from its log.
     pub last_revealed_token: Option<RevealedToken>,
     /// The most recent skill test's resolution — the `SkillTestSucceeded` or
     /// `SkillTestFailed` event itself — held from the batch that determined it
@@ -256,11 +195,12 @@ pub struct ClientState {
     /// result latched yet: the skill-test panel shows
     /// [`provisional_verdict`](crate::skill_test_panel::provisional_verdict)
     /// there instead.
-    /// Cleared by `SkillTestEnded`, by a new test's `SkillTestStarted`, and by
-    /// `Hello`.
+    /// Cleared by `SkillTestEnded` and by a new test's `SkillTestStarted`, and
+    /// rebuilt by `Hello` from its log.
     pub last_skill_test_result: Option<Event>,
-    /// Full accumulated event history, grouped per applied submit, oldest
-    /// first. Cleared by `Hello`. The event-log panel renders this.
+    /// The **event log**: setup's batch, then one batch per applied answer,
+    /// oldest first. Replaced by `Hello`'s, then extended by each `Applied`.
+    /// The event-log panel renders this.
     pub log: Vec<LogBatch>,
 }
 
@@ -561,7 +501,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             prompt,
             state: s,
             outcome,
-            events,
+            log,
         } => {
             state.start_strip = state
                 .lobby
@@ -577,16 +517,16 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.outcome = Some(outcome);
             state.prompt = prompt;
             state.last_rejection = None;
+            // The latches are rebuilt from the log rather than kept: they
+            // belong to the game the log records, which may have moved on
+            // while this client was away.
             state.last_skill_test_difficulty = None;
             state.last_revealed_token = None;
             state.last_skill_test_result = None;
-            state.log = Vec::new();
-            if !events.is_empty() {
-                state.log.push(LogBatch {
-                    header: BatchHeader::Setup,
-                    events,
-                });
+            for batch in &log {
+                latch_skill_test(state, &batch.events);
             }
+            state.log = log;
         }
         ServerMessage::Lobby {
             build: _,
@@ -607,78 +547,17 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         ServerMessage::Applied(Applied { answered, .. }) if answered < state.prompt => {}
         ServerMessage::Applied(Applied {
             by,
-            response,
+            what,
             prompt,
             state: s,
             events,
             outcome,
             ..
         }) => {
-            // The prompt still held here is the one this answers: an earlier
-            // position was dropped above, and the server answers in order.
-            let answered = state.outcome.replace(outcome);
-            let picking = MultiPick::answered_on(state.game.as_ref());
+            state.outcome = Some(outcome);
             state.game = Some(*s);
             state.prompt = prompt;
-            let what = Answered::of(answered.as_ref(), picking, &response);
-            // Walk the batch in order, latching what the result panel renders
-            // from. Order matters within a batch as much as across batches:
-            // `SkillTestStarted` clears the *previous* test's token and result,
-            // and a batch may legitimately carry the end of one test and the
-            // start of the next.
-            //
-            // Why latch at all: a resolution can span several apply batches, so
-            // the batch holding the outcome need not be the one holding the
-            // reveal, nor the one the acknowledge pause arrives on. Two known
-            // splitters — an ST.4 effect that suspends for input, The
-            // Gathering's Tablet dealing damage with a soak target in play,
-            // and a reaction on `SkillTestResolved`, which fires in the
-            // same apply as the outcome and pushes the acknowledge into a batch
-            // of its own.
-            for event in &events {
-                match event {
-                    // The difficulty announced at ST.1. Exact in current scope:
-                    // the difficulty is a live query rather than a
-                    // stored number, so this is the difficulty *at ST.1* and the
-                    // margin is computed against the ST.6 re-read — but no
-                    // in-corpus card changes an investigated location's shroud or
-                    // an attacked enemy's fight or evade mid-test, so the two
-                    // agree. The alternative is reading the modified difficulty
-                    // off the still-live in-flight frame; that would be immune to
-                    // (a) a reconnect mid-pause (`Hello` clears this cache) and
-                    // (b) the first card that does move it mid-test. Revisit when
-                    // either lands.
-                    Event::SkillTestStarted { difficulty, .. } => {
-                        state.last_skill_test_difficulty = Some(*difficulty);
-                        // A new test invalidates the previous test's token and
-                        // result. The difficulty needs no such clear — every test
-                        // re-announces its own — but a test whose determination is
-                        // already known draws no token at all (ST.3 and ST.4 do
-                        // not happen), so without this the panel would name the
-                        // *previous* test's token instead of the em dash.
-                        state.last_revealed_token = None;
-                        state.last_skill_test_result = None;
-                    }
-                    Event::ChaosTokenRevealed { token, resolution } => {
-                        state.last_revealed_token = Some(RevealedToken {
-                            token: *token,
-                            resolution: *resolution,
-                        });
-                    }
-                    Event::SkillTestSucceeded { .. } | Event::SkillTestFailed { .. } => {
-                        state.last_skill_test_result = Some(event.clone());
-                    }
-                    // ST.8 teardown: the test is over, so its result stops being
-                    // the one the panel would render. Without this the modal's
-                    // other guard — an un-anchored `Confirm` (ADR 0011) — would be
-                    // all that stands between a stale result and the next
-                    // acknowledge-shaped pause.
-                    Event::SkillTestEnded { .. } => {
-                        state.last_skill_test_result = None;
-                    }
-                    _ => {}
-                }
-            }
+            latch_skill_test(state, &events);
             let header = BatchHeader::Answer { by, what };
             state.log.push(LogBatch { header, events });
         }
@@ -691,6 +570,70 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         ServerMessage::Rejected(refusal) => reduce_refusal(state, refusal),
         // Proof of life only, which the transport counts before reducing.
         ServerMessage::Pong => {}
+    }
+}
+
+/// Walk one batch's `events` in order, latching what the skill-test panel
+/// renders from. `Applied` walks its batch; `Hello` walks every batch of the
+/// log it installs, so a reconnect rebuilds the latches a client that saw
+/// every batch holds.
+///
+/// Order matters within a batch as much as across batches:
+/// `SkillTestStarted` clears the *previous* test's token and result, and a
+/// batch may legitimately carry the end of one test and the start of the
+/// next.
+///
+/// Why latch at all: a resolution can span several apply batches, so the
+/// batch holding the outcome need not be the one holding the reveal, nor the
+/// one the acknowledge pause arrives on. Two known splitters — an ST.4 effect
+/// that suspends for input, The Gathering's Tablet dealing damage with a soak
+/// target in play, and a reaction on `SkillTestResolved`, which fires in the
+/// same apply as the outcome and pushes the acknowledge into a batch of its
+/// own.
+fn latch_skill_test(state: &mut ClientState, events: &[Event]) {
+    for event in events {
+        match event {
+            // The difficulty announced at ST.1. Exact in current scope:
+            // the difficulty is a live query rather than a
+            // stored number, so this is the difficulty *at ST.1* and the
+            // margin is computed against the ST.6 re-read — but no
+            // in-corpus card changes an investigated location's shroud or
+            // an attacked enemy's fight or evade mid-test, so the two
+            // agree. The alternative is reading the modified difficulty
+            // off the still-live in-flight frame; that would be immune to
+            // the first card that does move it mid-test. Revisit when one
+            // lands. A reconnect mid-pause is not a reason to switch:
+            // `Hello` rebuilds this latch from its log.
+            Event::SkillTestStarted { difficulty, .. } => {
+                state.last_skill_test_difficulty = Some(*difficulty);
+                // A new test invalidates the previous test's token and
+                // result. The difficulty needs no such clear — every test
+                // re-announces its own — but a test whose determination is
+                // already known draws no token at all (ST.3 and ST.4 do
+                // not happen), so without this the panel would name the
+                // *previous* test's token instead of the em dash.
+                state.last_revealed_token = None;
+                state.last_skill_test_result = None;
+            }
+            Event::ChaosTokenRevealed { token, resolution } => {
+                state.last_revealed_token = Some(RevealedToken {
+                    token: *token,
+                    resolution: *resolution,
+                });
+            }
+            Event::SkillTestSucceeded { .. } | Event::SkillTestFailed { .. } => {
+                state.last_skill_test_result = Some(event.clone());
+            }
+            // ST.8 teardown: the test is over, so its result stops being
+            // the one the panel would render. Without this the modal's
+            // other guard — an un-anchored `Confirm` (ADR 0011) — would be
+            // all that stands between a stale result and the next
+            // acknowledge-shaped pause.
+            Event::SkillTestEnded { .. } => {
+                state.last_skill_test_result = None;
+            }
+            _ => {}
+        }
     }
 }
 
@@ -816,113 +759,41 @@ fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String
     }
 }
 
-/// What a multi-pick answer did, which its wire form doesn't say: a mulligan, a
-/// hand-size discard and a commit all arrive as the same
-/// [`LoggedResponse::PickMultiple`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MultiPick {
-    /// Cards committed to a skill test.
-    Commit,
-    /// Cards set aside and redrawn in a setup mulligan. Always hidden: they
-    /// came from a hand the other accounts see face down, and go back into
-    /// the deck unseen.
-    Mulligan,
-    /// Cards discarded down to the Upkeep hand size.
-    HandSizeDiscard,
-    /// A multi-pick on any other top frame, or with no game held. No prompt
-    /// takes one today, so the header names the cards without saying what
-    /// they did rather than guess.
-    Unrecognised,
-}
-
-impl MultiPick {
-    /// What a multi-pick answered on `game` (the game before the answer
-    /// applied) does, read off its top frame: a skill test's commit prompt, a
-    /// mulligan, or a hand-size discard.
-    fn answered_on(game: Option<&GameState>) -> Self {
-        match game.and_then(|game| game.continuations.top()) {
-            Some(Continuation::SkillTest(_)) => Self::Commit,
-            Some(Continuation::Mulligan(_)) => Self::Mulligan,
-            Some(Continuation::HandSizeDiscard(_)) => Self::HandSizeDiscard,
-            _ => Self::Unrecognised,
-        }
-    }
-}
-
-impl Answered {
-    /// What `response` answered to the prompt `answered` (the outcome the
-    /// client held before the answer applied).
-    ///
-    /// A pick is hidden when the prompt chose among the cards of a searched
-    /// or looked-at deck, the area the board shows face down to everyone else
-    /// ([`CardArea::of`]). A multi-pick is what `picking` says it did, and
-    /// hidden when it is a mulligan. A `Confirm` carries nothing, so it is told by the prompt it confirmed:
-    /// the Mythos draw is the `Confirm` anchored to the encounter deck
-    /// (ADR 0011).
-    fn of(answered: Option<&EngineOutcome>, picking: MultiPick, response: &LoggedResponse) -> Self {
-        let request = match answered {
-            Some(EngineOutcome::AwaitingInput { request, .. }) => Some(request),
-            _ => None,
-        };
-        match response {
-            LoggedResponse::PickSingle { option } => Answered::Pick {
-                label: option.label.clone(),
-                hidden: request
-                    .and_then(CardArea::of)
-                    .is_some_and(CardArea::is_hidden),
-            },
-            LoggedResponse::PickMultiple { options } => Answered::PickMultiple {
-                picking,
-                labels: options.iter().map(|o| o.label.clone()).collect(),
-                hidden: picking == MultiPick::Mulligan,
-            },
-            LoggedResponse::Skip => Answered::Pass,
-            LoggedResponse::Confirm => {
-                if request.is_some_and(|r| r.target == Some(OptionTarget::EncounterDeck)) {
-                    Answered::DrawEncounterCard
-                } else {
-                    Answered::Confirm
+/// `what` as the log prints it to a reader who `sees_hidden` cards or
+/// doesn't. Unseen, a hidden pick reads "a card", and a hidden multi-pick
+/// counts its cards, e.g. "Mulligan 2 cards".
+fn printed(what: &Answered, sees_hidden: bool) -> String {
+    match what {
+        Answered::Pick { hidden: true, .. } if !sees_hidden => "a card".into(),
+        Answered::Pick { label, .. } => label.clone(),
+        Answered::PickMultiple {
+            picking,
+            labels,
+            hidden,
+        } => {
+            let names = if *hidden && !sees_hidden {
+                match labels.len() {
+                    1 => "1 card".into(),
+                    n => format!("{n} cards"),
                 }
+            } else {
+                labels.join(", ")
+            };
+            match (picking, labels.is_empty()) {
+                (MultiPick::Commit, true) => "Commit no cards".into(),
+                (MultiPick::Mulligan, true) => "Keep opening hand".into(),
+                (MultiPick::Commit, false) => format!("Commit {names}"),
+                (MultiPick::Mulligan, false) => format!("Mulligan {names}"),
+                // Never empty: the engine asks for exactly the excess,
+                // which is at least one card.
+                (MultiPick::HandSizeDiscard, _) => format!("Discard {names}"),
+                (MultiPick::Unrecognised, true) => "Pick no cards".into(),
+                (MultiPick::Unrecognised, false) => format!("Pick {names}"),
             }
         }
-    }
-
-    /// The answer as the log prints it to a reader who `sees_hidden` cards or
-    /// doesn't. Unseen, a hidden pick reads "a card", and a hidden multi-pick
-    /// counts its cards, e.g. "Mulligan 2 cards".
-    fn printed(&self, sees_hidden: bool) -> String {
-        match self {
-            Answered::Pick { hidden: true, .. } if !sees_hidden => "a card".into(),
-            Answered::Pick { label, .. } => label.clone(),
-            Answered::PickMultiple {
-                picking,
-                labels,
-                hidden,
-            } => {
-                let names = if *hidden && !sees_hidden {
-                    match labels.len() {
-                        1 => "1 card".into(),
-                        n => format!("{n} cards"),
-                    }
-                } else {
-                    labels.join(", ")
-                };
-                match (picking, labels.is_empty()) {
-                    (MultiPick::Commit, true) => "Commit no cards".into(),
-                    (MultiPick::Mulligan, true) => "Keep opening hand".into(),
-                    (MultiPick::Commit, false) => format!("Commit {names}"),
-                    (MultiPick::Mulligan, false) => format!("Mulligan {names}"),
-                    // Never empty: the engine asks for exactly the excess,
-                    // which is at least one card.
-                    (MultiPick::HandSizeDiscard, _) => format!("Discard {names}"),
-                    (MultiPick::Unrecognised, true) => "Pick no cards".into(),
-                    (MultiPick::Unrecognised, false) => format!("Pick {names}"),
-                }
-            }
-            Answered::Pass => "Pass".into(),
-            Answered::DrawEncounterCard => "Draw encounter card".into(),
-            Answered::Confirm => "Confirm".into(),
-        }
+        Answered::Pass => "Pass".into(),
+        Answered::DrawEncounterCard => "Draw encounter card".into(),
+        Answered::Confirm => "Confirm".into(),
     }
 }
 
@@ -942,7 +813,7 @@ impl ClientState {
             BatchHeader::Answer { by, what } => format!(
                 "{}: {}",
                 self.investigator_name(*by),
-                what.printed(self.holds(*by))
+                printed(what, self.holds(*by))
             ),
         }
     }
@@ -990,14 +861,13 @@ pub fn use_store() -> StoreSignal {
 #[cfg(test)]
 mod tests {
     use card_dsl::card_data::SkillKind;
-    use card_dsl::dsl::SkillTestKind;
     use game_core::engine::{ChoiceOption, OptionId};
     use game_core::event::FailureReason;
     use game_core::scenario::ScenarioId;
-    use game_core::state::{CardCode, GameStateBuilder, SkillTestId};
+    use game_core::state::{CardCode, GameStateBuilder};
     use game_core::test_support;
     use protocol::lobby::{Lobby, Member};
-    use protocol::logged_answer::LoggedOption;
+    use protocol::logged_answer::LoggedResponse;
 
     use super::*;
 
@@ -1008,6 +878,7 @@ mod tests {
             answered: LogPosition(answered),
             by: InvestigatorId(1),
             response: LoggedResponse::Confirm,
+            what: Answered::Confirm,
             prompt: LogPosition(answered + 1),
             state: Box::new(sample_state()),
             events,
@@ -1015,18 +886,26 @@ mod tests {
         })
     }
 
-    /// An `Applied` frame for the prompt at log position 0, answered by `by`
-    /// with `response`, on the [`two_seats`] board.
-    fn applied_by(by: u32, response: LoggedResponse) -> ServerMessage {
-        ServerMessage::Applied(Applied {
+    /// An `Applied` for the prompt at log position 0, on the [`two_seats`]
+    /// board, answered by `by` and headed `what`, with no events. Its logged
+    /// response is a `Confirm` whatever `what` says: the log prints the
+    /// header the server decided, and never reads the response.
+    fn applied(by: u32, what: Answered) -> Applied {
+        Applied {
             answered: LogPosition(0),
             by: InvestigatorId(by),
-            response,
+            response: LoggedResponse::Confirm,
+            what,
             prompt: LogPosition(1),
             state: Box::new(two_seats()),
             events: Vec::new(),
             outcome: EngineOutcome::Done,
-        })
+        }
+    }
+
+    /// [`applied`], as the frame it arrives in.
+    fn applied_by(by: u32, what: Answered) -> ServerMessage {
+        ServerMessage::Applied(applied(by, what))
     }
 
     /// Two stock seats, named "Test Investigator 1" and "Test Investigator 2".
@@ -1035,16 +914,6 @@ mod tests {
             .with_seat(test_support::seat(1))
             .with_seat(test_support::seat(2))
             .build()
-    }
-
-    /// A picked option labelled `label`, anchored nowhere.
-    fn option(id: u32, label: &str) -> LoggedOption {
-        LoggedOption {
-            id: OptionId(id),
-            label: label.into(),
-            target: None,
-            investigator: None,
-        }
     }
 
     /// The account holding seat 1.
@@ -1061,16 +930,33 @@ mod tests {
         }
     }
 
-    /// [`holding`] `outcome`, signed in as `you`, with seat 1 held by
-    /// [`ACCOUNT_1`] and seat 2 by [`ACCOUNT_2`].
-    fn signed_in_holding(you: AccountId, outcome: EngineOutcome) -> ClientState {
+    /// The client's state on the [`two_seats`] board, holding no prompt and
+    /// no investigator.
+    fn watching() -> ClientState {
+        ClientState {
+            game: Some(two_seats()),
+            ..Default::default()
+        }
+    }
+
+    /// [`watching`], signed in as `you`, with seat 1 held by [`ACCOUNT_1`] and
+    /// seat 2 by [`ACCOUNT_2`].
+    fn signed_in(you: AccountId) -> ClientState {
         ClientState {
             you: Some(you),
             assigned: Assignment::from_iter([
                 (InvestigatorId(1), ACCOUNT_1),
                 (InvestigatorId(2), ACCOUNT_2),
             ]),
-            ..holding(outcome)
+            ..watching()
+        }
+    }
+
+    /// [`signed_in`] as `you`, holding `outcome` as its prompt.
+    fn signed_in_holding(you: AccountId, outcome: EngineOutcome) -> ClientState {
+        ClientState {
+            outcome: Some(outcome),
+            ..signed_in(you)
         }
     }
 
@@ -1191,9 +1077,9 @@ mod tests {
         }
     }
 
-    /// A `Hello` naming the prompt at log position `prompt`, carrying setup's
-    /// `events`.
-    fn hello_at(prompt: i64, events: Vec<Event>) -> ServerMessage {
+    /// A `Hello` naming the prompt at log position `prompt`, carrying the
+    /// event log `log`.
+    fn hello_at(prompt: i64, log: Vec<LogBatch>) -> ServerMessage {
         ServerMessage::Hello {
             build: protocol::build_id().to_string(),
             you: ACCOUNT_1,
@@ -1203,7 +1089,7 @@ mod tests {
             prompt: LogPosition(prompt),
             state: Box::new(sample_state()),
             outcome: EngineOutcome::Done,
-            events,
+            log,
         }
     }
 
@@ -1241,9 +1127,9 @@ mod tests {
         assert_eq!(s.last_rejection, None);
     }
 
-    /// The JSON frame of a `Hello` from build `build`, carrying setup's
-    /// `events`.
-    fn hello_frame(build: &str, events: Vec<Event>) -> String {
+    /// The JSON frame of a `Hello` from build `build`, carrying the event log
+    /// `log`.
+    fn hello_frame(build: &str, log: Vec<LogBatch>) -> String {
         serde_json::to_string(&ServerMessage::Hello {
             build: build.to_string(),
             you: ACCOUNT_1,
@@ -1253,7 +1139,7 @@ mod tests {
             prompt: LogPosition(0),
             state: Box::new(sample_state()),
             outcome: EngineOutcome::Done,
-            events,
+            log,
         })
         .expect("a Hello serializes")
     }
@@ -1268,7 +1154,10 @@ mod tests {
         let mut s = ClientState::default();
         let received = receive(
             &mut s,
-            &hello_frame(protocol::build_id(), vec![Event::ScenarioStarted]),
+            &hello_frame(
+                protocol::build_id(),
+                vec![LogBatch::setup(vec![Event::ScenarioStarted])],
+            ),
         );
         assert_eq!(received, Received::Hello);
         assert_eq!(s.status, ConnStatus::Connected);
@@ -1342,7 +1231,10 @@ mod tests {
         let mut s = ClientState::default();
         let received = receive(
             &mut s,
-            &hello_frame(&another_build(), vec![Event::ScenarioStarted]),
+            &hello_frame(
+                &another_build(),
+                vec![LogBatch::setup(vec![Event::ScenarioStarted])],
+            ),
         );
         assert_eq!(received, Received::VersionMismatch);
         assert_eq!(s.status, ConnStatus::VersionMismatch);
@@ -1525,9 +1417,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn hello_clears_the_retained_latches() {
-        let mut s = ClientState {
+    /// The latches a client held before, from another test.
+    fn holding_stale_latches() -> ClientState {
+        ClientState {
             last_skill_test_difficulty: Some(3),
             last_revealed_token: Some(RevealedToken {
                 token: ChaosToken::Tablet,
@@ -1535,15 +1427,95 @@ mod tests {
             }),
             last_skill_test_result: Some(succeeded(1)),
             ..Default::default()
+        }
+    }
+
+    /// A reconnect at the acknowledge pause: the test started in one batch,
+    /// and its token and result arrived in the next.
+    #[test]
+    fn hello_rebuilds_the_latches_from_its_log() {
+        let mut s = holding_stale_latches();
+        let revealed = Event::ChaosTokenRevealed {
+            token: ChaosToken::Numeric(-1),
+            resolution: TokenResolution::Modifier(-1),
         };
-        reduce(&mut s, hello_at(0, Vec::new()));
+        reduce(
+            &mut s,
+            hello_at(
+                2,
+                vec![
+                    LogBatch::setup(vec![Event::ScenarioStarted]),
+                    answered_batch(vec![started(4)]),
+                    answered_batch(vec![revealed, succeeded(2)]),
+                ],
+            ),
+        );
+        assert_eq!(s.last_skill_test_difficulty, Some(4));
+        assert_eq!(
+            s.last_revealed_token,
+            Some(RevealedToken {
+                token: ChaosToken::Numeric(-1),
+                resolution: TokenResolution::Modifier(-1),
+            })
+        );
+        assert_eq!(s.last_skill_test_result, Some(succeeded(2)));
+    }
+
+    /// A reconnect after a test ended: its result is in the log, but so is the
+    /// teardown, so no result shows.
+    #[test]
+    fn hello_whose_log_ends_a_test_shows_no_result() {
+        let mut s = holding_stale_latches();
+        reduce(
+            &mut s,
+            hello_at(
+                2,
+                vec![
+                    LogBatch::setup(vec![Event::ScenarioStarted]),
+                    answered_batch(vec![started(4), succeeded(2)]),
+                    answered_batch(vec![Event::SkillTestEnded {
+                        investigator: InvestigatorId(1),
+                    }]),
+                ],
+            ),
+        );
+        assert_eq!(s.last_skill_test_result, None);
+    }
+
+    /// A reconnect mid-test, before the token is revealed: the difficulty
+    /// shows, and no token does.
+    #[test]
+    fn hello_whose_log_stops_before_the_token_shows_the_difficulty_and_no_token() {
+        let mut s = holding_stale_latches();
+        reduce(
+            &mut s,
+            hello_at(
+                1,
+                vec![
+                    LogBatch::setup(vec![Event::ScenarioStarted]),
+                    answered_batch(vec![started(4)]),
+                ],
+            ),
+        );
+        assert_eq!(s.last_skill_test_difficulty, Some(4));
+        assert_eq!(s.last_revealed_token, None);
+        assert_eq!(s.last_skill_test_result, None);
+    }
+
+    #[test]
+    fn hello_with_no_skill_test_in_its_log_clears_the_retained_latches() {
+        let mut s = holding_stale_latches();
+        reduce(
+            &mut s,
+            hello_at(0, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
+        );
         assert_eq!(
             s.last_skill_test_difficulty, None,
             "Hello clears the retained difficulty"
         );
         assert_eq!(
             s.last_revealed_token, None,
-            "Hello clears the retained token, so a reconnect mid-pause shows no stale draw"
+            "Hello clears the retained token, so a reconnect shows no stale draw"
         );
         assert_eq!(
             s.last_skill_test_result, None,
@@ -1650,7 +1622,10 @@ mod tests {
     #[test]
     fn a_stale_prompt_refusal_pushes_nothing() {
         let mut s = ClientState::default();
-        reduce(&mut s, hello_at(4, vec![Event::ScenarioStarted]));
+        reduce(
+            &mut s,
+            hello_at(4, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
+        );
         let before = s.clone();
 
         reduce(&mut s, ServerMessage::Rejected(Refusal::StalePrompt));
@@ -1701,7 +1676,10 @@ mod tests {
     #[test]
     fn an_applied_the_hello_already_included_is_not_logged_twice() {
         let mut s = ClientState::default();
-        reduce(&mut s, hello_at(3, vec![Event::ScenarioStarted]));
+        reduce(
+            &mut s,
+            hello_at(3, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
+        );
         let before = s.clone();
 
         reduce(&mut s, applied_at(2, vec![Event::ScenarioStarted]));
@@ -1709,49 +1687,35 @@ mod tests {
         assert_eq!(s, before, "the Applied for position 2 is dropped");
     }
 
-    /// The account holding seat 2 picks "Fight: Ghoul Priest". Another
-    /// account's tab, whose own last click was something else, heads the batch
-    /// with seat 2's pick.
+    /// Seat 2 picked "Fight: Ghoul Priest". An account holding nobody reads
+    /// the pick under seat 2's name.
     #[test]
     fn another_investigators_pick_is_logged_under_their_name_and_label() {
-        let mut s = holding(test_support::awaiting_pick_single_input("Choose"));
+        let mut s = watching();
         reduce(
             &mut s,
             applied_by(
                 2,
-                LoggedResponse::PickSingle {
-                    option: option(3, "Fight: Ghoul Priest"),
+                Answered::Pick {
+                    label: "Fight: Ghoul Priest".into(),
+                    hidden: false,
                 },
             ),
         );
         assert_eq!(only_header(&s), "Test Investigator 2: Fight: Ghoul Priest");
     }
 
-    /// The [`two_seats`] board with seat 1's skill test on top, at its commit
-    /// prompt.
-    fn committing() -> GameState {
-        GameStateBuilder::new()
-            .with_seat(test_support::seat(1))
-            .with_seat(test_support::seat(2))
-            .with_frame(Continuation::SkillTest(test_support::test_skill_test(
-                SkillTestId(0),
-                InvestigatorId(1),
-                SkillKind::Willpower,
-                SkillTestKind::Plain,
-                3,
-            )))
-            .build()
-    }
-
     #[test]
     fn a_commit_is_logged_with_the_cards_it_committed() {
-        let mut s = picking_over(committing());
+        let mut s = watching();
         reduce(
             &mut s,
             applied_by(
                 1,
-                LoggedResponse::PickMultiple {
-                    options: vec![option(0, "Guts"), option(1, "Overpower")],
+                Answered::PickMultiple {
+                    picking: MultiPick::Commit,
+                    labels: vec!["Guts".into(), "Overpower".into()],
+                    hidden: false,
                 },
             ),
         );
@@ -1761,34 +1725,18 @@ mod tests {
         );
     }
 
-    /// The [`two_seats`] board with seat 1's setup mulligan on top.
-    fn mulliganing() -> GameState {
-        GameStateBuilder::new()
-            .with_seat(test_support::seat(1))
-            .with_seat(test_support::seat(2))
-            .with_mulligan_remaining([InvestigatorId(1), InvestigatorId(2)])
-            .build()
-    }
-
-    /// The client's state on `game`, holding a multi-pick prompt for seat 1.
-    fn picking_over(game: GameState) -> ClientState {
-        ClientState {
-            game: Some(game),
-            outcome: Some(test_support::awaiting_commit_input("Pick", &[0, 1])),
-            ..Default::default()
-        }
-    }
-
     /// The account holding seat 1 reads which cards it mulliganed.
     #[test]
     fn a_mulligan_is_logged_with_the_cards_it_redrew() {
-        let mut s = picking_over(mulliganing()).you_hold_every_investigator();
+        let mut s = watching().you_hold_every_investigator();
         reduce(
             &mut s,
             applied_by(
                 1,
-                LoggedResponse::PickMultiple {
-                    options: vec![option(0, "Guts"), option(1, "Overpower")],
+                Answered::PickMultiple {
+                    picking: MultiPick::Mulligan,
+                    labels: vec!["Guts".into(), "Overpower".into()],
+                    hidden: true,
                 },
             ),
         );
@@ -1802,13 +1750,15 @@ mod tests {
     /// the singular for one.
     #[test]
     fn another_accounts_mulligan_of_one_card_is_logged_as_a_count() {
-        let mut s = picking_over(mulliganing());
+        let mut s = watching();
         reduce(
             &mut s,
             applied_by(
                 1,
-                LoggedResponse::PickMultiple {
-                    options: vec![option(0, "Guts")],
+                Answered::PickMultiple {
+                    picking: MultiPick::Mulligan,
+                    labels: vec!["Guts".into()],
+                    hidden: true,
                 },
             ),
         );
@@ -1835,22 +1785,19 @@ mod tests {
                 "WeaknessSetAside { investigator: InvestigatorId(1), code: <hidden> }",
             ),
         ] {
-            let mut s = ClientState {
-                game: Some(mulliganing()),
-                ..signed_in_holding(you, test_support::awaiting_commit_input("Pick", &[0]))
-            };
+            let mut s = signed_in(you);
             reduce(
                 &mut s,
                 ServerMessage::Applied(Applied {
-                    answered: LogPosition(0),
-                    by: InvestigatorId(1),
-                    response: LoggedResponse::PickMultiple {
-                        options: vec![option(0, "Guts")],
-                    },
-                    prompt: LogPosition(1),
-                    state: Box::new(two_seats()),
                     events: vec![weakness.clone()],
-                    outcome: EngineOutcome::Done,
+                    ..applied(
+                        1,
+                        Answered::PickMultiple {
+                            picking: MultiPick::Mulligan,
+                            labels: vec!["Guts".into()],
+                            hidden: true,
+                        },
+                    )
                 }),
             );
             assert_eq!(s.log.len(), 1, "one batch logged");
@@ -1860,18 +1807,15 @@ mod tests {
 
     #[test]
     fn a_hand_size_discard_is_logged_with_the_cards_it_discarded() {
-        let game = GameStateBuilder::new()
-            .with_seat(test_support::seat(1))
-            .with_seat(test_support::seat(2))
-            .with_hand_size_discard_pending([InvestigatorId(1)])
-            .build();
-        let mut s = picking_over(game);
+        let mut s = watching();
         reduce(
             &mut s,
             applied_by(
                 1,
-                LoggedResponse::PickMultiple {
-                    options: vec![option(0, "Guts")],
+                Answered::PickMultiple {
+                    picking: MultiPick::HandSizeDiscard,
+                    labels: vec!["Guts".into()],
+                    hidden: false,
                 },
             ),
         );
@@ -1880,10 +1824,17 @@ mod tests {
 
     #[test]
     fn an_empty_commit_is_logged_as_committing_nothing() {
-        let mut s = picking_over(committing());
+        let mut s = watching();
         reduce(
             &mut s,
-            applied_by(1, LoggedResponse::PickMultiple { options: vec![] }),
+            applied_by(
+                1,
+                Answered::PickMultiple {
+                    picking: MultiPick::Commit,
+                    labels: Vec::new(),
+                    hidden: false,
+                },
+            ),
         );
         assert_eq!(only_header(&s), "Test Investigator 1: Commit no cards");
     }
@@ -1891,13 +1842,15 @@ mod tests {
     /// A multi-pick on a frame that takes none says only what was picked.
     #[test]
     fn a_multi_pick_on_an_unrecognised_frame_is_logged_as_a_pick() {
-        let mut s = picking_over(two_seats());
+        let mut s = watching();
         reduce(
             &mut s,
             applied_by(
                 1,
-                LoggedResponse::PickMultiple {
-                    options: vec![option(0, "Guts")],
+                Answered::PickMultiple {
+                    picking: MultiPick::Unrecognised,
+                    labels: vec!["Guts".into()],
+                    hidden: false,
                 },
             ),
         );
@@ -1906,38 +1859,39 @@ mod tests {
 
     #[test]
     fn an_empty_mulligan_is_logged_as_keeping_the_opening_hand() {
-        let mut s = picking_over(mulliganing());
+        let mut s = watching();
         reduce(
             &mut s,
-            applied_by(1, LoggedResponse::PickMultiple { options: vec![] }),
+            applied_by(
+                1,
+                Answered::PickMultiple {
+                    picking: MultiPick::Mulligan,
+                    labels: Vec::new(),
+                    hidden: true,
+                },
+            ),
         );
         assert_eq!(only_header(&s), "Test Investigator 1: Keep opening hand");
     }
 
     #[test]
     fn a_pass_is_logged() {
-        let mut s = holding(test_support::awaiting_skippable_pick_single_input("React?"));
-        reduce(&mut s, applied_by(2, LoggedResponse::Skip));
+        let mut s = watching();
+        reduce(&mut s, applied_by(2, Answered::Pass));
         assert_eq!(only_header(&s), "Test Investigator 2: Pass");
     }
 
     #[test]
     fn a_confirm_is_logged() {
-        let mut s = holding(test_support::awaiting_confirm_input("Acknowledge"));
-        reduce(&mut s, applied_by(1, LoggedResponse::Confirm));
+        let mut s = watching();
+        reduce(&mut s, applied_by(1, Answered::Confirm));
         assert_eq!(only_header(&s), "Test Investigator 1: Confirm");
     }
 
-    /// The Mythos draw is an option-less `Confirm`: only the prompt the client
-    /// held, anchored to the encounter deck, says what was confirmed.
     #[test]
     fn a_confirm_of_the_encounter_draw_is_logged_as_the_draw() {
-        let mut outcome = test_support::awaiting_confirm_input("Mythos step 1.4");
-        if let EngineOutcome::AwaitingInput { request, .. } = &mut outcome {
-            request.target = Some(OptionTarget::EncounterDeck);
-        }
-        let mut s = holding(outcome);
-        reduce(&mut s, applied_by(1, LoggedResponse::Confirm));
+        let mut s = watching();
+        reduce(&mut s, applied_by(1, Answered::DrawEncounterCard));
         assert_eq!(only_header(&s), "Test Investigator 1: Draw encounter card");
     }
 
@@ -1969,7 +1923,7 @@ mod tests {
     }
 
     #[test]
-    fn hello_clears_log() {
+    fn hello_with_an_empty_log_clears_the_held_log() {
         let mut s = ClientState::default();
         s.log.push(answered_batch(Vec::new()));
         reduce(&mut s, hello_at(0, Vec::new()));
@@ -1977,30 +1931,35 @@ mod tests {
     }
 
     #[test]
-    fn hello_with_events_pushes_setup_batch() {
+    fn hello_installs_its_log_setups_batch_first() {
         let mut s = ClientState::default();
-        reduce(&mut s, hello_at(0, vec![Event::ScenarioStarted]));
-        assert_eq!(s.log.len(), 1, "one Setup batch expected");
-        assert_eq!(s.log[0].header, BatchHeader::Setup);
-        assert_eq!(s.log[0].events, vec![Event::ScenarioStarted]);
+        let log = vec![
+            LogBatch::setup(vec![Event::ScenarioStarted]),
+            answered_batch(vec![started(2)]),
+        ];
+        reduce(&mut s, hello_at(1, log.clone()));
+        assert_eq!(s.log, log);
+    }
+
+    /// The client installs the log as sent: an empty setup batch stays, as
+    /// the server sent it.
+    #[test]
+    fn hello_with_an_empty_setup_batch_installs_it_as_sent() {
+        let mut s = ClientState::default();
+        reduce(&mut s, hello_at(0, vec![LogBatch::setup(Vec::new())]));
+        assert_eq!(s.log, vec![LogBatch::setup(Vec::new())]);
     }
 
     #[test]
-    fn hello_with_empty_events_leaves_log_empty() {
-        let mut s = ClientState::default();
-        reduce(&mut s, hello_at(0, Vec::new()));
-        assert!(s.log.is_empty(), "no setup batch when events is empty");
-    }
-
-    #[test]
-    fn hello_with_events_clears_prior_batches_first() {
+    fn hello_replaces_the_held_log_rather_than_appending_to_it() {
         let mut s = ClientState::default();
         // Seed a prior action batch.
-        s.log.push(answered_batch(vec![Event::ScenarioStarted]));
-        // Hello with setup events: prior batch gone, Setup batch present.
-        reduce(&mut s, hello_at(0, vec![Event::ScenarioStarted]));
-        assert_eq!(s.log.len(), 1, "only the Setup batch should remain");
-        assert_eq!(s.log[0].header, BatchHeader::Setup);
+        s.log.push(answered_batch(vec![started(5)]));
+        reduce(
+            &mut s,
+            hello_at(0, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
+        );
+        assert_eq!(s.log, vec![LogBatch::setup(vec![Event::ScenarioStarted])]);
     }
 
     #[test]

@@ -39,7 +39,7 @@ async fn mount_at(phase: Phase, round: u32, position: Option<RoundPosition>) {
                 prompt: LogPosition(0),
                 state: Box::new(state),
                 outcome: EngineOutcome::Done,
-                events: Vec::new(),
+                log: Vec::new(),
             },
         );
     });

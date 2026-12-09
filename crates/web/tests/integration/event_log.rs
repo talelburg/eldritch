@@ -12,11 +12,12 @@ use game_core::test_support;
 use js_sys::Promise;
 use leptos::prelude::*;
 use leptos::task;
+use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 use web::event_log::EventLogView;
-use web::store::{self, Answered, BatchHeader, ClientState, LogBatch};
+use web::store::{self, ClientState};
 use web_sys::{Element, HtmlElement};
 
 use crate::common::{self, WarnCapture};
@@ -132,7 +133,7 @@ async fn log_drawer_starts_closed_and_opens_from_its_toggle() {
 }
 
 /// The event log's text after a socket hands the store a `Hello` from
-/// `build` carrying setup's events.
+/// `build` whose event log is setup's batch.
 async fn log_after_a_hello_from(build: &str) -> String {
     let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
     let frame = common::hello_frame(
@@ -141,7 +142,7 @@ async fn log_after_a_hello_from(build: &str) -> String {
             .with_investigator(test_support::test_investigator(1))
             .build(),
         EngineOutcome::Done,
-        vec![Event::ScenarioStarted],
+        vec![LogBatch::setup(vec![Event::ScenarioStarted])],
     );
     store.update(|s| {
         store::receive(s, &frame);

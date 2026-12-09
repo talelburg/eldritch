@@ -22,6 +22,7 @@ use game_core::rng::RngState;
 use game_core::scenario::ScenarioId;
 use game_core::state::game_state::GameState;
 use game_core::state::InvestigatorId;
+use protocol::event_log::{Answered, LogBatch};
 use protocol::live::{Committed, LiveGame, Refused};
 use protocol::lobby::{Member, Start};
 use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
@@ -183,6 +184,13 @@ struct Opened {
     events: Vec<Event>,
 }
 
+impl Opened {
+    /// The event log's first batch: the events setup emitted.
+    fn setup_batch(&self) -> LogBatch {
+        LogBatch::setup(self.events.clone())
+    }
+}
+
 /// A new game [`GameSession::set_up`] seated and checked, not yet stored:
 /// [store](Self::store) it, then [open its session](Self::into_session).
 pub struct NewGame {
@@ -220,12 +228,13 @@ impl NewGame {
     /// its later answers to `db`.
     #[must_use]
     pub fn into_session(self, db: SqlitePool, members: Vec<Member>) -> GameSession {
+        let log = vec![self.opened.setup_batch()];
         GameSession {
             game_id: self.game_id,
             live: LiveGame::new(
                 self.opened.state,
                 self.opened.outcome,
-                self.opened.events,
+                log,
                 LogPosition::default(),
                 self.assignment,
                 self.creator,
@@ -491,9 +500,11 @@ impl GameSession {
     /// runs, and every check runs after them.
     ///
     /// Each replayed answer overwrites `outcome`; with an empty log the
-    /// session is at setup's outcome, the mulligan prompt. Setup is re-run,
-    /// so a reloaded session carries the same setup events as when it was
-    /// created.
+    /// session is at setup's outcome, the mulligan prompt. Setup is re-run
+    /// and every answer replayed, so a reloaded session carries the same
+    /// **event log** as when it was played: setup's batch, then each
+    /// answer's events under the header decided from the state and outcome
+    /// before it. Nothing beyond the action rows is stored for it.
     ///
     /// # Errors
     ///
@@ -604,6 +615,7 @@ impl GameSession {
             return Err(unresumable(UnresumableReason::Fingerprint(mismatch)));
         }
 
+        let mut log = vec![opened.setup_batch()];
         let mut state = opened.state;
         let mut outcome = opened.outcome;
         // Positions are counted in `u32`, as "Your games" reports them: a
@@ -618,11 +630,16 @@ impl GameSession {
         for row in actions {
             let answer: LoggedAnswer = serde_json::from_str(&row.answer)?;
             let draws = from_sql_integer(row.draws);
+            // Decided before the step, which consumes `state`: the header
+            // reads the game and the prompt the answer was given to, as
+            // `LiveGame::commit` does.
+            let what = Answered::of(&state, &outcome, &answer.response);
             // A failed check means the log does not reproduce the session it
             // recorded. Stop loudly rather than serving the prefix that did
             // replay.
             let result = replay_step(state, &outcome, &answer, draws, registries)
                 .map_err(|reason| unresumable(UnresumableReason::Replay { seq, reason }))?;
+            log.push(LogBatch::answer(answer.investigator, what, result.events));
             state = result.state;
             outcome = result.outcome;
             seq += 1;
@@ -633,7 +650,7 @@ impl GameSession {
             live: LiveGame::new(
                 state,
                 outcome,
-                opened.events,
+                log,
                 LogPosition(i64::from(seq)),
                 assignment,
                 creator,

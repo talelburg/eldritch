@@ -1,4 +1,4 @@
-use game_core::engine::{ChoiceOption, Responder};
+use game_core::engine::{ChoiceOption, OptionTarget, Responder};
 use game_core::state::{DeckIndex, DiscardIndex, GameStateBuilder};
 use game_core::test_support::{self, seat};
 
