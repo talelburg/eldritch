@@ -22,6 +22,8 @@
 //! account, which clears the RNG state, so no client can predict the chaos
 //! bag or a shuffle.
 
+use std::collections::BTreeSet;
+
 use game_core::action::{Action, PlayerAction};
 use game_core::engine::{self, EngineOutcome, InputRequest, Registries, Responder};
 use game_core::event::Event;
@@ -243,15 +245,17 @@ impl LiveGame {
     }
 
     /// The render baseline a connection signed in as `account` is sent when
-    /// it attaches.
+    /// it attaches, saying the accounts in `online` have a live connection to
+    /// the game: the live game itself doesn't know who is connected.
     #[must_use]
-    pub fn hello_for(&self, account: AccountId) -> ServerMessage {
+    pub fn hello_for(&self, account: AccountId, online: BTreeSet<AccountId>) -> ServerMessage {
         ServerMessage::Hello {
             build: crate::build_id().to_string(),
             you: account,
             creator: self.creator,
             members: self.members.clone(),
             assigned: self.assignment.clone(),
+            online,
             prompt: self.prompt(),
             state: Box::new(view_for(account, self.state.clone())),
             outcome: self.outcome.clone(),

@@ -170,8 +170,15 @@ pub(crate) async fn recv_hello(ws: &mut Client) -> (AccountId, Assignment) {
 /// Keep the opening hand of `investigator`, answering the mulligan prompt at
 /// the start of the log.
 pub(crate) fn keep_opening_hand(investigator: u32) -> ClientMessage {
+    keep_opening_hand_at(investigator, LogPosition(0))
+}
+
+/// Keep the opening hand of `investigator`, answering the mulligan prompt at
+/// `prompt`: a later investigator's mulligan is asked once the earlier ones
+/// are answered.
+pub(crate) fn keep_opening_hand_at(investigator: u32, prompt: LogPosition) -> ClientMessage {
     ClientMessage::Submit {
-        prompt: LogPosition(0),
+        prompt,
         action: PlayerAction::ResolveInput {
             investigator: InvestigatorId(investigator),
             response: InputResponse::PickMultiple { selected: vec![] },

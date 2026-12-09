@@ -6,7 +6,7 @@
 //! and [`logged_answer`] is the form the action log records it in. Both are
 //! I/O-free, so the web crate's tests run the server's exact submit path.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::time::Duration;
 
@@ -149,6 +149,9 @@ pub enum ServerMessage {
         /// Which account holds each investigator: the client offers a prompt,
         /// and a Pass, only for the investigators `you` holds.
         assigned: Assignment,
+        /// The accounts with a live connection to the game when this was
+        /// sent, `you` included. [`ServerMessage::Presence`] replaces it.
+        online: BTreeSet<AccountId>,
         /// The log position of the prompt the game awaits: what a submit
         /// answering it sends back.
         prompt: LogPosition,
@@ -203,6 +206,10 @@ pub enum ServerMessage {
         /// Which account holds each investigator now.
         assigned: Assignment,
     },
+    /// Broadcast to every connection of a started game when an account comes
+    /// online or goes offline: every account with a live connection to the
+    /// game. It replaces the set the client had.
+    Presence(BTreeSet<AccountId>),
     /// Sent only to the submitting client when its submit, or its
     /// reassignment, is refused.
     Rejected(Refusal),
@@ -879,6 +886,7 @@ mod tests {
             creator: AccountId(7),
             members: members.clone(),
             assigned: assigned.clone(),
+            online: BTreeSet::from([AccountId(7)]),
             prompt: LogPosition(0),
             state: Box::new(state.clone()),
             outcome: EngineOutcome::Done,
@@ -895,6 +903,7 @@ mod tests {
                 creator,
                 members: m,
                 assigned: a,
+                online,
                 state: s,
                 log: l,
                 ..
@@ -904,6 +913,11 @@ mod tests {
                 assert_eq!(creator, AccountId(7));
                 assert_eq!(m, members, "the members round-trip through JSON");
                 assert_eq!(a, assigned, "the assignment round-trips through JSON");
+                assert_eq!(
+                    online,
+                    BTreeSet::from([AccountId(7)]),
+                    "the online set round-trips through JSON"
+                );
                 assert_eq!(*s, state);
                 assert_eq!(l, log, "the event log round-trips through JSON");
             }

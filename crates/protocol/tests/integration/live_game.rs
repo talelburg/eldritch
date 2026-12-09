@@ -1,6 +1,8 @@
 //! [`LiveGame`] driven from outside: built from a staged board and its settled
 //! prompt, then submitted to and committed.
 
+use std::collections::BTreeSet;
+
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
@@ -300,7 +302,7 @@ fn an_answer_for_an_investigator_not_yours_is_refused_before_the_engine_runs() {
 }
 
 #[test]
-fn hello_carries_the_build_account_assignment_position_outcome_and_event_log() {
+fn hello_carries_the_build_account_assignment_online_set_position_outcome_and_event_log() {
     let live = at_turn_menu();
     assert_ne!(
         live.state().rng,
@@ -312,12 +314,13 @@ fn hello_carries_the_build_account_assignment_position_outcome_and_event_log() {
         build,
         you,
         assigned,
+        online,
         prompt,
         state,
         outcome,
         log,
         ..
-    } = live.hello_for(VIEWER)
+    } = live.hello_for(VIEWER, BTreeSet::from([VIEWER]))
     else {
         panic!("expected Hello");
     };
@@ -326,6 +329,7 @@ fn hello_carries_the_build_account_assignment_position_outcome_and_event_log() {
     assert_eq!(you, VIEWER);
     assert_eq!(assigned, holder_holds_inv());
     assert_eq!(assigned.holder(INV), Some(HOLDER));
+    assert_eq!(online, BTreeSet::from([VIEWER]));
     assert_eq!(prompt, TURN_MENU);
     assert_eq!(resources(&state), 3);
     assert_eq!(state.rng, RngState::new(0), "Hello carries no RNG state");
@@ -346,7 +350,7 @@ fn hello_carries_setups_batch_then_each_applied_answers_header_and_events_in_ord
         events.push(applied.events);
     }
 
-    let ServerMessage::Hello { log, .. } = live.hello_for(VIEWER) else {
+    let ServerMessage::Hello { log, .. } = live.hello_for(VIEWER, BTreeSet::new()) else {
         panic!("expected Hello");
     };
 
