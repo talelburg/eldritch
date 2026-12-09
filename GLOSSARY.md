@@ -270,6 +270,10 @@ _Avoid_: "Session" or "session core". "Session" already names the sign-in sessio
 The place in a game's action log that the next answer will occupy. It names the prompt the game is waiting on, so a submitted answer says which prompt it answers, and an answer naming any other position is refused as stale. It also names each answer that was applied.
 _Avoid_: "Resume token" (the engine kept a placeholder by that name that nothing read). Also avoid "prompt id", which reads as something the engine assigns. And avoid "turn", which is a game concept.
 
+**Event log**:
+What every account is shown of a game's play: setup's events, then one batch per applied answer, naming who answered, what they answered, and the events it caused. The live game rebuilds it when it loads a stored game, and sends all of it to every connection that attaches; it is never stored itself.
+_Avoid_: "Action log" for it, which is the stored answers it is rebuilt from. Also avoid "history".
+
 **Setup fingerprint**:
 The record, made when a game is created, of what setup decided: every hand, every deck's order, the encounter deck's order and the chaos bag, as card codes. A load whose re-run setup decides differently fails.
 _Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what setup produced from it.
