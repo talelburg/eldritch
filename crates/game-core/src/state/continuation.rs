@@ -1983,9 +1983,11 @@ pub enum SkillTestStep {
     PostOnResolution,
 }
 
-/// Where an in-flight skill test stands, by the rules' own steps: one of
-/// Appendix II's eight numbered skill-test steps, or one of its two player
-/// windows. Read with [`SkillTestPosition::of`]. Display-only; no rule reads it.
+/// Where an in-flight skill test stands, by the rules' own steps.
+///
+/// One of Appendix II's eight numbered skill-test steps, or one of its two
+/// player windows. Read with [`SkillTestPosition::of`]. Display-only; no rule
+/// reads it.
 ///
 /// `data/rules-reference/rules/Appendix_II_Timing_and_Gameplay.md`, *Skill
 /// Test Timing*:
