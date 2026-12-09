@@ -25,9 +25,7 @@
 use std::collections::BTreeSet;
 
 use game_core::action::InputResponse;
-use game_core::engine::{
-    ChoiceOption, InputKind, InputRequest, OptionId, PickCount, Responder,
-};
+use game_core::engine::{ChoiceOption, InputKind, InputRequest, OptionId, PickCount, Responder};
 use game_core::state::investigator::InvestigatorId;
 use leptos::prelude::*;
 
@@ -180,10 +178,7 @@ fn strip_contents(
         .options
         .iter()
         .filter(|opt| {
-            !decision_is_live
-                && !card_modal_is_live
-                && share.carries(opt)
-                && opt.target.is_none()
+            !decision_is_live && !card_modal_is_live && share.carries(opt) && opt.target.is_none()
         })
         .cloned()
         .map(|opt: ChoiceOption| {
