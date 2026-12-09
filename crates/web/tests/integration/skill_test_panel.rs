@@ -15,7 +15,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::dsl::SkillTestKind;
-use game_core::action::{InputResponse, PlayerAction};
+use game_core::action::InputResponse;
 use game_core::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, Responder,
 };
@@ -29,12 +29,13 @@ use game_core::test_support::{self, location, seat};
 use leptos::prelude::*;
 use leptos::task;
 use protocol::logged_answer::LoggedResponse;
-use protocol::{AccountId, Applied, Assignment, ClientMessage, ServerMessage};
+use protocol::{AccountId, Applied, Assignment, ServerMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::store;
-use web_sys::{Element, HtmlElement, PointerEvent, PointerEventInit};
+use web_sys::{Element, HtmlElement};
 
+use crate::common::skill_test::acknowledge_pause;
 use crate::common::{self, BoardHandle, Harness};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -75,19 +76,6 @@ fn idle() -> GameState {
         .with_location(location(10))
         .with_active_investigator(INV)
         .build()
-}
-
-/// The cosmetic acknowledge pause: an option-less, **un-anchored** `Confirm`
-/// (ADR 0011). The panel's Confirm renders only while this is live, which is
-/// what guarantees it always has real engine input to submit.
-fn acknowledge_pause() -> EngineOutcome {
-    test_support::awaiting_confirm_input("Acknowledge the skill-test result.")
-}
-
-/// Mount the board on `game` with `outcome` live, as the account holding
-/// every investigator.
-async fn mount(game: GameState, outcome: EngineOutcome) -> BoardHandle {
-    common::mount_board(common::hello(game, outcome), &cards::TEST_REGISTRY).await
 }
 
 /// The panel this mount rendered, if any.
@@ -174,7 +162,7 @@ async fn resolve_a_test(board: &BoardHandle, id: u32, outcome: EngineOutcome) {
 /// running: its performer, its skill and its difficulty.
 #[wasm_bindgen_test]
 async fn from_st1_the_panel_names_the_performer_the_skill_and_the_difficulty() {
-    let board = mount(idle(), EngineOutcome::Done).await;
+    let board = common::mount_game(idle(), EngineOutcome::Done).await;
     assert!(panel(&board).is_none(), "no test in flight, no panel");
 
     let game = testing_with(0, SkillKind::Combat);
@@ -214,7 +202,7 @@ async fn in_luckys_window_the_panel_says_how_the_test_stands_and_the_strip_does_
         .session()
         .test_skill(INV, SkillKind::Intellect, 6)
         .commit(&[]);
-    let board = mount(
+    let board = common::mount_game(
         window.state().clone(),
         test_support::awaiting_request(window.prompt().clone()),
     )
@@ -232,7 +220,7 @@ async fn in_luckys_window_the_panel_says_how_the_test_stands_and_the_strip_does_
 
 #[wasm_bindgen_test]
 async fn renders_token_total_and_outcome_after_resolution() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
 
     let panel = the_panel(&board);
@@ -253,7 +241,7 @@ async fn renders_token_total_and_outcome_after_resolution() {
 /// not show the em-dash fallback.
 #[wasm_bindgen_test]
 async fn names_a_token_revealed_in_an_earlier_batch() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     let game = testing(0);
     apply(
         &board,
@@ -315,7 +303,7 @@ async fn names_a_token_revealed_in_an_earlier_batch() {
 /// A test that drew no chaos token at all shows the em dash on the token line.
 #[wasm_bindgen_test]
 async fn shows_the_em_dash_when_no_token_was_drawn() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     let game = testing(0);
     apply(
         &board,
@@ -336,7 +324,7 @@ async fn shows_the_em_dash_when_no_token_was_drawn() {
 
 #[wasm_bindgen_test]
 async fn its_confirm_submits_the_acknowledge() {
-    let mut board = mount(testing(0), EngineOutcome::Done).await;
+    let mut board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     let confirms = board
         .root
@@ -349,13 +337,13 @@ async fn its_confirm_submits_the_acknowledge() {
         .expect("the panel carries the pause's Confirm")
         .click();
     task::tick().await;
-    assert_eq!(submitted(&mut board), InputResponse::Confirm);
+    assert_eq!(common::submitted(&mut board), InputResponse::Confirm);
 }
 
 /// The result is public; the pause is the answering account's to advance.
 #[wasm_bindgen_test]
 async fn an_account_not_answering_the_pause_sees_the_result_without_a_confirm() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     board.store.update(|s| {
         s.assigned = Assignment::all_to(AccountId(2), [INV]);
@@ -372,7 +360,7 @@ async fn an_account_not_answering_the_pause_sees_the_result_without_a_confirm() 
 /// Confirm is gone with the pause.
 #[wasm_bindgen_test]
 async fn after_the_confirm_the_result_is_still_shown_at_st7() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     apply(
         &board,
@@ -401,7 +389,7 @@ async fn after_the_confirm_the_result_is_still_shown_at_st7() {
 /// but carries no Confirm with no pause to answer.
 #[wasm_bindgen_test]
 async fn no_confirm_without_a_live_acknowledge() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, EngineOutcome::Done).await;
     assert!(the_panel(&board)
         .text_content()
@@ -413,7 +401,7 @@ async fn no_confirm_without_a_live_acknowledge() {
 /// The test torn down at ST.8 takes the panel with it.
 #[wasm_bindgen_test]
 async fn the_panel_closes_once_the_test_ends() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     apply(
         &board,
@@ -429,7 +417,7 @@ async fn the_panel_closes_once_the_test_ends() {
 /// a click on the panel itself submits nothing and leaves it up.
 #[wasm_bindgen_test]
 async fn a_click_on_the_panel_does_not_dismiss_it() {
-    let mut board = mount(testing(0), EngineOutcome::Done).await;
+    let mut board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     the_panel(&board)
         .dyn_into::<HtmlElement>()
@@ -443,27 +431,11 @@ async fn a_click_on_the_panel_does_not_dismiss_it() {
     assert!(panel(&board).is_some(), "the panel is still up");
 }
 
-/// Dispatch one pointer event at `(x, y)` on `el`, as a real gesture would.
-///
-/// The gesture itself is synthesised, but pointer *capture* is not exercised —
-/// the events are dispatched straight at the panel, and the capture call the
-/// handler makes on a synthetic pointer id is allowed to fail. What is under
-/// test is this module's response to the gesture, not the browser's plumbing.
-fn pointer_at(el: &Element, kind: &str, x: i32, y: i32) {
-    let init = PointerEventInit::new();
-    init.set_bubbles(true);
-    init.set_client_x(x);
-    init.set_client_y(y);
-    let ev =
-        PointerEvent::new_with_event_init_dict(kind, &init).expect("construct a pointer event");
-    el.dispatch_event(&ev).expect("dispatch");
-}
-
 /// Drag `el` from `(from_x, from_y)` to `(to_x, to_y)`.
 fn drag(el: &Element, from: (i32, i32), to: (i32, i32)) {
-    pointer_at(el, "pointerdown", from.0, from.1);
-    pointer_at(el, "pointermove", to.0, to.1);
-    pointer_at(el, "pointerup", to.0, to.1);
+    common::pointer_at(el, "pointerdown", from.0, from.1);
+    common::pointer_at(el, "pointermove", to.0, to.1);
+    common::pointer_at(el, "pointerup", to.0, to.1);
 }
 
 fn style_of(el: &Element) -> String {
@@ -475,7 +447,7 @@ fn style_of(el: &Element) -> String {
 /// not break the way out: the Confirm still submits after the panel has moved.
 #[wasm_bindgen_test]
 async fn its_confirm_still_submits_after_the_panel_has_been_dragged() {
-    let mut board = mount(testing(0), EngineOutcome::Done).await;
+    let mut board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     let panel = the_panel(&board);
 
@@ -495,14 +467,14 @@ async fn its_confirm_still_submits_after_the_panel_has_been_dragged() {
         .expect("the panel carries the pause's Confirm")
         .click();
     task::tick().await;
-    assert_eq!(submitted(&mut board), InputResponse::Confirm);
+    assert_eq!(common::submitted(&mut board), InputResponse::Confirm);
 }
 
 /// A press that lands on the Confirm button starts no gesture: the button is the
 /// panel's only way out, and the drag surface must not swallow it.
 #[wasm_bindgen_test]
 async fn a_press_on_confirm_does_not_drag_the_panel() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     let panel = the_panel(&board);
     let button = confirm(&board).expect("the panel carries the pause's Confirm");
@@ -524,7 +496,7 @@ async fn a_press_on_confirm_does_not_drag_the_panel() {
 /// alone would miss.
 #[wasm_bindgen_test]
 async fn the_next_tests_panel_opens_in_its_corner_again() {
-    let board = mount(testing(0), EngineOutcome::Done).await;
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     drag(&the_panel(&board), (200, 200), (320, 140));
     task::tick().await;
@@ -560,7 +532,7 @@ async fn a_decision_modal_opened_during_a_test_renders_above_the_panel() {
         .deciding()
         .answered_by(Responder::Investigator(INV)),
     );
-    let board = mount(testing(0), decision).await;
+    let board = common::mount_game(testing(0), decision).await;
 
     let panel = z_index(&the_panel(&board));
     let modal = z_index(&common::one(&board.root, ".decision-modal"));
@@ -612,7 +584,7 @@ async fn a_card_modal_opened_during_a_test_renders_above_the_panel() {
         .at(OptionTarget::DiscardPile(INV))
         .answered_by(Responder::Investigator(INV)),
     );
-    let board = mount(game, search).await;
+    let board = common::mount_game(game, search).await;
 
     let panel = z_index(&the_panel(&board));
     let modal = z_index(&common::one(&board.root, ".card-modal"));
@@ -682,7 +654,7 @@ async fn a_board_entity_can_be_clicked_while_the_panel_is_up() {
         vec![ChoiceOption::new(OptionId(0), "Investigate")
             .at(OptionTarget::Location(LocationId(10)))],
     );
-    let mut board = mount(testing(0), outcome).await;
+    let mut board = common::mount_game(testing(0), outcome).await;
     assert!(panel(&board).is_some(), "the panel is up");
 
     common::click(&common::one(&board.root, ".map-location .menu-hit"));
@@ -690,20 +662,9 @@ async fn a_board_entity_can_be_clicked_while_the_panel_is_up() {
     common::click(&common::one(&board.root, ".context-menu .menu-item"));
     task::tick().await;
     assert_eq!(
-        submitted(&mut board),
+        common::submitted(&mut board),
         InputResponse::PickSingle(OptionId(0))
     );
-}
-
-/// The one response `board` submitted.
-fn submitted(board: &mut BoardHandle) -> InputResponse {
-    match board.rx.try_recv().expect("a frame after tick") {
-        ClientMessage::Submit {
-            action: PlayerAction::ResolveInput { response, .. },
-            ..
-        } => response,
-        other => panic!("expected a ResolveInput, got {other:?}"),
-    }
 }
 
 /// `el`'s computed `z-index`.

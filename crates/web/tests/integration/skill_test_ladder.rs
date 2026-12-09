@@ -92,11 +92,7 @@ async fn mount(session: &TestSession) -> BoardHandle {
     let outcome = EngineOutcome::AwaitingInput {
         request: session.prompt().clone(),
     };
-    common::mount_board(
-        common::hello(session.state().clone(), outcome),
-        &cards::TEST_REGISTRY,
-    )
-    .await
+    common::mount_game(session.state().clone(), outcome).await
 }
 
 /// The ladder's lit rungs and its step line, as mounted at `session`.
