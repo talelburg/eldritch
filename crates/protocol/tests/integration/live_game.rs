@@ -13,8 +13,8 @@ use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, 
 use game_core::test_support::{self, location, seat, TEST_REGISTRIES};
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
-use protocol::logged_answer::LoggedResponse;
-use protocol::{AccountId, Assignment, LogPosition, ServerMessage};
+use protocol::logged_answer::{LoggedResponse, Unrecordable};
+use protocol::{AccountId, Assignment, LogPosition, Refusal, ServerMessage};
 
 use crate::common;
 
@@ -268,6 +268,15 @@ fn a_stale_answer_for_another_accounts_investigator_is_refused_as_stale() {
         .expect_err("position 2 was answered already");
 
     assert_eq!(refused, Refused::StalePrompt);
+}
+
+#[test]
+fn an_unrecordable_answer_is_refused_as_unrecordable_not_failed() {
+    // Retrying an answer the log can't record fails the same way every time,
+    // so the client is told it's a bug, not invited to try again.
+    let refused = Refused::Unrecordable(Unrecordable::NotOffered(OptionId(999)));
+
+    assert_eq!(Refusal::from(refused), Refusal::Unrecordable);
 }
 
 #[test]

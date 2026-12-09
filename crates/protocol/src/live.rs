@@ -140,7 +140,7 @@ impl From<Refused> for Refusal {
             Refused::StalePrompt => Self::StalePrompt,
             Refused::NotYours => Self::NotYours,
             Refused::Engine(reason) => Self::Engine(reason),
-            unrecordable @ Refused::Unrecordable(_) => Self::Failed(unrecordable.to_string()),
+            Refused::Unrecordable(_) => Self::Unrecordable,
         }
     }
 }

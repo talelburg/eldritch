@@ -45,7 +45,14 @@ pub(crate) async fn create_game(
         session::unix_millis(),
     )
     .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .map_err(|error| {
+        tracing::error!(
+            game_id = game_id.as_str(),
+            error = %error,
+            "refusing to create a game: it couldn't be stored",
+        );
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     Ok((StatusCode::CREATED, Json(CreateGameResponse { game_id })))
 }
 

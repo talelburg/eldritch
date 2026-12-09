@@ -412,9 +412,10 @@ pub enum LobbyRefusal {
     /// The engine refused to seat the picks, for this reason: the game was
     /// not started, and the lobby is unchanged.
     Seating(String),
-    /// The lobby accepted the command but it couldn't be saved, for this
-    /// reason. Nothing changed, and the member may try again.
-    Failed(String),
+    /// The lobby accepted the command but it couldn't be saved. Nothing
+    /// changed, and the member may try again. The server logs the cause;
+    /// none of it crosses the wire.
+    Failed,
 }
 
 /// Which way [`Lobby::move_in_seating`] moves an investigator along the

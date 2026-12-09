@@ -94,7 +94,8 @@ impl ConnStatus {
 const SAVE_ERROR: &str = "Couldn't save, try again.";
 
 /// What the status bar says for a refusal that means this client has a bug
-/// ([`Refusal::Malformed`], [`Refusal::NotYours`]). The detail goes to the
+/// ([`Refusal::Malformed`], [`Refusal::NotYours`]), or that the server has
+/// one ([`Refusal::Unrecordable`]). The detail goes to the
 /// console.
 const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 
@@ -667,9 +668,13 @@ fn reduce_refusal(state: &mut ClientState, refusal: Refusal) {
         // The newer state is already here, or on its way.
         Refusal::StalePrompt => {}
         Refusal::Engine(reason) => state.last_rejection = Some(reason),
-        Refusal::Failed(reason) => {
-            leptos::logging::warn!("the server couldn't save an answer: {reason}");
+        Refusal::Failed => {
+            leptos::logging::warn!("the server couldn't save an answer");
             state.last_rejection = Some(SAVE_ERROR.into());
+        }
+        Refusal::Unrecordable => {
+            leptos::logging::error!("the server couldn't record an answer it accepted");
+            state.last_rejection = Some(CLIENT_BUG.into());
         }
         Refusal::Malformed => {
             leptos::logging::error!("the server couldn't parse a frame this client sent");
@@ -746,8 +751,8 @@ fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String
             leptos::logging::error!("this client started a lobby with no picks");
             CLIENT_BUG.into()
         }
-        LobbyRefusal::Failed(reason) => {
-            leptos::logging::warn!("the server couldn't save a lobby change: {reason}");
+        LobbyRefusal::Failed => {
+            leptos::logging::warn!("the server couldn't save a lobby change");
             SAVE_ERROR.into()
         }
         // The lobby offers only the pool's investigators, and only your own
@@ -1681,14 +1686,33 @@ mod tests {
     #[test]
     fn a_failed_refusal_shows_a_save_error() {
         let mut s = ClientState::default();
-        reduce(
-            &mut s,
-            ServerMessage::Rejected(Refusal::Failed("database is locked".into())),
-        );
+        reduce(&mut s, ServerMessage::Rejected(Refusal::Failed));
         assert_eq!(
             s.last_rejection.as_deref(),
             Some("Couldn't save, try again.")
         );
+    }
+
+    #[test]
+    fn an_unrecordable_refusal_shows_a_generic_error_not_a_retry() {
+        let mut s = ClientState::default();
+        reduce(&mut s, ServerMessage::Rejected(Refusal::Unrecordable));
+        assert_eq!(
+            s.last_rejection.as_deref(),
+            Some("Something went wrong. Reload if it keeps happening.")
+        );
+    }
+
+    #[test]
+    fn a_failed_lobby_refusal_shows_a_save_error() {
+        let mut s = ClientState::default();
+        reduce(
+            &mut s,
+            ServerMessage::LobbyRefused {
+                reason: LobbyRefusal::Failed,
+            },
+        );
+        assert_eq!(s.toast.as_deref(), Some("Couldn't save, try again."));
     }
 
     #[test]
