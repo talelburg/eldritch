@@ -1,7 +1,8 @@
 //! The board's ⋯ menu: Reassign `<investigator>`, over the members each may go
-//! to, then Delete for the creator. Also the waiting strip's *Reassign
-//! `<investigator>`* control, which opens the same members for one
-//! investigator.
+//! to, then Delete for the creator.
+//!
+//! The waiting strip's *Reassign `<investigator>`* control opens the same
+//! members for one investigator.
 //!
 //! Its entries are [`ClientState::reassignments`]: the creator's cover every
 //! investigator, a holder's only their own, a viewer has none, and a finished
