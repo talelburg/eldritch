@@ -248,10 +248,11 @@ fn two_helpers_are_asked_in_player_order_then_the_performer() {
     );
 }
 
-/// The helper's prompt names the performer's test and its difficulty, and
-/// every later prompt names the commits made so far, card and committer.
+/// The helper's prompt names the performer's test and its difficulty, and no
+/// prompt lists the commits made so far: the skill-test panel shows them, each
+/// with its committer, so the panel is the one place they are shown.
 #[test]
-fn each_prompt_names_the_commits_so_far() {
+fn no_prompt_lists_the_commits_so_far() {
     let session = rolands_test_with_two_helpers();
     let agnes_prompt = session.prompt().prompt.clone();
     assert!(
@@ -263,23 +264,13 @@ fn each_prompt_names_the_commits_so_far() {
     );
     assert!(!agnes_prompt.contains("Committed so far"), "{agnes_prompt}");
 
-    let agnes_commit = format!("Unexpected Courage ({})", session.state().name_of(AGNES));
     let session = session.commit(&[UNEXPECTED_COURAGE]);
     let daisy_prompt = session.prompt().prompt.clone();
-    assert!(
-        daisy_prompt.contains(&format!("Committed so far: {agnes_commit}.")),
-        "{daisy_prompt}"
-    );
+    assert!(!daisy_prompt.contains("Committed so far"), "{daisy_prompt}");
 
-    let daisy_commit = format!("Working a Hunch ({})", session.state().name_of(DAISY));
     let session = session.commit(&[WORKING_A_HUNCH]);
     let roland_prompt = session.prompt().prompt.clone();
-    assert!(
-        roland_prompt.contains(&format!(
-            "Committed so far: {agnes_commit}, {daisy_commit}."
-        )),
-        "{roland_prompt}"
-    );
+    assert!(!roland_prompt.contains("Committed so far"), "{roland_prompt}");
 }
 
 /// ST.8: *"Discard all cards that were committed to this skill test"*, each
