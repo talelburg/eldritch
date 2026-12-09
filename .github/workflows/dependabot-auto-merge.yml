@@ -1,11 +1,11 @@
 name: dependabot auto-merge
 
+# Nothing here reads a secret or runs the PR's code, so `pull_request`
+# suffices; GitHub blocks `pull_request_target` on public repositories.
 on: pull_request
 
 # A run Dependabot triggers gets a read-only GITHUB_TOKEN by default, and
-# this key raises it to what enabling auto-merge needs. Nothing here reads
-# a secret or runs the PR's code, so `pull_request_target`, which GitHub
-# blocks on public repositories, isn't needed.
+# this key raises it to what enabling auto-merge needs.
 permissions:
   pull-requests: write
   contents: write
