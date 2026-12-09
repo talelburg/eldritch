@@ -15,6 +15,7 @@ use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt as _, StreamExt as _};
 use game_core::engine::Registries;
+use protocol::live::Refused;
 use protocol::lobby::{Lobby, LobbyRefusal, Member};
 use protocol::{
     AccountId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_DELETED,
@@ -447,7 +448,7 @@ async fn handle_client_message(
                         None
                     }
                     Err(e) => Some(Disposition::Reply(Box::new(ServerMessage::Rejected(
-                        refusal(e),
+                        refusal(&room.game_id, e),
                     )))),
                 }
             }
@@ -518,12 +519,29 @@ fn lobby_refused(reason: LobbyRefusal) -> Disposition {
 }
 
 /// The refusal a client is sent for an answer [`GameSession::apply`] didn't
-/// apply. One the live game accepted but the store couldn't save is
-/// [`Refusal::Failed`], as is one the action log can't record.
-fn refusal(error: ApplyError) -> Refusal {
+/// apply to the game `game_id`. One the live game accepted but the store
+/// couldn't save is [`Refusal::Failed`]; one the action log can't record is
+/// [`Refusal::Unrecordable`]. Both are logged with their full cause, which
+/// the refusal doesn't carry.
+fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
     match error {
+        ApplyError::Refused(unrecordable @ Refused::Unrecordable(_)) => {
+            tracing::error!(
+                game_id = game_id.as_str(),
+                error = %unrecordable,
+                "refusing an answer: the engine accepted it but the action log can't record it",
+            );
+            unrecordable.into()
+        }
         ApplyError::Refused(refused) => refused.into(),
-        ApplyError::Session(error) => Refusal::Failed(error.to_string()),
+        ApplyError::Session(error) => {
+            tracing::error!(
+                game_id = game_id.as_str(),
+                error = %error,
+                "refusing an answer: it couldn't be stored",
+            );
+            Refusal::Failed
+        }
     }
 }
 

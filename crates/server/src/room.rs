@@ -25,7 +25,8 @@ const BROADCAST_CAPACITY: usize = 256;
 
 /// A loaded game's room.
 pub(crate) struct GameRoom {
-    game_id: GameId,
+    /// The id the game is stored and logged under.
+    pub(crate) game_id: GameId,
     /// The game, behind a mutex so changes serialize across connections.
     pub(crate) game: Mutex<RoomGame>,
     /// What the room broadcasts. Each event is sent once, shared: every
@@ -232,9 +233,14 @@ impl GameRoom {
         let mut changed = lobby.clone();
         command(&mut changed)?;
         let view = changed.view();
-        self.store_lobby(&view, departing)
-            .await
-            .map_err(|error| LobbyRefusal::Failed(error.to_string()))?;
+        self.store_lobby(&view, departing).await.map_err(|error| {
+            tracing::error!(
+                game_id = self.game_id.as_str(),
+                error = %error,
+                "refusing a lobby change: it couldn't be stored",
+            );
+            LobbyRefusal::Failed
+        })?;
         *lobby = changed;
         let view = Arc::new(view);
         let event = match departing {
@@ -276,7 +282,8 @@ impl GameRoom {
     ///
     /// [`Lobby::start`]'s refusal; [`LobbyRefusal::Started`] in a live room;
     /// [`LobbyRefusal::Seating`] if the engine refuses the seating; and
-    /// [`LobbyRefusal::Failed`] if it couldn't be stored.
+    /// [`LobbyRefusal::Failed`] if it couldn't otherwise be set up, or
+    /// couldn't be stored.
     pub(crate) async fn start(&self, account: AccountId) -> Result<(), LobbyRefusal> {
         let mut game = self.game.lock().await;
         let RoomGame::Lobby(lobby) = &*game else {
@@ -286,11 +293,23 @@ impl GameRoom {
         let new_game = GameSession::set_up(self.registries, self.game_id.clone(), account, start)
             .map_err(|error| match error {
             SessionError::Seating(reason) => LobbyRefusal::Seating(reason),
-            error => LobbyRefusal::Failed(error.to_string()),
+            error => {
+                tracing::error!(
+                    game_id = self.game_id.as_str(),
+                    error = %error,
+                    "refusing a start: the game couldn't be set up",
+                );
+                LobbyRefusal::Failed
+            }
         })?;
-        self.store_start(&new_game)
-            .await
-            .map_err(|error| LobbyRefusal::Failed(error.to_string()))?;
+        self.store_start(&new_game).await.map_err(|error| {
+            tracing::error!(
+                game_id = self.game_id.as_str(),
+                error = %error,
+                "refusing a start: the started game couldn't be stored",
+            );
+            LobbyRefusal::Failed
+        })?;
         let session = new_game.into_session(self.db.clone(), lobby.view().members);
         let live = Arc::new(session.live().clone());
         *game = RoomGame::Live(Box::new(session));
@@ -328,7 +347,14 @@ impl GameRoom {
                 .await
                 .map_err(|error| match error {
                     ReassignError::Refused(reason) => Refusal::Reassign(reason),
-                    ReassignError::Session(error) => Refusal::Failed(error.to_string()),
+                    ReassignError::Session(error) => {
+                        tracing::error!(
+                            game_id = self.game_id.as_str(),
+                            error = %error,
+                            "refusing a reassignment: it couldn't be stored",
+                        );
+                        Refusal::Failed
+                    }
                 })?;
         // Sent under the game's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that asked is.
