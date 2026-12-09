@@ -1,20 +1,24 @@
-//! Skill-test result panel: renders the just-resolved test — chaos token drawn,
-//! final total vs difficulty, pass/fail by N.
+//! The skill-test panel: the in-flight test, shown for its whole life, from
+//! ST.1 until ST.8 ends it. It replaces the result modal, and its result part
+//! is what that modal showed: the chaos token drawn, the final total vs difficulty, and
+//! pass/fail by N.
 //!
-//! It renders from the three things the store latches for it:
+//! The header reads the in-flight test off the game state every client holds.
+//! The result renders from the three things the store latches for it:
 //! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result),
 //! [`last_skill_test_difficulty`](crate::store::ClientState::last_skill_test_difficulty)
 //! and [`last_revealed_token`](crate::store::ClientState::last_revealed_token).
 //!
 //! It reads no live event batch: the three are routinely determined in
-//! different applies from each other and from the pause this renders on. It is
-//! a centred modal carrying **its own** Confirm — the acknowledge pause's only
-//! one.
+//! different applies from each other and from the pause the result renders on.
+//! At that pause the panel carries **its own** Confirm, the acknowledge pause's
+//! only one.
 
+use card_dsl::card_data::SkillKind;
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, InputKind};
 use game_core::event::{Event, FailureReason};
-use game_core::state::{ChaosToken, TokenResolution};
+use game_core::state::{ChaosToken, SkillTestId, TokenResolution};
 use leptos::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
@@ -34,7 +38,7 @@ pub struct SkillTestSummary {
     pub outcome: String,
 }
 
-/// The chaos token a test drew, as the modal shows it.
+/// The chaos token a test drew, as the panel shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DrawnToken {
     /// A numeric token, shown as its signed value (`+1`, `-2`): it has no
@@ -102,6 +106,35 @@ pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
     }
 }
 
+/// The panel's header for the in-flight test: its performer, its skill and its
+/// difficulty, as *"Roland Banks — Combat vs 4"*. `None` while no test is in
+/// flight. Pure.
+///
+/// The difficulty is the one the store latched from the test's
+/// `SkillTestStarted`. `Hello` clears that latch, so after a reconnect mid-test
+/// it is unknown, and the header leaves it out (*"Roland Banks — Combat"*)
+/// rather than guess.
+#[must_use]
+pub fn header(state: &ClientState) -> Option<String> {
+    let test = state.game.as_ref()?.current_skill_test()?;
+    let performer = state.investigator_name(test.investigator);
+    let skill = skill_name(test.skill);
+    Some(match state.last_skill_test_difficulty {
+        Some(difficulty) => format!("{performer} — {skill} vs {difficulty}"),
+        None => format!("{performer} — {skill}"),
+    })
+}
+
+/// A skill's name, as the header prints it.
+fn skill_name(skill: SkillKind) -> &'static str {
+    match skill {
+        SkillKind::Willpower => "Willpower",
+        SkillKind::Intellect => "Intellect",
+        SkillKind::Combat => "Combat",
+        SkillKind::Agility => "Agility",
+    }
+}
+
 /// The in-flight test's **provisional** verdict, for a prompt that arrives
 /// before the verdict is logged: `"Failing by 2"`, `"Succeeding by 1"`.
 ///
@@ -129,7 +162,7 @@ pub fn provisional_verdict(state: &ClientState) -> Option<String> {
     })
 }
 
-/// The drawn token and how it resolved, as the modal shows it.
+/// The drawn token and how it resolved, as the panel shows it.
 fn drawn_token(token: ChaosToken, resolution: TokenResolution) -> DrawnToken {
     if let ChaosToken::Numeric(n) = token {
         return DrawnToken::Numeric(n);
@@ -143,7 +176,7 @@ fn drawn_token(token: ChaosToken, resolution: TokenResolution) -> DrawnToken {
     }
 }
 
-/// How a symbol token resolved, as the modal words it: its modifier (`-2`),
+/// How a symbol token resolved, as the panel words it: its modifier (`-2`),
 /// `auto-fail` or `elder sign`.
 fn resolution_text(resolution: TokenResolution) -> String {
     match resolution {
@@ -175,12 +208,15 @@ fn token_view(token: Option<DrawnToken>) -> AnyView {
     }
 }
 
-/// True iff the skill-test result modal is up: the store is holding a resolution
-/// *and* the live prompt is the un-anchored `Confirm` acknowledge pause.
+/// True iff the panel's acknowledge state is live: the store is holding a
+/// resolution *and* the live prompt is the un-anchored `Confirm` acknowledge
+/// pause. The panel then carries that pause's only Confirm.
 ///
-/// Public because the prompt strip needs it — the modal carries that pause's only
-/// Confirm, so the strip must not render a second one. The rule lives here,
-/// with the view it governs, rather than being re-derived by the strip. Pure.
+/// Public because the prompt strip needs it: the strip must not render a
+/// second Confirm for the pause. The rule lives here, with the view it
+/// governs, rather than being re-derived by the strip. Not account-gated: every
+/// account sees the result, and only the Confirm is the answering account's.
+/// Pure.
 #[must_use]
 pub fn modal_is_live(state: &ClientState) -> bool {
     summarize(state).is_some()
@@ -191,44 +227,56 @@ pub fn modal_is_live(state: &ClientState) -> bool {
         )
 }
 
-/// Result modal for the just-resolved skill test.
-/// Renders nothing unless the store is holding a skill-test result
-/// *and* the live prompt is the un-anchored `Confirm` acknowledge pause — that
-/// pairing is what guarantees the modal always has a way out, since the modal
-/// carries the pause's only Confirm.
+/// The identity of the test in flight, which the panel's drag is keyed on.
+fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
+    Some(state.game.as_ref()?.current_skill_test()?.id)
+}
+
+/// The skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
+/// Renders nothing while no test is in flight.
 ///
-/// **Dismissible only by that button.** Clicking Confirm submits real engine
-/// input, so a backdrop click or an Escape key would advance the game on the
-/// player's behalf; neither is wired, deliberately. The backdrop is inert —
-/// it exists to stop the player scrolling past the token that decided the test.
+/// Every account sees it. It shows:
 ///
-/// **Draggable** ([`crate::drag`]). Since dismissal is engine input, a
-/// player who wants to check the board before acknowledging otherwise has no way
-/// to get the modal out of the way; dragging is that way, and the backdrop fades
-/// once the modal has been moved. The dismissal rule is untouched — moving the
-/// modal is not dismissing it, and a press that lands on Confirm starts no drag.
+/// - the [`header`], naming the performer, the skill and the difficulty;
+/// - the [`provisional_verdict`] while one stands, in Lucky! 01080's `when`
+///   window, where the prompt strip no longer shows it;
+/// - from the verdict on, the [`summarize`]d result: the drawn token, the
+///   total vs the difficulty and the outcome. The store holds the result until
+///   `SkillTestEnded`, so it stays on screen through ST.7;
+/// - at the acknowledge pause ([`modal_is_live`]), the pause's only Confirm,
+///   to the account answering it alone.
+///
+/// **No scrim.** The panel floats over a corner of the map and blocks nothing
+/// around it: a helper commits from the dock and the performer clicks the board
+/// while it is up. The decision modal and the card modal, which can open during
+/// a test, stack above it.
+///
+/// **Dismissible only by its Confirm**, which submits engine input; nothing
+/// else on the panel does.
+///
+/// **Draggable** ([`crate::drag`]), placed by its inset properties rather than a
+/// transform ([`Drag::offset_style`]), so a context menu opened inside it lands
+/// at the pointer. The drag is keyed on the test, so the panel returns to its
+/// corner when a new test starts and not at every prompt within one. A press
+/// on Confirm starts no drag.
 #[component]
-pub fn SkillTestResultView() -> impl IntoView {
+pub fn SkillTestPanel() -> impl IntoView {
     let store = store::use_store();
-    // The prompt's fingerprint: which applied batch a live modal is up for. The
-    // batch count is what tells one prompt from the next when neither liveness
-    // nor the rendered content does — two identical tests running back to back.
-    let drag = Drag::per_prompt(move || {
+    let test = Memo::new(move |_| store.with(test_in_flight));
+    let drag = Drag::per_prompt(move || test.get());
+    let header = move || store.with(header);
+    let verdict = move || {
+        store
+            .with(provisional_verdict)
+            .map(|v| view! { <p class="stp-verdict">{v}</p> })
+    };
+    let result = move || {
         let st = store.get();
-        modal_is_live(&st).then_some(st.log.len())
-    });
-    view! {
-        {move || {
-            let st = store.get();
-            if !modal_is_live(&st) {
-                return ().into_any();
-            }
-            let Some(s) = summarize(&st) else {
-                return ().into_any();
-            };
-            // Everyone sees the result; only the account answering the pause
-            // gets its Confirm.
-            let confirm = st.answer(InputResponse::Confirm).is_some().then(|| {
+        let s = summarize(&st)?;
+        // Everyone sees the result; only the account answering the pause gets
+        // its Confirm.
+        let confirm =
+            (modal_is_live(&st) && st.answer(InputResponse::Confirm).is_some()).then(|| {
                 view! {
                     <button
                         class="str-confirm"
@@ -245,33 +293,39 @@ pub fn SkillTestResultView() -> impl IntoView {
                     </button>
                 }
             });
-            view! {
-                // No `on:click` on the backdrop: dismissal is engine input.
-                <div class="str-backdrop" style=move || drag.scrim_style()></div>
-                <section
-                    class="skill-test-result"
-                    style=move || drag.transform_style()
-                    on:pointerdown=move |ev| drag.down(&ev)
-                    on:pointermove=move |ev| drag.movement(&ev)
-                    on:pointerup=move |ev| drag.up(&ev)
-                >
-                    <p class="str-token">"Chaos token: " {token_view(s.token)}</p>
-                    <p class="str-total">
-                        "Total " {s.total} " vs difficulty " {s.difficulty}
-                    </p>
-                    <p class="str-outcome">{s.outcome}</p>
-                    {confirm}
-                </section>
-            }
-            .into_any()
-        }}
+        Some(view! {
+            <div class="str-result">
+                <p class="str-token">"Chaos token: " {token_view(s.token)}</p>
+                <p class="str-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
+                <p class="str-outcome">{s.outcome}</p>
+                {confirm}
+            </div>
+        })
+    };
+    view! {
+        <Show when=move || test.get().is_some()>
+            <section
+                class="skill-test-panel"
+                style=move || drag.offset_style()
+                on:pointerdown=move |ev| drag.down(&ev)
+                on:pointermove=move |ev| drag.movement(&ev)
+                on:pointerup=move |ev| drag.up(&ev)
+            >
+                <p class="stp-header">{header}</p>
+                // The step ladder (#1400) goes here, under the header, and the
+                // committed cards (#1399) under it.
+                {verdict}
+                {result}
+            </section>
+        </Show>
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::card_data::SkillKind;
-    use game_core::state::InvestigatorId;
+    use card_dsl::dsl::SkillTestKind;
+    use game_core::state::{Continuation, GameStateBuilder, InvestigatorId};
+    use game_core::test_support;
 
     use super::*;
 
@@ -413,10 +467,60 @@ mod tests {
         assert!(s.outcome.contains("Succeeded by 0"), "{}", s.outcome);
     }
 
-    /// No token drawn at all is no token, which the modal shows as the em dash.
+    /// No token drawn at all is no token, which the panel shows as the em dash.
     #[test]
     fn no_token_when_none_was_drawn() {
         let s = summarize(&holding(Some(3), None, Some(succeeded(1)))).expect("a success summary");
         assert_eq!(s.token, None, "no token drawn at all");
+    }
+
+    /// A store whose game has Roland Banks performing a `skill` test, with
+    /// `difficulty` latched from its `SkillTestStarted`.
+    fn roland_testing(skill: SkillKind, difficulty: Option<i8>) -> ClientState {
+        let mut roland = test_support::test_investigator(1);
+        roland.name = "Roland Banks".to_owned();
+        let mut game = GameStateBuilder::new().with_investigator(roland).build();
+        game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(
+            test_support::test_skill_test(
+                SkillTestId(0),
+                InvestigatorId(1),
+                skill,
+                SkillTestKind::Plain,
+                4,
+            ),
+        )]);
+        ClientState {
+            game: Some(game),
+            last_skill_test_difficulty: difficulty,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_header_names_the_performer_the_skill_and_the_difficulty() {
+        assert_eq!(
+            header(&roland_testing(SkillKind::Combat, Some(4))).as_deref(),
+            Some("Roland Banks — Combat vs 4"),
+        );
+    }
+
+    /// `Hello` clears the latched difficulty, so after a reconnect mid-test it
+    /// is unknown, and the header leaves it out rather than guess.
+    #[test]
+    fn the_header_leaves_out_a_difficulty_it_does_not_know() {
+        assert_eq!(
+            header(&roland_testing(SkillKind::Willpower, None)).as_deref(),
+            Some("Roland Banks — Willpower"),
+        );
+    }
+
+    #[test]
+    fn no_header_without_a_test_in_flight() {
+        let idle = ClientState {
+            game: Some(GameStateBuilder::new().build()),
+            last_skill_test_difficulty: Some(4),
+            ..Default::default()
+        };
+        assert_eq!(header(&idle), None);
     }
 }

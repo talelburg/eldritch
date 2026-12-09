@@ -232,8 +232,9 @@ pub struct ClientState {
     pub last_rejection: Option<String>,
     /// Difficulty of the most recently *started* skill test, captured from
     /// `Event::SkillTestStarted` (which arrives in an earlier batch than the
-    /// resolution). The result panel pairs it with the latched
-    /// `SkillTestSucceeded`/`Failed` margin to show total-vs-difficulty.
+    /// resolution). The skill-test panel's header shows it, and its result
+    /// pairs it with the latched `SkillTestSucceeded`/`Failed` margin to show
+    /// total-vs-difficulty.
     /// Cleared by `Hello`.
     pub last_skill_test_difficulty: Option<i8>,
     /// The chaos token drawn by the most recent reveal, captured from
@@ -247,13 +248,13 @@ pub struct ClientState {
     /// until the batch that tears the test down. Latched for the same reason as
     /// the token, and for a sharper case: a reaction on `SkillTestResolved`
     /// suspends in the *same* batch as the outcome, so by the time the acknowledge
-    /// pause arrives the live batch is empty and the result panel had nothing to
+    /// pause arrives the live batch is empty and the result modal had nothing to
     /// render. Lita Chantler 01117 fires from that condition's `when` cell, before
     /// its resolve step logs the result, and Dr. Milan 01033 from its
     /// `after` cell, after it; both cells are walked before `AcknowledgeOutcome`,
     /// so either splits the batch. A prompt in the `when` cell therefore has no
-    /// result latched yet: the banner shows
-    /// [`provisional_verdict`](crate::skill_test_result::provisional_verdict)
+    /// result latched yet: the skill-test panel shows
+    /// [`provisional_verdict`](crate::skill_test_panel::provisional_verdict)
     /// there instead.
     /// Cleared by `SkillTestEnded`, by a new test's `SkillTestStarted`, and by
     /// `Hello`.

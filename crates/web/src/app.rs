@@ -24,7 +24,7 @@ use crate::prompt_strip::LeadStrip;
 #[cfg(target_arch = "wasm32")]
 use crate::sign_in::SignInView;
 #[cfg(target_arch = "wasm32")]
-use crate::skill_test_result::SkillTestResultView;
+use crate::skill_test_panel::SkillTestPanel;
 #[cfg(target_arch = "wasm32")]
 use crate::start_strip::StartStrip;
 use crate::status_bar::StatusBarView;
@@ -181,16 +181,17 @@ fn BoardStrip() -> impl IntoView {
     }
 }
 
-/// The board's in-game modals: the skill-test result, the decision modal and
+/// The board's in-game overlays: the skill-test panel, the decision modal and
 /// the card modal. Each is its own viewport-fixed overlay, and all of them
-/// sit inside the lockout wrapper with the board.
+/// sit inside the lockout wrapper with the board. The panel comes first, and
+/// its stylesheet band is below the modals', which can open during a test.
 #[component]
 fn BoardOverlays() -> impl IntoView {
     view! {
         {
             #[cfg(target_arch = "wasm32")]
             { view! {
-                <SkillTestResultView/>
+                <SkillTestPanel/>
                 <DecisionView/>
                 <CardModalView/>
             }.into_any() }

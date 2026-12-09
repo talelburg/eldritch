@@ -89,7 +89,7 @@ pub fn live_decision(cards: &CardRegistry, state: &ClientState) -> Option<Decisi
 /// Public because the prompt strips and the board's cards consult it — the
 /// modal is the sole surface, so the rule lives here, with the view it governs,
 /// rather than being re-derived by each of them (the pattern
-/// [`crate::skill_test_result::modal_is_live`] already set). Pure.
+/// [`crate::skill_test_panel::modal_is_live`] already set). Pure.
 #[must_use]
 pub fn modal_is_live(state: &ClientState) -> bool {
     live_decision_request(state).is_some()
@@ -154,7 +154,7 @@ fn decision_source(
 /// printed text, the engine's prompt, and one button per branch. **Dismissible
 /// only by choosing a branch** — every exit submits engine input, so a backdrop
 /// click or an Escape key would choose on the player's behalf; neither is wired,
-/// deliberately, the same rule the skill-test result modal follows.
+/// deliberately, the same rule the skill-test panel's Confirm follows.
 ///
 /// **Draggable** ([`crate::drag`]): a player choosing a First Aid mode can
 /// park the modal aside — the backdrop fades once it has been moved — and read
@@ -245,7 +245,7 @@ mod tests {
     use game_core::test_support::{self, location};
 
     use super::*;
-    use crate::skill_test_result;
+    use crate::skill_test_panel;
     use crate::store::{ConnStatus, RevealedToken};
 
     const FIRST_AID: &str = "01019";
@@ -446,9 +446,10 @@ mod tests {
             .is_none());
     }
 
-    /// The two modals cannot collide: the skill-test result modal requires the
-    /// live prompt to be the un-anchored acknowledge `Confirm`, and a decision is
-    /// a `PickSingle`. Mutually exclusive by construction (ADR 0015).
+    /// The decision modal and the skill-test panel's acknowledge state cannot
+    /// collide: the acknowledge state requires the live prompt to be the
+    /// un-anchored acknowledge `Confirm`, and a decision is a `PickSingle`.
+    /// Mutually exclusive by construction (ADR 0015).
     #[test]
     fn the_decision_and_skill_test_modals_are_mutually_exclusive() {
         let decision = awaiting(
@@ -457,8 +458,8 @@ mod tests {
         );
         assert!(modal_is_live(&decision));
         assert!(
-            !skill_test_result::modal_is_live(&decision),
-            "a decision is a PickSingle, so the result modal stands down",
+            !skill_test_panel::modal_is_live(&decision),
+            "a decision is a PickSingle, so the panel's acknowledge state stands down",
         );
 
         let mut ack = ClientState {
@@ -475,7 +476,7 @@ mod tests {
             ..awaiting(None, InputRequest::confirm("Acknowledge"))
         };
         ack.status = ConnStatus::Connected;
-        assert!(skill_test_result::modal_is_live(&ack));
+        assert!(skill_test_panel::modal_is_live(&ack));
         assert!(
             !modal_is_live(&ack),
             "the acknowledge pause is a Confirm, so the decision modal stands down",

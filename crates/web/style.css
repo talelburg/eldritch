@@ -455,9 +455,10 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 /* Interactivity S1/S2 (#536/#537): actionable glow + cursor-anchored menu. */
 /* `.map-location` sets `z-index:1` (a stacking context), so its fixed menu is
    confined to that band. The sticky `.action-bar` that used to overpaint it is
-   gone (#541), but the `z-index:20` lift stays: the log drawer (30) and the result
-   modal still sit above the board, and removing layout code on a reasoning chain
-   is how the map band breaks silently. Cards (`.card.actionable`) set no
+   gone (#541), but the `z-index:20` lift stays: the skill-test panel (10)
+   floats over the map and a node's open menu must clear it, the log drawer (30)
+   sits above the board, and removing layout code on a reasoning chain is how
+   the map band breaks silently. Cards (`.card.actionable`) set no
    z-index, so their menu escapes to the root context. The lift is keyed on
    `.has-menu` rather than on `.actionable`, because a rail token can be the
    node's only actionable surface and its menu needs the same band (#847). */
@@ -528,7 +529,6 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .strip-name { font-weight: bold; white-space: nowrap; }
 .strip-name::after { content: ":"; }
 :is(.prompt-strip, .lead-strip) .prompt { font-weight: bold; font-size: 1.05rem; margin-right: auto; }
-:is(.prompt-strip, .lead-strip) .provisional-verdict { font-style: italic; }
 :is(.prompt-strip, .lead-strip) .confirm {
     background: #1a1a1a; color: #fff; border: none; border-radius: 4px;
     padding: 0.4rem 1.1rem; font-weight: bold; cursor: pointer;
@@ -735,32 +735,41 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
-/* Skill-test result modal (#478 panel, made modal by #541): centred over an inert
-   scrim. The scrim has no click handler on purpose — dismissal submits engine
-   input, so only the Confirm button may do it. Both the scrim's background and
-   the modal's transform are set inline by drag.rs (#857): the scrim's alpha is a
-   function of how far the modal has been dragged rather than a constant, and the
-   drag offset rides inside this centring translate via calc, so there is one
-   transform rather than two properties fighting. */
-.str-backdrop { position: fixed; inset: 0; z-index: 28; }
-.skill-test-result {
-    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 29;
-    cursor: grab; min-width: 18rem; background: #fff; border: 2px solid #1a1a1a; border-radius: 6px;
-    padding: 1rem 1.5rem; text-align: center;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+/* Skill-test panel (#1322): the in-flight test, from ST.1 until ST.8 ends it.
+   It floats over the map's bottom-left corner, just above the dock, and has no
+   scrim, so the dock and the board stay usable while it is up. It grows
+   upward as the result arrives, never into the dock.
+   It is placed by `left`/`bottom` and never by a `transform`, which would
+   misplace the fixed context menus and popovers inside it; drag.rs hands the
+   drag offset in as `--drag-x`/`--drag-y`.
+   Its band is 10: above the map's nodes (1), below the raised band of a map
+   node whose menu or popover is open (20/21) and the context menus' backdrop
+   (15), so a menu opened under the panel shows above it, and below the
+   decision and card modals (28/29), which can open during a test. */
+.skill-test-panel {
+    --drag-x: 0px; --drag-y: 0px;
+    position: fixed; z-index: 10;
+    left: calc(1rem + var(--drag-x)); bottom: calc(40vh + 1rem - var(--drag-y));
+    cursor: grab; min-width: 16rem; max-width: 24rem; background: #fff;
+    border: 2px solid #1a1a1a; border-radius: 6px; padding: 0.6rem 1rem;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
-.skill-test-result .str-outcome { font-weight: bold; font-size: 1.1rem; }
+.skill-test-panel p { margin: 0.25rem 0; }
+.skill-test-panel .stp-header { font-weight: bold; }
+.skill-test-panel .stp-verdict { font-style: italic; }
+.skill-test-panel .str-result { border-top: 1px solid #ddd; margin-top: 0.4rem; padding-top: 0.3rem; }
+.skill-test-panel .str-outcome { font-weight: bold; font-size: 1.1rem; }
 .str-confirm {
     background: #1a1a1a; color: #fff; border: none; border-radius: 4px;
     padding: 0.4rem 1.4rem; font-weight: bold; cursor: pointer;
 }
 
 /* Decision modal (#856): a choice among alternatives printed on one card
-   presents itself the moment it arises. The same scrim-and-card shape as the
-   skill-test result modal, and stacked in the same band — the two cannot be up
-   at once (a decision is a PickSingle, that pause is a Confirm), so they never
-   compete. No click handler on the scrim: every exit is engine input, and
-   dragging the modal aside (#857) is not one of them. */
+   presents itself the moment it arises. Centred over a scrim, above the
+   skill-test panel (10), whose acknowledge Confirm it can never be up with
+   (a decision is a PickSingle, that pause is a Confirm). No click handler on
+   the scrim: every exit is engine input, and dragging the modal aside (#857)
+   is not one of them. */
 .decision-backdrop { position: fixed; inset: 0; z-index: 28; }
 .decision-modal {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 29;

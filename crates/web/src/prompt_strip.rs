@@ -17,8 +17,8 @@
 //! **un-anchored** options and those anchored to a card committed to the skill
 //! test (no board surface renders those yet), a `PickMultiple` commit's Confirm
 //! (submitting the `MultiSelect` selection), a skippable prompt's Pass, and a
-//! fallback Confirm for an un-anchored `Confirm` the skill-test result modal is
-//! not already carrying. In a window several answer, each strip carries only
+//! fallback Confirm for an un-anchored `Confirm` the skill-test panel is not
+//! already carrying. In a window several answer, each strip carries only
 //! its own investigator's options and a Pass for them alone (ADR 0019). A strip
 //! with nothing to say and nothing to offer renders nothing. wasm-only —
 //! submits via `OutboundTx`.
@@ -35,7 +35,7 @@ use leptos::prelude::*;
 use crate::interaction::MultiSelect;
 use crate::prompt_layout::{self, AboveBoard, OpenTab};
 use crate::store::ClientState;
-use crate::{card, card_modal, controls, decision, skill_test_result, store};
+use crate::{card, card_modal, controls, decision, skill_test_panel, store};
 
 /// `investigator`'s strip, headed with their name: the dock renders it while
 /// their tab is open. It renders nothing unless the live prompt asks them and
@@ -145,8 +145,7 @@ fn strip_contents(
 ) -> Option<AnyView> {
     // A decision has its own modal, and that modal is its *sole* surface: the
     // strip renders neither its text nor its branches. The predicate lives
-    // with the view it governs, exactly as the skill-test result modal's does
-    // below. The strip's other controls stay — a Pass with nowhere else to go
+    // with the view it governs, exactly as the skill-test panel's does below. The strip's other controls stay — a Pass with nowhere else to go
     // must not vanish with the text.
     let decision_is_live = decision::modal_is_live(state);
     // The open-turn menu is the one prompt whose *text* the strip swallows —
@@ -163,13 +162,6 @@ fn strip_contents(
     // strip reads too.
     let suppress_text = prompt_layout::suppresses_text(state, request);
     let prompt = (!suppress_text).then(|| request.prompt.clone());
-    // A prompt inside a skill test's verdict, before the verdict is logged —
-    // Lucky! 01080's `when` cell — says how the test stands, since the result
-    // modal comes only after it.
-    let verdict = prompt
-        .is_some()
-        .then(|| skill_test_result::provisional_verdict(state))
-        .flatten();
 
     // Option buttons — the live prompt's **un-anchored** options only; an
     // anchored option renders on its board card and must not render twice.
@@ -217,15 +209,15 @@ fn strip_contents(
         _ => None,
     };
 
-    // Confirm — a fallback for an un-anchored `Confirm` the skill-test result
-    // modal is not already carrying its own button for. The acknowledge pause
-    // renders on the modal (which is what makes it un-dismissible except by
+    // Confirm — a fallback for an un-anchored `Confirm` the skill-test panel
+    // is not already carrying its own button for. The acknowledge pause
+    // renders on the panel (which is what makes it un-dismissible except by
     // that button); anything *else* un-anchored and option-less would
     // otherwise be unreachable.
     let confirm_fallback = (share.carries_confirm()
         && request.kind == InputKind::Confirm
         && request.target.is_none()
-        && !skill_test_result::modal_is_live(state))
+        && !skill_test_panel::modal_is_live(state))
     .then(|| {
         let confirm = move |_| controls::submit(InputResponse::Confirm);
         view! { <button class="confirm" on:click=confirm>"Confirm"</button> }
@@ -260,7 +252,6 @@ fn strip_contents(
     Some(
         view! {
             {prompt.map(|p| view! { <span class="prompt">{p}</span> })}
-            {verdict.map(|v| view! { <span class="provisional-verdict">{v}</span> })}
             {option_btns}
             {confirm_btn}
             {confirm_fallback}

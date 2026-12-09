@@ -235,7 +235,7 @@ async fn renders_the_prompt_text() {
 async fn an_unanchored_confirm_gets_text_and_a_confirm_button() {
     // The strip is the floor, so a prompt the
     // client does not specifically home still tells the player the engine is
-    // waiting — and an un-anchored `Confirm` the result modal is not carrying gets
+    // waiting — and an un-anchored `Confirm` the skill-test panel is not carrying gets
     // a Confirm here rather than being unreachable.
     let mut rx = mount(
         test_support::awaiting_confirm_input("Something happened"),

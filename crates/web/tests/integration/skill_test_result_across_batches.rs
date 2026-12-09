@@ -1,5 +1,5 @@
-//! Regression for #853: the skill-test result modal survives a reaction between
-//! the result and the acknowledge pause.
+//! Regression for #853: the skill-test panel's result survives a reaction
+//! between the result and the acknowledge pause.
 //!
 //! **Native, not wasm** — every other file in this directory drives the DOM in a
 //! headless browser; this one drives the *engine*. It runs the server's own
@@ -57,7 +57,7 @@ use game_core::test_support::{self, enemy, location, seat, TestSession};
 use protocol::live::LiveGame;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{AccountId, Applied, Assignment, LogPosition, ServerMessage};
-use web::skill_test_result;
+use web::skill_test_panel;
 use web::store::{self, ClientState};
 
 /// Lita Chantler.
@@ -144,8 +144,8 @@ fn board(lita_in_play: bool) -> GameState {
         .open_turn(OTHER)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .build();
-    // The server's default, and the only setting under which the modal exists
-    // at all: without it the acknowledge pause never surfaces.
+    // The server's default, and the only setting under which the panel's
+    // acknowledge state exists at all: without it the acknowledge pause never surfaces.
     state.interactive_acknowledge = true;
     state
 }
@@ -248,7 +248,7 @@ fn drive(state: GameState, action: &TurnAction) -> Vec<Pause> {
         };
         pauses.push(Pause {
             prompt: request.kind,
-            modal_live: skill_test_result::modal_is_live(&client),
+            modal_live: skill_test_panel::modal_is_live(&client),
         });
         // The test is over once ST.8 has torn it down; past that is turn
         // plumbing, which drives into the next action menu.
@@ -267,8 +267,8 @@ fn drive(state: GameState, action: &TurnAction) -> Vec<Pause> {
     pauses
 }
 
-/// Whether the modal was live at the acknowledge `Confirm` — the one pause it
-/// renders on.
+/// Whether the panel's acknowledge state was live at the acknowledge
+/// `Confirm`, the one pause it renders on.
 fn modal_at_acknowledge(pauses: &[Pause]) -> bool {
     pauses
         .iter()
@@ -278,30 +278,30 @@ fn modal_at_acknowledge(pauses: &[Pause]) -> bool {
 }
 
 /// The control: with no reaction in the way, the resolution and the acknowledge
-/// arrive in one batch and the modal renders. This is what made the bug look
+/// arrive in one batch and the result renders. This is what made the bug look
 /// like Lita's fault rather than the store's.
 #[test]
-fn a_plain_attack_shows_the_result_modal() {
+fn a_plain_attack_shows_the_result() {
     assert!(modal_at_acknowledge(&fight_ghoul(false)));
 }
 
 /// A `when`-cell reaction between the verdict and the acknowledge: Lita's window
 /// comes before the result is logged, so her pick's batch carries both.
 #[test]
-fn an_attack_through_litas_reaction_window_still_shows_the_result_modal() {
+fn an_attack_through_litas_reaction_window_still_shows_the_result() {
     assert!(modal_at_acknowledge(&fight_ghoul(true)));
 }
 
 /// Regression for #853: with Dr. Milan in play the result lands in the batch that opens his
-/// `after` window, and the acknowledge's batch is empty — so a modal that reads
+/// `after` window, and the acknowledge's batch is empty — so a result that reads
 /// only the live batch never renders, and the player is asked to acknowledge a
 /// result they were never shown.
 #[test]
-fn an_investigation_through_milans_reaction_window_still_shows_the_result_modal() {
+fn an_investigation_through_milans_reaction_window_still_shows_the_result() {
     assert!(modal_at_acknowledge(&investigate_with_milan()));
 }
 
-/// The latch is not a leak: once the test is torn down the modal is gone, so a
+/// The latch is not a leak: once the test is torn down the result is gone, so a
 /// later un-anchored `Confirm` cannot resurrect the last test's result.
 #[test]
 fn the_result_does_not_survive_the_end_of_its_own_test() {
@@ -328,7 +328,7 @@ fn the_result_does_not_survive_the_end_of_its_own_test() {
         }),
     );
     assert!(
-        skill_test_result::summarize(&client).is_none(),
+        skill_test_panel::summarize(&client).is_none(),
         "SkillTestEnded clears the retained result",
     );
 }

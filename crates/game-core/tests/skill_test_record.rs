@@ -3,7 +3,7 @@
 //! total the ST.6 comparison used (`ResolvedTest::total`).
 //!
 //! The web client still reconstructs both from the store's event latches
-//! (`crates/web/src/skill_test_result.rs`). These fields let it read them off
+//! (`crates/web/src/skill_test_panel.rs`). These fields let it read them off
 //! state. They are records only: the engine never
 //! reads either back (ADR 0005, ADR 0007).
 //!

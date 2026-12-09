@@ -1,14 +1,14 @@
-//! Drag-to-move for a centred modal.
+//! Drag-to-move for a centred modal, and for the skill-test panel.
 //!
 //! A modal that covers the board answers one question and hides everything the
 //! player might want to check while answering it. This lets them shove it aside
-//! rather than dismiss it — which for the skill-test result modal is the only
-//! move they have, since dismissal submits engine input (`skill_test_result`'s
-//! *"dismissible only by that button"*).
+//! rather than dismiss it, since dismissal submits engine input. The
+//! skill-test panel has no scrim, but it floats over the map for a whole test,
+//! and dragging it is how a player sees what it covers.
 //!
 //! # Shape
 //!
-//! One [`Drag`] per modal, `Copy`, holding two signals. The view spends it in
+//! One [`Drag`] per surface, `Copy`, holding two signals. A modal spends it in
 //! three places — the scrim's style, the modal's transform, and the pointer
 //! handlers:
 //!
@@ -25,6 +25,10 @@
 //! }
 //! ```
 //!
+//! The skill-test panel spends it in two: [`Drag::offset_style`] in place of
+//! the transform, because the panel holds context menus that a transform would
+//! misplace, and the pointer handlers. It has no scrim.
+//!
 //! **The scrim fades once the modal has been moved.** Dragging a modal off the
 //! centre is a request to see what is underneath, and a scrim at full strength
 //! refuses it — so the two are one gesture, not two. The scrim keeps *some*
@@ -33,9 +37,11 @@
 //!
 //! **Drag state is per prompt**, so each newly-opened modal appears centred: a
 //! position persisted across prompts can strand a modal half off-screen after a
-//! window resize, which then needs its own affordance to dig out of. Both views
-//! mount once for the app's lifetime, so [`Drag::per_prompt`] is what ties the
-//! offset to the prompt rather than to the mount.
+//! window resize, which then needs its own affordance to dig out of. Every view
+//! mounts once for the app's lifetime, so [`Drag::per_prompt`] is what ties the
+//! offset to the prompt rather than to the mount. The skill-test panel lives
+//! for a whole test, across many prompts, so its fingerprint is the test
+//! rather than the prompt: it returns to its corner when a new test starts.
 //!
 //! # Two targets, one piece of markup
 //!
@@ -108,6 +114,20 @@ pub fn transform_style(offset: (f64, f64)) -> String {
     format!("transform: translate(calc(-50% + {x}px), calc(-50% + {y}px));")
 }
 
+/// The offset as the two custom properties `--drag-x` and `--drag-y`, for a
+/// surface whose stylesheet places it with `left`/`bottom` and adds them in.
+///
+/// **No `transform`.** A transformed ancestor becomes the containing block of
+/// its `position: fixed` descendants, so the context menu and popover a surface
+/// holds would open offset from the pointer (the rule `board.rs` keeps for the
+/// map box). The skill-test panel holds card tiles with menus, so it moves by
+/// its inset properties instead. Pure.
+#[must_use]
+pub fn offset_style(offset: (f64, f64)) -> String {
+    let (x, y) = offset;
+    format!("--drag-x: {x}px; --drag-y: {y}px;")
+}
+
 /// The alpha a modal's scrim shows at `offset`: [`FULL`] while the modal is
 /// centred, [`FADED`] once it has been moved. Pure.
 #[must_use]
@@ -161,6 +181,13 @@ impl Drag {
     #[must_use]
     pub fn transform_style(self) -> String {
         transform_style(self.offset.get())
+    }
+
+    /// The offset as `--drag-x`/`--drag-y`, for a surface placed by its inset
+    /// properties rather than by a transform ([`offset_style`]). Reactive.
+    #[must_use]
+    pub fn offset_style(self) -> String {
+        offset_style(self.offset.get())
     }
 
     /// The scrim's `background`, faded once the modal has been moved. Reactive.
@@ -300,6 +327,16 @@ mod tests {
             transform_style((40.0, -30.0)),
             "transform: translate(calc(-50% + 40px), calc(-50% + -30px));"
         );
+    }
+
+    /// A surface that holds context menus places its offset with no
+    /// `transform`, which would misplace the fixed menus inside it: the offset
+    /// is handed to the stylesheet's own `left`/`bottom` as two properties.
+    #[test]
+    fn the_offset_is_handed_to_the_stylesheet_without_a_transform() {
+        let style = offset_style((40.0, -30.0));
+        assert_eq!(style, "--drag-x: 40px; --drag-y: -30px;");
+        assert!(!style.contains("transform"), "{style}");
     }
 
     #[test]

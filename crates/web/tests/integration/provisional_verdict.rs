@@ -6,9 +6,9 @@
 //! > Get +2 to your skill value for that test.
 //!
 //! It is offered in `SkillTestResolved`'s `when` cell, and the
-//! `SkillTestFailed` line is logged only after that cell, so the result modal
-//! has nothing to render yet. The prompt strip reads the provisional verdict off the
-//! live test frame instead, and the engine keeps that frame current between
+//! `SkillTestFailed` line is logged only after that cell, so the panel has no
+//! result to render yet. The skill-test panel reads the provisional verdict off
+//! the live test frame instead, and the engine keeps that frame current between
 //! two Lucky!s.
 //!
 //! **Native, not wasm**: it drives the engine and folds each step's state
@@ -24,7 +24,7 @@ use game_core::state::{
 use game_core::test_support::{seat, TestSession};
 use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, LogPosition, ServerMessage};
-use web::skill_test_result;
+use web::skill_test_panel;
 use web::store::{self, ClientState};
 
 const LUCKY: &str = "01080";
@@ -69,11 +69,11 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     assert_eq!(window.offered_at(&lucky()), 2, "{:?}", window.prompt());
     let shown = client(&window);
     assert!(
-        skill_test_result::summarize(&shown).is_none(),
+        skill_test_panel::summarize(&shown).is_none(),
         "nothing logged yet"
     );
     assert_eq!(
-        skill_test_result::provisional_verdict(&shown).as_deref(),
+        skill_test_panel::provisional_verdict(&shown).as_deref(),
         Some("Failing by 3")
     );
 
@@ -81,7 +81,7 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     let window = window.pick_nth_at(lucky(), 0);
     assert_eq!(window.offered_at(&lucky()), 1, "{:?}", window.prompt());
     assert_eq!(
-        skill_test_result::provisional_verdict(&client(&window)).as_deref(),
+        skill_test_panel::provisional_verdict(&client(&window)).as_deref(),
         Some("Failing by 1")
     );
 }
