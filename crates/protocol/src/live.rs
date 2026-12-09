@@ -31,7 +31,7 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::{CardCode, GameState, Phase};
 use serde::{Deserialize, Serialize};
 
-use crate::event_log::Answered;
+use crate::event_log::{Answered, BatchHeader, LogBatch};
 use crate::lobby::Member;
 use crate::logged_answer::{self, LoggedAnswer, Unrecordable};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
@@ -44,8 +44,9 @@ pub struct LiveGame {
     /// The outcome of the last apply, or setup's for a game with no answers
     /// yet: the prompt the game awaits, if any.
     outcome: EngineOutcome,
-    /// The events scenario setup emitted, carried in every `Hello`.
-    setup_events: Vec<Event>,
+    /// The **event log**: setup's batch, then one batch per applied answer,
+    /// carried whole in every `Hello`.
+    log: Vec<LogBatch>,
     /// The log position of the prompt the game awaits: the number of answers
     /// in the log, which is where the next one is stored.
     prompt: LogPosition,
@@ -148,13 +149,14 @@ impl LiveGame {
     /// The live game `creator` created, at `state`, whose last apply (or
     /// setup) left `outcome`, awaiting the answer at log position `prompt`,
     /// and each investigator answered for by the account `assignment` gives
-    /// them to. It has no members until [`with_members`](Self::with_members)
-    /// gives it them.
+    /// them to. `log` is its **event log** so far: setup's batch first, then
+    /// one batch per answer already applied. It has no members until
+    /// [`with_members`](Self::with_members) gives it them.
     #[must_use]
     pub fn new(
         state: GameState,
         outcome: EngineOutcome,
-        setup_events: Vec<Event>,
+        log: Vec<LogBatch>,
         prompt: LogPosition,
         assignment: Assignment,
         creator: AccountId,
@@ -163,7 +165,7 @@ impl LiveGame {
         Self {
             state,
             outcome,
-            setup_events,
+            log,
             prompt,
             assignment,
             creator,
@@ -220,10 +222,11 @@ impl LiveGame {
         &self.outcome
     }
 
-    /// The events scenario setup emitted.
+    /// The **event log**: setup's batch, then one batch per applied answer,
+    /// in order.
     #[must_use]
-    pub fn setup_events(&self) -> &[Event] {
-        &self.setup_events
+    pub fn log(&self) -> &[LogBatch] {
+        &self.log
     }
 
     /// The log position of the prompt the game awaits: the one a submit must
@@ -252,7 +255,7 @@ impl LiveGame {
             prompt: self.prompt(),
             state: Box::new(view_for(account, self.state.clone())),
             outcome: self.outcome.clone(),
-            events: self.setup_events.clone(),
+            log: self.log.clone(),
         }
     }
 
@@ -348,6 +351,13 @@ impl LiveGame {
         self.prompt = answered.next();
         self.state = accepted.state.clone();
         self.outcome = accepted.outcome.clone();
+        self.log.push(LogBatch {
+            header: BatchHeader::Answer {
+                by: accepted.answer.investigator,
+                what: what.clone(),
+            },
+            events: accepted.events.clone(),
+        });
         Committed(Applied {
             answered,
             by: accepted.answer.investigator,

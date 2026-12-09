@@ -12,6 +12,7 @@ use game_core::engine::{EngineOutcome, OptionId, Responder};
 use game_core::event::Event;
 use game_core::state::game_state::GameState;
 use game_core::state::investigator::InvestigatorId;
+use protocol::event_log::{Answered, BatchHeader, MultiPick};
 use protocol::logged_answer::ReplayFailure;
 use protocol::GameId;
 use server::db::MIGRATOR;
@@ -41,6 +42,14 @@ async fn a_played_game_resumes_at_the_same_state_and_outcome() {
         )
         .await
         .expect("accepted");
+    session
+        .apply(
+            common::test_account(&pool).await,
+            session.live().prompt(),
+            pick(turn_option(&session, "Gain resource")),
+        )
+        .await
+        .expect("accepted");
 
     let loaded = GameSession::load(pool, common::REGISTRIES, &GameId::new("played"))
         .await
@@ -49,7 +58,34 @@ async fn a_played_game_resumes_at_the_same_state_and_outcome() {
 
     assert_eq!(loaded.live().state(), session.live().state());
     assert_eq!(loaded.live().outcome(), session.live().outcome());
-    assert_eq!(loaded.live().setup_events(), session.live().setup_events());
+    let headers: Vec<_> = loaded.live().log().iter().map(|b| &b.header).collect();
+    assert_eq!(
+        headers,
+        [
+            &BatchHeader::Setup,
+            &BatchHeader::Answer {
+                by: InvestigatorId(1),
+                what: Answered::PickMultiple {
+                    picking: MultiPick::Mulligan,
+                    labels: Vec::new(),
+                    hidden: true,
+                },
+            },
+            &BatchHeader::Answer {
+                by: InvestigatorId(1),
+                what: Answered::Pick {
+                    label: "Gain resource".to_string(),
+                    hidden: false,
+                },
+            },
+        ],
+        "setup's batch, then one per answer",
+    );
+    assert_eq!(
+        loaded.live().log(),
+        session.live().log(),
+        "the reloaded event log is the live session's, batch for batch",
+    );
 }
 
 #[tokio::test]

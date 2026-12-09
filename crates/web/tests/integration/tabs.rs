@@ -100,7 +100,7 @@ pub(crate) async fn mount_table_at(
         prompt: LogPosition(0),
         state: Box::new(game),
         outcome,
-        events: Vec::new(),
+        log: Vec::new(),
     })
     .expect("a Hello serializes");
     store::receive(&mut client, &frame);

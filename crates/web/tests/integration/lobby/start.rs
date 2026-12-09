@@ -92,7 +92,7 @@ fn hello_after_start(you: AccountId) -> String {
         prompt: LogPosition(0),
         state: Box::new(daisy_and_roland_seated()),
         outcome: EngineOutcome::Done,
-        events: Vec::new(),
+        log: Vec::new(),
     })
     .expect("a Hello serializes")
 }

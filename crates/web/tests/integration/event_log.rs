@@ -133,7 +133,7 @@ async fn log_drawer_starts_closed_and_opens_from_its_toggle() {
 }
 
 /// The event log's text after a socket hands the store a `Hello` from
-/// `build` carrying setup's events.
+/// `build` whose event log is setup's batch.
 async fn log_after_a_hello_from(build: &str) -> String {
     let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
     let frame = common::hello_frame(
@@ -142,7 +142,10 @@ async fn log_after_a_hello_from(build: &str) -> String {
             .with_investigator(test_support::test_investigator(1))
             .build(),
         EngineOutcome::Done,
-        vec![Event::ScenarioStarted],
+        vec![LogBatch {
+            header: BatchHeader::Setup,
+            events: vec![Event::ScenarioStarted],
+        }],
     );
     store.update(|s| {
         store::receive(s, &frame);

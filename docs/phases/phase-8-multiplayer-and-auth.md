@@ -154,8 +154,8 @@ hides a searched or looked-at card, a mulligan's cards and a weakness set aside
 at setup from the other accounts) follows #1243 (✅ PR #1380). #1354 (✅ PR #1389,
 prompts stop prefixing the investigator's name) follows #1242 (✅ PR #1353).
 
-**6. Reconnect and presence.** #587 and #582, after #1230 (✅ PR #1297), put the
-full history in `Hello`. #1232 follows #1230 (✅ PR #1297), #1140 (✅ PR #1290)
+**6. Reconnect and presence.** #587 (✅ PR #1406) and #582, after #1230
+(✅ PR #1297), put the full history in `Hello`. #1232 follows #1230 (✅ PR #1297), #1140 (✅ PR #1290)
 and #1241 (✅ PR #1349).
 
 **7. Hardening.** #584 after #1225 (✅ PR #1261), #585 after #1236 (✅ PR #1271),

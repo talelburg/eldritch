@@ -173,13 +173,14 @@ pub struct ClientState {
     /// resolution). The skill-test panel's header shows it, and its result
     /// pairs it with the latched `SkillTestSucceeded`/`Failed` margin to show
     /// total-vs-difficulty.
-    /// Cleared by `Hello`.
+    /// Rebuilt by `Hello` from its log.
     pub last_skill_test_difficulty: Option<i8>,
     /// The chaos token drawn by the most recent reveal, captured from
     /// `Event::ChaosTokenRevealed` with how it resolved. Latched for the same
     /// reason as the difficulty: a symbol token whose ST.4 effect suspends for
     /// input puts the reveal in an earlier batch than the outcome.
-    /// Cleared by a new test's `SkillTestStarted` and by `Hello`.
+    /// Cleared by a new test's `SkillTestStarted`, and rebuilt by `Hello`
+    /// from its log.
     pub last_revealed_token: Option<RevealedToken>,
     /// The most recent skill test's resolution — the `SkillTestSucceeded` or
     /// `SkillTestFailed` event itself — held from the batch that determined it
@@ -194,11 +195,12 @@ pub struct ClientState {
     /// result latched yet: the skill-test panel shows
     /// [`provisional_verdict`](crate::skill_test_panel::provisional_verdict)
     /// there instead.
-    /// Cleared by `SkillTestEnded`, by a new test's `SkillTestStarted`, and by
-    /// `Hello`.
+    /// Cleared by `SkillTestEnded` and by a new test's `SkillTestStarted`, and
+    /// rebuilt by `Hello` from its log.
     pub last_skill_test_result: Option<Event>,
-    /// Full accumulated event history, grouped per applied submit, oldest
-    /// first. Cleared by `Hello`. The event-log panel renders this.
+    /// The **event log**: setup's batch, then one batch per applied answer,
+    /// oldest first. Replaced by `Hello`'s, then extended by each `Applied`.
+    /// The event-log panel renders this.
     pub log: Vec<LogBatch>,
 }
 
@@ -499,7 +501,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             prompt,
             state: s,
             outcome,
-            events,
+            log,
         } => {
             state.start_strip = state
                 .lobby
@@ -515,16 +517,16 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.outcome = Some(outcome);
             state.prompt = prompt;
             state.last_rejection = None;
+            // The latches are rebuilt from the log rather than kept: they
+            // belong to the game the log records, which may have moved on
+            // while this client was away.
             state.last_skill_test_difficulty = None;
             state.last_revealed_token = None;
             state.last_skill_test_result = None;
-            state.log = Vec::new();
-            if !events.is_empty() {
-                state.log.push(LogBatch {
-                    header: BatchHeader::Setup,
-                    events,
-                });
+            for batch in &log {
+                latch_skill_test(state, &batch.events);
             }
+            state.log = log;
         }
         ServerMessage::Lobby {
             build: _,
@@ -555,64 +557,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.outcome = Some(outcome);
             state.game = Some(*s);
             state.prompt = prompt;
-            // Walk the batch in order, latching what the result panel renders
-            // from. Order matters within a batch as much as across batches:
-            // `SkillTestStarted` clears the *previous* test's token and result,
-            // and a batch may legitimately carry the end of one test and the
-            // start of the next.
-            //
-            // Why latch at all: a resolution can span several apply batches, so
-            // the batch holding the outcome need not be the one holding the
-            // reveal, nor the one the acknowledge pause arrives on. Two known
-            // splitters — an ST.4 effect that suspends for input, The
-            // Gathering's Tablet dealing damage with a soak target in play,
-            // and a reaction on `SkillTestResolved`, which fires in the
-            // same apply as the outcome and pushes the acknowledge into a batch
-            // of its own.
-            for event in &events {
-                match event {
-                    // The difficulty announced at ST.1. Exact in current scope:
-                    // the difficulty is a live query rather than a
-                    // stored number, so this is the difficulty *at ST.1* and the
-                    // margin is computed against the ST.6 re-read — but no
-                    // in-corpus card changes an investigated location's shroud or
-                    // an attacked enemy's fight or evade mid-test, so the two
-                    // agree. The alternative is reading the modified difficulty
-                    // off the still-live in-flight frame; that would be immune to
-                    // (a) a reconnect mid-pause (`Hello` clears this cache) and
-                    // (b) the first card that does move it mid-test. Revisit when
-                    // either lands.
-                    Event::SkillTestStarted { difficulty, .. } => {
-                        state.last_skill_test_difficulty = Some(*difficulty);
-                        // A new test invalidates the previous test's token and
-                        // result. The difficulty needs no such clear — every test
-                        // re-announces its own — but a test whose determination is
-                        // already known draws no token at all (ST.3 and ST.4 do
-                        // not happen), so without this the panel would name the
-                        // *previous* test's token instead of the em dash.
-                        state.last_revealed_token = None;
-                        state.last_skill_test_result = None;
-                    }
-                    Event::ChaosTokenRevealed { token, resolution } => {
-                        state.last_revealed_token = Some(RevealedToken {
-                            token: *token,
-                            resolution: *resolution,
-                        });
-                    }
-                    Event::SkillTestSucceeded { .. } | Event::SkillTestFailed { .. } => {
-                        state.last_skill_test_result = Some(event.clone());
-                    }
-                    // ST.8 teardown: the test is over, so its result stops being
-                    // the one the panel would render. Without this the modal's
-                    // other guard — an un-anchored `Confirm` (ADR 0011) — would be
-                    // all that stands between a stale result and the next
-                    // acknowledge-shaped pause.
-                    Event::SkillTestEnded { .. } => {
-                        state.last_skill_test_result = None;
-                    }
-                    _ => {}
-                }
-            }
+            latch_skill_test(state, &events);
             let header = BatchHeader::Answer { by, what };
             state.log.push(LogBatch { header, events });
         }
@@ -625,6 +570,70 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         ServerMessage::Rejected(refusal) => reduce_refusal(state, refusal),
         // Proof of life only, which the transport counts before reducing.
         ServerMessage::Pong => {}
+    }
+}
+
+/// Walk one batch's `events` in order, latching what the skill-test panel
+/// renders from. `Applied` walks its batch; `Hello` walks every batch of the
+/// log it installs, so a reconnect rebuilds the latches a client that saw
+/// every batch holds.
+///
+/// Order matters within a batch as much as across batches:
+/// `SkillTestStarted` clears the *previous* test's token and result, and a
+/// batch may legitimately carry the end of one test and the start of the
+/// next.
+///
+/// Why latch at all: a resolution can span several apply batches, so the
+/// batch holding the outcome need not be the one holding the reveal, nor the
+/// one the acknowledge pause arrives on. Two known splitters — an ST.4 effect
+/// that suspends for input, The Gathering's Tablet dealing damage with a soak
+/// target in play, and a reaction on `SkillTestResolved`, which fires in the
+/// same apply as the outcome and pushes the acknowledge into a batch of its
+/// own.
+fn latch_skill_test(state: &mut ClientState, events: &[Event]) {
+    for event in events {
+        match event {
+            // The difficulty announced at ST.1. Exact in current scope:
+            // the difficulty is a live query rather than a
+            // stored number, so this is the difficulty *at ST.1* and the
+            // margin is computed against the ST.6 re-read — but no
+            // in-corpus card changes an investigated location's shroud or
+            // an attacked enemy's fight or evade mid-test, so the two
+            // agree. The alternative is reading the modified difficulty
+            // off the still-live in-flight frame; that would be immune to
+            // the first card that does move it mid-test. Revisit when one
+            // lands. (A reconnect mid-pause no longer argues for it: `Hello`
+            // rebuilds this latch from its log.)
+            Event::SkillTestStarted { difficulty, .. } => {
+                state.last_skill_test_difficulty = Some(*difficulty);
+                // A new test invalidates the previous test's token and
+                // result. The difficulty needs no such clear — every test
+                // re-announces its own — but a test whose determination is
+                // already known draws no token at all (ST.3 and ST.4 do
+                // not happen), so without this the panel would name the
+                // *previous* test's token instead of the em dash.
+                state.last_revealed_token = None;
+                state.last_skill_test_result = None;
+            }
+            Event::ChaosTokenRevealed { token, resolution } => {
+                state.last_revealed_token = Some(RevealedToken {
+                    token: *token,
+                    resolution: *resolution,
+                });
+            }
+            Event::SkillTestSucceeded { .. } | Event::SkillTestFailed { .. } => {
+                state.last_skill_test_result = Some(event.clone());
+            }
+            // ST.8 teardown: the test is over, so its result stops being
+            // the one the panel would render. Without this the modal's
+            // other guard — an un-anchored `Confirm` (ADR 0011) — would be
+            // all that stands between a stale result and the next
+            // acknowledge-shaped pause.
+            Event::SkillTestEnded { .. } => {
+                state.last_skill_test_result = None;
+            }
+            _ => {}
+        }
     }
 }
 
@@ -1068,9 +1077,17 @@ mod tests {
         }
     }
 
-    /// A `Hello` naming the prompt at log position `prompt`, carrying setup's
-    /// `events`.
-    fn hello_at(prompt: i64, events: Vec<Event>) -> ServerMessage {
+    /// Setup's batch, carrying `events`.
+    fn setup_batch(events: Vec<Event>) -> LogBatch {
+        LogBatch {
+            header: BatchHeader::Setup,
+            events,
+        }
+    }
+
+    /// A `Hello` naming the prompt at log position `prompt`, carrying the
+    /// event log `log`.
+    fn hello_at(prompt: i64, log: Vec<LogBatch>) -> ServerMessage {
         ServerMessage::Hello {
             build: protocol::build_id().to_string(),
             you: ACCOUNT_1,
@@ -1080,7 +1097,7 @@ mod tests {
             prompt: LogPosition(prompt),
             state: Box::new(sample_state()),
             outcome: EngineOutcome::Done,
-            events,
+            log,
         }
     }
 
@@ -1118,9 +1135,9 @@ mod tests {
         assert_eq!(s.last_rejection, None);
     }
 
-    /// The JSON frame of a `Hello` from build `build`, carrying setup's
-    /// `events`.
-    fn hello_frame(build: &str, events: Vec<Event>) -> String {
+    /// The JSON frame of a `Hello` from build `build`, carrying the event log
+    /// `log`.
+    fn hello_frame(build: &str, log: Vec<LogBatch>) -> String {
         serde_json::to_string(&ServerMessage::Hello {
             build: build.to_string(),
             you: ACCOUNT_1,
@@ -1130,7 +1147,7 @@ mod tests {
             prompt: LogPosition(0),
             state: Box::new(sample_state()),
             outcome: EngineOutcome::Done,
-            events,
+            log,
         })
         .expect("a Hello serializes")
     }
@@ -1145,7 +1162,10 @@ mod tests {
         let mut s = ClientState::default();
         let received = receive(
             &mut s,
-            &hello_frame(protocol::build_id(), vec![Event::ScenarioStarted]),
+            &hello_frame(
+                protocol::build_id(),
+                vec![setup_batch(vec![Event::ScenarioStarted])],
+            ),
         );
         assert_eq!(received, Received::Hello);
         assert_eq!(s.status, ConnStatus::Connected);
@@ -1219,7 +1239,10 @@ mod tests {
         let mut s = ClientState::default();
         let received = receive(
             &mut s,
-            &hello_frame(&another_build(), vec![Event::ScenarioStarted]),
+            &hello_frame(
+                &another_build(),
+                vec![setup_batch(vec![Event::ScenarioStarted])],
+            ),
         );
         assert_eq!(received, Received::VersionMismatch);
         assert_eq!(s.status, ConnStatus::VersionMismatch);
@@ -1402,9 +1425,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn hello_clears_the_retained_latches() {
-        let mut s = ClientState {
+    /// The latches a client held before, from another test.
+    fn holding_stale_latches() -> ClientState {
+        ClientState {
             last_skill_test_difficulty: Some(3),
             last_revealed_token: Some(RevealedToken {
                 token: ChaosToken::Tablet,
@@ -1412,15 +1435,54 @@ mod tests {
             }),
             last_skill_test_result: Some(succeeded(1)),
             ..Default::default()
+        }
+    }
+
+    /// A reconnect at the acknowledge pause: the test started in one batch,
+    /// and its token and result arrived in the next.
+    #[test]
+    fn hello_rebuilds_the_latches_from_its_log() {
+        let mut s = holding_stale_latches();
+        let revealed = Event::ChaosTokenRevealed {
+            token: ChaosToken::Numeric(-1),
+            resolution: TokenResolution::Modifier(-1),
         };
-        reduce(&mut s, hello_at(0, Vec::new()));
+        reduce(
+            &mut s,
+            hello_at(
+                2,
+                vec![
+                    setup_batch(vec![Event::ScenarioStarted]),
+                    answered_batch(vec![started(4)]),
+                    answered_batch(vec![revealed, succeeded(2)]),
+                ],
+            ),
+        );
+        assert_eq!(s.last_skill_test_difficulty, Some(4));
+        assert_eq!(
+            s.last_revealed_token,
+            Some(RevealedToken {
+                token: ChaosToken::Numeric(-1),
+                resolution: TokenResolution::Modifier(-1),
+            })
+        );
+        assert_eq!(s.last_skill_test_result, Some(succeeded(2)));
+    }
+
+    #[test]
+    fn hello_with_no_skill_test_in_its_log_clears_the_retained_latches() {
+        let mut s = holding_stale_latches();
+        reduce(
+            &mut s,
+            hello_at(0, vec![setup_batch(vec![Event::ScenarioStarted])]),
+        );
         assert_eq!(
             s.last_skill_test_difficulty, None,
             "Hello clears the retained difficulty"
         );
         assert_eq!(
             s.last_revealed_token, None,
-            "Hello clears the retained token, so a reconnect mid-pause shows no stale draw"
+            "Hello clears the retained token, so a reconnect shows no stale draw"
         );
         assert_eq!(
             s.last_skill_test_result, None,
@@ -1527,7 +1589,10 @@ mod tests {
     #[test]
     fn a_stale_prompt_refusal_pushes_nothing() {
         let mut s = ClientState::default();
-        reduce(&mut s, hello_at(4, vec![Event::ScenarioStarted]));
+        reduce(
+            &mut s,
+            hello_at(4, vec![setup_batch(vec![Event::ScenarioStarted])]),
+        );
         let before = s.clone();
 
         reduce(&mut s, ServerMessage::Rejected(Refusal::StalePrompt));
@@ -1578,7 +1643,10 @@ mod tests {
     #[test]
     fn an_applied_the_hello_already_included_is_not_logged_twice() {
         let mut s = ClientState::default();
-        reduce(&mut s, hello_at(3, vec![Event::ScenarioStarted]));
+        reduce(
+            &mut s,
+            hello_at(3, vec![setup_batch(vec![Event::ScenarioStarted])]),
+        );
         let before = s.clone();
 
         reduce(&mut s, applied_at(2, vec![Event::ScenarioStarted]));
@@ -1822,7 +1890,7 @@ mod tests {
     }
 
     #[test]
-    fn hello_clears_log() {
+    fn hello_with_an_empty_log_clears_the_held_log() {
         let mut s = ClientState::default();
         s.log.push(answered_batch(Vec::new()));
         reduce(&mut s, hello_at(0, Vec::new()));
@@ -1830,30 +1898,35 @@ mod tests {
     }
 
     #[test]
-    fn hello_with_events_pushes_setup_batch() {
+    fn hello_installs_its_log_setups_batch_first() {
         let mut s = ClientState::default();
-        reduce(&mut s, hello_at(0, vec![Event::ScenarioStarted]));
-        assert_eq!(s.log.len(), 1, "one Setup batch expected");
-        assert_eq!(s.log[0].header, BatchHeader::Setup);
-        assert_eq!(s.log[0].events, vec![Event::ScenarioStarted]);
+        let log = vec![
+            setup_batch(vec![Event::ScenarioStarted]),
+            answered_batch(vec![started(2)]),
+        ];
+        reduce(&mut s, hello_at(1, log.clone()));
+        assert_eq!(s.log, log);
+    }
+
+    /// The client installs the log as sent: an empty setup batch stays, as
+    /// the server sent it.
+    #[test]
+    fn hello_with_an_empty_setup_batch_installs_it_as_sent() {
+        let mut s = ClientState::default();
+        reduce(&mut s, hello_at(0, vec![setup_batch(Vec::new())]));
+        assert_eq!(s.log, vec![setup_batch(Vec::new())]);
     }
 
     #[test]
-    fn hello_with_empty_events_leaves_log_empty() {
-        let mut s = ClientState::default();
-        reduce(&mut s, hello_at(0, Vec::new()));
-        assert!(s.log.is_empty(), "no setup batch when events is empty");
-    }
-
-    #[test]
-    fn hello_with_events_clears_prior_batches_first() {
+    fn hello_replaces_the_held_log_rather_than_appending_to_it() {
         let mut s = ClientState::default();
         // Seed a prior action batch.
-        s.log.push(answered_batch(vec![Event::ScenarioStarted]));
-        // Hello with setup events: prior batch gone, Setup batch present.
-        reduce(&mut s, hello_at(0, vec![Event::ScenarioStarted]));
-        assert_eq!(s.log.len(), 1, "only the Setup batch should remain");
-        assert_eq!(s.log[0].header, BatchHeader::Setup);
+        s.log.push(answered_batch(vec![started(5)]));
+        reduce(
+            &mut s,
+            hello_at(0, vec![setup_batch(vec![Event::ScenarioStarted])]),
+        );
+        assert_eq!(s.log, vec![setup_batch(vec![Event::ScenarioStarted])]);
     }
 
     #[test]

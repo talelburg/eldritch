@@ -11,6 +11,7 @@ use game_core::rng::RngState;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{self, location, seat, TEST_REGISTRIES};
+use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::LoggedResponse;
 use protocol::{AccountId, Assignment, LogPosition, ServerMessage};
@@ -47,12 +48,20 @@ fn at_turn_menu() -> LiveGame {
     LiveGame::new(
         session.state().clone(),
         outcome,
-        vec![Event::ScenarioStarted],
+        setup_log(),
         TURN_MENU,
         holder_holds_inv(),
         HOLDER,
         TEST_REGISTRIES,
     )
+}
+
+/// An event log holding only setup's batch, which started the scenario.
+fn setup_log() -> Vec<LogBatch> {
+    vec![LogBatch {
+        header: BatchHeader::Setup,
+        events: vec![Event::ScenarioStarted],
+    }]
 }
 
 /// The turn menu's answer that takes a resource.
@@ -285,7 +294,7 @@ fn an_answer_for_an_investigator_not_yours_is_refused_before_the_engine_runs() {
 }
 
 #[test]
-fn hello_carries_the_build_account_assignment_position_outcome_and_setup_events() {
+fn hello_carries_the_build_account_assignment_position_outcome_and_event_log() {
     let live = at_turn_menu();
     assert_ne!(
         live.state().rng,
@@ -300,7 +309,7 @@ fn hello_carries_the_build_account_assignment_position_outcome_and_setup_events(
         prompt,
         state,
         outcome,
-        events,
+        log,
         ..
     } = live.hello_for(VIEWER)
     else {
@@ -315,7 +324,46 @@ fn hello_carries_the_build_account_assignment_position_outcome_and_setup_events(
     assert_eq!(resources(&state), 3);
     assert_eq!(state.rng, RngState::new(0), "Hello carries no RNG state");
     assert_eq!(outcome, *live.outcome());
-    assert_eq!(events, vec![Event::ScenarioStarted]);
+    assert_eq!(log, setup_log());
+}
+
+#[test]
+fn hello_carries_setups_batch_then_each_applied_answers_header_and_events_in_order() {
+    let mut live = at_turn_menu();
+    let mut events = Vec::new();
+    for _ in 0..2 {
+        let accepted = live
+            .submit(HOLDER, live.prompt(), take_a_resource(live.state()))
+            .expect("the engine accepts it");
+        let applied = live.commit(accepted).applied_for(HOLDER);
+        assert!(!applied.events.is_empty(), "taking a resource emits events");
+        events.push(applied.events);
+    }
+
+    let ServerMessage::Hello { log, .. } = live.hello_for(VIEWER) else {
+        panic!("expected Hello");
+    };
+
+    let took_a_resource = || BatchHeader::Answer {
+        by: INV,
+        what: Answered::Pick {
+            label: "Gain resource".to_string(),
+            hidden: false,
+        },
+    };
+    let mut expected = setup_log();
+    for events in events {
+        expected.push(LogBatch {
+            header: took_a_resource(),
+            events,
+        });
+    }
+    assert_eq!(log, expected);
+    assert_eq!(
+        live.log(),
+        expected.as_slice(),
+        "the accessor reads the same log"
+    );
 }
 
 // The summary for an account, which "Your games" reads.
