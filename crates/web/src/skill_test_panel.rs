@@ -151,18 +151,18 @@ pub fn pill(state: &ClientState) -> Option<String> {
     ))
 }
 
-/// True iff the panel carries a control **this account** answers: the
-/// acknowledge pause's Confirm, or a live option anchored to a committed card
-/// (ST.7's result-order pick). A collapsed panel expands while this holds, so
-/// it never hides one (ADR 0011: an option anchored to a surface that isn't
-/// drawn is unreachable).
+/// True iff the panel carries a control **this account** answers.
+///
+/// That is the acknowledge pause's Confirm, or a live option anchored to a
+/// committed card (ST.7's result-order pick). A collapsed panel expands while
+/// this holds, so it never hides one (ADR 0011: an option anchored to a
+/// surface that isn't drawn is unreachable).
 ///
 /// Account-gated, unlike [`modal_is_live`]: an account with nothing to answer
 /// keeps the panel the way it left it. Pure.
 #[must_use]
 pub fn carries_control(state: &ClientState) -> bool {
-    let confirm = modal_is_live(state) && state.answer(InputResponse::Confirm).is_some();
-    confirm
+    answers_the_pause(state)
         || interaction::pending_options(state)
             .iter()
             .any(|o| matches!(o.target, Some(OptionTarget::CommittedCard { .. })))
@@ -272,6 +272,12 @@ pub fn modal_is_live(state: &ClientState) -> bool {
         )
 }
 
+/// True iff the acknowledge pause is live and this account answers it, so the
+/// panel carries its Confirm. Pure.
+fn answers_the_pause(state: &ClientState) -> bool {
+    modal_is_live(state) && state.answer(InputResponse::Confirm).is_some()
+}
+
 /// The cards committed to the in-flight test, in the order committed: each
 /// card's code, its place in the committed list (the index a
 /// [`CommittedCard`](game_core::engine::OptionTarget::CommittedCard) option
@@ -358,38 +364,6 @@ pub fn SkillTestPanel() -> impl IntoView {
             view! { <div class="stp-committed">{tiles}</div> }
         })
     };
-    let result = move || {
-        let st = store.get();
-        let s = summarize(&st)?;
-        // Everyone sees the result; only the account answering the pause gets
-        // its Confirm.
-        let confirm =
-            (modal_is_live(&st) && st.answer(InputResponse::Confirm).is_some()).then(|| {
-                view! {
-                    <button
-                        class="str-confirm"
-                        on:click={
-                            #[cfg(target_arch = "wasm32")]
-                            {
-                                move |_| controls::submit(InputResponse::Confirm)
-                            }
-                            #[cfg(not(target_arch = "wasm32"))]
-                            { |_| () }
-                        }
-                    >
-                        "Confirm"
-                    </button>
-                }
-            });
-        Some(view! {
-            <div class="str-result">
-                <p class="str-token">"Chaos token: " {token_view(s.token)}</p>
-                <p class="str-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
-                <p class="str-outcome">{s.outcome}</p>
-                {confirm}
-            </div>
-        })
-    };
     // Whether the player collapsed the panel: client UI state, like the open
     // tab, and kept from one test to the next. A control this account answers
     // expands it, and the flag is cleared so it stays expanded once the control
@@ -442,10 +416,48 @@ pub fn SkillTestPanel() -> impl IntoView {
                     <StepLadder/>
                     {committed}
                     {verdict}
-                    {result}
+                    <TestResult/>
                 </Show>
             </section>
         </Show>
+    }
+}
+
+/// The panel's result part, from the verdict on: the drawn token, the total vs
+/// the difficulty and the outcome, which every account sees, and at the
+/// acknowledge pause its Confirm, for the account answering it alone. Renders
+/// nothing until the store holds a result ([`summarize`]).
+#[component]
+fn TestResult() -> impl IntoView {
+    let store = store::use_store();
+    move || {
+        let st = store.get();
+        let s = summarize(&st)?;
+        let confirm = answers_the_pause(&st).then(|| {
+            view! {
+                <button
+                    class="str-confirm"
+                    on:click={
+                        #[cfg(target_arch = "wasm32")]
+                        {
+                            move |_| controls::submit(InputResponse::Confirm)
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        { |_| () }
+                    }
+                >
+                    "Confirm"
+                </button>
+            }
+        });
+        Some(view! {
+            <div class="str-result">
+                <p class="str-token">"Chaos token: " {token_view(s.token)}</p>
+                <p class="str-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
+                <p class="str-outcome">{s.outcome}</p>
+                {confirm}
+            </div>
+        })
     }
 }
 
