@@ -74,9 +74,11 @@ pub struct Gesture {
 
 /// The gesture a pointerdown starts, or `None` if it starts none.
 ///
-/// `on_control` is the load-bearing argument: **a press that landed on a button
-/// starts no gesture**, because a button inside a modal is the way out of it,
-/// and the skill-test modal's Confirm is its *only* way out. Pure.
+/// `on_control` is the load-bearing argument: **a press that landed on a
+/// control starts no gesture**. A button inside a modal is the way out of it,
+/// and the skill-test panel's Confirm is its acknowledge pause's *only* way out.
+/// A committed card's tile on that panel opens its menu on a click, which a
+/// drag would capture. Pure.
 #[must_use]
 pub fn gesture_from(on_control: bool, pointer: (f64, f64), offset: (f64, f64)) -> Option<Gesture> {
     if on_control {
@@ -138,6 +140,16 @@ pub fn scrim_alpha(offset: (f64, f64)) -> f64 {
         FULL
     }
 }
+
+/// What a press must land outside of to start a drag: a button, and a card
+/// carrying a live option (`.actionable`) or its menu trigger (`.menu-hit`).
+///
+/// A drag captures the pointer to the surface, and a captured press's `click`
+/// is then dispatched to the surface instead of the element pressed. So a press
+/// on a skill-test panel's glowing committed card would start a drag, and its
+/// menu would never open.
+#[cfg(target_arch = "wasm32")]
+const CONTROLS: &str = "button, .menu-hit, .actionable";
 
 /// The scrim's alpha under a centred modal.
 ///
@@ -231,7 +243,8 @@ impl Drag {
         self.gesture.set(None);
     }
 
-    /// Begin a drag, unless the press landed on a button.
+    /// Begin a drag, unless the press landed on a control: a button, or a card
+    /// that carries a live option ([`CONTROLS`]).
     #[cfg(target_arch = "wasm32")]
     pub fn down(self, ev: &PointerEvent) {
         use wasm_bindgen::JsCast as _;
@@ -239,7 +252,7 @@ impl Drag {
         let on_control = ev
             .target()
             .and_then(|t| t.dyn_into::<Element>().ok())
-            .is_some_and(|el| el.closest("button").ok().flatten().is_some());
+            .is_some_and(|el| el.closest(CONTROLS).ok().flatten().is_some());
         let pointer = (f64::from(ev.client_x()), f64::from(ev.client_y()));
         let Some(gesture) = gesture_from(on_control, pointer, self.offset.get_untracked()) else {
             return;

@@ -19,6 +19,7 @@ mod board_surfaces;
 mod card;
 mod card_at_location;
 mod card_modal;
+mod committed_cards;
 #[cfg(target_arch = "wasm32")]
 mod common;
 mod context_menu;
