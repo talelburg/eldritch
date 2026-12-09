@@ -201,11 +201,43 @@ pub enum AboveBoard {
     /// The lead-waiting line: who leads and which account holds them, for
     /// everyone else while the lead decides: "Waiting for the lead
     /// investigator, Roland Banks (Tal)", or "(Tal, offline)" while Tal is.
-    LeadWaitingLine(String),
+    LeadWaitingLine(Waiting),
     /// The waiting strip: who the game waits on, and on what, when the prompt
     /// asks none of your investigators: "Waiting for Sam: Daisy Walker: …",
-    /// or "Waiting for Sam (offline): …" while Sam is. It has no controls.
-    WaitingStrip(String),
+    /// or "Waiting for Sam (offline): …" while Sam is.
+    WaitingStrip(Waiting),
+}
+
+/// A line saying who the game waits on: the waiting strip or the lead-waiting
+/// line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    /// What the line says.
+    pub text: String,
+    /// The investigators the line offers to reassign, in seating order: for
+    /// the creator, each the prompt asks whose holder is offline. Empty for
+    /// every other account, and while every holder it waits on is online.
+    pub reassign: Vec<InvestigatorId>,
+}
+
+impl Waiting {
+    /// The line saying `text` about `asked`, the investigators it waits on,
+    /// offering `state`'s account to reassign those whose holder is offline
+    /// when it is the creator.
+    fn new(state: &ClientState, text: String, asked: &[InvestigatorId]) -> Self {
+        let reassign = if state.is_creator(state.creator) {
+            let mut offline_held: Vec<InvestigatorId> = asked
+                .iter()
+                .copied()
+                .filter(|id| offline(state, state.assigned.holder(*id)))
+                .collect();
+            offline_held.sort_by_key(|id| seat_rank(state, *id));
+            offline_held
+        } else {
+            Vec::new()
+        };
+        Self { text, reassign }
+    }
 }
 
 impl PromptLayout {
@@ -256,8 +288,9 @@ impl PromptLayout {
     }
 }
 
-/// What the live prompt puts above the board, as text with no controls: the
-/// waiting strip, or the lead-waiting line.
+/// What the live prompt puts above the board, saying who the game waits on:
+/// the waiting strip, or the lead-waiting line, each followed by the
+/// creator's *Reassign `<investigator>`* control for an offline holder's.
 #[component]
 pub fn WaitingAboveBoard() -> impl IntoView {
     let store = store::use_store();
@@ -269,15 +302,36 @@ pub fn WaitingAboveBoard() -> impl IntoView {
         store.with(|s| layout(s, open_tab).above_board)
     });
     move || match above_board.get() {
-        Some(AboveBoard::WaitingStrip(text)) => {
-            Some(view! { <div class="waiting-strip" role="status">{text}</div> })
-        }
-        Some(AboveBoard::LeadWaitingLine(text)) => {
-            Some(view! { <div class="lead-waiting" role="status">{text}</div> })
-        }
-        // The lead's strip has controls, so `prompt_strip::LeadStrip`
-        // renders it.
+        Some(AboveBoard::WaitingStrip(waiting)) => Some(waiting_view("waiting-strip", waiting)),
+        Some(AboveBoard::LeadWaitingLine(waiting)) => Some(waiting_view("lead-waiting", waiting)),
+        // The lead's strip has controls of its own, so
+        // `prompt_strip::LeadStrip` renders it.
         Some(AboveBoard::LeadStrip(_)) | None => None,
+    }
+}
+
+/// A [`Waiting`] line with class `class`: its text, then its reassign
+/// controls.
+fn waiting_view(class: &'static str, waiting: Waiting) -> AnyView {
+    let controls = waiting
+        .reassign
+        .into_iter()
+        .map(reassign_control)
+        .collect_view();
+    view! { <div class=class role="status">{waiting.text}{controls}</div> }.into_any()
+}
+
+/// The creator's *Reassign `<investigator>`* control, on wasm, where it can
+/// send.
+fn reassign_control(investigator: InvestigatorId) -> AnyView {
+    #[cfg(target_arch = "wasm32")]
+    {
+        view! { <crate::board_menu::ReassignControl investigator=investigator/> }.into_any()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = investigator;
+        ().into_any()
     }
 }
 
@@ -312,7 +366,10 @@ pub fn layout(state: &ClientState, open_tab: OpenTab) -> PromptLayout {
     let asks_open = |tab: &Tab| Some(tab.investigator) == opened && tab.asked.is_some();
     // The open tab's spinner already says what the waiting strip would,
     // unless an account it waits on is offline, which no spinner says.
-    let asks_offline = placed.tabs.iter().any(|tab| tab.asked.is_some() && tab.offline);
+    let asks_offline = placed
+        .tabs
+        .iter()
+        .any(|tab| tab.asked.is_some() && tab.offline);
     if placed.tabs.iter().any(asks_open)
         && !asks_offline
         && matches!(placed.above_board, Some(AboveBoard::WaitingStrip(_)))
@@ -426,8 +483,11 @@ fn placements(state: &ClientState) -> PromptLayout {
     let none_yours = investigators
         .iter()
         .all(|(_, placement)| *placement == Placement::Spinner);
-    let above_board = (none_yours && !investigators.is_empty())
-        .then(|| AboveBoard::WaitingStrip(waiting_text(state, request, &investigators)));
+    let above_board = (none_yours && !investigators.is_empty()).then(|| {
+        let asked: Vec<InvestigatorId> = investigators.iter().map(|(id, _)| *id).collect();
+        let text = waiting_text(state, request, &asked);
+        AboveBoard::WaitingStrip(Waiting::new(state, text, &asked))
+    });
     PromptLayout {
         investigators,
         above_board,
@@ -468,11 +528,12 @@ fn lead_layout(state: &ClientState, lead: InvestigatorId) -> PromptLayout {
         } else {
             ""
         };
-        AboveBoard::LeadWaitingLine(format!(
+        let text = format!(
             "Waiting for the lead investigator, {} ({}{mark})",
             state.investigator_name(lead),
             state.holder_name(holder),
-        ))
+        );
+        AboveBoard::LeadWaitingLine(Waiting::new(state, text, &[lead]))
     };
     PromptLayout {
         investigators: Vec::new(),
@@ -484,12 +545,8 @@ fn lead_layout(state: &ClientState, lead: InvestigatorId) -> PromptLayout {
 /// The waiting strip's text: one clause per account holding an investigator
 /// the prompt asks, in seating order, then the prompt's text unless it is
 /// suppressed.
-fn waiting_text(
-    state: &ClientState,
-    request: &InputRequest,
-    asked: &[(InvestigatorId, Placement)],
-) -> String {
-    let mut asked: Vec<InvestigatorId> = asked.iter().map(|(id, _)| *id).collect();
+fn waiting_text(state: &ClientState, request: &InputRequest, asked: &[InvestigatorId]) -> String {
+    let mut asked = asked.to_vec();
     asked.sort_by_key(|id| seat_rank(state, *id));
     let mut clauses: Vec<(Option<AccountId>, Vec<String>)> = Vec::new();
     for id in asked {
