@@ -480,8 +480,10 @@ fn TestResult() -> impl IntoView {
 mod tests {
     use card_dsl::dsl::SkillTestKind;
     use game_core::engine::{ChoiceOption, OptionId, OptionTarget};
-    use game_core::state::{CommittedCard, Continuation, GameStateBuilder, InvestigatorId};
-    use game_core::test_support;
+    use game_core::state::{
+        CommittedCard, Continuation, GameStateBuilder, InvestigatorId, LocationId,
+    };
+    use game_core::test_support::{self, location, seat};
     use protocol::{AccountId, Assignment};
 
     use super::*;
@@ -513,7 +515,7 @@ mod tests {
 
     fn succeeded(margin: i8) -> Event {
         Event::SkillTestSucceeded {
-            investigator: InvestigatorId(1),
+            investigator: ROLAND,
             skill: SkillKind::Willpower,
             margin,
         }
@@ -521,7 +523,7 @@ mod tests {
 
     fn failed(reason: FailureReason, by: i8) -> Event {
         Event::SkillTestFailed {
-            investigator: InvestigatorId(1),
+            investigator: ROLAND,
             skill: SkillKind::Combat,
             reason,
             by,
@@ -563,7 +565,7 @@ mod tests {
                 resolution: TokenResolution::AutoFail,
             }),
             Some(Event::SkillTestFailed {
-                investigator: InvestigatorId(1),
+                investigator: ROLAND,
                 skill: SkillKind::Agility,
                 reason: FailureReason::AutoFail,
                 by: 3,
@@ -637,20 +639,29 @@ mod tests {
         roland_testing_with(skill, difficulty, 0)
     }
 
-    /// [`roland_testing`] with `n` Guts 01089 committed by Roland.
+    const ROLAND: InvestigatorId = InvestigatorId(1);
+    const HERE: LocationId = LocationId(10);
+    const ROLAND_BANKS: &str = "01001";
+    const GUTS: &str = "01089";
+
+    /// [`roland_testing`] with `n` Guts 01089 committed by Roland, his test
+    /// stacked on his own turn.
     fn roland_testing_with(skill: SkillKind, difficulty: Option<i8>, n: usize) -> ClientState {
-        let mut roland = test_support::test_investigator(1);
-        roland.name = String::from("Roland Banks");
-        let mut game = GameStateBuilder::new().with_investigator(roland).build();
-        let mut test = test_support::test_skill_test(
-            SkillTestId(0),
-            InvestigatorId(1),
-            skill,
-            SkillTestKind::Plain,
-            4,
+        let mut game = GameStateBuilder::new()
+            .with_registries(cards::TEST_REGISTRIES)
+            .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE))
+            .with_location(location(HERE))
+            .open_turn(ROLAND)
+            .build();
+        let mut test =
+            test_support::test_skill_test(SkillTestId(0), ROLAND, skill, SkillTestKind::Plain, 4);
+        test.committed = vec![CommittedCard::new(CardCode::new(GUTS), ROLAND); n];
+        game.continuations = test_support::from_frames_unchecked(
+            game.continuations
+                .iter()
+                .cloned()
+                .chain([Continuation::SkillTest(test)]),
         );
-        test.committed = vec![CommittedCard::new(CardCode::new("01089"), InvestigatorId(1)); n];
-        game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(test)]);
         ClientState {
             game: Some(game),
             last_skill_test_difficulty: difficulty,
@@ -713,7 +724,7 @@ mod tests {
         } else {
             AccountId(2)
         };
-        state.assigned = Assignment::all_to(holder, [InvestigatorId(1)]);
+        state.assigned = Assignment::all_to(holder, [ROLAND]);
         state.outcome = Some(outcome);
         state
     }
