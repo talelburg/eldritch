@@ -50,6 +50,7 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #573 | Act clue thresholds scale per investigator; an act with no clue objective carries none, PR #1298 |
 | #580 | Room registry: each game loads once, off the global lock and the async workers, and is evicted after 10 idle minutes, PR #1285; slices #1282, #1283, #1284 |
 | #581 | Seat identity on the wire: every answer names its investigator, each account gets its own messages, with #1230, PR #1297 |
+| #582 | Server error handling: a refusal carries no internal error text, its cause is logged with the game's id, and so is a game that couldn't be created; an answer the action log can't record is its own refusal, `Unrecordable`, which the client shows as an error rather than a retry; a connection that falls behind the room's broadcasts is sent a fresh `Hello` or `Lobby`, or closed as the events it missed would have closed it, PR #1412; slices #1410, #1411 |
 | #583 | Wire versioning: `Hello` carries the build, with #1230, PR #1297 |
 | #587 | `Hello` carries the whole event log, so a reconnect, reload, second tab or server restart shows every batch and the skill-test result a pause is confirming; the server decides each batch's header, and a loaded game's log equals the live one's with nothing new stored, PR #1406; slices #1404, #1405 |
 | #642 | When two or more ST.7 results are pending, the performer picks which applies next; modifiers and the follow-up stay first and Retaliate last, PR #1315; slices #1312, #1313, #1314 |
@@ -156,8 +157,8 @@ hides a searched or looked-at card, a mulligan's cards and a weakness set aside
 at setup from the other accounts) follows #1243 (✅ PR #1380). #1354 (✅ PR #1389,
 prompts stop prefixing the investigator's name) follows #1242 (✅ PR #1353).
 
-**6. Reconnect and presence.** #587 (✅ PR #1406) and #582, after #1230
-(✅ PR #1297), put the whole event log in `Hello`. #1232 follows #1230 (✅ PR #1297), #1140 (✅ PR #1290)
+**6. Reconnect and presence.** #587 (✅ PR #1406) and #582 (✅ PR #1412), after
+#1230 (✅ PR #1297), put the whole event log in `Hello`. #1232 follows #1230 (✅ PR #1297), #1140 (✅ PR #1290)
 and #1241 (✅ PR #1349).
 
 **7. Hardening.** #584 after #1225 (✅ PR #1261), #585 after #1236 (✅ PR #1271),
