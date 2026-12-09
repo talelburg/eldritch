@@ -86,6 +86,7 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #1272 | Phase-doc sync with the closed milestone issues, PR #1273 |
 | #1274 | A sign-in returns to the page it started from, through any provider, the dev picker and "Try again"; a `return_to` that isn't a path on this site lands on `/`, PR #1350 |
 | #1278 | Phase-doc sync with #1237, PR #1279 |
+| #1322 | A skill-test panel shows the in-flight test from ST.1 until ST.8 ends it, in place of the result modal: a header naming the performer, the skill and the difficulty; a ladder lighting the ST step and naming an open player window or whose commit ST.2 asks for; the committed cards as tiles labelled with their committers, on which ST.7's result-order pick opens as context menus; the provisional verdict; the result and the acknowledge pause's Confirm. It floats over the map with no scrim, drags aside, and collapses to a one-line pill that expands on its own when this account gets a control in it. The prompt strip's committed-card options and verdict line, and the commit prompts' "Committed so far", are gone, PR #1402; slices #1398, #1399, #1400, #1401 |
 | #1323 | Choose an investigator and keep the choice: one card-effect primitive whose pick later steps read, across a skill test and a native's suspends, PR #1326; slices #1324, #1325 |
 | #1328 | Any Active investigator may start the act advance in the turn's player window, after 2.2 and after each action, whenever the group affords it; whoever picks it is the investigator who started the advance; a board menu naming two investigators names each entry's, PR #1390 |
 | #1354 | A prompt asked of one investigator no longer starts with their name, which the strip already shows: six prompts drop the prefix, the attack-order pick and the Mythos encounter draw speak in the second person, and the hand-discard cost names the card it pays for at the end; a debug-build check in `prompt::request` keeps it so, PR #1389 |
@@ -141,8 +142,9 @@ with it (all ✅ PR #1297).
 
 **5. The table: #1230 (✅ PR #1297) → #1242 (✅ PR #1353) → #863 (✅ PR #1359) →
 #534 (✅ PR #1367) and #1101 (✅ PR #1371). #1242 (✅ PR #1353) → #1243
-(✅ PR #1380) and #1322.** #1322, the board surface for committed cards, also
-follows #65 (✅ PR #1321), which records each card's committer. #1360
+(✅ PR #1380) and #1322 (✅ PR #1402).** #1322 (✅ PR #1402), the skill-test
+panel that shows the in-flight test and its committed cards, also follows #65
+(✅ PR #1321), which records each card's committer. #1360
 (✅ PR #1367, the round band lit Investigation during the setup mulligan), #1361
 (✅ PR #1384, activated abilities labelled by index, not by card) and #1362
 (✅ PR #1385, untracked signal reads in the card views and the event log) are

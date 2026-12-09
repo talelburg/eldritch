@@ -6,8 +6,8 @@
 //! eight steps, ST.1 to ST.8, with a player window after each of the first
 //! two. The ladder shows one rung per step and lights the step the engine's
 //! [`SkillTestPosition`] reads; the line under it says what is happening
-//! there, in [`step_label`]'s words. The collapsed panel's pill shows the same
-//! line.
+//! there, in [`step_label`]'s words. The collapsed panel's pill shows the lit
+//! step ([`position`]).
 
 use game_core::engine::{EngineOutcome, Responder};
 use game_core::state::{InvestigatorId, SkillTestPosition};
@@ -21,8 +21,7 @@ pub fn position(state: &ClientState) -> Option<SkillTestPosition> {
     SkillTestPosition::of(state.game.as_ref()?)
 }
 
-/// The line naming where the in-flight test stands. Pure; the ladder and the
-/// collapsed panel's pill both show it.
+/// The line naming where the in-flight test stands, under the ladder. Pure.
 ///
 /// It names an open player window (*"Player window before commits"*), whose
 /// commit is being asked at ST.2 (*"ST.2 — Daisy Walker is committing"*), or

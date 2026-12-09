@@ -18,7 +18,7 @@
 
 use card_dsl::card_data::SkillKind;
 use game_core::action::InputResponse;
-use game_core::engine::{EngineOutcome, InputKind};
+use game_core::engine::{EngineOutcome, InputKind, OptionTarget};
 use game_core::event::{Event, FailureReason};
 use game_core::state::{CardCode, ChaosToken, CommittedIndex, SkillTestId, TokenResolution};
 use leptos::prelude::*;
@@ -28,7 +28,8 @@ use crate::card::CommittedCardView;
 use crate::controls;
 use crate::drag::Drag;
 use crate::glyph::{self, Glyph};
-use crate::skill_test_ladder::StepLadder;
+use crate::interaction;
+use crate::skill_test_ladder::{self, StepLadder};
 use crate::store::{self, ClientState, RevealedToken};
 
 /// The data the result panel renders: the drawn token (`None` when none was
@@ -127,6 +128,44 @@ pub fn header(state: &ClientState) -> Option<String> {
         Some(difficulty) => format!("{performer} — {skill} vs {difficulty}"),
         None => format!("{performer} — {skill}"),
     })
+}
+
+/// The collapsed panel's one line: the skill, the difficulty, the step and
+/// the commit count, as *"Intellect vs 3 · ST.2 · 2 committed"*. `None` while
+/// no test is in flight. Pure.
+///
+/// The step is the rung the [`StepLadder`] lights. The difficulty is the
+/// [`header`]'s, and is left out the same way when it is unknown.
+#[must_use]
+pub fn pill(state: &ClientState) -> Option<String> {
+    let test = state.game.as_ref()?.current_skill_test()?;
+    let step = skill_test_ladder::position(state)?.step();
+    let skill = skill_name(test.skill);
+    let skill = match state.last_skill_test_difficulty {
+        Some(difficulty) => format!("{skill} vs {difficulty}"),
+        None => skill.to_string(),
+    };
+    Some(format!(
+        "{skill} · ST.{step} · {} committed",
+        test.committed.len()
+    ))
+}
+
+/// True iff the panel carries a control **this account** answers: the
+/// acknowledge pause's Confirm, or a live option anchored to a committed card
+/// (ST.7's result-order pick). A collapsed panel expands while this holds, so
+/// it never hides one (ADR 0011: an option anchored to a surface that isn't
+/// drawn is unreachable).
+///
+/// Account-gated, unlike [`modal_is_live`]: an account with nothing to answer
+/// keeps the panel the way it left it. Pure.
+#[must_use]
+pub fn carries_control(state: &ClientState) -> bool {
+    let confirm = modal_is_live(state) && state.answer(InputResponse::Confirm).is_some();
+    confirm
+        || interaction::pending_options(state)
+            .iter()
+            .any(|o| matches!(o.target, Some(OptionTarget::CommittedCard { .. })))
 }
 
 /// A skill's name, as the header prints it.
@@ -284,6 +323,10 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 /// while it is up. The decision modal and the card modal, which can open during
 /// a test, stack above it.
 ///
+/// **Collapsible** to a one-line [`pill`], which expands it on a click. A
+/// collapsed panel expands on its own while it [`carries_control`], and
+/// offers no collapse then, so it never hides a control.
+///
 /// **Dismissible only by its Confirm**, which submits engine input; nothing
 /// else on the panel does.
 ///
@@ -347,20 +390,60 @@ pub fn SkillTestPanel() -> impl IntoView {
             </div>
         })
     };
+    // Whether the player collapsed the panel: client UI state, like the open
+    // tab, and kept from one test to the next. A control this account answers
+    // expands it, and the flag is cleared so it stays expanded once the control
+    // is answered.
+    let collapsed = RwSignal::new(false);
+    let control = Memo::new(move |_| store.with(carries_control));
+    Effect::new(move |_| {
+        if control.get() && collapsed.get_untracked() {
+            collapsed.set(false);
+        }
+    });
+    let shows_pill = move || collapsed.get() && !control.get();
+    let pill = move || {
+        view! {
+            <button class="stp-pill" title="Expand" on:click=move |_| collapsed.set(false)>
+                {move || store.with(pill)}
+            </button>
+        }
+    };
+    // No collapse while the panel carries a control: it would hide it.
+    let collapse = move || {
+        (!control.get()).then(|| {
+            view! {
+                <button
+                    class="stp-collapse"
+                    title="Collapse"
+                    aria-label="Collapse"
+                    on:click=move |_| collapsed.set(true)
+                >
+                    "–"
+                </button>
+            }
+        })
+    };
     view! {
         <Show when=move || test.get().is_some()>
             <section
                 class="skill-test-panel"
+                class:collapsed=shows_pill
                 style=move || drag.offset_style()
                 on:pointerdown=move |ev| drag.down(&ev)
                 on:pointermove=move |ev| drag.movement(&ev)
                 on:pointerup=move |ev| drag.up(&ev)
             >
-                <p class="stp-header">{header}</p>
-                <StepLadder/>
-                {committed}
-                {verdict}
-                {result}
+                <Show when=move || !shows_pill() fallback=pill>
+                    <div class="stp-head">
+                        <p class="stp-header">{header}</p>
+                        {collapse}
+                    </div>
+                    <StepLadder/>
+                    {committed}
+                    {verdict}
+                    {result}
+                </Show>
             </section>
         </Show>
     }
@@ -369,8 +452,10 @@ pub fn SkillTestPanel() -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use card_dsl::dsl::SkillTestKind;
-    use game_core::state::{Continuation, GameStateBuilder, InvestigatorId};
+    use game_core::engine::{ChoiceOption, OptionId, OptionTarget};
+    use game_core::state::{CommittedCard, Continuation, GameStateBuilder, InvestigatorId};
     use game_core::test_support;
+    use protocol::{AccountId, Assignment};
 
     use super::*;
 
@@ -522,18 +607,23 @@ mod tests {
     /// A store whose game has Roland Banks performing a `skill` test, with
     /// `difficulty` latched from its `SkillTestStarted`.
     fn roland_testing(skill: SkillKind, difficulty: Option<i8>) -> ClientState {
+        roland_testing_with(skill, difficulty, 0)
+    }
+
+    /// [`roland_testing`] with `n` Guts 01089 committed by Roland.
+    fn roland_testing_with(skill: SkillKind, difficulty: Option<i8>, n: usize) -> ClientState {
         let mut roland = test_support::test_investigator(1);
         roland.name = String::from("Roland Banks");
         let mut game = GameStateBuilder::new().with_investigator(roland).build();
-        game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(
-            test_support::test_skill_test(
-                SkillTestId(0),
-                InvestigatorId(1),
-                skill,
-                SkillTestKind::Plain,
-                4,
-            ),
-        )]);
+        let mut test = test_support::test_skill_test(
+            SkillTestId(0),
+            InvestigatorId(1),
+            skill,
+            SkillTestKind::Plain,
+            4,
+        );
+        test.committed = vec![CommittedCard::new(CardCode::new("01089"), InvestigatorId(1)); n];
+        game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(test)]);
         ClientState {
             game: Some(game),
             last_skill_test_difficulty: difficulty,
@@ -557,6 +647,102 @@ mod tests {
             header(&roland_testing(SkillKind::Willpower, None)).as_deref(),
             Some("Roland Banks — Willpower"),
         );
+    }
+
+    /// The fixture's test rests at Roland's commit, ST.2.
+    #[test]
+    fn the_pill_names_the_skill_the_difficulty_the_step_and_the_commit_count() {
+        let state = roland_testing_with(SkillKind::Intellect, Some(3), 2);
+        assert_eq!(
+            pill(&state).as_deref(),
+            Some("Intellect vs 3 · ST.2 · 2 committed"),
+        );
+    }
+
+    #[test]
+    fn the_pill_leaves_out_a_difficulty_it_does_not_know() {
+        assert_eq!(
+            pill(&roland_testing(SkillKind::Willpower, None)).as_deref(),
+            Some("Willpower · ST.2 · 0 committed"),
+        );
+    }
+
+    #[test]
+    fn no_pill_without_a_test_in_flight() {
+        let idle = ClientState {
+            game: Some(GameStateBuilder::new().build()),
+            ..Default::default()
+        };
+        assert_eq!(pill(&idle), None);
+    }
+
+    /// [`roland_testing`] with `outcome` live, signed in as an account that
+    /// holds Roland iff `holds_roland`.
+    fn at(outcome: EngineOutcome, holds_roland: bool) -> ClientState {
+        let mut state = roland_testing_with(SkillKind::Willpower, Some(3), 1);
+        state.you = Some(AccountId(1));
+        let holder = if holds_roland {
+            AccountId(1)
+        } else {
+            AccountId(2)
+        };
+        state.assigned = Assignment::all_to(holder, [InvestigatorId(1)]);
+        state.outcome = Some(outcome);
+        state
+    }
+
+    /// The acknowledge pause, with the result it acknowledges held.
+    fn acknowledge_pause(holds_roland: bool) -> ClientState {
+        let mut state = at(
+            test_support::awaiting_confirm_input("Acknowledge the skill-test result."),
+            holds_roland,
+        );
+        state.last_skill_test_result = Some(succeeded(1));
+        state
+    }
+
+    /// ST.7's result-order pick with Guts's result anchored to its tile.
+    fn result_order_pick(holds_roland: bool) -> ClientState {
+        at(
+            test_support::awaiting_pick_single_with(
+                "Choose which result of the skill test to apply next.",
+                vec![
+                    ChoiceOption::new(OptionId(0), "Result of Rotting Remains"),
+                    ChoiceOption::new(OptionId(1), "Result of Guts").at(
+                        OptionTarget::CommittedCard {
+                            index: CommittedIndex(0),
+                        },
+                    ),
+                ],
+            ),
+            holds_roland,
+        )
+    }
+
+    #[test]
+    fn the_acknowledge_pause_is_a_control_for_the_account_answering_it() {
+        assert!(carries_control(&acknowledge_pause(true)));
+        assert!(!carries_control(&acknowledge_pause(false)));
+    }
+
+    #[test]
+    fn a_committed_cards_option_is_a_control_for_the_account_answering_it() {
+        assert!(carries_control(&result_order_pick(true)));
+        assert!(!carries_control(&result_order_pick(false)));
+    }
+
+    /// An option the panel doesn't draw — one on the map, or un-anchored —
+    /// is no control of the panel's.
+    #[test]
+    fn an_option_anchored_elsewhere_is_no_control_of_the_panels() {
+        let elsewhere = at(
+            test_support::awaiting_pick_single_with(
+                "Choose which result of the skill test to apply next.",
+                vec![ChoiceOption::new(OptionId(0), "Result of Rotting Remains")],
+            ),
+            true,
+        );
+        assert!(!carries_control(&elsewhere));
     }
 
     #[test]
