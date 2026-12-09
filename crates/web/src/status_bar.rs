@@ -16,8 +16,12 @@ use crate::transport;
 #[component]
 pub fn StatusBarView() -> impl IntoView {
     let store = store::use_store();
+    let conn = Memo::new(move |_| store.with(|s| s.status.clone()));
+    let last_rejection = Memo::new(move |_| store.with(|s| s.last_rejection.clone()));
+    let signed_in_as =
+        Memo::new(move |_| store.with(|s| s.account.as_ref().map(|a| a.display_name.clone())));
 
-    let status = move || match store.get().status {
+    let status = move || match conn.get() {
         ConnStatus::Connecting => "connecting",
         ConnStatus::Connected => "connected",
         ConnStatus::Reconnecting => "reconnecting",
@@ -29,11 +33,11 @@ pub fn StatusBarView() -> impl IntoView {
         ConnStatus::SignedOut(_) => "signed out",
         ConnStatus::Unresumable => "unresumable game",
     };
-    let rejection = move || store.get().last_rejection.unwrap_or_default();
+    let rejection = move || last_rejection.get().unwrap_or_default();
     let account = move || {
-        store.get().account.map(|account| {
+        signed_in_as.get().map(|display_name| {
             view! {
-                <span class="account">"signed in as " {account.display_name}</span>
+                <span class="account">"signed in as " {display_name}</span>
                 <button class="sign-out" on:click=move |_| sign_out()>
                     "Sign out"
                 </button>

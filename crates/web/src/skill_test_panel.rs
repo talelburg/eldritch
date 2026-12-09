@@ -445,10 +445,11 @@ pub fn SkillTestPanel() -> impl IntoView {
 #[component]
 fn TestResult() -> impl IntoView {
     let store = store::use_store();
+    let result =
+        Memo::new(move |_| store.with(|st| summarize(st).map(|s| (s, answers_the_pause(st)))));
     move || {
-        let st = store.get();
-        let s = summarize(&st)?;
-        let confirm = answers_the_pause(&st).then(|| {
+        let (s, answers) = result.get()?;
+        let confirm = answers.then(|| {
             view! {
                 <button
                     class="stp-confirm"

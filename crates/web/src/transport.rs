@@ -25,7 +25,7 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::delete_game::DeleteGame;
 use crate::socket_ending::{self, NextStep, SocketEnding};
-use crate::store::{self, ConnStatus, DeleteAnswer, Received, StoreSignal};
+use crate::store::{self, ConnStatus, DeleteAnswer, Received, Store};
 use crate::url;
 
 /// The scenario every new game plays: The Gathering is the only one.
@@ -43,7 +43,7 @@ pub type OutboundTx = UnboundedSender<ClientMessage>;
 /// Start the transport: provide an `OutboundTx` and the HTTP [`DeleteGame`]
 /// into context, then spawn the connect loop. Call once from `App` (wasm
 /// only).
-pub fn start(store: StoreSignal) {
+pub fn start(store: Store) {
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     // A tab brought back to the front pings at once, rather than waiting on a
     // ping timer the browser may have throttled while the tab was hidden. A
@@ -62,7 +62,7 @@ pub fn start(store: StoreSignal) {
     spawn_local(run(store, rx));
 }
 
-async fn run(store: StoreSignal, mut rx: UnboundedReceiver<ClientMessage>) {
+async fn run(store: Store, mut rx: UnboundedReceiver<ClientMessage>) {
     // Signed out, the sign-in screen is up and a sign-in reloads the page.
     if !check_sign_in(store).await {
         return;
@@ -157,7 +157,7 @@ enum ConnectOutcome {
 /// account and return `true`. Signed out, show the sign-in screen with the
 /// methods the server listed and return `false`; any other answer sets
 /// `Failed` and returns `false` too.
-async fn check_sign_in(store: StoreSignal) -> bool {
+async fn check_sign_in(store: Store) -> bool {
     let Ok(resp) = Request::get("/auth/me").send().await else {
         store.update(|s| s.status = ConnStatus::Failed);
         return false;
@@ -183,7 +183,7 @@ async fn check_sign_in(store: StoreSignal) -> bool {
 /// `GET /games`, the "Your games" listing, into the store. Signed out since
 /// boot, show the sign-in screen instead. Any other failure leaves the
 /// listing absent and says why on the console.
-async fn fetch_games(store: StoreSignal) {
+async fn fetch_games(store: Store) {
     let resp = match Request::get("/games").send().await {
         Ok(resp) => resp,
         Err(error) => {
@@ -203,7 +203,7 @@ async fn fetch_games(store: StoreSignal) {
 
 /// `POST /games` with `request`; return the new game's id. Returns `None`
 /// (and sets `Failed` or `SignedOut`) if creation fails.
-async fn create_game(store: StoreSignal, request: CreateGameRequest) -> Option<GameId> {
+async fn create_game(store: Store, request: CreateGameRequest) -> Option<GameId> {
     let resp = Request::post("/games")
         .json(&request)
         .ok()?
@@ -230,7 +230,7 @@ async fn create_game(store: StoreSignal, request: CreateGameRequest) -> Option<G
 /// delete says so in a toast ([`ClientState::delete_answered`]).
 ///
 /// [`ClientState::delete_answered`]: crate::store::ClientState::delete_answered
-async fn delete_game(store: StoreSignal, game_id: GameId) {
+async fn delete_game(store: Store, game_id: GameId) {
     let path = format!("/games/{}", game_id.as_str());
     let status = Request::delete(&path)
         .send()
@@ -261,7 +261,7 @@ async fn delete_game(store: StoreSignal, game_id: GameId) {
 /// flicker away. At the end of the lifetime the outbound channel is drained
 /// unsent, so nothing clicked while disconnected goes out on the next socket.
 async fn connect_once(
-    store: &StoreSignal,
+    store: &Store,
     game_id: &GameId,
     rx: &mut UnboundedReceiver<ClientMessage>,
     attempt: &mut u32,
@@ -407,7 +407,7 @@ pub fn sign_out() {
 ///
 /// Every New game button calls this: the home page's, the status bar's and
 /// the unresumable-game overlay's. A failure is left on `store`'s status.
-pub fn new_game(store: StoreSignal) {
+pub fn new_game(store: Store) {
     spawn_local(async move {
         let request = CreateGameRequest {
             scenario_id: ScenarioId::new(SCENARIO_ID),

@@ -16,7 +16,7 @@ use protocol::ClientMessage;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
-use crate::store::{self, ClientState, ConnStatus, StoreSignal};
+use crate::store::{self, ClientState, ConnStatus, Store};
 use crate::transport::OutboundTx;
 use crate::{delete_game, names, registry, url};
 
@@ -92,7 +92,7 @@ fn LobbyHeader() -> impl IntoView {
 /// `<member>` for each other member then Delete if it created the lobby, and
 /// Leave if it didn't. The creator stays, so the lobby always has someone to
 /// order the seating and press Start.
-fn menu_entries(store: StoreSignal, s: &ClientState) -> Vec<MenuEntry> {
+fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
     let (Some(lobby), Some(you)) = (&s.lobby, s.you) else {
         return Vec::new();
     };

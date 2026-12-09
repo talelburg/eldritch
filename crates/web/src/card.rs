@@ -559,7 +559,7 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
     let menu_opts = interaction::options_for_hand_card(&pending, investigator, index, &code);
     if let Some(ms) = use_context::<MultiSelect>() {
         // Untracked for the reason `pending_options_untracked` gives: the hand
-        // is rebuilt on every store change, and the flag derives from the store.
+        // is rebuilt whenever the flag changes.
         if ms.active.get_untracked() {
             let hover = Hover::new();
             let Some(id) = menu_opts.first().map(|opt| opt.id.0) else {

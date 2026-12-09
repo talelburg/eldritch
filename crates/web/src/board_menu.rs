@@ -12,7 +12,7 @@ use protocol::ClientMessage;
 
 use crate::delete_game;
 use crate::more_menu::{MenuEntry, MoreMenu};
-use crate::store::{self, ClientState, StoreSignal};
+use crate::store::{self, ClientState, Store};
 use crate::transport::OutboundTx;
 
 /// The board's ⋯ menu.
@@ -30,7 +30,7 @@ pub fn BoardMenu() -> impl IntoView {
 
 /// The menu's entries for `state`, each member's sending through `tx`, then
 /// Delete for the creator, which a finished game offers too.
-fn entries(store: StoreSignal, state: &ClientState, tx: Option<&OutboundTx>) -> Vec<MenuEntry> {
+fn entries(store: Store, state: &ClientState, tx: Option<&OutboundTx>) -> Vec<MenuEntry> {
     let delete = state
         .game_id
         .clone()

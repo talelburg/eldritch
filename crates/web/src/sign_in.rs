@@ -15,10 +15,16 @@ use crate::url;
 #[component]
 pub fn SignInView() -> impl IntoView {
     let store = store::use_store();
+    let methods = Memo::new(move |_| {
+        store.with(|s| match &s.status {
+            ConnStatus::SignedOut(methods) => Some(methods.clone()),
+            _ => None,
+        })
+    });
 
     view! {
         {move || {
-            let ConnStatus::SignedOut(methods) = store.get().status else {
+            let Some(methods) = methods.get() else {
                 return ().into_any();
             };
             let body = if methods.is_empty() {

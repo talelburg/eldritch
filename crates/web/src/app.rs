@@ -28,7 +28,7 @@ use crate::skill_test_panel::SkillTestPanel;
 #[cfg(target_arch = "wasm32")]
 use crate::start_strip::StartStrip;
 use crate::status_bar::StatusBarView;
-use crate::store::{self, StoreSignal};
+use crate::store::{self, Store};
 #[cfg(target_arch = "wasm32")]
 use crate::toast::Toast;
 #[cfg(target_arch = "wasm32")]
@@ -79,7 +79,7 @@ pub fn App() -> impl IntoView {
 ///
 /// `App` calls it, and so does the web tests' `mount_board`, so a context the
 /// app adds here reaches every board test without a test being edited.
-pub fn provide_board_contexts(store: StoreSignal) {
+pub fn provide_board_contexts(store: Store) {
     // Derive the live prompt's options and expose them so board entities can
     // route each option to itself and open a context menu.
     let pending = Signal::derive(move || store.with(interaction::pending_options));

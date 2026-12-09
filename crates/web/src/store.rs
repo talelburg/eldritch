@@ -202,6 +202,11 @@ pub struct ClientState {
     /// oldest first. Replaced by `Hello`'s, then extended by each `Applied`.
     /// The event-log panel renders this.
     pub log: Vec<LogBatch>,
+    /// Which of the logs this client has held [`log`](Self::log) is: bumped
+    /// by each `Hello`, which replaces the log, and kept by `Applied`, which
+    /// extends it. The event log keys its rows by it with their index, so a
+    /// row is rebuilt only when the log it belongs to is replaced.
+    pub log_epoch: u64,
 }
 
 impl ClientState {
@@ -527,6 +532,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
                 latch_skill_test(state, &batch.events);
             }
             state.log = log;
+            state.log_epoch += 1;
         }
         ServerMessage::Lobby {
             build: _,
@@ -838,24 +844,63 @@ impl ClientState {
     }
 }
 
-/// The single reactive store handed through Leptos context.
-pub type StoreSignal = RwSignal<ClientState>;
+/// The store, as the components read and write it: the context's
+/// `RwSignal<ClientState>`, without a whole-state `get`.
+///
+/// A reader takes what it needs inside [`with`](Self::with), so its cost
+/// stays independent of the event log's length, and a `Memo` over that
+/// projection keeps it from re-rendering when the value hasn't changed.
+#[derive(Debug, Clone, Copy)]
+pub struct Store(RwSignal<ClientState>);
 
-/// Provide a fresh store signal into context and return it.
-pub fn provide_store() -> StoreSignal {
-    let signal = RwSignal::new(ClientState::default());
-    provide_context(signal);
-    signal
+impl From<RwSignal<ClientState>> for Store {
+    fn from(signal: RwSignal<ClientState>) -> Self {
+        Self(signal)
+    }
 }
 
-/// Read the store signal from context.
+impl Store {
+    /// Read the state through `f`, tracked.
+    pub fn with<U>(self, f: impl FnOnce(&ClientState) -> U) -> U {
+        self.0.with(f)
+    }
+
+    /// Read the state through `f`, untracked.
+    pub fn with_untracked<U>(self, f: impl FnOnce(&ClientState) -> U) -> U {
+        self.0.with_untracked(f)
+    }
+
+    /// Change the state through `f`, notifying every reader.
+    pub fn update(self, f: impl FnOnce(&mut ClientState)) {
+        self.0.update(f);
+    }
+
+    /// Change the state through `f`, notifying no reader.
+    pub fn update_untracked(self, f: impl FnOnce(&mut ClientState)) {
+        self.0.update_untracked(f);
+    }
+
+    /// [`update`](Self::update), or `None` if the store has been disposed.
+    pub fn try_update<U>(self, f: impl FnOnce(&mut ClientState) -> U) -> Option<U> {
+        self.0.try_update(f)
+    }
+}
+
+/// Provide a fresh store signal into context and return the store over it.
+pub fn provide_store() -> Store {
+    let signal = RwSignal::new(ClientState::default());
+    provide_context(signal);
+    Store(signal)
+}
+
+/// The store over the context's signal.
 ///
 /// # Panics
 ///
 /// Panics if no store signal is in context — a programmer error (every view
 /// lives under [`provide_store`]).
-pub fn use_store() -> StoreSignal {
-    use_context::<StoreSignal>().expect("store signal provided at App root")
+pub fn use_store() -> Store {
+    Store(use_context::<RwSignal<ClientState>>().expect("store signal provided at App root"))
 }
 
 #[cfg(test)]
@@ -1960,6 +2005,26 @@ mod tests {
             hello_at(0, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
         );
         assert_eq!(s.log, vec![LogBatch::setup(vec![Event::ScenarioStarted])]);
+    }
+
+    /// A `Hello` of the same length as the log held is still another log, so
+    /// its rows are told apart from the held ones by the epoch.
+    #[test]
+    fn hello_starts_a_new_log_epoch_even_at_the_held_length() {
+        let mut s = ClientState::default();
+        s.log.push(answered_batch(vec![started(5)]));
+        let before = s.log_epoch;
+        reduce(&mut s, hello_at(0, vec![answered_batch(vec![started(2)])]));
+        assert_ne!(s.log_epoch, before);
+    }
+
+    #[test]
+    fn applied_extends_the_log_within_its_epoch() {
+        let mut s = ClientState::default();
+        reduce(&mut s, hello_at(0, Vec::new()));
+        let epoch = s.log_epoch;
+        reduce(&mut s, applied_at(0, vec![Event::ScenarioStarted]));
+        assert_eq!(s.log_epoch, epoch);
     }
 
     #[test]

@@ -7,18 +7,20 @@
 
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
 use game_core::event::Event;
+use game_core::state::card::CardCode;
 use game_core::state::{GameStateBuilder, InvestigatorId};
 use game_core::test_support;
 use js_sys::Promise;
 use leptos::prelude::*;
 use leptos::task;
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
+use protocol::Assignment;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 use web::event_log::EventLogView;
 use web::store::{self, ClientState};
-use web_sys::{Element, HtmlElement};
+use web_sys::{Element, HtmlElement, Node};
 
 use crate::common::{self, WarnCapture};
 
@@ -34,6 +36,124 @@ fn moved_to_cellar() -> LogBatch {
         },
         events: vec![Event::ScenarioStarted],
     }
+}
+
+/// Magnifying Glass, which a search puts into seat 1's hand in
+/// [`searched_by_seat_1`].
+const MAGNIFYING_GLASS: &str = "01030";
+
+/// A batch in which a search put Magnifying Glass into seat 1's hand.
+fn searched_by_seat_1() -> LogBatch {
+    LogBatch {
+        header: BatchHeader::Answer {
+            by: InvestigatorId(1),
+            what: Answered::Confirm,
+        },
+        events: vec![Event::CardSearchedToHand {
+            investigator: InvestigatorId(1),
+            code: CardCode::new(MAGNIFYING_GLASS),
+        }],
+    }
+}
+
+/// Every log row `container` renders, oldest first.
+fn rows(container: &HtmlElement) -> Vec<Node> {
+    let rows = container.query_selector_all(".log-batch").expect("query");
+    (0..rows.length())
+        .map(|i| rows.item(i).expect("a row"))
+        .collect()
+}
+
+/// An appended batch gets its own row and every existing row stays in the
+/// drawer, as the node it was.
+///
+/// The DOM can't tell a row rebuilt in place from one left alone (Leptos
+/// reuses a re-run view's nodes and skips unchanged text), so this pins that
+/// the rows survive, not how much work the update did.
+#[wasm_bindgen_test]
+async fn an_appended_batch_adds_its_row_beside_the_existing_ones() {
+    let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
+    store.update(|s| s.log.push(moved_to_cellar()));
+    task::tick().await;
+    let before = rows(&container);
+    assert_eq!(before.len(), 1);
+
+    store.update(|s| s.log.push(searched_by_seat_1()));
+    task::tick().await;
+
+    let after = rows(&container);
+    assert_eq!(after.len(), 2, "the new batch has its row");
+    assert!(
+        after[0].is_same_node(Some(&before[0])),
+        "the existing row is the same node, not a rebuilt one"
+    );
+    assert!(
+        after[1]
+            .text_content()
+            .unwrap_or_default()
+            .contains("CardSearchedToHand"),
+        "the new row shows its batch"
+    );
+}
+
+/// An update that leaves the log alone leaves every row in place.
+///
+/// The DOM can't tell a row rebuilt in place from one left alone (Leptos
+/// reuses a re-run view's nodes and skips unchanged text), so this pins that
+/// the rows survive, not how much work the update did.
+#[wasm_bindgen_test]
+async fn an_update_that_leaves_the_log_alone_keeps_every_row() {
+    let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
+    store.update(|s| {
+        s.log.push(moved_to_cellar());
+        s.log.push(searched_by_seat_1());
+    });
+    task::tick().await;
+    let before = rows(&container);
+
+    store.update(|s| s.outcome = Some(EngineOutcome::Done));
+    task::tick().await;
+
+    let after = rows(&container);
+    assert_eq!(after.len(), before.len());
+    for (after, before) in after.iter().zip(&before) {
+        assert!(
+            after.is_same_node(Some(before)),
+            "every row is the node it was"
+        );
+    }
+}
+
+/// A row reading `<hidden>` for an account that doesn't hold the searcher
+/// shows the card once a reassignment hands this account the searcher.
+#[wasm_bindgen_test]
+async fn a_reassignment_shows_a_hidden_card_to_its_new_holder() {
+    let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
+    store.update(|s| {
+        s.game = Some(
+            GameStateBuilder::new()
+                .with_investigator(test_support::test_investigator(1))
+                .build(),
+        );
+        s.you = Some(common::YOU);
+        s.log.push(searched_by_seat_1());
+    });
+    task::tick().await;
+    let row = &rows(&container)[0];
+    let text = row.text_content().unwrap_or_default();
+    assert!(
+        text.contains("<hidden>"),
+        "hidden from a non-holder: {text}"
+    );
+
+    store.update(|s| s.assigned = Assignment::all_to(common::YOU, [InvestigatorId(1)]));
+    task::tick().await;
+
+    let text = row.text_content().unwrap_or_default();
+    assert!(
+        text.contains(MAGNIFYING_GLASS) && !text.contains("<hidden>"),
+        "shown to the new holder: {text}"
+    );
 }
 
 #[wasm_bindgen_test]
@@ -149,6 +269,33 @@ async fn log_after_a_hello_from(build: &str) -> String {
     });
     task::tick().await;
     container.text_content().unwrap_or_default()
+}
+
+/// A `Hello` whose log is as long as the one held replaces it: no row of the
+/// old log survives.
+#[wasm_bindgen_test]
+async fn a_hello_replaces_a_log_of_the_same_length() {
+    let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
+    let state = || {
+        GameStateBuilder::new()
+            .with_investigator(test_support::test_investigator(1))
+            .build()
+    };
+    let hello = |log| common::hello_frame(protocol::build_id(), state(), EngineOutcome::Done, log);
+    store.update(|s| {
+        store::receive(s, &hello(vec![moved_to_cellar()]));
+    });
+    task::tick().await;
+    store.update(|s| {
+        store::receive(s, &hello(vec![searched_by_seat_1()]));
+    });
+    task::tick().await;
+
+    let text = container.text_content().unwrap_or_default();
+    assert!(
+        text.contains("CardSearchedToHand") && !text.contains("Move to Cellar"),
+        "only the new log shows: {text}"
+    );
 }
 
 #[wasm_bindgen_test]

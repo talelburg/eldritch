@@ -361,7 +361,7 @@ pub(crate) async fn mount_board(
     mount_to_body(move || {
         registry::provide_cards(registry);
         provide_context(store);
-        app::provide_board_contexts(store);
+        app::provide_board_contexts(store.into());
         provide_context::<OutboundTx>(tx.clone());
         let delete_tx = delete_tx.clone();
         provide_context(DeleteGame(Callback::new(move |game_id| {
