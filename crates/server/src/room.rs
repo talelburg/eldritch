@@ -1,7 +1,8 @@
-//! A game's room: the one place its connections meet. It holds the game in
-//! whichever form it is in, a lobby or a live game, behind a mutex so changes
-//! to it apply one at a time, and the broadcast channel every connection to it
-//! subscribes to.
+//! A game's room: the one place its connections meet. Behind one mutex, so
+//! changes to it apply one at a time, it holds the game in whichever form it
+//! is in, a lobby or a live game, and how many live connections each account
+//! has attached, which is who is online. It also holds the broadcast channel
+//! every connection to it subscribes to.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -232,7 +233,7 @@ impl GameRoom {
     /// Attach a connection signed in as `member`: make it a member of the
     /// game if it isn't one, subscribe it, and build its first message.
     ///
-    /// All of it happens under the game's lock, which every change also
+    /// All of it happens under the room's lock, which every change also
     /// broadcasts under, so every event the subscription receives is one the
     /// first message doesn't already include. A lobby that this attach joins
     /// is broadcast before the subscription, so the joining connection is sent
@@ -291,7 +292,7 @@ impl GameRoom {
 
     /// Resync a connection signed in as `account` whose subscription lagged:
     /// subscribe it again and build its first message, as
-    /// [`attach`](Self::attach) does, under the game's lock, so the new
+    /// [`attach`](Self::attach) does, under the room's lock, so the new
     /// subscription receives only events that first message doesn't include.
     ///
     /// Unlike `attach`, it stores no membership and broadcasts nothing: the
@@ -330,7 +331,7 @@ impl GameRoom {
         let mut state = self.state.lock().await;
         let went_offline = state.disconnect(account);
         if went_offline && matches!(state.game, RoomGame::Live(_)) {
-            // Sent under the game's lock, as every change is. A send fails
+            // Sent under the room's lock, as every change is. A send fails
             // only when no connection is subscribed, and then nobody is there
             // to tell.
             let _ = self.tx.send(RoomEvent::Presence(Arc::new(state.online())));
@@ -408,7 +409,7 @@ impl GameRoom {
             Some(account) => RoomEvent::Departed { account, view },
             None => RoomEvent::Lobby(view),
         };
-        // Sent under the game's lock, which a connection attaching also holds
+        // Sent under the room's lock, which a connection attaching also holds
         // while it subscribes. A send fails only when no connection is
         // subscribed, and the one that sent this command is.
         let _ = self.tx.send(event);
@@ -477,7 +478,7 @@ impl GameRoom {
         // Every account the lobby counted online is online in the started
         // game.
         let online = Arc::new(state.online());
-        // Sent under the game's lock, as every change is. A send fails only
+        // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that sent Start is.
         let _ = self.tx.send(RoomEvent::Started { live, online });
         Ok(())
@@ -520,7 +521,7 @@ impl GameRoom {
                         Refusal::Failed
                     }
                 })?;
-        // Sent under the game's lock, as every change is. A send fails only
+        // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that asked is.
         let _ = self.tx.send(RoomEvent::Assigned(Arc::new(assigned)));
         Ok(())
@@ -552,7 +553,7 @@ impl GameRoom {
             .await
             .map_err(DeleteError::Db)?;
         state.game = RoomGame::Deleted;
-        // Sent under the game's lock, as every change is. A send fails only
+        // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and then there is none to close.
         let _ = self.tx.send(RoomEvent::Deleted);
         Ok(())

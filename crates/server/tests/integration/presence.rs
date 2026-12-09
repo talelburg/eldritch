@@ -164,9 +164,14 @@ async fn with_sam_offline_tals_answer_to_rolands_mulligan_is_applied_and_broadca
     let mut tal_ws = members.tal_ws;
     close_and_drain(members.sam_ws).await;
     let _ = recv_presence(&mut tal_ws).await;
+    // A second socket of Tal's, which sends nothing: an `Applied` reaching it
+    // was broadcast, not replied.
+    let mut observer = common::connect(members.addr, &members.game_id).await;
+    let _ = recv_hello_online(&mut observer).await;
 
     // Roland is investigator 2, Tal's.
     common::send(&mut tal_ws, &keep_opening_hand_at(2, LogPosition(1))).await;
 
     assert_eq!(recv_applied_by(&mut tal_ws).await, InvestigatorId(2));
+    assert_eq!(recv_applied_by(&mut observer).await, InvestigatorId(2));
 }
