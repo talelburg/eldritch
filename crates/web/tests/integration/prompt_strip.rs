@@ -471,43 +471,25 @@ async fn strip_renders_only_unanchored_options() {
 }
 
 /// The ST.7 result-order prompt anchors a committed card's result to its place
-/// in the committed list, which no board surface renders yet, so the strip
-/// homes it, labelled with the card's name, rather than leave it unreachable
-/// (ADR 0011's committed-card stopgap).
+/// in the committed list, and the skill-test panel renders that option on the
+/// card's tile, so the strip carries none of them: each option has one home.
 #[wasm_bindgen_test]
-async fn a_committed_cards_option_renders_on_the_strip() {
+async fn the_strip_carries_no_committed_cards_option() {
     let outcome = test_support::awaiting_pick_single_with(
         "Choose which result of the skill test to apply next.",
         vec![
             // Anchored to a board surface, so not the strip's.
             ChoiceOption::new(OptionId(0), "Result of the act").at(OptionTarget::Act),
-            ChoiceOption::new(OptionId(1), "Result of Overpower").at(OptionTarget::CommittedCard {
+            ChoiceOption::new(OptionId(1), "Result of Guts").at(OptionTarget::CommittedCard {
                 index: CommittedIndex(0),
             }),
         ],
     );
-    let mut rx = mount(outcome, &[]).await;
+    mount(outcome, &[]).await;
     let btns = last_strip()
         .query_selector_all(".strip-option")
         .expect("query");
-    assert_eq!(btns.length(), 1, "only the committed card's option");
-    let btn = btns
-        .item(0)
-        .and_then(|n| n.dyn_into::<HtmlElement>().ok())
-        .expect("the one strip button");
-    assert_eq!(
-        btn.text_content().unwrap_or_default(),
-        "Result of Overpower"
-    );
-    btn.click();
-    task::tick().await;
-    match rx.try_recv().expect("a frame after tick") {
-        ClientMessage::Submit {
-            action: PlayerAction::ResolveInput { response, .. },
-            ..
-        } => assert_eq!(response, InputResponse::PickSingle(OptionId(1))),
-        other => panic!("expected PickSingle, got {other:?}"),
-    }
+    assert_eq!(btns.length(), 0, "no option renders on the strip");
 }
 
 /// A window several answer, offering investigator 2 and investigator 3 one

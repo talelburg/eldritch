@@ -757,6 +757,12 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .skill-test-panel p { margin: 0.25rem 0; }
 .skill-test-panel .stp-header { font-weight: bold; }
 .skill-test-panel .stp-verdict { font-style: italic; }
+/* The committed cards, each a tile with its committer beneath. A tile with a
+   live option (the ST.7 result-order pick) glows and opens its menu. */
+.skill-test-panel .stp-committed { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.4rem 0; }
+.committed-card { position: relative; border-radius: 6px; cursor: default; }
+.committed-card.actionable { box-shadow: 0 0 0 2px #e0b84c; cursor: pointer; }
+.committed-card .committed-by { display: block; font-size: 0.8rem; text-align: center; }
 .skill-test-panel .str-result { border-top: 1px solid #ddd; margin-top: 0.4rem; padding-top: 0.3rem; }
 .skill-test-panel .str-outcome { font-weight: bold; font-size: 1.1rem; }
 .str-confirm {

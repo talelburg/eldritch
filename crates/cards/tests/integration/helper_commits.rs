@@ -270,7 +270,10 @@ fn no_prompt_lists_the_commits_so_far() {
 
     let session = session.commit(&[WORKING_A_HUNCH]);
     let roland_prompt = session.prompt().prompt.clone();
-    assert!(!roland_prompt.contains("Committed so far"), "{roland_prompt}");
+    assert!(
+        !roland_prompt.contains("Committed so far"),
+        "{roland_prompt}"
+    );
 }
 
 /// ST.8: *"Discard all cards that were committed to this skill test"*, each

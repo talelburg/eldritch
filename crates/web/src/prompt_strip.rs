@@ -14,8 +14,7 @@
 //! the text itself.
 //!
 //! It carries the controls that belong nowhere on the board: a live prompt's
-//! **un-anchored** options and those anchored to a card committed to the skill
-//! test (no board surface renders those yet), a `PickMultiple` commit's Confirm
+//! **un-anchored** options, a `PickMultiple` commit's Confirm
 //! (submitting the `MultiSelect` selection), a skippable prompt's Pass, and a
 //! fallback Confirm for an un-anchored `Confirm` the skill-test panel is not
 //! already carrying. In a window several answer, each strip carries only
@@ -27,7 +26,7 @@ use std::collections::BTreeSet;
 
 use game_core::action::InputResponse;
 use game_core::engine::{
-    ChoiceOption, InputKind, InputRequest, OptionId, OptionTarget, PickCount, Responder,
+    ChoiceOption, InputKind, InputRequest, OptionId, PickCount, Responder,
 };
 use game_core::state::investigator::InvestigatorId;
 use leptos::prelude::*;
@@ -173,12 +172,6 @@ fn strip_contents(
     // un-anchored whenever their source has left play and the engine degrades
     // the anchor, and the modal is carrying them regardless.
     //
-    // A committed card's option (the ST.7 result-order pick) is anchored, but
-    // no board surface renders the committed cards yet, so it homes here too,
-    // under the engine's label, which names the card.
-    // TODO(#1322): drop the `CommittedCard` arm once a committed-card surface
-    // renders the option on its card.
-    //
     // A card outside play, anchored by its position, never homes here: the
     // card modal carries a search's cards, Scrying's looked-at cards and a
     // discard pile's, and is then their sole surface, as the decision modal is.
@@ -190,7 +183,7 @@ fn strip_contents(
             !decision_is_live
                 && !card_modal_is_live
                 && share.carries(opt)
-                && matches!(opt.target, None | Some(OptionTarget::CommittedCard { .. }))
+                && opt.target.is_none()
         })
         .cloned()
         .map(|opt: ChoiceOption| {

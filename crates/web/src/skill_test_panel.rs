@@ -4,7 +4,8 @@
 //! showed: the chaos token drawn, the final total vs difficulty, and pass/fail
 //! by N.
 //!
-//! The header reads the in-flight test off the game state every client holds.
+//! The header and the committed cards read the in-flight test off the game
+//! state every client holds.
 //! The result renders from the three things the store latches for it:
 //! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result),
 //! [`last_skill_test_difficulty`](crate::store::ClientState::last_skill_test_difficulty)
@@ -19,9 +20,10 @@ use card_dsl::card_data::SkillKind;
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, InputKind};
 use game_core::event::{Event, FailureReason};
-use game_core::state::{ChaosToken, SkillTestId, TokenResolution};
+use game_core::state::{CardCode, ChaosToken, CommittedIndex, SkillTestId, TokenResolution};
 use leptos::prelude::*;
 
+use crate::card::CommittedCardView;
 #[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
@@ -230,6 +232,27 @@ pub fn modal_is_live(state: &ClientState) -> bool {
         )
 }
 
+/// The cards committed to the in-flight test, in the order committed: each
+/// card's code, its place in the committed list (the index a
+/// [`CommittedCard`](game_core::engine::OptionTarget::CommittedCard) option
+/// anchors to) and its committer's name. Empty while no test is in flight.
+fn committed_cards(state: &ClientState) -> Vec<(CardCode, CommittedIndex, String)> {
+    let Some(test) = state.game.as_ref().and_then(|g| g.current_skill_test()) else {
+        return Vec::new();
+    };
+    test.committed
+        .iter()
+        .zip(0u8..)
+        .map(|(card, i)| {
+            (
+                card.code.clone(),
+                CommittedIndex(i),
+                state.investigator_name(card.committer),
+            )
+        })
+        .collect()
+}
+
 /// The identity of the test in flight, which the panel's drag is keyed on.
 fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
     Some(state.game.as_ref()?.current_skill_test()?.id)
@@ -241,6 +264,10 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 /// Every account sees it. It shows:
 ///
 /// - the [`header`], naming the performer, the skill and the difficulty;
+/// - the cards committed to the test, from their commit until ST.8 ends it,
+///   each a tile labelled with its committer ([`CommittedCardView`]). At
+///   ST.7's result-order pick, the option for a card's result opens a context
+///   menu on its tile, for the account answering the pick alone;
 /// - the [`provisional_verdict`] while one stands, in Lucky! 01080's `when`
 ///   window, where the prompt strip no longer shows it;
 /// - from the verdict on, the [`summarize`]d result: the drawn token, the
@@ -272,6 +299,18 @@ pub fn SkillTestPanel() -> impl IntoView {
         store
             .with(provisional_verdict)
             .map(|v| view! { <p class="stp-verdict">{v}</p> })
+    };
+    let committed = move || {
+        let cards = store.with(committed_cards);
+        (!cards.is_empty()).then(|| {
+            let tiles: Vec<_> = cards
+                .into_iter()
+                .map(|(code, index, committer)| {
+                    view! { <CommittedCardView code=code index=index committer=committer/> }
+                })
+                .collect();
+            view! { <div class="stp-committed">{tiles}</div> }
+        })
     };
     let result = move || {
         let st = store.get();
@@ -315,8 +354,8 @@ pub fn SkillTestPanel() -> impl IntoView {
                 on:pointerup=move |ev| drag.up(&ev)
             >
                 <p class="stp-header">{header}</p>
-                // The step ladder (#1400) goes here, under the header, and the
-                // committed cards (#1399) under it.
+                // The step ladder (#1400) goes here, under the header.
+                {committed}
                 {verdict}
                 {result}
             </section>
