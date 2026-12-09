@@ -724,6 +724,18 @@ fn tal_on_daisys_tab_sees_no_waiting_strip_and_on_any_other_tab_sees_it() {
 }
 
 #[test]
+fn with_sam_offline_tal_on_daisys_tab_still_sees_the_waiting_strip() {
+    let tal = with_offline(seen_by(TAL, daisys_horror()), SAM);
+    assert_eq!(
+        layout(&tal, clicked_after(&tal, DAISY)).above_board,
+        Some(AboveBoard::WaitingStrip(
+            "Waiting for Sam (offline): Daisy Walker: Assign the horror".to_owned()
+        )),
+        "the spinner doesn't say Sam is gone"
+    );
+}
+
+#[test]
 fn a_lead_decision_stays_above_the_tabs_whichever_is_open() {
     let tal = seen_by(TAL, rats_move());
     for open in [ROLAND, DAISY] {

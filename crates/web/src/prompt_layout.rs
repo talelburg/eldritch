@@ -289,7 +289,8 @@ pub fn WaitingAboveBoard() -> impl IntoView {
 /// when their tab is open, and their tab says "needs you" when it isn't. Above
 /// the tabs goes the lead's strip, the lead-waiting line, or the waiting
 /// strip, which shows only when the prompt asks none of your investigators
-/// and the open tab isn't one it asks.
+/// and either the open tab isn't one it asks or an account it waits on is
+/// offline.
 ///
 /// The open tab is the first of yours a new prompt asks, in seating order,
 /// unless the open tab is already one of yours it asks. Otherwise it is the
@@ -309,8 +310,11 @@ pub fn layout(state: &ClientState, open_tab: OpenTab) -> PromptLayout {
     let opened = next_open(state, &placed, open_tab);
     placed.open_investigator = opened;
     let asks_open = |tab: &Tab| Some(tab.investigator) == opened && tab.asked.is_some();
-    // The open tab's spinner already says what the waiting strip would.
+    // The open tab's spinner already says what the waiting strip would,
+    // unless an account it waits on is offline, which no spinner says.
+    let asks_offline = placed.tabs.iter().any(|tab| tab.asked.is_some() && tab.offline);
     if placed.tabs.iter().any(asks_open)
+        && !asks_offline
         && matches!(placed.above_board, Some(AboveBoard::WaitingStrip(_)))
     {
         placed.above_board = None;
