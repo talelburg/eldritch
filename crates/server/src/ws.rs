@@ -18,9 +18,8 @@ use game_core::engine::Registries;
 use protocol::live::Refused;
 use protocol::lobby::{Lobby, LobbyRefusal, Member};
 use protocol::{
-    AccountId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_DELETED,
-    CLOSE_GAME_NOT_FOUND, CLOSE_NO_LONGER_A_MEMBER, CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED,
-    CLOSE_UNRESUMABLE,
+    AccountId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
+    CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED, CLOSE_UNRESUMABLE,
 };
 use sqlx::SqlitePool;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
@@ -28,7 +27,7 @@ use tokio::sync::broadcast::Receiver;
 use tokio::time::{self, Instant};
 
 use crate::auth::SignedInAccount;
-use crate::room::{self, AttachError, Attached, GameRoom, Resync, RoomEvent, RoomGame};
+use crate::room::{self, AttachError, Attached, Close, GameRoom, Resync, RoomEvent, RoomGame};
 use crate::rooms::{LoadFailure, Loader, RoomRegistry};
 use crate::session::{ApplyError, GameSession, SessionError, StoredGame};
 use crate::{auth, lobby, AppState};
@@ -272,7 +271,7 @@ async fn handle_socket(
             incoming = stream.next() => {
                 let Some(Ok(message)) = incoming else { break };
                 silence.as_mut().reset(Instant::now() + state.silence_timeout);
-                if let Some(direct) = handle_client_message(room, account, message).await {
+                if let Some(direct) = handle_client_message(room, &game_id, account, message).await {
                     let ends = matches!(direct, Disposition::Close);
                     if let Disposition::Reply(msg) = direct {
                         // A refusal never overtakes a broadcast: everything the
@@ -321,13 +320,8 @@ async fn refuse_attach(socket: WebSocket, game_id: &GameId, error: AttachError) 
 enum Outbound {
     /// Send it this message. Boxed for the reason [`Disposition::Reply`] is.
     Send(Box<ServerMessage>),
-    /// Close it with `code`, sending nothing more.
-    Close {
-        /// The close code.
-        code: u16,
-        /// The close frame's reason.
-        reason: &'static str,
-    },
+    /// Close it with this, sending nothing more.
+    Close(Close),
 }
 
 /// What `event` makes a connection signed in as `account` do: the message
@@ -338,20 +332,10 @@ fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
         RoomEvent::Started(live) => live.hello_for(account),
         RoomEvent::Members(members) => ServerMessage::Members((*members).clone()),
         RoomEvent::Assigned(assigned) => (*assigned).clone(),
-        RoomEvent::Deleted => {
-            return Outbound::Close {
-                code: CLOSE_GAME_DELETED,
-                reason: "game deleted",
-            }
-        }
+        RoomEvent::Deleted => return Outbound::Close(Close::GAME_DELETED),
         RoomEvent::Departed {
             account: departing, ..
-        } if departing == account => {
-            return Outbound::Close {
-                code: CLOSE_NO_LONGER_A_MEMBER,
-                reason: "no longer a member",
-            }
-        }
+        } if departing == account => return Outbound::Close(Close::NO_LONGER_A_MEMBER),
         // Every other connection is sent the lobby without the departed.
         RoomEvent::Lobby(view) | RoomEvent::Departed { view, .. } => {
             room::lobby_message(account, (*view).clone(), false)
@@ -373,7 +357,7 @@ async fn forward(
             Ok(()) => ControlFlow::Continue(()),
             Err(SendFailed) => ControlFlow::Break(()),
         },
-        Outbound::Close { code, reason } => {
+        Outbound::Close(Close { code, reason }) => {
             close(sink, Some(stream), code, reason).await;
             ControlFlow::Break(())
         }
@@ -443,7 +427,7 @@ async fn resync(
                 Err(SendFailed) => ControlFlow::Break(()),
             }
         }
-        Resync::Close { code, reason } => {
+        Resync::Close(Close { code, reason }) => {
             close(sink, Some(stream), code, reason).await;
             ControlFlow::Break(())
         }
@@ -460,11 +444,11 @@ enum Disposition {
     Close,
 }
 
-/// Apply one inbound frame from a connection signed in as `account`. An
-/// accepted action's commit is broadcast to the whole room (returning `None`
-/// here — the sender receives its `Applied` via its own subscription), and so
-/// is an accepted lobby command's lobby; rejections, lobby refusals and
-/// malformed frames reply to the sender only.
+/// Apply one inbound frame from a connection signed in as `account` to
+/// `room`, the game `game_id`'s. An accepted action's commit is broadcast to
+/// the whole room (returning `None` here — the sender receives its `Applied`
+/// via its own subscription), and so is an accepted lobby command's lobby;
+/// rejections, lobby refusals and malformed frames reply to the sender only.
 ///
 /// Each lobby command is one arm, mapping it to its [`Lobby`] function through
 /// [`GameRoom::change_lobby`]. An accepted command's lobby is broadcast to the
@@ -472,6 +456,7 @@ enum Disposition {
 /// refusal goes to the sender only.
 async fn handle_client_message(
     room: &GameRoom,
+    game_id: &GameId,
     account: AccountId,
     message: Message,
 ) -> Option<Disposition> {
@@ -499,7 +484,7 @@ async fn handle_client_message(
                         None
                     }
                     Err(e) => Some(Disposition::Reply(Box::new(ServerMessage::Rejected(
-                        refusal(&room.game_id, e),
+                        refusal(game_id, e),
                     )))),
                 }
             }
@@ -588,7 +573,7 @@ fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
         ApplyError::Session(error) => {
             tracing::error!(
                 game_id = game_id.as_str(),
-                error = %error,
+                %error,
                 "refusing an answer: it couldn't be stored",
             );
             Refusal::Failed

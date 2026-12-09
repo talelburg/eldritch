@@ -292,9 +292,9 @@ pub enum Refusal {
     /// It answered a game still in its lobby, which has no prompt to answer:
     /// a client bug.
     NotStarted,
-    /// The engine accepted the answer but the store couldn't save it.
-    /// Nothing changed, and the player may try again. The server logs the
-    /// cause; none of it crosses the wire.
+    /// The engine accepted the answer, or the reassignment was allowed, but
+    /// the store couldn't save it. Nothing changed, and the player may try
+    /// again. The server logs the cause; none of it crosses the wire.
     Failed,
     /// The engine accepted the answer but the action log has no form for it.
     /// Nothing changed. It is a bug, not a transient failure: retrying fails

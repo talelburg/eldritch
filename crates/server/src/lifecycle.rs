@@ -48,7 +48,7 @@ pub(crate) async fn create_game(
     .map_err(|error| {
         tracing::error!(
             game_id = game_id.as_str(),
-            error = %error,
+            %error,
             "refusing to create a game: it couldn't be stored",
         );
         StatusCode::INTERNAL_SERVER_ERROR

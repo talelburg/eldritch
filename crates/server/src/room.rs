@@ -29,8 +29,7 @@ pub(crate) const BROADCAST_CAPACITY: usize = 256;
 
 /// A loaded game's room.
 pub(crate) struct GameRoom {
-    /// The id the game is stored and logged under.
-    pub(crate) game_id: GameId,
+    game_id: GameId,
     /// The game, behind a mutex so changes serialize across connections.
     pub(crate) game: Mutex<RoomGame>,
     /// What the room broadcasts. Each event is sent once, shared: every
@@ -118,14 +117,35 @@ pub(crate) enum Resync {
     /// Carry on with a new subscription, sent this first message first. Boxed:
     /// a first message is as large as a `Hello`.
     Attached(Box<Attached>),
-    /// Close with `code`, sending nothing more: what the missed events would
+    /// Close with this, sending nothing more: what the missed events would
     /// have done.
-    Close {
-        /// The close code.
-        code: u16,
-        /// The close frame's reason.
-        reason: &'static str,
-    },
+    Close(Close),
+}
+
+/// How a room closes a connection: the close code and the close frame's
+/// reason. A connection closed for the same cause gets the same pair, whether
+/// the event that closes it arrives or it [`GameRoom::resync`]s past it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Close {
+    /// The close code.
+    pub(crate) code: u16,
+    /// The close frame's reason.
+    pub(crate) reason: &'static str,
+}
+
+impl Close {
+    /// The game was deleted: what [`RoomEvent::Deleted`] closes with.
+    pub(crate) const GAME_DELETED: Self = Self {
+        code: CLOSE_GAME_DELETED,
+        reason: "game deleted",
+    };
+
+    /// The connection's account is no longer a member of the game: what
+    /// [`RoomEvent::Departed`] closes the departed account's connections with.
+    pub(crate) const NO_LONGER_A_MEMBER: Self = Self {
+        code: CLOSE_NO_LONGER_A_MEMBER,
+        reason: "no longer a member",
+    };
 }
 
 impl GameRoom {
@@ -209,9 +229,8 @@ impl GameRoom {
     /// account's `Hello`, and a lobby's its `Lobby` with `joined` unset.
     ///
     /// A connection whose missed events would have closed it is closed the
-    /// same way instead: [`CLOSE_GAME_DELETED`] in a deleted room, as
-    /// [`RoomEvent::Deleted`] closes it, and [`CLOSE_NO_LONGER_A_MEMBER`] if
-    /// `account` is no longer a member, as [`RoomEvent::Departed`] closes it.
+    /// same way instead: [`Close::GAME_DELETED`] in a deleted room, and
+    /// [`Close::NO_LONGER_A_MEMBER`] if `account` is no longer a member.
     pub(crate) async fn resync(&self, account: AccountId) -> Resync {
         let game = self.game.lock().await;
         let first = match &*game {
@@ -222,17 +241,9 @@ impl GameRoom {
                 lobby_message(account, lobby.view(), false)
             }
             RoomGame::Live(_) | RoomGame::Lobby(_) => {
-                return Resync::Close {
-                    code: CLOSE_NO_LONGER_A_MEMBER,
-                    reason: "no longer a member",
-                }
+                return Resync::Close(Close::NO_LONGER_A_MEMBER)
             }
-            RoomGame::Deleted => {
-                return Resync::Close {
-                    code: CLOSE_GAME_DELETED,
-                    reason: "game deleted",
-                }
-            }
+            RoomGame::Deleted => return Resync::Close(Close::GAME_DELETED),
         };
         Resync::Attached(Box::new(Attached {
             rx: self.tx.subscribe(),
@@ -300,7 +311,7 @@ impl GameRoom {
         self.store_lobby(&view, departing).await.map_err(|error| {
             tracing::error!(
                 game_id = self.game_id.as_str(),
-                error = %error,
+                %error,
                 "refusing a lobby change: it couldn't be stored",
             );
             LobbyRefusal::Failed
@@ -360,7 +371,7 @@ impl GameRoom {
             error => {
                 tracing::error!(
                     game_id = self.game_id.as_str(),
-                    error = %error,
+                    %error,
                     "refusing a start: the game couldn't be set up",
                 );
                 LobbyRefusal::Failed
@@ -369,7 +380,7 @@ impl GameRoom {
         self.store_start(&new_game).await.map_err(|error| {
             tracing::error!(
                 game_id = self.game_id.as_str(),
-                error = %error,
+                %error,
                 "refusing a start: the started game couldn't be stored",
             );
             LobbyRefusal::Failed
@@ -414,7 +425,7 @@ impl GameRoom {
                     ReassignError::Session(error) => {
                         tracing::error!(
                             game_id = self.game_id.as_str(),
-                            error = %error,
+                            %error,
                             "refusing a reassignment: it couldn't be stored",
                         );
                         Refusal::Failed
@@ -542,7 +553,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_receiver_behind_two_broadcasts_lags() {
+    async fn the_rooms_capacity_bounds_its_broadcast_channel() {
         let TalsLobby { room, .. } = tals_lobby().await;
         let mut rx = room.tx.subscribe();
 
@@ -562,7 +573,7 @@ mod tests {
     fn attached(resync: Resync) -> Attached {
         match resync {
             Resync::Attached(attached) => *attached,
-            Resync::Close { code, reason } => panic!("closed with {code} ({reason})"),
+            Resync::Close(Close { code, reason }) => panic!("closed with {code} ({reason})"),
         }
     }
 
@@ -585,6 +596,9 @@ mod tests {
         };
         assert_eq!(json(&first), json(&expected));
         assert!(matches!(others.try_recv(), Err(TryRecvError::Empty)));
+        // Sam's row was stored before the resync, so this shows only that no
+        // row is added. That the resync stores nothing is guaranteed by
+        // `resync` never touching the database.
         let stored = lobby::members_of(&room.db, &room.game_id)
             .await
             .expect("read the members");
@@ -616,10 +630,7 @@ mod tests {
 
         assert!(matches!(
             room.resync(sam).await,
-            Resync::Close {
-                code: CLOSE_GAME_DELETED,
-                reason: "game deleted",
-            }
+            Resync::Close(Close::GAME_DELETED)
         ));
     }
 
@@ -632,10 +643,7 @@ mod tests {
 
         assert!(matches!(
             room.resync(sam).await,
-            Resync::Close {
-                code: CLOSE_NO_LONGER_A_MEMBER,
-                reason: "no longer a member",
-            }
+            Resync::Close(Close::NO_LONGER_A_MEMBER)
         ));
     }
 }
