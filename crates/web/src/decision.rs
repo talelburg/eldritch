@@ -89,7 +89,7 @@ pub fn live_decision(cards: &CardRegistry, state: &ClientState) -> Option<Decisi
 /// Public because the prompt strips and the board's cards consult it — the
 /// modal is the sole surface, so the rule lives here, with the view it governs,
 /// rather than being re-derived by each of them (the pattern
-/// [`crate::skill_test_panel::modal_is_live`] already set). Pure.
+/// [`crate::skill_test_panel::acknowledge_is_live`] already set). Pure.
 #[must_use]
 pub fn modal_is_live(state: &ClientState) -> bool {
     live_decision_request(state).is_some()
@@ -451,14 +451,14 @@ mod tests {
     /// un-anchored acknowledge `Confirm`, and a decision is a `PickSingle`.
     /// Mutually exclusive by construction (ADR 0015).
     #[test]
-    fn the_decision_and_skill_test_modals_are_mutually_exclusive() {
+    fn the_decision_modal_and_the_acknowledge_pause_are_mutually_exclusive() {
         let decision = awaiting(
             None,
             InputRequest::pick_single("Choose one", branches()).deciding(),
         );
         assert!(modal_is_live(&decision));
         assert!(
-            !skill_test_panel::modal_is_live(&decision),
+            !skill_test_panel::acknowledge_is_live(&decision),
             "a decision is a PickSingle, so the panel's acknowledge state stands down",
         );
 
@@ -476,7 +476,7 @@ mod tests {
             ..awaiting(None, InputRequest::confirm("Acknowledge"))
         };
         ack.status = ConnStatus::Connected;
-        assert!(skill_test_panel::modal_is_live(&ack));
+        assert!(skill_test_panel::acknowledge_is_live(&ack));
         assert!(
             !modal_is_live(&ack),
             "the acknowledge pause is a Confirm, so the decision modal stands down",

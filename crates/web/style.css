@@ -30,7 +30,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    Its text and tiles size off its own height (`cqh`), within a floor and a
    ceiling, so a taller window gets larger cards rather than empty space. */
 .dock {
-    flex: none; height: 40vh; min-height: 0; align-self: stretch;
+    flex: none; height: var(--dock-height); min-height: 0; align-self: stretch;
     display: flex; flex-direction: column; container-type: size;
 }
 .dock > * { font-size: clamp(0.9rem, 5cqh, 1.4rem); }
@@ -294,7 +294,12 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 
 /* Below the header: the board. min-height:0 lets the column shrink to the
    screen instead of overflowing it. */
-.main-column { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+/* `--dock-height` is the dock's height, set here because the skill-test
+   panel, which sits just above the dock, reads it too. */
+.main-column {
+    --dock-height: 40vh;
+    flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0.5rem;
+}
 /* The input-lockout wrapper around the board and its in-game modals. It adds no
    box, so the board stays a flex child of .main-column, and no stacking context,
    so the modals inside it stack against the screens outside it by z-index. */
@@ -735,7 +740,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
-/* Skill-test panel (#1322): the in-flight test, from ST.1 until ST.8 ends it.
+/* Skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
    It floats over the map's bottom-left corner, just above the dock, and has no
    scrim, so the dock and the board stay usable while it is up. It grows
    upward as the result arrives, never into the dock.
@@ -749,7 +754,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .skill-test-panel {
     --drag-x: 0px; --drag-y: 0px;
     position: fixed; z-index: 10;
-    left: calc(1rem + var(--drag-x)); bottom: calc(40vh + 1rem - var(--drag-y));
+    left: calc(1rem + var(--drag-x)); bottom: calc(var(--dock-height) + 1rem - var(--drag-y));
     cursor: grab; min-width: 16rem; max-width: 24rem; background: #fff;
     border: 2px solid #1a1a1a; border-radius: 6px; padding: 0.6rem 1rem;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
@@ -757,7 +762,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .skill-test-panel p { margin: 0.25rem 0; }
 .skill-test-panel .stp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .skill-test-panel .stp-header { font-weight: bold; }
-/* Collapsed (#1401): the panel shrinks to its one-line pill, which expands it
+/* Collapsed: the panel shrinks to its one-line pill, which expands it
    on a click. */
 .skill-test-panel.collapsed { min-width: 0; padding: 0.25rem 0.6rem; }
 .skill-test-panel .stp-pill,
@@ -783,9 +788,9 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .committed-card { position: relative; border-radius: 6px; cursor: default; }
 .committed-card.actionable { box-shadow: 0 0 0 2px #e0b84c; cursor: pointer; }
 .committed-card .committed-by { display: block; font-size: 0.8rem; text-align: center; }
-.skill-test-panel .str-result { border-top: 1px solid #ddd; margin-top: 0.4rem; padding-top: 0.3rem; }
-.skill-test-panel .str-outcome { font-weight: bold; font-size: 1.1rem; }
-.str-confirm {
+.skill-test-panel .stp-result { border-top: 1px solid #ddd; margin-top: 0.4rem; padding-top: 0.3rem; }
+.skill-test-panel .stp-outcome { font-weight: bold; font-size: 1.1rem; }
+.stp-confirm {
     background: #1a1a1a; color: #fff; border: none; border-radius: 4px;
     padding: 0.4rem 1.4rem; font-weight: bold; cursor: pointer;
 }

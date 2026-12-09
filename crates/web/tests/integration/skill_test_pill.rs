@@ -105,7 +105,7 @@ async fn a_collapsed_panel_expands_when_the_acknowledge_pause_goes_live() {
 
     assert!(!is_collapsed(&board), "the panel expanded");
     assert!(
-        !common::absent(&board.root, ".skill-test-panel .str-confirm"),
+        !common::absent(&board.root, ".skill-test-panel .stp-confirm"),
         "with the pause's Confirm in reach"
     );
 }

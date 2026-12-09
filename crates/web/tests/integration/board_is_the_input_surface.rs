@@ -135,7 +135,7 @@ async fn a_whole_turn_is_driven_from_the_board_alone() {
     //    pause's only Confirm. This is the prompt the flat bar rendered
     //    identically to the encounter draw, which is why the collision went
     //    unnoticed until now.
-    h.find(".skill-test-panel .str-confirm").click();
+    h.find(".skill-test-panel .stp-confirm").click();
     h.pump().await;
 
     // 6. Nothing was ever stranded, and no flat bar existed to catch it if it had

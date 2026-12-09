@@ -153,7 +153,7 @@ fn board(lita_in_play: bool) -> GameState {
 /// What one pause looked like to the client.
 struct Pause {
     prompt: InputKind,
-    modal_live: bool,
+    acknowledge_live: bool,
 }
 
 /// Take the Fight and answer every prompt through the end of the test, folding
@@ -248,7 +248,7 @@ fn drive(state: GameState, action: &TurnAction) -> Vec<Pause> {
         };
         pauses.push(Pause {
             prompt: request.kind,
-            modal_live: skill_test_panel::modal_is_live(&client),
+            acknowledge_live: skill_test_panel::acknowledge_is_live(&client),
         });
         // The test is over once ST.8 has torn it down; past that is turn
         // plumbing, which drives into the next action menu.
@@ -269,11 +269,11 @@ fn drive(state: GameState, action: &TurnAction) -> Vec<Pause> {
 
 /// Whether the panel's acknowledge state was live at the acknowledge
 /// `Confirm`, the one pause it renders on.
-fn modal_at_acknowledge(pauses: &[Pause]) -> bool {
+fn panel_acknowledges(pauses: &[Pause]) -> bool {
     pauses
         .iter()
         .find(|p| p.prompt == InputKind::Confirm)
-        .map(|p| p.modal_live)
+        .map(|p| p.acknowledge_live)
         .expect("the Fight paused to acknowledge its result")
 }
 
@@ -282,14 +282,14 @@ fn modal_at_acknowledge(pauses: &[Pause]) -> bool {
 /// like Lita's fault rather than the store's.
 #[test]
 fn a_plain_attack_shows_the_result() {
-    assert!(modal_at_acknowledge(&fight_ghoul(false)));
+    assert!(panel_acknowledges(&fight_ghoul(false)));
 }
 
 /// A `when`-cell reaction between the verdict and the acknowledge: Lita's window
 /// comes before the result is logged, so her pick's batch carries both.
 #[test]
 fn an_attack_through_litas_reaction_window_still_shows_the_result() {
-    assert!(modal_at_acknowledge(&fight_ghoul(true)));
+    assert!(panel_acknowledges(&fight_ghoul(true)));
 }
 
 /// Regression for #853: with Dr. Milan in play the result lands in the batch that opens his
@@ -298,7 +298,7 @@ fn an_attack_through_litas_reaction_window_still_shows_the_result() {
 /// result they were never shown.
 #[test]
 fn an_investigation_through_milans_reaction_window_still_shows_the_result() {
-    assert!(modal_at_acknowledge(&investigate_with_milan()));
+    assert!(panel_acknowledges(&investigate_with_milan()));
 }
 
 /// The latch is not a leak: once the test is torn down the result is gone, so a

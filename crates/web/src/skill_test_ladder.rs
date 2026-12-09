@@ -57,21 +57,22 @@ fn committer(state: &ClientState) -> Option<InvestigatorId> {
     }
 }
 
-/// The name of the rules step `position` is at or follows, shortened from
-/// Appendix II's.
+/// The names of the rules steps ST.1 to ST.8, shortened from Appendix II's.
+const STEP_NAMES: [&str; 8] = [
+    "Determine skill of test",
+    "Commit cards",
+    "Reveal chaos token",
+    "Resolve chaos symbol effects",
+    "Determine modified skill value",
+    "Determine success/failure",
+    "Apply skill test results",
+    "Skill test ends",
+];
+
+/// The name of the rules step `position` is at or follows: the
+/// [`step`](SkillTestPosition::step) it reports.
 fn step_name(position: SkillTestPosition) -> &'static str {
-    match position {
-        SkillTestPosition::DetermineSkill | SkillTestPosition::WindowBeforeCommits => {
-            "Determine skill of test"
-        }
-        SkillTestPosition::CommitCards | SkillTestPosition::WindowBeforeToken => "Commit cards",
-        SkillTestPosition::RevealToken => "Reveal chaos token",
-        SkillTestPosition::ResolveSymbol => "Resolve chaos symbol effects",
-        SkillTestPosition::DetermineSkillValue => "Determine modified skill value",
-        SkillTestPosition::DetermineResult => "Determine success/failure",
-        SkillTestPosition::ApplyResults => "Apply skill test results",
-        SkillTestPosition::TestEnds => "Skill test ends",
-    }
+    STEP_NAMES[usize::from(position.step() - 1)]
 }
 
 /// The ladder: one rung per rules step, the test's step lit, and the

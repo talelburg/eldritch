@@ -1,8 +1,7 @@
 //! The skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
 //!
-//! It replaces the result modal, and its result part is what that modal
-//! showed: the chaos token drawn, the final total vs difficulty, and pass/fail
-//! by N.
+//! Its result part shows the chaos token drawn, the final total vs difficulty,
+//! and pass/fail by N.
 //!
 //! The header and the committed cards read the in-flight test off the game
 //! state every client holds.
@@ -32,7 +31,7 @@ use crate::interaction;
 use crate::skill_test_ladder::{self, StepLadder};
 use crate::store::{self, ClientState, RevealedToken};
 
-/// The data the result panel renders: the drawn token (`None` when none was
+/// The data the panel's result part renders: the drawn token (`None` when none was
 /// drawn, shown as the em dash), the final total vs difficulty, and a
 /// player-facing outcome line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,11 +122,7 @@ pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
 pub fn header(state: &ClientState) -> Option<String> {
     let test = state.game.as_ref()?.current_skill_test()?;
     let performer = state.investigator_name(test.investigator);
-    let skill = skill_name(test.skill);
-    Some(match state.last_skill_test_difficulty {
-        Some(difficulty) => format!("{performer} — {skill} vs {difficulty}"),
-        None => format!("{performer} — {skill}"),
-    })
+    Some(format!("{performer} — {}", skill_vs(state, test.skill)))
 }
 
 /// The collapsed panel's one line: the skill, the difficulty, the step and
@@ -140,15 +135,22 @@ pub fn header(state: &ClientState) -> Option<String> {
 pub fn pill(state: &ClientState) -> Option<String> {
     let test = state.game.as_ref()?.current_skill_test()?;
     let step = skill_test_ladder::position(state)?.step();
-    let skill = skill_name(test.skill);
-    let skill = match state.last_skill_test_difficulty {
-        Some(difficulty) => format!("{skill} vs {difficulty}"),
-        None => skill.to_string(),
-    };
     Some(format!(
-        "{skill} · ST.{step} · {} committed",
+        "{} · ST.{step} · {} committed",
+        skill_vs(state, test.skill),
         test.committed.len()
     ))
+}
+
+/// The test's skill and, when the store latched it, its difficulty:
+/// *"Combat vs 4"*, or *"Combat"* when the difficulty is unknown. The part
+/// the [`header`] and the [`pill`] share.
+fn skill_vs(state: &ClientState, skill: SkillKind) -> String {
+    let skill = skill_name(skill);
+    match state.last_skill_test_difficulty {
+        Some(difficulty) => format!("{skill} vs {difficulty}"),
+        None => skill.to_string(),
+    }
 }
 
 /// True iff the panel carries a control **this account** answers.
@@ -158,8 +160,8 @@ pub fn pill(state: &ClientState) -> Option<String> {
 /// this holds, so it never hides one (ADR 0011: an option anchored to a
 /// surface that isn't drawn is unreachable).
 ///
-/// Account-gated, unlike [`modal_is_live`]: an account with nothing to answer
-/// keeps the panel the way it left it. Pure.
+/// Account-gated, unlike [`acknowledge_is_live`]: an account with nothing to
+/// answer keeps the panel the way it left it. Pure.
 #[must_use]
 pub fn carries_control(state: &ClientState) -> bool {
     answers_the_pause(state)
@@ -235,7 +237,7 @@ fn resolution_text(resolution: TokenResolution) -> String {
 /// then its resolution, or the em dash when no token was drawn.
 fn token_view(token: Option<DrawnToken>) -> AnyView {
     let resolution = |r: TokenResolution| {
-        view! { <span class="str-resolution">{resolution_text(r)}</span> }
+        view! { <span class="stp-resolution">{resolution_text(r)}</span> }
     };
     match token {
         None => "—".into_any(),
@@ -263,7 +265,7 @@ fn token_view(token: Option<DrawnToken>) -> AnyView {
 /// account sees the result, and only the Confirm is the answering account's.
 /// Pure.
 #[must_use]
-pub fn modal_is_live(state: &ClientState) -> bool {
+pub fn acknowledge_is_live(state: &ClientState) -> bool {
     summarize(state).is_some()
         && matches!(
             &state.outcome,
@@ -275,26 +277,33 @@ pub fn modal_is_live(state: &ClientState) -> bool {
 /// True iff the acknowledge pause is live and this account answers it, so the
 /// panel carries its Confirm. Pure.
 fn answers_the_pause(state: &ClientState) -> bool {
-    modal_is_live(state) && state.answer(InputResponse::Confirm).is_some()
+    acknowledge_is_live(state) && state.answer(InputResponse::Confirm).is_some()
 }
 
-/// The cards committed to the in-flight test, in the order committed: each
-/// card's code, its place in the committed list (the index a
-/// [`CommittedCard`](game_core::engine::OptionTarget::CommittedCard) option
-/// anchors to) and its committer's name. Empty while no test is in flight.
-fn committed_cards(state: &ClientState) -> Vec<(CardCode, CommittedIndex, String)> {
+/// One card committed to the in-flight test, as its tile shows it.
+struct CommittedTile {
+    code: CardCode,
+    /// Its place in the committed list: the index a
+    /// [`CommittedCard`](game_core::engine::OptionTarget::CommittedCard)
+    /// option anchors to.
+    index: CommittedIndex,
+    /// The name of the investigator who committed it.
+    committer: String,
+}
+
+/// The cards committed to the in-flight test, in the order committed. Empty
+/// while no test is in flight.
+fn committed_cards(state: &ClientState) -> Vec<CommittedTile> {
     let Some(test) = state.game.as_ref().and_then(|g| g.current_skill_test()) else {
         return Vec::new();
     };
     test.committed
         .iter()
         .zip(0u8..)
-        .map(|(card, i)| {
-            (
-                card.code.clone(),
-                CommittedIndex(i),
-                state.investigator_name(card.committer),
-            )
+        .map(|(card, i)| CommittedTile {
+            code: card.code.clone(),
+            index: CommittedIndex(i),
+            committer: state.investigator_name(card.committer),
         })
         .collect()
 }
@@ -317,12 +326,12 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 ///   ST.7's result-order pick, the option for a card's result opens a context
 ///   menu on its tile, for the account answering the pick alone;
 /// - the [`provisional_verdict`] while one stands, in Lucky! 01080's `when`
-///   window, where the prompt strip no longer shows it;
+///   window, the one surface that shows it;
 /// - from the verdict on, the [`summarize`]d result: the drawn token, the
 ///   total vs the difficulty and the outcome. The store holds the result until
 ///   `SkillTestEnded`, so it stays on screen through ST.7;
-/// - at the acknowledge pause ([`modal_is_live`]), the pause's only Confirm,
-///   to the account answering it alone.
+/// - at the acknowledge pause ([`acknowledge_is_live`]), the pause's only
+///   Confirm, to the account answering it alone.
 ///
 /// **No scrim.** The panel floats over a corner of the map and blocks nothing
 /// around it: a helper commits from the dock and the performer clicks the board
@@ -357,9 +366,15 @@ pub fn SkillTestPanel() -> impl IntoView {
         (!cards.is_empty()).then(|| {
             let tiles: Vec<_> = cards
                 .into_iter()
-                .map(|(code, index, committer)| {
-                    view! { <CommittedCardView code=code index=index committer=committer/> }
-                })
+                .map(
+                    |CommittedTile {
+                         code,
+                         index,
+                         committer,
+                     }| {
+                        view! { <CommittedCardView code=code index=index committer=committer/> }
+                    },
+                )
                 .collect();
             view! { <div class="stp-committed">{tiles}</div> }
         })
@@ -436,7 +451,7 @@ fn TestResult() -> impl IntoView {
         let confirm = answers_the_pause(&st).then(|| {
             view! {
                 <button
-                    class="str-confirm"
+                    class="stp-confirm"
                     on:click={
                         #[cfg(target_arch = "wasm32")]
                         {
@@ -451,10 +466,10 @@ fn TestResult() -> impl IntoView {
             }
         });
         Some(view! {
-            <div class="str-result">
-                <p class="str-token">"Chaos token: " {token_view(s.token)}</p>
-                <p class="str-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
-                <p class="str-outcome">{s.outcome}</p>
+            <div class="stp-result">
+                <p class="stp-token">"Chaos token: " {token_view(s.token)}</p>
+                <p class="stp-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
+                <p class="stp-outcome">{s.outcome}</p>
                 {confirm}
             </div>
         })

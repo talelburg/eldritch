@@ -142,8 +142,9 @@ fn strip_contents(
 ) -> Option<AnyView> {
     // A decision has its own modal, and that modal is its *sole* surface: the
     // strip renders neither its text nor its branches. The predicate lives
-    // with the view it governs, exactly as the skill-test panel's does below. The strip's other controls stay — a Pass with nowhere else to go
-    // must not vanish with the text.
+    // with the view it governs, exactly as the skill-test panel's does below.
+    // The strip's other controls stay — a Pass with nowhere else to go must not
+    // vanish with the text.
     let decision_is_live = decision::modal_is_live(state);
     // The open-turn menu is the one prompt whose *text* the strip swallows —
     // identified by its anchor rather than by its string (ADR 0011), because
@@ -205,7 +206,7 @@ fn strip_contents(
     let confirm_fallback = (share.carries_confirm()
         && request.kind == InputKind::Confirm
         && request.target.is_none()
-        && !skill_test_panel::modal_is_live(state))
+        && !skill_test_panel::acknowledge_is_live(state))
     .then(|| {
         let confirm = move |_| controls::submit(InputResponse::Confirm);
         view! { <button class="confirm" on:click=confirm>"Confirm"</button> }

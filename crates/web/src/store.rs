@@ -248,8 +248,8 @@ pub struct ClientState {
     /// until the batch that tears the test down. Latched for the same reason as
     /// the token, and for a sharper case: a reaction on `SkillTestResolved`
     /// suspends in the *same* batch as the outcome, so by the time the acknowledge
-    /// pause arrives the live batch is empty and the result modal had nothing to
-    /// render. Lita Chantler 01117 fires from that condition's `when` cell, before
+    /// pause arrives the live batch is empty, and the skill-test panel's result
+    /// would have nothing to render from it. Lita Chantler 01117 fires from that condition's `when` cell, before
     /// its resolve step logs the result, and Dr. Milan 01033 from its
     /// `after` cell, after it; both cells are walked before `AcknowledgeOutcome`,
     /// so either splits the batch. A prompt in the `when` cell therefore has no

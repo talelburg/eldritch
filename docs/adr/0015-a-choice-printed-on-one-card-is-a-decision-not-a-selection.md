@@ -62,4 +62,4 @@ A **selection** keeps its context menu. A **decision** presents itself the momen
 
 **The anchor stays, and stays liveness-checked.** The modal reads it to name its source card, so #845's degradation is still load-bearing: First Aid spending its *last* supply is discarded during cost payment, and an anchor pointing into the discard pile is a deadlock rather than a misplacement.
 
-*Folded: #782, #950, #1376.*
+*Folded: #782, #950, #1376, #1398.*
