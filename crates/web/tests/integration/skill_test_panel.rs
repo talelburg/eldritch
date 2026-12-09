@@ -653,8 +653,10 @@ async fn a_board_entity_can_be_clicked_while_the_panel_is_up() {
 ///
 /// The page is shared and nothing unmounts, so earlier tests' boards push this
 /// one down the page, and their fixed overlays (a panel, a modal's scrim) cover
-/// the viewport. Every other child of the body is hidden for the hit test
-/// and shown again before this returns, with no await in between.
+/// the viewport. Every other child of the body is hidden for the hit test, and
+/// this mount is laid out as the app lays out its column, a full-height flex
+/// column, rather than at its content's height, where the dock would overlap
+/// the map. Both are undone before this returns, with no await in between.
 fn hit_at_centre(board: &BoardHandle, el: &Element) -> Option<Element> {
     let doc = document();
     let body: Element = doc.body().expect("body").into();
@@ -677,6 +679,12 @@ fn hit_at_centre(board: &BoardHandle, el: &Element) -> Option<Element> {
             (other, style)
         })
         .collect();
+    let own_style = own.get_attribute("style");
+    own.set_attribute(
+        "style",
+        "height:100vh;display:flex;flex-direction:column;overflow:hidden",
+    )
+    .expect("lay out");
     window().scroll_to_with_x_and_y(0.0, 0.0);
 
     let rect = el.get_bounding_client_rect();
@@ -685,10 +693,14 @@ fn hit_at_centre(board: &BoardHandle, el: &Element) -> Option<Element> {
         reason = "a viewport coordinate fits an f32"
     )]
     let hit = doc.element_from_point(
-        ((rect.left() + rect.right()) / 2.0) as f32,
-        ((rect.top() + rect.bottom()) / 2.0) as f32,
+        f64::midpoint(rect.left(), rect.right()) as f32,
+        f64::midpoint(rect.top(), rect.bottom()) as f32,
     );
 
+    match own_style {
+        Some(style) => own.set_attribute("style", &style).expect("restore"),
+        None => own.remove_attribute("style").expect("restore"),
+    }
     for (other, style) in hidden {
         match style {
             Some(style) => other.set_attribute("style", &style).expect("restore"),
