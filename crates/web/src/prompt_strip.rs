@@ -14,11 +14,10 @@
 //! the text itself.
 //!
 //! It carries the controls that belong nowhere on the board: a live prompt's
-//! **un-anchored** options and those anchored to a card committed to the skill
-//! test (no board surface renders those yet), a `PickMultiple` commit's Confirm
+//! **un-anchored** options, a `PickMultiple` commit's Confirm
 //! (submitting the `MultiSelect` selection), a skippable prompt's Pass, and a
-//! fallback Confirm for an un-anchored `Confirm` the skill-test result modal is
-//! not already carrying. In a window several answer, each strip carries only
+//! fallback Confirm for an un-anchored `Confirm` the skill-test panel is not
+//! already carrying. In a window several answer, each strip carries only
 //! its own investigator's options and a Pass for them alone (ADR 0019). A strip
 //! with nothing to say and nothing to offer renders nothing. wasm-only —
 //! submits via `OutboundTx`.
@@ -26,16 +25,14 @@
 use std::collections::BTreeSet;
 
 use game_core::action::InputResponse;
-use game_core::engine::{
-    ChoiceOption, InputKind, InputRequest, OptionId, OptionTarget, PickCount, Responder,
-};
+use game_core::engine::{ChoiceOption, InputKind, InputRequest, OptionId, PickCount, Responder};
 use game_core::state::investigator::InvestigatorId;
 use leptos::prelude::*;
 
 use crate::interaction::MultiSelect;
 use crate::prompt_layout::{self, AboveBoard, OpenTab};
 use crate::store::ClientState;
-use crate::{card, card_modal, controls, decision, skill_test_result, store};
+use crate::{card, card_modal, controls, decision, skill_test_panel, store};
 
 /// `investigator`'s strip, headed with their name: the dock renders it while
 /// their tab is open. It renders nothing unless the live prompt asks them and
@@ -145,9 +142,9 @@ fn strip_contents(
 ) -> Option<AnyView> {
     // A decision has its own modal, and that modal is its *sole* surface: the
     // strip renders neither its text nor its branches. The predicate lives
-    // with the view it governs, exactly as the skill-test result modal's does
-    // below. The strip's other controls stay — a Pass with nowhere else to go
-    // must not vanish with the text.
+    // with the view it governs, exactly as the skill-test panel's does below.
+    // The strip's other controls stay — a Pass with nowhere else to go must not
+    // vanish with the text.
     let decision_is_live = decision::modal_is_live(state);
     // The open-turn menu is the one prompt whose *text* the strip swallows —
     // identified by its anchor rather than by its string (ADR 0011), because
@@ -163,13 +160,6 @@ fn strip_contents(
     // strip reads too.
     let suppress_text = prompt_layout::suppresses_text(state, request);
     let prompt = (!suppress_text).then(|| request.prompt.clone());
-    // A prompt inside a skill test's verdict, before the verdict is logged —
-    // Lucky! 01080's `when` cell — says how the test stands, since the result
-    // modal comes only after it.
-    let verdict = prompt
-        .is_some()
-        .then(|| skill_test_result::provisional_verdict(state))
-        .flatten();
 
     // Option buttons — the live prompt's **un-anchored** options only; an
     // anchored option renders on its board card and must not render twice.
@@ -181,12 +171,6 @@ fn strip_contents(
     // un-anchored whenever their source has left play and the engine degrades
     // the anchor, and the modal is carrying them regardless.
     //
-    // A committed card's option (the ST.7 result-order pick) is anchored, but
-    // no board surface renders the committed cards yet, so it homes here too,
-    // under the engine's label, which names the card.
-    // TODO(#1322): drop the `CommittedCard` arm once a committed-card surface
-    // renders the option on its card.
-    //
     // A card outside play, anchored by its position, never homes here: the
     // card modal carries a search's cards, Scrying's looked-at cards and a
     // discard pile's, and is then their sole surface, as the decision modal is.
@@ -195,10 +179,7 @@ fn strip_contents(
         .options
         .iter()
         .filter(|opt| {
-            !decision_is_live
-                && !card_modal_is_live
-                && share.carries(opt)
-                && matches!(opt.target, None | Some(OptionTarget::CommittedCard { .. }))
+            !decision_is_live && !card_modal_is_live && share.carries(opt) && opt.target.is_none()
         })
         .cloned()
         .map(|opt: ChoiceOption| {
@@ -217,15 +198,15 @@ fn strip_contents(
         _ => None,
     };
 
-    // Confirm — a fallback for an un-anchored `Confirm` the skill-test result
-    // modal is not already carrying its own button for. The acknowledge pause
-    // renders on the modal (which is what makes it un-dismissible except by
+    // Confirm — a fallback for an un-anchored `Confirm` the skill-test panel
+    // is not already carrying its own button for. The acknowledge pause
+    // renders on the panel (which is what makes it un-dismissible except by
     // that button); anything *else* un-anchored and option-less would
     // otherwise be unreachable.
     let confirm_fallback = (share.carries_confirm()
         && request.kind == InputKind::Confirm
         && request.target.is_none()
-        && !skill_test_result::modal_is_live(state))
+        && !skill_test_panel::acknowledge_is_live(state))
     .then(|| {
         let confirm = move |_| controls::submit(InputResponse::Confirm);
         view! { <button class="confirm" on:click=confirm>"Confirm"</button> }
@@ -260,7 +241,6 @@ fn strip_contents(
     Some(
         view! {
             {prompt.map(|p| view! { <span class="prompt">{p}</span> })}
-            {verdict.map(|v| view! { <span class="provisional-verdict">{v}</span> })}
             {option_btns}
             {confirm_btn}
             {confirm_fallback}

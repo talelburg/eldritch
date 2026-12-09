@@ -190,7 +190,7 @@ fn interactive_acknowledge_pauses_for_confirm_then_resolves() {
         "acknowledge is a Confirm prompt"
     );
     // The acknowledge pause is deliberately **un-anchored**: it renders on the
-    // skill-test result modal, not on a board surface. This is the half of the
+    // skill-test panel, not on a board surface. This is the half of the
     // ADR-0011 pair that tells it apart from the encounter draw, which is
     // `.at(EncounterDeck)`; the two are otherwise byte-identical on the wire.
     assert_eq!(

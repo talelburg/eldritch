@@ -12,7 +12,7 @@ use std::mem;
 use card_dsl::card_data::{CardKind, Class, SkillIcons, SkillKind, Skills, Slot};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, CardInPlay, InvestigatorId, UseKind};
+use game_core::state::{CardCode, CardInPlay, CommittedIndex, InvestigatorId, UseKind};
 use leptos::prelude::*;
 
 use crate::glyph::{self, Glyph};
@@ -628,6 +628,40 @@ pub fn InPlayCardView(
             {tile_with_popover(code, Some(instance), skills, hover)}
             {
                 // wasm-only Activate/Trigger trigger + menu (web_sys / OutboundTx).
+                #[cfg(target_arch = "wasm32")]
+                actionable.then(|| interaction::menu_layer(menu_opts, open))
+            }
+        </div>
+    }
+}
+
+/// A card committed to the in-flight skill test, as a tile on the skill-test
+/// panel with its committer's name beneath and the whole card in its hover
+/// popover.
+///
+/// It is the board surface for
+/// [`CommittedCard { index }`](OptionTarget::CommittedCard), `index` being the
+/// card's place in the test's committed list: at ST.7's result-order pick, the
+/// option for the result the card adds glows on its tile and opens a context
+/// menu, even alone (ADR 0011's board-entity rule). Reads `PendingOptions`,
+/// so only the account answering the pick gets the menu.
+#[component]
+pub fn CommittedCardView(
+    code: CardCode,
+    index: CommittedIndex,
+    committer: String,
+) -> impl IntoView {
+    let pending = interaction::pending_options_untracked();
+    let menu_opts = interaction::options_for(&pending, &OptionTarget::CommittedCard { index });
+    let actionable = !menu_opts.is_empty();
+    let open = RwSignal::new(None::<(i32, i32)>);
+    let hover = Hover::beside_menu(open);
+    view! {
+        <div class="committed-card" class:actionable={actionable} {..hover.handlers()}>
+            {tile_with_popover(code, None, None, hover)}
+            <span class="committed-by">{committer}</span>
+            {
+                // wasm-only menu (web_sys / OutboundTx).
                 #[cfg(target_arch = "wasm32")]
                 actionable.then(|| interaction::menu_layer(menu_opts, open))
             }

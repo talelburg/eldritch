@@ -19,6 +19,7 @@ mod board_surfaces;
 mod card;
 mod card_at_location;
 mod card_modal;
+mod committed_cards;
 #[cfg(target_arch = "wasm32")]
 mod common;
 mod context_menu;
@@ -48,7 +49,9 @@ mod scavenging;
 mod scenario_row;
 mod search_face_down;
 mod sign_in;
-mod skill_test_result;
+mod skill_test_ladder;
+mod skill_test_panel;
+mod skill_test_pill;
 mod skill_test_result_across_batches;
 mod smoke;
 mod status_bar;

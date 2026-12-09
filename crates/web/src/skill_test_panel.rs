@@ -1,0 +1,795 @@
+//! The skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
+//!
+//! Its result part shows the chaos token drawn, the final total vs difficulty,
+//! and pass/fail by N.
+//!
+//! The header and the committed cards read the in-flight test off the game
+//! state every client holds.
+//! The result renders from the three things the store latches for it:
+//! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result),
+//! [`last_skill_test_difficulty`](crate::store::ClientState::last_skill_test_difficulty)
+//! and [`last_revealed_token`](crate::store::ClientState::last_revealed_token).
+//!
+//! It reads no live event batch: the three are routinely determined in
+//! different applies from each other and from the pause the result renders on.
+//! At that pause the panel carries **its own** Confirm, the acknowledge pause's
+//! only one.
+
+use card_dsl::card_data::SkillKind;
+use game_core::action::InputResponse;
+use game_core::engine::{EngineOutcome, InputKind, OptionTarget};
+use game_core::event::{Event, FailureReason};
+use game_core::state::{CardCode, ChaosToken, CommittedIndex, SkillTestId, TokenResolution};
+use leptos::prelude::*;
+
+use crate::card::CommittedCardView;
+#[cfg(target_arch = "wasm32")]
+use crate::controls;
+use crate::drag::Drag;
+use crate::glyph::{self, Glyph};
+use crate::interaction;
+use crate::skill_test_ladder::{self, StepLadder};
+use crate::store::{self, ClientState, RevealedToken};
+
+/// The data the panel's result part renders: the drawn token (`None` when none was
+/// drawn, shown as the em dash), the final total vs difficulty, and a
+/// player-facing outcome line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillTestSummary {
+    pub token: Option<DrawnToken>,
+    pub total: i8,
+    pub difficulty: i8,
+    pub outcome: String,
+}
+
+/// The chaos token a test drew, as the panel shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DrawnToken {
+    /// A numeric token, shown as its signed value (`+1`, `-2`): it has no
+    /// glyph.
+    Numeric(i8),
+    /// A symbol token, drawn as its glyph, and how it resolved, shown as its
+    /// modifier (`-2`), `auto-fail` or `elder sign`.
+    Symbol {
+        glyph: &'static Glyph,
+        resolution: TokenResolution,
+    },
+    /// A symbol token the glyph table doesn't map (a `ChaosToken` variant added
+    /// after this client), shown by its name as text.
+    Named {
+        name: String,
+        resolution: TokenResolution,
+    },
+}
+
+/// Build a [`SkillTestSummary`] from the store's latched skill-test state, or
+/// `None` if no resolution is being held or the difficulty is unknown. Pure — no
+/// DOM, unit-tested on native.
+///
+/// `total` is reconstructed from the logged margin: `difficulty + margin` on a
+/// success, `difficulty - by` on a failure (an `AutoFail` reports `by =
+/// difficulty`, so the total clamps to 0).
+///
+/// **Every input is a latch, and none is read off the live batch.** A resolution
+/// can span several apply batches, and the batch carrying the outcome is not
+/// reliably the one the panel renders on: an ST.4 effect that suspends for input
+/// strands the reveal an earlier batch back, and a reaction on
+/// `SkillTestResolved` — Lita Chantler 01117 — fires in the same apply as the
+/// outcome, so the acknowledge pause arrives on an *empty* batch.
+/// [`crate::store::reduce`] owns holding all three across those boundaries and
+/// releasing them at `SkillTestEnded`. `None` for the token means no token was
+/// drawn at all, and renders the em dash.
+#[must_use]
+pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
+    let difficulty = state.last_skill_test_difficulty?;
+    let token = state
+        .last_revealed_token
+        .map(|RevealedToken { token, resolution }| drawn_token(token, resolution));
+    match state.last_skill_test_result.as_ref()? {
+        Event::SkillTestSucceeded { margin, .. } => Some(SkillTestSummary {
+            token,
+            total: difficulty.saturating_add(*margin),
+            difficulty,
+            outcome: format!("Succeeded by {margin}"),
+        }),
+        Event::SkillTestFailed { reason, by, .. } => {
+            let note = if matches!(reason, FailureReason::AutoFail) {
+                " (auto-fail)"
+            } else {
+                ""
+            };
+            Some(SkillTestSummary {
+                token,
+                total: difficulty.saturating_sub(*by),
+                difficulty,
+                outcome: format!("Failed by {by}{note}"),
+            })
+        }
+        // The store latches nothing else into this slot.
+        _ => None,
+    }
+}
+
+/// The panel's header for the in-flight test: its performer, its skill and its
+/// difficulty, as *"Roland Banks — Combat vs 4"*. `None` while no test is in
+/// flight. Pure.
+///
+/// The difficulty is the one the store latched from the test's
+/// `SkillTestStarted`. `Hello` clears that latch, so after a reconnect mid-test
+/// it is unknown, and the header leaves it out (*"Roland Banks — Combat"*)
+/// rather than guess.
+#[must_use]
+pub fn header(state: &ClientState) -> Option<String> {
+    let test = state.game.as_ref()?.current_skill_test()?;
+    let performer = state.investigator_name(test.investigator);
+    Some(format!("{performer} — {}", skill_vs(state, test.skill)))
+}
+
+/// The collapsed panel's one line: the skill, the difficulty, the step and
+/// the commit count, as *"Intellect vs 3 · ST.2 · 2 committed"*. `None` while
+/// no test is in flight. Pure.
+///
+/// The step is the rung the [`StepLadder`] lights. The difficulty is the
+/// [`header`]'s, and is left out the same way when it is unknown.
+#[must_use]
+pub fn pill(state: &ClientState) -> Option<String> {
+    let test = state.game.as_ref()?.current_skill_test()?;
+    let step = skill_test_ladder::position(state)?.step();
+    Some(format!(
+        "{} · ST.{step} · {} committed",
+        skill_vs(state, test.skill),
+        test.committed.len()
+    ))
+}
+
+/// The test's skill and, when the store latched it, its difficulty:
+/// *"Combat vs 4"*, or *"Combat"* when the difficulty is unknown. The part
+/// the [`header`] and the [`pill`] share.
+fn skill_vs(state: &ClientState, skill: SkillKind) -> String {
+    let skill = skill_name(skill);
+    match state.last_skill_test_difficulty {
+        Some(difficulty) => format!("{skill} vs {difficulty}"),
+        None => skill.to_string(),
+    }
+}
+
+/// True iff the panel carries a control **this account** answers.
+///
+/// That is the acknowledge pause's Confirm, or a live option anchored to a
+/// committed card (ST.7's result-order pick). A collapsed panel expands while
+/// this holds, so it never hides one (ADR 0011: an option anchored to a
+/// surface that isn't drawn is unreachable).
+///
+/// Account-gated, unlike [`acknowledge_is_live`]: an account with nothing to
+/// answer keeps the panel the way it left it. Pure.
+#[must_use]
+pub fn carries_control(state: &ClientState) -> bool {
+    answers_the_pause(state)
+        || interaction::pending_options(state)
+            .iter()
+            .any(|o| matches!(o.target, Some(OptionTarget::CommittedCard { .. })))
+}
+
+/// A skill's name, as the header prints it.
+fn skill_name(skill: SkillKind) -> &'static str {
+    match skill {
+        SkillKind::Willpower => "Willpower",
+        SkillKind::Intellect => "Intellect",
+        SkillKind::Combat => "Combat",
+        SkillKind::Agility => "Agility",
+    }
+}
+
+/// The in-flight test's **provisional** verdict, for a prompt that arrives
+/// before the verdict is logged: `"Failing by 2"`, `"Succeeding by 1"`.
+///
+/// `None` once the store holds the logged result, and while no verdict has been
+/// worked out yet.
+///
+/// The `SkillTestSucceeded`/`SkillTestFailed` line is logged at
+/// `SkillTestResolved`'s resolve step, *after* its `when` cell, because Lucky!
+/// 01080 (*"Play when you would fail a skill test"*) can change the verdict
+/// there. A player deciding whether to play it needs to see that, and by how
+/// much, they are failing — so this reads the live test frame, which the
+/// engine keeps current while that cell is open. Pure.
+#[must_use]
+pub fn provisional_verdict(state: &ClientState) -> Option<String> {
+    if state.last_skill_test_result.is_some() {
+        return None;
+    }
+    let resolved = state.game.as_ref()?.current_skill_test()?.resolved?;
+    Some(if resolved.succeeded {
+        format!("Succeeding by {}", resolved.margin)
+    } else if matches!(resolved.fail_reason, FailureReason::AutoFail) {
+        "Failing (auto-fail)".to_string()
+    } else {
+        format!("Failing by {}", resolved.failed_by().unwrap_or(0))
+    })
+}
+
+/// The drawn token and how it resolved, as the panel shows it.
+fn drawn_token(token: ChaosToken, resolution: TokenResolution) -> DrawnToken {
+    if let ChaosToken::Numeric(n) = token {
+        return DrawnToken::Numeric(n);
+    }
+    match glyph::for_chaos_token(token) {
+        Some(glyph) => DrawnToken::Symbol { glyph, resolution },
+        None => DrawnToken::Named {
+            name: format!("{token:?}"),
+            resolution,
+        },
+    }
+}
+
+/// How a symbol token resolved, as the panel words it: its modifier (`-2`),
+/// `auto-fail` or `elder sign`.
+fn resolution_text(resolution: TokenResolution) -> String {
+    match resolution {
+        TokenResolution::Modifier(n) => format!("{n:+}"),
+        TokenResolution::AutoFail => "auto-fail".to_string(),
+        TokenResolution::ElderSign => "elder sign".to_string(),
+        // `TokenResolution` is #[non_exhaustive]; a future kind gets a placeholder.
+        _ => "?".to_string(),
+    }
+}
+
+/// The token line's content: a numeric token's signed value, a symbol's glyph
+/// then its resolution, or the em dash when no token was drawn.
+fn token_view(token: Option<DrawnToken>) -> AnyView {
+    let resolution = |r: TokenResolution| {
+        view! { <span class="stp-resolution">{resolution_text(r)}</span> }
+    };
+    match token {
+        None => "—".into_any(),
+        Some(DrawnToken::Numeric(n)) => format!("{n:+}").into_any(),
+        Some(DrawnToken::Symbol {
+            glyph,
+            resolution: r,
+        }) => view! { {glyph::view(glyph)} " " {resolution(r)} }.into_any(),
+        Some(DrawnToken::Named {
+            name,
+            resolution: r,
+        }) => view! { {name} " " {resolution(r)} }.into_any(),
+    }
+}
+
+/// True iff the panel's acknowledge state is live.
+///
+/// That is, the store is holding a resolution *and* the live prompt is the
+/// un-anchored `Confirm` acknowledge pause. The panel then carries that
+/// pause's only Confirm.
+///
+/// Public because the prompt strip needs it: the strip must not render a
+/// second Confirm for the pause. The rule lives here, with the view it
+/// governs, rather than being re-derived by the strip. Not account-gated: every
+/// account sees the result, and only the Confirm is the answering account's.
+/// Pure.
+#[must_use]
+pub fn acknowledge_is_live(state: &ClientState) -> bool {
+    summarize(state).is_some()
+        && matches!(
+            &state.outcome,
+            Some(EngineOutcome::AwaitingInput { request, .. })
+                if request.kind == InputKind::Confirm && request.target.is_none()
+        )
+}
+
+/// True iff the acknowledge pause is live and this account answers it, so the
+/// panel carries its Confirm. Pure.
+fn answers_the_pause(state: &ClientState) -> bool {
+    acknowledge_is_live(state) && state.answer(InputResponse::Confirm).is_some()
+}
+
+/// One card committed to the in-flight test, as its tile shows it.
+struct CommittedTile {
+    code: CardCode,
+    /// Its place in the committed list: the index a
+    /// [`CommittedCard`](game_core::engine::OptionTarget::CommittedCard)
+    /// option anchors to.
+    index: CommittedIndex,
+    /// The name of the investigator who committed it.
+    committer: String,
+}
+
+/// The cards committed to the in-flight test, in the order committed. Empty
+/// while no test is in flight.
+fn committed_cards(state: &ClientState) -> Vec<CommittedTile> {
+    let Some(test) = state.game.as_ref().and_then(|g| g.current_skill_test()) else {
+        return Vec::new();
+    };
+    test.committed
+        .iter()
+        .zip(0u8..)
+        .map(|(card, i)| CommittedTile {
+            code: card.code.clone(),
+            index: CommittedIndex(i),
+            committer: state.investigator_name(card.committer),
+        })
+        .collect()
+}
+
+/// The identity of the test in flight, which the panel's drag is keyed on.
+fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
+    Some(state.game.as_ref()?.current_skill_test()?.id)
+}
+
+/// The skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
+/// Renders nothing while no test is in flight.
+///
+/// Every account sees it. It shows:
+///
+/// - the [`header`], naming the performer, the skill and the difficulty;
+/// - the [`StepLadder`], lighting the rules step the test is at and naming an
+///   open player window, or whose commit ST.2 is asking for;
+/// - the cards committed to the test, from their commit until ST.8 ends it,
+///   each a tile labelled with its committer ([`CommittedCardView`]). At
+///   ST.7's result-order pick, the option for a card's result opens a context
+///   menu on its tile, for the account answering the pick alone;
+/// - the [`provisional_verdict`] while one stands, in Lucky! 01080's `when`
+///   window, the one surface that shows it;
+/// - from the verdict on, the [`summarize`]d result: the drawn token, the
+///   total vs the difficulty and the outcome. The store holds the result until
+///   `SkillTestEnded`, so it stays on screen through ST.7;
+/// - at the acknowledge pause ([`acknowledge_is_live`]), the pause's only
+///   Confirm, to the account answering it alone.
+///
+/// **No scrim.** The panel floats over a corner of the map and blocks nothing
+/// around it: a helper commits from the dock and the performer clicks the board
+/// while it is up. The decision modal and the card modal, which can open during
+/// a test, stack above it.
+///
+/// **Collapsible** to a one-line [`pill`], which expands it on a click. A
+/// collapsed panel expands on its own while it [`carries_control`], and
+/// offers no collapse then, so it never hides a control.
+///
+/// **Dismissible only by its Confirm**, which submits engine input; nothing
+/// else on the panel does.
+///
+/// **Draggable** ([`crate::drag`]), placed by its inset properties rather than a
+/// transform ([`Drag::offset_style`]), so a context menu opened inside it lands
+/// at the pointer. The drag is keyed on the test, so the panel returns to its
+/// corner when a new test starts and not at every prompt within one. A press
+/// on Confirm starts no drag.
+#[component]
+pub fn SkillTestPanel() -> impl IntoView {
+    let store = store::use_store();
+    let test = Memo::new(move |_| store.with(test_in_flight));
+    let drag = Drag::per_prompt(move || test.get());
+    let header = move || store.with(header);
+    let verdict = move || {
+        store
+            .with(provisional_verdict)
+            .map(|v| view! { <p class="stp-verdict">{v}</p> })
+    };
+    let committed = move || {
+        let cards = store.with(committed_cards);
+        (!cards.is_empty()).then(|| {
+            let tiles: Vec<_> = cards
+                .into_iter()
+                .map(
+                    |CommittedTile {
+                         code,
+                         index,
+                         committer,
+                     }| {
+                        view! { <CommittedCardView code=code index=index committer=committer/> }
+                    },
+                )
+                .collect();
+            view! { <div class="stp-committed">{tiles}</div> }
+        })
+    };
+    // Whether the player collapsed the panel: client UI state, like the open
+    // tab, and kept from one test to the next. A control this account answers
+    // expands it, and the flag is cleared so it stays expanded once the control
+    // is answered.
+    let collapsed = RwSignal::new(false);
+    let control = Memo::new(move |_| store.with(carries_control));
+    Effect::new(move |_| {
+        if control.get() && collapsed.get_untracked() {
+            collapsed.set(false);
+        }
+    });
+    let shows_pill = move || collapsed.get() && !control.get();
+    let pill = move || {
+        view! {
+            <button class="stp-pill" title="Expand" on:click=move |_| collapsed.set(false)>
+                {move || store.with(pill)}
+            </button>
+        }
+    };
+    // No collapse while the panel carries a control: it would hide it.
+    let collapse = move || {
+        (!control.get()).then(|| {
+            view! {
+                <button
+                    class="stp-collapse"
+                    title="Collapse"
+                    aria-label="Collapse"
+                    on:click=move |_| collapsed.set(true)
+                >
+                    "–"
+                </button>
+            }
+        })
+    };
+    view! {
+        <Show when=move || test.get().is_some()>
+            <section
+                class="skill-test-panel"
+                class:collapsed=shows_pill
+                style=move || drag.offset_style()
+                on:pointerdown=move |ev| drag.down(&ev)
+                on:pointermove=move |ev| drag.movement(&ev)
+                on:pointerup=move |ev| drag.up(&ev)
+            >
+                <Show when=move || !shows_pill() fallback=pill>
+                    <div class="stp-head">
+                        <p class="stp-header">{header}</p>
+                        {collapse}
+                    </div>
+                    <StepLadder/>
+                    {committed}
+                    {verdict}
+                    <TestResult/>
+                </Show>
+            </section>
+        </Show>
+    }
+}
+
+/// The panel's result part, from the verdict on: the drawn token, the total vs
+/// the difficulty and the outcome, which every account sees, and at the
+/// acknowledge pause its Confirm, for the account answering it alone. Renders
+/// nothing until the store holds a result ([`summarize`]).
+#[component]
+fn TestResult() -> impl IntoView {
+    let store = store::use_store();
+    move || {
+        let st = store.get();
+        let s = summarize(&st)?;
+        let confirm = answers_the_pause(&st).then(|| {
+            view! {
+                <button
+                    class="stp-confirm"
+                    on:click={
+                        #[cfg(target_arch = "wasm32")]
+                        {
+                            move |_| controls::submit(InputResponse::Confirm)
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        { |_| () }
+                    }
+                >
+                    "Confirm"
+                </button>
+            }
+        });
+        Some(view! {
+            <div class="stp-result">
+                <p class="stp-token">"Chaos token: " {token_view(s.token)}</p>
+                <p class="stp-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
+                <p class="stp-outcome">{s.outcome}</p>
+                {confirm}
+            </div>
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use card_dsl::dsl::SkillTestKind;
+    use game_core::engine::{ChoiceOption, OptionId, OptionTarget};
+    use game_core::state::{
+        CommittedCard, Continuation, GameStateBuilder, InvestigatorId, LocationId,
+    };
+    use game_core::test_support::{self, location, seat};
+    use protocol::{AccountId, Assignment};
+
+    use super::*;
+
+    /// A store holding what the panel renders from: the difficulty announced at
+    /// ST.1, the token drawn (or none), and the resolution. The three arrive in
+    /// different batches often enough that the panel never sees them together
+    /// except here.
+    fn holding(
+        difficulty: Option<i8>,
+        token: Option<RevealedToken>,
+        result: Option<Event>,
+    ) -> ClientState {
+        ClientState {
+            last_skill_test_difficulty: difficulty,
+            last_revealed_token: token,
+            last_skill_test_result: result,
+            ..Default::default()
+        }
+    }
+
+    /// The store's latch for a numeric token of `modifier`.
+    fn latched(modifier: i8) -> RevealedToken {
+        RevealedToken {
+            token: ChaosToken::Numeric(modifier),
+            resolution: TokenResolution::Modifier(modifier),
+        }
+    }
+
+    fn succeeded(margin: i8) -> Event {
+        Event::SkillTestSucceeded {
+            investigator: ROLAND,
+            skill: SkillKind::Willpower,
+            margin,
+        }
+    }
+
+    fn failed(reason: FailureReason, by: i8) -> Event {
+        Event::SkillTestFailed {
+            investigator: ROLAND,
+            skill: SkillKind::Combat,
+            reason,
+            by,
+        }
+    }
+
+    #[test]
+    fn summarizes_a_success() {
+        let s = summarize(&holding(Some(3), Some(latched(1)), Some(succeeded(2))))
+            .expect("a success summary");
+        assert_eq!(s.difficulty, 3);
+        assert_eq!(s.total, 5, "total = difficulty + margin");
+        assert_eq!(
+            s.token,
+            Some(DrawnToken::Numeric(1)),
+            "a numeric token is its signed value"
+        );
+        assert!(s.outcome.contains("Succeeded by 2"), "{}", s.outcome);
+    }
+
+    #[test]
+    fn summarizes_a_failure() {
+        let s = summarize(&holding(
+            Some(4),
+            Some(latched(-1)),
+            Some(failed(FailureReason::Total, 2)),
+        ))
+        .expect("a failure summary");
+        assert_eq!(s.total, 2, "total = difficulty - by");
+        assert!(s.outcome.contains("Failed by 2"), "{}", s.outcome);
+    }
+
+    #[test]
+    fn summarizes_an_autofail() {
+        let s = summarize(&holding(
+            Some(3),
+            Some(RevealedToken {
+                token: ChaosToken::AutoFail,
+                resolution: TokenResolution::AutoFail,
+            }),
+            Some(Event::SkillTestFailed {
+                investigator: ROLAND,
+                skill: SkillKind::Agility,
+                reason: FailureReason::AutoFail,
+                by: 3,
+            }),
+        ))
+        .expect("an autofail summary");
+        assert_eq!(s.total, 0, "auto-fail clamps total to 0");
+        let Some(DrawnToken::Symbol { glyph, resolution }) = s.token else {
+            panic!("the auto-fail token is a symbol: {:?}", s.token);
+        };
+        assert_eq!((glyph.token, glyph.codepoint), ("auto_fail", 'q'));
+        assert_eq!(resolution, TokenResolution::AutoFail);
+        assert!(
+            s.outcome.contains("auto-fail"),
+            "notes the auto-fail: {}",
+            s.outcome
+        );
+    }
+
+    #[test]
+    fn no_summary_without_a_held_resolution() {
+        assert!(summarize(&holding(Some(3), Some(latched(1)), None)).is_none());
+    }
+
+    #[test]
+    fn no_summary_without_known_difficulty() {
+        assert!(summarize(&holding(None, Some(latched(1)), Some(succeeded(0)))).is_none());
+    }
+
+    /// Regression for #787: a symbol token whose ST.4 effect suspends strands
+    /// the reveal in an earlier batch, and the latch still names the token.
+    #[test]
+    fn names_a_token_revealed_in_an_earlier_batch() {
+        let s = summarize(&holding(
+            Some(3),
+            Some(RevealedToken {
+                token: ChaosToken::Tablet,
+                resolution: TokenResolution::Modifier(-2),
+            }),
+            Some(failed(FailureReason::Total, 1)),
+        ))
+        .expect("a failure summary");
+        let Some(DrawnToken::Symbol { glyph, resolution }) = s.token else {
+            panic!("names the latched token as a symbol: {:?}", s.token);
+        };
+        assert_eq!((glyph.token, glyph.codepoint), ("tablet", 'o'));
+        assert_eq!(resolution, TokenResolution::Modifier(-2));
+    }
+
+    /// Regression for #853: at this seam, the resolution came in a batch of its own —
+    /// the one Lita's reaction window suspended on — and the panel renders it all
+    /// the same, because it reads the latch rather than the live batch.
+    #[test]
+    fn summarizes_a_resolution_determined_in_an_earlier_batch() {
+        let state = holding(Some(3), Some(latched(0)), Some(succeeded(0)));
+        let s = summarize(&state).expect("a success summary");
+        assert_eq!(s.total, 3);
+        assert!(s.outcome.contains("Succeeded by 0"), "{}", s.outcome);
+    }
+
+    /// No token drawn at all is no token, which the panel shows as the em dash.
+    #[test]
+    fn no_token_when_none_was_drawn() {
+        let s = summarize(&holding(Some(3), None, Some(succeeded(1)))).expect("a success summary");
+        assert_eq!(s.token, None, "no token drawn at all");
+    }
+
+    /// A store whose game has Roland Banks performing a `skill` test, with
+    /// `difficulty` latched from its `SkillTestStarted`.
+    fn roland_testing(skill: SkillKind, difficulty: Option<i8>) -> ClientState {
+        roland_testing_with(skill, difficulty, 0)
+    }
+
+    const ROLAND: InvestigatorId = InvestigatorId(1);
+    const HERE: LocationId = LocationId(10);
+    const ROLAND_BANKS: &str = "01001";
+    const GUTS: &str = "01089";
+
+    /// [`roland_testing`] with `n` Guts 01089 committed by Roland, his test
+    /// stacked on his own turn.
+    fn roland_testing_with(skill: SkillKind, difficulty: Option<i8>, n: usize) -> ClientState {
+        let mut game = GameStateBuilder::new()
+            .with_registries(cards::TEST_REGISTRIES)
+            .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE))
+            .with_location(location(HERE))
+            .open_turn(ROLAND)
+            .build();
+        let mut test =
+            test_support::test_skill_test(SkillTestId(0), ROLAND, skill, SkillTestKind::Plain, 4);
+        test.committed = vec![CommittedCard::new(CardCode::new(GUTS), ROLAND); n];
+        game.continuations = test_support::from_frames_unchecked(
+            game.continuations
+                .iter()
+                .cloned()
+                .chain([Continuation::SkillTest(test)]),
+        );
+        ClientState {
+            game: Some(game),
+            last_skill_test_difficulty: difficulty,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_header_names_the_performer_the_skill_and_the_difficulty() {
+        assert_eq!(
+            header(&roland_testing(SkillKind::Combat, Some(4))).as_deref(),
+            Some("Roland Banks — Combat vs 4"),
+        );
+    }
+
+    /// `Hello` clears the latched difficulty, so after a reconnect mid-test it
+    /// is unknown, and the header leaves it out rather than guess.
+    #[test]
+    fn the_header_leaves_out_a_difficulty_it_does_not_know() {
+        assert_eq!(
+            header(&roland_testing(SkillKind::Willpower, None)).as_deref(),
+            Some("Roland Banks — Willpower"),
+        );
+    }
+
+    /// The fixture's test rests at Roland's commit, ST.2.
+    #[test]
+    fn the_pill_names_the_skill_the_difficulty_the_step_and_the_commit_count() {
+        let state = roland_testing_with(SkillKind::Intellect, Some(3), 2);
+        assert_eq!(
+            pill(&state).as_deref(),
+            Some("Intellect vs 3 · ST.2 · 2 committed"),
+        );
+    }
+
+    #[test]
+    fn the_pill_leaves_out_a_difficulty_it_does_not_know() {
+        assert_eq!(
+            pill(&roland_testing(SkillKind::Willpower, None)).as_deref(),
+            Some("Willpower · ST.2 · 0 committed"),
+        );
+    }
+
+    #[test]
+    fn no_pill_without_a_test_in_flight() {
+        let idle = ClientState {
+            game: Some(GameStateBuilder::new().build()),
+            ..Default::default()
+        };
+        assert_eq!(pill(&idle), None);
+    }
+
+    /// [`roland_testing`] with `outcome` live, signed in as an account that
+    /// holds Roland iff `holds_roland`.
+    fn at(outcome: EngineOutcome, holds_roland: bool) -> ClientState {
+        let mut state = roland_testing_with(SkillKind::Willpower, Some(3), 1);
+        state.you = Some(AccountId(1));
+        let holder = if holds_roland {
+            AccountId(1)
+        } else {
+            AccountId(2)
+        };
+        state.assigned = Assignment::all_to(holder, [ROLAND]);
+        state.outcome = Some(outcome);
+        state
+    }
+
+    /// The acknowledge pause, with the result it acknowledges held.
+    fn acknowledge_pause(holds_roland: bool) -> ClientState {
+        let mut state = at(
+            test_support::awaiting_confirm_input("Acknowledge the skill-test result."),
+            holds_roland,
+        );
+        state.last_skill_test_result = Some(succeeded(1));
+        state
+    }
+
+    /// ST.7's result-order pick with Guts's result anchored to its tile.
+    fn result_order_pick(holds_roland: bool) -> ClientState {
+        at(
+            test_support::awaiting_pick_single_with(
+                "Choose which result of the skill test to apply next.",
+                vec![
+                    ChoiceOption::new(OptionId(0), "Result of Rotting Remains"),
+                    ChoiceOption::new(OptionId(1), "Result of Guts").at(
+                        OptionTarget::CommittedCard {
+                            index: CommittedIndex(0),
+                        },
+                    ),
+                ],
+            ),
+            holds_roland,
+        )
+    }
+
+    #[test]
+    fn the_acknowledge_pause_is_a_control_for_the_account_answering_it() {
+        assert!(carries_control(&acknowledge_pause(true)));
+        assert!(!carries_control(&acknowledge_pause(false)));
+    }
+
+    #[test]
+    fn a_committed_cards_option_is_a_control_for_the_account_answering_it() {
+        assert!(carries_control(&result_order_pick(true)));
+        assert!(!carries_control(&result_order_pick(false)));
+    }
+
+    /// An option the panel doesn't draw — one on the map, or un-anchored —
+    /// is no control of the panel's.
+    #[test]
+    fn an_option_anchored_elsewhere_is_no_control_of_the_panels() {
+        let elsewhere = at(
+            test_support::awaiting_pick_single_with(
+                "Choose which result of the skill test to apply next.",
+                vec![ChoiceOption::new(OptionId(0), "Result of Rotting Remains")],
+            ),
+            true,
+        );
+        assert!(!carries_control(&elsewhere));
+    }
+
+    #[test]
+    fn no_header_without_a_test_in_flight() {
+        let idle = ClientState {
+            game: Some(GameStateBuilder::new().build()),
+            last_skill_test_difficulty: Some(4),
+            ..Default::default()
+        };
+        assert_eq!(header(&idle), None);
+    }
+}

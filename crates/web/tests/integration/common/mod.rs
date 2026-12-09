@@ -1,9 +1,12 @@
 //! Shared helpers for the web crate's browser tests.
 
+pub(crate) mod skill_test;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use futures::channel::mpsc::{self, UnboundedReceiver};
+use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, Responder};
 use game_core::event::Event;
@@ -23,7 +26,7 @@ use web::delete_game::DeleteGame;
 use web::registry;
 use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
-use web_sys::{Element, HtmlElement, MouseEvent};
+use web_sys::{Element, HtmlElement, MouseEvent, PointerEvent, PointerEventInit};
 
 /// The last element matching `sel`: the browser tests share one page and
 /// nothing unmounts, so a test reads the last match.
@@ -210,6 +213,23 @@ pub(crate) fn named(root: &Element, sel: &str, name_sel: &str, name: &str) -> El
         .unwrap_or_else(|| panic!("a {sel} named {name}"))
 }
 
+/// Dispatch one pointer event at `(x, y)` on `el`, bubbling as a real one
+/// would.
+///
+/// The gesture itself is synthesised, but pointer *capture* is not exercised:
+/// the capture call a drag handler makes on a synthetic pointer id is allowed
+/// to fail. What is under test is the page's response to the gesture, not the
+/// browser's plumbing.
+pub(crate) fn pointer_at(el: &Element, kind: &str, x: i32, y: i32) {
+    let init = PointerEventInit::new();
+    init.set_bubbles(true);
+    init.set_client_x(x);
+    init.set_client_y(y);
+    let ev =
+        PointerEvent::new_with_event_init_dict(kind, &init).expect("construct a pointer event");
+    el.dispatch_event(&ev).expect("dispatch");
+}
+
 /// Click `el`. The page reacts on the next tick, which the caller awaits.
 pub(crate) fn click(el: &Element) {
     el.clone()
@@ -355,6 +375,23 @@ pub(crate) async fn mount_board(
         store,
         rx,
         deleted,
+    }
+}
+
+/// Mount the board on `game` with `outcome` live, as the account holding
+/// every investigator, over the test card registry.
+pub(crate) async fn mount_game(game: GameState, outcome: EngineOutcome) -> BoardHandle {
+    mount_board(hello(game, outcome), &cards::TEST_REGISTRY).await
+}
+
+/// The one response `board` submitted.
+pub(crate) fn submitted(board: &mut BoardHandle) -> InputResponse {
+    match board.rx.try_recv().expect("a frame after tick") {
+        ClientMessage::Submit {
+            action: PlayerAction::ResolveInput { response, .. },
+            ..
+        } => response,
+        other => panic!("expected a ResolveInput, got {other:?}"),
     }
 }
 

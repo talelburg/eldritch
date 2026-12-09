@@ -1894,7 +1894,7 @@ fn helper_candidates(state: &GameState, cards: &CardRegistry, helper: Investigat
 /// test, or none. Appendix II, ST.2: *"Each other investigator at the same
 /// location as the investigator performing the skill test may commit one card
 /// with an appropriate skill icon to this test."* The text names the
-/// performer's test, its difficulty, and the commits made so far. The answer
+/// performer's test and its difficulty. The answer
 /// resumes via `finish_skill_test`, which rejects a pick of more than one. One
 /// of the [prompt table](super::prompt::request)'s helpers.
 pub(super) fn helper_commit_request(
@@ -1926,9 +1926,8 @@ pub(super) fn helper_commit_request(
 /// skill's "Max N committed per skill test" limits a set rather than a card, so
 /// the count admits every offered card and the limit is checked on resume.
 ///
-/// The text names each card committed so far and its committer, since nothing
-/// else shows the performer what help has come. TODO(#1322): the
-/// committed-card surface replaces that listing.
+/// The text does not list the cards committed so far: the client's skill-test
+/// panel shows each one with its committer.
 pub(super) fn commit_request(state: &GameState, cards: &CardRegistry) -> InputRequest {
     let test = state
         .current_skill_test()
@@ -1955,9 +1954,8 @@ pub(super) fn commit_request(state: &GameState, cards: &CardRegistry) -> InputRe
 }
 
 /// A commit prompt to `committer`, offering their hand cards at `candidates`:
-/// `ask`, the commits made so far ([`committed_so_far`]), and how to commit
-/// nothing. The shared body of [`helper_commit_request`] and
-/// [`commit_request`].
+/// `ask`, and how to commit nothing. The shared body of
+/// [`helper_commit_request`] and [`commit_request`].
 fn commit_prompt(
     state: &GameState,
     cards: &CardRegistry,
@@ -1966,39 +1964,11 @@ fn commit_prompt(
     candidates: &[u8],
     count: PickCount,
 ) -> InputRequest {
-    let test = state
-        .current_skill_test()
-        .expect("commit_prompt: in-flight test must exist");
     InputRequest::pick_multiple(
-        format!(
-            "{ask}{} An empty selection commits no cards.",
-            committed_so_far(state, cards, test),
-        ),
+        format!("{ask} An empty selection commits no cards."),
         hand_pick::options(state, cards, committer, candidates),
         count,
     )
-}
-
-/// A commit prompt's listing of the cards committed to `test` so far, each with
-/// its committer: `" Committed so far: Unexpected Courage (Daisy Walker)."`,
-/// or empty when nothing is committed, so a solo prompt reads as it always
-/// has.
-fn committed_so_far(state: &GameState, cards: &CardRegistry, test: &InFlightSkillTest) -> String {
-    if test.committed.is_empty() {
-        return String::new();
-    }
-    let listed: Vec<String> = test
-        .committed
-        .iter()
-        .map(|card| {
-            format!(
-                "{} ({})",
-                choice::card_name(cards, &card.code),
-                choice::investigator_name(state, card.committer),
-            )
-        })
-        .collect();
-    format!(" Committed so far: {}.", listed.join(", "))
 }
 
 /// What a skill test at its result pause asks (the `AcknowledgeOutcome` step,

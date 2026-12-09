@@ -85,7 +85,8 @@ async fn a_whole_turn_is_driven_from_the_board_alone() {
         // identical-on-the-wire `Confirm`s (ADR 0011).
         .with_encounter_deck([ROTTING_REMAINS])
         .build();
-    // The cosmetic acknowledge pause is what the result modal renders on.
+    // The cosmetic acknowledge pause is what the skill-test panel's Confirm
+    // renders on.
     state.interactive_acknowledge = true;
 
     // Seed by spending the one action through the engine: what comes back is the
@@ -130,10 +131,11 @@ async fn a_whole_turn_is_driven_from_the_board_alone() {
     h.find(".dock .prompt-strip .confirm").click();
     h.pump().await;
 
-    // 5. The result lands in a modal carrying the acknowledge pause's only
-    //    Confirm. This is the prompt the flat bar rendered identically to the
-    //    encounter draw, which is why the collision went unnoticed until now.
-    h.find(".skill-test-result .str-confirm").click();
+    // 5. The result lands on the skill-test panel, carrying the acknowledge
+    //    pause's only Confirm. This is the prompt the flat bar rendered
+    //    identically to the encounter draw, which is why the collision went
+    //    unnoticed until now.
+    h.find(".skill-test-panel .stp-confirm").click();
     h.pump().await;
 
     // 6. Nothing was ever stranded, and no flat bar existed to catch it if it had
