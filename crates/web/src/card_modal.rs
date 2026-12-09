@@ -270,14 +270,13 @@ pub fn modal_is_live(state: &ClientState) -> bool {
 #[component]
 pub fn CardModalView() -> impl IntoView {
     let store = store::use_store();
-    let drag = Drag::per_prompt(move || {
-        let st = store.get();
-        modal_is_live(&st).then_some(st.log.len())
-    });
+    // The prompt's fingerprint: the log position of the prompt a live modal is
+    // up for, as the decision modal's is.
+    let drag = Drag::per_prompt(move || store.with(|s| modal_is_live(s).then_some(s.prompt)));
+    let modal = Memo::new(move |_| store.with(live_card_modal));
     view! {
         {move || {
-            let st = store.get();
-            let Some(modal) = live_card_modal(&st) else {
+            let Some(modal) = modal.get() else {
                 return ().into_any();
             };
             let verb = modal.verb().label();

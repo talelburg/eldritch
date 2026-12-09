@@ -9,7 +9,7 @@ use leptos::prelude::*;
 use protocol::GameId;
 
 use crate::more_menu::MenuEntry;
-use crate::store::{self, StoreSignal};
+use crate::store::{self, Store};
 
 /// What the confirmation asks.
 const QUESTION: &str = "Delete for everyone? This can't be undone.";
@@ -19,7 +19,7 @@ const QUESTION: &str = "Delete for everyone? This can't be undone.";
 pub struct DeleteGame(pub Callback<GameId>);
 
 /// The ⋯ entry that asks to delete `game_id`, opening the confirmation.
-pub fn delete_entry(store: StoreSignal, game_id: GameId) -> MenuEntry {
+pub fn delete_entry(store: Store, game_id: GameId) -> MenuEntry {
     MenuEntry::action("Delete", move || {
         let game_id = game_id.clone();
         store.update(|s| s.delete_asked = Some(game_id));

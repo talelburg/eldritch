@@ -96,6 +96,7 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #1362 | The board and the event log log no "outside a reactive tracking context" warning: a board component body reads the live prompt's options, the multi-select flag and the decision-live flag untracked, since its parent rebuilds it on every store change, PR #1385 |
 | #1364 | The game's symbols drawn as glyphs from the vendored `arkhamicons` font, in card text, on tile and card-face skill icons, and as the result modal's drawn token, PR #1374; slices #1372, #1373 |
 | #1381 | The event log names a searched or looked-at card, a mulligan's set-aside cards and a weakness set aside from an opening hand only to the account holding the investigator who looked; every other account and every viewer reads "a card", a mulligan's count or a masked code, decided at render against who holds the investigator now, PR #1388; slices #1386, #1387 |
+| #1403 | A frame costs the same at batch 300 as at batch 3: each reader re-renders only when what it shows changes, `use_store()` offers no whole-state `get`, and the event log renders an appended batch as one new row, re-rendering every row only for a `Hello` or a reassignment, PR #1407 |
 
 ## Ordering
 
@@ -160,7 +161,8 @@ prompts stop prefixing the investigator's name) follows #1242 (✅ PR #1353).
 and #1241 (✅ PR #1349).
 
 **7. Hardening.** #584 after #1225 (✅ PR #1261), #585 after #1236 (✅ PR #1271),
-#586 after #583 (✅ PR #1297), and #588 after #458 (✅ PR #1297).
+#586 after #583 (✅ PR #1297), #588 after #458 (✅ PR #1297), and #1403 (✅ PR
+#1407).
 
 **8. Exit:** a two-account Gathering on the deployed host, then #1244.
 

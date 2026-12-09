@@ -156,10 +156,14 @@ const ROUND: &[PhaseOutline] = &[
 #[component]
 pub fn TurnTrackerView() -> impl IntoView {
     let store = store::use_store();
+    let at = Memo::new(move |_| {
+        store.with(|s| {
+            let game = s.game.as_ref();
+            (game.and_then(|g| g.round_position), game.map(|g| g.round))
+        })
+    });
     move || {
-        let game = store.get().game;
-        let current = game.as_ref().and_then(|g| g.round_position);
-        let round = game.as_ref().map(|g| g.round);
+        let (current, round) = at.get();
         let phases: Vec<_> = ROUND
             .iter()
             .map(|p| {

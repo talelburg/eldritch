@@ -41,29 +41,34 @@ use crate::{card, card_modal, controls, decision, skill_test_panel, store};
 pub fn PromptStrip(investigator: InvestigatorId) -> impl IntoView {
     let store = store::use_store();
     let ms = use_context::<MultiSelect>();
+    let multi_select = ms.is_some();
+    let strip = Memo::new(move |_| {
+        store.with(|state| {
+            // `layout` decides which strips exist; `answerable_request` only
+            // supplies what goes in them. The two agree, because a strip means
+            // this account holds the investigator, so it can answer the prompt.
+            let request = state.answerable_request()?;
+            // In prompt order across all of this account's strips, so the first
+            // carries what the store answers as the first, whichever tab is open.
+            let strips = prompt_layout::layout(state, OpenTab::default()).strips();
+            let place = strips.iter().position(|&id| id == investigator)?;
+            let share = match request.responder {
+                Responder::Several => Share::Own {
+                    investigator,
+                    first: place == 0,
+                },
+                _ => Share::All,
+            };
+            let contents = strip_contents(state, &request, multi_select, share)?;
+            Some((state.investigator_name(investigator), contents))
+        })
+    });
     move || {
-        let state = store.get();
-        // `layout` decides which strips exist; `answerable_request` only
-        // supplies what goes in them. The two agree, because a strip means
-        // this account holds the investigator, so it can answer the prompt.
-        let request = state.answerable_request()?;
-        // In prompt order across all of this account's strips, so the first
-        // carries what the store answers as the first, whichever tab is open.
-        let strips = prompt_layout::layout(&state, OpenTab::default()).strips();
-        let place = strips.iter().position(|&id| id == investigator)?;
-        let share = match request.responder {
-            Responder::Several => Share::Own {
-                investigator,
-                first: place == 0,
-            },
-            _ => Share::All,
-        };
-        let controls = strip_contents(&state, &request, ms.clone(), share)?;
-        let name = state.investigator_name(investigator);
+        let (name, contents) = strip.get()?;
         Some(view! {
             <div class="prompt-strip">
                 <span class="strip-name">{name}</span>
-                {controls}
+                {strip_view(contents, ms.clone())}
             </div>
         })
     }
@@ -75,29 +80,34 @@ pub fn PromptStrip(investigator: InvestigatorId) -> impl IntoView {
 pub fn LeadStrip() -> impl IntoView {
     let store = store::use_store();
     let ms = use_context::<MultiSelect>();
+    let multi_select = ms.is_some();
+    let strip = Memo::new(move |_| {
+        store.with(|state| {
+            let Some(AboveBoard::LeadStrip(_)) =
+                prompt_layout::layout(state, OpenTab::default()).above_board
+            else {
+                return None;
+            };
+            // `layout` decided the lead strip exists; `answerable_request` only
+            // supplies its contents. The two agree, because a lead strip means
+            // this account holds the lead, so it can answer the prompt.
+            let request = state.answerable_request()?;
+            strip_contents(state, &request, multi_select, Share::All)
+        })
+    });
     move || {
-        let state = store.get();
-        let Some(AboveBoard::LeadStrip(_)) =
-            prompt_layout::layout(&state, OpenTab::default()).above_board
-        else {
-            return None;
-        };
-        // `layout` decided the lead strip exists; `answerable_request` only
-        // supplies its contents. The two agree, because a lead strip means
-        // this account holds the lead, so it can answer the prompt.
-        let request = state.answerable_request()?;
-        let controls = strip_contents(&state, &request, ms.clone(), Share::All)?;
+        let contents = strip.get()?;
         Some(view! {
             <div class="lead-strip">
                 <span class="strip-name">"★ As lead investigator"</span>
-                {controls}
+                {strip_view(contents, ms.clone())}
             </div>
         })
     }
 }
 
 /// Which of the prompt's controls one strip carries.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Share {
     /// All of them: the strip is the prompt's only one on this client.
     All,
@@ -132,14 +142,32 @@ impl Share {
     }
 }
 
+/// What one strip carries of a prompt, as [`strip_contents`] decides it and
+/// [`strip_view`] renders it.
+#[derive(Debug, Clone, PartialEq)]
+struct StripContents {
+    /// The prompt's text, unless the strip swallows it.
+    prompt: Option<String>,
+    /// The un-anchored options the strip carries a button for.
+    options: Vec<ChoiceOption>,
+    /// A `PickMultiple`'s Confirm, with the count it admits.
+    multi_confirm: Option<PickCount>,
+    /// The fallback Confirm for an un-anchored `Confirm`.
+    confirm_fallback: bool,
+    /// The Pass, and which investigators it passes for.
+    pass: Option<Share>,
+}
+
 /// What one strip carries of `request`, the live prompt as this account may
 /// answer it, or `None` when it has nothing to say and nothing to offer.
+/// `multi_select` is whether the board provides the `MultiSelect` a
+/// `PickMultiple`'s Confirm submits.
 fn strip_contents(
     state: &ClientState,
     request: &InputRequest,
-    ms: Option<MultiSelect>,
+    multi_select: bool,
     share: Share,
-) -> Option<AnyView> {
+) -> Option<StripContents> {
     // A decision has its own modal, and that modal is its *sole* surface: the
     // strip renders neither its text nor its branches. The predicate lives
     // with the view it governs, exactly as the skill-test panel's does below.
@@ -175,26 +203,18 @@ fn strip_contents(
     // card modal carries a search's cards, Scrying's looked-at cards and a
     // discard pile's, and is then their sole surface, as the decision modal is.
     let card_modal_is_live = card_modal::modal_is_live(state);
-    let option_btns: Vec<_> = request
+    let options: Vec<_> = request
         .options
         .iter()
         .filter(|opt| {
             !decision_is_live && !card_modal_is_live && share.carries(opt) && opt.target.is_none()
         })
         .cloned()
-        .map(|opt: ChoiceOption| {
-            let ChoiceOption { id, label, .. } = opt;
-            let pick = move |_| controls::submit(InputResponse::PickSingle(id));
-            let label = card::render_label(&label);
-            view! { <button class="strip-option" on:click=pick>{label}</button> }
-        })
         .collect();
 
     // Confirm — PickMultiple only (submits the MultiSelect selection).
-    let confirm_btn = match request.kind {
-        InputKind::PickMultiple(count) if share.carries_confirm() => {
-            ms.map(|ms| multi_select_confirm(count, ms.selected))
-        }
+    let multi_confirm = match request.kind {
+        InputKind::PickMultiple(count) if share.carries_confirm() && multi_select => Some(count),
         _ => None,
     };
 
@@ -203,20 +223,65 @@ fn strip_contents(
     // renders on the panel (which is what makes it un-dismissible except by
     // that button); anything *else* un-anchored and option-less would
     // otherwise be unreachable.
-    let confirm_fallback = (share.carries_confirm()
+    let confirm_fallback = share.carries_confirm()
         && request.kind == InputKind::Confirm
         && request.target.is_none()
-        && !skill_test_panel::acknowledge_is_live(state))
-    .then(|| {
+        && !skill_test_panel::acknowledge_is_live(state);
+
+    // Pass — whenever the request is skippable.
+    let pass = request.skippable.then_some(share);
+
+    // Nothing to say and nothing to offer — the ordinary open turn, where
+    // every option sits on a board surface. Render no strip at all rather than
+    // a heading alone.
+    if prompt.is_none()
+        && options.is_empty()
+        && multi_confirm.is_none()
+        && !confirm_fallback
+        && pass.is_none()
+    {
+        return None;
+    }
+
+    Some(StripContents {
+        prompt,
+        options,
+        multi_confirm,
+        confirm_fallback,
+        pass,
+    })
+}
+
+/// The controls `contents` carries, `ms` holding the selection a
+/// `PickMultiple`'s Confirm submits.
+fn strip_view(contents: StripContents, ms: Option<MultiSelect>) -> AnyView {
+    let StripContents {
+        prompt,
+        options,
+        multi_confirm,
+        confirm_fallback,
+        pass,
+    } = contents;
+    let option_btns: Vec<_> = options
+        .into_iter()
+        .map(|opt: ChoiceOption| {
+            let ChoiceOption { id, label, .. } = opt;
+            let pick = move |_| controls::submit(InputResponse::PickSingle(id));
+            let label = card::render_label(&label);
+            view! { <button class="strip-option" on:click=pick>{label}</button> }
+        })
+        .collect();
+    let confirm_btn = multi_confirm
+        .zip(ms)
+        .map(|(count, ms)| multi_select_confirm(count, ms.selected));
+    let confirm_fallback = confirm_fallback.then(|| {
         let confirm = move |_| controls::submit(InputResponse::Confirm);
         view! { <button class="confirm" on:click=confirm>"Confirm"</button> }
     });
-
-    // Pass — whenever the request is skippable. In a window several answer,
-    // each investigator holding an option passes separately (ADR 0019), so the
-    // Pass names this strip's investigator; anywhere else the store names the
-    // one investigator the prompt asks.
-    let pass_btn = request.skippable.then(|| {
+    // In a window several answer, each investigator holding an option passes
+    // separately (ADR 0019), so the Pass names this strip's investigator;
+    // anywhere else the store names the one investigator the prompt asks.
+    let pass_btn = pass.map(|share| {
         let pass = move |_| match share {
             Share::Own { investigator, .. } => {
                 controls::submit_as(investigator, InputResponse::Skip);
@@ -225,29 +290,14 @@ fn strip_contents(
         };
         view! { <button class="pass" on:click=pass>"Pass"</button> }
     });
-
-    // Nothing to say and nothing to offer — the ordinary open turn, where
-    // every option sits on a board surface. Render no strip at all rather than
-    // a heading alone.
-    if prompt.is_none()
-        && option_btns.is_empty()
-        && confirm_btn.is_none()
-        && confirm_fallback.is_none()
-        && pass_btn.is_none()
-    {
-        return None;
+    view! {
+        {prompt.map(|p| view! { <span class="prompt">{p}</span> })}
+        {option_btns}
+        {confirm_btn}
+        {confirm_fallback}
+        {pass_btn}
     }
-
-    Some(
-        view! {
-            {prompt.map(|p| view! { <span class="prompt">{p}</span> })}
-            {option_btns}
-            {confirm_btn}
-            {confirm_fallback}
-            {pass_btn}
-        }
-        .into_any(),
-    )
+    .into_any()
 }
 
 /// A `PickMultiple`'s Confirm: submits the `selected` options, and is disabled

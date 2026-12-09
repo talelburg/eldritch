@@ -6,8 +6,10 @@
 //! as their names, read from the registry provided at mount
 //! ([`registry::use_cards`]).
 
-use game_core::engine::{self, OptionTarget};
+use game_core::card_registry::CardRegistry;
+use game_core::engine::{self, ChoiceOption, OptionTarget};
 use game_core::scenario::ScenarioEnding;
+use game_core::state::enemy::Enemy;
 use game_core::state::investigator::{Investigator, InvestigatorId};
 use game_core::state::GameState;
 use leptos::prelude::*;
@@ -16,10 +18,10 @@ use crate::card::{HandCardView, InPlayCardView};
 use crate::choice_row::{ChoiceRow, ChoiceRowView};
 use crate::controls::{AnchoredControl, PlayerDeckView};
 use crate::enemy_card::EnemyCard;
-use crate::interaction;
 use crate::pile::Pile;
-use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout};
-use crate::{map, registry, scenario_row, store};
+use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout, Tab};
+use crate::store::ClientState;
+use crate::{decision, interaction, map, registry, scenario_row, store};
 
 /// Read-only board. Always renders a status line (connection status +
 /// last rejection); renders the map and the dock when a game is present, else
@@ -106,36 +108,33 @@ fn board_menu() -> impl IntoView {
 ///
 /// The panel is keyed by the open investigator: another tab opens on a panel
 /// built for it, its rows scrolled to the start, rather than on the last tab's
-/// rows refilled.
+/// rows refilled. It rebuilds only when what it shows changes
+/// ([`PanelShown`]), so an action that leaves its investigator as they were
+/// leaves the panel as it is.
 #[component]
 fn Dock() -> impl IntoView {
     let store = store::use_store();
+    let cards = registry::use_cards();
     let placed = Memo::new(move |_| {
         let open_tab = prompt_layout::use_open_tab();
         store.with(|s| prompt_layout::layout(s, open_tab))
     });
     let open = Memo::new(move |_| placed.with(|p| p.open_investigator));
-    let tabs = move || {
-        let state = store.get();
-        placed.with(|p| state.game.as_ref().map(|game| tabs_view(game, p)))
-    };
-    let panel = move |investigator: InvestigatorId| {
-        move || {
-            let state = store.get();
-            let (held, strip, row) = placed.with(|p| {
-                (
-                    p.holds(investigator),
-                    p.dock_strip == Some(investigator),
-                    p.choice_row_on(investigator).cloned(),
-                )
-            });
-            state.game.as_ref().and_then(|game| {
-                game.investigators
-                    .get(&investigator)
-                    .map(|inv| investigator_panel(game, inv, held, strip, row))
+    let tabs = Memo::new(move |_| {
+        placed.with(|p| {
+            store.with(|s| {
+                let pending = interaction::pending_options(s);
+                s.game.as_ref().map(|game| tabs_shown(game, p, &pending))
             })
-        }
+        })
+    });
+    let panel = move |investigator: InvestigatorId| {
+        let shown = Memo::new(move |_| {
+            placed.with(|p| store.with(|s| panel_shown(s, cards, p, investigator)))
+        });
+        move || shown.get().map(investigator_panel)
     };
+    let tabs = move || tabs.get().map(tabs_view);
     view! {
         <section class="dock">
             <nav class="inv-tabs">{tabs}</nav>
@@ -144,23 +143,59 @@ fn Dock() -> impl IntoView {
     }
 }
 
-/// The tabs over the dock, from `placed`'s: see [`Dock`].
-fn tabs_view(game: &GameState, placed: &PromptLayout) -> impl IntoView {
-    let open_tab_signal = use_context::<OpenTabSignal>();
-    let pending = interaction::pending_options_untracked();
+/// One tab over the dock, as [`tabs_view`] draws it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TabShown {
+    /// The tab's marks, from the layout.
+    tab: Tab,
+    /// The investigator's name.
+    name: String,
+    /// An option is anchored to their investigator card, so the tab glows.
+    carries_option: bool,
+    /// The prompt asks them, they are this account's, and their tab isn't
+    /// open.
+    needs_you: bool,
+    /// Their tab is the open one.
+    open: bool,
+}
+
+/// What the tabs over the dock show, from `placed`'s tabs, with `pending`
+/// the live prompt's options this account may pick.
+fn tabs_shown(game: &GameState, placed: &PromptLayout, pending: &[ChoiceOption]) -> Vec<TabShown> {
     placed
         .tabs
         .iter()
-        .map(|tab| {
+        .map(|&tab| {
             let investigator = tab.investigator;
             let inv = game.investigators.get(&investigator);
-            let name = inv.map(|inv| inv.name.clone()).unwrap_or_default();
-            let carries_option = inv.is_some_and(|inv| {
-                !interaction::options_for(&pending, &inv.card_anchor()).is_empty()
-            });
+            TabShown {
+                tab,
+                name: inv.map(|inv| inv.name.clone()).unwrap_or_default(),
+                carries_option: inv.is_some_and(|inv| {
+                    !interaction::options_for(pending, &inv.card_anchor()).is_empty()
+                }),
+                needs_you: placed.needs_you(investigator),
+                open: placed.open_investigator == Some(investigator),
+            }
+        })
+        .collect()
+}
+
+/// The tabs over the dock: see [`Dock`].
+fn tabs_view(tabs: Vec<TabShown>) -> impl IntoView {
+    let open_tab_signal = use_context::<OpenTabSignal>();
+    tabs.into_iter()
+        .map(|shown| {
+            let TabShown {
+                tab,
+                name,
+                carries_option,
+                needs_you,
+                open,
+            } = shown;
+            let investigator = tab.investigator;
             let spinner = (tab.asked == Some(Placement::Spinner))
                 .then(|| view! { <span class="spinner" role="img" aria-label="deciding"></span> });
-            let needs_you = placed.needs_you(investigator);
             let needs_you_mark =
                 needs_you.then(|| view! { <span class="tab-needs-you">"needs you"</span> });
             view! {
@@ -169,7 +204,7 @@ fn tabs_view(game: &GameState, placed: &PromptLayout) -> impl IntoView {
                     class:held=tab.held
                     class:needs-you=needs_you
                     class:actionable=carries_option
-                    class:open=placed.open_investigator == Some(investigator)
+                    class:open=open
                     on:click=move |_| {
                         if let Some(signal) = open_tab_signal {
                             signal.click(investigator);
@@ -187,19 +222,80 @@ fn tabs_view(game: &GameState, placed: &PromptLayout) -> impl IntoView {
         .collect::<Vec<_>>()
 }
 
+/// Everything one investigator's dock panel shows, so it rebuilds exactly when
+/// one of these changes.
+///
+/// That includes what the panel's cards and controls read untracked as they
+/// mount ([`ReadOnMount`]), since nothing else rebuilds them.
+#[derive(Debug, Clone, PartialEq)]
+struct PanelShown {
+    /// The investigator.
+    inv: Investigator,
+    /// The enemies engaged with them, in their threat area.
+    engaged: Vec<Enemy>,
+    /// Their actions left, additional ones included.
+    actions: u8,
+    /// This account holds them, so their hand shows.
+    held: bool,
+    /// Their prompt strip is docked here.
+    strip: bool,
+    /// The row of a card choice they make that another account answers.
+    row: Option<ChoiceRow>,
+    /// What the panel's cards and controls read untracked.
+    read_on_mount: ReadOnMount,
+}
+
+/// What a board component reads untracked as it mounts, so a panel holding
+/// such components must rebuild when any of it changes.
+#[derive(Debug, Clone, PartialEq)]
+struct ReadOnMount {
+    /// The live prompt's options this account may pick.
+    pending: Vec<ChoiceOption>,
+    /// A `PickMultiple` this account answers is live.
+    multi_select: bool,
+    /// A decision modal is up, taking the board's menus away.
+    decision_live: bool,
+}
+
+/// What `investigator`'s dock panel shows, `None` while no game holds them.
+fn panel_shown(
+    s: &ClientState,
+    cards: &CardRegistry,
+    placed: &PromptLayout,
+    investigator: InvestigatorId,
+) -> Option<PanelShown> {
+    let game = s.game.as_ref()?;
+    let inv = game.investigators.get(&investigator)?;
+    Some(PanelShown {
+        inv: inv.clone(),
+        engaged: game
+            .enemies
+            .values()
+            .filter(|e| e.engaged_with == Some(investigator))
+            .cloned()
+            .collect(),
+        actions: engine::actions_available(game, cards, investigator),
+        held: placed.holds(investigator),
+        strip: placed.dock_strip == Some(investigator),
+        row: placed.choice_row_on(investigator).cloned(),
+        read_on_mount: ReadOnMount {
+            pending: interaction::pending_options(s),
+            multi_select: interaction::is_multi_select(s),
+            decision_live: decision::modal_is_live(s),
+        },
+    })
+}
+
 /// One investigator's panel in the dock, in two rows. Their prompt strip, when
 /// it is docked, heads it, then the row of a card choice they make that
 /// another account answers (`row`). The top row is the investigator: their
 /// card (which, with the tab, names them), their stats, deck, discard and End
 /// turn, then their cards in play, then their threat area with engaged
 /// enemies. The bottom row is their hand. Cards are tiles.
-fn investigator_panel(
-    game: &GameState,
-    inv: &Investigator,
-    held: bool,
-    strip: bool,
-    row: Option<ChoiceRow>,
-) -> impl IntoView {
+fn investigator_panel(shown: PanelShown) -> impl IntoView {
+    let inv = &shown.inv;
+    let (actions, held) = (shown.actions, shown.held);
+    let (engaged, strip, row) = (shown.engaged, shown.strip, shown.row);
     let strip = strip.then(|| prompt_strip(inv.id));
     let row = row.map(|row| view! { <ChoiceRowView row=row/> });
     let cards = registry::use_cards();
@@ -219,15 +315,12 @@ fn investigator_panel(
         .cloned()
         .map(|c| view! { <InPlayCardView instance=c/> })
         .collect();
-    let engaged: Vec<_> = game
-        .enemies
-        .values()
-        .filter(|e| e.engaged_with == Some(inv.id))
-        .cloned()
+    let engaged: Vec<_> = engaged
+        .into_iter()
         .map(|e| view! { <EnemyCard enemy=e/> })
         .collect();
     // Standard plus additional: "Skids" O'Toole's bought action is a pip too.
-    let pips: Vec<_> = (0..engine::actions_available(game, cards, inv_id))
+    let pips: Vec<_> = (0..actions)
         .map(|_| view! { <span class="pip">"●"</span> })
         .collect();
     // Health and sanity read as what remains of the printed maximum.

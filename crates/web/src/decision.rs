@@ -112,8 +112,8 @@ pub struct DecisionLive(pub Signal<bool>);
 /// (an isolated component test) keeps its context menus.
 ///
 /// Read **untracked**: the context-menu layer calls this from the body of every
-/// card component offering a menu, and each is rebuilt from scratch on every
-/// store change, from which the flag derives. See
+/// card component offering a menu, and each is rebuilt from scratch whenever
+/// the flag changes. See
 /// [`pending_options_untracked`](crate::interaction::pending_options_untracked)
 /// for that contract.
 #[must_use]
@@ -164,17 +164,14 @@ fn decision_source(
 pub fn DecisionView() -> impl IntoView {
     let store = store::use_store();
     let cards = registry::use_cards();
-    // The prompt's fingerprint: which applied batch a live modal is up for. The
-    // batch count is what tells one prompt from the next when liveness does not
-    // — one decision answered straight into another.
-    let drag = Drag::per_prompt(move || {
-        let st = store.get();
-        modal_is_live(&st).then_some(st.log.len())
-    });
+    // The prompt's fingerprint: the log position of the prompt a live modal is
+    // up for. It tells one prompt from the next when liveness does not — one
+    // decision answered straight into another.
+    let drag = Drag::per_prompt(move || store.with(|s| modal_is_live(s).then_some(s.prompt)));
+    let decision = Memo::new(move |_| store.with(|s| live_decision(cards, s)));
     view! {
         {move || {
-            let st = store.get();
-            let Some(decision) = live_decision(cards, &st) else {
+            let Some(decision) = decision.get() else {
                 return ().into_any();
             };
             let source = decision.source.map(|s| {

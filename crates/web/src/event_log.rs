@@ -1,9 +1,13 @@
 //! The event log: a read-only, accumulating view of the game's events, newest
 //! at the bottom, grouped per submitted action, in a drawer that starts closed.
 
+use game_core::state::investigator::InvestigatorId;
 use leptos::html::Div;
 use leptos::prelude::*;
+use protocol::event_log::LogBatch;
+use protocol::{AccountId, Assignment};
 
+use crate::store::ClientState;
 use crate::{card, store};
 
 /// Read-only event log in a drawer. Closed, it is only its toggle, so the board
@@ -14,11 +18,20 @@ use crate::{card, store};
 /// [`ClientState::log_line`](store::ClientState::log_line)). The body stays rendered while
 /// closed, only hidden, so opening the drawer shows the log as it already is.
 /// On wasm, auto-scrolls to the bottom as the log grows.
+///
+/// Each batch is a row keyed by the log's
+/// [`log_epoch`](store::ClientState::log_epoch) and its index, so an appended
+/// batch renders only its own row, and a `Hello`, which replaces the log,
+/// renders every row afresh. A row's text follows who views it: a
+/// reassignment re-renders every row, so a hidden card follows its
+/// investigator's holder.
 #[component]
 pub fn EventLogView() -> impl IntoView {
     let store = store::use_store();
     let open = RwSignal::new(false);
     let scroll_ref = NodeRef::<Div>::new();
+    let rows = Memo::new(move |_| store.with(|s| (s.log_epoch, s.log.len())));
+    let viewer = Memo::new(move |_| store.with(Viewer::of));
 
     // Keep the panel pinned to the newest line. Re-runs whenever a batch is
     // appended; the scroll is deferred to the next animation frame so it reads
@@ -27,8 +40,8 @@ pub fn EventLogView() -> impl IntoView {
     #[cfg(target_arch = "wasm32")]
     {
         Effect::new(move |_| {
-            let _ = store.with(|s| s.log.len());
-            let _ = open.get();
+            let _ = rows.get();
+            open.track();
             request_animation_frame(move || {
                 // Untracked: a DOM handle, read outside any reactive scope, that
                 // nothing should react to.
@@ -39,28 +52,20 @@ pub fn EventLogView() -> impl IntoView {
         });
     }
 
-    // Every line is rendered for the account as it stands: a reassignment
-    // re-renders the log, so a hidden card follows its investigator's holder.
-    let batches = move || {
-        store.with(|s| {
-            s.log
-                .iter()
-                .map(|batch| {
-                    let events: Vec<_> = batch
-                        .events
-                        .iter()
-                        .map(|e| view! { <div class="log-event">{s.log_line(e)}</div> })
-                        .collect();
-                    let header = s.log_header(&batch.header);
-                    view! {
-                        <div class="log-batch">
-                            <div class="log-action">"▸ "{card::render_label(&header)}</div>
-                            {events}
-                        </div>
-                    }
-                })
-                .collect::<Vec<_>>()
-        })
+    let keys = move || {
+        let (epoch, len) = rows.get();
+        (0..len).map(move |index| (epoch, index))
+    };
+    // A row tracks only the viewer: its batch never changes within an epoch,
+    // so it is read untracked.
+    let row = move |(_, index): (u64, usize)| {
+        let text = move || {
+            // Read, not just tracked: a memo no one has read never computes,
+            // and so never hears of a reassignment.
+            viewer.with(|_| ());
+            store.with_untracked(|s| s.log.get(index).map(|batch| batch_view(s, batch)))
+        };
+        view! { <div class="log-batch">{text}</div> }
     };
 
     view! {
@@ -79,8 +84,46 @@ pub fn EventLogView() -> impl IntoView {
                 class:hidden=move || !open.get()
                 node_ref=scroll_ref
             >
-                {batches}
+                <For each=keys key=|key| *key children=row/>
             </div>
         </aside>
+    }
+}
+
+/// What a log row's text depends on beyond its own batch: who this account
+/// is, who holds each investigator, and the investigators' names.
+#[derive(Debug, Clone, PartialEq)]
+struct Viewer {
+    you: Option<AccountId>,
+    assigned: Assignment,
+    names: Vec<(InvestigatorId, String)>,
+}
+
+impl Viewer {
+    fn of(s: &ClientState) -> Self {
+        Self {
+            you: s.you,
+            assigned: s.assigned.clone(),
+            names: s.game.as_ref().map_or_else(Vec::new, |game| {
+                game.investigators
+                    .iter()
+                    .map(|(id, inv)| (*id, inv.name.clone()))
+                    .collect()
+            }),
+        }
+    }
+}
+
+/// `batch`'s header line and one line per event, as `s`'s account reads them.
+fn batch_view(s: &ClientState, batch: &LogBatch) -> impl IntoView {
+    let header = s.log_header(&batch.header);
+    let events: Vec<_> = batch
+        .events
+        .iter()
+        .map(|e| view! { <div class="log-event">{s.log_line(e)}</div> })
+        .collect();
+    view! {
+        <div class="log-action">"▸ "{card::render_label(&header)}</div>
+        {events}
     }
 }

@@ -153,13 +153,14 @@ pub struct PendingOptions(pub Signal<Vec<ChoiceOption>>);
 /// they stand at mount; empty when no board context is provided.
 ///
 /// That one-off read is right for a board component body, and calling this is how
-/// one reads the options. A board component is rebuilt from scratch on every
-/// store change, because its parent (the dock panel, the map, the header) is a
-/// reactive closure over the store, and the options are derived purely from the
-/// store. So they can't change without that rebuild, and a tracked read there
-/// would subscribe nothing: it would only log Leptos's "outside a reactive
-/// tracking context" warning on every mount. A caller not rebuilt by such a
-/// parent must read the signal tracked instead.
+/// one reads the options. A board component is rebuilt from scratch whenever
+/// the options change: the map and the header are reactive closures over the
+/// store, and the dock panel rebuilds whenever what it shows changes, the
+/// options included (the board's `PanelShown`). So they can't change without
+/// that rebuild, and a tracked read there would subscribe nothing: it would
+/// only log Leptos's "outside a reactive tracking context" warning on every
+/// mount. A caller not rebuilt by such a parent must read the signal tracked
+/// instead.
 #[must_use]
 pub fn pending_options_untracked() -> Vec<ChoiceOption> {
     use_context::<PendingOptions>()

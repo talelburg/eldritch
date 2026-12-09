@@ -26,10 +26,11 @@ use crate::transport;
 #[component]
 pub fn VersionMismatchView() -> impl IntoView {
     let store = store::use_store();
+    let mismatched = Memo::new(move |_| store.with(|s| s.status == ConnStatus::VersionMismatch));
 
     view! {
         {move || {
-            if store.get().status != ConnStatus::VersionMismatch {
+            if !mismatched.get() {
                 return ().into_any();
             }
             view! {
