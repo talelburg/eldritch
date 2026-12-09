@@ -31,7 +31,7 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::{CardCode, GameState, Phase};
 use serde::{Deserialize, Serialize};
 
-use crate::event_log::{Answered, BatchHeader, LogBatch};
+use crate::event_log::{Answered, LogBatch};
 use crate::lobby::Member;
 use crate::logged_answer::{self, LoggedAnswer, Unrecordable};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
@@ -351,13 +351,11 @@ impl LiveGame {
         self.prompt = answered.next();
         self.state = accepted.state.clone();
         self.outcome = accepted.outcome.clone();
-        self.log.push(LogBatch {
-            header: BatchHeader::Answer {
-                by: accepted.answer.investigator,
-                what: what.clone(),
-            },
-            events: accepted.events.clone(),
-        });
+        self.log.push(LogBatch::answer(
+            accepted.answer.investigator,
+            what.clone(),
+            accepted.events.clone(),
+        ));
         Committed(Applied {
             answered,
             by: accepted.answer.investigator,

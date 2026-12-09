@@ -142,10 +142,7 @@ async fn log_after_a_hello_from(build: &str) -> String {
             .with_investigator(test_support::test_investigator(1))
             .build(),
         EngineOutcome::Done,
-        vec![LogBatch {
-            header: BatchHeader::Setup,
-            events: vec![Event::ScenarioStarted],
-        }],
+        vec![LogBatch::setup(vec![Event::ScenarioStarted])],
     );
     store.update(|s| {
         store::receive(s, &frame);

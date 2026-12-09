@@ -35,8 +35,8 @@
 //! nothing, like Obscuring Fog 01168's, leaves the result and the acknowledge
 //! in one batch and never showed the bug.
 //!
-//! The same drive, stopped at the acknowledge pause, is the reconnect case
-//! (#587): a client that reduces only the `Hello` a fresh connection is sent
+//! The same drive, stopped at the acknowledge pause, is the reconnect case:
+//! a client that reduces only the `Hello` a fresh connection is sent
 //! then must see the log and the panel a client that saw every `Applied` sees.
 //!
 //! It runs against `cards::TEST_REGISTRIES` — the real corpus with the
@@ -58,7 +58,7 @@ use game_core::state::{
     LocationId, SkillKind,
 };
 use game_core::test_support::{self, enemy, location, seat, TestSession};
-use protocol::event_log::{Answered, BatchHeader, LogBatch};
+use protocol::event_log::{Answered, LogBatch};
 use protocol::live::LiveGame;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{AccountId, Applied, Assignment, LogPosition, ServerMessage};
@@ -240,10 +240,7 @@ fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
     let player = PLAYER;
     // A staged board emitted no setup events; the server still sends setup's
     // batch.
-    let setup = vec![LogBatch {
-        header: BatchHeader::Setup,
-        events: Vec::new(),
-    }];
+    let setup = vec![LogBatch::setup(Vec::new())];
     let mut live = LiveGame::new(
         seeded.state().clone(),
         test_support::awaiting_request(seeded.prompt().clone()),
@@ -349,7 +346,7 @@ fn an_investigation_through_milans_reaction_window_still_shows_the_result() {
     assert!(panel_acknowledges(&investigate_with_milan()));
 }
 
-/// #587: a client that connects at the acknowledge pause reduces only the
+/// A client that connects at the acknowledge pause reduces only the
 /// `Hello` it is sent, and sees the event log and the panel's result that a
 /// client that reduced every `Applied` sees, though the result arrived in an
 /// earlier batch than the pause.

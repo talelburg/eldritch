@@ -14,22 +14,27 @@
 //! - **Cover Up 01007**, a weakness, which a mulligan's redraw sets aside.
 //! - **Magnifying Glass 01030**, *"Fast."*, which keeps a player window open
 //!   for its owner to pass.
+//! - **Research Librarian 01032**, *"\[reaction\] After Research Librarian
+//!   enters play: Search your deck for a \[\[Tome\]\] asset and add it to
+//!   your hand."*, and **Medical Texts 01035** and **Old Book of Lore 01031**,
+//!   two Tomes for it to choose between.
 
 use cards::TEST_REGISTRIES;
 use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{EngineOutcome, OptionId, OptionTarget};
+use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::{OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, FastWindowKind, GameStateBuilder, InvestigationPhaseFrame,
-    InvestigationResume, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
-    PhaseStep, UpkeepPhaseFrame, UpkeepResume,
+    CardCode, ChaosBag, ChaosToken, DeckIndex, FastWindowKind, GameStateBuilder, InvestigatorId,
+    LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame, UpkeepResume,
 };
-use game_core::test_support::{self, location, seat, TestSession};
+use game_core::test_support::{self, location, seat, BoardLookup as _, TestSession};
 use protocol::event_log::{Answered, MultiPick};
 use protocol::live::{Committed, LiveGame};
 use protocol::logged_answer::{LoggedOption, LoggedResponse};
 use protocol::{AccountId, Applied, Assignment, LogPosition};
+
+use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -46,6 +51,9 @@ const GUTS: &str = "01089";
 const OVERPOWER: &str = "01091";
 const COVER_UP: &str = "01007";
 const MAGNIFYING_GLASS: &str = "01030";
+const RESEARCH_LIBRARIAN: &str = "01032";
+const MEDICAL_TEXTS: &str = "01035";
+const OLD_BOOK_OF_LORE: &str = "01031";
 const ANCIENT_EVILS: &str = "01166";
 const RISE_OF_THE_GHOULS: &str = "01106";
 
@@ -72,10 +80,7 @@ fn answer(live: &mut LiveGame, account: AccountId, response: InputResponse) -> A
 /// `account` answers the live prompt with `response`, and the game commits
 /// it.
 fn commit(live: &mut LiveGame, account: AccountId, response: InputResponse) -> Committed {
-    let EngineOutcome::AwaitingInput { request, .. } = live.outcome() else {
-        panic!("the game awaits no prompt: {:?}", live.outcome());
-    };
-    let investigator = request
+    let investigator = common::prompt_request(live)
         .answerer(&response)
         .expect("the prompt names who answers it");
     let accepted = live
@@ -93,9 +98,7 @@ fn commit(live: &mut LiveGame, account: AccountId, response: InputResponse) -> C
 
 /// The ids of the live prompt's options anchored to `targets`, in order.
 fn options_at(live: &LiveGame, targets: &[OptionTarget]) -> Vec<OptionId> {
-    let EngineOutcome::AwaitingInput { request, .. } = live.outcome() else {
-        panic!("the game awaits no prompt: {:?}", live.outcome());
-    };
+    let request = common::prompt_request(live);
     targets
         .iter()
         .map(|target| {
@@ -119,12 +122,10 @@ fn hand_card(investigator: InvestigatorId, hand_index: u8) -> OptionTarget {
 
 /// The turn-menu answer that takes `action`.
 fn take(live: &LiveGame, action: &TurnAction) -> InputResponse {
-    let idx = enumerate::legal_actions(live.state(), TEST_REGISTRIES.cards)
-        .iter()
-        .position(|a| a == action)
-        .expect("the action is legal at the open turn");
-    InputResponse::PickSingle(OptionId(
-        u32::try_from(idx).expect("an action index fits u32"),
+    InputResponse::PickSingle(common::turn_option(
+        live.state(),
+        TEST_REGISTRIES.cards,
+        action,
     ))
 }
 
@@ -162,6 +163,55 @@ fn another_investigators_pick_is_headed_by_them_and_its_label() {
         Answered::Pick {
             label: "Gain resource".into(),
             hidden: false,
+        }
+    );
+}
+
+/// [`INV`] has played Research Librarian 01032 and its reaction has resolved
+/// into the search: *"Search your deck for a \[\[Tome\]\] asset and add it to
+/// your hand."* The session rests at their pick among the two Tomes in their
+/// deck.
+fn searching_for_a_tome() -> TestSession {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .hand([RESEARCH_LIBRARIAN])
+                .deck([GUTS, MEDICAL_TEXTS, OVERPOWER, OLD_BOOK_OF_LORE])
+                .resources(5),
+        )
+        .with_seat(seat(2).at(HERE))
+        .with_seating([INV, INV2])
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::PlayCard {
+            investigator: INV,
+            source: PlaySource::Hand(0),
+        });
+    let librarian = session.state().card(INV, RESEARCH_LIBRARIAN);
+    session.pick(librarian)
+}
+
+#[test]
+fn a_pick_from_a_searched_deck_is_headed_hidden() {
+    let mut live = live_at(&searching_for_a_tome());
+    let tome = options_at(
+        &live,
+        &[OptionTarget::DeckCard {
+            investigator: INV,
+            index: DeckIndex::new(1),
+        }],
+    );
+
+    let applied = answer(&mut live, TAL, InputResponse::PickSingle(tome[0]));
+
+    assert_eq!(
+        applied.what,
+        Answered::Pick {
+            label: "Medical Texts".into(),
+            hidden: true,
         }
     );
 }
@@ -429,9 +479,7 @@ fn a_pass_is_headed_as_a_pass() {
             .with_seat(seat(1).at(HERE).hand([MAGNIFYING_GLASS]))
             .with_seat(seat(2).at(HERE))
             .with_seating([INV, INV2])
-            .with_phase(Phase::Investigation)
-            .with_active_investigator(INV)
-            .with_phase_anchor(InvestigationPhaseFrame::at(InvestigationResume::TurnBegins))
+            .open_turn(INV)
             .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
             .session(),
     );

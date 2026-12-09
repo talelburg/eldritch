@@ -25,6 +25,29 @@ pub struct LogBatch {
     pub events: Vec<Event>,
 }
 
+impl LogBatch {
+    /// The event log's first batch: the `events` scenario setup emitted.
+    #[must_use]
+    pub fn setup(events: Vec<Event>) -> Self {
+        Self {
+            header: BatchHeader::Setup,
+            events,
+        }
+    }
+
+    /// The batch of `events` an answer `by` gave applied, headed by `what` it
+    /// answered. The caller decides `what` ([`Answered::of`]) before the
+    /// answer applies, while it still holds the game and the prompt the
+    /// answer was given to.
+    #[must_use]
+    pub fn answer(by: InvestigatorId, what: Answered, events: Vec<Event>) -> Self {
+        Self {
+            header: BatchHeader::Answer { by, what },
+            events,
+        }
+    }
+}
+
 /// What caused a [`LogBatch`]: setup, or an answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

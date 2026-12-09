@@ -4,4 +4,5 @@
 //! with its `mod` line below.
 
 mod batch_headers;
+mod common;
 mod live_game;

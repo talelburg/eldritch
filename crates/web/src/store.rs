@@ -602,8 +602,8 @@ fn latch_skill_test(state: &mut ClientState, events: &[Event]) {
             // agree. The alternative is reading the modified difficulty
             // off the still-live in-flight frame; that would be immune to
             // the first card that does move it mid-test. Revisit when one
-            // lands. (A reconnect mid-pause no longer argues for it: `Hello`
-            // rebuilds this latch from its log.)
+            // lands. A reconnect mid-pause is not a reason to switch:
+            // `Hello` rebuilds this latch from its log.
             Event::SkillTestStarted { difficulty, .. } => {
                 state.last_skill_test_difficulty = Some(*difficulty);
                 // A new test invalidates the previous test's token and
@@ -1077,14 +1077,6 @@ mod tests {
         }
     }
 
-    /// Setup's batch, carrying `events`.
-    fn setup_batch(events: Vec<Event>) -> LogBatch {
-        LogBatch {
-            header: BatchHeader::Setup,
-            events,
-        }
-    }
-
     /// A `Hello` naming the prompt at log position `prompt`, carrying the
     /// event log `log`.
     fn hello_at(prompt: i64, log: Vec<LogBatch>) -> ServerMessage {
@@ -1164,7 +1156,7 @@ mod tests {
             &mut s,
             &hello_frame(
                 protocol::build_id(),
-                vec![setup_batch(vec![Event::ScenarioStarted])],
+                vec![LogBatch::setup(vec![Event::ScenarioStarted])],
             ),
         );
         assert_eq!(received, Received::Hello);
@@ -1241,7 +1233,7 @@ mod tests {
             &mut s,
             &hello_frame(
                 &another_build(),
-                vec![setup_batch(vec![Event::ScenarioStarted])],
+                vec![LogBatch::setup(vec![Event::ScenarioStarted])],
             ),
         );
         assert_eq!(received, Received::VersionMismatch);
@@ -1452,7 +1444,7 @@ mod tests {
             hello_at(
                 2,
                 vec![
-                    setup_batch(vec![Event::ScenarioStarted]),
+                    LogBatch::setup(vec![Event::ScenarioStarted]),
                     answered_batch(vec![started(4)]),
                     answered_batch(vec![revealed, succeeded(2)]),
                 ],
@@ -1469,12 +1461,53 @@ mod tests {
         assert_eq!(s.last_skill_test_result, Some(succeeded(2)));
     }
 
+    /// A reconnect after a test ended: its result is in the log, but so is the
+    /// teardown, so no result shows.
+    #[test]
+    fn hello_whose_log_ends_a_test_shows_no_result() {
+        let mut s = holding_stale_latches();
+        reduce(
+            &mut s,
+            hello_at(
+                2,
+                vec![
+                    LogBatch::setup(vec![Event::ScenarioStarted]),
+                    answered_batch(vec![started(4), succeeded(2)]),
+                    answered_batch(vec![Event::SkillTestEnded {
+                        investigator: InvestigatorId(1),
+                    }]),
+                ],
+            ),
+        );
+        assert_eq!(s.last_skill_test_result, None);
+    }
+
+    /// A reconnect mid-test, before the token is revealed: the difficulty
+    /// shows, and no token does.
+    #[test]
+    fn hello_whose_log_stops_before_the_token_shows_the_difficulty_and_no_token() {
+        let mut s = holding_stale_latches();
+        reduce(
+            &mut s,
+            hello_at(
+                1,
+                vec![
+                    LogBatch::setup(vec![Event::ScenarioStarted]),
+                    answered_batch(vec![started(4)]),
+                ],
+            ),
+        );
+        assert_eq!(s.last_skill_test_difficulty, Some(4));
+        assert_eq!(s.last_revealed_token, None);
+        assert_eq!(s.last_skill_test_result, None);
+    }
+
     #[test]
     fn hello_with_no_skill_test_in_its_log_clears_the_retained_latches() {
         let mut s = holding_stale_latches();
         reduce(
             &mut s,
-            hello_at(0, vec![setup_batch(vec![Event::ScenarioStarted])]),
+            hello_at(0, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
         );
         assert_eq!(
             s.last_skill_test_difficulty, None,
@@ -1591,7 +1624,7 @@ mod tests {
         let mut s = ClientState::default();
         reduce(
             &mut s,
-            hello_at(4, vec![setup_batch(vec![Event::ScenarioStarted])]),
+            hello_at(4, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
         );
         let before = s.clone();
 
@@ -1645,7 +1678,7 @@ mod tests {
         let mut s = ClientState::default();
         reduce(
             &mut s,
-            hello_at(3, vec![setup_batch(vec![Event::ScenarioStarted])]),
+            hello_at(3, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
         );
         let before = s.clone();
 
@@ -1901,7 +1934,7 @@ mod tests {
     fn hello_installs_its_log_setups_batch_first() {
         let mut s = ClientState::default();
         let log = vec![
-            setup_batch(vec![Event::ScenarioStarted]),
+            LogBatch::setup(vec![Event::ScenarioStarted]),
             answered_batch(vec![started(2)]),
         ];
         reduce(&mut s, hello_at(1, log.clone()));
@@ -1913,8 +1946,8 @@ mod tests {
     #[test]
     fn hello_with_an_empty_setup_batch_installs_it_as_sent() {
         let mut s = ClientState::default();
-        reduce(&mut s, hello_at(0, vec![setup_batch(Vec::new())]));
-        assert_eq!(s.log, vec![setup_batch(Vec::new())]);
+        reduce(&mut s, hello_at(0, vec![LogBatch::setup(Vec::new())]));
+        assert_eq!(s.log, vec![LogBatch::setup(Vec::new())]);
     }
 
     #[test]
@@ -1924,9 +1957,9 @@ mod tests {
         s.log.push(answered_batch(vec![started(5)]));
         reduce(
             &mut s,
-            hello_at(0, vec![setup_batch(vec![Event::ScenarioStarted])]),
+            hello_at(0, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
         );
-        assert_eq!(s.log, vec![setup_batch(vec![Event::ScenarioStarted])]);
+        assert_eq!(s.log, vec![LogBatch::setup(vec![Event::ScenarioStarted])]);
     }
 
     #[test]

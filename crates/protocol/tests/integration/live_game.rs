@@ -2,7 +2,7 @@
 //! prompt, then submitted to and committed.
 
 use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::enumerate::{self, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, Responder,
 };
@@ -15,6 +15,8 @@ use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::LoggedResponse;
 use protocol::{AccountId, Assignment, LogPosition, ServerMessage};
+
+use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -58,22 +60,17 @@ fn at_turn_menu() -> LiveGame {
 
 /// An event log holding only setup's batch, which started the scenario.
 fn setup_log() -> Vec<LogBatch> {
-    vec![LogBatch {
-        header: BatchHeader::Setup,
-        events: vec![Event::ScenarioStarted],
-    }]
+    vec![LogBatch::setup(vec![Event::ScenarioStarted])]
 }
 
 /// The turn menu's answer that takes a resource.
 fn take_a_resource(state: &GameState) -> PlayerAction {
-    let idx = enumerate::legal_actions(state, TEST_REGISTRIES.cards)
-        .iter()
-        .position(|a| *a == TurnAction::Resource { investigator: INV })
-        .expect("taking a resource is legal at the open turn");
     PlayerAction::ResolveInput {
         investigator: INV,
-        response: InputResponse::PickSingle(OptionId(
-            u32::try_from(idx).expect("an action index fits u32"),
+        response: InputResponse::PickSingle(common::turn_option(
+            state,
+            TEST_REGISTRIES.cards,
+            &TurnAction::Resource { investigator: INV },
         )),
     }
 }

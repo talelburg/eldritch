@@ -22,7 +22,7 @@ use game_core::rng::RngState;
 use game_core::scenario::ScenarioId;
 use game_core::state::game_state::GameState;
 use game_core::state::InvestigatorId;
-use protocol::event_log::{Answered, BatchHeader, LogBatch};
+use protocol::event_log::{Answered, LogBatch};
 use protocol::live::{Committed, LiveGame, Refused};
 use protocol::lobby::{Member, Start};
 use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
@@ -187,10 +187,7 @@ struct Opened {
 impl Opened {
     /// The event log's first batch: the events setup emitted.
     fn setup_batch(&self) -> LogBatch {
-        LogBatch {
-            header: BatchHeader::Setup,
-            events: self.events.clone(),
-        }
+        LogBatch::setup(self.events.clone())
     }
 }
 
@@ -642,13 +639,7 @@ impl GameSession {
             // replay.
             let result = replay_step(state, &outcome, &answer, draws, registries)
                 .map_err(|reason| unresumable(UnresumableReason::Replay { seq, reason }))?;
-            log.push(LogBatch {
-                header: BatchHeader::Answer {
-                    by: answer.investigator,
-                    what,
-                },
-                events: result.events,
-            });
+            log.push(LogBatch::answer(answer.investigator, what, result.events));
             state = result.state;
             outcome = result.outcome;
             seq += 1;
