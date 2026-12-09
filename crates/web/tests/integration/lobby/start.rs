@@ -87,6 +87,7 @@ fn hello_after_start(you: AccountId) -> String {
         build: protocol::build_id().to_string(),
         you,
         creator: lobby.creator,
+        online: common::all_online(&lobby.members),
         members: lobby.members,
         assigned: Assignment::from_iter([(InvestigatorId(1), SAM), (InvestigatorId(2), YOU)]),
         prompt: LogPosition(0),

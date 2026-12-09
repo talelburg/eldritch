@@ -1,5 +1,7 @@
 //! Reactive client store: `ClientState` + the pure `ServerMessage` reducer.
 
+use std::collections::BTreeSet;
+
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
 use game_core::event::Event;
@@ -164,6 +166,10 @@ pub struct ClientState {
     /// Every member of the started game, in the order they joined: from
     /// `Hello`, then replaced by each `Members`.
     pub members: Vec<Member>,
+    /// The accounts with a live connection to the started game: from
+    /// `Hello`, then replaced by each `Presence`. An account not in it is
+    /// offline.
+    pub online: BTreeSet<AccountId>,
     /// The investigator the last answer this client sent answered for. Set by
     /// the submit itself, and cleared by `Hello`. A `NotYours` for it once a
     /// reassignment took them from this account lost a race, not a bug.
@@ -282,6 +288,13 @@ impl ClientState {
     #[must_use]
     pub fn holder_name(&self, holder: Option<AccountId>) -> &str {
         holder.map_or(SOMEONE, |account| self.member_name(account))
+    }
+
+    /// Whether `account` has a live connection to the started game, as the
+    /// last `Hello` or `Presence` said.
+    #[must_use]
+    pub fn is_online(&self, account: AccountId) -> bool {
+        self.online.contains(&account)
     }
 
     /// Whether this client's account is `creator`, the account that created
@@ -504,6 +517,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             creator,
             members,
             assigned,
+            online,
             prompt,
             state: s,
             outcome,
@@ -517,6 +531,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.creator = Some(creator);
             state.members = members;
             state.assigned = assigned;
+            state.online = online;
             state.last_submit = None;
             state.toast = None;
             state.game = Some(*s);
@@ -569,6 +584,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.log.push(LogBatch { header, events });
         }
         ServerMessage::Members(members) => state.members = members,
+        ServerMessage::Presence(online) => state.online = online,
         ServerMessage::Assigned {
             by,
             investigator,
@@ -1046,6 +1062,23 @@ mod tests {
     }
 
     #[test]
+    fn hello_says_which_accounts_are_online() {
+        let mut s = ClientState::default();
+        reduce(&mut s, hello_at(0, Vec::new()));
+        assert!(s.is_online(ACCOUNT_1));
+        assert!(!s.is_online(ACCOUNT_2));
+    }
+
+    #[test]
+    fn presence_replaces_the_accounts_online() {
+        let mut s = ClientState::default();
+        reduce(&mut s, hello_at(0, Vec::new()));
+        reduce(&mut s, ServerMessage::Presence(BTreeSet::from([ACCOUNT_2])));
+        assert!(!s.is_online(ACCOUNT_1));
+        assert!(s.is_online(ACCOUNT_2));
+    }
+
+    #[test]
     fn a_not_yours_refusal_shows_a_generic_error() {
         let mut s = ClientState::default();
         reduce(&mut s, ServerMessage::Rejected(Refusal::NotYours));
@@ -1136,6 +1169,7 @@ mod tests {
             creator: ACCOUNT_1,
             members: Vec::new(),
             assigned: Assignment::all_to(ACCOUNT_1, [InvestigatorId(1)]),
+            online: BTreeSet::from([ACCOUNT_1]),
             prompt: LogPosition(prompt),
             state: Box::new(sample_state()),
             outcome: EngineOutcome::Done,
@@ -1186,6 +1220,7 @@ mod tests {
             creator: ACCOUNT_1,
             members: Vec::new(),
             assigned: Assignment::all_to(ACCOUNT_1, [InvestigatorId(1)]),
+            online: BTreeSet::from([ACCOUNT_1]),
             prompt: LogPosition(0),
             state: Box::new(sample_state()),
             outcome: EngineOutcome::Done,

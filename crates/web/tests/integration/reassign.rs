@@ -72,6 +72,7 @@ pub(crate) async fn mount_as(you: AccountId, outcome: Option<EngineOutcome>) -> 
         creator: YOU,
         members: members(),
         assigned: sam_wendy_tal_roland(),
+        online: common::all_online(&members()),
         prompt: LogPosition(0),
         state: Box::new(seeded.state().clone()),
         outcome,

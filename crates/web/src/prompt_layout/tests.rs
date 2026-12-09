@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use game_core::engine::{ChoiceOption, InputRequest, OptionId};
 use game_core::scenario::ScenarioEnding;
 use game_core::state::{DeckIndex, GameState, GameStateBuilder};
@@ -50,7 +52,8 @@ fn assigned() -> Assignment {
     Assignment::from_iter([(ROLAND, TAL), (AGNES, TAL), (DAISY, SAM), (WENDY, JO)])
 }
 
-/// The client of `you` at [`table`], with `request` live.
+/// The client of `you` at [`table`], with `request` live and every member
+/// online.
 fn seen_by(you: AccountId, request: InputRequest) -> ClientState {
     ClientState {
         game: Some(table()),
@@ -58,8 +61,18 @@ fn seen_by(you: AccountId, request: InputRequest) -> ClientState {
         you: Some(you),
         assigned: assigned(),
         members: members(),
+        online: BTreeSet::from([TAL, SAM, ALEX, JO]),
         ..ClientState::default()
     }
+}
+
+/// `state` once `account`'s last connection has gone: the `Presence` every
+/// other client is sent.
+fn with_offline(mut state: ClientState, account: AccountId) -> ClientState {
+    let mut online = state.online.clone();
+    online.remove(&account);
+    store::reduce(&mut state, ServerMessage::Presence(online));
+    state
 }
 
 /// Daisy's horror to assign, which Sam answers.
@@ -145,6 +158,35 @@ fn each_tab_marks_whether_you_hold_them_whose_turn_it_is_and_who_leads() {
         layout_of(&alex).tabs.iter().all(|tab| !tab.held),
         "a viewer holds no tab"
     );
+}
+
+#[test]
+fn with_sam_offline_each_tab_sam_holds_is_marked_offline_whether_or_not_it_is_asked() {
+    let mut tal = seen_by(TAL, daisys_horror());
+    store::reduce(&mut tal, gave_agnes_to_sam());
+    let tal = with_offline(tal, SAM);
+
+    let offline: Vec<_> = layout_of(&tal)
+        .tabs
+        .iter()
+        .map(|tab| (tab.investigator, tab.offline))
+        .collect();
+
+    assert_eq!(
+        offline,
+        vec![
+            (ROLAND, false),
+            (DAISY, true),
+            (AGNES, true),
+            (WENDY, false)
+        ]
+    );
+}
+
+#[test]
+fn with_every_holder_online_no_tab_is_marked_offline() {
+    let tal = seen_by(TAL, daisys_horror());
+    assert!(layout_of(&tal).tabs.iter().all(|tab| !tab.offline));
 }
 
 /// Once the scenario has ended nobody takes a turn and nobody leads, so no tab
@@ -259,6 +301,37 @@ fn tal_sees_a_spinner_on_daisy_and_what_sam_is_deciding() {
 }
 
 #[test]
+fn with_sam_offline_tal_waits_for_sam_offline() {
+    let tal = with_offline(seen_by(TAL, daisys_horror()), SAM);
+    assert_eq!(
+        layout_of(&tal).above_board,
+        Some(AboveBoard::WaitingStrip(
+            "Waiting for Sam (offline): Daisy Walker: Assign the horror".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn only_the_offline_holders_clause_says_so() {
+    let window = InputRequest::pick_single(
+        "You may trigger",
+        vec![
+            ChoiceOption::new(OptionId(0), "Daisy's reaction").offered_to(DAISY),
+            ChoiceOption::new(OptionId(1), "Wendy's reaction").offered_to(WENDY),
+        ],
+    )
+    .skippable()
+    .answered_by(Responder::Several);
+    let alex = with_offline(seen_by(ALEX, window), JO);
+    assert_eq!(
+        layout_of(&alex).above_board,
+        Some(AboveBoard::WaitingStrip(
+            "Waiting for Sam: Daisy Walker · Jo (offline): Wendy Adams: You may trigger".to_owned()
+        ))
+    );
+}
+
+#[test]
 fn a_viewer_sees_spinners_and_the_waiting_strip_but_never_a_strip() {
     let window = InputRequest::pick_single(
         "You may trigger",
@@ -311,6 +384,17 @@ fn everyone_else_waits_for_the_lead_by_name_and_account() {
         assert_eq!(placed.investigators, vec![]);
         assert_eq!(placed.above_board, waiting);
     }
+}
+
+#[test]
+fn with_tal_offline_everyone_else_waits_for_the_lead_and_tal_offline() {
+    let sam = with_offline(seen_by(SAM, rats_move()), TAL);
+    assert_eq!(
+        layout_of(&sam).above_board,
+        Some(AboveBoard::LeadWaitingLine(
+            "Waiting for the lead investigator, Roland Banks (Tal, offline)".to_owned()
+        ))
+    );
 }
 
 /// A window offering Roland, Agnes and Daisy a reaction each.

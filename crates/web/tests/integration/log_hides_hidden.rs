@@ -322,7 +322,8 @@ impl Table {
     async fn set_up_with(session: &TestSession, setup: Vec<Event>) -> Self {
         let table = Self::over(live_game(session, setup), session).await;
         for (you, client) in table.each() {
-            common::arrives(&client.board, table.live.hello_for(you)).await;
+            let online = common::all_online(table.live.members());
+            common::arrives(&client.board, table.live.hello_for(you, online)).await;
         }
         table
     }

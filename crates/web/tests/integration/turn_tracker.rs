@@ -36,6 +36,7 @@ async fn mount_at(phase: Phase, round: u32, position: Option<RoundPosition>) {
                 creator: common::YOU,
                 members: vec![common::you_member()],
                 assigned: common::you_hold(Some(&state), None),
+                online: common::all_online(&[common::you_member()]),
                 prompt: LogPosition(0),
                 state: Box::new(state),
                 outcome: EngineOutcome::Done,

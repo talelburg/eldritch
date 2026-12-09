@@ -97,6 +97,7 @@ pub(crate) async fn mount_table_at(
         creator: YOU,
         members: members(),
         assigned: assignment(),
+        online: common::all_online(&members()),
         prompt: LogPosition(0),
         state: Box::new(game),
         outcome,

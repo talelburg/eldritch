@@ -102,8 +102,9 @@ fn board_menu() -> impl IntoView {
 /// The tabs and the dock: one tab per investigator in seating order, carrying
 /// its marks (tinted when this account holds them, ▶ for whose turn it is, ★
 /// for the lead, a spinner while another account answers for them, "needs
-/// you" while the prompt asks one of yours whose tab isn't open, and the
-/// card's glow while an option is anchored to their investigator card), and
+/// you" while the prompt asks one of yours whose tab isn't open, "offline"
+/// while the account holding them is, and the card's glow while an option is
+/// anchored to their investigator card), and
 /// below them the open tab's investigator. A tab click opens it.
 ///
 /// The panel is keyed by the open investigator: another tab opens on a panel
@@ -198,6 +199,9 @@ fn tabs_view(tabs: Vec<TabShown>) -> impl IntoView {
                 .then(|| view! { <span class="spinner" role="img" aria-label="deciding"></span> });
             let needs_you_mark =
                 needs_you.then(|| view! { <span class="tab-needs-you">"needs you"</span> });
+            let offline_mark = tab
+                .offline
+                .then(|| view! { <span class="tab-offline">"offline"</span> });
             view! {
                 <button
                     class="inv-tab"
@@ -205,6 +209,7 @@ fn tabs_view(tabs: Vec<TabShown>) -> impl IntoView {
                     class:needs-you=needs_you
                     class:actionable=carries_option
                     class:open=open
+                    class:offline=tab.offline
                     on:click=move |_| {
                         if let Some(signal) = open_tab_signal {
                             signal.click(investigator);
@@ -216,6 +221,7 @@ fn tabs_view(tabs: Vec<TabShown>) -> impl IntoView {
                     {tab.lead.then(|| view! { <span class="tab-lead">"★"</span> })}
                     {spinner}
                     {needs_you_mark}
+                    {offline_mark}
                 </button>
             }
         })

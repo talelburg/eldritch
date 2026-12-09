@@ -64,6 +64,10 @@ pub enum CardChoice {
 
 /// One investigator's tab over the dock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one flag per mark the tab carries, each set independently of the others"
+)]
 pub struct Tab {
     /// Whose tab it is.
     pub investigator: InvestigatorId,
@@ -76,6 +80,8 @@ pub struct Tab {
     /// Where the live prompt puts their part, when it asks them: a
     /// [`Spinner`](Placement::Spinner) when another account answers for them.
     pub asked: Option<Placement>,
+    /// The account holding them is offline, whatever the prompt asks.
+    pub offline: bool,
 }
 
 /// Which tab this client has open: UI state, kept outside the
@@ -194,11 +200,11 @@ pub enum AboveBoard {
     LeadStrip(InvestigatorId),
     /// The lead-waiting line: who leads and which account holds them, for
     /// everyone else while the lead decides: "Waiting for the lead
-    /// investigator, Roland Banks (Tal)".
+    /// investigator, Roland Banks (Tal)", or "(Tal, offline)" while Tal is.
     LeadWaitingLine(String),
     /// The waiting strip: who the game waits on, and on what, when the prompt
-    /// asks none of your investigators: "Waiting for Sam: Daisy Walker: …". It
-    /// has no controls.
+    /// asks none of your investigators: "Waiting for Sam: Daisy Walker: …",
+    /// or "Waiting for Sam (offline): …" while Sam is. It has no controls.
     WaitingStrip(String),
 }
 
@@ -337,6 +343,7 @@ fn tabs(state: &ClientState, placed: &PromptLayout) -> Vec<Tab> {
                 .iter()
                 .find(|(asked, _)| *asked == investigator)
                 .map(|(_, placement)| *placement),
+            offline: offline(state, state.assigned.holder(investigator)),
         })
         .collect()
 }
@@ -451,10 +458,16 @@ fn lead_layout(state: &ClientState, lead: InvestigatorId) -> PromptLayout {
     let above_board = if state.holds(lead) {
         AboveBoard::LeadStrip(lead)
     } else {
+        let holder = state.assigned.holder(lead);
+        let mark = if offline(state, holder) {
+            ", offline"
+        } else {
+            ""
+        };
         AboveBoard::LeadWaitingLine(format!(
-            "Waiting for the lead investigator, {} ({})",
+            "Waiting for the lead investigator, {} ({}{mark})",
             state.investigator_name(lead),
-            state.holder_name(state.assigned.holder(lead)),
+            state.holder_name(holder),
         ))
     };
     PromptLayout {
@@ -485,7 +498,14 @@ fn waiting_text(
     }
     let clauses: Vec<String> = clauses
         .into_iter()
-        .map(|(holder, names)| format!("{}: {}", state.holder_name(holder), names.join(", ")))
+        .map(|(holder, names)| {
+            let mark = if offline(state, holder) {
+                " (offline)"
+            } else {
+                ""
+            };
+            format!("{}{mark}: {}", state.holder_name(holder), names.join(", "))
+        })
         .collect();
     let mut text = format!("Waiting for {}", clauses.join(" · "));
     if !suppresses_text(state, request) {
@@ -493,6 +513,12 @@ fn waiting_text(
         text.push_str(&request.prompt);
     }
     text
+}
+
+/// Whether `holder`, the account holding an investigator, is offline. An
+/// investigator nobody holds has nobody to be offline.
+fn offline(state: &ClientState, holder: Option<AccountId>) -> bool {
+    holder.is_some_and(|account| !state.is_online(account))
 }
 
 /// Where `id` sits: their place in the seating, then their id, so a game

@@ -3,6 +3,7 @@
 pub(crate) mod skill_test;
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use futures::channel::mpsc::{self, UnboundedReceiver};
@@ -407,6 +408,12 @@ pub(crate) fn you_member() -> Member {
     }
 }
 
+/// Every account of `members` online: what every `Hello` here says, so only a
+/// test about presence has anyone offline.
+pub(crate) fn all_online(members: &[Member]) -> BTreeSet<AccountId> {
+    members.iter().map(|member| member.account).collect()
+}
+
 /// Every investigator `game` seats or `outcome` asks, held by [`YOU`].
 pub(crate) fn you_hold(game: Option<&GameState>, outcome: Option<&EngineOutcome>) -> Assignment {
     let mut investigators: Vec<InvestigatorId> = game
@@ -450,6 +457,7 @@ pub(crate) fn hello(state: GameState, outcome: EngineOutcome) -> ClientState {
             creator: YOU,
             members: vec![you_member()],
             assigned,
+            online: all_online(&[you_member()]),
             prompt: LogPosition(0),
             state: Box::new(state),
             outcome,
@@ -475,6 +483,7 @@ pub(crate) fn hello_frame(
         creator: YOU,
         members: vec![you_member()],
         assigned,
+        online: all_online(&[you_member()]),
         prompt: LogPosition(0),
         state: Box::new(state),
         outcome,
