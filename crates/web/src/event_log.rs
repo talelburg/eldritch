@@ -7,8 +7,8 @@ use leptos::prelude::*;
 use protocol::event_log::LogBatch;
 use protocol::{AccountId, Assignment};
 
-use crate::store::ClientState;
-use crate::{card, store};
+use crate::card;
+use crate::store::{self, ClientState};
 
 /// Read-only event log in a drawer. Closed, it is only its toggle, so the board
 /// keeps the whole screen; open, it lies over the board's left side. Renders

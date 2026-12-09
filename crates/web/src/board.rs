@@ -20,8 +20,8 @@ use crate::controls::{AnchoredControl, PlayerDeckView};
 use crate::enemy_card::EnemyCard;
 use crate::pile::Pile;
 use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout, Tab};
-use crate::store::ClientState;
-use crate::{decision, interaction, map, registry, scenario_row, store};
+use crate::store::{self, ClientState};
+use crate::{decision, interaction, map, registry, scenario_row};
 
 /// Read-only board. Always renders a status line (connection status +
 /// last rejection); renders the map and the dock when a game is present, else

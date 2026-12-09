@@ -7,7 +7,8 @@
 
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
 use game_core::event::Event;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId};
+use game_core::state::card::CardCode;
+use game_core::state::{GameStateBuilder, InvestigatorId};
 use game_core::test_support;
 use js_sys::Promise;
 use leptos::prelude::*;
