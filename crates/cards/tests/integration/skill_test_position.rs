@@ -22,6 +22,7 @@
 //! hold none of these cards.
 
 use cards::TEST_REGISTRIES;
+use game_core::engine::{InputKind, Responder};
 use game_core::state::{
     ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
     SkillTestPosition,
@@ -100,20 +101,14 @@ fn the_window_after_st1_is_named() {
 #[test]
 fn a_helpers_commit_is_st2() {
     let session = rolands_test(false).skip();
-    assert_eq!(
-        session.prompt().responder,
-        game_core::engine::Responder::Investigator(DAISY)
-    );
+    assert_eq!(session.prompt().responder, Responder::Investigator(DAISY));
     assert_eq!(position(&session), Some(SkillTestPosition::CommitCards));
 }
 
 #[test]
 fn the_performers_commit_is_st2() {
     let session = rolands_test(false).skip().commit(&[FEARLESS]);
-    assert_eq!(
-        session.prompt().responder,
-        game_core::engine::Responder::Investigator(ROLAND)
-    );
+    assert_eq!(session.prompt().responder, Responder::Investigator(ROLAND));
     assert_eq!(position(&session), Some(SkillTestPosition::CommitCards));
     assert_eq!(SkillTestPosition::CommitCards.step(), 2);
 }
@@ -135,7 +130,7 @@ fn the_acknowledge_pause_is_st6() {
     let session = past_the_commits(true).skip();
     assert_eq!(
         session.prompt().kind,
-        game_core::engine::InputKind::Confirm,
+        InputKind::Confirm,
         "{:?}",
         session.prompt()
     );

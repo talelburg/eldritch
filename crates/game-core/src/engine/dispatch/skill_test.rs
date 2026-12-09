@@ -1927,7 +1927,7 @@ pub(super) fn helper_commit_request(
 /// the count admits every offered card and the limit is checked on resume.
 ///
 /// The text does not list the cards committed so far: the client's skill-test
-/// panel shows each one with its committer (#1322).
+/// panel shows each one with its committer.
 pub(super) fn commit_request(state: &GameState, cards: &CardRegistry) -> InputRequest {
     let test = state
         .current_skill_test()

@@ -2110,12 +2110,6 @@ impl SkillTestPosition {
             Self::TestEnds => 8,
         }
     }
-
-    /// Whether this position is one of the two framework player windows.
-    #[must_use]
-    pub const fn is_player_window(self) -> bool {
-        matches!(self, Self::WindowBeforeCommits | Self::WindowBeforeToken)
-    }
 }
 
 /// One **ST.7 result** (`GLOSSARY.md`): which consequence it is, not the
