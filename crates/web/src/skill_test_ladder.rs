@@ -21,11 +21,13 @@ pub fn position(state: &ClientState) -> Option<SkillTestPosition> {
     SkillTestPosition::of(state.game.as_ref()?)
 }
 
-/// The line naming where the in-flight test stands: an open player window
-/// (*"Player window before commits"*), whose commit is being asked at ST.2
-/// (*"ST.2 — Daisy Walker is committing"*), or otherwise the step's own name
-/// (*"ST.6 — Determine success/failure"*). `None` while no test is in flight.
-/// Pure.
+/// The line naming where the in-flight test stands. Pure; the ladder and the
+/// collapsed panel's pill both show it.
+///
+/// It names an open player window (*"Player window before commits"*), whose
+/// commit is being asked at ST.2 (*"ST.2 — Daisy Walker is committing"*), or
+/// otherwise the step's own name (*"ST.6 — Determine success/failure"*).
+/// `None` while no test is in flight.
 ///
 /// Whose commit it is comes from the live prompt's responder: a helper's
 /// commit is addressed to the helper, the performer's to the performer.
