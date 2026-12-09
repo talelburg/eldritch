@@ -9,7 +9,6 @@ use futures::channel::mpsc::{self, UnboundedReceiver};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, Responder};
-use game_core::event::Event;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use js_sys::{Object, Reflect};
