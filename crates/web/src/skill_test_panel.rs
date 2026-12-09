@@ -1,7 +1,8 @@
-//! The skill-test panel: the in-flight test, shown for its whole life, from
-//! ST.1 until ST.8 ends it. It replaces the result modal, and its result part
-//! is what that modal showed: the chaos token drawn, the final total vs difficulty, and
-//! pass/fail by N.
+//! The skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
+//!
+//! It replaces the result modal, and its result part is what that modal
+//! showed: the chaos token drawn, the final total vs difficulty, and pass/fail
+//! by N.
 //!
 //! The header reads the in-flight test off the game state every client holds.
 //! The result renders from the three things the store latches for it:
@@ -208,9 +209,11 @@ fn token_view(token: Option<DrawnToken>) -> AnyView {
     }
 }
 
-/// True iff the panel's acknowledge state is live: the store is holding a
-/// resolution *and* the live prompt is the un-anchored `Confirm` acknowledge
-/// pause. The panel then carries that pause's only Confirm.
+/// True iff the panel's acknowledge state is live.
+///
+/// That is, the store is holding a resolution *and* the live prompt is the
+/// un-anchored `Confirm` acknowledge pause. The panel then carries that
+/// pause's only Confirm.
 ///
 /// Public because the prompt strip needs it: the strip must not render a
 /// second Confirm for the pause. The rule lives here, with the view it
@@ -478,7 +481,7 @@ mod tests {
     /// `difficulty` latched from its `SkillTestStarted`.
     fn roland_testing(skill: SkillKind, difficulty: Option<i8>) -> ClientState {
         let mut roland = test_support::test_investigator(1);
-        roland.name = "Roland Banks".to_owned();
+        roland.name = String::from("Roland Banks");
         let mut game = GameStateBuilder::new().with_investigator(roland).build();
         game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(
             test_support::test_skill_test(

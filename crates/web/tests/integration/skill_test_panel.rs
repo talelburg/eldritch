@@ -46,7 +46,7 @@ const ROTTING_REMAINS: &str = "01163";
 /// Roland Banks, seat 1, at location 10.
 fn roland() -> Investigator {
     let mut inv = test_support::test_investigator(1);
-    inv.name = "Roland Banks".to_owned();
+    inv.name = String::from("Roland Banks");
     inv
 }
 
