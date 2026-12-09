@@ -19,7 +19,7 @@ use crate::state::card::{CardCode, CardInPlay, CardInstanceId, Owner};
 use crate::state::chaos_bag::RevealedToken;
 use crate::state::continuation::frame::impl_frame;
 use crate::state::enemy::EnemyId;
-use crate::state::game_state::{DifficultyBasis, SkillTestId};
+use crate::state::game_state::{DifficultyBasis, GameState, SkillTestId};
 use crate::state::investigator::InvestigatorId;
 use crate::state::location::LocationId;
 
@@ -1981,6 +1981,139 @@ pub enum SkillTestStep {
     /// [`SkillTestEnded`](crate::event::Event::SkillTestEnded), and clears
     /// the in-flight record.
     PostOnResolution,
+}
+
+/// Where an in-flight skill test stands, by the rules' own steps: one of
+/// Appendix II's eight numbered skill-test steps, or one of its two player
+/// windows. Read with [`SkillTestPosition::of`]. Display-only; no rule reads it.
+///
+/// `data/rules-reference/rules/Appendix_II_Timing_and_Gameplay.md`, *Skill
+/// Test Timing*:
+///
+/// > ST.1 Determine skill of test. Skill test of that type begins.\
+/// > \[free\] PLAYER WINDOW\
+/// > ST.2 Commit cards from hand to skill test.\
+/// > \[free\] PLAYER WINDOW\
+/// > ST.3 Reveal chaos token.\
+/// > ST.4 Resolve chaos symbol effect(s).\
+/// > ST.5 Determine investigator's modified skill value.\
+/// > ST.6 Determine success/failure of skill test.\
+/// > ST.7 Apply skill test results.\
+/// > ST.8 Skill test ends.
+///
+/// One variant per row. A reaction or forced window opened inside a step (Dr.
+/// Milan 01033 after a success, Lucky! 01080's `when` cell) leaves the test at
+/// that step: only the two framework player windows are positions of their
+/// own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SkillTestPosition {
+    /// ST.1 Determine skill of test.
+    DetermineSkill,
+    /// The player window after ST.1, before any card is committed.
+    WindowBeforeCommits,
+    /// ST.2 Commit cards from hand to skill test: a helper's commit or the
+    /// performer's.
+    CommitCards,
+    /// The player window after ST.2, before the chaos token is revealed.
+    WindowBeforeToken,
+    /// ST.3 Reveal chaos token, including the token's `when` cell, where a
+    /// reveal can still be cancelled (Wendy Adams 01005).
+    RevealToken,
+    /// ST.4 Resolve chaos symbol effect(s).
+    ResolveSymbol,
+    /// ST.5 Determine investigator's modified skill value. The engine totals
+    /// and compares in one go, so no stop rests here.
+    DetermineSkillValue,
+    /// ST.6 Determine success/failure of skill test, including the outcome's
+    /// reaction windows and the acknowledge pause after the verdict, before
+    /// any ST.7 consequence applies.
+    DetermineResult,
+    /// ST.7 Apply skill test results, including the performer's pick of which
+    /// result applies next.
+    ApplyResults,
+    /// ST.8 Skill test ends.
+    TestEnds,
+}
+
+impl SkillTestPosition {
+    /// The position of the in-flight skill test, or `None` when no test is in
+    /// flight.
+    ///
+    /// The test's [`SkillTestStep`] cursor names what the engine runs *next*,
+    /// and the engine pre-advances it before opening a window, so the cursor
+    /// alone can't say whether a player window is open: while the window after
+    /// ST.1 is open it already reads [`NextHelper`](SkillTestStep::NextHelper),
+    /// and after ST.2, [`Resolving`](SkillTestStep::Resolving). So the read
+    /// also looks for the framework window's
+    /// [`FastWindow`](Continuation::FastWindow) frame among the frames above
+    /// the test (a card played in the window can push frames of its own above
+    /// it).
+    #[must_use]
+    pub fn of(state: &GameState) -> Option<Self> {
+        let mut open_window = None;
+        let test = state
+            .continuations
+            .iter()
+            .rev()
+            .find_map(|frame| match frame {
+                Continuation::SkillTest(test) => Some(test),
+                Continuation::FastWindow(FastWindowFrame {
+                    kind: FastWindowKind::SkillTest { before_token },
+                    ..
+                }) => {
+                    open_window = Some(*before_token);
+                    None
+                }
+                _ => None,
+            })?;
+        Some(match test.continuation {
+            SkillTestStep::PreCommitWindow => Self::DetermineSkill,
+            SkillTestStep::NextHelper { .. } if open_window == Some(false) => {
+                Self::WindowBeforeCommits
+            }
+            SkillTestStep::NextHelper { .. }
+            | SkillTestStep::AwaitingHelperCommit { .. }
+            | SkillTestStep::AwaitingCommit
+            | SkillTestStep::PreTokenWindow => Self::CommitCards,
+            SkillTestStep::Resolving if open_window == Some(true) => Self::WindowBeforeToken,
+            SkillTestStep::Resolving => Self::RevealToken,
+            // The token's `when` cell runs before its resolve step stores it
+            // on `revealed`; the symbol effects that resolve step pushes run
+            // after.
+            SkillTestStep::DetermineOutcome if test.revealed.is_none() => Self::RevealToken,
+            SkillTestStep::DetermineOutcome => Self::ResolveSymbol,
+            SkillTestStep::AcknowledgeOutcome => Self::DetermineResult,
+            SkillTestStep::ApplyResultModifiers
+            | SkillTestStep::ApplyFollowUp
+            | SkillTestStep::CollectResults
+            | SkillTestStep::ApplyResults { .. }
+            | SkillTestStep::AwaitingResultOrder { .. }
+            | SkillTestStep::PostRetaliate => Self::ApplyResults,
+            SkillTestStep::PostOnResolution => Self::TestEnds,
+        })
+    }
+
+    /// The number of the rules step this position is at or follows: `n` in
+    /// ST.`n`. A player window reports the step before it.
+    #[must_use]
+    pub const fn step(self) -> u8 {
+        match self {
+            Self::DetermineSkill | Self::WindowBeforeCommits => 1,
+            Self::CommitCards | Self::WindowBeforeToken => 2,
+            Self::RevealToken => 3,
+            Self::ResolveSymbol => 4,
+            Self::DetermineSkillValue => 5,
+            Self::DetermineResult => 6,
+            Self::ApplyResults => 7,
+            Self::TestEnds => 8,
+        }
+    }
+
+    /// Whether this position is one of the two framework player windows.
+    #[must_use]
+    pub const fn is_player_window(self) -> bool {
+        matches!(self, Self::WindowBeforeCommits | Self::WindowBeforeToken)
+    }
 }
 
 /// One **ST.7 result** (`GLOSSARY.md`): which consequence it is, not the
