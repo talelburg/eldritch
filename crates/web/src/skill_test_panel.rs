@@ -26,6 +26,7 @@ use leptos::prelude::*;
 use crate::controls;
 use crate::drag::Drag;
 use crate::glyph::{self, Glyph};
+use crate::skill_test_ladder::StepLadder;
 use crate::store::{self, ClientState, RevealedToken};
 
 /// The data the result panel renders: the drawn token (`None` when none was
@@ -241,6 +242,8 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 /// Every account sees it. It shows:
 ///
 /// - the [`header`], naming the performer, the skill and the difficulty;
+/// - the [`StepLadder`], lighting the rules step the test is at and naming an
+///   open player window, or whose commit ST.2 is asking for;
 /// - the [`provisional_verdict`] while one stands, in Lucky! 01080's `when`
 ///   window, where the prompt strip no longer shows it;
 /// - from the verdict on, the [`summarize`]d result: the drawn token, the
@@ -315,8 +318,8 @@ pub fn SkillTestPanel() -> impl IntoView {
                 on:pointerup=move |ev| drag.up(&ev)
             >
                 <p class="stp-header">{header}</p>
-                // The step ladder (#1400) goes here, under the header, and the
-                // committed cards (#1399) under it.
+                <StepLadder/>
+                // The committed cards (#1399) go here, under the ladder.
                 {verdict}
                 {result}
             </section>
