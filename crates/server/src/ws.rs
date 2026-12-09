@@ -27,7 +27,7 @@ use tokio::sync::broadcast::Receiver;
 use tokio::time::{self, Instant};
 
 use crate::auth::SignedInAccount;
-use crate::room::{self, AttachError, Attached, GameRoom, RoomEvent, RoomGame};
+use crate::room::{self, AttachError, Attached, GameRoom, Resync, RoomEvent, RoomGame};
 use crate::rooms::{LoadFailure, Loader, RoomRegistry};
 use crate::session::{ApplyError, GameSession, SessionError, StoredGame};
 use crate::{auth, lobby, AppState};
@@ -86,6 +86,7 @@ impl Loader for StoredGames {
             game,
             self.db.clone(),
             self.registries,
+            room::BROADCAST_CAPACITY,
         ))
     }
 
@@ -258,7 +259,13 @@ async fn handle_socket(
                         break;
                     }
                 },
-                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Lagged(skipped)) => {
+                    let resynced =
+                        resync(room, &game_id, account, skipped, &mut rx, &mut sink, &mut stream);
+                    if resynced.await.is_break() {
+                        break;
+                    }
+                }
                 Err(RecvError::Closed) => break,
             },
             incoming = stream.next() => {
@@ -269,10 +276,9 @@ async fn handle_socket(
                     if let Disposition::Reply(msg) = direct {
                         // A refusal never overtakes a broadcast: everything the
                         // room sent before the reply was built goes first.
-                        if forward_waiting(&mut rx, &mut sink, &mut stream, account)
-                            .await
-                            .is_break()
-                        {
+                        let forwarded =
+                            forward_waiting(room, &game_id, account, &mut rx, &mut sink, &mut stream);
+                        if forwarded.await.is_break() {
                             break;
                         }
                         if send_msg(&mut sink, &msg).await.is_err() {
@@ -381,19 +387,64 @@ async fn forward(
 /// the broadcast that caused it: a `NotYours` arrives after the `Assigned`
 /// that moved the investigator, and a `StalePrompt` after the `Applied` that
 /// moved the prompt on. A queued close closes the socket, and the reply is
-/// never sent. Breaks once the socket is done.
+/// never sent. A lagged `rx` is [`resync`]ed, and the drain carries on with
+/// the new subscription, so the reply still goes after everything the room
+/// sent before it was built. Breaks once the socket is done.
 async fn forward_waiting(
+    room: &GameRoom,
+    game_id: &GameId,
+    account: AccountId,
     rx: &mut Receiver<RoomEvent>,
     sink: &mut SplitSink<WebSocket, Message>,
     stream: &mut SplitStream<WebSocket>,
-    account: AccountId,
 ) -> ControlFlow<()> {
     loop {
         match rx.try_recv() {
             Ok(event) => forward(sink, stream, account, event).await?,
-            Err(TryRecvError::Lagged(_)) => {}
+            Err(TryRecvError::Lagged(skipped)) => {
+                resync(room, game_id, account, skipped, rx, sink, stream).await?;
+            }
             Err(TryRecvError::Empty) => return ControlFlow::Continue(()),
             Err(TryRecvError::Closed) => return ControlFlow::Break(()),
+        }
+    }
+}
+
+/// Resync a connection signed in as `account` to `room`, whose subscription
+/// `rx` lagged and skipped `skipped` events: log it, then do what
+/// [`GameRoom::resync`] says. On a new subscription, `rx` becomes it and its
+/// first message is sent; on a close, the socket closes. Breaks once the
+/// socket is done.
+async fn resync(
+    room: &GameRoom,
+    game_id: &GameId,
+    account: AccountId,
+    skipped: u64,
+    rx: &mut Receiver<RoomEvent>,
+    sink: &mut SplitSink<WebSocket, Message>,
+    stream: &mut SplitStream<WebSocket>,
+) -> ControlFlow<()> {
+    tracing::warn!(
+        game_id = game_id.as_str(),
+        account = account.0,
+        skipped,
+        "a connection fell behind the room's broadcasts; resyncing it",
+    );
+    match room.resync(account).await {
+        Resync::Attached(attached) => {
+            let Attached {
+                rx: resubscribed,
+                first,
+            } = *attached;
+            *rx = resubscribed;
+            match send_msg(sink, &first).await {
+                Ok(()) => ControlFlow::Continue(()),
+                Err(SendFailed) => ControlFlow::Break(()),
+            }
+        }
+        Resync::Close { code, reason } => {
+            close(sink, Some(stream), code, reason).await;
+            ControlFlow::Break(())
         }
     }
 }

@@ -9,7 +9,9 @@ use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use protocol::live::{Committed, LiveGame};
 use protocol::lobby::{Lobby, LobbyRefusal, LobbyView, Member};
-use protocol::{AccountId, GameId, Refusal, ServerMessage};
+use protocol::{
+    AccountId, GameId, Refusal, ServerMessage, CLOSE_GAME_DELETED, CLOSE_NO_LONGER_A_MEMBER,
+};
 use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
@@ -18,10 +20,12 @@ use crate::session::{GameSession, NewGame, ReassignError, SessionError};
 use crate::{lobby, store};
 
 /// Per-game broadcast buffer depth. Generous for the low message rate
-/// of a single scenario; a slow client that overruns it gets a
-/// `Lagged` and resyncs from subsequent frames rather than blocking
-/// the game.
-const BROADCAST_CAPACITY: usize = 256;
+/// of a single scenario. A slow connection that overruns it gets a
+/// `Lagged` rather than blocking the game, and [`GameRoom::resync`]s:
+/// it is sent a fresh `Hello` or `Lobby` and continues on a new
+/// subscription from there, or is closed as it would have been by the
+/// events it missed.
+pub(crate) const BROADCAST_CAPACITY: usize = 256;
 
 /// A loaded game's room.
 pub(crate) struct GameRoom {
@@ -108,16 +112,34 @@ pub(crate) struct Attached {
     pub(crate) first: ServerMessage,
 }
 
+/// What [`GameRoom::resync`] gives a connection whose subscription lagged.
+pub(crate) enum Resync {
+    /// Carry on with a new subscription, sent this first message first. Boxed:
+    /// a first message is as large as a `Hello`.
+    Attached(Box<Attached>),
+    /// Close with `code`, sending nothing more: what the missed events would
+    /// have done.
+    Close {
+        /// The close code.
+        code: u16,
+        /// The close frame's reason.
+        reason: &'static str,
+    },
+}
+
 impl GameRoom {
     /// A room for `game` under `game_id`, storing in `db`, which starts a
-    /// lobby against `registries`.
+    /// lobby against `registries` and holds up to `capacity` broadcast events
+    /// a connection hasn't received yet ([`BROADCAST_CAPACITY`] in
+    /// production).
     pub(crate) fn new(
         game_id: GameId,
         game: RoomGame,
         db: SqlitePool,
         registries: Registries,
+        capacity: usize,
     ) -> Self {
-        let (tx, _rx) = broadcast::channel(BROADCAST_CAPACITY);
+        let (tx, _rx) = broadcast::channel(capacity);
         Self {
             game_id,
             game: Mutex::new(game),
@@ -173,6 +195,48 @@ impl GameRoom {
             rx: self.tx.subscribe(),
             first,
         })
+    }
+
+    /// Resync a connection signed in as `account` whose subscription lagged:
+    /// subscribe it again and build its first message, as
+    /// [`attach`](Self::attach) does, under the game's lock, so the new
+    /// subscription receives only events that first message doesn't include.
+    ///
+    /// Unlike `attach`, it stores no membership and broadcasts nothing: the
+    /// account was a member already, so nobody is told it joined, and nothing
+    /// can fail on the database. A started game's connection is sent the
+    /// account's `Hello`, and a lobby's its `Lobby` with `joined` unset.
+    ///
+    /// A connection whose missed events would have closed it is closed the
+    /// same way instead: [`CLOSE_GAME_DELETED`] in a deleted room, as
+    /// [`RoomEvent::Deleted`] closes it, and [`CLOSE_NO_LONGER_A_MEMBER`] if
+    /// `account` is no longer a member, as [`RoomEvent::Departed`] closes it.
+    pub(crate) async fn resync(&self, account: AccountId) -> Resync {
+        let game = self.game.lock().await;
+        let first = match &*game {
+            RoomGame::Live(session) if session.live().is_member(account) => {
+                session.live().hello_for(account)
+            }
+            RoomGame::Lobby(lobby) if lobby.is_member(account) => {
+                lobby_message(account, lobby.view(), false)
+            }
+            RoomGame::Live(_) | RoomGame::Lobby(_) => {
+                return Resync::Close {
+                    code: CLOSE_NO_LONGER_A_MEMBER,
+                    reason: "no longer a member",
+                }
+            }
+            RoomGame::Deleted => {
+                return Resync::Close {
+                    code: CLOSE_GAME_DELETED,
+                    reason: "game deleted",
+                }
+            }
+        };
+        Resync::Attached(Box::new(Attached {
+            rx: self.tx.subscribe(),
+            first,
+        }))
     }
 
     /// Apply one lobby command, `command`, to the room's lobby: store what it
@@ -385,5 +449,167 @@ pub(crate) fn lobby_message(you: AccountId, view: LobbyView, joined: bool) -> Se
         you,
         view,
         joined,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use game_core::scenario::ScenarioId;
+    use game_core::state::CardCode;
+    use sqlx::sqlite::SqlitePoolOptions;
+    use tokio::sync::broadcast::error::{RecvError, TryRecvError};
+
+    use super::*;
+    use crate::accounts;
+    use crate::db::MIGRATOR;
+
+    /// A migrated single-connection in-memory pool.
+    async fn memory_pool() -> SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("open in-memory sqlite");
+        MIGRATOR.run(&pool).await.expect("migrate");
+        pool
+    }
+
+    /// The member named `name`, added to `db`'s allowlist.
+    async fn add_account(db: &SqlitePool, name: &str) -> Member {
+        let email = format!("{}@example.com", name.to_lowercase());
+        let account = accounts::add(db, name, &[email])
+            .await
+            .unwrap_or_else(|error| panic!("add the account {name}: {error}"));
+        Member {
+            account: account.id,
+            display_name: name.to_string(),
+        }
+    }
+
+    /// Tal's lobby of The Gathering, which Sam joined, stored in its database
+    /// and held by a room whose broadcast queue holds one event.
+    struct TalsLobby {
+        room: GameRoom,
+        tal: AccountId,
+        sam: AccountId,
+    }
+
+    async fn tals_lobby() -> TalsLobby {
+        let db = memory_pool().await;
+        let tal = add_account(&db, "Tal").await;
+        let sam = add_account(&db, "Sam").await;
+        let game_id = GameId::new("tals-lobby");
+        let scenario_id = ScenarioId::new("the-gathering");
+        lobby::create(&db, &game_id, &scenario_id, tal.account, 0)
+            .await
+            .expect("store the lobby");
+        lobby::add_member(&db, &game_id, sam.account)
+            .await
+            .expect("store Sam's membership");
+        let (tal_id, sam_id) = (tal.account, sam.account);
+        let game = RoomGame::Lobby(Lobby::new(scenario_id, tal_id, vec![tal, sam]));
+        TalsLobby {
+            room: GameRoom::new(game_id, game, db, crate::REGISTRIES, 1),
+            tal: tal_id,
+            sam: sam_id,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_receiver_behind_two_broadcasts_lags() {
+        let TalsLobby { room, .. } = tals_lobby().await;
+        let mut rx = room.tx.subscribe();
+
+        room.change_lobby(|_| Ok(())).await.expect("first change");
+        room.change_lobby(|_| Ok(())).await.expect("second change");
+
+        assert!(matches!(rx.recv().await, Err(RecvError::Lagged(1))));
+    }
+
+    /// `message` as JSON, for comparing: a `ServerMessage` isn't `PartialEq`.
+    fn json(message: &ServerMessage) -> serde_json::Value {
+        serde_json::to_value(message).expect("a server message serializes")
+    }
+
+    /// The new subscription and first message `resync` attached, failing on a
+    /// close.
+    fn attached(resync: Resync) -> Attached {
+        match resync {
+            Resync::Attached(attached) => *attached,
+            Resync::Close { code, reason } => panic!("closed with {code} ({reason})"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_lobby_resyncs_to_the_lobby_not_joined_and_announces_nothing() {
+        let TalsLobby { room, tal, sam } = tals_lobby().await;
+        let mut others = room.tx.subscribe();
+
+        let Attached { first, .. } = attached(room.resync(sam).await);
+
+        let view = match &*room.game.lock().await {
+            RoomGame::Lobby(lobby) => lobby.view(),
+            _ => panic!("the room is still a lobby"),
+        };
+        let expected = ServerMessage::Lobby {
+            build: protocol::build_id().to_string(),
+            you: sam,
+            view,
+            joined: false,
+        };
+        assert_eq!(json(&first), json(&expected));
+        assert!(matches!(others.try_recv(), Err(TryRecvError::Empty)));
+        let stored = lobby::members_of(&room.db, &room.game_id)
+            .await
+            .expect("read the members");
+        assert_eq!(stored, vec![tal, sam]);
+    }
+
+    #[tokio::test]
+    async fn a_started_game_resyncs_to_the_accounts_hello_on_an_empty_subscription() {
+        let TalsLobby { room, tal, sam } = tals_lobby().await;
+        room.change_lobby(|lobby| lobby.take(tal, CardCode::new("01001")))
+            .await
+            .expect("Tal takes Roland");
+        room.start(tal).await.expect("Tal starts the game");
+
+        let Attached { mut rx, first } = attached(room.resync(sam).await);
+
+        let expected = match &*room.game.lock().await {
+            RoomGame::Live(session) => session.live().hello_for(sam),
+            _ => panic!("the room is started"),
+        };
+        assert_eq!(json(&first), json(&expected));
+        assert!(matches!(rx.try_recv(), Err(TryRecvError::Empty)));
+    }
+
+    #[tokio::test]
+    async fn a_deleted_game_resyncs_to_the_deleted_close() {
+        let TalsLobby { room, tal, sam } = tals_lobby().await;
+        room.delete(tal).await.expect("Tal deletes the game");
+
+        assert!(matches!(
+            room.resync(sam).await,
+            Resync::Close {
+                code: CLOSE_GAME_DELETED,
+                reason: "game deleted",
+            }
+        ));
+    }
+
+    #[tokio::test]
+    async fn an_account_removed_from_the_lobby_resyncs_to_the_no_longer_a_member_close() {
+        let TalsLobby { room, tal, sam } = tals_lobby().await;
+        room.depart(sam, |lobby| lobby.remove(tal, sam))
+            .await
+            .expect("Tal removes Sam");
+
+        assert!(matches!(
+            room.resync(sam).await,
+            Resync::Close {
+                code: CLOSE_NO_LONGER_A_MEMBER,
+                reason: "no longer a member",
+            }
+        ));
     }
 }
