@@ -13,13 +13,16 @@
 
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, OptionId};
+use game_core::state::SkillKind;
 use leptos::prelude::*;
 use leptos::task;
 use protocol::{AccountId, Assignment};
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common::skill_test::{fearless_and_guts_committed, result_order_pick, DAISY, ROLAND};
+use crate::common::skill_test::{
+    apply, fearless_and_guts_committed, result_order_pick, started, DAISY, ROLAND,
+};
 use crate::common::{self, BoardHandle};
 
 /// The committed card named `name` on the panel.
@@ -50,13 +53,26 @@ fn committed(board: &BoardHandle) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The panel shows each committed card, in the order committed, labelled with
-/// whoever committed it, and with its skill icons: Fearless's one
+/// The panel's header names Roland, the skill and the difficulty, and beneath
+/// it the panel shows each committed card, in the order committed, labelled
+/// with whoever committed it, and with its skill icons: Fearless's one
 /// `[willpower]`, Guts's two.
 #[wasm_bindgen_test]
-async fn the_panel_shows_each_committed_card_with_its_committer() {
-    let board = common::mount_game(fearless_and_guts_committed(), EngineOutcome::Done).await;
+async fn the_panel_names_the_test_and_shows_each_committed_card_with_its_committer() {
+    let game = fearless_and_guts_committed();
+    let board = common::mount_game(game.clone(), EngineOutcome::Done).await;
+    apply(
+        &board,
+        &game,
+        vec![started(SkillKind::Willpower, 3)],
+        EngineOutcome::Done,
+    );
+    task::tick().await;
 
+    assert_eq!(
+        common::text_of(&board.root, ".skill-test-panel .stp-header"),
+        "Roland Banks — Willpower vs 3"
+    );
     assert_eq!(
         committed(&board),
         [

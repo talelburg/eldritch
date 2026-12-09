@@ -1,7 +1,7 @@
 //! The skill-test panel's running example, shared by its browser tests.
 //!
 //! Roland Banks performs a Willpower test: Rotting Remains 01163,
-//! *"Revelation - Test [willpower] (3). For each point you fail by, take 1
+//! *"Revelation - Test \[willpower\] (3). For each point you fail by, take 1
 //! horror."* Daisy Walker, beside him, commits Fearless 01067 (*"If this skill
 //! test is successful, heal 1 horror."*), and Roland commits Guts 01089 (*"Max
 //! 1 committed per skill test. If this test is successful, draw 1 card."*).
@@ -9,33 +9,37 @@
 
 use card_dsl::dsl::SkillTestKind;
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
+use game_core::event::Event;
 use game_core::state::{
     CardCode, CommittedCard, CommittedIndex, Continuation, GameState, GameStateBuilder,
-    Investigator, InvestigatorId, LocationId, SkillKind, SkillTestId,
+    InvestigatorId, LocationId, SkillKind, SkillTestId,
 };
-use game_core::test_support::{self, location};
+use game_core::test_support::{self, location, seat};
+use leptos::prelude::*;
+use protocol::logged_answer::LoggedResponse;
+use protocol::{Applied, ServerMessage};
+use web::store;
+
+use crate::common::BoardHandle;
 
 pub(crate) const ROLAND: InvestigatorId = InvestigatorId(1);
 pub(crate) const DAISY: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
+const ROLAND_BANKS: &str = "01001";
+const DAISY_WALKER: &str = "01002";
 const FEARLESS: &str = "01067";
 const GUTS: &str = "01089";
 
-/// Seat `seat`, named `name`.
-fn investigator(seat: u32, name: &str) -> Investigator {
-    let mut inv = test_support::test_investigator(seat);
-    inv.name = String::from(name);
-    inv
-}
-
-/// Roland's Willpower test in flight, with Daisy's Fearless and then Roland's
-/// Guts committed to it. Render-only.
+/// Roland's Willpower test in flight on his turn, with Daisy's Fearless and
+/// then Roland's Guts committed to it. Render-only.
 pub(crate) fn fearless_and_guts_committed() -> GameState {
     let mut game = GameStateBuilder::new()
-        .with_investigator_at(investigator(1, "Roland Banks"), HERE)
-        .with_investigator_at(investigator(2, "Daisy Walker"), HERE)
-        .with_location(location(10))
-        .with_active_investigator(ROLAND)
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE))
+        .with_seat(seat(2).as_card(DAISY_WALKER).at(HERE))
+        .with_location(location(HERE))
+        .with_seating([ROLAND, DAISY])
+        .open_turn(ROLAND)
         .build();
     let mut test = test_support::test_skill_test(
         SkillTestId(0),
@@ -48,7 +52,12 @@ pub(crate) fn fearless_and_guts_committed() -> GameState {
         CommittedCard::new(CardCode::new(FEARLESS), DAISY),
         CommittedCard::new(CardCode::new(GUTS), ROLAND),
     ];
-    game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(test)]);
+    game.continuations = test_support::from_frames_unchecked(
+        game.continuations
+            .iter()
+            .cloned()
+            .chain([Continuation::SkillTest(test)]),
+    );
     game
 }
 
@@ -74,4 +83,40 @@ pub(crate) fn result_order_pick() -> EngineOutcome {
 /// **un-anchored** `Confirm` (ADR 0011).
 pub(crate) fn acknowledge_pause() -> EngineOutcome {
     test_support::awaiting_confirm_input("Acknowledge the skill-test result.")
+}
+
+/// Roland's `skill` test against `difficulty` starting: the event the store
+/// latches the difficulty from.
+pub(crate) fn started(skill: SkillKind, difficulty: i8) -> Event {
+    Event::SkillTestStarted {
+        investigator: ROLAND,
+        skill,
+        difficulty,
+    }
+}
+
+/// Fold one `Applied` batch carrying `game`, `events` and `outcome` into
+/// `board`'s store, answering the prompt the store holds, so a second call
+/// follows the first.
+pub(crate) fn apply(
+    board: &BoardHandle,
+    game: &GameState,
+    events: Vec<Event>,
+    outcome: EngineOutcome,
+) {
+    board.store.update(|s| {
+        let answered = s.prompt;
+        store::reduce(
+            s,
+            ServerMessage::Applied(Applied {
+                answered,
+                by: ROLAND,
+                response: LoggedResponse::Confirm,
+                prompt: answered.next(),
+                state: Box::new(game.clone()),
+                events,
+                outcome,
+            }),
+        );
+    });
 }

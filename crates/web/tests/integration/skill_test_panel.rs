@@ -21,47 +21,53 @@ use game_core::engine::{
 };
 use game_core::event::{Event, FailureReason};
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, Continuation, DiscardIndex,
-    GameState, GameStateBuilder, Investigator, InvestigatorId, LocationId, Owner as CardOwner,
-    SkillKind, SkillTestId, TokenResolution,
+    CardCode, ChaosBag, ChaosToken, Continuation, DiscardIndex, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, SkillKind, SkillTestId, TokenResolution,
 };
 use game_core::test_support::{self, location, seat};
 use leptos::prelude::*;
 use leptos::task;
-use protocol::logged_answer::LoggedResponse;
-use protocol::{AccountId, Applied, Assignment, ServerMessage};
+use protocol::{AccountId, Assignment};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
-use web::store;
 use web_sys::{Element, HtmlElement};
 
-use crate::common::skill_test::acknowledge_pause;
+use crate::common::skill_test::{acknowledge_pause, apply, started};
 use crate::common::{self, BoardHandle, Harness};
 
 const INV: InvestigatorId = InvestigatorId(1);
+const HERE: LocationId = LocationId(10);
 const ROLAND: &str = "01001";
 const LUCKY: &str = "01080";
 const GUTS: &str = "01089";
 const ROTTING_REMAINS: &str = "01163";
 
-/// Roland Banks, seat 1, at location 10.
-fn roland() -> Investigator {
-    let mut inv = test_support::test_investigator(1);
-    inv.name = String::from("Roland Banks");
-    inv
+/// Roland Banks, seat 1, on his turn at `HERE`.
+fn rolands_turn() -> GameStateBuilder {
+    GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card(ROLAND).at(HERE))
+        .with_location(location(HERE))
+        .open_turn(INV)
 }
 
-/// Roland's `skill` test `id` in flight, at his commit. Render-only.
-fn testing_with(id: u32, skill: SkillKind) -> GameState {
-    let mut game = GameStateBuilder::new()
-        .with_investigator_at(roland(), LocationId(10))
-        .with_location(location(10))
-        .with_active_investigator(INV)
-        .build();
-    game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(
-        test_support::test_skill_test(SkillTestId(id), INV, skill, SkillTestKind::Plain, 3),
-    )]);
+/// `game` with Roland's `skill` test `id` in flight above its frames, at his
+/// commit. Render-only.
+fn with_test(mut game: GameState, id: u32, skill: SkillKind) -> GameState {
+    let test = test_support::test_skill_test(SkillTestId(id), INV, skill, SkillTestKind::Plain, 3);
+    game.continuations = test_support::from_frames_unchecked(
+        game.continuations
+            .iter()
+            .cloned()
+            .chain([Continuation::SkillTest(test)]),
+    );
     game
+}
+
+/// Roland's `skill` test `id` in flight on his turn, at his commit.
+/// Render-only.
+fn testing_with(id: u32, skill: SkillKind) -> GameState {
+    with_test(idle(), id, skill)
 }
 
 /// Roland's Willpower test `id` in flight. Render-only.
@@ -69,13 +75,9 @@ fn testing(id: u32) -> GameState {
     testing_with(id, SkillKind::Willpower)
 }
 
-/// The game with no test in flight.
+/// Roland's turn, with no test in flight.
 fn idle() -> GameState {
-    GameStateBuilder::new()
-        .with_investigator_at(roland(), LocationId(10))
-        .with_location(location(10))
-        .with_active_investigator(INV)
-        .build()
+    rolands_turn().build()
 }
 
 /// The panel this mount rendered, if any.
@@ -95,38 +97,9 @@ fn the_panel(board: &BoardHandle) -> Element {
 fn confirm(board: &BoardHandle) -> Option<HtmlElement> {
     board
         .root
-        .query_selector(".skill-test-panel .str-confirm")
+        .query_selector(".skill-test-panel .stp-confirm")
         .expect("query")
         .and_then(|n| n.dyn_into::<HtmlElement>().ok())
-}
-
-/// Fold one `Applied` batch carrying `game`, `events` and `outcome` into
-/// `board`'s store, answering the prompt the store holds, so a second call
-/// follows the first.
-fn apply(board: &BoardHandle, game: &GameState, events: Vec<Event>, outcome: EngineOutcome) {
-    board.store.update(|s| {
-        let answered = s.prompt;
-        store::reduce(
-            s,
-            ServerMessage::Applied(Applied {
-                answered,
-                by: INV,
-                response: LoggedResponse::Confirm,
-                prompt: answered.next(),
-                state: Box::new(game.clone()),
-                events,
-                outcome,
-            }),
-        );
-    });
-}
-
-fn started(skill: SkillKind, difficulty: i8) -> Event {
-    Event::SkillTestStarted {
-        investigator: INV,
-        skill,
-        difficulty,
-    }
 }
 
 fn revealed(modifier: i8) -> Event {
@@ -181,7 +154,7 @@ async fn from_st1_the_panel_names_the_performer_the_skill_and_the_difficulty() {
     );
     assert!(
         panel
-            .query_selector(".str-outcome")
+            .query_selector(".stp-outcome")
             .expect("query")
             .is_none(),
         "nothing has resolved yet"
@@ -190,7 +163,7 @@ async fn from_st1_the_panel_names_the_performer_the_skill_and_the_difficulty() {
 
 /// Lucky! 01080: *"Fast. Play when you would fail a skill test. Get +2 to your
 /// skill value for that test."* In its `when` window the panel says by how much
-/// the test is failing, and the strip carrying the prompt no longer does.
+/// the test is failing, and the strip carrying the prompt does not.
 #[wasm_bindgen_test]
 async fn in_luckys_window_the_panel_says_how_the_test_stands_and_the_strip_does_not() {
     // Intellect 3 + 0 against 6: failing by 3, with Lucky! in hand.
@@ -214,7 +187,7 @@ async fn in_luckys_window_the_panel_says_how_the_test_stands_and_the_strip_does_
     );
     assert!(
         common::absent(&board.root, ".provisional-verdict"),
-        "the strip no longer says how the test stands"
+        "the strip doesn't say how the test stands"
     );
 }
 
@@ -225,7 +198,7 @@ async fn renders_token_total_and_outcome_after_resolution() {
 
     let panel = the_panel(&board);
     assert_eq!(
-        common::text_of(&panel, ".str-token"),
+        common::text_of(&panel, ".stp-token"),
         "Chaos token: +1",
         "a numeric token shows its signed value"
     );
@@ -275,7 +248,7 @@ async fn names_a_token_revealed_in_an_earlier_batch() {
     task::tick().await;
 
     let panel = the_panel(&board);
-    let line = common::one(&panel, ".str-token");
+    let line = common::one(&panel, ".stp-token");
     let token_line = line.text_content().unwrap_or_default();
     let tablet = common::one(&line, ".glyph.glyph--tablet");
     assert_eq!(
@@ -288,7 +261,7 @@ async fn names_a_token_revealed_in_an_earlier_batch() {
         Some("tablet")
     );
     assert_eq!(
-        common::text_of(&line, ".str-resolution"),
+        common::text_of(&line, ".stp-resolution"),
         "-2",
         "with its modifier"
     );
@@ -316,7 +289,7 @@ async fn shows_the_em_dash_when_no_token_was_drawn() {
     task::tick().await;
 
     assert_eq!(
-        common::text_of(&the_panel(&board), ".str-token"),
+        common::text_of(&the_panel(&board), ".stp-token"),
         "Chaos token: —",
         "no token drawn shows the em dash"
     );
@@ -328,7 +301,7 @@ async fn its_confirm_submits_the_acknowledge() {
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     let confirms = board
         .root
-        .query_selector_all(".str-confirm, .confirm")
+        .query_selector_all(".stp-confirm, .confirm")
         .expect("query")
         .length();
     assert_eq!(confirms, 1, "the panel's Confirm is the pause's only one");
@@ -545,9 +518,10 @@ async fn a_decision_modal_opened_during_a_test_renders_above_the_panel() {
         "above the map's nodes (1), below a node's raised menu band (20/21) \
          and the context menus' backdrop (15): {panel}"
     );
-    assert!(
-        common::absent(&board.root, ".str-backdrop"),
-        "the panel has no scrim"
+    assert_eq!(
+        common::count(&board.root, "[class*='backdrop']"),
+        1,
+        "the one scrim is the decision modal's: the panel has none"
     );
 }
 
@@ -556,21 +530,16 @@ async fn a_decision_modal_opened_during_a_test_renders_above_the_panel() {
 #[wasm_bindgen_test]
 async fn a_card_modal_opened_during_a_test_renders_above_the_panel() {
     common::inject_style();
-    let mut game = GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
-        .with_seat(seat(1).as_card(ROLAND).at(LocationId(10)).discard([GUTS]))
-        .with_location(location(10))
-        .with_active_investigator(INV)
-        .build();
-    game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(
-        test_support::test_skill_test(
-            SkillTestId(0),
-            INV,
-            SkillKind::Willpower,
-            SkillTestKind::Plain,
-            3,
-        ),
-    )]);
+    let game = with_test(
+        GameStateBuilder::new()
+            .with_registries(cards::TEST_REGISTRIES)
+            .with_seat(seat(1).as_card(ROLAND).at(HERE).discard([GUTS]))
+            .with_location(location(HERE))
+            .open_turn(INV)
+            .build(),
+        0,
+        SkillKind::Willpower,
+    );
     let search = test_support::awaiting_request(
         InputRequest::pick_single(
             "Choose a card to take",
@@ -596,20 +565,18 @@ async fn a_card_modal_opened_during_a_test_renders_above_the_panel() {
 
 /// While the panel is up, a helper's hand stays theirs to commit from: the
 /// commit goes through the dock and the engine takes it. Rotting Remains 01163,
-/// *"Revelation - Test [willpower] (3)."*, with Guts 01089 in hand.
+/// *"Revelation - Test \[willpower\] (3)."*, with Guts 01089 in hand.
 #[wasm_bindgen_test]
 async fn a_hand_card_in_the_dock_can_be_committed_while_the_panel_is_up() {
-    let mut inv = test_support::test_investigator(1);
-    inv.actions_remaining = 1;
-    inv.investigator_card = CardInPlay::enter_play(
-        CardCode::new(ROLAND),
-        CardInstanceId(u32::MAX - 1),
-        CardOwner::Investigator(INV),
-    );
-    inv.hand = vec![CardCode::new(GUTS)];
-    inv.deck = vec![CardCode::new("01020"), CardCode::new("01021")];
-    let mut state = GameStateBuilder::default()
-        .with_investigator(inv)
+    let mut state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .as_card(ROLAND)
+                .actions(1)
+                .hand([GUTS])
+                .deck(["01020", "01021"]),
+        )
         .with_round(1)
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(1)]))
@@ -645,19 +612,33 @@ async fn a_hand_card_in_the_dock_can_be_committed_while_the_panel_is_up() {
     assert_eq!(committed, [CardCode::new(GUTS)]);
 }
 
-/// While the panel is up, the board takes clicks: a location's option opens
-/// its menu, and the menu submits.
+/// While the panel is up, the board takes clicks: the panel doesn't cover a
+/// location's node, so a click at the node's centre lands on the node, whose
+/// option opens its menu, and the menu submits.
 #[wasm_bindgen_test]
 async fn a_board_entity_can_be_clicked_while_the_panel_is_up() {
+    common::inject_style();
     let outcome = test_support::awaiting_pick_single_with(
         "Choose a location",
-        vec![ChoiceOption::new(OptionId(0), "Investigate")
-            .at(OptionTarget::Location(LocationId(10)))],
+        vec![ChoiceOption::new(OptionId(0), "Investigate").at(OptionTarget::Location(HERE))],
     );
     let mut board = common::mount_game(testing(0), outcome).await;
     assert!(panel(&board).is_some(), "the panel is up");
 
-    common::click(&common::one(&board.root, ".map-location .menu-hit"));
+    let node = common::one(&board.root, ".map-location .menu-hit");
+    let hit = hit_at_centre(&board, &node).expect("the node's centre is on screen");
+    assert!(
+        node.contains(Some(&hit)),
+        "a click at the node's centre lands on the node, not on <{}.{}>",
+        hit.tag_name(),
+        hit.class_name()
+    );
+    assert!(
+        hit.closest(".skill-test-panel").expect("closest").is_none(),
+        "the panel doesn't cover the node"
+    );
+
+    common::click(&node);
     task::tick().await;
     common::click(&common::one(&board.root, ".context-menu .menu-item"));
     task::tick().await;
@@ -665,6 +646,56 @@ async fn a_board_entity_can_be_clicked_while_the_panel_is_up() {
         common::submitted(&mut board),
         InputResponse::PickSingle(OptionId(0))
     );
+}
+
+/// The element the browser hit-tests at `el`'s centre, with this mount alone
+/// on the page.
+///
+/// The page is shared and nothing unmounts, so earlier tests' boards push this
+/// one down the page, and their fixed overlays (a panel, a modal's scrim) cover
+/// the viewport. Every other child of the body is hidden for the hit test
+/// and shown again before this returns, with no await in between.
+fn hit_at_centre(board: &BoardHandle, el: &Element) -> Option<Element> {
+    let doc = document();
+    let body: Element = doc.body().expect("body").into();
+    let mut own = board.root.clone();
+    while let Some(parent) = own.parent_element() {
+        if parent == body {
+            break;
+        }
+        own = parent;
+    }
+    let others = doc.query_selector_all("body > *").expect("query");
+    let hidden: Vec<(Element, Option<String>)> = (0..others.length())
+        .filter_map(|i| others.item(i))
+        .filter_map(|node| node.dyn_into::<Element>().ok())
+        .filter(|other| *other != own)
+        .map(|other| {
+            let style = other.get_attribute("style");
+            let hide = format!("{};display:none !important", style.as_deref().unwrap_or(""));
+            other.set_attribute("style", &hide).expect("hide");
+            (other, style)
+        })
+        .collect();
+    window().scroll_to_with_x_and_y(0.0, 0.0);
+
+    let rect = el.get_bounding_client_rect();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a viewport coordinate fits an f32"
+    )]
+    let hit = doc.element_from_point(
+        ((rect.left() + rect.right()) / 2.0) as f32,
+        ((rect.top() + rect.bottom()) / 2.0) as f32,
+    );
+
+    for (other, style) in hidden {
+        match style {
+            Some(style) => other.set_attribute("style", &style).expect("restore"),
+            None => other.remove_attribute("style").expect("restore"),
+        }
+    }
+    hit
 }
 
 /// `el`'s computed `z-index`.
