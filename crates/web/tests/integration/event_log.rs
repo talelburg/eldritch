@@ -12,11 +12,12 @@ use game_core::test_support;
 use js_sys::Promise;
 use leptos::prelude::*;
 use leptos::task;
+use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 use web::event_log::EventLogView;
-use web::store::{self, Answered, BatchHeader, ClientState, LogBatch};
+use web::store::{self, ClientState};
 use web_sys::{Element, HtmlElement};
 
 use crate::common::{self, WarnCapture};

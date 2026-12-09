@@ -54,6 +54,7 @@ use game_core::state::{
     LocationId, SkillKind,
 };
 use game_core::test_support::{self, enemy, location, seat, TestSession};
+use protocol::event_log::Answered;
 use protocol::live::LiveGame;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{AccountId, Applied, Assignment, LogPosition, ServerMessage};
@@ -312,6 +313,7 @@ fn the_result_does_not_survive_the_end_of_its_own_test() {
             answered: LogPosition(0),
             by: InvestigatorId(1),
             response: LoggedResponse::Confirm,
+            what: Answered::Confirm,
             prompt: LogPosition(1),
             state: Box::new(board(false)),
             events: vec![

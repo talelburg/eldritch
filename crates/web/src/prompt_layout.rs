@@ -14,9 +14,10 @@
 use game_core::engine::{self, EngineOutcome, InputRequest, OptionTarget, Responder};
 use game_core::state::investigator::InvestigatorId;
 use leptos::prelude::*;
+use protocol::card_area::CardArea;
 use protocol::{AccountId, LogPosition};
 
-use crate::card_modal::{self, CardArea};
+use crate::card_modal;
 use crate::choice_row::ChoiceRow;
 use crate::decision;
 use crate::store::{self, ClientState};

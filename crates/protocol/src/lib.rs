@@ -20,10 +20,13 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::{CardCode, GameState};
 use serde::{Deserialize, Serialize};
 
+pub mod card_area;
+pub mod event_log;
 pub mod live;
 pub mod lobby;
 pub mod logged_answer;
 
+use crate::event_log::Answered;
 use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
 use crate::logged_answer::{LoggedResponse, ReplayFailure};
@@ -249,6 +252,10 @@ pub struct Applied {
     /// option's label, target and investigator, so every connection can say
     /// what was decided rather than what it last clicked.
     pub response: LoggedResponse,
+    /// What they answered, as the event log heads the batch: decided on the
+    /// server from the state and prompt before the answer, which a client
+    /// need not hold ([`Answered::of`]).
+    pub what: Answered,
     /// The log position of the prompt the game now awaits, the one after
     /// [`answered`](Self::answered).
     pub prompt: LogPosition,
@@ -831,6 +838,7 @@ mod tests {
     use game_core::test_support;
 
     use super::*;
+    use crate::event_log::MultiPick;
 
     #[test]
     fn hello_round_trips_through_json() {
@@ -892,10 +900,16 @@ mod tests {
         let state = GameStateBuilder::new()
             .with_seat(test_support::seat(1))
             .build();
+        let mulligan = Answered::PickMultiple {
+            picking: MultiPick::Mulligan,
+            labels: vec!["Guts".into()],
+            hidden: true,
+        };
         let msg = ServerMessage::Applied(Applied {
             answered: LogPosition(0),
             by: InvestigatorId(1),
             response: LoggedResponse::Confirm,
+            what: mulligan.clone(),
             prompt: LogPosition(1),
             state: Box::new(state.clone()),
             events: Vec::new(),
@@ -909,12 +923,14 @@ mod tests {
             ServerMessage::Applied(Applied {
                 by,
                 response,
+                what,
                 state: s,
                 ..
             }) => {
                 assert_eq!(*s, state);
                 assert_eq!(by, InvestigatorId(1));
                 assert_eq!(response, LoggedResponse::Confirm);
+                assert_eq!(what, mulligan, "the header round-trips through JSON");
             }
             other => panic!("expected Applied, got {other:?}"),
         }
@@ -933,6 +949,7 @@ mod tests {
             answered: LogPosition(0),
             by: InvestigatorId(1),
             response: LoggedResponse::Skip,
+            what: Answered::Pass,
             prompt: LogPosition(1),
             state: Box::new(state),
             events: Vec::new(),

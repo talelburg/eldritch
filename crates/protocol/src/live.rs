@@ -31,6 +31,7 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::{CardCode, GameState, Phase};
 use serde::{Deserialize, Serialize};
 
+use crate::event_log::Answered;
 use crate::lobby::Member;
 use crate::logged_answer::{self, LoggedAnswer, Unrecordable};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
@@ -340,6 +341,9 @@ impl LiveGame {
     /// the type can't tie the two together, so committing a stale answer
     /// installs that answer's state.
     pub fn commit(&mut self, accepted: Accepted) -> Committed {
+        // Decided before the state and outcome move on: the header reads the
+        // game and the prompt the answer was given to.
+        let what = Answered::of(&self.state, &self.outcome, &accepted.answer.response);
         let answered = self.prompt;
         self.prompt = answered.next();
         self.state = accepted.state.clone();
@@ -348,6 +352,7 @@ impl LiveGame {
             answered,
             by: accepted.answer.investigator,
             response: accepted.answer.response,
+            what,
             prompt: self.prompt,
             state: Box::new(accepted.state),
             events: accepted.events,

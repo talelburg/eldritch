@@ -16,6 +16,7 @@ use game_core::state::{
 };
 use game_core::test_support::{self, location, seat};
 use leptos::prelude::*;
+use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, ServerMessage};
 use web::store;
@@ -112,6 +113,7 @@ pub(crate) fn apply(
                 answered,
                 by: ROLAND,
                 response: LoggedResponse::Confirm,
+                what: Answered::Confirm,
                 prompt: answered.next(),
                 state: Box::new(game.clone()),
                 events,
