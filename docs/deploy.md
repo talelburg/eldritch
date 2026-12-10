@@ -150,7 +150,7 @@ sudo systemctl reload caddy
 
 ### 11. Sign-in providers
 
-Friends sign in through GitHub or Google. Each provider needs an app registered under your account, whose callback URL is the server's public origin followed by `/auth/<provider>/callback`. The server builds that URL from `ELDRITCH_PUBLIC_ORIGIN` rather than from the request, because the dev proxy rewrites `Host`. A provider is on once both its client id and its secret are set. With one of the two missing, or a provider on and no origin, the server refuses to start and the journal names the missing variable.
+Friends sign in through GitHub or Google. Each provider needs an app registered under your account, whose callback URL is the server's public origin followed by `/auth/<provider>/callback`. The server builds that URL from `ELDRITCH_PUBLIC_ORIGIN` rather than from the request, because the dev proxy rewrites `Host`. A provider is on once both its client id and its secret are set. With one of the two missing, or a provider on and no origin, the server refuses to start and the journal names the missing variable. Once the origin is set, the server also refuses a game socket opened by a page from any other origin, so the origin must be the one players' browsers load the client from.
 
 **GitHub.** One OAuth app serves both dev and production, since an OAuth app takes up to 10 redirect URIs. Register it at <https://github.com/settings/developers> → *OAuth Apps* → *New OAuth App*: homepage URL `https://eldritch.gripe`, and both redirect URIs:
 

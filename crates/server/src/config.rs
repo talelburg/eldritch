@@ -24,7 +24,8 @@ pub struct Config {
     /// The origin a browser reaches the server at (`ELDRITCH_PUBLIC_ORIGIN`),
     /// such as `https://eldritch.gripe`, or `http://localhost:3000` through
     /// `trunk serve`. A provider's redirect URI is built from it, never from
-    /// a request's `Host`, which the trunk proxy rewrites.
+    /// a request's `Host`, which the trunk proxy rewrites. A game socket
+    /// opened by a page from any other origin is refused.
     pub public_origin: Option<Url>,
     /// The GitHub OAuth app (`ELDRITCH_GITHUB_CLIENT_ID` and
     /// `ELDRITCH_GITHUB_CLIENT_SECRET`), when GitHub sign-in is on.

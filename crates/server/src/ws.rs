@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use axum::extract::ws::{close_code, CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse as _, Response};
 use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
@@ -25,6 +26,7 @@ use sqlx::SqlitePool;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::broadcast::Receiver;
 use tokio::time::{self, Instant};
+use url::Origin;
 
 use crate::auth::SignedInAccount;
 use crate::room::{self, AttachError, Attached, Close, GameRoom, Resync, RoomEvent, RoomGame};
@@ -125,12 +127,21 @@ pub(crate) fn rooms(db: SqlitePool, registries: Registries) -> Rooms {
 /// An unknown game id is closed with [`CLOSE_GAME_NOT_FOUND`] and an
 /// unresumable game with [`CLOSE_UNRESUMABLE`], the same way. Any other id,
 /// lobby or started game, makes the account a member of it.
+///
+/// Before any of that, an upgrade opened by a page from another origin than
+/// the public one is refused with a bare `403`, and never upgraded: the
+/// close codes above exist so a legitimate client can read why, and a
+/// cross-origin caller isn't one.
 pub(crate) async fn game_ws(
     State(state): State<AppState>,
     Path(game_id): Path<GameId>,
+    headers: HeaderMap,
     jar: CookieJar,
     ws: WebSocketUpgrade,
 ) -> Response {
+    if !origin_allowed(state.public_origin.as_ref(), &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let ws = ws
         .max_message_size(MAX_INBOUND_SIZE)
         .max_frame_size(MAX_INBOUND_SIZE);
@@ -143,6 +154,21 @@ pub(crate) async fn game_ws(
         }
         Err(error) => auth::internal_error("session lookup", &error).into_response(),
     }
+}
+
+/// Whether an upgrade carrying `headers` may open a game socket on a server
+/// served from `public_origin`.
+///
+/// With no public origin, every upgrade may. With one, an upgrade with no
+/// `Origin` header may too: non-browser clients send none, and a page in
+/// another origin can only reach the socket through a browser, which always
+/// sends one. An `Origin` must otherwise name the public origin, in the form
+/// a browser sends it.
+fn origin_allowed(public_origin: Option<&Origin>, headers: &HeaderMap) -> bool {
+    let (Some(public_origin), Some(origin)) = (public_origin, headers.get(header::ORIGIN)) else {
+        return true;
+    };
+    origin.as_bytes() == public_origin.ascii_serialization().as_bytes()
 }
 
 /// Close `socket` with `code` before any message, awaiting the client's reply

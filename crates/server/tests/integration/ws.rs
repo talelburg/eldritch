@@ -2,9 +2,11 @@
 //! `Applied` to every connection, rejected submits return `Rejected`
 //! to the sender only.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use axum::extract::ws::close_code;
+use axum::http::StatusCode;
 use futures_util::SinkExt as _;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, OptionId};
@@ -17,6 +19,7 @@ use protocol::{
 use server::shutdown::Shutdown;
 use tokio::time;
 use tokio_tungstenite::tungstenite::Message;
+use url::Url;
 
 use crate::common::{self, OTHER_ACCOUNT};
 
@@ -513,4 +516,66 @@ async fn the_shutdown_trigger_closes_every_open_socket_as_restarting() {
     for ws in &mut sockets {
         common::assert_closed_with(ws, CLOSE_SERVER_RESTARTING).await;
     }
+}
+
+/// The public origin the Origin-check tests configure, as `main` takes it
+/// from the environment: with the trailing `/` the browser form lacks.
+const PUBLIC_ORIGIN: &str = "https://eldritch.example/";
+
+/// Serve the game `game_id` from a server whose public origin is
+/// [`PUBLIC_ORIGIN`].
+async fn spawn_server_at_public_origin(game_id: &str) -> SocketAddr {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, game_id).await;
+    let origin = Url::parse(PUBLIC_ORIGIN).expect("a public origin");
+    common::spawn_server_with(pool, |state| state.with_public_origin(&origin)).await
+}
+
+#[tokio::test]
+async fn an_upgrade_from_a_foreign_origin_is_refused_as_forbidden() {
+    let addr = spawn_server_at_public_origin("g-foreign").await;
+
+    let outcome = common::connect_from_origin(addr, "g-foreign", "https://evil.example").await;
+
+    assert_eq!(outcome.err(), Some(StatusCode::FORBIDDEN));
+}
+
+/// Require `ws` to have connected and its first message to be a `Hello`.
+async fn assert_hello(ws: Result<common::Client, StatusCode>) {
+    let mut ws = ws.expect("the upgrade goes through");
+    match common::recv_within(&mut ws).await {
+        ServerMessage::Hello { .. } => {}
+        other => panic!("expected Hello, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_upgrade_from_the_public_origin_connects() {
+    let addr = spawn_server_at_public_origin("g-same-origin").await;
+
+    // The browser form: no trailing `/`, unlike the configured URL.
+    let ws = common::connect_from_origin(addr, "g-same-origin", "https://eldritch.example").await;
+
+    assert_hello(ws).await;
+}
+
+#[tokio::test]
+async fn an_upgrade_with_no_origin_connects_when_a_public_origin_is_set() {
+    let addr = spawn_server_at_public_origin("g-no-origin").await;
+
+    // `connect` sends no `Origin`, and tungstenite adds none.
+    let ws = common::connect(addr, "g-no-origin").await;
+
+    assert_hello(Ok(ws)).await;
+}
+
+#[tokio::test]
+async fn an_upgrade_from_any_origin_connects_when_no_public_origin_is_set() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-unchecked").await;
+    let addr = common::spawn_server(pool).await;
+
+    let ws = common::connect_from_origin(addr, "g-unchecked", "https://evil.example").await;
+
+    assert_hello(ws).await;
 }
