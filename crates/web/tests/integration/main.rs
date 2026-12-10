@@ -25,6 +25,7 @@ mod common;
 mod context_menu;
 mod decision_modal;
 mod delete_game;
+mod double_click;
 mod encounter_deck;
 mod enemy_card;
 mod entity_names;

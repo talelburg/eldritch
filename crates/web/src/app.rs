@@ -2,7 +2,10 @@
 
 use std::collections::BTreeSet;
 
+use leptos::ev::MouseEvent;
 use leptos::prelude::*;
+use leptos::wasm_bindgen::JsCast as _;
+use leptos::web_sys;
 use protocol::LogPosition;
 
 use crate::board::BoardView;
@@ -150,13 +153,20 @@ pub fn provide_board_contexts(store: Store) {
 /// It is `display: contents` and creates no stacking context, so the modals
 /// inside it stack against the screens outside it by z-index alone.
 ///
+/// The wrapper also swallows the repeat clicks of a double-click on a button
+/// (`swallow_repeat_button_click`), so every board test mounts that guard too.
+///
 /// [`ConnStatus::locks_board`]: crate::store::ConnStatus::locks_board
 #[component]
 pub fn MainColumn() -> impl IntoView {
     let store = store::use_store();
     view! {
         <div class="main-column">
-            <div class="board-lock" inert=move || store.with(|s| s.status.locks_board())>
+            <div
+                class="board-lock"
+                inert=move || store.with(|s| s.status.locks_board())
+                on:click:capture=|ev| swallow_repeat_button_click(&ev)
+            >
                 <BoardStrip/>
                 <BoardView/>
                 <BoardOverlays/>
@@ -164,6 +174,32 @@ pub fn MainColumn() -> impl IntoView {
             <LockBanner/>
             <Screens/>
         </div>
+    }
+}
+
+/// Swallow the second (or later) click of a rapid series when it lands in a
+/// `<button>`, so a double-click can't answer the prompt that replaced the one
+/// its first click answered.
+///
+/// The first click's `Applied` routinely arrives before the second click, and
+/// back-to-back prompts often put their control in the same place, so without
+/// this the second click answers a prompt the player never read. Every board
+/// surface that submits input is a `<button>`; the hand-card toggles are not,
+/// so a fast select-then-deselect is untouched. Keyboard activation reports a
+/// click count of 0 and passes. Bound in the capture phase on the board's
+/// lock wrapper, so it runs before any control's own handler.
+fn swallow_repeat_button_click(ev: &MouseEvent) {
+    if ev.detail() < 2 {
+        return;
+    }
+    let in_button = ev
+        .target()
+        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+        .and_then(|el| el.closest("button").ok().flatten())
+        .is_some();
+    if in_button {
+        ev.stop_propagation();
+        ev.prevent_default();
     }
 }
 
