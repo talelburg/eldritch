@@ -635,6 +635,24 @@ pub(crate) async fn assert_closed_with(ws: &mut Client, code: u16) {
         .unwrap_or_else(|_| panic!("closed with {code} within {READ_BOUND:?}"));
 }
 
+/// Read `ws` to its end and require it to end within [`READ_BOUND`], with no
+/// message read on the way. Unlike [`assert_closed_with`], any end counts: a
+/// close frame with or without a code, the stream ending, or a read error.
+pub(crate) async fn assert_ended(ws: &mut Client) {
+    let ended = async {
+        loop {
+            match ws.next().await {
+                None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                Some(Ok(Message::Text(text))) => panic!("no message before the end: {text}"),
+                Some(Ok(_)) => {}
+            }
+        }
+    };
+    time::timeout(READ_BOUND, ended)
+        .await
+        .unwrap_or_else(|_| panic!("the socket ended within {READ_BOUND:?}"));
+}
+
 /// Send a client message as JSON text.
 pub(crate) async fn send(ws: &mut Client, msg: &ClientMessage) {
     let json = serde_json::to_string(msg).expect("serialize ClientMessage");

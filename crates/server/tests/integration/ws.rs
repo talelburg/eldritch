@@ -351,6 +351,38 @@ async fn a_frame_that_does_not_parse_is_refused_as_malformed() {
 }
 
 #[tokio::test]
+async fn a_text_frame_over_64_kib_ends_the_socket() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-oversized").await;
+    let addr = common::spawn_server(pool).await;
+
+    let mut ws = common::connect(addr, "g-oversized").await;
+    let _ = common::recv(&mut ws).await;
+    let oversized = "x".repeat(64 * 1024 + 1);
+    ws.send(Message::Text(oversized.into()))
+        .await
+        .expect("ws send");
+
+    common::assert_ended(&mut ws).await;
+}
+
+#[tokio::test]
+async fn a_binary_frame_is_ignored_and_the_socket_stays_open() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-binary").await;
+    let addr = common::spawn_server(pool).await;
+
+    let mut ws = common::connect(addr, "g-binary").await;
+    let _ = common::recv(&mut ws).await;
+    ws.send(Message::Binary(vec![0xde, 0xad, 0xbe, 0xef].into()))
+        .await
+        .expect("ws send");
+    common::send(&mut ws, &ClientMessage::Ping).await;
+
+    assert_pong(&mut ws).await;
+}
+
+#[tokio::test]
 async fn a_ping_is_answered_with_a_pong_to_that_socket_only() {
     let pool = common::memory_pool().await;
     common::create_game(&pool, "g-ping").await;

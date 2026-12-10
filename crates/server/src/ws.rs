@@ -43,6 +43,13 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 /// otherwise wait until the OS gives up on the connection, many minutes later.
 const SEND_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// The largest inbound message, and frame, the game socket reads: 64 KiB,
+/// down from axum's default of about 64 MiB, so a client can't make the
+/// server buffer and parse a huge one. The largest legitimate
+/// [`ClientMessage`] is well under 1 KiB. A larger one is a read error, and
+/// ends the socket the way any read error does.
+const MAX_INBOUND_SIZE: usize = 64 * 1024;
+
 /// The production [`Loader`]: a game's room is loaded from its stored game,
 /// read from `db` and rebuilt against `registries`, or from its stored lobby.
 pub(crate) struct StoredGames {
@@ -124,6 +131,9 @@ pub(crate) async fn game_ws(
     jar: CookieJar,
     ws: WebSocketUpgrade,
 ) -> Response {
+    let ws = ws
+        .max_message_size(MAX_INBOUND_SIZE)
+        .max_frame_size(MAX_INBOUND_SIZE);
     match auth::signed_in(&state.db, &jar).await {
         Ok(Some(account)) => {
             ws.on_upgrade(move |socket| handle_socket(socket, state, game_id, account))
@@ -614,12 +624,16 @@ fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
 /// [`SEND_TIMEOUT`]. Either way the socket is dropped.
 struct SendFailed;
 
-/// Send `msg` to the client as JSON text, within [`SEND_TIMEOUT`].
+/// Send `msg` to the client as JSON text, within [`SEND_TIMEOUT`]. A message
+/// that doesn't serialize is logged and fails the send like any other.
 async fn send_msg(
     sink: &mut SplitSink<WebSocket, Message>,
     msg: &ServerMessage,
 ) -> Result<(), SendFailed> {
-    let json = serde_json::to_string(msg).expect("ServerMessage always serializes");
+    let json = serde_json::to_string(msg).map_err(|error| {
+        tracing::error!(%error, "dropping the socket: a server message didn't serialize");
+        SendFailed
+    })?;
     match time::timeout(SEND_TIMEOUT, sink.send(Message::Text(json.into()))).await {
         Ok(Ok(())) => Ok(()),
         Ok(Err(_)) | Err(_) => Err(SendFailed),
