@@ -1,0 +1,84 @@
+use super::*;
+
+#[test]
+fn a_not_yours_refusal_shows_a_generic_error() {
+    let mut s = ClientState::default();
+    reduce(&mut s, ServerMessage::Rejected(Refusal::NotYours));
+    assert_eq!(
+        s.last_rejection.as_deref(),
+        Some("Something went wrong. Reload if it keeps happening.")
+    );
+}
+
+#[test]
+fn an_engine_refusal_shows_its_reason_without_touching_game() {
+    let mut s = ClientState {
+        game: Some(sample_state()),
+        outcome: Some(EngineOutcome::Done),
+        ..Default::default()
+    };
+    let before = s.game.clone();
+    reduce(
+        &mut s,
+        ServerMessage::Rejected(Refusal::Engine("not your turn".into())),
+    );
+    assert_eq!(s.last_rejection.as_deref(), Some("not your turn"));
+    assert_eq!(s.game, before);
+    assert_eq!(s.outcome, Some(EngineOutcome::Done));
+}
+
+#[test]
+fn a_stale_prompt_refusal_pushes_nothing() {
+    let mut s = ClientState::default();
+    reduce(
+        &mut s,
+        hello_at(4, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
+    );
+    let before = s.clone();
+
+    reduce(&mut s, ServerMessage::Rejected(Refusal::StalePrompt));
+
+    assert_eq!(s, before, "the newer state is already on its way");
+}
+
+#[test]
+fn a_failed_refusal_shows_a_save_error() {
+    let mut s = ClientState::default();
+    reduce(&mut s, ServerMessage::Rejected(Refusal::Failed));
+    assert_eq!(
+        s.last_rejection.as_deref(),
+        Some("Couldn't save, try again.")
+    );
+}
+
+#[test]
+fn an_unrecordable_refusal_shows_a_generic_error_not_a_retry() {
+    let mut s = ClientState::default();
+    reduce(&mut s, ServerMessage::Rejected(Refusal::Unrecordable));
+    assert_eq!(
+        s.last_rejection.as_deref(),
+        Some("Something went wrong. Reload if it keeps happening.")
+    );
+}
+
+#[test]
+fn a_failed_lobby_refusal_shows_a_save_error() {
+    let mut s = ClientState::default();
+    reduce(
+        &mut s,
+        ServerMessage::LobbyRefused {
+            reason: LobbyRefusal::Failed,
+        },
+    );
+    assert_eq!(s.toast.as_deref(), Some("Couldn't save, try again."));
+}
+
+#[test]
+fn a_malformed_refusal_shows_a_generic_error() {
+    let mut s = ClientState::default();
+    reduce(&mut s, ServerMessage::Rejected(Refusal::Malformed));
+    assert_eq!(
+        s.last_rejection.as_deref(),
+        Some("Something went wrong. Reload if it keeps happening.")
+    );
+}
