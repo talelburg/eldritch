@@ -134,9 +134,10 @@ pub struct ClientState {
     /// and kept through the `Lobby`s after it, which don't.
     pub joined: bool,
     /// What the toast says: why the last lobby command this client sent was
-    /// refused, or who reassigned an investigator to whom. Set by
-    /// `LobbyRefused` and `Assigned`, cleared by `Hello`, and dismissed by the
-    /// toast itself after a while.
+    /// refused, who reassigned an investigator to whom, or that a delete or a
+    /// New game didn't go through. Set by `LobbyRefused` and `Assigned`, by
+    /// [`Self::delete_answered`] and [`Self::create_failed`], cleared by
+    /// `Hello`, and dismissed by the toast itself after a while.
     pub toast: Option<String>,
     /// The roster Start froze, for the one-off strip on the board: set by the
     /// `Hello` that ends the lobby this client was showing, and so absent on a
@@ -336,6 +337,13 @@ impl ClientState {
         }
     }
 
+    /// Fold a failed create of this client's ([`CreateAnswer::Failed`]) into
+    /// the state: a toast says so, and the status stays what it was, so
+    /// "Your games" stays up and a board stays unlocked.
+    pub fn create_failed(&mut self) {
+        self.toast = Some("Couldn't create a game, try again.".to_owned());
+    }
+
     /// Each investigator this account may **reassign**, with the members they
     /// may go to: every investigator for the creator, and their own for a
     /// holder, each offered to every member but its current holder. Nothing
@@ -385,6 +393,35 @@ pub enum DeleteAnswer {
     NotFound,
     /// Anything else: refused, or the server failed.
     Failed,
+}
+
+/// What came of this client's `POST /games`, sorted from what arrived by
+/// [`CreateAnswer::from_response`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CreateAnswer {
+    /// The game was created, with this id.
+    Created(GameId),
+    /// The request wasn't signed in: the session ended since boot.
+    Unauthorized,
+    /// Anything else: no response, a status other than success, or a body
+    /// that didn't decode.
+    Failed,
+}
+
+/// HTTP 401, which the server answers when the request isn't signed in.
+const UNAUTHORIZED: u16 = 401;
+
+impl CreateAnswer {
+    /// Sort the answer to a `POST /games` from the `status`, if a response
+    /// arrived at all, and the `game_id` its body decoded to, if it did.
+    #[must_use]
+    pub fn from_response(status: Option<u16>, game_id: Option<GameId>) -> Self {
+        match (status, game_id) {
+            (Some(UNAUTHORIZED), _) => Self::Unauthorized,
+            (Some(200..=299), Some(game_id)) => Self::Created(game_id),
+            _ => Self::Failed,
+        }
+    }
 }
 
 /// What the client calls an account it doesn't know as a member.
@@ -2132,5 +2169,69 @@ mod tests {
                 "from {current:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_created_game_with_its_id_is_created() {
+        let game_id = GameId::new("0b6f3f9e-2d1c-4e7a-9c3b-5a8d7e6f1a2b");
+        assert_eq!(
+            CreateAnswer::from_response(Some(201), Some(game_id.clone())),
+            CreateAnswer::Created(game_id)
+        );
+    }
+
+    #[test]
+    fn a_401_is_unauthorized() {
+        assert_eq!(
+            CreateAnswer::from_response(Some(401), None),
+            CreateAnswer::Unauthorized
+        );
+    }
+
+    #[test]
+    fn another_status_is_failed_whatever_its_body() {
+        let game_id = GameId::new("0b6f3f9e-2d1c-4e7a-9c3b-5a8d7e6f1a2b");
+        for status in [500, 503, 404, 302] {
+            assert_eq!(
+                CreateAnswer::from_response(Some(status), Some(game_id.clone())),
+                CreateAnswer::Failed,
+                "status {status}"
+            );
+            assert_eq!(
+                CreateAnswer::from_response(Some(status), None),
+                CreateAnswer::Failed,
+                "status {status}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_success_whose_body_does_not_decode_is_failed() {
+        assert_eq!(
+            CreateAnswer::from_response(Some(201), None),
+            CreateAnswer::Failed
+        );
+    }
+
+    #[test]
+    fn no_response_is_failed() {
+        assert_eq!(
+            CreateAnswer::from_response(None, None),
+            CreateAnswer::Failed
+        );
+    }
+
+    #[test]
+    fn a_failed_create_on_your_games_says_so_and_keeps_the_page() {
+        let mut state = ClientState {
+            status: ConnStatus::Home,
+            ..ClientState::default()
+        };
+        state.create_failed();
+        assert_eq!(
+            state.toast.as_deref(),
+            Some("Couldn't create a game, try again.")
+        );
+        assert_eq!(state.status, ConnStatus::Home);
     }
 }

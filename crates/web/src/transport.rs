@@ -25,7 +25,7 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::delete_game::DeleteGame;
 use crate::socket_ending::{self, NextStep, SocketEnding};
-use crate::store::{self, ConnStatus, DeleteAnswer, Received, Store};
+use crate::store::{self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Store};
 use crate::url;
 
 /// The scenario every new game plays: The Gathering is the only one.
@@ -201,26 +201,48 @@ async fn fetch_games(store: Store) {
     }
 }
 
-/// `POST /games` with `request`; return the new game's id. Returns `None`
-/// (and sets `Failed` or `SignedOut`) if creation fails.
+/// `POST /games` with `request`; return the new game's id. Signed out since
+/// boot, show the sign-in screen instead. Any other failure (no response, an
+/// unexpected status, a body that won't decode) says so in a toast
+/// ([`ClientState::create_failed`]). No outcome touches the status: creating
+/// a game is a one-off request, not the connection.
+///
+/// [`ClientState::create_failed`]: crate::store::ClientState::create_failed
 async fn create_game(store: Store, request: CreateGameRequest) -> Option<GameId> {
-    let resp = Request::post("/games")
-        .json(&request)
+    let (status, game_id) = match post_games(&request).await {
+        Some(resp) => {
+            let game_id = resp
+                .json::<CreateGameResponse>()
+                .await
+                .ok()
+                .map(|r| r.game_id);
+            (Some(resp.status()), game_id)
+        }
+        None => (None, None),
+    };
+    match CreateAnswer::from_response(status, game_id) {
+        CreateAnswer::Created(game_id) => Some(game_id),
+        CreateAnswer::Unauthorized => {
+            check_sign_in(store).await;
+            None
+        }
+        CreateAnswer::Failed => {
+            store.update(ClientState::create_failed);
+            None
+        }
+    }
+}
+
+/// Send `POST /games` with `request` as its body, and return the response, or
+/// `None` if none arrived: the body wouldn't build or the request didn't go
+/// through.
+async fn post_games(request: &CreateGameRequest) -> Option<gloo_net::http::Response> {
+    Request::post("/games")
+        .json(request)
         .ok()?
         .send()
         .await
-        .ok()?;
-    if resp.status() == UNAUTHORIZED {
-        // The session ended since boot: show the sign-in screen instead.
-        check_sign_in(store).await;
-        return None;
-    }
-    if let Ok(r) = resp.json::<CreateGameResponse>().await {
-        Some(r.game_id)
-    } else {
-        store.update(|s| s.status = ConnStatus::Failed);
-        None
-    }
+        .ok()
 }
 
 /// `DELETE /games/{id}` of `game_id`, which the creator confirmed. Deleted,
@@ -406,7 +428,8 @@ pub fn sign_out() {
 /// Create a game of The Gathering as a lobby, then go to its address.
 ///
 /// Every New game button calls this: the home page's, the status bar's and
-/// the unresumable-game overlay's. A failure is left on `store`'s status.
+/// the unresumable-game overlay's. A failure leaves the page where it was and
+/// says so in a toast ([`create_game`]).
 pub fn new_game(store: Store) {
     spawn_local(async move {
         let request = CreateGameRequest {
