@@ -450,7 +450,7 @@ async fn spawn_server_at_public_origin(game_id: &str) -> SocketAddr {
     let pool = common::memory_pool().await;
     common::create_game(&pool, game_id).await;
     let origin = Url::parse(PUBLIC_ORIGIN).expect("a public origin");
-    common::spawn_server_with(pool, |state| state.with_public_origin(origin)).await
+    common::spawn_server_with(pool, |state| state.with_public_origin(&origin)).await
 }
 
 #[tokio::test]

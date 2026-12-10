@@ -132,7 +132,7 @@ async fn serve(dev_auth: bool) -> Result<(), Box<dyn Error>> {
     let state = match &config.public_origin {
         Some(origin) => state
             .with_identity_providers(origin, providers)
-            .with_public_origin(origin.clone()),
+            .with_public_origin(origin),
         None => state,
     };
     let shutdown = Shutdown::new();

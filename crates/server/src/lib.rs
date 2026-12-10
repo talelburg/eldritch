@@ -125,7 +125,7 @@ impl AppState {
     /// Refuse a game socket opened by a page from any origin but
     /// `public_origin`. None by default, which checks no origin.
     #[must_use]
-    pub fn with_public_origin(self, public_origin: Url) -> Self {
+    pub fn with_public_origin(self, public_origin: &Url) -> Self {
         Self {
             public_origin: Some(public_origin.origin()),
             ..self
