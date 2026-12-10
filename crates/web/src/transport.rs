@@ -12,7 +12,7 @@ use futures::future::Fuse;
 use futures::stream::SplitSink;
 use futures::{select, FutureExt as _, SinkExt as _, StreamExt as _};
 use game_core::scenario::ScenarioId;
-use gloo_net::http::Request;
+use gloo_net::http::{Request, Response};
 use gloo_net::websocket::futures::WebSocket;
 use gloo_net::websocket::{Message, WebSocketError};
 use gloo_timers::future::{IntervalStream, TimeoutFuture};
@@ -25,17 +25,13 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::delete_game::DeleteGame;
 use crate::socket_ending::{self, NextStep, SocketEnding};
-use crate::store::{self, ConnStatus, DeleteAnswer, Received, Store};
-use crate::url;
+use crate::store::{
+    self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Store, UNAUTHORIZED,
+};
+use crate::url::{self, GameInPath};
 
 /// The scenario every new game plays: The Gathering is the only one.
 const SCENARIO_ID: &str = "the-gathering";
-/// HTTP 401, which the server answers when the request isn't signed in.
-const UNAUTHORIZED: u16 = 401;
-/// HTTP 204, which the server answers a delete it carried out with.
-const NO_CONTENT: u16 = 204;
-/// HTTP 404, which the server answers a delete of a game it has no row of with.
-const NOT_FOUND: u16 = 404;
 
 /// Sender the views use to submit actions; cloneable, survives reconnects.
 pub type OutboundTx = UnboundedSender<ClientMessage>;
@@ -47,7 +43,8 @@ pub fn start(store: Store) {
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     // A tab brought back to the front pings at once, rather than waiting on a
     // ping timer the browser may have throttled while the tab was hidden. A
-    // dead socket then ends through the silence timeout. The listener lasts as
+    // dead socket then ends when that ping's send fails, or through the
+    // silence timeout if the send goes through. The listener lasts as
     // long as the page, so its handle is never used to remove it.
     let ping_tx = tx.clone();
     let _ = window_event_listener_untyped("visibilitychange", move |_| {
@@ -67,17 +64,27 @@ async fn run(store: Store, mut rx: UnboundedReceiver<ClientMessage>) {
     if !check_sign_in(store).await {
         return;
     }
-    let Some(game_id) = url::current_game_id() else {
+    let game_id = match url::current_game() {
+        GameInPath::Game(game_id) => game_id,
         // The "Your games" page, listing what [`fetch_games`] returns once;
         // its New game button creates a lobby through [`new_game`] and goes
         // to it. A game that sent this client here says why, in a toast.
-        let ended = url::take_current_ended();
-        store.update(|s| {
-            s.status = ConnStatus::Home;
-            s.toast = ended.map(|ended| ended.toast().to_string());
-        });
-        fetch_games(store).await;
-        return;
+        GameInPath::NoGame => {
+            let ended = url::take_current_ended();
+            store.update(|s| {
+                s.status = ConnStatus::Home;
+                s.toast = ended.map(|ended| ended.toast().to_string());
+            });
+            fetch_games(store).await;
+            return;
+        }
+        // A mangled link the server would refuse before any socket opened,
+        // which would read as a disconnect and retry forever. Go home in
+        // place of it, as a stale id does, without opening a socket.
+        GameInPath::Malformed => {
+            go_to(&url::home_path(None), Navigation::Replace);
+            return;
+        }
     };
     store.update(|s| s.game_id = Some(game_id.clone()));
 
@@ -201,26 +208,46 @@ async fn fetch_games(store: Store) {
     }
 }
 
-/// `POST /games` with `request`; return the new game's id. Returns `None`
-/// (and sets `Failed` or `SignedOut`) if creation fails.
+/// `POST /games` with `request`; return the new game's id. Signed out since
+/// boot, show the sign-in screen instead. Any other failure (no response, an
+/// unexpected status, a body that won't decode) says so in a toast
+/// ([`ClientState::create_failed`]). No outcome touches the status: creating
+/// a game is a one-off request, not the connection.
 async fn create_game(store: Store, request: CreateGameRequest) -> Option<GameId> {
-    let resp = Request::post("/games")
-        .json(&request)
+    let (status, game_id) = match post_games(&request).await {
+        Some(resp) => {
+            let game_id = resp
+                .json::<CreateGameResponse>()
+                .await
+                .ok()
+                .map(|r| r.game_id);
+            (Some(resp.status()), game_id)
+        }
+        None => (None, None),
+    };
+    match CreateAnswer::from_response(status, game_id) {
+        CreateAnswer::Created(game_id) => Some(game_id),
+        CreateAnswer::Unauthorized => {
+            check_sign_in(store).await;
+            None
+        }
+        CreateAnswer::Failed => {
+            store.update(ClientState::create_failed);
+            None
+        }
+    }
+}
+
+/// Send `POST /games` with `request` as its body, and return the response, or
+/// `None` if none arrived: the body wouldn't build or the request didn't go
+/// through.
+async fn post_games(request: &CreateGameRequest) -> Option<Response> {
+    Request::post("/games")
+        .json(request)
         .ok()?
         .send()
         .await
-        .ok()?;
-    if resp.status() == UNAUTHORIZED {
-        // The session ended since boot: show the sign-in screen instead.
-        check_sign_in(store).await;
-        return None;
-    }
-    if let Ok(r) = resp.json::<CreateGameResponse>().await {
-        Some(r.game_id)
-    } else {
-        store.update(|s| s.status = ConnStatus::Failed);
-        None
-    }
+        .ok()
 }
 
 /// `DELETE /games/{id}` of `game_id`, which the creator confirmed. Deleted,
@@ -228,32 +255,27 @@ async fn create_game(store: Store, request: CreateGameRequest) -> Option<GameId>
 /// this page shows leaves when the server closes the socket as deleted.
 /// Signed out since boot, show the sign-in screen instead. Every answer but a
 /// delete says so in a toast ([`ClientState::delete_answered`]).
-///
-/// [`ClientState::delete_answered`]: crate::store::ClientState::delete_answered
 async fn delete_game(store: Store, game_id: GameId) {
     let path = format!("/games/{}", game_id.as_str());
     let status = Request::delete(&path)
         .send()
         .await
+        .ok()
         .map(|resp| resp.status());
-    let answer = match status {
-        Ok(UNAUTHORIZED) => {
+    match DeleteAnswer::from_status(status) {
+        DeleteAnswer::Unauthorized => {
             check_sign_in(store).await;
-            return;
         }
-        Ok(NO_CONTENT) => DeleteAnswer::Deleted,
-        Ok(NOT_FOUND) => DeleteAnswer::NotFound,
-        _ => DeleteAnswer::Failed,
-    };
-    store.update(|s| s.delete_answered(&game_id, answer));
+        answer => store.update(|s| s.delete_answered(&game_id, answer)),
+    }
 }
 
 /// One socket lifetime: open, pump inbound->reduce and outbound->sink,
-/// pinging every [`protocol::PING_INTERVAL`], until close or until the server
-/// is silent for [`protocol::CLIENT_SILENCE_TIMEOUT`]. The `Hello` or `Lobby`
-/// the socket opens with sets the status, and `attempt` back to 0. The returned
-/// [`ConnectOutcome`] tells the reconnect loop whether the server is
-/// unreachable, the frames were skewed, or how the socket ended.
+/// pinging every [`protocol::PING_INTERVAL`], until close, until a send fails,
+/// or until the server is silent for [`protocol::CLIENT_SILENCE_TIMEOUT`].
+/// The `Hello` or `Lobby` the socket opens with sets the status, and `attempt`
+/// back to 0. The returned [`ConnectOutcome`] tells the reconnect loop whether
+/// the server is unreachable, the frames were skewed, or how the socket ended.
 ///
 /// Until the `Hello`, the board still shows the state from before the drop, so
 /// the status stays what it was and the board stays locked. A `Reconnecting`
@@ -281,15 +303,22 @@ async fn connect_once(
     let mut version_mismatch = false;
     let mut ping = IntervalStream::new(millis(protocol::PING_INTERVAL)).fuse();
     let mut silence = silence_deadline();
-    let mut silent = false;
+    // A silent server, or a send the socket refused: either way the socket is
+    // dead without a close code to sort it by.
+    let mut dead = false;
 
     loop {
         select! {
             () = silence => {
-                silent = true;
+                dead = true;
                 break;
             }
-            _ = ping.next() => send(&mut write, &ClientMessage::Ping).await,
+            _ = ping.next() => {
+                if !send(&mut write, &ClientMessage::Ping).await {
+                    dead = true;
+                    break;
+                }
+            }
             incoming = read.next() => match incoming {
                 Some(Ok(Message::Text(txt))) => {
                     // Any server frame proves the connection alive.
@@ -322,8 +351,13 @@ async fn connect_once(
                 None => break,
             },
             outbound = rx.next() => {
+                // A refused send loses the click; the reconnect's `Hello`
+                // re-renders the prompt for the player to click again.
                 if let Some(message) = outbound {
-                    send(&mut write, &message).await;
+                    if !send(&mut write, &message).await {
+                        dead = true;
+                        break;
+                    }
                 }
             }
         }
@@ -332,22 +366,27 @@ async fn connect_once(
     while rx.try_recv().is_ok() {}
     if version_mismatch {
         ConnectOutcome::VersionMismatch
-    } else if silent {
+    } else if dead {
         // Dropping the socket's halves closes it. Sorted directly rather than
-        // by close code: a silent server is a disconnect, before or after
-        // `Hello`, and never a reason to leave the game.
+        // by close code: a silent server or a refused send is a disconnect,
+        // before or after `Hello`, and never a reason to leave the game.
         ConnectOutcome::Ended(SocketEnding::Disconnected)
     } else {
         ConnectOutcome::Ended(socket_ending::sort(close_code))
     }
 }
 
-/// Send `message` on the socket, best-effort: a failed send means the socket
-/// is ending, and its close is read on the inbound side.
-async fn send(write: &mut SplitSink<WebSocket, Message>, message: &ClientMessage) {
-    if let Ok(json) = serde_json::to_string(message) {
-        let _ = write.send(Message::Text(json)).await;
-    }
+/// Send `message` on the socket, returning whether the socket took it. A
+/// `false` means the socket is failing, and [`connect_once`] ends the lifetime
+/// on it rather than waiting for the silence timeout.
+///
+/// A message that won't serialize isn't a socket failure, so it reports
+/// success; a [`ClientMessage`] always serializes.
+async fn send(write: &mut SplitSink<WebSocket, Message>, message: &ClientMessage) -> bool {
+    let Ok(json) = serde_json::to_string(message) else {
+        return true;
+    };
+    write.send(Message::Text(json)).await.is_ok()
 }
 
 /// A timer that fires once the server has been silent for
@@ -406,7 +445,8 @@ pub fn sign_out() {
 /// Create a game of The Gathering as a lobby, then go to its address.
 ///
 /// Every New game button calls this: the home page's, the status bar's and
-/// the unresumable-game overlay's. A failure is left on `store`'s status.
+/// the unresumable-game overlay's. A failure leaves the page where it was and
+/// says so in a toast ([`create_game`]).
 pub fn new_game(store: Store) {
     spawn_local(async move {
         let request = CreateGameRequest {

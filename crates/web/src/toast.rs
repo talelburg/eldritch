@@ -1,5 +1,6 @@
-//! The toast (wasm-only): a short-lived note of why a command this client
-//! sent was refused, such as a Take another member beat it to.
+//! The toast (wasm-only): a short-lived note of why something this client
+//! asked for didn't happen, such as a refused lobby command, a failed New
+//! game, or a delete that didn't go through.
 
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
@@ -12,11 +13,13 @@ const SHOWN_FOR_MILLIS: u32 = 4_000;
 
 /// The store's [`toast`](crate::store::ClientState::toast), while it has one.
 ///
-/// It sits outside the lockout wrapper, above the lobby and below the
-/// terminal overlays, and clears itself after [`SHOWN_FOR_MILLIS`]. The timer
-/// lives here rather than in the store, so the store's reduce stays
-/// deterministic. A timer clears only the toast it was started for, so one
-/// replaced by a different refusal stays for its own full time.
+/// It sits outside the lockout wrapper, above the lobby, the sign-in screen
+/// and the unresumable-game overlay, whose New game it says the failure of,
+/// and below the version-mismatch overlay. It clears itself after
+/// [`SHOWN_FOR_MILLIS`]. The timer lives here rather than in the store, so
+/// the store's reduce stays deterministic. A timer clears only the toast it
+/// was started for, so one replaced by a different note stays for its own
+/// full time.
 #[component]
 pub fn Toast() -> impl IntoView {
     let store = store::use_store();
