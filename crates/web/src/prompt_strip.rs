@@ -304,11 +304,14 @@ fn strip_view(contents: StripContents, ms: Option<MultiSelect>) -> AnyView {
 /// until the selection is a size `count` admits. The engine rejects any other
 /// size (a hand-size discard of exactly the excess), so an enabled Confirm
 /// there would only bounce.
+///
+/// It leaves the selection in place, so a `Rejected` answer can be corrected
+/// or retried without re-picking. The selection clears when its prompt is
+/// replaced ([`provide_board_contexts`](crate::app::provide_board_contexts)).
 fn multi_select_confirm(count: PickCount, selected: RwSignal<BTreeSet<u32>>) -> impl IntoView {
     let confirm = move |_| {
         let sel: Vec<OptionId> = selected.get_untracked().into_iter().map(OptionId).collect();
         controls::submit(InputResponse::PickMultiple { selected: sel });
-        selected.set(BTreeSet::new());
     };
     let out_of_range = move || !count.admits(selected.with(BTreeSet::len));
     view! { <button class="confirm" disabled=out_of_range on:click=confirm>"Confirm"</button> }

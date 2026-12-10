@@ -38,6 +38,7 @@ mod looked_at_face_down;
 mod map;
 mod map_node_layout;
 mod more_menu;
+mod multi_select;
 mod panel_controls;
 mod pile;
 mod prompt_layout;

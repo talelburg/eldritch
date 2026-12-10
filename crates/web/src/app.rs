@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use leptos::prelude::*;
+use protocol::LogPosition;
 
 use crate::board::BoardView;
 #[cfg(target_arch = "wasm32")]
@@ -98,13 +99,22 @@ pub fn provide_board_contexts(store: Store) {
     provide_context(DecisionLive(decision_live));
 
     // Multi-select (PickMultiple) selection state, shared by the hand cards and
-    // the prompt strips; cleared whenever a PickMultiple isn't live.
+    // the prompt strips. It lasts as long as its prompt: cleared when the
+    // prompt's log position moves (an `Applied`, or a `Hello` for a later
+    // prompt) or no PickMultiple this account answers is live. Each prompt's
+    // option ids index its own candidates, so a selection carried into the
+    // next prompt would name different cards. A `Rejected` moves neither, so
+    // the selection survives it for a retry.
     let selected = RwSignal::new(BTreeSet::<u32>::new());
     let multi_active = Signal::derive(move || store.with(interaction::is_multi_select));
-    Effect::new(move |_| {
-        if !multi_active.get() {
+    let prompt = Memo::new(move |_| store.with(|s| s.prompt));
+    Effect::new(move |previous: Option<LogPosition>| {
+        let now = prompt.get();
+        let moved = previous.is_some_and(|previous| previous != now);
+        if moved || !multi_active.get() {
             selected.set(BTreeSet::new());
         }
+        now
     });
     provide_context(MultiSelect {
         active: multi_active,
