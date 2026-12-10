@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use leptos::ev::MouseEvent;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast as _;
-use leptos::web_sys;
+use leptos::web_sys::Element;
 use protocol::LogPosition;
 
 use crate::board::BoardView;
@@ -194,7 +194,7 @@ fn swallow_repeat_button_click(ev: &MouseEvent) {
     }
     let in_button = ev
         .target()
-        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+        .and_then(|target| target.dyn_into::<Element>().ok())
         .and_then(|el| el.closest("button").ok().flatten())
         .is_some();
     if in_button {

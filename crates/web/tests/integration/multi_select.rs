@@ -1,4 +1,5 @@
-//! A `PickMultiple`'s selection lasts as long as the prompt it was made for.
+//! Regression for #588: a `PickMultiple`'s selection lasts as long as the
+//! prompt it was made for.
 //!
 //! Clicking Confirm leaves it shown, and a `Rejected` leaves it too, so the
 //! player can correct or retry the answer. A new prompt starts empty: each
@@ -18,7 +19,7 @@ use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, LogPosition, Refusal, ServerMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
-use web_sys::{HtmlButtonElement, HtmlElement};
+use web_sys::HtmlButtonElement;
 
 use crate::common::{self, BoardHandle};
 
@@ -56,17 +57,8 @@ fn discard_two() -> EngineOutcome {
     )
 }
 
-/// The docked investigator's hand slots matching `sel`.
-fn hand_slots(board: &BoardHandle, sel: &str) -> Vec<HtmlElement> {
-    let slots = board
-        .root
-        .query_selector_all(&format!(".dock .investigator {sel}"))
-        .expect("query");
-    (0..slots.length())
-        .filter_map(|i| slots.item(i))
-        .filter_map(|node| node.dyn_into::<HtmlElement>().ok())
-        .collect()
-}
+/// The docked investigator's selected hand cards.
+const SELECTED: &str = ".dock .investigator .hand-slot.selected";
 
 fn confirm(board: &BoardHandle) -> HtmlButtonElement {
     common::one(&board.root, ".dock .prompt-strip .confirm")
@@ -77,11 +69,11 @@ fn confirm(board: &BoardHandle) -> HtmlButtonElement {
 /// Mount the discard and select its first and third cards.
 async fn two_selected() -> BoardHandle {
     let board = common::mount_game(game(), discard_two()).await;
-    let slots = hand_slots(&board, ".hand-slot");
+    let slots = common::hand_slots(&board.root, ".hand-slot");
     slots[0].click();
     slots[2].click();
     task::tick().await;
-    assert_eq!(hand_slots(&board, ".hand-slot.selected").len(), 2);
+    assert_eq!(common::count(&board.root, SELECTED), 2);
     board
 }
 
@@ -104,7 +96,7 @@ async fn a_rejected_confirm_keeps_the_selection_for_a_retry() {
     )
     .await;
     assert_eq!(
-        hand_slots(&board, ".hand-slot.selected").len(),
+        common::count(&board.root, SELECTED),
         2,
         "both picks survive the rejection"
     );
@@ -122,11 +114,12 @@ async fn confirm_leaves_the_selection_shown() {
     let board = two_selected().await;
     confirm(&board).click();
     task::tick().await;
-    assert_eq!(hand_slots(&board, ".hand-slot.selected").len(), 2);
+    assert_eq!(common::count(&board.root, SELECTED), 2);
 }
 
 /// The `Applied` that answers the prompt at log position 0 and leaves
-/// `outcome` live at position 1.
+/// `outcome` live at position 1. It logs the answer as a `Confirm`: the board
+/// reads only the new prompt's position and outcome, never the logged answer.
 fn next_prompt(outcome: EngineOutcome) -> ServerMessage {
     ServerMessage::Applied(Applied {
         answered: LogPosition(0),
@@ -149,11 +142,11 @@ async fn the_next_pick_starts_with_nothing_selected() {
     task::tick().await;
     common::arrives(&board, next_prompt(discard_two())).await;
     assert!(
-        hand_slots(&board, ".hand-slot.selected").is_empty(),
+        common::absent(&board.root, SELECTED),
         "the new prompt starts empty"
     );
     assert_eq!(
-        hand_slots(&board, ".hand-slot.selectable").len(),
+        common::count(&board.root, ".dock .investigator .hand-slot.selectable"),
         3,
         "and offers the hand again"
     );

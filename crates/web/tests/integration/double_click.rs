@@ -1,4 +1,5 @@
-//! The second click of a double-click doesn't reach a board button.
+//! Regression for #588: the second click of a double-click doesn't reach a
+//! board button.
 //!
 //! Back-to-back prompts often put their control in the same place. The first
 //! click answers one prompt, its `Applied` arrives before the second click, and
@@ -87,10 +88,9 @@ async fn a_second_click_on_a_hand_card_still_toggles_it() {
     .await;
     let slot = common::one(&board.root, ".dock .investigator .hand-slot.selectable");
     click_counted(&slot, 2).await;
-    let selected = board
-        .root
-        .query_selector_all(".dock .investigator .hand-slot.selected")
-        .expect("query")
-        .length();
-    assert_eq!(selected, 1, "the card is selected");
+    assert_eq!(
+        common::count(&board.root, ".dock .investigator .hand-slot.selected"),
+        1,
+        "the card is selected"
+    );
 }

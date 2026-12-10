@@ -24,7 +24,7 @@ use leptos::prelude::*;
 use leptos::task;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
-use web_sys::{HtmlButtonElement, HtmlElement};
+use web_sys::HtmlButtonElement;
 
 use crate::common::{self, Harness};
 
@@ -38,21 +38,6 @@ impl Harness {
             .dyn_ref::<HtmlButtonElement>()
             .expect("a button")
             .disabled()
-    }
-
-    /// The hand slots on the docked investigator's panel.
-    fn hand_slots(&self, sel: &str) -> Vec<HtmlElement> {
-        let panel = self
-            .board
-            .root
-            .query_selector(".dock .investigator")
-            .expect("query")
-            .expect("a docked investigator");
-        let slots = panel.query_selector_all(sel).expect("query");
-        (0..slots.length())
-            .filter_map(|i| slots.item(i))
-            .filter_map(|node| node.dyn_into::<HtmlElement>().ok())
-            .collect()
     }
 }
 
@@ -281,25 +266,28 @@ async fn a_mulligan_selects_from_the_responders_hand_alone() {
 
     common::click_tab(&h.board.root, "Roland Banks").await;
     assert!(
-        h.hand_slots(".hand-slot.selectable").is_empty(),
+        common::hand_slots(&h.board.root, ".hand-slot.selectable").is_empty(),
         "seat 1's hand is not in selection mode"
     );
     common::click_tab(&h.board.root, "Daisy Walker").await;
     assert_eq!(
-        h.hand_slots(".hand-slot.selectable").len(),
+        common::hand_slots(&h.board.root, ".hand-slot.selectable").len(),
         2,
         "seat 2's whole hand is"
     );
 
     // A click on seat 1's card selects nothing; seat 2 picks their second card.
     common::click_tab(&h.board.root, "Roland Banks").await;
-    h.hand_slots(".hand-slot")[0].click();
+    common::hand_slots(&h.board.root, ".hand-slot")[0].click();
     task::tick().await;
-    assert!(h.hand_slots(".hand-slot.selected").is_empty());
+    assert!(common::hand_slots(&h.board.root, ".hand-slot.selected").is_empty());
     common::click_tab(&h.board.root, "Daisy Walker").await;
-    h.hand_slots(".hand-slot")[1].click();
+    common::hand_slots(&h.board.root, ".hand-slot")[1].click();
     task::tick().await;
-    assert_eq!(h.hand_slots(".hand-slot.selected").len(), 1);
+    assert_eq!(
+        common::hand_slots(&h.board.root, ".hand-slot.selected").len(),
+        1
+    );
 
     h.find(".dock .prompt-strip .confirm").click();
     h.pump().await;
