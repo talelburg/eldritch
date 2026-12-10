@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use card_dsl::card_data::CardKind;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
@@ -587,16 +586,21 @@ pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Re
     received
 }
 
-/// Whether every investigator `game` seats has an investigator card `cards`
-/// knows. One that doesn't is corpus skew: a server whose corpus has a card
-/// this client's lacks, which the build id can't see when both say `"dev"`.
-/// The board's capacity lookup (`max_health` / `max_sanity`) panics on such a
-/// seat, so the `Hello` carrying it is refused rather than rendered.
+/// Whether every investigator `game` seats has a capacity `cards` resolves.
+/// One that doesn't is corpus skew: a server whose corpus has a card this
+/// client's lacks, which the build id can't see when both say `"dev"`. The
+/// board's `max_health` / `max_sanity` panic on such a seat, so the `Hello`
+/// carrying it is refused rather than rendered.
+///
+/// This guard *is* the engine's capacity lookup, [`Investigator::capacity`],
+/// not a copy of it: a new way for that lookup to fail refuses the `Hello`
+/// here too.
+///
+/// [`Investigator::capacity`]: game_core::state::Investigator::capacity
 fn seats_only_known_investigators(game: &GameState, cards: &CardRegistry) -> bool {
-    game.investigators.values().all(|investigator| {
-        (cards.metadata_for)(&investigator.investigator_card.code)
-            .is_some_and(|meta| matches!(meta.kind, CardKind::Investigator { .. }))
-    })
+    game.investigators
+        .values()
+        .all(|investigator| investigator.capacity(cards).is_some())
 }
 
 /// Fold one server message into the client state. Data only — never

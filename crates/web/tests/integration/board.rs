@@ -57,10 +57,10 @@ const AGENDA_WHATS_GOING_ON: &str = "01105";
 /// Seat `id` as Roland Banks, from his printed card.
 ///
 /// Every investigator this file renders needs a code the real registry knows:
-/// the panel reads `max_health()` / `max_sanity()`, and `investigator_capacity`
-/// panics on a code the registry cannot resolve rather than defaulting
-/// (`crates/game-core/src/state/investigator.rs:211-220`). The stock seat's
-/// `TEST_INV` is absent from the corpus, so every seat here is Roland.
+/// the panel reads `max_health()` / `max_sanity()`, which panic when
+/// `Investigator::capacity` can't resolve the code rather than defaulting.
+/// The stock seat's `TEST_INV` is absent from the corpus, so every seat here
+/// is Roland.
 fn roland(id: u32) -> Seat<Printed> {
     seat(id).as_card(ROLAND)
 }

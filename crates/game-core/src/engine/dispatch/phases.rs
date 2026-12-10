@@ -150,9 +150,9 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
     // Validate-first: resolve every roster entry's stats from card data
     // before mutating anything. Any failure rejects with state unchanged.
     // Capacity (health/sanity) is not copied into Investigator fields — the
-    // accessors read from the registry directly via
-    // `investigator_card.code`. We still validate that the code resolves to a
-    // `CardKind::Investigator` here so seating rejects non-investigators.
+    // accessors read it from the registry through `Investigator::capacity`.
+    // We still validate that the code resolves to a `CardKind::Investigator`
+    // here so seating rejects non-investigators.
     let reg = cx.cards;
     let mut resolved: Vec<(Skills, String, Vec<CardCode>, CardCode)> =
         Vec::with_capacity(roster.len());

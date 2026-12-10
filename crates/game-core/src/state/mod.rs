@@ -55,7 +55,7 @@ pub use game_state::{
     ModifierTarget, RecordedModifier, RecordedModifierKind, SkillSubstitution, SkillTestId,
 };
 pub use investigator::{
-    AdditionalActionGrant, EliminationCause, Investigator, InvestigatorId, Status,
+    AdditionalActionGrant, Capacity, EliminationCause, Investigator, InvestigatorId, Status,
 };
 pub use location::{Location, LocationId};
 pub use phase::{Phase, RoundPosition};

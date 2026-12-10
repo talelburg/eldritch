@@ -239,7 +239,7 @@ pub fn abilities_for_terminal(code: &CardCode) -> Option<Vec<Ability>> {
 /// When those mocks use `test_investigator`, the investigator's
 /// `investigator_card.code` is `TEST_INV`. Any code path that reads
 /// `max_health()` / `max_sanity()` (damage/horror application, defeat
-/// checks) calls `investigator_capacity(TEST_INV)` and needs the
+/// checks) goes through `Investigator::capacity` and needs the
 /// registry to know that code. Compose this into the mock's
 /// `metadata_for`:
 ///
