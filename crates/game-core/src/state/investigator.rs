@@ -225,32 +225,64 @@ impl Investigator {
         self.investigator_card.accumulated_horror
     }
 
-    /// Maximum health (printed) — reads `CardKind::Investigator` metadata from
-    /// `cards`. Panics if the investigator card's code is not a
-    /// `CardKind::Investigator` in `cards`.
+    /// The investigator's printed health and sanity, read from the
+    /// `CardKind::Investigator` metadata `cards` holds for the investigator
+    /// card.
+    ///
+    /// `None` when the code is absent from `cards`, or resolves to any other
+    /// kind of card. This is the one place that question is answered: the
+    /// panicking [`max_health`](Self::max_health) /
+    /// [`max_sanity`](Self::max_sanity) and the web client's `Hello` skew
+    /// guard both call it, so a new way for capacity to fail reaches both.
+    #[must_use]
+    pub fn capacity(&self, cards: &CardRegistry) -> Option<Capacity> {
+        match (cards.metadata_for)(&self.investigator_card.code)?.kind {
+            CardKind::Investigator { health, sanity, .. } => Some(Capacity { health, sanity }),
+            _ => None,
+        }
+    }
+
+    /// Maximum health (printed), from [`capacity`](Self::capacity).
+    ///
+    /// # Panics
+    ///
+    /// If the investigator card doesn't resolve to an investigator card in
+    /// `cards`. That is a broken state, surfaced rather than defaulted (#586).
     #[must_use]
     pub fn max_health(&self, cards: &CardRegistry) -> u8 {
-        investigator_capacity(cards, &self.investigator_card.code).0
+        self.printed_capacity(cards).health
     }
 
     /// Maximum sanity (printed). See [`Self::max_health`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::max_health`].
     #[must_use]
     pub fn max_sanity(&self, cards: &CardRegistry) -> u8 {
-        investigator_capacity(cards, &self.investigator_card.code).1
+        self.printed_capacity(cards).sanity
+    }
+
+    /// [`capacity`](Self::capacity), panicking where the accessors do.
+    fn printed_capacity(&self, cards: &CardRegistry) -> Capacity {
+        self.capacity(cards).unwrap_or_else(|| {
+            panic!(
+                "investigator card {} does not resolve to an investigator card in the registry",
+                self.investigator_card.code.as_str()
+            )
+        })
     }
 }
 
-/// (health, sanity) printed capacity for an investigator card, from `reg`.
-/// Panics if the code is not an investigator card — a state-shape invariant violation, surfaced
-/// rather than silently defaulted.
-fn investigator_capacity(reg: &CardRegistry, code: &CardCode) -> (u8, u8) {
-    match &(reg.metadata_for)(code)
-        .expect("investigator card code absent from registry")
-        .kind
-    {
-        CardKind::Investigator { health, sanity, .. } => (*health, *sanity),
-        _ => panic!("investigator_card.code does not resolve to a CardKind::Investigator"),
-    }
+/// An investigator's printed health and sanity, as
+/// [`Investigator::capacity`] reads them. Named fields so the two can't be
+/// swapped silently at the lookup's public boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Capacity {
+    /// Printed health.
+    pub health: u8,
+    /// Printed sanity.
+    pub sanity: u8,
 }
 
 /// Whether an investigator is still active in the scenario, and if not,
@@ -596,5 +628,84 @@ mod investigator_card_tests {
             inv.damage() >= inv.max_health(&test_support::TEST_REGISTRY),
             "defeat threshold reached via accessors"
         );
+    }
+}
+
+#[cfg(test)]
+mod capacity_tests {
+    use std::sync::OnceLock;
+
+    use card_dsl::card_data::{CardKind, CardMetadata, Class};
+
+    use super::Capacity;
+    use crate::card_registry::CardRegistry;
+    use crate::state::{CardCode, Skills};
+    use crate::test_support;
+
+    /// An investigator printing health and sanity that differ, so a swap
+    /// between the two fields shows. Every synthetic test investigator is 8/8.
+    const LOPSIDED_INV: &str = "_TEST_LOPSIDED_INV";
+
+    fn lopsided_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
+        static M: OnceLock<CardMetadata> = OnceLock::new();
+        (code.as_str() == LOPSIDED_INV).then(|| {
+            M.get_or_init(|| {
+                test_support::test_card_metadata(
+                    LOPSIDED_INV,
+                    LOPSIDED_INV,
+                    CardKind::Investigator {
+                        class: Class::Neutral,
+                        skills: Skills {
+                            willpower: 3,
+                            intellect: 3,
+                            combat: 3,
+                            agility: 3,
+                        },
+                        health: 7,
+                        sanity: 5,
+                    },
+                )
+            })
+        })
+    }
+
+    const LOPSIDED_REGISTRY: CardRegistry = CardRegistry {
+        metadata_for: lopsided_metadata_for,
+        ..CardRegistry::EMPTY
+    };
+
+    #[test]
+    fn an_investigator_card_reads_its_printed_health_and_sanity() {
+        let mut inv = test_support::test_investigator(1);
+        inv.investigator_card.code = CardCode::new(LOPSIDED_INV);
+        assert_eq!(
+            inv.capacity(&LOPSIDED_REGISTRY),
+            Some(Capacity {
+                health: 7,
+                sanity: 5
+            })
+        );
+    }
+
+    #[test]
+    fn a_code_resolving_to_a_non_investigator_card_has_no_capacity() {
+        let mut inv = test_support::test_investigator(1);
+        inv.investigator_card.code = CardCode::new(test_support::TEST_ASSET);
+        assert_eq!(inv.capacity(&test_support::TEST_REGISTRY), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "does not resolve to an investigator card in the registry")]
+    fn max_health_panics_on_an_unresolvable_investigator_card() {
+        let mut inv = test_support::test_investigator(1);
+        inv.investigator_card.code = CardCode::new("99999");
+        let _ = inv.max_health(&test_support::TEST_REGISTRY);
+    }
+
+    #[test]
+    fn an_investigator_card_the_registry_lacks_has_no_capacity() {
+        let mut inv = test_support::test_investigator(1);
+        inv.investigator_card.code = CardCode::new("99999");
+        assert_eq!(inv.capacity(&test_support::TEST_REGISTRY), None);
     }
 }
