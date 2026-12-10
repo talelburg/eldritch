@@ -26,7 +26,7 @@ use wasm_bindgen_futures::spawn_local;
 use crate::delete_game::DeleteGame;
 use crate::socket_ending::{self, NextStep, SocketEnding};
 use crate::store::{self, ConnStatus, DeleteAnswer, Received, Store};
-use crate::url;
+use crate::url::{self, GameInPath};
 
 /// The scenario every new game plays: The Gathering is the only one.
 const SCENARIO_ID: &str = "the-gathering";
@@ -67,17 +67,27 @@ async fn run(store: Store, mut rx: UnboundedReceiver<ClientMessage>) {
     if !check_sign_in(store).await {
         return;
     }
-    let Some(game_id) = url::current_game_id() else {
+    let game_id = match url::current_game() {
+        GameInPath::Game(game_id) => game_id,
         // The "Your games" page, listing what [`fetch_games`] returns once;
         // its New game button creates a lobby through [`new_game`] and goes
         // to it. A game that sent this client here says why, in a toast.
-        let ended = url::take_current_ended();
-        store.update(|s| {
-            s.status = ConnStatus::Home;
-            s.toast = ended.map(|ended| ended.toast().to_string());
-        });
-        fetch_games(store).await;
-        return;
+        GameInPath::NoGame => {
+            let ended = url::take_current_ended();
+            store.update(|s| {
+                s.status = ConnStatus::Home;
+                s.toast = ended.map(|ended| ended.toast().to_string());
+            });
+            fetch_games(store).await;
+            return;
+        }
+        // A mangled link the server would refuse before any socket opened,
+        // which would read as a disconnect and retry forever. Go home in
+        // place of it, as a stale id does, without opening a socket.
+        GameInPath::Malformed => {
+            go_to(&url::home_path(None), Navigation::Replace);
+            return;
+        }
     };
     store.update(|s| s.game_id = Some(game_id.clone()));
 

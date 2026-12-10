@@ -22,6 +22,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # `url::sign_in_link` encodes the page a sign-in returns to.
 form_urlencoded = "1"
+# `url::game_from_path` checks a game link's id parses as a UUID. Parsing
+# only, so no `v4`: that would pull a random-number backend into the wasm
+# build. Not the server's entry either, which enables `v4`.
+uuid = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 gloo-net = { version = "0.7", features = ["websocket", "http"] }

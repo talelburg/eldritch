@@ -17,12 +17,39 @@ use web_sys::Location;
 /// `/games/{id}`.
 const GAMES_PREFIX: &str = "/games/";
 
-/// The game a page path names: `Some` for `/games/{id}`, `None` for any other
-/// path, `/` included.
+/// What a page path says about the game it's a link to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GameInPath {
+    /// The path is no game's link: the "Your games" page.
+    NoGame,
+    /// The path is the link to this game.
+    Game(GameId),
+    /// The path is a game's link, but its id isn't one the server could have
+    /// minted: a mangled or truncated link.
+    Malformed,
+}
+
+/// The game a page path names: [`GameInPath::Game`] for `/games/{id}` (a
+/// trailing `/` allowed), [`GameInPath::Malformed`] when that `{id}` isn't a
+/// UUID, and [`GameInPath::NoGame`] for any other path, `/` included.
+///
+/// The client assumes a game id is a UUID because the server mints every one
+/// as a v4 UUID. A change to how ids are minted revisits this check.
 #[must_use]
-pub fn game_id_from_path(path: &str) -> Option<GameId> {
-    let id = path.strip_prefix(GAMES_PREFIX)?.trim_end_matches('/');
-    (!id.is_empty() && !id.contains('/')).then(|| GameId::new(id))
+pub fn game_from_path(path: &str) -> GameInPath {
+    let Some(id) = path
+        .strip_prefix(GAMES_PREFIX)
+        .map(|rest| rest.trim_end_matches('/'))
+    else {
+        return GameInPath::NoGame;
+    };
+    if id.is_empty() || id.contains('/') {
+        GameInPath::NoGame
+    } else if uuid::Uuid::try_parse(id).is_ok() {
+        GameInPath::Game(GameId::new(id))
+    } else {
+        GameInPath::Malformed
+    }
 }
 
 /// A game's address, as a same-origin path.
@@ -144,11 +171,14 @@ pub fn current_ws_url(game_id: &str) -> String {
     ws_url(&protocol, &host, game_id)
 }
 
-/// The game this page's path names, if it names one.
+/// What this page's path says about the game it's a link to. An unreadable
+/// path names no game.
 #[cfg(target_arch = "wasm32")]
 #[must_use]
-pub fn current_game_id() -> Option<GameId> {
-    game_id_from_path(&location().pathname().ok()?)
+pub fn current_game() -> GameInPath {
+    location()
+        .pathname()
+        .map_or(GameInPath::NoGame, |path| game_from_path(&path))
 }
 
 /// The ending this page's address names, if it names one. Reading it takes it
@@ -208,16 +238,26 @@ mod tests {
     #[test]
     fn a_games_path_names_its_game() {
         assert_eq!(
-            game_id_from_path("/games/0b6f3f9e-2d1c"),
-            Some(GameId::new("0b6f3f9e-2d1c"))
+            game_from_path("/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"),
+            GameInPath::Game(GameId::new("0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"))
         );
-        assert_eq!(game_id_from_path("/games/g1/"), Some(GameId::new("g1")));
+        assert_eq!(
+            game_from_path("/games/5d2a7c10-8e4b-4f61-b3a9-2c7e9f0a1b6d/"),
+            GameInPath::Game(GameId::new("5d2a7c10-8e4b-4f61-b3a9-2c7e9f0a1b6d"))
+        );
     }
 
     #[test]
     fn any_other_path_names_no_game() {
         for path in ["/", "", "/games", "/games/", "/games/g1/more", "/game/g1"] {
-            assert_eq!(game_id_from_path(path), None, "{path}");
+            assert_eq!(game_from_path(path), GameInPath::NoGame, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_games_path_whose_id_is_not_a_uuid_is_malformed() {
+        for path in ["/games/g1", "/games/%FF", "/games/g1/", "/games/0b6f3f9e-2d1c"] {
+            assert_eq!(game_from_path(path), GameInPath::Malformed, "{path}");
         }
     }
 
@@ -279,12 +319,12 @@ mod tests {
 
     #[test]
     fn a_games_link_is_its_path_under_the_origin() {
-        let id = GameId::new("g1");
-        assert_eq!(game_path(&id), "/games/g1");
+        let id = GameId::new("0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a");
+        assert_eq!(game_path(&id), "/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a");
         assert_eq!(
             game_link("https://play.example.com", &id),
-            "https://play.example.com/games/g1"
+            "https://play.example.com/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"
         );
-        assert_eq!(game_id_from_path(&game_path(&id)), Some(id));
+        assert_eq!(game_from_path(&game_path(&id)), GameInPath::Game(id));
     }
 }

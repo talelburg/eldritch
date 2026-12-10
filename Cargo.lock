@@ -4521,6 +4521,7 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
+ "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm-bindgen-test",
