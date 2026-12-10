@@ -31,7 +31,7 @@ use axum_extra::extract::cookie::Key;
 use game_core::engine::Registries;
 use sqlx::SqlitePool;
 use tower_http::services::{ServeDir, ServeFile};
-use url::Url;
+use url::{Origin, Url};
 
 use crate::auth::oauth::ConfiguredProvider;
 use crate::auth::provider::IdentityProvider;
@@ -66,6 +66,10 @@ pub struct AppState {
     /// The trigger that closes every open game socket with
     /// [`protocol::CLOSE_SERVER_RESTARTING`], and the count of those sockets.
     shutdown: Shutdown,
+    /// The origin the hosted client is served from. A game socket opened by
+    /// a page from any other origin is refused; with none, no origin is
+    /// checked.
+    public_origin: Option<Origin>,
 }
 
 impl FromRef<AppState> for Key {
@@ -96,6 +100,7 @@ impl AppState {
             cookie_key: Key::generate(),
             silence_timeout: protocol::SERVER_SILENCE_TIMEOUT,
             shutdown: Shutdown::new(),
+            public_origin: None,
         }
     }
 
@@ -113,6 +118,16 @@ impl AppState {
     pub fn with_silence_timeout(self, silence_timeout: Duration) -> Self {
         Self {
             silence_timeout,
+            ..self
+        }
+    }
+
+    /// Refuse a game socket opened by a page from any origin but
+    /// `public_origin`. None by default, which checks no origin.
+    #[must_use]
+    pub fn with_public_origin(self, public_origin: Url) -> Self {
+        Self {
+            public_origin: Some(public_origin.origin()),
             ..self
         }
     }

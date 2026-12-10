@@ -127,8 +127,12 @@ async fn serve(dev_auth: bool) -> Result<(), Box<dyn Error>> {
     let providers = identity_providers(&config);
     let state =
         AppState::new_with_dist(pool, server::REGISTRIES, config.dist_dir).with_dev_auth(dev_auth);
+    // An origin with no provider configured still turns the socket's Origin
+    // check on.
     let state = match &config.public_origin {
-        Some(origin) => state.with_identity_providers(origin, providers),
+        Some(origin) => state
+            .with_identity_providers(origin, providers)
+            .with_public_origin(origin.clone()),
         None => state,
     };
     let shutdown = Shutdown::new();

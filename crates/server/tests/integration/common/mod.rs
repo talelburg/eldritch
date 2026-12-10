@@ -39,7 +39,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::time;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 use tower::ServiceExt as _;
 use url::Url;
@@ -597,6 +597,31 @@ pub(crate) async fn connect_with(addr: SocketAddr, game_id: &str, cookie: Option
     }
     let (ws, _response) = connect_async(request).await.expect("ws connect");
     ws
+}
+
+/// Sign in as the [`TEST_ACCOUNT`], then open a websocket to a game the way a
+/// page served from `origin` would, with `origin` as the upgrade's `Origin`
+/// header. The socket if the upgrade went through, or the status it was
+/// refused with.
+pub(crate) async fn connect_from_origin(
+    addr: SocketAddr,
+    game_id: &str,
+    origin: &str,
+) -> Result<Client, StatusCode> {
+    let cookie = sign_in_over_http(addr, TEST_ACCOUNT).await;
+    let mut request = format!("ws://{addr}/ws/{game_id}")
+        .into_client_request()
+        .expect("a websocket request");
+    let headers = request.headers_mut();
+    headers.insert(header::COOKIE, cookie.parse().expect("a cookie header"));
+    headers.insert(header::ORIGIN, origin.parse().expect("an origin header"));
+    match connect_async(request).await {
+        Ok((ws, _response)) => Ok(ws),
+        Err(tungstenite::Error::Http(response)) => {
+            Err(StatusCode::from_u16(response.status().as_u16()).expect("an HTTP status"))
+        }
+        Err(error) => panic!("ws connect: {error}"),
+    }
 }
 
 /// Read `ws` to its end and require it to be closed with
