@@ -2,9 +2,11 @@
 //! `Applied` to every connection, rejected submits return `Rejected`
 //! to the sender only.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use axum::extract::ws::close_code;
+use axum::http::StatusCode;
 use futures_util::SinkExt as _;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, OptionId};
@@ -17,6 +19,7 @@ use protocol::{
 use server::shutdown::Shutdown;
 use tokio::time;
 use tokio_tungstenite::tungstenite::Message;
+use url::Url;
 
 use crate::common::{self, OTHER_ACCOUNT};
 
@@ -351,6 +354,84 @@ async fn a_frame_that_does_not_parse_is_refused_as_malformed() {
 }
 
 #[tokio::test]
+async fn a_text_frame_over_64_kib_ends_the_socket() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-oversized").await;
+    let addr = common::spawn_server(pool).await;
+
+    let mut ws = common::connect(addr, "g-oversized").await;
+    let _ = common::recv(&mut ws).await;
+    let oversized = "x".repeat(64 * 1024 + 1);
+    ws.send(Message::Text(oversized.into()))
+        .await
+        .expect("ws send");
+
+    common::assert_ended(&mut ws).await;
+}
+
+#[tokio::test]
+async fn a_binary_frame_is_ignored_and_the_socket_stays_open() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-binary").await;
+    let addr = common::spawn_server(pool).await;
+
+    let mut ws = common::connect(addr, "g-binary").await;
+    let _ = common::recv(&mut ws).await;
+    ws.send(Message::Binary(vec![0xde, 0xad, 0xbe, 0xef].into()))
+        .await
+        .expect("ws send");
+    common::send(&mut ws, &ClientMessage::Ping).await;
+
+    assert_pong(&mut ws).await;
+}
+
+#[tokio::test]
+async fn an_answer_whose_write_fails_is_refused_as_failed_and_leaves_the_game_unchanged() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-write-fails").await;
+    let addr = common::spawn_server(pool.clone()).await;
+
+    let mut ws = common::connect(addr, "g-write-fails").await;
+    let prompt = hello_prompt(common::recv(&mut ws).await);
+
+    // The database refuses every action row, while still serving reads: a
+    // fresh connection's session lookup needs it.
+    sqlx::query(
+        "CREATE TRIGGER refuse_actions BEFORE INSERT ON actions \
+         BEGIN SELECT RAISE(ABORT, 'refused by the test'); END",
+    )
+    .execute(&pool)
+    .await
+    .expect("install the trigger");
+
+    common::send(&mut ws, &keep_opening_hand(prompt)).await;
+    match common::recv_within(&mut ws).await {
+        ServerMessage::Rejected(Refusal::Failed) => {}
+        other => panic!("expected a Failed refusal, got {other:?}"),
+    }
+
+    sqlx::query("DROP TRIGGER refuse_actions")
+        .execute(&pool)
+        .await
+        .expect("drop the trigger");
+
+    // The first socket stays open, so the fresh one is shown the live game
+    // rather than one rebuilt from the database.
+    let mut fresh = common::connect(addr, "g-write-fails").await;
+    assert_eq!(
+        hello_prompt(common::recv(&mut fresh).await),
+        prompt,
+        "the failed answer moved the game on"
+    );
+
+    common::send(&mut fresh, &keep_opening_hand(prompt)).await;
+    match common::recv_within(&mut fresh).await {
+        ServerMessage::Applied(applied) => assert_eq!(applied.answered, prompt),
+        other => panic!("expected Applied, got {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn a_ping_is_answered_with_a_pong_to_that_socket_only() {
     let pool = common::memory_pool().await;
     common::create_game(&pool, "g-ping").await;
@@ -435,4 +516,72 @@ async fn the_shutdown_trigger_closes_every_open_socket_as_restarting() {
     for ws in &mut sockets {
         common::assert_closed_with(ws, CLOSE_SERVER_RESTARTING).await;
     }
+}
+
+/// The public origin the Origin-check tests configure, as `main` takes it
+/// from the environment: with the trailing `/` the browser form lacks.
+const PUBLIC_ORIGIN: &str = "https://eldritch.example/";
+
+/// Serve the game `game_id` from a server whose public origin is
+/// [`PUBLIC_ORIGIN`].
+async fn spawn_server_at_public_origin(game_id: &str) -> SocketAddr {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, game_id).await;
+    let origin = Url::parse(PUBLIC_ORIGIN).expect("a public origin");
+    common::spawn_server_with(pool, |state| state.with_public_origin(&origin)).await
+}
+
+#[tokio::test]
+async fn an_upgrade_from_a_foreign_origin_is_refused_as_forbidden() {
+    let addr = spawn_server_at_public_origin("g-foreign").await;
+
+    let outcome = common::connect_from_origin(addr, "g-foreign", "https://evil.example").await;
+
+    assert_eq!(outcome.err(), Some(StatusCode::FORBIDDEN));
+}
+
+#[tokio::test]
+async fn an_upgrade_from_another_port_on_the_public_host_is_refused_as_forbidden() {
+    let addr = spawn_server_at_public_origin("g-foreign-port").await;
+
+    // A LAN neighbour: the public origin's host, served from another port.
+    let outcome =
+        common::connect_from_origin(addr, "g-foreign-port", "https://eldritch.example:8443").await;
+
+    assert_eq!(outcome.err(), Some(StatusCode::FORBIDDEN));
+}
+
+#[tokio::test]
+async fn an_upgrade_from_the_public_origin_connects() {
+    let addr = spawn_server_at_public_origin("g-same-origin").await;
+
+    // The browser form: no trailing `/`, unlike the configured URL.
+    let mut ws = common::connect_from_origin(addr, "g-same-origin", "https://eldritch.example")
+        .await
+        .expect("the upgrade goes through");
+
+    hello_prompt(common::recv_within(&mut ws).await);
+}
+
+#[tokio::test]
+async fn an_upgrade_with_no_origin_connects_when_a_public_origin_is_set() {
+    let addr = spawn_server_at_public_origin("g-no-origin").await;
+
+    // `connect` sends no `Origin`, and tungstenite adds none.
+    let mut ws = common::connect(addr, "g-no-origin").await;
+
+    hello_prompt(common::recv_within(&mut ws).await);
+}
+
+#[tokio::test]
+async fn an_upgrade_from_any_origin_connects_when_no_public_origin_is_set() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-unchecked").await;
+    let addr = common::spawn_server(pool).await;
+
+    let mut ws = common::connect_from_origin(addr, "g-unchecked", "https://evil.example")
+        .await
+        .expect("the upgrade goes through");
+
+    hello_prompt(common::recv_within(&mut ws).await);
 }

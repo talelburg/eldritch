@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use axum::extract::ws::{close_code, CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse as _, Response};
 use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
@@ -25,6 +26,7 @@ use sqlx::SqlitePool;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::broadcast::Receiver;
 use tokio::time::{self, Instant};
+use url::Origin;
 
 use crate::auth::SignedInAccount;
 use crate::room::{self, AttachError, Attached, Close, GameRoom, Resync, RoomEvent, RoomGame};
@@ -42,6 +44,13 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 /// A peer that stopped reading fills its TCP buffer, and a send to it would
 /// otherwise wait until the OS gives up on the connection, many minutes later.
 const SEND_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// The largest inbound message, and frame, the game socket reads: 64 KiB,
+/// down from axum's default of about 64 MiB, so a client can't make the
+/// server buffer and parse a huge one. The largest legitimate
+/// [`ClientMessage`] is well under 1 KiB. A larger one is a read error, and
+/// ends the socket the way any read error does.
+const MAX_INBOUND_SIZE: usize = 64 * 1024;
 
 /// The production [`Loader`]: a game's room is loaded from its stored game,
 /// read from `db` and rebuilt against `registries`, or from its stored lobby.
@@ -118,12 +127,24 @@ pub(crate) fn rooms(db: SqlitePool, registries: Registries) -> Rooms {
 /// An unknown game id is closed with [`CLOSE_GAME_NOT_FOUND`] and an
 /// unresumable game with [`CLOSE_UNRESUMABLE`], the same way. Any other id,
 /// lobby or started game, makes the account a member of it.
+///
+/// Before any of that, an upgrade opened by a page from another origin than
+/// the public one is refused with a bare `403`, and never upgraded: the
+/// close codes above exist so a legitimate client can read why, and a
+/// cross-origin caller isn't one.
 pub(crate) async fn game_ws(
     State(state): State<AppState>,
     Path(game_id): Path<GameId>,
+    headers: HeaderMap,
     jar: CookieJar,
     ws: WebSocketUpgrade,
 ) -> Response {
+    if !origin_allowed(state.public_origin.as_ref(), &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let ws = ws
+        .max_message_size(MAX_INBOUND_SIZE)
+        .max_frame_size(MAX_INBOUND_SIZE);
     match auth::signed_in(&state.db, &jar).await {
         Ok(Some(account)) => {
             ws.on_upgrade(move |socket| handle_socket(socket, state, game_id, account))
@@ -133,6 +154,21 @@ pub(crate) async fn game_ws(
         }
         Err(error) => auth::internal_error("session lookup", &error).into_response(),
     }
+}
+
+/// Whether an upgrade carrying `headers` may open a game socket on a server
+/// served from `public_origin`.
+///
+/// With no public origin, every upgrade may. With one, an upgrade with no
+/// `Origin` header may too: non-browser clients send none, and a page in
+/// another origin can only reach the socket through a browser, which always
+/// sends one. An `Origin` must otherwise name the public origin, in the form
+/// a browser sends it.
+fn origin_allowed(public_origin: Option<&Origin>, headers: &HeaderMap) -> bool {
+    let (Some(public_origin), Some(origin)) = (public_origin, headers.get(header::ORIGIN)) else {
+        return true;
+    };
+    origin.as_bytes() == public_origin.ascii_serialization().as_bytes()
 }
 
 /// Close `socket` with `code` before any message, awaiting the client's reply
@@ -614,12 +650,16 @@ fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
 /// [`SEND_TIMEOUT`]. Either way the socket is dropped.
 struct SendFailed;
 
-/// Send `msg` to the client as JSON text, within [`SEND_TIMEOUT`].
+/// Send `msg` to the client as JSON text, within [`SEND_TIMEOUT`]. A message
+/// that doesn't serialize is logged and fails the send like any other.
 async fn send_msg(
     sink: &mut SplitSink<WebSocket, Message>,
     msg: &ServerMessage,
 ) -> Result<(), SendFailed> {
-    let json = serde_json::to_string(msg).expect("ServerMessage always serializes");
+    let json = serde_json::to_string(msg).map_err(|error| {
+        tracing::error!(%error, "dropping the socket: a server message didn't serialize");
+        SendFailed
+    })?;
     match time::timeout(SEND_TIMEOUT, sink.send(Message::Text(json.into()))).await {
         Ok(Ok(())) => Ok(()),
         Ok(Err(_)) | Err(_) => Err(SendFailed),

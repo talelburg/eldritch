@@ -39,7 +39,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::time;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{error::Error, Message};
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 use tower::ServiceExt as _;
 use url::Url;
@@ -587,6 +587,14 @@ pub(crate) async fn connect_as(addr: SocketAddr, game_id: &str, name: &str) -> C
 
 /// Open a websocket to a game, sending `cookie` on the upgrade if there is one.
 pub(crate) async fn connect_with(addr: SocketAddr, game_id: &str, cookie: Option<&str>) -> Client {
+    let request = ws_request(addr, game_id, cookie);
+    let (ws, _response) = connect_async(request).await.expect("ws connect");
+    ws
+}
+
+/// The upgrade request for a game's websocket, carrying `cookie` if there is
+/// one.
+fn ws_request(addr: SocketAddr, game_id: &str, cookie: Option<&str>) -> Request<()> {
     let mut request = format!("ws://{addr}/ws/{game_id}")
         .into_client_request()
         .expect("a websocket request");
@@ -595,8 +603,30 @@ pub(crate) async fn connect_with(addr: SocketAddr, game_id: &str, cookie: Option
             .headers_mut()
             .insert(header::COOKIE, cookie.parse().expect("a cookie header"));
     }
-    let (ws, _response) = connect_async(request).await.expect("ws connect");
-    ws
+    request
+}
+
+/// Sign in as the [`TEST_ACCOUNT`], then open a websocket to a game the way a
+/// page served from `origin` would, with `origin` as the upgrade's `Origin`
+/// header. The socket if the upgrade went through, or the status it was
+/// refused with.
+pub(crate) async fn connect_from_origin(
+    addr: SocketAddr,
+    game_id: &str,
+    origin: &str,
+) -> Result<Client, StatusCode> {
+    let cookie = sign_in_over_http(addr, TEST_ACCOUNT).await;
+    let mut request = ws_request(addr, game_id, Some(&cookie));
+    request
+        .headers_mut()
+        .insert(header::ORIGIN, origin.parse().expect("an origin header"));
+    match connect_async(request).await {
+        Ok((ws, _response)) => Ok(ws),
+        Err(Error::Http(response)) => {
+            Err(StatusCode::from_u16(response.status().as_u16()).expect("an HTTP status"))
+        }
+        Err(error) => panic!("ws connect: {error}"),
+    }
 }
 
 /// Read `ws` to its end and require it to be closed with
@@ -633,6 +663,24 @@ pub(crate) async fn assert_closed_with(ws: &mut Client, code: u16) {
     time::timeout(READ_BOUND, closed)
         .await
         .unwrap_or_else(|_| panic!("closed with {code} within {READ_BOUND:?}"));
+}
+
+/// Read `ws` to its end and require it to end within [`READ_BOUND`], with no
+/// message read on the way. Unlike [`assert_closed_with`], any end counts: a
+/// close frame with or without a code, the stream ending, or a read error.
+pub(crate) async fn assert_ended(ws: &mut Client) {
+    let ended = async {
+        loop {
+            match ws.next().await {
+                None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                Some(Ok(Message::Text(text))) => panic!("no message before the end: {text}"),
+                Some(Ok(_)) => {}
+            }
+        }
+    };
+    time::timeout(READ_BOUND, ended)
+        .await
+        .unwrap_or_else(|_| panic!("the socket ended within {READ_BOUND:?}"));
 }
 
 /// Send a client message as JSON text.
