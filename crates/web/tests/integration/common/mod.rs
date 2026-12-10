@@ -99,6 +99,18 @@ pub(crate) fn count(root: &Element, sel: &str) -> u32 {
     root.query_selector_all(sel).expect("query").length()
 }
 
+/// The docked investigator's hand slots under `root` matching `sel`, in hand
+/// order.
+pub(crate) fn hand_slots(root: &Element, sel: &str) -> Vec<HtmlElement> {
+    let slots = root
+        .query_selector_all(&format!(".dock .investigator {sel}"))
+        .expect("query");
+    (0..slots.length())
+        .filter_map(|i| slots.item(i))
+        .filter_map(|node| node.dyn_into::<HtmlElement>().ok())
+        .collect()
+}
+
 /// Whether nothing under `root` matches `sel`.
 pub(crate) fn absent(root: &Element, sel: &str) -> bool {
     count(root, sel) == 0
