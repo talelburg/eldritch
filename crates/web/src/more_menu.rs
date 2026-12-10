@@ -42,9 +42,13 @@ impl MenuEntry {
 
 /// A ⋯ button opening `entries` below it, and a full-screen transparent
 /// backdrop that closes them on a click outside. Choosing an entry closes the
-/// menu and runs it. With no entries, the button doesn't render.
+/// menu and runs it. With no entries, the button doesn't render. A `label`
+/// replaces the ⋯ on the button with what it says.
 #[component]
-pub fn MoreMenu(entries: Signal<Vec<MenuEntry>>) -> impl IntoView {
+pub fn MoreMenu(
+    entries: Signal<Vec<MenuEntry>>,
+    #[prop(optional, into)] label: Option<String>,
+) -> impl IntoView {
     let open = RwSignal::new(false);
 
     move || {
@@ -52,6 +56,8 @@ pub fn MoreMenu(entries: Signal<Vec<MenuEntry>>) -> impl IntoView {
         if entries.is_empty() {
             return ().into_any();
         }
+        let aria_label = label.is_none().then_some("More");
+        let toggle_text = label.clone().unwrap_or_else(|| "⋯".to_owned());
         let items = move || {
             open.get().then(|| {
                 let buttons = entries
@@ -75,13 +81,13 @@ pub fn MoreMenu(entries: Signal<Vec<MenuEntry>>) -> impl IntoView {
             <div class="more-menu">
                 <button
                     class="more-menu-toggle"
-                    aria-label="More"
+                    aria-label=aria_label
                     on:click=move |ev| {
                         ev.stop_propagation();
                         open.update(|open| *open = !*open);
                     }
                 >
-                    "⋯"
+                    {toggle_text}
                 </button>
                 {items}
             </div>

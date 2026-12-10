@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use game_core::engine::{ChoiceOption, InputRequest, OptionId};
 use game_core::scenario::ScenarioEnding;
 use game_core::state::{DeckIndex, GameState, GameStateBuilder};
@@ -50,15 +52,56 @@ fn assigned() -> Assignment {
     Assignment::from_iter([(ROLAND, TAL), (AGNES, TAL), (DAISY, SAM), (WENDY, JO)])
 }
 
-/// The client of `you` at [`table`], with `request` live.
+/// The client of `you` at [`table`], Tal's game, with `request` live and
+/// every member online.
 fn seen_by(you: AccountId, request: InputRequest) -> ClientState {
     ClientState {
         game: Some(table()),
         outcome: Some(test_support::awaiting_request(request)),
         you: Some(you),
+        creator: Some(TAL),
         assigned: assigned(),
         members: members(),
+        online: BTreeSet::from([TAL, SAM, ALEX, JO]),
         ..ClientState::default()
+    }
+}
+
+/// `state` once `account`'s last connection has gone: the `Presence` every
+/// other client is sent.
+fn with_offline(mut state: ClientState, account: AccountId) -> ClientState {
+    let mut online = state.online.clone();
+    online.remove(&account);
+    store::reduce(&mut state, ServerMessage::Presence(online));
+    state
+}
+
+/// The waiting strip saying `text`, with no reassign control.
+fn waiting_strip(text: &str) -> AboveBoard {
+    AboveBoard::WaitingStrip(Waiting {
+        text: text.to_owned(),
+        reassign: Vec::new(),
+    })
+}
+
+/// The lead-waiting line saying `text`, with no reassign control.
+fn lead_waiting(text: &str) -> AboveBoard {
+    AboveBoard::LeadWaitingLine(Waiting {
+        text: text.to_owned(),
+        reassign: Vec::new(),
+    })
+}
+
+/// `above` with a reassign control for each of `investigators`, in order.
+fn reassigning(above: AboveBoard, investigators: &[InvestigatorId]) -> AboveBoard {
+    let with = |waiting: Waiting| Waiting {
+        reassign: investigators.to_vec(),
+        ..waiting
+    };
+    match above {
+        AboveBoard::WaitingStrip(waiting) => AboveBoard::WaitingStrip(with(waiting)),
+        AboveBoard::LeadWaitingLine(waiting) => AboveBoard::LeadWaitingLine(with(waiting)),
+        AboveBoard::LeadStrip(_) => panic!("the lead's strip has no reassign control"),
     }
 }
 
@@ -145,6 +188,35 @@ fn each_tab_marks_whether_you_hold_them_whose_turn_it_is_and_who_leads() {
         layout_of(&alex).tabs.iter().all(|tab| !tab.held),
         "a viewer holds no tab"
     );
+}
+
+#[test]
+fn with_sam_offline_each_tab_sam_holds_is_marked_offline_whether_or_not_it_is_asked() {
+    let mut tal = seen_by(TAL, daisys_horror());
+    store::reduce(&mut tal, gave_agnes_to_sam());
+    let tal = with_offline(tal, SAM);
+
+    let offline: Vec<_> = layout_of(&tal)
+        .tabs
+        .iter()
+        .map(|tab| (tab.investigator, tab.offline))
+        .collect();
+
+    assert_eq!(
+        offline,
+        vec![
+            (ROLAND, false),
+            (DAISY, true),
+            (AGNES, true),
+            (WENDY, false)
+        ]
+    );
+}
+
+#[test]
+fn with_every_holder_online_no_tab_is_marked_offline() {
+    let tal = seen_by(TAL, daisys_horror());
+    assert!(layout_of(&tal).tabs.iter().all(|tab| !tab.offline));
 }
 
 /// Once the scenario has ended nobody takes a turn and nobody leads, so no tab
@@ -252,8 +324,84 @@ fn tal_sees_a_spinner_on_daisy_and_what_sam_is_deciding() {
     assert_eq!(placed.spinners(), vec![DAISY]);
     assert_eq!(
         placed.above_board,
-        Some(AboveBoard::WaitingStrip(
-            "Waiting for Sam: Daisy Walker: Assign the horror".to_owned()
+        Some(waiting_strip(
+            "Waiting for Sam: Daisy Walker: Assign the horror"
+        ))
+    );
+}
+
+#[test]
+fn with_sam_offline_tal_the_creator_waits_for_sam_offline_and_may_reassign_daisy() {
+    let tal = with_offline(seen_by(TAL, daisys_horror()), SAM);
+    assert_eq!(
+        layout_of(&tal).above_board,
+        Some(reassigning(
+            waiting_strip("Waiting for Sam (offline): Daisy Walker: Assign the horror"),
+            &[DAISY]
+        ))
+    );
+}
+
+#[test]
+fn with_sam_offline_a_member_not_the_creator_sees_the_note_but_no_reassign_control() {
+    for you in [JO, ALEX] {
+        let state = with_offline(seen_by(you, daisys_horror()), SAM);
+        assert_eq!(
+            layout_of(&state).above_board,
+            Some(waiting_strip(
+                "Waiting for Sam (offline): Daisy Walker: Assign the horror"
+            ))
+        );
+    }
+}
+
+#[test]
+fn the_creator_may_reassign_only_the_offline_holders_asked_investigators() {
+    let tal = with_offline(seen_by(TAL, daisy_and_wendy()), JO);
+    assert_eq!(
+        layout(&tal, clicked_after(&tal, ROLAND)).above_board,
+        Some(reassigning(
+            waiting_strip(
+                "Waiting for Sam: Daisy Walker · Jo (offline): Wendy Adams: You may trigger"
+            ),
+            &[WENDY]
+        ))
+    );
+}
+
+#[test]
+fn with_sam_offline_and_daisy_leading_the_creator_may_reassign_her_from_the_lead_waiting_line() {
+    let daisy_leads = InputRequest::pick_single(
+        "The lead investigator chooses where Swarm of Rats moves.",
+        vec![],
+    )
+    .answered_by(Responder::Lead(DAISY));
+    let tal = with_offline(seen_by(TAL, daisy_leads), SAM);
+    assert_eq!(
+        layout_of(&tal).above_board,
+        Some(reassigning(
+            lead_waiting("Waiting for the lead investigator, Daisy Walker (Sam, offline)"),
+            &[DAISY]
+        ))
+    );
+}
+
+#[test]
+fn only_the_offline_holders_clause_says_so() {
+    let window = InputRequest::pick_single(
+        "You may trigger",
+        vec![
+            ChoiceOption::new(OptionId(0), "Daisy's reaction").offered_to(DAISY),
+            ChoiceOption::new(OptionId(1), "Wendy's reaction").offered_to(WENDY),
+        ],
+    )
+    .skippable()
+    .answered_by(Responder::Several);
+    let alex = with_offline(seen_by(ALEX, window), JO);
+    assert_eq!(
+        layout_of(&alex).above_board,
+        Some(waiting_strip(
+            "Waiting for Sam: Daisy Walker · Jo (offline): Wendy Adams: You may trigger"
         ))
     );
 }
@@ -275,8 +423,8 @@ fn a_viewer_sees_spinners_and_the_waiting_strip_but_never_a_strip() {
     assert_eq!(alone.spinners(), vec![DAISY]);
     assert_eq!(
         alone.above_board,
-        Some(AboveBoard::WaitingStrip(
-            "Waiting for Sam: Daisy Walker: Assign the horror".to_owned()
+        Some(waiting_strip(
+            "Waiting for Sam: Daisy Walker: Assign the horror"
         ))
     );
 
@@ -303,14 +451,25 @@ fn tal_gets_the_lead_strip_and_roland_no_mark() {
 
 #[test]
 fn everyone_else_waits_for_the_lead_by_name_and_account() {
-    let waiting = Some(AboveBoard::LeadWaitingLine(
-        "Waiting for the lead investigator, Roland Banks (Tal)".to_owned(),
+    let waiting = Some(lead_waiting(
+        "Waiting for the lead investigator, Roland Banks (Tal)",
     ));
     for you in [SAM, ALEX] {
         let placed = layout_of(&seen_by(you, rats_move()));
         assert_eq!(placed.investigators, vec![]);
         assert_eq!(placed.above_board, waiting);
     }
+}
+
+#[test]
+fn with_tal_offline_everyone_else_waits_for_the_lead_and_tal_offline() {
+    let sam = with_offline(seen_by(SAM, rats_move()), TAL);
+    assert_eq!(
+        layout_of(&sam).above_board,
+        Some(lead_waiting(
+            "Waiting for the lead investigator, Roland Banks (Tal, offline)"
+        ))
+    );
 }
 
 /// A window offering Roland, Agnes and Daisy a reaction each.
@@ -345,7 +504,7 @@ fn a_window_several_answer_splits_into_strips_and_spinners_per_account() {
 fn waiting_for(you: AccountId, request: InputRequest, open: InvestigatorId) -> String {
     let state = seen_by(you, request);
     match layout(&state, clicked_after(&state, open)).above_board {
-        Some(AboveBoard::WaitingStrip(text)) => text,
+        Some(AboveBoard::WaitingStrip(waiting)) => waiting.text,
         other => panic!("expected a waiting strip, got {other:?}"),
     }
 }
@@ -464,8 +623,8 @@ fn an_investigator_no_account_holds_is_waited_for_as_someone() {
     assert_eq!(placed.spinners(), vec![DAISY]);
     assert_eq!(
         placed.above_board,
-        Some(AboveBoard::WaitingStrip(
-            "Waiting for someone: Daisy Walker: Assign the horror".to_owned()
+        Some(waiting_strip(
+            "Waiting for someone: Daisy Walker: Assign the horror"
         ))
     );
 }
@@ -478,8 +637,8 @@ fn with_no_seating_the_clauses_follow_investigator_order() {
     }
     assert_eq!(
         layout_of(&state).above_board,
-        Some(AboveBoard::WaitingStrip(
-            "Waiting for Jo: Wendy Adams · Sam: Daisy Walker: You may trigger".to_owned()
+        Some(waiting_strip(
+            "Waiting for Jo: Wendy Adams · Sam: Daisy Walker: You may trigger"
         ))
     );
 }
@@ -511,8 +670,8 @@ fn a_reassignment_moves_agness_strip_from_tal_to_sam() {
     assert_eq!(tal.spinners(), vec![AGNES]);
     assert_eq!(
         tal.above_board,
-        Some(AboveBoard::WaitingStrip(
-            "Waiting for Sam: Agnes Baker: Choose a card to discard".to_owned()
+        Some(waiting_strip(
+            "Waiting for Sam: Agnes Baker: Choose a card to discard"
         ))
     );
     let sam = layout_of(&sam);
@@ -631,12 +790,25 @@ fn tal_on_daisys_tab_sees_no_waiting_strip_and_on_any_other_tab_sees_it() {
         None,
         "the spinner on the open tab already says it"
     );
-    let waiting = Some(AboveBoard::WaitingStrip(
-        "Waiting for Sam: Daisy Walker: Assign the horror".to_owned(),
+    let waiting = Some(waiting_strip(
+        "Waiting for Sam: Daisy Walker: Assign the horror",
     ));
     for open in [ROLAND, AGNES, WENDY] {
         assert_eq!(layout(&tal, clicked_after(&tal, open)).above_board, waiting);
     }
+}
+
+#[test]
+fn with_sam_offline_tal_on_daisys_tab_still_sees_the_waiting_strip() {
+    let tal = with_offline(seen_by(TAL, daisys_horror()), SAM);
+    assert_eq!(
+        layout(&tal, clicked_after(&tal, DAISY)).above_board,
+        Some(reassigning(
+            waiting_strip("Waiting for Sam (offline): Daisy Walker: Assign the horror"),
+            &[DAISY]
+        )),
+        "the spinner doesn't say Sam is gone"
+    );
 }
 
 #[test]

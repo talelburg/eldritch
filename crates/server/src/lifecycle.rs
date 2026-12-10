@@ -204,8 +204,8 @@ async fn started_entry(
     let members = lobby::named_members(&state.db, &game.game_id)
         .await
         .map_err(internal_error)?;
-    let room = connection.room().game.lock().await;
-    let RoomGame::Live(session) = &*room else {
+    let room_state = connection.room().state.lock().await;
+    let RoomGame::Live(session) = &room_state.game else {
         return Ok(None);
     };
     Ok(Some(GameEntry::of_live(

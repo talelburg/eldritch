@@ -44,6 +44,7 @@ async fn hello_renders_state_present() {
                 creator: common::YOU,
                 members: vec![common::you_member()],
                 assigned: common::you_hold(Some(&game), None),
+                online: common::all_online(&[common::you_member()]),
                 prompt: LogPosition(0),
                 state: Box::new(game),
                 outcome: EngineOutcome::Done,

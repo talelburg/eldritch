@@ -49,8 +49,19 @@ fn sam_wendy_tal_roland() -> Assignment {
 pub(crate) const GAME_ID: &str = "g-tals";
 
 /// The board as `you` sees it after the `Hello` of Tal's game at Wendy's
-/// mulligan, or with `outcome` in its place when it is `Some`.
+/// mulligan, or with `outcome` in its place when it is `Some`, with every
+/// member online.
 pub(crate) async fn mount_as(you: AccountId, outcome: Option<EngineOutcome>) -> BoardHandle {
+    mount_with_offline(you, outcome, &[]).await
+}
+
+/// [`mount_as`], with the members `offline` gone from the `Hello`'s online
+/// set.
+async fn mount_with_offline(
+    you: AccountId,
+    outcome: Option<EngineOutcome>,
+    offline: &[AccountId],
+) -> BoardHandle {
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(seat(1).as_card("01005"))
@@ -66,12 +77,17 @@ pub(crate) async fn mount_as(you: AccountId, outcome: Option<EngineOutcome>) -> 
         game_id: Some(GameId::new(GAME_ID)),
         ..ClientState::default()
     };
+    let mut online = common::all_online(&members());
+    for account in offline {
+        online.remove(account);
+    }
     let frame = serde_json::to_string(&ServerMessage::Hello {
         build: protocol::build_id().to_string(),
         you,
         creator: YOU,
         members: members(),
         assigned: sam_wendy_tal_roland(),
+        online,
         prompt: LogPosition(0),
         state: Box::new(seeded.state().clone()),
         outcome,
@@ -242,5 +258,63 @@ async fn a_not_yours_for_an_investigator_still_held_is_still_a_client_bug() {
     assert!(
         handle.store.with_untracked(|s| s.last_rejection.is_some()),
         "Sam still holds Wendy, so the refusal is a bug"
+    );
+}
+
+/// The waiting strip's reassign control.
+const STRIP_REASSIGN: &str = ".waiting-strip .more-menu-toggle";
+
+#[wasm_bindgen_test]
+async fn with_sam_offline_the_creator_reassigns_wendy_from_the_waiting_strip() {
+    let mut handle = mount_with_offline(YOU, None, &[SAM]).await;
+    assert_eq!(texts(&handle, STRIP_REASSIGN), ["Reassign Wendy Adams"]);
+
+    click(&handle, STRIP_REASSIGN);
+    task::tick().await;
+    assert_eq!(
+        texts(&handle, ".waiting-strip .menu-item"),
+        ["Tal", "Jo"],
+        "every member but Sam, as the ⋯ menu offers"
+    );
+    click(&handle, ".waiting-strip .menu-item:last-child");
+    task::tick().await;
+
+    assert!(matches!(
+        sent(&mut handle),
+        ClientMessage::Reassign {
+            investigator: WENDY,
+            to: JO
+        }
+    ));
+}
+
+#[wasm_bindgen_test]
+async fn the_waiting_strip_offers_no_reassign_while_sam_is_online_or_to_a_member_not_the_creator() {
+    let online = mount_as(YOU, None).await;
+    assert!(texts(&online, STRIP_REASSIGN).is_empty());
+
+    let jo = mount_with_offline(JO, None, &[SAM]).await;
+    assert_eq!(texts(&jo, ".waiting-strip").len(), 1);
+    assert!(texts(&jo, STRIP_REASSIGN).is_empty());
+}
+
+#[wasm_bindgen_test]
+async fn offline_members_are_marked_in_the_strips_list_and_in_the_menu() {
+    let handle = mount_with_offline(YOU, None, &[SAM, JO]).await;
+
+    click(&handle, STRIP_REASSIGN);
+    task::tick().await;
+    assert_eq!(
+        texts(&handle, ".waiting-strip .menu-item"),
+        ["Tal", "Jo (offline)"]
+    );
+
+    open_menu(&handle, BOARD_MENU).await;
+    assert_eq!(
+        menu(&handle),
+        [
+            reassign("Wendy Adams", &["Tal", "Jo (offline)"]),
+            reassign("Roland Banks", &["Sam (offline)", "Jo (offline)"]),
+        ]
     );
 }

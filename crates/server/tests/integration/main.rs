@@ -17,6 +17,7 @@ mod health;
 mod lifecycle;
 mod lobby;
 mod migrations;
+mod presence;
 mod provider_sign_in;
 mod registries;
 mod resume;

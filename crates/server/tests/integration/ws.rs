@@ -172,9 +172,10 @@ fn keep_opening_hand(prompt: LogPosition) -> ClientMessage {
     }
 }
 
-/// Require the next message on `ws` to be the `Members` that the
-/// [`OTHER_ACCOUNT`] opening the game's link brings: the fixture's game stores
-/// no member, so the first time an account connects it joins.
+/// Require the next messages on `ws` to be the `Members` and then the
+/// `Presence` that the [`OTHER_ACCOUNT`] opening the game's link brings: the
+/// fixture's game stores no member, so the first time an account connects it
+/// joins, and it comes online.
 async fn recv_other_joined(ws: &mut common::Client) {
     match common::recv_within(ws).await {
         ServerMessage::Members(members) => assert_eq!(
@@ -182,6 +183,10 @@ async fn recv_other_joined(ws: &mut common::Client) {
             Some(OTHER_ACCOUNT)
         ),
         other => panic!("expected Members, got {other:?}"),
+    }
+    match common::recv_within(ws).await {
+        ServerMessage::Presence(online) => assert_eq!(online.len(), 2, "both accounts online"),
+        other => panic!("expected Presence, got {other:?}"),
     }
 }
 
@@ -365,7 +370,7 @@ async fn a_ping_is_answered_with_a_pong_to_that_socket_only() {
 
 /// The silence timeout the liveness tests inject in place of
 /// [`protocol::SERVER_SILENCE_TIMEOUT`].
-const SHORT_SILENCE: Duration = Duration::from_millis(300);
+pub(crate) const SHORT_SILENCE: Duration = Duration::from_millis(300);
 
 /// Require the next message on `ws` to be a `Pong`, within a bound so a missing
 /// one fails the test rather than hanging it.

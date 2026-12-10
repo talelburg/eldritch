@@ -216,7 +216,7 @@ async fn handle_socket(
     };
     // Every event this socket receives is one its first message doesn't
     // already include (see `GameRoom::attach`).
-    let Attached { mut rx, first } = match room.attach(member).await {
+    let attached = match room.attach(member).await {
         Ok(attached) => attached,
         Err(error) => {
             refuse_attach(socket, &game_id, error).await;
@@ -224,9 +224,40 @@ async fn handle_socket(
         }
     };
     let (mut sink, mut stream) = socket.split();
+    serve(
+        &state,
+        room,
+        &game_id,
+        account,
+        attached,
+        &mut sink,
+        &mut stream,
+    )
+    .await;
+    // However the connection ended, it no longer counts towards its account
+    // being online. Detached before the socket drops, so a client that reads
+    // its socket to the end knows the room has already let it go. A panic in
+    // `serve` skips this: the registry's connection guard still lets go of
+    // the room on unwind, and an idle room is evicted, counts and all.
+    room.detach(account).await;
+}
+
+/// Serve the connection of `account`'s that `room` `attached`, over `sink`
+/// and `stream`, until it ends: send its first message, then forward the
+/// room's events and handle its frames.
+async fn serve(
+    state: &AppState,
+    room: &GameRoom,
+    game_id: &GameId,
+    account: AccountId,
+    attached: Attached,
+    sink: &mut SplitSink<WebSocket, Message>,
+    stream: &mut SplitStream<WebSocket>,
+) {
+    let Attached { mut rx, first } = attached;
 
     // Send the render baseline before streaming events.
-    if send_msg(&mut sink, &first).await.is_err() {
+    if send_msg(sink, &first).await.is_err() {
         return;
     }
 
@@ -249,19 +280,17 @@ async fn handle_socket(
             // Like the deadline, this can't pass mid-apply: a `Submit` being
             // applied finishes, and persists, before the loop polls again.
             () = &mut shutting_down => {
-                close(&mut sink, Some(&mut stream), CLOSE_SERVER_RESTARTING, "server restarting")
-                    .await;
+                close(sink, Some(stream), CLOSE_SERVER_RESTARTING, "server restarting").await;
                 break;
             }
             broadcasted = rx.recv() => match broadcasted {
                 Ok(event) => {
-                    if forward(&mut sink, &mut stream, account, event).await.is_break() {
+                    if forward(sink, stream, account, event).await.is_break() {
                         break;
                     }
                 },
                 Err(RecvError::Lagged(skipped)) => {
-                    let resynced =
-                        resync(room, &game_id, account, skipped, &mut rx, &mut sink, &mut stream);
+                    let resynced = resync(room, game_id, account, skipped, &mut rx, sink, stream);
                     if resynced.await.is_break() {
                         break;
                     }
@@ -271,17 +300,17 @@ async fn handle_socket(
             incoming = stream.next() => {
                 let Some(Ok(message)) = incoming else { break };
                 silence.as_mut().reset(Instant::now() + state.silence_timeout);
-                if let Some(direct) = handle_client_message(room, &game_id, account, message).await {
+                if let Some(direct) = handle_client_message(room, game_id, account, message).await {
                     let ends = matches!(direct, Disposition::Close);
                     if let Disposition::Reply(msg) = direct {
                         // A refusal never overtakes a broadcast: everything the
                         // room sent before the reply was built goes first.
                         let forwarded =
-                            forward_waiting(room, &game_id, account, &mut rx, &mut sink, &mut stream);
+                            forward_waiting(room, game_id, account, &mut rx, sink, stream);
                         if forwarded.await.is_break() {
                             break;
                         }
-                        if send_msg(&mut sink, &msg).await.is_err() {
+                        if send_msg(sink, &msg).await.is_err() {
                             break;
                         }
                     }
@@ -293,8 +322,7 @@ async fn handle_socket(
             () = &mut silence => {
                 // Best-effort: a client this silent is likely gone, so its
                 // close reply isn't awaited.
-                close(&mut sink, None, close_code::AWAY, "no frame within the silence timeout")
-                    .await;
+                close(sink, None, close_code::AWAY, "no frame within the silence timeout").await;
                 break;
             }
         }
@@ -329,9 +357,10 @@ enum Outbound {
 fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
     let message = match event {
         RoomEvent::Applied(committed) => ServerMessage::Applied(committed.applied_for(account)),
-        RoomEvent::Started(live) => live.hello_for(account),
+        RoomEvent::Started { live, online } => live.hello_for(account, (*online).clone()),
         RoomEvent::Members(members) => ServerMessage::Members((*members).clone()),
         RoomEvent::Assigned(assigned) => (*assigned).clone(),
+        RoomEvent::Presence(online) => ServerMessage::Presence((*online).clone()),
         RoomEvent::Deleted => return Outbound::Close(Close::GAME_DELETED),
         RoomEvent::Departed {
             account: departing, ..
@@ -463,8 +492,8 @@ async fn handle_client_message(
     match message {
         Message::Text(text) => match serde_json::from_str::<ClientMessage>(text.as_str()) {
             Ok(ClientMessage::Submit { prompt, action }) => {
-                let mut game = room.game.lock().await;
-                let RoomGame::Live(session) = &mut *game else {
+                let mut state = room.state.lock().await;
+                let RoomGame::Live(session) = &mut state.game else {
                     // A deleted room is refused here too. Its connection never
                     // sees this refusal: `forward_waiting` forwards the queued
                     // `Deleted`, which closes the socket, before the reply.

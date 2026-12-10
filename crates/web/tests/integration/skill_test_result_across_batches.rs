@@ -44,6 +44,7 @@
 //! [`PROBE_MONSTER`].
 #![cfg(not(target_arch = "wasm32"))]
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, HealthValue, Prey};
@@ -254,7 +255,8 @@ fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
         InputResponse::PickSingle(OptionId(u32::try_from(idx).expect("action index fits u32")));
 
     let mut client = ClientState::default();
-    store::reduce(&mut client, live.hello_for(player));
+    let online = BTreeSet::from([player]);
+    store::reduce(&mut client, live.hello_for(player, online));
     let mut pauses = Vec::new();
     // Generous bound: the longest path here is four applies. A runaway loop is a
     // failure, not a hang.
@@ -373,7 +375,8 @@ fn a_client_connecting_at_the_acknowledge_pause_sees_what_one_that_saw_every_bat
     );
 
     let mut fresh = ClientState::default();
-    store::reduce(&mut fresh, live.hello_for(PLAYER));
+    let online = BTreeSet::from([PLAYER]);
+    store::reduce(&mut fresh, live.hello_for(PLAYER, online));
 
     assert_eq!(fresh.log, stayed.log, "the same event log, batch for batch");
     let summary = skill_test_panel::summarize(&stayed);

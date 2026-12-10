@@ -74,6 +74,7 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #1227 | Nightly backups to R2, PR #1268 |
 | #1229 | The live game, one pure core behind the server and the web harnesses, PR #1280 |
 | #1230 | The wire break: prompt id, the answering investigator, the per-account message, PR #1297; slices #1291–#1296 |
+| #1232 | Presence: the server counts each account's live connections to a game and every client learns who is online, from `Hello` and from `Presence` on each change; an offline holder's tabs carry an offline mark and the waiting strip and lead-waiting line say "(offline)", the waiting strip stays up on an asked tab while its holder is offline, and the creator gets *Reassign `<investigator>`* there, over the members marked "(offline)" as the ⋯ menu's now are, PR #1415; slices #1413, #1414 |
 | #1233 | One integration-test binary per crate, PR #1249; slices #1246, #1247, #1248 |
 | #1234 | Board fixtures beside `Seat`, PR #1259; slices #1251–#1258 |
 | #1236 | Accounts, sessions and the dev sign-in, PR #1271; slices #1269, #1270 |
@@ -158,8 +159,8 @@ at setup from the other accounts) follows #1243 (✅ PR #1380). #1354 (✅ PR #1
 prompts stop prefixing the investigator's name) follows #1242 (✅ PR #1353).
 
 **6. Reconnect and presence.** #587 (✅ PR #1406) and #582 (✅ PR #1412), after
-#1230 (✅ PR #1297), put the whole event log in `Hello`. #1232 follows #1230 (✅ PR #1297), #1140 (✅ PR #1290)
-and #1241 (✅ PR #1349).
+#1230 (✅ PR #1297), put the whole event log in `Hello`. #1232 (✅ PR #1415) follows #1230 (✅ PR #1297), #1140
+(✅ PR #1290) and #1241 (✅ PR #1349).
 
 **7. Hardening.** #584 after #1225 (✅ PR #1261), #585 after #1236 (✅ PR #1271),
 #586 after #583 (✅ PR #1297), #588 after #458 (✅ PR #1297), and #1403 (✅ PR

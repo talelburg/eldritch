@@ -1,8 +1,10 @@
-//! A game's room: the one place its connections meet. It holds the game in
-//! whichever form it is in, a lobby or a live game, behind a mutex so changes
-//! to it apply one at a time, and the broadcast channel every connection to it
-//! subscribes to.
+//! A game's room: the one place its connections meet. Behind one mutex, so
+//! changes to it apply one at a time, it holds the game in whichever form it
+//! is in, a lobby or a live game, and how many live connections each account
+//! has attached, which is who is online. It also holds the broadcast channel
+//! every connection to it subscribes to.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use game_core::engine::Registries;
@@ -30,8 +32,9 @@ pub(crate) const BROADCAST_CAPACITY: usize = 256;
 /// A loaded game's room.
 pub(crate) struct GameRoom {
     game_id: GameId,
-    /// The game, behind a mutex so changes serialize across connections.
-    pub(crate) game: Mutex<RoomGame>,
+    /// The game and who is connected to it, behind a mutex so changes
+    /// serialize across connections.
+    pub(crate) state: Mutex<RoomState>,
     /// What the room broadcasts. Each event is sent once, shared: every
     /// connection builds the message for its own account from it.
     pub(crate) tx: Sender<RoomEvent>,
@@ -39,6 +42,55 @@ pub(crate) struct GameRoom {
     db: SqlitePool,
     /// What Start seats the game against.
     registries: Registries,
+}
+
+/// What the room's lock guards: its game, and the connections attached to it.
+pub(crate) struct RoomState {
+    /// The game.
+    pub(crate) game: RoomGame,
+    /// How many live connections each account has attached, holding only
+    /// accounts with at least one: the accounts **online**. Session state,
+    /// never stored, so a room loaded afresh starts with nobody online.
+    connections: BTreeMap<AccountId, usize>,
+}
+
+impl RoomState {
+    /// A room's state holding `game`, with nobody connected.
+    fn new(game: RoomGame) -> Self {
+        Self {
+            game,
+            connections: BTreeMap::new(),
+        }
+    }
+
+    /// The accounts with a live connection.
+    fn online(&self) -> BTreeSet<AccountId> {
+        self.connections.keys().copied().collect()
+    }
+
+    /// Count one more connection of `account`'s. Whether that brought it
+    /// online.
+    fn connect(&mut self, account: AccountId) -> bool {
+        let count = self.connections.entry(account).or_default();
+        *count += 1;
+        *count == 1
+    }
+
+    /// Count one connection of `account`'s fewer. Whether that took it
+    /// offline.
+    fn disconnect(&mut self, account: AccountId) -> bool {
+        match self.connections.get_mut(&account) {
+            Some(count) if *count > 1 => {
+                *count -= 1;
+                false
+            }
+            Some(_) => {
+                self.connections.remove(&account);
+                true
+            }
+            None => false,
+        }
+    }
 }
 
 /// The game a room holds.
@@ -63,13 +115,21 @@ pub(crate) enum RoomEvent {
     /// The lobby started, and is now this live game: each connection is sent
     /// the `Hello` for its account built from it, so an answer committed
     /// after Start reaches it once, as an `Applied`.
-    Started(Arc<LiveGame>),
+    Started {
+        /// The game the lobby started.
+        live: Arc<LiveGame>,
+        /// The accounts online as it started, which every `Hello` names.
+        online: Arc<BTreeSet<AccountId>>,
+    },
     /// An account opened the started game's link for the first time, and the
     /// members now read like this.
     Members(Arc<Vec<Member>>),
     /// An investigator was reassigned: the [`ServerMessage::Assigned`] every
     /// connection is sent, the same for each account.
     Assigned(Arc<ServerMessage>),
+    /// An account of the started game came online or went offline, and these
+    /// are the accounts online now.
+    Presence(Arc<BTreeSet<AccountId>>),
     /// `account` left the lobby or was removed from it, which now reads like
     /// `view`. Every connection of `account`'s closes, and every other one is
     /// sent the lobby.
@@ -163,7 +223,7 @@ impl GameRoom {
         let (tx, _rx) = broadcast::channel(capacity);
         Self {
             game_id,
-            game: Mutex::new(game),
+            state: Mutex::new(RoomState::new(game)),
             tx,
             db,
             registries,
@@ -173,12 +233,19 @@ impl GameRoom {
     /// Attach a connection signed in as `member`: make it a member of the
     /// game if it isn't one, subscribe it, and build its first message.
     ///
-    /// All of it happens under the game's lock, which every change also
+    /// All of it happens under the room's lock, which every change also
     /// broadcasts under, so every event the subscription receives is one the
     /// first message doesn't already include. A lobby that this attach joins
     /// is broadcast before the subscription, so the joining connection is sent
     /// the lobby once, with its `joined` flag set. So are a started game's
     /// members, which the joining connection is sent only in its `Hello`.
+    ///
+    /// The connection counts towards its account being online from here until
+    /// it [`detach`](Self::detach)es. In a started game, an account this
+    /// brings online is broadcast after the members and before the
+    /// subscription, so the attaching connection learns it only from its
+    /// `Hello`, which names it online. A lobby's connections are counted, so
+    /// Start's `Hello`s are right, but nothing is broadcast for them.
     ///
     /// # Errors
     ///
@@ -186,21 +253,26 @@ impl GameRoom {
     /// [`AttachError::Db`] if storing the membership failed.
     pub(crate) async fn attach(&self, member: Member) -> Result<Attached, AttachError> {
         let account = member.account;
-        let mut game = self.game.lock().await;
-        if matches!(*game, RoomGame::Deleted) {
+        let mut state = self.state.lock().await;
+        if matches!(state.game, RoomGame::Deleted) {
             return Err(AttachError::Deleted);
         }
         let joined = lobby::add_member(&self.db, &self.game_id, account)
             .await
             .map_err(AttachError::Db)?;
-        let first = match &mut *game {
+        let came_online = state.connect(account);
+        let online = state.online();
+        let first = match &mut state.game {
             RoomGame::Live(session) => {
+                // As the lobby's below: nobody else to tell if a send fails.
                 if joined && session.join(member) {
-                    // As the lobby's below: nobody else to tell if it fails.
                     let members = session.live().members().to_vec();
                     let _ = self.tx.send(RoomEvent::Members(Arc::new(members)));
                 }
-                session.live().hello_for(account)
+                if came_online {
+                    let _ = self.tx.send(RoomEvent::Presence(Arc::new(online.clone())));
+                }
+                session.live().hello_for(account, online)
             }
             RoomGame::Lobby(lobby) => {
                 if joined && lobby.join(member) {
@@ -220,7 +292,7 @@ impl GameRoom {
 
     /// Resync a connection signed in as `account` whose subscription lagged:
     /// subscribe it again and build its first message, as
-    /// [`attach`](Self::attach) does, under the game's lock, so the new
+    /// [`attach`](Self::attach) does, under the room's lock, so the new
     /// subscription receives only events that first message doesn't include.
     ///
     /// Unlike `attach`, it stores no membership and broadcasts nothing: the
@@ -232,10 +304,10 @@ impl GameRoom {
     /// same way instead: [`Close::GAME_DELETED`] in a deleted room, and
     /// [`Close::NO_LONGER_A_MEMBER`] if `account` is no longer a member.
     pub(crate) async fn resync(&self, account: AccountId) -> Resync {
-        let game = self.game.lock().await;
-        let first = match &*game {
+        let state = self.state.lock().await;
+        let first = match &state.game {
             RoomGame::Live(session) if session.live().is_member(account) => {
-                session.live().hello_for(account)
+                session.live().hello_for(account, state.online())
             }
             RoomGame::Lobby(lobby) if lobby.is_member(account) => {
                 lobby_message(account, lobby.view(), false)
@@ -249,6 +321,21 @@ impl GameRoom {
             rx: self.tx.subscribe(),
             first,
         }))
+    }
+
+    /// Detach a connection signed in as `account` that
+    /// [`attach`](Self::attach) attached, once it has ended, however it
+    /// ended. In a started game, an account this takes offline is broadcast to
+    /// every other connection.
+    pub(crate) async fn detach(&self, account: AccountId) {
+        let mut state = self.state.lock().await;
+        let went_offline = state.disconnect(account);
+        if went_offline && matches!(state.game, RoomGame::Live(_)) {
+            // Sent under the room's lock, as every change is. A send fails
+            // only when no connection is subscribed, and then nobody is there
+            // to tell.
+            let _ = self.tx.send(RoomEvent::Presence(Arc::new(state.online())));
+        }
     }
 
     /// Apply one lobby command, `command`, to the room's lobby: store what it
@@ -298,8 +385,8 @@ impl GameRoom {
         departing: Option<AccountId>,
         command: impl FnOnce(&mut Lobby) -> Result<(), LobbyRefusal>,
     ) -> Result<(), LobbyRefusal> {
-        let mut game = self.game.lock().await;
-        let RoomGame::Lobby(lobby) = &mut *game else {
+        let mut state = self.state.lock().await;
+        let RoomGame::Lobby(lobby) = &mut state.game else {
             // A deleted room is refused here too. Its connections never see
             // this refusal: the socket forwards the room's events before a
             // reply, and the queued `Deleted` closes it first.
@@ -322,7 +409,7 @@ impl GameRoom {
             Some(account) => RoomEvent::Departed { account, view },
             None => RoomEvent::Lobby(view),
         };
-        // Sent under the game's lock, which a connection attaching also holds
+        // Sent under the room's lock, which a connection attaching also holds
         // while it subscribes. A send fails only when no connection is
         // subscribed, and the one that sent this command is.
         let _ = self.tx.send(event);
@@ -360,8 +447,8 @@ impl GameRoom {
     /// [`LobbyRefusal::Failed`] if it couldn't otherwise be set up, or
     /// couldn't be stored.
     pub(crate) async fn start(&self, account: AccountId) -> Result<(), LobbyRefusal> {
-        let mut game = self.game.lock().await;
-        let RoomGame::Lobby(lobby) = &*game else {
+        let mut state = self.state.lock().await;
+        let RoomGame::Lobby(lobby) = &state.game else {
             return Err(LobbyRefusal::Started);
         };
         let start = lobby.start(account)?;
@@ -387,10 +474,13 @@ impl GameRoom {
         })?;
         let session = new_game.into_session(self.db.clone(), lobby.view().members);
         let live = Arc::new(session.live().clone());
-        *game = RoomGame::Live(Box::new(session));
-        // Sent under the game's lock, as every change is. A send fails only
+        state.game = RoomGame::Live(Box::new(session));
+        // Every account the lobby counted online is online in the started
+        // game.
+        let online = Arc::new(state.online());
+        // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that sent Start is.
-        let _ = self.tx.send(RoomEvent::Started(live));
+        let _ = self.tx.send(RoomEvent::Started { live, online });
         Ok(())
     }
 
@@ -410,8 +500,8 @@ impl GameRoom {
         investigator: InvestigatorId,
         to: AccountId,
     ) -> Result<(), Refusal> {
-        let mut game = self.game.lock().await;
-        let RoomGame::Live(session) = &mut *game else {
+        let mut state = self.state.lock().await;
+        let RoomGame::Live(session) = &mut state.game else {
             // A deleted room is refused here too, unseen, as
             // `apply_to_lobby` says.
             return Err(Refusal::NotStarted);
@@ -431,7 +521,7 @@ impl GameRoom {
                         Refusal::Failed
                     }
                 })?;
-        // Sent under the game's lock, as every change is. A send fails only
+        // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that asked is.
         let _ = self.tx.send(RoomEvent::Assigned(Arc::new(assigned)));
         Ok(())
@@ -450,8 +540,8 @@ impl GameRoom {
     /// if it already was; [`DeleteError::Db`] if the rows couldn't be
     /// deleted.
     pub(crate) async fn delete(&self, account: AccountId) -> Result<(), DeleteError> {
-        let mut game = self.game.lock().await;
-        let creator = match &*game {
+        let mut state = self.state.lock().await;
+        let creator = match &state.game {
             RoomGame::Lobby(lobby) => lobby.creator(),
             RoomGame::Live(session) => session.live().creator(),
             RoomGame::Deleted => return Err(DeleteError::Deleted),
@@ -462,8 +552,8 @@ impl GameRoom {
         store::delete_game(&self.db, &self.game_id)
             .await
             .map_err(DeleteError::Db)?;
-        *game = RoomGame::Deleted;
-        // Sent under the game's lock, as every change is. A send fails only
+        state.game = RoomGame::Deleted;
+        // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and then there is none to close.
         let _ = self.tx.send(RoomEvent::Deleted);
         Ok(())
@@ -584,7 +674,7 @@ mod tests {
 
         let Attached { first, .. } = attached(room.resync(sam).await);
 
-        let view = match &*room.game.lock().await {
+        let view = match &room.state.lock().await.game {
             RoomGame::Lobby(lobby) => lobby.view(),
             _ => panic!("the room is still a lobby"),
         };
@@ -615,8 +705,9 @@ mod tests {
 
         let Attached { mut rx, first } = attached(room.resync(sam).await);
 
-        let expected = match &*room.game.lock().await {
-            RoomGame::Live(session) => session.live().hello_for(sam),
+        // Nobody attached, so the Hello names nobody online.
+        let expected = match &room.state.lock().await.game {
+            RoomGame::Live(session) => session.live().hello_for(sam, BTreeSet::new()),
             _ => panic!("the room is started"),
         };
         assert_eq!(json(&first), json(&expected));

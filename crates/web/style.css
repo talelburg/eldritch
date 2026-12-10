@@ -53,6 +53,12 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     background: #e8a23d; color: #1a1a1a; border-radius: 3px;
     padding: 0 0.3em; font-size: 0.8em; font-weight: 600;
 }
+/* The account holding them has no live connection to the game. */
+.inv-tab.offline .tab-name { color: #888; }
+.tab-offline {
+    border: 1px solid #999; color: #666; border-radius: 3px;
+    padding: 0 0.3em; font-size: 0.8em;
+}
 /* The open tab's investigator, in two rows under their prompt strip: the
    investigator, in play and the threat area on top, the hand below. The hand
    row is one row of tiles tall, and the top row takes the rest of the panel,
@@ -718,11 +724,14 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .strip-roster { display: flex; gap: 0.75rem; list-style: none; margin: 0; padding: 0; }
 .start-strip .dismiss { margin-left: auto; }
 
-/* Whom the live prompt waits on, above the board: grey, with no controls. */
+/* Whom the live prompt waits on, above the board: grey, with the creator's
+   reassign control after the text while a holder it waits on is offline. */
 .waiting-strip, .lead-waiting {
     background: #ececec; color: #444; border: 1px solid #c8c8c8; border-radius: 4px;
     padding: 0.4rem 1rem; margin: 0.25rem 0;
 }
+.waiting-reassign { display: inline-block; margin-left: 0.75rem; }
+.waiting-reassign .more-menu-items { left: 0; right: auto; }
 
 /* On an investigator's tab while another account decides for them. */
 @keyframes spinner-turn { to { transform: rotate(360deg); } }
