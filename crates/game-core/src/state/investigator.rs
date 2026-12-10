@@ -232,8 +232,8 @@ impl Investigator {
     /// `None` when the code is absent from `cards`, or resolves to any other
     /// kind of card. This is the one place that question is answered: the
     /// panicking [`max_health`](Self::max_health) /
-    /// [`max_sanity`](Self::max_sanity) and the web client's `Hello` skew
-    /// guard both call it, so a new way for capacity to fail reaches both.
+    /// [`max_sanity`](Self::max_sanity) call it, and so does every caller that
+    /// must know beforehand whether they would panic.
     #[must_use]
     pub fn capacity(&self, cards: &CardRegistry) -> Option<Capacity> {
         match (cards.metadata_for)(&self.investigator_card.code)?.kind {
@@ -247,10 +247,10 @@ impl Investigator {
     /// # Panics
     ///
     /// If the investigator card doesn't resolve to an investigator card in
-    /// `cards`. That is a broken state, surfaced rather than defaulted (#586).
+    /// `cards`. That is a broken state, surfaced rather than defaulted.
     #[must_use]
     pub fn max_health(&self, cards: &CardRegistry) -> u8 {
-        self.printed_capacity(cards).health
+        self.expect_capacity(cards).health
     }
 
     /// Maximum sanity (printed). See [`Self::max_health`].
@@ -260,11 +260,11 @@ impl Investigator {
     /// As [`Self::max_health`].
     #[must_use]
     pub fn max_sanity(&self, cards: &CardRegistry) -> u8 {
-        self.printed_capacity(cards).sanity
+        self.expect_capacity(cards).sanity
     }
 
     /// [`capacity`](Self::capacity), panicking where the accessors do.
-    fn printed_capacity(&self, cards: &CardRegistry) -> Capacity {
+    fn expect_capacity(&self, cards: &CardRegistry) -> Capacity {
         self.capacity(cards).unwrap_or_else(|| {
             panic!(
                 "investigator card {} does not resolve to an investigator card in the registry",
@@ -635,11 +635,9 @@ mod investigator_card_tests {
 mod capacity_tests {
     use std::sync::OnceLock;
 
-    use card_dsl::card_data::{CardKind, CardMetadata, Class};
+    use card_dsl::card_data::{CardMetadata, Class};
 
-    use super::Capacity;
-    use crate::card_registry::CardRegistry;
-    use crate::state::{CardCode, Skills};
+    use super::*;
     use crate::test_support;
 
     /// An investigator printing health and sanity that differ, so a swap
