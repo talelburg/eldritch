@@ -1,9 +1,10 @@
 //! `SQLite` persistence: connection pool + schema migrations.
 
 use std::str::FromStr;
+use std::time::Duration;
 
 use sqlx::migrate::Migrator;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Error, SqlitePool};
 
 /// Open a connection pool to `database_url`, creating the database file
@@ -13,14 +14,32 @@ use sqlx::{Error, SqlitePool};
 /// `sqlite::memory:`. Migrations are applied separately via
 /// [`MIGRATOR`]; this only establishes the pool.
 ///
+/// Every connection pins its options rather than riding on sqlx's defaults:
+///
+/// - **WAL journaling**, so a read such as listing a player's games proceeds
+///   while another game commits.
+/// - **`synchronous = FULL`**, so a committed answer survives a power loss.
+///   The server writes a few times a minute, so the fsync cost doesn't matter.
+/// - **A 5 s lock wait.** That is sqlx's default too, but
+///   `deploy/eldritch-backup.sh` sizes its own wait on it, so it is set here
+///   where an upgrade can't silently change it.
+///
 /// # Errors
 ///
 /// Returns [`sqlx::Error`] if `database_url` is not a valid `SQLite` URL or the
 /// pool cannot open a connection (e.g. the file's directory is not writable).
 pub async fn connect_pool(database_url: &str) -> Result<SqlitePool, Error> {
-    let options = SqliteConnectOptions::from_str(database_url)?.create_if_missing(true);
+    let options = SqliteConnectOptions::from_str(database_url)?
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Full)
+        .busy_timeout(BUSY_TIMEOUT);
     SqlitePoolOptions::new().connect_with(options).await
 }
+
+/// How long a connection waits on another's lock before failing, which
+/// `deploy/eldritch-backup.sh`'s own wait is sized against.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Embedded SQL migrations, applied in order at startup.
 ///
