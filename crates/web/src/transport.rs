@@ -39,9 +39,10 @@ const SCENARIO_ID: &str = "the-gathering";
 pub type OutboundTx = UnboundedSender<ClientMessage>;
 
 /// Start the transport: provide an `OutboundTx` and the HTTP [`DeleteGame`]
-/// into context, then spawn the connect loop, which decodes every frame
-/// against the card registry provided at mount. Call once from `App` (wasm
+/// into context, then spawn the connect loop. Call once from `App` (wasm
 /// only).
+///
+/// The loop decodes every frame against the card registry provided at mount.
 pub fn start(store: Store) {
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     // A tab brought back to the front pings at once, rather than waiting on a

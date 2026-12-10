@@ -1350,24 +1350,45 @@ mod tests {
         assert_eq!(s.log.len(), 1, "setup's events are logged");
     }
 
-    #[test]
-    fn a_hello_seating_an_investigator_this_corpus_lacks_is_a_version_mismatch() {
-        // A dev server whose corpus gained an investigator this bundle's
-        // doesn't have: the build ids agree ("dev"), the state deserializes,
-        // and the board's capacity lookup would panic on the seat.
-        let mut unknown = test_support::test_investigator(1);
-        unknown.investigator_card.code = CardCode::new("99999");
-        let frame = hello_frame_of(
+    /// The JSON frame of a `Hello` from this build seating one investigator
+    /// whose investigator card has the code `code`.
+    fn hello_frame_seating(code: &str) -> String {
+        let mut investigator = test_support::test_investigator(1);
+        investigator.investigator_card.code = CardCode::new(code);
+        hello_frame_of(
             protocol::build_id(),
-            GameStateBuilder::new().with_investigator(unknown).build(),
+            GameStateBuilder::new()
+                .with_investigator(investigator)
+                .build(),
             vec![LogBatch::setup(vec![Event::ScenarioStarted])],
-        );
+        )
+    }
+
+    /// Assert `frame` is refused as a version mismatch, taking nothing in.
+    fn assert_refused_as_skew(frame: &str) {
         let mut s = ClientState::default();
-        let received = receive(&mut s, &cards::TEST_REGISTRY, &frame);
+        let received = receive(&mut s, &cards::TEST_REGISTRY, frame);
         assert_eq!(received, Received::VersionMismatch);
         assert_eq!(s.status, ConnStatus::VersionMismatch);
         assert_eq!(s.game, None, "a skewed Hello's state is not taken");
         assert!(s.log.is_empty(), "a skewed Hello's events are not logged");
+    }
+
+    #[test]
+    fn a_hello_seating_an_investigator_this_corpus_lacks_is_a_version_mismatch() {
+        // A dev server whose corpus gained an investigator this bundle's
+        // doesn't have: the build ids agree ("dev"), the state deserializes,
+        // and the board's capacity lookup would panic on the seat. The code
+        // is ArkhamDB-shaped on purpose, standing in for a card from a newer
+        // corpus than the test registry's.
+        assert_refused_as_skew(&hello_frame_seating("99999"));
+    }
+
+    #[test]
+    fn a_hello_seating_a_card_that_is_not_an_investigator_is_a_version_mismatch() {
+        // The code resolves, but to an asset (Machete 01020): the capacity
+        // lookup panics on this too.
+        assert_refused_as_skew(&hello_frame_seating("01020"));
     }
 
     /// The JSON frame of a `Lobby` from build `build`, created by account 1
