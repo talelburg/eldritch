@@ -540,13 +540,15 @@ async fn an_upgrade_from_a_foreign_origin_is_refused_as_forbidden() {
     assert_eq!(outcome.err(), Some(StatusCode::FORBIDDEN));
 }
 
-/// Require `ws` to have connected and its first message to be a `Hello`.
-async fn assert_hello(ws: Result<common::Client, StatusCode>) {
-    let mut ws = ws.expect("the upgrade goes through");
-    match common::recv_within(&mut ws).await {
-        ServerMessage::Hello { .. } => {}
-        other => panic!("expected Hello, got {other:?}"),
-    }
+#[tokio::test]
+async fn an_upgrade_from_another_port_on_the_public_host_is_refused_as_forbidden() {
+    let addr = spawn_server_at_public_origin("g-foreign-port").await;
+
+    // A LAN neighbour: the public origin's host, served from another port.
+    let outcome =
+        common::connect_from_origin(addr, "g-foreign-port", "https://eldritch.example:8443").await;
+
+    assert_eq!(outcome.err(), Some(StatusCode::FORBIDDEN));
 }
 
 #[tokio::test]
@@ -554,9 +556,11 @@ async fn an_upgrade_from_the_public_origin_connects() {
     let addr = spawn_server_at_public_origin("g-same-origin").await;
 
     // The browser form: no trailing `/`, unlike the configured URL.
-    let ws = common::connect_from_origin(addr, "g-same-origin", "https://eldritch.example").await;
+    let mut ws = common::connect_from_origin(addr, "g-same-origin", "https://eldritch.example")
+        .await
+        .expect("the upgrade goes through");
 
-    assert_hello(ws).await;
+    hello_prompt(common::recv_within(&mut ws).await);
 }
 
 #[tokio::test]
@@ -564,9 +568,9 @@ async fn an_upgrade_with_no_origin_connects_when_a_public_origin_is_set() {
     let addr = spawn_server_at_public_origin("g-no-origin").await;
 
     // `connect` sends no `Origin`, and tungstenite adds none.
-    let ws = common::connect(addr, "g-no-origin").await;
+    let mut ws = common::connect(addr, "g-no-origin").await;
 
-    assert_hello(Ok(ws)).await;
+    hello_prompt(common::recv_within(&mut ws).await);
 }
 
 #[tokio::test]
@@ -575,7 +579,9 @@ async fn an_upgrade_from_any_origin_connects_when_no_public_origin_is_set() {
     common::create_game(&pool, "g-unchecked").await;
     let addr = common::spawn_server(pool).await;
 
-    let ws = common::connect_from_origin(addr, "g-unchecked", "https://evil.example").await;
+    let mut ws = common::connect_from_origin(addr, "g-unchecked", "https://evil.example")
+        .await
+        .expect("the upgrade goes through");
 
-    assert_hello(ws).await;
+    hello_prompt(common::recv_within(&mut ws).await);
 }
