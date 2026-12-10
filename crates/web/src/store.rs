@@ -320,14 +320,17 @@ impl ClientState {
 
     /// Fold the server's `answer` to this client's delete of `game_id` into
     /// the state: a game deleted, or already gone, leaves the "Your games"
-    /// listing, and a toast says why a delete didn't go through.
+    /// listing, and a toast says why a delete didn't go through. An
+    /// [`DeleteAnswer::Unauthorized`] changes nothing: the sign-in screen
+    /// stands in for the page instead.
     pub fn delete_answered(&mut self, game_id: &GameId, answer: DeleteAnswer) {
-        let toast = match answer {
-            DeleteAnswer::Deleted => None,
-            DeleteAnswer::NotFound => Some("This game was already deleted"),
-            DeleteAnswer::Failed => Some("Couldn't delete the game, try again."),
+        let (gone, toast) = match answer {
+            DeleteAnswer::Deleted => (true, None),
+            DeleteAnswer::NotFound => (true, Some("This game was already deleted")),
+            DeleteAnswer::Failed => (false, Some("Couldn't delete the game, try again.")),
+            DeleteAnswer::Unauthorized => (false, None),
         };
-        if answer != DeleteAnswer::Failed {
+        if gone {
             if let Some(games) = &mut self.games {
                 games.retain(|entry| entry.game_id != *game_id);
             }
@@ -391,8 +394,25 @@ pub enum DeleteAnswer {
     /// The server has no such game: it was deleted already, from another tab
     /// or by another device.
     NotFound,
-    /// Anything else: refused, or the server failed.
+    /// The request wasn't signed in: the session ended since boot. The
+    /// transport shows the sign-in screen rather than folding this in.
+    Unauthorized,
+    /// Anything else: no response, refused, or the server failed.
     Failed,
+}
+
+impl DeleteAnswer {
+    /// Sort the answer to a `DELETE /games/{id}` from the `status`, if a
+    /// response arrived at all.
+    #[must_use]
+    pub fn from_status(status: Option<u16>) -> Self {
+        match status {
+            Some(NO_CONTENT) => Self::Deleted,
+            Some(NOT_FOUND) => Self::NotFound,
+            Some(UNAUTHORIZED) => Self::Unauthorized,
+            _ => Self::Failed,
+        }
+    }
 }
 
 /// What came of this client's `POST /games`, sorted from what arrived by
@@ -409,7 +429,11 @@ pub enum CreateAnswer {
 }
 
 /// HTTP 401, which the server answers when the request isn't signed in.
-const UNAUTHORIZED: u16 = 401;
+pub(crate) const UNAUTHORIZED: u16 = 401;
+/// HTTP 204, which the server answers a delete it carried out with.
+const NO_CONTENT: u16 = 204;
+/// HTTP 404, which the server answers a delete of a game it has no row of with.
+const NOT_FOUND: u16 = 404;
 
 impl CreateAnswer {
     /// Sort the answer to a `POST /games` from the `status`, if a response
@@ -2219,6 +2243,40 @@ mod tests {
             CreateAnswer::from_response(None, None),
             CreateAnswer::Failed
         );
+    }
+
+    #[test]
+    fn a_204_to_a_delete_is_deleted() {
+        assert_eq!(DeleteAnswer::from_status(Some(204)), DeleteAnswer::Deleted);
+    }
+
+    #[test]
+    fn a_404_to_a_delete_is_not_found() {
+        assert_eq!(DeleteAnswer::from_status(Some(404)), DeleteAnswer::NotFound);
+    }
+
+    #[test]
+    fn a_401_to_a_delete_is_unauthorized() {
+        assert_eq!(
+            DeleteAnswer::from_status(Some(401)),
+            DeleteAnswer::Unauthorized
+        );
+    }
+
+    #[test]
+    fn another_status_to_a_delete_is_failed() {
+        for status in [200, 403, 500, 503] {
+            assert_eq!(
+                DeleteAnswer::from_status(Some(status)),
+                DeleteAnswer::Failed,
+                "status {status}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_response_to_a_delete_is_failed() {
+        assert_eq!(DeleteAnswer::from_status(None), DeleteAnswer::Failed);
     }
 
     #[test]

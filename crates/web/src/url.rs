@@ -8,6 +8,7 @@
 
 use form_urlencoded::Serializer;
 use protocol::{GameId, RETURN_TO_PARAM};
+use uuid::Uuid;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 #[cfg(target_arch = "wasm32")]
@@ -47,7 +48,7 @@ pub fn game_from_path(path: &str) -> GameInPath {
     };
     if id.is_empty() || id.contains('/') {
         GameInPath::NoGame
-    } else if uuid::Uuid::try_parse(id).is_ok() {
+    } else if Uuid::try_parse(id).is_ok() {
         GameInPath::Game(GameId::new(id))
     } else {
         GameInPath::Malformed

@@ -12,7 +12,7 @@ use futures::future::Fuse;
 use futures::stream::SplitSink;
 use futures::{select, FutureExt as _, SinkExt as _, StreamExt as _};
 use game_core::scenario::ScenarioId;
-use gloo_net::http::Request;
+use gloo_net::http::{Request, Response};
 use gloo_net::websocket::futures::WebSocket;
 use gloo_net::websocket::{Message, WebSocketError};
 use gloo_timers::future::{IntervalStream, TimeoutFuture};
@@ -25,17 +25,13 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::delete_game::DeleteGame;
 use crate::socket_ending::{self, NextStep, SocketEnding};
-use crate::store::{self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Store};
+use crate::store::{
+    self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Store, UNAUTHORIZED,
+};
 use crate::url::{self, GameInPath};
 
 /// The scenario every new game plays: The Gathering is the only one.
 const SCENARIO_ID: &str = "the-gathering";
-/// HTTP 401, which the server answers when the request isn't signed in.
-const UNAUTHORIZED: u16 = 401;
-/// HTTP 204, which the server answers a delete it carried out with.
-const NO_CONTENT: u16 = 204;
-/// HTTP 404, which the server answers a delete of a game it has no row of with.
-const NOT_FOUND: u16 = 404;
 
 /// Sender the views use to submit actions; cloneable, survives reconnects.
 pub type OutboundTx = UnboundedSender<ClientMessage>;
@@ -217,8 +213,6 @@ async fn fetch_games(store: Store) {
 /// unexpected status, a body that won't decode) says so in a toast
 /// ([`ClientState::create_failed`]). No outcome touches the status: creating
 /// a game is a one-off request, not the connection.
-///
-/// [`ClientState::create_failed`]: crate::store::ClientState::create_failed
 async fn create_game(store: Store, request: CreateGameRequest) -> Option<GameId> {
     let (status, game_id) = match post_games(&request).await {
         Some(resp) => {
@@ -247,7 +241,7 @@ async fn create_game(store: Store, request: CreateGameRequest) -> Option<GameId>
 /// Send `POST /games` with `request` as its body, and return the response, or
 /// `None` if none arrived: the body wouldn't build or the request didn't go
 /// through.
-async fn post_games(request: &CreateGameRequest) -> Option<gloo_net::http::Response> {
+async fn post_games(request: &CreateGameRequest) -> Option<Response> {
     Request::post("/games")
         .json(request)
         .ok()?
@@ -261,24 +255,19 @@ async fn post_games(request: &CreateGameRequest) -> Option<gloo_net::http::Respo
 /// this page shows leaves when the server closes the socket as deleted.
 /// Signed out since boot, show the sign-in screen instead. Every answer but a
 /// delete says so in a toast ([`ClientState::delete_answered`]).
-///
-/// [`ClientState::delete_answered`]: crate::store::ClientState::delete_answered
 async fn delete_game(store: Store, game_id: GameId) {
     let path = format!("/games/{}", game_id.as_str());
     let status = Request::delete(&path)
         .send()
         .await
+        .ok()
         .map(|resp| resp.status());
-    let answer = match status {
-        Ok(UNAUTHORIZED) => {
+    match DeleteAnswer::from_status(status) {
+        DeleteAnswer::Unauthorized => {
             check_sign_in(store).await;
-            return;
         }
-        Ok(NO_CONTENT) => DeleteAnswer::Deleted,
-        Ok(NOT_FOUND) => DeleteAnswer::NotFound,
-        _ => DeleteAnswer::Failed,
-    };
-    store.update(|s| s.delete_answered(&game_id, answer));
+        answer => store.update(|s| s.delete_answered(&game_id, answer)),
+    }
 }
 
 /// One socket lifetime: open, pump inbound->reduce and outbound->sink,

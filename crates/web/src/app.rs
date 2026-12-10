@@ -219,14 +219,16 @@ fn LockBanner() -> impl IntoView {
 /// version-mismatch overlay. Each shows only at a status other than
 /// `Connected`, so all of them sit outside the lockout wrapper.
 ///
-/// The toast sits among them too, so it shows over the lobby whose command
-/// was refused. It is not a screen: it takes no input.
+/// The toast sits among them too, so it shows over the screen it is about: a
+/// lobby whose command was refused, or a page whose New game or delete
+/// failed. It is not a screen: it takes no input.
 ///
 /// The home page and the lobby only render pre-game. The sign-in screen covers
 /// the rest, since nothing behind it answers while signed out. The unresumable overlay is
-/// terminal and covers the board it can't resume. The version-mismatch overlay
-/// is last, and stacks above everything: it is terminal, so nothing it covers
-/// can still be acted on.
+/// terminal and covers the board it can't resume. The toast stacks above both,
+/// so a failed New game on the unresumable overlay says so. The
+/// version-mismatch overlay is last, and stacks above everything, the toast
+/// included: it is terminal, so nothing it covers can still be acted on.
 #[component]
 fn Screens() -> impl IntoView {
     view! {
