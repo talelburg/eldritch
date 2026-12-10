@@ -697,7 +697,7 @@ mod capacity_tests {
     fn max_health_panics_on_an_unresolvable_investigator_card() {
         let mut inv = test_support::test_investigator(1);
         inv.investigator_card.code = CardCode::new("99999");
-        let _ = inv.max_health(&test_support::TEST_REGISTRY);
+        let _health = inv.max_health(&test_support::TEST_REGISTRY);
     }
 
     #[test]
