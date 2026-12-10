@@ -351,6 +351,52 @@ async fn a_frame_that_does_not_parse_is_refused_as_malformed() {
 }
 
 #[tokio::test]
+async fn an_answer_whose_write_fails_is_refused_as_failed_and_leaves_the_game_unchanged() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-write-fails").await;
+    let addr = common::spawn_server(pool.clone()).await;
+
+    let mut ws = common::connect(addr, "g-write-fails").await;
+    let prompt = hello_prompt(common::recv(&mut ws).await);
+
+    // The database refuses every action row, while still serving reads: a
+    // fresh connection's session lookup needs it.
+    sqlx::query(
+        "CREATE TRIGGER refuse_actions BEFORE INSERT ON actions \
+         BEGIN SELECT RAISE(ABORT, 'refused by the test'); END",
+    )
+    .execute(&pool)
+    .await
+    .expect("install the trigger");
+
+    common::send(&mut ws, &keep_opening_hand(prompt)).await;
+    match common::recv_within(&mut ws).await {
+        ServerMessage::Rejected(Refusal::Failed) => {}
+        other => panic!("expected a Failed refusal, got {other:?}"),
+    }
+
+    sqlx::query("DROP TRIGGER refuse_actions")
+        .execute(&pool)
+        .await
+        .expect("drop the trigger");
+
+    // The first socket stays open, so the fresh one is shown the live game
+    // rather than one rebuilt from the database.
+    let mut fresh = common::connect(addr, "g-write-fails").await;
+    assert_eq!(
+        hello_prompt(common::recv(&mut fresh).await),
+        prompt,
+        "the failed answer moved the game on"
+    );
+
+    common::send(&mut fresh, &keep_opening_hand(prompt)).await;
+    match common::recv_within(&mut fresh).await {
+        ServerMessage::Applied(applied) => assert_eq!(applied.answered, prompt),
+        other => panic!("expected Applied, got {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn a_ping_is_answered_with_a_pong_to_that_socket_only() {
     let pool = common::memory_pool().await;
     common::create_game(&pool, "g-ping").await;
