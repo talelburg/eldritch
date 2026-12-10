@@ -47,7 +47,8 @@ pub fn start(store: Store) {
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     // A tab brought back to the front pings at once, rather than waiting on a
     // ping timer the browser may have throttled while the tab was hidden. A
-    // dead socket then ends through the silence timeout. The listener lasts as
+    // dead socket then ends when that ping's send fails, or through the
+    // silence timeout if the send goes through. The listener lasts as
     // long as the page, so its handle is never used to remove it.
     let ping_tx = tx.clone();
     let _ = window_event_listener_untyped("visibilitychange", move |_| {
@@ -249,11 +250,11 @@ async fn delete_game(store: Store, game_id: GameId) {
 }
 
 /// One socket lifetime: open, pump inbound->reduce and outbound->sink,
-/// pinging every [`protocol::PING_INTERVAL`], until close or until the server
-/// is silent for [`protocol::CLIENT_SILENCE_TIMEOUT`]. The `Hello` or `Lobby`
-/// the socket opens with sets the status, and `attempt` back to 0. The returned
-/// [`ConnectOutcome`] tells the reconnect loop whether the server is
-/// unreachable, the frames were skewed, or how the socket ended.
+/// pinging every [`protocol::PING_INTERVAL`], until close, until a send fails,
+/// or until the server is silent for [`protocol::CLIENT_SILENCE_TIMEOUT`].
+/// The `Hello` or `Lobby` the socket opens with sets the status, and `attempt`
+/// back to 0. The returned [`ConnectOutcome`] tells the reconnect loop whether
+/// the server is unreachable, the frames were skewed, or how the socket ended.
 ///
 /// Until the `Hello`, the board still shows the state from before the drop, so
 /// the status stays what it was and the board stays locked. A `Reconnecting`
@@ -281,15 +282,22 @@ async fn connect_once(
     let mut version_mismatch = false;
     let mut ping = IntervalStream::new(millis(protocol::PING_INTERVAL)).fuse();
     let mut silence = silence_deadline();
-    let mut silent = false;
+    // A silent server, or a send the socket refused: either way the socket is
+    // dead without a close code to sort it by.
+    let mut dead = false;
 
     loop {
         select! {
             () = silence => {
-                silent = true;
+                dead = true;
                 break;
             }
-            _ = ping.next() => send(&mut write, &ClientMessage::Ping).await,
+            _ = ping.next() => {
+                if !send(&mut write, &ClientMessage::Ping).await {
+                    dead = true;
+                    break;
+                }
+            }
             incoming = read.next() => match incoming {
                 Some(Ok(Message::Text(txt))) => {
                     // Any server frame proves the connection alive.
@@ -322,8 +330,13 @@ async fn connect_once(
                 None => break,
             },
             outbound = rx.next() => {
+                // A refused send loses the click; the reconnect's `Hello`
+                // re-renders the prompt for the player to click again.
                 if let Some(message) = outbound {
-                    send(&mut write, &message).await;
+                    if !send(&mut write, &message).await {
+                        dead = true;
+                        break;
+                    }
                 }
             }
         }
@@ -332,22 +345,27 @@ async fn connect_once(
     while rx.try_recv().is_ok() {}
     if version_mismatch {
         ConnectOutcome::VersionMismatch
-    } else if silent {
+    } else if dead {
         // Dropping the socket's halves closes it. Sorted directly rather than
-        // by close code: a silent server is a disconnect, before or after
-        // `Hello`, and never a reason to leave the game.
+        // by close code: a silent server or a refused send is a disconnect,
+        // before or after `Hello`, and never a reason to leave the game.
         ConnectOutcome::Ended(SocketEnding::Disconnected)
     } else {
         ConnectOutcome::Ended(socket_ending::sort(close_code))
     }
 }
 
-/// Send `message` on the socket, best-effort: a failed send means the socket
-/// is ending, and its close is read on the inbound side.
-async fn send(write: &mut SplitSink<WebSocket, Message>, message: &ClientMessage) {
-    if let Ok(json) = serde_json::to_string(message) {
-        let _ = write.send(Message::Text(json)).await;
-    }
+/// Send `message` on the socket, returning whether the socket took it. A
+/// `false` means the socket is failing, and [`connect_once`] ends the lifetime
+/// on it rather than waiting for the silence timeout.
+///
+/// A message that won't serialize isn't a socket failure, so it reports
+/// success; a [`ClientMessage`] always serializes.
+async fn send(write: &mut SplitSink<WebSocket, Message>, message: &ClientMessage) -> bool {
+    let Ok(json) = serde_json::to_string(message) else {
+        return true;
+    };
+    write.send(Message::Text(json)).await.is_ok()
 }
 
 /// A timer that fires once the server has been silent for
