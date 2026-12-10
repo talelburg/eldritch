@@ -311,7 +311,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    so the modals inside it stack against the screens outside it by z-index. */
 .board-lock { display: contents; }
 /* Why the board is locked. Above the in-game modals (28/29), below the sign-in
-   screen and the version-mismatch card (38-41), which explain themselves. */
+   screen and the version-mismatch card (38-42), which explain themselves. */
 .lock-banner {
     position: fixed; top: 0; left: 0; right: 0; z-index: 35;
     background: #444; color: #fff; text-align: center;
@@ -741,10 +741,13 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     vertical-align: middle; animation: spinner-turn 0.9s linear infinite;
 }
 
-/* Toast: why a lobby command was refused. Above the lobby (30) and the lock
-   banner (35), below the terminal overlays (38 and up). */
+/* Toast: why a lobby command, a delete or a New game didn't go through. Above
+   the lobby (30), the lock banner (35), the Delete confirmation (36/37), and
+   the sign-in screen and unresumable-game overlay (38/39), whose New game
+   button can fail with one. Below the version-mismatch overlay (41/42), from
+   which nothing can be created. */
 .toast {
-    position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); z-index: 36;
+    position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); z-index: 40;
     background: #1a1a2e; color: #fff; border-radius: 6px; padding: 0.6rem 1.2rem;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
@@ -868,13 +871,14 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 
 /* Version-mismatch overlay (#770): the same scrim-and-card shape as the
    skill-test modal, stacked above every other overlay (including the pre-game
-   screens at 30). The state is terminal — the transport has stopped reconnecting
-   — so anything it covers is already unreachable, and the board stays visible
-   beneath the scrim as evidence of what was happening when the skew hit. No
-   click handler on the scrim: there is nothing to dismiss back to. */
-.vm-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.6); }
+   screens at 30) and the toast (40). The state is terminal — the transport has
+   stopped reconnecting — so anything it covers is already unreachable, and the
+   board stays visible beneath the scrim as evidence of what was happening when
+   the skew hit. No click handler on the scrim: there is nothing to dismiss back
+   to. */
+.vm-backdrop { position: fixed; inset: 0; z-index: 41; background: rgba(0, 0, 0, 0.6); }
 .version-mismatch {
-    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 41;
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 42;
     max-width: 26rem; background: #fff; border: 2px solid #a11; border-radius: 6px;
     padding: 1rem 1.5rem; text-align: center;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
@@ -892,7 +896,8 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 /* Unresumable-game overlay: the version-mismatch overlay's scrim-and-card
    shape, at the sign-in screen's level (38/39); the statuses that show them are
    exclusive. Terminal: the transport has stopped retrying, so there is nothing
-   to dismiss back to. */
+   to dismiss back to. Below the toast (40), which says why its New game
+   didn't go through. */
 .ur-backdrop { position: fixed; inset: 0; z-index: 38; background: rgba(0, 0, 0, 0.6); }
 .unresumable {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 39;
