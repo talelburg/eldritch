@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardKind;
 use game_core::action::{InputResponse, PlayerAction};
+use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
 use game_core::event::Event;
 use game_core::state::investigator::InvestigatorId;
@@ -520,8 +522,9 @@ pub enum Received {
     Lobby,
     /// Any other frame, reduced in.
     Message,
-    /// A `Hello` from another build, or a frame that didn't parse: the status
-    /// is `VersionMismatch`, nothing was reduced, and the transport stops.
+    /// A `Hello` from another build or seating an investigator this client's
+    /// cards don't know, or a frame that didn't parse: the status is
+    /// `VersionMismatch`, nothing was reduced, and the transport stops.
     VersionMismatch,
 }
 
@@ -547,8 +550,10 @@ struct BuildOnly {
 /// [`ConnStatus::VersionMismatch`] and reduces nothing. Any other frame, or
 /// one from this build, is parsed in full and [`reduce`]d. A `Hello` also sets
 /// the status `Connected`, and a `Lobby` sets it `InLobby`, in the same update
-/// as what they carry. A frame that doesn't parse is a wire-format skew too.
-pub fn receive(state: &mut ClientState, frame: &str) -> Received {
+/// as what they carry. A frame that doesn't parse is a wire-format skew too,
+/// and so is a `Hello` seating an investigator whose card `cards` doesn't
+/// resolve to an investigator: the server's corpus isn't this client's.
+pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Received {
     if let Ok(FirstFrameBuild { hello, lobby }) = serde_json::from_str(frame) {
         if hello
             .or(lobby)
@@ -562,6 +567,12 @@ pub fn receive(state: &mut ClientState, frame: &str) -> Received {
         state.status = ConnStatus::VersionMismatch;
         return Received::VersionMismatch;
     };
+    if let ServerMessage::Hello { state: game, .. } = &msg {
+        if !seats_only_known_investigators(game, cards) {
+            state.status = ConnStatus::VersionMismatch;
+            return Received::VersionMismatch;
+        }
+    }
     let received = match msg {
         ServerMessage::Hello { .. } => Received::Hello,
         ServerMessage::Lobby { .. } => Received::Lobby,
@@ -574,6 +585,18 @@ pub fn receive(state: &mut ClientState, frame: &str) -> Received {
         Received::Message | Received::VersionMismatch => {}
     }
     received
+}
+
+/// Whether every investigator `game` seats has an investigator card `cards`
+/// knows. One that doesn't is corpus skew: a server whose corpus has a card
+/// this client's lacks, which the build id can't see when both say `"dev"`.
+/// The board's capacity lookup (`max_health` / `max_sanity`) panics on such a
+/// seat, so the `Hello` carrying it is refused rather than rendered.
+fn seats_only_known_investigators(game: &GameState, cards: &CardRegistry) -> bool {
+    game.investigators.values().all(|investigator| {
+        (cards.metadata_for)(&investigator.investigator_card.code)
+            .is_some_and(|meta| matches!(meta.kind, CardKind::Investigator { .. }))
+    })
 }
 
 /// Fold one server message into the client state. Data only — never
@@ -1284,6 +1307,12 @@ mod tests {
     /// The JSON frame of a `Hello` from build `build`, carrying the event log
     /// `log`.
     fn hello_frame(build: &str, log: Vec<LogBatch>) -> String {
+        hello_frame_of(build, sample_state(), log)
+    }
+
+    /// The JSON frame of a `Hello` from build `build`, carrying `state` and
+    /// the event log `log`.
+    fn hello_frame_of(build: &str, state: GameState, log: Vec<LogBatch>) -> String {
         serde_json::to_string(&ServerMessage::Hello {
             build: build.to_string(),
             you: ACCOUNT_1,
@@ -1292,7 +1321,7 @@ mod tests {
             assigned: Assignment::all_to(ACCOUNT_1, [InvestigatorId(1)]),
             online: BTreeSet::from([ACCOUNT_1]),
             prompt: LogPosition(0),
-            state: Box::new(sample_state()),
+            state: Box::new(state),
             outcome: EngineOutcome::Done,
             log,
         })
@@ -1309,6 +1338,7 @@ mod tests {
         let mut s = ClientState::default();
         let received = receive(
             &mut s,
+            &cards::TEST_REGISTRY,
             &hello_frame(
                 protocol::build_id(),
                 vec![LogBatch::setup(vec![Event::ScenarioStarted])],
@@ -1318,6 +1348,26 @@ mod tests {
         assert_eq!(s.status, ConnStatus::Connected);
         assert!(s.game.is_some(), "the Hello's state is reduced in");
         assert_eq!(s.log.len(), 1, "setup's events are logged");
+    }
+
+    #[test]
+    fn a_hello_seating_an_investigator_this_corpus_lacks_is_a_version_mismatch() {
+        // A dev server whose corpus gained an investigator this bundle's
+        // doesn't have: the build ids agree ("dev"), the state deserializes,
+        // and the board's capacity lookup would panic on the seat.
+        let mut unknown = test_support::test_investigator(1);
+        unknown.investigator_card.code = CardCode::new("99999");
+        let frame = hello_frame_of(
+            protocol::build_id(),
+            GameStateBuilder::new().with_investigator(unknown).build(),
+            vec![LogBatch::setup(vec![Event::ScenarioStarted])],
+        );
+        let mut s = ClientState::default();
+        let received = receive(&mut s, &cards::TEST_REGISTRY, &frame);
+        assert_eq!(received, Received::VersionMismatch);
+        assert_eq!(s.status, ConnStatus::VersionMismatch);
+        assert_eq!(s.game, None, "a skewed Hello's state is not taken");
+        assert!(s.log.is_empty(), "a skewed Hello's events are not logged");
     }
 
     /// The JSON frame of a `Lobby` from build `build`, created by account 1
@@ -1347,7 +1397,11 @@ mod tests {
     #[test]
     fn a_lobby_from_this_build_shows_the_lobby() {
         let mut s = ClientState::default();
-        let received = receive(&mut s, &lobby_frame(protocol::build_id(), true));
+        let received = receive(
+            &mut s,
+            &cards::TEST_REGISTRY,
+            &lobby_frame(protocol::build_id(), true),
+        );
         assert_eq!(received, Received::Lobby);
         assert_eq!(s.status, ConnStatus::InLobby);
         assert_eq!(s.you, Some(AccountId(2)));
@@ -1358,7 +1412,11 @@ mod tests {
     #[test]
     fn a_lobby_from_another_build_is_a_version_mismatch_that_reduces_nothing() {
         let mut s = ClientState::default();
-        let received = receive(&mut s, &lobby_frame(&another_build(), true));
+        let received = receive(
+            &mut s,
+            &cards::TEST_REGISTRY,
+            &lobby_frame(&another_build(), true),
+        );
         assert_eq!(received, Received::VersionMismatch);
         assert_eq!(s.status, ConnStatus::VersionMismatch);
         assert_eq!(s.lobby, None);
@@ -1367,16 +1425,32 @@ mod tests {
     #[test]
     fn the_joined_banner_outlasts_the_lobbies_after_it() {
         let mut s = ClientState::default();
-        receive(&mut s, &lobby_frame(protocol::build_id(), true));
-        receive(&mut s, &lobby_frame(protocol::build_id(), false));
+        receive(
+            &mut s,
+            &cards::TEST_REGISTRY,
+            &lobby_frame(protocol::build_id(), true),
+        );
+        receive(
+            &mut s,
+            &cards::TEST_REGISTRY,
+            &lobby_frame(protocol::build_id(), false),
+        );
         assert!(s.joined, "a later Lobby is someone else's change");
     }
 
     #[test]
     fn a_hello_ends_the_lobby() {
         let mut s = ClientState::default();
-        receive(&mut s, &lobby_frame(protocol::build_id(), false));
-        receive(&mut s, &hello_frame(protocol::build_id(), Vec::new()));
+        receive(
+            &mut s,
+            &cards::TEST_REGISTRY,
+            &lobby_frame(protocol::build_id(), false),
+        );
+        receive(
+            &mut s,
+            &cards::TEST_REGISTRY,
+            &hello_frame(protocol::build_id(), Vec::new()),
+        );
         assert_eq!(s.status, ConnStatus::Connected);
         assert_eq!(s.lobby, None);
     }
@@ -1386,6 +1460,7 @@ mod tests {
         let mut s = ClientState::default();
         let received = receive(
             &mut s,
+            &cards::TEST_REGISTRY,
             &hello_frame(
                 &another_build(),
                 vec![LogBatch::setup(vec![Event::ScenarioStarted])],
@@ -1408,7 +1483,10 @@ mod tests {
             another_build()
         );
         let mut s = ClientState::default();
-        assert_eq!(receive(&mut s, &frame), Received::VersionMismatch);
+        assert_eq!(
+            receive(&mut s, &cards::TEST_REGISTRY, &frame),
+            Received::VersionMismatch
+        );
         assert_eq!(s.status, ConnStatus::VersionMismatch);
     }
 
@@ -1416,7 +1494,7 @@ mod tests {
     fn a_frame_that_does_not_parse_is_a_version_mismatch() {
         let mut s = ClientState::default();
         assert_eq!(
-            receive(&mut s, r#"{"novel":{}}"#),
+            receive(&mut s, &cards::TEST_REGISTRY, r#"{"novel":{}}"#),
             Received::VersionMismatch
         );
         assert_eq!(s.status, ConnStatus::VersionMismatch);
@@ -1430,7 +1508,10 @@ mod tests {
         };
         let frame = serde_json::to_string(&applied_at(0, vec![Event::ScenarioStarted]))
             .expect("an Applied serializes");
-        assert_eq!(receive(&mut s, &frame), Received::Message);
+        assert_eq!(
+            receive(&mut s, &cards::TEST_REGISTRY, &frame),
+            Received::Message
+        );
         assert_eq!(s.status, ConnStatus::Connected);
         assert_eq!(s.log.len(), 1, "the Applied's batch is logged");
     }

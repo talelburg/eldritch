@@ -94,7 +94,7 @@ async fn mount_with_offline(
         log: Vec::new(),
     })
     .expect("a Hello serializes");
-    store::receive(&mut client, &frame);
+    store::receive(&mut client, &cards::TEST_REGISTRY, &frame);
     common::mount_board(client, &cards::TEST_REGISTRY).await
 }
 

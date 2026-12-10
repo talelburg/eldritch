@@ -163,8 +163,8 @@ prompts stop prefixing the investigator's name) follows #1242 (✅ PR #1353).
 (✅ PR #1290) and #1241 (✅ PR #1349).
 
 **7. Hardening.** #584 after #1225 (✅ PR #1261), #585 after #1236 (✅ PR #1271),
-#586 after #583 (✅ PR #1297), #588 after #458 (✅ PR #1297), and #1403 (✅ PR
-#1407).
+#586 (✅ PR #1424) after #583 (✅ PR #1297), #588 after #458 (✅ PR #1297), and
+#1403 (✅ PR #1407).
 
 **8. Exit:** a two-account Gathering on the deployed host, then #1244.
 

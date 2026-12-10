@@ -286,6 +286,9 @@ pub(crate) struct BoardHandle {
     /// mount provides as the [`DeleteGame`] context, in place of the wasm
     /// build's `DELETE /games/{id}`.
     pub(crate) deleted: UnboundedReceiver<GameId>,
+    /// The card registry this mount provided, for a test that decodes frames
+    /// against the registry the board renders against.
+    pub(crate) cards: &'static CardRegistry,
 }
 
 impl BoardHandle {
@@ -376,6 +379,7 @@ pub(crate) async fn mount_board(
         store,
         rx,
         deleted,
+        cards: registry,
     }
 }
 
@@ -497,7 +501,7 @@ pub(crate) fn hello_frame(
 pub(crate) async fn arrives(handle: &BoardHandle, message: ServerMessage) {
     let frame = serde_json::to_string(&message).expect("a ServerMessage serializes");
     handle.store.update(|s| {
-        store::receive(s, &frame);
+        store::receive(s, handle.cards, &frame);
     });
     task::tick().await;
 }
