@@ -29,9 +29,11 @@ pub enum GameInPath {
     Malformed,
 }
 
-/// The game a page path names: [`GameInPath::Game`] for `/games/{id}` (a
-/// trailing `/` allowed), [`GameInPath::Malformed`] when that `{id}` isn't a
-/// UUID, and [`GameInPath::NoGame`] for any other path, `/` included.
+/// The game a page path names.
+///
+/// [`GameInPath::Game`] for `/games/{id}` (a trailing `/` allowed),
+/// [`GameInPath::Malformed`] when that `{id}` isn't a UUID, and
+/// [`GameInPath::NoGame`] for any other path, `/` included.
 ///
 /// The client assumes a game id is a UUID because the server mints every one
 /// as a v4 UUID. A change to how ids are minted revisits this check.
@@ -256,7 +258,12 @@ mod tests {
 
     #[test]
     fn a_games_path_whose_id_is_not_a_uuid_is_malformed() {
-        for path in ["/games/g1", "/games/%FF", "/games/g1/", "/games/0b6f3f9e-2d1c"] {
+        for path in [
+            "/games/g1",
+            "/games/%FF",
+            "/games/g1/",
+            "/games/0b6f3f9e-2d1c",
+        ] {
             assert_eq!(game_from_path(path), GameInPath::Malformed, "{path}");
         }
     }
@@ -320,7 +327,10 @@ mod tests {
     #[test]
     fn a_games_link_is_its_path_under_the_origin() {
         let id = GameId::new("0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a");
-        assert_eq!(game_path(&id), "/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a");
+        assert_eq!(
+            game_path(&id),
+            "/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"
+        );
         assert_eq!(
             game_link("https://play.example.com", &id),
             "https://play.example.com/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"
