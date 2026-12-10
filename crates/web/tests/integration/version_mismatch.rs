@@ -96,7 +96,7 @@ async fn a_live_board_receiving(frame: &str) -> BoardHandle {
     );
     let handle = common::mount_board(client, &test_support::TEST_REGISTRY).await;
     handle.store.update(|s| {
-        store::receive(s, frame);
+        store::receive(s, handle.cards, frame);
     });
     task::tick().await;
     handle

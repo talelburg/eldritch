@@ -265,7 +265,7 @@ async fn log_after_a_hello_from(build: &str) -> String {
         vec![LogBatch::setup(vec![Event::ScenarioStarted])],
     );
     store.update(|s| {
-        store::receive(s, &frame);
+        store::receive(s, &cards::TEST_REGISTRY, &frame);
     });
     task::tick().await;
     container.text_content().unwrap_or_default()
@@ -283,11 +283,11 @@ async fn a_hello_replaces_a_log_of_the_same_length() {
     };
     let hello = |log| common::hello_frame(protocol::build_id(), state(), EngineOutcome::Done, log);
     store.update(|s| {
-        store::receive(s, &hello(vec![moved_to_cellar()]));
+        store::receive(s, &cards::TEST_REGISTRY, &hello(vec![moved_to_cellar()]));
     });
     task::tick().await;
     store.update(|s| {
-        store::receive(s, &hello(vec![searched_by_seat_1()]));
+        store::receive(s, &cards::TEST_REGISTRY, &hello(vec![searched_by_seat_1()]));
     });
     task::tick().await;
 

@@ -11,6 +11,7 @@ use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use futures::future::Fuse;
 use futures::stream::SplitSink;
 use futures::{select, FutureExt as _, SinkExt as _, StreamExt as _};
+use game_core::card_registry::CardRegistry;
 use game_core::scenario::ScenarioId;
 use gloo_net::http::{Request, Response};
 use gloo_net::websocket::futures::WebSocket;
@@ -24,6 +25,7 @@ use protocol::{
 use wasm_bindgen_futures::spawn_local;
 
 use crate::delete_game::DeleteGame;
+use crate::registry;
 use crate::socket_ending::{self, NextStep, SocketEnding};
 use crate::store::{
     self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Store, UNAUTHORIZED,
@@ -39,6 +41,8 @@ pub type OutboundTx = UnboundedSender<ClientMessage>;
 /// Start the transport: provide an `OutboundTx` and the HTTP [`DeleteGame`]
 /// into context, then spawn the connect loop. Call once from `App` (wasm
 /// only).
+///
+/// The loop decodes every frame against the card registry provided at mount.
 pub fn start(store: Store) {
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     // A tab brought back to the front pings at once, rather than waiting on a
@@ -56,10 +60,10 @@ pub fn start(store: Store) {
     provide_context(DeleteGame(Callback::new(move |game_id| {
         spawn_local(delete_game(store, game_id));
     })));
-    spawn_local(run(store, rx));
+    spawn_local(run(store, registry::use_cards(), rx));
 }
 
-async fn run(store: Store, mut rx: UnboundedReceiver<ClientMessage>) {
+async fn run(store: Store, cards: &'static CardRegistry, mut rx: UnboundedReceiver<ClientMessage>) {
     // Signed out, the sign-in screen is up and a sign-in reloads the page.
     if !check_sign_in(store).await {
         return;
@@ -93,7 +97,7 @@ async fn run(store: Store, mut rx: UnboundedReceiver<ClientMessage>) {
     // half-working server can't hold the client in a 1 s retry loop.
     let mut attempt: u32 = 0;
     loop {
-        let outcome = connect_once(&store, &game_id, &mut rx, &mut attempt).await;
+        let outcome = connect_once(&store, cards, &game_id, &mut rx, &mut attempt).await;
         // A socket that never opened ended the way a refused connect does.
         let ending = match outcome {
             ConnectOutcome::Ended(ending) => ending,
@@ -152,9 +156,10 @@ enum ConnectOutcome {
     Unreachable,
     /// Opened, then closed, sorted by [`socket_ending::sort`].
     Ended(SocketEnding),
-    /// The `Hello` named another build, or a server frame failed to
-    /// deserialize ([`store::receive`]) — the client and server binaries
-    /// disagree on the wire format. Terminal: do not retry (a retry hits the
+    /// The `Hello` named another build or seated an investigator this
+    /// client's cards don't know, or a server frame failed to deserialize
+    /// ([`store::receive`]) — the client and server binaries disagree on the
+    /// wire format or the corpus. Terminal: do not retry (a retry hits the
     /// same stale server). The status is set to `VersionMismatch` before this
     /// is returned.
     VersionMismatch,
@@ -284,6 +289,7 @@ async fn delete_game(store: Store, game_id: GameId) {
 /// unsent, so nothing clicked while disconnected goes out on the next socket.
 async fn connect_once(
     store: &Store,
+    cards: &CardRegistry,
     game_id: &GameId,
     rx: &mut UnboundedReceiver<ClientMessage>,
     attempt: &mut u32,
@@ -326,7 +332,7 @@ async fn connect_once(
                     // One update, so the board unlocks with the fresh state
                     // already in it.
                     let mut received = Received::Message;
-                    store.update(|s| received = store::receive(s, &txt));
+                    store.update(|s| received = store::receive(s, cards, &txt));
                     match received {
                         Received::Hello | Received::Lobby => *attempt = 0,
                         Received::Message => {}

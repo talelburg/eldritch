@@ -105,7 +105,7 @@ async fn a_member_at_start_sees_the_board_with_the_roster_and_its_lead() {
 
     handle
         .store
-        .update(|s| _ = store::receive(s, &hello_after_start(YOU)));
+        .update(|s| _ = store::receive(s, handle.cards, &hello_after_start(YOU)));
     task::tick().await;
 
     assert_eq!(
@@ -133,7 +133,7 @@ async fn a_connection_opening_on_a_started_game_shows_no_strip() {
 
     handle
         .store
-        .update(|s| _ = store::receive(s, &hello_after_start(SAM)));
+        .update(|s| _ = store::receive(s, handle.cards, &hello_after_start(SAM)));
     task::tick().await;
 
     assert_eq!(
