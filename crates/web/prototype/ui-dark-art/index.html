@@ -1,0 +1,318 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Lives on branch prototype/ui-dark-art only; never merge.
+  Question: which dark visual direction for the board, with card images everywhere?
+  Two variants on one static page, switchable via ?variant=A|B and the bottom bar (← → keys too).
+    A  Ink & Brass  — period/ornamental. Markers sit ON the location card; stats in a vertical ledger.
+    B  Charcoal     — clean modern dark. Markers in a rail BESIDE the card; stats in a horizontal bar.
+  Card images hotlink https://arkhamdb.com/bundles/cards/<code>.png. The two card backs are a
+  stand-in hotlink to arkhamhorror.app — the real build bundles its own copies (product decision Q16).
+  Open: explorer.exe "$(wslpath -w crates/web/prototype/ui-dark-art/index.html)"
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — dark + card images</title>
+<style>
+/* ---------- shared skeleton: the app's regions, unchanged in position ---------- */
+html, body { margin: 0; height: 100%; overflow: hidden; }
+html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
+body { background: var(--bg); color: var(--text); font-family: var(--font-body); }
+.app-shell { height: 100vh; display: flex; }
+.app-column { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.app-header { display: flex; align-items: baseline; gap: 1rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--line); }
+.app-header h1 { margin: 0; font-size: 1.4rem; font-family: var(--font-display); color: var(--accent); letter-spacing: var(--title-track); }
+.status { font-size: 0.85rem; color: var(--muted); }
+.main-column { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem 1rem; }
+
+/* act/agenda row */
+.scenario-row { flex: none; display: flex; gap: 1rem; justify-content: center; align-items: center; }
+.scenario-row .card { height: 5.5rem; }
+
+/* map */
+.map-box { flex: 1 1 auto; min-height: 0; position: relative; container-type: size;
+  background: var(--map-bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.map-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-lines line { stroke: var(--map-line); stroke-width: 2; stroke-dasharray: var(--map-dash); }
+.node { position: absolute; transform: translate(-50%, -50%); display: flex; gap: 0.4em; align-items: flex-start; }
+.node .card { height: 30cqh; }
+
+/* round band */
+.round-band { flex: none; width: 7.5rem; border-left: 1px solid var(--line); padding: 0.75rem 0.5rem;
+  display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.8rem; background: var(--band-bg); }
+.round-band h2 { margin: 0 0 0.3rem; font-size: 0.95rem; font-family: var(--font-display); color: var(--accent); }
+.phase { padding: 0.25rem 0.4rem; border-radius: var(--radius-sm); color: var(--muted); }
+.phase.now { background: var(--accent-soft); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.encounter { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
+.encounter .card { height: 6rem; }
+
+/* dock */
+.dock { flex: none; height: 40vh; display: flex; flex-direction: column; container-type: size; }
+.inv-tabs { display: flex; gap: 0.25em; }
+.inv-tab { font: inherit; font-size: 0.85rem; padding: 0.25em 0.8em; border: 1px solid var(--line); border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--surface-2); color: var(--muted); }
+.inv-tab.open { background: var(--surface); color: var(--text); font-weight: 600; position: relative; top: 1px; }
+.investigator { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0.4em; padding: 0.45em;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 0 var(--radius) var(--radius) var(--radius); }
+.prompt-strip { flex: none; display: flex; align-items: center; gap: 0.6em; font-size: 0.85rem; padding: 0.3em 0.6em;
+  border-radius: var(--radius-sm); background: var(--prompt-bg); border: 1px solid var(--accent-line); }
+.prompt-strip button { font: inherit; font-size: 0.8rem; padding: 0.15em 0.7em; border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-line); background: transparent; color: var(--text); cursor: pointer; }
+.prompt-strip button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.rows-top { flex: 1 1 0; min-height: 0; display: flex; gap: 0.6em; }
+.rows-bottom { flex: none; height: 34cqh; display: flex; gap: 0.6em; }
+.zone { min-width: 0; display: flex; flex-direction: column; gap: 0.2em; }
+.zone.grow { flex: 1 1 0; }
+.zone-label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; font-family: var(--font-label); }
+.card-row { flex: 1 1 auto; min-height: 0; display: flex; gap: 0.45em; align-items: flex-start; padding: 3px; overflow-x: auto; overflow-y: hidden; }
+.rows-top .card { height: 30cqh; }
+.rows-bottom .card { height: 28cqh; }
+.inv-block { display: flex; gap: 0.5em; align-items: flex-start; }
+.piles { display: flex; flex-direction: column; gap: 0.35em; }
+.piles .card { height: 13cqh; }
+.pile { display: flex; align-items: center; gap: 0.35em; font-size: 0.75rem; color: var(--muted); }
+
+/* ---------- cards: image first, text tile as the fallback ---------- */
+.card { position: relative; display: inline-block; flex: none; aspect-ratio: 300 / 419; border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow); background: var(--surface-2); }
+.card.landscape { aspect-ratio: 418 / 300; }
+.card > img { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
+.card .fallback { position: absolute; inset: 0; display: none; padding: 0.4em; box-sizing: border-box; font-size: 0.7rem;
+  border: 1px solid var(--line); border-radius: inherit; background: var(--surface-2); color: var(--text); overflow: hidden; }
+.card.broken > img { display: none; }
+.card.broken .fallback { display: block; }
+.card .fallback b { display: block; font-family: var(--font-display); margin-bottom: 0.2em; }
+.card:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card.actionable { box-shadow: var(--card-shadow), 0 0 0 2px var(--accent), 0 0 12px var(--accent); }
+
+/* exhausted: rotate inside a landscape slot so the row reserves the room */
+.slot-exhausted { flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.rows-top .slot-exhausted { height: 30cqh; width: 30cqh; }
+.slot-exhausted .card { transform: rotate(90deg); height: 30cqh !important; }
+.slot-exhausted .card:hover { outline: none; }
+
+/* tokens on cards */
+.tok { position: absolute; z-index: 2; min-width: 1.5em; height: 1.5em; padding: 0 0.25em; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
+  font: 700 0.75rem/1 var(--font-body); font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px #000a; }
+.tok.tr { top: -0.4em; right: -0.4em; } .tok.br { bottom: -0.4em; right: -0.4em; } .tok.bl { bottom: -0.4em; left: -0.4em; }
+.tok.tl { top: -0.4em; left: -0.4em; }
+.tok.clue { background: var(--tok-clue); color: #1d1406; }
+.tok.doom { background: var(--tok-doom); color: #fff; }
+.tok.uses { background: var(--tok-uses); color: #fff; }
+.tok.dmg { background: var(--tok-dmg); color: #fff; }
+.tok.count { background: var(--surface); color: var(--text); border: 1px solid var(--line); }
+
+/* art-crop markers: the card image as a background, zoomed onto the illustration */
+.marker { width: 2.6em; height: 2.6em; flex: none; background-repeat: no-repeat; cursor: pointer; box-shadow: 0 1px 4px #000c; }
+.marker.inv { background-size: 255% auto; background-position: 22% 52%; }
+.marker.enemy { background-size: 215% auto; background-position: 48% 92%; }
+
+/* hover popover: the card image at native size */
+.popover { position: fixed; z-index: 50; pointer-events: none; display: none; border-radius: 10px;
+  box-shadow: 0 10px 40px #000d, 0 0 0 1px var(--line); }
+.popover img { display: block; border-radius: 10px; }
+
+/* ---------- Variant A: Ink & Brass ---------- */
+body.A {
+  --bg: #120f0b; --surface: #1c1712; --surface-2: #251e17; --band-bg: #17130f; --map-bg: radial-gradient(ellipse at center, #241c13 0%, #120f0b 75%);
+  --text: #eadfc8; --muted: #9c8f78; --line: #3d3225; --accent: #c9a34a; --accent-soft: #c9a34a22; --accent-line: #c9a34a66; --on-accent: #1a1308;
+  --prompt-bg: linear-gradient(90deg, #2a2116, #1c1712);
+  --map-line: #8a7140; --map-dash: 6 5;
+  --font-body: Georgia, "Palatino Linotype", Palatino, serif; --font-display: "Palatino Linotype", Palatino, Georgia, serif; --font-label: Georgia, serif;
+  --title-track: 0.06em; --radius: 3px; --radius-sm: 2px; --card-radius: 6px;
+  --card-shadow: 0 0 0 1px #c9a34a55, 0 3px 10px #000c;
+  --tok-clue: #d9a441; --tok-doom: #8e1f1f; --tok-uses: #3b5f8a; --tok-dmg: #9a2a1e;
+}
+body.A .app-header { background: linear-gradient(#1c1610, #120f0b); border-bottom: 1px solid #c9a34a55; }
+body.A .app-header h1 { font-variant: small-caps; }
+body.A .investigator, body.A .map-box { box-shadow: inset 0 0 0 1px #00000060, inset 0 0 30px #00000080; }
+body.A .marker { border-radius: 50%; border: 2px solid var(--accent); }
+body.A .marker.enemy { border-color: #b0402e; }
+body.A .tok { border: 1px solid #0008; }
+/* A: markers sit on the location card, along its bottom edge, like tokens on the table */
+body.A .node .on-card { position: absolute; left: 50%; bottom: -1.1em; transform: translateX(-50%); display: flex; gap: 0.25em; z-index: 3; }
+body.A .node .rail { display: none; }
+body.A .inv-main { display: flex; gap: 0.5em; align-items: flex-start; }
+/* A: stats as a vertical ledger beside the investigator card */
+body.A .stats { display: grid; grid-template-columns: auto auto; gap: 0.1em 0.6em; font-size: 0.78rem; align-content: start;
+  padding: 0.35em 0.6em; border-left: 1px solid var(--accent-line); }
+body.A .stats .k { color: var(--muted); font-variant: small-caps; }
+body.A .stats .v { font-variant-numeric: tabular-nums; text-align: right; }
+body.A .stats .skills { display: contents; }
+
+/* ---------- Variant B: Charcoal ---------- */
+body.B {
+  --bg: #111215; --surface: #191b1f; --surface-2: #22252a; --band-bg: #15161a; --map-bg: #15171b;
+  --text: #dfe1e6; --muted: #8b9099; --line: #2b2e35; --accent: #e0b84c; --accent-soft: #e0b84c1c; --accent-line: #e0b84c55; --on-accent: #17130a;
+  --prompt-bg: #1f2126;
+  --map-line: #3a3e47; --map-dash: none;
+  --font-body: system-ui, "Segoe UI", sans-serif; --font-display: system-ui, "Segoe UI", sans-serif; --font-label: system-ui, sans-serif;
+  --title-track: 0; --radius: 8px; --radius-sm: 5px; --card-radius: 5px;
+  --card-shadow: 0 2px 8px #0009;
+  --tok-clue: #e0b84c; --tok-doom: #c2413b; --tok-uses: #4a7fc1; --tok-dmg: #c2413b;
+}
+body.B .app-header h1 { font-weight: 700; font-size: 1.15rem; color: var(--text); }
+body.B .marker { border-radius: 6px; border: 2px solid #4caf7a; }
+body.B .marker.enemy { border-color: #c2413b; }
+/* B: markers in a rail beside the location card (today's structure) */
+body.B .node .on-card { display: none; }
+body.B .node .rail { display: flex; flex-direction: column; gap: 0.3em; }
+/* B: stats as a horizontal bar under the investigator card */
+body.B .inv-block { flex-direction: column; }
+body.B .inv-main { display: flex; flex-direction: column; gap: 0.3em; align-items: flex-start; }
+body.B .stats { display: flex; gap: 0.35em; flex-wrap: wrap; font-size: 0.72rem; max-width: 34em; }
+body.B .stats > span { background: var(--surface-2); border-radius: 999px; padding: 0.1em 0.55em; }
+body.B .stats .k { color: var(--muted); margin-right: 0.25em; }
+body.B .inv-block { flex-direction: row; }
+body.B .rows-top .inv-main .card { height: 24cqh; }
+
+.mod { color: var(--accent); font-weight: 700; }
+
+/* ---------- prototype switcher (not part of the design) ---------- */
+.proto-bar { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 100;
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 999px;
+  background: #ff2d75; color: #fff; font: 600 13px system-ui, sans-serif; box-shadow: 0 4px 16px #0008; }
+.proto-bar button { all: unset; cursor: pointer; padding: 0 6px; font-size: 16px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="app-column">
+    <header class="app-header">
+      <h1>Eldritch</h1>
+      <span class="status">The Gathering · Round 2</span>
+      <span class="status">Log ▸</span>
+    </header>
+    <div class="main-column">
+      <div class="scenario-row">
+        <span class="card landscape" data-code="01105"><span class="tok doom tr">2</span></span>
+        <span class="card landscape" data-code="01108"></span>
+      </div>
+      <div class="map-box">
+        <svg class="map-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <line x1="22" y1="50" x2="50" y2="50"/><line x1="50" y1="50" x2="50" y2="18"/>
+          <line x1="50" y1="50" x2="50" y2="82"/><line x1="50" y1="50" x2="78" y2="50"/>
+        </svg>
+        <div class="node" style="left:22%;top:50%">
+          <span class="card actionable" data-code="01111"><span class="tok clue tr">2</span>
+            <span class="on-card"><span class="marker inv" data-code="01001"></span><span class="marker enemy" data-code="01116"></span></span>
+          </span>
+          <span class="rail"><span class="marker inv" data-code="01001"></span><span class="marker enemy" data-code="01116"></span></span>
+        </div>
+        <div class="node" style="left:50%;top:50%"><span class="card" data-code="01112"><span class="tok clue tr">1</span></span><span class="rail"></span></div>
+        <div class="node" style="left:50%;top:18%"><span class="card" data-code="01113b"></span><span class="rail"></span></div>
+        <div class="node" style="left:50%;top:82%"><span class="card" data-code="01114b"></span><span class="rail"></span></div>
+        <div class="node" style="left:78%;top:50%"><span class="card" data-code="01115b"></span><span class="rail"></span></div>
+      </div>
+    </div>
+    <section class="dock">
+      <nav class="inv-tabs"><button class="inv-tab open">▶ Roland Banks ★</button><button class="inv-tab">Daisy Walker</button></nav>
+      <article class="investigator">
+        <div class="prompt-strip">
+          <span>Your turn — 2 actions left. Choose an action.</span>
+          <button class="primary">Investigate</button><button>Move</button><button>Draw</button><button>End turn</button>
+        </div>
+        <div class="rows-top">
+          <div class="inv-block">
+            <div class="inv-main">
+              <span class="card landscape" data-code="01001"><span class="tok dmg bl">1</span></span>
+              <div class="stats">
+                <span><span class="k">Health</span><span class="v">8/9</span></span>
+                <span><span class="k">Sanity</span><span class="v">5/5</span></span>
+                <span><span class="k">Resources</span><span class="v">4</span></span>
+                <span><span class="k">Clues</span><span class="v">1</span></span>
+                <span><span class="k">Actions</span><span class="v">●●○</span></span>
+                <span><span class="k">Will</span><span class="v">3</span></span>
+                <span><span class="k">Int</span><span class="v mod" title="modified from 3">4</span></span>
+                <span><span class="k">Com</span><span class="v">4</span></span>
+                <span><span class="k">Agi</span><span class="v">2</span></span>
+              </div>
+            </div>
+            <div class="piles">
+              <div class="pile"><span class="card" data-back="player"><span class="tok count br">22</span></span>Deck</div>
+              <div class="pile"><span class="card" data-code="01039"><span class="tok count br">3</span></span>Discard</div>
+            </div>
+          </div>
+          <div class="zone grow"><span class="zone-label">In play</span>
+            <div class="card-row">
+              <span class="slot-exhausted"><span class="card" data-code="01006"><span class="tok uses tr">3</span></span></span>
+              <span class="card" data-code="01030"></span>
+              <span class="card" data-code="01018"><span class="tok dmg br">1</span></span>
+              <span class="card" data-code="99999" data-name="Synthetic test card" data-text="(fallback demo: no image)"></span>
+            </div>
+          </div>
+          <div class="zone"><span class="zone-label">Threat area</span>
+            <div class="card-row"><span class="card" data-code="01159"></span></div>
+          </div>
+        </div>
+        <div class="rows-bottom">
+          <div class="zone grow"><span class="zone-label">Hand</span>
+            <div class="card-row">
+              <span class="card actionable" data-code="01016"></span><span class="card" data-code="01020"></span>
+              <span class="card" data-code="01022"></span><span class="card" data-code="01023"></span>
+              <span class="card" data-code="01025"></span>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </div>
+  <aside class="round-band">
+    <h2>Round 2</h2>
+    <div class="phase">Mythos</div><div class="phase now">Investigation</div><div class="phase">Enemy</div><div class="phase">Upkeep</div>
+    <div class="encounter"><span class="card" data-back="encounter"><span class="tok count br">17</span></span><span class="status">Encounter</span></div>
+  </aside>
+</div>
+<div class="popover" id="popover"><img alt=""></div>
+<div class="proto-bar"><button id="prev">←</button><span id="label"></span><button id="next">→</button></div>
+<script>
+const IMG = c => `https://arkhamdb.com/bundles/cards/${c}.png`;
+// Stand-in only: the real build bundles its own resized copies of the two card backs.
+const BACK = t => `https://assets.arkhamhorror.app/img/arkham/backs/back_${t}.jpg`;
+document.querySelectorAll('.card').forEach(el => {
+  const src = el.dataset.back ? BACK(el.dataset.back) : IMG(el.dataset.code);
+  const img = new Image(); img.src = src; img.alt = el.dataset.name || el.dataset.code || 'card back';
+  img.onerror = () => el.classList.add('broken');
+  img.onload = () => { if (img.naturalWidth > img.naturalHeight && !el.closest('.slot-exhausted')) el.classList.add('landscape'); };
+  const fb = document.createElement('span'); fb.className = 'fallback';
+  fb.innerHTML = `<b>${el.dataset.name || el.dataset.code || 'Card back'}</b>${el.dataset.text || ''}`;
+  el.prepend(img, fb);
+  el.dataset.src = src;
+});
+document.querySelectorAll('.marker').forEach(m => m.style.backgroundImage = `url(${IMG(m.dataset.code)})`);
+
+const pop = document.getElementById('popover'), popImg = pop.querySelector('img');
+function show(src, e) {
+  popImg.src = src; pop.style.display = 'block';
+  const w = popImg.naturalWidth || 300, h = popImg.naturalHeight || 419, pad = 16;
+  let x = e.clientX + pad, y = e.clientY - h / 2;
+  if (x + w > innerWidth) x = e.clientX - w - pad;
+  y = Math.max(8, Math.min(y, innerHeight - h - 8));
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
+}
+document.addEventListener('mousemove', e => {
+  const m = e.target.closest('.marker'), c = e.target.closest('.card');
+  if (m) show(IMG(m.dataset.code), e);
+  else if (c && !c.classList.contains('broken')) show(c.dataset.src, e);
+  else pop.style.display = 'none';
+});
+
+const VARIANTS = [['A', 'Ink & Brass'], ['B', 'Charcoal']];
+let i = Math.max(0, VARIANTS.findIndex(v => v[0] === new URLSearchParams(location.search).get('variant')));
+function apply() {
+  document.body.className = VARIANTS[i][0];
+  document.getElementById('label').textContent = `PROTOTYPE · ${VARIANTS[i][0]} (${VARIANTS[i][1]})`;
+  const u = new URL(location); u.searchParams.set('variant', VARIANTS[i][0]); history.replaceState(null, '', u);
+}
+const step = d => { i = (i + d + VARIANTS.length) % VARIANTS.length; apply(); };
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1);
+});
+apply();
+</script>
+</body>
+</html>
