@@ -18,6 +18,7 @@ mod board_is_the_input_surface;
 mod board_surfaces;
 mod card;
 mod card_at_location;
+mod card_backs;
 mod card_modal;
 mod committed_cards;
 #[cfg(target_arch = "wasm32")]

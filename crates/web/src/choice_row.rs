@@ -23,6 +23,7 @@ use leptos::prelude::*;
 use protocol::card_area::CardArea;
 
 use crate::card;
+use crate::card_image::CardBack;
 use crate::card_modal::CardAreaExt as _;
 
 /// What the row shows: a caption and the cards under it.
@@ -35,31 +36,11 @@ pub struct ChoiceRow {
     pub cards: RowCards,
 }
 
-/// Which back a face-down card shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Back {
-    /// A player card's back: an investigator's deck.
-    Player,
-    /// An encounter card's back: the encounter deck.
-    Encounter,
-}
-
-impl Back {
-    /// The face-down card's CSS classes.
-    #[must_use]
-    pub fn class(self) -> &'static str {
-        match self {
-            Back::Player => "deck-back",
-            Back::Encounter => "deck-back encounter-back",
-        }
-    }
-}
-
 /// How the row lays the area's cards out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowCards {
-    /// This many cards, each face down, showing `Back`.
-    FaceDown(usize, Back),
+    /// This many cards, each face down, showing that card back.
+    FaceDown(usize, CardBack),
     /// One face-down deck, standing for the whole of one. The caption carries
     /// its count.
     Deck,
@@ -99,11 +80,13 @@ impl ChoiceRow {
 }
 
 /// `area`'s cards laid face down: the top few each on its own back, or a
-/// whole deck or pile as one.
+/// whole deck or pile as one. The back is the area's deck's: a player back
+/// from an investigator's deck, an encounter back from the encounter deck. It
+/// is read from the area, never from the hidden cards themselves.
 fn face_down(area: CardArea) -> RowCards {
     let back = match area.investigator() {
-        Some(_) => Back::Player,
-        None => Back::Encounter,
+        Some(_) => CardBack::Player,
+        None => CardBack::Encounter,
     };
     match area {
         CardArea::SearchedTopOfDeck { count, .. }
@@ -130,17 +113,17 @@ fn cards(count: usize) -> String {
 
 /// The choice row: its caption over its cards, with no controls.
 ///
-/// A face-down card is a `.deck-back`, as a hidden hand's is, so it names no
-/// card; an encounter card's is also an `.encounter-back`. A face-up card is
-/// its [card image](card::whole_card_image), as the card modal's is.
+/// A face-down card is a [`CardBack`], as a hidden hand's is, so it names no
+/// card. A face-up card is its [card image](card::whole_card_image), as the
+/// card modal's is.
 #[component]
 pub fn ChoiceRowView(row: ChoiceRow) -> impl IntoView {
     let cards = match row.cards {
         RowCards::FaceDown(count, back) => (0..count)
-            .map(|_| view! { <div class=back.class()></div> })
+            .map(|_| back.view())
             .collect::<Vec<_>>()
             .into_any(),
-        RowCards::Deck => view! { <div class="deck-back"></div> }.into_any(),
+        RowCards::Deck => CardBack::Player.view().into_any(),
         RowCards::FaceUp(codes) => codes
             .into_iter()
             .map(card::whole_card_image)

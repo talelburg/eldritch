@@ -79,13 +79,6 @@
     --tok-doom: #8e1f1f;
     --tok-uses: #3b5f8a;
     --tok-dmg: #9a2a1e;
-    /* Card backs */
-    --back-player: #2c2c4c;
-    --back-player-stripe: #3d3d66;
-    --back-player-line: #5a5a8a;
-    --back-encounter: #4a3020;
-    --back-encounter-stripe: #6a4830;
-    --back-encounter-line: #8a6040;
     /* Danger: the version-mismatch overlay */
     --danger: #d8443a;
     /* Shadows, frames and scrims */
@@ -692,17 +685,6 @@ a { color: var(--accent); }
 .player-deck, .encounter-deck {
     display: flex; align-items: center; gap: 0.4rem;
 }
-.deck-back {
-    width: 2rem; height: 2.8rem; border-radius: 3px;
-    background: repeating-linear-gradient(45deg, var(--back-player), var(--back-player) 4px, var(--back-player-stripe) 4px, var(--back-player-stripe) 8px);
-    border: 1px solid var(--back-player-line);
-}
-/* An encounter card's back (#1379): the same size as a player card's, in the
-   encounter deck's own colours, so a face-down card says which deck it is from. */
-.deck-back.encounter-back {
-    background: repeating-linear-gradient(45deg, var(--back-encounter), var(--back-encounter) 4px, var(--back-encounter-stripe) 4px, var(--back-encounter-stripe) 8px);
-    border-color: var(--back-encounter-line);
-}
 .deck-count { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .deck-label { font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; }
 
@@ -1064,6 +1046,20 @@ a { color: var(--accent); }
 .popover:has(> .card-image--hover:not(.broken)) {
     width: auto; padding: 0; border: none; background: none; box-shadow: none;
 }
+
+/* === #1437 card backs === */
+/* A face-down card (`CardBack` in `card_image.rs`): the generic back of the
+   deck it came from, bundled with the client (`assets/backs/`, copied beside
+   this stylesheet by Trunk) and drawn as a background, so no back puts a URL
+   in the DOM. A player card's back by default; an encounter card's (#1379) is
+   the same size with the encounter deck's own back, so a face-down card says
+   which deck it is from. The surface colour stands in until the image loads. */
+.deck-back {
+    flex: none; height: 2.8rem; aspect-ratio: 300 / 419; border-radius: 3px;
+    background: var(--surface-2) url("back_player.webp") center / cover no-repeat;
+    box-shadow: var(--card-shadow);
+}
+.deck-back.encounter-back { background-image: url("back_encounter.webp"); }
 
 /* === #1442 card images: choices, the card modal and committed cards === */
 /* A committed card on the skill-test panel is a slot: a small image, its
