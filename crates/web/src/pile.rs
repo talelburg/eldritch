@@ -7,7 +7,7 @@
 //! Collapsed, a pile is its label, its top card as a **card image** (`GLOSSARY.md`,
 //! UI vocabulary), the image at native size in a hover [`Popover`], and a
 //! count, a badge on its corner. A card whose image fails to load falls back to
-//! a header tile of its printed name, and its hover to the whole [`Card`]. The
+//! its printed name, and its hover to the whole [`Card`]. The
 //! count is a control:
 //! it opens the **pile list**, every card in the pile, top first, each its card
 //! image hovering to the full image. The list closes on a click outside it or
@@ -128,7 +128,7 @@ fn pile_card(code: &CardCode) -> impl IntoView {
 
 /// What a pile's card slot holds: `code`'s front as a card image, and, while
 /// `hover` is open, the same image at native size in a [`Popover`]. The slot's
-/// image falls back to a header tile (the printed name) and the hover's to the
+/// image falls back to the card's printed name and the hover's to the
 /// whole [`Card`], and one failure breaks both.
 fn card_face(code: &CardCode, hover: Hover) -> impl IntoView {
     let image = CardImage::front(code);
