@@ -12,6 +12,7 @@
 #[cfg(target_arch = "wasm32")]
 wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
+mod act_agenda_images;
 mod amulet_menu;
 mod board;
 mod board_is_the_input_surface;
