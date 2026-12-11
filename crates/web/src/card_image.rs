@@ -12,6 +12,9 @@
 //! view of one [`CardImage`] shares that failure, so a hand card whose image
 //! failed in its slot hovers its fallback too, rather than retrying the URL
 //! that just failed.
+//!
+//! A face-down card shows no card image: it shows a [`CardBack`], one of the
+//! two generic backs bundled with the client.
 
 use card_dsl::card_data::{CardMetadata, CardType};
 use game_core::state::CardCode;
@@ -184,6 +187,47 @@ impl CardImage {
                 <div class="card-image-fallback">{fallback}</div>
             </div>
         }
+    }
+}
+
+/// The generic back a face-down card shows (`GLOSSARY.md`, **Card back**): the
+/// back of the deck it came from, never a card's own back side.
+///
+/// The two backs are bundled with the client (`assets/backs/`, with their
+/// provenance) and drawn by `style.css` as the element's background, so a back
+/// carries no URL into the DOM, let alone a card code: a hidden hand's backs
+/// say nothing about the cards behind them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardBack {
+    /// A player card's back: an investigator's deck.
+    Player,
+    /// An encounter card's back: the encounter deck.
+    Encounter,
+}
+
+impl CardBack {
+    /// The back's CSS classes, which pick its image in `style.css`.
+    #[must_use]
+    pub fn class(self) -> &'static str {
+        match self {
+            Self::Player => "deck-back",
+            Self::Encounter => "deck-back encounter-back",
+        }
+    }
+
+    /// The back's accessible name.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Player => "Player card back",
+            Self::Encounter => "Encounter card back",
+        }
+    }
+
+    /// One face-down card showing this back: a `.deck-back` (and, for an
+    /// encounter card, `.encounter-back`) named by [`label`](Self::label).
+    pub fn view(self) -> impl IntoView {
+        view! { <div class=self.class() role="img" aria-label=self.label()></div> }
     }
 }
 

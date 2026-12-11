@@ -7,7 +7,8 @@ use game_core::test_support::{self, seat};
 use protocol::lobby::Member;
 use protocol::{Assignment, ServerMessage};
 
-use crate::choice_row::{Back, RowCards};
+use crate::card_image::CardBack;
+use crate::choice_row::RowCards;
 
 use super::*;
 
@@ -590,7 +591,7 @@ fn the_account_answering_a_search_gets_the_card_modal() {
 fn every_other_account_gets_the_searched_area_as_a_row_on_the_searchers_tab() {
     let row = ChoiceRow {
         caption: "being searched".to_owned(),
-        cards: RowCards::FaceDown(2, Back::Player),
+        cards: RowCards::FaceDown(2, CardBack::Player),
     };
     for you in [SAM, ALEX] {
         let placed = layout_of(&seen_by(you, rolands_search()));

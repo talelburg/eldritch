@@ -24,6 +24,7 @@ use leptos::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use protocol::ClientMessage;
 
+use crate::card_image::CardBack;
 use crate::interaction::{self, ConfirmAnchor};
 #[cfg(target_arch = "wasm32")]
 use crate::store;
@@ -140,8 +141,8 @@ pub fn AnchoredControl(
     }
 }
 
-/// One investigator's own player deck: a card back, the remaining count, and the
-/// Draw control anchored to [`OptionTarget::PlayerDeck`].
+/// One investigator's own player deck: the player card back, the remaining
+/// count, and the Draw control anchored to [`OptionTarget::PlayerDeck`].
 ///
 /// Renders at a count of zero without glowing — an investigator whose deck has
 /// run out is at their worst moment, and the board silently losing an element
@@ -150,7 +151,7 @@ pub fn AnchoredControl(
 pub fn PlayerDeckView(investigator: InvestigatorId, remaining: usize) -> impl IntoView {
     view! {
         <div class="player-deck">
-            <div class="deck-back"></div>
+            {CardBack::Player.view()}
             <span class="deck-count">{remaining}</span>
             <AnchoredControl
                 label="Draw".to_string()
@@ -161,9 +162,9 @@ pub fn PlayerDeckView(investigator: InvestigatorId, remaining: usize) -> impl In
     }
 }
 
-/// The scenario's encounter deck, beside the act and agenda: a card back, the
-/// remaining count, and a Draw button live exactly while the Mythos step-1.4
-/// prompt is up.
+/// The scenario's encounter deck, beside the act and agenda: the encounter card
+/// back, the remaining count, and a Draw button live exactly while the Mythos
+/// step-1.4 prompt is up.
 ///
 /// That prompt is an option-less `Confirm`, so it is the **request** anchor —
 /// not an option anchor — that puts the button here and tells it apart from the
@@ -176,7 +177,7 @@ pub fn encounter_deck_view(game: &GameState) -> impl IntoView {
     view! {
         <div class="encounter-deck">
             <span class="deck-label">"Encounter"</span>
-            <div class="deck-back"></div>
+            {CardBack::Encounter.view()}
             <span class="deck-count">{remaining}</span>
             <button
                 class="encounter-draw"

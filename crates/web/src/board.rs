@@ -15,6 +15,7 @@ use game_core::state::GameState;
 use leptos::prelude::*;
 
 use crate::card::{HandCardView, InPlayCardView};
+use crate::card_image::CardBack;
 use crate::choice_row::{ChoiceRow, ChoiceRowView};
 use crate::controls::{AnchoredControl, PlayerDeckView};
 use crate::enemy_card::EnemyCard;
@@ -417,7 +418,7 @@ fn hand_view(inv: &Investigator, held: bool) -> AnyView {
     if !held {
         return view! {
             <div class="hand-hidden">
-                <div class="deck-back"></div>
+                {CardBack::Player.view()}
                 <span class="hand-count">{inv.hand.len()}</span>
             </div>
         }
