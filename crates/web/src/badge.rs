@@ -1,0 +1,273 @@
+//! Corner badges: the live state on a card image — the uses, damage, horror,
+//! clues, doom and resources on it — each kind a small number in its own
+//! corner and colour, laid over the image.
+//!
+//! A count of zero has no badge. Each kind keeps one corner on every card that
+//! shows it, so an act's clues sit where an asset's clues do:
+//!
+//! | corner       | kinds                       |
+//! |--------------|-----------------------------|
+//! | top left     | resources                   |
+//! | top right    | clues, doom, uses (stacked) |
+//! | bottom left  | damage                      |
+//! | bottom right | horror                      |
+//!
+//! Damage and horror sit where a card prints its health and sanity. The view,
+//! [`corner_badges`], is an overlay to place inside a `position: relative` box
+//! the size of the card image (`style.css`, "#1435").
+
+use game_core::state::{CardInPlay, UseKind};
+use leptos::prelude::*;
+
+/// What a badge counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BadgeKind {
+    /// Uses on an asset (ammo, charges, secrets, supplies).
+    Uses,
+    Damage,
+    Horror,
+    Clues,
+    Doom,
+    Resources,
+}
+
+/// A corner of a card image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl Corner {
+    /// Every corner, in the order the overlay lays them out.
+    const ALL: [Self; 4] = [
+        Self::TopLeft,
+        Self::TopRight,
+        Self::BottomLeft,
+        Self::BottomRight,
+    ];
+
+    fn class(self) -> &'static str {
+        match self {
+            Self::TopLeft => "corner-badges corner-badges--tl",
+            Self::TopRight => "corner-badges corner-badges--tr",
+            Self::BottomLeft => "corner-badges corner-badges--bl",
+            Self::BottomRight => "corner-badges corner-badges--br",
+        }
+    }
+}
+
+impl BadgeKind {
+    /// The corner every badge of this kind sits in.
+    #[must_use]
+    pub fn corner(self) -> Corner {
+        match self {
+            Self::Resources => Corner::TopLeft,
+            Self::Clues | Self::Doom | Self::Uses => Corner::TopRight,
+            Self::Damage => Corner::BottomLeft,
+            Self::Horror => Corner::BottomRight,
+        }
+    }
+
+    /// The kind's class, which sets its colour.
+    fn class(self) -> &'static str {
+        match self {
+            Self::Uses => "corner-badge corner-badge--uses",
+            Self::Damage => "corner-badge corner-badge--damage",
+            Self::Horror => "corner-badge corner-badge--horror",
+            Self::Clues => "corner-badge corner-badge--clues",
+            Self::Doom => "corner-badge corner-badge--doom",
+            Self::Resources => "corner-badge corner-badge--resources",
+        }
+    }
+
+    /// What one of the kind is called, in a badge's title ("2 damage").
+    fn noun(self) -> &'static str {
+        match self {
+            Self::Uses => "uses",
+            Self::Damage => "damage",
+            Self::Horror => "horror",
+            Self::Clues => "clues",
+            Self::Doom => "doom",
+            Self::Resources => "resources",
+        }
+    }
+}
+
+/// One badge: a kind, its count, and the title that says what the count is
+/// ("2 supplies").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Badge {
+    kind: BadgeKind,
+    value: u8,
+    title: String,
+}
+
+impl Badge {
+    /// A badge of `value` `kind`, or `None` for zero, which has no badge.
+    #[must_use]
+    pub fn new(kind: BadgeKind, value: u8) -> Option<Self> {
+        Self::titled(kind, value, kind.noun())
+    }
+
+    /// A uses badge, titled with the pool's own word ("2 supplies").
+    #[must_use]
+    pub fn uses(kind: UseKind, value: u8) -> Option<Self> {
+        Self::titled(BadgeKind::Uses, value, use_kind_label(kind))
+    }
+
+    fn titled(kind: BadgeKind, value: u8, noun: &str) -> Option<Self> {
+        (value > 0).then(|| Self {
+            kind,
+            value,
+            title: format!("{value} {noun}"),
+        })
+    }
+
+    /// What the badge counts.
+    #[must_use]
+    pub fn kind(&self) -> BadgeKind {
+        self.kind
+    }
+
+    /// The count it shows.
+    #[must_use]
+    pub fn value(&self) -> u8 {
+        self.value
+    }
+}
+
+/// Display word for a uses pool. `UseKind` is `#[non_exhaustive]`, so a future
+/// variant reads as the generic `"uses"`.
+pub(crate) fn use_kind_label(kind: UseKind) -> &'static str {
+    match kind {
+        UseKind::Charges => "charges",
+        UseKind::Ammo => "ammo",
+        UseKind::Secrets => "secrets",
+        UseKind::Supplies => "supplies",
+        _ => "uses",
+    }
+}
+
+/// The badges for the live state on a card in play: its uses, the damage and
+/// horror on it, and the clues, doom and resources on it, each non-zero count
+/// a badge.
+#[must_use]
+pub fn in_play_badges(inst: &CardInPlay) -> Vec<Badge> {
+    inst.uses
+        .iter()
+        .map(|(kind, n)| Badge::uses(*kind, *n))
+        .chain([
+            Badge::new(BadgeKind::Damage, inst.accumulated_damage),
+            Badge::new(BadgeKind::Horror, inst.accumulated_horror),
+            Badge::new(BadgeKind::Clues, inst.clues),
+            Badge::new(BadgeKind::Doom, inst.doom),
+            Badge::new(BadgeKind::Resources, inst.resources),
+        ])
+        .flatten()
+        .collect()
+}
+
+/// `badges` laid over a card image, nothing for none.
+///
+/// A `.corner-badges` overlay per occupied corner holds its `.corner-badge`s
+/// in the order given. Place it in a `position: relative` box the image fills.
+pub fn corner_badges(badges: &[Badge]) -> impl IntoView {
+    Corner::ALL
+        .into_iter()
+        .filter_map(|corner| {
+            let here: Vec<_> = badges
+                .iter()
+                .filter(|b| b.kind.corner() == corner)
+                .map(|b| {
+                    view! {
+                        <span class=b.kind.class() title=b.title.clone()>{b.value}</span>
+                    }
+                })
+                .collect();
+            (!here.is_empty()).then(|| view! { <div class=corner.class()>{here}</div> })
+        })
+        .collect::<Vec<_>>()
+}
+
+#[cfg(test)]
+mod tests {
+    use game_core::state::{CardCode, CardInstanceId, InvestigatorId, Owner};
+
+    use super::*;
+
+    fn card() -> CardInPlay {
+        CardInPlay::enter_play(
+            CardCode::new("01006"),
+            CardInstanceId(1),
+            Owner::Investigator(InvestigatorId(1)),
+        )
+    }
+
+    fn shown(badges: &[Badge]) -> Vec<(BadgeKind, u8)> {
+        badges.iter().map(|b| (b.kind(), b.value())).collect()
+    }
+
+    #[test]
+    fn a_card_with_nothing_on_it_has_no_badges() {
+        assert!(in_play_badges(&card()).is_empty());
+    }
+
+    /// Roland's .38 Special 01006, "Uses (4 ammo)", fired once.
+    #[test]
+    fn uses_are_a_badge_titled_with_the_pools_word() {
+        let mut gun = card();
+        gun.uses.insert(UseKind::Ammo, 3);
+        let badges = in_play_badges(&gun);
+        assert_eq!(shown(&badges), vec![(BadgeKind::Uses, 3)]);
+        assert_eq!(badges[0].title, "3 ammo");
+    }
+
+    #[test]
+    fn every_non_zero_count_is_a_badge_and_zero_is_none() {
+        let mut inst = card();
+        inst.uses.insert(UseKind::Supplies, 0);
+        inst.accumulated_damage = 1;
+        inst.accumulated_horror = 2;
+        inst.clues = 0;
+        inst.doom = 1;
+        inst.resources = 4;
+        assert_eq!(
+            shown(&in_play_badges(&inst)),
+            vec![
+                (BadgeKind::Damage, 1),
+                (BadgeKind::Horror, 2),
+                (BadgeKind::Doom, 1),
+                (BadgeKind::Resources, 4),
+            ]
+        );
+    }
+
+    #[test]
+    fn each_kind_keeps_one_corner() {
+        let corners: Vec<_> = [
+            BadgeKind::Uses,
+            BadgeKind::Damage,
+            BadgeKind::Horror,
+            BadgeKind::Clues,
+            BadgeKind::Doom,
+            BadgeKind::Resources,
+        ]
+        .into_iter()
+        .map(BadgeKind::corner)
+        .collect();
+        assert_eq!(
+            corners,
+            vec![
+                Corner::TopRight,
+                Corner::BottomLeft,
+                Corner::BottomRight,
+                Corner::TopRight,
+                Corner::TopRight,
+                Corner::TopLeft,
+            ]
+        );
+    }
+}

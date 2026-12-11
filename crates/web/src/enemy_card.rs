@@ -3,14 +3,17 @@
 //! Enemies are a distinct data source — the `Enemy` state struct carries stats
 //! *and* live state, while its traits and text stay on the printed card — so
 //! they get a dedicated `EnemyCard` tile rather than reusing `Card` (which
-//! is built around registry lookup + a `CardInPlay`). Shares the card CSS /
-//! chip vocabulary and the text renderer, and puts the whole card in a hover
-//! popover.
+//! is built around registry lookup + a `CardInPlay`). On the board it is its
+//! card image, with its damage as a corner badge, falling back to a tile that
+//! shares the card CSS / chip vocabulary; its hover popover shows the image at
+//! native size, falling back to the whole card.
 
 use game_core::engine::OptionTarget;
 use game_core::state::Enemy;
 use leptos::prelude::*;
 
+use crate::badge::{Badge, BadgeKind};
+use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover};
 use crate::{card, registry};
@@ -88,9 +91,12 @@ fn enemy_face(enemy: &Enemy) -> impl IntoView {
     }
 }
 
-/// One engaged enemy in its investigator's threat area, as a tile: its name,
-/// its fight, health and evade, and the damage on it, with the whole card in
-/// its hover popover. Glows and opens a context menu of its offered actions
+/// One engaged enemy in its investigator's threat area, as its card image with
+/// the damage on it as a corner badge, and the image at native size in its
+/// hover popover. Exhausted, its slot is `.card-slot--exhausted`, turned as an
+/// exhausted card in play is. Its image falls back to a tile (its name, its
+/// fight, health and evade, and the damage on it) and the hover's to the whole
+/// card. The slot glows and opens a context menu of its offered actions
 /// (Fight / Evade) when the live prompt anchors any to it.
 #[expect(
     clippy::needless_pass_by_value,
@@ -104,10 +110,11 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
     let open = RwSignal::new(None::<(i32, i32)>);
     let hover = Hover::beside_menu(open);
     let face = enemy.clone();
-    let mut root_class = card::exhaustible_class("tile card--enemy", enemy.exhausted);
-    if actionable {
-        root_class.push_str(" actionable");
-    }
+    let tile_class = card::exhaustible_class("tile card--enemy", enemy.exhausted);
+    let image = CardImage::front(&enemy.code);
+    let badges: Vec<_> = Badge::new(BadgeKind::Damage, enemy.damage)
+        .into_iter()
+        .collect();
     let stats = format!(
         "{}\u{b7}{}\u{b7}{}",
         enemy.fight, enemy.max_health, enemy.evade
@@ -115,8 +122,8 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
     let damage = (enemy.damage > 0).then(|| {
         view! { <span class="chip chip--live">{format!("{} damage", enemy.damage)}</span> }
     });
-    view! {
-        <div class={root_class} {..hover.handlers()}>
+    let tile = view! {
+        <div class=tile_class>
             <div class="tile-head">
                 <span class="tile-name">{enemy.name.clone()}</span>
             </div>
@@ -125,7 +132,20 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
                 {enemy.exhausted.then(|| view! { <span class="tile-exhausted">"Exhausted"</span> })}
                 {damage}
             </div>
-            <Popover hover=hover>{enemy_face(&face)}</Popover>
+        </div>
+    };
+    let in_slot = image.view_with_badges(Frame::Slot, &badges, tile);
+    view! {
+        <div
+            class="card-slot"
+            class:actionable={actionable}
+            class:card-slot--exhausted={enemy.exhausted}
+            {..hover.handlers()}
+        >
+            {in_slot}
+            <Popover hover=hover>
+                {image.view_with_badges(Frame::Hover, &badges, enemy_face(&face))}
+            </Popover>
             {
                 // wasm-only trigger + menu (web_sys / OutboundTx); host: empty,
                 // `menu_opts` used above by `actionable` (no unused-var warning).
