@@ -16,6 +16,7 @@ use protocol::lobby::Member;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{AccountId, Applied, Assignment, ClientMessage, GameId, LogPosition, ServerMessage};
 use wasm_bindgen_test::*;
+use web::card_image::ARKHAMDB;
 use web::store::{self, ClientState};
 use web_sys::Element;
 
@@ -235,11 +236,19 @@ async fn a_tab_click_switches_the_dock() {
     );
 }
 
+/// The click lands on the marker square the player sees, the art crop named
+/// for the investigator, not on the text token hidden behind it.
 #[wasm_bindgen_test]
-async fn a_map_token_click_opens_their_tab() {
+async fn a_map_marker_click_opens_their_tab() {
+    common::inject_style();
     let handle = mount_table(YOU, table(), EngineOutcome::Done).await;
 
-    common::click_named(&handle.root, ".inv-token", ".token-name", "Agnes Baker");
+    let marker = common::one(
+        &handle.root,
+        ".inv-token .card-image--marker[aria-label=\"Agnes Baker\"]",
+    );
+    assert!(common::shown(&marker), "the square is what shows");
+    common::click(&marker);
     task::tick().await;
     assert_eq!(docked(&handle), "Agnes Baker");
 }
@@ -263,6 +272,19 @@ async fn another_accounts_hand_is_a_count_with_no_cards_in_the_dom() {
         assert!(!page.contains(code), "{code} reached the DOM");
         let name = card_name(code);
         assert!(!page.contains(&name), "{name} reached the DOM");
+    }
+
+    // Her hand is the player card back, which names no card and carries no
+    // image URL: neither `ArkhamDB`'s nor the provided base's.
+    let hand = common::one(&handle.root, ".dock .hand");
+    let back = common::one(&hand, ".hand-hidden .deck-back");
+    assert_eq!(
+        back.get_attribute("aria-label").as_deref(),
+        Some("Player card back")
+    );
+    let hand_html = hand.outer_html();
+    for url in [ARKHAMDB, common::STUB_IMAGE_BASE, "/bundles/cards/"] {
+        assert!(!hand_html.contains(url), "{url} reached the hidden hand");
     }
 }
 

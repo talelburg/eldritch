@@ -4,16 +4,19 @@
 //! pile and the victory display sit beside the encounter deck in the scenario
 //! row. The victory display also shows its victory-point total.
 //!
-//! Collapsed, a pile is its label, its top card as a header tile (the name
-//! only, its printed text in a hover [`Popover`], as the act and agenda show
-//! theirs) and a count. The count is a control: it opens the **pile list**,
-//! every card in the pile, top first, each a header tile with its text on
-//! hover. The list closes on a click outside it or on Escape. It is read-only:
-//! it shows the pile, which is open information, and offers nothing to do with
-//! it. An empty pile reads its empty text and has nothing to open.
+//! Collapsed, a pile is its label, its top card as a **card image** (`GLOSSARY.md`,
+//! UI vocabulary), the image at native size in a hover [`Popover`], and a
+//! count, a badge on its corner. A card whose image fails to load falls back to
+//! its printed name, and its hover to the whole [`Card`]. The
+//! count is a control:
+//! it opens the **pile list**, every card in the pile, top first, each its card
+//! image hovering to the full image. The list closes on a click outside it or
+//! on Escape. It is read-only: it shows the pile, which is open information,
+//! and offers nothing to do with it. An empty pile reads its empty text, in an
+//! empty card-shaped slot, and has nothing to open.
 //!
 //! The list is named "pile list" rather than "popover" because [`Popover`] is
-//! already the hover text: the list is opened by a click and stays open until
+//! already the hover: the list is opened by a click and stays open until
 //! closed, and the popovers of its cards open inside it.
 //!
 //! A pile takes its cards as the game stores them, bottom first, and draws
@@ -30,7 +33,8 @@ use game_core::state::CardCode;
 use leptos::ev::{self, MouseEvent};
 use leptos::prelude::*;
 
-use crate::card::{self, Face};
+use crate::card::Card;
+use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover, Spot};
 
@@ -63,18 +67,22 @@ pub fn Pile(
             let open = RwSignal::new(None::<Spot>);
             let count = cards.len();
             let control_label = format!("{label}: {count}, show every card");
+            // The count is a badge on the top card's corner, as a token is on
+            // a card in play (`badge.rs`), but a control: it opens the list.
             view! {
-                {top_card(&top, anchor)}
-                <button
-                    class="pile-count"
-                    aria-label=control_label
-                    on:click=move |ev: MouseEvent| {
-                        ev.stop_propagation();
-                        open.set(Some(Spot::of(&ev)));
-                    }
-                >
-                    {count}
-                </button>
+                <div class="pile-stack">
+                    {top_card(&top, anchor)}
+                    <button
+                        class="pile-count corner-badge corner-badge--count"
+                        aria-label=control_label
+                        on:click=move |ev: MouseEvent| {
+                            ev.stop_propagation();
+                            open.set(Some(Spot::of(&ev)));
+                        }
+                    >
+                        {count}
+                    </button>
+                </div>
                 {victory_points.map(|vp| view! { <span class="pile-total">{format!("VP {vp}")}</span> })}
                 {pile_list(cards, open)}
             }
@@ -89,7 +97,7 @@ pub fn Pile(
     }
 }
 
-/// The pile's top card, `code`: a header tile that, while options are
+/// The pile's top card, `code`: its card image that, while options are
 /// anchored on `anchor`, glows and opens their context menu on a click.
 fn top_card(code: &CardCode, anchor: Option<OptionTarget>) -> impl IntoView {
     let pending = interaction::pending_options_untracked();
@@ -111,21 +119,24 @@ fn top_card(code: &CardCode, anchor: Option<OptionTarget>) -> impl IntoView {
     }
 }
 
-/// One card of a pile as a header tile: its printed name, and its printed text
-/// in a [`Popover`] while the pointer is over it.
+/// One card of the pile list: its card image, and the image at native size in
+/// a [`Popover`] while the pointer is over it.
 fn pile_card(code: &CardCode) -> impl IntoView {
     let hover = Hover::new();
     view! { <div class="pile-card" {..hover.handlers()}>{card_face(code, hover)}</div> }
 }
 
-/// What a header tile holds: `code`'s printed name, and its printed text in a
-/// [`Popover`] that `hover` opens.
+/// What a pile's card slot holds: `code`'s front as a card image, and, while
+/// `hover` is open, the same image at native size in a [`Popover`]. The slot's
+/// image falls back to the card's printed name and the hover's to the
+/// whole [`Card`], and one failure breaks both.
 fn card_face(code: &CardCode, hover: Hover) -> impl IntoView {
-    let (name, text) = card::name_and_text(code, Face::Front);
-    let popover_name = name.clone();
+    let image = CardImage::front(code);
+    let name = image.alt().to_owned();
+    let code = code.clone();
     view! {
-        <span class="pile-card-name">{name}</span>
-        <Popover hover=hover>{card::card_popover(&popover_name, text.as_deref())}</Popover>
+        {image.view(Frame::Slot, view! { <span class="pile-card-name">{name}</span> })}
+        <Popover hover=hover>{image.view(Frame::Hover, view! { <Card code=code.clone()/> })}</Popover>
     }
 }
 

@@ -22,12 +22,15 @@ use protocol::lobby::Member;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, ServerMessage};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
+use wasm_bindgen_futures::JsFuture;
 use web::app::{self, MainColumn};
 use web::delete_game::DeleteGame;
-use web::registry;
 use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
-use web_sys::{Element, HtmlElement, MouseEvent, PointerEvent, PointerEventInit};
+use web::{card_image, registry};
+use web_sys::{
+    DomRect, Element, HtmlElement, HtmlImageElement, MouseEvent, PointerEvent, PointerEventInit,
+};
 
 /// The last element matching `sel`: the browser tests share one page and
 /// nothing unmounts, so a test reads the last match.
@@ -47,6 +50,29 @@ pub(crate) fn one(within: &Element, sel: &str) -> Element {
         .query_selector(sel)
         .expect("query")
         .unwrap_or_else(|| panic!("no {sel} under the element"))
+}
+
+/// Every element under `within` matching `sel`, in document order.
+pub(crate) fn all(within: &Element, sel: &str) -> Vec<Element> {
+    let nodes = within.query_selector_all(sel).expect("query");
+    (0..nodes.length())
+        .filter_map(|i| nodes.item(i))
+        .filter_map(|node| node.dyn_into::<Element>().ok())
+        .collect()
+}
+
+/// The bounding box of the first element under `within` matching `sel`.
+pub(crate) fn rect(within: &Element, sel: &str) -> DomRect {
+    one(within, sel).get_bounding_client_rect()
+}
+
+/// The root font size, in pixels.
+pub(crate) fn rem() -> f64 {
+    let html = document().document_element().expect("the root element");
+    computed(&html, "font-size")
+        .trim_end_matches("px")
+        .parse()
+        .expect("a px font size")
 }
 
 /// The text of the first element under `within` matching `sel`.
@@ -135,6 +161,71 @@ pub(crate) fn offered(root: &Element) -> Vec<(String, String)> {
             ))
         })
         .collect()
+}
+
+/// The tests' image base: an inline blank image, card-shaped, that every card
+/// image loads without the network. The path the URL builder appends after the
+/// `#` is the data URL's fragment, which the image ignores, so a card image's
+/// `src` still ends in `/bundles/cards/<code>.png` for a test to read.
+///
+/// The image always loads, so the browser never fails one on its own: a card
+/// image stands until a test drives the fallback with [`fail_image`].
+pub(crate) const STUB_IMAGE_BASE: &str =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='419'/%3E#";
+
+/// Provide [`STUB_IMAGE_BASE`] as the image base, beside `provide_cards` in a
+/// mount closure.
+pub(crate) fn provide_stub_images() {
+    card_image::provide_image_base(STUB_IMAGE_BASE);
+}
+
+/// Assert `img` is the card image `file` (`<code>.png` for a front, `<code>b.png`
+/// for a back side) under [`STUB_IMAGE_BASE`], named `name`.
+pub(crate) fn assert_card_image(img: &Element, file: &str, name: &str) {
+    let src = img.get_attribute("src").unwrap_or_default();
+    assert!(
+        src.starts_with(STUB_IMAGE_BASE),
+        "from the provided base: {src}"
+    );
+    assert!(src.ends_with(&format!("/bundles/cards/{file}")), "{src}");
+    assert_eq!(img.get_attribute("alt").as_deref(), Some(name), "{src}");
+}
+
+/// The Study's map node under `root`.
+pub(crate) fn study_node(root: &Element) -> Element {
+    one(root, ".map-location[data-loc=\"Study\"]")
+}
+
+/// Fail `img`'s load, as the browser does for a missing image, and let the page
+/// react.
+pub(crate) async fn fail_image(img: &Element) {
+    let error = web_sys::Event::new("error").expect("an error event");
+    img.dispatch_event(&error).expect("dispatch the error");
+    task::tick().await;
+}
+
+/// Whether `img` loads and decodes: `false` once its load has failed.
+pub(crate) async fn decodes(img: &Element) -> bool {
+    let img: &HtmlImageElement = img.dyn_ref().expect("an <img>");
+    JsFuture::from(img.decode()).await.is_ok()
+}
+
+/// The `alt` of each card image under `within` matching `sel`, in order: the
+/// card names a row of card images reads as.
+pub(crate) fn image_alts(within: &Element, sel: &str) -> Vec<String> {
+    let nodes = within.query_selector_all(sel).expect("query");
+    (0..nodes.length())
+        .filter_map(|i| nodes.item(i))
+        .filter_map(|node| node.dyn_into::<Element>().ok())
+        .map(|img| img.get_attribute("alt").unwrap_or_default())
+        .collect()
+}
+
+/// Whether `el` takes up any room on the page: `false` under a `display: none`
+/// ancestor. Needs [`inject_style`].
+pub(crate) fn shown(el: &Element) -> bool {
+    let rect = el.get_bounding_client_rect();
+    rect.width() > 0.0 && rect.height() > 0.0
 }
 
 /// Inject `style.css` once per browser session, so measurements are taken
@@ -376,6 +467,7 @@ pub(crate) async fn mount_board(
     let root = NodeRef::<Div>::new();
     mount_to_body(move || {
         registry::provide_cards(registry);
+        provide_stub_images();
         provide_context(store);
         app::provide_board_contexts(store.into());
         provide_context::<OutboundTx>(tx.clone());

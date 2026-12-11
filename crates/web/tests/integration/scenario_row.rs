@@ -45,6 +45,7 @@ async fn act_and_agenda_render_name_text_and_thresholds() {
 
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });
     task::tick().await;
@@ -93,6 +94,7 @@ async fn clue_line_of_act(act: &'static str) -> String {
         .build();
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });
     task::tick().await;
@@ -187,6 +189,7 @@ fn ghoul_priest_defeated() -> GameState {
 async fn mount_row(state: GameState) -> Element {
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });
     task::tick().await;
@@ -233,6 +236,7 @@ async fn mount_with_prompt(outcome: EngineOutcome) -> UnboundedReceiver<ClientMe
     let tx_for_mount: OutboundTx = tx;
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         provide_context(store);
         provide_context::<OutboundTx>(tx_for_mount.clone());
         let pending = Signal::derive(move || store.with(web::interaction::pending_options));
@@ -352,6 +356,7 @@ async fn mount_advancing(deck: AdvanceDeck, code: &str, step: AdvanceStep) {
         ]));
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });
     task::tick().await;

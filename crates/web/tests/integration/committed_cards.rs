@@ -168,3 +168,57 @@ async fn a_press_on_a_glowing_tile_does_not_drag_the_panel() {
         "the panel has not moved: {style}"
     );
 }
+
+/// The skill-test panel's board, at ST.1 of Roland's Willpower test with
+/// Fearless and Guts committed, and `style.css` in force.
+async fn panel_with_committed_cards() -> BoardHandle {
+    common::inject_style();
+    let game = fearless_and_guts_committed();
+    let board = common::mount_game(game.clone(), EngineOutcome::Done).await;
+    apply(
+        &board,
+        &game,
+        vec![started(SkillKind::Willpower, 3)],
+        EngineOutcome::Done,
+    );
+    task::tick().await;
+    board
+}
+
+/// Each committed card shows `ArkhamDB`'s scan of its front, named for the
+/// card, with its committer still beneath it.
+#[wasm_bindgen_test]
+async fn a_committed_card_shows_its_card_image_with_its_committer() {
+    let board = panel_with_committed_cards().await;
+    let fearless = tile(&board, "Fearless");
+
+    let img = common::one(&fearless, ".card-image > img");
+    common::assert_card_image(&img, "01067.png", "Fearless");
+    assert_eq!(common::text_of(&fearless, ".committed-by"), "Daisy Walker");
+    assert!(
+        common::shown(&common::one(&fearless, ".committed-by")),
+        "the committer shows beside the image"
+    );
+}
+
+/// A committed card whose image fails falls back to its tile, and its hover to
+/// the whole card.
+#[wasm_bindgen_test]
+async fn a_committed_card_whose_image_fails_shows_its_tile_and_hovers_its_card() {
+    let board = panel_with_committed_cards().await;
+    let guts = tile(&board, "Guts");
+
+    common::fail_image(&common::one(&guts, ".card-image > img")).await;
+    let fallback = common::one(&guts, ".tile");
+    assert!(common::shown(&fallback), "the tile stands in for the image");
+    assert_eq!(common::text_of(&fallback, ".tile-name"), "Guts");
+
+    common::hover(&guts).await;
+    let card = common::one(&common::one(&guts, ".popover"), ".card");
+    assert!(
+        common::shown(&card),
+        "the whole card stands in for the image"
+    );
+    assert_eq!(common::text_of(&card, ".card-name"), "Guts");
+    common::unhover(&guts).await;
+}

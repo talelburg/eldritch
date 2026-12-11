@@ -60,7 +60,7 @@ fn a_searched_top_shows_one_face_down_card_per_card_in_it() {
         ChoiceRow::of(area, &no_request(), &game(27)),
         ChoiceRow {
             caption: "being searched".to_owned(),
-            cards: RowCards::FaceDown(3, Back::Player),
+            cards: RowCards::FaceDown(3, CardBack::Player),
         },
     );
 }
@@ -96,7 +96,7 @@ fn a_looked_at_top_shows_one_player_back_per_card_being_looked_at() {
         ChoiceRow::of(area, &no_request(), &game(2)),
         ChoiceRow {
             caption: "being looked at".to_owned(),
-            cards: RowCards::FaceDown(2, Back::Player),
+            cards: RowCards::FaceDown(2, CardBack::Player),
         },
     );
 }
@@ -109,7 +109,7 @@ fn the_encounter_decks_looked_at_top_shows_encounter_backs() {
         ChoiceRow::of(area, &no_request(), &game(0)),
         ChoiceRow {
             caption: "being looked at".to_owned(),
-            cards: RowCards::FaceDown(3, Back::Encounter),
+            cards: RowCards::FaceDown(3, CardBack::Encounter),
         },
     );
 }

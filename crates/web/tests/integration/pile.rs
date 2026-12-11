@@ -1,4 +1,4 @@
-//! A pile: its top card as a header tile with a count, the pile list the
+//! A pile: its top card as its card image with a count, the pile list the
 //! count opens, and the options anchored on Wendy's pile.
 //!
 //! Wendy Adams's discard pile is, bottom to top, Knife 01086 then Emergency
@@ -35,6 +35,7 @@ async fn mount_pile(bottom_first: &[&str]) -> Element {
     let cards: Vec<CardCode> = bottom_first.iter().copied().map(CardCode::new).collect();
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <Pile cards=cards label="Discard" empty_text="empty"/> }
     });
     task::tick().await;
@@ -268,6 +269,11 @@ async fn the_amulet_play_is_chosen_on_wendys_top_card() {
         top.class_name().contains("actionable"),
         "the top card glows"
     );
+    assert_eq!(
+        common::image_alts(&top, ".card-image > img"),
+        vec!["Emergency Cache"],
+        "the glowing top card is its card image"
+    );
     common::click(&common::one(&top, ".menu-hit"));
     task::tick().await;
     let items = common::texts_in(&top, ".context-menu .menu-item");
@@ -297,5 +303,138 @@ async fn with_a_non_event_on_top_wendys_pile_offers_nothing() {
     assert!(
         top.query_selector(".menu-hit").expect("query").is_none(),
         "the top card opens a menu"
+    );
+}
+
+/// The one card image `pile`'s top card shows in its slot.
+fn top_image(pile: &Element) -> Element {
+    common::one(pile, ".pile-top > .card-image > img")
+}
+
+#[wasm_bindgen_test]
+async fn the_top_card_shows_its_card_image_named_for_the_card() {
+    let pile = wendys_pile().await;
+
+    let img = top_image(&pile);
+    common::assert_card_image(&img, "01088.png", "Emergency Cache");
+}
+
+#[wasm_bindgen_test]
+async fn hovering_the_top_card_shows_its_card_image_at_native_size() {
+    common::inject_style();
+    let pile = wendys_pile().await;
+    let top = common::one(&pile, ".pile-top");
+
+    common::hover(&top).await;
+    let img = common::one(&common::one(&top, ".popover"), "img");
+    common::assert_card_image(&img, "01088.png", "Emergency Cache");
+    assert_eq!(
+        common::computed(&img, "width"),
+        "300px",
+        "ArkhamDB's 300 px"
+    );
+    common::unhover(&top).await;
+}
+
+#[wasm_bindgen_test]
+async fn a_top_card_whose_image_fails_shows_its_name_and_hovers_its_card() {
+    common::inject_style();
+    let pile = wendys_pile().await;
+    let top = common::one(&pile, ".pile-top");
+
+    common::fail_image(&top_image(&pile)).await;
+    let name = common::one(&top, ".pile-card-name");
+    assert!(common::shown(&name), "the name stands in for the image");
+    assert_eq!(name.text_content().as_deref(), Some("Emergency Cache"));
+    assert!(!common::shown(&top_image(&pile)), "the broken image");
+
+    common::hover(&top).await;
+    let card = common::one(&common::one(&top, ".popover"), ".card");
+    assert!(
+        common::shown(&card),
+        "the whole card stands in for the image"
+    );
+    assert_eq!(common::text_of(&card, ".card-name"), "Emergency Cache");
+    common::unhover(&top).await;
+}
+
+#[wasm_bindgen_test]
+async fn the_pile_list_shows_every_card_as_its_card_image_top_first() {
+    let pile = wendys_pile().await;
+
+    open_list(&pile).await;
+    assert_eq!(
+        common::image_alts(&pile, ".pile-list .pile-card > .card-image > img"),
+        vec!["Emergency Cache", "Knife"]
+    );
+    let imgs = pile
+        .query_selector_all(".pile-list .pile-card > .card-image > img")
+        .expect("query");
+    let srcs: Vec<String> = (0..imgs.length())
+        .filter_map(|i| imgs.item(i))
+        .filter_map(|n| n.dyn_into::<Element>().ok())
+        .map(|img| img.get_attribute("src").unwrap_or_default())
+        .collect();
+    assert!(srcs[0].ends_with("/bundles/cards/01088.png"), "{srcs:?}");
+    assert!(srcs[1].ends_with("/bundles/cards/01086.png"), "{srcs:?}");
+}
+
+#[wasm_bindgen_test]
+async fn an_empty_pile_stays_visibly_empty() {
+    common::inject_style();
+    let pile = mount_pile(&[]).await;
+
+    assert!(
+        common::shown(&common::one(&pile, ".pile-empty")),
+        "the empty pile shows nothing"
+    );
+    assert!(
+        pile.query_selector("img").expect("query").is_none(),
+        "an empty pile shows a card image"
+    );
+}
+
+/// Ghoul Priest 01116: an enemy worth Victory 2.
+const GHOUL_PRIEST: &str = "01116";
+
+#[wasm_bindgen_test]
+async fn the_victory_display_shows_its_top_cards_image_and_its_total() {
+    let cards = vec![CardCode::new(GHOUL_PRIEST)];
+    mount_to_body(move || {
+        provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
+        view! {
+            <Pile cards=cards label="Victory display" empty_text="—" victory_points=2/>
+        }
+    });
+    task::tick().await;
+    let pile = common::last_mounted(".pile");
+
+    let img = top_image(&pile);
+    common::assert_card_image(&img, "01116.png", "Ghoul Priest");
+    assert_eq!(common::text_of(&pile, ".pile-total"), "VP 2");
+}
+
+#[wasm_bindgen_test]
+async fn the_count_is_a_badge_on_the_top_cards_corner() {
+    common::inject_style();
+    let pile = wendys_pile().await;
+
+    let count = common::one(&pile, ".pile-count");
+    assert!(
+        count.class_list().contains("corner-badge"),
+        "the count wears the badge look: {}",
+        count.class_name()
+    );
+    let image = top_image(&pile).get_bounding_client_rect();
+    let badge = count.get_bounding_client_rect();
+    let (x, y) = (
+        badge.left() + badge.width() / 2.0,
+        badge.top() + badge.height() / 2.0,
+    );
+    assert!(
+        (image.left() + image.width() / 2.0..=image.right()).contains(&x)
+            && (image.top() + image.height() / 2.0..=image.bottom()).contains(&y),
+        "the badge's centre ({x}, {y}) sits in the image's bottom-right quarter {image:?}"
     );
 }

@@ -11,8 +11,12 @@ use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{ChoiceOption, OptionTarget};
 use game_core::state::{CardCode, CardInPlay, GameState, Location, LocationId};
+use leptos::attr::Attribute;
+use leptos::ev::{self, MouseEvent};
 use leptos::prelude::*;
 
+use crate::badge::{in_play_badges, Badge, BadgeKind};
+use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover};
 use crate::prompt_layout::OpenTabSignal;
@@ -110,19 +114,20 @@ fn cell_centre((col, row): (u16, u16), (cols, rows): (u16, u16)) -> (f32, f32) {
     (pct(col, cols), pct(row, rows))
 }
 
-/// One numeral in a location's header: the class that gives it its shape and
-/// colour, the numeral itself, and the words it carries only as a tooltip.
+/// One numeral in a location's text header, the fallback a node shows when its
+/// card image fails: the class that gives it its shape and colour, the numeral
+/// itself, and the words it carries only as a tooltip.
 ///
-/// The header is `[shroud] Name [clues]` on a fixed three-column grid,
-/// so each quantity is read by its position and its colour; the words "shroud"
-/// and "clues" are gone from the face of the card and survive only in `title`.
-struct Badge {
+/// The header is `[shroud] Name [clues]`, so each quantity is read by its
+/// position and its colour; the words "shroud" and "clues" are gone from the
+/// face of the card and survive only in `title`.
+struct HeaderBadge {
     class: &'static str,
     text: String,
     title: String,
 }
 
-impl Badge {
+impl HeaderBadge {
     /// The placeholder both slots show on an **unrevealed** location, which has
     /// neither value to print. RR glossary, "Location Cards": a location enters
     /// play unrevealed "so that the side with no shroud value and/or clue value
@@ -148,29 +153,42 @@ impl Badge {
         }
     }
 
-    /// A zero clue count still renders, faded: drop the badge and "no clues
-    /// here" would look exactly like "no clue slot", and the name column would
-    /// shift between nodes.
-    fn clues(loc: &Location) -> Self {
+    /// `None` for no clues: zero clues have no badge, on the card image's
+    /// corner and in this header alike, and the header keeps the slot empty.
+    fn clues(loc: &Location) -> Option<Self> {
         if !loc.revealed {
-            return Self::unknown("clue");
+            return Some(Self::unknown("clue"));
         }
-        if loc.clues == 0 {
-            return Self {
-                class: "badge badge--clues is-zero",
-                text: "0".to_string(),
-                title: "no clues".to_string(),
-            };
-        }
-        Self {
+        (loc.clues > 0).then(|| Self {
             class: "badge badge--clues",
             text: loc.clues.to_string(),
             title: format!("clues {}", loc.clues),
-        }
+        })
     }
 
     fn into_view(self) -> impl IntoView {
         view! { <span class=self.class title=self.title>{self.text}</span> }
+    }
+}
+
+/// The badge on a location's card image: its clues, on a revealed location
+/// that has any. The shroud is printed on the image itself, and an unrevealed
+/// location shows the side with no clue value (RR glossary, "Location Cards"),
+/// so the clues it holds stay off it.
+fn location_badge(loc: &Location) -> Option<Badge> {
+    loc.revealed
+        .then(|| Badge::new(BadgeKind::Clues, loc.clues))
+        .flatten()
+}
+
+/// A location's card image: the back side while it is unrevealed, the front
+/// once it is revealed. A single-sided location's back-side request fails into
+/// the fallback.
+fn location_image(loc: &Location) -> CardImage {
+    if loc.revealed {
+        CardImage::front(&loc.code)
+    } else {
+        CardImage::back_or_front(&loc.code)
     }
 }
 
@@ -213,9 +231,37 @@ fn connection_lines(
     lines
 }
 
-/// One rail token for a [`CardInPlay`] sitting at a location — an uncontrolled
+/// One occupant's marker in a location's rail, and the popover hovering it
+/// opens: an **art crop** of `code`'s card image (`card_image::Frame::Marker`)
+/// with `badges` on its corners, falling back to `token`, the text token,
+/// when the image fails; and the whole card image, which falls back to the
+/// whole `Card` (`in_play`'s live state on it, for a card in play).
+fn marker_with_popover(
+    code: &CardCode,
+    in_play: Option<CardInPlay>,
+    badges: impl IntoIterator<Item = Badge>,
+    token: impl IntoView + 'static,
+    hover: Hover,
+) -> impl IntoView {
+    card::image_with_popover(code.clone(), Frame::Marker, badges, token, in_play, hover)
+}
+
+/// The pointer handlers of a rail occupant hosting `hover`, inside the node
+/// hosting `node`: the marker's popover opens in place of the node's, never
+/// beside it. Entering the marker closes the node's popover, and a move over
+/// the marker stops at it rather than reopening the node's; the node's opens
+/// again once the pointer moves over the node outside every marker.
+fn rail_hover_handlers(hover: Hover, node: Hover) -> impl Attribute {
+    (
+        hover.handlers(),
+        ev::on(ev::mouseenter, move |_: MouseEvent| node.clear()),
+        ev::on(ev::mousemove, |e: MouseEvent| e.stop_propagation()),
+    )
+}
+
+/// One rail marker for a [`CardInPlay`] sitting at a location — an uncontrolled
 /// card in `cards_at_location` or one of the location's `attachments`. Unlike
-/// the investigator and enemy tokens beside it this box is *interactive*: the
+/// the investigator and enemy markers beside it this one is *interactive*: the
 /// engine anchors an ability granted to such a card to the card's own instance
 /// (`AbilitySource::InPlay(instance)` → `OptionTarget::CardInstance(instance)`),
 /// and while nothing on the board carried that anchor the Parlor's granted
@@ -225,26 +271,35 @@ fn connection_lines(
 /// [`InPlayCardView`](crate::card::InPlayCardView), the play-area surface with
 /// the same anchor.
 ///
-/// `class` is the token's hue class and `note` the parenthetical that says which
-/// zone it is in.
+/// `class` is the host's hue class and `note` the parenthetical its text token
+/// gives to say which zone it is in.
 fn card_token(
     cards: &CardRegistry,
     card: &CardInPlay,
     class: &'static str,
     note: &'static str,
     pending: &[ChoiceOption],
+    node_hover: Hover,
 ) -> impl IntoView {
     let name = names::card_name(cards, &card.code);
     let exhausted = card.exhausted;
     let menu_opts =
         interaction::options_for(pending, &OptionTarget::CardInstance(card.instance_id));
     let actionable = !menu_opts.is_empty();
-    #[cfg(target_arch = "wasm32")]
     let open = RwSignal::new(None::<(i32, i32)>);
+    let hover = Hover::beside_menu(open);
+    let token = view! {
+        {name} {note}
+        {exhausted.then(|| view! { <span>" (exhausted)"</span> })}
+    };
     view! {
-        <div class=class class:actionable=actionable>
-            {name} {note}
-            {exhausted.then(|| view! { <span>" (exhausted)"</span> })}
+        <div
+            class=format!("rail-marker {class}")
+            class:actionable=actionable
+            class:rail-marker--exhausted={exhausted}
+            {..rail_hover_handlers(hover, node_hover)}
+        >
+            {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card), token, hover)}
             {
                 // wasm-only: the trigger + menu read/submit via web_sys / the
                 // wasm-only OutboundTx. On host the block is empty; `menu_opts`
@@ -256,10 +311,11 @@ fn card_token(
     }
 }
 
-/// A location's popover: its name and, on a revealed location, the printed
-/// text its header leaves out (traits, ability text, victory). An unrevealed
-/// location says so and withholds the rest, which is hidden information; the
-/// caller passes no `meta` for it.
+/// A location's popover in text: its name and, on a revealed location, the
+/// printed text its header leaves out (traits, ability text, victory). An
+/// unrevealed location says so and withholds the rest, which is hidden
+/// information; the caller passes no `meta` for it. It is the fallback of the
+/// card image the popover shows.
 fn location_popover(
     name: &str,
     revealed: bool,
@@ -334,6 +390,13 @@ pub fn location_map(game: &GameState) -> impl IntoView {
         .values()
         .map(|loc| {
             let (x, y) = cell_centre(positions[&loc.id], grid);
+            // The node's hover, which the rail's markers close while the
+            // pointer is over one of them. The pointer enters the *node*, not
+            // the card: when the location is actionable its `.menu-hit` lies
+            // over the card and takes the events. The popover closes while the
+            // node's menu is open.
+            let open = RwSignal::new(None::<(i32, i32)>);
+            let hover = Hover::beside_menu(open);
             let invs: Vec<_> = game
                 .investigators
                 .values()
@@ -351,19 +414,28 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                         i.clues
                     );
                     // A click opens their tab. Mounted without the board's
-                    // contexts, the token opens nothing.
+                    // contexts, the marker opens nothing.
                     let investigator = i.id;
+                    let token = view! { <span class="token-name">{i.name.clone()}</span> };
+                    let marker_hover = Hover::new();
                     view! {
                         <div
-                            class="inv-token"
+                            class="rail-marker inv-token"
                             title=stats
                             on:click=move |_| {
                                 if let Some(signal) = open_tab_signal {
                                     signal.click(investigator);
                                 }
                             }
+                            {..rail_hover_handlers(marker_hover, hover)}
                         >
-                            <span class="token-name">{i.name.clone()}</span>
+                            {marker_with_popover(
+                                &i.investigator_card.code,
+                                None,
+                                None,
+                                token,
+                                marker_hover,
+                            )}
                         </div>
                     }
                 })
@@ -373,10 +445,21 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                 .values()
                 .filter(|e| e.current_location == Some(loc.id) && e.engaged_with.is_none())
                 .map(|e| {
+                    // Its damage is a badge on the marker, its exhaustion a
+                    // turn of the marker; the text token says both in words.
+                    let token = view! {
+                        {e.name.clone()} " health " {e.damage} "/" {e.max_health}
+                        {e.exhausted.then(|| view! { <span>" (exhausted)"</span> })}
+                    };
+                    let badge = Badge::new(BadgeKind::Damage, e.damage);
+                    let marker_hover = Hover::new();
                     view! {
-                        <div class="enemy-token">
-                            {e.name.clone()} " health " {e.damage} "/" {e.max_health}
-                            {e.exhausted.then(|| view! { <span>" (exhausted)"</span> })}
+                        <div
+                            class="rail-marker enemy-token"
+                            class:rail-marker--exhausted={e.exhausted}
+                            {..rail_hover_handlers(marker_hover, hover)}
+                        >
+                            {marker_with_popover(&e.code, None, badge, token, marker_hover)}
                         </div>
                     }
                 })
@@ -388,19 +471,31 @@ pub fn location_map(game: &GameState) -> impl IntoView {
             let at_location: Vec<_> = loc
                 .cards_at_location
                 .iter()
-                .map(|c| card_token(cards, c, "at-location-token", " (uncontrolled)", &pending))
+                .map(|c| {
+                    card_token(
+                        cards,
+                        c,
+                        "at-location-token",
+                        " (uncontrolled)",
+                        &pending,
+                        hover,
+                    )
+                })
                 .collect();
             // The location's own attachments (Obscuring Fog 01168). Same zone
             // shape, same reason the node has to show them.
             let attachments: Vec<_> = loc
                 .attachments
                 .iter()
-                .map(|c| card_token(cards, c, "attachment-token", " (attached)", &pending))
+                .map(|c| card_token(cards, c, "attachment-token", " (attached)", &pending, hover))
                 .collect();
             let style = format!("--x:{x}%;--y:{y}%;");
+            // How many markers the rail holds: a crowded rail shrinks them
+            // to stand beside the card (`style.css`, `.node-tokens`).
+            let rail_n = invs.len() + enemies.len() + at_location.len() + attachments.len();
+            let rail_style = format!("--rail-n:{rail_n};");
             let menu_opts = interaction::options_for(&pending, &OptionTarget::Location(loc.id));
             let actionable = !menu_opts.is_empty();
-            let open = RwSignal::new(None::<(i32, i32)>);
             let base = if loc.revealed {
                 "map-location"
             } else {
@@ -427,10 +522,25 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                 .flatten();
             let popover_name = loc.name.clone();
             let revealed = loc.revealed;
-            // The pointer enters the *node*, not the card: when the location is
-            // actionable its `.menu-hit` lies over the card and takes the
-            // events. The popover closes while the node's menu is open.
-            let hover = Hover::beside_menu(open);
+            let image = location_image(loc);
+            let badge = location_badge(loc);
+            // The fallback is the text card: a header of shroud, name and
+            // clues, the three things a player acts on every turn.
+            let header = view! {
+                <div class="loc-card">
+                    <div class="loc-head">
+                        {HeaderBadge::shroud(loc).into_view()}
+                        // The name wraps in the narrow card, and carries
+                        // its full text as a title too.
+                        <span class="loc-name" title=loc.name.clone()>{loc.name.clone()}</span>
+                        {match HeaderBadge::clues(loc) {
+                            Some(clues) => clues.into_view().into_any(),
+                            None => view! { <span class="badge-slot"></span> }.into_any(),
+                        }}
+                    </div>
+                </div>
+            };
+            let card = image.view_with_badges(Frame::Slot, badge.clone(), header);
             view! {
                 <div
                     class=node_class
@@ -439,25 +549,21 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                     style={style}
                     {..hover.handlers()}
                 >
-                    // Header only: shroud, name and clues, the three things a
-                    // player acts on every turn. The printed text is in the
-                    // popover.
-                    <div class="loc-card">
-                        <div class="loc-head">
-                            {Badge::shroud(loc).into_view()}
-                            // The name is the one part of the header that may
-                            // truncate, so it carries its full text as a title.
-                            <span class="loc-name" title=loc.name.clone()>{loc.name.clone()}</span>
-                            {Badge::clues(loc).into_view()}
-                        </div>
-                    </div>
+                    // The location's card image, the side in effect showing:
+                    // its shroud is printed on it, its clues a badge.
+                    {card}
                     <Popover hover=hover>
-                        {location_popover(&popover_name, revealed, meta)}
+                        {image.view_with_badges(
+                            Frame::Hover,
+                            badge.clone(),
+                            location_popover(&popover_name, revealed, meta),
+                        )}
                     </Popover>
-                    // The satellite rail: one bordered box per occupant, laid
-                    // out beside the card rather than inside it, so a long
-                    // printed text can never push a token out of view.
-                    <div class="node-tokens">
+                    // The satellite rail: one square art-crop marker per
+                    // occupant, laid out beside the card rather than inside
+                    // it, so a long printed text can never push one out of
+                    // view.
+                    <div class="node-tokens" style=rail_style>
                         {invs}
                         {enemies}
                         {at_location}
@@ -578,6 +684,22 @@ mod tests {
                 .at(OptionTarget::CardInstance(CardInstanceId(61))),
         ];
         assert!(!rail_has_options(&parlor, &elsewhere));
+    }
+
+    /// A revealed location's clues are a badge on its card image; none is a
+    /// zero count, and an unrevealed location, whose printed side has no clue
+    /// value, shows none whatever it holds.
+    #[test]
+    fn only_a_revealed_locations_clues_are_a_badge() {
+        let shown = |loc: &Location| -> Option<(BadgeKind, u8)> {
+            location_badge(loc).map(|b| (b.kind(), b.value()))
+        };
+        let study = location(1).clues(2).mint(TEST_REGISTRIES);
+        assert_eq!(shown(&study), Some((BadgeKind::Clues, 2)));
+        let empty = location(2).clues(0).mint(TEST_REGISTRIES);
+        assert_eq!(shown(&empty), None);
+        let hidden = location(3).clues(2).unrevealed().mint(TEST_REGISTRIES);
+        assert_eq!(shown(&hidden), None);
     }
 
     /// An attachment is the same rail, so it is read the same way.

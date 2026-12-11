@@ -3,23 +3,31 @@
 //! the agenda and the act.
 //!
 //! A pure render of `GameState` (mirrors `map::location_map`): the current act
-//! and agenda render as header-only cards — the name from the corpus by `code`,
-//! thresholds from the `Act`/`Agenda` structs — and a hover [`Popover`] shows
-//! the face's printed text. The act has no running clue
-//! counter (clues sit on locations/investigators), so it shows `clues to
-//! advance: N` rather than a fake `0/N` ([`clue_line`]). Both cards glow + open a context menu
-//! when the live prompt anchors an option to them
+//! and agenda render as their card images, of the side the row shows
+//! (`deck_face`), with the agenda's doom as a corner badge. A hover
+//! [`Popover`] shows the image at native size. Each falls back to the
+//! header-only card (the name from the corpus by `code`), whose hover shows
+//! the face's printed text.
+//!
+//! The images print the agenda's doom threshold and the act's clue
+//! requirement, so only the fallbacks state them: the agenda's reads
+//! `doom N/T`. The act has no running clue counter (clues sit on
+//! locations/investigators), so the fallback reads `clues to advance: N`
+//! rather than a fake `0/N` ([`clue_line`]). Both cards glow + open a context
+//! menu when the live prompt anchors an option to them
 //! (`OptionTarget::Act`/`Agenda`); inert otherwise.
 
 use card_dsl::card_data::{CardKind, ClueValue};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::OptionTarget;
 use game_core::state::{
-    Act, AdvanceDeck, AdvanceReverseFrame, AdvanceStep, Agenda, CardCode, Frame, GameState,
+    Act, AdvanceDeck, AdvanceReverseFrame, AdvanceStep, Agenda, CardCode, Frame as _, GameState,
 };
 use leptos::prelude::*;
 
+use crate::badge::{Badge, BadgeKind};
 use crate::card::{self, Face};
+use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::pile::Pile;
 use crate::popover::{Hover, Popover};
@@ -42,6 +50,16 @@ pub(crate) fn deck_face(game: &GameState, deck: AdvanceDeck) -> Face {
     }
 }
 
+/// The card image of the side of an act or agenda the row shows on `face`:
+/// its back side (`<code>b.png`) exactly while [`deck_face`] shows its
+/// reverse, its front otherwise.
+fn side_image(code: &CardCode, face: Face) -> CardImage {
+    match face {
+        Face::Front => CardImage::front(code),
+        Face::Reverse => CardImage::back_or_front(code),
+    }
+}
+
 /// The act's front-face clue line, `None` for an act that advances on a
 /// non-clue objective.
 ///
@@ -59,8 +77,10 @@ pub fn clue_line(act: &Act, game: &GameState) -> Option<String> {
     })
 }
 
-/// The current act as a card. Glows and opens an "Advance act" context menu when
-/// the live prompt anchors an option to the act (`OptionTarget::Act`) — both the
+/// The current act as its card image (`side_image`), falling back to the
+/// header card with its clue requirement beneath the name. Glows and opens an
+/// "Advance act" context menu when the live prompt anchors an option to the
+/// act (`OptionTarget::Act`) — both the
 /// open-turn Advance action and the round-end advance reaction. The
 /// agenda has the parallel [`AgendaCard`]. Its front-face `clue_text` arrives
 /// as a prop, [`clue_line`] computed by the caller, since the total reads the
@@ -86,27 +106,35 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
     }
     let hover = Hover::new();
     let popover_name = name.clone();
+    let image = side_image(&act.code, face);
+    // The header card, with the clue requirement beneath its name: the image
+    // prints the requirement, so only the fallback carries it.
+    let fallback = view! {
+        <div class="card-head">
+            <span class="card-kind">"Act"</span>
+            <span class="card-name">{name}</span>
+        </div>
+        {
+            // Thresholds belong to the front face only — the reverse ("1b")
+            // side prints the on-advance effect, not the advance cost.
+            clue_text.filter(|_| face == Face::Front).map(|line| {
+                view! {
+                    <div class="threshold-stats">
+                        <span>{line}</span>
+                    </div>
+                }
+            })
+        }
+    };
     view! {
         <article
             class={root_class}
             {..hover.handlers()}
         >
-            <div class="card-head">
-                <span class="card-kind">"Act"</span>
-                <span class="card-name">{name}</span>
-            </div>
-            <Popover hover=hover>{card::card_popover(&popover_name, text.as_deref())}</Popover>
-            {
-                // Thresholds belong to the front face only — the reverse ("1b")
-                // side prints the on-advance effect, not the advance cost.
-                clue_text.filter(|_| face == Face::Front).map(|line| {
-                    view! {
-                        <div class="threshold-stats">
-                            <span>{line}</span>
-                        </div>
-                    }
-                })
-            }
+            {image.view(Frame::Slot, fallback)}
+            <Popover hover=hover>
+                {image.view(Frame::Hover, card::card_popover(&popover_name, text.as_deref()))}
+            </Popover>
             {
                 // wasm-only trigger + menu; host build: empty, `menu_opts` consumed
                 // above by `actionable` (no unused-var warning).
@@ -117,7 +145,9 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
     }
 }
 
-/// The current agenda as a card. Glows and opens a "Resolve" context menu when the
+/// The current agenda as its card image, its doom a corner badge, falling
+/// back to the header card with its doom track (`doom 1/3`) beneath the name.
+/// Glows and opens a "Resolve" context menu when the
 /// live prompt anchors an option to the agenda (`OptionTarget::Agenda`) — an
 /// agenda-sourced forced effect (What's Going On?! 01105's on-advance reverse). The
 /// mirror of [`ActCard`]; the doom counter lives on `GameState`, not the `Agenda`
@@ -144,27 +174,43 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
     }
     let hover = Hover::new();
     let popover_name = name.clone();
+    let image = side_image(&agenda.code, face);
+    // Doom sits on the front face's doom track; the reverse prints none.
+    let badge = Badge::new(BadgeKind::Doom, doom).filter(|_| face == Face::Front);
+    // The header card, with the doom track beneath its name: the image prints
+    // the threshold and the badge the doom, so only the fallback carries it.
+    let fallback = view! {
+        <div class="card-head">
+            <span class="card-kind">"Agenda"</span>
+            <span class="card-name">{name}</span>
+        </div>
+        {
+            // Doom belongs to the front face only — the reverse ("1b") side
+            // prints the on-advance effect, not the doom track.
+            (face == Face::Front).then(|| {
+                view! {
+                    <div class="threshold-stats">
+                        <span>{format!("doom {doom}/{threshold}")}</span>
+                    </div>
+                }
+            })
+        }
+    };
     view! {
         <article
             class={root_class}
             {..hover.handlers()}
         >
-            <div class="card-head">
-                <span class="card-kind">"Agenda"</span>
-                <span class="card-name">{name}</span>
-            </div>
-            <Popover hover=hover>{card::card_popover(&popover_name, text.as_deref())}</Popover>
-            {
-                // Doom belongs to the front face only — the reverse ("1b") side
-                // prints the on-advance effect, not the doom track.
-                (face == Face::Front).then(|| {
-                    view! {
-                        <div class="threshold-stats">
-                            <span>{format!("doom {doom}/{threshold}")}</span>
-                        </div>
-                    }
-                })
-            }
+            {image.view_with_badges(Frame::Slot, badge.clone(), fallback)}
+            <Popover hover=hover>
+                {
+                    image.view_with_badges(
+                        Frame::Hover,
+                        badge.clone(),
+                        card::card_popover(&popover_name, text.as_deref()),
+                    )
+                }
+            </Popover>
             {
                 // wasm-only trigger + menu; host build: empty, `menu_opts` consumed
                 // above by `actionable` (no unused-var warning).

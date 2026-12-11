@@ -128,6 +128,64 @@ async fn old_book_of_lore_shows_the_top_three_with_draw_and_draws_the_one_clicke
     assert_eq!(inv.deck.len(), 3);
 }
 
+/// Each card in the modal is `ArkhamDB`'s scan of its front, named for the
+/// card, with its verb button under it. The image base is the tests' stub, so
+/// this asserts `src` and `alt`, and fires `error` itself.
+#[wasm_bindgen_test]
+async fn the_modal_shows_each_card_as_its_card_image_with_its_verb() {
+    common::inject_style();
+    let session = turn(
+        roland(&[BEAT_COP, MAGNIFYING_GLASS, EMERGENCY_CACHE, GUTS]).in_play([OLD_BOOK_OF_LORE]),
+    );
+    let h = mount(activate(session, OLD_BOOK_OF_LORE, 0)).await;
+
+    assert_eq!(
+        common::image_alts(
+            &h.board.root,
+            ".card-modal > .card-modal-row > .card-modal-card > .card-image > img"
+        ),
+        common::names(&["Beat Cop", "Magnifying Glass", "Emergency Cache"]),
+    );
+    let glass = common::named(
+        &h.board.root,
+        ".card-modal > .card-modal-row > .card-modal-card",
+        ".card-name",
+        "Magnifying Glass",
+    );
+    let img = common::one(&glass, ".card-image > img");
+    common::assert_card_image(&img, "01030.png", "Magnifying Glass");
+    assert!(
+        common::shown(&common::one(&glass, ".card-modal-verb")),
+        "Draw stays under the image"
+    );
+}
+
+/// A modal card whose image fails falls back to the whole card, its text
+/// readable, with its verb button still under it.
+#[wasm_bindgen_test]
+async fn a_modal_card_whose_image_fails_shows_the_whole_card() {
+    common::inject_style();
+    let session = turn(
+        roland(&[BEAT_COP, MAGNIFYING_GLASS, EMERGENCY_CACHE, GUTS]).in_play([OLD_BOOK_OF_LORE]),
+    );
+    let h = mount(activate(session, OLD_BOOK_OF_LORE, 0)).await;
+    let cop = common::named(
+        &h.board.root,
+        ".card-modal > .card-modal-row > .card-modal-card",
+        ".card-name",
+        "Beat Cop",
+    );
+
+    common::fail_image(&common::one(&cop, ".card-image > img")).await;
+    let card = common::one(&cop, ".card");
+    assert!(
+        common::shown(&card),
+        "the whole card stands in for the image"
+    );
+    assert_eq!(common::text_of(&card, ".card-name"), "Beat Cop");
+    assert!(common::shown(&common::one(&cop, ".card-modal-verb")));
+}
+
 /// The card modal is dismissed only by choosing a card, since every exit is
 /// engine input: it has no button but its verbs, and a click on its backdrop
 /// submits nothing and leaves it up.
@@ -215,6 +273,11 @@ async fn research_librarian_shows_the_tomes_and_collapses_the_rest() {
         common::names(&["Guts", "Perception"]),
         "the rest of the deck can be looked at, with no Draw",
     );
+    assert_eq!(
+        common::image_alts(&h.board.root, ".card-modal-others .card-image > img"),
+        common::names(&["Guts", "Perception"]),
+        "as card images",
+    );
     assert!(h.absent(".card-modal-others .card-modal-verb"));
     assert!(h.absent(".prompt-strip .strip-option"));
 }
@@ -269,6 +332,11 @@ async fn scrying_a_deck_places_each_card_next_and_shows_those_placed() {
     place_next(&mut h, "Emergency Cache").await;
 
     assert_eq!(placed_names(&h), common::names(&["Emergency Cache"]));
+    assert_eq!(
+        common::image_alts(&h.board.root, ".card-modal-placed .card-image > img"),
+        common::names(&["Emergency Cache"]),
+        "placed as its card image",
+    );
     assert_eq!(
         common::text_of(&h.board.root, ".card-modal-placed .card-modal-placed-label"),
         "top",

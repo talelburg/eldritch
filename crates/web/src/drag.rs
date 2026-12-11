@@ -130,6 +130,17 @@ pub fn offset_style(offset: (f64, f64)) -> String {
     format!("--drag-x: {x}px; --drag-y: {y}px;")
 }
 
+/// A scrim's `background` at `alpha`: the stylesheet's `--scrim` colour token,
+/// mixed with `transparent` so it shows at that alpha. Pure.
+///
+/// The colour stays in `style.css` with every other colour, so a palette is a
+/// change of token values there and never reaches into Rust. For an opaque
+/// `--scrim` this paints exactly what `rgba(<--scrim>, alpha)` would.
+#[must_use]
+pub fn scrim_style(alpha: f64) -> String {
+    format!("background: color-mix(in srgb, var(--scrim) calc({alpha} * 100%), transparent);")
+}
+
 /// The alpha a modal's scrim shows at `offset`: [`FULL`] while the modal is
 /// centred, [`FADED`] once it has been moved. Pure.
 #[must_use]
@@ -155,7 +166,8 @@ const CONTROLS: &str = "button, .menu-hit, .actionable";
 ///
 /// Both scrims are styled inline from here rather than from `style.css`, so the
 /// alpha has one home: it is a function of how far the modal has been dragged,
-/// not a constant.
+/// not a constant. Their colour is the stylesheet's `--scrim` token
+/// ([`scrim_style`]).
 pub const FULL: f64 = 0.45;
 
 /// The scrim's alpha once its modal has been moved: enough tint that the board
@@ -205,8 +217,7 @@ impl Drag {
     /// The scrim's `background`, faded once the modal has been moved. Reactive.
     #[must_use]
     pub fn scrim_style(self) -> String {
-        let alpha = scrim_alpha(self.offset.get());
-        format!("background: rgba(0, 0, 0, {alpha});")
+        scrim_style(scrim_alpha(self.offset.get()))
     }
 
     /// A handle that re-centres its modal whenever `prompt` reports a different

@@ -3,10 +3,10 @@
 //!
 //! A fixed-size node with `overflow: hidden` clipped them on the Parlor 01115,
 //! the longest printed text of any Core location, and hid Lita Chantler once an
-//! investigator stood there. The card is a header only, with its printed text
-//! in a hover popover, so in a row of the map at its smallest it is the token
-//! rail that sets a node's height, and the Parlor, with Lita always in its
-//! rail, is the densest node.
+//! investigator stood there. The card is now the location's card image, with
+//! its printed text read from the image or the hover popover, so the node is
+//! as tall as the taller of the card and the token rail beside it, and the
+//! Parlor, with Lita always in its rail, is the densest node.
 //!
 //! These tests measure rather than inspect: the real `style.css` is injected and
 //! the real corpus (`cards::TEST_REGISTRY`) provided, so the node is filled with the text the
@@ -116,8 +116,8 @@ async fn assert_parlor_tokens_visible(investigators: usize) {
 }
 
 /// The reported symptom: an investigator in the Parlor pushed Lita's token past
-/// the bottom of the node. With a header-only card, an investigator's token
-/// joins Lita's in the rail, the part of the node that sets its height.
+/// the bottom of the node. An investigator's token joins Lita's in the rail,
+/// which the node has to grow to hold.
 #[wasm_bindgen_test]
 async fn parlor_tokens_are_visible_with_one_investigator() {
     assert_parlor_tokens_visible(1).await;
@@ -186,17 +186,18 @@ async fn a_tall_node_does_not_overlap_the_row_above_it() {
 }
 
 /// Connection lines anchor on the *card*, not on the node — the node spans card
-/// plus rail, so its own centre falls in the gap between them. The short-card
-/// case is the one that bites, and every card is short, being only a header:
-/// without a card min-height a line would end below the card in empty space. The unrevealed Hallway is the shortest of all. Asserted by
-/// measurement: every endpoint lands inside some card's box.
+/// plus rail, so its own centre falls in the gap between them. The card is the
+/// location's card image, its shape set by the stylesheet rather than the
+/// image; the unrevealed Hallway, whose rail is empty, is the case where the
+/// node is the card alone.
+/// Asserted by measurement: every endpoint lands inside some card's box.
 #[wasm_bindgen_test]
 async fn every_connection_line_ends_inside_a_card() {
     let state = parlor_board(1, [HALLWAY])
         .with_location(
             location(HALLWAY)
                 .as_card("01112")
-                .unrevealed() // the short card
+                .unrevealed()
                 .connections([PARLOR]),
         )
         .build();
@@ -207,7 +208,7 @@ async fn every_connection_line_ends_inside_a_card() {
     // rather than read.
     let cards: Vec<(f64, f64, f64, f64)> = {
         let all = root
-            .query_selector_all(".map-location .loc-card")
+            .query_selector_all(".map-location > .card-image")
             .expect("query");
         (0..all.length())
             .filter_map(|i| all.item(i))
@@ -270,7 +271,7 @@ async fn only_the_card_advertises_the_location_menu() {
             .unwrap_or_else(|| panic!("a {sel} in the node"));
         common::computed(&el, "cursor")
     };
-    assert_eq!(cursor(".loc-card"), "pointer", "the card takes the click");
+    assert_eq!(cursor(".card-image"), "pointer", "the card takes the click");
     assert_eq!(
         cursor(".at-location-token"),
         "auto",

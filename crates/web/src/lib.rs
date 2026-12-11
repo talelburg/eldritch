@@ -4,8 +4,10 @@
 //! Components live here so integration tests in `tests/` can import them.
 
 pub mod app;
+pub mod badge;
 pub mod board;
 pub mod card;
+pub mod card_image;
 pub mod card_modal;
 pub mod choice_row;
 pub mod controls;
@@ -16,6 +18,7 @@ pub mod enemy_card;
 pub mod event_log;
 pub mod glyph;
 pub mod interaction;
+pub mod investigator_block;
 pub mod map;
 pub mod more_menu;
 pub mod names;

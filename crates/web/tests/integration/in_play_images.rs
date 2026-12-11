@@ -1,0 +1,266 @@
+//! The cards in an investigator's play area, threat area and engaged with them
+//! as card images: each shows `ArkhamDB`'s scan of its front, named for the
+//! card, with the live state on it as corner badges, and an exhausted one's slot
+//! marked exhausted (drawn rotated, `style.css`). A card whose image fails falls
+//! back to the tile, as a hand card does.
+//!
+//! The image base is the tests' stub, a blank image that always loads: these
+//! tests assert `src` and `alt`, and fire `error` themselves to drive the
+//! fallback.
+//! Real corpus cards throughout, named as `core.json` prints them.
+#![cfg(target_arch = "wasm32")]
+
+use game_core::engine::EngineOutcome;
+use game_core::state::{
+    CardCode, CardInPlay, CardInstanceId, Enemy, GameStateBuilder, InvestigatorId, Owner, UseKind,
+};
+use game_core::test_support::{clues, enemy, horror, seat, uses};
+use leptos::prelude::*;
+use leptos::task;
+use wasm_bindgen_test::*;
+use web::card::InPlayCardView;
+use web::enemy_card::EnemyCard;
+use web::registry::provide_cards;
+use web_sys::Element;
+
+use crate::common;
+
+/// Roland's .38 Special: "Uses (4 ammo)".
+const THIRTY_EIGHT: &str = "01006";
+/// Cover Up: a treachery that enters the threat area "with 3 clues on it".
+const COVER_UP: &str = "01007";
+/// Beat Cop: an ally, health 2, sanity 2.
+const BEAT_COP: &str = "01018";
+/// Ghoul Minion: an enemy, health 2.
+const GHOUL_MINION: &str = "01160";
+
+/// Roland with his .38 Special down to 3 ammo and a Beat Cop with 1 horror in
+/// play, and Cover Up in his threat area; the board's root.
+async fn rolands_dock() -> Element {
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .as_card("01001")
+                .in_play([
+                    (THIRTY_EIGHT, uses(UseKind::Ammo, 3)),
+                    (BEAT_COP, horror(1)),
+                ])
+                .threat_area([(COVER_UP, clues(3))]),
+        )
+        .build();
+    common::mount_board(
+        common::hello(state, EngineOutcome::Done),
+        &cards::TEST_REGISTRY,
+    )
+    .await
+    .root
+}
+
+/// The value each badge of `kind` in `within` shows, in order.
+fn badges(within: &Element, kind: &str) -> Vec<String> {
+    common::texts_in(within, &format!(".corner-badge--{kind}"))
+}
+
+/// The in-play slot of the card named `name`.
+fn slot_named(root: &Element, zone: &str, name: &str) -> Element {
+    common::named(
+        root,
+        &format!(".dock {zone} .card-slot"),
+        ".tile-name",
+        name,
+    )
+}
+
+#[wasm_bindgen_test]
+async fn an_in_play_card_shows_its_card_image_with_its_uses_as_a_badge() {
+    let root = rolands_dock().await;
+    let slot = slot_named(&root, ".in-play", "Roland's .38 Special");
+
+    common::assert_card_image(
+        &common::one(&slot, "img"),
+        &format!("{THIRTY_EIGHT}.png"),
+        "Roland's .38 Special",
+    );
+    assert_eq!(badges(&slot, "uses"), vec!["3"]);
+    assert_eq!(
+        common::one(&slot, ".corner-badge--uses")
+            .get_attribute("title")
+            .as_deref(),
+        Some("3 ammo")
+    );
+}
+
+/// Beat Cop has 1 horror and no damage: a horror badge, and no damage badge
+/// for the zero.
+#[wasm_bindgen_test]
+async fn the_horror_on_an_ally_is_a_badge_and_no_damage_is_none() {
+    let root = rolands_dock().await;
+    let slot = slot_named(&root, ".in-play", "Beat Cop");
+
+    common::assert_card_image(
+        &common::one(&slot, "img"),
+        &format!("{BEAT_COP}.png"),
+        "Beat Cop",
+    );
+    assert_eq!(badges(&slot, "horror"), vec!["1"]);
+    assert!(
+        common::absent(&slot, ".corner-badge--damage"),
+        "zero damage"
+    );
+    assert!(common::absent(&slot, ".corner-badge--uses"), "no uses");
+}
+
+#[wasm_bindgen_test]
+async fn a_threat_area_treachery_shows_its_card_image_with_its_clues_as_a_badge() {
+    let root = rolands_dock().await;
+    let slot = slot_named(&root, ".threat", "Cover Up");
+
+    common::assert_card_image(
+        &common::one(&slot, "img"),
+        &format!("{COVER_UP}.png"),
+        "Cover Up",
+    );
+    assert_eq!(badges(&slot, "clues"), vec!["3"]);
+}
+
+/// A failed image shows the tile, which carries the live state itself, so
+/// the badges stand down with the image.
+#[wasm_bindgen_test]
+async fn an_in_play_card_whose_image_fails_shows_its_tile_and_hovers_its_card() {
+    common::inject_style();
+    let root = rolands_dock().await;
+    let slot = slot_named(&root, ".in-play", "Roland's .38 Special");
+
+    common::fail_image(&common::one(&slot, "img")).await;
+    let tile = common::one(&slot, ".tile");
+    assert!(common::shown(&tile), "the tile stands in for the image");
+    assert_eq!(common::text_of(&tile, ".chip--live"), "3 ammo");
+    assert!(
+        !common::shown(&common::one(&slot, ".corner-badge--uses")),
+        "the tile shows the uses, not a badge"
+    );
+
+    common::hover(&slot).await;
+    let card = common::one(&common::one(&slot, ".popover"), ".card");
+    assert!(
+        common::shown(&card),
+        "the whole card stands in for the image"
+    );
+    assert_eq!(common::text_of(&card, ".card-name"), "Roland's .38 Special");
+    common::unhover(&slot).await;
+}
+
+#[wasm_bindgen_test]
+async fn hovering_an_in_play_card_shows_its_card_image_at_native_size() {
+    common::inject_style();
+    let root = rolands_dock().await;
+    let slot = slot_named(&root, ".threat", "Cover Up");
+
+    common::hover(&slot).await;
+    let img = common::one(&common::one(&slot, ".popover"), "img");
+    common::assert_card_image(&img, &format!("{COVER_UP}.png"), "Cover Up");
+    assert_eq!(
+        common::computed(&img, "width"),
+        "300px",
+        "ArkhamDB's 300 px"
+    );
+    common::unhover(&slot).await;
+}
+
+/// Mount the .38 Special alone, `exhausted` or not, with 3 ammo; its slot.
+async fn thirty_eight(exhausted: bool) -> Element {
+    let mut gun = CardInPlay::enter_play(
+        CardCode::new(THIRTY_EIGHT),
+        CardInstanceId(6),
+        Owner::Investigator(InvestigatorId(1)),
+    );
+    gun.exhausted = exhausted;
+    gun.uses.insert(UseKind::Ammo, 3);
+    let (_, root) = common::mount(move || {
+        provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
+        view! { <InPlayCardView instance=gun.clone()/> }
+    });
+    task::tick().await;
+    common::one(&root, ".card-slot")
+}
+
+/// An exhausted .38 Special: its slot is marked exhausted (and so
+/// drawn rotated), and keeps its uses badge.
+#[wasm_bindgen_test]
+async fn an_exhausted_card_is_marked_exhausted_and_keeps_its_badges() {
+    let slot = thirty_eight(true).await;
+    assert!(slot.class_list().contains("card-slot--exhausted"));
+    common::assert_card_image(
+        &common::one(&slot, "img"),
+        &format!("{THIRTY_EIGHT}.png"),
+        "Roland's .38 Special",
+    );
+    assert_eq!(badges(&slot, "uses"), vec!["3"]);
+}
+
+#[wasm_bindgen_test]
+async fn a_ready_card_is_not_marked_exhausted() {
+    let slot = thirty_eight(false).await;
+    assert!(!slot.class_list().contains("card-slot--exhausted"));
+}
+
+/// Mount `enemy` as an engaged enemy; its slot.
+async fn engaged(enemy: Enemy) -> Element {
+    let (_, root) = common::mount(move || {
+        provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
+        view! { <EnemyCard enemy=enemy.clone()/> }
+    });
+    task::tick().await;
+    common::one(&root, ".card-slot")
+}
+
+#[wasm_bindgen_test]
+async fn an_engaged_enemy_shows_its_card_image_with_its_damage_and_exhaustion() {
+    let minion = enemy(3)
+        .as_card(GHOUL_MINION)
+        .damage(1)
+        .exhausted()
+        .mint(cards::TEST_REGISTRIES, 1);
+    let slot = engaged(minion).await;
+
+    common::assert_card_image(
+        &common::one(&slot, "img"),
+        &format!("{GHOUL_MINION}.png"),
+        "Ghoul Minion",
+    );
+    assert_eq!(badges(&slot, "damage"), vec!["1"]);
+    assert!(slot.class_list().contains("card-slot--exhausted"));
+}
+
+#[wasm_bindgen_test]
+async fn a_ready_undamaged_enemy_has_no_badge_and_no_exhausted_mark() {
+    let minion = enemy(4)
+        .as_card(GHOUL_MINION)
+        .mint(cards::TEST_REGISTRIES, 1);
+    let slot = engaged(minion).await;
+
+    assert!(
+        common::absent(&slot, ".corner-badge"),
+        "no damage, no badge"
+    );
+    assert!(!slot.class_list().contains("card-slot--exhausted"));
+}
+
+#[wasm_bindgen_test]
+async fn an_engaged_enemy_whose_image_fails_shows_its_tile() {
+    common::inject_style();
+    let minion = enemy(5)
+        .as_card(GHOUL_MINION)
+        .damage(1)
+        .mint(cards::TEST_REGISTRIES, 1);
+    let slot = engaged(minion).await;
+
+    common::fail_image(&common::one(&slot, "img")).await;
+    let tile = common::one(&slot, ".tile.card--enemy");
+    assert!(common::shown(&tile), "the tile stands in for the image");
+    assert_eq!(common::text_of(&tile, ".tile-name"), "Ghoul Minion");
+    assert_eq!(common::text_of(&tile, ".chip--live"), "1 damage");
+}

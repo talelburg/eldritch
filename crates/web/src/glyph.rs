@@ -132,3 +132,11 @@ pub fn view(glyph: &'static Glyph) -> impl IntoView {
         <span class=class title=name aria-label=name>{glyph.codepoint.to_string()}</span>
     }
 }
+
+/// A glyph inside an element that names it itself: the same span with no
+/// title or label of its own, hidden from assistive technology, so the
+/// element's own title shows wherever the pointer rests on it.
+pub fn untitled(glyph: &'static Glyph) -> impl IntoView {
+    let class = format!("glyph glyph--{}", glyph.token);
+    view! { <span class=class aria-hidden="true">{glyph.codepoint.to_string()}</span> }
+}

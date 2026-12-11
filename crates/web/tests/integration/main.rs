@@ -12,12 +12,14 @@
 #[cfg(target_arch = "wasm32")]
 wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
+mod act_agenda_images;
 mod amulet_menu;
 mod board;
 mod board_is_the_input_surface;
 mod board_surfaces;
 mod card;
 mod card_at_location;
+mod card_backs;
 mod card_modal;
 mod committed_cards;
 #[cfg(target_arch = "wasm32")]
@@ -30,13 +32,17 @@ mod encounter_deck;
 mod enemy_card;
 mod entity_names;
 mod event_log;
+mod hand_images;
 mod in_play_card;
+mod in_play_images;
 mod input_lockout;
+mod investigator_panel;
 mod lobby;
 mod location_card;
 mod log_hides_hidden;
 mod looked_at_face_down;
 mod map;
+mod map_images;
 mod map_node_layout;
 mod more_menu;
 mod multi_select;
@@ -45,10 +51,12 @@ mod pile;
 mod prompt_layout;
 mod prompt_strip;
 mod provisional_verdict;
+mod rail_markers;
 mod reassign;
 mod registry_smoke;
 mod scavenging;
 mod scenario_row;
+mod scenario_row_layout;
 mod search_face_down;
 mod sign_in;
 mod skill_test_ladder;
