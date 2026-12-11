@@ -1,7 +1,9 @@
-//! The dock's investigator block: their card image and their stat ledger.
+//! The dock's investigator block: their card image, their skill band and
+//! their stat ledger.
 //!
-//! The card image is landscape, with the stat ledger beside it. The block's
-//! deck, discard and End turn are the panel's own (`board.rs`).
+//! The card image is landscape, the skill band beneath it, and the stat
+//! ledger beside them. The block's deck, discard and End turn are the panel's
+//! own (`board.rs`).
 
 use card_dsl::card_data::Skills;
 use game_core::engine::OptionTarget;
@@ -12,6 +14,7 @@ use leptos::prelude::*;
 use crate::card;
 use crate::card_image::Frame;
 use crate::controls::AnchoredControl;
+use crate::glyph;
 use crate::interaction;
 use crate::popover::Hover;
 use crate::registry;
@@ -46,12 +49,36 @@ pub fn InvestigatorCardView(instance: CardInPlay, skills: Skills) -> impl IntoVi
     }
 }
 
+/// The skill band beneath the investigator card: four equal sections, one per
+/// skill in [`SKILLS`](card::SKILLS) order, each on its skill's colour with its
+/// glyph and value, named for both (`willpower 3`).
+///
+/// The values are the printed ones (`skills`), as the card prints them.
+pub fn skill_band(skills: Skills) -> impl IntoView {
+    let sections: Vec<_> = card::SKILLS
+        .into_iter()
+        .map(|skill| {
+            let glyph = glyph::for_skill(skill);
+            let value = skills.value(skill);
+            let name = format!("{} {value}", glyph.name);
+            let class = format!("skill-band-section skill-band-section--{}", glyph.token);
+            view! {
+                <div class=class role="img" title=name.clone() aria-label=name>
+                    {glyph::view(glyph)}
+                    <span class="skill-band-value">{value}</span>
+                </div>
+            }
+        })
+        .collect();
+    view! { <div class="skill-band">{sections}</div> }
+}
+
 /// The stat ledger beside the investigator card: what the printed card can't
 /// show, one named row each.
 ///
 /// The rows are health and sanity, resources with the Gain resource control,
-/// clues, the `actions` they have left as pips, and their status, then their
-/// printed skill values.
+/// clues, the `actions` they have left as pips, and their status. The skills
+/// are the [`skill_band`]'s.
 ///
 /// Health and sanity read as what remains of the printed maximum (`health 7/9`
 /// with 2 damage), as the dock read before the ledger.
@@ -63,17 +90,6 @@ pub fn stat_ledger(inv: &Investigator, actions: u8) -> impl IntoView {
     // Standard plus additional: "Skids" O'Toole's bought action is a pip too.
     let pips: Vec<_> = (0..actions)
         .map(|_| view! { <span class="pip">"●"</span> })
-        .collect();
-    let skills: Vec<_> = card::SKILLS
-        .into_iter()
-        .map(|skill| {
-            view! {
-                <div class="inv-skill">
-                    <dt>{card::skill_icon(skill)}</dt>
-                    <dd>{inv.skills.value(skill)}</dd>
-                </div>
-            }
-        })
         .collect();
     view! {
         <dl class="inv-ledger">
@@ -98,7 +114,6 @@ pub fn stat_ledger(inv: &Investigator, actions: u8) -> impl IntoView {
                 <dt>"Status"</dt>
                 <dd>{format!("{:?}", inv.status)}</dd>
             </div>
-            {skills}
         </dl>
     }
 }

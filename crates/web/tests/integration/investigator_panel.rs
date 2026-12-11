@@ -1,5 +1,5 @@
 //! The dock's investigator block: the investigator's card image, landscape,
-//! with the stat ledger beside it.
+//! the skill band beneath it, and the stat ledger beside it.
 //!
 //! The image base is the tests' stub, a blank image that always loads: these
 //! tests assert `src` and `alt`, and fire `error` themselves to drive the
@@ -11,15 +11,17 @@
 use game_core::engine::EngineOutcome;
 use game_core::state::GameStateBuilder;
 use game_core::test_support::seat;
+use leptos::task;
 use wasm_bindgen_test::*;
-use web_sys::Element;
+use web_sys::{Element, HtmlElement};
 
 use crate::common;
 
 /// Roland Banks.
 const ROLAND: &str = "01001";
 
-/// Roland with 2 damage, 1 horror, 4 resources, 3 clues and 2 actions left;
+/// Roland with 2 damage, 1 horror, 4 resources, 3 clues and 2 actions left,
+/// and Roland's .38 Special 01006 in hand, so the hand row takes its height;
 /// the dock's investigator block.
 async fn rolands_block() -> Element {
     common::inject_style();
@@ -31,7 +33,8 @@ async fn rolands_block() -> Element {
                 .harm(2, 1)
                 .resources(4)
                 .clues(3)
-                .actions(2),
+                .actions(2)
+                .hand(["01006"]),
         )
         .build();
     let root = common::mount_board(
@@ -124,36 +127,157 @@ async fn the_ledger_beside_the_card_reads_each_stat_by_name() {
     assert_eq!(common::text_of(&ledger, ".inv-status dd"), "Active");
 }
 
-#[wasm_bindgen_test]
-async fn the_ledger_shows_the_printed_skill_values() {
-    let block = rolands_block().await;
-    let ledger = common::one(&block, ".inv-ledger");
-
-    let skills: Vec<_> = (0..4)
-        .map(|i| {
-            let row = ledger
-                .query_selector_all(".inv-skill")
-                .expect("query")
-                .item(i)
-                .expect("four skill rows");
-            let row: &Element = wasm_bindgen::JsCast::unchecked_ref(&row);
+/// Each section of the skill band under the card, in order: its skill (from
+/// its `skill-band-section--<skill>` class), its accessible name, its value,
+/// and its background colour.
+fn band_sections(block: &Element) -> Vec<(String, String, String, String)> {
+    let sections = block
+        .query_selector_all(".investigator-card .skill-band > .skill-band-section")
+        .expect("query");
+    (0..sections.length())
+        .filter_map(|i| sections.item(i))
+        .map(|node| {
+            let section: &Element = wasm_bindgen::JsCast::unchecked_ref(&node);
+            let skill = section
+                .class_list()
+                .value()
+                .split_whitespace()
+                .find_map(|c| c.strip_prefix("skill-band-section--"))
+                .unwrap_or_default()
+                .to_owned();
+            assert_eq!(
+                common::count(section, &format!(".glyph--{skill}")),
+                1,
+                "the {skill} section draws the {skill} glyph"
+            );
             (
-                common::one(row, "dt .skill-icon")
-                    .get_attribute("title")
-                    .unwrap_or_default(),
-                common::text_of(row, "dd"),
+                skill,
+                section.get_attribute("aria-label").unwrap_or_default(),
+                common::text_of(section, ".skill-band-value"),
+                common::computed(section, "background-color"),
             )
         })
-        .collect();
-    assert_eq!(
-        skills,
-        [
-            ("willpower".to_owned(), "3".to_owned()),
-            ("intellect".to_owned(), "3".to_owned()),
-            ("combat".to_owned(), "4".to_owned()),
-            ("agility".to_owned(), "2".to_owned()),
-        ]
+        .collect()
+}
+
+/// Roland's band: willpower, intellect, combat, agility, each on its skill's
+/// colour (`--skill-willpower` `#5a66c2`, `--skill-intellect` `#c98526`,
+/// `--skill-combat` `#b5412f`, `--skill-agility` `#379757`).
+fn rolands_band() -> Vec<(String, String, String, String)> {
+    [
+        ("willpower", "3", "rgb(90, 102, 194)"),
+        ("intellect", "3", "rgb(201, 133, 38)"),
+        ("combat", "4", "rgb(181, 65, 47)"),
+        ("agility", "2", "rgb(55, 151, 87)"),
+    ]
+    .into_iter()
+    .map(|(skill, value, colour)| {
+        (
+            skill.to_owned(),
+            format!("{skill} {value}"),
+            value.to_owned(),
+            colour.to_owned(),
+        )
+    })
+    .collect()
+}
+
+#[wasm_bindgen_test]
+async fn the_skill_band_reads_each_printed_skill_on_its_colour() {
+    let block = rolands_block().await;
+    assert_eq!(band_sections(&block), rolands_band());
+}
+
+#[wasm_bindgen_test]
+async fn the_skill_band_sits_below_the_card_and_spans_its_width() {
+    let block = rolands_block().await;
+    let slot = common::one(&block, ".investigator-card .card-slot").get_bounding_client_rect();
+    let band = common::one(&block, ".investigator-card .skill-band");
+    let rect = band.get_bounding_client_rect();
+
+    assert!(
+        (rect.top() - slot.bottom()).abs() < 1.0,
+        "directly beneath the card: card bottom {}, band top {}",
+        slot.bottom(),
+        rect.top()
     );
+    assert!(
+        (rect.left() - slot.left()).abs() < 1.0 && (rect.width() - slot.width()).abs() < 1.0,
+        "the card's width: card {}+{}, band {}+{}",
+        slot.left(),
+        slot.width(),
+        rect.left(),
+        rect.width()
+    );
+    // Four equal sections.
+    let widths: Vec<f64> = (0..4)
+        .map(|i| {
+            let node = band
+                .query_selector_all(".skill-band-section")
+                .expect("query")
+                .item(i)
+                .expect("four sections");
+            let section: &Element = wasm_bindgen::JsCast::unchecked_ref(&node);
+            section.get_bounding_client_rect().width()
+        })
+        .collect();
+    assert!(
+        widths.iter().all(|w| (w - rect.width() / 4.0).abs() < 1.0),
+        "four equal quarters of {}: {widths:?}",
+        rect.width()
+    );
+}
+
+#[wasm_bindgen_test]
+async fn the_skill_band_stays_when_the_image_fails() {
+    let block = rolands_block().await;
+    common::fail_image(&common::one(&block, ".investigator-card .card-slot img")).await;
+
+    let band = common::one(&block, ".investigator-card .skill-band");
+    assert!(common::shown(&band), "the band reads beneath the tile too");
+    assert_eq!(band_sections(&block), rolands_band());
+}
+
+#[wasm_bindgen_test]
+async fn the_ledger_leaves_the_skills_to_the_band() {
+    let block = rolands_block().await;
+    let ledger = common::one(&block, ".inv-ledger");
+    assert!(common::absent(&ledger, ".inv-skill"));
+    assert!(common::absent(&ledger, ".skill-icon"));
+}
+
+/// On a short window, 650 px tall (the dock's 40 % is 260 px), with a card in
+/// hand holding the hand row's height, the card, its band and the ledger all
+/// end within the dock's top row.
+#[wasm_bindgen_test]
+async fn the_card_band_and_ledger_fit_in_a_short_dock() {
+    let block = rolands_block().await;
+    let closest = |sel: &str| {
+        block
+            .closest(sel)
+            .expect("closest")
+            .unwrap_or_else(|| panic!("the block sits in a {sel}"))
+    };
+    let main: HtmlElement = wasm_bindgen::JsCast::unchecked_into(closest(".main-column"));
+    main.style()
+        .set_property("--dock-height", "260px")
+        .expect("set the dock height");
+    task::tick().await;
+
+    let room = closest(".inv-zones-top").get_bounding_client_rect();
+    for sel in [
+        ".investigator-card .card-slot",
+        ".investigator-card .skill-band",
+        ".inv-ledger",
+    ] {
+        let el = common::one(&block, sel).get_bounding_client_rect();
+        assert!(
+            el.bottom() <= room.bottom() + 0.5,
+            "{sel} ends at {} within the top row ending {}",
+            el.bottom(),
+            room.bottom(),
+        );
+    }
 }
 
 #[wasm_bindgen_test]

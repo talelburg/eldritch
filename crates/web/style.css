@@ -1144,8 +1144,23 @@ a { color: var(--accent); }
 /* The investigator's card image, sized off the dock's height as the hand is. */
 .investigator-card .card-image--slot { height: 30cqh; }
 .investigator-card .card-image--slot.broken { height: auto; }
-/* The stat ledger beside it: one name / value row per stat, then the printed
-   skills, ruled off from the card. */
+/* The skill band beneath it, the card's width: four equal sections, each the
+   skill's glyph and printed value in parchment on the skill's colour. The
+   glyph keeps the font's own weight, at the value's size, so it reads. */
+.investigator-card { display: flex; flex-direction: column; }
+.skill-band { display: flex; overflow: hidden; border-radius: 0 0 4px 4px; }
+.skill-band-section {
+    flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center;
+    gap: 0.25em; padding: 0.1em 0; font-size: 0.85em; line-height: 1.2;
+    color: var(--skill-glyph); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.skill-band-section > .glyph { font-size: 1.1em; }
+.skill-band-section--willpower { background: var(--skill-willpower); }
+.skill-band-section--intellect { background: var(--skill-intellect); }
+.skill-band-section--combat { background: var(--skill-combat); }
+.skill-band-section--agility { background: var(--skill-agility); }
+/* The stat ledger beside them: one name / value row per stat, ruled off from
+   the card. */
 .inv-ledger {
     margin: 0; display: grid; grid-template-columns: auto auto; gap: 0.1em 0.6em;
     align-content: start; font-size: 0.78em;

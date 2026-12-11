@@ -19,7 +19,7 @@ use crate::card_image::CardBack;
 use crate::choice_row::{ChoiceRow, ChoiceRowView};
 use crate::controls::{AnchoredControl, PlayerDeckView};
 use crate::enemy_card::EnemyCard;
-use crate::investigator_block::{stat_ledger, InvestigatorCardView};
+use crate::investigator_block::{skill_band, stat_ledger, InvestigatorCardView};
 use crate::pile::Pile;
 use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout, Tab};
 use crate::store::{self, ClientState};
@@ -297,8 +297,8 @@ fn panel_shown(
 /// One investigator's panel in the dock, in two rows. Their prompt strip, when
 /// it is docked, heads it, then the row of a card choice they make that
 /// another account answers (`row`). The top row is the investigator: their
-/// card image (which, with the tab, names them) with their stat ledger beside
-/// it (`investigator_block.rs`), their deck, discard and End turn, then their cards in play, then their threat area with engaged
+/// card image (which, with the tab, names them) over their skill band, with
+/// their stat ledger beside it (`investigator_block.rs`), their deck, discard and End turn, then their cards in play, then their threat area with engaged
 /// enemies. The bottom row is their hand. Cards are card images.
 fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let inv = &shown.inv;
@@ -337,6 +337,7 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
                             instance=inv.investigator_card.clone()
                             skills=inv.skills
                         />
+                        {skill_band(inv.skills)}
                     </div>
                     {stat_ledger(inv, actions)}
                     <div class="inv-piles">
