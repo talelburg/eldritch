@@ -144,6 +144,11 @@ async fn map_renders_location_name_shroud_clues() {
         html.contains(r#"title="clues 2""#),
         "clue badge missing: {html}"
     );
+    // …which is the fallback; on the card image the clues are a corner badge.
+    assert!(
+        html.contains(r#"title="2 clues""#),
+        "clue corner badge missing: {html}"
+    );
 }
 
 #[wasm_bindgen_test]
