@@ -1,132 +1,100 @@
 /* P6.5 board — minimal functional layout. */
-/* Colour tokens (#1432). Every colour below is one of these, so a palette
-   is a change of values here. Where two shades serve one role they stay
-   two tokens, so these values draw exactly what the literals did. */
+/* Colour tokens (#1432), valued as Ink & Brass (#1433): warm near-black
+   surfaces, parchment text, a brass accent. Every colour below is one of
+   these, so a palette is a change of values here; dark is the only theme. */
 :root {
+    color-scheme: dark;
+    accent-color: var(--accent);
+    --font-body: Georgia, "Palatino Linotype", Palatino, serif;
     /* Surfaces */
-    --bg: #f4f1ea;
-    --surface: #fff;
-    --card-bg: #faf9f6;
-    --card-reverse-bg: #efe7d8;
-    --band-bg: #fafafa;
-    --tab-bg: #f3f3f3;
-    --control-bg: #f6f6f6;
-    --muted-bg: #ececec;
-    --rung-bg: #eee;
-    --chip-bg: #eceae5;
-    --notice-bg: #fff7d6;
-    --highlight-bg: #fff4d0;
-    --highlight-mark: #f2c94c;
-    --menu-bg: #1b1b1b;
-    --toast-bg: #1a1a2e;
-    --banner-bg: #444;
-    --button-bg: #1a1a1a;
-    --button-hover-bg: #333;
+    --bg: #120f0b;
+    --surface: #1c1712;
+    --surface-2: #251e17;
+    --band-bg: #17130f;
+    --muted-bg: #15110d;
+    --menu-bg: #2b2219;
+    --map-glow: #241c13;
+    --card-reverse-bg: #3a2c1c;
+    --chip-bg: #31281d;
+    --toast-bg: #33281b;
+    --banner-bg: #3d3020;
     /* Text */
-    --text: #1a1a1a;
-    --text-body: #222;
-    --text-soft: #333;
-    --text-max: #000;
-    --muted: #555;
-    --muted-strong: #444;
-    --muted-weak: #666;
-    --faint: #777;
-    --fainter: #888;
-    --faintest: #999;
-    --ghost: #aaa;
-    --ghost-soft: #bbb;
-    --on-dark: #fff;
-    --log-action: #2a4d69;
+    --text: #eadfc8;
+    --muted: #9c8f78;
+    --faint: #7d705c;
+    --ghost: #64594a;
     /* Lines */
-    --line: #ccc;
-    --line-soft: #ddd;
-    --line-faint: #eee;
-    --line-zone: #e3e3e3;
-    --line-control: #999;
-    --line-dashed: #bbb;
-    --line-hard: #333;
-    --line-dark: #666;
-    --line-card: #888;
-    --line-exhausted: #aaa;
-    --line-chip: #b0b0b0;
-    --line-choice: #b8b8d0;
-    --line-waiting: #c8c8c8;
-    --line-modal: #1a1a1a;
-    --map-line: #999;
-    /* Accent: the amber glow every live surface carries */
-    --accent: #e0b84c;
-    --selected: #4a90d9;
+    --line: #3d3225;
+    --line-soft: #2c2419;
+    --line-strong: #5c4c36;
+    --map-line: #8a7140;
+    /* Accent: brass, the glow every live surface carries */
+    --accent: #c9a34a;
+    --accent-hover: #ddb95e;
+    --accent-soft: #c9a34a22;
+    --accent-line: #c9a34a66;
+    --on-accent: #1a1308;
+    --gold: #e0b84c;
+    --selected: #6aa8e8;
     /* A prompt waiting on you */
-    --prompt-bg: #e8a23d;
-    --on-prompt: #1a1a1a;
-    --prompt-line: #b06f00;
-    --prompt-glow: rgba(232, 162, 61, 0.85);
-    --prompt-glow-none: rgba(232, 162, 61, 0);
-    --spinner-track: #c8c8c8;
+    --prompt-bg: #2e2417;
+    --prompt-glow: rgba(201, 163, 74, 0.7);
+    --prompt-glow-none: rgba(201, 163, 74, 0);
     /* Tabs and roles */
-    --tab-text: #444;
-    --tab-held-bg: #e3efe6;
-    --tab-held-text: #13502a;
-    --active: #157a3a;
-    --lead: #b8860b;
-    --lead-star: #c9971c;
-    --victory: #b8860b;
-    --pip: #c8a020;
+    --tab-held-bg: #1e2a1f;
+    --tab-held-text: #9fd3aa;
+    --active: #66c182;
     /* Card state */
-    --weakness: #c0392b;
-    --exhausted: #b06f00;
-    --chip-live-bg: #e3ecf5;
-    --chip-keyword-bg: #f3dede;
-    --chip-enemy-bg: #eef0f2;
+    --weakness: #e0604f;
+    --exhausted: #d9913a;
+    --chip-live-bg: #1f2c3b;
+    --chip-keyword-bg: #3d211d;
+    --chip-enemy-bg: #2b2a2e;
     /* Skill icons */
-    --skill-glyph: #fff;
-    --skill-willpower: #4f5aa8;
-    --skill-intellect: #c77c1e;
-    --skill-combat: #a33a2a;
-    --skill-agility: #2f8a4c;
-    --skill-wild: #777;
+    --skill-glyph: #f6f0e2;
+    --skill-willpower: #5a66c2;
+    --skill-intellect: #c98526;
+    --skill-combat: #b5412f;
+    --skill-agility: #379757;
+    --skill-wild: #7d705c;
     /* Class palette (card borders) */
-    --class-guardian: #2f6fb3;
-    --class-seeker: #c8a020;
-    --class-rogue: #3a8f4f;
-    --class-mystic: #7a4fb0;
-    --class-survivor: #c0432f;
-    --class-neutral: #888;
-    --class-mythos: #555;
-    --class-enemy: #a3261b;
-    --frame-act: #c8a020;
-    --frame-agenda: #7a2f2f;
+    --class-guardian: #4a8ad0;
+    --class-seeker: #d4ad35;
+    --class-rogue: #4fae68;
+    --class-mystic: #9b74d2;
+    --class-survivor: #d65a44;
+    --class-neutral: #8a7d68;
+    --class-mythos: #6b5f4d;
+    --class-enemy: #c43a2c;
+    --frame-act: #d4ad35;
+    --frame-agenda: #a8453f;
     /* Map tokens and badges */
-    --enemy: #a3261b;
-    --at-location: #6a4c93;
-    --attachment: #8a6a1b;
-    --tok-shroud: #2b2b3a;
-    --tok-shroud-text: #fff;
-    --tok-shroud-line: #14141c;
+    --enemy: #e36a58;
+    --at-location: #ab8ed8;
+    --attachment: #c29a62;
+    --tok-shroud: #3a3a52;
+    --tok-shroud-line: #8a8aa8;
     --tok-clue: #d9a441;
-    --tok-clue-text: #3a2a08;
     --tok-clue-line: #a87b23;
-    --tok-clue-zero: #f0ece4;
-    --tok-clue-zero-text: #a9a297;
-    --tok-clue-zero-line: #ddd6c9;
+    --tok-doom: #8e1f1f;
+    --tok-uses: #3b5f8a;
+    --tok-dmg: #9a2a1e;
     /* Card backs */
-    --back-player: #2a2a4a;
-    --back-player-stripe: #3a3a5e;
-    --back-player-line: #1a1a2e;
-    --back-encounter: #3a2a1e;
-    --back-encounter-stripe: #5a4030;
-    --back-encounter-line: #2a1a10;
+    --back-player: #2c2c4c;
+    --back-player-stripe: #3d3d66;
+    --back-player-line: #5a5a8a;
+    --back-encounter: #4a3020;
+    --back-encounter-stripe: #6a4830;
+    --back-encounter-line: #8a6040;
     /* Danger: the version-mismatch overlay */
-    --danger: #a11;
-    /* Shadows and scrims */
-    --shadow-popover: #0004;
-    --shadow-drawer: rgba(0, 0, 0, 0.2);
-    --shadow: rgba(0, 0, 0, 0.3);
-    --shadow-modal: rgba(0, 0, 0, 0.4);
-    --shadow-overlay: rgba(0, 0, 0, 0.5);
+    --danger: #d8443a;
+    /* Shadows, frames and scrims */
+    --shadow: rgba(0, 0, 0, 0.6);
+    --shadow-modal: rgba(0, 0, 0, 0.8);
+    --card-shadow: 0 0 0 1px #c9a34a55, 0 3px 10px #000c;
     --scrim: #000; /* the modal scrims', at the alpha `drag.rs` sets */
-    --scrim-dialog: rgba(0, 0, 0, 0.4);
-    --scrim-terminal: rgba(0, 0, 0, 0.6);
+    --scrim-dialog: rgba(0, 0, 0, 0.6);
+    --scrim-terminal: rgba(0, 0, 0, 0.75);
 }
 /* One screen: the page never scrolls. The header and the main column
    share the left, the round band runs down the whole right edge, and whatever
@@ -139,16 +107,26 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
    Nothing is scaled with a `transform` or `zoom`, which would misplace the
    popovers and context menus opened at the pointer. */
 html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
+/* Ink & Brass: the page itself is the dark ground, so no screen can show the
+   browser's white, and every control takes the serif face and parchment ink
+   rather than the platform's. */
+body { background: var(--bg); color: var(--text); font-family: var(--font-body); }
+button { font-family: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 2px; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+a { color: var(--accent); }
 .app-shell { height: 100vh; display: flex; overflow: hidden; }
 .app-column { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .board {
-    font-family: system-ui, sans-serif; margin: 0 1rem 0.5rem;
+    font-family: var(--font-body); margin: 0 1rem 0.5rem;
     flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
 }
 /* Compact header: the title, the log's toggle and the status strip share one
    horizontal row. */
-.app-header { flex: none; display: flex; align-items: baseline; flex-wrap: wrap; gap: 1rem; margin: 0.5rem 1rem; }
-.app-header h1 { margin: 0; font-size: 1.4rem; }
+.app-header {
+    flex: none; display: flex; align-items: baseline; flex-wrap: wrap; gap: 1rem; margin: 0.5rem 1rem;
+    padding-bottom: 0.35rem; border-bottom: 1px solid var(--accent-line);
+}
+.app-header h1 { margin: 0; font-size: 1.4rem; color: var(--accent); font-variant: small-caps; letter-spacing: 0.06em; }
 .status-bar { display: flex; align-items: baseline; flex-wrap: wrap; gap: 1rem; }
 .status, .rejection { font-size: 0.85rem; color: var(--muted); }
 /* Center the board content (act/agenda, map, investigators) horizontally in the
@@ -167,7 +145,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .inv-tab {
     display: inline-flex; align-items: center; gap: 0.3em; font: inherit; font-size: 0.85em;
     border: 1px solid var(--line); border-bottom: none; border-radius: 4px 4px 0 0;
-    background: var(--tab-bg); color: var(--tab-text); padding: 0.25em 0.7em; cursor: pointer;
+    background: var(--surface-2); color: var(--muted); padding: 0.25em 0.7em; cursor: pointer;
 }
 /* The investigators this account holds. */
 .inv-tab.held { background: var(--tab-held-bg); color: var(--tab-held-text); }
@@ -176,16 +154,16 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    the card's own glow, on the tab, since only the open tab's card shows. */
 .inv-tab.actionable { box-shadow: 0 0 0 2px var(--accent); }
 .tab-active { color: var(--active); }
-.tab-lead { color: var(--lead); }
+.tab-lead { color: var(--gold); }
 /* A prompt asks one of yours whose tab isn't open. */
 .tab-needs-you {
-    background: var(--prompt-bg); color: var(--on-prompt); border-radius: 3px;
+    background: var(--accent); color: var(--on-accent); border-radius: 3px;
     padding: 0 0.3em; font-size: 0.8em; font-weight: 600;
 }
 /* The account holding them has no live connection to the game. */
-.inv-tab.offline .tab-name { color: var(--fainter); }
+.inv-tab.offline .tab-name { color: var(--faint); }
 .tab-offline {
-    border: 1px solid var(--line-control); color: var(--muted-weak); border-radius: 3px;
+    border: 1px solid var(--line-strong); color: var(--muted); border-radius: 3px;
     padding: 0 0.3em; font-size: 0.8em;
 }
 /* The open tab's investigator, in two rows under their prompt strip: the
@@ -196,7 +174,8 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .investigator {
     flex: 1 1 auto; min-height: 0; box-sizing: border-box; overflow: hidden;
     display: flex; flex-direction: column; gap: 0.35em; padding: 0.4em;
-    border: 1px solid var(--line); border-radius: 0 4px 4px 4px; background: var(--surface);
+    border: 1px solid var(--accent-line); border-radius: 0 4px 4px 4px; background: var(--surface);
+    box-shadow: inset 0 0 30px var(--shadow);
 }
 .investigator > .prompt-strip { flex: none; }
 .inv-zones-top, .inv-zones-bottom { min-height: 0; display: flex; gap: 0.5em; }
@@ -205,7 +184,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .investigator-block { flex: none; display: flex; gap: 0.5em; align-items: flex-start; }
 .investigator-card .tile { width: auto; }
 .inv-meta { display: flex; flex-direction: column; gap: 0.05em; font-size: 0.8em; }
-.inv-actions .pip { color: var(--pip); margin-right: 1px; }
+.inv-actions .pip { color: var(--gold); margin-right: 1px; }
 .inv-piles { display: flex; flex-direction: column; gap: 0.3em; font-size: 0.85em; }
 /* A zone is a label over its tiles. In play and the threat area are boxed and
    wrap their tiles, scrolling down when they overflow; the hand is one row
@@ -215,7 +194,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     font-size: 0.68em; text-transform: uppercase; letter-spacing: 0.04em;
     color: var(--faint); font-weight: 600;
 }
-.inv-zones-top .zone { border: 1px solid var(--line-zone); border-radius: 4px; padding: 0.3em; overflow-y: auto; }
+.inv-zones-top .zone { border: 1px solid var(--line-soft); border-radius: 4px; padding: 0.3em; overflow-y: auto; }
 /* Room for the glow and the selection ring, which the row would clip. */
 .dock .card-row { display: flex; gap: 0.4em; padding: 3px; align-items: flex-start; }
 .inv-zones-top .card-row { flex-wrap: wrap; }
@@ -228,7 +207,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    with no controls. */
 .choice-row {
     display: flex; align-items: center; gap: 0.5em; padding: 0.3em;
-    border: 1px dashed var(--line-choice); border-radius: 4px;
+    border: 1px dashed var(--line-strong); border-radius: 4px;
 }
 .choice-row-cards { display: flex; gap: 0.3em; }
 /* A pile (`pile.rs`): its label, its top card as a header tile, and a count
@@ -237,7 +216,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .pile { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
 .pile-card {
     min-width: 0; max-width: 9em; box-sizing: border-box; padding: 0.1em 0.35em;
-    border: 1px solid var(--line-card); border-radius: 4px; background: var(--card-bg); color: var(--text);
+    border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-2); color: var(--text);
 }
 .pile-card-name { display: block; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The top card carries the options anchored on its pile (Wendy's Amulet 01014),
@@ -254,8 +233,8 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .pile-list {
     position: fixed; z-index: 20; max-height: 60vh; overflow-y: auto;
     display: flex; flex-direction: column; gap: 3px;
-    background: var(--surface); border: 1px solid var(--line-hard); border-radius: 4px; padding: 4px;
-    box-shadow: 0 3px 12px var(--shadow-popover); font-size: 0.85rem;
+    background: var(--surface); border: 1px solid var(--accent-line); border-radius: 4px; padding: 4px;
+    box-shadow: 0 3px 12px var(--shadow); font-size: 0.85rem;
 }
 .pile-list .pile-card { max-width: 14em; }
 .pile-list.opens-left { transform: translateX(-100%); }
@@ -268,8 +247,8 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    own `em`, which follows the dock. */
 .tile {
     flex: none; width: 10.75em; box-sizing: border-box; position: relative; overflow: hidden;
-    border: 2px solid var(--line-card); border-radius: 6px; background: var(--card-bg); color: var(--text);
-    padding: 0.25em 0.4em; font-size: 0.8em; display: flex; flex-direction: column; gap: 0.2em;
+    border: 2px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--text);
+    box-shadow: var(--card-shadow); padding: 0.25em 0.4em; font-size: 0.8em; display: flex; flex-direction: column; gap: 0.2em;
 }
 .tile-head { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
 .tile-cost {
@@ -277,7 +256,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     display: inline-flex; align-items: center; justify-content: center;
     font-weight: bold; border: 1px solid currentColor; border-radius: 50%;
 }
-.tile-cost.none { border-style: dotted; color: var(--faintest); }
+.tile-cost.none { border-style: dotted; color: var(--faint); }
 .tile-name { font-weight: bold; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-icons { display: flex; flex-wrap: wrap; gap: 0.15em; align-items: center; min-height: 1.2em; }
 .tile .chip { font-size: 0.85em; }
@@ -301,7 +280,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .inv-skills { display: inline-flex; align-items: center; gap: 0.1em; }
 .skill-value { font-weight: 700; margin: 0 0.3em 0 0.1em; }
 /* The whole card, in a tile's popover: the popover is its frame. */
-.popover .card { width: auto; border: none; padding: 0; background: none; }
+.popover .card { width: auto; border: none; padding: 0; background: none; box-shadow: none; }
 .card-line { font-family: ui-monospace, monospace; font-size: 0.85rem; }
 
 /* Spatial board map (#497). The map fills its box, which it divides into
@@ -322,6 +301,9 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .map-box {
     flex: 1 1 auto; min-height: 0; align-self: stretch; display: grid; overflow: auto;
     container-type: size;
+    border: 1px solid var(--line); border-radius: 3px;
+    background: radial-gradient(ellipse at center, var(--map-glow) 0%, var(--bg) 75%);
+    box-shadow: inset 0 0 30px var(--shadow-modal);
 }
 .map {
     --card-w: 11em; --card-h: 2.6em; --rail-w: 8em; --node-gap: 0.4em;
@@ -345,7 +327,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     position: absolute; top: 0; left: calc((var(--card-w) - var(--node-w)) / 2);
     width: 100%; height: 100%; overflow: visible; z-index: 0; pointer-events: none;
 }
-.map-line { stroke: var(--map-line); stroke-width: 2; }
+.map-line { stroke: var(--map-line); stroke-width: 2; stroke-dasharray: 6 5; }
 /* The node itself is a transparent, borderless ROW: the location card on the
    left, the token rail on its right (#848). It has no height of its own and
    does not clip — before this, a fixed-height `overflow: hidden` node silently
@@ -360,13 +342,13 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    unrevealed node is barely a header tall) reaching its own anchor. */
 .loc-card {
     flex: none; width: var(--card-w); min-height: var(--card-h); box-sizing: border-box;
-    border: 1px solid var(--line-hard); border-radius: 4px; background: var(--surface); padding: 0.4em;
+    border: 1px solid var(--accent-line); border-radius: 4px; background: var(--surface); padding: 0.4em;
     display: flex; flex-direction: column; gap: 0.25em;
 }
 /* Unrevealed locations read as dimmed/face-down WITHOUT element opacity —
    opacity would let the connection lines behind the node bleed through. A muted
    opaque background + greyed text + dashed border keep the card solid. */
-.map-location.unrevealed .loc-card { background: var(--muted-bg); color: var(--fainter); border-style: dashed; }
+.map-location.unrevealed .loc-card { background: var(--muted-bg); color: var(--faint); border-style: dashed; }
 
 /* Header: `[shroud] Name [clues]` on three fixed columns, so both numerals sit
    at the same x in every node and are read by position and colour instead of
@@ -386,17 +368,17 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 }
 /* Shroud — dark slate, hexagonal (the shape of the printed icon). Always left. */
 .badge--shroud {
-    background: var(--tok-shroud); color: var(--tok-shroud-text); border-color: var(--tok-shroud-line); border-radius: 0;
+    background: var(--tok-shroud); color: var(--text); border-color: var(--tok-shroud-line); border-radius: 0;
     clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
 }
 /* Clues — a tan circle, the colour of a clue token. Always right. A zero value
    keeps its slot but fades, so "no clues here" never looks like "no clue slot". */
-.badge--clues { background: var(--tok-clue); color: var(--tok-clue-text); border-color: var(--tok-clue-line); border-radius: 999px; }
-.badge--clues.is-zero { background: var(--tok-clue-zero); color: var(--tok-clue-zero-text); border-color: var(--tok-clue-zero-line); }
+.badge--clues { background: var(--tok-clue); color: var(--on-accent); border-color: var(--tok-clue-line); border-radius: 999px; }
+.badge--clues.is-zero { background: var(--surface-2); color: var(--ghost); border-color: var(--line); }
 /* Unrevealed: the side with no shroud/clue value at all — a dashed placeholder,
    never a numeral. */
-.badge--unknown { background: var(--surface); color: var(--ghost); border: 1px dashed var(--line-dashed); border-radius: 3px; }
-.victory-pip { color: var(--victory); font-size: 0.85em; font-weight: 700; margin-left: 0.35em; }
+.badge--unknown { background: var(--surface); color: var(--ghost); border: 1px dashed var(--line-strong); border-radius: 3px; }
+.victory-pip { color: var(--gold); font-size: 0.85em; font-weight: 700; margin-left: 0.35em; }
 
 /* The satellite rail beside the card. Each occupant is its own bordered box, so
    each can carry its own glow and its own context menu. */
@@ -443,7 +425,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    screen and the version-mismatch card (38-42), which explain themselves. */
 .lock-banner {
     position: fixed; top: 0; left: 0; right: 0; z-index: 35;
-    background: var(--banner-bg); color: var(--on-dark); text-align: center;
+    background: var(--banner-bg); color: var(--text); text-align: center;
     padding: 0.5rem 1rem; font-weight: bold;
     box-shadow: 0 4px 14px var(--shadow);
 }
@@ -458,17 +440,17 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .event-log.open {
     position: fixed; top: 0; bottom: 0; left: 0; width: 24rem;
     display: flex; flex-direction: column; gap: 0.25rem; box-sizing: border-box; padding: 0.5rem;
-    background: var(--surface); border-right: 1px solid var(--line); box-shadow: 4px 0 14px var(--shadow-drawer);
+    background: var(--surface); border-right: 1px solid var(--line); box-shadow: 4px 0 14px var(--shadow);
 }
 .event-log h2 { font-size: 1rem; margin: 0; }
 .event-log-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .log-toggle { font-size: 0.75rem; }
 .hidden { display: none; }
 .log-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 0.8rem; border: 1px solid var(--line); border-radius: 4px; padding: 0.5rem; }
-.log-batch { border-top: 1px solid var(--line-faint); padding: 0.25rem 0; }
+.log-batch { border-top: 1px solid var(--line-soft); padding: 0.25rem 0; }
 .log-batch:first-child { border-top: none; }
-.log-action { font-weight: 600; color: var(--log-action); }
-.log-event { white-space: pre-wrap; word-break: break-word; color: var(--text-soft); }
+.log-action { font-weight: 600; color: var(--accent); }
+.log-event { white-space: pre-wrap; word-break: break-word; color: var(--text); }
 
 /* The round band: the round, then each phase's letter over its step numbers,
    down the whole right edge. The phases stack one after another from the top,
@@ -477,19 +459,19 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     flex: 0 0 3rem; display: flex; flex-direction: column; justify-content: flex-start;
     overflow: hidden; padding: 0.4em 0; box-sizing: border-box;
     border-left: 1px solid var(--line-soft); background: var(--band-bg); line-height: 1.4;
-    font-family: system-ui, sans-serif; font-size: 0.72rem; text-align: center;
+    font-family: var(--font-body); font-size: 0.72rem; text-align: center;
 }
 .tracker-round { font-weight: 700; font-size: 1.15em; padding-bottom: 0.3em; }
 .tracker-phase { border-top: 1px solid var(--line-soft); }
-.tracker-phase.current { background: var(--highlight-bg); }
+.tracker-phase.current { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .tracker-phase ul { list-style: none; padding: 0.15em 0 0.3em; margin: 0; }
-.tracker-phase-label { font-weight: 600; color: var(--muted-strong); }
-.tracker-phase.current .tracker-phase-label { color: var(--text-max); }
+.tracker-phase-label { font-weight: 600; color: var(--muted); }
+.tracker-phase.current .tracker-phase-label { color: var(--text); }
 .tracker-step { color: var(--faint); }
-.tracker-window { color: var(--ghost-soft); }
-.tracker-phase.current :is(.tracker-step, .tracker-window) { color: var(--text-max); }
+.tracker-window { color: var(--ghost); }
+.tracker-phase.current :is(.tracker-step, .tracker-window) { color: var(--text); }
 /* The entry the round stands at (`RoundPosition`). */
-:is(.tracker-step, .tracker-window).current { font-weight: 700; background: var(--highlight-mark); border-radius: 3px; }
+:is(.tracker-step, .tracker-window).current { font-weight: 700; background: var(--accent-line); border-radius: 3px; }
 
 /* --- Cards (hand slice) ------------------------------------------------ */
 .card-row {
@@ -499,11 +481,12 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 }
 .card {
   width: 12rem;
-  border: 2px solid var(--line-card);
+  border: 2px solid var(--line-strong);
   border-radius: 6px;
   padding: 0.4rem 0.5rem;
-  background: var(--card-bg);
+  background: var(--surface-2);
   color: var(--text);
+  box-shadow: var(--card-shadow);
   font-size: 0.82rem;
   display: flex;
   flex-direction: column;
@@ -532,16 +515,16 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .chip--keyword { background: var(--chip-keyword-bg); }
 .chip--enemy-stat { background: var(--chip-enemy-bg); }
 .card-traits { font-style: italic; color: var(--muted); }
-.card-text { line-height: 1.3; color: var(--text-body); }
+.card-text { line-height: 1.3; color: var(--text); }
 .card-footer { display: flex; justify-content: space-between; gap: 0.3rem; flex-wrap: wrap; margin-top: auto; }
 .card-skills { display: inline-flex; gap: 0.15em; align-items: center; }
 .chip {
   display: inline-block;
   padding: 0 0.3rem;
-  border: 1px solid var(--line-chip);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   background: var(--chip-bg);
-  color: var(--text-body);
+  color: var(--text);
   font-size: 0.72rem;
   font-style: normal;
   font-weight: 600;
@@ -590,7 +573,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .card-kind { font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; margin-right: 0.3rem; }
 /* Exhausted in-play asset: dimmed + dashed so it reads as unavailable.
    Declared after the class palette so its border-color wins over the class hue. */
-.card--exhausted { opacity: 0.6; border-style: dashed; border-color: var(--line-exhausted); }
+.card--exhausted { opacity: 0.6; border-style: dashed; border-color: var(--line-strong); }
 
 /* Interactivity S1/S2 (#536/#537): actionable glow + cursor-anchored menu. */
 /* `.map-location` sets `z-index:1` (a stacking context), so its fixed menu is
@@ -622,7 +605,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .context-menu {
     position: fixed; z-index: 20;
     display: flex; flex-direction: column; gap: 2px;
-    background: var(--menu-bg); border: 1px solid var(--line-dark); padding: 4px;
+    background: var(--menu-bg); border: 1px solid var(--line-strong); padding: 4px;
 }
 .context-menu .menu-item { display: block; width: 100%; text-align: left; cursor: pointer; }
 /* The hover popover (`popover.rs`): a card's full printed text beside the
@@ -631,8 +614,8 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .popover {
     position: fixed; z-index: 30; pointer-events: none;
     width: 20rem; box-sizing: border-box; padding: 0.4rem 0.6rem;
-    background: var(--surface); color: var(--text-body); border: 1px solid var(--line-hard); border-radius: 4px;
-    box-shadow: 0 3px 12px var(--shadow-popover); font-size: 0.8rem; font-style: normal; font-weight: normal;
+    background: var(--surface); color: var(--text); border: 1px solid var(--accent-line); border-radius: 4px;
+    box-shadow: 0 3px 12px var(--shadow); font-size: 0.8rem; font-style: normal; font-weight: normal;
     display: flex; flex-direction: column; gap: 0.25rem; text-align: left;
 }
 .popover-title { font-weight: 600; }
@@ -661,8 +644,8 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 }
 .prompt-strip, .lead-strip {
     display: flex; align-items: center; gap: 0.75rem;
-    background: var(--prompt-bg); color: var(--on-prompt); border: 2px solid var(--prompt-line); border-radius: 4px;
-    padding: 0.5rem 1rem;
+    background: linear-gradient(90deg, var(--prompt-bg), var(--surface)); color: var(--text);
+    border: 2px solid var(--accent); border-radius: 4px; padding: 0.5rem 1rem;
 }
 .prompt-strip { animation: prompt-strip-in 0.6s ease-out; }
 .lead-strip { margin: 0.25rem 0; }
@@ -670,15 +653,15 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .strip-name::after { content: ":"; }
 :is(.prompt-strip, .lead-strip) .prompt { font-weight: bold; font-size: 1.05rem; margin-right: auto; }
 :is(.prompt-strip, .lead-strip) .confirm {
-    background: var(--button-bg); color: var(--on-dark); border: none; border-radius: 4px;
+    background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
     padding: 0.4rem 1.1rem; font-weight: bold; cursor: pointer;
 }
 :is(.prompt-strip, .lead-strip) .pass {
-    background: transparent; color: var(--on-prompt); border: 1px solid var(--on-prompt);
+    background: transparent; color: var(--text); border: 1px solid var(--accent-line);
     border-radius: 4px; padding: 0.4rem 0.9rem; cursor: pointer;
 }
 :is(.prompt-strip, .lead-strip) .strip-option {
-    background: var(--button-bg); color: var(--on-dark); border: none; border-radius: 4px;
+    background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
     padding: 0.4rem 0.9rem; cursor: pointer;
 }
 
@@ -692,7 +675,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    other live surface uses, and a disabled control deliberately has none. */
 .turn-control, .resource-control, .draw-control, .encounter-draw {
     font-size: 0.8rem; padding: 0.15rem 0.5rem; margin-left: 0.4rem;
-    border: 1px solid var(--line-control); border-radius: 4px; background: var(--control-bg); cursor: pointer;
+    border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-2); cursor: pointer;
 }
 .turn-control { margin-left: 0; margin-top: 0.35rem; align-self: flex-start; }
 .turn-control:disabled, .resource-control:disabled,
@@ -756,7 +739,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .row-holder { font-size: 0.8rem; opacity: 0.7; margin-left: 0.3rem; }
 .row-status { font-style: italic; margin-left: auto; }
 .row-pill {
-    background: var(--notice-bg); border: 1px solid var(--accent); border-radius: 1rem;
+    background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 1rem;
     padding: 0.1rem 0.6rem; font-size: 0.85rem; font-weight: bold;
 }
 
@@ -778,10 +761,10 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .more-menu-items {
     position: absolute; right: 0; top: 100%; z-index: 20;
     display: flex; flex-direction: column; gap: 2px; min-width: 10rem;
-    background: var(--menu-bg); border: 1px solid var(--line-dark); padding: 4px;
+    background: var(--menu-bg); border: 1px solid var(--line-strong); padding: 4px;
 }
 .more-menu-items .menu-item { display: block; width: 100%; text-align: left; cursor: pointer; white-space: nowrap; }
-.more-menu-items .menu-heading { color: var(--ghost); font-size: 0.9em; padding: 2px 4px; }
+.more-menu-items .menu-heading { color: var(--muted); font-size: 0.9em; padding: 2px 4px; }
 .more-menu-items .menu-group .menu-item { padding-left: 1.5em; }
 /* The board's ⋯ menu sits at the top right of the board. */
 .board-menu { display: flex; justify-content: flex-end; }
@@ -793,14 +776,14 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .dialog-backdrop { position: fixed; inset: 0; z-index: 36; background: var(--scrim-dialog); }
 .confirm-dialog {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 37;
-    background: var(--surface); border: 1px solid var(--line-dark); border-radius: 6px; padding: 1rem 1.5rem;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 1rem 1.5rem;
     display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; max-width: 24rem;
 }
 .confirm-question { flex-basis: 100%; margin: 0 0 0.5rem; }
 
 /* Joined banner: shown on the opening that made this account a member. */
 .joined-banner {
-    width: 100%; max-width: 60rem; background: var(--notice-bg); border: 1px solid var(--accent);
+    width: 100%; max-width: 60rem; background: var(--accent-soft); border: 1px solid var(--accent);
     border-radius: 4px; padding: 0.5rem 1rem;
 }
 
@@ -827,17 +810,17 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 }
 .seating-position {
     display: flex; align-items: center; gap: 0.4rem; min-width: 10rem; min-height: 2rem;
-    background: var(--surface); border: 1px dashed var(--line-dashed); border-radius: 6px; padding: 0.4rem 0.6rem;
+    background: var(--surface); border: 1px dashed var(--line-strong); border-radius: 6px; padding: 0.4rem 0.6rem;
 }
 .position-number { font-weight: bold; opacity: 0.6; }
 .seating-position.lead { border: 1px solid var(--accent); }
-.lead-star { color: var(--lead-star); margin-left: auto; }
+.lead-star { color: var(--gold); margin-left: auto; }
 
 /* The creator's seating controls: ◀ ▶ and the ★ that makes a pick the lead. */
 .seating-controls { display: flex; gap: 0.2rem; margin-left: auto; }
 .lead-star + .seating-controls { margin-left: 0; }
 .seating-controls button { padding: 0.1rem 0.35rem; }
-.seating-controls .set-lead { color: var(--lead-star); }
+.seating-controls .set-lead { color: var(--gold); }
 
 /* Start, at the end of the seating: the creator's button, or everyone else's
    line naming whom the lobby waits on. */
@@ -848,7 +831,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    flow, not over it, so it needs no z-index. */
 .start-strip {
     display: flex; align-items: center; gap: 0.75rem;
-    background: var(--notice-bg); border: 1px solid var(--accent); border-radius: 4px; padding: 0.4rem 1rem;
+    background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 4px; padding: 0.4rem 1rem;
 }
 .strip-roster { display: flex; gap: 0.75rem; list-style: none; margin: 0; padding: 0; }
 .start-strip .dismiss { margin-left: auto; }
@@ -856,7 +839,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 /* Whom the live prompt waits on, above the board: grey, with the creator's
    reassign control after the text while a holder it waits on is offline. */
 .waiting-strip, .lead-waiting {
-    background: var(--muted-bg); color: var(--muted-strong); border: 1px solid var(--line-waiting); border-radius: 4px;
+    background: var(--muted-bg); color: var(--muted); border: 1px solid var(--line-strong); border-radius: 4px;
     padding: 0.4rem 1rem; margin: 0.25rem 0;
 }
 .waiting-reassign { display: inline-block; margin-left: 0.75rem; }
@@ -866,7 +849,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 @keyframes spinner-turn { to { transform: rotate(360deg); } }
 .spinner {
     display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.4em;
-    border: 2px solid var(--spinner-track); border-top-color: var(--prompt-bg); border-radius: 50%;
+    border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
     vertical-align: middle; animation: spinner-turn 0.9s linear infinite;
 }
 
@@ -877,7 +860,8 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
    which nothing can be created. */
 .toast {
     position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); z-index: 40;
-    background: var(--toast-bg); color: var(--on-dark); border-radius: 6px; padding: 0.6rem 1.2rem;
+    background: var(--toast-bg); color: var(--text); border: 1px solid var(--accent-line);
+    border-radius: 6px; padding: 0.6rem 1.2rem;
     box-shadow: 0 4px 16px var(--shadow);
 }
 
@@ -897,7 +881,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     position: fixed; z-index: 10;
     left: calc(1rem + var(--drag-x)); bottom: calc(var(--dock-height) + 1rem - var(--drag-y));
     cursor: grab; min-width: 16rem; max-width: 24rem; background: var(--surface);
-    border: 2px solid var(--line-modal); border-radius: 6px; padding: 0.6rem 1rem;
+    border: 2px solid var(--accent); border-radius: 6px; padding: 0.6rem 1rem;
     box-shadow: 0 4px 16px var(--shadow);
 }
 .skill-test-panel p { margin: 0.25rem 0; }
@@ -919,9 +903,9 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 }
 .skill-test-panel .stp-rung {
     flex: 1; text-align: center; font-size: 0.7rem; padding: 0.1rem 0;
-    background: var(--rung-bg); color: var(--fainter); border-radius: 3px;
+    background: var(--surface-2); color: var(--faint); border-radius: 3px;
 }
-.skill-test-panel .stp-rung.lit { background: var(--button-bg); color: var(--on-dark); font-weight: bold; }
+.skill-test-panel .stp-rung.lit { background: var(--accent); color: var(--on-accent); font-weight: bold; }
 .skill-test-panel .stp-step { font-size: 0.85rem; }
 /* The committed cards, each a tile with its committer beneath. A tile with a
    live option (the ST.7 result-order pick) glows and opens its menu. */
@@ -932,7 +916,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .skill-test-panel .stp-result { border-top: 1px solid var(--line-soft); margin-top: 0.4rem; padding-top: 0.3rem; }
 .skill-test-panel .stp-outcome { font-weight: bold; font-size: 1.1rem; }
 .stp-confirm {
-    background: var(--button-bg); color: var(--on-dark); border: none; border-radius: 4px;
+    background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
     padding: 0.4rem 1.4rem; font-weight: bold; cursor: pointer;
 }
 
@@ -945,7 +929,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .decision-backdrop { position: fixed; inset: 0; z-index: 28; }
 .decision-modal {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 29;
-    cursor: grab; min-width: 20rem; max-width: 30rem; background: var(--surface); border: 2px solid var(--line-modal);
+    cursor: grab; min-width: 20rem; max-width: 30rem; background: var(--surface); border: 2px solid var(--accent);
     border-radius: 6px; padding: 1rem 1.5rem; text-align: center;
     box-shadow: 0 6px 24px var(--shadow-modal);
 }
@@ -961,10 +945,10 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .decision-modal .decision-prompt { margin: 0 0 0.6rem; font-weight: bold; }
 .decision-branches { display: flex; flex-direction: column; gap: 0.4rem; }
 .decision-branch {
-    background: var(--button-bg); color: var(--on-dark); border: none; border-radius: 4px;
+    background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
     padding: 0.5rem 1rem; font-weight: bold; cursor: pointer; text-align: left;
 }
-.decision-branch:hover { background: var(--button-hover-bg); }
+.decision-branch:hover { background: var(--accent-hover); }
 
 /* Card modal (#1376): a choice among cards outside play (a search's cards)
    shows the cards themselves, each with its verb button under it. The same
@@ -975,17 +959,17 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .card-modal {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 29;
     cursor: grab; max-width: min(56rem, 92vw); max-height: 88vh; overflow-y: auto;
-    background: var(--surface); border: 2px solid var(--line-modal); border-radius: 6px; padding: 1rem 1.5rem;
+    background: var(--surface); border: 2px solid var(--accent); border-radius: 6px; padding: 1rem 1.5rem;
     box-shadow: 0 6px 24px var(--shadow-modal);
 }
 .card-modal .card-modal-prompt { margin: 0 0 0.6rem; font-weight: bold; text-align: center; }
 .card-modal-row { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; }
 .card-modal-card { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
 .card-modal-verb {
-    background: var(--button-bg); color: var(--on-dark); border: none; border-radius: 4px;
+    background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
     padding: 0.35rem 1.2rem; font-weight: bold; cursor: pointer;
 }
-.card-modal-verb:hover { background: var(--button-hover-bg); }
+.card-modal-verb:hover { background: var(--accent-hover); }
 .card-modal-others { margin-top: 0.75rem; }
 .card-modal-others > summary { cursor: pointer; margin-bottom: 0.5rem; }
 /* Scrying's cards placed so far (#1379), top first, above those still to place,
@@ -1010,7 +994,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 42;
     max-width: 26rem; background: var(--surface); border: 2px solid var(--danger); border-radius: 6px;
     padding: 1rem 1.5rem; text-align: center;
-    box-shadow: 0 6px 24px var(--shadow-overlay);
+    box-shadow: 0 6px 24px var(--shadow-modal);
 }
 .version-mismatch .vm-title {
     margin: 0 0 0.5rem; font-weight: bold; font-size: 1.1rem;
@@ -1018,7 +1002,7 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 }
 .version-mismatch .vm-detail { margin: 0 0 0.75rem; }
 .vm-reload {
-    background: var(--danger); color: var(--on-dark); border: none; border-radius: 4px;
+    background: var(--danger); color: var(--text); border: none; border-radius: 4px;
     padding: 0.4rem 1.4rem; font-weight: bold; cursor: pointer;
 }
 
@@ -1030,13 +1014,13 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .ur-backdrop { position: fixed; inset: 0; z-index: 38; background: var(--scrim-terminal); }
 .unresumable {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 39;
-    max-width: 26rem; background: var(--surface); border: 2px solid var(--line-modal); border-radius: 6px;
+    max-width: 26rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 6px;
     padding: 1rem 1.5rem; text-align: center;
-    box-shadow: 0 6px 24px var(--shadow-overlay);
+    box-shadow: 0 6px 24px var(--shadow-modal);
 }
 .unresumable .ur-detail { margin: 0 0 0.75rem; font-weight: bold; }
 .ur-new-game {
-    background: var(--button-bg); color: var(--on-dark); border: none; border-radius: 4px;
+    background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
     padding: 0.4rem 1.4rem; font-weight: bold; cursor: pointer;
 }
 
@@ -1045,13 +1029,13 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
 .sign-in-backdrop { position: fixed; inset: 0; z-index: 38; background: var(--scrim-terminal); }
 .sign-in {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 39;
-    max-width: 26rem; background: var(--surface); border: 2px solid var(--line-modal); border-radius: 6px;
+    max-width: 26rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 6px;
     padding: 1rem 1.5rem; text-align: center;
-    box-shadow: 0 6px 24px var(--shadow-overlay);
+    box-shadow: 0 6px 24px var(--shadow-modal);
 }
 .sign-in .sign-in-title { margin: 0 0 0.75rem; font-weight: bold; font-size: 1.1rem; }
 .sign-in-method {
-    display: block; margin: 0.4rem 0; background: var(--button-bg); color: var(--on-dark);
+    display: block; margin: 0.4rem 0; background: var(--accent); color: var(--on-accent);
     border-radius: 4px; padding: 0.4rem 1.4rem; font-weight: bold; text-decoration: none;
 }
 .sign-in .no-sign-in { margin: 0; }
