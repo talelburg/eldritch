@@ -382,10 +382,12 @@ a { color: var(--accent); }
 .badge--unknown { background: var(--surface); color: var(--ghost); border: 1px dashed var(--line-strong); border-radius: 3px; }
 .victory-pip { color: var(--gold); font-size: 0.85em; font-weight: 700; margin-left: 0.35em; }
 
-/* The satellite rail beside the card. Each occupant is its own bordered box, so
-   each can carry its own glow and its own context menu. */
-.node-tokens { flex: none; width: var(--rail-w); display: flex; flex-direction: column; gap: 0.2em; font-size: 0.92em; }
-.node-tokens > * { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 3px; padding: 0.1em 0.25em; }
+/* The satellite rail beside the card: a column of square art-crop markers
+   (#1441), one per occupant, each its own host, so each can carry its own glow
+   and its own context menu. A marker whose image fails is the bordered text
+   token it falls back to. */
+.node-tokens { flex: none; width: var(--rail-w); display: flex; flex-direction: column; align-items: flex-start; gap: 0.3em; font-size: 0.92em; }
+.rail-marker > .card-image--marker > .card-image-fallback { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 3px; padding: 0.1em 0.25em; }
 .node-tokens:empty { display: none; }
 /* A click opens the investigator's tab. */
 .inv-token { color: var(--active); cursor: pointer; }
@@ -396,9 +398,9 @@ a { color: var(--accent); }
 /* An encounter card attached to the location itself (Obscuring Fog 01168). */
 .attachment-token { color: var(--attachment); }
 /* Both zones are interactive surfaces (#847): an ability granted to the card is
-   anchored to its instance, so the token holds the hit-layer and the glow, and
+   anchored to its instance, so the marker holds the hit-layer and the glow, and
    `position: relative` is what the hit-layer's `inset: 0` resolves against. */
-.at-location-token, .attachment-token { position: relative; }
+.rail-marker { position: relative; }
 .at-location-token.actionable, .attachment-token.actionable {
     box-shadow: 0 0 0 2px var(--accent); cursor: pointer;
 }
@@ -1186,3 +1188,30 @@ a { color: var(--accent); }
     position: absolute; right: -0.4em; bottom: -0.4em; z-index: 6;
     background: var(--surface); border-color: var(--line-strong); cursor: pointer;
 }
+
+/* === #1441 map rail: art-crop markers === */
+/* A rail marker (`Frame::Marker` in `card_image.rs`) is an art crop: the card
+   image drawn as the marker's background, zoomed onto the illustration at the
+   card type's crop, which `card_image::crop` sets inline as `--marker-image`,
+   `--crop-zoom`, `--crop-x` and `--crop-y`. The `<img>` is a hidden probe whose
+   `error` marks the marker `.broken`, and a broken marker is its text token. The
+   border takes the occupant's hue from its host (`.inv-token`, `.enemy-token`,
+   and so on), as the token's text did. */
+.card-image--marker {
+    width: 2.6em; height: 2.6em; box-sizing: border-box;
+    border: 2px solid currentColor; border-radius: 6px; box-shadow: var(--card-shadow);
+    background-image: var(--marker-image); background-repeat: no-repeat;
+    background-size: var(--crop-zoom) auto; background-position: var(--crop-x) var(--crop-y);
+}
+.card-image--marker > img { display: none; }
+.card-image--marker.broken {
+    width: auto; height: auto; border: none; border-radius: 0; box-shadow: none; background: none;
+}
+/* Badges sized to the small square. */
+.card-image--marker .corner-badge { font-size: 0.6em; }
+/* Exhausted: the square turns in place, and its badges turn back upright. A
+   broken marker's text token says "(exhausted)" itself. */
+.rail-marker--exhausted > .card-image--marker:not(.broken) { transform: rotate(90deg); }
+.rail-marker--exhausted > .card-image--marker:not(.broken) .corner-badge { transform: rotate(-90deg); }
+/* A marker's open popover lifts its node, as the node's own does. */
+.map-location:has(.rail-marker .popover) { z-index: 21; }

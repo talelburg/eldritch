@@ -50,6 +50,7 @@ mod pile;
 mod prompt_layout;
 mod prompt_strip;
 mod provisional_verdict;
+mod rail_markers;
 mod reassign;
 mod registry_smoke;
 mod scavenging;

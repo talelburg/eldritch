@@ -11,9 +11,12 @@ use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{ChoiceOption, OptionTarget};
 use game_core::state::{CardCode, CardInPlay, GameState, Location, LocationId};
+use leptos::attr::Attribute;
+use leptos::ev::{self, MouseEvent};
 use leptos::prelude::*;
 
-use crate::badge::{Badge, BadgeKind};
+use crate::badge::{in_play_badges, Badge, BadgeKind};
+use crate::card::Card;
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover};
@@ -231,9 +234,51 @@ fn connection_lines(
     lines
 }
 
-/// One rail token for a [`CardInPlay`] sitting at a location — an uncontrolled
+/// One occupant's marker in a location's rail, and the popover hovering it
+/// opens: an **art crop** of `code`'s card image (`card_image::Frame::Marker`)
+/// with `badges` on its corners, falling back to `token`, today's text token,
+/// when the image fails; and the whole card image, which falls back to the
+/// whole `Card` (`in_play`'s live state on it, for a card in play).
+fn marker_with_popover(
+    code: &CardCode,
+    in_play: Option<CardInPlay>,
+    badges: Vec<Badge>,
+    token: impl IntoView + 'static,
+    hover: Hover,
+) -> impl IntoView {
+    let image = CardImage::front(code);
+    let marker = image.view_with_badges(Frame::Marker, &badges, token);
+    let code = code.clone();
+    view! {
+        {marker}
+        <Popover hover=hover>
+            {
+                let card = match in_play.clone() {
+                    Some(instance) => view! { <Card code=code.clone() in_play=instance/> }.into_any(),
+                    None => view! { <Card code=code.clone()/> }.into_any(),
+                };
+                image.view_with_badges(Frame::Hover, &badges, card)
+            }
+        </Popover>
+    }
+}
+
+/// The pointer handlers of a rail occupant hosting `hover`, inside the node
+/// hosting `node`: the marker's popover opens in place of the node's, never
+/// beside it. Entering the marker closes the node's popover, and a move over
+/// the marker stops at it rather than reopening the node's; the node's opens
+/// again once the pointer moves over the node outside every marker.
+fn rail_hover_handlers(hover: Hover, node: Hover) -> impl Attribute {
+    (
+        hover.handlers(),
+        ev::on(ev::mouseenter, move |_: MouseEvent| node.clear()),
+        ev::on(ev::mousemove, |e: MouseEvent| e.stop_propagation()),
+    )
+}
+
+/// One rail marker for a [`CardInPlay`] sitting at a location — an uncontrolled
 /// card in `cards_at_location` or one of the location's `attachments`. Unlike
-/// the investigator and enemy tokens beside it this box is *interactive*: the
+/// the investigator and enemy markers beside it this one is *interactive*: the
 /// engine anchors an ability granted to such a card to the card's own instance
 /// (`AbilitySource::InPlay(instance)` → `OptionTarget::CardInstance(instance)`),
 /// and while nothing on the board carried that anchor the Parlor's granted
@@ -243,26 +288,35 @@ fn connection_lines(
 /// [`InPlayCardView`](crate::card::InPlayCardView), the play-area surface with
 /// the same anchor.
 ///
-/// `class` is the token's hue class and `note` the parenthetical that says which
-/// zone it is in.
+/// `class` is the host's hue class and `note` the parenthetical its text token
+/// gives to say which zone it is in.
 fn card_token(
     cards: &CardRegistry,
     card: &CardInPlay,
     class: &'static str,
     note: &'static str,
     pending: &[ChoiceOption],
+    node: Hover,
 ) -> impl IntoView {
     let name = names::card_name(cards, &card.code);
     let exhausted = card.exhausted;
     let menu_opts =
         interaction::options_for(pending, &OptionTarget::CardInstance(card.instance_id));
     let actionable = !menu_opts.is_empty();
-    #[cfg(target_arch = "wasm32")]
     let open = RwSignal::new(None::<(i32, i32)>);
+    let hover = Hover::beside_menu(open);
+    let token = view! {
+        {name} {note}
+        {exhausted.then(|| view! { <span>" (exhausted)"</span> })}
+    };
     view! {
-        <div class=class class:actionable=actionable>
-            {name} {note}
-            {exhausted.then(|| view! { <span>" (exhausted)"</span> })}
+        <div
+            class=format!("rail-marker {class}")
+            class:actionable=actionable
+            class:rail-marker--exhausted={exhausted}
+            {..rail_hover_handlers(hover, node)}
+        >
+            {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card), token, hover)}
             {
                 // wasm-only: the trigger + menu read/submit via web_sys / the
                 // wasm-only OutboundTx. On host the block is empty; `menu_opts`
@@ -353,6 +407,13 @@ pub fn location_map(game: &GameState) -> impl IntoView {
         .values()
         .map(|loc| {
             let (x, y) = cell_centre(positions[&loc.id], grid);
+            // The node's hover, which the rail's markers close while the
+            // pointer is over one of them. The pointer enters the *node*, not
+            // the card: when the location is actionable its `.menu-hit` lies
+            // over the card and takes the events. The popover closes while the
+            // node's menu is open.
+            let open = RwSignal::new(None::<(i32, i32)>);
+            let hover = Hover::beside_menu(open);
             let invs: Vec<_> = game
                 .investigators
                 .values()
@@ -370,19 +431,28 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                         i.clues
                     );
                     // A click opens their tab. Mounted without the board's
-                    // contexts, the token opens nothing.
+                    // contexts, the marker opens nothing.
                     let investigator = i.id;
+                    let token = view! { <span class="token-name">{i.name.clone()}</span> };
+                    let marker_hover = Hover::new();
                     view! {
                         <div
-                            class="inv-token"
+                            class="rail-marker inv-token"
                             title=stats
                             on:click=move |_| {
                                 if let Some(signal) = open_tab_signal {
                                     signal.click(investigator);
                                 }
                             }
+                            {..rail_hover_handlers(marker_hover, hover)}
                         >
-                            <span class="token-name">{i.name.clone()}</span>
+                            {marker_with_popover(
+                                &i.investigator_card.code,
+                                None,
+                                Vec::new(),
+                                token,
+                                marker_hover,
+                            )}
                         </div>
                     }
                 })
@@ -392,10 +462,23 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                 .values()
                 .filter(|e| e.current_location == Some(loc.id) && e.engaged_with.is_none())
                 .map(|e| {
+                    // Its damage is a badge on the marker, its exhaustion a
+                    // turn of the marker; the text token says both in words.
+                    let token = view! {
+                        {e.name.clone()} " health " {e.damage} "/" {e.max_health}
+                        {e.exhausted.then(|| view! { <span>" (exhausted)"</span> })}
+                    };
+                    let badges: Vec<_> = Badge::new(BadgeKind::Damage, e.damage)
+                        .into_iter()
+                        .collect();
+                    let marker_hover = Hover::new();
                     view! {
-                        <div class="enemy-token">
-                            {e.name.clone()} " health " {e.damage} "/" {e.max_health}
-                            {e.exhausted.then(|| view! { <span>" (exhausted)"</span> })}
+                        <div
+                            class="rail-marker enemy-token"
+                            class:rail-marker--exhausted={e.exhausted}
+                            {..rail_hover_handlers(marker_hover, hover)}
+                        >
+                            {marker_with_popover(&e.code, None, badges, token, marker_hover)}
                         </div>
                     }
                 })
@@ -407,19 +490,27 @@ pub fn location_map(game: &GameState) -> impl IntoView {
             let at_location: Vec<_> = loc
                 .cards_at_location
                 .iter()
-                .map(|c| card_token(cards, c, "at-location-token", " (uncontrolled)", &pending))
+                .map(|c| {
+                    card_token(
+                        cards,
+                        c,
+                        "at-location-token",
+                        " (uncontrolled)",
+                        &pending,
+                        hover,
+                    )
+                })
                 .collect();
             // The location's own attachments (Obscuring Fog 01168). Same zone
             // shape, same reason the node has to show them.
             let attachments: Vec<_> = loc
                 .attachments
                 .iter()
-                .map(|c| card_token(cards, c, "attachment-token", " (attached)", &pending))
+                .map(|c| card_token(cards, c, "attachment-token", " (attached)", &pending, hover))
                 .collect();
             let style = format!("--x:{x}%;--y:{y}%;");
             let menu_opts = interaction::options_for(&pending, &OptionTarget::Location(loc.id));
             let actionable = !menu_opts.is_empty();
-            let open = RwSignal::new(None::<(i32, i32)>);
             let base = if loc.revealed {
                 "map-location"
             } else {
@@ -465,10 +556,6 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                 </div>
             };
             let card = image.view_with_badges(Frame::Slot, &badges, header);
-            // The pointer enters the *node*, not the card: when the location is
-            // actionable its `.menu-hit` lies over the card and takes the
-            // events. The popover closes while the node's menu is open.
-            let hover = Hover::beside_menu(open);
             view! {
                 <div
                     class=node_class
@@ -487,9 +574,10 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                             location_popover(&popover_name, revealed, meta),
                         )}
                     </Popover>
-                    // The satellite rail: one bordered box per occupant, laid
-                    // out beside the card rather than inside it, so a long
-                    // printed text can never push a token out of view.
+                    // The satellite rail: one square art-crop marker per
+                    // occupant, laid out beside the card rather than inside
+                    // it, so a long printed text can never push one out of
+                    // view.
                     <div class="node-tokens">
                         {invs}
                         {enemies}

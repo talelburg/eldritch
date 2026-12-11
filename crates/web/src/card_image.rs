@@ -139,6 +139,12 @@ pub enum Frame {
     /// choice row show their cards, in the room the whole `Card` takes; its
     /// fallback is that `Card`.
     Whole,
+    /// A square marker in a map node's rail: an **art crop** (`GLOSSARY.md`)
+    /// of the card image, drawn as the wrapper's background at the card
+    /// type's [`crop`]. The `<img>` stays in the DOM, hidden, as a probe: its
+    /// `error` is what tells a missing image from a blank square, and the
+    /// marker then falls back to its text token.
+    Marker,
 }
 
 impl Frame {
@@ -147,7 +153,59 @@ impl Frame {
             Self::Slot => "card-image card-image--slot",
             Self::Hover => "card-image card-image--hover",
             Self::Whole => "card-image card-image--whole",
+            Self::Marker => "card-image card-image--marker",
         }
+    }
+}
+
+/// The rectangle of a card image an art crop shows: the image drawn at `zoom`
+/// percent of the marker's width, offset to `x` / `y` percent (CSS
+/// `background-position`, so 0 is the image's left / top edge flush with the
+/// marker's and 100 its right / bottom edge).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Crop {
+    pub zoom: u16,
+    pub x: u8,
+    pub y: u8,
+}
+
+impl Crop {
+    /// The middle of the card: the crop of a card whose type is unknown.
+    pub const MIDDLE: Self = Self {
+        zoom: 200,
+        x: 50,
+        y: 50,
+    };
+
+    /// The marker's inline style: the image URL and this crop, as the custom
+    /// properties `style.css` draws the marker's background from.
+    #[must_use]
+    pub fn style(self, src: &str) -> String {
+        let Self { zoom, x, y } = self;
+        format!("--marker-image:url(\"{src}\");--crop-zoom:{zoom}%;--crop-x:{x}%;--crop-y:{y}%;")
+    }
+}
+
+/// The art crop of a card of `card_type`'s front: one rectangle per type,
+/// because each type prints its illustration in the same place on every card.
+///
+/// The investigator and enemy crops are the prototype's, tuned on Roland Banks
+/// 01001 (the portrait on the left of a landscape front) and Ghoul Priest
+/// 01116 (an enemy's art fills its bottom half). The rest are set by the same
+/// reading of the printed layout, untuned on real images: a player card's and a
+/// treachery's art sits in the top half, under the title, a location's a little
+/// lower. Acts, agendas, scenario and story cards never stand in a rail, so
+/// they take the middle.
+#[must_use]
+pub fn crop(card_type: CardType) -> Crop {
+    let at = |zoom, x, y| Crop { zoom, x, y };
+    match card_type {
+        CardType::Investigator => at(255, 22, 52),
+        CardType::Enemy => at(215, 48, 92),
+        CardType::Asset | CardType::Event | CardType::Skill => at(200, 50, 16),
+        CardType::Treachery => at(200, 50, 14),
+        CardType::Location => at(200, 50, 22),
+        CardType::Act | CardType::Agenda | CardType::Scenario | CardType::Story => Crop::MIDDLE,
     }
 }
 
@@ -159,6 +217,8 @@ pub struct CardImage {
     src: String,
     alt: String,
     orientation: Orientation,
+    /// The art crop a [`Frame::Marker`] shows.
+    crop: Crop,
     broken: RwSignal<bool>,
 }
 
@@ -182,16 +242,17 @@ impl CardImage {
         }
     }
 
-    /// A code the registry can't resolve is shaped portrait, like most cards.
+    /// A code the registry can't resolve is shaped portrait, like most cards,
+    /// and cropped to its middle.
     fn of(code: &CardCode, side: Side) -> Self {
         let cards = registry::use_cards();
-        let orientation = (cards.metadata_for)(code).map_or(Orientation::Portrait, |meta| {
-            orientation(meta.card_type(), side)
-        });
+        let card_type = (cards.metadata_for)(code).map(CardMetadata::card_type);
+        let orientation = card_type.map_or(Orientation::Portrait, |t| orientation(t, side));
         Self {
             src: image_url(use_image_base(), code, side),
             alt: names::card_name(cards, code),
             orientation,
+            crop: card_type.map_or(Crop::MIDDLE, crop),
             broken: RwSignal::new(false),
         }
     }
@@ -216,6 +277,11 @@ impl CardImage {
     ///
     /// The fallback is always mounted, hidden while the image stands, so text
     /// read from it (`.tile-name`, `.card-name`) reads the same either way.
+    ///
+    /// In a [`Frame::Marker`] the `<img>` is a hidden probe: the wrapper draws
+    /// the card's art crop ([`Crop::style`]) and, while the image stands, is a
+    /// `role="img"` named by the `alt`, which the hidden probe can't give it.
+    /// Once broken it is just its fallback, which names itself.
     pub fn view(&self, frame: Frame, fallback: impl IntoView + 'static) -> impl IntoView {
         self.view_with_badges(frame, &[], fallback)
     }
@@ -231,11 +297,18 @@ impl CardImage {
     ) -> impl IntoView {
         let broken = self.broken;
         let landscape = self.orientation == Orientation::Landscape;
+        let marker = frame == Frame::Marker;
+        let style = marker.then(|| self.crop.style(&self.src));
+        let alt = self.alt.clone();
+        let standing_marker = move || marker && !broken.get();
         view! {
             <div
                 class=frame.class()
                 class:card-image--landscape=landscape
                 class:broken=move || broken.get()
+                style=style
+                role=move || standing_marker().then_some("img")
+                aria-label=move || standing_marker().then(|| alt.clone())
             >
                 <img
                     src=self.src.clone()
@@ -338,6 +411,40 @@ mod tests {
                 "{card_type:?} back"
             );
         }
+    }
+
+    /// An art crop zooms in on the illustration, which sits where each card
+    /// type prints it. The investigator and enemy crops are the prototype's
+    /// (`ui-dark-art`), tuned on Roland Banks 01001 and Ghoul Priest 01116:
+    /// an investigator's portrait on the left of its landscape front, an
+    /// enemy's art in the bottom half. A player card's and a treachery's art
+    /// is in the top half, a location's under its title.
+    #[test]
+    fn each_card_type_crops_to_where_its_art_is_printed() {
+        let at = |zoom, x, y| Crop { zoom, x, y };
+        let cases = [
+            (CardType::Investigator, at(255, 22, 52)),
+            (CardType::Enemy, at(215, 48, 92)),
+            (CardType::Asset, at(200, 50, 16)),
+            (CardType::Event, at(200, 50, 16)),
+            (CardType::Skill, at(200, 50, 16)),
+            (CardType::Treachery, at(200, 50, 14)),
+            (CardType::Location, at(200, 50, 22)),
+        ];
+        for (card_type, expected) in cases {
+            assert_eq!(crop(card_type), expected, "{card_type:?}");
+        }
+    }
+
+    /// The crop reaches the marker as custom properties the stylesheet draws
+    /// the background with.
+    #[test]
+    fn a_crop_is_written_as_custom_properties() {
+        assert_eq!(
+            crop(CardType::Enemy).style("https://x.invalid/bundles/cards/01116.png"),
+            "--marker-image:url(\"https://x.invalid/bundles/cards/01116.png\");\
+             --crop-zoom:215%;--crop-x:48%;--crop-y:92%;"
+        );
     }
 
     /// An investigator's front and both sides of an act and an agenda are

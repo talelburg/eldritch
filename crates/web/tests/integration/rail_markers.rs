@@ -1,0 +1,170 @@
+//! Map rail markers as art crops: every occupant of a location's rail (an
+//! investigator, an enemy, a card in play at the location, an attachment) is a
+//! square marker whose background is a crop of its card image, named for the
+//! card. A hidden probe `<img>` carries the same URL; when it fails, the marker
+//! falls back to today's text token. Hovering a marker shows the whole card
+//! image, and an enemy's marker shows its damage as a badge and its exhaustion
+//! as a class.
+//!
+//! The image base is the tests' stub, so no image ever loads: these tests
+//! assert the probe's `src` and `alt`, and fire `error` themselves. Real corpus
+//! cards, named as `core.json` prints them: the Study 01111, Roland Banks
+//! 01001, Ghoul Priest 01116 (an enemy), Lita Chantler 01117 (an asset) and
+//! Obscuring Fog 01168 (a treachery that attaches to a location).
+#![cfg(target_arch = "wasm32")]
+
+use game_core::engine::EngineOutcome;
+use game_core::state::{
+    CardCode, CardInPlay, CardInstanceId, GameState, GameStateBuilder, LocationId,
+    Owner as CardOwner,
+};
+use game_core::test_support::{enemy, location, seat};
+use wasm_bindgen_test::*;
+use web_sys::Element;
+
+use crate::common;
+
+const STUDY: LocationId = LocationId(1);
+
+/// The Study with every kind of occupant in its rail: Roland Banks, an
+/// exhausted Ghoul Priest with 2 damage, Lita Chantler at the location and
+/// Obscuring Fog attached to it.
+fn crowded_study() -> GameState {
+    let study = location(STUDY)
+        .as_card("01111")
+        .cards_at_location([CardInPlay::enter_play(
+            CardCode::new("01117"),
+            CardInstanceId(60),
+            CardOwner::Scenario,
+        )])
+        .attachments([CardInPlay::enter_play(
+            CardCode::new("01168"),
+            CardInstanceId(61),
+            CardOwner::EncounterDeck,
+        )]);
+    GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(study)
+        .with_seat(seat(1).as_card("01001").at(STUDY))
+        .with_enemy(enemy(100).as_card("01116").at(STUDY).damage(2).exhausted())
+        .build()
+}
+
+async fn mount() -> Element {
+    common::inject_style();
+    common::mount_board(
+        common::hello(crowded_study(), EngineOutcome::Done),
+        &cards::TEST_REGISTRY,
+    )
+    .await
+    .root
+}
+
+/// The Study's node under `root`.
+fn node(root: &Element) -> Element {
+    common::one(root, ".map-location[data-loc=\"Study\"]")
+}
+
+/// The marker inside the rail occupant `host` (`.inv-token` and so on).
+fn marker(root: &Element, host: &str) -> Element {
+    common::one(&node(root), &format!("{host} .card-image--marker"))
+}
+
+#[wasm_bindgen_test]
+async fn each_occupant_is_a_marker_cropped_from_its_card_image() {
+    let root = mount().await;
+    let cases = [
+        (".inv-token", "01001", "Roland Banks"),
+        (".enemy-token", "01116", "Ghoul Priest"),
+        (".at-location-token", "01117", "Lita Chantler"),
+        (".attachment-token", "01168", "Obscuring Fog"),
+    ];
+    for (host, code, name) in cases {
+        let marker = marker(&root, host);
+        let probe = common::one(&marker, "img");
+        let src = probe.get_attribute("src").unwrap_or_default();
+        assert!(
+            src.starts_with(common::STUB_IMAGE_BASE) && src.ends_with(&format!("/{code}.png")),
+            "{host}: {src}"
+        );
+        assert_eq!(probe.get_attribute("alt").as_deref(), Some(name), "{host}");
+        let style = marker.get_attribute("style").unwrap_or_default();
+        assert!(
+            style.contains(&format!("--marker-image:url(\"{src}\")")),
+            "{host}: the background is the probe's image, got {style:?}"
+        );
+        assert_eq!(
+            marker.get_attribute("aria-label").as_deref(),
+            Some(name),
+            "{host}: the marker is named for its card"
+        );
+        let rect = marker.get_bounding_client_rect();
+        assert!(
+            rect.width() > 0.0 && (rect.width() - rect.height()).abs() < 0.5,
+            "{host}: a square marker, got {}x{}",
+            rect.width(),
+            rect.height()
+        );
+    }
+}
+
+/// The probe is never shown: the crop is the marker's background.
+#[wasm_bindgen_test]
+async fn the_probe_image_is_hidden() {
+    let root = mount().await;
+    let probe = common::one(&marker(&root, ".enemy-token"), "img");
+    assert_eq!(common::computed(&probe, "display"), "none");
+}
+
+#[wasm_bindgen_test]
+async fn a_marker_whose_image_fails_is_its_text_token() {
+    let root = mount().await;
+    let marker = marker(&root, ".inv-token");
+    common::fail_image(&common::one(&marker, "img")).await;
+    let name = common::one(&marker, ".token-name");
+    assert!(common::shown(&name), "the text token stands in");
+    assert_eq!(name.text_content().as_deref(), Some("Roland Banks"));
+    assert_eq!(
+        common::computed(&marker, "background-image"),
+        "none",
+        "no blank crop behind the token"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn an_enemy_marker_shows_its_damage_and_exhaustion() {
+    let root = mount().await;
+    let host = common::one(&node(&root), ".enemy-token");
+    assert_eq!(
+        common::texts_in(&host, ".corner-badge--damage"),
+        ["2"],
+        "its damage is a badge"
+    );
+    assert!(
+        host.class_list().contains("rail-marker--exhausted"),
+        "exhausted, got {:?}",
+        host.class_name()
+    );
+    let transform = common::computed(&marker(&root, ".enemy-token"), "transform");
+    assert_ne!(transform, "none", "an exhausted marker is turned");
+}
+
+#[wasm_bindgen_test]
+async fn hovering_a_marker_shows_the_whole_card_image() {
+    let root = mount().await;
+    let study = node(&root);
+    let host = common::one(&study, ".enemy-token");
+    // The pointer enters the node first, then the marker inside it: the
+    // marker's popover replaces the node's, never both at once.
+    common::hover(&study).await;
+    common::hover(&host).await;
+    let popovers = study.query_selector_all(".popover").expect("query");
+    assert_eq!(popovers.length(), 1, "one popover open");
+    let img = common::one(&common::one(&host, ".popover"), "img");
+    let src = img.get_attribute("src").unwrap_or_default();
+    assert!(src.ends_with("/bundles/cards/01116.png"), "{src}");
+    assert_eq!(img.get_attribute("alt").as_deref(), Some("Ghoul Priest"));
+    assert_eq!(common::computed(&img, "width"), "300px", "at native size");
+    common::unhover(&host).await;
+    common::unhover(&study).await;
+}
