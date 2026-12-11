@@ -4,14 +4,16 @@
 //!
 //! A pure render of `GameState` (mirrors `map::location_map`): the current act
 //! and agenda render as their card images, of the side the row shows
-//! (`deck_face`), with the agenda's doom as a corner badge and the threshold
-//! from the `Act`/`Agenda` structs as a caption beneath. A hover [`Popover`]
-//! shows the image at native size. Each falls back to the header-only card
-//! (the name from the corpus by `code`), whose hover shows the face's printed
-//! text. The act has no running clue
-//! counter (clues sit on locations/investigators), so it shows `clues to
-//! advance: N` rather than a fake `0/N` ([`clue_line`]). Both cards glow + open a context menu
-//! when the live prompt anchors an option to them
+//! (`deck_face`), with the agenda's doom as a corner badge and its doom
+//! threshold as a caption beneath. A hover [`Popover`] shows the image at
+//! native size. Each falls back to the header-only card (the name from the
+//! corpus by `code`), whose hover shows the face's printed text.
+//!
+//! The act's image prints its clue requirement, so only its fallback states
+//! it. The act has no running clue counter (clues sit on
+//! locations/investigators), so the fallback reads `clues to advance: N`
+//! rather than a fake `0/N` ([`clue_line`]). Both cards glow + open a context
+//! menu when the live prompt anchors an option to them
 //! (`OptionTarget::Act`/`Agenda`); inert otherwise.
 
 use card_dsl::card_data::{CardKind, ClueValue};
@@ -74,8 +76,8 @@ pub fn clue_line(act: &Act, game: &GameState) -> Option<String> {
     })
 }
 
-/// The current act as its card image, its clue requirement captioned beneath
-/// (`side_image`; the header card is the fallback). Glows and opens an
+/// The current act as its card image (`side_image`), falling back to the
+/// header card with its clue requirement beneath the name. Glows and opens an
 /// "Advance act" context menu when the live prompt anchors an option to the
 /// act (`OptionTarget::Act`) — both the
 /// open-turn Advance action and the round-end advance reaction. The
@@ -104,32 +106,34 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
     let hover = Hover::new();
     let popover_name = name.clone();
     let image = side_image(&act.code, face);
-    let head = view! {
+    // The header card, with the clue requirement beneath its name: the image
+    // prints the requirement, so only the fallback carries it.
+    let fallback = view! {
         <div class="card-head">
             <span class="card-kind">"Act"</span>
             <span class="card-name">{name}</span>
         </div>
+        {
+            // Thresholds belong to the front face only — the reverse ("1b")
+            // side prints the on-advance effect, not the advance cost.
+            clue_text.filter(|_| face == Face::Front).map(|line| {
+                view! {
+                    <div class="threshold-stats">
+                        <span>{line}</span>
+                    </div>
+                }
+            })
+        }
     };
     view! {
         <article
             class={root_class}
             {..hover.handlers()}
         >
-            {image.view(Frame::Slot, head)}
+            {image.view(Frame::Slot, fallback)}
             <Popover hover=hover>
                 {image.view(Frame::Hover, card::card_popover(&popover_name, text.as_deref()))}
             </Popover>
-            {
-                // Thresholds belong to the front face only — the reverse ("1b")
-                // side prints the on-advance effect, not the advance cost.
-                clue_text.filter(|_| face == Face::Front).map(|line| {
-                    view! {
-                        <div class="threshold-stats">
-                            <span>{line}</span>
-                        </div>
-                    }
-                })
-            }
             {
                 // wasm-only trigger + menu; host build: empty, `menu_opts` consumed
                 // above by `actionable` (no unused-var warning).
