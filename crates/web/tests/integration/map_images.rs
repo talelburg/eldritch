@@ -3,8 +3,9 @@
 //! with its clues as a corner badge. Hovering it shows the same image at
 //! native size, and a node whose image fails falls back to the text card.
 //!
-//! The image base is the tests' stub, so no image ever loads: these tests
-//! assert `src` and `alt`, and fire `error` themselves to drive the fallback.
+//! The image base is the tests' stub, a blank image that always loads: these
+//! tests assert `src` and `alt`, and fire `error` themselves to drive the
+//! fallback.
 //! The Study 01111 is a real corpus location, named as `core.json` prints it.
 #![cfg(target_arch = "wasm32")]
 

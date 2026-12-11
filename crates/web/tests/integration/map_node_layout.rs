@@ -187,9 +187,9 @@ async fn a_tall_node_does_not_overlap_the_row_above_it() {
 
 /// Connection lines anchor on the *card*, not on the node — the node spans card
 /// plus rail, so its own centre falls in the gap between them. The card is the
-/// location's card image, its shape set by the stylesheet, so an image that
-/// never loads (as none does here) still holds the line; the unrevealed
-/// Hallway, whose rail is empty, is the case where the node is the card alone.
+/// location's card image, its shape set by the stylesheet rather than the
+/// image; the unrevealed Hallway, whose rail is empty, is the case where the
+/// node is the card alone.
 /// Asserted by measurement: every endpoint lands inside some card's box.
 #[wasm_bindgen_test]
 async fn every_connection_line_ends_inside_a_card() {

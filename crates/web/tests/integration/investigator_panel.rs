@@ -1,8 +1,9 @@
 //! The dock's investigator block: the investigator's card image, landscape,
 //! with the stat ledger beside it.
 //!
-//! The image base is the tests' stub, so no image ever loads: these tests
-//! assert `src` and `alt`, and fire `error` themselves to drive the fallback.
+//! The image base is the tests' stub, a blank image that always loads: these
+//! tests assert `src` and `alt`, and fire `error` themselves to drive the
+//! fallback.
 //! Roland Banks 01001 is a real corpus card: 9 health, 5 sanity, and willpower
 //! 3, intellect 3, combat 4, agility 2, as `core.json` prints them.
 #![cfg(target_arch = "wasm32")]

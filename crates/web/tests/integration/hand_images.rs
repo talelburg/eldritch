@@ -3,8 +3,9 @@
 //! to load falls back to the tile in the slot and the whole `Card` in the
 //! hover.
 //!
-//! The image base is the tests' stub, so no image ever loads: these tests
-//! assert `src` and `alt`, and fire `error` themselves to drive the fallback.
+//! The image base is the tests' stub, a blank image that always loads: these
+//! tests assert `src` and `alt`, and fire `error` themselves to drive the
+//! fallback.
 //! Machete 01020 is a real corpus card, named as `core.json` prints it.
 #![cfg(target_arch = "wasm32")]
 
@@ -47,6 +48,19 @@ async fn a_hand_card_shows_its_card_image_named_for_the_card() {
     );
     assert!(src.ends_with("/bundles/cards/01020.png"), "{src}");
     assert_eq!(img.get_attribute("alt").as_deref(), Some("Machete"));
+}
+
+/// The stub base serves an image that loads, so a card image stands until a
+/// test fails it: a layout test measures the image, never its fallback.
+#[wasm_bindgen_test]
+async fn a_stub_card_image_loads_and_stands() {
+    let slot = machetes_slot().await;
+    let img = common::one(&slot, "img");
+
+    assert!(common::decodes(&img).await, "the stub image loads");
+    let wrapper = common::one(&slot, ".card-image");
+    assert!(!wrapper.class_list().contains("broken"));
+    assert!(common::shown(&img), "the image stands");
 }
 
 #[wasm_bindgen_test]

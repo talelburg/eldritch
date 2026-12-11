@@ -4,7 +4,7 @@
 //!
 //! Every card image URL comes from [`image_url`], under the base the mount
 //! provides ([`provide_image_base`]): the binary provides [`ARKHAMDB`], and a
-//! test provides a stub that no image loads from. Which sides a card has an
+//! test provides a stub that loads a blank image without the network. Which sides a card has an
 //! image of is [`image_side`]'s rule, by card type.
 //!
 //! [`CardImage::view`] renders the image and the fallback together, the
@@ -89,8 +89,7 @@ pub enum Orientation {
 
 /// How `side` of a card of `card_type` is printed.
 ///
-/// By type, because the shape is set before the image loads (and a test image
-/// never does): an investigator's front and both sides of an act and an agenda
+/// By type, because the shape is set before the image loads (or fails): an investigator's front and both sides of an act and an agenda
 /// are landscape; an investigator's back side, both sides of a location, and
 /// every other card are portrait.
 #[must_use]

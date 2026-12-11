@@ -22,12 +22,15 @@ use protocol::lobby::Member;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, ServerMessage};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
+use wasm_bindgen_futures::JsFuture;
 use web::app::{self, MainColumn};
 use web::delete_game::DeleteGame;
 use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
 use web::{card_image, registry};
-use web_sys::{Element, HtmlElement, MouseEvent, PointerEvent, PointerEventInit};
+use web_sys::{
+    Element, HtmlElement, HtmlImageElement, MouseEvent, PointerEvent, PointerEventInit,
+};
 
 /// The last element matching `sel`: the browser tests share one page and
 /// nothing unmounts, so a test reads the last match.
@@ -137,11 +140,14 @@ pub(crate) fn offered(root: &Element) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The tests' image base. `.invalid` never resolves (RFC 6761), so no card
-/// image loads from it, but the browser may fire the image's `error` on its own
-/// at any time: a test asserts `src` and `alt`, and drives the fallback with
-/// [`fail_image`] rather than waiting on, or ruling out, the browser's own.
-pub(crate) const STUB_IMAGE_BASE: &str = "https://card-images.invalid";
+/// The tests' image base: an inline blank image, card-shaped, that every card
+/// image loads without the network. The path the URL builder appends after the
+/// `#` is the data URL's fragment, which the image ignores, so a card image's
+/// `src` still ends in `/bundles/cards/<code>.png` for a test to read.
+///
+/// The image always loads, so the browser never fails one on its own: a card
+/// image stands until a test drives the fallback with [`fail_image`].
+pub(crate) const STUB_IMAGE_BASE: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='419'/%3E#";
 
 /// Provide [`STUB_IMAGE_BASE`] as the image base, beside `provide_cards` in a
 /// mount closure.
@@ -155,6 +161,12 @@ pub(crate) async fn fail_image(img: &Element) {
     let error = web_sys::Event::new("error").expect("an error event");
     img.dispatch_event(&error).expect("dispatch the error");
     task::tick().await;
+}
+
+/// Whether `img` loads and decodes: `false` once its load has failed.
+pub(crate) async fn decodes(img: &Element) -> bool {
+    let img: &HtmlImageElement = img.dyn_ref().expect("an <img>");
+    JsFuture::from(img.decode()).await.is_ok()
 }
 
 /// The `alt` of each card image under `within` matching `sel`, in order: the

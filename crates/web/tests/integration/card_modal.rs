@@ -130,7 +130,7 @@ async fn old_book_of_lore_shows_the_top_three_with_draw_and_draws_the_one_clicke
 
 /// Each card in the modal is `ArkhamDB`'s scan of its front, named for the
 /// card, with its verb button under it. The image base is the tests' stub, so
-/// no image loads: this asserts `src` and `alt`, and fires `error` itself.
+/// this asserts `src` and `alt`, and fires `error` itself.
 #[wasm_bindgen_test]
 async fn the_modal_shows_each_card_as_its_card_image_with_its_verb() {
     common::inject_style();

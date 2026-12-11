@@ -4,8 +4,9 @@
 //! doom threshold and the act's clue requirement stay readable beneath the
 //! image. A card whose image fails falls back to the header card.
 //!
-//! The image base is the tests' stub, so no image ever loads: these tests
-//! assert `src` and `alt`, and fire `error` themselves to drive the fallback.
+//! The image base is the tests' stub, a blank image that always loads: these
+//! tests assert `src` and `alt`, and fire `error` themselves to drive the
+//! fallback.
 //! Real corpus cards throughout, named as `core.json` prints them.
 #![cfg(target_arch = "wasm32")]
 

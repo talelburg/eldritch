@@ -6,8 +6,8 @@
 //! image, and an enemy's marker shows its damage as a badge and its exhaustion
 //! as a class.
 //!
-//! The image base is the tests' stub, so no image ever loads: these tests
-//! assert the probe's `src` and `alt`, and fire `error` themselves. Real corpus
+//! The image base is the tests' stub, a blank image that always loads: these
+//! tests assert the probe's `src` and `alt`, and fire `error` themselves. Real corpus
 //! cards, named as `core.json` prints them: the Study 01111, Roland Banks
 //! 01001, Ghoul Priest 01116 (an enemy), Lita Chantler 01117 (an asset) and
 //! Obscuring Fog 01168 (a treachery that attaches to a location).
