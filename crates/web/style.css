@@ -1072,3 +1072,30 @@ a { color: var(--accent); }
    here so the room is the same before the image loads. */
 .card-image--whole > img { width: 12rem; height: auto; aspect-ratio: 300 / 419; }
 .card-modal .card-image--whole > img { width: 15rem; }
+
+/* === #1438 piles as card images === */
+/* A pile's card (`pile.rs`) is its card image, as small as the deck's back
+   beside it, so the dock's pile column lines its deck and discard up. The
+   header-tile look moves onto the fallback, the printed name a broken image
+   leaves; the glow of an anchored option (Wendy's Amulet 01014) rings the
+   image, under its menu's hit-layer. */
+.pile-card { max-width: none; padding: 0; border: none; background: none; border-radius: 6px; }
+.pile-card .card-image--slot { height: 2.8rem; }
+.pile-card .card-image--slot.broken { height: auto; }
+.pile-card .card-image-fallback {
+    max-width: 9em; box-sizing: border-box; padding: 0.1em 0.35em;
+    border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-2); color: var(--text);
+}
+/* The pile list lays its cards out as a wrapping grid of images, larger than
+   the slot so a card is recognised at a glance; each hovers to the full image. */
+.pile-list { flex-direction: row; flex-wrap: wrap; max-width: 24rem; gap: 6px; padding: 6px; }
+.pile-list .pile-card { max-width: none; }
+.pile-list .pile-card .card-image--slot { height: 6rem; }
+.pile-list .pile-card .card-image--slot.broken { height: auto; }
+/* An empty pile is an empty card-shaped slot with its empty text in it, so
+   the pile still reads as a place cards go. */
+.pile-empty {
+    flex: none; box-sizing: border-box; height: 2.8rem; aspect-ratio: 300 / 419;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px dashed var(--line-strong); border-radius: 6px; font-size: 0.75em;
+}
