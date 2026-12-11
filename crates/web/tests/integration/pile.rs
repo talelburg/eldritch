@@ -424,3 +424,27 @@ async fn the_victory_display_shows_its_top_cards_image_and_its_total() {
     assert_eq!(img.get_attribute("alt").as_deref(), Some("Ghoul Priest"));
     assert_eq!(common::text_of(&pile, ".pile-total"), "VP 2");
 }
+
+#[wasm_bindgen_test]
+async fn the_count_is_a_badge_on_the_top_cards_corner() {
+    common::inject_style();
+    let pile = wendys_pile().await;
+
+    let count = common::one(&pile, ".pile-count");
+    assert!(
+        count.class_list().contains("corner-badge"),
+        "the count wears the badge look: {}",
+        count.class_name()
+    );
+    let image = top_image(&pile).get_bounding_client_rect();
+    let badge = count.get_bounding_client_rect();
+    let (x, y) = (
+        badge.left() + badge.width() / 2.0,
+        badge.top() + badge.height() / 2.0,
+    );
+    assert!(
+        (image.left() + image.width() / 2.0..=image.right()).contains(&x)
+            && (image.top() + image.height() / 2.0..=image.bottom()).contains(&y),
+        "the badge's centre ({x}, {y}) sits in the image's bottom-right quarter {image:?}"
+    );
+}

@@ -6,8 +6,9 @@
 //!
 //! Collapsed, a pile is its label, its top card as a **card image** (`GLOSSARY.md`,
 //! UI vocabulary), the image at native size in a hover [`Popover`], and a
-//! count. A card whose image fails to load falls back to a header tile of its
-//! printed name, and its hover to the whole [`Card`]. The count is a control:
+//! count, a badge on its corner. A card whose image fails to load falls back to
+//! a header tile of its printed name, and its hover to the whole [`Card`]. The
+//! count is a control:
 //! it opens the **pile list**, every card in the pile, top first, each its card
 //! image hovering to the full image. The list closes on a click outside it or
 //! on Escape. It is read-only: it shows the pile, which is open information,
@@ -66,18 +67,22 @@ pub fn Pile(
             let open = RwSignal::new(None::<Spot>);
             let count = cards.len();
             let control_label = format!("{label}: {count}, show every card");
+            // The count is a badge on the top card's corner, as a token is on
+            // a card in play (`badge.rs`), but a control: it opens the list.
             view! {
-                {top_card(&top, anchor)}
-                <button
-                    class="pile-count"
-                    aria-label=control_label
-                    on:click=move |ev: MouseEvent| {
-                        ev.stop_propagation();
-                        open.set(Some(Spot::of(&ev)));
-                    }
-                >
-                    {count}
-                </button>
+                <div class="pile-stack">
+                    {top_card(&top, anchor)}
+                    <button
+                        class="pile-count corner-badge corner-badge--count"
+                        aria-label=control_label
+                        on:click=move |ev: MouseEvent| {
+                            ev.stop_propagation();
+                            open.set(Some(Spot::of(&ev)));
+                        }
+                    >
+                        {count}
+                    </button>
+                </div>
                 {victory_points.map(|vp| view! { <span class="pile-total">{format!("VP {vp}")}</span> })}
                 {pile_list(cards, open)}
             }
