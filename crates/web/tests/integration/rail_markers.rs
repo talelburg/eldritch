@@ -160,3 +160,47 @@ async fn hovering_a_marker_shows_the_whole_card_image() {
     common::unhover(&host).await;
     common::unhover(&study).await;
 }
+
+/// The rail beside the card is a column of markers, no wider than a marker:
+/// the space beside the card is what the map gives up per node, so a rail
+/// wider than its markers makes every location smaller for nothing.
+#[wasm_bindgen_test]
+async fn the_rail_is_as_narrow_as_its_markers() {
+    let root = mount().await;
+    let rail = common::one(&common::study_node(&root), ".node-tokens").get_bounding_client_rect();
+    let square = marker(&root, ".inv-token").get_bounding_client_rect();
+    assert!(
+        rail.width() >= square.width() - 0.5 && rail.width() <= square.width() * 1.1,
+        "the rail is {}px wide for {}px markers",
+        rail.width(),
+        square.width()
+    );
+}
+
+/// The narrow rail still holds a broken marker's text token: the Ghoul
+/// Priest's name wraps inside the rail rather than running past it into the
+/// space between nodes.
+#[wasm_bindgen_test]
+async fn a_broken_marker_s_text_token_wraps_inside_the_rail() {
+    let root = mount().await;
+    let rail = common::one(&common::study_node(&root), ".node-tokens").get_bounding_client_rect();
+    let marker = marker(&root, ".enemy-token");
+    common::fail_image(&common::one(&marker, "img")).await;
+    let token = common::one(&marker, ".card-image-fallback");
+    assert!(common::shown(&token), "the text token stands in");
+    let rect = token.get_bounding_client_rect();
+    assert!(
+        rect.left() >= rail.left() - 0.5 && rect.right() <= rail.right() + 0.5,
+        "the token spans {}..{}px, the rail {}..{}px",
+        rect.left(),
+        rect.right(),
+        rail.left(),
+        rail.right()
+    );
+    assert!(
+        token.scroll_width() <= token.client_width(),
+        "the token's text overflows it: {}px in {}px",
+        token.scroll_width(),
+        token.client_width()
+    );
+}

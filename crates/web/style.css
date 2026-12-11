@@ -302,18 +302,28 @@ a { color: var(--accent); }
     box-shadow: inset 0 0 30px var(--shadow-modal);
 }
 .map {
-    --card-h: 9em; --card-w: calc(var(--card-h) * 300 / 419); --rail-w: 7em; --node-gap: 0.4em;
-    --node-w: calc(var(--card-w) + var(--node-gap) + var(--rail-w));
+    /* The node's measures, in the map's ems but unitless, so the font size
+       below, which the ems are a share of, can be derived from them too. The
+       rail is one marker wide: a 2.6em marker at the rail's 0.92em is 2.39em. */
+    --card-h-n: 7; --card-w-n: calc(var(--card-h-n) * 300 / 419);
+    --rail-w-n: 2.4; --node-gap-n: 0.4; --cell-pad-n: 1.5;
+    --node-w-n: calc(var(--card-w-n) + var(--node-gap-n) + var(--rail-w-n));
+    --card-h: calc(var(--card-h-n) * 1em); --card-w: calc(var(--card-w-n) * 1em);
+    --rail-w: calc(var(--rail-w-n) * 1em); --node-gap: calc(var(--node-gap-n) * 1em);
+    --cell-pad: calc(var(--cell-pad-n) * 1em); --node-w: calc(var(--node-w-n) * 1em);
     position: relative;
     /* 4/5 of the largest size at which the minimum below still fits the box
-       (15.34em is a node and its margin, 10.5em a card and its margin), so the
-       nodes fill their cells with room for the lines between them. */
+       (a node and its margin across a cell, a card and its margin down one),
+       so the nodes fill their cells with room for the lines between them. */
     font-size: max(
         0.85rem,
-        0.8 * min(100cqw / (var(--cols) * 15.34), 100cqh / (var(--rows) * 10.5))
+        0.8 * min(
+            100cqw / (var(--cols) * (var(--node-w-n) + var(--cell-pad-n))),
+            100cqh / (var(--rows) * (var(--card-h-n) + var(--cell-pad-n)))
+        )
     );
-    min-width: calc(var(--cols) * (var(--node-w) + 1.5em));
-    min-height: calc(var(--rows) * (var(--card-h) + 1.5em));
+    min-width: calc(var(--cols) * (var(--node-w) + var(--cell-pad)));
+    min-height: calc(var(--rows) * (var(--card-h) + var(--cell-pad)));
     /* A box far wider than its nodes need gathers its columns in the middle
        rather than spreading them to its edges, so the space between two nodes
        is never most of the map. */
@@ -387,8 +397,16 @@ a { color: var(--accent); }
    (#1441), one per occupant, each its own host, so each can carry its own glow
    and its own context menu. A marker whose image fails is the bordered text
    token it falls back to. */
-.node-tokens { flex: none; width: var(--rail-w); display: flex; flex-direction: column; align-items: flex-start; gap: 0.3em; font-size: 0.92em; }
-.rail-marker > .card-image--marker > .card-image-fallback { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 3px; padding: 0.1em 0.25em; }
+/* The rail is sized in the map's ems, as `--node-w` counts it; its markers in
+   0.92 of them. */
+.node-tokens { flex: none; width: var(--rail-w); display: flex; flex-direction: column; align-items: flex-start; gap: 0.3em; }
+.node-tokens > * { font-size: 0.92em; }
+/* A text token is wider than the one-marker rail: it wraps, small, at its
+   spaces and if need be inside a word, so it never runs past the rail. */
+.rail-marker > .card-image--marker > .card-image-fallback {
+    background: var(--surface); border: 1px solid var(--line-soft); border-radius: 3px; padding: 0.1em 0.2em;
+    font-size: 0.85em; line-height: 1.15; overflow-wrap: anywhere;
+}
 .node-tokens:empty { display: none; }
 /* A click opens the investigator's tab. */
 .inv-token { color: var(--active); cursor: pointer; }
