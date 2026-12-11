@@ -229,20 +229,22 @@ async fn revealed_location_shows_shroud_and_clues_as_badges() {
     assert!(!text.contains("clues"), "clues label not deleted: {text:?}");
 }
 
-/// A location with no clues keeps its badge — faded — so the slot never moves
-/// and "no clues here" never looks like "no clue slot".
+/// A location with no clues has no clue badge in its text header (the card
+/// image's printed clue value is what says the slot exists), and the shroud
+/// keeps its place.
 #[wasm_bindgen_test]
-async fn a_revealed_location_with_no_clues_keeps_a_faded_clue_badge() {
+async fn a_revealed_location_with_no_clues_has_no_clue_badge() {
     let state = GameStateBuilder::new()
-        .with_location(location(32).name("Empty Hallway").clues(0))
+        .with_location(location(32).name("Empty Hallway").shroud(2).clues(0))
         .with_investigator(test_support::test_investigator(1))
         .build();
     let root = mount_state(state).await;
-    assert_eq!(header_badges(&root, "Empty Hallway").1, "0");
-    let class = badge_class(&root, "Empty Hallway", "last");
+    let sel = ".map-location[data-loc=\"Empty Hallway\"] .loc-head .badge";
+    let badges = common::texts_in(&map_in(&root), sel);
+    assert_eq!(badges, ["2"], "the shroud only");
     assert!(
-        class.contains("badge--clues") && class.contains("is-zero"),
-        "a zero clue count keeps a faded clue badge; class = {class:?}",
+        badge_class(&root, "Empty Hallway", "first").contains("badge--shroud"),
+        "the one badge is the shroud",
     );
 }
 

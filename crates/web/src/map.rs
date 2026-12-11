@@ -13,6 +13,8 @@ use game_core::engine::{ChoiceOption, OptionTarget};
 use game_core::state::{CardCode, CardInPlay, GameState, Location, LocationId};
 use leptos::prelude::*;
 
+use crate::badge::{Badge, BadgeKind};
+use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover};
 use crate::prompt_layout::OpenTabSignal;
@@ -110,19 +112,20 @@ fn cell_centre((col, row): (u16, u16), (cols, rows): (u16, u16)) -> (f32, f32) {
     (pct(col, cols), pct(row, rows))
 }
 
-/// One numeral in a location's header: the class that gives it its shape and
-/// colour, the numeral itself, and the words it carries only as a tooltip.
+/// One numeral in a location's text header, the fallback a node shows when its
+/// card image fails: the class that gives it its shape and colour, the numeral
+/// itself, and the words it carries only as a tooltip.
 ///
-/// The header is `[shroud] Name [clues]` on a fixed three-column grid,
-/// so each quantity is read by its position and its colour; the words "shroud"
-/// and "clues" are gone from the face of the card and survive only in `title`.
-struct Badge {
+/// The header is `[shroud] Name [clues]`, so each quantity is read by its
+/// position and its colour; the words "shroud" and "clues" are gone from the
+/// face of the card and survive only in `title`.
+struct HeaderBadge {
     class: &'static str,
     text: String,
     title: String,
 }
 
-impl Badge {
+impl HeaderBadge {
     /// The placeholder both slots show on an **unrevealed** location, which has
     /// neither value to print. RR glossary, "Location Cards": a location enters
     /// play unrevealed "so that the side with no shroud value and/or clue value
@@ -148,29 +151,44 @@ impl Badge {
         }
     }
 
-    /// A zero clue count still renders, faded: drop the badge and "no clues
-    /// here" would look exactly like "no clue slot", and the name column would
-    /// shift between nodes.
-    fn clues(loc: &Location) -> Self {
+    /// `None` for no clues: zero clues have no badge, on the card image's
+    /// corner and in this header alike, and the header keeps the slot empty.
+    fn clues(loc: &Location) -> Option<Self> {
         if !loc.revealed {
-            return Self::unknown("clue");
+            return Some(Self::unknown("clue"));
         }
-        if loc.clues == 0 {
-            return Self {
-                class: "badge badge--clues is-zero",
-                text: "0".to_string(),
-                title: "no clues".to_string(),
-            };
-        }
-        Self {
+        (loc.clues > 0).then(|| Self {
             class: "badge badge--clues",
             text: loc.clues.to_string(),
             title: format!("clues {}", loc.clues),
-        }
+        })
     }
 
     fn into_view(self) -> impl IntoView {
         view! { <span class=self.class title=self.title>{self.text}</span> }
+    }
+}
+
+/// The badges on a location's card image: its clues, on a revealed location
+/// that has any. The shroud is printed on the image itself, and an unrevealed
+/// location shows the side with no clue value (RR glossary, "Location Cards"),
+/// so the clues it holds stay off it.
+fn location_badges(loc: &Location) -> Vec<Badge> {
+    loc.revealed
+        .then(|| Badge::new(BadgeKind::Clues, loc.clues))
+        .flatten()
+        .into_iter()
+        .collect()
+}
+
+/// A location's card image: the back side while it is unrevealed, the front
+/// once it is revealed. A single-sided location's back-side request fails into
+/// the fallback (spec #1431, "Which side shows").
+fn location_image(loc: &Location) -> CardImage {
+    if loc.revealed {
+        CardImage::front(&loc.code)
+    } else {
+        CardImage::back(&loc.code).unwrap_or_else(|| CardImage::front(&loc.code))
     }
 }
 
@@ -256,10 +274,11 @@ fn card_token(
     }
 }
 
-/// A location's popover: its name and, on a revealed location, the printed
-/// text its header leaves out (traits, ability text, victory). An unrevealed
-/// location says so and withholds the rest, which is hidden information; the
-/// caller passes no `meta` for it.
+/// A location's popover in text: its name and, on a revealed location, the
+/// printed text its header leaves out (traits, ability text, victory). An
+/// unrevealed location says so and withholds the rest, which is hidden
+/// information; the caller passes no `meta` for it. It is the fallback of the
+/// card image the popover shows.
 fn location_popover(
     name: &str,
     revealed: bool,
@@ -427,6 +446,25 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                 .flatten();
             let popover_name = loc.name.clone();
             let revealed = loc.revealed;
+            let image = location_image(loc);
+            let badges = location_badges(loc);
+            // The fallback is the text card: a header of shroud, name and
+            // clues, the three things a player acts on every turn.
+            let header = view! {
+                <div class="loc-card">
+                    <div class="loc-head">
+                        {HeaderBadge::shroud(loc).into_view()}
+                        // The name wraps in the narrow card, and carries
+                        // its full text as a title too.
+                        <span class="loc-name" title=loc.name.clone()>{loc.name.clone()}</span>
+                        {match HeaderBadge::clues(loc) {
+                            Some(clues) => clues.into_view().into_any(),
+                            None => view! { <span class="badge-slot"></span> }.into_any(),
+                        }}
+                    </div>
+                </div>
+            };
+            let card = image.view_with_badges(Frame::Slot, &badges, header);
             // The pointer enters the *node*, not the card: when the location is
             // actionable its `.menu-hit` lies over the card and takes the
             // events. The popover closes while the node's menu is open.
@@ -439,20 +477,15 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                     style={style}
                     {..hover.handlers()}
                 >
-                    // Header only: shroud, name and clues, the three things a
-                    // player acts on every turn. The printed text is in the
-                    // popover.
-                    <div class="loc-card">
-                        <div class="loc-head">
-                            {Badge::shroud(loc).into_view()}
-                            // The name is the one part of the header that may
-                            // truncate, so it carries its full text as a title.
-                            <span class="loc-name" title=loc.name.clone()>{loc.name.clone()}</span>
-                            {Badge::clues(loc).into_view()}
-                        </div>
-                    </div>
+                    // The location's card image, the side in effect showing:
+                    // its shroud is printed on it, its clues a badge.
+                    {card}
                     <Popover hover=hover>
-                        {location_popover(&popover_name, revealed, meta)}
+                        {image.view_with_badges(
+                            Frame::Hover,
+                            &badges,
+                            location_popover(&popover_name, revealed, meta),
+                        )}
                     </Popover>
                     // The satellite rail: one bordered box per occupant, laid
                     // out beside the card rather than inside it, so a long
@@ -578,6 +611,25 @@ mod tests {
                 .at(OptionTarget::CardInstance(CardInstanceId(61))),
         ];
         assert!(!rail_has_options(&parlor, &elsewhere));
+    }
+
+    /// A revealed location's clues are a badge on its card image; none is a
+    /// zero count, and an unrevealed location, whose printed side has no clue
+    /// value, shows none whatever it holds.
+    #[test]
+    fn only_a_revealed_locations_clues_are_a_badge() {
+        let shown = |loc: &Location| -> Vec<(BadgeKind, u8)> {
+            location_badges(loc)
+                .iter()
+                .map(|b| (b.kind(), b.value()))
+                .collect()
+        };
+        let study = location(1).clues(2).mint(TEST_REGISTRIES);
+        assert_eq!(shown(&study), vec![(BadgeKind::Clues, 2)]);
+        let empty = location(2).clues(0).mint(TEST_REGISTRIES);
+        assert_eq!(shown(&empty), vec![]);
+        let hidden = location(3).clues(2).unrevealed().mint(TEST_REGISTRIES);
+        assert_eq!(shown(&hidden), vec![]);
     }
 
     /// An attachment is the same rail, so it is read the same way.
