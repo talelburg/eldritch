@@ -1064,12 +1064,25 @@ a { color: var(--accent); }
     width: auto; padding: 0; border: none; background: none; box-shadow: none;
 }
 
+/* === #1442 card images: choices, the card modal and committed cards === */
+/* A committed card on the skill-test panel is a slot: a small image, its
+   committer beneath; a broken one is as tall as the tile it falls back to. */
+.committed-card .card-image--slot { height: 7rem; }
+.committed-card .card-image--slot.broken { height: auto; }
+/* A card laid out whole to be read where it lies (a choice row, the card
+   modal): in the room the whole card it falls back to takes, and wider in the
+   modal, where a card is read to be chosen. A portrait card's shape is set
+   here so the room is the same before the image loads. */
+.card-image--whole > img { width: 12rem; height: auto; aspect-ratio: 300 / 419; }
+.card-modal .card-image--whole > img { width: 15rem; }
+
 /* === #1436 investigator panel: card image and stat ledger === */
 /* A landscape card image (`card_image::Orientation`: an investigator's front,
-   an act, an agenda) takes ArkhamDB's landscape shape, 418:300, in a slot and
-   at native size in a hover. */
+   an act, an agenda) takes ArkhamDB's landscape shape, 418:300, in a slot, at
+   native size in a hover, and laid out whole. */
 .card-image--landscape.card-image--slot > img { aspect-ratio: 418 / 300; }
 .card-image--landscape.card-image--hover > img { width: 418px; aspect-ratio: 418 / 300; }
+.card-image--landscape.card-image--whole > img { aspect-ratio: 418 / 300; }
 /* The investigator's card image, sized off the dock's height as the hand is. */
 .investigator-card .card-image--slot { height: 30cqh; }
 .investigator-card .card-image--slot.broken { height: auto; }

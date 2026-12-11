@@ -131,6 +131,10 @@ pub enum Frame {
     /// A hover popover, at the image's native size (about 300 px wide); its
     /// fallback is the whole rendered `Card`.
     Hover,
+    /// A card laid out whole to be read where it lies, as the card modal and a
+    /// choice row show their cards, in the room the whole `Card` takes; its
+    /// fallback is that `Card`.
+    Whole,
 }
 
 impl Frame {
@@ -138,6 +142,7 @@ impl Frame {
         match self {
             Self::Slot => "card-image card-image--slot",
             Self::Hover => "card-image card-image--hover",
+            Self::Whole => "card-image card-image--whole",
         }
     }
 }

@@ -157,6 +157,17 @@ pub(crate) async fn fail_image(img: &Element) {
     task::tick().await;
 }
 
+/// The `alt` of each card image under `within` matching `sel`, in order: the
+/// card names a row of card images reads as.
+pub(crate) fn image_alts(within: &Element, sel: &str) -> Vec<String> {
+    let nodes = within.query_selector_all(sel).expect("query");
+    (0..nodes.length())
+        .filter_map(|i| nodes.item(i))
+        .filter_map(|node| node.dyn_into::<Element>().ok())
+        .map(|img| img.get_attribute("alt").unwrap_or_default())
+        .collect()
+}
+
 /// Whether `el` takes up any room on the page: `false` under a `display: none`
 /// ancestor. Needs [`inject_style`].
 pub(crate) fn shown(el: &Element) -> bool {

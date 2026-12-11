@@ -130,6 +130,11 @@ async fn every_other_account_sees_the_items_face_up_on_rolands_tab() {
             "{you:?}",
         );
         assert_eq!(
+            common::image_alts(&handle.root, ".dock .choice-row .card-image > img"),
+            common::names(&["Knife", "Flashlight"]),
+            "{you:?}: as card images",
+        );
+        assert_eq!(
             common::text_of(&handle.root, ".dock .choice-row .choice-row-caption"),
             "being chosen from",
             "{you:?}",
@@ -165,4 +170,37 @@ async fn every_other_account_sees_the_items_face_up_on_rolands_tab() {
             ("Flashlight".to_owned(), "Take".to_owned()),
         ],
     );
+}
+
+/// On Roland's tab, Sam sees Flashlight as `ArkhamDB`'s scan of its front, and
+/// as the whole card once that image fails. The image base is the tests' stub,
+/// so this asserts `src` and fires `error` itself.
+#[wasm_bindgen_test]
+async fn a_face_up_card_in_the_choice_row_falls_back_to_the_whole_card() {
+    common::inject_style();
+    let session = roland_scavenges(table());
+    let handle = tabs::mount_as(SAM, &session).await;
+    common::click_tab(&handle.root, "Roland Banks").await;
+    let flashlight = common::named(
+        &handle.root,
+        ".dock .choice-row .card-image",
+        ".card-name",
+        "Flashlight",
+    );
+
+    let img = common::one(&flashlight, "img");
+    let src = img.get_attribute("src").unwrap_or_default();
+    assert!(
+        src.starts_with(common::STUB_IMAGE_BASE),
+        "from the provided base: {src}"
+    );
+    assert!(src.ends_with("/bundles/cards/01087.png"), "{src}");
+
+    common::fail_image(&img).await;
+    let card = common::one(&flashlight, ".card");
+    assert!(
+        common::shown(&card),
+        "the whole card stands in for the image"
+    );
+    assert_eq!(common::text_of(&card, ".card-name"), "Flashlight");
 }

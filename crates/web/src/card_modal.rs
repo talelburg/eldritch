@@ -27,7 +27,7 @@ use game_core::state::{CardCode, GameState, InvestigatorId};
 use leptos::prelude::*;
 use protocol::card_area::CardArea;
 
-use crate::card::Card;
+use crate::card;
 #[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
@@ -260,7 +260,8 @@ pub fn modal_is_live(state: &ClientState) -> bool {
 /// is live.
 ///
 /// A scrim over the board and a panel carrying the engine's prompt and the
-/// cards, each rendered with the [`Card`] component, so its full text shows.
+/// cards, each its [card image](card::whole_card_image), so its full text
+/// shows (or, should the image fail, the whole [`Card`](card::Card)).
 /// An offered card has its verb button under it. **Dismissible only by
 /// choosing a card**: every exit submits engine input, so neither a backdrop
 /// click nor Escape is wired, the rule the decision modal follows.
@@ -287,7 +288,7 @@ pub fn CardModalView() -> impl IntoView {
                 let cards: Vec<_> = modal
                     .placed
                     .into_iter()
-                    .map(|code| view! { <Card code=code/> })
+                    .map(card::whole_card_image)
                     .collect();
                 view! {
                     <div class="card-modal-placed">
@@ -322,7 +323,7 @@ pub fn CardModalView() -> impl IntoView {
                     });
                     view! {
                         <div class="card-modal-card">
-                            <Card code=code/>
+                            {card::whole_card_image(code)}
                             {button}
                         </div>
                     }
@@ -332,7 +333,7 @@ pub fn CardModalView() -> impl IntoView {
                 let cards: Vec<_> = modal
                     .collapsed
                     .into_iter()
-                    .map(|code| view! { <Card code=code/> })
+                    .map(card::whole_card_image)
                     .collect();
                 view! {
                     <details class="card-modal-others">

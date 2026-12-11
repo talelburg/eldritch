@@ -22,7 +22,7 @@ use game_core::state::{CardCode, GameState, InvestigatorId};
 use leptos::prelude::*;
 use protocol::card_area::CardArea;
 
-use crate::card::Card;
+use crate::card;
 use crate::card_modal::CardAreaExt as _;
 
 /// What the row shows: a caption and the cards under it.
@@ -132,7 +132,7 @@ fn cards(count: usize) -> String {
 ///
 /// A face-down card is a `.deck-back`, as a hidden hand's is, so it names no
 /// card; an encounter card's is also an `.encounter-back`. A face-up card is
-/// the [`Card`] component, as the card modal's is.
+/// its [card image](card::whole_card_image), as the card modal's is.
 #[component]
 pub fn ChoiceRowView(row: ChoiceRow) -> impl IntoView {
     let cards = match row.cards {
@@ -143,7 +143,7 @@ pub fn ChoiceRowView(row: ChoiceRow) -> impl IntoView {
         RowCards::Deck => view! { <div class="deck-back"></div> }.into_any(),
         RowCards::FaceUp(codes) => codes
             .into_iter()
-            .map(|code| view! { <Card code=code/> })
+            .map(card::whole_card_image)
             .collect::<Vec<_>>()
             .into_any(),
     };
