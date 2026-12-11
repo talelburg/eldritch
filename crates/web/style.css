@@ -1046,7 +1046,7 @@ a { color: var(--accent); }
    the wrapper `.broken`. The fallback stays mounted either way, so its text
    reads the same whether or not it shows. */
 .card-image { position: relative; flex: none; }
-.card-image > img { display: block; border-radius: 6px; }
+.card-image > img { display: block; border-radius: 6px; box-shadow: var(--card-shadow); }
 .card-image-fallback { display: none; }
 .card-image.broken > img { display: none; }
 .card-image.broken > .card-image-fallback { display: block; }
@@ -1062,5 +1062,5 @@ a { color: var(--accent); }
    card it falls back to. */
 .card-image--hover > img { width: 300px; height: auto; aspect-ratio: 300 / 419; }
 .popover:has(> .card-image--hover:not(.broken)) {
-    width: auto; padding: 0; border: none; background: none;
+    width: auto; padding: 0; border: none; background: none; box-shadow: none;
 }
