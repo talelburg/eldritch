@@ -40,6 +40,7 @@ mod location_card;
 mod log_hides_hidden;
 mod looked_at_face_down;
 mod map;
+mod map_images;
 mod map_node_layout;
 mod more_menu;
 mod multi_select;
