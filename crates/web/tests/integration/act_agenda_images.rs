@@ -1,9 +1,9 @@
 //! The current act and agenda as card images: each shows `ArkhamDB`'s scan of
 //! the side the client shows, its front, or its back side while its advance
-//! resolves, named for that side. The agenda's doom is a corner badge, and the
-//! doom threshold stays readable beneath the image; the act's clue
-//! requirement is printed on its image, and its header card carries it. A
-//! card whose image fails falls back to the header card.
+//! resolves, named for that side. The agenda's doom is a corner badge. The
+//! agenda's doom threshold and the act's clue requirement are printed on the
+//! image, so only the header card each falls back to states them. A card
+//! whose image fails falls back to that header card.
 //!
 //! The image base is the tests' stub, a blank image that always loads: these
 //! tests assert `src` and `alt`, and fire `error` themselves to drive the
@@ -136,27 +136,36 @@ async fn a_resolving_act_shows_its_back_side_image() {
     );
 }
 
+/// The agenda's card image prints its doom threshold, so no caption repeats
+/// it: the doom on the agenda is its corner badge, and `doom N/T` lives in
+/// the agenda's text fallback, read once the image fails.
 #[wasm_bindgen_test]
-async fn the_agendas_doom_is_a_badge_and_its_threshold_reads_beneath_the_image() {
+async fn the_agendas_doom_is_a_badge_and_its_threshold_reads_in_its_fallback() {
     let row = mount_row(the_gathering_opens(2)).await;
     let agenda = common::one(&row, ".card--agenda");
     assert_eq!(common::texts_in(&agenda, ".corner-badge--doom"), ["2"]);
-    let threshold = common::one(&agenda, ":scope > .threshold-stats");
     assert!(
-        common::shown(&threshold),
-        "the threshold reads beside the image"
+        common::absent(&agenda, ":scope > .threshold-stats"),
+        "no caption beneath the image"
     );
+    let threshold = common::one(&agenda, ".card-image-fallback .threshold-stats");
     assert_eq!(threshold.text_content().unwrap_or_default(), "doom 2/3");
+    assert!(!common::shown(&threshold), "hidden while the image stands");
+
+    common::fail_image(&image_of(&row, ".card--agenda")).await;
+    assert!(common::shown(&threshold), "read once the image fails");
 }
 
 #[wasm_bindgen_test]
-async fn an_agenda_with_no_doom_has_no_badge_but_still_reads_its_threshold() {
+async fn an_agenda_with_no_doom_has_no_badge_and_its_fallback_reads_its_threshold() {
     let row = mount_row(the_gathering_opens(0)).await;
     let agenda = common::one(&row, ".card--agenda");
     assert!(common::absent(&agenda, ".corner-badge"));
-    let threshold = common::one(&agenda, ":scope > .threshold-stats");
-    assert!(common::shown(&threshold));
+    let threshold = common::one(&agenda, ".card-image-fallback .threshold-stats");
     assert_eq!(threshold.text_content().unwrap_or_default(), "doom 0/3");
+
+    common::fail_image(&image_of(&row, ".card--agenda")).await;
+    assert!(common::shown(&threshold), "read once the image fails");
 }
 
 /// The act's card image prints its clue requirement, so no caption repeats
@@ -196,18 +205,14 @@ async fn a_broken_image_falls_back_to_the_header_card() {
         assert!(common::shown(&fallback), "{card}'s fallback shows");
         assert_eq!(common::text_of(&fallback, ".card-name"), name);
     }
-    // The agenda's threshold keeps its place beside the fallback, once; the
-    // act's sits inside it.
-    assert_eq!(common::count(&row, ".card--agenda .threshold-stats"), 1);
-    assert!(common::shown(&common::one(
-        &row,
-        ".card--agenda > .threshold-stats"
-    )));
-    assert_eq!(common::count(&row, ".card--act .threshold-stats"), 1);
-    assert!(common::shown(&common::one(
-        &row,
-        ".card--act .card-image-fallback .threshold-stats"
-    )));
+    // Each threshold reads once, inside its card's fallback.
+    for card in [".card--agenda", ".card--act"] {
+        assert_eq!(common::count(&row, &format!("{card} .threshold-stats")), 1);
+        assert!(common::shown(&common::one(
+            &row,
+            &format!("{card} .card-image-fallback .threshold-stats")
+        )));
+    }
     // A broken agenda's doom is read from its threshold, not a badge.
     let badge = common::one(&row, ".card--agenda .corner-badge--doom");
     assert!(

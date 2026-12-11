@@ -1193,11 +1193,11 @@ a { color: var(--accent); }
 /* === #1439 act and agenda as card images === */
 /* The current act and agenda are their card images (landscape, from #1436),
    the side shown being the side in effect. While the image stands, the card
-   drops its own frame and is the image, the agenda's with its doom threshold
-   as a small caption beneath (the act's clue requirement is printed on its
-   image, and only its fallback states it); a broken image leaves the frame for
-   the header card it falls back to, the threshold in its usual place. The glow
-   of an actionable card stays on the card, around image and caption. */
+   drops its own frame and is the image alone: the image prints the agenda's
+   doom threshold and the act's clue requirement, so only the fallback states
+   them. A broken image leaves the frame for the header card it falls back to,
+   the threshold beneath its name. The glow of an actionable card stays on the
+   card, around the image. */
 .scenario-row > .card > .card-image--slot { height: 5.5rem; }
 .scenario-row > .card > .card-image--slot.broken { height: auto; }
 .scenario-row > .card:has(> .card-image--slot:not(.broken)) {
@@ -1206,9 +1206,6 @@ a { color: var(--accent); }
 }
 .scenario-row > .card.actionable:has(> .card-image--slot:not(.broken)) {
     box-shadow: 0 0 0 2px var(--accent); border-radius: 6px;
-}
-.scenario-row > .card > .card-image--slot:not(.broken) ~ .threshold-stats {
-    font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums;
 }
 
 /* === #1441 map rail: art-crop markers === */

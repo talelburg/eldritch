@@ -4,13 +4,14 @@
 //!
 //! A pure render of `GameState` (mirrors `map::location_map`): the current act
 //! and agenda render as their card images, of the side the row shows
-//! (`deck_face`), with the agenda's doom as a corner badge and its doom
-//! threshold as a caption beneath. A hover [`Popover`] shows the image at
-//! native size. Each falls back to the header-only card (the name from the
-//! corpus by `code`), whose hover shows the face's printed text.
+//! (`deck_face`), with the agenda's doom as a corner badge. A hover
+//! [`Popover`] shows the image at native size. Each falls back to the
+//! header-only card (the name from the corpus by `code`), whose hover shows
+//! the face's printed text.
 //!
-//! The act's image prints its clue requirement, so only its fallback states
-//! it. The act has no running clue counter (clues sit on
+//! The images print the agenda's doom threshold and the act's clue
+//! requirement, so only the fallbacks state them: the agenda's reads
+//! `doom N/T`. The act has no running clue counter (clues sit on
 //! locations/investigators), so the fallback reads `clues to advance: N`
 //! rather than a fake `0/N` ([`clue_line`]). Both cards glow + open a context
 //! menu when the live prompt anchors an option to them
@@ -144,9 +145,9 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
     }
 }
 
-/// The current agenda as its card image, its doom a corner badge and its doom
-/// track (`doom 1/3`) captioned beneath, so the threshold reads at zero doom,
-/// where no badge shows. Glows and opens a "Resolve" context menu when the
+/// The current agenda as its card image, its doom a corner badge, falling
+/// back to the header card with its doom track (`doom 1/3`) beneath the name.
+/// Glows and opens a "Resolve" context menu when the
 /// live prompt anchors an option to the agenda (`OptionTarget::Agenda`) — an
 /// agenda-sourced forced effect (What's Going On?! 01105's on-advance reverse). The
 /// mirror of [`ActCard`]; the doom counter lives on `GameState`, not the `Agenda`
@@ -176,18 +177,31 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
     let image = side_image(&agenda.code, face);
     // Doom sits on the front face's doom track; the reverse prints none.
     let badge = Badge::new(BadgeKind::Doom, doom).filter(|_| face == Face::Front);
-    let head = view! {
+    // The header card, with the doom track beneath its name: the image prints
+    // the threshold and the badge the doom, so only the fallback carries it.
+    let fallback = view! {
         <div class="card-head">
             <span class="card-kind">"Agenda"</span>
             <span class="card-name">{name}</span>
         </div>
+        {
+            // Doom belongs to the front face only — the reverse ("1b") side
+            // prints the on-advance effect, not the doom track.
+            (face == Face::Front).then(|| {
+                view! {
+                    <div class="threshold-stats">
+                        <span>{format!("doom {doom}/{threshold}")}</span>
+                    </div>
+                }
+            })
+        }
     };
     view! {
         <article
             class={root_class}
             {..hover.handlers()}
         >
-            {image.view_with_badges(Frame::Slot, badge.clone(), head)}
+            {image.view_with_badges(Frame::Slot, badge.clone(), fallback)}
             <Popover hover=hover>
                 {
                     image.view_with_badges(
@@ -197,17 +211,6 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
                     )
                 }
             </Popover>
-            {
-                // Doom belongs to the front face only — the reverse ("1b") side
-                // prints the on-advance effect, not the doom track.
-                (face == Face::Front).then(|| {
-                    view! {
-                        <div class="threshold-stats">
-                            <span>{format!("doom {doom}/{threshold}")}</span>
-                        </div>
-                    }
-                })
-            }
             {
                 // wasm-only trigger + menu; host build: empty, `menu_opts` consumed
                 // above by `actionable` (no unused-var warning).
