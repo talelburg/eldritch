@@ -1,5 +1,7 @@
-//! Headless render tests for the `EnemyCard` tile: its name, stats and marks on
-//! the tile, its whole card in the hover popover. wasm32-only (browser DOM).
+//! Headless render tests for `EnemyCard`: its name, stats and marks on its
+//! fallback tile, its whole card in the hover popover's fallback, and the
+//! glow and menu on its slot. Its card image is pinned in `in_play_images.rs`.
+//! wasm32-only (browser DOM).
 #![cfg(target_arch = "wasm32")]
 
 use cards::TEST_REGISTRIES;
@@ -22,8 +24,14 @@ use web_sys::{Element, HtmlElement};
 
 use crate::common;
 
-/// The last-mounted enemy tile.
+/// The last-mounted enemy's slot: the hover host, and what glows and opens
+/// the menu.
 fn last_card() -> Element {
+    common::last_mounted(".card-slot")
+}
+
+/// The last-mounted enemy's tile, the image's fallback.
+fn last_tile() -> Element {
     common::last_mounted(".tile.card--enemy")
 }
 
@@ -46,12 +54,12 @@ async fn engaged_enemy_renders_stats_keywords_exhausted() {
     task::tick().await;
 
     let card = last_card();
-    let classes = card.class_name();
+    let classes = last_tile().class_name();
     assert!(
         classes.contains("card--exhausted"),
         "exhausted class missing: {classes}"
     );
-    let tile = card.text_content().unwrap_or_default();
+    let tile = last_tile().text_content().unwrap_or_default();
     assert!(tile.contains("Test Brute"), "name missing: {tile}");
     assert!(
         tile.contains("4\u{b7}2\u{b7}4"),
@@ -114,7 +122,7 @@ async fn ready_enemy_is_not_dimmed() {
     });
     task::tick().await;
     assert!(
-        !last_card().class_name().contains("card--exhausted"),
+        !last_tile().class_name().contains("card--exhausted"),
         "ready enemy must not be dimmed"
     );
 }

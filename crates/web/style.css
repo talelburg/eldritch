@@ -79,6 +79,8 @@
     --tok-doom: #8e1f1f;
     --tok-uses: #3b5f8a;
     --tok-dmg: #9a2a1e;
+    --tok-horror: #4f3a7e;
+    --tok-resource: #7a5228;
     /* Danger: the version-mismatch overlay */
     --danger: #d8443a;
     /* Shadows, frames and scrims */
@@ -1073,6 +1075,52 @@ a { color: var(--accent); }
 .card-image--whole > img { width: 12rem; height: auto; aspect-ratio: 300 / 419; }
 .card-modal .card-image--whole > img { width: 15rem; }
 
+/* === #1435 card images in play and in the threat area === */
+/* A card in play, in the threat area or engaged is its card image, a little
+   taller than the hand's, the top row having more room. A broken one is its
+   tile, at the tile's own size. */
+.inv-zones-top .card-image--slot { height: 26cqh; }
+.inv-zones-top .card-image--slot.broken { height: auto; }
+/* Exhausted: the slot is a square as wide as the card is tall, so the row
+   reserves the room the card takes turned 90 degrees and nothing overlaps; the
+   image turns inside it. A broken image's tile shows exhaustion itself, so the
+   slot keeps the tile's size and nothing turns. */
+.card-slot--exhausted:has(> .card-image--slot:not(.broken)) {
+    display: flex; align-items: center; justify-content: center;
+}
+.inv-zones-top .card-slot--exhausted:has(> .card-image--slot:not(.broken)) { width: 26cqh; height: 26cqh; }
+.card-slot--exhausted > .card-image--slot:not(.broken) { transform: rotate(90deg); }
+/* Its badges turn back, so their numbers stay upright. */
+.card-slot--exhausted > .card-image--slot:not(.broken) .corner-badge { transform: rotate(-90deg); }
+
+/* Corner badges (`badge.rs`): the live state on a card image, a small number
+   per kind in that kind's corner and colour, stacked when a corner holds
+   several. A dark rim and a drop shadow keep each readable over any art. They
+   stand down with a broken image, whose fallback shows the state itself. */
+.corner-badges {
+    position: absolute; z-index: 2; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; gap: 0.15em;
+}
+.corner-badges--tl { top: 0.25em; left: 0.25em; }
+.corner-badges--tr { top: 0.25em; right: 0.25em; }
+.corner-badges--bl { bottom: 0.25em; left: 0.25em; }
+.corner-badges--br { bottom: 0.25em; right: 0.25em; }
+.card-image.broken > .corner-badges { display: none; }
+.corner-badge {
+    min-width: 1.6em; height: 1.6em; padding: 0 0.3em; box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
+    font-size: 0.75em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+    color: var(--text); border: 1px solid var(--shadow-modal); box-shadow: 0 1px 3px var(--shadow-modal);
+}
+.corner-badge--uses { background: var(--tok-uses); }
+.corner-badge--damage { background: var(--tok-dmg); }
+.corner-badge--horror { background: var(--tok-horror); }
+.corner-badge--clues { background: var(--tok-clue); color: var(--on-accent); }
+.corner-badge--doom { background: var(--tok-doom); }
+.corner-badge--resources { background: var(--tok-resource); }
+/* At native size in a hover popover, the badges grow with the card. */
+.card-image--hover .corner-badge { font-size: 1rem; }
+
 /* === #1438 piles as card images === */
 /* A pile's card (`pile.rs`) is its card image, as small as the deck's back
    beside it, so the dock's pile column lines its deck and discard up. The
@@ -1098,4 +1146,12 @@ a { color: var(--accent); }
     flex: none; box-sizing: border-box; height: 2.8rem; aspect-ratio: 300 / 419;
     display: inline-flex; align-items: center; justify-content: center;
     border: 1px dashed var(--line-strong); border-radius: 6px; font-size: 0.75em;
+}
+/* The count is a corner badge hung off the top card's bottom-right corner,
+   in the surface colour (a count is no token), over the menu's hit-layer so
+   it still opens the pile list while the top card carries a menu. */
+.pile-stack { position: relative; flex: none; display: flex; }
+.pile-count.corner-badge--count {
+    position: absolute; right: -0.4em; bottom: -0.4em; z-index: 6;
+    background: var(--surface); border-color: var(--line-strong); cursor: pointer;
 }
