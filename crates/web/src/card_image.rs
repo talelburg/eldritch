@@ -1,0 +1,239 @@
+//! Card images: `ArkhamDB`'s scan of one printed side of a card (`GLOSSARY.md`,
+//! UI vocabulary), shown in place of the card, with today's rendering kept
+//! beside it as the fallback.
+//!
+//! Every card image URL comes from [`image_url`], under the base the mount
+//! provides ([`provide_image_base`]): the binary provides [`ARKHAMDB`], and a
+//! test provides a stub that no image loads from. Which sides a card has an
+//! image of is [`image_side`]'s rule, by card type.
+//!
+//! [`CardImage::view`] renders the image and the fallback together, the
+//! fallback hidden by `style.css` until the image's `error` event fires. Every
+//! view of one [`CardImage`] shares that failure, so a hand card whose image
+//! failed in its slot hovers its fallback too, rather than retrying the URL
+//! that just failed.
+
+use card_dsl::card_data::{CardMetadata, CardType};
+use game_core::state::CardCode;
+use leptos::prelude::*;
+
+use crate::{names, registry};
+
+/// `ArkhamDB`'s base: card images are hotlinked from
+/// `https://arkhamdb.com/bundles/cards/<code>.png`.
+pub const ARKHAMDB: &str = "https://arkhamdb.com";
+
+/// One printed side of a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Front,
+    /// A double-sided card's other side (`GLOSSARY.md`, **Side in effect**),
+    /// not the generic **card back** single-sided cards share.
+    Back,
+}
+
+/// The card image URL for `code`'s `side` under `base`: `ArkhamDB` names a
+/// front `<code>.png` and a back side `<code>b.png`.
+#[must_use]
+pub fn image_url(base: &str, code: &CardCode, side: Side) -> String {
+    let suffix = match side {
+        Side::Front => "",
+        Side::Back => "b",
+    };
+    format!("{base}/bundles/cards/{code}{suffix}.png")
+}
+
+/// The card image showing `side` of a card of `card_type`, or `None` for a
+/// single-sided card's back.
+///
+/// Every card has a front, and only locations, acts, agendas and investigators
+/// have a back side. A single-sided card's back shows a card back, not a card
+/// image. By type, not per card: a single-sided location's back-side request fails,
+/// and takes the fallback (spec #1431, "Which side shows").
+#[must_use]
+pub fn image_side(card_type: CardType, side: Side) -> Option<Side> {
+    match side {
+        Side::Front => Some(Side::Front),
+        Side::Back => has_back_side(card_type).then_some(Side::Back),
+    }
+}
+
+/// Whether a card of `card_type` is double-sided.
+fn has_back_side(card_type: CardType) -> bool {
+    match card_type {
+        CardType::Investigator | CardType::Location | CardType::Act | CardType::Agenda => true,
+        CardType::Asset
+        | CardType::Event
+        | CardType::Skill
+        | CardType::Enemy
+        | CardType::Treachery
+        | CardType::Scenario
+        | CardType::Story => false,
+    }
+}
+
+/// The context value carrying the image base.
+#[derive(Clone, Copy)]
+struct ImageBase(&'static str);
+
+/// Provide `base` as the image base to everything mounted under the current
+/// owner, the way `registry::provide_cards` provides the card registry: once,
+/// inside the mount closure, before the app's views.
+pub fn provide_image_base(base: &'static str) {
+    provide_context(ImageBase(base));
+}
+
+/// The image base provided at mount.
+///
+/// # Panics
+///
+/// Panics if no base was provided — a mount that skipped
+/// [`provide_image_base`].
+#[must_use]
+pub fn use_image_base() -> &'static str {
+    use_context::<ImageBase>()
+        .expect("image base provided at mount (`card_image::provide_image_base`)")
+        .0
+}
+
+/// Where a card image sits, which sets its size (`style.css`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Frame {
+    /// A small slot, sized by the surface around it; its fallback is the
+    /// card's tile.
+    Slot,
+    /// A hover popover, at the image's native size (about 300 px wide); its
+    /// fallback is the whole rendered `Card`.
+    Hover,
+}
+
+impl Frame {
+    fn class(self) -> &'static str {
+        match self {
+            Self::Slot => "card-image card-image--slot",
+            Self::Hover => "card-image card-image--hover",
+        }
+    }
+}
+
+/// One card image of one card: its URL, its `alt` (the card's name), and
+/// whether it has failed to load. Clones share the failure.
+#[derive(Debug, Clone)]
+pub struct CardImage {
+    src: String,
+    alt: String,
+    broken: RwSignal<bool>,
+}
+
+impl CardImage {
+    /// `code`'s front, under the provided base, named from the provided card
+    /// registry (a code it can't resolve is named by the code).
+    #[must_use]
+    pub fn front(code: &CardCode) -> Self {
+        Self::of(code, Side::Front)
+    }
+
+    /// `code`'s back side, or `None` for a single-sided card, which shows a
+    /// card back instead. A code the registry can't resolve is given its back
+    /// side, whose request then fails into the fallback.
+    #[must_use]
+    pub fn back(code: &CardCode) -> Option<Self> {
+        let card_type = (registry::use_cards().metadata_for)(code).map(CardMetadata::card_type);
+        match card_type {
+            Some(card_type) => image_side(card_type, Side::Back).map(|side| Self::of(code, side)),
+            None => Some(Self::of(code, Side::Back)),
+        }
+    }
+
+    fn of(code: &CardCode, side: Side) -> Self {
+        Self {
+            src: image_url(use_image_base(), code, side),
+            alt: names::card_name(registry::use_cards(), code),
+            broken: RwSignal::new(false),
+        }
+    }
+
+    /// The image's URL.
+    #[must_use]
+    pub fn src(&self) -> &str {
+        &self.src
+    }
+
+    /// The image's `alt`: the card's name.
+    #[must_use]
+    pub fn alt(&self) -> &str {
+        &self.alt
+    }
+
+    /// The image in `frame`, with `fallback` beside it: a `.card-image` holding
+    /// the `<img>` and a `.card-image-fallback`. The image's `error` marks the
+    /// wrapper (and every other view of this image) `.broken`, which hides the
+    /// image and shows the fallback.
+    ///
+    /// The fallback is always mounted, hidden while the image stands, so text
+    /// read from it (`.tile-name`, `.card-name`) reads the same either way.
+    pub fn view(&self, frame: Frame, fallback: impl IntoView + 'static) -> impl IntoView {
+        let broken = self.broken;
+        view! {
+            <div class=frame.class() class:broken=move || broken.get()>
+                <img
+                    src=self.src.clone()
+                    alt=self.alt.clone()
+                    on:error=move |_| broken.set(true)
+                />
+                <div class="card-image-fallback">{fallback}</div>
+            </div>
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_front_is_the_codes_png_under_the_base() {
+        assert_eq!(
+            image_url("https://arkhamdb.com", &CardCode::new("01020"), Side::Front),
+            "https://arkhamdb.com/bundles/cards/01020.png"
+        );
+    }
+
+    #[test]
+    fn a_back_side_is_the_codes_b_png() {
+        assert_eq!(
+            image_url("https://arkhamdb.com", &CardCode::new("01111"), Side::Back),
+            "https://arkhamdb.com/bundles/cards/01111b.png"
+        );
+    }
+
+    /// Every type shows its front as its front; only locations, acts, agendas
+    /// and investigators have a back side to show, and the other five have
+    /// none (a face-down one shows a card back, not a card image).
+    #[test]
+    fn only_locations_acts_agendas_and_investigators_have_a_back_side() {
+        let cases = [
+            (CardType::Investigator, Some(Side::Back)),
+            (CardType::Asset, None),
+            (CardType::Event, None),
+            (CardType::Skill, None),
+            (CardType::Enemy, None),
+            (CardType::Treachery, None),
+            (CardType::Location, Some(Side::Back)),
+            (CardType::Act, Some(Side::Back)),
+            (CardType::Agenda, Some(Side::Back)),
+        ];
+        for (card_type, back) in cases {
+            assert_eq!(
+                image_side(card_type, Side::Front),
+                Some(Side::Front),
+                "{card_type:?} front"
+            );
+            assert_eq!(
+                image_side(card_type, Side::Back),
+                back,
+                "{card_type:?} back"
+            );
+        }
+    }
+}

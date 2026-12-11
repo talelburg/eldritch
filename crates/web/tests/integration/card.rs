@@ -43,6 +43,7 @@ async fn mount_card(code: &str) -> String {
     let code = CardCode::new(code);
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <Card code=code.clone()/> }
     });
     task::tick().await;
@@ -222,6 +223,7 @@ async fn in_play_exhausted_asset_dims_badges_and_shows_soak() {
     inst.accumulated_damage = 1;
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <Card code=CardCode::new("01018") in_play=inst.clone()/> }
     });
     task::tick().await;
@@ -254,6 +256,7 @@ async fn treachery_renders_generic_face_with_clues() {
     inst.clues = 3;
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <Card code=CardCode::new("01007") in_play=inst.clone()/> }
     });
     task::tick().await;
@@ -280,6 +283,7 @@ async fn in_play_ready_asset_is_not_dimmed() {
     );
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <Card code=CardCode::new("01018") in_play=inst.clone()/> }
     });
     task::tick().await;
@@ -318,6 +322,7 @@ async fn mount_hand(
     let tx_for_mount: OutboundTx = tx;
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         provide_context(store);
         provide_context::<OutboundTx>(tx_for_mount.clone());
         let pending = Signal::derive(move || store.with(web::interaction::pending_options));

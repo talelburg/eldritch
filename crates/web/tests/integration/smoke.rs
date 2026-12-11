@@ -18,6 +18,7 @@ fn app_renders_greeting() {
     // the DOM) for the assertion, which reads that container.
     mount_to_body(|| {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <div class="smoke-root"><App/></div> }
     });
 

@@ -40,6 +40,7 @@ async fn engaged_enemy_renders_stats_keywords_exhausted() {
         .mint(TEST_REGISTRIES, 1);
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <EnemyCard enemy=e.clone()/> }
     });
     task::tick().await;
@@ -87,6 +88,7 @@ async fn enemy_shows_its_printed_traits() {
     let e = enemy(3).as_card("01160").mint(TEST_REGISTRIES, 1);
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <EnemyCard enemy=e.clone()/> }
     });
     task::tick().await;
@@ -107,6 +109,7 @@ async fn ready_enemy_is_not_dimmed() {
     let e = enemy(2).mint(TEST_REGISTRIES, 1);
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <EnemyCard enemy=e.clone()/> }
     });
     task::tick().await;
@@ -133,6 +136,7 @@ async fn mount_enemy(enemy: Enemy, outcome: EngineOutcome) -> UnboundedReceiver<
     let tx_for_mount: OutboundTx = tx;
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         provide_context(store);
         provide_context::<OutboundTx>(tx_for_mount.clone());
         let pending = Signal::derive(move || store.with(interaction::pending_options));

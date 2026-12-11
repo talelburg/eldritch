@@ -80,6 +80,7 @@ fn node(name: &str) -> Element {
 async fn mount_node(game: GameState, cards: &'static CardRegistry, name: &str) -> Element {
     mount::mount_to_body(move || {
         provide_cards(cards);
+        common::provide_stub_images();
         map::location_map(&game)
     });
     task::tick().await;

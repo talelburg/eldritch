@@ -2,7 +2,7 @@
 
 use leptos::{mount, view};
 use web::app::App;
-use web::registry;
+use web::{card_image, registry};
 
 fn main() {
     console_error_panic_hook::set_once();
@@ -10,6 +10,8 @@ fn main() {
         // The card registry every render path reads: card faces, names, and
         // investigator capacity (`max_health` / `max_sanity`).
         registry::provide_cards(&cards::REGISTRY);
+        // Where card images are hotlinked from.
+        card_image::provide_image_base(card_image::ARKHAMDB);
         view! { <App/> }
     });
 }

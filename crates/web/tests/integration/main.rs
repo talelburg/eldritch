@@ -30,6 +30,7 @@ mod encounter_deck;
 mod enemy_card;
 mod entity_names;
 mod event_log;
+mod hand_images;
 mod in_play_card;
 mod input_lockout;
 mod lobby;

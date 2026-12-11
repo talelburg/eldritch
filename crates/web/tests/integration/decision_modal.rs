@@ -18,6 +18,7 @@ use crate::common;
 async fn a_symbol_token_in_a_branch_label_renders_as_its_glyph() {
     let (store, container) = common::mount(|| {
         registry::provide_cards(&test_support::TEST_REGISTRY);
+        common::provide_stub_images();
         leptos::view! { <DecisionView/> }
     });
     store.update(|s| {

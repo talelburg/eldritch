@@ -3,9 +3,12 @@
 //! Pure helpers (`parse_card_text`, field formatters, `card_face`) are
 //! native-testable, and the `Card` component assembles them into a faithful
 //! mini-card rectangle. `Card` itself is display-only. The dock shows a card
-//! as a compact tile instead: the wrappers [`HandCardView`] and
-//! [`InPlayCardView`] render the tile, add the click handling and the action
-//! menus, and show the whole `Card` in a hover popover.
+//! more compactly: [`HandCardView`] as its card image
+//! ([`card_image`](crate::card_image)), falling back to a compact tile, and
+//! [`InPlayCardView`] as the tile. The wrappers add the click handling and the
+//! action menus, and a hover popover showing the card image at native size
+//! (the hand) or the whole `Card` (in play), which is also the hand's hover
+//! fallback.
 
 use std::mem;
 
@@ -15,6 +18,7 @@ use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, CardInPlay, CommittedIndex, InvestigatorId, UseKind};
 use leptos::prelude::*;
 
+use crate::card_image::{CardImage, Frame};
 use crate::glyph::{self, Glyph};
 use crate::interaction::{self, MultiSelect};
 use crate::popover::{Hover, Popover};
@@ -543,8 +547,23 @@ fn tile_with_popover(
     }
 }
 
-/// Interactive wrapper for a hand card, shown as a tile with the whole card in
-/// its hover popover. Reads `PendingOptions` + `MultiSelect` and either takes
+/// A card's front as a card image and, while `hover` is open, the same image at
+/// native size in a popover: the inside of a hand slot. The slot's image falls
+/// back to the card's tile and the hover's to the whole [`Card`], and one
+/// failure breaks both.
+fn image_with_popover(code: CardCode, hover: Hover) -> impl IntoView {
+    let image = CardImage::front(&code);
+    let in_slot = image.view(Frame::Slot, card_tile(&code, None, None));
+    view! {
+        {in_slot}
+        <Popover hover=hover>
+            {image.view(Frame::Hover, view! { <Card code=code.clone()/> })}
+        </Popover>
+    }
+}
+
+/// Interactive wrapper for a hand card, shown as its card image with the image
+/// at native size in its hover popover. Reads `PendingOptions` + `MultiSelect` and either takes
 /// part in a live `PickMultiple` or offers a "Play …"
 /// [`menu_layer`](crate::interaction::menu_layer) via the card's `HandCard`
 /// anchor. The two modes are mutually exclusive.
@@ -565,7 +584,7 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
             let Some(id) = menu_opts.first().map(|opt| opt.id.0) else {
                 return view! {
                     <div class="hand-slot" {..hover.handlers()}>
-                        {tile_with_popover(code, None, None, hover)}
+                        {image_with_popover(code, hover)}
                     </div>
                 }
                 .into_any();
@@ -582,7 +601,7 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
                     })
                     {..hover.handlers()}
                 >
-                    {tile_with_popover(code, None, None, hover)}
+                    {image_with_popover(code, hover)}
                 </div>
             }
             .into_any();
@@ -593,7 +612,7 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
     let hover = Hover::beside_menu(open);
     view! {
         <div class="hand-slot" class:actionable={actionable} {..hover.handlers()}>
-            {tile_with_popover(code, None, None, hover)}
+            {image_with_popover(code, hover)}
             {
                 // wasm-only Play trigger + menu (web_sys / OutboundTx).
                 #[cfg(target_arch = "wasm32")]

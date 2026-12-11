@@ -24,9 +24,9 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 use web::app::{self, MainColumn};
 use web::delete_game::DeleteGame;
-use web::registry;
 use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
+use web::{card_image, registry};
 use web_sys::{Element, HtmlElement, MouseEvent, PointerEvent, PointerEventInit};
 
 /// The last element matching `sel`: the browser tests share one page and
@@ -135,6 +135,33 @@ pub(crate) fn offered(root: &Element) -> Vec<(String, String)> {
             ))
         })
         .collect()
+}
+
+/// The tests' image base. `.invalid` never resolves (RFC 6761), so no card
+/// image loads from it, but the browser may fire the image's `error` on its own
+/// at any time: a test asserts `src` and `alt`, and drives the fallback with
+/// [`fail_image`] rather than waiting on, or ruling out, the browser's own.
+pub(crate) const STUB_IMAGE_BASE: &str = "https://card-images.invalid";
+
+/// Provide [`STUB_IMAGE_BASE`] as the image base, beside `provide_cards` in a
+/// mount closure.
+pub(crate) fn provide_stub_images() {
+    card_image::provide_image_base(STUB_IMAGE_BASE);
+}
+
+/// Fail `img`'s load, as the browser does for a missing image, and let the page
+/// react.
+pub(crate) async fn fail_image(img: &Element) {
+    let error = web_sys::Event::new("error").expect("an error event");
+    img.dispatch_event(&error).expect("dispatch the error");
+    task::tick().await;
+}
+
+/// Whether `el` takes up any room on the page: `false` under a `display: none`
+/// ancestor. Needs [`inject_style`].
+pub(crate) fn shown(el: &Element) -> bool {
+    let rect = el.get_bounding_client_rect();
+    rect.width() > 0.0 && rect.height() > 0.0
 }
 
 /// Inject `style.css` once per browser session, so measurements are taken
@@ -376,6 +403,7 @@ pub(crate) async fn mount_board(
     let root = NodeRef::<Div>::new();
     mount_to_body(move || {
         registry::provide_cards(registry);
+        provide_stub_images();
         provide_context(store);
         app::provide_board_contexts(store.into());
         provide_context::<OutboundTx>(tx.clone());

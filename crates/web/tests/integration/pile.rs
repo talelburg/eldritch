@@ -35,6 +35,7 @@ async fn mount_pile(bottom_first: &[&str]) -> Element {
     let cards: Vec<CardCode> = bottom_first.iter().copied().map(CardCode::new).collect();
     mount_to_body(move || {
         provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
         view! { <Pile cards=cards label="Discard" empty_text="empty"/> }
     });
     task::tick().await;

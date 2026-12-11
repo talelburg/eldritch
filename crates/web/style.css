@@ -1055,3 +1055,28 @@ html { font-size: clamp(13px, calc(0.35vw + 0.5vh + 6px), 22px); }
     border-radius: 4px; padding: 0.4rem 1.4rem; font-weight: bold; text-decoration: none;
 }
 .sign-in .no-sign-in { margin: 0; }
+
+/* === #1434 card images: the hand === */
+/* A card image (`card_image.rs`): ArkhamDB's scan of the card, with today's
+   rendering beside it as the fallback, hidden until the image's `error` marks
+   the wrapper `.broken`. The fallback stays mounted either way, so its text
+   reads the same whether or not it shows. */
+.card-image { position: relative; flex: none; }
+.card-image > img { display: block; border-radius: 6px; }
+.card-image-fallback { display: none; }
+.card-image.broken > img { display: none; }
+.card-image.broken > .card-image-fallback { display: block; }
+/* In a slot, the image takes the slot's height and a portrait card's shape
+   (300:419), set here rather than read from the image, so a slot is the same
+   size before the image loads and whether or not it ever does. */
+.card-image--slot > img { height: 100%; width: auto; aspect-ratio: 300 / 419; }
+/* The hand is one row of images, sized off the dock's height as the tiles are. */
+.hand .card-image--slot { height: 28cqh; }
+.hand .card-image--slot.broken { height: auto; }
+/* In a hover popover, the image at ArkhamDB's native size, with the popover's
+   own frame dropped around it; a broken image leaves the frame for the whole
+   card it falls back to. */
+.card-image--hover > img { width: 300px; height: auto; aspect-ratio: 300 / 419; }
+.popover:has(> .card-image--hover:not(.broken)) {
+    width: auto; padding: 0; border: none; background: none;
+}
