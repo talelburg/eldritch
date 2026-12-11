@@ -4,6 +4,7 @@
 //! Components live here so integration tests in `tests/` can import them.
 
 pub mod app;
+pub mod badge;
 pub mod board;
 pub mod card;
 pub mod card_image;

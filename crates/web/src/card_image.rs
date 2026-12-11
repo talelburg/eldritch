@@ -17,6 +17,7 @@ use card_dsl::card_data::{CardMetadata, CardType};
 use game_core::state::CardCode;
 use leptos::prelude::*;
 
+use crate::badge::{corner_badges, Badge};
 use crate::{names, registry};
 
 /// `ArkhamDB`'s base: card images are hotlinked from
@@ -173,6 +174,18 @@ impl CardImage {
     /// The fallback is always mounted, hidden while the image stands, so text
     /// read from it (`.tile-name`, `.card-name`) reads the same either way.
     pub fn view(&self, frame: Frame, fallback: impl IntoView + 'static) -> impl IntoView {
+        self.view_with_badges(frame, &[], fallback)
+    }
+
+    /// [`view`](Self::view), with `badges` laid over the image's corners
+    /// ([`corner_badges`]). They stand down with the image when it fails: the
+    /// fallback carries the live state itself.
+    pub fn view_with_badges(
+        &self,
+        frame: Frame,
+        badges: &[Badge],
+        fallback: impl IntoView + 'static,
+    ) -> impl IntoView {
         let broken = self.broken;
         view! {
             <div class=frame.class() class:broken=move || broken.get()>
@@ -181,6 +194,7 @@ impl CardImage {
                     alt=self.alt.clone()
                     on:error=move |_| broken.set(true)
                 />
+                {corner_badges(badges)}
                 <div class="card-image-fallback">{fallback}</div>
             </div>
         }
