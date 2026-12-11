@@ -548,9 +548,9 @@ fn tile_with_popover(
 }
 
 /// A card's front as a card image and, while `hover` is open, the same image at
-/// native size in a popover: the inside of a hand slot. The slot's image falls
-/// back to the card's tile and the hover's to the whole [`Card`], and one
-/// failure breaks both.
+/// native size in a popover: the inside of a hand slot or a committed card.
+/// The slot's image falls back to the card's tile and the hover's to the whole
+/// [`Card`], and one failure breaks both.
 fn image_with_popover(code: CardCode, hover: Hover) -> impl IntoView {
     let image = CardImage::front(&code);
     let in_slot = image.view(Frame::Slot, card_tile(&code, None, None));
@@ -654,9 +654,9 @@ pub fn InPlayCardView(
     }
 }
 
-/// A card committed to the in-flight skill test, as a tile on the skill-test
-/// panel with its committer's name beneath and the whole card in its hover
-/// popover.
+/// A card committed to the in-flight skill test, as its card image on the
+/// skill-test panel with its committer's name beneath and the image at native
+/// size in its hover popover (falling back to the tile and the whole [`Card`]).
 ///
 /// It is the board surface for
 /// [`CommittedCard { index }`](OptionTarget::CommittedCard), `index` being the
@@ -677,7 +677,7 @@ pub fn CommittedCardView(
     let hover = Hover::beside_menu(open);
     view! {
         <div class="committed-card" class:actionable={actionable} {..hover.handlers()}>
-            {tile_with_popover(code, None, None, hover)}
+            {image_with_popover(code, hover)}
             <span class="committed-by">{committer}</span>
             {
                 // wasm-only menu (web_sys / OutboundTx).
@@ -686,6 +686,12 @@ pub fn CommittedCardView(
             }
         </div>
     }
+}
+
+/// A card outside play laid out whole, as the card modal and a choice row show
+/// it: its front as a card image, falling back to the whole [`Card`].
+pub fn whole_card_image(code: CardCode) -> impl IntoView {
+    CardImage::front(&code).view(Frame::Whole, view! { <Card code=code/> })
 }
 
 /// Render parsed card text to views: a mapped symbol becomes its
