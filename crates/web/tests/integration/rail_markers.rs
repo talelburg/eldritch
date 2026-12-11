@@ -60,14 +60,12 @@ async fn mount() -> Element {
     .root
 }
 
-/// The Study's node under `root`.
-fn node(root: &Element) -> Element {
-    common::one(root, ".map-location[data-loc=\"Study\"]")
-}
-
 /// The marker inside the rail occupant `host` (`.inv-token` and so on).
 fn marker(root: &Element, host: &str) -> Element {
-    common::one(&node(root), &format!("{host} .card-image--marker"))
+    common::one(
+        &common::study_node(root),
+        &format!("{host} .card-image--marker"),
+    )
 }
 
 #[wasm_bindgen_test]
@@ -82,12 +80,8 @@ async fn each_occupant_is_a_marker_cropped_from_its_card_image() {
     for (host, code, name) in cases {
         let marker = marker(&root, host);
         let probe = common::one(&marker, "img");
+        common::assert_card_image(&probe, &format!("{code}.png"), name);
         let src = probe.get_attribute("src").unwrap_or_default();
-        assert!(
-            src.starts_with(common::STUB_IMAGE_BASE) && src.ends_with(&format!("/{code}.png")),
-            "{host}: {src}"
-        );
-        assert_eq!(probe.get_attribute("alt").as_deref(), Some(name), "{host}");
         let style = marker.get_attribute("style").unwrap_or_default();
         assert!(
             style.contains(&format!("--marker-image:url(\"{src}\")")),
@@ -134,7 +128,7 @@ async fn a_marker_whose_image_fails_is_its_text_token() {
 #[wasm_bindgen_test]
 async fn an_enemy_marker_shows_its_damage_and_exhaustion() {
     let root = mount().await;
-    let host = common::one(&node(&root), ".enemy-token");
+    let host = common::one(&common::study_node(&root), ".enemy-token");
     assert_eq!(
         common::texts_in(&host, ".corner-badge--damage"),
         ["2"],
@@ -152,7 +146,7 @@ async fn an_enemy_marker_shows_its_damage_and_exhaustion() {
 #[wasm_bindgen_test]
 async fn hovering_a_marker_shows_the_whole_card_image() {
     let root = mount().await;
-    let study = node(&root);
+    let study = common::study_node(&root);
     let host = common::one(&study, ".enemy-token");
     // The pointer enters the node first, then the marker inside it: the
     // marker's popover replaces the node's, never both at once.
@@ -161,9 +155,7 @@ async fn hovering_a_marker_shows_the_whole_card_image() {
     let popovers = study.query_selector_all(".popover").expect("query");
     assert_eq!(popovers.length(), 1, "one popover open");
     let img = common::one(&common::one(&host, ".popover"), "img");
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(src.ends_with("/bundles/cards/01116.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Ghoul Priest"));
+    common::assert_card_image(&img, "01116.png", "Ghoul Priest");
     assert_eq!(common::computed(&img, "width"), "300px", "at native size");
     common::unhover(&host).await;
     common::unhover(&study).await;

@@ -28,9 +28,7 @@ use web::delete_game::DeleteGame;
 use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
 use web::{card_image, registry};
-use web_sys::{
-    Element, HtmlElement, HtmlImageElement, MouseEvent, PointerEvent, PointerEventInit,
-};
+use web_sys::{Element, HtmlElement, HtmlImageElement, MouseEvent, PointerEvent, PointerEventInit};
 
 /// The last element matching `sel`: the browser tests share one page and
 /// nothing unmounts, so a test reads the last match.
@@ -147,12 +145,30 @@ pub(crate) fn offered(root: &Element) -> Vec<(String, String)> {
 ///
 /// The image always loads, so the browser never fails one on its own: a card
 /// image stands until a test drives the fallback with [`fail_image`].
-pub(crate) const STUB_IMAGE_BASE: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='419'/%3E#";
+pub(crate) const STUB_IMAGE_BASE: &str =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='419'/%3E#";
 
 /// Provide [`STUB_IMAGE_BASE`] as the image base, beside `provide_cards` in a
 /// mount closure.
 pub(crate) fn provide_stub_images() {
     card_image::provide_image_base(STUB_IMAGE_BASE);
+}
+
+/// Assert `img` is the card image `file` (`<code>.png` for a front, `<code>b.png`
+/// for a back side) under [`STUB_IMAGE_BASE`], named `name`.
+pub(crate) fn assert_card_image(img: &Element, file: &str, name: &str) {
+    let src = img.get_attribute("src").unwrap_or_default();
+    assert!(
+        src.starts_with(STUB_IMAGE_BASE),
+        "from the provided base: {src}"
+    );
+    assert!(src.ends_with(&format!("/bundles/cards/{file}")), "{src}");
+    assert_eq!(img.get_attribute("alt").as_deref(), Some(name), "{src}");
+}
+
+/// The Study's map node under `root`.
+pub(crate) fn study_node(root: &Element) -> Element {
+    one(root, ".map-location[data-loc=\"Study\"]")
 }
 
 /// Fail `img`'s load, as the browser does for a missing image, and let the page

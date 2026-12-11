@@ -48,16 +48,7 @@ async fn the_investigator_shows_their_card_image_landscape() {
     let block = rolands_block().await;
     let img = common::one(&block, ".investigator-card img");
 
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(
-        src.ends_with("/bundles/cards/01001.png"),
-        "the front: {src}"
-    );
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Roland Banks"));
+    common::assert_card_image(&img, "01001.png", "Roland Banks");
     assert_eq!(
         common::computed(&img, "aspect-ratio"),
         "418 / 300",
@@ -72,12 +63,7 @@ async fn hovering_the_investigator_shows_their_card_image_at_native_size() {
 
     common::hover(&slot).await;
     let img = common::one(&common::one(&slot, ".popover"), "img");
-    assert!(
-        img.get_attribute("src")
-            .unwrap_or_default()
-            .ends_with("/bundles/cards/01001.png"),
-        "the front"
-    );
+    common::assert_card_image(&img, "01001.png", "Roland Banks");
     assert_eq!(
         common::computed(&img, "width"),
         "418px",

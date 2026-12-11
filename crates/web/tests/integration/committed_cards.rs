@@ -193,13 +193,7 @@ async fn a_committed_card_shows_its_card_image_with_its_committer() {
     let fearless = tile(&board, "Fearless");
 
     let img = common::one(&fearless, ".card-image > img");
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(src.ends_with("/bundles/cards/01067.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Fearless"));
+    common::assert_card_image(&img, "01067.png", "Fearless");
     assert_eq!(common::text_of(&fearless, ".committed-by"), "Daisy Walker");
     assert!(
         common::shown(&common::one(&fearless, ".committed-by")),

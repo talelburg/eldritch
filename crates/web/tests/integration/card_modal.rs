@@ -153,12 +153,7 @@ async fn the_modal_shows_each_card_as_its_card_image_with_its_verb() {
         "Magnifying Glass",
     );
     let img = common::one(&glass, ".card-image > img");
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(src.ends_with("/bundles/cards/01030.png"), "{src}");
+    common::assert_card_image(&img, "01030.png", "Magnifying Glass");
     assert!(
         common::shown(&common::one(&glass, ".card-modal-verb")),
         "Draw stays under the image"

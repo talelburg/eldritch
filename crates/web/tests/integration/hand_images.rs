@@ -41,13 +41,7 @@ async fn a_hand_card_shows_its_card_image_named_for_the_card() {
     let slot = machetes_slot().await;
     let img = common::one(&slot, "img");
 
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(src.ends_with("/bundles/cards/01020.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Machete"));
+    common::assert_card_image(&img, "01020.png", "Machete");
 }
 
 /// The stub base serves an image that loads, so a card image stands until a
@@ -70,9 +64,7 @@ async fn hovering_a_hand_card_shows_its_card_image_at_native_size() {
     common::hover(&slot).await;
     let popover = common::one(&slot, ".popover");
     let img = common::one(&popover, "img");
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(src.ends_with("/bundles/cards/01020.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Machete"));
+    common::assert_card_image(&img, "01020.png", "Machete");
     assert_eq!(
         common::computed(&img, "width"),
         "300px",

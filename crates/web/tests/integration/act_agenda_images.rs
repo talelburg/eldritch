@@ -83,27 +83,15 @@ fn image_of(row: &Element, card: &str) -> Element {
     common::one(row, &format!("{card} > .card-image--slot > img"))
 }
 
-/// `img` shows `file` (`<code>.png` or `<code>b.png`) from the stub base, and
-/// is named `name`.
-fn assert_image(img: &Element, file: &str, name: &str) {
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(src.ends_with(&format!("/bundles/cards/{file}")), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some(name));
-}
-
 #[wasm_bindgen_test]
 async fn the_act_and_agenda_are_their_front_card_images() {
     let row = mount_row(the_gathering_opens(1)).await;
-    assert_image(
+    common::assert_card_image(
         &image_of(&row, ".card--agenda"),
         "01105.png",
         "What's Going On?!",
     );
-    assert_image(&image_of(&row, ".card--act"), "01108.png", "Trapped");
+    common::assert_card_image(&image_of(&row, ".card--act"), "01108.png", "Trapped");
     // Both are printed landscape.
     for card in [".card--agenda", ".card--act"] {
         let wrapper = common::one(&row, &format!("{card} > .card-image--slot"));
@@ -120,7 +108,7 @@ async fn a_resolving_agenda_shows_its_back_side_image() {
     // Past its acknowledge the agenda shows its reverse, so the image is
     // the back side, named as the back side prints it.
     let row = mount_advancing(AdvanceDeck::Agenda, WHATS_GOING_ON, AdvanceStep::Finalize).await;
-    assert_image(
+    common::assert_card_image(
         &image_of(&row, ".card--agenda"),
         "01105b.png",
         "A Lapse in Time",
@@ -130,7 +118,7 @@ async fn a_resolving_agenda_shows_its_back_side_image() {
 #[wasm_bindgen_test]
 async fn an_agenda_awaiting_its_acknowledge_still_shows_its_front_image() {
     let row = mount_advancing(AdvanceDeck::Agenda, WHATS_GOING_ON, AdvanceStep::AwaitAck).await;
-    assert_image(
+    common::assert_card_image(
         &image_of(&row, ".card--agenda"),
         "01105.png",
         "What's Going On?!",
@@ -140,7 +128,7 @@ async fn an_agenda_awaiting_its_acknowledge_still_shows_its_front_image() {
 #[wasm_bindgen_test]
 async fn a_resolving_act_shows_its_back_side_image() {
     let row = mount_advancing(AdvanceDeck::Act, THE_BARRIER, AdvanceStep::FireReverse).await;
-    assert_image(
+    common::assert_card_image(
         &image_of(&row, ".card--act"),
         "01109b.png",
         "Breaking the Barrier",
@@ -213,7 +201,7 @@ async fn hovering_the_agenda_shows_its_image_at_native_size() {
     let agenda = common::one(&row, ".card--agenda");
     common::hover(&agenda).await;
     let img = common::one(&agenda, ".popover .card-image--hover > img");
-    assert_image(&img, "01105.png", "What's Going On?!");
+    common::assert_card_image(&img, "01105.png", "What's Going On?!");
     assert_eq!(
         common::texts_in(&agenda, ".popover .corner-badge--doom"),
         ["1"]

@@ -57,20 +57,6 @@ async fn rolands_dock() -> Element {
     .root
 }
 
-/// `img`'s `src` is `code`'s front under the stub base, and its `alt` is `name`.
-fn assert_front(img: &Element, code: &str, name: &str) {
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(
-        src.ends_with(&format!("/bundles/cards/{code}.png")),
-        "{src}"
-    );
-    assert_eq!(img.get_attribute("alt").as_deref(), Some(name));
-}
-
 /// The value each badge of `kind` in `within` shows, in order.
 fn badges(within: &Element, kind: &str) -> Vec<String> {
     common::texts_in(within, &format!(".corner-badge--{kind}"))
@@ -91,9 +77,9 @@ async fn an_in_play_card_shows_its_card_image_with_its_uses_as_a_badge() {
     let root = rolands_dock().await;
     let slot = slot_named(&root, ".in-play", "Roland's .38 Special");
 
-    assert_front(
+    common::assert_card_image(
         &common::one(&slot, "img"),
-        THIRTY_EIGHT,
+        &format!("{THIRTY_EIGHT}.png"),
         "Roland's .38 Special",
     );
     assert_eq!(badges(&slot, "uses"), vec!["3"]);
@@ -112,7 +98,11 @@ async fn the_horror_on_an_ally_is_a_badge_and_no_damage_is_none() {
     let root = rolands_dock().await;
     let slot = slot_named(&root, ".in-play", "Beat Cop");
 
-    assert_front(&common::one(&slot, "img"), BEAT_COP, "Beat Cop");
+    common::assert_card_image(
+        &common::one(&slot, "img"),
+        &format!("{BEAT_COP}.png"),
+        "Beat Cop",
+    );
     assert_eq!(badges(&slot, "horror"), vec!["1"]);
     assert!(
         common::absent(&slot, ".corner-badge--damage"),
@@ -126,7 +116,11 @@ async fn a_threat_area_treachery_shows_its_card_image_with_its_clues_as_a_badge(
     let root = rolands_dock().await;
     let slot = slot_named(&root, ".threat", "Cover Up");
 
-    assert_front(&common::one(&slot, "img"), COVER_UP, "Cover Up");
+    common::assert_card_image(
+        &common::one(&slot, "img"),
+        &format!("{COVER_UP}.png"),
+        "Cover Up",
+    );
     assert_eq!(badges(&slot, "clues"), vec!["3"]);
 }
 
@@ -165,7 +159,7 @@ async fn hovering_an_in_play_card_shows_its_card_image_at_native_size() {
 
     common::hover(&slot).await;
     let img = common::one(&common::one(&slot, ".popover"), "img");
-    assert_front(&img, COVER_UP, "Cover Up");
+    common::assert_card_image(&img, &format!("{COVER_UP}.png"), "Cover Up");
     assert_eq!(
         common::computed(&img, "width"),
         "300px",
@@ -198,9 +192,9 @@ async fn thirty_eight(exhausted: bool) -> Element {
 async fn an_exhausted_card_is_marked_exhausted_and_keeps_its_badges() {
     let slot = thirty_eight(true).await;
     assert!(slot.class_list().contains("card-slot--exhausted"));
-    assert_front(
+    common::assert_card_image(
         &common::one(&slot, "img"),
-        THIRTY_EIGHT,
+        &format!("{THIRTY_EIGHT}.png"),
         "Roland's .38 Special",
     );
     assert_eq!(badges(&slot, "uses"), vec!["3"]);
@@ -232,7 +226,11 @@ async fn an_engaged_enemy_shows_its_card_image_with_its_damage_and_exhaustion() 
         .mint(cards::TEST_REGISTRIES, 1);
     let slot = engaged(minion).await;
 
-    assert_front(&common::one(&slot, "img"), GHOUL_MINION, "Ghoul Minion");
+    common::assert_card_image(
+        &common::one(&slot, "img"),
+        &format!("{GHOUL_MINION}.png"),
+        "Ghoul Minion",
+    );
     assert_eq!(badges(&slot, "damage"), vec!["1"]);
     assert!(slot.class_list().contains("card-slot--exhausted"));
 }

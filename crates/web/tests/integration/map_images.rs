@@ -43,34 +43,26 @@ async fn mount(state: GameState) -> BoardHandle {
     .await
 }
 
-/// The Study's node under `root`.
-fn node(root: &Element) -> Element {
-    common::one(root, ".map-location[data-loc=\"Study\"]")
-}
-
 /// The `src` of the node's card image.
 fn card_src(root: &Element) -> String {
-    common::one(&node(root), ".card-image > img")
+    common::one(&common::study_node(root), ".card-image > img")
         .get_attribute("src")
         .unwrap_or_default()
 }
 
 /// The clue badges on the node's card image, by their text.
 fn clue_badges(root: &Element) -> Vec<String> {
-    common::texts_in(&node(root), ".card-image .corner-badge--clues")
+    common::texts_in(
+        &common::study_node(root),
+        ".card-image .corner-badge--clues",
+    )
 }
 
 #[wasm_bindgen_test]
 async fn an_unrevealed_location_shows_its_back_side_named_for_the_card() {
     let root = mount(study(false, 0)).await.root;
-    let img = common::one(&node(&root), ".card-image > img");
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(src.ends_with("/bundles/cards/01111b.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Study"));
+    let img = common::one(&common::study_node(&root), ".card-image > img");
+    common::assert_card_image(&img, "01111b.png", "Study");
 }
 
 #[wasm_bindgen_test]
@@ -98,7 +90,7 @@ async fn revealing_a_location_switches_its_image_to_the_front() {
 async fn a_revealed_locations_clues_are_a_badge_on_its_image() {
     let root = mount(study(true, 2)).await.root;
     assert_eq!(clue_badges(&root), ["2"]);
-    let badge = common::one(&node(&root), ".corner-badge--clues");
+    let badge = common::one(&common::study_node(&root), ".corner-badge--clues");
     assert_eq!(badge.get_attribute("title").as_deref(), Some("2 clues"));
 }
 
@@ -109,7 +101,7 @@ async fn a_location_with_no_clues_has_no_clue_badge() {
     let root = mount(study(true, 0)).await.root;
     assert_eq!(clue_badges(&root), Vec::<String>::new());
     assert!(
-        common::absent(&node(&root), ".badge--clues"),
+        common::absent(&common::study_node(&root), ".badge--clues"),
         "nor does its fallback header carry one"
     );
 }
@@ -125,13 +117,11 @@ async fn an_unrevealed_locations_clues_are_not_a_badge() {
 #[wasm_bindgen_test]
 async fn hovering_a_location_shows_its_card_image_at_native_size() {
     let root = mount(study(false, 0)).await.root;
-    let study = node(&root);
+    let study = common::study_node(&root);
     common::hover(&study).await;
     let popover = common::one(&study, ".popover");
     let img = common::one(&popover, "img");
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(src.ends_with("/bundles/cards/01111b.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Study"));
+    common::assert_card_image(&img, "01111b.png", "Study");
     assert_eq!(
         common::computed(&img, "width"),
         "300px",
@@ -145,7 +135,7 @@ async fn hovering_a_location_shows_its_card_image_at_native_size() {
 #[wasm_bindgen_test]
 async fn a_location_card_is_portrait() {
     let root = mount(study(true, 0)).await.root;
-    let rect = common::one(&node(&root), ".card-image").get_bounding_client_rect();
+    let rect = common::one(&common::study_node(&root), ".card-image").get_bounding_client_rect();
     assert!(rect.height() > 0.0, "the card has a size: {rect:?}");
     let ratio = rect.width() / rect.height();
     assert!(
@@ -159,7 +149,7 @@ async fn a_location_card_is_portrait() {
 #[wasm_bindgen_test]
 async fn a_location_whose_image_fails_shows_its_text_card() {
     let root = mount(study(true, 2)).await.root;
-    let study = node(&root);
+    let study = common::study_node(&root);
     common::fail_image(&common::one(&study, ".card-image > img")).await;
     let card = common::one(&study, ".loc-card");
     assert!(

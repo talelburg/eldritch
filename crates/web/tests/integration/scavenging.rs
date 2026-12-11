@@ -189,12 +189,7 @@ async fn a_face_up_card_in_the_choice_row_falls_back_to_the_whole_card() {
     );
 
     let img = common::one(&flashlight, "img");
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(src.ends_with("/bundles/cards/01087.png"), "{src}");
+    common::assert_card_image(&img, "01087.png", "Flashlight");
 
     common::fail_image(&img).await;
     let card = common::one(&flashlight, ".card");

@@ -316,13 +316,7 @@ async fn the_top_card_shows_its_card_image_named_for_the_card() {
     let pile = wendys_pile().await;
 
     let img = top_image(&pile);
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(
-        src.starts_with(common::STUB_IMAGE_BASE),
-        "from the provided base: {src}"
-    );
-    assert!(src.ends_with("/bundles/cards/01088.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Emergency Cache"));
+    common::assert_card_image(&img, "01088.png", "Emergency Cache");
 }
 
 #[wasm_bindgen_test]
@@ -333,9 +327,7 @@ async fn hovering_the_top_card_shows_its_card_image_at_native_size() {
 
     common::hover(&top).await;
     let img = common::one(&common::one(&top, ".popover"), "img");
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(src.ends_with("/bundles/cards/01088.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Emergency Cache"));
+    common::assert_card_image(&img, "01088.png", "Emergency Cache");
     assert_eq!(
         common::computed(&img, "width"),
         "300px",
@@ -419,9 +411,7 @@ async fn the_victory_display_shows_its_top_cards_image_and_its_total() {
     let pile = common::last_mounted(".pile");
 
     let img = top_image(&pile);
-    let src = img.get_attribute("src").unwrap_or_default();
-    assert!(src.ends_with("/bundles/cards/01116.png"), "{src}");
-    assert_eq!(img.get_attribute("alt").as_deref(), Some("Ghoul Priest"));
+    common::assert_card_image(&img, "01116.png", "Ghoul Priest");
     assert_eq!(common::text_of(&pile, ".pile-total"), "VP 2");
 }
 
