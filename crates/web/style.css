@@ -400,12 +400,13 @@ a { color: var(--accent); }
 /* The rail is sized in the map's ems, as `--node-w` counts it; its markers in
    `--marker-em-n` of them. A rail of more markers than fit beside the card at
    that size (`--rail-n`, its occupant count, set by `map.rs`) shrinks their
-   em, so the column, gaps included, is never taller than the card and never
-   reaches the node below: two markers keep the full size, three take 0.82
-   of the map's em (2.13em markers), four 0.59 (1.53em markers). A marker's
-   badges shrink with it. */
+   em, so the column, gaps included, ends a gap's breadth above the card's
+   bottom (a margin sub-pixel rounding can't eat) and never reaches the node
+   below: two markers keep the full size, three take 0.78 of the map's em
+   (2.03em markers), four 0.56 (1.45em markers). A marker's badges shrink
+   with it. */
 .node-tokens {
-    --rail-em-n: min(var(--marker-em-n), (var(--card-h-n) - (var(--rail-n, 1) - 1) * var(--rail-gap-n))
+    --rail-em-n: min(var(--marker-em-n), (var(--card-h-n) - var(--rail-n, 1) * var(--rail-gap-n))
                            / (var(--rail-n, 1) * var(--marker-n)));
     flex: none; width: var(--rail-w); display: flex; flex-direction: column; align-items: flex-start;
     gap: calc(var(--rail-gap-n) * 1em);
