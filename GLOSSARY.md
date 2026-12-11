@@ -285,3 +285,17 @@ _Avoid_: "Corrupt" or "broken". Nothing is wrong with its rows; this build can't
 **Finished game**:
 A game whose scenario reached an ending and finished resolving it, "No resolution reached" included. Nothing in it waits on anyone, so opening it shows its final board with nothing to answer.
 _Avoid_: "Won" or "lost", which are a standalone-mode reading of the ending, not whether the game is over. Also avoid "ended" for a game still resolving its ending: it has an ending but isn't finished.
+
+## UI vocabulary
+
+**Card image**:
+ArkhamDB's scan of one whole printed side of a card, the thing the client shows in place of a card. A double-sided card has two, its front and its back side (see **Side in effect**, above).
+_Avoid_: "Art" on its own, which is ambiguous between this and an **art crop**.
+
+**Art crop**:
+The illustration cut out of a **card image**, as a map marker shows it.
+_Avoid_: "Portrait" or "mini card"; the mini card is a physical product we have no image of.
+
+**Card back**:
+The generic player or encounter back that every single-sided card shares.
+_Avoid_: Using it for a double-sided card's other side, which is that card's back side (see **Side in effect**, above).
