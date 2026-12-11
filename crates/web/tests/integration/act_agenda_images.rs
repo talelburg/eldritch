@@ -2,7 +2,7 @@
 //! the side the client shows, its front, or its back side while its advance
 //! resolves, named for that side. The agenda's doom is a corner badge, and the
 //! doom threshold and the act's clue requirement stay readable beneath the
-//! image. A card whose image fails falls back to today's header card.
+//! image. A card whose image fails falls back to the header card.
 //!
 //! The image base is the tests' stub, so no image ever loads: these tests
 //! assert `src` and `alt`, and fire `error` themselves to drive the fallback.

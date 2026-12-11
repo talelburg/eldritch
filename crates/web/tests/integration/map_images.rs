@@ -1,7 +1,7 @@
 //! Map nodes as location card images: each location on the map is its card
 //! image, the back side while it is unrevealed and the front once revealed,
 //! with its clues as a corner badge. Hovering it shows the same image at
-//! native size, and a node whose image fails falls back to today's text card.
+//! native size, and a node whose image fails falls back to the text card.
 //!
 //! The image base is the tests' stub, so no image ever loads: these tests
 //! assert `src` and `alt`, and fire `error` themselves to drive the fallback.

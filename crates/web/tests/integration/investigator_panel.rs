@@ -1,5 +1,5 @@
 //! The dock's investigator block: the investigator's card image, landscape,
-//! with the stat ledger beside it (spec #1431, ticket #1436).
+//! with the stat ledger beside it.
 //!
 //! The image base is the tests' stub, so no image ever loads: these tests
 //! assert `src` and `alt`, and fire `error` themselves to drive the fallback.
@@ -121,7 +121,7 @@ async fn the_ledger_beside_the_card_reads_each_stat_by_name() {
             "Status"
         ])
     );
-    // Health and sanity read as what remains of the printed maximum (#1431 G3).
+    // Health and sanity read as what remains of the printed maximum.
     assert_eq!(common::text_of(&ledger, ".inv-hp dd"), "7/9");
     assert_eq!(common::text_of(&ledger, ".inv-san dd"), "4/5");
     assert!(

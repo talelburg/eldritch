@@ -1,10 +1,10 @@
 //! Render of `GameState` into the DOM.
 //!
 //! Panels are plain helper fns, and `BoardView` and its dock are this module's
-//! components; the interactive pieces (hand and in-play tiles, the anchored
-//! controls) are components from their own modules. Cards and locations render
-//! as their names, read from the registry provided at mount
-//! ([`registry::use_cards`]).
+//! components; the interactive pieces (hand and in-play card images, the
+//! anchored controls) are components from their own modules. Cards and
+//! locations render as their card images, named from the registry provided at
+//! mount ([`registry::use_cards`]).
 
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{self, ChoiceOption, OptionTarget};
@@ -299,7 +299,7 @@ fn panel_shown(
 /// another account answers (`row`). The top row is the investigator: their
 /// card image (which, with the tab, names them) with their stat ledger beside
 /// it (`investigator_block.rs`), their deck, discard and End turn, then their cards in play, then their threat area with engaged
-/// enemies. The bottom row is their hand. Cards are tiles.
+/// enemies. The bottom row is their hand. Cards are card images.
 fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let inv = &shown.inv;
     let (actions, held) = (shown.actions, shown.held);

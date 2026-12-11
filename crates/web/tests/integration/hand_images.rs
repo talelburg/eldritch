@@ -1,6 +1,6 @@
 //! The hand as card images: each hand card shows `ArkhamDB`'s scan of its front,
 //! hovering it shows that image at native size, and a card whose image fails
-//! to load falls back to today's tile in the slot and today's `Card` in the
+//! to load falls back to the tile in the slot and the whole `Card` in the
 //! hover.
 //!
 //! The image base is the tests' stub, so no image ever loads: these tests

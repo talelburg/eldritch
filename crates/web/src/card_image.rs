@@ -1,5 +1,5 @@
 //! Card images: `ArkhamDB`'s scan of one printed side of a card (`GLOSSARY.md`,
-//! UI vocabulary), shown in place of the card, with today's rendering kept
+//! UI vocabulary), shown in place of the card, with the text rendering kept
 //! beside it as the fallback.
 //!
 //! Every card image URL comes from [`image_url`], under the base the mount
@@ -17,6 +17,7 @@
 //! two generic backs bundled with the client.
 
 use card_dsl::card_data::{CardMetadata, CardType};
+use game_core::card_registry::CardRegistry;
 use game_core::state::CardCode;
 use leptos::prelude::*;
 
@@ -53,7 +54,7 @@ pub fn image_url(base: &str, code: &CardCode, side: Side) -> String {
 /// Every card has a front, and only locations, acts, agendas and investigators
 /// have a back side. A single-sided card's back shows a card back, not a card
 /// image. By type, not per card: a single-sided location's back-side request fails,
-/// and takes the fallback (spec #1431, "Which side shows").
+/// and takes the fallback.
 #[must_use]
 pub fn image_side(card_type: CardType, side: Side) -> Option<Side> {
     match side {
@@ -190,7 +191,7 @@ impl Crop {
 /// The art crop of a card of `card_type`'s front: one rectangle per type,
 /// because each type prints its illustration in the same place on every card.
 ///
-/// The investigator and enemy crops are the prototype's, tuned on Roland Banks
+/// The investigator and enemy crops are tuned on Roland Banks
 /// 01001 (the portrait on the left of a landscape front) and Ghoul Priest
 /// 01116 (an enemy's art fills its bottom half). The rest are set by the same
 /// reading of the printed layout, untuned on real images: a player card's and a
@@ -228,7 +229,8 @@ impl CardImage {
     /// registry (a code it can't resolve is named by the code).
     #[must_use]
     pub fn front(code: &CardCode) -> Self {
-        Self::of(code, Side::Front)
+        let cards = registry::use_cards();
+        Self::of(cards, (cards.metadata_for)(code), code, Side::Front)
     }
 
     /// `code`'s back side, or `None` for a single-sided card, which shows a
@@ -237,23 +239,31 @@ impl CardImage {
     /// name the back side prints, where it prints its own.
     #[must_use]
     pub fn back(code: &CardCode) -> Option<Self> {
-        let card_type = (registry::use_cards().metadata_for)(code).map(CardMetadata::card_type);
-        match card_type {
-            Some(card_type) => image_side(card_type, Side::Back).map(|side| Self::of(code, side)),
-            None => Some(Self::of(code, Side::Back)),
-        }
+        let cards = registry::use_cards();
+        let meta = (cards.metadata_for)(code);
+        let side = match meta {
+            Some(meta) => image_side(meta.card_type(), Side::Back)?,
+            None => Side::Back,
+        };
+        Some(Self::of(cards, meta, code, side))
     }
 
-    /// A code the registry can't resolve is shaped portrait, like most cards,
-    /// and cropped to its middle.
-    fn of(code: &CardCode, side: Side) -> Self {
-        let cards = registry::use_cards();
-        let card_type = (cards.metadata_for)(code).map(CardMetadata::card_type);
+    /// `code`'s back side, or its front for a single-sided card, which has no
+    /// back side to show.
+    #[must_use]
+    pub fn back_or_front(code: &CardCode) -> Self {
+        Self::back(code).unwrap_or_else(|| Self::front(code))
+    }
+
+    /// `side` of `code`, whose metadata is `meta`. A code the registry can't
+    /// resolve is shaped portrait, like most cards, and cropped to its middle.
+    fn of(cards: &CardRegistry, meta: Option<&CardMetadata>, code: &CardCode, side: Side) -> Self {
+        let card_type = meta.map(CardMetadata::card_type);
         let orientation = card_type.map_or(Orientation::Portrait, |t| orientation(t, side));
         // A back side is named as it is printed: an act's or agenda's back
         // side has a name of its own ("A Lapse in Time" behind What's Going
         // On?! 01105); a card that prints none is named by its front.
-        let back_name = (cards.metadata_for)(code)
+        let back_name = meta
             .filter(|_| side == Side::Back)
             .and_then(|meta| meta.back_name.clone());
         Self {
@@ -291,7 +301,7 @@ impl CardImage {
     /// `role="img"` named by the `alt`, which the hidden probe can't give it.
     /// Once broken it is just its fallback, which names itself.
     pub fn view(&self, frame: Frame, fallback: impl IntoView + 'static) -> impl IntoView {
-        self.view_with_badges(frame, &[], fallback)
+        self.view_with_badges(frame, [], fallback)
     }
 
     /// [`view`](Self::view), with `badges` laid over the image's corners
@@ -300,9 +310,10 @@ impl CardImage {
     pub fn view_with_badges(
         &self,
         frame: Frame,
-        badges: &[Badge],
+        badges: impl IntoIterator<Item = Badge>,
         fallback: impl IntoView + 'static,
     ) -> impl IntoView {
+        let badges: Vec<Badge> = badges.into_iter().collect();
         let broken = self.broken;
         let landscape = self.orientation == Orientation::Landscape;
         let marker = frame == Frame::Marker;
@@ -323,7 +334,7 @@ impl CardImage {
                     alt=self.alt.clone()
                     on:error=move |_| broken.set(true)
                 />
-                {corner_badges(badges)}
+                {corner_badges(&badges)}
                 <div class="card-image-fallback">{fallback}</div>
             </div>
         }
@@ -374,6 +385,7 @@ impl CardBack {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use Orientation::{Landscape, Portrait};
 
     #[test]
     fn a_front_is_the_codes_png_under_the_base() {
@@ -422,8 +434,8 @@ mod tests {
     }
 
     /// An art crop zooms in on the illustration, which sits where each card
-    /// type prints it. The investigator and enemy crops are the prototype's
-    /// (`ui-dark-art`), tuned on Roland Banks 01001 and Ghoul Priest 01116:
+    /// type prints it. The investigator and enemy crops are
+    /// tuned on Roland Banks 01001 and Ghoul Priest 01116:
     /// an investigator's portrait on the left of its landscape front, an
     /// enemy's art in the bottom half. A player card's and a treachery's art
     /// is in the top half, a location's under its title.
@@ -460,7 +472,6 @@ mod tests {
     /// two sides and every player and encounter card are portrait.
     #[test]
     fn investigator_fronts_acts_and_agendas_are_landscape() {
-        use Orientation::{Landscape, Portrait};
         let cases = [
             (CardType::Investigator, Landscape, Portrait),
             (CardType::Asset, Portrait, Portrait),

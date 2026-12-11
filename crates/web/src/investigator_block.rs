@@ -9,16 +9,16 @@ use game_core::state::investigator::Investigator;
 use game_core::state::CardInPlay;
 use leptos::prelude::*;
 
-use crate::card::{self, Card};
-use crate::card_image::{CardImage, Frame};
+use crate::card;
+use crate::card_image::Frame;
 use crate::controls::AnchoredControl;
 use crate::interaction;
-use crate::popover::{Hover, Popover};
+use crate::popover::Hover;
 use crate::registry;
 
 /// The investigator card as their card image, the front, with the image at
-/// native size in its hover popover. The slot's image falls back to today's
-/// tile, `skills`' values on it, and the hover's to the whole [`Card`].
+/// native size in its hover popover. The slot's image falls back to the
+/// tile, `skills`' values on it, and the hover's to the whole [`Card`](crate::card::Card).
 ///
 /// Like [`InPlayCardView`](crate::card::InPlayCardView), it reads
 /// `PendingOptions` and, via the card's `CardInstance` anchor, glows and
@@ -33,14 +33,10 @@ pub fn InvestigatorCardView(instance: CardInPlay, skills: Skills) -> impl IntoVi
     let actionable = !menu_opts.is_empty();
     let open = RwSignal::new(None::<(i32, i32)>);
     let hover = Hover::beside_menu(open);
-    let image = CardImage::front(&code);
     let tile = card::card_tile(&code, Some(&instance), Some(skills));
     view! {
         <div class="card-slot" class:actionable={actionable} {..hover.handlers()}>
-            {image.view(Frame::Slot, tile)}
-            <Popover hover=hover>
-                {image.view(Frame::Hover, view! { <Card code=code.clone() in_play=instance.clone()/> })}
-            </Popover>
+            {card::image_with_popover(code, Frame::Slot, [], tile, Some(instance), hover)}
             {
                 // wasm-only Activate/Trigger trigger + menu (web_sys / OutboundTx).
                 #[cfg(target_arch = "wasm32")]
@@ -58,7 +54,7 @@ pub fn InvestigatorCardView(instance: CardInPlay, skills: Skills) -> impl IntoVi
 /// printed skill values.
 ///
 /// Health and sanity read as what remains of the printed maximum (`health 7/9`
-/// with 2 damage), as the dock read before the ledger (#1431, decision G3).
+/// with 2 damage), as the dock read before the ledger.
 pub fn stat_ledger(inv: &Investigator, actions: u8) -> impl IntoView {
     let cards = registry::use_cards();
     let (max_health, max_sanity) = (inv.max_health(cards), inv.max_sanity(cards));

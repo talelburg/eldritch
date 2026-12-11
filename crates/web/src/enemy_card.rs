@@ -112,9 +112,7 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
     let face = enemy.clone();
     let tile_class = card::exhaustible_class("tile card--enemy", enemy.exhausted);
     let image = CardImage::front(&enemy.code);
-    let badges: Vec<_> = Badge::new(BadgeKind::Damage, enemy.damage)
-        .into_iter()
-        .collect();
+    let badge = Badge::new(BadgeKind::Damage, enemy.damage);
     let stats = format!(
         "{}\u{b7}{}\u{b7}{}",
         enemy.fight, enemy.max_health, enemy.evade
@@ -134,7 +132,7 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
             </div>
         </div>
     };
-    let in_slot = image.view_with_badges(Frame::Slot, &badges, tile);
+    let in_slot = image.view_with_badges(Frame::Slot, badge.clone(), tile);
     view! {
         <div
             class="card-slot"
@@ -144,7 +142,7 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
         >
             {in_slot}
             <Popover hover=hover>
-                {image.view_with_badges(Frame::Hover, &badges, enemy_face(&face))}
+                {image.view_with_badges(Frame::Hover, badge.clone(), enemy_face(&face))}
             </Popover>
             {
                 // wasm-only trigger + menu (web_sys / OutboundTx); host: empty,

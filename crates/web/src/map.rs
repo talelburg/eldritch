@@ -16,7 +16,6 @@ use leptos::ev::{self, MouseEvent};
 use leptos::prelude::*;
 
 use crate::badge::{in_play_badges, Badge, BadgeKind};
-use crate::card::Card;
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover};
@@ -172,26 +171,24 @@ impl HeaderBadge {
     }
 }
 
-/// The badges on a location's card image: its clues, on a revealed location
+/// The badge on a location's card image: its clues, on a revealed location
 /// that has any. The shroud is printed on the image itself, and an unrevealed
 /// location shows the side with no clue value (RR glossary, "Location Cards"),
 /// so the clues it holds stay off it.
-fn location_badges(loc: &Location) -> Vec<Badge> {
+fn location_badge(loc: &Location) -> Option<Badge> {
     loc.revealed
         .then(|| Badge::new(BadgeKind::Clues, loc.clues))
         .flatten()
-        .into_iter()
-        .collect()
 }
 
 /// A location's card image: the back side while it is unrevealed, the front
 /// once it is revealed. A single-sided location's back-side request fails into
-/// the fallback (spec #1431, "Which side shows").
+/// the fallback.
 fn location_image(loc: &Location) -> CardImage {
     if loc.revealed {
         CardImage::front(&loc.code)
     } else {
-        CardImage::back(&loc.code).unwrap_or_else(|| CardImage::front(&loc.code))
+        CardImage::back_or_front(&loc.code)
     }
 }
 
@@ -236,31 +233,17 @@ fn connection_lines(
 
 /// One occupant's marker in a location's rail, and the popover hovering it
 /// opens: an **art crop** of `code`'s card image (`card_image::Frame::Marker`)
-/// with `badges` on its corners, falling back to `token`, today's text token,
+/// with `badges` on its corners, falling back to `token`, the text token,
 /// when the image fails; and the whole card image, which falls back to the
 /// whole `Card` (`in_play`'s live state on it, for a card in play).
 fn marker_with_popover(
     code: &CardCode,
     in_play: Option<CardInPlay>,
-    badges: Vec<Badge>,
+    badges: impl IntoIterator<Item = Badge>,
     token: impl IntoView + 'static,
     hover: Hover,
 ) -> impl IntoView {
-    let image = CardImage::front(code);
-    let marker = image.view_with_badges(Frame::Marker, &badges, token);
-    let code = code.clone();
-    view! {
-        {marker}
-        <Popover hover=hover>
-            {
-                let card = match in_play.clone() {
-                    Some(instance) => view! { <Card code=code.clone() in_play=instance/> }.into_any(),
-                    None => view! { <Card code=code.clone()/> }.into_any(),
-                };
-                image.view_with_badges(Frame::Hover, &badges, card)
-            }
-        </Popover>
-    }
+    card::image_with_popover(code.clone(), Frame::Marker, badges, token, in_play, hover)
 }
 
 /// The pointer handlers of a rail occupant hosting `hover`, inside the node
@@ -449,7 +432,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                             {marker_with_popover(
                                 &i.investigator_card.code,
                                 None,
-                                Vec::new(),
+                                None,
                                 token,
                                 marker_hover,
                             )}
@@ -468,9 +451,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                         {e.name.clone()} " health " {e.damage} "/" {e.max_health}
                         {e.exhausted.then(|| view! { <span>" (exhausted)"</span> })}
                     };
-                    let badges: Vec<_> = Badge::new(BadgeKind::Damage, e.damage)
-                        .into_iter()
-                        .collect();
+                    let badge = Badge::new(BadgeKind::Damage, e.damage);
                     let marker_hover = Hover::new();
                     view! {
                         <div
@@ -478,7 +459,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                             class:rail-marker--exhausted={e.exhausted}
                             {..rail_hover_handlers(marker_hover, hover)}
                         >
-                            {marker_with_popover(&e.code, None, badges, token, marker_hover)}
+                            {marker_with_popover(&e.code, None, badge, token, marker_hover)}
                         </div>
                     }
                 })
@@ -538,7 +519,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
             let popover_name = loc.name.clone();
             let revealed = loc.revealed;
             let image = location_image(loc);
-            let badges = location_badges(loc);
+            let badge = location_badge(loc);
             // The fallback is the text card: a header of shroud, name and
             // clues, the three things a player acts on every turn.
             let header = view! {
@@ -555,7 +536,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                     </div>
                 </div>
             };
-            let card = image.view_with_badges(Frame::Slot, &badges, header);
+            let card = image.view_with_badges(Frame::Slot, badge.clone(), header);
             view! {
                 <div
                     class=node_class
@@ -570,7 +551,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                     <Popover hover=hover>
                         {image.view_with_badges(
                             Frame::Hover,
-                            &badges,
+                            badge.clone(),
                             location_popover(&popover_name, revealed, meta),
                         )}
                     </Popover>
@@ -706,18 +687,15 @@ mod tests {
     /// value, shows none whatever it holds.
     #[test]
     fn only_a_revealed_locations_clues_are_a_badge() {
-        let shown = |loc: &Location| -> Vec<(BadgeKind, u8)> {
-            location_badges(loc)
-                .iter()
-                .map(|b| (b.kind(), b.value()))
-                .collect()
+        let shown = |loc: &Location| -> Option<(BadgeKind, u8)> {
+            location_badge(loc).map(|b| (b.kind(), b.value()))
         };
         let study = location(1).clues(2).mint(TEST_REGISTRIES);
-        assert_eq!(shown(&study), vec![(BadgeKind::Clues, 2)]);
+        assert_eq!(shown(&study), Some((BadgeKind::Clues, 2)));
         let empty = location(2).clues(0).mint(TEST_REGISTRIES);
-        assert_eq!(shown(&empty), vec![]);
+        assert_eq!(shown(&empty), None);
         let hidden = location(3).clues(2).unrevealed().mint(TEST_REGISTRIES);
-        assert_eq!(shown(&hidden), vec![]);
+        assert_eq!(shown(&hidden), None);
     }
 
     /// An attachment is the same rail, so it is read the same way.

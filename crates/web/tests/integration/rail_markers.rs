@@ -2,7 +2,7 @@
 //! investigator, an enemy, a card in play at the location, an attachment) is a
 //! square marker whose background is a crop of its card image, named for the
 //! card. A hidden probe `<img>` carries the same URL; when it fails, the marker
-//! falls back to today's text token. Hovering a marker shows the whole card
+//! falls back to the text token. Hovering a marker shows the whole card
 //! image, and an enemy's marker shows its damage as a badge and its exhaustion
 //! as a class.
 //!

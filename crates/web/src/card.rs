@@ -18,7 +18,7 @@ use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, CardInPlay, CommittedIndex, InvestigatorId};
 use leptos::prelude::*;
 
-use crate::badge::{in_play_badges, use_kind_label};
+use crate::badge::{in_play_badges, use_kind_label, Badge};
 use crate::card_image::{CardImage, Frame};
 use crate::glyph::{self, Glyph};
 use crate::interaction::{self, MultiSelect};
@@ -517,56 +517,44 @@ pub(crate) fn card_tile(
     .into_any()
 }
 
-/// A card's tile and, while `hover` is open, the whole [`Card`] in a popover:
-/// the inside of a hand or in-play slot, which hosts the hover.
-fn tile_with_popover(
+/// `code`'s front as a card image in `frame` with `badges` on its corners,
+/// falling back to `fallback`; and, while `hover` is open, the same image at
+/// native size in a popover, falling back to the whole [`Card`] (`in_play`'s
+/// live state on it, for a card in play). One failure breaks both.
+pub(crate) fn image_with_popover(
     code: CardCode,
+    frame: Frame,
+    badges: impl IntoIterator<Item = Badge>,
+    fallback: impl IntoView + 'static,
     in_play: Option<CardInPlay>,
-    skills: Option<Skills>,
     hover: Hover,
 ) -> impl IntoView {
-    let tile = card_tile(&code, in_play.as_ref(), skills);
-    view! {
-        {tile}
-        <Popover hover=hover>
-            {
-                let code = code.clone();
-                match in_play.clone() {
-                    Some(instance) => view! { <Card code=code in_play=instance/> }.into_any(),
-                    None => view! { <Card code=code/> }.into_any(),
-                }
-            }
-        </Popover>
-    }
-}
-
-/// A card's front as a card image and, while `hover` is open, the same image at
-/// native size in a popover: the inside of a hand slot, an in-play slot, or a
-/// committed card. The slot's image falls back to the card's tile and the
-/// hover's to the whole [`Card`], and one failure breaks both.
-///
-/// `in_play`, for a card in play, lays its live state over both images as
-/// corner badges ([`badge`](crate::badge)); its fallbacks show it themselves.
-fn image_with_popover(code: CardCode, in_play: Option<CardInPlay>, hover: Hover) -> impl IntoView {
     let image = CardImage::front(&code);
-    let badges = in_play.as_ref().map(in_play_badges).unwrap_or_default();
-    let in_slot = image.view_with_badges(
-        Frame::Slot,
-        &badges,
-        card_tile(&code, in_play.as_ref(), None),
-    );
+    let badges: Vec<Badge> = badges.into_iter().collect();
+    let in_frame = image.view_with_badges(frame, badges.clone(), fallback);
     view! {
-        {in_slot}
+        {in_frame}
         <Popover hover=hover>
             {
                 let card = match in_play.clone() {
                     Some(instance) => view! { <Card code=code.clone() in_play=instance/> }.into_any(),
                     None => view! { <Card code=code.clone()/> }.into_any(),
                 };
-                image.view_with_badges(Frame::Hover, &badges, card)
+                image.view_with_badges(Frame::Hover, badges.clone(), card)
             }
         </Popover>
     }
+}
+
+/// [`image_with_popover`] in a slot: the inside of a hand slot, an in-play
+/// slot, or a committed card. The slot's image falls back to the card's tile.
+///
+/// `in_play`, for a card in play, lays its live state over both images as
+/// corner badges ([`badge`](crate::badge)); its fallbacks show it themselves.
+fn slot_image(code: CardCode, in_play: Option<CardInPlay>, hover: Hover) -> impl IntoView {
+    let badges = in_play.as_ref().map(in_play_badges).unwrap_or_default();
+    let tile = card_tile(&code, in_play.as_ref(), None);
+    image_with_popover(code, Frame::Slot, badges, tile, in_play, hover)
 }
 
 /// Interactive wrapper for a hand card, shown as its card image with the image
@@ -591,7 +579,7 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
             let Some(id) = menu_opts.first().map(|opt| opt.id.0) else {
                 return view! {
                     <div class="hand-slot" {..hover.handlers()}>
-                        {image_with_popover(code, None, hover)}
+                        {slot_image(code, None, hover)}
                     </div>
                 }
                 .into_any();
@@ -608,7 +596,7 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
                     })
                     {..hover.handlers()}
                 >
-                    {image_with_popover(code, None, hover)}
+                    {slot_image(code, None, hover)}
                 </div>
             }
             .into_any();
@@ -619,7 +607,7 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
     let hover = Hover::beside_menu(open);
     view! {
         <div class="hand-slot" class:actionable={actionable} {..hover.handlers()}>
-            {image_with_popover(code, None, hover)}
+            {slot_image(code, None, hover)}
             {
                 // wasm-only Play trigger + menu (web_sys / OutboundTx).
                 #[cfg(target_arch = "wasm32")]
@@ -638,14 +626,8 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
 /// `PendingOptions` and, via the card's `CardInstance` anchor, offers an
 /// Activate (open-turn) / Trigger (reaction-window) menu. No selection mode —
 /// that is hand-only.
-///
-/// `skills`, for the investigator card, shows the tile with the investigator's
-/// skill values on it rather than the image.
 #[component]
-pub fn InPlayCardView(
-    instance: CardInPlay,
-    #[prop(optional)] skills: Option<Skills>,
-) -> impl IntoView {
+pub fn InPlayCardView(instance: CardInPlay) -> impl IntoView {
     let code = instance.code.clone();
     let instance_id = instance.instance_id;
     let exhausted = instance.exhausted;
@@ -654,10 +636,6 @@ pub fn InPlayCardView(
     let actionable = !menu_opts.is_empty();
     let open = RwSignal::new(None::<(i32, i32)>);
     let hover = Hover::beside_menu(open);
-    let inside = match skills {
-        Some(skills) => tile_with_popover(code, Some(instance), Some(skills), hover).into_any(),
-        None => image_with_popover(code, Some(instance), hover).into_any(),
-    };
     view! {
         <div
             class="card-slot"
@@ -665,7 +643,7 @@ pub fn InPlayCardView(
             class:card-slot--exhausted={exhausted}
             {..hover.handlers()}
         >
-            {inside}
+            {slot_image(code, Some(instance), hover)}
             {
                 // wasm-only Activate/Trigger trigger + menu (web_sys / OutboundTx).
                 #[cfg(target_arch = "wasm32")]
@@ -698,7 +676,7 @@ pub fn CommittedCardView(
     let hover = Hover::beside_menu(open);
     view! {
         <div class="committed-card" class:actionable={actionable} {..hover.handlers()}>
-            {image_with_popover(code, None, hover)}
+            {slot_image(code, None, hover)}
             <span class="committed-by">{committer}</span>
             {
                 // wasm-only menu (web_sys / OutboundTx).

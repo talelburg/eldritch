@@ -14,7 +14,7 @@
 //!
 //! Damage and horror sit where a card prints its health and sanity. The view,
 //! [`corner_badges`], is an overlay to place inside a `position: relative` box
-//! the size of the card image (`style.css`, "#1435").
+//! the size of the card image (`style.css`).
 
 use game_core::state::{CardInPlay, UseKind};
 use leptos::prelude::*;

@@ -204,9 +204,10 @@ a { color: var(--accent); }
     border: 1px dashed var(--line-strong); border-radius: 4px;
 }
 .choice-row-cards { display: flex; gap: 0.3em; }
-/* A pile (`pile.rs`): its label, its top card as a header tile, and a count
-   that opens the pile list. The tile is name-only and capped in width, so a
-   long name ellipsizes rather than widening the dock's narrow pile column. */
+/* A pile (`pile.rs`): its label, its top card as a card image, and a count
+   that opens the pile list. The image's fallback is the card's name, capped in
+   width, so a long name ellipsizes rather than widening the dock's narrow pile
+   column. */
 .pile { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
 .pile-card {
     min-width: 0; max-width: 9em; box-sizing: border-box; padding: 0.1em 0.35em;
@@ -563,7 +564,7 @@ a { color: var(--accent); }
 .card--unknown, .card--generic { border-style: dashed; }
 /* The scenario row: victory display, encounter discard, encounter deck,
    agenda, act. One line, never wrapped, so it doesn't eat the map's height; the
-   piles' header tiles shrink (ellipsised) before the cards do. */
+   piles shrink before the cards do (a fallback name ellipsised). */
 .scenario-row { display: flex; flex-wrap: nowrap; gap: 0.5rem; margin-bottom: 0.5rem; }
 .scenario-row > .card, .scenario-row > .encounter-deck { flex: none; }
 /* The act/agenda advance threshold. */
@@ -1037,7 +1038,7 @@ a { color: var(--accent); }
 .sign-in .no-sign-in { margin: 0; }
 
 /* === #1434 card images: the hand === */
-/* A card image (`card_image.rs`): ArkhamDB's scan of the card, with today's
+/* A card image (`card_image.rs`): ArkhamDB's scan of the card, with the text
    rendering beside it as the fallback, hidden until the image's `error` marks
    the wrapper `.broken`. The fallback stays mounted either way, so its text
    reads the same whether or not it shows. */

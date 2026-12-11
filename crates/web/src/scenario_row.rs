@@ -6,7 +6,7 @@
 //! and agenda render as their card images, of the side the row shows
 //! (`deck_face`), with the agenda's doom as a corner badge and the threshold
 //! from the `Act`/`Agenda` structs as a caption beneath. A hover [`Popover`]
-//! shows the image at native size. Each falls back to today's header-only card
+//! shows the image at native size. Each falls back to the header-only card
 //! (the name from the corpus by `code`), whose hover shows the face's printed
 //! text. The act has no running clue
 //! counter (clues sit on locations/investigators), so it shows `clues to
@@ -18,13 +18,13 @@ use card_dsl::card_data::{CardKind, ClueValue};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::OptionTarget;
 use game_core::state::{
-    Act, AdvanceDeck, AdvanceReverseFrame, AdvanceStep, Agenda, CardCode, Frame, GameState,
+    Act, AdvanceDeck, AdvanceReverseFrame, AdvanceStep, Agenda, CardCode, Frame as _, GameState,
 };
 use leptos::prelude::*;
 
 use crate::badge::{Badge, BadgeKind};
 use crate::card::{self, Face};
-use crate::card_image::{self, CardImage};
+use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::pile::Pile;
 use crate::popover::{Hover, Popover};
@@ -52,11 +52,9 @@ pub(crate) fn deck_face(game: &GameState, deck: AdvanceDeck) -> Face {
 /// reverse, its front otherwise.
 fn side_image(code: &CardCode, face: Face) -> CardImage {
     match face {
-        Face::Front => None,
-        // Acts and agendas always have a back side, so `back` is `Some`.
-        Face::Reverse => CardImage::back(code),
+        Face::Front => CardImage::front(code),
+        Face::Reverse => CardImage::back_or_front(code),
     }
-    .unwrap_or_else(|| CardImage::front(code))
 }
 
 /// The act's front-face clue line, `None` for an act that advances on a
@@ -117,9 +115,9 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
             class={root_class}
             {..hover.handlers()}
         >
-            {image.view(card_image::Frame::Slot, head)}
+            {image.view(Frame::Slot, head)}
             <Popover hover=hover>
-                {image.view(card_image::Frame::Hover, card::card_popover(&popover_name, text.as_deref()))}
+                {image.view(Frame::Hover, card::card_popover(&popover_name, text.as_deref()))}
             </Popover>
             {
                 // Thresholds belong to the front face only — the reverse ("1b")
@@ -173,10 +171,7 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
     let popover_name = name.clone();
     let image = side_image(&agenda.code, face);
     // Doom sits on the front face's doom track; the reverse prints none.
-    let badges: Vec<Badge> = Badge::new(BadgeKind::Doom, doom)
-        .filter(|_| face == Face::Front)
-        .into_iter()
-        .collect();
+    let badge = Badge::new(BadgeKind::Doom, doom).filter(|_| face == Face::Front);
     let head = view! {
         <div class="card-head">
             <span class="card-kind">"Agenda"</span>
@@ -188,12 +183,12 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
             class={root_class}
             {..hover.handlers()}
         >
-            {image.view_with_badges(card_image::Frame::Slot, &badges, head)}
+            {image.view_with_badges(Frame::Slot, badge.clone(), head)}
             <Popover hover=hover>
                 {
                     image.view_with_badges(
-                        card_image::Frame::Hover,
-                        &badges,
+                        Frame::Hover,
+                        badge.clone(),
                         card::card_popover(&popover_name, text.as_deref()),
                     )
                 }

@@ -2,7 +2,7 @@
 //! as card images: each shows `ArkhamDB`'s scan of its front, named for the
 //! card, with the live state on it as corner badges, and an exhausted one's slot
 //! marked exhausted (drawn rotated, `style.css`). A card whose image fails falls
-//! back to today's tile, as a hand card does.
+//! back to the tile, as a hand card does.
 //!
 //! The image base is the tests' stub, so no image ever loads: these tests
 //! assert `src` and `alt`, and fire `error` themselves to drive the fallback.
@@ -129,7 +129,7 @@ async fn a_threat_area_treachery_shows_its_card_image_with_its_clues_as_a_badge(
     assert_eq!(badges(&slot, "clues"), vec!["3"]);
 }
 
-/// A failed image shows today's tile, which carries the live state itself, so
+/// A failed image shows the tile, which carries the live state itself, so
 /// the badges stand down with the image.
 #[wasm_bindgen_test]
 async fn an_in_play_card_whose_image_fails_shows_its_tile_and_hovers_its_card() {
@@ -191,7 +191,7 @@ async fn thirty_eight(exhausted: bool) -> Element {
     common::one(&root, ".card-slot")
 }
 
-/// The prototype's exhausted .38 Special: its slot is marked exhausted (and so
+/// An exhausted .38 Special: its slot is marked exhausted (and so
 /// drawn rotated), and keeps its uses badge.
 #[wasm_bindgen_test]
 async fn an_exhausted_card_is_marked_exhausted_and_keeps_its_badges() {
