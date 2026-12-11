@@ -2,8 +2,8 @@
 //! `style.css`: the row is as tall as its tallest card, the act and agenda
 //! images, and the map starts half a rem beneath it. Nothing else takes a
 //! line of its own above the map: the board's ⋯ menu sits beside the row, and
-//! the scenario-ending banner floats over the top of the board rather than
-//! pushing the row and the map down.
+//! the scenario-ending banner floats just beneath the row, over the top of
+//! the map, rather than pushing the row and the map down.
 //!
 //! Real corpus cards throughout, so every pile shows a card image: Trapped
 //! 01108 and What's Going On?! 01105 as the act and agenda, Ghoul Minion 01160
@@ -18,7 +18,7 @@ use game_core::test_support::seat;
 use protocol::GameId;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
-use web_sys::{DomRect, Element};
+use web_sys::Element;
 
 use crate::common;
 
@@ -57,36 +57,20 @@ async fn mount(state: GameState) -> Element {
     common::one(&root, ".game")
 }
 
-fn rect(within: &Element, sel: &str) -> DomRect {
-    common::one(within, sel).get_bounding_client_rect()
-}
-
-/// The root font size, in pixels.
-fn rem() -> f64 {
-    let html = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.document_element())
-        .expect("the root element");
-    common::computed(&html, "font-size")
-        .trim_end_matches("px")
-        .parse()
-        .expect("a px font size")
-}
-
 /// Where the row and the map start, from the top of the board.
 fn offsets(game: &Element) -> (f64, f64) {
     let top = game.get_bounding_client_rect().top();
     (
-        rect(game, ".scenario-row").top() - top,
-        rect(game, ".board-main").top() - top,
+        common::rect(game, ".scenario-row").top() - top,
+        common::rect(game, ".board-main").top() - top,
     )
 }
 
 #[wasm_bindgen_test]
 async fn the_scenario_row_is_as_tall_as_its_cards_and_the_map_starts_just_beneath_it() {
     let game = mount(full_row()).await;
-    let tallest = rect(&game, ".card--act > .card-image--slot > img").height();
-    let row = rect(&game, ".scenario-row");
+    let tallest = common::rect(&game, ".card--act > .card-image--slot > img").height();
+    let row = common::rect(&game, ".scenario-row");
     assert!(
         (row.height() - tallest).abs() <= SLACK,
         "row {} vs its act card {tallest}",
@@ -97,7 +81,7 @@ async fn the_scenario_row_is_as_tall_as_its_cards_and_the_map_starts_just_beneat
         row_top.abs() <= SLACK,
         "nothing takes a line above the row: it starts {row_top}px down"
     );
-    let menu = rect(&game, ".board-menu .more-menu-toggle");
+    let menu = common::rect(&game, ".board-menu .more-menu-toggle");
     assert!(
         menu.left() >= row.right(),
         "the ⋯ menu sits beside the row ({}), not over it ({})",
@@ -106,13 +90,13 @@ async fn the_scenario_row_is_as_tall_as_its_cards_and_the_map_starts_just_beneat
     );
     let gap = map_top - (row_top + row.height());
     assert!(
-        (gap - rem() / 2.0).abs() <= SLACK,
+        (gap - common::rem() / 2.0).abs() <= SLACK,
         "the map starts half a rem beneath the row, not {gap}px"
     );
 }
 
 #[wasm_bindgen_test]
-async fn the_resolution_banner_floats_over_the_board_without_moving_the_row_or_the_map() {
+async fn the_resolution_banner_floats_beneath_the_row_without_moving_the_row_or_the_map() {
     let playing = mount(full_row()).await;
     let mut ended = full_row();
     ended.ending = Some(ScenarioEnding::Resolution(ResolutionId::new(1)));
@@ -123,15 +107,25 @@ async fn the_resolution_banner_floats_over_the_board_without_moving_the_row_or_t
         offsets(&playing),
         "the row and the map sit where they do with no ending"
     );
-    // It is on top where it lies: at its centre it paints above the row it
-    // overlaps. Paint order rather than the topmost hit, since every test
-    // mounts into one page and another's fixed overlay may cover them all.
     let banner = common::one(&over, ".resolution");
     assert!(common::shown(&banner));
     banner.scroll_into_view();
     let r = banner.get_bounding_client_rect();
-    let (x, y) = (r.left() + r.width() / 2.0, r.top() + r.height() / 2.0);
     let row = common::one(&over, ".scenario-row");
+    let row_bottom = row.get_bounding_client_rect().bottom();
+    assert!(
+        r.top() >= row_bottom - SLACK,
+        "beneath the row, leaving the act and agenda readable: the row ends \
+         at {row_bottom}px, the banner starts at {}px",
+        r.top()
+    );
+    // It is on top where it lies: at its centre it paints above the board's
+    // main area beneath the row, whose top is the map (in this short page the
+    // dock squeezes the map to a sliver, so the area is what it overlaps).
+    // Paint order rather than the topmost hit, since every test mounts into
+    // one page and another's fixed overlay may cover them all.
+    let (x, y) = (r.left() + r.width() / 2.0, r.top() + r.height() / 2.0);
+    let beneath = common::one(&over, ".board-main");
     #[expect(clippy::cast_possible_truncation, reason = "pixel coordinates")]
     let stack = web_sys::window()
         .and_then(|w| w.document())
@@ -143,14 +137,10 @@ async fn the_resolution_banner_floats_over_the_board_without_moving_the_row_or_t
         .collect();
     let at = |pred: &dyn Fn(&Element) -> bool| stack.iter().position(pred);
     let banner_at = at(&|el| banner.contains(Some(el.unchecked_ref())));
-    let row_at = at(&|el| row.contains(Some(el.unchecked_ref())));
-    assert!(row_at.is_some(), "the banner lies over the row");
+    let beneath_at = at(&|el| beneath.contains(Some(el.unchecked_ref())));
+    assert!(beneath_at.is_some(), "the banner lies over the map");
     assert!(
-        banner_at < row_at && banner_at.is_some(),
-        "the banner paints above the row: {banner_at:?} vs {row_at:?}"
-    );
-    assert!(
-        r.top() >= over.get_bounding_client_rect().top() - SLACK,
-        "at the top of the board"
+        banner_at < beneath_at && banner_at.is_some(),
+        "the banner paints above the map: {banner_at:?} vs {beneath_at:?}"
     );
 }

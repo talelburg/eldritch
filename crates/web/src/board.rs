@@ -300,8 +300,9 @@ fn panel_shown(
 /// it is docked, heads it, then the row of a card choice they make that
 /// another account answers (`row`). The top row is the investigator: their
 /// card image (which, with the tab, names them) over their skill band, with
-/// their stat ledger beside it (`investigator_block.rs`), their deck, discard and End turn, then their cards in play, then their threat area with engaged
-/// enemies. The bottom row is their hand. Cards are card images.
+/// their stat ledger beside it (`investigator_block.rs`), their deck,
+/// discard and End turn, then their cards in play, then their threat area
+/// with engaged enemies. The bottom row is their hand. Cards are card images.
 fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let inv = &shown.inv;
     let (actions, held) = (shown.actions, shown.held);
@@ -335,10 +336,7 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
             <div class="inv-zones-top">
                 <div class="investigator-block">
                     <div class="investigator-card">
-                        <InvestigatorCardView
-                            instance=inv.investigator_card.clone()
-                            skills=inv.skills
-                        />
+                        <InvestigatorCardView instance=inv.investigator_card.clone()/>
                         {skill_band(inv.skills)}
                     </div>
                     {stat_ledger(inv, actions)}

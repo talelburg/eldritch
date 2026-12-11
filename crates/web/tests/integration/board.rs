@@ -175,15 +175,23 @@ async fn investigators_panel_renders_stats_and_hand() {
     // an assertion riding the unresolved-code fallback.
     let inv_el = common::one(&root, ".investigator");
 
-    // Identity and skills are on the investigator card's tile (the card
-    // image's fallback); the stat ledger sits beside it.
+    // Identity is on the investigator card's tile (the card image's
+    // fallback), the skills on the band beneath it, image or not; the stat
+    // ledger sits beside them.
     assert_eq!(
         common::text_of(&inv_el, ".investigator-card .tile-name"),
         "Roland Banks"
     );
     // Roland's printed skills: willpower 3, intellect 3, combat 4, agility 2,
-    // each after its glyph (`f`, `g`, `h`, `i` in arkhamicons).
-    assert_eq!(common::text_of(&inv_el, ".inv-skills"), "f3g3h4i2");
+    // each after its glyph (`f`, `g`, `h`, `i` in arkhamicons), once.
+    assert_eq!(
+        common::text_of(&inv_el, ".investigator-card .skill-band"),
+        "f3g3h4i2"
+    );
+    assert!(
+        common::absent(&inv_el, ".investigator-card .tile .glyph"),
+        "the tile doesn't repeat the band's skills"
+    );
     assert_eq!(common::text_of(&inv_el, ".inv-hp dd"), "7/9");
     assert_eq!(common::text_of(&inv_el, ".inv-san dd"), "4/5");
     // The ledger: actions as pips.

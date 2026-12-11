@@ -28,7 +28,9 @@ use web::delete_game::DeleteGame;
 use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
 use web::{card_image, registry};
-use web_sys::{Element, HtmlElement, HtmlImageElement, MouseEvent, PointerEvent, PointerEventInit};
+use web_sys::{
+    DomRect, Element, HtmlElement, HtmlImageElement, MouseEvent, PointerEvent, PointerEventInit,
+};
 
 /// The last element matching `sel`: the browser tests share one page and
 /// nothing unmounts, so a test reads the last match.
@@ -48,6 +50,29 @@ pub(crate) fn one(within: &Element, sel: &str) -> Element {
         .query_selector(sel)
         .expect("query")
         .unwrap_or_else(|| panic!("no {sel} under the element"))
+}
+
+/// Every element under `within` matching `sel`, in document order.
+pub(crate) fn all(within: &Element, sel: &str) -> Vec<Element> {
+    let nodes = within.query_selector_all(sel).expect("query");
+    (0..nodes.length())
+        .filter_map(|i| nodes.item(i))
+        .filter_map(|node| node.dyn_into::<Element>().ok())
+        .collect()
+}
+
+/// The bounding box of the first element under `within` matching `sel`.
+pub(crate) fn rect(within: &Element, sel: &str) -> DomRect {
+    one(within, sel).get_bounding_client_rect()
+}
+
+/// The root font size, in pixels.
+pub(crate) fn rem() -> f64 {
+    let html = document().document_element().expect("the root element");
+    computed(&html, "font-size")
+        .trim_end_matches("px")
+        .parse()
+        .expect("a px font size")
 }
 
 /// The text of the first element under `within` matching `sel`.

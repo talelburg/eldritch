@@ -21,14 +21,15 @@ use crate::registry;
 
 /// The investigator card as their card image, the front, with the image at
 /// native size in its hover popover. The slot's image falls back to the
-/// tile, `skills`' values on it, and the hover's to the whole [`Card`](crate::card::Card).
+/// tile, and the hover's to the whole [`Card`](crate::card::Card). The skills
+/// are the [`skill_band`]'s beneath it, image or not.
 ///
 /// Like [`InPlayCardView`](crate::card::InPlayCardView), it reads
 /// `PendingOptions` and, via the card's `CardInstance` anchor, glows and
 /// offers an Activate / Trigger menu: a reaction on the investigator card
 /// (Roland Banks 01001's) anchors there.
 #[component]
-pub fn InvestigatorCardView(instance: CardInPlay, skills: Skills) -> impl IntoView {
+pub fn InvestigatorCardView(instance: CardInPlay) -> impl IntoView {
     let code = instance.code.clone();
     let pending = interaction::pending_options_untracked();
     let menu_opts =
@@ -36,7 +37,7 @@ pub fn InvestigatorCardView(instance: CardInPlay, skills: Skills) -> impl IntoVi
     let actionable = !menu_opts.is_empty();
     let open = RwSignal::new(None::<(i32, i32)>);
     let hover = Hover::beside_menu(open);
-    let tile = card::card_tile(&code, Some(&instance), Some(skills));
+    let tile = card::card_tile(&code, Some(&instance));
     view! {
         <div class="card-slot" class:actionable={actionable} {..hover.handlers()}>
             {card::image_with_popover(code, Frame::Slot, [], tile, Some(instance), hover)}
@@ -64,7 +65,8 @@ pub fn skill_band(skills: Skills) -> impl IntoView {
             let class = format!("skill-band-section skill-band-section--{}", glyph.token);
             view! {
                 <div class=class role="img" title=name.clone() aria-label=name>
-                    {glyph::view(glyph)}
+                    // The section's title names the glyph and the value both.
+                    {glyph::untitled(glyph)}
                     <span class="skill-band-value">{value}</span>
                 </div>
             }

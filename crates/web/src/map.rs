@@ -490,6 +490,10 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                 .map(|c| card_token(cards, c, "attachment-token", " (attached)", &pending, hover))
                 .collect();
             let style = format!("--x:{x}%;--y:{y}%;");
+            // How many markers the rail holds: a crowded rail shrinks them
+            // to stand beside the card (`style.css`, `.node-tokens`).
+            let rail_n = invs.len() + enemies.len() + at_location.len() + attachments.len();
+            let rail_style = format!("--rail-n:{rail_n};");
             let menu_opts = interaction::options_for(&pending, &OptionTarget::Location(loc.id));
             let actionable = !menu_opts.is_empty();
             let base = if loc.revealed {
@@ -559,7 +563,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                     // occupant, laid out beside the card rather than inside
                     // it, so a long printed text can never push one out of
                     // view.
-                    <div class="node-tokens">
+                    <div class="node-tokens" style=rail_style>
                         {invs}
                         {enemies}
                         {at_location}

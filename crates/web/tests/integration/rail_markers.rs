@@ -50,10 +50,24 @@ fn crowded_study() -> GameState {
         .build()
 }
 
+/// The Study with only Roland Banks and the Ghoul Priest in its rail.
+fn two_at_the_study() -> GameState {
+    GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(location(STUDY).as_card("01111"))
+        .with_seat(seat(1).as_card("01001").at(STUDY))
+        .with_enemy(enemy(100).as_card("01116").at(STUDY))
+        .build()
+}
+
 async fn mount() -> Element {
+    mount_on(crowded_study()).await
+}
+
+async fn mount_on(state: GameState) -> Element {
     common::inject_style();
     common::mount_board(
-        common::hello(crowded_study(), EngineOutcome::Done),
+        common::hello(state, EngineOutcome::Done),
         &cards::TEST_REGISTRY,
     )
     .await
@@ -161,13 +175,14 @@ async fn hovering_a_marker_shows_the_whole_card_image() {
     common::unhover(&study).await;
 }
 
-/// The rail beside the card is a column of markers, no wider than a marker:
-/// the space beside the card is what the map gives up per node, so a rail
-/// wider than its markers makes every location smaller for nothing.
+/// The rail beside the card is a column of markers, no wider than a
+/// full-size marker: the space beside the card is what the map gives up per
+/// node, so a rail wider than its markers makes every location smaller for
+/// nothing.
 #[wasm_bindgen_test]
 async fn the_rail_is_as_narrow_as_its_markers() {
-    let root = mount().await;
-    let rail = common::one(&common::study_node(&root), ".node-tokens").get_bounding_client_rect();
+    let root = mount_on(two_at_the_study()).await;
+    let rail = common::rect(&common::study_node(&root), ".node-tokens");
     let square = marker(&root, ".inv-token").get_bounding_client_rect();
     assert!(
         rail.width() >= square.width() - 0.5 && rail.width() <= square.width() * 1.1,
@@ -183,7 +198,7 @@ async fn the_rail_is_as_narrow_as_its_markers() {
 #[wasm_bindgen_test]
 async fn a_broken_marker_s_text_token_wraps_inside_the_rail() {
     let root = mount().await;
-    let rail = common::one(&common::study_node(&root), ".node-tokens").get_bounding_client_rect();
+    let rail = common::rect(&common::study_node(&root), ".node-tokens");
     let marker = marker(&root, ".enemy-token");
     common::fail_image(&common::one(&marker, "img")).await;
     let token = common::one(&marker, ".card-image-fallback");
@@ -203,4 +218,52 @@ async fn a_broken_marker_s_text_token_wraps_inside_the_rail() {
         token.scroll_width(),
         token.client_width()
     );
+}
+
+/// A crowded rail shrinks its markers so the whole column stands beside the
+/// card: the Study's four occupants all end above the card's bottom edge,
+/// rather than the last spilling onto the node below, and stay square.
+#[wasm_bindgen_test]
+async fn a_crowded_rail_fits_beside_its_card() {
+    let root = mount().await;
+    let study = common::study_node(&root);
+    let card = common::rect(&study, ":scope > .card-image");
+    let markers = common::all(&study, ".node-tokens .card-image--marker");
+    assert_eq!(markers.len(), 4, "four occupants");
+    for marker in markers {
+        let rect = marker.get_bounding_client_rect();
+        let name = marker.get_attribute("aria-label").unwrap_or_default();
+        assert!(
+            rect.bottom() <= card.bottom() + 0.5,
+            "{name}: the marker ends at {}px, below the card's {}px",
+            rect.bottom(),
+            card.bottom()
+        );
+        assert!(
+            rect.width() > 0.0 && (rect.width() - rect.height()).abs() < 0.5,
+            "{name}: a square marker, got {}x{}",
+            rect.width(),
+            rect.height()
+        );
+    }
+}
+
+/// Two markers fit beside the card at full size: 2.6em at the rail's 0.92em.
+#[wasm_bindgen_test]
+async fn two_markers_keep_their_full_size() {
+    let root = mount_on(two_at_the_study()).await;
+    let map_em: f64 = common::computed(&common::one(&root, ".map"), "font-size")
+        .trim_end_matches("px")
+        .parse()
+        .expect("a px font size");
+    let full = 2.6 * 0.92 * map_em;
+    for host in [".inv-token", ".enemy-token"] {
+        let rect = marker(&root, host).get_bounding_client_rect();
+        assert!(
+            (rect.width() - full).abs() < 0.5 && (rect.height() - full).abs() < 0.5,
+            "{host}: {full}px square, got {}x{}",
+            rect.width(),
+            rect.height()
+        );
+    }
 }

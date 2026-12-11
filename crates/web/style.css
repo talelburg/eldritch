@@ -272,8 +272,6 @@ a { color: var(--accent); }
 .skill-icon--combat { background: var(--skill-combat); }
 .skill-icon--agility { background: var(--skill-agility); }
 .skill-icon--wild { background: var(--skill-wild); }
-.inv-skills { display: inline-flex; align-items: center; gap: 0.1em; }
-.skill-value { font-weight: 700; margin: 0 0.3em 0 0.1em; }
 /* The whole card, in a tile's popover: the popover is its frame. */
 .popover .card { width: auto; border: none; padding: 0; background: none; box-shadow: none; }
 .card-line { font-family: ui-monospace, monospace; font-size: 0.85rem; }
@@ -302,11 +300,13 @@ a { color: var(--accent); }
     box-shadow: inset 0 0 30px var(--shadow-modal);
 }
 .map {
-    /* The node's measures, in the map's ems but unitless, so the font size
-       below, which the ems are a share of, can be derived from them too. The
-       rail is one marker wide: a 2.6em marker at the rail's 0.92em is 2.39em. */
+    /* The node's measures, in the map's ems but unitless (the `-n` suffix:
+       a number, not a length), so the font size below, which the ems are a
+       share of, can be derived from them too. The rail is one full-size
+       marker wide: a `--marker-n` marker at the rail's `--marker-em-n`. */
     --card-h-n: 7; --card-w-n: calc(var(--card-h-n) * 300 / 419);
-    --rail-w-n: 2.4; --node-gap-n: 0.4; --cell-pad-n: 1.5;
+    --marker-n: 2.6; --marker-em-n: 0.92; --rail-gap-n: 0.3;
+    --rail-w-n: calc(var(--marker-n) * var(--marker-em-n)); --node-gap-n: 0.4; --cell-pad-n: 1.5;
     --node-w-n: calc(var(--card-w-n) + var(--node-gap-n) + var(--rail-w-n));
     --card-h: calc(var(--card-h-n) * 1em); --card-w: calc(var(--card-w-n) * 1em);
     --rail-w: calc(var(--rail-w-n) * 1em); --node-gap: calc(var(--node-gap-n) * 1em);
@@ -398,14 +398,26 @@ a { color: var(--accent); }
    and its own context menu. A marker whose image fails is the bordered text
    token it falls back to. */
 /* The rail is sized in the map's ems, as `--node-w` counts it; its markers in
-   0.92 of them. */
-.node-tokens { flex: none; width: var(--rail-w); display: flex; flex-direction: column; align-items: flex-start; gap: 0.3em; }
-.node-tokens > * { font-size: 0.92em; }
+   `--marker-em-n` of them. A rail of more markers than fit beside the card at
+   that size (`--rail-n`, its occupant count, set by `map.rs`) shrinks their
+   em, so the column, gaps included, is never taller than the card and never
+   reaches the node below: two markers keep the full size, three take 0.82
+   of the map's em (2.13em markers), four 0.59 (1.53em markers). A marker's
+   badges shrink with it. */
+.node-tokens {
+    --rail-em-n: min(var(--marker-em-n), (var(--card-h-n) - (var(--rail-n, 1) - 1) * var(--rail-gap-n))
+                           / (var(--rail-n, 1) * var(--marker-n)));
+    flex: none; width: var(--rail-w); display: flex; flex-direction: column; align-items: flex-start;
+    gap: calc(var(--rail-gap-n) * 1em);
+}
+.node-tokens > * { font-size: calc(var(--rail-em-n) * 1em); }
 /* A text token is wider than the one-marker rail: it wraps, small, at its
-   spaces and if need be inside a word, so it never runs past the rail. */
+   spaces and if need be inside a word, so it never runs past the rail. It
+   keeps the size it has in an uncrowded rail however crowded the rail is, so
+   it stays readable. */
 .rail-marker > .card-image--marker > .card-image-fallback {
     background: var(--surface); border: 1px solid var(--line-soft); border-radius: 3px; padding: 0.1em 0.2em;
-    font-size: 0.85em; line-height: 1.15; overflow-wrap: anywhere;
+    font-size: calc(0.85em * var(--marker-em-n) / var(--rail-em-n)); line-height: 1.15; overflow-wrap: anywhere;
 }
 .node-tokens:empty { display: none; }
 /* A click opens the investigator's tab. */
@@ -781,8 +793,8 @@ a { color: var(--accent); }
 .more-menu-items .menu-item { display: block; width: 100%; text-align: left; cursor: pointer; white-space: nowrap; }
 .more-menu-items .menu-heading { color: var(--muted); font-size: 0.9em; padding: 2px 4px; }
 .more-menu-items .menu-group .menu-item { padding-left: 1.5em; }
-/* The board's ⋯ menu sits at the top right of the board. */
-.board-menu { display: flex; justify-content: flex-end; }
+/* The board's ⋯ menu: `.board-header` places it, beside the scenario row. */
+.board-menu { display: flex; }
 /* A "Your games" row's ⋯ menu sits beside its link, outside it. */
 .game-row-item { display: flex; align-items: center; gap: 0.5rem; }
 .game-row-item > .game-row { flex: 1; }
@@ -1250,7 +1262,7 @@ a { color: var(--accent); }
    border takes the occupant's hue from its host (`.inv-token`, `.enemy-token`,
    and so on), as the token's text did. */
 .card-image--marker {
-    width: 2.6em; height: 2.6em; box-sizing: border-box;
+    width: calc(var(--marker-n) * 1em); height: calc(var(--marker-n) * 1em); box-sizing: border-box;
     border: 2px solid currentColor; border-radius: 6px; box-shadow: var(--card-shadow);
     background-image: var(--marker-image); background-repeat: no-repeat;
     background-size: var(--crop-zoom) auto; background-position: var(--crop-x) var(--crop-y);
@@ -1279,14 +1291,13 @@ a { color: var(--accent); }
 }
 .board-header > .scenario-row { grid-column: 2; grid-row: 1; min-width: 0; }
 .board-header > .board-menu { grid-column: 3; grid-row: 1; justify-self: end; }
-/* The scenario-ending banner floats over the top of the board, centred, so an
-   ending moves neither the row nor the map. Its band is 12: above the map's
-   nodes (1) and the skill-test panel (10), below the context menus' backdrop
-   (15), the menus (20), the modals (28/29) and the popovers (30). It takes
-   the pointer only within its own box. Toast-styled: the dark surface with a
-   brass edge. */
+/* The scenario-ending banner floats just beneath the scenario row, centred
+   over the top of the map, so an ending moves neither the row nor the map and
+   leaves the act and agenda, which explain it, in view. Its band, 12, puts it
+   above the map's nodes and below the context menus. It takes the pointer
+   only within its own box. Toast-styled: the dark surface with a brass edge. */
 .resolution {
-    position: absolute; top: 0.5rem; left: 50%; transform: translateX(-50%); z-index: 12;
+    position: absolute; top: calc(100% + 1rem); left: 50%; transform: translateX(-50%); z-index: 12;
     width: max-content; max-width: 90%; box-sizing: border-box;
     background: var(--toast-bg); color: var(--text); border: 1px solid var(--accent-line);
     border-radius: 6px; padding: 0.6rem 1.2rem; font-weight: 600;

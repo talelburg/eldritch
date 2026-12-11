@@ -12,7 +12,7 @@
 
 use std::mem;
 
-use card_dsl::card_data::{CardKind, Class, SkillIcons, SkillKind, Skills, Slot};
+use card_dsl::card_data::{CardKind, Class, SkillIcons, SkillKind, Slot};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, CardInPlay, CommittedIndex, InvestigatorId};
@@ -442,14 +442,9 @@ fn icon_views(icons: SkillIcons) -> Vec<AnyView> {
 /// the damage, horror and tokens on it. Its printed text is left to the hover
 /// popover the slot around it hosts, which shows the whole [`Card`].
 ///
-/// `skills` replaces the icons with the investigator's skill values, for the
-/// investigator card. A code the registry can't resolve is a `card--unknown`
-/// tile showing the raw code, as the full card is.
-pub(crate) fn card_tile(
-    code: &CardCode,
-    in_play: Option<&CardInPlay>,
-    skills: Option<Skills>,
-) -> AnyView {
+/// A code the registry can't resolve is a `card--unknown` tile showing the
+/// raw code, as the full card is.
+pub(crate) fn card_tile(code: &CardCode, in_play: Option<&CardInPlay>) -> AnyView {
     let Some(meta) = (registry::use_cards().metadata_for)(code) else {
         return view! {
             <div class="tile card--unknown">
@@ -476,18 +471,7 @@ pub(crate) fn card_tile(
             Some(cost) => view! { <span class="tile-cost">{cost}</span> }.into_any(),
             None => view! { <span class="tile-cost none">"–"</span> }.into_any(),
         });
-    let icons: Vec<AnyView> = match skills {
-        None => face.map(|f| icon_views(f.skill_icons)).unwrap_or_default(),
-        Some(s) => {
-            let values: Vec<_> = SKILLS
-                .into_iter()
-                .map(|skill| {
-                    view! { {skill_icon(skill)}<span class="skill-value">{s.value(skill)}</span> }
-                })
-                .collect();
-            vec![view! { <span class="inv-skills">{values}</span> }.into_any()]
-        }
-    };
+    let icons: Vec<AnyView> = face.map(|f| icon_views(f.skill_icons)).unwrap_or_default();
     let weakness = meta.is_weakness();
     let exhausted = in_play.is_some_and(|c| c.exhausted);
     let live: Vec<_> = in_play
@@ -553,7 +537,7 @@ pub(crate) fn image_with_popover(
 /// corner badges ([`badge`](crate::badge)); its fallbacks show it themselves.
 fn slot_image(code: CardCode, in_play: Option<CardInPlay>, hover: Hover) -> impl IntoView {
     let badges = in_play.as_ref().map(in_play_badges).unwrap_or_default();
-    let tile = card_tile(&code, in_play.as_ref(), None);
+    let tile = card_tile(&code, in_play.as_ref());
     image_with_popover(code, Frame::Slot, badges, tile, in_play, hover)
 }
 
