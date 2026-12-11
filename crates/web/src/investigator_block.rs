@@ -1,6 +1,7 @@
-//! The dock's investigator block, its card and its stats: the investigator's
-//! card image, landscape, with the stat ledger beside it. The block's deck,
-//! discard and End turn are the panel's own (`board.rs`).
+//! The dock's investigator block: their card image and their stat ledger.
+//!
+//! The card image is landscape, with the stat ledger beside it. The block's
+//! deck, discard and End turn are the panel's own (`board.rs`).
 
 use card_dsl::card_data::Skills;
 use game_core::engine::OptionTarget;
@@ -50,9 +51,11 @@ pub fn InvestigatorCardView(instance: CardInPlay, skills: Skills) -> impl IntoVi
 }
 
 /// The stat ledger beside the investigator card: what the printed card can't
-/// show, one named row each — health and sanity, resources with the Gain
-/// resource control, clues, the `actions` they have left as pips, their status
-/// — then their printed skill values.
+/// show, one named row each.
+///
+/// The rows are health and sanity, resources with the Gain resource control,
+/// clues, the `actions` they have left as pips, and their status, then their
+/// printed skill values.
 ///
 /// Health and sanity read as what remains of the printed maximum (`health 7/9`
 /// with 2 damage), as the dock read before the ledger (#1431, decision G3).
