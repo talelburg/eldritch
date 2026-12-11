@@ -123,24 +123,31 @@ async fn the_resolution_banner_floats_over_the_board_without_moving_the_row_or_t
         offsets(&playing),
         "the row and the map sit where they do with no ending"
     );
-    // It is on top where it lies: the point at its centre hits the banner,
-    // not the row beneath it.
+    // It is on top where it lies: at its centre it paints above the row it
+    // overlaps. Paint order rather than the topmost hit, since every test
+    // mounts into one page and another's fixed overlay may cover them all.
     let banner = common::one(&over, ".resolution");
     assert!(common::shown(&banner));
-    // Every test mounts into one page, so bring this board into the viewport,
-    // where the hit test looks.
     banner.scroll_into_view();
     let r = banner.get_bounding_client_rect();
     let (x, y) = (r.left() + r.width() / 2.0, r.top() + r.height() / 2.0);
+    let row = common::one(&over, ".scenario-row");
     #[expect(clippy::cast_possible_truncation, reason = "pixel coordinates")]
-    let hit = web_sys::window()
+    let stack = web_sys::window()
         .and_then(|w| w.document())
-        .and_then(|d| d.element_from_point(x as f32, y as f32))
-        .expect("an element at the banner's centre");
+        .expect("the document")
+        .elements_from_point(x as f32, y as f32);
+    let stack: Vec<Element> = stack
+        .iter()
+        .filter_map(|el| el.dyn_into::<Element>().ok())
+        .collect();
+    let at = |pred: &dyn Fn(&Element) -> bool| stack.iter().position(pred);
+    let banner_at = at(&|el| banner.contains(Some(el.unchecked_ref())));
+    let row_at = at(&|el| row.contains(Some(el.unchecked_ref())));
+    assert!(row_at.is_some(), "the banner lies over the row");
     assert!(
-        banner.contains(Some(hit.unchecked_ref())),
-        "the banner is on top, not {}",
-        hit.class_name()
+        banner_at < row_at && banner_at.is_some(),
+        "the banner paints above the row: {banner_at:?} vs {row_at:?}"
     );
     assert!(
         r.top() >= over.get_bounding_client_rect().top() - SLACK,
