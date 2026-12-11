@@ -296,7 +296,7 @@ fn card_token(
     class: &'static str,
     note: &'static str,
     pending: &[ChoiceOption],
-    node: Hover,
+    node_hover: Hover,
 ) -> impl IntoView {
     let name = names::card_name(cards, &card.code);
     let exhausted = card.exhausted;
@@ -314,7 +314,7 @@ fn card_token(
             class=format!("rail-marker {class}")
             class:actionable=actionable
             class:rail-marker--exhausted={exhausted}
-            {..rail_hover_handlers(hover, node)}
+            {..rail_hover_handlers(hover, node_hover)}
         >
             {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card), token, hover)}
             {

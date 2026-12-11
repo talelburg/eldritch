@@ -158,10 +158,11 @@ impl Frame {
     }
 }
 
-/// The rectangle of a card image an art crop shows: the image drawn at `zoom`
-/// percent of the marker's width, offset to `x` / `y` percent (CSS
-/// `background-position`, so 0 is the image's left / top edge flush with the
-/// marker's and 100 its right / bottom edge).
+/// The rectangle of a card image an art crop shows.
+///
+/// The image is drawn at `zoom` percent of the marker's width, offset to `x` /
+/// `y` percent (CSS `background-position`, so 0 is the image's left / top edge
+/// flush with the marker's and 100 its right / bottom edge).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Crop {
     pub zoom: u16,
