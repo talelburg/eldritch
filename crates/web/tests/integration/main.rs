@@ -56,6 +56,7 @@ mod reassign;
 mod registry_smoke;
 mod scavenging;
 mod scenario_row;
+mod scenario_row_layout;
 mod search_face_down;
 mod sign_in;
 mod skill_test_ladder;

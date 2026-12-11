@@ -583,7 +583,7 @@ a { color: var(--accent); }
 /* The scenario row: victory display, encounter discard, encounter deck,
    agenda, act. One line, never wrapped, so it doesn't eat the map's height; the
    piles shrink before the cards do (a fallback name ellipsised). */
-.scenario-row { display: flex; flex-wrap: nowrap; gap: 0.5rem; margin-bottom: 0.5rem; }
+.scenario-row { display: flex; flex-wrap: nowrap; gap: 0.5rem; }
 .scenario-row > .card, .scenario-row > .encounter-deck { flex: none; }
 /* The act/agenda advance threshold. */
 .threshold-stats { display: flex; gap: 0.4rem; align-items: baseline; }
@@ -1267,3 +1267,28 @@ a { color: var(--accent); }
 .rail-marker--exhausted > .card-image--marker:not(.broken) .corner-badge { transform: rotate(-90deg); }
 /* A marker's open popover lifts its node, as the node's own does. */
 .map-location:has(.rail-marker .popover) { z-index: 21; }
+
+/* === #1431 tight scenario row, floating resolution banner === */
+/* The board's header is the scenario row alone, as tall as its act and agenda
+   images, the map half a rem (`.game`'s gap) beneath it. The ⋯ menu sits in
+   the right-hand column beside the row rather than on a line above it; the
+   left-hand column balances it, so the row stays centred. */
+.board-header {
+    position: relative; align-self: stretch;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: start;
+}
+.board-header > .scenario-row { grid-column: 2; grid-row: 1; min-width: 0; }
+.board-header > .board-menu { grid-column: 3; grid-row: 1; justify-self: end; }
+/* The scenario-ending banner floats over the top of the board, centred, so an
+   ending moves neither the row nor the map. Its band is 12: above the map's
+   nodes (1) and the skill-test panel (10), below the context menus' backdrop
+   (15), the menus (20), the modals (28/29) and the popovers (30). It takes
+   the pointer only within its own box. Toast-styled: the dark surface with a
+   brass edge. */
+.resolution {
+    position: absolute; top: 0.5rem; left: 50%; transform: translateX(-50%); z-index: 12;
+    width: max-content; max-width: 90%; box-sizing: border-box;
+    background: var(--toast-bg); color: var(--text); border: 1px solid var(--accent-line);
+    border-radius: 6px; padding: 0.6rem 1.2rem; font-weight: 600;
+    box-shadow: 0 4px 16px var(--shadow);
+}

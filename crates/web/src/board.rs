@@ -56,7 +56,9 @@ pub fn BoardView() -> impl IntoView {
         let map = move || store.with(|s| s.game.as_ref().map(map::location_map));
         view! {
             <div class="game">
-                {header}
+                // The scenario row, with the ⋯ menu beside it and the ending
+                // banner floating over it, so neither takes a line of its own.
+                <div class="board-header">{header}</div>
                 <div class="board-main">
                     // The map pans by scrolling inside this box, never by
                     // scaling: a `transform` would misplace the fixed
