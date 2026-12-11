@@ -49,10 +49,10 @@ pub fn InvestigatorCardView(instance: CardInPlay, skills: Skills) -> impl IntoVi
     }
 }
 
-/// The skill band beneath the investigator card: four equal sections, one per
-/// skill in [`SKILLS`](card::SKILLS) order, each on its skill's colour with its
-/// glyph and value, named for both (`willpower 3`).
+/// The skill band beneath the investigator card, one section per skill.
 ///
+/// Four equal sections, willpower, intellect, combat and agility, each on its
+/// skill's colour with its glyph and value, named for both (`willpower 3`).
 /// The values are the printed ones (`skills`), as the card prints them.
 pub fn skill_band(skills: Skills) -> impl IntoView {
     let sections: Vec<_> = card::SKILLS
