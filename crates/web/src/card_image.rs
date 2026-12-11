@@ -76,6 +76,32 @@ fn has_back_side(card_type: CardType) -> bool {
     }
 }
 
+/// Which way a card image is printed, which sets its shape (`style.css`). The
+/// page orientation of the whole card image, not an **art crop** (`GLOSSARY.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Orientation {
+    /// Taller than wide, 300:419: most cards.
+    Portrait,
+    /// Wider than tall, 418:300: an investigator's front, an act, an agenda.
+    Landscape,
+}
+
+/// How `side` of a card of `card_type` is printed.
+///
+/// By type, because the shape is set before the image loads (and a test image
+/// never does): an investigator's front and both sides of an act and an agenda
+/// are landscape; an investigator's back side, both sides of a location, and
+/// every other card are portrait.
+#[must_use]
+pub fn orientation(card_type: CardType, side: Side) -> Orientation {
+    match (card_type, side) {
+        (CardType::Investigator, Side::Front) | (CardType::Act | CardType::Agenda, _) => {
+            Orientation::Landscape
+        }
+        _ => Orientation::Portrait,
+    }
+}
+
 /// The context value carrying the image base.
 #[derive(Clone, Copy)]
 struct ImageBase(&'static str);
@@ -125,12 +151,14 @@ impl Frame {
     }
 }
 
-/// One card image of one card: its URL, its `alt` (the card's name), and
-/// whether it has failed to load. Clones share the failure.
+/// One card image of one card: its URL, its `alt` (the card's name), its
+/// [`Orientation`], and whether it has failed to load. Clones share the
+/// failure.
 #[derive(Debug, Clone)]
 pub struct CardImage {
     src: String,
     alt: String,
+    orientation: Orientation,
     broken: RwSignal<bool>,
 }
 
@@ -154,10 +182,16 @@ impl CardImage {
         }
     }
 
+    /// A code the registry can't resolve is shaped portrait, like most cards.
     fn of(code: &CardCode, side: Side) -> Self {
+        let cards = registry::use_cards();
+        let orientation = (cards.metadata_for)(code).map_or(Orientation::Portrait, |meta| {
+            orientation(meta.card_type(), side)
+        });
         Self {
             src: image_url(use_image_base(), code, side),
-            alt: names::card_name(registry::use_cards(), code),
+            alt: names::card_name(cards, code),
+            orientation,
             broken: RwSignal::new(false),
         }
     }
@@ -177,7 +211,8 @@ impl CardImage {
     /// The image in `frame`, with `fallback` beside it: a `.card-image` holding
     /// the `<img>` and a `.card-image-fallback`. The image's `error` marks the
     /// wrapper (and every other view of this image) `.broken`, which hides the
-    /// image and shows the fallback.
+    /// image and shows the fallback. A landscape image's wrapper is also
+    /// `.card-image--landscape`, which gives it the 418:300 shape.
     ///
     /// The fallback is always mounted, hidden while the image stands, so text
     /// read from it (`.tile-name`, `.card-name`) reads the same either way.
@@ -195,8 +230,13 @@ impl CardImage {
         fallback: impl IntoView + 'static,
     ) -> impl IntoView {
         let broken = self.broken;
+        let landscape = self.orientation == Orientation::Landscape;
         view! {
-            <div class=frame.class() class:broken=move || broken.get()>
+            <div
+                class=frame.class()
+                class:card-image--landscape=landscape
+                class:broken=move || broken.get()
+            >
                 <img
                     src=self.src.clone()
                     alt=self.alt.clone()
@@ -294,6 +334,37 @@ mod tests {
             );
             assert_eq!(
                 image_side(card_type, Side::Back),
+                back,
+                "{card_type:?} back"
+            );
+        }
+    }
+
+    /// An investigator's front and both sides of an act and an agenda are
+    /// printed landscape (418:300); an investigator's back side, a location's
+    /// two sides and every player and encounter card are portrait.
+    #[test]
+    fn investigator_fronts_acts_and_agendas_are_landscape() {
+        use Orientation::{Landscape, Portrait};
+        let cases = [
+            (CardType::Investigator, Landscape, Portrait),
+            (CardType::Asset, Portrait, Portrait),
+            (CardType::Event, Portrait, Portrait),
+            (CardType::Skill, Portrait, Portrait),
+            (CardType::Enemy, Portrait, Portrait),
+            (CardType::Treachery, Portrait, Portrait),
+            (CardType::Location, Portrait, Portrait),
+            (CardType::Act, Landscape, Landscape),
+            (CardType::Agenda, Landscape, Landscape),
+        ];
+        for (card_type, front, back) in cases {
+            assert_eq!(
+                orientation(card_type, Side::Front),
+                front,
+                "{card_type:?} front"
+            );
+            assert_eq!(
+                orientation(card_type, Side::Back),
                 back,
                 "{card_type:?} back"
             );

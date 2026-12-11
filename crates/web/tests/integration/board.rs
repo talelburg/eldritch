@@ -175,8 +175,8 @@ async fn investigators_panel_renders_stats_and_hand() {
     // an assertion riding the unresolved-code fallback.
     let inv_el = common::one(&root, ".investigator");
 
-    // Identity and skills are on the investigator card's tile; the stats sit
-    // beside it.
+    // Identity and skills are on the investigator card's tile (the card
+    // image's fallback); the stat ledger sits beside it.
     assert_eq!(
         common::text_of(&inv_el, ".investigator-card .tile-name"),
         "Roland Banks"
@@ -184,19 +184,19 @@ async fn investigators_panel_renders_stats_and_hand() {
     // Roland's printed skills: willpower 3, intellect 3, combat 4, agility 2,
     // each after its glyph (`f`, `g`, `h`, `i` in arkhamicons).
     assert_eq!(common::text_of(&inv_el, ".inv-skills"), "f3g3h4i2");
-    assert_eq!(common::text_of(&inv_el, ".inv-hp"), "health 7/9");
-    assert_eq!(common::text_of(&inv_el, ".inv-san"), "sanity 4/5");
-    // Meta cluster: actions as pips.
+    assert_eq!(common::text_of(&inv_el, ".inv-hp dd"), "7/9");
+    assert_eq!(common::text_of(&inv_el, ".inv-san dd"), "4/5");
+    // The ledger: actions as pips.
     assert_eq!(
-        common::count(&inv_el, ".inv-meta .inv-actions .pip"),
+        common::count(&inv_el, ".inv-ledger .inv-actions .pip"),
         2,
         "two action pips: {html}"
     );
     assert!(
-        common::text_of(&inv_el, ".inv-resources").contains("resources 4"),
+        common::text_of(&inv_el, ".inv-resources dd").starts_with('4'),
         "resources missing: {html}"
     );
-    assert_eq!(common::text_of(&inv_el, ".inv-clues"), "clues 3");
+    assert_eq!(common::text_of(&inv_el, ".inv-clues dd"), "3");
     // Location is not shown in the panel (it's on the map token).
     assert!(
         !html.contains("inv-location"),
@@ -231,11 +231,11 @@ async fn investigators_panel_renders_stats_and_hand() {
         "in-play card name missing: {html}"
     );
 
-    // Layout: the investigator block (card, stats and piles), in play and the
+    // Layout: the investigator block (card, stat ledger and piles), in play and the
     // threat area in the top row; the hand alone in the bottom row.
     for sel in [
         ".inv-zones-top .investigator-block .investigator-card .card-slot",
-        ".inv-zones-top .investigator-block .inv-meta",
+        ".inv-zones-top .investigator-block .inv-ledger",
         ".inv-zones-top .investigator-block .inv-piles",
         ".inv-zones-top .in-play",
         ".inv-zones-top .threat",
