@@ -178,7 +178,6 @@ a { color: var(--accent); }
 .inv-zones-bottom { flex: none; }
 .investigator-block { flex: none; display: flex; gap: 0.5em; align-items: flex-start; }
 .investigator-card .tile { width: auto; }
-.inv-meta { display: flex; flex-direction: column; gap: 0.05em; font-size: 0.8em; }
 .inv-actions .pip { color: var(--gold); margin-right: 1px; }
 .inv-piles { display: flex; flex-direction: column; gap: 0.3em; font-size: 0.85em; }
 /* A zone is a label over its tiles. In play and the threat area are boxed and
@@ -1120,3 +1119,24 @@ a { color: var(--accent); }
 .corner-badge--resources { background: var(--tok-resource); }
 /* At native size in a hover popover, the badges grow with the card. */
 .card-image--hover .corner-badge { font-size: 1rem; }
+
+/* === #1436 investigator panel: card image and stat ledger === */
+/* A landscape card image (`card_image::Orientation`: an investigator's front,
+   an act, an agenda) takes ArkhamDB's landscape shape, 418:300, in a slot, at
+   native size in a hover, and laid out whole. */
+.card-image--landscape.card-image--slot > img { aspect-ratio: 418 / 300; }
+.card-image--landscape.card-image--hover > img { width: 418px; aspect-ratio: 418 / 300; }
+.card-image--landscape.card-image--whole > img { aspect-ratio: 418 / 300; }
+/* The investigator's card image, sized off the dock's height as the hand is. */
+.investigator-card .card-image--slot { height: 30cqh; }
+.investigator-card .card-image--slot.broken { height: auto; }
+/* The stat ledger beside it: one name / value row per stat, then the printed
+   skills, ruled off from the card. */
+.inv-ledger {
+    margin: 0; display: grid; grid-template-columns: auto auto; gap: 0.1em 0.6em;
+    align-content: start; font-size: 0.78em;
+    padding: 0.35em 0.6em; border-left: 1px solid var(--accent-line);
+}
+.inv-ledger > div { display: contents; }
+.inv-ledger dt { color: var(--muted); font-variant: small-caps; }
+.inv-ledger dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
