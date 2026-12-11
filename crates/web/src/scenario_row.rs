@@ -3,9 +3,12 @@
 //! the agenda and the act.
 //!
 //! A pure render of `GameState` (mirrors `map::location_map`): the current act
-//! and agenda render as header-only cards — the name from the corpus by `code`,
-//! thresholds from the `Act`/`Agenda` structs — and a hover [`Popover`] shows
-//! the face's printed text. The act has no running clue
+//! and agenda render as their card images, of the side the row shows
+//! (`deck_face`), with the agenda's doom as a corner badge and the threshold
+//! from the `Act`/`Agenda` structs as a caption beneath. A hover [`Popover`]
+//! shows the image at native size. Each falls back to today's header-only card
+//! (the name from the corpus by `code`), whose hover shows the face's printed
+//! text. The act has no running clue
 //! counter (clues sit on locations/investigators), so it shows `clues to
 //! advance: N` rather than a fake `0/N` ([`clue_line`]). Both cards glow + open a context menu
 //! when the live prompt anchors an option to them
@@ -19,7 +22,9 @@ use game_core::state::{
 };
 use leptos::prelude::*;
 
+use crate::badge::{Badge, BadgeKind};
 use crate::card::{self, Face};
+use crate::card_image::{self, CardImage};
 use crate::interaction;
 use crate::pile::Pile;
 use crate::popover::{Hover, Popover};
@@ -42,6 +47,18 @@ pub(crate) fn deck_face(game: &GameState, deck: AdvanceDeck) -> Face {
     }
 }
 
+/// The card image of the side of an act or agenda the row shows on `face`:
+/// its back side (`<code>b.png`) exactly while [`deck_face`] shows its
+/// reverse, its front otherwise.
+fn side_image(code: &CardCode, face: Face) -> CardImage {
+    match face {
+        Face::Front => None,
+        // Acts and agendas always have a back side, so `back` is `Some`.
+        Face::Reverse => CardImage::back(code),
+    }
+    .unwrap_or_else(|| CardImage::front(code))
+}
+
 /// The act's front-face clue line, `None` for an act that advances on a
 /// non-clue objective.
 ///
@@ -59,8 +76,10 @@ pub fn clue_line(act: &Act, game: &GameState) -> Option<String> {
     })
 }
 
-/// The current act as a card. Glows and opens an "Advance act" context menu when
-/// the live prompt anchors an option to the act (`OptionTarget::Act`) — both the
+/// The current act as its card image, its clue requirement captioned beneath
+/// (`side_image`; the header card is the fallback). Glows and opens an
+/// "Advance act" context menu when the live prompt anchors an option to the
+/// act (`OptionTarget::Act`) — both the
 /// open-turn Advance action and the round-end advance reaction. The
 /// agenda has the parallel [`AgendaCard`]. Its front-face `clue_text` arrives
 /// as a prop, [`clue_line`] computed by the caller, since the total reads the
@@ -86,16 +105,22 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
     }
     let hover = Hover::new();
     let popover_name = name.clone();
+    let image = side_image(&act.code, face);
+    let head = view! {
+        <div class="card-head">
+            <span class="card-kind">"Act"</span>
+            <span class="card-name">{name}</span>
+        </div>
+    };
     view! {
         <article
             class={root_class}
             {..hover.handlers()}
         >
-            <div class="card-head">
-                <span class="card-kind">"Act"</span>
-                <span class="card-name">{name}</span>
-            </div>
-            <Popover hover=hover>{card::card_popover(&popover_name, text.as_deref())}</Popover>
+            {image.view(card_image::Frame::Slot, head)}
+            <Popover hover=hover>
+                {image.view(card_image::Frame::Hover, card::card_popover(&popover_name, text.as_deref()))}
+            </Popover>
             {
                 // Thresholds belong to the front face only — the reverse ("1b")
                 // side prints the on-advance effect, not the advance cost.
@@ -117,7 +142,9 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
     }
 }
 
-/// The current agenda as a card. Glows and opens a "Resolve" context menu when the
+/// The current agenda as its card image, its doom a corner badge and its doom
+/// track (`doom 1/3`) captioned beneath, so the threshold reads at zero doom,
+/// where no badge shows. Glows and opens a "Resolve" context menu when the
 /// live prompt anchors an option to the agenda (`OptionTarget::Agenda`) — an
 /// agenda-sourced forced effect (What's Going On?! 01105's on-advance reverse). The
 /// mirror of [`ActCard`]; the doom counter lives on `GameState`, not the `Agenda`
@@ -144,16 +171,33 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
     }
     let hover = Hover::new();
     let popover_name = name.clone();
+    let image = side_image(&agenda.code, face);
+    // Doom sits on the front face's doom track; the reverse prints none.
+    let badges: Vec<Badge> = Badge::new(BadgeKind::Doom, doom)
+        .filter(|_| face == Face::Front)
+        .into_iter()
+        .collect();
+    let head = view! {
+        <div class="card-head">
+            <span class="card-kind">"Agenda"</span>
+            <span class="card-name">{name}</span>
+        </div>
+    };
     view! {
         <article
             class={root_class}
             {..hover.handlers()}
         >
-            <div class="card-head">
-                <span class="card-kind">"Agenda"</span>
-                <span class="card-name">{name}</span>
-            </div>
-            <Popover hover=hover>{card::card_popover(&popover_name, text.as_deref())}</Popover>
+            {image.view_with_badges(card_image::Frame::Slot, &badges, head)}
+            <Popover hover=hover>
+                {
+                    image.view_with_badges(
+                        card_image::Frame::Hover,
+                        &badges,
+                        card::card_popover(&popover_name, text.as_deref()),
+                    )
+                }
+            </Popover>
             {
                 // Doom belongs to the front face only — the reverse ("1b") side
                 // prints the on-advance effect, not the doom track.

@@ -1189,6 +1189,26 @@ a { color: var(--accent); }
     background: var(--surface); border-color: var(--line-strong); cursor: pointer;
 }
 
+/* === #1439 act and agenda as card images === */
+/* The current act and agenda are their card images (landscape, from #1436),
+   the side shown being the side in effect. While the image stands, the card
+   drops its own frame and is the image with its threshold (doom, or clues to
+   advance) as a small caption beneath; a broken image leaves the frame for the
+   header card it falls back to, the threshold in its usual place. The glow of
+   an actionable card stays on the card, around image and caption. */
+.scenario-row > .card > .card-image--slot { height: 5.5rem; }
+.scenario-row > .card > .card-image--slot.broken { height: auto; }
+.scenario-row > .card:has(> .card-image--slot:not(.broken)) {
+    width: auto; padding: 0; border: none; background: none; box-shadow: none;
+    display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+}
+.scenario-row > .card.actionable:has(> .card-image--slot:not(.broken)) {
+    box-shadow: 0 0 0 2px var(--accent); border-radius: 6px;
+}
+.scenario-row > .card > .card-image--slot:not(.broken) ~ .threshold-stats {
+    font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+
 /* === #1441 map rail: art-crop markers === */
 /* A rail marker (`Frame::Marker` in `card_image.rs`) is an art crop: the card
    image drawn as the marker's background, zoomed onto the illustration at the

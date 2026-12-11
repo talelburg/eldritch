@@ -232,7 +232,8 @@ impl CardImage {
 
     /// `code`'s back side, or `None` for a single-sided card, which shows a
     /// card back instead. A code the registry can't resolve is given its back
-    /// side, whose request then fails into the fallback.
+    /// side, whose request then fails into the fallback. Its `alt` is the
+    /// name the back side prints, where it prints its own.
     #[must_use]
     pub fn back(code: &CardCode) -> Option<Self> {
         let card_type = (registry::use_cards().metadata_for)(code).map(CardMetadata::card_type);
@@ -248,9 +249,15 @@ impl CardImage {
         let cards = registry::use_cards();
         let card_type = (cards.metadata_for)(code).map(CardMetadata::card_type);
         let orientation = card_type.map_or(Orientation::Portrait, |t| orientation(t, side));
+        // A back side is named as it is printed: an act's or agenda's back
+        // side has a name of its own ("A Lapse in Time" behind What's Going
+        // On?! 01105); a card that prints none is named by its front.
+        let back_name = (cards.metadata_for)(code)
+            .filter(|_| side == Side::Back)
+            .and_then(|meta| meta.back_name.clone());
         Self {
             src: image_url(use_image_base(), code, side),
-            alt: names::card_name(cards, code),
+            alt: back_name.unwrap_or_else(|| names::card_name(cards, code)),
             orientation,
             crop: card_type.map_or(Crop::MIDDLE, crop),
             broken: RwSignal::new(false),
@@ -263,7 +270,7 @@ impl CardImage {
         &self.src
     }
 
-    /// The image's `alt`: the card's name.
+    /// The image's `alt`: the card's name, as printed on the side shown.
     #[must_use]
     pub fn alt(&self) -> &str {
         &self.alt
