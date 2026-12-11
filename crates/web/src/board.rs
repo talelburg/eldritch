@@ -18,6 +18,7 @@ use crate::card::{HandCardView, InPlayCardView};
 use crate::choice_row::{ChoiceRow, ChoiceRowView};
 use crate::controls::{AnchoredControl, PlayerDeckView};
 use crate::enemy_card::EnemyCard;
+use crate::investigator_block::{stat_ledger, InvestigatorCardView};
 use crate::pile::Pile;
 use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout, Tab};
 use crate::store::{self, ClientState};
@@ -295,8 +296,8 @@ fn panel_shown(
 /// One investigator's panel in the dock, in two rows. Their prompt strip, when
 /// it is docked, heads it, then the row of a card choice they make that
 /// another account answers (`row`). The top row is the investigator: their
-/// card (which, with the tab, names them), their stats, deck, discard and End
-/// turn, then their cards in play, then their threat area with engaged
+/// card image (which, with the tab, names them) with their stat ledger beside
+/// it (`investigator_block.rs`), their deck, discard and End turn, then their cards in play, then their threat area with engaged
 /// enemies. The bottom row is their hand. Cards are tiles.
 fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let inv = &shown.inv;
@@ -304,7 +305,6 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let (engaged, strip, row) = (shown.engaged, shown.strip, shown.row);
     let strip = strip.then(|| prompt_strip(inv.id));
     let row = row.map(|row| view! { <ChoiceRowView row=row/> });
-    let cards = registry::use_cards();
     let inv_id = inv.id;
     let deck_remaining = inv.deck.len();
     let discard = inv.discard.clone();
@@ -325,20 +325,6 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
         .into_iter()
         .map(|e| view! { <EnemyCard enemy=e/> })
         .collect();
-    // Standard plus additional: "Skids" O'Toole's bought action is a pip too.
-    let pips: Vec<_> = (0..actions)
-        .map(|_| view! { <span class="pip">"●"</span> })
-        .collect();
-    // Health and sanity read as what remains of the printed maximum.
-    let (max_health, max_sanity) = (inv.max_health(cards), inv.max_sanity(cards));
-    let health = format!(
-        "health {}/{max_health}",
-        max_health.saturating_sub(inv.damage())
-    );
-    let sanity = format!(
-        "sanity {}/{max_sanity}",
-        max_sanity.saturating_sub(inv.horror())
-    );
     view! {
         <article class="investigator">
             {strip}
@@ -346,28 +332,12 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
             <div class="inv-zones-top">
                 <div class="investigator-block">
                     <div class="investigator-card">
-                        <InPlayCardView
+                        <InvestigatorCardView
                             instance=inv.investigator_card.clone()
                             skills=inv.skills
                         />
                     </div>
-                    <div class="inv-meta">
-                        <span class="inv-hp">{health}</span>
-                        <span class="inv-san">{sanity}</span>
-                        <span class="inv-resources">
-                            "resources " {inv.resources}
-                            // The Gain-resource affordance sits with the
-                            // number it changes.
-                            <AnchoredControl
-                                label="Gain resource".to_string()
-                                class="resource-control"
-                                target=OptionTarget::ResourcePool(inv_id)
-                            />
-                        </span>
-                        <span class="inv-clues">"clues " {inv.clues}</span>
-                        <span class="inv-actions">"actions " {pips}</span>
-                        <span class="inv-status">{format!("{:?}", inv.status)}</span>
-                    </div>
+                    {stat_ledger(inv, actions)}
                     <div class="inv-piles">
                         // Each investigator shows their *own* deck, so a
                         // multiplayer board never leaves a count ambiguous.

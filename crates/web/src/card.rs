@@ -419,7 +419,7 @@ pub(crate) fn exhaustible_class(base: &str, exhausted: bool) -> String {
 }
 
 /// The four skills, in the order a card prints their icons.
-const SKILLS: [SkillKind; 4] = [
+pub(crate) const SKILLS: [SkillKind; 4] = [
     SkillKind::Willpower,
     SkillKind::Intellect,
     SkillKind::Combat,
@@ -434,7 +434,7 @@ fn icon_view(glyph: &'static Glyph) -> AnyView {
 }
 
 /// One skill's icon.
-fn skill_icon(skill: SkillKind) -> AnyView {
+pub(crate) fn skill_icon(skill: SkillKind) -> AnyView {
     icon_view(glyph::for_skill(skill))
 }
 
@@ -456,7 +456,11 @@ fn icon_views(icons: SkillIcons) -> Vec<AnyView> {
 /// `skills` replaces the icons with the investigator's skill values, for the
 /// investigator card. A code the registry can't resolve is a `card--unknown`
 /// tile showing the raw code, as the full card is.
-fn card_tile(code: &CardCode, in_play: Option<&CardInPlay>, skills: Option<Skills>) -> AnyView {
+pub(crate) fn card_tile(
+    code: &CardCode,
+    in_play: Option<&CardInPlay>,
+    skills: Option<Skills>,
+) -> AnyView {
     let Some(meta) = (registry::use_cards().metadata_for)(code) else {
         return view! {
             <div class="tile card--unknown">

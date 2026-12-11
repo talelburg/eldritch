@@ -33,6 +33,7 @@ mod event_log;
 mod hand_images;
 mod in_play_card;
 mod input_lockout;
+mod investigator_panel;
 mod lobby;
 mod location_card;
 mod log_hides_hidden;
