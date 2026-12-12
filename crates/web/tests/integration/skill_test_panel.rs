@@ -156,7 +156,7 @@ async fn from_st1_the_panel_names_the_performer_the_skill_the_total_and_the_diff
     let panel = the_panel(&board);
     assert_eq!(
         common::text_of(&panel, ".stp-header"),
-        "Roland Banks — Combat 4 vs 3"
+        "Roland Banks — h 4 vs 3"
     );
     assert!(
         panel
@@ -165,6 +165,36 @@ async fn from_st1_the_panel_names_the_performer_the_skill_the_total_and_the_diff
             .is_none(),
         "nothing has resolved yet"
     );
+}
+
+/// The header and the collapsed pill each show the tested skill as the coloured
+/// icon the card tiles show, named in its title and its label, and print no
+/// skill name. Roland's printed skills are 3, 3, 4 and 2.
+#[wasm_bindgen_test]
+async fn the_header_and_the_pill_show_each_skill_as_its_icon() {
+    for (skill, name, letter, value) in [
+        (SkillKind::Willpower, "willpower", "f", 3),
+        (SkillKind::Intellect, "intellect", "g", 3),
+        (SkillKind::Combat, "combat", "h", 4),
+        (SkillKind::Agility, "agility", "i", 2),
+    ] {
+        let board = common::mount_game(testing_with(0, skill), EngineOutcome::Done).await;
+        let header = common::one(&board.root, ".stp-header");
+        common::assert_shows_skill_icon(&header, name, letter);
+        assert_eq!(
+            header.text_content().unwrap_or_default(),
+            format!("Roland Banks — {letter} {value} vs 3")
+        );
+
+        common::click(&common::one(&board.root, ".stp-collapse"));
+        task::tick().await;
+        let pill = common::one(&board.root, ".stp-pill");
+        common::assert_shows_skill_icon(&pill, name, letter);
+        assert_eq!(
+            pill.text_content().unwrap_or_default(),
+            format!("{letter} {value} vs 3 · ST.2 · 0 committed")
+        );
+    }
 }
 
 /// A hand card selected at the commit prompt previews what it would make the
@@ -185,15 +215,15 @@ async fn selecting_a_hand_card_at_the_commit_previews_its_icons_in_the_header() 
     let board = common::mount_game(game, test_support::awaiting_commit_input("Commit", &[0])).await;
     let header = || common::text_of(&the_panel(&board), ".stp-header");
     let guts = common::one(&board.root, ".dock .hand-slot.selectable");
-    assert_eq!(header(), "Roland Banks — Willpower 3 vs 3");
+    assert_eq!(header(), "Roland Banks — f 3 vs 3");
 
     common::click(&guts);
     task::tick().await;
-    assert_eq!(header(), "Roland Banks — Willpower 3 → 5 vs 3");
+    assert_eq!(header(), "Roland Banks — f 3 → 5 vs 3");
 
     common::click(&guts);
     task::tick().await;
-    assert_eq!(header(), "Roland Banks — Willpower 3 vs 3");
+    assert_eq!(header(), "Roland Banks — f 3 vs 3");
 }
 
 /// Lucky! 01080: *"Fast. Play when you would fail a skill test. Get +2 to your

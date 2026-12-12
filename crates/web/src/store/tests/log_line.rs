@@ -12,7 +12,7 @@ fn rolands_and_wendys_game() -> GameState {
 }
 
 /// What the event log prints for `event`, arrived in an `Applied`.
-fn line(event: Event) -> String {
+fn line(event: Event) -> LogLine {
     let mut s = ClientState::default();
     reduce(
         &mut s,
@@ -48,7 +48,11 @@ fn a_success_reads_as_its_performer_skill_total_difficulty_and_margin() {
             difficulty: 2,
             margin: 1,
         }),
-        "Roland Banks — Combat: total 3 vs difficulty 2, succeeded by 1"
+        LogLine::SkillTest(SkillLine::new(
+            "Roland Banks — ",
+            SkillKind::Combat,
+            " total 3 vs difficulty 2, succeeded by 1"
+        ))
     );
 }
 
@@ -63,7 +67,11 @@ fn a_failure_reads_as_its_performer_skill_total_difficulty_and_margin() {
             difficulty: 2,
             by: 1,
         }),
-        "Roland Banks — Combat: total 1 vs difficulty 2, failed by 1"
+        LogLine::SkillTest(SkillLine::new(
+            "Roland Banks — ",
+            SkillKind::Combat,
+            " total 1 vs difficulty 2, failed by 1"
+        ))
     );
 }
 
@@ -78,7 +86,11 @@ fn an_automatic_failure_is_marked() {
             difficulty: 2,
             by: 2,
         }),
-        "Roland Banks — Combat: total 0 vs difficulty 2, failed by 2 (auto-fail)"
+        LogLine::SkillTest(SkillLine::new(
+            "Roland Banks — ",
+            SkillKind::Combat,
+            " total 0 vs difficulty 2, failed by 2 (auto-fail)"
+        ))
     );
 }
 
@@ -88,7 +100,11 @@ fn an_automatic_failure_is_marked() {
 fn an_automatic_success_is_marked() {
     assert_eq!(
         line(wendys_automatic_success()),
-        "Wendy Adams — Willpower: total 4 vs difficulty 0, succeeded by 4 (auto-success)"
+        LogLine::SkillTest(SkillLine::new(
+            "Wendy Adams — ",
+            SkillKind::Willpower,
+            " total 4 vs difficulty 0, succeeded by 4 (auto-success)"
+        ))
     );
 }
 
@@ -143,6 +159,10 @@ fn a_weakness_set_aside_in_a_mulligan_batch_is_masked_for_another_account() {
             }),
         );
         assert_eq!(s.log.len(), 1, "one batch logged");
-        assert_eq!(s.log_line(&s.log[0].events[0]), line, "as {you:?}");
+        assert_eq!(
+            s.log_line(&s.log[0].events[0]),
+            LogLine::Text(line.into()),
+            "as {you:?}"
+        );
     }
 }

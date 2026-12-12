@@ -62,7 +62,7 @@ async fn the_panel_collapses_to_a_pill_and_expands_on_click() {
     let board = collapsed().await;
     assert_eq!(
         common::text_of(&board.root, ".skill-test-panel .stp-pill"),
-        "Willpower 6 vs 3 · ST.2 · 2 committed"
+        "f 6 vs 3 · ST.2 · 2 committed"
     );
 
     common::click(&common::one(&board.root, ".skill-test-panel .stp-pill"));

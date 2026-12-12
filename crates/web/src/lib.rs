@@ -29,6 +29,7 @@ pub mod prompt_layout;
 pub mod registry;
 pub mod scenario_row;
 pub mod sign_in;
+pub mod skill_line;
 pub mod skill_test_ladder;
 pub mod skill_test_panel;
 pub mod socket_ending;
