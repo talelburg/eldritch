@@ -394,9 +394,11 @@ pub(super) fn push_revelation(
 /// # Unmodelled spawn instructions block the draw
 ///
 /// Outcome (3) is a hard stop, not a skip, and that is worth stating plainly:
-/// `apply_via` restores the pristine state on `Rejected`, so the offending card
-/// stays on top of the encounter deck and the *same* draw re-rejects rather
-/// than failing once and moving on. Ten corpus enemies are consequently
+/// `apply_via` restores the pristine state on `Rejected`, so the *same* answer
+/// re-rejects rather than failing once and moving on: the draw, with the
+/// offending card still on top of the encounter deck, or with
+/// [`interactive_acknowledge`](GameState::interactive_acknowledge) on, the
+/// drawn card's "Resolve". Ten corpus enemies are consequently
 /// undrawable — Acolyte 01169, Wizard of the Order 01170 and Servant of Many
 /// Mouths 02224 ("Any empty location"), The Masked Hunter 01121b, Thrall 02086,
 /// Lupine Thrall 02095, Emergent Monstrosity 02183, Crazed Shoggoth 02295 and

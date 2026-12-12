@@ -86,14 +86,17 @@ pub fn modal_is_live(state: &ClientState) -> bool {
 #[component]
 pub fn DrawnCardView() -> impl IntoView {
     let store = store::use_store();
-    // `layout` decides who sees the card, and that doesn't depend on the open
-    // tab.
+    // Read from `layout`, which places every part of the prompt. The card's
+    // place doesn't depend on the open tab.
     let drawn =
         Memo::new(move |_| store.with(|s| prompt_layout::layout(s, OpenTab::default()).drawn_card));
     // The prompt's fingerprint: the log position of the prompt the card is up
     // for, as the card modal's is.
-    let drag =
-        Drag::per_prompt(move || store.with(|s| live_drawn_card(s).is_some().then_some(s.prompt)));
+    let drag = Drag::per_prompt(move || {
+        drawn
+            .with(Option::is_some)
+            .then(|| store.with(|s| s.prompt))
+    });
     move || {
         let DrawnCard {
             drawer,

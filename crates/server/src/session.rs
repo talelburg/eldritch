@@ -384,9 +384,10 @@ impl GameSession {
             roster,
             lead,
             seed: id::random_seed(),
-            // Human play surfaces skill-test results with a Confirm-to-dismiss
-            // step; the engine gates that pause on this flag (default off for
-            // tests and non-interactive consumers).
+            // Human play waits for the player to acknowledge a skill-test
+            // result, a lone forced ability and a drawn encounter card; the
+            // engine gates those pauses on this flag (default off for tests
+            // and non-interactive consumers).
             interactive_acknowledge: true,
         };
         let opened = open(registries, &inputs).map_err(|failure| match failure {

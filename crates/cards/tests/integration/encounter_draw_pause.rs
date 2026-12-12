@@ -1,6 +1,8 @@
 //! An encounter card drawn with `interactive_acknowledge` on pauses on a
 //! one-option "Resolve" pick before anything on it happens, so the drawer sees
-//! what they drew. With it off, the draw resolves straight through.
+//! what they drew.
+//!
+//! With the flag off, the draw resolves straight through.
 //!
 //! Where the pause falls, `Appendix_II_Timing_and_Gameplay.md` step 1.4: after
 //! *"1. Draw the card from the encounter deck."* and the peril check, and
