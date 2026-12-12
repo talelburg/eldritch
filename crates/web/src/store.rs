@@ -17,6 +17,7 @@ use protocol::{
 };
 
 use crate::names;
+use crate::skill_test_panel;
 use crate::socket_ending::SocketEnding;
 
 /// Connection lifecycle, set by the transport (not by `reduce`).
@@ -178,16 +179,16 @@ pub struct ClientState {
     pub last_submit: Option<InvestigatorId>,
     pub last_rejection: Option<String>,
     /// Difficulty of the most recently *started* skill test, captured from
-    /// `Event::SkillTestStarted` (which arrives in an earlier batch than the
-    /// resolution). The skill-test panel's header shows it, and its result
-    /// pairs it with the latched `SkillTestSucceeded`/`Failed` margin to show
-    /// total-vs-difficulty.
+    /// `Event::SkillTestStarted`. The skill-test panel's header and pill show
+    /// it, from before there is a result. The result shows the difficulty its
+    /// own outcome event carries, which can differ: an automatic success
+    /// compares against 0.
     /// Rebuilt by `Hello` from its log.
     pub last_skill_test_difficulty: Option<i8>,
     /// The chaos token drawn by the most recent reveal, captured from
-    /// `Event::ChaosTokenRevealed` with how it resolved. Latched for the same
-    /// reason as the difficulty: a symbol token whose ST.4 effect suspends for
-    /// input puts the reveal in an earlier batch than the outcome.
+    /// `Event::ChaosTokenRevealed` with how it resolved. Latched because a
+    /// symbol token whose ST.4 effect suspends for input puts the reveal in an
+    /// earlier batch than the outcome.
     /// Cleared by a new test's `SkillTestStarted`, and rebuilt by `Hello`
     /// from its log.
     pub last_revealed_token: Option<RevealedToken>,
@@ -713,17 +714,9 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
 fn latch_skill_test(state: &mut ClientState, events: &[Event]) {
     for event in events {
         match event {
-            // The difficulty announced at ST.1. Exact in current scope:
-            // the difficulty is a live query rather than a
-            // stored number, so this is the difficulty *at ST.1* and the
-            // margin is computed against the ST.6 re-read — but no
-            // in-corpus card changes an investigated location's shroud or
-            // an attacked enemy's fight or evade mid-test, so the two
-            // agree. The alternative is reading the modified difficulty
-            // off the still-live in-flight frame; that would be immune to
-            // the first card that does move it mid-test. Revisit when one
-            // lands. A reconnect mid-pause is not a reason to switch:
-            // `Hello` rebuilds this latch from its log.
+            // The difficulty announced at ST.1, for the panel's header and
+            // pill. The result never reads it: the outcome event carries the
+            // difficulty ST.6 compared against.
             Event::SkillTestStarted { difficulty, .. } => {
                 state.last_skill_test_difficulty = Some(*difficulty);
                 // A new test invalidates the previous test's token and
@@ -942,13 +935,18 @@ impl ClientState {
         }
     }
 
-    /// `event` as this account's event log prints it: its `Debug` form, with
+    /// `event` as this account's event log prints it. A skill test's outcome
+    /// reads, e.g., "Roland Banks — Combat: total 3 vs difficulty 2, succeeded
+    /// by 1". Every other event is its `Debug` form, with
     /// the code of a card searched into the hand of an investigator this
     /// account doesn't hold masked as `<hidden>`, and so too a weakness set
     /// aside from such an investigator's opening hand, which goes back into
     /// their deck unseen.
     #[must_use]
     pub fn log_line(&self, event: &Event) -> String {
+        if let Some(line) = self.test_outcome_line(event) {
+            return line;
+        }
         let line = format!("{event:?}");
         match event {
             Event::CardSearchedToHand { investigator, code }
@@ -959,6 +957,35 @@ impl ClientState {
             }
             _ => line,
         }
+    }
+
+    /// The event log's line for a skill test's outcome: who performed it, the
+    /// skill, the two numbers ST.6 compared and how it came out. `None` for
+    /// any other event.
+    fn test_outcome_line(&self, event: &Event) -> Option<String> {
+        let (Event::SkillTestSucceeded {
+            investigator,
+            skill,
+            total,
+            difficulty,
+            ..
+        }
+        | Event::SkillTestFailed {
+            investigator,
+            skill,
+            total,
+            difficulty,
+            ..
+        }) = event
+        else {
+            return None;
+        };
+        Some(format!(
+            "{} — {}: total {total} vs difficulty {difficulty}, {}",
+            self.investigator_name(*investigator),
+            names::skill_name(*skill),
+            skill_test_panel::outcome_words(event)?
+        ))
     }
 }
 

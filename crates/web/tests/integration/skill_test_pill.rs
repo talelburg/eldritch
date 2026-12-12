@@ -15,7 +15,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::EngineOutcome;
-use game_core::event::Event;
+use game_core::event::{Event, SuccessReason};
 use game_core::state::SkillKind;
 use leptos::prelude::*;
 use leptos::task;
@@ -54,6 +54,9 @@ fn resolved(s: &mut web::store::ClientState) {
     s.last_skill_test_result = Some(Event::SkillTestSucceeded {
         investigator: ROLAND,
         skill: SkillKind::Willpower,
+        reason: SuccessReason::Total,
+        total: 4,
+        difficulty: 3,
         margin: 1,
     });
 }

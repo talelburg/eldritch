@@ -5,20 +5,20 @@
 //!
 //! The header and the committed cards read the in-flight test off the game
 //! state every client holds.
-//! The result renders from the three things the store latches for it:
-//! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result),
-//! [`last_skill_test_difficulty`](crate::store::ClientState::last_skill_test_difficulty)
+//! The result renders from the two things the store latches for it:
+//! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result)
 //! and [`last_revealed_token`](crate::store::ClientState::last_revealed_token).
 //!
-//! It reads no live event batch: the three are routinely determined in
+//! It reads no live event batch: the two are routinely determined in
 //! different applies from each other and from the pause the result renders on.
 //! At that pause the panel carries **its own** Confirm, the acknowledge pause's
 //! only one.
 
 use card_dsl::card_data::SkillKind;
+use card_dsl::dsl::Determination;
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, InputKind, OptionTarget};
-use game_core::event::{Event, FailureReason};
+use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::state::{CardCode, ChaosToken, CommittedIndex, SkillTestId, TokenResolution};
 use leptos::prelude::*;
 
@@ -64,12 +64,11 @@ pub enum DrawnToken {
 }
 
 /// Build a [`SkillTestSummary`] from the store's latched skill-test state, or
-/// `None` if no resolution is being held or the difficulty is unknown. Pure — no
-/// DOM, unit-tested on native.
+/// `None` if no resolution is being held. Pure — no DOM, unit-tested on native.
 ///
-/// `total` is reconstructed from the logged margin: `difficulty + margin` on a
-/// success, `difficulty - by` on a failure (an `AutoFail` reports `by =
-/// difficulty`, so the total clamps to 0).
+/// `total` and `difficulty` are the outcome event's own, the two ST.6
+/// compared. The difficulty is not the one the [`header`] shows, which the test
+/// started at: an automatic success compares against 0.
 ///
 /// **Every input is a latch, and none is read off the live batch.** A resolution
 /// can span several apply batches, and the batch carrying the outcome is not
@@ -77,38 +76,69 @@ pub enum DrawnToken {
 /// strands the reveal an earlier batch back, and a reaction on
 /// `SkillTestResolved` — Lita Chantler 01117 — fires in the same apply as the
 /// outcome, so the acknowledge pause arrives on an *empty* batch.
-/// [`crate::store::reduce`] owns holding all three across those boundaries and
-/// releasing them at `SkillTestEnded`. `None` for the token means no token was
-/// drawn at all, and renders the em dash.
+/// [`crate::store::reduce`] owns holding both across those boundaries and
+/// releasing the result at `SkillTestEnded`. `None` for the token means no token
+/// was drawn at all, and renders the em dash.
 #[must_use]
 pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
-    let difficulty = state.last_skill_test_difficulty?;
-    let token = state
-        .last_revealed_token
-        .map(|RevealedToken { token, resolution }| drawn_token(token, resolution));
-    match state.last_skill_test_result.as_ref()? {
-        Event::SkillTestSucceeded { margin, .. } => Some(SkillTestSummary {
-            token,
-            total: difficulty.saturating_add(*margin),
-            difficulty,
-            outcome: format!("Succeeded by {margin}"),
-        }),
-        Event::SkillTestFailed { reason, by, .. } => {
-            let note = if matches!(reason, FailureReason::AutoFail) {
-                " (auto-fail)"
-            } else {
-                ""
+    let result = state.last_skill_test_result.as_ref()?;
+    // The store latches nothing else into this slot.
+    let (Event::SkillTestSucceeded {
+        total, difficulty, ..
+    }
+    | Event::SkillTestFailed {
+        total, difficulty, ..
+    }) = result
+    else {
+        return None;
+    };
+    Some(SkillTestSummary {
+        token: state
+            .last_revealed_token
+            .map(|RevealedToken { token, resolution }| drawn_token(token, resolution)),
+        total: *total,
+        difficulty: *difficulty,
+        outcome: capitalized(&outcome_words(result)?),
+    })
+}
+
+/// What marks an automatic success, wherever the client words an outcome.
+const AUTO_SUCCESS_NOTE: &str = " (auto-success)";
+
+/// What marks an automatic failure, wherever the client words an outcome.
+const AUTO_FAIL_NOTE: &str = " (auto-fail)";
+
+/// How a test ended, in the words the event log's line and the panel's result
+/// share: *"succeeded by 1"*, *"failed by 2 (auto-fail)"*. `None` for an event
+/// that isn't a test's outcome. Pure.
+#[must_use]
+pub fn outcome_words(event: &Event) -> Option<String> {
+    match event {
+        Event::SkillTestSucceeded { reason, margin, .. } => {
+            let note = match reason {
+                SuccessReason::AutoSuccess => AUTO_SUCCESS_NOTE,
+                _ => "",
             };
-            Some(SkillTestSummary {
-                token,
-                total: difficulty.saturating_sub(*by),
-                difficulty,
-                outcome: format!("Failed by {by}{note}"),
-            })
+            Some(format!("succeeded by {margin}{note}"))
         }
-        // The store latches nothing else into this slot.
+        Event::SkillTestFailed { reason, by, .. } => {
+            let note = match reason {
+                FailureReason::AutoFail => AUTO_FAIL_NOTE,
+                _ => "",
+            };
+            Some(format!("failed by {by}{note}"))
+        }
         _ => None,
     }
+}
+
+/// `words` with a capital first letter, to head a line of the panel.
+fn capitalized(words: &str) -> String {
+    let mut chars = words.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 /// The panel's header for the in-flight test: its performer, its skill and its
@@ -172,7 +202,8 @@ pub fn carries_control(state: &ClientState) -> bool {
 }
 
 /// The in-flight test's **provisional** verdict, for a prompt that arrives
-/// before the verdict is logged: `"Failing by 2"`, `"Succeeding by 1"`.
+/// before the verdict is logged: `"Failing by 2"`, `"Succeeding by 1"`,
+/// `"Succeeding by 4 (auto-success)"`.
 ///
 /// `None` once the store holds the logged result, and while no verdict has been
 /// worked out yet.
@@ -189,12 +220,13 @@ pub fn provisional_verdict(state: &ClientState) -> Option<String> {
         return None;
     }
     let resolved = state.game.as_ref()?.current_skill_test()?.resolved?;
-    Some(if resolved.succeeded {
-        format!("Succeeding by {}", resolved.margin)
-    } else if matches!(resolved.fail_reason, FailureReason::AutoFail) {
-        "Failing (auto-fail)".to_string()
-    } else {
-        format!("Failing by {}", resolved.failed_by().unwrap_or(0))
+    Some(match (resolved.determination, resolved.succeeded) {
+        (Some(Determination::AutomaticFailure), _) => format!("Failing{AUTO_FAIL_NOTE}"),
+        (Some(Determination::AutomaticSuccess), _) => {
+            format!("Succeeding by {}{AUTO_SUCCESS_NOTE}", resolved.margin)
+        }
+        (None, true) => format!("Succeeding by {}", resolved.margin),
+        (None, false) => format!("Failing by {}", resolved.failed_by().unwrap_or(0)),
     })
 }
 
@@ -505,47 +537,73 @@ mod tests {
         }
     }
 
-    fn succeeded(margin: i8) -> Event {
+    fn succeeded(total: i8, difficulty: i8) -> Event {
         Event::SkillTestSucceeded {
             investigator: ROLAND,
             skill: SkillKind::Willpower,
-            margin,
+            reason: SuccessReason::Total,
+            total,
+            difficulty,
+            margin: total - difficulty,
         }
     }
 
-    fn failed(reason: FailureReason, by: i8) -> Event {
+    fn failed(total: i8, difficulty: i8) -> Event {
         Event::SkillTestFailed {
             investigator: ROLAND,
             skill: SkillKind::Combat,
-            reason,
-            by,
+            reason: FailureReason::Total,
+            total,
+            difficulty,
+            by: difficulty - total,
         }
     }
 
     #[test]
     fn summarizes_a_success() {
-        let s = summarize(&holding(Some(3), Some(latched(1)), Some(succeeded(2))))
+        let s = summarize(&holding(Some(3), Some(latched(1)), Some(succeeded(5, 3))))
             .expect("a success summary");
-        assert_eq!(s.difficulty, 3);
-        assert_eq!(s.total, 5, "total = difficulty + margin");
+        assert_eq!((s.total, s.difficulty), (5, 3));
         assert_eq!(
             s.token,
             Some(DrawnToken::Numeric(1)),
             "a numeric token is its signed value"
         );
-        assert!(s.outcome.contains("Succeeded by 2"), "{}", s.outcome);
+        assert_eq!(s.outcome, "Succeeded by 2");
+    }
+
+    /// Wendy Adams tests willpower 4 against 3 and draws the elder sign with
+    /// her Amulet in play (01005: *"If Wendy's Amulet is in play, you
+    /// automatically succeed instead."*). The result is the 4 vs 0 that was
+    /// compared, whatever difficulty the test started at.
+    #[test]
+    fn summarizes_an_automatic_success_by_the_numbers_compared() {
+        let s = summarize(&holding(
+            Some(3),
+            Some(RevealedToken {
+                token: ChaosToken::ElderSign,
+                resolution: TokenResolution::ElderSign,
+            }),
+            Some(Event::SkillTestSucceeded {
+                investigator: ROLAND,
+                skill: SkillKind::Willpower,
+                reason: SuccessReason::AutoSuccess,
+                total: 4,
+                difficulty: 0,
+                margin: 4,
+            }),
+        ))
+        .expect("a success summary");
+        assert_eq!((s.total, s.difficulty), (4, 0));
+        assert_eq!(s.outcome, "Succeeded by 4 (auto-success)");
     }
 
     #[test]
     fn summarizes_a_failure() {
-        let s = summarize(&holding(
-            Some(4),
-            Some(latched(-1)),
-            Some(failed(FailureReason::Total, 2)),
-        ))
-        .expect("a failure summary");
-        assert_eq!(s.total, 2, "total = difficulty - by");
-        assert!(s.outcome.contains("Failed by 2"), "{}", s.outcome);
+        let s = summarize(&holding(Some(4), Some(latched(-1)), Some(failed(2, 4))))
+            .expect("a failure summary");
+        assert_eq!((s.total, s.difficulty), (2, 4));
+        assert_eq!(s.outcome, "Failed by 2");
     }
 
     #[test]
@@ -560,31 +618,24 @@ mod tests {
                 investigator: ROLAND,
                 skill: SkillKind::Agility,
                 reason: FailureReason::AutoFail,
+                total: 0,
+                difficulty: 3,
                 by: 3,
             }),
         ))
         .expect("an autofail summary");
-        assert_eq!(s.total, 0, "auto-fail clamps total to 0");
+        assert_eq!((s.total, s.difficulty), (0, 3));
         let Some(DrawnToken::Symbol { glyph, resolution }) = s.token else {
             panic!("the auto-fail token is a symbol: {:?}", s.token);
         };
         assert_eq!((glyph.token, glyph.codepoint), ("auto_fail", 'q'));
         assert_eq!(resolution, TokenResolution::AutoFail);
-        assert!(
-            s.outcome.contains("auto-fail"),
-            "notes the auto-fail: {}",
-            s.outcome
-        );
+        assert_eq!(s.outcome, "Failed by 3 (auto-fail)");
     }
 
     #[test]
     fn no_summary_without_a_held_resolution() {
         assert!(summarize(&holding(Some(3), Some(latched(1)), None)).is_none());
-    }
-
-    #[test]
-    fn no_summary_without_known_difficulty() {
-        assert!(summarize(&holding(None, Some(latched(1)), Some(succeeded(0)))).is_none());
     }
 
     /// Regression for #787: a symbol token whose ST.4 effect suspends strands
@@ -597,7 +648,7 @@ mod tests {
                 token: ChaosToken::Tablet,
                 resolution: TokenResolution::Modifier(-2),
             }),
-            Some(failed(FailureReason::Total, 1)),
+            Some(failed(2, 3)),
         ))
         .expect("a failure summary");
         let Some(DrawnToken::Symbol { glyph, resolution }) = s.token else {
@@ -612,16 +663,17 @@ mod tests {
     /// the same, because it reads the latch rather than the live batch.
     #[test]
     fn summarizes_a_resolution_determined_in_an_earlier_batch() {
-        let state = holding(Some(3), Some(latched(0)), Some(succeeded(0)));
+        let state = holding(Some(3), Some(latched(0)), Some(succeeded(3, 3)));
         let s = summarize(&state).expect("a success summary");
         assert_eq!(s.total, 3);
-        assert!(s.outcome.contains("Succeeded by 0"), "{}", s.outcome);
+        assert_eq!(s.outcome, "Succeeded by 0");
     }
 
     /// No token drawn at all is no token, which the panel shows as the em dash.
     #[test]
     fn no_token_when_none_was_drawn() {
-        let s = summarize(&holding(Some(3), None, Some(succeeded(1)))).expect("a success summary");
+        let s =
+            summarize(&holding(Some(3), None, Some(succeeded(4, 3)))).expect("a success summary");
         assert_eq!(s.token, None, "no token drawn at all");
     }
 
@@ -727,7 +779,7 @@ mod tests {
             test_support::awaiting_confirm_input("Acknowledge the skill-test result."),
             holds_roland,
         );
-        state.last_skill_test_result = Some(succeeded(1));
+        state.last_skill_test_result = Some(succeeded(4, 3));
         state
     }
 

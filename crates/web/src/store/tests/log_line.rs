@@ -1,0 +1,108 @@
+use game_core::test_support::seat;
+
+use super::*;
+
+/// The game the tests below log from: Roland Banks and Wendy Adams.
+fn rolands_and_wendys_game() -> GameState {
+    GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card("01001"))
+        .with_seat(seat(2).as_card("01005"))
+        .build()
+}
+
+/// What the event log prints for `event`, arrived in an `Applied`.
+fn line(event: Event) -> String {
+    let mut s = ClientState::default();
+    reduce(
+        &mut s,
+        ServerMessage::Applied(Applied {
+            state: Box::new(rolands_and_wendys_game()),
+            events: vec![event],
+            ..applied(1, Answered::Confirm)
+        }),
+    );
+    s.log_line(&s.log[0].events[0])
+}
+
+/// Wendy tests willpower 4 against 3 and automatically succeeds: 4 vs 0.
+fn wendys_automatic_success() -> Event {
+    Event::SkillTestSucceeded {
+        investigator: InvestigatorId(2),
+        skill: SkillKind::Willpower,
+        reason: SuccessReason::AutoSuccess,
+        total: 4,
+        difficulty: 0,
+        margin: 4,
+    }
+}
+
+#[test]
+fn a_success_reads_as_its_performer_skill_total_difficulty_and_margin() {
+    assert_eq!(
+        line(Event::SkillTestSucceeded {
+            investigator: InvestigatorId(1),
+            skill: SkillKind::Combat,
+            reason: SuccessReason::Total,
+            total: 3,
+            difficulty: 2,
+            margin: 1,
+        }),
+        "Roland Banks — Combat: total 3 vs difficulty 2, succeeded by 1"
+    );
+}
+
+#[test]
+fn a_failure_reads_as_its_performer_skill_total_difficulty_and_margin() {
+    assert_eq!(
+        line(Event::SkillTestFailed {
+            investigator: InvestigatorId(1),
+            skill: SkillKind::Combat,
+            reason: FailureReason::Total,
+            total: 1,
+            difficulty: 2,
+            by: 1,
+        }),
+        "Roland Banks — Combat: total 1 vs difficulty 2, failed by 1"
+    );
+}
+
+#[test]
+fn an_automatic_failure_is_marked() {
+    assert_eq!(
+        line(Event::SkillTestFailed {
+            investigator: InvestigatorId(1),
+            skill: SkillKind::Combat,
+            reason: FailureReason::AutoFail,
+            total: 0,
+            difficulty: 2,
+            by: 2,
+        }),
+        "Roland Banks — Combat: total 0 vs difficulty 2, failed by 2 (auto-fail)"
+    );
+}
+
+/// Seat 1 answered the batch, and the line still names Wendy, who performed
+/// the test.
+#[test]
+fn an_automatic_success_is_marked() {
+    assert_eq!(
+        line(wendys_automatic_success()),
+        "Wendy Adams — Willpower: total 4 vs difficulty 0, succeeded by 4 (auto-success)"
+    );
+}
+
+/// A reconnect's `Hello` carries the log again, and the line reads the same.
+#[test]
+fn a_line_arrived_through_hello_reads_as_it_did_through_applied() {
+    let mut s = ClientState::default();
+    let mut hello = hello_at(1, vec![answered_batch(vec![wendys_automatic_success()])]);
+    if let ServerMessage::Hello { state, .. } = &mut hello {
+        **state = rolands_and_wendys_game();
+    }
+    reduce(&mut s, hello);
+    assert_eq!(
+        s.log_line(&s.log[0].events[0]),
+        line(wendys_automatic_success())
+    );
+}

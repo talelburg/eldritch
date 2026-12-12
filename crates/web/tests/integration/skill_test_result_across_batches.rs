@@ -52,7 +52,7 @@ use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{EngineOutcome, InputKind, OptionId, Registries};
-use game_core::event::Event;
+use game_core::event::{Event, SuccessReason};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
@@ -405,6 +405,9 @@ fn the_result_does_not_survive_the_end_of_its_own_test() {
                 Event::SkillTestSucceeded {
                     investigator: OTHER,
                     skill: SkillKind::Combat,
+                    reason: SuccessReason::Total,
+                    total: 3,
+                    difficulty: 2,
                     margin: 1,
                 },
                 Event::SkillTestEnded {

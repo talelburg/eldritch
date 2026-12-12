@@ -19,7 +19,7 @@ use game_core::action::InputResponse;
 use game_core::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, Responder,
 };
-use game_core::event::{Event, FailureReason};
+use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, Continuation, DiscardIndex, GameState, GameStateBuilder,
     InvestigatorId, LocationId, SkillKind, SkillTestId, TokenResolution,
@@ -109,10 +109,14 @@ fn revealed(modifier: i8) -> Event {
     }
 }
 
+/// A willpower test against 3, succeeding by `margin`.
 fn succeeded(margin: i8) -> Event {
     Event::SkillTestSucceeded {
         investigator: INV,
         skill: SkillKind::Willpower,
+        reason: SuccessReason::Total,
+        total: 3 + margin,
+        difficulty: 3,
         margin,
     }
 }
@@ -241,6 +245,8 @@ async fn names_a_token_revealed_in_an_earlier_batch() {
             investigator: INV,
             skill: SkillKind::Willpower,
             reason: FailureReason::Total,
+            total: 1,
+            difficulty: 3,
             by: 2,
         }],
         acknowledge_pause(),

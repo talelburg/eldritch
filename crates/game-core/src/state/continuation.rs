@@ -1669,11 +1669,10 @@ pub struct ResolvedTest {
     /// failure makes it 0).
     ///
     /// A display record for the client, written once here after the verdict,
-    /// which the engine never reads back: ADR 0005 makes every modified
-    /// quantity a read over live state, so a later step that needs the total
-    /// re-reads it rather than this field. ADR 0007
-    /// keeps no stored token resolution for the same reason. Supplied to the
-    /// logged event.
+    /// supplied to the logged event, which the engine never computes with: ADR
+    /// 0005 makes every modified quantity a read over live state, so a later
+    /// step that needs the total re-reads it rather than this field. ADR 0007
+    /// keeps no stored token resolution for the same reason.
     pub total: i8,
     /// The difficulty the ST.6 comparison used, the substitution included (an
     /// automatic success makes it 0). A display record like

@@ -233,7 +233,7 @@ mod tests {
     use card_dsl::card_data::SkillKind;
     use cards::{REGISTRY, TEST_REGISTRIES};
     use game_core::engine::{EngineOutcome, InputRequest, OptionId, Responder};
-    use game_core::event::Event;
+    use game_core::event::{Event, SuccessReason};
     use game_core::state::{
         AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode, CardInPlay, CardInstanceId,
         ChaosToken, Continuation, GameStateBuilder, InvestigatorId, Owner as CardOwner,
@@ -468,6 +468,9 @@ mod tests {
             last_skill_test_result: Some(Event::SkillTestSucceeded {
                 investigator: InvestigatorId(1),
                 skill: SkillKind::Willpower,
+                reason: SuccessReason::Total,
+                total: 3,
+                difficulty: 3,
                 margin: 0,
             }),
             ..awaiting(None, InputRequest::confirm("Acknowledge"))
