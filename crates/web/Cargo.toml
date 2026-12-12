@@ -28,7 +28,7 @@ form_urlencoded = "1"
 uuid = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-gloo-net = { version = "0.7", features = ["websocket", "http"] }
+gloo-net = { version = "0.8", features = ["websocket", "http"] }
 gloo-timers = { version = "0.4", features = ["futures"] }
 futures = "0.3"
 # `Date`: the "Your games" page writes a game's last activity in local time.
