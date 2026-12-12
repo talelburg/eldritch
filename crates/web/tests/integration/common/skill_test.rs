@@ -86,8 +86,8 @@ pub(crate) fn acknowledge_pause() -> EngineOutcome {
     test_support::awaiting_confirm_input("Acknowledge the skill-test result.")
 }
 
-/// Roland's `skill` test against `difficulty` starting: the event the store
-/// latches the difficulty from.
+/// Roland's `skill` test against `difficulty` starting: the event that clears
+/// the previous test's latches.
 pub(crate) fn started(skill: SkillKind, difficulty: i8) -> Event {
     Event::SkillTestStarted {
         investigator: ROLAND,

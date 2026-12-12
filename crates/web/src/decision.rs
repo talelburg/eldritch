@@ -460,7 +460,6 @@ mod tests {
         );
 
         let mut ack = ClientState {
-            last_skill_test_difficulty: Some(3),
             last_revealed_token: Some(RevealedToken {
                 token: ChaosToken::Numeric(0),
                 resolution: TokenResolution::Modifier(0),

@@ -1,11 +1,12 @@
 //! The skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
 //!
-//! Its result part shows the chaos token drawn, the final total vs difficulty,
-//! and pass/fail by N.
+//! Its header shows the performer's total skill value against the difficulty
+//! as they stand, its token line the chaos token drawn, and its result part the
+//! final total vs difficulty and pass/fail by N.
 //!
 //! The header and the committed cards read the in-flight test off the game
 //! state every client holds.
-//! The result renders from the two things the store latches for it:
+//! The token and the result render from the two things the store latches:
 //! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result)
 //! and [`last_revealed_token`](crate::store::ClientState::last_revealed_token).
 //!
@@ -14,12 +15,16 @@
 //! At that pause the panel carries **its own** Confirm, the acknowledge pause's
 //! only one.
 
-use card_dsl::card_data::SkillKind;
+use std::collections::BTreeSet;
+
 use card_dsl::dsl::Determination;
 use game_core::action::InputResponse;
-use game_core::engine::{EngineOutcome, InputKind, OptionTarget};
+use game_core::card_registry::CardRegistry;
+use game_core::engine::{self, EngineOutcome, InputKind, OptionTarget};
 use game_core::event::Event;
-use game_core::state::{CardCode, ChaosToken, CommittedIndex, SkillTestId, TokenResolution};
+use game_core::state::{
+    CardCode, ChaosToken, CommittedIndex, SkillTestId, SkillTestPosition, TokenResolution,
+};
 use leptos::prelude::*;
 
 use crate::card::CommittedCardView;
@@ -27,20 +32,28 @@ use crate::card::CommittedCardView;
 use crate::controls;
 use crate::drag::Drag;
 use crate::glyph::{self, Glyph};
-use crate::interaction;
+use crate::interaction::{self, MultiSelect};
 use crate::names;
+use crate::registry;
 use crate::skill_test_ladder::{self, StepLadder};
 use crate::store::{self, ClientState, RevealedToken};
 
-/// The data the panel's result part renders: the drawn token (`None` when none was
-/// drawn, shown as the em dash), the final total vs difficulty, and a
-/// player-facing outcome line.
+/// The data the panel's result part renders: the final total vs difficulty, and
+/// a player-facing outcome line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillTestSummary {
-    pub token: Option<DrawnToken>,
     pub total: i8,
     pub difficulty: i8,
     pub outcome: String,
+}
+
+/// What the panel's token line says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenLine {
+    /// The token the test drew last.
+    Drawn(DrawnToken),
+    /// The test has its result and drew no token, shown as the em dash.
+    NoneDrawn,
 }
 
 /// The chaos token a test drew, as the panel shows it.
@@ -67,39 +80,61 @@ pub enum DrawnToken {
 /// `None` if no resolution is being held. Pure — no DOM, unit-tested on native.
 ///
 /// `total` and `difficulty` are the outcome event's own, the two ST.6
-/// compared. The difficulty is not the one the [`header`] shows, which the test
-/// started at: an automatic success compares against 0.
+/// compared.
 ///
-/// **Every input is a latch, and none is read off the live batch.** A resolution
-/// can span several apply batches, and the batch carrying the outcome is not
-/// reliably the one the panel renders on: an ST.4 effect that suspends for input
-/// strands the reveal an earlier batch back, and a reaction on
-/// `SkillTestResolved` — Lita Chantler 01117 — fires in the same apply as the
-/// outcome, so the acknowledge pause arrives on an *empty* batch.
-/// [`crate::store::reduce`] owns holding both across those boundaries and
-/// releasing the result at `SkillTestEnded`. `None` for the token means no token
-/// was drawn at all, and renders the em dash.
+/// **The result is a latch, not read off the live batch.** A resolution can
+/// span several apply batches, and the batch carrying the outcome is not
+/// reliably the one the panel renders on: a reaction on `SkillTestResolved` —
+/// Dr. Milan Christopher 01033 — fires in the same apply as the outcome, so the
+/// acknowledge pause arrives on an *empty* batch.
+/// [`crate::store::reduce`] owns holding it across those boundaries and
+/// releasing it at `SkillTestEnded`.
 #[must_use]
 pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
     let result = state.last_skill_test_result.as_ref()?;
-    // The store latches nothing else into this slot.
-    let (Event::SkillTestSucceeded {
-        total, difficulty, ..
-    }
-    | Event::SkillTestFailed {
-        total, difficulty, ..
-    }) = result
-    else {
-        return None;
-    };
+    let (total, difficulty) = compared(state)?;
     Some(SkillTestSummary {
-        token: state
-            .last_revealed_token
-            .map(|RevealedToken { token, resolution }| drawn_token(token, resolution)),
-        total: *total,
-        difficulty: *difficulty,
+        total,
+        difficulty,
         outcome: capitalized(&names::outcome_words(result)?),
     })
+}
+
+/// What the panel's token line says: the token the test drew, from its reveal
+/// until the test ends, or that its result drew none. `None` before any reveal,
+/// and while no test is in flight. Pure.
+///
+/// A token still waiting in Wendy Adams 01005's window (*"When you reveal a
+/// chaos token, choose and discard 1 card from your hand: Cancel that chaos
+/// token and return it to the bag. Reveal a new chaos token."*) is on the line,
+/// and not yet in the [`header`]'s total. A redraw replaces it.
+///
+/// It reads the store's latch, not the live batch: an ST.4 effect that suspends
+/// for input strands the reveal in an earlier batch than the result.
+#[must_use]
+pub fn token_line(state: &ClientState) -> Option<TokenLine> {
+    test_in_flight(state)?;
+    match state.last_revealed_token {
+        Some(RevealedToken { token, resolution }) => {
+            Some(TokenLine::Drawn(drawn_token(token, resolution)))
+        }
+        None => compared(state).map(|_| TokenLine::NoneDrawn),
+    }
+}
+
+/// The total and the difficulty ST.6 compared, from the result the store
+/// holds. `None` while it holds none.
+fn compared(state: &ClientState) -> Option<(i8, i8)> {
+    match state.last_skill_test_result.as_ref()? {
+        Event::SkillTestSucceeded {
+            total, difficulty, ..
+        }
+        | Event::SkillTestFailed {
+            total, difficulty, ..
+        } => Some((*total, *difficulty)),
+        // The store latches nothing else into this slot.
+        _ => None,
+    }
 }
 
 /// `words` with a capital first letter, to head a line of the panel.
@@ -111,47 +146,95 @@ fn capitalized(words: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The panel's header for the in-flight test: its performer, its skill and its
-/// difficulty, as *"Roland Banks — Combat vs 4"*. `None` while no test is in
-/// flight. Pure.
+/// The hand cards this account has `selected` at a live commit prompt, the
+/// performer's or a helper's: what the [`header`] and the [`pill`] preview.
+/// `selected` holds option ids, as [`MultiSelect::selected`] does. Pure.
 ///
-/// The difficulty is the one the store latched from the test's
-/// `SkillTestStarted`. `Hello` clears that latch, so after a reconnect mid-test
-/// it is unknown, and the header leaves it out (*"Roland Banks — Combat"*)
-/// rather than guess.
+/// Empty for an account not answering the prompt, and for a `PickMultiple`
+/// that is not a commit, such as the mulligan.
 #[must_use]
-pub fn header(state: &ClientState) -> Option<String> {
-    let test = state.game.as_ref()?.current_skill_test()?;
-    let performer = state.investigator_name(test.investigator);
-    Some(format!("{performer} — {}", skill_vs(state, test.skill)))
+pub fn previewed_cards(state: &ClientState, selected: &BTreeSet<u32>) -> Vec<CardCode> {
+    if !interaction::is_multi_select(state)
+        || skill_test_ladder::position(state) != Some(SkillTestPosition::CommitCards)
+    {
+        return Vec::new();
+    }
+    interaction::pending_options(state)
+        .into_iter()
+        .filter(|option| selected.contains(&option.id.0))
+        .filter_map(|option| match option.target? {
+            OptionTarget::HandCard {
+                investigator,
+                hand_index,
+            } => {
+                let investigator = state.game.as_ref()?.investigators.get(&investigator)?;
+                investigator.hand.get(usize::from(hand_index)).cloned()
+            }
+            _ => None,
+        })
+        .collect()
 }
 
-/// The collapsed panel's one line: the skill, the difficulty, the step and
-/// the commit count, as *"Intellect vs 3 · ST.2 · 2 committed"*. `None` while
-/// no test is in flight. Pure.
+/// The panel's header for the in-flight test: its performer, then its
+/// [numbers](skill_vs), as *"Roland Banks — Intellect 6 vs 3"*. `None` while no
+/// test is in flight. Pure.
 ///
-/// The step is the rung the [`StepLadder`] lights. The difficulty is the
-/// [`header`]'s, and is left out the same way when it is unknown.
+/// `previewed` is this account's [selection](previewed_cards) at a commit
+/// prompt.
 #[must_use]
-pub fn pill(state: &ClientState) -> Option<String> {
+pub fn header(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
+    let test = state.game.as_ref()?.current_skill_test()?;
+    let performer = state.investigator_name(test.investigator);
+    Some(format!(
+        "{performer} — {}",
+        skill_vs(state, cards, previewed)?
+    ))
+}
+
+/// The collapsed panel's one line: the [header]'s numbers, the step and the
+/// commit count, as *"Intellect 6 vs 3 · ST.2 · 2 committed"*. `None` while no
+/// test is in flight. Pure.
+///
+/// The step is the rung the [`StepLadder`] lights.
+#[must_use]
+pub fn pill(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
     let test = state.game.as_ref()?.current_skill_test()?;
     let step = skill_test_ladder::position(state)?.step();
     Some(format!(
         "{} · ST.{step} · {} committed",
-        skill_vs(state, test.skill),
+        skill_vs(state, cards, previewed)?,
         test.committed.len()
     ))
 }
 
-/// The test's skill and, when the store latched it, its difficulty:
-/// *"Combat vs 4"*, or *"Combat"* when the difficulty is unknown. The part
-/// the [`header`] and the [`pill`] share.
-fn skill_vs(state: &ClientState, skill: SkillKind) -> String {
-    let skill = names::skill_name(skill);
-    match state.last_skill_test_difficulty {
-        Some(difficulty) => format!("{skill} vs {difficulty}"),
-        None => skill.to_string(),
+/// The test's skill, and the performer's total skill value against the
+/// difficulty: *"Intellect 6 vs 3"*. The part the [`header`] and the [`pill`]
+/// share. `None` while no test is in flight.
+///
+/// Until the result is logged the numbers are the engine's own read of the
+/// verdict as it stands ([`engine::verdict_as_it_stands`]), which Lucky!
+/// 01080's window is still before. From then on they are the result's, so a
+/// change to the board during ST.7 can't make the panel contradict it.
+///
+/// With cards `previewed` it reads *"Intellect 6 → 7 vs 3"*: what is committed,
+/// then what the selection would make it. The client adds no icons itself.
+fn skill_vs(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
+    let game = state.game.as_ref()?;
+    let skill = names::skill_name(game.current_skill_test()?.skill);
+    if let Some((total, difficulty)) = compared(state) {
+        return Some(format!("{skill} {total} vs {difficulty}"));
     }
+    let now = engine::verdict_as_it_stands(game, cards, &[])?;
+    let preview = if previewed.is_empty() {
+        String::new()
+    } else {
+        let then = engine::verdict_as_it_stands(game, cards, previewed)?;
+        format!(" → {}", then.total)
+    };
+    Some(format!(
+        "{skill} {}{preview} vs {}",
+        now.total, now.difficulty
+    ))
 }
 
 /// True iff the panel carries a control **this account** answers.
@@ -232,18 +315,18 @@ fn resolution_text(resolution: TokenResolution) -> String {
 
 /// The token line's content: a numeric token's signed value, a symbol's glyph
 /// then its resolution, or the em dash when no token was drawn.
-fn token_view(token: Option<DrawnToken>) -> AnyView {
+fn token_view(line: TokenLine) -> AnyView {
     let resolution = |r: TokenResolution| {
         view! { <span class="stp-resolution">{resolution_text(r)}</span> }
     };
-    match token {
-        None => "—".into_any(),
-        Some(DrawnToken::Numeric(n)) => format!("{n:+}").into_any(),
-        Some(DrawnToken::Symbol {
+    match line {
+        TokenLine::NoneDrawn => "—".into_any(),
+        TokenLine::Drawn(DrawnToken::Numeric(n)) => format!("{n:+}").into_any(),
+        TokenLine::Drawn(DrawnToken::Symbol {
             glyph,
             resolution: r,
         }) => view! { {glyph::view(glyph)} " " {resolution(r)} }.into_any(),
-        Some(DrawnToken::Named {
+        TokenLine::Drawn(DrawnToken::Named {
             name,
             resolution: r,
         }) => view! { {name} " " {resolution(r)} }.into_any(),
@@ -315,17 +398,21 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 ///
 /// Every account sees it. It shows:
 ///
-/// - the [`header`], naming the performer, the skill and the difficulty;
+/// - the [`header`], naming the performer and the skill, with the total skill
+///   value against the difficulty: the running one until the result is logged,
+///   then the result's. To the account choosing cards to commit it also shows
+///   what the selection would make the total;
 /// - the [`StepLadder`], lighting the rules step the test is at and naming an
 ///   open player window, or whose commit ST.2 is asking for;
 /// - the cards committed to the test, from their commit until ST.8 ends it,
 ///   each a tile labelled with its committer ([`CommittedCardView`]). At
 ///   ST.7's result-order pick, the option for a card's result opens a context
 ///   menu on its tile, for the account answering the pick alone;
+/// - the [`token_line`], from the token's reveal on;
 /// - the [`provisional_verdict`] while one stands, in Lucky! 01080's `when`
 ///   window, the one surface that shows it;
-/// - from the verdict on, the [`summarize`]d result: the drawn token, the
-///   total vs the difficulty and the outcome. The store holds the result until
+/// - from the verdict on, the [`summarize`]d result: the total vs the
+///   difficulty and the outcome. The store holds the result until
 ///   `SkillTestEnded`, so it stays on screen through ST.7;
 /// - at the acknowledge pause ([`acknowledge_is_live`]), the pause's only
 ///   Confirm, to the account answering it alone.
@@ -350,9 +437,26 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 #[component]
 pub fn SkillTestPanel() -> impl IntoView {
     let store = store::use_store();
+    let cards = registry::use_cards();
     let test = Memo::new(move |_| store.with(test_in_flight));
     let drag = Drag::per_prompt(move || test.get());
-    let header = move || store.with(header);
+    // The cards this account has selected at a commit prompt, which no other
+    // account sees. Absent in a mount without the board's contexts.
+    let selected = use_context::<MultiSelect>().map(|ms| ms.selected);
+    let previewed = move || {
+        let selected = selected.map(|s| s.get()).unwrap_or_default();
+        store.with(|s| previewed_cards(s, &selected))
+    };
+    let header = move || {
+        let previewed = previewed();
+        store.with(|s| header(s, cards, &previewed))
+    };
+    let token_line = Memo::new(move |_| store.with(token_line));
+    let token = move || {
+        token_line
+            .get()
+            .map(|line| view! { <p class="stp-token">"Chaos token: " {token_view(line)}</p> })
+    };
     let verdict = move || {
         store
             .with(provisional_verdict)
@@ -391,7 +495,10 @@ pub fn SkillTestPanel() -> impl IntoView {
     let pill = move || {
         view! {
             <button class="stp-pill" title="Expand" on:click=move |_| collapsed.set(false)>
-                {move || store.with(pill)}
+                {move || {
+                    let previewed = previewed();
+                    store.with(|s| pill(s, cards, &previewed))
+                }}
             </button>
         }
     };
@@ -427,6 +534,7 @@ pub fn SkillTestPanel() -> impl IntoView {
                     </div>
                     <StepLadder/>
                     {committed}
+                    {token}
                     {verdict}
                     <TestResult/>
                 </Show>
@@ -435,10 +543,10 @@ pub fn SkillTestPanel() -> impl IntoView {
     }
 }
 
-/// The panel's result part, from the verdict on: the drawn token, the total vs
-/// the difficulty and the outcome, which every account sees, and at the
-/// acknowledge pause its Confirm, for the account answering it alone. Renders
-/// nothing until the store holds a result ([`summarize`]).
+/// The panel's result part, from the verdict on: the total vs the difficulty and
+/// the outcome, which every account sees, and at the acknowledge pause its
+/// Confirm, for the account answering it alone. Renders nothing until the store
+/// holds a result ([`summarize`]).
 #[component]
 fn TestResult() -> impl IntoView {
     let store = store::use_store();
@@ -465,7 +573,6 @@ fn TestResult() -> impl IntoView {
         });
         Some(view! {
             <div class="stp-result">
-                <p class="stp-token">"Chaos token: " {token_view(s.token)}</p>
                 <p class="stp-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
                 <p class="stp-outcome">{s.outcome}</p>
                 {confirm}
@@ -476,6 +583,7 @@ fn TestResult() -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
+    use card_dsl::card_data::SkillKind;
     use card_dsl::dsl::SkillTestKind;
     use game_core::engine::{ChoiceOption, OptionId, OptionTarget};
     use game_core::event::{FailureReason, SuccessReason};
@@ -487,20 +595,15 @@ mod tests {
 
     use super::*;
 
-    /// A store holding what the panel renders from: the difficulty announced at
-    /// ST.1, the token drawn (or none), and the resolution. The three arrive in
-    /// different batches often enough that the panel never sees them together
-    /// except here.
-    fn holding(
-        difficulty: Option<i8>,
-        token: Option<RevealedToken>,
-        result: Option<Event>,
-    ) -> ClientState {
+    /// A store with a test in flight, holding what the panel's token line and
+    /// result render from: the token drawn (or none) and the resolution. They
+    /// arrive in different batches often enough that the panel never sees them
+    /// together except here.
+    fn holding(token: Option<RevealedToken>, result: Option<Event>) -> ClientState {
         ClientState {
-            last_skill_test_difficulty: difficulty,
             last_revealed_token: token,
             last_skill_test_result: result,
-            ..Default::default()
+            ..roland_testing(SkillKind::Willpower, 3)
         }
     }
 
@@ -536,14 +639,9 @@ mod tests {
 
     #[test]
     fn summarizes_a_success() {
-        let s = summarize(&holding(Some(3), Some(latched(1)), Some(succeeded(5, 3))))
+        let s = summarize(&holding(Some(latched(1)), Some(succeeded(5, 3))))
             .expect("a success summary");
         assert_eq!((s.total, s.difficulty), (5, 3));
-        assert_eq!(
-            s.token,
-            Some(DrawnToken::Numeric(1)),
-            "a numeric token is its signed value"
-        );
         assert_eq!(s.outcome, "Succeeded by 2");
     }
 
@@ -554,7 +652,6 @@ mod tests {
     #[test]
     fn summarizes_an_automatic_success_by_the_numbers_compared() {
         let s = summarize(&holding(
-            Some(3),
             Some(RevealedToken {
                 token: ChaosToken::ElderSign,
                 resolution: TokenResolution::ElderSign,
@@ -575,8 +672,8 @@ mod tests {
 
     #[test]
     fn summarizes_a_failure() {
-        let s = summarize(&holding(Some(4), Some(latched(-1)), Some(failed(2, 4))))
-            .expect("a failure summary");
+        let s =
+            summarize(&holding(Some(latched(-1)), Some(failed(2, 4)))).expect("a failure summary");
         assert_eq!((s.total, s.difficulty), (2, 4));
         assert_eq!(s.outcome, "Failed by 2");
     }
@@ -584,7 +681,6 @@ mod tests {
     #[test]
     fn summarizes_an_autofail() {
         let s = summarize(&holding(
-            Some(3),
             Some(RevealedToken {
                 token: ChaosToken::AutoFail,
                 resolution: TokenResolution::AutoFail,
@@ -600,37 +696,12 @@ mod tests {
         ))
         .expect("an autofail summary");
         assert_eq!((s.total, s.difficulty), (0, 3));
-        let Some(DrawnToken::Symbol { glyph, resolution }) = s.token else {
-            panic!("the auto-fail token is a symbol: {:?}", s.token);
-        };
-        assert_eq!((glyph.token, glyph.codepoint), ("auto_fail", 'q'));
-        assert_eq!(resolution, TokenResolution::AutoFail);
         assert_eq!(s.outcome, "Failed by 3 (auto-fail)");
     }
 
     #[test]
     fn no_summary_without_a_held_resolution() {
-        assert!(summarize(&holding(Some(3), Some(latched(1)), None)).is_none());
-    }
-
-    /// Regression for #787: a symbol token whose ST.4 effect suspends strands
-    /// the reveal in an earlier batch, and the latch still names the token.
-    #[test]
-    fn names_a_token_revealed_in_an_earlier_batch() {
-        let s = summarize(&holding(
-            Some(3),
-            Some(RevealedToken {
-                token: ChaosToken::Tablet,
-                resolution: TokenResolution::Modifier(-2),
-            }),
-            Some(failed(2, 3)),
-        ))
-        .expect("a failure summary");
-        let Some(DrawnToken::Symbol { glyph, resolution }) = s.token else {
-            panic!("names the latched token as a symbol: {:?}", s.token);
-        };
-        assert_eq!((glyph.token, glyph.codepoint), ("tablet", 'o'));
-        assert_eq!(resolution, TokenResolution::Modifier(-2));
+        assert!(summarize(&holding(Some(latched(1)), None)).is_none());
     }
 
     /// Regression for #853: at this seam, the resolution came in a batch of its own —
@@ -638,23 +709,76 @@ mod tests {
     /// the same, because it reads the latch rather than the live batch.
     #[test]
     fn summarizes_a_resolution_determined_in_an_earlier_batch() {
-        let state = holding(Some(3), Some(latched(0)), Some(succeeded(3, 3)));
+        let state = holding(Some(latched(0)), Some(succeeded(3, 3)));
         let s = summarize(&state).expect("a success summary");
         assert_eq!(s.total, 3);
         assert_eq!(s.outcome, "Succeeded by 0");
     }
 
-    /// No token drawn at all is no token, which the panel shows as the em dash.
     #[test]
-    fn no_token_when_none_was_drawn() {
-        let s =
-            summarize(&holding(Some(3), None, Some(succeeded(4, 3)))).expect("a success summary");
-        assert_eq!(s.token, None, "no token drawn at all");
+    fn no_token_line_before_any_reveal() {
+        assert_eq!(token_line(&holding(None, None)), None);
     }
 
-    /// A store whose game has Roland Banks performing a `skill` test, with
-    /// `difficulty` latched from its `SkillTestStarted`.
-    fn roland_testing(skill: SkillKind, difficulty: Option<i8>) -> ClientState {
+    /// From its reveal on, whatever the test does next: a symbol token whose
+    /// ST.4 effect suspends strands the reveal in an earlier batch than the
+    /// result (#787).
+    #[test]
+    fn the_token_line_shows_from_the_reveal_until_the_test_ends() {
+        let drawn = Some(TokenLine::Drawn(DrawnToken::Numeric(1)));
+        assert_eq!(token_line(&holding(Some(latched(1)), None)), drawn);
+
+        let mut state = holding(Some(latched(1)), Some(succeeded(5, 3)));
+        assert_eq!(token_line(&state), drawn, "and stays with the result");
+
+        // The store keeps the token until the next test starts.
+        state.last_skill_test_result = None;
+        state.game = Some(GameStateBuilder::new().build());
+        assert_eq!(token_line(&state), None, "the test is over");
+    }
+
+    #[test]
+    fn a_symbol_token_is_its_glyph_and_its_resolution() {
+        for (token, resolution, name, codepoint) in [
+            (
+                ChaosToken::AutoFail,
+                TokenResolution::AutoFail,
+                "auto_fail",
+                'q',
+            ),
+            (
+                ChaosToken::Tablet,
+                TokenResolution::Modifier(-2),
+                "tablet",
+                'o',
+            ),
+        ] {
+            let line = token_line(&holding(Some(RevealedToken { token, resolution }), None));
+            let Some(TokenLine::Drawn(DrawnToken::Symbol {
+                glyph,
+                resolution: shown,
+            })) = line
+            else {
+                panic!("{name} is a symbol: {line:?}");
+            };
+            assert_eq!((glyph.token, glyph.codepoint), (name, codepoint));
+            assert_eq!(shown, resolution);
+        }
+    }
+
+    /// A result with no token before it drew none, which the panel shows as the
+    /// em dash.
+    #[test]
+    fn a_result_that_drew_no_token_says_so() {
+        assert_eq!(
+            token_line(&holding(None, Some(succeeded(4, 3)))),
+            Some(TokenLine::NoneDrawn)
+        );
+    }
+
+    /// A store whose game has Roland Banks performing a `skill` test against
+    /// `difficulty`.
+    fn roland_testing(skill: SkillKind, difficulty: i8) -> ClientState {
         roland_testing_with(skill, difficulty, 0)
     }
 
@@ -663,18 +787,26 @@ mod tests {
     const HERE: LocationId = LocationId(10);
     const ROLAND_BANKS: &str = "01001";
     const GUTS: &str = "01089";
+    const PERCEPTION: &str = "01090";
+    const DEDUCTION: &str = "01039";
+    const CARDS: &CardRegistry = cards::TEST_REGISTRIES.cards;
 
     /// [`roland_testing`] with `n` Guts 01089 committed by Roland, his test
     /// stacked on his own turn.
-    fn roland_testing_with(skill: SkillKind, difficulty: Option<i8>, n: usize) -> ClientState {
+    fn roland_testing_with(skill: SkillKind, difficulty: i8, n: usize) -> ClientState {
         let mut game = GameStateBuilder::new()
             .with_registries(cards::TEST_REGISTRIES)
             .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE))
             .with_location(location(HERE))
             .open_turn(ROLAND)
             .build();
-        let mut test =
-            test_support::test_skill_test(SkillTestId(0), ROLAND, skill, SkillTestKind::Plain, 4);
+        let mut test = test_support::test_skill_test(
+            SkillTestId(0),
+            ROLAND,
+            skill,
+            SkillTestKind::Plain,
+            difficulty,
+        );
         test.committed = vec![CommittedCard::new(CardCode::new(GUTS), ROLAND); n];
         game.continuations = test_support::from_frames_unchecked(
             game.continuations
@@ -684,44 +816,122 @@ mod tests {
         );
         ClientState {
             game: Some(game),
-            last_skill_test_difficulty: difficulty,
             ..Default::default()
         }
     }
 
+    /// Roland's printed combat is 4, with nothing modifying it.
     #[test]
-    fn the_header_names_the_performer_the_skill_and_the_difficulty() {
+    fn the_header_names_the_performer_the_skill_the_total_and_the_difficulty() {
         assert_eq!(
-            header(&roland_testing(SkillKind::Combat, Some(4))).as_deref(),
-            Some("Roland Banks — Combat vs 4"),
+            header(&roland_testing(SkillKind::Combat, 5), CARDS, &[]).as_deref(),
+            Some("Roland Banks — Combat 4 vs 5"),
         );
     }
 
-    /// `Hello` clears the latched difficulty, so after a reconnect mid-test it
-    /// is unknown, and the header leaves it out rather than guess.
+    /// Roland's willpower 3 and two `[willpower]` icons from each Guts. The
+    /// fixture's test rests at Roland's commit, ST.2.
     #[test]
-    fn the_header_leaves_out_a_difficulty_it_does_not_know() {
+    fn the_pill_names_the_skill_the_total_the_difficulty_the_step_and_the_commit_count() {
         assert_eq!(
-            header(&roland_testing(SkillKind::Willpower, None)).as_deref(),
-            Some("Roland Banks — Willpower"),
+            pill(&roland_testing_with(SkillKind::Willpower, 3, 2), CARDS, &[]).as_deref(),
+            Some("Willpower 7 vs 3 · ST.2 · 2 committed"),
         );
     }
 
-    /// The fixture's test rests at Roland's commit, ST.2.
+    /// Roland's Intellect test against 3, with `outcome` live for an account
+    /// that holds him iff `holds_roland`, and Perception 01090 (two
+    /// `[intellect]`), Deduction 01039 (one) and Guts in his hand.
+    fn choosing(outcome: EngineOutcome, holds_roland: bool) -> ClientState {
+        let mut state = at(outcome, holds_roland);
+        state.game = roland_testing(SkillKind::Intellect, 3).game;
+        state
+            .game
+            .as_mut()
+            .and_then(|game| game.investigators.get_mut(&ROLAND))
+            .expect("Roland is seated")
+            .hand = [GUTS, PERCEPTION, DEDUCTION].map(CardCode::new).to_vec();
+        state
+    }
+
+    /// The commit prompt offering Perception as option 0 and Deduction as
+    /// option 1: Guts, first in hand, has no icon to offer.
+    fn commit_prompt() -> EngineOutcome {
+        test_support::awaiting_commit_input("Commit cards", &[1, 2])
+    }
+
+    /// The header with the options `selected` chosen.
+    fn header_selecting<const N: usize>(state: &ClientState, selected: [u32; N]) -> String {
+        let previewed = previewed_cards(state, &BTreeSet::from(selected));
+        header(state, CARDS, &previewed).expect("a test is in flight")
+    }
+
     #[test]
-    fn the_pill_names_the_skill_the_difficulty_the_step_and_the_commit_count() {
-        let state = roland_testing_with(SkillKind::Intellect, Some(3), 2);
+    fn a_selection_at_the_commit_prompt_shows_as_an_arrow_to_what_it_would_make() {
+        let state = choosing(commit_prompt(), true);
         assert_eq!(
-            pill(&state).as_deref(),
-            Some("Intellect vs 3 · ST.2 · 2 committed"),
+            header_selecting(&state, [1]),
+            "Roland Banks — Intellect 3 → 4 vs 3"
+        );
+        assert_eq!(
+            header_selecting(&state, [0, 1]),
+            "Roland Banks — Intellect 3 → 6 vs 3"
+        );
+        assert_eq!(
+            header_selecting(&state, []),
+            "Roland Banks — Intellect 3 vs 3",
+            "nothing selected, no arrow"
         );
     }
 
     #[test]
-    fn the_pill_leaves_out_a_difficulty_it_does_not_know() {
+    fn the_pill_shows_the_preview_too() {
+        let state = choosing(commit_prompt(), true);
+        let previewed = previewed_cards(&state, &BTreeSet::from([1]));
         assert_eq!(
-            pill(&roland_testing(SkillKind::Willpower, None)).as_deref(),
-            Some("Willpower · ST.2 · 0 committed"),
+            pill(&state, CARDS, &previewed).as_deref(),
+            Some("Intellect 3 → 4 vs 3 · ST.2 · 0 committed"),
+        );
+    }
+
+    /// A selection is the answering account's alone.
+    #[test]
+    fn an_account_not_answering_the_commit_previews_nothing() {
+        let state = choosing(commit_prompt(), false);
+        assert!(previewed_cards(&state, &BTreeSet::from([0])).is_empty());
+    }
+
+    /// A mulligan is a pick from hand too, but with no test to commit to.
+    #[test]
+    fn a_pick_that_is_not_a_commit_previews_nothing() {
+        let mut state = choosing(commit_prompt(), true);
+        state.game = Some(
+            GameStateBuilder::new()
+                .with_registries(cards::TEST_REGISTRIES)
+                .with_seat(
+                    seat(1)
+                        .as_card(ROLAND_BANKS)
+                        .hand([GUTS, PERCEPTION, DEDUCTION]),
+                )
+                .with_mulligan_remaining([ROLAND])
+                .build(),
+        );
+        assert!(previewed_cards(&state, &BTreeSet::from([0])).is_empty());
+    }
+
+    /// The result was logged at 5 vs 2, and the board now reads Roland's
+    /// willpower 3 vs 3: until the test ends, the result's numbers stand.
+    #[test]
+    fn once_the_result_is_logged_the_numbers_freeze_on_it() {
+        let mut state = roland_testing(SkillKind::Willpower, 3);
+        state.last_skill_test_result = Some(succeeded(5, 2));
+        assert_eq!(
+            header(&state, CARDS, &[]).as_deref(),
+            Some("Roland Banks — Willpower 5 vs 2"),
+        );
+        assert_eq!(
+            pill(&state, CARDS, &[]).as_deref(),
+            Some("Willpower 5 vs 2 · ST.2 · 0 committed"),
         );
     }
 
@@ -731,13 +941,13 @@ mod tests {
             game: Some(GameStateBuilder::new().build()),
             ..Default::default()
         };
-        assert_eq!(pill(&idle), None);
+        assert_eq!(pill(&idle, CARDS, &[]), None);
     }
 
     /// [`roland_testing`] with `outcome` live, signed in as an account that
     /// holds Roland iff `holds_roland`.
     fn at(outcome: EngineOutcome, holds_roland: bool) -> ClientState {
-        let mut state = roland_testing_with(SkillKind::Willpower, Some(3), 1);
+        let mut state = roland_testing_with(SkillKind::Willpower, 3, 1);
         state.you = Some(AccountId(1));
         let holder = if holds_roland {
             AccountId(1)
@@ -807,9 +1017,8 @@ mod tests {
     fn no_header_without_a_test_in_flight() {
         let idle = ClientState {
             game: Some(GameStateBuilder::new().build()),
-            last_skill_test_difficulty: Some(4),
             ..Default::default()
         };
-        assert_eq!(header(&idle), None);
+        assert_eq!(header(&idle, CARDS, &[]), None);
     }
 }

@@ -1,11 +1,11 @@
 //! Headless tests for the skill-test panel, mounted with the board.
 //!
-//! The panel is up while a test is in flight. Its header names the performer,
-//! the skill and the difficulty from ST.1 on, and it says how the test stands
-//! in Lucky!'s `when` window. Fed a `SkillTestStarted` batch (which latches the
-//! difficulty) and then a resolution batch (the chaos token and the outcome)
-//! through the store, it renders the token, total-vs-difficulty and outcome
-//! lines, carries the acknowledge pause's **only** Confirm, and cannot be
+//! The panel is up while a test is in flight. Its header names the performer and
+//! the skill, with the total against the difficulty, from ST.1 on, and previews
+//! the cards selected at a commit prompt. It says how the test stands in
+//! Lucky!'s `when` window. Fed a `SkillTestStarted` batch and then a resolution
+//! batch (the chaos token and the outcome) through the store, it renders the
+//! token, total-vs-difficulty and outcome lines, carries the acknowledge pause's **only** Confirm, and cannot be
 //! dismissed by anything else. It keeps the result through ST.7.
 //!
 //! It has no scrim: the dock and the board take input while it is up, and the
@@ -136,9 +136,10 @@ async fn resolve_a_test(board: &BoardHandle, id: u32, outcome: EngineOutcome) {
 }
 
 /// From ST.1 on, before anything has resolved, every account sees which test is
-/// running: its performer, its skill and its difficulty.
+/// running: its performer, its skill, and the performer's total against the
+/// difficulty.
 #[wasm_bindgen_test]
-async fn from_st1_the_panel_names_the_performer_the_skill_and_the_difficulty() {
+async fn from_st1_the_panel_names_the_performer_the_skill_the_total_and_the_difficulty() {
     let board = common::mount_game(idle(), EngineOutcome::Done).await;
     assert!(panel(&board).is_none(), "no test in flight, no panel");
 
@@ -146,7 +147,7 @@ async fn from_st1_the_panel_names_the_performer_the_skill_and_the_difficulty() {
     apply(
         &board,
         &game,
-        vec![started(SkillKind::Combat, 4)],
+        vec![started(SkillKind::Combat, 3)],
         test_support::awaiting_commit_input("Commit cards", &[]),
     );
     task::tick().await;
@@ -154,7 +155,7 @@ async fn from_st1_the_panel_names_the_performer_the_skill_and_the_difficulty() {
     let panel = the_panel(&board);
     assert_eq!(
         common::text_of(&panel, ".stp-header"),
-        "Roland Banks — Combat vs 4"
+        "Roland Banks — Combat 4 vs 3"
     );
     assert!(
         panel
@@ -163,6 +164,35 @@ async fn from_st1_the_panel_names_the_performer_the_skill_and_the_difficulty() {
             .is_none(),
         "nothing has resolved yet"
     );
+}
+
+/// A hand card selected at the commit prompt previews what it would make the
+/// total, and deselecting it takes the arrow away: Guts 01089, two
+/// `[willpower]`, on Roland's willpower 3.
+#[wasm_bindgen_test]
+async fn selecting_a_hand_card_at_the_commit_previews_its_icons_in_the_header() {
+    let game = with_test(
+        GameStateBuilder::new()
+            .with_registries(cards::TEST_REGISTRIES)
+            .with_seat(seat(1).as_card(ROLAND).at(HERE).hand([GUTS]))
+            .with_location(location(HERE))
+            .open_turn(INV)
+            .build(),
+        0,
+        SkillKind::Willpower,
+    );
+    let board = common::mount_game(game, test_support::awaiting_commit_input("Commit", &[0])).await;
+    let header = || common::text_of(&the_panel(&board), ".stp-header");
+    let guts = common::one(&board.root, ".dock .hand-slot.selectable");
+    assert_eq!(header(), "Roland Banks — Willpower 3 vs 3");
+
+    common::click(&guts);
+    task::tick().await;
+    assert_eq!(header(), "Roland Banks — Willpower 3 → 5 vs 3");
+
+    common::click(&guts);
+    task::tick().await;
+    assert_eq!(header(), "Roland Banks — Willpower 3 vs 3");
 }
 
 /// Lucky! 01080: *"Fast. Play when you would fail a skill test. Get +2 to your

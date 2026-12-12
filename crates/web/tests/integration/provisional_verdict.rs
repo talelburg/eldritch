@@ -1,4 +1,5 @@
-//! A prompt inside a skill test's verdict shows how the test stands.
+//! A prompt inside a skill test, once its token is revealed, shows how the test
+//! stands.
 //!
 //! Lucky! 01080, `text` verbatim (`data/arkhamdb-snapshot/pack/core/core.json`):
 //!
@@ -14,6 +15,11 @@
 //! Lita Chantler 01117's reaction, *"When an investigator at your location
 //! successfully attacks a \[\[Monster\]\] enemy: That investigator deals +1
 //! damage."*, is offered in the same cell on a success.
+//!
+//! Wendy Adams 01005's reaction comes before either: *"When you reveal a chaos
+//! token, choose and discard 1 card from your hand: Cancel that chaos token and
+//! return it to the bag. Reveal a new chaos token."* Her window shows the drawn
+//! token beside a total it is not in yet.
 //!
 //! **Native, not wasm**: it drives the engine and folds each step's state
 //! through the real `store::reduce`, as `skill_test_result_across_batches.rs`
@@ -31,7 +37,7 @@ use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSessi
 use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, LogPosition, ServerMessage};
-use web::skill_test_panel;
+use web::skill_test_panel::{self, DrawnToken, TokenLine};
 use web::store::{self, ClientState};
 
 const LUCKY: &str = "01080";
@@ -40,6 +46,11 @@ const WENDY: &str = "01005";
 const WENDYS_AMULET: &str = "01014";
 const GHOUL_MINION: &str = "01160";
 const INV: InvestigatorId = InvestigatorId(1);
+
+/// The panel's header over `client`, with nothing selected.
+fn header(client: &ClientState) -> String {
+    skill_test_panel::header(client, TEST_REGISTRIES.cards, &[]).expect("a test is in flight")
+}
 
 /// The client after `session`'s last step: its state and its events.
 fn client(session: &TestSession) -> ClientState {
@@ -81,6 +92,11 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     assert_eq!(window.offered_at(&lucky()), 2, "{:?}", window.prompt());
     let shown = client(&window);
     assert!(
+        header(&shown).ends_with("Intellect 3 vs 6"),
+        "{}",
+        header(&shown)
+    );
+    assert!(
         skill_test_panel::summarize(&shown).is_none(),
         "nothing logged yet"
     );
@@ -92,8 +108,14 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     // One Lucky! later the test is failing by 1, and the window says so.
     let window = window.pick_nth_at(lucky(), 0);
     assert_eq!(window.offered_at(&lucky()), 1, "{:?}", window.prompt());
+    let shown = client(&window);
+    assert!(
+        header(&shown).ends_with("Intellect 5 vs 6"),
+        "{}",
+        header(&shown)
+    );
     assert_eq!(
-        skill_test_panel::provisional_verdict(&client(&window)).as_deref(),
+        skill_test_panel::provisional_verdict(&shown).as_deref(),
         Some("Failing by 1")
     );
 }
@@ -128,4 +150,32 @@ fn litas_window_marks_an_automatic_success() {
         skill_test_panel::provisional_verdict(&client(&window)).as_deref(),
         Some("Succeeding by 2 (auto-success)")
     );
+}
+
+/// Wendy tests willpower 4 against 3 and draws the -2. While she can still
+/// cancel it, the token is on its line and the total is still 4.
+#[test]
+fn wendys_window_shows_the_token_beside_a_total_it_is_not_in() {
+    const EMERGENCY_CACHE: &str = "01088";
+    let window = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).as_card(WENDY).hand([EMERGENCY_CACHE]))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(-2)]))
+        .open_turn(INV)
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 3)
+        .commit(&[]);
+    let wendy = OptionTarget::CardInstance(
+        window.state().investigators[&INV]
+            .investigator_card
+            .instance_id,
+    );
+    assert_eq!(window.offered_at(&wendy), 1, "{:?}", window.prompt());
+
+    let shown = client(&window);
+    assert_eq!(
+        skill_test_panel::token_line(&shown),
+        Some(TokenLine::Drawn(DrawnToken::Numeric(-2)))
+    );
+    assert_eq!(header(&shown), "Wendy Adams — Willpower 4 vs 3");
 }
