@@ -7,13 +7,13 @@ use std::{iter, mem};
 
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::{
-    ActionDesignator, Effect, EventTiming, HarmKind, IntExpr, RevealClause, SkillTestKind,
+    ActionDesignator, Determination, Effect, EventTiming, HarmKind, IntExpr, RevealClause,
+    SkillTestKind,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::engine::evaluator::{EachBinding, EvalContext};
 use crate::engine::{NativeOp, OptionTarget, PromptNature, TimingEvent};
-use crate::event::FailureReason;
 use crate::state::ability_source::{AbilityAddress, AbilitySource};
 use crate::state::card::{CardCode, CardInPlay, CardInstanceId, Owner};
 use crate::state::chaos_bag::RevealedToken;
@@ -1658,19 +1658,26 @@ pub struct ResolvedTest {
     /// comparison's own result, fixed once the verdict is, and the ST.5 sum it
     /// came from already counted every modifier added during the test.
     pub margin: i8,
-    /// Why the test failed (meaningful only when `!succeeded`); supplied to the
-    /// logged [`SkillTestFailed`](crate::event::Event::SkillTestFailed).
-    pub fail_reason: FailureReason,
+    /// The determination that decided the test, or `None` when the ST.6
+    /// comparison did. Supplied to the logged event as its `reason`.
+    ///
+    /// A display record like [`total`](Self::total): a later step that needs
+    /// the determination queries the recorded rows (ADR 0007).
+    pub determination: Option<Determination>,
     /// The ST.5 modified skill value the ST.6 comparison used, the revealed
     /// token's contribution and the substitution included (an automatic
     /// failure makes it 0).
     ///
-    /// A display record for the client, written once here after the verdict,
-    /// which the engine never reads back: ADR 0005 makes every modified
-    /// quantity a read over live state, so a later step that needs the total
-    /// re-reads it rather than this field. ADR 0007
-    /// keeps no stored token resolution for the same reason.
+    /// A display record: the logged event and the client show it, and the
+    /// engine never computes with it. ADR 0005 makes every modified quantity a
+    /// read over live state, so a later step that needs the total re-reads it
+    /// rather than this field. ADR 0007 keeps no stored token resolution for
+    /// the same reason.
     pub total: i8,
+    /// The difficulty the ST.6 comparison used, the substitution included (an
+    /// automatic success makes it 0). A display record like
+    /// [`total`](Self::total), and supplied to the logged event with it.
+    pub difficulty: i8,
 }
 
 impl ResolvedTest {
@@ -1729,7 +1736,7 @@ impl ResolvedTest {
 /// (`glossary/Ability.md`): the reaction fires between steps 2 and 3, not
 /// after the entire action ends.
 ///
-/// The test outcome (`succeeded`/`margin`/`fail_reason`) is
+/// The test outcome (`succeeded`/`margin`/`determination`) is
 /// determined once at [`DetermineOutcome`](Self::DetermineOutcome) (ST.5–ST.6)
 /// and stored on [`InFlightSkillTest::resolved`]; every subsequent step reads it
 /// from there rather than carrying it in the cursor. `resolved.is_some()` is the
@@ -1835,7 +1842,7 @@ pub enum SkillTestStep {
     /// `when` cell, records the token's modifier (or the elder sign's
     /// expression) as a
     /// [`RecordedModifier`](crate::state::game_state::RecordedModifier) scoped to this test — an `[auto_fail]` records a
-    /// [`Determination`](card_dsl::dsl::Determination) instead — and pushes the
+    /// [`Determination`] instead — and pushes the
     /// outcome's `immediate` part, a scenario symbol's or the elder sign's (RR
     /// ST.4). Nothing computes a total, margin, or verdict: those are ST.5/ST.6
     /// and belong after the symbol effects have resolved.

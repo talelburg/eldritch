@@ -3,7 +3,7 @@ use card_dsl::dsl::{IntExpr, Stat};
 
 use super::*;
 use crate::action::{EngineRecord, InputResponse, PlayerAction};
-use crate::event::FailureReason;
+use crate::event::{FailureReason, SuccessReason};
 use crate::scenario::ScenarioId;
 use crate::state::{
     AbilityAddress, AbilitySource, CardInstanceId, ChaosBag, ChaosToken, DiscardPile,

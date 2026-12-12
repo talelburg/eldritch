@@ -13,7 +13,7 @@ use crate::store::{self, ClientState};
 /// Read-only event log in a drawer. Closed, it is only its toggle, so the board
 /// keeps the whole screen; open, it lies over the board's left side. Renders
 /// every accumulated `LogBatch` oldest-first (newest at the bottom); a header
-/// line per batch then one Debug line per event, each as this account may
+/// line per batch then one line per event, each as this account may
 /// read it ([`ClientState::log_header`](store::ClientState::log_header),
 /// [`ClientState::log_line`](store::ClientState::log_line)). The body stays rendered while
 /// closed, only hidden, so opening the drawer shows the log as it already is.

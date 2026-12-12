@@ -101,6 +101,7 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #1364 | The game's symbols drawn as glyphs from the vendored `arkhamicons` font, in card text, on tile and card-face skill icons, and as the result modal's drawn token, PR #1374; slices #1372, #1373 |
 | #1381 | The event log names a searched or looked-at card, a mulligan's set-aside cards and a weakness set aside from an opening hand only to the account holding the investigator who looked; every other account and every viewer reads "a card", a mulligan's count or a masked code, decided at render against who holds the investigator now, PR #1388; slices #1386, #1387 |
 | #1403 | A frame costs the same at batch 300 as at batch 3: each reader re-renders only when what it shows changes, `use_store()` offers no whole-state `get`, and the event log renders an appended batch as one new row, re-rendering every row only for a `Hello` or a reassignment, PR #1407 |
+| #1448 | The event log prints a skill test's outcome as its performer, skill, total, difficulty and margin, marking an automatic failure or success, and the skill-test panel shows the same numbers, PR #1455 |
 
 ## Ordering
 

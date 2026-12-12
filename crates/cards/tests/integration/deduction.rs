@@ -71,7 +71,7 @@ fn investigate_with_committed_deduction_succeeds_at_shroud_4_via_intellect_icon(
 
     assert_event!(
         result.events,
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     // Deduction discards after the test.
@@ -151,7 +151,7 @@ fn non_investigate_test_does_not_fire_deductions_bonus() {
 
     assert_event!(
         result.events,
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(result.state.locations[&HERE].clues, 1);

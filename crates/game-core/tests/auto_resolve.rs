@@ -49,7 +49,7 @@ use card_dsl::dsl::{
 };
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, Registries};
-use game_core::event::{Event, FailureReason};
+use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::{
     ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx,
 };
@@ -360,6 +360,8 @@ fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
             investigator,
             skill: SkillKind::Willpower,
             reason: FailureReason::AutoFail,
+            total: 0,
+            difficulty: 3,
             by: 3,
         } if *investigator == id
     );
@@ -368,6 +370,8 @@ fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
 
 /// *"the total difficulty of that test is considered 0"* — willpower 5
 /// against difficulty 9 is a loss on the numbers and a success on the card.
+/// The event carries the difficulty compared against, 0, not the 9 announced
+/// at ST.1.
 #[test]
 fn a_card_latched_automatic_success_passes_a_test_it_would_have_lost() {
     let (state, id, card) = board(AUTO_SUCCEED);
@@ -375,8 +379,14 @@ fn a_card_latched_automatic_success_passes_a_test_it_would_have_lost() {
 
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, .. }
-            if *investigator == id
+        Event::SkillTestSucceeded {
+            investigator,
+            skill: SkillKind::Willpower,
+            reason: SuccessReason::AutoSuccess,
+            total: 5,
+            difficulty: 0,
+            margin: 5,
+        } if *investigator == id
     );
     assert_no_event!(session.events(), Event::SkillTestFailed { .. });
 }
@@ -547,10 +557,10 @@ fn a_card_latched_determination_does_not_survive_into_a_later_test() {
     assert_no_event!(second.events(), Event::SkillTestDeterminationLatched { .. });
 }
 
-/// The event log is the client's only narrative channel: without this event
-/// an automatic success renders as a win with a dash where the chaos token
-/// would be and no stated cause. It names the determination and the in-play
-/// instance that latched it.
+/// The event log is the client's only narrative channel, and the outcome
+/// event's reason says that a test was decided automatically, not which card
+/// decided it. This event names the determination and the in-play instance
+/// that latched it.
 #[test]
 fn the_latch_event_names_the_determination_and_its_source() {
     let (state, id, instance_id) = board(AUTO_SUCCEED);

@@ -1,10 +1,12 @@
 //! Display-name helpers for the web UI: resolve entity codes/ids to their
-//! printed names, falling back to the raw code/id when unavailable.
+//! printed names, falling back to the raw code/id when unavailable, and word a
+//! skill test's outcome.
 //!
 //! UI display only — never used for engine input.
 
 use card_dsl::card_data::SkillKind;
 use game_core::card_registry::CardRegistry;
+use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::ScenarioId;
 use game_core::state::CardCode;
 
@@ -22,6 +24,36 @@ pub fn skill_name(skill: SkillKind) -> &'static str {
         SkillKind::Intellect => "Intellect",
         SkillKind::Combat => "Combat",
         SkillKind::Agility => "Agility",
+    }
+}
+
+/// What marks an automatic success, wherever the client words an outcome.
+pub const AUTO_SUCCESS_NOTE: &str = " (auto-success)";
+
+/// What marks an automatic failure, wherever the client words an outcome.
+pub const AUTO_FAIL_NOTE: &str = " (auto-fail)";
+
+/// How a test ended, in the words the event log's line and the panel's result
+/// share: *"succeeded by 1"*, *"failed by 2 (auto-fail)"*. `None` for an event
+/// that isn't a test's outcome. Pure.
+#[must_use]
+pub fn outcome_words(event: &Event) -> Option<String> {
+    match event {
+        Event::SkillTestSucceeded { reason, margin, .. } => {
+            let note = match reason {
+                SuccessReason::AutoSuccess => AUTO_SUCCESS_NOTE,
+                _ => "",
+            };
+            Some(format!("succeeded by {margin}{note}"))
+        }
+        Event::SkillTestFailed { reason, by, .. } => {
+            let note = match reason {
+                FailureReason::AutoFail => AUTO_FAIL_NOTE,
+                _ => "",
+            };
+            Some(format!("failed by {by}{note}"))
+        }
+        _ => None,
     }
 }
 

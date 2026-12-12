@@ -72,7 +72,7 @@ fn willpower_ability_buffs_the_willpower_test_it_is_bought_during() {
 
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(session.state().investigators[&INV].resources, 4);
@@ -84,7 +84,7 @@ fn agility_ability_buffs_the_agility_test_it_is_bought_during() {
 
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0, .. }
             if *investigator == INV
     );
 }
@@ -118,7 +118,7 @@ fn the_same_ability_can_be_bought_again_in_one_test() {
 
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(session.state().investigators[&INV].resources, 2, "3 paid");
@@ -145,7 +145,7 @@ fn the_abilities_stop_being_offered_once_the_resources_run_out() {
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0, .. }
             if *investigator == INV
     );
 }

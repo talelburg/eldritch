@@ -102,7 +102,7 @@ fn minus_two_shroud_turns_a_failing_investigation_into_a_success() {
     let r = activate(board(2, 4, true));
     assert_event!(
         r.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     assert_event!(r.events(), Event::CluePlaced { investigator, .. } if *investigator == INV);
@@ -122,7 +122,7 @@ fn reduced_shroud_clamps_at_zero() {
     let r = activate(board(0, 1, true));
     assert_event!(
         r.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(supplies(r.state()), Some(2), "1 supply spent");
@@ -184,7 +184,7 @@ fn fog_and_flashlight_compose_into_one_shroud() {
     // Intellect 2 + 0 = 2 against that difficulty → success by 0.
     assert_event!(
         r.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     assert!(
@@ -213,7 +213,7 @@ fn the_clamp_applies_once_after_both_modifiers() {
     );
     assert_event!(
         r.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
 }

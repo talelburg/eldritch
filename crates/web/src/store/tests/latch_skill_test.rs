@@ -1,9 +1,13 @@
 use super::*;
 
+/// A willpower test against 3, succeeding by `margin`.
 fn succeeded(margin: i8) -> Event {
     Event::SkillTestSucceeded {
         investigator: InvestigatorId(1),
         skill: SkillKind::Willpower,
+        reason: SuccessReason::Total,
+        total: 3 + margin,
+        difficulty: 3,
         margin,
     }
 }
@@ -58,6 +62,8 @@ fn applied_latches_the_revealed_token_across_batches() {
                 investigator: InvestigatorId(1),
                 skill: SkillKind::Combat,
                 reason: FailureReason::Total,
+                total: 2,
+                difficulty: 3,
                 by: 1,
             }],
         ),
@@ -186,7 +192,7 @@ fn hello_whose_log_ends_a_test_shows_no_result() {
             2,
             vec![
                 LogBatch::setup(vec![Event::ScenarioStarted]),
-                answered_batch(vec![started(4), succeeded(2)]),
+                answered_batch(vec![started(3), succeeded(2)]),
                 answered_batch(vec![Event::SkillTestEnded {
                     investigator: InvestigatorId(1),
                 }]),
@@ -274,7 +280,7 @@ fn the_end_of_a_test_clears_its_result() {
 }
 
 /// A new test clears the previous one's result, as it clears its token: the
-/// panel must never pair this test's difficulty with the last one's outcome.
+/// panel must never show the last one's outcome under this test's header.
 #[test]
 fn a_new_test_clears_the_previous_tests_result() {
     let mut s = ClientState {

@@ -68,7 +68,7 @@ fn willpower_test_succeeds_at_difficulty_4_after_playing_holy_rosary() {
     let result = test_committing_nothing(after_play, SkillKind::Willpower, 4);
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0, .. }
             if *investigator == INV
     );
 }

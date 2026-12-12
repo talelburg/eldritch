@@ -1,6 +1,6 @@
 use card_dsl::card_data::SkillKind;
 use game_core::engine::{ChoiceOption, OptionId};
-use game_core::event::FailureReason;
+use game_core::event::{FailureReason, SuccessReason};
 use game_core::scenario::ScenarioId;
 use game_core::state::{CardCode, GameStateBuilder};
 use game_core::test_support;
@@ -15,6 +15,7 @@ mod create_answer;
 mod delete_answer;
 mod latch_skill_test;
 mod log_header;
+mod log_line;
 mod other;
 mod receive;
 mod reduce;

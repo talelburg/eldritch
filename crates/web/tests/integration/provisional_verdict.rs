@@ -11,17 +11,23 @@
 //! the live test frame instead, and the engine keeps that frame current between
 //! two Lucky!s.
 //!
+//! Lita Chantler 01117's reaction, *"When an investigator at your location
+//! successfully attacks a \[\[Monster\]\] enemy: That investigator deals +1
+//! damage."*, is offered in the same cell on a success.
+//!
 //! **Native, not wasm**: it drives the engine and folds each step's state
 //! through the real `store::reduce`, as `skill_test_result_across_batches.rs`
 //! does. Runs against `cards::TEST_REGISTRIES`.
 #![cfg(not(target_arch = "wasm32"))]
 
 use cards::TEST_REGISTRIES;
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{EngineOutcome, OptionTarget};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind,
 };
-use game_core::test_support::{seat, TestSession};
+use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
 use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, LogPosition, ServerMessage};
@@ -29,6 +35,10 @@ use web::skill_test_panel;
 use web::store::{self, ClientState};
 
 const LUCKY: &str = "01080";
+const LITA: &str = "01117";
+const WENDY: &str = "01005";
+const WENDYS_AMULET: &str = "01014";
+const GHOUL_MINION: &str = "01160";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The client after `session`'s last step: its state and its events.
@@ -85,5 +95,37 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     assert_eq!(
         skill_test_panel::provisional_verdict(&client(&window)).as_deref(),
         Some("Failing by 1")
+    );
+}
+
+/// With Wendy's Amulet in play her elder sign succeeds automatically, so combat
+/// 1, +1 from Lita, is compared against 0 rather than the Ghoul Minion's 2.
+#[test]
+fn litas_window_marks_an_automatic_success() {
+    const HERE: LocationId = LocationId(1);
+    const GHOUL: EnemyId = EnemyId(100);
+    let window = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .as_card(WENDY)
+                .at(HERE)
+                .in_play([WENDYS_AMULET, LITA]),
+        )
+        .with_location(location(HERE))
+        .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).engaged_with(INV))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::ElderSign]))
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::Fight {
+            investigator: INV,
+            enemy: GHOUL,
+        })
+        .commit(&[]);
+    let lita = window.state().card(INV, LITA);
+    assert_eq!(window.offered_at(&lita), 1, "{:?}", window.prompt());
+    assert_eq!(
+        skill_test_panel::provisional_verdict(&client(&window)).as_deref(),
+        Some("Succeeding by 2 (auto-success)")
     );
 }
