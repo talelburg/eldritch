@@ -9,7 +9,9 @@
 //!
 //! A choice among cards outside play goes in the card modal for the account
 //! answering it, and as a row on the chooser's tab for everyone else
-//! ([`CardChoice`]).
+//! ([`CardChoice`]). An encounter card just drawn goes in the middle of every
+//! account's screen, with the Resolve button for the one answering
+//! ([`DrawnCard`]).
 
 use game_core::engine::{self, EngineOutcome, InputRequest, OptionTarget, Responder};
 use game_core::state::investigator::InvestigatorId;
@@ -20,6 +22,7 @@ use protocol::{AccountId, LogPosition};
 use crate::card_modal;
 use crate::choice_row::ChoiceRow;
 use crate::decision;
+use crate::drawn_card::{self, DrawnCard};
 use crate::store::{self, ClientState};
 
 /// Every placement the live prompt gets on this client.
@@ -40,6 +43,10 @@ pub struct PromptLayout {
     /// Where a choice among cards outside play goes, when the live prompt is
     /// one: see [`CardChoice`].
     pub card_choice: Option<CardChoice>,
+    /// The encounter card just drawn, while its draw waits to be resolved:
+    /// with the Resolve button for the account that answers, and alone for
+    /// every other account, viewers included.
+    pub drawn_card: Option<DrawnCard>,
 }
 
 /// Where a choice among cards outside play goes, for this client's account.
@@ -353,11 +360,14 @@ fn reassign_control(investigator: InvestigatorId) -> AnyView {
 /// at a position other than [`OpenTab::prompt`].
 ///
 /// A choice among cards outside play goes in the card modal for the account
-/// answering it, and as a row on the chooser's tab for every other account.
+/// answering it, and as a row on the chooser's tab for every other account. An
+/// encounter card just drawn is shown to every account, and only the one that
+/// answers for the drawer can resolve it.
 #[must_use]
 pub fn layout(state: &ClientState, open_tab: OpenTab) -> PromptLayout {
     let mut placed = placements(state);
     placed.card_choice = card_choice(state);
+    placed.drawn_card = drawn_card::live_drawn_card(state);
     placed.tabs = tabs(state, &placed);
     let opened = next_open(state, &placed, open_tab);
     placed.open_investigator = opened;
@@ -586,11 +596,13 @@ fn seat_rank(state: &ClientState, id: InvestigatorId) -> (usize, InvestigatorId)
 
 /// Whether the prompt's text stays off a strip: on the open turn, which the
 /// turn control on the board already offers (ADR 0011), and while a decision
-/// modal or the card modal is up, which shows the text itself.
+/// modal, the card modal or the drawn card's modal is up, which shows the text
+/// itself or the card it names.
 pub(crate) fn suppresses_text(state: &ClientState, request: &InputRequest) -> bool {
     matches!(request.target, Some(OptionTarget::TurnControl(_)))
         || decision::modal_is_live(state)
         || card_modal::modal_is_live(state)
+        || drawn_card::modal_is_live(state)
 }
 
 #[cfg(test)]

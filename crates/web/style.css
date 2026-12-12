@@ -1010,6 +1010,30 @@ a { color: var(--accent); }
     font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; flex: none;
 }
 
+/* Drawn encounter card (#1451): who drew, and the card, centred for every
+   account while the draw waits to be resolved. Alone, it floats over a board
+   that stays usable, in the skill-test panel's band, so a menu or popover
+   opened there shows above it. For the account that resolves it, it is a modal
+   in the modals' band, framed and over a scrim. Draggable: the image takes no
+   pointer events, so a press on it moves the card rather than starting the
+   browser's own image drag. */
+.drawn-card-backdrop { position: fixed; inset: 0; z-index: 28; }
+.drawn-card {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 10;
+    display: flex; flex-direction: column; align-items: center; gap: 0.6rem;
+    cursor: grab; max-width: 92vw; max-height: 88vh; overflow-y: auto;
+    background: var(--surface); border: 2px solid var(--line); border-radius: 6px; padding: 0.8rem 1.2rem;
+    box-shadow: 0 4px 16px var(--shadow);
+}
+.drawn-card--modal { z-index: 29; border-color: var(--accent); box-shadow: 0 6px 24px var(--shadow-modal); }
+.drawn-card-header { margin: 0; font-weight: bold; }
+.drawn-card .card-image > img { pointer-events: none; }
+.drawn-card-resolve {
+    background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
+    padding: 0.4rem 1.4rem; font-weight: bold; cursor: pointer;
+}
+.drawn-card-resolve:hover { background: var(--accent-hover); }
+
 /* Version-mismatch overlay (#770): the same scrim-and-card shape as the
    skill-test modal, stacked above every other overlay (including the pre-game
    screens at 30) and the toast (40). The state is terminal — the transport has
@@ -1118,6 +1142,8 @@ a { color: var(--accent); }
    here so the room is the same before the image loads. */
 .card-image--whole > img { width: 12rem; height: auto; aspect-ratio: 300 / 419; }
 .card-modal .card-image--whole > img { width: 15rem; }
+/* A drawn encounter card is the one thing to read: ArkhamDB's native size. */
+.drawn-card .card-image--whole > img { width: 300px; }
 
 /* === #1435 card images in play and in the threat area === */
 /* A card in play, in the threat area or engaged is its card image, a little

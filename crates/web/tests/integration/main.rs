@@ -28,6 +28,7 @@ mod context_menu;
 mod decision_modal;
 mod delete_game;
 mod double_click;
+mod drawn_card;
 mod encounter_deck;
 mod enemy_card;
 mod entity_names;

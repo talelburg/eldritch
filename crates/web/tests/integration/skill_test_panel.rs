@@ -658,6 +658,8 @@ async fn a_hand_card_in_the_dock_can_be_committed_while_the_panel_is_up() {
     h.pump().await;
     h.find(".encounter-draw").click();
     h.pump().await;
+    h.find(".drawn-card-resolve").click();
+    h.pump().await;
 
     assert!(
         !h.absent(".skill-test-panel"),

@@ -2,13 +2,16 @@ use std::collections::BTreeSet;
 
 use game_core::engine::{ChoiceOption, InputRequest, OptionId};
 use game_core::scenario::ScenarioEnding;
-use game_core::state::{DeckIndex, GameState, GameStateBuilder};
-use game_core::test_support::{self, seat};
+use game_core::state::{
+    CardCode, DeckIndex, GameState, GameStateBuilder, MythosPhaseFrame, MythosResume, Phase,
+};
+use game_core::test_support::{self, seat, TestSession};
 use protocol::lobby::Member;
 use protocol::{Assignment, ServerMessage};
 
 use crate::card_image::CardBack;
 use crate::choice_row::RowCards;
+use crate::drawn_card::DrawnCard;
 
 use super::*;
 
@@ -27,6 +30,11 @@ const JO: AccountId = AccountId(4);
 
 /// The four investigators, seated Roland, Daisy, Agnes, Wendy.
 fn table() -> GameState {
+    seated().build()
+}
+
+/// [`table`], still to be built.
+fn seated() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(seat(ROLAND.0).as_card("01001"))
@@ -34,7 +42,6 @@ fn table() -> GameState {
         .with_seat(seat(DAISY.0).as_card("01002"))
         .with_seat(seat(AGNES.0).as_card("01004"))
         .with_seating([ROLAND, DAISY, AGNES, WENDY])
-        .build()
 }
 
 /// Tal, Sam, Alex and Jo, in the order they joined.
@@ -613,6 +620,83 @@ fn every_other_account_gets_the_searched_area_as_a_row_on_the_searchers_tab() {
 fn a_prompt_choosing_no_card_places_no_card_choice() {
     for you in [TAL, SAM, ALEX] {
         assert_eq!(layout_of(&seen_by(you, daisys_horror())).card_choice, None);
+    }
+}
+
+/// Daisy has drawn Ancient Evils 01166 in the Mythos phase, and the game waits
+/// for Sam to resolve it.
+fn daisy_drew_ancient_evils() -> TestSession {
+    let mut state = seated()
+        .with_phase(Phase::Mythos)
+        .with_phase_anchor(MythosPhaseFrame {
+            resume: MythosResume::AfterDraws,
+        })
+        .with_mythos_draw_remaining([DAISY, AGNES])
+        .with_agenda_deck(["01105"])
+        .with_encounter_deck(["01166"])
+        .build();
+    state.interactive_acknowledge = true;
+    TestSession::new(state, cards::TEST_REGISTRIES).confirm()
+}
+
+/// The client of `you` at the prompt `session` rests at.
+fn watching(you: AccountId, session: &TestSession) -> ClientState {
+    ClientState {
+        game: Some(session.state().clone()),
+        ..seen_by(you, session.prompt().clone())
+    }
+}
+
+#[test]
+fn the_account_answering_for_the_drawer_gets_the_drawn_card_with_resolve() {
+    let state = watching(SAM, &daisy_drew_ancient_evils());
+    let placed = layout_of(&state);
+    assert_eq!(
+        placed.drawn_card,
+        Some(DrawnCard {
+            drawer: "Daisy Walker".to_owned(),
+            code: CardCode::new("01166"),
+            resolve: Some(OptionId(0)),
+        })
+    );
+    // The modal is the prompt's sole surface.
+    let request = state.answerable_request().expect("Sam answers");
+    assert!(suppresses_text(&state, &request));
+}
+
+/// Every other account sees the card with no button, whether it holds an
+/// investigator or not, and waits as it does for any prompt.
+#[test]
+fn every_other_account_gets_the_drawn_card_alone() {
+    let session = daisy_drew_ancient_evils();
+    for you in [TAL, JO, ALEX] {
+        let placed = layout_of(&watching(you, &session));
+        assert_eq!(
+            placed.drawn_card,
+            Some(DrawnCard {
+                drawer: "Daisy Walker".to_owned(),
+                code: CardCode::new("01166"),
+                resolve: None,
+            }),
+            "{you:?}"
+        );
+        assert_eq!(placed.spinners(), [DAISY], "{you:?}");
+        assert_eq!(
+            placed.above_board,
+            Some(waiting_strip(
+                "Waiting for Sam: Daisy Walker: Resolve Ancient Evils."
+            )),
+            "{you:?}"
+        );
+    }
+}
+
+#[test]
+fn no_account_sees_the_drawn_card_once_it_is_resolved() {
+    let session = daisy_drew_ancient_evils().pick(OptionTarget::DrawnEncounterCard);
+    session.assert_at_encounter_draw();
+    for you in [SAM, TAL, ALEX] {
+        assert_eq!(layout_of(&watching(you, &session)).drawn_card, None);
     }
 }
 

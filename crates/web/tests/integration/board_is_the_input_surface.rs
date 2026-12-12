@@ -111,19 +111,23 @@ async fn a_whole_turn_is_driven_from_the_board_alone() {
     h.find(".encounter-draw").click();
     h.pump().await;
 
-    // 4. Rotting Remains' revelation opens a Willpower test. Its commit prompt has
+    // 4. The drawn card waits in its modal until it is resolved.
+    h.find(".drawn-card-resolve").click();
+    h.pump().await;
+
+    // 5. Rotting Remains' revelation opens a Willpower test. Its commit prompt has
     //    no board home, so the strip — the floor — carries it. Commit nothing.
     h.find(".dock .prompt-strip .confirm").click();
     h.pump().await;
 
-    // 5. The result lands on the skill-test panel, carrying the acknowledge
+    // 6. The result lands on the skill-test panel, carrying the acknowledge
     //    pause's only Confirm. This is the prompt the flat bar rendered
     //    identically to the encounter draw, which is why the collision went
     //    unnoticed until now.
     h.find(".skill-test-panel .stp-confirm").click();
     h.pump().await;
 
-    // 6. Nothing was ever stranded, and no flat bar existed to catch it if it had
+    // 7. Nothing was ever stranded, and no flat bar existed to catch it if it had
     //    been. Asserted against the app's real overlay composition.
     assert!(
         document()
