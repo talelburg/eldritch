@@ -5,10 +5,11 @@
 //! wasm32-only (browser DOM).
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::SkillKind;
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
 use game_core::event::{Event, SuccessReason};
 use game_core::state::card::CardCode;
-use game_core::state::{GameStateBuilder, InvestigatorId, SkillKind};
+use game_core::state::{GameStateBuilder, InvestigatorId};
 use game_core::test_support::{self, seat};
 use js_sys::Promise;
 use leptos::prelude::*;
