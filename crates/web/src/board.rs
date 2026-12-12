@@ -20,6 +20,7 @@ use crate::choice_row::{ChoiceRow, ChoiceRowView};
 use crate::controls::{AnchoredControl, PlayerDeckView};
 use crate::enemy_card::EnemyCard;
 use crate::investigator_block::{skill_band, stat_ledger, InvestigatorCardView};
+use crate::modified_stats::{self, ModifiedStats};
 use crate::pile::Pile;
 use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout, Tab};
 use crate::store::{self, ClientState};
@@ -241,6 +242,9 @@ fn tabs_view(tabs: Vec<TabShown>) -> impl IntoView {
 struct PanelShown {
     /// The investigator.
     inv: Investigator,
+    /// Their modified values, which cards outside their own area change too
+    /// (a teammate's Lita Chantler 01117).
+    stats: ModifiedStats,
     /// The enemies engaged with them, in their threat area.
     engaged: Vec<Enemy>,
     /// Their actions left, additional ones included.
@@ -278,6 +282,7 @@ fn panel_shown(
     let inv = game.investigators.get(&investigator)?;
     Some(PanelShown {
         inv: inv.clone(),
+        stats: modified_stats::modified_stats(game, cards, investigator),
         engaged: game
             .enemies
             .values()
@@ -337,9 +342,9 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
                 <div class="investigator-block">
                     <div class="investigator-card">
                         <InvestigatorCardView instance=inv.investigator_card.clone()/>
-                        {skill_band(inv.skills)}
+                        {skill_band(&shown.stats)}
                     </div>
-                    {stat_ledger(inv, actions)}
+                    {stat_ledger(inv, &shown.stats, actions)}
                     <div class="inv-piles">
                         // Each investigator shows their *own* deck, so a
                         // multiplayer board never leaves a count ambiguous.

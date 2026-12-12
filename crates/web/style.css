@@ -1176,7 +1176,7 @@ a { color: var(--accent); }
 .investigator-card .card-image--slot { height: 30cqh; }
 .investigator-card .card-image--slot.broken { height: auto; }
 /* The skill band beneath it, the card's width: four equal sections, each the
-   skill's glyph and printed value in parchment on the skill's colour. The
+   skill's glyph and modified value in parchment on the skill's colour. The
    glyph keeps the font's own weight, at the value's size, so it reads. */
 .investigator-card { display: flex; flex-direction: column; }
 .skill-band { display: flex; overflow: hidden; border-radius: 0 0 4px 4px; }
@@ -1190,6 +1190,20 @@ a { color: var(--accent); }
 .skill-band-section--intellect { background: var(--skill-intellect); }
 .skill-band-section--combat { background: var(--skill-combat); }
 .skill-band-section--agility { background: var(--skill-agility); }
+/* A modified value (`modified_stats.rs`) carries an arrow for the way it moved
+   from the printed one. On the band it sits in the section's corner, out of
+   the flow, in the band's parchment, since green or red would be lost on the
+   skill colours; the ledger colours the value instead. */
+.modified { cursor: help; }
+.modified--up::after { content: "▲"; }
+.modified--down::after { content: "▼"; }
+.skill-band-section.modified { position: relative; }
+.skill-band-section.modified::after {
+    position: absolute; top: 0; right: 0.15em; font-size: 0.6em; line-height: 1.2;
+}
+.inv-ledger .modified::after { margin-left: 0.2em; font-size: 0.8em; }
+.inv-ledger .modified--up { color: var(--active); }
+.inv-ledger .modified--down { color: var(--enemy); }
 /* The stat ledger beside them: one name / value row per stat, ruled off from
    the card. */
 .inv-ledger {

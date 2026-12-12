@@ -111,7 +111,7 @@ async fn the_ledger_beside_the_card_reads_each_stat_by_name() {
             "Status"
         ])
     );
-    // Health and sanity read as what remains of the printed maximum.
+    // Health and sanity read as what remains of the maximum.
     assert_eq!(common::text_of(&ledger, ".inv-hp dd"), "7/9");
     assert_eq!(common::text_of(&ledger, ".inv-san dd"), "4/5");
     assert!(
@@ -182,7 +182,7 @@ fn rolands_band() -> Vec<(String, String, String, String)> {
 }
 
 #[wasm_bindgen_test]
-async fn the_skill_band_reads_each_printed_skill_on_its_colour() {
+async fn the_skill_band_reads_each_skill_on_its_colour() {
     let block = rolands_block().await;
     assert_eq!(band_sections(&block), rolands_band());
 }
