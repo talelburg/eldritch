@@ -92,7 +92,7 @@ pub enum DrawnToken {
 #[must_use]
 pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
     let result = state.last_skill_test_result.as_ref()?;
-    let (total, difficulty) = compared(state)?;
+    let Comparison { total, difficulty } = logged_comparison(state)?;
     Some(SkillTestSummary {
         total,
         difficulty,
@@ -118,20 +118,29 @@ pub fn token_line(state: &ClientState) -> Option<TokenLine> {
         Some(RevealedToken { token, resolution }) => {
             Some(TokenLine::Drawn(drawn_token(token, resolution)))
         }
-        None => compared(state).map(|_| TokenLine::NoneDrawn),
+        None => logged_comparison(state).map(|_| TokenLine::NoneDrawn),
     }
 }
 
-/// The total and the difficulty ST.6 compared, from the result the store
-/// holds. `None` while it holds none.
-fn compared(state: &ClientState) -> Option<(i8, i8)> {
+/// The two numbers ST.6 compares.
+struct Comparison {
+    total: i8,
+    difficulty: i8,
+}
+
+/// The comparison the test was decided by, from the result the store holds.
+/// `None` while it holds none.
+fn logged_comparison(state: &ClientState) -> Option<Comparison> {
     match state.last_skill_test_result.as_ref()? {
         Event::SkillTestSucceeded {
             total, difficulty, ..
         }
         | Event::SkillTestFailed {
             total, difficulty, ..
-        } => Some((*total, *difficulty)),
+        } => Some(Comparison {
+            total: *total,
+            difficulty: *difficulty,
+        }),
         // The store latches nothing else into this slot.
         _ => None,
     }
@@ -146,9 +155,11 @@ fn capitalized(words: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The hand cards this account has `selected` at a live commit prompt, the
-/// performer's or a helper's: what the [`header`] and the [`pill`] preview.
-/// `selected` holds option ids, as [`MultiSelect::selected`] does. Pure.
+/// The hand cards this account has `selected` at a live commit prompt, which
+/// the [`header`] and the [`pill`] preview. Pure.
+///
+/// The prompt is the performer's or a helper's. `selected` holds option ids, as
+/// [`MultiSelect::selected`] does.
 ///
 /// Empty for an account not answering the prompt, and for a `PickMultiple`
 /// that is not a commit, such as the mulligan.
@@ -175,9 +186,9 @@ pub fn previewed_cards(state: &ClientState, selected: &BTreeSet<u32>) -> Vec<Car
         .collect()
 }
 
-/// The panel's header for the in-flight test: its performer, then its
-/// [numbers](skill_vs), as *"Roland Banks — Intellect 6 vs 3"*. `None` while no
-/// test is in flight. Pure.
+/// The panel's header for the in-flight test: its performer, its skill, and the
+/// total skill value against the difficulty, as *"Roland Banks — Intellect 6 vs
+/// 3"*. `None` while no test is in flight. Pure.
 ///
 /// `previewed` is this account's [selection](previewed_cards) at a commit
 /// prompt.
@@ -221,7 +232,7 @@ pub fn pill(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -
 fn skill_vs(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
     let game = state.game.as_ref()?;
     let skill = names::skill_name(game.current_skill_test()?.skill);
-    if let Some((total, difficulty)) = compared(state) {
+    if let Some(Comparison { total, difficulty }) = logged_comparison(state) {
         return Some(format!("{skill} {total} vs {difficulty}"));
     }
     let now = engine::verdict_as_it_stands(game, cards, &[])?;
@@ -720,9 +731,9 @@ mod tests {
         assert_eq!(token_line(&holding(None, None)), None);
     }
 
-    /// From its reveal on, whatever the test does next: a symbol token whose
-    /// ST.4 effect suspends strands the reveal in an earlier batch than the
-    /// result (#787).
+    /// Regression for #787: the token stays on its line whatever the test does
+    /// next, though a symbol token whose ST.4 effect suspends strands the reveal
+    /// in an earlier batch than the result.
     #[test]
     fn the_token_line_shows_from_the_reveal_until_the_test_ends() {
         let drawn = Some(TokenLine::Drawn(DrawnToken::Numeric(1)));
@@ -786,6 +797,7 @@ mod tests {
     const WENDY: InvestigatorId = InvestigatorId(2);
     const HERE: LocationId = LocationId(10);
     const ROLAND_BANKS: &str = "01001";
+    const WENDY_ADAMS: &str = "01005";
     const GUTS: &str = "01089";
     const PERCEPTION: &str = "01090";
     const DEDUCTION: &str = "01039";
@@ -794,12 +806,20 @@ mod tests {
     /// [`roland_testing`] with `n` Guts 01089 committed by Roland, his test
     /// stacked on his own turn.
     fn roland_testing_with(skill: SkillKind, difficulty: i8, n: usize) -> ClientState {
-        let mut game = GameStateBuilder::new()
+        let roland = seat(1).as_card(ROLAND_BANKS).at(HERE);
+        test_on(here().with_seat(roland), skill, difficulty, n)
+    }
+
+    /// A board with the one location `HERE`, and nobody seated yet.
+    fn here() -> GameStateBuilder {
+        GameStateBuilder::new()
             .with_registries(cards::TEST_REGISTRIES)
-            .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE))
             .with_location(location(HERE))
-            .open_turn(ROLAND)
-            .build();
+    }
+
+    /// [`roland_testing_with`] on `board`, which seats Roland.
+    fn test_on(board: GameStateBuilder, skill: SkillKind, difficulty: i8, n: usize) -> ClientState {
+        let mut game = board.open_turn(ROLAND).build();
         let mut test = test_support::test_skill_test(
             SkillTestId(0),
             ROLAND,
@@ -843,14 +863,12 @@ mod tests {
     /// that holds him iff `holds_roland`, and Perception 01090 (two
     /// `[intellect]`), Deduction 01039 (one) and Guts in his hand.
     fn choosing(outcome: EngineOutcome, holds_roland: bool) -> ClientState {
+        let roland = seat(1)
+            .as_card(ROLAND_BANKS)
+            .at(HERE)
+            .hand([GUTS, PERCEPTION, DEDUCTION]);
         let mut state = at(outcome, holds_roland);
-        state.game = roland_testing(SkillKind::Intellect, 3).game;
-        state
-            .game
-            .as_mut()
-            .and_then(|game| game.investigators.get_mut(&ROLAND))
-            .expect("Roland is seated")
-            .hand = [GUTS, PERCEPTION, DEDUCTION].map(CardCode::new).to_vec();
+        state.game = test_on(here().with_seat(roland), SkillKind::Intellect, 3, 0).game;
         state
     }
 
@@ -891,6 +909,28 @@ mod tests {
         assert_eq!(
             pill(&state, CARDS, &previewed).as_deref(),
             Some("Intellect 3 → 4 vs 3 · ST.2 · 0 committed"),
+        );
+    }
+
+    /// Wendy, beside Roland, is asked to commit to his test: the card she
+    /// selects is the one in her hand, not the one at that place in his.
+    #[test]
+    fn a_helpers_selection_previews_the_card_in_the_helpers_own_hand() {
+        let board = here()
+            .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE).hand([DEDUCTION]))
+            .with_seat(seat(2).as_card(WENDY_ADAMS).at(HERE).hand([PERCEPTION]))
+            .with_seating([ROLAND, WENDY]);
+        let mut state = test_on(board, SkillKind::Intellect, 3, 0);
+        state.you = Some(AccountId(1));
+        state.assigned = Assignment::all_to(AccountId(1), [WENDY]);
+        state.outcome = Some(test_support::awaiting_commit_input_for(
+            "Commit up to one card",
+            WENDY,
+            &[0],
+        ));
+        assert_eq!(
+            header_selecting(&state, [0]),
+            "Roland Banks — Intellect 3 → 5 vs 3"
         );
     }
 

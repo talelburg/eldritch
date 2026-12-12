@@ -105,8 +105,10 @@ fn hyperawareness_raises_the_total_by_one_for_each_payment() {
     let card = session.state().card(ROLAND, HYPERAWARENESS);
     assert_eq!(read(&session), (3, 3));
 
-    let session = session.pick_nth_at(card, INTELLECT_ABILITY);
+    let session = session.pick_nth_at(card.clone(), INTELLECT_ABILITY);
     assert_eq!(read(&session), (4, 3));
+    let session = session.pick_nth_at(card, INTELLECT_ABILITY);
+    assert_eq!(read(&session), (5, 3));
 }
 
 /// Roland's Intellect test against 6, driven to Lucky!'s window with `copies`

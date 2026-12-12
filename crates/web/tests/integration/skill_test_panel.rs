@@ -5,8 +5,9 @@
 //! the cards selected at a commit prompt. It says how the test stands in
 //! Lucky!'s `when` window. Fed a `SkillTestStarted` batch and then a resolution
 //! batch (the chaos token and the outcome) through the store, it renders the
-//! token, total-vs-difficulty and outcome lines, carries the acknowledge pause's **only** Confirm, and cannot be
-//! dismissed by anything else. It keeps the result through ST.7.
+//! token, total-vs-difficulty and outcome lines, carries the acknowledge
+//! pause's **only** Confirm, and cannot be dismissed by anything else. It keeps
+//! the result through ST.7.
 //!
 //! It has no scrim: the dock and the board take input while it is up, and the
 //! decision and card modals stack above it.

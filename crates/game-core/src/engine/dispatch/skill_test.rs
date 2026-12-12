@@ -1315,9 +1315,10 @@ pub(crate) fn verdict(state: &GameState, cards: &CardRegistry) -> ResolvedTest {
 }
 
 /// The in-flight skill test's verdict as it would stand if it were determined
-/// now, RR ST.5–ST.6 read off the board: the total modified skill value,
+/// now, or `None` with no test in flight.
+///
+/// It is RR ST.5–ST.6 read off the board: the total modified skill value,
 /// compared against the current difficulty, with any determination applied.
-/// `None` with no test in flight.
 ///
 /// A pure read at any point of the test, and the calculation that decides it,
 /// so a client can show the total before the verdict and never disagree with
@@ -1349,9 +1350,10 @@ pub fn verdict_as_it_stands(
     // that changed it after initiation has changed this test.
     let difficulty = current_difficulty(state, cards);
 
-    // ST.5 modified skill value — read off the board as the ST.4 symbol effects
-    // left it, with the revealed token's own row already among the modifiers
-    // it folds and the clamp applied once at the end.
+    // ST.5 modified skill value, read off the board as it stands, with the
+    // clamp applied once at the end. By the time ST.5 itself runs, the ST.4
+    // symbol effects have left their mark on that board, and the revealed
+    // token's own row is among the modifiers it folds.
     let committed = t.committed.iter().map(|card| &card.code).chain(previewed);
     let total = sum_skill_value(state, cards, t.investigator, t.skill, t.kind, committed);
     // Both quantities above already carry the ST.6 substitution, applied as
@@ -2634,9 +2636,9 @@ fn sum_skill_value<'a>(
 /// that the clamp stays last (see [`sum_skill_value`]) and so the breakdown
 /// can say which committed card bought which point.
 ///
-/// Reads the codes the commit hop moved into limbo, **not** the hand — the
-/// ST.2→ST.3 player window sits between the commit and this sum and is free to
-/// mutate the hand.
+/// The caller names the codes: those the commit hop moved into limbo, and any
+/// a client previews. A committed card is **not** looked up in the hand, which
+/// the ST.2→ST.3 player window between the commit and ST.5 is free to mutate.
 fn push_committed_icons<'a>(
     cards: &CardRegistry,
     out: &mut ModifierBreakdown,

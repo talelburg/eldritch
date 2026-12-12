@@ -165,11 +165,7 @@ fn wendys_window_shows_the_token_beside_a_total_it_is_not_in() {
         .session()
         .test_skill(INV, SkillKind::Willpower, 3)
         .commit(&[]);
-    let wendy = OptionTarget::CardInstance(
-        window.state().investigators[&INV]
-            .investigator_card
-            .instance_id,
-    );
+    let wendy = window.state().investigator_card(INV);
     assert_eq!(window.offered_at(&wendy), 1, "{:?}", window.prompt());
 
     let shown = client(&window);
