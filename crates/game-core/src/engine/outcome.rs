@@ -126,6 +126,12 @@ pub enum OptionTarget {
         /// Its position, 0 being the top card.
         index: DeckIndex,
     },
+    /// The encounter card just drawn, while its draw waits to be acknowledged
+    /// ([`AcknowledgeDraw`](crate::state::Continuation::AcknowledgeDraw)). It
+    /// is in limbo, in no zone, so it has no position to name; the host reads
+    /// its code from
+    /// [`GameState::resolving_encounter_card`](crate::state::GameState::resolving_encounter_card).
+    DrawnEncounterCard,
     /// A card in an investigator's discard pile, by its position in the pile
     /// (Scavenging 01073's Item).
     DiscardCard {

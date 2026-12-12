@@ -16,6 +16,8 @@ use crate::decision::DecisionView;
 use crate::decision::{self, DecisionLive};
 #[cfg(target_arch = "wasm32")]
 use crate::delete_game::DeleteDialog;
+#[cfg(target_arch = "wasm32")]
+use crate::drawn_card::DrawnCardView;
 use crate::event_log::EventLogView;
 #[cfg(target_arch = "wasm32")]
 use crate::home::HomeView;
@@ -227,10 +229,11 @@ fn BoardStrip() -> impl IntoView {
     }
 }
 
-/// The board's in-game overlays: the skill-test panel, the decision modal and
-/// the card modal. Each is its own viewport-fixed overlay, and all of them
-/// sit inside the lockout wrapper with the board. The panel comes first, and
-/// its stylesheet band is below the modals', which can open during a test.
+/// The board's in-game overlays: the skill-test panel, the decision modal, the
+/// card modal and the drawn encounter card. Each is its own viewport-fixed
+/// overlay, and all of them sit inside the lockout wrapper with the board. The
+/// panel comes first, and its stylesheet band is below the modals', which can
+/// open during a test.
 #[component]
 fn BoardOverlays() -> impl IntoView {
     view! {
@@ -240,6 +243,7 @@ fn BoardOverlays() -> impl IntoView {
                 <SkillTestPanel/>
                 <DecisionView/>
                 <CardModalView/>
+                <DrawnCardView/>
             }.into_any() }
             #[cfg(not(target_arch = "wasm32"))]
             { ().into_any() }

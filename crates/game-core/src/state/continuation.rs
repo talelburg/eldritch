@@ -264,6 +264,8 @@ pub enum Continuation {
     AdvanceReverse(AdvanceReverseFrame),
     /// See [`AcknowledgeForcedFrame`].
     AcknowledgeForced(AcknowledgeForcedFrame),
+    /// See [`AcknowledgeDrawFrame`].
+    AcknowledgeDraw(AcknowledgeDrawFrame),
     /// A skill test is mid-resolution. Carries the in-flight test's data
     /// directly. Pushed at test start; popped when the test fully
     /// resolves. At most one is ever on the stack (no nesting today);
@@ -345,6 +347,7 @@ impl_frame!(TimingPointWindow, TimingPointWindowFrame);
 impl_frame!(FastWindow, FastWindowFrame);
 impl_frame!(AdvanceReverse, AdvanceReverseFrame);
 impl_frame!(AcknowledgeForced, AcknowledgeForcedFrame);
+impl_frame!(AcknowledgeDraw, AcknowledgeDrawFrame);
 impl_frame!(SkillTest, InFlightSkillTest);
 impl_frame!(HunterMove, HunterChoice);
 impl_frame!(EngagementTie, EngagementTieFrame);
@@ -661,6 +664,8 @@ impl Continuation {
                 // Not queued by an emit either, but the rest of a native's
                 // effect is owed work the same way (ADR 0020).
                 | Continuation::NativeTail(_)
+                // Sits above a queued draw condition, whose card it shows.
+                | Continuation::AcknowledgeDraw(_)
                 // Marks an effect that is still resolving above it, so it is
                 // owed work exactly as that effect's frames are.
                 | Continuation::EffectBase(_)
@@ -722,12 +727,13 @@ impl Continuation {
             ),
             // Mandatory resolution that rests as its own prompt (the `drive`
             // loop surfaces it, or steps it until it rests): the advance's flip
-            // acknowledge, the
-            // forced acknowledge, the skill test's commit window and result
-            // pause, a substitution choice, a slot make-room pick, an effect
-            // node's controller pick.
+            // acknowledge, the forced acknowledge, a drawn encounter card's
+            // acknowledge, the skill test's commit window and result pause, a
+            // substitution choice, a slot make-room pick, an effect node's
+            // controller pick.
             Continuation::AdvanceReverse(_)
             | Continuation::AcknowledgeForced(_)
+            | Continuation::AcknowledgeDraw(_)
             | Continuation::SkillTest(_)
             | Continuation::SubstitutionPrompt(_)
             | Continuation::Effect(_)
@@ -3132,6 +3138,22 @@ pub struct FastWindowFrame {
 pub struct AcknowledgeForcedFrame {
     /// The forced ability being acknowledged.
     pub candidate: ResolutionCandidate,
+}
+
+/// An encounter card has been drawn and the game is in interactive mode
+/// (`interactive_acknowledge`): show it to the drawer as a one-option pick
+/// before anything on it happens.
+///
+/// Pushed by `resolve_encounter_card` *above* the draw condition it has just
+/// queued, so the pause comes before any `when` ability is offered (Ward of
+/// Protection 01065) and before the Revelation. The resume pops it and the
+/// `drive` loop walks the condition beneath. The card itself is not copied
+/// here: it rides the [`EncounterCardFrame`] below
+/// ([`GameState::resolving_encounter_card`](crate::state::game_state::GameState::resolving_encounter_card)).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcknowledgeDrawFrame {
+    /// The investigator who drew the card, who answers.
+    pub investigator: InvestigatorId,
 }
 
 /// Coordinator: walk one triggering condition's timing sequence — the three

@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::rng::RngState;
 use crate::scenario::{ScenarioEnding, ScenarioId};
 use crate::state::continuation::{
-    Continuation, ContinuationStack, EncounterDrawFrame, HandSizeDiscard, InFlightSkillTest,
-    MulliganFrame,
+    Continuation, ContinuationStack, EncounterCardFrame, EncounterDrawFrame, HandSizeDiscard,
+    InFlightSkillTest, MulliganFrame,
 };
 use crate::state::{
     CardCode, CardInstanceId, ChaosBag, Counter, Enemy, EnemyId, Investigator, InvestigatorId,
@@ -273,6 +273,11 @@ pub struct GameState {
     /// makes no game decision — so it is gated: the server sets it for human play,
     /// while tests and non-interactive/headless consumers leave it `false` and
     /// resolve straight through.
+    ///
+    /// It also gates the one-option "Resolve" pauses: a lone forced ability's
+    /// ([`AcknowledgeForcedFrame`](crate::state::AcknowledgeForcedFrame)) and a
+    /// drawn encounter card's
+    /// ([`AcknowledgeDrawFrame`](crate::state::AcknowledgeDrawFrame)).
     pub interactive_acknowledge: bool,
 }
 
@@ -824,6 +829,18 @@ impl GameState {
     #[must_use]
     pub fn current_skill_test(&self) -> Option<&InFlightSkillTest> {
         self.continuations.topmost_of()
+    }
+
+    /// The drawn encounter card now resolving, in limbo on the topmost
+    /// [`EncounterCardFrame`]: the card a live
+    /// [`OptionTarget::DrawnEncounterCard`](crate::engine::OptionTarget::DrawnEncounterCard)
+    /// anchors. `None` when no drawn encounter card is resolving.
+    #[must_use]
+    pub fn resolving_encounter_card(&self) -> Option<&CardCode> {
+        self.continuations
+            .topmost_of::<EncounterCardFrame>()?
+            .card
+            .as_ref()
     }
 
     /// Mutable counterpart to [`Self::current_skill_test`]. Crate-private:

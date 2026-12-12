@@ -280,7 +280,7 @@ pub(super) fn candidate_options<T>(
 /// The player-facing name of the board surface `anchor` names, for an option's
 /// label. A location or enemy reads as its name. A card (in play, in a
 /// threat area, an investigator card, in hand, committed to the in-flight skill
-/// test, the current act or agenda) reads
+/// test, just drawn from the encounter deck, the current act or agenda) reads
 /// as its card's name via [`card_name`], and so does a card in a deck or a
 /// discard pile, read at its position. An investigator's discard pile reads
 /// as the name of the card on top of it. An investigator's other panel
@@ -339,6 +339,9 @@ pub(crate) fn anchor_label(
         OptionTarget::EncounterDeckCard { index } => state
             .encounter_deck
             .get(index.to_usize())
+            .map(|code| card_name(cards, code)),
+        OptionTarget::DrawnEncounterCard => state
+            .resolving_encounter_card()
             .map(|code| card_name(cards, code)),
         OptionTarget::DiscardCard {
             investigator,

@@ -104,6 +104,7 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #1448 | The event log prints a skill test's outcome as its performer, skill, total, difficulty and margin, marking an automatic failure or success, and the skill-test panel shows the same numbers, PR #1455 |
 | #1449 | The skill-test panel's header and pill show the performer's total skill value against the difficulty from ST.1 on, and freeze on the result's numbers once it is logged; an account choosing cards to commit sees what its selection would make the total; the drawn token shows from its reveal, PR #1457 |
 | #1450 | The skill-test panel's header and pill, and the event log's line for a skill test's outcome, show the skill as the coloured icon card tiles show, titled with its name, PR #1458 |
+| #1451 | A card drawn from the encounter deck is shown before anything on it happens: the account answering for the drawer sees it in a modal and clicks Resolve, every other account sees the card alone, and Resolve takes it off every screen, PR #1460 |
 
 ## Ordering
 

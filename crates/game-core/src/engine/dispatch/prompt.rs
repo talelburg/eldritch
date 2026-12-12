@@ -139,6 +139,11 @@ fn table(
             forced_triggers::acknowledge_request(cards, acknowledge),
             Responder::Investigator(acknowledge.candidate.controller),
         )),
+        // A drawn encounter card is the drawer's to resolve.
+        Continuation::AcknowledgeDraw(acknowledge) => Some((
+            encounter::acknowledge_draw_request(state, cards),
+            Responder::Investigator(acknowledge.investigator),
+        )),
         // A helper's commit is the helper's; every other question a skill test
         // asks is the performer's.
         Continuation::SkillTest(test) => match test.continuation {

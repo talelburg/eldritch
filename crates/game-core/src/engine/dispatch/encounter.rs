@@ -6,17 +6,21 @@ use card_dsl::card_data::{CardKind, CardMetadata, CardType, Spawn, SpawnLocation
 use card_dsl::dsl::{Ability, Effect, Trigger};
 
 use crate::action::InputResponse;
+use crate::card_registry::CardRegistry;
 use crate::engine::board;
 use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::hunters::PreyResolution;
-use crate::engine::dispatch::{cursor, engagement, hunters, prompt, reaction_windows, skill_test};
+use crate::engine::dispatch::{
+    choice, cursor, engagement, hunters, prompt, reaction_windows, skill_test,
+};
 use crate::engine::evaluator::{self, EvalContext};
-use crate::engine::outcome::{EngineOutcome, InputRequest, OptionTarget};
+use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
-    CardCode, EncounterCardFrame, EncounterDisposition, EncounterDrawFrame, Enemy, FastWindowKind,
-    InvestigatorId, LocationId, Owner, PhaseStep, PlayerDrawFrame, Status, TiedEngagement, Zone,
+    AcknowledgeDrawFrame, CardCode, EncounterCardFrame, EncounterDisposition, EncounterDrawFrame,
+    Enemy, FastWindowKind, GameState, InvestigatorId, LocationId, Owner, PhaseStep,
+    PlayerDrawFrame, Status, TiedEngagement, Zone,
 };
 
 /// Hard cap on a single Mythos draw chain. Real scenarios surge ≤2
@@ -120,6 +124,19 @@ pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
 /// or spawning the enemy (which may itself suspend on an engagement tie). Any
 /// other card type rejects.
 ///
+/// # The pause
+///
+/// With [`interactive_acknowledge`](GameState::interactive_acknowledge) on, an
+/// [`AcknowledgeDraw`](crate::state::Continuation::AcknowledgeDraw) frame goes
+/// *above* the queued draw condition, so the loop shows the drawer the card
+/// before it walks any of the condition's cells.
+/// `Appendix_II_Timing_and_Gameplay.md` step 1.4 lists *"1. Draw the card from
+/// the encounter deck."*, then the peril check, then *"3. Resolve the
+/// revelation ability on the drawn card."*: the pause falls between the last
+/// two. It is here, rather than in [`begin_encounter_card`], because every
+/// encounter-deck draw passes through here and no weakness drawn from a player
+/// deck does.
+///
 /// **Mid-resolution caveat:** [`Event::CardRevealed`] emits before Revelation
 /// resolves (Before-timing reactions need that ordering). The apply loop's
 /// `events.clear()` on Rejected still wipes the
@@ -155,7 +172,40 @@ pub(crate) fn resolve_encounter_card(
         code: code.clone(),
         card_type: metadata.card_type(),
     });
-    begin_encounter_card(cx, investigator, code, metadata.card_type(), owner)
+    let outcome = begin_encounter_card(cx, investigator, code, metadata.card_type(), owner);
+    if outcome == EngineOutcome::Done && cx.state.interactive_acknowledge {
+        cx.state
+            .continuations
+            .push(AcknowledgeDrawFrame { investigator });
+    }
+    outcome
+}
+
+/// What an [`AcknowledgeDraw`](crate::state::Continuation::AcknowledgeDraw)
+/// frame asks: a one-option `PickSingle` naming the drawn card and anchored to
+/// it. The text doesn't name the drawer, who answers it under their own name.
+/// One of the [prompt table](prompt::request)'s helpers.
+pub(super) fn acknowledge_draw_request(state: &GameState, cards: &CardRegistry) -> InputRequest {
+    let code = state
+        .resolving_encounter_card()
+        .expect("acknowledge_draw_request: the pause sits above its EncounterCard frame");
+    InputRequest::pick_single(
+        format!("Resolve {}.", choice::card_name(cards, code)),
+        vec![ChoiceOption::new(OptionId(0), "Resolve").at(OptionTarget::DrawnEncounterCard)],
+    )
+}
+
+/// Resume an [`AcknowledgeDraw`](crate::state::Continuation::AcknowledgeDraw)
+/// frame: validate the single option, pop the frame, and return `Done` so the
+/// `drive` loop walks the draw condition beneath.
+pub(super) fn resume_acknowledge_draw(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
+    if !matches!(response, InputResponse::PickSingle(OptionId(0))) {
+        return EngineOutcome::Rejected {
+            reason: "resume_acknowledge_draw: expected the single Resolve option".into(),
+        };
+    }
+    cx.state.continuations.pop_expect::<AcknowledgeDrawFrame>();
+    EngineOutcome::Done
 }
 
 /// [`resolve_encounter_card`] after its [`Event::CardRevealed`]: push the
@@ -344,9 +394,11 @@ pub(super) fn push_revelation(
 /// # Unmodelled spawn instructions block the draw
 ///
 /// Outcome (3) is a hard stop, not a skip, and that is worth stating plainly:
-/// `apply_via` restores the pristine state on `Rejected`, so the offending card
-/// stays on top of the encounter deck and the *same* draw re-rejects rather
-/// than failing once and moving on. Ten corpus enemies are consequently
+/// `apply_via` restores the pristine state on `Rejected`, so the *same* answer
+/// re-rejects rather than failing once and moving on: the draw, with the
+/// offending card still on top of the encounter deck, or with
+/// [`interactive_acknowledge`](GameState::interactive_acknowledge) on, the
+/// drawn card's "Resolve". Ten corpus enemies are consequently
 /// undrawable — Acolyte 01169, Wizard of the Order 01170 and Servant of Many
 /// Mouths 02224 ("Any empty location"), The Masked Hunter 01121b, Thrall 02086,
 /// Lupine Thrall 02095, Emergent Monstrosity 02183, Crazed Shoggoth 02295 and

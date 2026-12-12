@@ -46,6 +46,7 @@ mod eliminated_reactions;
 mod elimination_ends_turn;
 mod elimination_teardown;
 mod elusive;
+mod encounter_draw_pause;
 mod encounter_reveal;
 mod encounter_spawn;
 mod enemies;

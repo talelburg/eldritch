@@ -123,6 +123,11 @@
     }
   },
   {
+    "AcknowledgeDraw": {
+      "investigator": 1
+    }
+  },
+  {
     "SkillTest": {
       "id": 0,
       "investigator": 1,
