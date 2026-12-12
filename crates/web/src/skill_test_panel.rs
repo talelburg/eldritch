@@ -1,11 +1,12 @@
 //! The skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
 //!
-//! Its result part shows the chaos token drawn, the final total vs difficulty,
-//! and pass/fail by N.
+//! Its header shows the performer's total skill value against the difficulty
+//! as they stand, its token line the chaos token drawn, and its result part the
+//! final total vs difficulty and pass/fail by N.
 //!
 //! The header and the committed cards read the in-flight test off the game
 //! state every client holds.
-//! The result renders from the two things the store latches for it:
+//! The token and the result render from the two things the store latches:
 //! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result)
 //! and [`last_revealed_token`](crate::store::ClientState::last_revealed_token).
 //!
@@ -37,15 +38,22 @@ use crate::registry;
 use crate::skill_test_ladder::{self, StepLadder};
 use crate::store::{self, ClientState, RevealedToken};
 
-/// The data the panel's result part renders: the drawn token (`None` when none was
-/// drawn, shown as the em dash), the final total vs difficulty, and a
-/// player-facing outcome line.
+/// The data the panel's result part renders: the final total vs difficulty, and
+/// a player-facing outcome line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillTestSummary {
-    pub token: Option<DrawnToken>,
     pub total: i8,
     pub difficulty: i8,
     pub outcome: String,
+}
+
+/// What the panel's token line says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenLine {
+    /// The token the test drew last.
+    Drawn(DrawnToken),
+    /// The test has its result and drew no token, shown as the em dash.
+    NoneDrawn,
 }
 
 /// The chaos token a test drew, as the panel shows it.
@@ -74,27 +82,44 @@ pub enum DrawnToken {
 /// `total` and `difficulty` are the outcome event's own, the two ST.6
 /// compared.
 ///
-/// **Every input is a latch, and none is read off the live batch.** A resolution
-/// can span several apply batches, and the batch carrying the outcome is not
-/// reliably the one the panel renders on: an ST.4 effect that suspends for input
-/// strands the reveal an earlier batch back, and a reaction on
-/// `SkillTestResolved` — Lita Chantler 01117 — fires in the same apply as the
-/// outcome, so the acknowledge pause arrives on an *empty* batch.
-/// [`crate::store::reduce`] owns holding both across those boundaries and
-/// releasing the result at `SkillTestEnded`. `None` for the token means no token
-/// was drawn at all, and renders the em dash.
+/// **The result is a latch, not read off the live batch.** A resolution can
+/// span several apply batches, and the batch carrying the outcome is not
+/// reliably the one the panel renders on: a reaction on `SkillTestResolved` —
+/// Dr. Milan Christopher 01033 — fires in the same apply as the outcome, so the
+/// acknowledge pause arrives on an *empty* batch.
+/// [`crate::store::reduce`] owns holding it across those boundaries and
+/// releasing it at `SkillTestEnded`.
 #[must_use]
 pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
     let result = state.last_skill_test_result.as_ref()?;
     let (total, difficulty) = compared(state)?;
     Some(SkillTestSummary {
-        token: state
-            .last_revealed_token
-            .map(|RevealedToken { token, resolution }| drawn_token(token, resolution)),
         total,
         difficulty,
         outcome: capitalized(&names::outcome_words(result)?),
     })
+}
+
+/// What the panel's token line says: the token the test drew, from its reveal
+/// until the test ends, or that its result drew none. `None` before any reveal,
+/// and while no test is in flight. Pure.
+///
+/// A token still waiting in Wendy Adams 01005's window (*"When you reveal a
+/// chaos token, choose and discard 1 card from your hand: Cancel that chaos
+/// token and return it to the bag. Reveal a new chaos token."*) is on the line,
+/// and not yet in the [`header`]'s total. A redraw replaces it.
+///
+/// It reads the store's latch, not the live batch: an ST.4 effect that suspends
+/// for input strands the reveal in an earlier batch than the result.
+#[must_use]
+pub fn token_line(state: &ClientState) -> Option<TokenLine> {
+    test_in_flight(state)?;
+    match state.last_revealed_token {
+        Some(RevealedToken { token, resolution }) => {
+            Some(TokenLine::Drawn(drawn_token(token, resolution)))
+        }
+        None => compared(state).map(|_| TokenLine::NoneDrawn),
+    }
 }
 
 /// The total and the difficulty ST.6 compared, from the result the store
@@ -290,18 +315,18 @@ fn resolution_text(resolution: TokenResolution) -> String {
 
 /// The token line's content: a numeric token's signed value, a symbol's glyph
 /// then its resolution, or the em dash when no token was drawn.
-fn token_view(token: Option<DrawnToken>) -> AnyView {
+fn token_view(line: TokenLine) -> AnyView {
     let resolution = |r: TokenResolution| {
         view! { <span class="stp-resolution">{resolution_text(r)}</span> }
     };
-    match token {
-        None => "—".into_any(),
-        Some(DrawnToken::Numeric(n)) => format!("{n:+}").into_any(),
-        Some(DrawnToken::Symbol {
+    match line {
+        TokenLine::NoneDrawn => "—".into_any(),
+        TokenLine::Drawn(DrawnToken::Numeric(n)) => format!("{n:+}").into_any(),
+        TokenLine::Drawn(DrawnToken::Symbol {
             glyph,
             resolution: r,
         }) => view! { {glyph::view(glyph)} " " {resolution(r)} }.into_any(),
-        Some(DrawnToken::Named {
+        TokenLine::Drawn(DrawnToken::Named {
             name,
             resolution: r,
         }) => view! { {name} " " {resolution(r)} }.into_any(),
@@ -373,17 +398,21 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 ///
 /// Every account sees it. It shows:
 ///
-/// - the [`header`], naming the performer, the skill and the difficulty;
+/// - the [`header`], naming the performer and the skill, with the total skill
+///   value against the difficulty: the running one until the result is logged,
+///   then the result's. To the account choosing cards to commit it also shows
+///   what the selection would make the total;
 /// - the [`StepLadder`], lighting the rules step the test is at and naming an
 ///   open player window, or whose commit ST.2 is asking for;
 /// - the cards committed to the test, from their commit until ST.8 ends it,
 ///   each a tile labelled with its committer ([`CommittedCardView`]). At
 ///   ST.7's result-order pick, the option for a card's result opens a context
 ///   menu on its tile, for the account answering the pick alone;
+/// - the [`token_line`], from the token's reveal on;
 /// - the [`provisional_verdict`] while one stands, in Lucky! 01080's `when`
 ///   window, the one surface that shows it;
-/// - from the verdict on, the [`summarize`]d result: the drawn token, the
-///   total vs the difficulty and the outcome. The store holds the result until
+/// - from the verdict on, the [`summarize`]d result: the total vs the
+///   difficulty and the outcome. The store holds the result until
 ///   `SkillTestEnded`, so it stays on screen through ST.7;
 /// - at the acknowledge pause ([`acknowledge_is_live`]), the pause's only
 ///   Confirm, to the account answering it alone.
@@ -421,6 +450,12 @@ pub fn SkillTestPanel() -> impl IntoView {
     let header = move || {
         let previewed = previewed();
         store.with(|s| header(s, cards, &previewed))
+    };
+    let token_line = Memo::new(move |_| store.with(token_line));
+    let token = move || {
+        token_line
+            .get()
+            .map(|line| view! { <p class="stp-token">"Chaos token: " {token_view(line)}</p> })
     };
     let verdict = move || {
         store
@@ -499,6 +534,7 @@ pub fn SkillTestPanel() -> impl IntoView {
                     </div>
                     <StepLadder/>
                     {committed}
+                    {token}
                     {verdict}
                     <TestResult/>
                 </Show>
@@ -507,10 +543,10 @@ pub fn SkillTestPanel() -> impl IntoView {
     }
 }
 
-/// The panel's result part, from the verdict on: the drawn token, the total vs
-/// the difficulty and the outcome, which every account sees, and at the
-/// acknowledge pause its Confirm, for the account answering it alone. Renders
-/// nothing until the store holds a result ([`summarize`]).
+/// The panel's result part, from the verdict on: the total vs the difficulty and
+/// the outcome, which every account sees, and at the acknowledge pause its
+/// Confirm, for the account answering it alone. Renders nothing until the store
+/// holds a result ([`summarize`]).
 #[component]
 fn TestResult() -> impl IntoView {
     let store = store::use_store();
@@ -537,7 +573,6 @@ fn TestResult() -> impl IntoView {
         });
         Some(view! {
             <div class="stp-result">
-                <p class="stp-token">"Chaos token: " {token_view(s.token)}</p>
                 <p class="stp-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
                 <p class="stp-outcome">{s.outcome}</p>
                 {confirm}
@@ -560,14 +595,15 @@ mod tests {
 
     use super::*;
 
-    /// A store holding what the panel's result renders from: the token drawn (or
-    /// none) and the resolution. They arrive in different batches often enough
-    /// that the panel never sees them together except here.
+    /// A store with a test in flight, holding what the panel's token line and
+    /// result render from: the token drawn (or none) and the resolution. They
+    /// arrive in different batches often enough that the panel never sees them
+    /// together except here.
     fn holding(token: Option<RevealedToken>, result: Option<Event>) -> ClientState {
         ClientState {
             last_revealed_token: token,
             last_skill_test_result: result,
-            ..Default::default()
+            ..roland_testing(SkillKind::Willpower, 3)
         }
     }
 
@@ -606,11 +642,6 @@ mod tests {
         let s = summarize(&holding(Some(latched(1)), Some(succeeded(5, 3))))
             .expect("a success summary");
         assert_eq!((s.total, s.difficulty), (5, 3));
-        assert_eq!(
-            s.token,
-            Some(DrawnToken::Numeric(1)),
-            "a numeric token is its signed value"
-        );
         assert_eq!(s.outcome, "Succeeded by 2");
     }
 
@@ -665,36 +696,12 @@ mod tests {
         ))
         .expect("an autofail summary");
         assert_eq!((s.total, s.difficulty), (0, 3));
-        let Some(DrawnToken::Symbol { glyph, resolution }) = s.token else {
-            panic!("the auto-fail token is a symbol: {:?}", s.token);
-        };
-        assert_eq!((glyph.token, glyph.codepoint), ("auto_fail", 'q'));
-        assert_eq!(resolution, TokenResolution::AutoFail);
         assert_eq!(s.outcome, "Failed by 3 (auto-fail)");
     }
 
     #[test]
     fn no_summary_without_a_held_resolution() {
         assert!(summarize(&holding(Some(latched(1)), None)).is_none());
-    }
-
-    /// Regression for #787: a symbol token whose ST.4 effect suspends strands
-    /// the reveal in an earlier batch, and the latch still names the token.
-    #[test]
-    fn names_a_token_revealed_in_an_earlier_batch() {
-        let s = summarize(&holding(
-            Some(RevealedToken {
-                token: ChaosToken::Tablet,
-                resolution: TokenResolution::Modifier(-2),
-            }),
-            Some(failed(2, 3)),
-        ))
-        .expect("a failure summary");
-        let Some(DrawnToken::Symbol { glyph, resolution }) = s.token else {
-            panic!("names the latched token as a symbol: {:?}", s.token);
-        };
-        assert_eq!((glyph.token, glyph.codepoint), ("tablet", 'o'));
-        assert_eq!(resolution, TokenResolution::Modifier(-2));
     }
 
     /// Regression for #853: at this seam, the resolution came in a batch of its own —
@@ -708,11 +715,65 @@ mod tests {
         assert_eq!(s.outcome, "Succeeded by 0");
     }
 
-    /// No token drawn at all is no token, which the panel shows as the em dash.
     #[test]
-    fn no_token_when_none_was_drawn() {
-        let s = summarize(&holding(None, Some(succeeded(4, 3)))).expect("a success summary");
-        assert_eq!(s.token, None, "no token drawn at all");
+    fn no_token_line_before_any_reveal() {
+        assert_eq!(token_line(&holding(None, None)), None);
+    }
+
+    /// From its reveal on, whatever the test does next: a symbol token whose
+    /// ST.4 effect suspends strands the reveal in an earlier batch than the
+    /// result (#787).
+    #[test]
+    fn the_token_line_shows_from_the_reveal_until_the_test_ends() {
+        let drawn = Some(TokenLine::Drawn(DrawnToken::Numeric(1)));
+        assert_eq!(token_line(&holding(Some(latched(1)), None)), drawn);
+
+        let mut state = holding(Some(latched(1)), Some(succeeded(5, 3)));
+        assert_eq!(token_line(&state), drawn, "and stays with the result");
+
+        // The store keeps the token until the next test starts.
+        state.last_skill_test_result = None;
+        state.game = Some(GameStateBuilder::new().build());
+        assert_eq!(token_line(&state), None, "the test is over");
+    }
+
+    #[test]
+    fn a_symbol_token_is_its_glyph_and_its_resolution() {
+        for (token, resolution, name, codepoint) in [
+            (
+                ChaosToken::AutoFail,
+                TokenResolution::AutoFail,
+                "auto_fail",
+                'q',
+            ),
+            (
+                ChaosToken::Tablet,
+                TokenResolution::Modifier(-2),
+                "tablet",
+                'o',
+            ),
+        ] {
+            let line = token_line(&holding(Some(RevealedToken { token, resolution }), None));
+            let Some(TokenLine::Drawn(DrawnToken::Symbol {
+                glyph,
+                resolution: shown,
+            })) = line
+            else {
+                panic!("{name} is a symbol: {line:?}");
+            };
+            assert_eq!((glyph.token, glyph.codepoint), (name, codepoint));
+            assert_eq!(shown, resolution);
+        }
+    }
+
+    /// A result with no token before it drew none, which the panel shows as the
+    /// em dash.
+    #[test]
+    fn a_result_that_drew_no_token_says_so() {
+        assert_eq!(
+            token_line(&holding(None, Some(succeeded(4, 3)))),
+            Some(TokenLine::NoneDrawn)
+        );
     }
 
     /// A store whose game has Roland Banks performing a `skill` test against
