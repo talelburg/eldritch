@@ -115,6 +115,18 @@ pub(crate) fn assert_shows_intellect_label(el: &Element, prefix: &str) {
     );
 }
 
+/// Assert `el` shows exactly one skill icon: the coloured one a card tile
+/// shows for the skill called `name`, titled with that name, around a glyph
+/// labelled with it and drawn by the font's `letter`.
+pub(crate) fn assert_shows_skill_icon(el: &Element, name: &str, letter: &str) {
+    assert_eq!(count(el, ".skill-icon"), 1, "one icon");
+    let icon = one(el, &format!(".skill-icon.skill-icon--{name}"));
+    assert_eq!(icon.get_attribute("title").as_deref(), Some(name));
+    let glyph = one(&icon, ".glyph");
+    assert_eq!(glyph.get_attribute("aria-label").as_deref(), Some(name));
+    assert_eq!(glyph.text_content().as_deref(), Some(letter));
+}
+
 /// `names`, owned, to compare with what [`texts_in`] reads.
 pub(crate) fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| (*n).to_owned()).collect()

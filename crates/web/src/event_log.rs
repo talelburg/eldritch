@@ -8,7 +8,8 @@ use protocol::event_log::LogBatch;
 use protocol::{AccountId, Assignment};
 
 use crate::card;
-use crate::store::{self, ClientState};
+use crate::skill_line;
+use crate::store::{self, ClientState, LogLine};
 
 /// Read-only event log in a drawer. Closed, it is only its toggle, so the board
 /// keeps the whole screen; open, it lies over the board's left side. Renders
@@ -120,7 +121,13 @@ fn batch_view(s: &ClientState, batch: &LogBatch) -> impl IntoView {
     let events: Vec<_> = batch
         .events
         .iter()
-        .map(|e| view! { <div class="log-event">{s.log_line(e)}</div> })
+        .map(|e| {
+            let line = match s.log_line(e) {
+                LogLine::SkillTest(line) => skill_line::view(line).into_any(),
+                LogLine::Text(text) => text.into_any(),
+            };
+            view! { <div class="log-event">{line}</div> }
+        })
         .collect();
     view! {
         <div class="log-action">"▸ "{card::render_label(&header)}</div>

@@ -5,11 +5,12 @@
 //! wasm32-only (browser DOM).
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::SkillKind;
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
-use game_core::event::Event;
+use game_core::event::{Event, SuccessReason};
 use game_core::state::card::CardCode;
 use game_core::state::{GameStateBuilder, InvestigatorId};
-use game_core::test_support;
+use game_core::test_support::{self, seat};
 use js_sys::Promise;
 use leptos::prelude::*;
 use leptos::task;
@@ -206,6 +207,66 @@ async fn a_symbol_token_in_a_picked_label_renders_as_its_glyph() {
 
     let header = common::one(&container, ".log-action");
     common::assert_shows_intellect_label(&header, "▸ Daisy Walker: ");
+}
+
+/// The one event line in the drawer after a batch carrying `event` is logged
+/// over Roland Banks's game.
+async fn logged_line(event: Event) -> Element {
+    let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
+    store.update(|s| {
+        s.game = Some(
+            GameStateBuilder::new()
+                .with_registries(cards::TEST_REGISTRIES)
+                .with_seat(seat(1).as_card("01001"))
+                .build(),
+        );
+        s.log.push(LogBatch {
+            header: BatchHeader::Answer {
+                by: InvestigatorId(1),
+                what: Answered::Confirm,
+            },
+            events: vec![event],
+        });
+    });
+    task::tick().await;
+    common::one(&container, ".log-event")
+}
+
+#[wasm_bindgen_test]
+async fn a_tests_outcome_shows_the_skills_icon_between_the_performer_and_the_numbers() {
+    let line = logged_line(Event::SkillTestSucceeded {
+        investigator: InvestigatorId(1),
+        skill: SkillKind::Combat,
+        reason: SuccessReason::Total,
+        total: 4,
+        difficulty: 3,
+        margin: 1,
+    })
+    .await;
+
+    common::assert_shows_skill_icon(&line, "combat", "h");
+    assert_eq!(
+        line.text_content().unwrap_or_default(),
+        "Roland Banks — h total 4 vs difficulty 3, succeeded by 1"
+    );
+}
+
+/// An event's `Debug` form prints a list in square brackets, which are no
+/// card-text symbol token: the line reads as it is.
+#[wasm_bindgen_test]
+async fn an_event_listing_cards_prints_its_square_brackets_unchanged() {
+    let line = logged_line(Event::DiscardPileRemovedFromGame {
+        investigator: InvestigatorId(1),
+        cards: vec![CardCode::new(MAGNIFYING_GLASS)],
+    })
+    .await;
+
+    assert_eq!(
+        line.text_content().unwrap_or_default(),
+        "DiscardPileRemovedFromGame { investigator: InvestigatorId(1), \
+         cards: [CardCode(\"01030\")] }"
+    );
+    assert!(common::absent(&line, ".unknown-token"));
 }
 
 #[wasm_bindgen_test]

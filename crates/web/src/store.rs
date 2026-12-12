@@ -17,6 +17,7 @@ use protocol::{
 };
 
 use crate::names;
+use crate::skill_line::SkillLine;
 use crate::socket_ending::SocketEnding;
 
 /// Connection lifecycle, set by the transport (not by `reduce`).
@@ -900,6 +901,17 @@ fn printed(what: &Answered, sees_hidden: bool) -> String {
     }
 }
 
+/// One event as the event log prints it ([`ClientState::log_line`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LogLine {
+    /// A skill test's outcome.
+    SkillTest(SkillLine),
+    /// Any other event, to be drawn as it is. It is no card text: a list in an
+    /// event's `Debug` form prints in square brackets, which card text would
+    /// read as a symbol token.
+    Text(String),
+}
+
 impl ClientState {
     /// `header` as this account's event log prints it: "Setup", or who
     /// answered then what they answered, e.g. "Agnes Baker: Fight: Ghoul
@@ -922,19 +934,19 @@ impl ClientState {
     }
 
     /// `event` as this account's event log prints it. A skill test's outcome
-    /// reads, e.g., "Roland Banks — Combat: total 3 vs difficulty 2, succeeded
-    /// by 1". Every other event is its `Debug` form, with
-    /// the code of a card searched into the hand of an investigator this
-    /// account doesn't hold masked as `<hidden>`, and so too a weakness set
-    /// aside from such an investigator's opening hand, which goes back into
-    /// their deck unseen.
+    /// reads, e.g., "Roland Banks — `[combat]` total 3 vs difficulty 2,
+    /// succeeded by 1", with the skill as its icon. Every other event is its
+    /// `Debug` form, with the code of a card searched into the hand of an
+    /// investigator this account doesn't hold masked as `<hidden>`, and so too
+    /// a weakness set aside from such an investigator's opening hand, which
+    /// goes back into their deck unseen.
     #[must_use]
-    pub fn log_line(&self, event: &Event) -> String {
+    pub fn log_line(&self, event: &Event) -> LogLine {
         if let Some(line) = self.test_outcome_line(event) {
-            return line;
+            return LogLine::SkillTest(line);
         }
         let line = format!("{event:?}");
-        match event {
+        LogLine::Text(match event {
             Event::CardSearchedToHand { investigator, code }
             | Event::WeaknessSetAside { investigator, code }
                 if !self.holds(*investigator) =>
@@ -942,13 +954,13 @@ impl ClientState {
                 line.replace(&format!("{code:?}"), "<hidden>")
             }
             _ => line,
-        }
+        })
     }
 
     /// The event log's line for a skill test's outcome: who performed it, the
-    /// skill, the two numbers ST.6 compared and how it came out. `None` for
+    /// skill's icon, the two numbers ST.6 compared and how it came out. `None` for
     /// any other event.
-    fn test_outcome_line(&self, event: &Event) -> Option<String> {
+    fn test_outcome_line(&self, event: &Event) -> Option<SkillLine> {
         let (Event::SkillTestSucceeded {
             investigator,
             skill,
@@ -966,11 +978,13 @@ impl ClientState {
         else {
             return None;
         };
-        Some(format!(
-            "{} — {}: total {total} vs difficulty {difficulty}, {}",
-            self.investigator_name(*investigator),
-            names::skill_name(*skill),
-            names::outcome_words(event)?
+        Some(SkillLine::new(
+            format!("{} — ", self.investigator_name(*investigator)),
+            *skill,
+            format!(
+                " total {total} vs difficulty {difficulty}, {}",
+                names::outcome_words(event)?
+            ),
         ))
     }
 }

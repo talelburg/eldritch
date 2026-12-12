@@ -35,6 +35,7 @@ use crate::glyph::{self, Glyph};
 use crate::interaction::{self, MultiSelect};
 use crate::names;
 use crate::registry;
+use crate::skill_line::{self, SkillLine};
 use crate::skill_test_ladder::{self, StepLadder};
 use crate::store::{self, ClientState, RevealedToken};
 
@@ -186,54 +187,68 @@ pub fn previewed_cards(state: &ClientState, selected: &BTreeSet<u32>) -> Vec<Car
         .collect()
 }
 
-/// The panel's header for the in-flight test: its performer, its skill, and the
-/// total skill value against the difficulty, as *"Roland Banks — Intellect 6 vs
-/// 3"*. `None` while no test is in flight. Pure.
+/// The panel's header for the in-flight test, as *"Roland Banks — `[intellect]`
+/// 6 vs 3"*.
+///
+/// It is the performer, the skill's icon, and the total skill value against the
+/// difficulty. `None` while no test is in flight. Pure.
 ///
 /// `previewed` is this account's [selection](previewed_cards) at a commit
 /// prompt.
 #[must_use]
-pub fn header(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
+pub fn header(
+    state: &ClientState,
+    cards: &CardRegistry,
+    previewed: &[CardCode],
+) -> Option<SkillLine> {
     let test = state.game.as_ref()?.current_skill_test()?;
     let performer = state.investigator_name(test.investigator);
-    Some(format!(
-        "{performer} — {}",
-        skill_vs(state, cards, previewed)?
+    Some(SkillLine::new(
+        format!("{performer} — "),
+        test.skill,
+        format!(" {}", total_vs(state, cards, previewed)?),
     ))
 }
 
-/// The collapsed panel's one line: the [header]'s numbers, the step and the
-/// commit count, as *"Intellect 6 vs 3 · ST.2 · 2 committed"*. `None` while no
-/// test is in flight. Pure.
+/// The collapsed panel's one line: the [header]'s icon and numbers, the step
+/// and the commit count, as *"`[intellect]` 6 vs 3 · ST.2 · 2 committed"*.
+/// `None` while no test is in flight. Pure.
 ///
 /// The step is the rung the [`StepLadder`] lights.
 #[must_use]
-pub fn pill(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
+pub fn pill(
+    state: &ClientState,
+    cards: &CardRegistry,
+    previewed: &[CardCode],
+) -> Option<SkillLine> {
     let test = state.game.as_ref()?.current_skill_test()?;
     let step = skill_test_ladder::position(state)?.step();
-    Some(format!(
-        "{} · ST.{step} · {} committed",
-        skill_vs(state, cards, previewed)?,
-        test.committed.len()
+    Some(SkillLine::new(
+        "",
+        test.skill,
+        format!(
+            " {} · ST.{step} · {} committed",
+            total_vs(state, cards, previewed)?,
+            test.committed.len()
+        ),
     ))
 }
 
-/// The test's skill, and the performer's total skill value against the
-/// difficulty: *"Intellect 6 vs 3"*. The part the [`header`] and the [`pill`]
-/// share. `None` while no test is in flight.
+/// The performer's total skill value against the difficulty: *"6 vs 3"*. The
+/// numbers the [`header`] and the [`pill`] share. `None` while no test is in
+/// flight.
 ///
 /// Until the result is logged the numbers are the engine's own read of the
 /// verdict as it stands ([`engine::verdict_as_it_stands`]), which Lucky!
 /// 01080's window is still before. From then on they are the result's, so a
 /// change to the board during ST.7 can't make the panel contradict it.
 ///
-/// With cards `previewed` it reads *"Intellect 6 → 7 vs 3"*: what is committed,
-/// then what the selection would make it. The client adds no icons itself.
-fn skill_vs(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
+/// With cards `previewed` it reads *"6 → 7 vs 3"*: what is committed, then what
+/// the selection would make it. The client adds no icons itself.
+fn total_vs(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
     let game = state.game.as_ref()?;
-    let skill = names::skill_name(game.current_skill_test()?.skill);
     if let Some(Comparison { total, difficulty }) = logged_comparison(state) {
-        return Some(format!("{skill} {total} vs {difficulty}"));
+        return Some(format!("{total} vs {difficulty}"));
     }
     let now = engine::verdict_as_it_stands(game, cards, &[])?;
     let preview = if previewed.is_empty() {
@@ -242,10 +257,7 @@ fn skill_vs(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -
         let then = engine::verdict_as_it_stands(game, cards, previewed)?;
         format!(" → {}", then.total)
     };
-    Some(format!(
-        "{skill} {}{preview} vs {}",
-        now.total, now.difficulty
-    ))
+    Some(format!("{}{preview} vs {}", now.total, now.difficulty))
 }
 
 /// True iff the panel carries a control **this account** answers.
@@ -460,7 +472,7 @@ pub fn SkillTestPanel() -> impl IntoView {
     };
     let header = move || {
         let previewed = previewed();
-        store.with(|s| header(s, cards, &previewed))
+        store.with(|s| header(s, cards, &previewed).map(skill_line::view))
     };
     let token_line = Memo::new(move |_| store.with(token_line));
     let token = move || {
@@ -508,7 +520,7 @@ pub fn SkillTestPanel() -> impl IntoView {
             <button class="stp-pill" title="Expand" on:click=move |_| collapsed.set(false)>
                 {move || {
                     let previewed = previewed();
-                    store.with(|s| pill(s, cards, &previewed))
+                    store.with(|s| pill(s, cards, &previewed).map(skill_line::view))
                 }}
             </button>
         }
@@ -844,8 +856,12 @@ mod tests {
     #[test]
     fn the_header_names_the_performer_the_skill_the_total_and_the_difficulty() {
         assert_eq!(
-            header(&roland_testing(SkillKind::Combat, 5), CARDS, &[]).as_deref(),
-            Some("Roland Banks — Combat 4 vs 5"),
+            header(&roland_testing(SkillKind::Combat, 5), CARDS, &[]),
+            Some(SkillLine::new(
+                "Roland Banks — ",
+                SkillKind::Combat,
+                " 4 vs 5"
+            )),
         );
     }
 
@@ -854,8 +870,12 @@ mod tests {
     #[test]
     fn the_pill_names_the_skill_the_total_the_difficulty_the_step_and_the_commit_count() {
         assert_eq!(
-            pill(&roland_testing_with(SkillKind::Willpower, 3, 2), CARDS, &[]).as_deref(),
-            Some("Willpower 7 vs 3 · ST.2 · 2 committed"),
+            pill(&roland_testing_with(SkillKind::Willpower, 3, 2), CARDS, &[]),
+            Some(SkillLine::new(
+                "",
+                SkillKind::Willpower,
+                " 7 vs 3 · ST.2 · 2 committed"
+            )),
         );
     }
 
@@ -879,7 +899,7 @@ mod tests {
     }
 
     /// The header with the options `selected` chosen.
-    fn header_selecting<const N: usize>(state: &ClientState, selected: [u32; N]) -> String {
+    fn header_selecting<const N: usize>(state: &ClientState, selected: [u32; N]) -> SkillLine {
         let previewed = previewed_cards(state, &BTreeSet::from(selected));
         header(state, CARDS, &previewed).expect("a test is in flight")
     }
@@ -889,15 +909,15 @@ mod tests {
         let state = choosing(commit_prompt(), true);
         assert_eq!(
             header_selecting(&state, [1]),
-            "Roland Banks — Intellect 3 → 4 vs 3"
+            SkillLine::new("Roland Banks — ", SkillKind::Intellect, " 3 → 4 vs 3")
         );
         assert_eq!(
             header_selecting(&state, [0, 1]),
-            "Roland Banks — Intellect 3 → 6 vs 3"
+            SkillLine::new("Roland Banks — ", SkillKind::Intellect, " 3 → 6 vs 3")
         );
         assert_eq!(
             header_selecting(&state, []),
-            "Roland Banks — Intellect 3 vs 3",
+            SkillLine::new("Roland Banks — ", SkillKind::Intellect, " 3 vs 3"),
             "nothing selected, no arrow"
         );
     }
@@ -907,8 +927,12 @@ mod tests {
         let state = choosing(commit_prompt(), true);
         let previewed = previewed_cards(&state, &BTreeSet::from([1]));
         assert_eq!(
-            pill(&state, CARDS, &previewed).as_deref(),
-            Some("Intellect 3 → 4 vs 3 · ST.2 · 0 committed"),
+            pill(&state, CARDS, &previewed),
+            Some(SkillLine::new(
+                "",
+                SkillKind::Intellect,
+                " 3 → 4 vs 3 · ST.2 · 0 committed"
+            )),
         );
     }
 
@@ -930,7 +954,7 @@ mod tests {
         ));
         assert_eq!(
             header_selecting(&state, [0]),
-            "Roland Banks — Intellect 3 → 5 vs 3"
+            SkillLine::new("Roland Banks — ", SkillKind::Intellect, " 3 → 5 vs 3")
         );
     }
 
@@ -966,12 +990,20 @@ mod tests {
         let mut state = roland_testing(SkillKind::Willpower, 3);
         state.last_skill_test_result = Some(succeeded(5, 2));
         assert_eq!(
-            header(&state, CARDS, &[]).as_deref(),
-            Some("Roland Banks — Willpower 5 vs 2"),
+            header(&state, CARDS, &[]),
+            Some(SkillLine::new(
+                "Roland Banks — ",
+                SkillKind::Willpower,
+                " 5 vs 2"
+            )),
         );
         assert_eq!(
-            pill(&state, CARDS, &[]).as_deref(),
-            Some("Willpower 5 vs 2 · ST.2 · 0 committed"),
+            pill(&state, CARDS, &[]),
+            Some(SkillLine::new(
+                "",
+                SkillKind::Willpower,
+                " 5 vs 2 · ST.2 · 0 committed"
+            )),
         );
     }
 

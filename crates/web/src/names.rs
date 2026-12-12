@@ -16,7 +16,8 @@ pub fn card_name(cards: &CardRegistry, code: &CardCode) -> String {
     (cards.metadata_for)(code).map_or_else(|| code.to_string(), |m| m.name.clone())
 }
 
-/// A skill's name, capitalised to head a line: *"Combat vs 4"*.
+/// A skill's name, capitalised to head a line: *"Combat 5: printed 4, Beat Cop
+/// +1"*.
 #[must_use]
 pub fn skill_name(skill: SkillKind) -> &'static str {
     match skill {

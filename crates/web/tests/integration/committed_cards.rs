@@ -72,7 +72,7 @@ async fn the_panel_names_the_test_and_shows_each_committed_card_with_its_committ
 
     assert_eq!(
         common::text_of(&board.root, ".skill-test-panel .stp-header"),
-        "Roland Banks — Willpower 6 vs 3"
+        "Roland Banks — f 6 vs 3"
     );
     assert_eq!(
         committed(&board),
