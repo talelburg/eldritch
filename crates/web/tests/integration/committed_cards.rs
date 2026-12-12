@@ -53,7 +53,8 @@ fn committed(board: &BoardHandle) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The panel's header names Roland, the skill and the difficulty, and beneath
+/// The panel's header names Roland, the skill, his total (willpower 3 and the
+/// three committed icons) and the difficulty, and beneath
 /// it the panel shows each committed card, in the order committed, labelled
 /// with whoever committed it, and with its skill icons: Fearless's one
 /// `[willpower]`, Guts's two.
@@ -71,7 +72,7 @@ async fn the_panel_names_the_test_and_shows_each_committed_card_with_its_committ
 
     assert_eq!(
         common::text_of(&board.root, ".skill-test-panel .stp-header"),
-        "Roland Banks — Willpower vs 3"
+        "Roland Banks — Willpower 6 vs 3"
     );
     assert_eq!(
         committed(&board),

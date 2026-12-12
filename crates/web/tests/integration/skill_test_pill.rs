@@ -1,8 +1,8 @@
 //! Headless tests for the skill-test panel's collapse to a one-line pill.
 //!
 //! During a long test the panel covers part of the map, so a player collapses
-//! it to a pill naming the skill, the difficulty, the step and the commit
-//! count, and a click on the pill expands it again. A collapsed panel expands
+//! it to a pill naming the skill, the total, the difficulty, the step and the
+//! commit count, and a click on the pill expands it again. A collapsed panel expands
 //! on its own when it carries a control **this account** answers: the ST.7
 //! pick's option on a committed card, or the acknowledge pause's Confirm. An
 //! option on a surface that isn't drawn is unreachable (ADR 0011).
@@ -27,14 +27,10 @@ use crate::common::skill_test::{
 };
 use crate::common::{self, BoardHandle};
 
-/// The board on the running example with no prompt live, the difficulty
-/// latched from the test's `SkillTestStarted`, and the panel collapsed.
+/// The board on the running example with no prompt live, and the panel
+/// collapsed.
 async fn collapsed() -> BoardHandle {
     let board = common::mount_game(fearless_and_guts_committed(), EngineOutcome::Done).await;
-    board
-        .store
-        .update(|s| s.last_skill_test_difficulty = Some(3));
-    task::tick().await;
     common::click(&common::one(&board.root, ".skill-test-panel .stp-collapse"));
     task::tick().await;
     assert!(is_collapsed(&board), "the panel collapsed");
@@ -66,7 +62,7 @@ async fn the_panel_collapses_to_a_pill_and_expands_on_click() {
     let board = collapsed().await;
     assert_eq!(
         common::text_of(&board.root, ".skill-test-panel .stp-pill"),
-        "Willpower vs 3 · ST.2 · 2 committed"
+        "Willpower 6 vs 3 · ST.2 · 2 committed"
     );
 
     common::click(&common::one(&board.root, ".skill-test-panel .stp-pill"));

@@ -177,13 +177,6 @@ pub struct ClientState {
     /// reassignment took them from this account lost a race, not a bug.
     pub last_submit: Option<InvestigatorId>,
     pub last_rejection: Option<String>,
-    /// Difficulty of the most recently *started* skill test, captured from
-    /// `Event::SkillTestStarted`. The skill-test panel's header and pill show
-    /// it, from before there is a result. The result shows the difficulty its
-    /// own outcome event carries, which can differ: an automatic success
-    /// compares against 0.
-    /// Rebuilt by `Hello` from its log.
-    pub last_skill_test_difficulty: Option<i8>,
     /// The chaos token drawn by the most recent reveal, captured from
     /// `Event::ChaosTokenRevealed` with how it resolved. Latched because a
     /// symbol token whose ST.4 effect suspends for input puts the reveal in an
@@ -638,7 +631,6 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             // The latches are rebuilt from the log rather than kept: they
             // belong to the game the log records, which may have moved on
             // while this client was away.
-            state.last_skill_test_difficulty = None;
             state.last_revealed_token = None;
             state.last_skill_test_result = None;
             for batch in &log {
@@ -713,17 +705,12 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
 fn latch_skill_test(state: &mut ClientState, events: &[Event]) {
     for event in events {
         match event {
-            // The difficulty announced at ST.1, for the panel's header and
-            // pill. The result never reads it: the outcome event carries the
-            // difficulty ST.6 compared against.
-            Event::SkillTestStarted { difficulty, .. } => {
-                state.last_skill_test_difficulty = Some(*difficulty);
+            Event::SkillTestStarted { .. } => {
                 // A new test invalidates the previous test's token and
-                // result. The difficulty needs no such clear — every test
-                // re-announces its own — but a test whose determination is
-                // already known draws no token at all (ST.3 and ST.4 do
-                // not happen), so without this the panel would name the
-                // *previous* test's token instead of the em dash.
+                // result. A test whose determination is already known draws
+                // no token at all (ST.3 and ST.4 do not happen), so without
+                // this the panel would name the *previous* test's token
+                // instead of the em dash.
                 state.last_revealed_token = None;
                 state.last_skill_test_result = None;
             }

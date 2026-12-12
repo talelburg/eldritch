@@ -1302,20 +1302,42 @@ fn determine_outcome_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOu
     )
 }
 
-/// RR ST.5–ST.6 read off the board as it stands: the in-flight test's modified
-/// skill value, compared against its current difficulty, with any
-/// determination applied. A pure read, so the resolve step of
-/// `SkillTestResolved` can re-total ([`resolve_verdict`]) and an open `when`
-/// cell can ask whether the verdict it was opened for still holds
-/// (`reaction_windows`).
+/// [`verdict_as_it_stands`], for a caller inside the test: the engine's own
+/// read. The resolve step of `SkillTestResolved` re-totals with it
+/// ([`resolve_verdict`]), and an open `when` cell asks it whether the verdict
+/// it was opened for still holds (`reaction_windows`).
 ///
 /// # Panics
 ///
 /// With no skill test in flight — every caller is inside one.
 pub(crate) fn verdict(state: &GameState, cards: &CardRegistry) -> ResolvedTest {
-    let t = state
-        .current_skill_test()
-        .expect("verdict: a skill test must be in flight");
+    verdict_as_it_stands(state, cards, &[]).expect("verdict: a skill test must be in flight")
+}
+
+/// The in-flight skill test's verdict as it would stand if it were determined
+/// now, or `None` with no test in flight.
+///
+/// It is RR ST.5–ST.6 read off the board: the total modified skill value,
+/// compared against the current difficulty, with any determination applied.
+///
+/// A pure read at any point of the test, and the calculation that decides it,
+/// so a client can show the total before the verdict and never disagree with
+/// it. Nothing is stored: `glossary/Modifiers.md` has the quantity
+/// *"recalculated from the start"* at each change. A revealed token counts once
+/// it has resolved, so not while a reaction can still cancel it.
+///
+/// `previewed` counts as committed on top of the cards that are, which is how a
+/// client shows what a selection would make the total. They are inputs because
+/// icons added to a returned total would miss the clamp: *"after all active
+/// modifiers have been applied, any resultant value below zero is treated as
+/// zero"*. Whether the cards may legally be committed together isn't checked.
+#[must_use]
+pub fn verdict_as_it_stands(
+    state: &GameState,
+    cards: &CardRegistry,
+    previewed: &[CardCode],
+) -> Option<ResolvedTest> {
+    let t = state.current_skill_test()?;
     // ST.6's determination, resolved once for the whole test across both
     // quantities it can substitute — automatic failure beating automatic
     // success whichever was latched first (ADR 0007). The `[auto_fail]`
@@ -1328,10 +1350,12 @@ pub(crate) fn verdict(state: &GameState, cards: &CardRegistry) -> ResolvedTest {
     // that changed it after initiation has changed this test.
     let difficulty = current_difficulty(state, cards);
 
-    // ST.5 modified skill value — read off the board as the ST.4 symbol effects
-    // left it, with the revealed token's own row already among the modifiers
-    // it folds and the clamp applied once at the end.
-    let total = sum_skill_value(state, cards, t.investigator, t.skill, t.kind, &t.committed);
+    // ST.5 modified skill value, read off the board as it stands, with the
+    // clamp applied once at the end. By the time ST.5 itself runs, the ST.4
+    // symbol effects have left their mark on that board, and the revealed
+    // token's own row is among the modifiers it folds.
+    let committed = t.committed.iter().map(|card| &card.code).chain(previewed);
+    let total = sum_skill_value(state, cards, t.investigator, t.skill, t.kind, committed);
     // Both quantities above already carry the ST.6 substitution, applied as
     // the last stage of the fold that produced them:
     // `glossary/Automatic_Failure_Success.md` — *"If a skill test
@@ -1370,13 +1394,13 @@ pub(crate) fn verdict(state: &GameState, cards: &CardRegistry) -> ResolvedTest {
         Some(Determination::AutomaticSuccess) => true,
         None => margin >= 0,
     };
-    ResolvedTest {
+    Some(ResolvedTest {
         succeeded,
         margin,
         determination,
         total,
         difficulty,
-    }
+    })
 }
 
 /// The [`TestOutcome`] a verdict announces.
@@ -2574,13 +2598,13 @@ fn current_difficulty(state: &GameState, cards: &CardRegistry) -> i8 {
 ///
 /// Cards the registry can't address contribute 0 — the same
 /// silent-skip policy the sweep uses.
-fn sum_skill_value(
+fn sum_skill_value<'a>(
     state: &GameState,
     cards: &CardRegistry,
     investigator: InvestigatorId,
     skill: SkillKind,
     kind: SkillTestKind,
-    committed: &[CommittedCard],
+    committed: impl Iterator<Item = &'a CardCode>,
 ) -> i8 {
     assert!(
         state.investigators.contains_key(&investigator),
@@ -2612,16 +2636,16 @@ fn sum_skill_value(
 /// that the clamp stays last (see [`sum_skill_value`]) and so the breakdown
 /// can say which committed card bought which point.
 ///
-/// Reads the codes the commit hop moved into limbo, **not** the hand — the
-/// ST.2→ST.3 player window sits between the commit and this sum and is free to
-/// mutate the hand.
-fn push_committed_icons(
+/// The caller names the codes: those the commit hop moved into limbo, and any
+/// a client previews. A committed card is **not** looked up in the hand, which
+/// the ST.2→ST.3 player window between the commit and ST.5 is free to mutate.
+fn push_committed_icons<'a>(
     cards: &CardRegistry,
     out: &mut ModifierBreakdown,
-    committed: &[CommittedCard],
+    committed: impl Iterator<Item = &'a CardCode>,
     skill: SkillKind,
 ) {
-    for CommittedCard { code, .. } in committed {
+    for code in committed {
         let Some(meta) = (cards.metadata_for)(code) else {
             continue;
         };

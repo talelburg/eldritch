@@ -37,6 +37,7 @@ pub use dispatch::actions::take::actions_available;
 pub use dispatch::choice::{resolve_card_choice, resolve_grounded_choice, Grounded, Suspension};
 pub use dispatch::cursor::{active_investigators_at, player_order, the_lead, turn_open};
 pub use dispatch::movement::{enemy_can_enter_location, investigator_can_enter_location};
+pub use dispatch::skill_test::verdict_as_it_stands;
 pub use dispatch::tokens::MoveHorrorError;
 pub use dispatch::uses::{MoveUsesError, SpendUsesError};
 // `pub(crate)`: `test_support`'s session deals damage outside any attack.
