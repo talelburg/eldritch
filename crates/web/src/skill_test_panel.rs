@@ -170,8 +170,8 @@ pub fn carries_control(state: &ClientState) -> bool {
             .any(|o| matches!(o.target, Some(OptionTarget::CommittedCard { .. })))
 }
 
-/// A skill's name, as the header prints it.
-fn skill_name(skill: SkillKind) -> &'static str {
+/// A skill's name, as the header and the dock's modifier label print it.
+pub(crate) fn skill_name(skill: SkillKind) -> &'static str {
     match skill {
         SkillKind::Willpower => "Willpower",
         SkillKind::Intellect => "Intellect",

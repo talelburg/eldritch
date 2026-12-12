@@ -5,7 +5,7 @@
 //! ledger beside them. The block's deck, discard and End turn are the panel's
 //! own (`board.rs`).
 
-use card_dsl::card_data::Skills;
+use game_core::engine::modified_value::ModifierBreakdown;
 use game_core::engine::OptionTarget;
 use game_core::state::investigator::Investigator;
 use game_core::state::CardInPlay;
@@ -15,9 +15,9 @@ use crate::card;
 use crate::card_image::Frame;
 use crate::controls::AnchoredControl;
 use crate::glyph;
-use crate::interaction;
+use crate::modified_stats::{self, ModifiedStats};
 use crate::popover::Hover;
-use crate::registry;
+use crate::{interaction, registry, skill_test_panel};
 
 /// The investigator card as their card image, the front, with the image at
 /// native size in its hover popover. The slot's image falls back to the
@@ -54,15 +54,28 @@ pub fn InvestigatorCardView(instance: CardInPlay) -> impl IntoView {
 ///
 /// Four equal sections, willpower, intellect, combat and agility, each on its
 /// skill's colour with its glyph and value, named for both (`willpower 3`).
-/// The values are the printed ones (`skills`), as the card prints them.
-pub fn skill_band(skills: Skills) -> impl IntoView {
-    let sections: Vec<_> = card::SKILLS
-        .into_iter()
-        .map(|skill| {
-            let glyph = glyph::for_skill(skill);
-            let value = skills.value(skill);
-            let name = format!("{} {value}", glyph.name);
-            let class = format!("skill-band-section skill-band-section--{}", glyph.token);
+/// The values are the modified ones (`stats`). One that differs from the
+/// printed value is marked with its direction, and its name is its composition
+/// ([`modifier_label`](modified_stats::modifier_label)).
+pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
+    let cards = registry::use_cards();
+    let sections: Vec<_> = stats
+        .skills
+        .iter()
+        .map(|(skill, modified)| {
+            let glyph = glyph::for_skill(*skill);
+            let value = modified.total();
+            let name = modified_stats::modifier_label(
+                skill_test_panel::skill_name(*skill),
+                modified,
+                cards,
+            )
+            .unwrap_or_else(|| format!("{} {value}", glyph.name));
+            let class = format!(
+                "skill-band-section skill-band-section--{} {}",
+                glyph.token,
+                modified_stats::modifier_class(modified)
+            );
             view! {
                 <div class=class role="img" title=name.clone() aria-label=name>
                     // The section's title names the glyph and the value both.
@@ -82,21 +95,19 @@ pub fn skill_band(skills: Skills) -> impl IntoView {
 /// clues, the `actions` they have left as pips, and their status. The skills
 /// are the [`skill_band`]'s.
 ///
-/// Health and sanity read as what remains of the printed maximum (`health 7/9`
-/// with 2 damage), as the dock read before the ledger.
-pub fn stat_ledger(inv: &Investigator, actions: u8) -> impl IntoView {
-    let cards = registry::use_cards();
-    let (max_health, max_sanity) = (inv.max_health(cards), inv.max_sanity(cards));
-    let health = format!("{}/{max_health}", max_health.saturating_sub(inv.damage()));
-    let sanity = format!("{}/{max_sanity}", max_sanity.saturating_sub(inv.horror()));
+/// Health and sanity read as what remains of the modified maximum in `stats`
+/// (`health 7/9` with 2 damage).
+pub fn stat_ledger(inv: &Investigator, stats: &ModifiedStats, actions: u8) -> impl IntoView {
+    let health = remaining_view("Maximum health", &stats.max_health, inv.damage());
+    let sanity = remaining_view("Maximum sanity", &stats.max_sanity, inv.horror());
     // Standard plus additional: "Skids" O'Toole's bought action is a pip too.
     let pips: Vec<_> = (0..actions)
         .map(|_| view! { <span class="pip">"●"</span> })
         .collect();
     view! {
         <dl class="inv-ledger">
-            <div class="inv-stat inv-hp"><dt>"Health"</dt><dd>{health}</dd></div>
-            <div class="inv-stat inv-san"><dt>"Sanity"</dt><dd>{sanity}</dd></div>
+            <div class="inv-stat inv-hp"><dt>"Health"</dt>{health}</div>
+            <div class="inv-stat inv-san"><dt>"Sanity"</dt>{sanity}</div>
             <div class="inv-stat inv-resources">
                 <dt>"Resources"</dt>
                 <dd>
@@ -117,5 +128,19 @@ pub fn stat_ledger(inv: &Investigator, actions: u8) -> impl IntoView {
                 <dd>{format!("{:?}", inv.status)}</dd>
             </div>
         </dl>
+    }
+}
+
+/// What remains of `maximum` after `lost`, as the ledger's value. A maximum
+/// that differs from the printed one is marked with its direction, and its
+/// title is the composition, under `name`.
+fn remaining_view(name: &str, maximum: &ModifierBreakdown, lost: u8) -> impl IntoView {
+    let total = maximum.total();
+    let remaining = (total - i32::from(lost)).max(0);
+    let title = modified_stats::modifier_label(name, maximum, registry::use_cards());
+    view! {
+        <dd class=modified_stats::modifier_class(maximum) title=title>
+            {format!("{remaining}/{total}")}
+        </dd>
     }
 }

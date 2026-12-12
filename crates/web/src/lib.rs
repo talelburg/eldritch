@@ -20,6 +20,7 @@ pub mod glyph;
 pub mod interaction;
 pub mod investigator_block;
 pub mod map;
+pub mod modified_stats;
 pub mod more_menu;
 pub mod names;
 pub mod pile;
