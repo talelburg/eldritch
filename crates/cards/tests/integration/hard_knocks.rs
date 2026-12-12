@@ -72,7 +72,7 @@ fn combat_ability_buffs_a_combat_test() {
 
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Combat, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Combat, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(
@@ -94,7 +94,7 @@ fn agility_ability_buffs_an_agility_test() {
 
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0, .. }
             if *investigator == INV
     );
 }
@@ -133,7 +133,7 @@ fn the_ability_can_be_bought_as_often_as_it_can_be_paid() {
 
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(

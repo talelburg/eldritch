@@ -124,7 +124,7 @@ fn intellect_ability_buffs_the_intellect_test_it_is_bought_during() {
 
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(
@@ -150,7 +150,7 @@ fn agility_ability_buffs_the_agility_test_it_is_bought_during() {
 
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0, .. }
             if *investigator == INV
     );
 }

@@ -250,8 +250,8 @@ pub enum Event {
     /// the recorded-modifier population and is read through the test-level
     /// query (ADR 0007); nothing in the engine branches on this event. It
     /// exists because the event log is the client's only narrative channel,
-    /// and an automatic success otherwise renders as a win with a dash
-    /// where the chaos token would be and no stated cause.
+    /// and the outcome event's reason says that a test was decided
+    /// automatically, not which card decided it.
     ///
     /// Not emitted for the determination an `[auto_fail]` chaos token
     /// latches: that cause is already on the log as the
@@ -271,24 +271,32 @@ pub enum Event {
         /// that attribution is the row's problem, not this event's.
         source: Option<CardInstanceId>,
     },
-    /// A skill test succeeded. The investigator's total met or
-    /// exceeded the difficulty.
+    /// A skill test succeeded: the investigator's total met or exceeded the
+    /// difficulty, or the test was determined to succeed automatically.
+    ///
+    /// `total`, `difficulty` and `margin` are the RR ST.6 comparison's own
+    /// numbers.
     SkillTestSucceeded {
         /// Investigator who passed the test.
         investigator: InvestigatorId,
         /// Skill the test was against.
         skill: SkillKind,
+        /// Why the test succeeded.
+        reason: SuccessReason,
+        /// The ST.5 modified skill value.
+        total: i8,
+        /// The difficulty `total` was compared against at ST.6: 0 on an
+        /// automatic success. Not necessarily the one
+        /// [`SkillTestStarted`](Event::SkillTestStarted) announced.
+        difficulty: i8,
         /// `total - difficulty`. Always `>= 0` for a success.
         margin: i8,
     },
     /// A skill test failed. Either the total fell short of the
     /// difficulty, or the test was determined to fail automatically.
     ///
-    /// Note: per the Rules Reference, the investigator's total is
-    /// clamped to a minimum of 0 before the margin is computed (a
-    /// negative `skill + modifier` is treated as 0). An automatic failure
-    /// substitutes the same total = 0 regardless of skill or modifier.
-    /// In both cases `by` reflects the clamped margin.
+    /// `total`, `difficulty` and `by` are the RR ST.6 comparison's own
+    /// numbers.
     SkillTestFailed {
         /// Investigator who failed the test.
         investigator: InvestigatorId,
@@ -296,9 +304,14 @@ pub enum Event {
         skill: SkillKind,
         /// Why the test failed.
         reason: FailureReason,
-        /// Amount the test failed by (`difficulty - clamped_total`,
-        /// always `>= 0`). Effects keying on "if you fail by X+" read
-        /// this directly.
+        /// The ST.5 modified skill value: never below 0, and 0 on an
+        /// automatic failure regardless of skill or modifier.
+        total: i8,
+        /// The difficulty `total` was compared against at ST.6. Not
+        /// necessarily the one [`SkillTestStarted`](Event::SkillTestStarted)
+        /// announced.
+        difficulty: i8,
+        /// Amount the test failed by (`difficulty - total`, always `>= 0`).
         by: i8,
     },
     /// The skill-test resolution sequence finished. Cleanup events
@@ -834,6 +847,22 @@ pub enum Event {
         /// not necessarily the location's resulting clue count.
         clues: u8,
     },
+}
+
+/// Why a skill test succeeded.
+///
+/// Names the cause on the [`SkillTestSucceeded`](Event::SkillTestSucceeded)
+/// event for **display attribution** rather than adjudication, as
+/// [`FailureReason`] does for a failure: nothing in the engine branches on it
+/// (ADR 0007).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum SuccessReason {
+    /// The investigator's total met or exceeded the difficulty.
+    Total,
+    /// The test carried a [`Determination::AutomaticSuccess`], so its
+    /// difficulty was considered 0.
+    AutoSuccess,
 }
 
 /// Why a skill test failed.

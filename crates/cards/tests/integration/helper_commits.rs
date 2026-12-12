@@ -94,7 +94,7 @@ fn a_helpers_icons_count_toward_the_performers_skill_value() {
     session.assert_at_turn_menu(ROLAND);
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == ROLAND
     );
 }

@@ -31,7 +31,7 @@ use crate::engine::outcome::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, PickCount,
 };
 use crate::engine::{abilities_in_effect, Cx};
-use crate::event::{Event, FailureReason};
+use crate::event::{Event, FailureReason, SuccessReason};
 use crate::scenario;
 use crate::state::{
     self, AbilitySource, CardCode, CardInstanceId, ChaosToken, CommittedCard,
@@ -1365,16 +1365,17 @@ pub(crate) fn verdict(state: &GameState, cards: &CardRegistry) -> ResolvedTest {
     // 0 and a total is clamped at 0, so the comparison already passes — and
     // is spelled out anyway so the verdict reads off the determination
     // rather than off a coincidence of two clamps.
-    let (succeeded, fail_reason) = match determination {
-        Some(Determination::AutomaticFailure) => (false, FailureReason::AutoFail),
-        Some(Determination::AutomaticSuccess) => (true, FailureReason::Total),
-        None => (margin >= 0, FailureReason::Total),
+    let succeeded = match determination {
+        Some(Determination::AutomaticFailure) => false,
+        Some(Determination::AutomaticSuccess) => true,
+        None => margin >= 0,
     };
     ResolvedTest {
         succeeded,
         margin,
-        fail_reason,
+        determination,
         total,
+        difficulty,
     }
 }
 
@@ -1435,13 +1436,24 @@ pub(super) fn resolve_verdict(
         cx.events.push(Event::SkillTestSucceeded {
             investigator,
             skill,
+            reason: match fresh.determination {
+                Some(Determination::AutomaticSuccess) => SuccessReason::AutoSuccess,
+                _ => SuccessReason::Total,
+            },
+            total: fresh.total,
+            difficulty: fresh.difficulty,
             margin: fresh.margin,
         });
     } else {
         cx.events.push(Event::SkillTestFailed {
             investigator,
             skill,
-            reason: fresh.fail_reason,
+            reason: match fresh.determination {
+                Some(Determination::AutomaticFailure) => FailureReason::AutoFail,
+                _ => FailureReason::Total,
+            },
+            total: fresh.total,
+            difficulty: fresh.difficulty,
             // `failed_by` is a non-negative margin as a `u8`; the event field
             // is `i8`. Realistic margins are tiny, so the conversion never
             // saturates.

@@ -49,7 +49,7 @@ use card_dsl::dsl::{
 };
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, Registries};
-use game_core::event::{Event, FailureReason};
+use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::{
     ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx,
 };
@@ -360,6 +360,8 @@ fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
             investigator,
             skill: SkillKind::Willpower,
             reason: FailureReason::AutoFail,
+            total: 0,
+            difficulty: 3,
             by: 3,
         } if *investigator == id
     );
@@ -368,6 +370,8 @@ fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
 
 /// *"the total difficulty of that test is considered 0"* — willpower 5
 /// against difficulty 9 is a loss on the numbers and a success on the card.
+/// The event carries the difficulty compared against, 0, not the 9 announced
+/// at ST.1.
 #[test]
 fn a_card_latched_automatic_success_passes_a_test_it_would_have_lost() {
     let (state, id, card) = board(AUTO_SUCCEED);
@@ -375,8 +379,14 @@ fn a_card_latched_automatic_success_passes_a_test_it_would_have_lost() {
 
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, .. }
-            if *investigator == id
+        Event::SkillTestSucceeded {
+            investigator,
+            skill: SkillKind::Willpower,
+            reason: SuccessReason::AutoSuccess,
+            total: 5,
+            difficulty: 0,
+            margin: 5,
+        } if *investigator == id
     );
     assert_no_event!(session.events(), Event::SkillTestFailed { .. });
 }

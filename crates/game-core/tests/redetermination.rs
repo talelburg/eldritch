@@ -138,7 +138,7 @@ fn a_when_cell_bonus_that_turns_a_failure_into_a_success_voids_the_failure() {
     assert_event_count!(session.events(), 1, Event::SkillTestSucceeded { .. });
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 1 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 1, .. }
             if *investigator == INV
     );
     assert!(

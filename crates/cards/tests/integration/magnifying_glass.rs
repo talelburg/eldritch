@@ -52,7 +52,7 @@ fn investigate_succeeds_at_shroud_4_after_playing_magnifying_glass() {
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.finish().events,
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
 }

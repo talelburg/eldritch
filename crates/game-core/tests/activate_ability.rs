@@ -369,7 +369,7 @@ fn a_test_scoped_modifier_buffs_the_test_it_was_bought_during() {
     session.assert_at_turn_menu(id);
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == id
     );
     assert_eq!(

@@ -96,7 +96,7 @@ fn perform_skill_test_succeeds_when_total_meets_difficulty() {
     );
     assert_event!(
         events,
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     assert_event!(
@@ -118,8 +118,14 @@ fn perform_skill_test_succeeds_with_positive_margin() {
 
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Combat, margin: 3 }
-            if *investigator == INV
+        Event::SkillTestSucceeded {
+            investigator,
+            skill: SkillKind::Combat,
+            reason: SuccessReason::Total,
+            total: 5,
+            difficulty: 2,
+            margin: 3,
+        } if *investigator == INV
     );
 }
 
@@ -139,6 +145,8 @@ fn perform_skill_test_fails_when_total_below_difficulty() {
             investigator,
             skill: SkillKind::Combat,
             reason: FailureReason::Total,
+            total: 3,
+            difficulty: 5,
             by: 2,
         } if *investigator == INV
     );
@@ -164,6 +172,8 @@ fn perform_skill_test_autofail_forces_total_to_zero() {
             investigator,
             skill: SkillKind::Willpower,
             reason: FailureReason::AutoFail,
+            total: 0,
+            difficulty: 4,
             by: 4,
         } if *investigator == INV
     );

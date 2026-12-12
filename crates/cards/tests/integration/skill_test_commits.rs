@@ -78,7 +78,7 @@ fn committing_perception_contributes_two_intellect_icons() {
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     // Perception lands in discard; Unexpected Courage stays in hand, joined by
@@ -104,7 +104,7 @@ fn committing_unexpected_courage_contributes_two_wild_icons() {
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
     let inv = &session.state().investigators[&INV];
@@ -125,7 +125,7 @@ fn committing_two_cards_sums_both_contributions_and_discards_both() {
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 2 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 2, .. }
             if *investigator == INV
     );
     let inv = &session.state().investigators[&INV];

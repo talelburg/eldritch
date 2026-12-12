@@ -74,7 +74,7 @@ fn willpower_ability_buffs_a_willpower_test() {
 
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(
@@ -96,7 +96,7 @@ fn intellect_ability_buffs_an_intellect_test() {
 
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
 }
@@ -135,7 +135,7 @@ fn the_ability_can_be_bought_as_often_as_it_can_be_paid() {
 
     assert_event!(
         result.events(),
-        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0 }
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 0, .. }
             if *investigator == INV
     );
     assert_eq!(
