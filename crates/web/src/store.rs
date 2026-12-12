@@ -17,7 +17,6 @@ use protocol::{
 };
 
 use crate::names;
-use crate::skill_test_panel;
 use crate::socket_ending::SocketEnding;
 
 /// Connection lifecycle, set by the transport (not by `reduce`).
@@ -984,7 +983,7 @@ impl ClientState {
             "{} — {}: total {total} vs difficulty {difficulty}, {}",
             self.investigator_name(*investigator),
             names::skill_name(*skill),
-            skill_test_panel::outcome_words(event)?
+            names::outcome_words(event)?
         ))
     }
 }

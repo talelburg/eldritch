@@ -1668,11 +1668,11 @@ pub struct ResolvedTest {
     /// token's contribution and the substitution included (an automatic
     /// failure makes it 0).
     ///
-    /// A display record for the client, written once here after the verdict,
-    /// supplied to the logged event, which the engine never computes with: ADR
-    /// 0005 makes every modified quantity a read over live state, so a later
-    /// step that needs the total re-reads it rather than this field. ADR 0007
-    /// keeps no stored token resolution for the same reason.
+    /// A display record: the logged event and the client show it, and the
+    /// engine never computes with it. ADR 0005 makes every modified quantity a
+    /// read over live state, so a later step that needs the total re-reads it
+    /// rather than this field. ADR 0007 keeps no stored token resolution for
+    /// the same reason.
     pub total: i8,
     /// The difficulty the ST.6 comparison used, the substitution included (an
     /// automatic success makes it 0). A display record like
@@ -1842,7 +1842,7 @@ pub enum SkillTestStep {
     /// `when` cell, records the token's modifier (or the elder sign's
     /// expression) as a
     /// [`RecordedModifier`](crate::state::game_state::RecordedModifier) scoped to this test — an `[auto_fail]` records a
-    /// [`Determination`](card_dsl::dsl::Determination) instead — and pushes the
+    /// [`Determination`] instead — and pushes the
     /// outcome's `immediate` part, a scenario symbol's or the elder sign's (RR
     /// ST.4). Nothing computes a total, margin, or verdict: those are ST.5/ST.6
     /// and belong after the symbol effects have resolved.

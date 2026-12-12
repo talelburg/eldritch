@@ -557,10 +557,10 @@ fn a_card_latched_determination_does_not_survive_into_a_later_test() {
     assert_no_event!(second.events(), Event::SkillTestDeterminationLatched { .. });
 }
 
-/// The event log is the client's only narrative channel: without this event
-/// an automatic success renders as a win with a dash where the chaos token
-/// would be and no stated cause. It names the determination and the in-play
-/// instance that latched it.
+/// The event log is the client's only narrative channel, and the outcome
+/// event's reason says that a test was decided automatically, not which card
+/// decided it. This event names the determination and the in-play instance
+/// that latched it.
 #[test]
 fn the_latch_event_names_the_determination_and_its_source() {
     let (state, id, instance_id) = board(AUTO_SUCCEED);

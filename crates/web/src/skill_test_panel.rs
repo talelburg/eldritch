@@ -18,7 +18,7 @@ use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::Determination;
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, InputKind, OptionTarget};
-use game_core::event::{Event, FailureReason, SuccessReason};
+use game_core::event::Event;
 use game_core::state::{CardCode, ChaosToken, CommittedIndex, SkillTestId, TokenResolution};
 use leptos::prelude::*;
 
@@ -98,38 +98,8 @@ pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
             .map(|RevealedToken { token, resolution }| drawn_token(token, resolution)),
         total: *total,
         difficulty: *difficulty,
-        outcome: capitalized(&outcome_words(result)?),
+        outcome: capitalized(&names::outcome_words(result)?),
     })
-}
-
-/// What marks an automatic success, wherever the client words an outcome.
-const AUTO_SUCCESS_NOTE: &str = " (auto-success)";
-
-/// What marks an automatic failure, wherever the client words an outcome.
-const AUTO_FAIL_NOTE: &str = " (auto-fail)";
-
-/// How a test ended, in the words the event log's line and the panel's result
-/// share: *"succeeded by 1"*, *"failed by 2 (auto-fail)"*. `None` for an event
-/// that isn't a test's outcome. Pure.
-#[must_use]
-pub fn outcome_words(event: &Event) -> Option<String> {
-    match event {
-        Event::SkillTestSucceeded { reason, margin, .. } => {
-            let note = match reason {
-                SuccessReason::AutoSuccess => AUTO_SUCCESS_NOTE,
-                _ => "",
-            };
-            Some(format!("succeeded by {margin}{note}"))
-        }
-        Event::SkillTestFailed { reason, by, .. } => {
-            let note = match reason {
-                FailureReason::AutoFail => AUTO_FAIL_NOTE,
-                _ => "",
-            };
-            Some(format!("failed by {by}{note}"))
-        }
-        _ => None,
-    }
 }
 
 /// `words` with a capital first letter, to head a line of the panel.
@@ -221,9 +191,13 @@ pub fn provisional_verdict(state: &ClientState) -> Option<String> {
     }
     let resolved = state.game.as_ref()?.current_skill_test()?.resolved?;
     Some(match (resolved.determination, resolved.succeeded) {
-        (Some(Determination::AutomaticFailure), _) => format!("Failing{AUTO_FAIL_NOTE}"),
+        (Some(Determination::AutomaticFailure), _) => format!("Failing{}", names::AUTO_FAIL_NOTE),
         (Some(Determination::AutomaticSuccess), _) => {
-            format!("Succeeding by {}{AUTO_SUCCESS_NOTE}", resolved.margin)
+            format!(
+                "Succeeding by {}{}",
+                resolved.margin,
+                names::AUTO_SUCCESS_NOTE
+            )
         }
         (None, true) => format!("Succeeding by {}", resolved.margin),
         (None, false) => format!("Failing by {}", resolved.failed_by().unwrap_or(0)),
@@ -504,6 +478,7 @@ fn TestResult() -> impl IntoView {
 mod tests {
     use card_dsl::dsl::SkillTestKind;
     use game_core::engine::{ChoiceOption, OptionId, OptionTarget};
+    use game_core::event::{FailureReason, SuccessReason};
     use game_core::state::{
         CommittedCard, Continuation, GameStateBuilder, InvestigatorId, LocationId,
     };
@@ -585,7 +560,7 @@ mod tests {
                 resolution: TokenResolution::ElderSign,
             }),
             Some(Event::SkillTestSucceeded {
-                investigator: ROLAND,
+                investigator: WENDY,
                 skill: SkillKind::Willpower,
                 reason: SuccessReason::AutoSuccess,
                 total: 4,
@@ -684,6 +659,7 @@ mod tests {
     }
 
     const ROLAND: InvestigatorId = InvestigatorId(1);
+    const WENDY: InvestigatorId = InvestigatorId(2);
     const HERE: LocationId = LocationId(10);
     const ROLAND_BANKS: &str = "01001";
     const GUTS: &str = "01089";
