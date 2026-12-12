@@ -295,6 +295,12 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             profile(PROMPT, COMPLETE),
         ),
         (
+            Continuation::AcknowledgeDraw(AcknowledgeDrawFrame {
+                investigator: InvestigatorId(1),
+            }),
+            profile(PROMPT, COMPLETE),
+        ),
+        (
             // At a helper's commit prompt, with a card already committed by
             // another helper, so the wire pins both the committer and the step.
             Continuation::SkillTest(InFlightSkillTest {

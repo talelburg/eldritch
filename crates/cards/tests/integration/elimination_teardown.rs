@@ -41,7 +41,7 @@
 
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{ApplyResult, EngineOutcome, InputKind};
+use game_core::engine::{ApplyResult, EngineOutcome, InputKind, OptionTarget};
 use game_core::event::{Event, TraumaKind};
 use game_core::state::{
     CardCode, CardInPlay, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, GameStateBuilder,
@@ -378,9 +378,13 @@ fn interactive_elimination_with_a_clueless_cover_up_raises_no_acknowledge() {
     let mut state = drawing_grasping_hands(hurt_with_threat(7, &[(COVER_UP, 0)]), false);
     state.interactive_acknowledge = true;
 
-    // The one unrelated prompt on the way: `interactive_acknowledge` also
-    // pauses on the skill-test result, before the damage lands.
-    let acknowledging = reveal_committing(state, &[]);
+    // Two unrelated prompts on the way: `interactive_acknowledge` also pauses
+    // on the drawn card, before its revelation, and on the skill-test result,
+    // before the damage lands.
+    let acknowledging = TestSession::new(state, TEST_REGISTRIES)
+        .confirm()
+        .pick(OptionTarget::DrawnEncounterCard)
+        .commit(&[]);
     assert_eq!(
         acknowledging.prompt().kind,
         InputKind::Confirm,

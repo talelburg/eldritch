@@ -281,7 +281,8 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // - an effect node resting at its pick, carrying the prompt it
             //   stored when it suspended;
             // - the one-option forced acknowledge, which pops on resume so the
-            //   effect beneath resolves;
+            //   effect beneath resolves, and a drawn encounter card's, which
+            //   pops so its draw condition does;
             // - the attack loop at its order pick, and the open turn, whose
             //   legal-action menu is re-enumerated at resolve rather than
             //   cached (see the open-turn arm of `resolve_input`);
@@ -302,6 +303,7 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
                 },
             )
             | Continuation::AcknowledgeForced(_)
+            | Continuation::AcknowledgeDraw(_)
             | Continuation::AttackLoop(_)
             | Continuation::InvestigatorTurn(_)
             | Continuation::Mulligan(_)
@@ -422,6 +424,7 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // takes it; named rather than wildcarded so a new kind must be
             // placed.
             Continuation::AcknowledgeForced(_)
+            | Continuation::AcknowledgeDraw(_)
             | Continuation::Mulligan(_)
             | Continuation::EncounterDraw(_)
             | Continuation::HandSizeDiscard(_)
@@ -736,6 +739,9 @@ pub(crate) fn resolve_input(
         Continuation::AcknowledgeForced(_) => {
             forced_triggers::resume_acknowledge_forced(cx, response)
         }
+        // A drawn encounter card's acknowledge: its PickSingle pops the frame
+        // so the `drive` loop walks the draw condition beneath.
+        Continuation::AcknowledgeDraw(_) => encounter::resume_acknowledge_draw(cx, response),
         // The attack-order pick: the `AttackLoop` frame at `PickOrder`
         // *is* the prompt.
         Continuation::AttackLoop(_) => combat::resume_attack_order_pick(cx, response),
