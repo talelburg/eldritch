@@ -18,8 +18,8 @@ use crate::common;
 
 #[wasm_bindgen_test]
 async fn hello_renders_state_present() {
-    // Rendering the investigator panel reads `max_health()`/`max_sanity()`,
-    // which resolve the investigator card's capacity from the registry.
+    // The investigator panel's modified maximums start from `max_health()` /
+    // `max_sanity()`, which resolve the investigator card's capacity from the registry.
     // The fixture investigator uses the synthetic `TEST_INV` code (8/8).
     // Mount on an empty store, then feed it a `Hello`; the board stays mounted
     // (attached to the DOM) for the assertions.

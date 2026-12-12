@@ -57,8 +57,9 @@ const AGENDA_WHATS_GOING_ON: &str = "01105";
 /// Seat `id` as Roland Banks, from his printed card.
 ///
 /// Every investigator this file renders needs a code the real registry knows:
-/// the panel reads `max_health()` / `max_sanity()`, which panic when
-/// `Investigator::capacity` can't resolve the code rather than defaulting.
+/// the panel's modified maximums start from `max_health()` / `max_sanity()`,
+/// which panic when `Investigator::capacity` can't resolve the code rather
+/// than defaulting.
 /// The stock seat's `TEST_INV` is absent from the corpus, so every seat here
 /// is Roland.
 fn roland(id: u32) -> Seat<Printed> {

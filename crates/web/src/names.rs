@@ -3,6 +3,7 @@
 //!
 //! UI display only — never used for engine input.
 
+use card_dsl::card_data::SkillKind;
 use game_core::card_registry::CardRegistry;
 use game_core::scenario::ScenarioId;
 use game_core::state::CardCode;
@@ -11,6 +12,17 @@ use game_core::state::CardCode;
 /// no metadata for it (an unimplemented-stub card).
 pub fn card_name(cards: &CardRegistry, code: &CardCode) -> String {
     (cards.metadata_for)(code).map_or_else(|| code.to_string(), |m| m.name.clone())
+}
+
+/// A skill's name, capitalised to head a line: *"Combat vs 4"*.
+#[must_use]
+pub fn skill_name(skill: SkillKind) -> &'static str {
+    match skill {
+        SkillKind::Willpower => "Willpower",
+        SkillKind::Intellect => "Intellect",
+        SkillKind::Combat => "Combat",
+        SkillKind::Agility => "Agility",
+    }
 }
 
 /// The display name of the scenario `id`, or the raw id for a scenario this

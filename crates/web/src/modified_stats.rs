@@ -6,10 +6,9 @@ use std::cmp::Ordering;
 use card_dsl::card_data::SkillKind;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::modified_value::{
-    self, Contribution, ContributionSource, ModifiedQuantity, ModifierBreakdown, ModifierTarget,
-    ReadContext,
+    self, Contribution, ContributionSource, ModifiedQuantity, ModifierBreakdown, ReadContext,
 };
-use game_core::state::{GameState, InvestigatorId};
+use game_core::state::{GameState, InvestigatorId, ModifierTarget};
 
 use crate::{card, names};
 
@@ -55,7 +54,7 @@ pub fn modified_stats(
 
 /// How `value`, called `name`, composes: *"Combat 5: printed 4, Beat Cop +1"*,
 /// with one entry per contributing card. `None` when `value` equals its base,
-/// which shows as a plain printed value.
+/// which shows as a plain value.
 #[must_use]
 pub fn modifier_label(
     name: &str,
@@ -70,6 +69,7 @@ pub fn modifier_label(
         .contributions
         .iter()
         .map(|Contribution { source, delta }| {
+            // TODO(#572): name a recorded row's source once one outlives its test.
             let ContributionSource::Card { code, .. } = source else {
                 unreachable!("a read outside a test folds no recorded row: {source:?}");
             };
@@ -96,10 +96,9 @@ mod tests {
     use game_core::state::{
         Continuation, GameStateBuilder, Lifetime, LocationId, RecordedModifier, SkillTestId,
     };
-    use game_core::test_support::{self, location, seat};
+    use game_core::test_support::{self, location, seat, Printed, Seat};
 
     use super::*;
-    use crate::skill_test_panel;
 
     const INV: InvestigatorId = InvestigatorId(1);
     const HERE: LocationId = LocationId(10);
@@ -112,20 +111,21 @@ mod tests {
     const HAUNTED: &str = "01098";
     const LITA: &str = "01117";
 
-    /// Roland's dock, with `in_play` the cards they control.
-    fn roland_with(in_play: &[&'static str]) -> ModifiedStats {
+    /// The dock of Roland, seated alone as `roland` puts them.
+    fn dock_of(roland: Seat<Printed>) -> ModifiedStats {
         let game = GameStateBuilder::new()
             .with_registries(cards::TEST_REGISTRIES)
             .with_location(location(HERE))
-            .with_seat(
-                seat(1)
-                    .as_card(ROLAND)
-                    .at(HERE)
-                    .in_play(in_play.iter().copied()),
-            )
+            .with_seat(roland)
             .open_turn(INV)
             .build();
         modified_stats(&game, &cards::TEST_REGISTRY, INV)
+    }
+
+    /// Roland's dock, with `in_play` the cards they control.
+    fn roland_with(in_play: &[&'static str]) -> ModifiedStats {
+        let roland = seat(1).as_card(ROLAND).at(HERE);
+        dock_of(roland.in_play(in_play.iter().copied()))
     }
 
     /// The four skills' values: willpower, intellect, combat, agility.
@@ -133,14 +133,19 @@ mod tests {
         stats.skills.each_ref().map(|(_, value)| value.total())
     }
 
-    /// Each card contributing to `skill`, by code, with its modifier.
-    fn contributions(stats: &ModifiedStats, skill: SkillKind) -> Vec<(String, i8)> {
+    /// The modified value of `skill` in `stats`.
+    fn breakdown(stats: &ModifiedStats, skill: SkillKind) -> &ModifierBreakdown {
         let (_, value) = stats
             .skills
             .iter()
             .find(|(kind, _)| *kind == skill)
             .expect("all four skills");
         value
+    }
+
+    /// Each card contributing to `skill`, by code, with its modifier.
+    fn contributions(stats: &ModifiedStats, skill: SkillKind) -> Vec<(String, i8)> {
+        breakdown(stats, skill)
             .contributions
             .iter()
             .map(|c| match &c.source {
@@ -169,18 +174,8 @@ mod tests {
 
     /// Roland's dock with `copies` of Haunted in their threat area.
     fn haunted_roland(copies: usize) -> ModifiedStats {
-        let game = GameStateBuilder::new()
-            .with_registries(cards::TEST_REGISTRIES)
-            .with_location(location(HERE))
-            .with_seat(
-                seat(1)
-                    .as_card(ROLAND)
-                    .at(HERE)
-                    .threat_area(vec![HAUNTED; copies]),
-            )
-            .open_turn(INV)
-            .build();
-        modified_stats(&game, &cards::TEST_REGISTRY, INV)
+        let roland = seat(1).as_card(ROLAND).at(HERE);
+        dock_of(roland.threat_area(vec![HAUNTED; copies]))
     }
 
     #[test]
@@ -261,14 +256,9 @@ mod tests {
 
     /// The label of one of the skills in `stats`.
     fn label(stats: &ModifiedStats, skill: SkillKind) -> Option<String> {
-        let (_, value) = stats
-            .skills
-            .iter()
-            .find(|(kind, _)| *kind == skill)
-            .expect("all four skills");
         modifier_label(
-            skill_test_panel::skill_name(skill),
-            value,
+            names::skill_name(skill),
+            breakdown(stats, skill),
             &cards::TEST_REGISTRY,
         )
     }

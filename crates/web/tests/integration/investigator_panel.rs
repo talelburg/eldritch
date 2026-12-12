@@ -182,7 +182,7 @@ fn rolands_band() -> Vec<(String, String, String, String)> {
 }
 
 #[wasm_bindgen_test]
-async fn the_skill_band_reads_each_printed_skill_on_its_colour() {
+async fn the_skill_band_reads_each_skill_on_its_colour() {
     let block = rolands_block().await;
     assert_eq!(band_sections(&block), rolands_band());
 }

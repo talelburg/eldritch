@@ -17,7 +17,7 @@ use crate::controls::AnchoredControl;
 use crate::glyph;
 use crate::modified_stats::{self, ModifiedStats};
 use crate::popover::Hover;
-use crate::{interaction, registry, skill_test_panel};
+use crate::{interaction, names, registry};
 
 /// The investigator card as their card image, the front, with the image at
 /// native size in its hover popover. The slot's image falls back to the
@@ -54,8 +54,8 @@ pub fn InvestigatorCardView(instance: CardInPlay) -> impl IntoView {
 ///
 /// Four equal sections, willpower, intellect, combat and agility, each on its
 /// skill's colour with its glyph and value, named for both (`willpower 3`).
-/// The values are the modified ones (`stats`). One that differs from the
-/// printed value is marked with its direction, and its name is its composition
+/// The values are the modified ones (`stats`). One that differs from its
+/// base is marked with its direction, and its name is its composition
 /// ([`modifier_label`](modified_stats::modifier_label)).
 pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
     let cards = registry::use_cards();
@@ -65,12 +65,8 @@ pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
         .map(|(skill, modified)| {
             let glyph = glyph::for_skill(*skill);
             let value = modified.total();
-            let name = modified_stats::modifier_label(
-                skill_test_panel::skill_name(*skill),
-                modified,
-                cards,
-            )
-            .unwrap_or_else(|| format!("{} {value}", glyph.name));
+            let name = modified_stats::modifier_label(names::skill_name(*skill), modified, cards)
+                .unwrap_or_else(|| format!("{} {value}", glyph.name));
             let class = format!(
                 "skill-band-section skill-band-section--{} {}",
                 glyph.token,
@@ -132,7 +128,7 @@ pub fn stat_ledger(inv: &Investigator, stats: &ModifiedStats, actions: u8) -> im
 }
 
 /// What remains of `maximum` after `lost`, as the ledger's value. A maximum
-/// that differs from the printed one is marked with its direction, and its
+/// that differs from its base is marked with its direction, and its
 /// title is the composition, under `name`.
 fn remaining_view(name: &str, maximum: &ModifierBreakdown, lost: u8) -> impl IntoView {
     let total = maximum.total();

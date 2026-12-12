@@ -28,6 +28,7 @@ use crate::controls;
 use crate::drag::Drag;
 use crate::glyph::{self, Glyph};
 use crate::interaction;
+use crate::names;
 use crate::skill_test_ladder::{self, StepLadder};
 use crate::store::{self, ClientState, RevealedToken};
 
@@ -146,7 +147,7 @@ pub fn pill(state: &ClientState) -> Option<String> {
 /// *"Combat vs 4"*, or *"Combat"* when the difficulty is unknown. The part
 /// the [`header`] and the [`pill`] share.
 fn skill_vs(state: &ClientState, skill: SkillKind) -> String {
-    let skill = skill_name(skill);
+    let skill = names::skill_name(skill);
     match state.last_skill_test_difficulty {
         Some(difficulty) => format!("{skill} vs {difficulty}"),
         None => skill.to_string(),
@@ -168,16 +169,6 @@ pub fn carries_control(state: &ClientState) -> bool {
         || interaction::pending_options(state)
             .iter()
             .any(|o| matches!(o.target, Some(OptionTarget::CommittedCard { .. })))
-}
-
-/// A skill's name, as the header and the dock's modifier label print it.
-pub(crate) fn skill_name(skill: SkillKind) -> &'static str {
-    match skill {
-        SkillKind::Willpower => "Willpower",
-        SkillKind::Intellect => "Intellect",
-        SkillKind::Combat => "Combat",
-        SkillKind::Agility => "Agility",
-    }
 }
 
 /// The in-flight test's **provisional** verdict, for a prompt that arrives
