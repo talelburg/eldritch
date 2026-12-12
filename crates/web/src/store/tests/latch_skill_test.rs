@@ -13,20 +13,9 @@ fn succeeded(margin: i8) -> Event {
 }
 
 #[test]
-fn applied_logs_the_batch_and_captures_difficulty() {
+fn applied_logs_the_batch() {
     let mut s = ClientState::default();
-    reduce(
-        &mut s,
-        applied_at(
-            0,
-            vec![Event::SkillTestStarted {
-                investigator: InvestigatorId(1),
-                skill: SkillKind::Willpower,
-                difficulty: 3,
-            }],
-        ),
-    );
-    assert_eq!(s.last_skill_test_difficulty, Some(3));
+    reduce(&mut s, applied_at(0, vec![started(3)]));
     assert_eq!(s.log.len(), 1, "the batch is logged");
 }
 
@@ -140,7 +129,6 @@ fn a_start_and_reveal_in_one_batch_latches_the_token() {
 /// The latches a client held before, from another test.
 fn holding_stale_latches() -> ClientState {
     ClientState {
-        last_skill_test_difficulty: Some(3),
         last_revealed_token: Some(RevealedToken {
             token: ChaosToken::Tablet,
             resolution: TokenResolution::Modifier(-2),
@@ -170,7 +158,6 @@ fn hello_rebuilds_the_latches_from_its_log() {
             ],
         ),
     );
-    assert_eq!(s.last_skill_test_difficulty, Some(4));
     assert_eq!(
         s.last_revealed_token,
         Some(RevealedToken {
@@ -202,10 +189,10 @@ fn hello_whose_log_ends_a_test_shows_no_result() {
     assert_eq!(s.last_skill_test_result, None);
 }
 
-/// A reconnect mid-test, before the token is revealed: the difficulty
-/// shows, and no token does.
+/// A reconnect mid-test, before the token is revealed, shows no token and no
+/// result.
 #[test]
-fn hello_whose_log_stops_before_the_token_shows_the_difficulty_and_no_token() {
+fn hello_whose_log_stops_before_the_token_shows_no_token() {
     let mut s = holding_stale_latches();
     reduce(
         &mut s,
@@ -217,7 +204,6 @@ fn hello_whose_log_stops_before_the_token_shows_the_difficulty_and_no_token() {
             ],
         ),
     );
-    assert_eq!(s.last_skill_test_difficulty, Some(4));
     assert_eq!(s.last_revealed_token, None);
     assert_eq!(s.last_skill_test_result, None);
 }
@@ -228,10 +214,6 @@ fn hello_with_no_skill_test_in_its_log_clears_the_retained_latches() {
     reduce(
         &mut s,
         hello_at(0, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
-    );
-    assert_eq!(
-        s.last_skill_test_difficulty, None,
-        "Hello clears the retained difficulty"
     );
     assert_eq!(
         s.last_revealed_token, None,
@@ -292,13 +274,19 @@ fn a_new_test_clears_the_previous_tests_result() {
 }
 
 /// The batch walk is ordered, which is what lets one batch carry the end of
-/// one test and the start of the next: the teardown clears, and then the new
-/// test's difficulty lands rather than being wiped by an earlier-in-batch
-/// event processed later.
+/// one test and the start of the next: the second test's token lands after the
+/// start that clears the first's.
 #[test]
 fn one_batch_can_end_a_test_and_start_the_next() {
+    let revealed = |modifier| Event::ChaosTokenRevealed {
+        token: ChaosToken::Numeric(modifier),
+        resolution: TokenResolution::Modifier(modifier),
+    };
     let mut s = ClientState::default();
-    reduce(&mut s, applied_at(0, vec![started(3), succeeded(0)]));
+    reduce(
+        &mut s,
+        applied_at(0, vec![started(3), revealed(0), succeeded(0)]),
+    );
     reduce(
         &mut s,
         applied_at(
@@ -308,6 +296,7 @@ fn one_batch_can_end_a_test_and_start_the_next() {
                     investigator: InvestigatorId(1),
                 },
                 started(5),
+                revealed(-1),
             ],
         ),
     );
@@ -316,8 +305,11 @@ fn one_batch_can_end_a_test_and_start_the_next() {
         "the first test's result is gone"
     );
     assert_eq!(
-        s.last_skill_test_difficulty,
-        Some(5),
-        "and the second test's difficulty is the live one"
+        s.last_revealed_token,
+        Some(RevealedToken {
+            token: ChaosToken::Numeric(-1),
+            resolution: TokenResolution::Modifier(-1),
+        }),
+        "and the second test's token is the live one"
     );
 }
