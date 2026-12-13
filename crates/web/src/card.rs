@@ -5,10 +5,9 @@
 //! mini-card rectangle. `Card` itself is display-only. The dock shows a card
 //! more compactly: [`HandCardView`] and [`InPlayCardView`] as their card images
 //! ([`card_image`](crate::card_image)), a card in play with its live state as
-//! corner badges ([`badge`](crate::badge)), each falling back to a compact
-//! tile. The wrappers add the click handling and the action menus, and a hover
-//! popover showing the card image at native size, which falls back to the
-//! whole `Card`.
+//! corner badges ([`badge`]), each falling back to a compact tile. The wrappers
+//! add the click handling and the action menus, and a hover popover showing the
+//! card image at native size, which falls back to the whole `Card`.
 
 use std::mem;
 
