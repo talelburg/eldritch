@@ -144,12 +144,8 @@ impl Badge {
     /// While any is assigned it says how much is which (*"2 damage placed, 1
     /// assigned"*), and otherwise `placed_title`. Every damage and horror badge
     /// that can count assigned harm is made here.
-    pub(crate) fn harm(
-        kind: BadgeKind,
-        placed: u8,
-        assigned: u8,
-        placed_title: String,
-    ) -> Option<Self> {
+    #[must_use]
+    pub fn harm(kind: BadgeKind, placed: u8, assigned: u8, placed_title: String) -> Option<Self> {
         if assigned == 0 {
             return Self::titled(kind, placed, placed_title);
         }
