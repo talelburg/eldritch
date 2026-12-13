@@ -18,18 +18,20 @@
 //!   enters play: Search your deck for a \[\[Tome\]\] asset and add it to
 //!   your hand."*, and **Medical Texts 01035** and **Old Book of Lore 01031**,
 //!   two Tomes for it to choose between.
+//! - **Beat Cop 01018**, 2 health and 2 sanity, to share an attack with.
 
 use cards::TEST_REGISTRIES;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::enumerate::{PlaySource, TurnAction};
-use game_core::engine::{OptionId, OptionTarget};
+use game_core::engine::{HarmAmount, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DeckIndex, FastWindowKind, GameStateBuilder, InvestigatorId,
-    LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame, UpkeepResume,
+    CardCode, ChaosBag, ChaosToken, DeckIndex, EnemyId, FastWindowKind, GameStateBuilder,
+    InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame,
+    UpkeepResume,
 };
-use game_core::test_support::{self, location, seat, BoardLookup as _, TestSession};
-use protocol::event_log::{Answered, MultiPick};
+use game_core::test_support::{self, enemy, location, seat, BoardLookup as _, TestSession};
+use protocol::event_log::{Answered, AnsweredShare, MultiPick};
 use protocol::live::{Committed, LiveGame};
 use protocol::logged_answer::{LoggedOption, LoggedResponse};
 use protocol::{AccountId, Applied, Assignment, LogPosition};
@@ -54,6 +56,7 @@ const MAGNIFYING_GLASS: &str = "01030";
 const RESEARCH_LIBRARIAN: &str = "01032";
 const MEDICAL_TEXTS: &str = "01035";
 const OLD_BOOK_OF_LORE: &str = "01031";
+const BEAT_COP: &str = "01018";
 const ANCIENT_EVILS: &str = "01166";
 const RISE_OF_THE_GHOULS: &str = "01106";
 
@@ -464,6 +467,56 @@ fn a_multi_pick_on_an_unrecognised_frame_is_headed_as_a_plain_pick() {
             picking: MultiPick::Unrecognised,
             labels: vec!["Guts".into()],
             hidden: false,
+        }
+    );
+}
+
+// ---- an assigned deal -----------------------------------------------------
+
+/// An attack for 2 damage and 1 horror, shared with a Beat Cop. Each card is
+/// named with its own amounts, in the order the answer gives them rather than
+/// the prompt's.
+#[test]
+fn an_assigned_deal_is_headed_by_each_cards_share() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(
+            seat(1)
+                .as_card("01001")
+                .at(HERE)
+                .in_play([BEAT_COP])
+                .deck([GUTS]),
+        )
+        .with_seat(seat(2).at(HERE))
+        .with_enemy(
+            enemy(EnemyId(7))
+                .attack_damage(2)
+                .attack_horror(1)
+                .engaged_with(INV),
+        )
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::Draw { investigator: INV });
+    let mut live = live_at(&session);
+    let state = session.state();
+    let cards = [state.investigator_card(INV), state.card(INV, BEAT_COP)];
+    let ids = options_at(&live, &cards);
+
+    let shares = test_support::assign_by_id(&[(ids[0].0, 0, 1), (ids[1].0, 2, 0)]);
+    let applied = answer(&mut live, TAL, shares);
+
+    let share = |label: &str, amount| AnsweredShare {
+        label: label.into(),
+        amount,
+    };
+    assert_eq!(
+        applied.what,
+        Answered::Assign {
+            shares: vec![
+                share("Roland Banks", HarmAmount::new(0, 1)),
+                share("Beat Cop", HarmAmount::new(2, 0)),
+            ]
         }
     );
 }

@@ -335,7 +335,7 @@ fn guard_dog_defeated_on_overflow_is_discarded_from_play() {
 
     // The assignment's `when` cell opens with the dog still in play; firing its
     // retaliate lets the deal proceed to the placement that defeats it.
-    let me = state.investigators[&INV].card_anchor();
+    let me = state.investigator_card(INV);
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
         .assign([
@@ -491,8 +491,8 @@ fn two_attackers_suspend_on_first_soak_then_resume_second_attacker() {
     // attacks next. Pick the first attacker (EnemyId 7).
     let session = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn);
 
-    // The chosen first attacker attacks: its 1 damage prompts the soak
-    // distribution — assign it to Guard Dog → suspend on the soak window.
+    // The chosen first attacker attacks: its 1 damage opens the assign
+    // prompt — assign it to Guard Dog → suspend on the soak window.
     let session = session
         .pick(OptionTarget::Enemy(first))
         .assign([(OptionTarget::CardInstance(dog), Share::damage(1))]);
@@ -529,7 +529,7 @@ fn two_attackers_suspend_on_first_soak_then_resume_second_attacker() {
 
     // Resolve the first reaction window → the first attacker takes the
     // retaliation, then the loop resumes the second attacker, whose 1 damage
-    // prompts its own soak distribution (assign to Guard Dog). The second
+    // opens its own assign prompt (assign to Guard Dog). The second
     // attack ALSO soaks onto the (surviving) Guard Dog, opening a second
     // soak window and re-suspending — a clean demonstration that the
     // resumed loop suspends again on a later attacker.
@@ -643,7 +643,7 @@ fn move_attack_of_opportunity_guard_dog_retaliates_and_move_completes() {
         investigator: inv_id,
         destination: dest,
     });
-    // The AoO prompts for the soak distribution: assign both points
+    // The AoO opens the assign prompt: assign both points
     // onto Guard Dog to reproduce the soak.
     let session = session.assign([(OptionTarget::CardInstance(dog), Share::damage(2))]);
     let state = session.state();
@@ -753,7 +753,7 @@ fn an_asset_soaks_first_then_the_investigator_card_takes_the_remainder() {
     let dog = state.in_play(INV, GUARD_DOG);
 
     // Fill Guard Dog to capacity (3), and put the rest on the investigator.
-    let me = state.investigators[&INV].card_anchor();
+    let me = state.investigator_card(INV);
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
         .assign([
@@ -825,7 +825,7 @@ fn investigator_card_overflow_eliminates_the_investigator() {
     let state = soak_state(&[GUARD_DOG], 7, vec![attacker(7, 4, 0).health(3)]);
     let dog = state.in_play(INV, GUARD_DOG);
 
-    let me = state.investigators[&INV].card_anchor();
+    let me = state.investigator_card(INV);
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
         .assign([
@@ -893,7 +893,7 @@ fn co_overflowing_asset_is_removed_from_game_not_discarded_when_investigator_eli
     let dog = state.in_play(INV, GUARD_DOG);
     preload_guard_dog(&mut state, 2);
 
-    let me = state.investigators[&INV].card_anchor();
+    let me = state.investigator_card(INV);
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
         .assign([

@@ -338,6 +338,7 @@ fn find(options: &[ChoiceOption], logged: &LoggedOption) -> Result<OptionId, Rep
 mod tests {
     use super::*;
     use game_core::state::{CardInstanceId, CommittedIndex};
+    use game_core::test_support;
 
     #[test]
     fn a_pick_finds_the_option_offered_to_its_investigator() {
@@ -416,10 +417,6 @@ mod tests {
 
     const ROLAND: InvestigatorId = InvestigatorId(1);
 
-    fn amount(damage: u8, horror: u8) -> HarmAmount {
-        HarmAmount { damage, horror }
-    }
-
     /// Ghoul Priest 01116's attack for 2 damage and 2 horror, asked of Roland
     /// 01001 over `cards`, each a card's name and instance, in that order.
     fn assign_prompt(cards: &[(&str, u32)]) -> InputRequest {
@@ -428,28 +425,15 @@ mod tests {
             .map(|(id, (name, instance))| {
                 ChoiceOption::new(OptionId(id), *name)
                     .at(OptionTarget::CardInstance(CardInstanceId(*instance)))
-                    .limited_to(amount(2, 2))
+                    .limited_to(HarmAmount::new(2, 2))
             })
             .collect();
         InputRequest::assign(
             "Ghoul Priest attacks: assign 2 damage and 2 horror",
             options,
-            amount(2, 2),
+            HarmAmount::new(2, 2),
         )
         .answered_by(Responder::Investigator(ROLAND))
-    }
-
-    /// `shares` as an answer: an option's id, its damage and its horror.
-    fn assign(shares: &[(u32, u8, u8)]) -> InputResponse {
-        InputResponse::Assign {
-            shares: shares
-                .iter()
-                .map(|(id, damage, horror)| AssignedShare {
-                    option: OptionId(*id),
-                    amount: amount(*damage, *horror),
-                })
-                .collect(),
-        }
     }
 
     /// Two Beat Cops 01018 share a label, so each one's share must follow its
@@ -457,8 +441,12 @@ mod tests {
     #[test]
     fn an_assigned_deal_replays_by_card_when_the_options_have_moved() {
         let asked = assign_prompt(&[("Beat Cop", 7), ("Beat Cop", 8), ("Roland Banks", 1)]);
-        let answer = record(&asked, ROLAND, &assign(&[(1, 2, 0), (0, 0, 1), (2, 0, 1)]))
-            .expect("each share names an offered option");
+        let answer = record(
+            &asked,
+            ROLAND,
+            &test_support::assign_by_id(&[(1, 2, 0), (0, 0, 1), (2, 0, 1)]),
+        )
+        .expect("each share names an offered option");
         let stored = serde_json::to_string(&answer).expect("serialize");
         let answer: LoggedAnswer = serde_json::from_str(&stored).expect("deserialize");
 
@@ -472,7 +460,7 @@ mod tests {
             replay(&now, &answer),
             Ok(PlayerAction::ResolveInput {
                 investigator: ROLAND,
-                response: assign(&[(2, 2, 0), (3, 0, 1), (1, 0, 1)]),
+                response: test_support::assign_by_id(&[(2, 2, 0), (3, 0, 1), (1, 0, 1)]),
             }),
         );
     }
@@ -480,8 +468,12 @@ mod tests {
     #[test]
     fn an_assigned_deal_whose_card_is_no_longer_offered_fails() {
         let asked = assign_prompt(&[("Beat Cop", 7), ("Roland Banks", 1)]);
-        let answer = record(&asked, ROLAND, &assign(&[(0, 2, 0), (1, 0, 2)]))
-            .expect("each share names an offered option");
+        let answer = record(
+            &asked,
+            ROLAND,
+            &test_support::assign_by_id(&[(0, 2, 0), (1, 0, 2)]),
+        )
+        .expect("each share names an offered option");
 
         let failure = replay(&assign_prompt(&[("Roland Banks", 1)]), &answer);
         assert!(
@@ -498,15 +490,18 @@ mod tests {
     fn a_share_of_an_option_not_offered_is_not_recorded() {
         let asked = assign_prompt(&[("Roland Banks", 1)]);
         assert_eq!(
-            record(&asked, ROLAND, &assign(&[(0, 2, 1), (4, 0, 1)])),
+            record(
+                &asked,
+                ROLAND,
+                &test_support::assign_by_id(&[(0, 2, 1), (4, 0, 1)])
+            ),
             Err(Unrecordable::NotOffered(OptionId(4))),
         );
     }
 
-    /// A game saved when each point of a deal was its own pick meets one
-    /// prompt for the whole deal.
+    /// A stored single pick that meets an assign prompt is a changed prompt.
     #[test]
-    fn a_point_by_point_answer_meeting_an_assign_prompt_is_a_changed_prompt() {
+    fn a_single_pick_meeting_an_assign_prompt_is_a_changed_prompt() {
         let mut point = assign_prompt(&[("Roland Banks", 1), ("Beat Cop", 7)]);
         point.kind = InputKind::PickSingle;
         let answer = record(&point, ROLAND, &InputResponse::PickSingle(OptionId(1)))

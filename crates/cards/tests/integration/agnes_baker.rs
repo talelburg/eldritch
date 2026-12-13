@@ -17,14 +17,14 @@
 //! pile from the game."* Psychosis 01099 reacts to the same horror:
 //! *"**Forced** - After you take 1 or more horror: Take 1 direct damage."*
 
-use crate::common::attacker;
+use crate::common::{self, attacker};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    Assignment, ChaosBag, ChaosToken, DealDamageFrame, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, Phase, SkillKind,
+    Assignment, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    SkillKind,
 };
 use game_core::test_support::{
     self, seat, AnyKind, BoardLookup as _, Printed, Seat, Share, TestSession,
@@ -212,15 +212,6 @@ fn once_per_phase_refuses_a_second_fire_but_allows_a_later_phase_of_the_round() 
     );
 }
 
-/// What is assigned in the topmost deal in progress, and not yet placed.
-fn assigned(session: &TestSession) -> Assignment {
-    let deal = session
-        .state()
-        .continuations
-        .topmost_of::<DealDamageFrame>();
-    deal.expect("a deal is in progress").assignment.clone()
-}
-
 /// An attack deals Agnes 1 damage and 1 horror, and she assigns the damage to
 /// her Guard Dog 01021. The dog's *"When an enemy attack deals damage to Guard
 /// Dog"* comes before the placement, so the deal's frame still holds the
@@ -242,7 +233,7 @@ fn a_deal_holds_its_assignment_until_the_placement_and_nothing_after_it() {
 
     assert_eq!(session.offered_at(&dog), 1, "the dog's reaction is offered");
     assert_eq!(
-        assigned(&session),
+        common::assigned(&session),
         Assignment {
             investigator_horror: 1,
             asset_damage: [(dogs_id, 1)].into(),
@@ -254,7 +245,7 @@ fn a_deal_holds_its_assignment_until_the_placement_and_nothing_after_it() {
     let session = session.pick(dog);
     assert_eq!(session.offered_at(&me), 1, "Agnes's reaction is offered");
     assert_eq!(session.state().investigators[&INV].horror(), 1, "placed");
-    assert_eq!(assigned(&session), Assignment::default());
+    assert_eq!(common::assigned(&session), Assignment::default());
 }
 
 /// *"\[elder_sign\] effect: +1 for each horror on Agnes Baker."* Willpower 5 vs

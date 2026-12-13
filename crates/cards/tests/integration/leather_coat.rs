@@ -70,7 +70,7 @@ fn a_second_leather_coat_displaces_the_first_from_the_body_slot() {
 fn leather_coat_soaks_damage_until_its_two_health_is_spent() {
     let session = board(&[], true);
     let coat = coat(&session);
-    let me = session.state().investigators[&INV].card_anchor();
+    let me = session.state().investigator_card(INV);
 
     let session = session
         .take_damage(INV, 3)

@@ -1020,11 +1020,6 @@ fn attacked(in_play: &[&str], damage: u8, horror: u8) -> TestSession {
         .take(&TurnAction::EndTurn)
 }
 
-/// The anchor of `INV`'s own investigator card.
-fn me(session: &TestSession) -> OptionTarget {
-    session.state().investigators[&INV].card_anchor()
-}
-
 /// The damage and horror on `INV`'s investigator card.
 fn own_harm(session: &TestSession) -> (u8, u8) {
     let investigator = &session.state().investigators[&INV];
@@ -1041,7 +1036,10 @@ fn harm_on(session: &TestSession, code: &str) -> (u8, u8) {
 #[test]
 fn assign_splits_a_deal_of_both_kinds() {
     let session = attacked(&[SOAKER], 2, 2);
-    let (me, soaker) = (me(&session), session.state().card(INV, SOAKER));
+    let (me, soaker) = (
+        session.state().investigator_card(INV),
+        session.state().card(INV, SOAKER),
+    );
 
     let session = session.assign([(me, Share::both(1, 1)), (soaker, Share::both(1, 1))]);
 
@@ -1054,7 +1052,10 @@ fn assign_splits_a_deal_of_both_kinds() {
 #[test]
 fn assign_names_what_is_left_over_once_every_asset_is_full() {
     let session = attacked(&[PADDING], 3, 0);
-    let (me, padding) = (me(&session), session.state().card(INV, PADDING));
+    let (me, padding) = (
+        session.state().investigator_card(INV),
+        session.state().card(INV, PADDING),
+    );
 
     let session = session.assign([(padding, Share::damage(1)), (me, Share::damage(2))]);
 
@@ -1087,7 +1088,10 @@ fn assign_stops_at_the_next_deals_prompt() {
         .session()
         .take(&TurnAction::EndTurn)
         .pick(OptionTarget::Enemy(SECOND));
-    let (me, soaker) = (me(&session), session.state().card(INV, SOAKER));
+    let (me, soaker) = (
+        session.state().investigator_card(INV),
+        session.state().card(INV, SOAKER),
+    );
     let padding = session.state().card(INV, PADDING);
 
     let session = session.assign([
@@ -1108,7 +1112,7 @@ fn assign_stops_at_the_next_deals_prompt() {
 #[should_panic(expected = "not at a deal's assignment")]
 fn assign_at_another_prompt_panics() {
     let session = board().open_turn(INV).session();
-    let me = me(&session);
+    let me = session.state().investigator_card(INV);
     let _ = session.assign([(me, Share::damage(1))]);
 }
 
@@ -1122,7 +1126,7 @@ fn assign_to_a_card_that_is_not_offered_panics() {
 #[should_panic(expected = "come to 1 damage and 0 horror, but the deal asks for 2 damage")]
 fn assign_short_of_the_deal_panics() {
     let session = attacked(&[SOAKER], 2, 0);
-    let me = me(&session);
+    let me = session.state().investigator_card(INV);
     let _ = session.assign([(me, Share::damage(1))]);
 }
 
@@ -1130,7 +1134,7 @@ fn assign_short_of_the_deal_panics() {
 #[should_panic(expected = "but the deal asks for 1 damage and 0 horror")]
 fn assign_naming_a_kind_only_the_investigator_can_take_panics() {
     let session = attacked(&[PADDING], 1, 1);
-    let me = me(&session);
+    let me = session.state().investigator_card(INV);
     let _ = session.assign([(me, Share::both(1, 1))]);
 }
 
@@ -1146,7 +1150,7 @@ fn assign_past_what_defeats_an_asset_panics() {
 #[should_panic(expected = "is named twice")]
 fn assign_naming_a_card_twice_panics() {
     let session = attacked(&[SOAKER], 2, 0);
-    let me = me(&session);
+    let me = session.state().investigator_card(INV);
     let _ = session.assign([(me.clone(), Share::damage(1)), (me, Share::damage(1))]);
 }
 
@@ -1154,6 +1158,9 @@ fn assign_naming_a_card_twice_panics() {
 #[should_panic(expected = "is named with an empty share")]
 fn assign_naming_an_empty_share_panics() {
     let session = attacked(&[SOAKER], 1, 0);
-    let (me, soaker) = (me(&session), session.state().card(INV, SOAKER));
+    let (me, soaker) = (
+        session.state().investigator_card(INV),
+        session.state().card(INV, SOAKER),
+    );
     let _ = session.assign([(me, Share::damage(1)), (soaker, Share::damage(0))]);
 }

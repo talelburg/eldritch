@@ -79,7 +79,7 @@ fn grasping_hands_player_splits_across_soaker_and_self() {
     // player's choice, not an automatic soak.
     let session = reveal(board_with_soaker("01162", "01021", ChaosToken::Numeric(-2)));
     let dog = session.state().card(INV, "01021");
-    let me = session.state().investigators[&INV].card_anchor();
+    let me = session.state().investigator_card(INV);
     let session = session.assign([(dog, Share::damage(1)), (me, Share::damage(1))]);
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];

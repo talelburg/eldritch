@@ -29,7 +29,7 @@ use game_core::state::{
     self, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
 };
 use game_core::test_support::{
-    act, agenda, enemy, location, seat, MockRegistry, Seat, Share, TestSession,
+    act, agenda, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, Share, TestSession,
 };
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
@@ -359,7 +359,7 @@ fn a_direct_write_called_after_deal_harm_lands_only_after_the_soak_is_answered()
     assert_eq!(session.state().investigators[&INV].resources, 2);
     assert_no_event!(session.events(), Event::ResourcesDiscarded { .. });
 
-    let me = session.state().investigators[&INV].card_anchor();
+    let me = session.state().investigator_card(INV);
     let session = session.assign([(me, Share::damage(1))]);
 
     assert_event_sequence!(
@@ -517,7 +517,7 @@ fn a_deferred_exit_that_turns_out_invalid_rejects_the_apply_and_rolls_back() {
     assert!(session.rejection().is_none(), "{:?}", session.rejection());
     let at_soak = session.state().clone();
 
-    let me = session.state().investigators[&INV].card_anchor();
+    let me = session.state().investigator_card(INV);
     let session = session.assign([(me, Share::damage(1))]);
 
     let reason = session.expect_rejected();
