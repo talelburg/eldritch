@@ -136,8 +136,29 @@ fn confirm(board: &BoardHandle) -> HtmlButtonElement {
 fn left(board: &BoardHandle) -> Vec<String> {
     common::all(&board.root, ".dock .prompt-strip .loose-token")
         .iter()
-        .map(|token| token.get_attribute("title").expect("a title"))
+        .map(|token| {
+            let name = token.get_attribute("aria-label").expect("a name");
+            common::assert_named(token, &name);
+            name
+        })
         .collect()
+}
+
+#[wasm_bindgen_test]
+async fn a_loose_token_opens_what_it_is() {
+    let board = beside_beat_cop().await;
+    let strip = common::one(&board.root, ".dock .prompt-strip");
+    let tokens = common::all(&strip, ".loose-token");
+    assert_eq!(tokens.len(), 4);
+    for (token, text) in tokens
+        .iter()
+        .zip(["1 damage", "1 damage", "1 horror", "1 horror"])
+    {
+        common::hover(token).await;
+        assert_eq!(common::only_popover(&strip), text);
+        common::unhover(token).await;
+        assert!(common::absent(&strip, ".popover"), "closed again");
+    }
 }
 
 /// Damage on Roland and horror on Beat Cop before the cop's damage: the answer
@@ -218,7 +239,7 @@ async fn only_offered_cards_have_buttons_and_only_for_what_they_can_take() {
         &roland,
         "horror",
         "2",
-        "2 horror, 3 of 5 sanity left",
+        "2 horror out of 5 maximum sanity",
         false,
     );
     assert_eq!(steppers(&harm_tokens::slot(&board, "Beat Cop")), 1);
@@ -552,7 +573,8 @@ async fn a_card_whose_image_failed_can_be_assigned_to() {
 }
 
 /// Over the card the large image opens, with the totals the card shows; over a
-/// token or a button it is closed.
+/// button it is closed, and over a token the token's own popover is open
+/// instead.
 #[wasm_bindgen_test]
 async fn the_large_image_counts_the_layout_and_closes_over_the_buttons() {
     let board = beside_beat_cop().await;
@@ -571,13 +593,23 @@ async fn the_large_image_counts_the_layout_and_closes_over_the_buttons() {
     harm_tokens::assert_token(&large, "damage", "1", "0 damage placed, 1 assigned", true);
     assert!(common::absent(&large, ".corner-badge--horror"), "no 0");
     assert!(common::absent(&large, "button"));
-    for over in buttons.map(Element::from).into_iter().chain([damage]) {
+    let horror = harm_tokens::token(&cop, "horror");
+    let cases = buttons
+        .map(|button| (Element::from(button), None))
+        .into_iter()
+        .chain([
+            (damage, Some("0 damage placed, 1 assigned")),
+            (horror, Some("0 horror")),
+        ]);
+    for (over, text) in cases {
         common::move_over(&cop).await;
-        assert!(common::popover_text(&cop).is_some(), "open over the card");
+        assert_eq!(common::count(&cop, ".popover .card-image--hover"), 1);
         let stepper = over.closest(".stepper").expect("closest").expect("one");
         common::hover(&stepper).await;
         common::move_over(&over).await;
-        assert!(common::popover_text(&cop).is_none(), "closed");
+        assert_eq!(common::popover_text(&cop).as_deref(), text);
+        assert_eq!(common::count(&cop, ".popover"), u32::from(text.is_some()));
+        common::unhover(&over).await;
     }
     common::unhover(&cop).await;
 }

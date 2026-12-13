@@ -14,8 +14,7 @@ use game_core::engine::{ChoiceOption, HarmAmount, InputKind, OptionId};
 use leptos::prelude::*;
 use protocol::{GameId, LogPosition};
 
-use crate::badge::{self, Badge, BadgeKind};
-use crate::popover::Hover;
+use crate::badge::{self, Badge, BadgeKind, SlotHovers};
 use crate::store::{ClientState, Store};
 
 /// The options of the assign prompt this account answers, else empty: one per
@@ -182,14 +181,14 @@ impl AssignLayout {
 /// The token is the `badge` the layout makes of it, or a faded 0. The `+` gives
 /// `option` a point and is disabled while it can take no more; the `−` takes
 /// one back, and is hidden while there is none. The buttons hang off the token,
-/// which keeps its place. `hover` is the card's popover, closed while the
-/// pointer is on the token or a button.
+/// which keeps its place. `hovers` are the card's: its popover is closed while
+/// the pointer is on the token or a button, and the token opens its own.
 pub(crate) fn stepper(
     layout: AssignLayout,
     option: ChoiceOption,
     kind: HarmKind,
     badge: impl Fn() -> Option<Badge> + Send + 'static,
-    hover: Hover,
+    hovers: SlotHovers,
 ) -> impl IntoView {
     let counts = BadgeKind::from(kind);
     let noun = counts.noun();
@@ -198,11 +197,13 @@ pub(crate) fn stepper(
     let option = StoredValue::new(option);
     let full = move || !option.with_value(|option| layout.can_take(option, kind));
     let untouched = move || !option.with_value(|option| layout.can_give_back(option, kind));
-    let token =
-        move || badge::badge_view(&badge().unwrap_or_else(|| Badge::nothing_yet(counts)), None);
+    let token = move || {
+        let badge = badge().unwrap_or_else(|| Badge::nothing_yet(counts));
+        badge::badge_view(&badge, Some(hovers))
+    };
     view! {
         <div class=counts.corner().class()>
-            <div class="stepper" {..hover.closed_over()}>
+            <div class="stepper" {..hovers.card().closed_over()}>
                 <button
                     class="step step--plus"
                     title=assign.clone()

@@ -136,15 +136,9 @@ async fn map_renders_location_name_shroud_clues() {
 
     assert!(html.contains("Rivertown"), "location name missing: {html}");
     // The header prints numerals in fixed, colour-coded slots rather than
-    // labels; the words survive only as the badges' `title`.
-    assert!(
-        html.contains(r#"title="shroud 3""#),
-        "shroud badge missing: {html}"
-    );
-    assert!(
-        html.contains(r#"title="clues 2""#),
-        "clue badge missing: {html}"
-    );
+    // labels; the words survive only as the badges' names.
+    common::assert_named(&common::one(&root, ".badge--shroud"), "shroud 3");
+    common::assert_named(&common::one(&root, ".badge--clues"), "clues 2");
     // …which is the fallback; on the card image the clues are a corner badge.
     assert!(
         html.contains(r#"title="2 clues""#),
