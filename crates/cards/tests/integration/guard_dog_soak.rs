@@ -39,7 +39,7 @@ use game_core::state::{
     CardCode, CardInPlay, CardInstanceId, DiscardPile, EliminationCause, EnemyId, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Status, Zone,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, StagedEnemy, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Share, StagedEnemy, TestSession};
 
 /// Guard Dog (01021): Guardian Ally, health 3 / sanity 1, with the
 /// damage-retaliate reaction.
@@ -107,30 +107,6 @@ fn guard_dog_card(state: &GameState, inv: InvestigatorId, inst: CardInstanceId) 
         .expect("Guard Dog still in play")
 }
 
-/// Resolve a soak distribution by assigning every point to the soaker `inst`
-/// while it has capacity, then to the investigator once it is full — soak
-/// first. Returns the session at the first
-/// prompt that is no longer a distribution prompt: the distribution must be
-/// answered, a reaction window may be passed.
-fn distribute_onto(mut session: TestSession, inst: CardInstanceId) -> TestSession {
-    while !session.prompt().skippable {
-        let soaker = OptionTarget::CardInstance(inst);
-        let offered = session
-            .prompt()
-            .options
-            .iter()
-            .any(|o| o.target.as_ref() == Some(&soaker));
-        session = if offered {
-            session.pick(soaker)
-        } else {
-            // The sole defender: every fixture here seats investigator 1.
-            let me = session.state().investigators[&INV].card_anchor();
-            session.pick(me)
-        };
-    }
-    session
-}
-
 /// Fire Guard Dog's retaliate from its open reaction window. The window is
 /// `DamageDealt`'s `when` cell, so this is also what lets the deal
 /// proceed to its placement.
@@ -152,10 +128,9 @@ fn enemy_attack_soaks_onto_guard_dog_then_retaliate_damages_attacker() {
     let dog = state.in_play(INV, GUARD_DOG);
 
     // Distribute the attack: assign both points onto Guard Dog.
-    let session = distribute_onto(
-        TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn),
-        dog,
-    );
+    let session = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::EndTurn)
+        .assign([(OptionTarget::CardInstance(dog), Share::damage(2))]);
     let state = session.state();
 
     // The attack-loop suspended on Guard Dog's `when`-cell window.
@@ -228,10 +203,9 @@ fn guard_dog_retaliates_on_a_lethal_assignment_then_is_defeated() {
     let state = soak_state(&[GUARD_DOG], 0, vec![attacker(7, 3, 0).health(3)]);
     let dog = state.in_play(INV, GUARD_DOG);
 
-    let session = distribute_onto(
-        TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn),
-        dog,
-    );
+    let session = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::EndTurn)
+        .assign([(OptionTarget::CardInstance(dog), Share::damage(3))]);
     let state = session.state();
 
     // The lethal assignment opened Guard Dog's `when` cell, with the dog still
@@ -312,13 +286,10 @@ fn an_attacker_defeated_by_the_retaliate_mid_attack_has_nothing_to_exhaust() {
     let state = soak_state(&[GUARD_DOG], 0, vec![attacker(7, 2, 0).health(1)]);
     let dog = state.in_play(INV, GUARD_DOG);
 
-    let session = fire_retaliate(
-        distribute_onto(
-            TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn),
-            dog,
-        ),
-        dog,
-    );
+    let session = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::EndTurn)
+        .assign([(OptionTarget::CardInstance(dog), Share::damage(2))]);
+    let session = fire_retaliate(session, dog);
     let state = session.state();
 
     assert!(
@@ -364,13 +335,14 @@ fn guard_dog_defeated_on_overflow_is_discarded_from_play() {
 
     // The assignment's `when` cell opens with the dog still in play; firing its
     // retaliate lets the deal proceed to the placement that defeats it.
-    let session = fire_retaliate(
-        distribute_onto(
-            TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn),
-            dog,
-        ),
-        dog,
-    );
+    let me = state.investigator_card(INV);
+    let session = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::EndTurn)
+        .assign([
+            (OptionTarget::CardInstance(dog), Share::damage(1)),
+            (me, Share::damage(1)),
+        ]);
+    let session = fire_retaliate(session, dog);
     let state = session.state();
 
     assert!(
@@ -429,10 +401,9 @@ fn only_guard_dogs_reaction_is_offered_not_another_controlled_soaker() {
     let dog = state.in_play(INV, GUARD_DOG);
     let vest = state.in_play(INV, BULLETPROOF_VEST);
 
-    let session = distribute_onto(
-        TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn),
-        dog,
-    );
+    let session = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::EndTurn)
+        .assign([(OptionTarget::CardInstance(dog), Share::damage(2))]);
     let state = session.state();
 
     // Guard Dog's reaction window suspended the loop.
@@ -520,9 +491,11 @@ fn two_attackers_suspend_on_first_soak_then_resume_second_attacker() {
     // attacks next. Pick the first attacker (EnemyId 7).
     let session = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn);
 
-    // The chosen first attacker attacks: its 1 damage prompts the soak
-    // distribution — assign it to Guard Dog → suspend on the soak window.
-    let session = distribute_onto(session.pick(OptionTarget::Enemy(first)), dog);
+    // The chosen first attacker attacks: its 1 damage opens the assign
+    // prompt — assign it to Guard Dog → suspend on the soak window.
+    let session = session
+        .pick(OptionTarget::Enemy(first))
+        .assign([(OptionTarget::CardInstance(dog), Share::damage(1))]);
     let state = session.state();
     assert!(
         session.prompt().skippable,
@@ -556,11 +529,12 @@ fn two_attackers_suspend_on_first_soak_then_resume_second_attacker() {
 
     // Resolve the first reaction window → the first attacker takes the
     // retaliation, then the loop resumes the second attacker, whose 1 damage
-    // prompts its own soak distribution (assign to Guard Dog). The second
+    // opens its own assign prompt (assign to Guard Dog). The second
     // attack ALSO soaks onto the (surviving) Guard Dog, opening a second
     // soak window and re-suspending — a clean demonstration that the
     // resumed loop suspends again on a later attacker.
-    let session = distribute_onto(fire_retaliate(session, dog), dog);
+    let session =
+        fire_retaliate(session, dog).assign([(OptionTarget::CardInstance(dog), Share::damage(1))]);
     let state = session.state();
 
     assert_eq!(
@@ -669,9 +643,9 @@ fn move_attack_of_opportunity_guard_dog_retaliates_and_move_completes() {
         investigator: inv_id,
         destination: dest,
     });
-    // The AoO prompts for the soak distribution: assign both points
+    // The AoO opens the assign prompt: assign both points
     // onto Guard Dog to reproduce the soak.
-    let session = distribute_onto(session, dog);
+    let session = session.assign([(OptionTarget::CardInstance(dog), Share::damage(2))]);
     let state = session.state();
 
     // The AoO's soak window suspended the loop (the ActionResolution
@@ -778,12 +752,14 @@ fn an_asset_soaks_first_then_the_investigator_card_takes_the_remainder() {
     let state = soak_state(&[GUARD_DOG], 0, vec![attacker(7, 5, 0).health(3)]);
     let dog = state.in_play(INV, GUARD_DOG);
 
-    // Distribute soak-first: fill Guard Dog to capacity (3), then the rest
-    // onto the investigator.
-    let session = distribute_onto(
-        TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn),
-        dog,
-    );
+    // Fill Guard Dog to capacity (3), and put the rest on the investigator.
+    let me = state.investigator_card(INV);
+    let session = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::EndTurn)
+        .assign([
+            (OptionTarget::CardInstance(dog), Share::damage(3)),
+            (me, Share::damage(2)),
+        ]);
     // The assignment gives Guard Dog damage, so its `when` cell opens before
     // anything is placed; fire the retaliate to let the deal reach step 2.
     let session = fire_retaliate(session, dog);
@@ -849,10 +825,13 @@ fn investigator_card_overflow_eliminates_the_investigator() {
     let state = soak_state(&[GUARD_DOG], 7, vec![attacker(7, 4, 0).health(3)]);
     let dog = state.in_play(INV, GUARD_DOG);
 
-    let session = distribute_onto(
-        TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn),
-        dog,
-    );
+    let me = state.investigator_card(INV);
+    let session = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::EndTurn)
+        .assign([
+            (OptionTarget::CardInstance(dog), Share::damage(3)),
+            (me, Share::damage(1)),
+        ]);
     // Guard Dog is in the assignment, so its `when` cell opens first.
     let session = fire_retaliate(session, dog);
     let state = session.state();
@@ -914,10 +893,13 @@ fn co_overflowing_asset_is_removed_from_game_not_discarded_when_investigator_eli
     let dog = state.in_play(INV, GUARD_DOG);
     preload_guard_dog(&mut state, 2);
 
-    let session = distribute_onto(
-        TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn),
-        dog,
-    );
+    let me = state.investigator_card(INV);
+    let session = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::EndTurn)
+        .assign([
+            (OptionTarget::CardInstance(dog), Share::damage(1)),
+            (me, Share::damage(3)),
+        ]);
     // Guard Dog is in the assignment, so its `when` cell opens first.
     let session = fire_retaliate(session, dog);
     let state = session.state();

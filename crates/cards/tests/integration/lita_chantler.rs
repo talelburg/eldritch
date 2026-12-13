@@ -68,7 +68,7 @@ use game_core::state::{
     EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, ModifierTarget, Owner,
     SkillKind,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 
 /// Lita Chantler.
 const LITA: &str = "01117";
@@ -438,20 +438,17 @@ fn a_non_attack_damage_effect_gets_nothing() {
     .build();
     let keeper = state.investigators[&KEEPER].card_anchor();
     // Playing the event provokes the engaged ghoul's attack of opportunity,
-    // whose 1 damage and 1 horror each ask where they go — Lita, an ally in
-    // play, can soak either — and then so does each of the 3 points the blast
-    // deals the keeper. He takes all five himself. Nothing else is asked: no
-    // reaction window opens.
+    // whose 1 damage and 1 horror he is asked to assign — Lita, an ally in
+    // play, can soak either — and then so are the 3 points the blast deals
+    // him. He takes all five himself. Nothing else is asked: no reaction
+    // window opens.
     let result = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::PlayCard {
             investigator: KEEPER,
             source: PlaySource::Hand(0),
         })
-        .pick(keeper.clone())
-        .pick(keeper.clone())
-        .pick(keeper.clone())
-        .pick(keeper.clone())
-        .pick(keeper);
+        .assign([(keeper.clone(), Share::both(1, 1))])
+        .assign([(keeper, Share::damage(3))]);
     result.assert_at_turn_menu(KEEPER);
     // The printed 3 and not a point more.
     assert_event!(

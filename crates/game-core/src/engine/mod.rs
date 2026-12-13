@@ -51,8 +51,8 @@ pub use modified_value::{
     ModifierTarget, ReadContext,
 };
 pub use outcome::{
-    ChoiceOption, EngineOutcome, InputKind, InputRequest, OptionId, OptionTarget, PickCount,
-    PromptNature, Responder,
+    ChoiceOption, EngineOutcome, HarmAmount, InputKind, InputRequest, OptionId, OptionTarget,
+    PickCount, PromptNature, Responder,
 };
 pub use pathfinding::shortest_first_steps;
 

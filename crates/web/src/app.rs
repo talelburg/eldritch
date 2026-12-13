@@ -8,6 +8,7 @@ use leptos::wasm_bindgen::JsCast as _;
 use leptos::web_sys::Element;
 use protocol::LogPosition;
 
+use crate::assign_layout::AssignLayout;
 use crate::board::BoardView;
 #[cfg(target_arch = "wasm32")]
 use crate::card_modal::CardModalView;
@@ -79,9 +80,9 @@ pub fn App() -> impl IntoView {
 /// Provide the board's derived contexts from `store`.
 ///
 /// They are the live prompt's options, the confirm anchor, whether a decision
-/// modal is up, the multi-select state with the effect that clears it, and the
-/// open tab with the effect that settles it. The store, the card registry and
-/// the outbound channel are the caller's.
+/// modal is up, the multi-select state with the effect that clears it, the
+/// layout of an assign prompt, and the open tab with the effect that settles
+/// it. The store, the card registry and the outbound channel are the caller's.
 ///
 /// `App` calls it, and so does the web tests' `mount_board`, so a context the
 /// app adds here reaches every board test without a test being edited.
@@ -125,6 +126,8 @@ pub fn provide_board_contexts(store: Store) {
         active: multi_active,
         selected,
     });
+
+    provide_context(AssignLayout::new(store));
 
     // The open tab, which a tab or a map token opens with a click. The effect
     // records what `layout` opens on each store change: an account holding
@@ -187,9 +190,10 @@ pub fn MainColumn() -> impl IntoView {
 /// back-to-back prompts often put their control in the same place, so without
 /// this the second click answers a prompt the player never read. Every board
 /// surface that submits input is a `<button>`; the hand-card toggles are not,
-/// so a fast select-then-deselect is untouched. Keyboard activation reports a
-/// click count of 0 and passes. Bound in the capture phase on the board's
-/// lock wrapper, so it runs before any control's own handler.
+/// so a fast select-then-deselect is untouched. The + and − of an assign prompt
+/// (`.step`) submit nothing, so each press of a fast pair counts. Keyboard
+/// activation reports a click count of 0 and passes. Bound in the capture phase
+/// on the board's lock wrapper, so it runs before any control's own handler.
 fn swallow_repeat_button_click(ev: &MouseEvent) {
     if ev.detail() < 2 {
         return;
@@ -197,7 +201,7 @@ fn swallow_repeat_button_click(ev: &MouseEvent) {
     let in_button = ev
         .target()
         .and_then(|target| target.dyn_into::<Element>().ok())
-        .and_then(|el| el.closest("button").ok().flatten())
+        .and_then(|el| el.closest("button:not(.step)").ok().flatten())
         .is_some();
     if in_button {
         ev.stop_propagation();

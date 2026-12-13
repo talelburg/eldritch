@@ -33,7 +33,7 @@ use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
     AbilityAddress, AbilitySource, GameStateBuilder, InvestigatorId, LocationId,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, Share, TestSession};
 
 /// Psychosis 01099, printed: the real card's abilities and metadata.
 const PSYCHOSIS: &str = "01099";
@@ -180,7 +180,7 @@ fn timeline(events: &[Event]) -> Vec<Option<u8>> {
         .collect()
 }
 
-/// A direct deal offers no soak prompt, though an asset could take the horror,
+/// A direct deal offers no assign prompt, though an asset could take the horror,
 /// and still announces both conditions: the placement's `after` (+4), then the
 /// whole deal's (+8).
 #[test]
@@ -192,7 +192,7 @@ fn a_direct_deal_offers_no_soak_and_still_walks_both_conditions() {
         source,
         address: AbilityAddress::Printed(0),
     });
-    // The first prompt is the placement's reaction, on the probe: no soak
+    // The first prompt is the placement's reaction, on the probe: no assign
     // prompt came before it.
     let card = session.state().card(INV, DIRECT);
     assert_eq!(session.offered_at(&card), 1, "the HarmPlaced marker");
@@ -226,7 +226,7 @@ fn prevented_horror_does_not_fire_psychosis() {
     let session = board(&[PSYCHOSIS, PREVENT]).take_horror(INV, 1);
     // Assigned to the investigator card, then cancelled in the window.
     let me = session.state().investigators[&INV].card_anchor();
-    let session = session.pick(me);
+    let session = session.assign([(me, Share::horror(1))]);
     let canceller = session.state().card(INV, PREVENT);
     let session = session.pick(canceller);
 

@@ -57,7 +57,7 @@ fn drawn_it_takes_two_direct_horror_and_removes_the_discard_pile() {
         .session()
         .take(&TurnAction::Draw { investigator: INV });
 
-    // No soak prompt: straight back to the menu.
+    // No assign prompt: straight back to the menu.
     session.assert_at_turn_menu(INV);
     let state = session.state();
     let inv = &state.investigators[&INV];

@@ -14,6 +14,8 @@ wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
 mod act_agenda_images;
 mod amulet_menu;
+mod assign_prompt;
+mod assigned_harm;
 mod board;
 mod board_is_the_input_surface;
 mod board_surfaces;

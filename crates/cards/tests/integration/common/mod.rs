@@ -1,7 +1,7 @@
 //! Shared helpers for the card integration tests.
 
 use cards::TEST_REGISTRIES;
-use game_core::state::{EnemyId, LocationId};
+use game_core::state::{Assignment, DealDamageFrame, EnemyId, LocationId};
 use game_core::test_support::{enemy, location, StagedEnemy, TestSession};
 
 /// The Attic 01113: *"**Forced** - After you enter the Attic: Take 1 horror."*
@@ -43,4 +43,14 @@ pub(crate) fn with_attic(
 /// that investigator's location.
 pub(crate) fn attacker(id: impl Into<EnemyId>, damage: u8, horror: u8) -> StagedEnemy {
     enemy(id).attack_damage(damage).attack_horror(horror)
+}
+
+/// What is assigned in the topmost deal in progress, and not yet placed.
+#[track_caller]
+pub(crate) fn assigned(session: &TestSession) -> Assignment {
+    let deal = session
+        .state()
+        .continuations
+        .topmost_of::<DealDamageFrame>();
+    deal.expect("a deal is in progress").assignment.clone()
 }

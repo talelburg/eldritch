@@ -134,6 +134,18 @@ impl Hover {
             ev::on(ev::mouseleave, move |_| self.clear()),
         )
     }
+
+    /// The pointer handlers of an element inside the host that keeps the
+    /// host's popover closed while the pointer is on it: entering it closes
+    /// the popover, and a move over it stops there rather than reopening it.
+    /// The popover opens again once the pointer moves over the rest of the
+    /// host.
+    pub(crate) fn closed_over(self) -> impl Attribute {
+        (
+            ev::on(ev::mouseenter, move |_: MouseEvent| self.clear()),
+            ev::on(ev::mousemove, |e: MouseEvent| e.stop_propagation()),
+        )
+    }
 }
 
 impl Default for Hover {

@@ -9,10 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use card_dsl::card_data::{CardKind, CardMetadata};
 use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{ChoiceOption, OptionTarget};
+use game_core::engine::{ChoiceOption, HarmAmount, OptionTarget};
 use game_core::state::{CardCode, CardInPlay, GameState, Location, LocationId};
 use leptos::attr::Attribute;
-use leptos::ev::{self, MouseEvent};
 use leptos::prelude::*;
 
 use crate::badge::{in_play_badges, Badge, BadgeKind};
@@ -248,15 +247,9 @@ fn marker_with_popover(
 
 /// The pointer handlers of a rail occupant hosting `hover`, inside the node
 /// hosting `node`: the marker's popover opens in place of the node's, never
-/// beside it. Entering the marker closes the node's popover, and a move over
-/// the marker stops at it rather than reopening the node's; the node's opens
-/// again once the pointer moves over the node outside every marker.
+/// beside it ([`Hover::closed_over`]).
 fn rail_hover_handlers(hover: Hover, node: Hover) -> impl Attribute {
-    (
-        hover.handlers(),
-        ev::on(ev::mouseenter, move |_: MouseEvent| node.clear()),
-        ev::on(ev::mousemove, |e: MouseEvent| e.stop_propagation()),
-    )
+    (hover.handlers(), node.closed_over())
 }
 
 /// One rail marker for a [`CardInPlay`] sitting at a location — an uncontrolled
@@ -292,6 +285,7 @@ fn card_token(
         {name} {note}
         {exhausted.then(|| view! { <span>" (exhausted)"</span> })}
     };
+    let badges = in_play_badges(card, HarmAmount::default());
     view! {
         <div
             class=format!("rail-marker {class}")
@@ -299,7 +293,7 @@ fn card_token(
             class:rail-marker--exhausted={exhausted}
             {..rail_hover_handlers(hover, node_hover)}
         >
-            {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card), token, hover)}
+            {marker_with_popover(&card.code, Some(card.clone()), badges, token, hover)}
             {
                 // wasm-only: the trigger + menu read/submit via web_sys / the
                 // wasm-only OutboundTx. On host the block is empty; `menu_opts`
@@ -540,7 +534,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                     </div>
                 </div>
             };
-            let card = image.view_with_badges(Frame::Slot, badge.clone(), header);
+            let card = image.view_with_badges(Frame::Slot, badge.clone(), None, header);
             view! {
                 <div
                     class=node_class
@@ -556,6 +550,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                         {image.view_with_badges(
                             Frame::Hover,
                             badge.clone(),
+                            None,
                             location_popover(&popover_name, revealed, meta),
                         )}
                     </Popover>

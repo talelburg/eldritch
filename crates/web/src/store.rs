@@ -895,6 +895,13 @@ fn printed(what: &Answered, sees_hidden: bool) -> String {
                 (MultiPick::Unrecognised, false) => format!("Pick {names}"),
             }
         }
+        Answered::Assign { shares } => {
+            let shares: Vec<_> = shares
+                .iter()
+                .map(|share| format!("{} to {}", share.amount, share.label))
+                .collect();
+            format!("Assign {}", shares.join(", "))
+        }
         Answered::Pass => "Pass".into(),
         Answered::DrawEncounterCard => "Draw encounter card".into(),
         Answered::Confirm => "Confirm".into(),

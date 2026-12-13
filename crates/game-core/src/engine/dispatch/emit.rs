@@ -775,6 +775,10 @@ fn resolve_damage_dealt(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
 /// frame's live value *after* that condition's `when` cell had its chance at
 /// it.
 ///
+/// The frame's own assignment is emptied as the tokens land, so what a deal's
+/// frame holds is exactly what is assigned and not yet placed, at a reaction to
+/// the placement too (Agnes Baker 01004's; ADR 0009).
+///
 /// **Not** here: the determination of *how much* is being dealt and to whom.
 /// That is step 1, and it has already happened on the frame's `Distribute` step
 /// — which is the whole point of the split, since the Rules Reference puts a
@@ -788,6 +792,10 @@ fn resolve_damage_placed(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
     else {
         unreachable!("resolve_damage_placed: not a DamagePlaced event: {event:?}");
     };
+    // A test can fire this condition with no deal beneath it.
+    if let Some(deal) = cx.state.continuations.topmost_of_mut::<DealDamageFrame>() {
+        deal.assignment = Assignment::default();
+    }
     combat::place_assignment(cx, *investigator, assignment);
     EngineOutcome::Done
 }

@@ -48,7 +48,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase};
-use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 /// Beat Cop (01018): Guardian Ally, `[fast]` *"Discard Beat Cop: Deal 1 damage
@@ -140,7 +140,7 @@ fn skipping_the_pause_resumes_into_the_attack() {
     // ask where its damage goes — Beat Cop is a 2-health Ally in play and so a
     // legal soak target beside the investigator himself. Assign it to the
     // investigator, by their investigator card.
-    let assigned = paused.skip().pick(me);
+    let assigned = paused.skip().assign([(me, Share::damage(1))]);
     let events = assigned.events();
     // Passing the window resolves step 3.3's attack…
     assert_event!(

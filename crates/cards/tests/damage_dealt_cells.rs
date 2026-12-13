@@ -34,7 +34,7 @@ use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase};
-use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, Share, TestSession};
 
 /// A soaking asset (health 2, no sanity) with a `DamageDealt` reaction in the
 /// `when` cell (+1) and one in the `after` cell (+8).
@@ -171,9 +171,10 @@ fn end_turn_firing(asset: &str, fired: &[&str]) -> TestSession {
     let soaker = session.state().card(INV, asset);
     assert!(
         matches!(soaker, OptionTarget::CardInstance(_)),
-        "the asset anchors the distribution prompt"
+        "the asset anchors the assign prompt"
     );
-    fired.iter().fold(session.pick(soaker), |session, code| {
+    let session = session.assign([(soaker, Share::damage(1))]);
+    fired.iter().fold(session, |session, code| {
         let card = session.state().card(INV, *code);
         session.pick(card)
     })

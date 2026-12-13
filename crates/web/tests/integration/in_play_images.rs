@@ -14,7 +14,7 @@ use game_core::engine::EngineOutcome;
 use game_core::state::{
     CardCode, CardInPlay, CardInstanceId, Enemy, GameStateBuilder, InvestigatorId, Owner, UseKind,
 };
-use game_core::test_support::{clues, enemy, horror, seat, uses};
+use game_core::test_support::{self, clues, enemy, horror, seat, uses};
 use leptos::prelude::*;
 use leptos::task;
 use wasm_bindgen_test::*;
@@ -109,6 +109,40 @@ async fn the_horror_on_an_ally_is_a_badge_and_no_damage_is_none() {
         "zero damage"
     );
     assert!(common::absent(&slot, ".corner-badge--uses"), "no uses");
+}
+
+/// On an asset and on an engaged enemy, ready and exhausted: an exhausted
+/// card's badges turn with its image.
+#[wasm_bindgen_test]
+async fn the_pointer_reaches_the_damage_and_horror_badges_in_the_dock() {
+    common::inject_style();
+    for exhausted in [false, true] {
+        let mut minion = enemy(3)
+            .as_card(GHOUL_MINION)
+            .damage(1)
+            .engaged_with(InvestigatorId(1));
+        let mut cop = horror(1);
+        if exhausted {
+            minion = minion.exhausted();
+            cop = cop.and(test_support::exhausted());
+        }
+        let state = GameStateBuilder::new()
+            .with_registries(cards::TEST_REGISTRIES)
+            .with_seat(seat(1).as_card("01001").in_play([(BEAT_COP, cop)]))
+            .with_enemy(minion)
+            .build();
+        let root = common::mount_game(state, EngineOutcome::Done).await.root;
+
+        for (zone, name, kind, title) in [
+            (".in-play", "Beat Cop", "horror", "1 horror"),
+            (".threat", "Ghoul Minion", "damage", "1 damage"),
+        ] {
+            let slot = slot_named(&root, zone, name);
+            let badge = common::one(&slot, &format!(".corner-badge--{kind}"));
+            assert_eq!(badge.get_attribute("title").as_deref(), Some(title));
+            common::assert_badge_takes_the_pointer(&slot, &badge).await;
+        }
+    }
 }
 
 #[wasm_bindgen_test]

@@ -15,20 +15,24 @@
 //!
 //! It carries the controls that belong nowhere on the board: a live prompt's
 //! **un-anchored** options, a `PickMultiple` commit's Confirm
-//! (submitting the `MultiSelect` selection), a skippable prompt's Pass, and a
-//! fallback Confirm for an un-anchored `Confirm` the skill-test panel is not
-//! already carrying. In a window several answer, each strip carries only
-//! its own investigator's options and a Pass for them alone (ADR 0019). A strip
-//! with nothing to say and nothing to offer renders nothing. wasm-only —
-//! submits via `OutboundTx`.
+//! (submitting the `MultiSelect` selection), an assign prompt's tokens left to
+//! assign and its Confirm (submitting the `AssignLayout`), a skippable prompt's
+//! Pass, and a fallback Confirm for an un-anchored `Confirm` the skill-test
+//! panel is not already carrying. In a window several answer, each strip
+//! carries only its own investigator's options and a Pass for them alone (ADR
+//! 0019). A strip with nothing to say and nothing to offer renders nothing.
+//! wasm-only — submits via `OutboundTx`.
 
 use std::collections::BTreeSet;
 
+use card_dsl::dsl::HarmKind;
 use game_core::action::InputResponse;
 use game_core::engine::{ChoiceOption, InputKind, InputRequest, OptionId, PickCount, Responder};
 use game_core::state::investigator::InvestigatorId;
 use leptos::prelude::*;
 
+use crate::assign_layout::AssignLayout;
+use crate::badge::BadgeKind;
 use crate::interaction::MultiSelect;
 use crate::prompt_layout::{self, AboveBoard, OpenTab};
 use crate::store::ClientState;
@@ -41,6 +45,7 @@ use crate::{card, card_modal, controls, decision, skill_test_panel, store};
 pub fn PromptStrip(investigator: InvestigatorId) -> impl IntoView {
     let store = store::use_store();
     let ms = use_context::<MultiSelect>();
+    let layout = use_context::<AssignLayout>();
     let multi_select = ms.is_some();
     let strip = Memo::new(move |_| {
         store.with(|state| {
@@ -68,7 +73,7 @@ pub fn PromptStrip(investigator: InvestigatorId) -> impl IntoView {
         Some(view! {
             <div class="prompt-strip">
                 <span class="strip-name">{name}</span>
-                {strip_view(contents, ms.clone())}
+                {strip_view(contents, ms.clone(), layout)}
             </div>
         })
     }
@@ -80,6 +85,7 @@ pub fn PromptStrip(investigator: InvestigatorId) -> impl IntoView {
 pub fn LeadStrip() -> impl IntoView {
     let store = store::use_store();
     let ms = use_context::<MultiSelect>();
+    let layout = use_context::<AssignLayout>();
     let multi_select = ms.is_some();
     let strip = Memo::new(move |_| {
         store.with(|state| {
@@ -100,7 +106,7 @@ pub fn LeadStrip() -> impl IntoView {
         Some(view! {
             <div class="lead-strip">
                 <span class="strip-name">"★ As lead investigator"</span>
-                {strip_view(contents, ms.clone())}
+                {strip_view(contents, ms.clone(), layout)}
             </div>
         })
     }
@@ -152,6 +158,8 @@ struct StripContents {
     options: Vec<ChoiceOption>,
     /// A `PickMultiple`'s Confirm, with the count it admits.
     multi_confirm: Option<PickCount>,
+    /// An assign prompt's tokens left to assign, and its Confirm.
+    assign: bool,
     /// The fallback Confirm for an un-anchored `Confirm`.
     confirm_fallback: bool,
     /// The Pass, and which investigators it passes for.
@@ -192,8 +200,7 @@ fn strip_contents(
     // Option buttons — the live prompt's **un-anchored** options only; an
     // anchored option renders on its board card and must not render twice.
     // This is the only home an un-anchored option has: evaluator `ChooseOne`
-    // branches, the skill-substitution pick, a soak point taken by the
-    // investigator.
+    // branches and the skill-substitution pick.
     //
     // A decision's branches are excluded whatever their anchor: they are
     // un-anchored whenever their source has left play and the engine degrades
@@ -218,6 +225,9 @@ fn strip_contents(
         _ => None,
     };
 
+    // The tokens left to assign, and the Confirm that sends the layout.
+    let assign = matches!(request.kind, InputKind::Assign(_)) && share.carries_confirm();
+
     // Confirm — a fallback for an un-anchored `Confirm` the skill-test panel
     // is not already carrying its own button for. The acknowledge pause
     // renders on the panel (which is what makes it un-dismissible except by
@@ -237,6 +247,7 @@ fn strip_contents(
     if prompt.is_none()
         && options.is_empty()
         && multi_confirm.is_none()
+        && !assign
         && !confirm_fallback
         && pass.is_none()
     {
@@ -247,18 +258,25 @@ fn strip_contents(
         prompt,
         options,
         multi_confirm,
+        assign,
         confirm_fallback,
         pass,
     })
 }
 
 /// The controls `contents` carries, `ms` holding the selection a
-/// `PickMultiple`'s Confirm submits.
-fn strip_view(contents: StripContents, ms: Option<MultiSelect>) -> AnyView {
+/// `PickMultiple`'s Confirm submits, and `layout` the one an assign prompt's
+/// does.
+fn strip_view(
+    contents: StripContents,
+    ms: Option<MultiSelect>,
+    layout: Option<AssignLayout>,
+) -> AnyView {
     let StripContents {
         prompt,
         options,
         multi_confirm,
+        assign,
         confirm_fallback,
         pass,
     } = contents;
@@ -274,6 +292,7 @@ fn strip_view(contents: StripContents, ms: Option<MultiSelect>) -> AnyView {
     let confirm_btn = multi_confirm
         .zip(ms)
         .map(|(count, ms)| multi_select_confirm(count, ms.selected));
+    let assign = layout.filter(|_| assign).map(assign_controls);
     let confirm_fallback = confirm_fallback.then(|| {
         let confirm = move |_| controls::submit(InputResponse::Confirm);
         view! { <button class="confirm" on:click=confirm>"Confirm"</button> }
@@ -294,6 +313,7 @@ fn strip_view(contents: StripContents, ms: Option<MultiSelect>) -> AnyView {
         {prompt.map(|p| view! { <span class="prompt">{p}</span> })}
         {option_btns}
         {confirm_btn}
+        {assign}
         {confirm_fallback}
         {pass_btn}
     }
@@ -315,4 +335,36 @@ fn multi_select_confirm(count: PickCount, selected: RwSignal<BTreeSet<u32>>) -> 
     };
     let out_of_range = move || !count.admits(selected.with(BTreeSet::len));
     view! { <button class="confirm" disabled=out_of_range on:click=confirm>"Confirm"</button> }
+}
+
+/// An assign prompt's controls: a loose token for each point `layout` has still
+/// to assign, and a Confirm that submits it, disabled until none are left.
+///
+/// Like a selection's, its Confirm leaves the layout in place for a `Rejected`.
+fn assign_controls(layout: AssignLayout) -> impl IntoView {
+    let left = move || {
+        let left = layout.left();
+        if left.is_zero() {
+            return view! { <small>"All assigned"</small> }.into_any();
+        }
+        let tokens = |kind: HarmKind| {
+            let kind_left = left.of(kind);
+            let noun = BadgeKind::from(kind).noun();
+            (0..kind_left).map(move |_| {
+                let class = format!("loose-token loose-token--{noun}");
+                let name = format!("1 {noun}");
+                view! { <span class=class role="img" title=name.clone() aria-label=name></span> }
+            })
+        };
+        let tokens: Vec<_> = tokens(HarmKind::Damage)
+            .chain(tokens(HarmKind::Horror))
+            .collect();
+        view! { <small>"Left"</small> {tokens} }.into_any()
+    };
+    let unfinished = move || !layout.left().is_zero();
+    let confirm = move |_| controls::submit(layout.answer());
+    view! {
+        <span class="left-to-assign">{left}</span>
+        <button class="confirm" disabled=unfinished on:click=confirm>"Confirm"</button>
+    }
 }

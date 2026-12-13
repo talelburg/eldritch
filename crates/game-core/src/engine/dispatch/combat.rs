@@ -1,14 +1,16 @@
 //! Combat helpers: enemy damage, investigator damage/horror, attacks.
 
-use card_dsl::card_data::CardKind;
-use card_dsl::dsl::{EnemyScope, LocationSet, Restriction};
+use std::mem;
 
-use crate::action::InputResponse;
+use card_dsl::card_data::CardKind;
+use card_dsl::dsl::{EnemyScope, HarmKind, LocationSet, Restriction};
+
+use crate::action::{AssignedShare, InputResponse};
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::board;
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::{choice, elimination, emit, prompt, reaction_windows};
-use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
+use crate::engine::outcome::{EngineOutcome, HarmAmount, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
@@ -191,20 +193,15 @@ pub(super) fn damage_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8, by: Optio
 // live one is owned by the `Continuation::DealDamage` frame that walks the two
 // steps of dealing it (ADR 0009). Imported above.
 
-/// One eligible soaker for a deal's distribution.
-///
-/// `remaining_health` / `remaining_sanity` are the asset's *remaining*
-/// damage / horror capacity — printed stat (registry metadata) minus
-/// already-`accumulated_*`. The caller ([`build_soakers`]) derives these
-/// so [`eligible_targets`] stays a pure function with no registry coupling.
+/// An asset a deal can be assigned to, and how much of it.
 #[derive(Debug)]
-pub(super) struct Soaker {
+struct Soaker {
     /// The asset instance that may soak.
-    pub instance: CardInstanceId,
-    /// Remaining damage capacity (printed health − accumulated damage).
-    pub remaining_health: u8,
-    /// Remaining horror capacity (printed sanity − accumulated horror).
-    pub remaining_sanity: u8,
+    instance: CardInstanceId,
+    /// What would defeat the asset, less what is on it: its printed health and
+    /// sanity minus its accumulated damage and horror. Zero for a stat it
+    /// doesn't have.
+    limit: HarmAmount,
 }
 
 /// Mutable handle to the controlled in-play instance `inst`, or `None`
@@ -477,7 +474,7 @@ pub(super) fn sanity_reached(inv: &Investigator, cards: &CardRegistry) -> bool {
 /// which hands the `drive` loop a frame it dispatches on sight.
 ///
 /// The whole of the Rules Reference's two-step procedure runs on that frame —
-/// distribution through the interactive soak prompt, then the `DamageDealt`
+/// distribution through the assign prompt, then the `DamageDealt`
 /// condition with `DamagePlaced` nested in its resolve step, then the resume —
 /// so **this is a tail-position call** (ADR 0003) exactly like an emit: nothing
 /// is placed when this returns. A caller with work to do afterwards puts it on a
@@ -513,22 +510,15 @@ pub(crate) fn deal_harm(
         direct,
         assignment: Assignment::default(),
         step: DealDamageStep::Distribute {
-            remaining_damage: damage,
-            remaining_horror: horror,
+            remaining: HarmAmount::new(damage, horror),
         },
     });
     EngineOutcome::Done
 }
 
-/// Build the eligible soakers for an enemy attack against `investigator`.
-///
-/// Iterates the investigator's `cards_in_play` in order (already
-/// `CardInstanceId`-ordered, since instances are pushed in mint order),
-/// reads printed health/sanity from the card registry, and emits one
-/// [`Soaker`] per controlled asset with any remaining soak capacity
-/// (printed stat − accumulated). An asset with `health: None` can't soak
-/// damage; `sanity: None` can't soak horror. Assets with both capacities
-/// exhausted (or non-asset cards) are skipped.
+/// The eligible soakers for a deal to `investigator`, in play order: one
+/// [`Soaker`] per controlled asset that can take any damage or horror, read
+/// from the registry's printed health and sanity and what is on the card.
 fn build_soakers(
     state: &GameState,
     reg: &CardRegistry,
@@ -544,15 +534,13 @@ fn build_soakers(
             let CardKind::Asset { health, sanity, .. } = meta.kind else {
                 return None;
             };
-            let remaining_health = health.unwrap_or(0).saturating_sub(card.accumulated_damage);
-            let remaining_sanity = sanity.unwrap_or(0).saturating_sub(card.accumulated_horror);
-            if remaining_health == 0 && remaining_sanity == 0 {
-                return None;
-            }
-            Some(Soaker {
+            let limit = HarmAmount {
+                damage: health.unwrap_or(0).saturating_sub(card.accumulated_damage),
+                horror: sanity.unwrap_or(0).saturating_sub(card.accumulated_horror),
+            };
+            (!limit.is_zero()).then_some(Soaker {
                 instance: card.instance_id,
-                remaining_health,
-                remaining_sanity,
+                limit,
             })
         })
         .collect()
@@ -734,123 +722,82 @@ fn exhaust_after_attack(cx: &mut Cx, enemy_id: EnemyId, source: EnemyAttackSourc
 }
 
 // ---------------------------------------------------------------------------
-// Interactive soak distribution: the defending player assigns each
-// point of damage/horror across themselves and eligible soakers (RR p.7), one
-// point at a time. Gated to prompt only when a soaker can take the point.
+// Distribution: the investigator a deal is dealt to assigns all of it, across
+// themselves and their assets, in one prompt (Rules Reference step 1 of
+// `glossary/Dealing_Damage_Horror.md`). Asked only if an asset can take some.
 // ---------------------------------------------------------------------------
 
-/// A target for one point of soak distribution: the investigator
-/// itself, or a controlled soaker asset instance.
+/// A card a deal can be assigned to: the investigator's own, or a controlled
+/// asset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DistributionTarget {
     Investigator,
     Asset(CardInstanceId),
 }
 
-/// The eligible targets for one point of `damage_point` (else horror), given the
-/// soakers and the assignment-so-far: always the investigator, plus each soaker
-/// with remaining capacity for that harm type (printed remaining − already
-/// assigned in `assignment`).
-fn eligible_targets(
+/// Assign to the investigator all of each kind of `remaining` that no soaker
+/// can take, and return what is left to ask about.
+///
+/// Only a whole kind is settled. `glossary/Dealing_Damage_Horror.md`: *"All
+/// damage/horror that cannot be assigned to an asset must be assigned to the
+/// investigator."* Where an asset can take part of a kind, which part goes to
+/// the investigator is the player's to say.
+fn settle_uncontested(
     soakers: &[Soaker],
-    assignment: &Assignment,
-    damage_point: bool,
-) -> Vec<DistributionTarget> {
-    let mut targets = vec![DistributionTarget::Investigator];
-    for s in soakers {
-        let (cap, assigned) = if damage_point {
-            (
-                s.remaining_health,
-                assignment
-                    .asset_damage
-                    .get(&s.instance)
-                    .copied()
-                    .unwrap_or(0),
-            )
-        } else {
-            (
-                s.remaining_sanity,
-                assignment
-                    .asset_horror
-                    .get(&s.instance)
-                    .copied()
-                    .unwrap_or(0),
-            )
-        };
-        if cap.saturating_sub(assigned) > 0 {
-            targets.push(DistributionTarget::Asset(s.instance));
-        }
-    }
-    targets
-}
-
-/// Advance the distribution deterministically as far as possible, keeping the
-/// `remaining_*` counters and `assignment` in lockstep (decrementing a counter
-/// as it auto-assigns that point). Returns `Some(())` when both counters drain
-/// with no choice left, or `None` the moment a point has a soaker option (2+
-/// eligible targets) — the caller then prompts. Damage points first, then
-/// horror; a point with only the investigator eligible is auto-assigned to the
-/// investigator (no soaker can take it), no prompt.
-fn advance_distribution(
-    soakers: &[Soaker],
-    remaining_damage: &mut u8,
-    remaining_horror: &mut u8,
+    mut remaining: HarmAmount,
     assignment: &mut Assignment,
-) -> Option<()> {
-    while *remaining_damage > 0 {
-        if eligible_targets(soakers, assignment, true).len() > 1 {
-            return None; // a damage point has a soaker option → prompt
-        }
-        assignment.investigator_damage = assignment
-            .investigator_damage
-            .saturating_add(*remaining_damage);
-        *remaining_damage = 0;
-    }
-    while *remaining_horror > 0 {
-        if eligible_targets(soakers, assignment, false).len() > 1 {
-            return None; // a horror point has a soaker option → prompt
-        }
-        assignment.investigator_horror = assignment
-            .investigator_horror
-            .saturating_add(*remaining_horror);
-        *remaining_horror = 0;
-    }
-    Some(())
-}
-
-/// Credit one assigned point of `damage_point` (else horror) to `target`.
-fn credit_point(assignment: &mut Assignment, target: DistributionTarget, damage_point: bool) {
-    match (target, damage_point) {
-        (DistributionTarget::Investigator, true) => assignment.investigator_damage += 1,
-        (DistributionTarget::Investigator, false) => assignment.investigator_horror += 1,
-        (DistributionTarget::Asset(id), true) => {
-            *assignment.asset_damage.entry(id).or_insert(0) += 1;
-        }
-        (DistributionTarget::Asset(id), false) => {
-            *assignment.asset_horror.entry(id).or_insert(0) += 1;
+) -> HarmAmount {
+    for kind in HarmKind::ALL {
+        if soakers.iter().all(|soaker| soaker.limit.of(kind) == 0) {
+            let settled = mem::take(remaining.of_mut(kind));
+            credit(assignment, DistributionTarget::Investigator, kind, settled);
         }
     }
+    remaining
 }
 
-/// Build the per-point soak options, anchoring each to its board home so a host
-/// renders it on the right card: a soaker asset to its card instance,
-/// the defending investigator to their own investigator card (`me`).
-/// Each label is the anchored card's name.
-fn soak_options(
-    state: &GameState,
-    cards: &CardRegistry,
-    targets: &[DistributionTarget],
-    me: &OptionTarget,
-) -> Vec<ChoiceOption> {
-    choice::candidate_options(state, cards, targets, |t| match t {
-        DistributionTarget::Asset(instance) => OptionTarget::CardInstance(*instance),
-        DistributionTarget::Investigator => me.clone(),
-    })
+/// The cards a prompt asking for `asked` offers, and the most each can take:
+/// the assets in play order, then the investigator, who can take all of it. An
+/// asset's limit is zero for a kind that isn't asked, and one that can take
+/// nothing of what is asked is left out.
+fn offered_targets(soakers: &[Soaker], asked: HarmAmount) -> Vec<(DistributionTarget, HarmAmount)> {
+    let assets = soakers.iter().filter_map(|soaker| {
+        let mut limit = soaker.limit;
+        for kind in HarmKind::ALL {
+            if asked.of(kind) == 0 {
+                *limit.of_mut(kind) = 0;
+            }
+        }
+        (!limit.is_zero()).then_some((DistributionTarget::Asset(soaker.instance), limit))
+    });
+    assets
+        .chain([(DistributionTarget::Investigator, asked)])
+        .collect()
 }
 
-/// What a `DealDamage` frame at [`DealDamageStep::Distribute`] asks: the
-/// `PickSingle` over the eligible targets for the next point. Damage points
-/// precede horror. One of the [prompt table](super::prompt::request)'s helpers.
+/// Add `amount` of `kind` to `target`'s share. None adds no entry for an asset:
+/// a card in `asset_damage` is one the deal damages.
+fn credit(assignment: &mut Assignment, target: DistributionTarget, kind: HarmKind, amount: u8) {
+    if amount == 0 {
+        return;
+    }
+    let share = match (target, kind) {
+        (DistributionTarget::Investigator, HarmKind::Damage) => &mut assignment.investigator_damage,
+        (DistributionTarget::Investigator, HarmKind::Horror) => &mut assignment.investigator_horror,
+        (DistributionTarget::Asset(id), HarmKind::Damage) => {
+            assignment.asset_damage.entry(id).or_insert(0)
+        }
+        (DistributionTarget::Asset(id), HarmKind::Horror) => {
+            assignment.asset_horror.entry(id).or_insert(0)
+        }
+    };
+    *share = share.saturating_add(amount);
+}
+
+/// What a `DealDamage` frame at [`DealDamageStep::Distribute`] asks: to assign
+/// what is left of the deal among the [`offered_targets`], each anchored to its
+/// card. The text gives the whole deal, what is already settled included. One
+/// of the [prompt table](super::prompt::request)'s helpers.
 ///
 /// # Panics
 ///
@@ -860,104 +807,135 @@ pub(super) fn distribution_request(
     cards: &CardRegistry,
     frame: &DealDamageFrame,
 ) -> InputRequest {
-    let DealDamageFrame {
-        investigator,
-        assignment,
-        step,
-        ..
-    } = frame;
-    let DealDamageStep::Distribute {
-        remaining_damage: rd,
-        remaining_horror: rh,
-    } = *step
-    else {
-        unreachable!("distribution_request: the DealDamage frame is not at Distribute");
+    let asked = still_to_assign(frame);
+    let (targets, limits): (Vec<_>, Vec<_>) =
+        offered_targets(&build_soakers(state, cards, frame.investigator), asked)
+            .into_iter()
+            .unzip();
+    let me = state.investigators[&frame.investigator].card_anchor();
+    let options = choice::candidate_options(state, cards, &targets, |target| match target {
+        DistributionTarget::Asset(instance) => OptionTarget::CardInstance(*instance),
+        DistributionTarget::Investigator => me.clone(),
+    })
+    .into_iter()
+    .zip(limits)
+    .map(|(option, limit)| option.limited_to(limit))
+    .collect();
+
+    let whole = |kind| {
+        u8::try_from(u32::from(asked.of(kind)) + frame.assignment.total(kind))
+            .expect("a deal's damage and horror each fit in the u8 it was dealt as")
     };
-    let soakers = build_soakers(state, cards, *investigator);
-    let damage_point = rd > 0;
-    let targets = eligible_targets(&soakers, assignment, damage_point);
-    let kind = if damage_point { "damage" } else { "horror" };
-    let prompt = format!("Assign 1 {kind} to which target? ({rd} damage / {rh} horror left)");
-    InputRequest::pick_single(
-        prompt,
-        soak_options(
-            state,
-            cards,
-            &targets,
-            &state.investigators[investigator].card_anchor(),
-        ),
-    )
+    let whole = HarmAmount::new(whole(HarmKind::Damage), whole(HarmKind::Horror));
+    let text = match frame.source {
+        DamageSource::EnemyAttack { enemy } => {
+            format!("{} attacks: assign {whole}", state.enemies[&enemy].name)
+        }
+        DamageSource::Effect => format!("Assign {whole}"),
+    };
+    InputRequest::assign(text, options, asked)
 }
 
-/// Resume a soak distribution with the player's `PickSingle`: credit one point
-/// to the chosen target, decrement that counter, then re-drive the frame — which
-/// re-prompts if a point is still contested, or advances the cursor to
-/// `Announce` once both counters drain. Invalid pick → reject, keep the frame
-/// (the `HunterMove` contract).
+/// What `frame`'s prompt asks to assign.
+///
+/// # Panics
+///
+/// If `frame` is not at `Distribute`.
+fn still_to_assign(frame: &DealDamageFrame) -> HarmAmount {
+    let DealDamageStep::Distribute { remaining } = frame.step else {
+        unreachable!("still_to_assign: the DealDamage frame is not at Distribute: {frame:?}");
+    };
+    remaining
+}
+
+/// Resume a distribution with the player's whole assignment: credit every share
+/// and advance the cursor to `Announce`. An answer [`check_shares`] refuses is
+/// rejected with nothing more assigned, and the frame stays at its prompt.
 ///
 /// Only Rules Reference step 1 happens here. The two conditions and the
 /// placement are the frame's other steps, which the `drive` loop reaches when
 /// this returns `Done` (ADR 0009).
 pub(super) fn resume_damage_distribution(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let DealDamageFrame {
-        investigator,
-        mut assignment,
-        step,
-        ..
-    } = cx
-        .state
-        .continuations
-        .top_expect::<DealDamageFrame>()
-        .clone();
-    let DealDamageStep::Distribute {
-        mut remaining_damage,
-        mut remaining_horror,
-    } = step
-    else {
-        unreachable!("resume_damage_distribution: the DealDamage frame is not at Distribute");
-    };
-    let InputResponse::PickSingle(OptionId(i)) = response else {
+    let frame = cx.state.continuations.top_expect::<DealDamageFrame>();
+    let asked = still_to_assign(frame);
+    let investigator = frame.investigator;
+    let mut assignment = frame.assignment.clone();
+
+    let InputResponse::Assign { shares } = response else {
         return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: damage distribution expects PickSingle, got {response:?}"
-            )
-            .into(),
+            reason: format!("ResolveInput: assigning a deal expects Assign, got {response:?}")
+                .into(),
         };
     };
-    let damage_point = remaining_damage > 0;
-    let soakers = build_soakers(cx.state, cx.cards, investigator);
-    let targets = eligible_targets(&soakers, &assignment, damage_point);
-    let Some(target) = targets.get(*i as usize).copied() else {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: distribution option {i} out of range (0..{})",
-                targets.len()
-            )
-            .into(),
-        };
+    let offered = offered_targets(&build_soakers(cx.state, cx.cards, investigator), asked);
+    let targets = match check_shares(&offered, asked, shares) {
+        Ok(targets) => targets,
+        Err(reason) => {
+            return EngineOutcome::Rejected {
+                reason: format!("ResolveInput: {reason}").into(),
+            }
+        }
     };
-    // Valid: credit the point on the frame we validated against, then let the
-    // frame's own driver decide whether to re-prompt or move on.
-    credit_point(&mut assignment, target, damage_point);
-    if damage_point {
-        remaining_damage -= 1;
-    } else {
-        remaining_horror -= 1;
+    for (target, share) in targets.into_iter().zip(shares) {
+        for kind in HarmKind::ALL {
+            credit(&mut assignment, target, kind, share.amount.of(kind));
+        }
     }
-    set_deal_damage(
-        cx,
-        assignment,
-        DealDamageStep::Distribute {
-            remaining_damage,
-            remaining_horror,
-        },
-    );
-    drive_deal_damage(cx)
+    set_deal_damage(cx, assignment, DealDamageStep::Announce);
+    EngineOutcome::Done
+}
+
+/// The card each of `shares` goes to, or why they don't assign `asked` among
+/// `offered`: a share naming no option, an option named twice, an empty share,
+/// one past its option's limit, or a total that isn't exactly what was asked.
+///
+/// The shares come from the client, so they are summed in `u32`, where they
+/// can't wrap around to the right total.
+fn check_shares(
+    offered: &[(DistributionTarget, HarmAmount)],
+    asked: HarmAmount,
+    shares: &[AssignedShare],
+) -> Result<Vec<DistributionTarget>, String> {
+    let mut targets = Vec::with_capacity(shares.len());
+    for (i, share) in shares.iter().enumerate() {
+        let OptionId(id) = share.option;
+        let Some((target, limit)) = offered.get(id as usize).copied() else {
+            return Err(format!(
+                "option {id} is not offered any of the deal (0..{})",
+                offered.len()
+            ));
+        };
+        if shares[..i]
+            .iter()
+            .any(|earlier| earlier.option == share.option)
+        {
+            return Err(format!("option {id} is assigned a share twice"));
+        }
+        if share.amount.is_zero() {
+            return Err(format!("option {id} is assigned an empty share"));
+        }
+        if share.amount.damage > limit.damage || share.amount.horror > limit.horror {
+            return Err(format!(
+                "option {id} can take at most {limit}, not {}",
+                share.amount
+            ));
+        }
+        targets.push(target);
+    }
+    let total = |kind| -> u32 { shares.iter().map(|s| u32::from(s.amount.of(kind))).sum() };
+    let (damage, horror) = (total(HarmKind::Damage), total(HarmKind::Horror));
+    if (damage, horror) != (u32::from(asked.damage), u32::from(asked.horror)) {
+        return Err(format!(
+            "the shares come to {damage} damage and {horror} horror, not {asked}"
+        ));
+    }
+    Ok(targets)
 }
 
 /// Overwrite the top [`Continuation::DealDamage`] frame's live assignment and
-/// cursor. The frame owns the assignment — each emit only snapshots it — so this
-/// is the single writer (ADR 0009).
+/// cursor. The frame owns the assignment, and each emit only snapshots it. This
+/// is its only writer until the placement, which empties it
+/// (`emit::resolve_damage_placed`; ADR 0009).
 fn set_deal_damage(cx: &mut Cx, new_assignment: Assignment, new_step: DealDamageStep) {
     let frame = cx.state.continuations.top_mut::<DealDamageFrame>();
     frame.assignment = new_assignment;
@@ -971,9 +949,10 @@ fn set_deal_damage(cx: &mut Cx, new_assignment: Assignment, new_step: DealDamage
 /// The cursor is the Rules Reference's two steps plus the bookends that get it
 /// there and hand back (`glossary/Dealing_Damage_Horror.md`; ADR 0009):
 ///
-/// - `Distribute` — step 1's determination, interactive per point. It
-///   drains immediately when uncontested, so the cursor always starts at the
-///   top; while a point is contested this frame *is* the prompt.
+/// - `Distribute` — step 1's determination. A kind no asset can take goes to
+///   the investigator at once, and if that settles everything the cursor moves
+///   on, so it always starts at the top. Otherwise this frame *is* the one
+///   prompt for the rest of the deal.
 /// - `Announce` — emit `DamageDealt`, whose `when` cell is the window the rules
 ///   put *between* the two steps and whose resolve step emits `DamagePlaced`
 ///   (`emit::resolve_damage_dealt`). That nested condition's resolve step
@@ -999,41 +978,24 @@ pub(crate) fn drive_deal_damage(cx: &mut Cx) -> EngineOutcome {
         .top_expect::<DealDamageFrame>()
         .clone();
     match step {
-        DealDamageStep::Distribute {
-            mut remaining_damage,
-            mut remaining_horror,
-        } => {
+        DealDamageStep::Distribute { remaining } => {
             let mut assignment = assignment;
             // Direct harm *"cannot be assigned or re-assigned elsewhere"*: with
-            // no soaker, every point drains onto the investigator card and the
-            // prompt below is never reached.
+            // no soaker, all of it goes to the investigator card and nothing is
+            // asked.
             let soakers = if direct {
                 Vec::new()
             } else {
                 build_soakers(cx.state, cx.cards, investigator)
             };
-            if advance_distribution(
-                &soakers,
-                &mut remaining_damage,
-                &mut remaining_horror,
-                &mut assignment,
-            )
-            .is_none()
-            {
-                // Still contested: re-park with the updated counters/assignment
-                // and put the next point to the player.
-                set_deal_damage(
-                    cx,
-                    assignment,
-                    DealDamageStep::Distribute {
-                        remaining_damage,
-                        remaining_horror,
-                    },
-                );
-                return prompt::suspend(cx.state, cx.cards);
+            let remaining = settle_uncontested(&soakers, remaining, &mut assignment);
+            if remaining.is_zero() {
+                set_deal_damage(cx, assignment, DealDamageStep::Announce);
+                return EngineOutcome::Done;
             }
-            set_deal_damage(cx, assignment, DealDamageStep::Announce);
-            EngineOutcome::Done
+            let step = DealDamageStep::Distribute { remaining };
+            set_deal_damage(cx, assignment, step);
+            prompt::suspend(cx.state, cx.cards)
         }
         DealDamageStep::Announce => {
             set_deal_damage(cx, assignment.clone(), DealDamageStep::Finish);

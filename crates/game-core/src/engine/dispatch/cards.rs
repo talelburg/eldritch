@@ -1592,7 +1592,7 @@ mod draw_with_deckout_tests {
     use crate::test_support::{self, TEST_REGISTRIES};
 
     /// The deck-out horror is dealt, not placed: the draw's tail is one
-    /// `DealDamage { Effect }` frame for 1 horror, so the soak prompt
+    /// `DealDamage { Effect }` frame for 1 horror, so the assign prompt
     /// and both damage conditions run before anything lands.
     fn assert_deals_one_deckout_horror(state: &GameState, id: InvestigatorId) {
         let deals: Vec<_> = state

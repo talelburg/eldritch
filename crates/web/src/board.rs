@@ -6,14 +6,18 @@
 //! locations render as their card images, named from the registry provided at
 //! mount ([`registry::use_cards`]).
 
+use std::collections::BTreeMap;
+
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{self, ActionsAvailable, ChoiceOption, OptionTarget};
+use game_core::engine::{self, ActionsAvailable, ChoiceOption, HarmAmount, OptionTarget};
 use game_core::scenario::ScenarioEnding;
 use game_core::state::enemy::Enemy;
 use game_core::state::investigator::{Investigator, InvestigatorId};
-use game_core::state::GameState;
+use game_core::state::{CardInPlay, CardInstanceId, GameState};
 use leptos::prelude::*;
 
+use crate::assign_layout;
+use crate::assigned_harm::{self, CardDeal};
 use crate::card::{HandCardView, InPlayCardView};
 use crate::card_image::CardBack;
 use crate::choice_row::{ChoiceRow, ChoiceRowView};
@@ -245,6 +249,13 @@ struct PanelShown {
     /// Their modified values, which cards outside their own area change too
     /// (a teammate's Lita Chantler 01117).
     stats: ModifiedStats,
+    /// The damage and horror assigned to each of their cards and not yet
+    /// placed.
+    assigned: BTreeMap<CardInstanceId, HarmAmount>,
+    /// The options of the assign prompt this account answers. The layout it
+    /// makes of them is not here: the cards read it themselves, so a press of +
+    /// rebuilds no panel.
+    offers: Vec<ChoiceOption>,
     /// The enemies engaged with them, in their threat area.
     engaged: Vec<Enemy>,
     /// Their actions left, by kind.
@@ -283,6 +294,8 @@ fn panel_shown(
     Some(PanelShown {
         inv: inv.clone(),
         stats: modified_stats::modified_stats(game, cards, investigator),
+        assigned: assigned_harm::assigned_harm(game, investigator),
+        offers: assign_layout::assign_options(s),
         engaged: game
             .enemies
             .values()
@@ -318,11 +331,18 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let deck_remaining = inv.deck.len();
     let discard = inv.discard.clone();
     let hand = hand_view(inv, held);
+    let deal_to = |card: &CardInPlay| {
+        let assigned = shown.assigned.get(&card.instance_id);
+        let target = OptionTarget::CardInstance(card.instance_id);
+        CardDeal {
+            assigned: assigned.copied().unwrap_or_default(),
+            offer: interaction::options_for(&shown.offers, &target).pop(),
+        }
+    };
     let in_play: Vec<_> = inv
         .cards_in_play
         .iter()
-        .cloned()
-        .map(|c| view! { <InPlayCardView instance=c/> })
+        .map(|c| view! { <InPlayCardView instance=c.clone() deal=deal_to(c)/> })
         .collect();
     let threat: Vec<_> = inv
         .threat_area
@@ -341,10 +361,15 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
             <div class="inv-zones-top">
                 <div class="investigator-block">
                     <div class="investigator-card">
-                        <InvestigatorCardView instance=inv.investigator_card.clone()/>
+                        <InvestigatorCardView
+                            instance=inv.investigator_card.clone()
+                            max_health=shown.stats.max_health.clone()
+                            max_sanity=shown.stats.max_sanity.clone()
+                            deal=deal_to(&inv.investigator_card)
+                        />
                         {skill_band(&shown.stats)}
                     </div>
-                    {stat_ledger(inv, &shown.stats, &shown.actions)}
+                    {stat_ledger(inv, &shown.actions)}
                     <div class="inv-piles">
                         // Each investigator shows their *own* deck, so a
                         // multiplayer board never leaves a count ambiguous.

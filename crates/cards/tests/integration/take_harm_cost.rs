@@ -1,7 +1,7 @@
 //! Harm paid as a cost: [`Cost::TakeHarm`] on an activated ability.
 //!
 //! The cost is paid at Appendix I step 2 and the effect resolves at steps 3–4,
-//! so the harm — its soak prompt, its placement and every nested sequence it
+//! so the harm — its assign prompt, its placement and every nested sequence it
 //! opens — resolves before the effect. `glossary/Costs.md`: *"If an
 //! investigator takes damage or horror as a cost and reassigns any of it to an
 //! asset, the cost is still considered paid."* If the harm eliminates the
@@ -27,7 +27,7 @@ use game_core::state::{
     AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume, CardCode, Continuation,
     GameState, GameStateBuilder, InvestigatorId, LocationId, Status,
 };
-use game_core::test_support::{self, location, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{self, location, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 /// *"\[fast\] Exhaust and take 1 horror: gain 1 resource."*
@@ -80,7 +80,7 @@ fn activate(state: &GameState, probe: &str) -> TurnAction {
     }
 }
 
-/// The harm cost stops at the soak prompt with the effect parked beneath it:
+/// The harm cost stops at the assign prompt with the effect parked beneath it:
 /// a `DealDamage { Effect }` frame on top of the actor-`Active` gate that holds
 /// the ability's effect. The resource is gained only once the horror is placed.
 #[test]
@@ -101,7 +101,7 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
     let action = activate(&state, FAST_PROBE);
     let session = TestSession::new(state, REGISTRIES).take(&action);
 
-    // Paused at the soak prompt: the other costs are paid, the ability is
+    // Paused at the assign prompt: the other costs are paid, the ability is
     // announced, and nothing of the horror or the effect has landed yet.
     assert_eq!(session.offered_at(&OptionTarget::CardInstance(rosary)), 1);
     assert!(session.state().investigators[&INV]
@@ -135,7 +135,7 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
 
     // Take it on the investigator: the effect resolves once it is placed.
     let me = session.state().investigators[&INV].card_anchor();
-    let session = session.pick(me);
+    let session = session.assign([(me, Share::horror(1))]);
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().investigators[&INV].horror(), 1);
     assert_eq!(session.state().investigators[&INV].resources, 1);
@@ -222,7 +222,7 @@ fn a_harm_cost_soaked_by_an_asset_is_still_paid() {
     let action = activate(&state, FAST_PROBE);
     let session = TestSession::new(state, REGISTRIES)
         .take(&action)
-        .pick(OptionTarget::CardInstance(rosary));
+        .assign([(OptionTarget::CardInstance(rosary), Share::horror(1))]);
 
     session.assert_at_turn_menu(INV);
     let investigator = &session.state().investigators[&INV];

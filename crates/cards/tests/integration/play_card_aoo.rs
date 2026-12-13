@@ -31,7 +31,9 @@ use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Status};
-use game_core::test_support::{location, seat, BoardLookup as _, Seat, StagedEnemy, TestSession};
+use game_core::test_support::{
+    location, seat, BoardLookup as _, Seat, Share, StagedEnemy, TestSession,
+};
 
 /// Emergency Cache (01088): non-fast event, `OnPlay` gain 3 resources → provokes.
 const EMERGENCY_CACHE: &str = "01088";
@@ -103,9 +105,8 @@ fn playing_a_non_fast_event_while_engaged_provokes_an_aoo() {
     let dog = session.state().card(INV, GUARD_DOG);
     let resources_before = session.state().investigators[&INV].resources;
 
-    // The AoO prompts for the soak distribution, one prompt per point
-    // of damage: assign both onto Guard Dog.
-    let session = session.take(&PLAY_FIRST).pick(dog.clone()).pick(dog);
+    // The AoO's damage asks where it goes: assign both points to Guard Dog.
+    let session = session.take(&PLAY_FIRST).assign([(dog, Share::damage(2))]);
     let state = session.state();
 
     assert_ne!(
@@ -289,12 +290,11 @@ fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
 
     // Step 1: play Machete → AoO soaks onto Guard Dog → soak window; Machete is
     // mid-play — it left hand when the play commenced and enters play only once
-    // the play completes. The AoO prompts for the soak distribution,
-    // one prompt per point of damage: assign both onto Guard Dog.
+    // the play completes. The AoO's damage asks where it goes: assign both
+    // points to Guard Dog.
     let session = session
         .take(&PLAY_FIRST)
-        .pick(dog.clone())
-        .pick(dog.clone());
+        .assign([(dog.clone(), Share::damage(2))]);
     let state = session.state();
     assert_eq!(
         state.investigators[&INV].actions_remaining, 2,

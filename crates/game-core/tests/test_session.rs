@@ -14,6 +14,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
+use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{self, Ability, EnemyTarget, InvestigatorTarget, SkillTestKind};
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
@@ -29,7 +30,7 @@ use game_core::state::{
     UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{
-    self, seat, BoardLookup as _, ChoiceResolver, MockRegistry, TestSession,
+    self, enemy, seat, BoardLookup as _, ChoiceResolver, MockRegistry, Share, TestSession,
 };
 use game_core::{assert_event, assert_event_count};
 
@@ -47,15 +48,48 @@ const HEAL: &str = "_ts_heal";
 /// `[free]: Gain 1 resource.` and `[free]: Gain 2 resources.` — two abilities
 /// printed on one card, which a Fast window offers on the same anchor.
 const TWO_FREE: &str = "_ts_two_free";
+/// An asset with 2 health and 2 sanity, which can take some of either harm.
+const SOAKER: &str = "_ts_soaker";
+/// An asset with 1 health and no sanity, which can take damage only.
+const PADDING: &str = "_ts_padding";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const FIRST: EnemyId = EnemyId(7);
 const SECOND: EnemyId = EnemyId(8);
 
+/// An asset with `health` and `sanity` and no other text.
+fn soaker(code: &str, health: u8, sanity: Option<u8>) -> CardMetadata {
+    CardMetadata {
+        code: code.to_owned(),
+        name: code.to_owned(),
+        text: None,
+        traits: vec![],
+        back_name: None,
+        back_text: None,
+        pack_code: "test".to_owned(),
+        weakness: None,
+        kind: CardKind::Asset {
+            class: Class::Neutral,
+            cost: Some(0),
+            xp: None,
+            slots: vec![],
+            health: Some(health),
+            sanity,
+            skill_icons: SkillIcons::default(),
+            is_fast: false,
+            deck_limit: 1,
+            uses: None,
+            play_only_during_turn: false,
+        },
+    }
+}
+
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
+            .with_card(soaker(SOAKER, 2, Some(2)))
+            .with_card(soaker(PADDING, 1, None))
             .with_abilities(SELECT, || -> Vec<Ability> {
                 vec![dsl::activated(
                     1,
@@ -133,8 +167,8 @@ fn board_with(in_play: &[&str]) -> GameStateBuilder {
         .with_registries(registries())
         .with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
         .with_location(test_support::location(HERE))
-        .with_enemy(test_support::enemy(FIRST).at(HERE))
-        .with_enemy(test_support::enemy(SECOND).at(HERE))
+        .with_enemy(enemy(FIRST).at(HERE))
+        .with_enemy(enemy(SECOND).at(HERE))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
 }
 
@@ -958,4 +992,175 @@ fn assert_rejects_on_a_rejection_after_the_state_moved_panics() {
             DECIDE,
         )
     });
+}
+
+// ---- assigning a deal --------------------------------------------------
+
+/// The session at the assignment of an enemy attack's `damage` and `horror`,
+/// with the cards `in_play`.
+fn attacked(in_play: &[&str], damage: u8, horror: u8) -> TestSession {
+    GameStateBuilder::new()
+        .with_registries(registries())
+        // A card for Upkeep's draw, so no empty-deck horror joins the attack's.
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .in_play(in_play.iter().copied())
+                .deck([FREE]),
+        )
+        .with_location(test_support::location(HERE))
+        .with_enemy(
+            enemy(FIRST)
+                .attack_damage(damage)
+                .attack_horror(horror)
+                .engaged_with(INV),
+        )
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::EndTurn)
+}
+
+/// The damage and horror on `INV`'s investigator card.
+fn own_harm(session: &TestSession) -> (u8, u8) {
+    let investigator = &session.state().investigators[&INV];
+    (investigator.damage(), investigator.horror())
+}
+
+/// The damage and horror on the seated asset `code`.
+fn harm_on(session: &TestSession, code: &str) -> (u8, u8) {
+    let card = session.state().card_in_play(INV, code);
+    (card.accumulated_damage, card.accumulated_horror)
+}
+
+/// One step assigns both kinds across two cards, whichever order names them.
+#[test]
+fn assign_splits_a_deal_of_both_kinds() {
+    let session = attacked(&[SOAKER], 2, 2);
+    let (me, soaker) = (
+        session.state().investigator_card(INV),
+        session.state().card(INV, SOAKER),
+    );
+
+    let session = session.assign([(me, Share::both(1, 1)), (soaker, Share::both(1, 1))]);
+
+    assert_eq!(own_harm(&session), (1, 1));
+    assert_eq!(harm_on(&session, SOAKER), (1, 1));
+}
+
+/// Damage left over once every asset is full can only be the investigator's,
+/// and is named like the rest.
+#[test]
+fn assign_names_what_is_left_over_once_every_asset_is_full() {
+    let session = attacked(&[PADDING], 3, 0);
+    let (me, padding) = (
+        session.state().investigator_card(INV),
+        session.state().card(INV, PADDING),
+    );
+
+    let session = session.assign([(padding, Share::damage(1)), (me, Share::damage(2))]);
+
+    assert_eq!(own_harm(&session), (2, 0));
+    session.assert_at_encounter_draw();
+}
+
+/// Horror no asset can take isn't asked for, so it isn't named.
+#[test]
+fn assign_leaves_out_a_kind_only_the_investigator_can_take() {
+    let session = attacked(&[PADDING], 1, 2);
+    let padding = session.state().card(INV, PADDING);
+
+    let session = session.assign([(padding, Share::damage(1))]);
+
+    assert_eq!(own_harm(&session), (0, 2));
+}
+
+/// The second of two deals in a row, asked as soon as the first is settled, is
+/// left for the next step.
+#[test]
+fn assign_stops_at_the_next_deals_prompt() {
+    let session = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(1).at(HERE).in_play([PADDING, SOAKER]).deck([FREE]))
+        .with_location(test_support::location(HERE))
+        .with_enemy(enemy(FIRST).attack_damage(4).engaged_with(INV))
+        .with_enemy(enemy(SECOND).attack_horror(1).engaged_with(INV))
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::EndTurn)
+        .pick(OptionTarget::Enemy(SECOND));
+    let (me, soaker) = (
+        session.state().investigator_card(INV),
+        session.state().card(INV, SOAKER),
+    );
+    let padding = session.state().card(INV, PADDING);
+
+    let session = session.assign([
+        (soaker.clone(), Share::damage(1)),
+        (me.clone(), Share::horror(1)),
+    ]);
+    assert_eq!(own_harm(&session), (0, 1));
+
+    let session = session.assign([
+        (padding, Share::damage(1)),
+        (soaker, Share::damage(1)),
+        (me, Share::damage(2)),
+    ]);
+    assert_eq!(own_harm(&session), (2, 1));
+}
+
+#[test]
+#[should_panic(expected = "not at a deal's assignment")]
+fn assign_at_another_prompt_panics() {
+    let session = board().open_turn(INV).session();
+    let me = session.state().investigator_card(INV);
+    let _ = session.assign([(me, Share::damage(1))]);
+}
+
+#[test]
+#[should_panic(expected = "is not offered")]
+fn assign_to_a_card_that_is_not_offered_panics() {
+    let _ = attacked(&[SOAKER], 1, 0).assign([(OptionTarget::Enemy(FIRST), Share::damage(1))]);
+}
+
+#[test]
+#[should_panic(expected = "come to 1 damage and 0 horror, but the deal asks for 2 damage")]
+fn assign_short_of_the_deal_panics() {
+    let session = attacked(&[SOAKER], 2, 0);
+    let me = session.state().investigator_card(INV);
+    let _ = session.assign([(me, Share::damage(1))]);
+}
+
+#[test]
+#[should_panic(expected = "but the deal asks for 1 damage and 0 horror")]
+fn assign_naming_a_kind_only_the_investigator_can_take_panics() {
+    let session = attacked(&[PADDING], 1, 1);
+    let me = session.state().investigator_card(INV);
+    let _ = session.assign([(me, Share::both(1, 1))]);
+}
+
+#[test]
+#[should_panic(expected = "can take at most")]
+fn assign_past_what_defeats_an_asset_panics() {
+    let session = attacked(&[PADDING], 2, 0);
+    let padding = session.state().card(INV, PADDING);
+    let _ = session.assign([(padding, Share::damage(2))]);
+}
+
+#[test]
+#[should_panic(expected = "is named twice")]
+fn assign_naming_a_card_twice_panics() {
+    let session = attacked(&[SOAKER], 2, 0);
+    let me = session.state().investigator_card(INV);
+    let _ = session.assign([(me.clone(), Share::damage(1)), (me, Share::damage(1))]);
+}
+
+#[test]
+#[should_panic(expected = "is named with an empty share")]
+fn assign_naming_an_empty_share_panics() {
+    let session = attacked(&[SOAKER], 1, 0);
+    let (me, soaker) = (
+        session.state().investigator_card(INV),
+        session.state().card(INV, SOAKER),
+    );
+    let _ = session.assign([(me, Share::damage(1)), (soaker, Share::damage(0))]);
 }

@@ -132,7 +132,7 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
             </div>
         </div>
     };
-    let in_slot = image.view_with_badges(Frame::Slot, badge.clone(), tile);
+    let in_slot = image.view_with_badges(Frame::Slot, badge.clone(), Some(hover), tile);
     view! {
         <div
             class="card-slot"
@@ -142,7 +142,7 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
         >
             {in_slot}
             <Popover hover=hover>
-                {image.view_with_badges(Frame::Hover, badge.clone(), enemy_face(&face))}
+                {image.view_with_badges(Frame::Hover, badge.clone(), None, enemy_face(&face))}
             </Popover>
             {
                 // wasm-only trigger + menu (web_sys / OutboundTx); host: empty,

@@ -17,19 +17,23 @@
 //! pile from the game."* Psychosis 01099 reacts to the same horror:
 //! *"**Forced** - After you take 1 or more horror: Take 1 direct damage."*
 
-use crate::common::attacker;
+use crate::common::{self, attacker};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase, SkillKind,
+    Assignment, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    SkillKind,
 };
-use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Printed, Seat, TestSession};
+use game_core::test_support::{
+    self, seat, AnyKind, BoardLookup as _, Printed, Seat, Share, TestSession,
+};
 use game_core::{assert_event, assert_no_event};
 
 const AGNES: &str = "01004";
 const HOLY_ROSARY: &str = "01059";
+const GUARD_DOG: &str = "01021";
 const ABANDONED_AND_ALONE: &str = "01015";
 const PSYCHOSIS: &str = "01099";
 /// Deck and discard filler.
@@ -138,7 +142,7 @@ fn her_reaction_to_abandoned_and_alone_waits_for_the_revelation_and_precedes_psy
 fn horror_fully_soaked_by_holy_rosary_does_not_offer_her_reaction() {
     let session = board(agnes().in_play([HOLY_ROSARY])).take_horror(INV, 1);
     let rosary = session.state().card(INV, HOLY_ROSARY);
-    let session = session.pick(rosary);
+    let session = session.assign([(rosary, Share::horror(1))]);
 
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().investigators[&INV].horror(), 0);
@@ -151,7 +155,7 @@ fn horror_partly_soaked_still_offers_her_reaction() {
     let session = board(agnes().in_play([HOLY_ROSARY])).take_horror(INV, 2);
     let rosary = session.state().card(INV, HOLY_ROSARY);
     let me = agnes_card(&session);
-    let session = session.pick(rosary).pick(me);
+    let session = session.assign([(rosary, Share::horror(1)), (me, Share::horror(1))]);
 
     let card = agnes_card(&session);
     assert_eq!(session.offered_at(&card), 1);
@@ -206,6 +210,42 @@ fn once_per_phase_refuses_a_second_fire_but_allows_a_later_phase_of_the_round() 
         2,
         "fired once more in the Enemy phase"
     );
+}
+
+/// An attack deals Agnes 1 damage and 1 horror, and she assigns the damage to
+/// her Guard Dog 01021. The dog's *"When an enemy attack deals damage to Guard
+/// Dog"* comes before the placement, so the deal's frame still holds the
+/// assignment. Her own *"After 1 or more horror is placed"* comes after it, so
+/// the frame holds nothing, while the attack's deal is still in progress.
+#[test]
+fn a_deal_holds_its_assignment_until_the_placement_and_nothing_after_it() {
+    let session = staged(agnes().in_play([GUARD_DOG]))
+        .with_enemy(attacker(ENEMY, 1, 1).health(3).engaged_with(INV))
+        .session()
+        .take(&TurnAction::EndTurn);
+    let dog = session.state().card(INV, GUARD_DOG);
+    let dogs_id = session.state().in_play(INV, GUARD_DOG);
+    let me = agnes_card(&session);
+    let session = session.assign([
+        (dog.clone(), Share::damage(1)),
+        (me.clone(), Share::horror(1)),
+    ]);
+
+    assert_eq!(session.offered_at(&dog), 1, "the dog's reaction is offered");
+    assert_eq!(
+        common::assigned(&session),
+        Assignment {
+            investigator_horror: 1,
+            asset_damage: [(dogs_id, 1)].into(),
+            ..Assignment::default()
+        }
+    );
+    assert_eq!(session.state().investigators[&INV].horror(), 0);
+
+    let session = session.pick(dog);
+    assert_eq!(session.offered_at(&me), 1, "Agnes's reaction is offered");
+    assert_eq!(session.state().investigators[&INV].horror(), 1, "placed");
+    assert_eq!(common::assigned(&session), Assignment::default());
 }
 
 /// *"\[elder_sign\] effect: +1 for each horror on Agnes Baker."* Willpower 5 vs

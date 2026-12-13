@@ -2832,6 +2832,11 @@ pub enum HarmKind {
     Horror,
 }
 
+impl HarmKind {
+    /// Both kinds, damage first.
+    pub const ALL: [Self; 2] = [Self::Damage, Self::Horror];
+}
+
 /// A statistic that an [`Effect::Modify`] can adjust.
 ///
 /// Whose statistic it is falls out of the [`ModifierAudience`] the same

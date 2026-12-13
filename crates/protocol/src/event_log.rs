@@ -7,7 +7,7 @@
 //! answer ([`Answered::of`]), because only the server is sure to hold that
 //! state.
 
-use game_core::engine::{EngineOutcome, OptionTarget};
+use game_core::engine::{EngineOutcome, HarmAmount, OptionTarget};
 use game_core::event::Event;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::{Continuation, GameState};
@@ -88,6 +88,11 @@ pub enum Answered {
         /// answering: a mulligan's, from a hand the others see face down.
         hidden: bool,
     },
+    /// A whole deal of damage and horror assigned, in the order answered.
+    Assign {
+        /// What each card used was assigned.
+        shares: Vec<AnsweredShare>,
+    },
     /// A pass.
     Pass,
     /// The Mythos draw: the `Confirm` anchored to the encounter deck
@@ -95,6 +100,15 @@ pub enum Answered {
     DrawEncounterCard,
     /// Any other `Confirm`.
     Confirm,
+}
+
+/// One card's share of a deal an answer assigned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnsweredShare {
+    /// The option's label, its card's name.
+    pub label: String,
+    /// The damage and horror it was assigned.
+    pub amount: HarmAmount,
 }
 
 /// What a multi-pick answer did, which its wire form doesn't say: a mulligan, a
@@ -161,6 +175,15 @@ impl Answered {
                     hidden: picking == MultiPick::Mulligan,
                 }
             }
+            LoggedResponse::Assign { shares } => Answered::Assign {
+                shares: shares
+                    .iter()
+                    .map(|share| AnsweredShare {
+                        label: share.option.label.clone(),
+                        amount: share.amount,
+                    })
+                    .collect(),
+            },
             LoggedResponse::Skip => Answered::Pass,
             LoggedResponse::Confirm => {
                 if request.is_some_and(|r| r.target == Some(OptionTarget::EncounterDeck)) {

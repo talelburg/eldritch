@@ -19,7 +19,7 @@ use game_core::action::InputResponse;
 use game_core::assert_event_count;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{
-    InputKind, OptionTarget, PromptNature, Registries, Responder, TimingEvent,
+    HarmAmount, InputKind, OptionTarget, PromptNature, Registries, Responder, TimingEvent,
 };
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
@@ -29,9 +29,10 @@ use game_core::state::{
     Assignment, AttackLoopFrame, AttackLoopStage, CandidateSource, CardCode, CardInPlay,
     CardInstanceId, Continuation, DamageSource, DealDamageFrame, DealDamageStep, EffectFrame,
     EffectPrompt, EncounterDrawFrame, EnemyAttackSource, EnemyId, EngagementTieFrame,
-    GameStateBuilder, HandDiscardCostFrame, HunterChoice, InvestigatorId, LocationId,
-    MulliganFrame, Owner, ResolutionCandidate, SkillKind, SkillTestId, SlotDiscardFrame, Status,
-    SubstitutionPromptFrame, TiedEngagement, TimingMode, TimingPointWindowFrame,
+    FastWindowKind, GameStateBuilder, HandDiscardCostFrame, HunterChoice, InvestigatorId,
+    LocationId, MulliganFrame, Owner, PhaseStep, ResolutionCandidate, SkillKind, SkillTestId,
+    SlotDiscardFrame, Status, SubstitutionPromptFrame, TiedEngagement, TimingMode,
+    TimingPointWindowFrame,
 };
 use game_core::test_support::{
     self, act, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, TestSession,
@@ -49,6 +50,8 @@ const SOAKER: &str = "_sp_soaker";
 /// `When the round ends: Gain 1 resource.` — a reaction a round-end window
 /// offers.
 const ROUND_END: &str = "_sp_round_end";
+/// `[free]: Gain 1 resource.` — an ability a Fast window offers.
+const FREE: &str = "_sp_free";
 /// A plain card to hold in hand.
 const FILLER: &str = "_sp_filler";
 /// `Forced - When the round ends: Gain 1 resource.` — a forced ability a
@@ -104,6 +107,7 @@ fn registries() -> Registries {
             .with_card(asset(SOAKER, "Soaker", vec![Slot::Ally], Some(2)))
             .with_card(asset(ROUND_END, "Round End", vec![], None))
             .with_card(asset(FILLER, "Filler", vec![], None))
+            .with_card(asset(FREE, "Free", vec![], None))
             .with_card(asset(FORCED_ROUND_END, "Forced Round End", vec![], None))
             .with_card(asset(TWIN_ROUND_END, "Twin Round End", vec![], None))
             .with_abilities(TWIN_ROUND_END, || {
@@ -121,6 +125,13 @@ fn registries() -> Registries {
                     )
                     .distinguished_as("Gain 2 resources"),
                 ]
+            })
+            .with_abilities(FREE, || {
+                vec![dsl::activated(
+                    0,
+                    vec![],
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
             })
             .with_abilities(ROUND_END, || {
                 vec![dsl::reaction_on_event(
@@ -229,16 +240,21 @@ fn engagement_tie(ties: &[(EnemyId, &[InvestigatorId])]) -> EngagementTieFrame {
 
 // ---- the kinds a step pushes and returns from --------------------------
 
-/// A hunter's tie between two destinations asks where it moves, on the map.
-#[test]
-fn a_staged_hunter_move_asks_for_its_destination() {
-    let session = table(&[])
+/// A hunter's tie between two destinations.
+fn hunter_move() -> TestSession {
+    table(&[])
         .with_enemy(enemy(GHOUL).name("Ghoul"))
         .with_frame(Continuation::HunterMove(HunterChoice::Move {
             enemy: GHOUL,
             candidates: vec![NORTH, SOUTH],
         }))
-        .session();
+        .session()
+}
+
+/// A hunter's tie between two destinations asks where it moves, on the map.
+#[test]
+fn a_staged_hunter_move_asks_for_its_destination() {
+    let session = hunter_move();
     assert_reads_as_a_game(&session);
     assert_eq!(
         session.prompt().prompt,
@@ -254,6 +270,15 @@ fn a_staged_hunter_move_asks_for_its_destination() {
     assert_eq!(session.prompt().responder, Responder::Lead(INV));
 }
 
+/// An enemy tied between `INV` and `OTHER`, the lead.
+fn one_engagement_tie() -> TestSession {
+    led_by_other(seat(1).at(HERE), seat(2).at(HERE))
+        .open_turn(INV)
+        .with_enemy(enemy(GHOUL).name("Ghoul").at(HERE))
+        .with_frame(engagement_tie(&[(GHOUL, &[INV, OTHER])]))
+        .session()
+}
+
 /// An engagement tie between two investigators asks whom the enemy engages,
 /// offering their investigator cards in player order, and the lead answers it:
 /// `glossary/Lead_Investigator.md`, *"the lead investigator is the final
@@ -261,11 +286,7 @@ fn a_staged_hunter_move_asks_for_its_destination() {
 /// so the first seat is not it. The answer engages the chosen investigator.
 #[test]
 fn a_staged_engagement_tie_asks_the_lead_on_the_tied_cards_and_engages_the_pick() {
-    let session = led_by_other(seat(1).at(HERE), seat(2).at(HERE))
-        .open_turn(INV)
-        .with_enemy(enemy(GHOUL).name("Ghoul").at(HERE))
-        .with_frame(engagement_tie(&[(GHOUL, &[INV, OTHER])]))
-        .session();
+    let session = one_engagement_tie();
     assert_reads_as_a_game(&session);
     assert_eq!(
         session.prompt().prompt,
@@ -359,23 +380,28 @@ fn a_turn_action_answered_by_someone_other_than_the_active_investigator_is_rejec
     session.assert_rejects(|s| s.answer_as(OTHER, InputResponse::PickSingle(id)));
 }
 
-/// A slot make-room pick asks which occupier to discard, re-deriving the
-/// candidates from the asset it holds; the answer discards it and the asset
-/// enters play.
-#[test]
-fn a_staged_slot_discard_asks_which_occupier_makes_room() {
+/// A third hand asset waiting for one of two to make room.
+fn slot_discard() -> TestSession {
     let lamp = CardInPlay::enter_play(
         CardCode::new(LAMP),
         CardInstanceId(500),
         Owner::Investigator(INV),
     );
-    let session = table(&[TORCH, GRIP])
+    table(&[TORCH, GRIP])
         .with_frame(SlotDiscardFrame {
             investigator: INV,
             card: Some(lamp),
             entry: AssetEntry::PlayedFromHand,
         })
-        .session();
+        .session()
+}
+
+/// A slot make-room pick asks which occupier to discard, re-deriving the
+/// candidates from the asset it holds; the answer discards it and the asset
+/// enters play.
+#[test]
+fn a_staged_slot_discard_asks_which_occupier_makes_room() {
+    let session = slot_discard();
     assert_reads_as_a_game(&session);
     assert_eq!(
         session.prompt().prompt,
@@ -393,20 +419,26 @@ fn a_staged_slot_discard_asks_which_occupier_makes_room() {
     assert!(inv.cards_in_play.iter().any(|c| c.code.as_str() == LAMP));
 }
 
-/// An additional-action choice asks which offered additional action pays: one
-/// granted by a card in play, on that card, and one an effect granted, in the
-/// banner.
-#[test]
-fn a_staged_additional_action_choice_asks_which_pays() {
+/// An action two additional actions could pay for, one of them [`STAGED`]'s.
+fn additional_action_choice() -> TestSession {
     let torch = STAGED;
-    let session = table_with(seat(1).at(HERE).in_play_as(torch, TORCH))
+    table_with(seat(1).at(HERE).in_play_as(torch, TORCH))
         .with_frame(AdditionalActionChoiceFrame {
             investigator: INV,
             source: AbilitySource::InPlay(torch),
             address: AbilityAddress::Printed(0),
             offered: vec![Some(torch), None],
         })
-        .session();
+        .session()
+}
+
+/// An additional-action choice asks which offered additional action pays: one
+/// granted by a card in play, on that card, and one an effect granted, in the
+/// banner.
+#[test]
+fn a_staged_additional_action_choice_asks_which_pays() {
+    let torch = STAGED;
+    let session = additional_action_choice();
     assert_reads_as_a_game(&session);
     assert_eq!(
         session.prompt().prompt,
@@ -426,10 +458,9 @@ fn a_staged_additional_action_choice_asks_which_pays() {
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
 }
 
-/// An attack-order pick asks which engaged enemy attacks next.
-#[test]
-fn a_staged_attack_order_pick_asks_which_enemy_attacks_next() {
-    let session = table(&[])
+/// Two engaged enemies about to attack.
+fn attack_order() -> TestSession {
+    table(&[])
         .with_enemy(enemy(GHOUL).name("Ghoul").engaged_with(INV))
         .with_enemy(enemy(RAT).name("Rat").engaged_with(INV))
         .with_frame(AttackLoopFrame {
@@ -438,7 +469,13 @@ fn a_staged_attack_order_pick_asks_which_enemy_attacks_next() {
             source: EnemyAttackSource::AttackOfOpportunity,
             stage: AttackLoopStage::PickOrder,
         })
-        .session();
+        .session()
+}
+
+/// An attack-order pick asks which engaged enemy attacks next.
+#[test]
+fn a_staged_attack_order_pick_asks_which_enemy_attacks_next() {
+    let session = attack_order();
     assert_reads_as_a_game(&session);
     assert_eq!(
         session.prompt().prompt,
@@ -456,11 +493,8 @@ fn a_staged_attack_order_pick_asks_which_enemy_attacks_next() {
 
 // ---- the kinds that do work before they rest ---------------------------
 
-/// An advance staged at its acknowledge shows the flip pick on the act without
-/// announcing the advance again: the event was emitted when it was announced.
-/// The lead acknowledges it, since the flip names no one.
-#[test]
-fn a_staged_advance_acknowledge_asks_the_lead_without_announcing_again() {
+/// An act's advance waiting to be acknowledged.
+fn advance_acknowledge() -> TestSession {
     let mut state = led_by_other(seat(1).at(HERE), seat(2).at(HERE))
         .open_turn(INV)
         .with_frame(AdvanceReverseFrame {
@@ -473,7 +507,15 @@ fn a_staged_advance_acknowledge_asks_the_lead_without_announcing_again() {
         .with_act_deck([act("_sp_act_1", 1), act("_sp_act_2", 1)])
         .build();
     state.interactive_acknowledge = true;
-    let session = TestSession::new(state, registries());
+    TestSession::new(state, registries())
+}
+
+/// An advance staged at its acknowledge shows the flip pick on the act without
+/// announcing the advance again: the event was emitted when it was announced.
+/// The lead acknowledges it, since the flip names no one.
+#[test]
+fn a_staged_advance_acknowledge_asks_the_lead_without_announcing_again() {
+    let session = advance_acknowledge();
     assert_reads_as_a_game(&session);
     assert_eq!(anchors(&session), [Some(OptionTarget::Act)]);
     assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
@@ -504,12 +546,10 @@ fn an_advance_acknowledge_with_everyone_eliminated_asks_the_stored_lead() {
     assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
 }
 
-/// A lone forced ability's acknowledge names its card, and is asked of its
-/// controller, not of the lead.
-#[test]
-fn a_staged_forced_acknowledge_asks_its_controller_to_resolve_on_its_card() {
+/// A forced ability on [`STAGED`] waiting to be acknowledged.
+fn forced_acknowledge() -> TestSession {
     let torch = STAGED;
-    let session = led_by_other(seat(1).at(HERE).in_play_as(torch, TORCH), seat(2).at(HERE))
+    led_by_other(seat(1).at(HERE).in_play_as(torch, TORCH), seat(2).at(HERE))
         .open_turn(INV)
         .with_frame(AcknowledgeForcedFrame {
             candidate: ResolutionCandidate::new(
@@ -519,17 +559,25 @@ fn a_staged_forced_acknowledge_asks_its_controller_to_resolve_on_its_card() {
                 CandidateSource::Ability(AbilitySource::InPlay(torch)),
             ),
         })
-        .session();
+        .session()
+}
+
+/// A lone forced ability's acknowledge names its card, and is asked of its
+/// controller, not of the lead.
+#[test]
+fn a_staged_forced_acknowledge_asks_its_controller_to_resolve_on_its_card() {
+    let torch = STAGED;
+    let session = forced_acknowledge();
     assert_reads_as_a_game(&session);
     assert_eq!(session.prompt().prompt, "Forced — Torch");
     assert_eq!(anchors(&session), [Some(OptionTarget::CardInstance(torch))]);
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
 }
 
-/// A deal of damage staged at its distribution asks where the contested point
-/// goes: the soaking ally or the investigator.
+/// A deal of damage staged at its distribution asks for the whole of it to be
+/// assigned, among the soaking ally and the investigator.
 #[test]
-fn a_staged_damage_distribution_asks_where_the_point_goes() {
+fn a_staged_damage_distribution_asks_for_the_deal_to_be_assigned() {
     let session = table(&[SOAKER])
         .with_frame(DealDamageFrame {
             investigator: INV,
@@ -537,30 +585,28 @@ fn a_staged_damage_distribution_asks_where_the_point_goes() {
             direct: false,
             assignment: Assignment::default(),
             step: DealDamageStep::Distribute {
-                remaining_damage: 1,
-                remaining_horror: 0,
+                remaining: HarmAmount::new(3, 0),
             },
         })
         .session();
     assert_reads_as_a_game(&session);
-    assert_eq!(
-        session.prompt().prompt,
-        "Assign 1 damage to which target? (1 damage / 0 horror left)"
-    );
-    let soaker = OptionTarget::CardInstance(session.state().in_play(INV, SOAKER));
+    let prompt = session.prompt();
+    assert_eq!(prompt.prompt, "Assign 3 damage");
+    assert_eq!(prompt.kind, InputKind::Assign(HarmAmount::new(3, 0)));
+    let soaker = session.state().card(INV, SOAKER);
     let me = session.state().investigators[&INV].card_anchor();
-    assert_eq!(session.offered_at(&soaker), 1, "{:?}", session.prompt());
-    assert_eq!(session.offered_at(&me), 1, "{:?}", session.prompt());
+    assert_eq!(anchors(&session), [Some(soaker), Some(me)]);
+    let limits: Vec<_> = prompt.options.iter().map(|option| option.limit).collect();
+    assert_eq!(
+        limits,
+        [Some(HarmAmount::new(2, 0)), Some(HarmAmount::new(3, 0))]
+    );
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
 }
 
-/// A hand-discard cost asks which hand card to discard, on the cards in hand,
-/// and names the card whose cost it pays at the end rather than in front: the
-/// one card that prints the cost is Wendy Adams 01005, whose name the prompt
-/// strip already shows.
-#[test]
-fn a_staged_hand_discard_cost_asks_which_hand_card() {
-    let session = GameStateBuilder::new()
+/// A cost of one of the two cards in hand.
+fn hand_discard_cost() -> TestSession {
+    GameStateBuilder::new()
         .with_registries(registries())
         .with_location(location(HERE).name("Study"))
         .with_seat(seat(1).at(HERE).hand([FILLER, FILLER]))
@@ -569,7 +615,16 @@ fn a_staged_hand_discard_cost_asks_which_hand_card() {
             investigator: INV,
             code: CardCode::new(TORCH),
         })
-        .session();
+        .session()
+}
+
+/// A hand-discard cost asks which hand card to discard, on the cards in hand,
+/// and names the card whose cost it pays at the end rather than in front: the
+/// one card that prints the cost is Wendy Adams 01005, whose name the prompt
+/// strip already shows.
+#[test]
+fn a_staged_hand_discard_cost_asks_which_hand_card() {
+    let session = hand_discard_cost();
     assert_reads_as_a_game(&session);
     assert_eq!(
         session.prompt().prompt,
@@ -592,11 +647,8 @@ fn a_staged_hand_discard_cost_asks_which_hand_card() {
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
 }
 
-/// An effect node staged resting at its pick shows the prompt it stored, not
-/// one recomputed by running it, and the answer resolves the node with the
-/// pick.
-#[test]
-fn a_staged_effect_choice_shows_its_stored_prompt_and_resolves_the_pick() {
+/// An effect resting at its choice between two branches.
+fn effect_choice() -> TestSession {
     let effect = dsl::choose_one([
         (
             "Gain 1 resource",
@@ -607,7 +659,7 @@ fn a_staged_effect_choice_shows_its_stored_prompt_and_resolves_the_pick() {
             dsl::gain_resources(InvestigatorTarget::You, 2),
         ),
     ]);
-    let session = table(&[])
+    table(&[])
         .with_frame(Continuation::Effect(EffectFrame::Leaf {
             effect: Box::new(effect),
             ctx: EvalContext::for_controller(INV),
@@ -622,7 +674,15 @@ fn a_staged_effect_choice_shows_its_stored_prompt_and_resolves_the_pick() {
                 answered_by: Answerer::Controller,
             }),
         }))
-        .session();
+        .session()
+}
+
+/// An effect node staged resting at its pick shows the prompt it stored, not
+/// one recomputed by running it, and the answer resolves the node with the
+/// pick.
+#[test]
+fn a_staged_effect_choice_shows_its_stored_prompt_and_resolves_the_pick() {
+    let session = effect_choice();
     assert_reads_as_a_game(&session);
     let prompt = session.prompt();
     assert_eq!(prompt.prompt, "The stored question");
@@ -635,10 +695,9 @@ fn a_staged_effect_choice_shows_its_stored_prompt_and_resolves_the_pick() {
     session.assert_at_turn_menu(INV);
 }
 
-/// A skill test staged at its commit window asks for the commit.
-#[test]
-fn a_staged_skill_test_asks_for_its_commit() {
-    let session = table(&[])
+/// A skill test at its commit window.
+fn commit_window() -> TestSession {
+    table(&[])
         .with_frame(test_support::test_skill_test(
             SkillTestId(0),
             INV,
@@ -646,19 +705,23 @@ fn a_staged_skill_test_asks_for_its_commit() {
             SkillTestKind::Plain,
             2,
         ))
-        .session();
+        .session()
+}
+
+/// A skill test staged at its commit window asks for the commit.
+#[test]
+fn a_staged_skill_test_asks_for_its_commit() {
+    let session = commit_window();
     assert_reads_as_a_game(&session);
     assert!(matches!(session.prompt().kind, InputKind::PickMultiple(_)));
     assert!(session.prompt().prompt.starts_with("Commit cards"));
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
 }
 
-/// A reaction window staged with a candidate offers it, skippable. Several may
-/// answer a window, so each option names the investigator it is offered to.
-#[test]
-fn a_staged_reaction_window_offers_its_candidate_to_its_controller() {
+/// A reaction window offering [`STAGED`]'s ability.
+fn reaction_window() -> TestSession {
     let card = STAGED;
-    let session = table_with(seat(1).at(HERE).in_play_as(card, ROUND_END))
+    table_with(seat(1).at(HERE).in_play_as(card, ROUND_END))
         .with_frame(TimingPointWindowFrame {
             event: TimingEvent::RoundEnded,
             bucket: EventTiming::When,
@@ -671,7 +734,15 @@ fn a_staged_reaction_window_offers_its_candidate_to_its_controller() {
             )],
             passed: Vec::new(),
         })
-        .session();
+        .session()
+}
+
+/// A reaction window staged with a candidate offers it, skippable. Several may
+/// answer a window, so each option names the investigator it is offered to.
+#[test]
+fn a_staged_reaction_window_offers_its_candidate_to_its_controller() {
+    let card = STAGED;
+    let session = reaction_window();
     assert_reads_as_a_game(&session);
     assert!(session.prompt().skippable);
     assert_eq!(anchors(&session), [Some(OptionTarget::CardInstance(card))]);
@@ -715,12 +786,8 @@ fn a_staged_reaction_window_tells_two_reactions_on_one_card_apart() {
     );
 }
 
-/// A forced run of two or more is ordered by the lead:
-/// `glossary/Priority_of_Simultaneous_Resolution.md`, *"the lead investigator
-/// determines the order in which the abilities resolve"*. The lead sits in the
-/// second seat, and the options name no investigator of their own.
-#[test]
-fn a_staged_forced_run_asks_the_lead_to_order_it() {
+/// Two forced abilities for the lead to order.
+fn forced_run() -> TestSession {
     let mine = STAGED;
     let theirs = CardInstanceId(41);
     let candidate = |controller, card| {
@@ -731,7 +798,7 @@ fn a_staged_forced_run_asks_the_lead_to_order_it() {
             CandidateSource::Ability(AbilitySource::InPlay(card)),
         )
     };
-    let session = led_by_other(
+    led_by_other(
         seat(1).at(HERE).in_play_as(mine, FORCED_ROUND_END),
         seat(2).at(HERE).in_play_as(theirs, FORCED_ROUND_END),
     )
@@ -743,7 +810,16 @@ fn a_staged_forced_run_asks_the_lead_to_order_it() {
         candidates: vec![candidate(INV, mine), candidate(OTHER, theirs)],
         passed: Vec::new(),
     })
-    .session();
+    .session()
+}
+
+/// A forced run of two or more is ordered by the lead:
+/// `glossary/Priority_of_Simultaneous_Resolution.md`, *"the lead investigator
+/// determines the order in which the abilities resolve"*. The lead sits in the
+/// second seat, and the options name no investigator of their own.
+#[test]
+fn a_staged_forced_run_asks_the_lead_to_order_it() {
+    let session = forced_run();
     assert_eq!(session.prompt().options.len(), 2, "{:?}", session.prompt());
     assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
     assert!(session
@@ -793,12 +869,9 @@ fn a_staged_encounter_draw_asks_the_head_of_its_queue() {
     assert_eq!(session.prompt().responder, Responder::Investigator(OTHER));
 }
 
-/// A substitution offer staged above its skill test is asked of its
-/// investigator and names the two skills, with no wire hint. The prompt strip
-/// names the investigator, so the text doesn't.
-#[test]
-fn a_staged_substitution_asks_its_investigator_and_names_the_skills() {
-    let session = table(&[])
+/// An offer to test Intellect in place of Combat.
+fn substitution() -> TestSession {
+    table(&[])
         .with_frame(test_support::test_skill_test(
             SkillTestId(0),
             INV,
@@ -807,7 +880,15 @@ fn a_staged_substitution_asks_its_investigator_and_names_the_skills() {
             2,
         ))
         .with_frame(SubstitutionPromptFrame { investigator: INV })
-        .session();
+        .session()
+}
+
+/// A substitution offer staged above its skill test is asked of its
+/// investigator and names the two skills, with no wire hint. The prompt strip
+/// names the investigator, so the text doesn't.
+#[test]
+fn a_staged_substitution_asks_its_investigator_and_names_the_skills() {
+    let session = substitution();
     assert_reads_as_a_game(&session);
     assert_eq!(
         session.prompt().prompt,
@@ -816,15 +897,20 @@ fn a_staged_substitution_asks_its_investigator_and_names_the_skills() {
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
 }
 
+/// A Mythos encounter draw.
+fn encounter_draw() -> TestSession {
+    table(&[])
+        .with_frame(Continuation::EncounterDraw(EncounterDrawFrame {
+            remaining: vec![INV],
+        }))
+        .session()
+}
+
 /// The Mythos encounter draw is asked of its drawer, as an instruction: the
 /// prompt strip names the drawer, so the text doesn't.
 #[test]
 fn a_staged_encounter_draw_asks_its_drawer() {
-    let session = table(&[])
-        .with_frame(Continuation::EncounterDraw(EncounterDrawFrame {
-            remaining: vec![INV],
-        }))
-        .session();
+    let session = encounter_draw();
     assert_reads_as_a_game(&session);
     assert_eq!(session.prompt().prompt, "Draw an encounter card.");
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
@@ -844,6 +930,51 @@ fn a_staged_mulligan_and_hand_size_discard_read_as_a_game() {
         .with_hand_size_discard_pending([INV])
         .session();
     assert_reads_as_a_game(&hand_size);
+}
+
+/// A prompt that didn't ask for a deal to be assigned refuses an answer that
+/// assigns one, though whom it asks gives it and it names an option the prompt
+/// offers, and stays up.
+#[test]
+fn a_prompt_that_asks_no_assignment_rejects_one() {
+    let mulligan = table_with(seat(1).at(HERE).hand([FILLER]))
+        .with_frame(MulliganFrame {
+            remaining: vec![INV],
+        })
+        .session();
+    let hand_size_discard = table_with(seat(1).at(HERE).hand([FILLER; 9]))
+        .with_hand_size_discard_pending([INV])
+        .session();
+    let fast_window = table(&[FREE])
+        .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
+        .session();
+    let prompts = [
+        ("the turn menu", table(&[]).session()),
+        ("a commit", commit_window()),
+        ("a substitution", substitution()),
+        ("a mulligan", mulligan),
+        ("a hand-size discard", hand_size_discard),
+        ("an encounter draw", encounter_draw()),
+        ("a hunter's move", hunter_move()),
+        ("an engagement tie", one_engagement_tie()),
+        ("an attack order", attack_order()),
+        ("a slot discard", slot_discard()),
+        ("an additional action", additional_action_choice()),
+        ("a hand-discard cost", hand_discard_cost()),
+        ("an effect's choice", effect_choice()),
+        ("an advance's acknowledge", advance_acknowledge()),
+        ("a forced ability's acknowledge", forced_acknowledge()),
+        ("a reaction window", reaction_window()),
+        ("a forced run", forced_run()),
+        ("a Fast window", fast_window),
+    ];
+    for (asked, session) in prompts {
+        let assign = test_support::assign_by_id(&[(0, 1, 0)]);
+        let answerer = session.prompt().answerer(&assign);
+        let answerer = answerer.unwrap_or_else(|| panic!("{asked} asks nobody"));
+        let reason = session.assert_rejects(|s| s.answer_as(answerer, assign));
+        assert!(!reason.is_empty(), "{asked}");
+    }
 }
 
 /// The turn menu offers a card in hand by its name.

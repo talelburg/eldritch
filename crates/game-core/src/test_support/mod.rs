@@ -286,7 +286,7 @@ fn test_registry_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
     abilities_for_terminal(code).or_else(|| abilities_for_test_cardtypes(code))
 }
 
-pub use deal::assert_effect_deal;
+pub use deal::{assert_effect_deal, assign_by_id, Share};
 pub use deck::{act, agenda, objective_act, StagedAct, StagedAgenda};
 pub use fixtures::{
     awaiting_commit_input, awaiting_commit_input_for, awaiting_confirm_input,
@@ -299,6 +299,6 @@ pub use lookup::BoardLookup;
 pub use mock_registry::MockRegistry;
 pub use native::run_native;
 pub use resolver::{ChoiceResolver, ScriptedResolver};
-pub use seat::{clues, doom, horror, seat, uses, CardSetup, Seat, SeatCard};
+pub use seat::{clues, damage, doom, exhausted, horror, seat, uses, CardSetup, Seat, SeatCard};
 pub use session::TestSession;
 pub use stage::{enemy, location, AnyKind, Place, Printed, StagedEnemy, StagedLocation, Stock};

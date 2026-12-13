@@ -35,9 +35,12 @@ use crate::fingerprint::{FingerprintMismatch, SetupFingerprint};
 use crate::store::{self, ActionRow, GameRow};
 use crate::{id, lobby};
 
-/// The version of the stored shape: the creation inputs and a log entry. Bumped
-/// whenever either changes; a game stored under any other version is
-/// unresumable ([`UnresumableReason::Version`]).
+/// The version of the stored shape: the creation inputs and a log entry.
+///
+/// Bumped whenever either changes; a game stored under any other version is
+/// unresumable ([`UnresumableReason::Version`]). Adding a form of answer to
+/// `protocol::logged_answer::LoggedResponse` is not a change of shape: every
+/// stored entry still reads as it did.
 pub const FORMAT_VERSION: i64 = 3;
 
 /// Errors from [`GameSession`] persistence operations.

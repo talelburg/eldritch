@@ -13,7 +13,7 @@ use card_dsl::dsl::{
 use serde::{Deserialize, Serialize};
 
 use crate::engine::evaluator::{EachBinding, EvalContext};
-use crate::engine::{NativeOp, OptionTarget, PromptNature, TimingEvent};
+use crate::engine::{HarmAmount, NativeOp, OptionTarget, PromptNature, TimingEvent};
 use crate::state::ability_source::{AbilityAddress, AbilitySource};
 use crate::state::card::{CardCode, CardInPlay, CardInstanceId, Owner};
 use crate::state::chaos_bag::RevealedToken;
@@ -51,7 +51,7 @@ pub enum AttackLoopStage {
     ///
     /// Not a suspension: the `drive` loop dispatches this frame directly. It
     /// exists so the attack's sequence can suspend *anywhere* inside itself (a
-    /// `when` cancel window, the soak distribution prompt, an `after` reaction)
+    /// `when` cancel window, the assign prompt, an `after` reaction)
     /// without the loop having to read the stack after emitting — the shape ADR
     /// 0003 forbids, and the reason the attack was the last condition to bypass
     /// the coordinator.
@@ -69,9 +69,9 @@ pub enum AttackLoopStage {
 /// A computed damage/horror distribution for one source of harm.
 ///
 /// How much of the harm's damage and horror lands on the defending investigator
-/// versus each soak-bearing asset. Built by the per-point distribution,
-/// which prompts for each contested point; placed simultaneously by
-/// `place_assignment`, per Rules Reference page 7's "Apply Damage/Horror" clause.
+/// versus each soak-bearing asset. Built by the distribution, which asks for it in
+/// one prompt; placed simultaneously by `place_assignment`, per Rules Reference
+/// page 7's "Apply Damage/Horror" clause.
 /// Lives here (not in `engine`) because the live one is owned by the
 /// [`Continuation::DealDamage`] frame that walks the two steps, and each of the
 /// two triggering conditions snapshots it into its own event
@@ -98,6 +98,24 @@ impl Assignment {
             HarmKind::Horror => (self.investigator_horror, &self.asset_horror),
         };
         u32::from(investigator) + assets.values().map(|n| u32::from(*n)).sum::<u32>()
+    }
+
+    /// What each card is assigned, the investigator's share on
+    /// `investigator_card`, which is listed even with none.
+    #[must_use]
+    pub fn by_card(
+        &self,
+        investigator_card: CardInstanceId,
+    ) -> BTreeMap<CardInstanceId, HarmAmount> {
+        let own = HarmAmount::new(self.investigator_damage, self.investigator_horror);
+        let mut by_card = BTreeMap::from([(investigator_card, own)]);
+        for (card, damage) in &self.asset_damage {
+            by_card.entry(*card).or_default().damage = *damage;
+        }
+        for (card, horror) in &self.asset_horror {
+            by_card.entry(*card).or_default().horror = *horror;
+        }
+        by_card
     }
 }
 
@@ -144,15 +162,14 @@ pub enum DamageSource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DealDamageStep {
     /// Rules Reference step 1's determination: distribute the harm across
-    /// eligible soakers and the investigator, one point at a time (RR p.7).
-    /// Drains immediately when no point is contested, so the cursor always
-    /// starts at the top; while a point *is* contested this frame is the top
-    /// frame and **is** the prompt, resumed by its `PickSingle`.
+    /// eligible soakers and the investigator (RR p.7). A kind no soaker can
+    /// take is the investigator's at once, and if that is all of it the cursor
+    /// moves on, so it always starts at the top. Otherwise this frame is the
+    /// top frame and **is** the prompt for all the rest, resumed by one
+    /// `Assign`.
     Distribute {
-        /// Damage points still to assign.
-        remaining_damage: u8,
-        /// Horror points still to assign.
-        remaining_horror: u8,
+        /// What is still to assign: at the prompt, what it asks for.
+        remaining: HarmAmount,
     },
     /// Emit [`DamageDealt`](crate::engine::TimingEvent::DamageDealt), whose
     /// resolve step emits [`DamagePlaced`](crate::engine::TimingEvent::DamagePlaced)
@@ -750,11 +767,10 @@ impl Continuation {
                 FrameActivity::Prompt,
                 ScenarioEndDisposition::Complete,
             ),
-            // A deal of damage is the per-point prompt while distributing a
-            // contested point; its other steps are sequencing the loop
-            // dispatches on sight. Under way either way: half of it is the
-            // placement, and abandoning it would leave an assignment that never
-            // lands.
+            // A deal of damage is the assign prompt while it distributes; its
+            // other steps are sequencing the loop dispatches on sight. Under way
+            // either way: half of it is the placement, and abandoning it would
+            // leave an assignment that never lands.
             Continuation::DealDamage(DealDamageFrame { step, .. }) => (
                 match step {
                     DealDamageStep::Distribute { .. } => FrameActivity::Prompt,
@@ -2909,11 +2925,12 @@ pub struct AttackLoopFrame {
 /// snapshots it into its own event, so both events are true when emitted and
 /// there is no write-back protocol — `DamageDealt`'s resolve step simply
 /// re-reads this frame after `DamageDealt`'s `when` cell has had its chance to
-/// edit it, and emits `DamagePlaced` with what it finds. See
-/// `docs/adr/0009-damage-is-assigned-then-placed.md`.
+/// edit it, and emits `DamagePlaced` with what it finds. The placement empties
+/// it, so what the frame holds is exactly what is assigned and not yet placed.
+/// See `docs/adr/0009-damage-is-assigned-then-placed.md`.
 ///
 /// Awaits input only at [`Distribute`](DealDamageStep::Distribute), where it
-/// is the top frame and *is* the per-point prompt (resumed by
+/// is the top frame and *is* the assign prompt (resumed by
 /// `resume_damage_distribution`); at every other step the `drive` loop
 /// dispatches it the moment it is exposed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2929,8 +2946,8 @@ pub struct DealDamageFrame {
     /// be assigned directly to the specified card, and cannot be assigned or
     /// re-assigned elsewhere."*
     pub direct: bool,
-    /// The live assignment: accumulating at `Distribute`, settled from
-    /// `Announce` on.
+    /// The live assignment: at `Distribute` only what no asset can take,
+    /// whole from `Announce` on, and empty once it has been placed.
     pub assignment: Assignment,
     /// Where in the two-step procedure this deal stands.
     pub step: DealDamageStep,

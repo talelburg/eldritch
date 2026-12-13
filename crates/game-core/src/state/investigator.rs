@@ -155,8 +155,8 @@ pub struct Investigator {
 impl Investigator {
     /// The board surface that names this investigator in a prompt: their own
     /// investigator card. An option that chooses an investigator — whom a
-    /// hunter engages, a chosen investigator, the soak prompt's "take it
-    /// yourself" — anchors here, so it renders on the investigator panel's
+    /// hunter engages, a chosen investigator, their own share of an assign
+    /// prompt — anchors here, so it renders on the investigator panel's
     /// card (ADR 0011). The card, not the seat, because it is the
     /// rendered surface and where damage and horror are placed; a test picks
     /// such an option through this same method.

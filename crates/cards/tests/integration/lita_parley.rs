@@ -59,7 +59,7 @@ use game_core::state::{
     GameStateBuilder, InvestigatorId, LocationId, Owner, Phase, SkillKind, Status, UsageClock,
     Zone,
 };
-use game_core::test_support::{self, seat, Seat, TestSession};
+use game_core::test_support::{self, seat, Seat, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 /// Lita Chantler — the `Ally` the Parlor grants to.
@@ -379,10 +379,13 @@ fn lita_defeated_by_soaked_damage_is_removed_from_the_game() {
     // encounter draw reveals Grasping Hands.
     let drawing = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn);
     drawing.assert_at_encounter_draw();
-    // Each point of the failure's damage asks where it goes: the investigator
-    // or the one controlled soaker, Lita. Both go to her.
+    // The failure's damage asks where it goes: the investigator or the one
+    // controlled soaker, Lita. Both points go to her.
     let lita = OptionTarget::CardInstance(LITA_INST);
-    let r = drawing.confirm().commit(&[]).pick(lita.clone()).pick(lita);
+    let r = drawing
+        .confirm()
+        .commit(&[])
+        .assign([(lita, Share::damage(2))]);
     let r = r.state();
 
     let inv = &r.investigators[&INV];
@@ -413,13 +416,10 @@ fn lita_defeated_by_soaked_damage_is_removed_from_the_game() {
 #[test]
 fn eliminating_her_controller_removes_her_to_the_scenarios_pile() {
     // The test investigator has 8 health; 8 damage defeats it outright. Lita can
-    // soak, so each point asks where it goes: all 8 go on the investigator.
-    let mut session = parley_on(board(ChaosToken::Numeric(0))).take_damage(INV, 8);
+    // soak, so the deal asks where it goes: all 8 go on the investigator.
+    let session = parley_on(board(ChaosToken::Numeric(0))).take_damage(INV, 8);
     let me = session.state().investigators[&INV].card_anchor();
-    for _ in 0..8 {
-        session = session.pick(me.clone());
-    }
-    let state = session.finish().state;
+    let state = session.assign([(me, Share::damage(8))]).finish().state;
 
     let inv = &state.investigators[&INV];
     assert_eq!(

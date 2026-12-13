@@ -1,79 +1,6 @@
 use super::*;
 use crate::state::EmitEventFrame;
-use crate::test_support::{BoardLookup as _, TEST_REGISTRIES, TEST_REGISTRY};
-
-#[test]
-fn advance_distribution_drains_without_soakers_and_prompts_with_one() {
-    // No soaker → fully deterministic: all damage to the investigator, drained.
-    let mut asg = Assignment::default();
-    let (mut d, mut h) = (2u8, 0u8);
-    assert!(advance_distribution(&[], &mut d, &mut h, &mut asg).is_some());
-    assert_eq!((d, h, asg.investigator_damage), (0, 0, 2));
-
-    // A soaker with capacity → a damage point is contested → prompt (None),
-    // and the counters still show the un-assigned points.
-    let soaker = Soaker {
-        instance: CardInstanceId(1),
-        remaining_health: 3,
-        remaining_sanity: 0,
-    };
-    let mut asg2 = Assignment::default();
-    let (mut d2, mut h2) = (2u8, 0u8);
-    assert!(advance_distribution(&[soaker], &mut d2, &mut h2, &mut asg2).is_none());
-    assert_eq!(
-        (d2, h2),
-        (2, 0),
-        "nothing auto-assigned while a soaker can take the point"
-    );
-}
-
-#[test]
-fn resume_damage_distribution_rejects_invalid_pick_and_keeps_frame() {
-    let inv_id = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(test_support::seat(1))
-        .build();
-    // Park a DealDamage frame mid-distribution (2 damage to assign).
-    state.continuations.push(DealDamageFrame {
-        investigator: inv_id,
-        source: DamageSource::EnemyAttack { enemy: EnemyId(7) },
-        direct: false,
-        assignment: Assignment::default(),
-        step: DealDamageStep::Distribute {
-            remaining_damage: 2,
-            remaining_horror: 0,
-        },
-    });
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-
-    // Wrong response variant → reject, frame untouched.
-    let wrong = resume_damage_distribution(&mut cx, &InputResponse::Skip);
-    assert!(matches!(wrong, EngineOutcome::Rejected { .. }));
-
-    // Out-of-range option (no soakers → only the investigator is eligible,
-    // so any index ≥ 1 is invalid) → reject, frame untouched. A malformed
-    // response no step can name, so the resume handler is called with it raw.
-    let oob = resume_damage_distribution(&mut cx, &InputResponse::PickSingle(OptionId(5)));
-    assert!(matches!(oob, EngineOutcome::Rejected { .. }));
-
-    // The frame survives both rejections, at the same step, for the client
-    // to retry — a rejection must not advance the cursor.
-    assert!(
-        matches!(
-            state.continuations.top(),
-            Some(Continuation::DealDamage(DealDamageFrame {
-                step: DealDamageStep::Distribute {
-                    remaining_damage: 2,
-                    remaining_horror: 0
-                },
-                ..
-            }))
-        ),
-        "DealDamage{{Distribute}} frame retained after invalid picks"
-    );
-}
+use crate::test_support::TEST_REGISTRIES;
 
 /// Run the resolve step of the coordinator-owned `event`, as the coordinator
 /// does once its `when` cell has run.
@@ -284,27 +211,6 @@ fn the_two_damage_conditions_are_classified_as_the_adr_says() {
     cx.state.continuations.pop();
     assert_eq!(resolve_condition(&mut cx, &placed), EngineOutcome::Done);
     assert_eq!(cx.state.investigators[&InvestigatorId(1)].horror(), 1);
-}
-
-#[test]
-fn soak_options_anchor_assets_to_card_instances() {
-    let state = GameStateBuilder::default()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(test_support::seat(1).in_play([test_support::TEST_ASSET]))
-        .build();
-    let asset = state.in_play(InvestigatorId(1), test_support::TEST_ASSET);
-    let targets = vec![
-        DistributionTarget::Investigator,
-        DistributionTarget::Asset(asset),
-    ];
-    let me = state.investigators[&InvestigatorId(1)].card_anchor();
-    let opts = soak_options(&state, &TEST_REGISTRY, &targets, &me);
-    // Anchors: the investigator to their own card; a soaker asset to its card.
-    assert_eq!(opts[0].target, Some(me), "the investigator's own card");
-    assert_eq!(opts[1].target, Some(OptionTarget::CardInstance(asset)));
-    // Labels: each anchored card's name, not the target's Debug form.
-    assert_eq!(opts[0].label, "Test Investigator");
-    assert_eq!(opts[1].label, "Test Asset");
 }
 
 /// The one harm adapter deals through the same cursor an enemy attack

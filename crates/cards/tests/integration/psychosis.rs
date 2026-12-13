@@ -24,7 +24,7 @@ use game_core::state::{
     Owner,
 };
 use game_core::test_support::{
-    enemy, location, seat, AnyKind, BoardLookup as _, Seat, TestSession,
+    enemy, location, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession,
 };
 
 const PSYCHOSIS: &str = "01099";
@@ -102,7 +102,7 @@ fn horror_on_the_investigator_deals_one_damage() {
 fn horror_soaked_entirely_by_an_asset_still_fires_with_no_soak_prompt() {
     let session = board(bearer().in_play([HOLY_ROSARY, LEATHER_COAT])).take_horror(INV, 1);
     let rosary = session.state().card(INV, HOLY_ROSARY);
-    let session = session.pick(rosary);
+    let session = session.assign([(rosary, Share::horror(1))]);
 
     // No prompt for the direct damage: straight back to the menu.
     session.assert_at_turn_menu(INV);

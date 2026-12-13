@@ -44,7 +44,9 @@ use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, CardInPlay, ChaosBag, ChaosToken, EnemyId,
     GameStateBuilder, InvestigatorId, LocationId, Status, UseKind,
 };
-use game_core::test_support::{self, seat, uses, BoardLookup as _, Seat, StagedEnemy, TestSession};
+use game_core::test_support::{
+    self, seat, uses, BoardLookup as _, Seat, Share, StagedEnemy, TestSession,
+};
 use game_core::{assert_event, assert_no_event};
 
 /// First Aid (01019): Guardian Item, `[action] Spend 1 supply: Heal …`. A
@@ -129,9 +131,9 @@ fn activating_a_non_fight_ability_while_engaged_provokes_an_aoo() {
 
     // Activate First Aid (ability 0). Action-cost, non-fight → provokes an AoO
     // after the supply cost is paid and before the heal effect resolves.
-    // The AoO provokes a soak distribution prompt (Guard Dog has capacity):
+    // The AoO provokes an assign prompt (Guard Dog has capacity):
     // assign both AoO damage points onto Guard Dog to reproduce the soak.
-    let session = activate(session, FIRST_AID, 0).pick(dog.clone()).pick(dog);
+    let session = activate(session, FIRST_AID, 0).assign([(dog, Share::damage(2))]);
     let state = session.state();
 
     assert!(

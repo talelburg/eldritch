@@ -1,7 +1,9 @@
 //! Outcome of a single [`apply`](crate::engine::apply) call.
 
 use std::borrow::Cow;
+use std::fmt;
 
+use card_dsl::dsl::HarmKind;
 use serde::{Deserialize, Serialize};
 
 use crate::action::InputResponse;
@@ -291,6 +293,14 @@ pub struct ChoiceOption {
     /// Required on the wire, `null` for `None`.
     #[serde(deserialize_with = "crate::wire::required_option")]
     pub investigator: Option<InvestigatorId>,
+    /// The most damage and horror this option's card can take, in an
+    /// [`Assign`](InputKind::Assign) prompt. It is zero for a kind the prompt
+    /// doesn't ask about, and for the investigator it is all that is asked.
+    /// `None` in every other prompt.
+    ///
+    /// Required on the wire, `null` for `None`.
+    #[serde(deserialize_with = "crate::wire::required_option")]
+    pub limit: Option<HarmAmount>,
 }
 
 impl ChoiceOption {
@@ -302,7 +312,16 @@ impl ChoiceOption {
             label: label.into(),
             target: None,
             investigator: None,
+            limit: None,
         }
+    }
+
+    /// Say how much damage and horror this option's card can take, in an
+    /// [`Assign`](InputKind::Assign) prompt.
+    #[must_use]
+    pub fn limited_to(mut self, limit: HarmAmount) -> Self {
+        self.limit = Some(limit);
+        self
     }
 
     /// Name the investigator this option is offered to, in a window several
@@ -354,6 +373,72 @@ pub enum InputKind {
     /// A binary acknowledge with no choice →
     /// [`InputResponse::Confirm`](crate::action::InputResponse::Confirm).
     Confirm,
+    /// Assign this much damage and horror among the offered options, each up
+    /// to its [`limit`](ChoiceOption::limit) →
+    /// [`InputResponse::Assign`](crate::action::InputResponse::Assign).
+    Assign(HarmAmount),
+}
+
+/// An amount of damage and an amount of horror: what one card is assigned or
+/// can take, or what a deal comes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct HarmAmount {
+    /// The damage.
+    pub damage: u8,
+    /// The horror.
+    pub horror: u8,
+}
+
+impl HarmAmount {
+    /// `damage` damage and `horror` horror.
+    #[must_use]
+    pub const fn new(damage: u8, horror: u8) -> Self {
+        Self { damage, horror }
+    }
+
+    /// How much of `kind` there is.
+    #[must_use]
+    pub fn of(self, kind: HarmKind) -> u8 {
+        match kind {
+            HarmKind::Damage => self.damage,
+            HarmKind::Horror => self.horror,
+        }
+    }
+
+    /// The amount of `kind`, to change it.
+    pub fn of_mut(&mut self, kind: HarmKind) -> &mut u8 {
+        match kind {
+            HarmKind::Damage => &mut self.damage,
+            HarmKind::Horror => &mut self.horror,
+        }
+    }
+
+    /// The two amounts together, kind by kind.
+    #[must_use]
+    pub fn saturating_add(self, other: Self) -> Self {
+        Self {
+            damage: self.damage.saturating_add(other.damage),
+            horror: self.horror.saturating_add(other.horror),
+        }
+    }
+
+    /// Whether there is no damage and no horror.
+    #[must_use]
+    pub fn is_zero(self) -> bool {
+        self == Self::default()
+    }
+}
+
+/// *"2 damage and 1 horror"*, leaving out a kind there is none of.
+impl fmt::Display for HarmAmount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (self.damage, self.horror) {
+            (0, 0) => write!(f, "no damage or horror"),
+            (damage, 0) => write!(f, "{damage} damage"),
+            (0, horror) => write!(f, "{horror} horror"),
+            (damage, horror) => write!(f, "{damage} damage and {horror} horror"),
+        }
+    }
 }
 
 /// What a prompt is asking the player to choose *between* — never how it looks.
@@ -469,8 +554,10 @@ pub struct InputRequest {
     /// Human-readable text describing what the player must choose.
     pub prompt: String,
     /// The offered options: the one a [`PickSingle`](InputKind::PickSingle)
-    /// response names, or the candidates a
-    /// [`PickMultiple`](InputKind::PickMultiple) response selects a subset of.
+    /// response names, the candidates a
+    /// [`PickMultiple`](InputKind::PickMultiple) response selects a subset of,
+    /// or the cards an [`Assign`](InputKind::Assign) response shares a deal
+    /// among.
     /// Empty for [`Confirm`](InputKind::Confirm).
     pub options: Vec<ChoiceOption>,
     /// Which response variant the host must send back.
@@ -542,6 +629,25 @@ impl InputRequest {
             prompt: text.into(),
             options,
             kind: InputKind::PickMultiple(count),
+            skippable: false,
+            target: None,
+            nature: PromptNature::Selection,
+            responder: Responder::Several,
+        }
+    }
+
+    /// A prompt to assign `asked` among `options`, each of which says how much
+    /// it can take ([`ChoiceOption::limited_to`]) →
+    /// [`InputResponse::Assign`](crate::action::InputResponse::Assign).
+    ///
+    /// Its [`responder`](Self::responder) is a placeholder the prompt table
+    /// overwrites, as for [`pick_single`](Self::pick_single).
+    #[must_use]
+    pub fn assign(text: impl Into<String>, options: Vec<ChoiceOption>, asked: HarmAmount) -> Self {
+        Self {
+            prompt: text.into(),
+            options,
+            kind: InputKind::Assign(asked),
             skippable: false,
             target: None,
             nature: PromptNature::Selection,
@@ -716,11 +822,12 @@ impl InputRequest {
 }
 
 /// The option ids `response` picks: none for a confirm or a pass.
-fn picked(response: &InputResponse) -> &[OptionId] {
+fn picked(response: &InputResponse) -> Cow<'_, [OptionId]> {
     match response {
-        InputResponse::PickSingle(id) => std::slice::from_ref(id),
-        InputResponse::PickMultiple { selected } => selected,
-        InputResponse::Confirm | InputResponse::Skip => &[],
+        InputResponse::PickSingle(id) => Cow::Borrowed(std::slice::from_ref(id)),
+        InputResponse::PickMultiple { selected } => Cow::Borrowed(selected),
+        InputResponse::Assign { shares } => shares.iter().map(|share| share.option).collect(),
+        InputResponse::Confirm | InputResponse::Skip => Cow::Borrowed(&[]),
     }
 }
 
@@ -755,6 +862,22 @@ mod tests {
         );
         assert!(!req.skippable);
         assert_eq!(req.options.len(), 2);
+    }
+
+    #[test]
+    fn an_assign_prompt_round_trips_with_its_amounts_and_limits() {
+        let asked = HarmAmount::new(2, 1);
+        let limit = HarmAmount::new(1, 0);
+        let request = InputRequest::assign(
+            "Assign 2 damage and 1 horror",
+            vec![ChoiceOption::new(OptionId(0), "Beat Cop").limited_to(limit)],
+            asked,
+        );
+        assert_eq!(request.kind, InputKind::Assign(asked));
+        let json = serde_json::to_string(&request).expect("serialize");
+        let back: InputRequest = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back, request);
+        assert_eq!(back.options[0].limit, Some(limit));
     }
 
     #[test]
@@ -822,14 +945,16 @@ mod tests {
         assert!(serde_json::from_str::<InputRequest>(no_responder).is_err());
     }
 
-    /// An option with no `investigator` does not deserialize: `None` is
-    /// written out as `null`, and a missing field is refused rather than
-    /// read as `None` (ADR 0010).
+    /// An option with no `investigator` or no `limit` does not deserialize:
+    /// `None` is written out as `null`, and a missing field is refused rather
+    /// than read as `None` (ADR 0010).
     #[test]
-    fn an_option_serialized_without_an_investigator_does_not_read_back() {
-        let json = r#"{"id":0,"label":"A","target":null}"#;
+    fn an_option_serialized_without_an_investigator_or_a_limit_does_not_read_back() {
+        let json = r#"{"id":0,"label":"A","target":null,"limit":null}"#;
         assert!(serde_json::from_str::<ChoiceOption>(json).is_err());
         let json = r#"{"id":0,"label":"A","target":null,"investigator":null}"#;
+        assert!(serde_json::from_str::<ChoiceOption>(json).is_err());
+        let json = r#"{"id":0,"label":"A","target":null,"investigator":null,"limit":null}"#;
         assert_eq!(
             serde_json::from_str::<ChoiceOption>(json).expect("deserialize"),
             ChoiceOption::new(OptionId(0), "A")

@@ -1,18 +1,21 @@
 //! The dock's investigator block: their card image, their skill band and
 //! their stat ledger.
 //!
-//! The card image is landscape, the skill band beneath it, and the stat
-//! ledger beside them. The block's deck, discard and End turn are the panel's
-//! own (`board.rs`).
+//! The card image is landscape, with the damage and horror on the investigator
+//! as badges, the skill band beneath it, and the stat ledger beside them. The
+//! block's deck, discard and End turn are the panel's own (`board.rs`).
 
+use card_dsl::dsl::HarmKind;
+use game_core::card_registry::CardRegistry;
 use game_core::engine::modified_value::ModifierBreakdown;
-use game_core::engine::{ActionsAvailable, OptionTarget};
+use game_core::engine::{ActionsAvailable, HarmAmount, OptionTarget};
 use game_core::state::investigator::Investigator;
 use game_core::state::CardInPlay;
 use leptos::prelude::*;
 
+use crate::assigned_harm::CardDeal;
+use crate::badge::{Badge, BadgeKind};
 use crate::card;
-use crate::card_image::Frame;
 use crate::controls::AnchoredControl;
 use crate::glyph;
 use crate::modified_stats::{self, ModifiedStats};
@@ -24,12 +27,23 @@ use crate::{interaction, names, registry};
 /// tile, and the hover's to the whole [`Card`](crate::card::Card). The skills
 /// are the [`skill_band`]'s beneath it, image or not.
 ///
+/// The damage and horror on them are badges on both images, as on an asset,
+/// each titled with what is left of `max_health` or `max_sanity`; the
+/// fallbacks give both themselves. `deal` is their card's part in the deals in
+/// progress: the badges count what is assigned to them too ([`Badge::harm`]),
+/// with steppers while this account can assign them more.
+///
 /// Like [`InPlayCardView`](crate::card::InPlayCardView), it reads
 /// `PendingOptions` and, via the card's `CardInstance` anchor, glows and
 /// offers an Activate / Trigger menu: a reaction on the investigator card
 /// (Roland Banks 01001's) anchors there.
 #[component]
-pub fn InvestigatorCardView(instance: CardInPlay) -> impl IntoView {
+pub fn InvestigatorCardView(
+    instance: CardInPlay,
+    max_health: ModifierBreakdown,
+    max_sanity: ModifierBreakdown,
+    deal: CardDeal,
+) -> impl IntoView {
     let code = instance.code.clone();
     let pending = interaction::pending_options_untracked();
     let menu_opts =
@@ -38,9 +52,20 @@ pub fn InvestigatorCardView(instance: CardInPlay) -> impl IntoView {
     let open = RwSignal::new(None::<(i32, i32)>);
     let hover = Hover::beside_menu(open);
     let tile = card::card_tile(&code, Some(&instance));
+    let cards = registry::use_cards();
+    let placed = HarmAmount::new(instance.accumulated_damage, instance.accumulated_horror);
+    let badges = move |assigned: HarmAmount| {
+        [
+            harm_badge(HarmKind::Damage, placed, assigned, &max_health, cards),
+            harm_badge(HarmKind::Horror, placed, assigned, &max_sanity, cards),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    };
     view! {
         <div class="card-slot" class:actionable={actionable} {..hover.handlers()}>
-            {card::image_with_popover(code, Frame::Slot, [], tile, Some(instance), hover)}
+            {card::dealt_image_with_popover(code, badges, tile, instance, deal, hover)}
             {
                 // wasm-only Activate/Trigger trigger + menu (web_sys / OutboundTx).
                 #[cfg(target_arch = "wasm32")]
@@ -48,6 +73,37 @@ pub fn InvestigatorCardView(instance: CardInPlay) -> impl IntoView {
             }
         </div>
     }
+}
+
+/// The badge for the `kind` of harm on an investigator, `placed` already and
+/// `assigned` to them, `None` for neither. With none assigned it is titled with
+/// what is left of `maximum`, their maximum health for damage or sanity for
+/// horror: *"2 damage, 7 of 9 health left"*.
+///
+/// The title of a maximum that differs from its base also gives its
+/// composition ([`modifier_label`](modified_stats::modifier_label)).
+fn harm_badge(
+    kind: HarmKind,
+    placed: HarmAmount,
+    assigned: HarmAmount,
+    maximum: &ModifierBreakdown,
+    cards: &CardRegistry,
+) -> Option<Badge> {
+    let stat = match kind {
+        HarmKind::Damage => "health",
+        HarmKind::Horror => "sanity",
+    };
+    let lost = placed.of(kind);
+    let total = maximum.total();
+    let left = (total - i32::from(lost)).max(0);
+    let composition = modified_stats::modifier_label(&format!("maximum {stat}"), maximum, cards)
+        .map(|label| format!(" ({label})"))
+        .unwrap_or_default();
+    let title = format!(
+        "{lost} {}, {left} of {total} {stat} left{composition}",
+        BadgeKind::from(kind).noun()
+    );
+    Badge::harm(kind, placed, assigned, title)
 }
 
 /// The skill band beneath the investigator card, one section per skill.
@@ -87,24 +143,13 @@ pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
 /// The stat ledger beside the investigator card: what the printed card can't
 /// show, one named row each.
 ///
-/// The rows are health and sanity, resources with the Gain resource control,
-/// clues, the `actions` they have left as pips, and their status. The skills
-/// are the [`skill_band`]'s.
-///
-/// Health and sanity read as what remains of the modified maximum in `stats`
-/// (`health 7/9` with 2 damage).
-pub fn stat_ledger(
-    inv: &Investigator,
-    stats: &ModifiedStats,
-    actions: &ActionsAvailable,
-) -> impl IntoView {
-    let health = remaining_view("Maximum health", &stats.max_health, inv.damage());
-    let sanity = remaining_view("Maximum sanity", &stats.max_sanity, inv.horror());
+/// The rows are resources with the Gain resource control, clues, the `actions`
+/// they have left as pips, and their status. The skills are the
+/// [`skill_band`]'s, and damage and horror are badges on the card.
+pub fn stat_ledger(inv: &Investigator, actions: &ActionsAvailable) -> impl IntoView {
     let pips = action_pips(actions);
     view! {
         <dl class="inv-ledger">
-            <div class="inv-stat inv-hp"><dt>"Health"</dt>{health}</div>
-            <div class="inv-stat inv-san"><dt>"Sanity"</dt>{sanity}</div>
             <div class="inv-stat inv-resources">
                 <dt>"Resources"</dt>
                 <dd>
@@ -161,16 +206,58 @@ fn action_pips(actions: &ActionsAvailable) -> impl IntoView {
     )
 }
 
-/// What remains of `maximum` after `lost`, as the ledger's value. A maximum
-/// that differs from its base is marked with its direction, and its
-/// title is the composition, under `name`.
-fn remaining_view(name: &str, maximum: &ModifierBreakdown, lost: u8) -> impl IntoView {
-    let total = maximum.total();
-    let remaining = (total - i32::from(lost)).max(0);
-    let title = modified_stats::modifier_label(name, maximum, registry::use_cards());
-    view! {
-        <dd class=modified_stats::modifier_class(maximum) title=title>
-            {format!("{remaining}/{total}")}
-        </dd>
+#[cfg(test)]
+mod tests {
+    use game_core::engine::modified_value::{Contribution, ContributionSource};
+    use game_core::state::{CardCode, CardInstanceId};
+
+    use super::*;
+
+    /// The title of the badge for `lost` damage on an investigator printed
+    /// with 9 health, which Beat Cop 01018 changes by `delta`. No printed card
+    /// changes a maximum, so the breakdown is made up.
+    fn damage_title(lost: u8, delta: i8) -> Option<String> {
+        let maximum = ModifierBreakdown {
+            base: 9,
+            substitution: None,
+            contributions: vec![Contribution {
+                source: ContributionSource::Card {
+                    code: CardCode::new("01018"),
+                    instance: Some(CardInstanceId(1)),
+                },
+                delta,
+            }],
+        };
+        let cards = &cards::TEST_REGISTRY;
+        let placed = HarmAmount::new(lost, 0);
+        harm_badge(
+            HarmKind::Damage,
+            placed,
+            HarmAmount::default(),
+            &maximum,
+            cards,
+        )
+        .map(|badge| badge.title().to_owned())
+    }
+
+    #[test]
+    fn a_changed_maximum_is_explained_in_the_badges_title() {
+        assert_eq!(
+            damage_title(2, 1).as_deref(),
+            Some("2 damage, 8 of 10 health left (maximum health 10: printed 9, Beat Cop +1)")
+        );
+    }
+
+    #[test]
+    fn damage_beyond_the_maximum_leaves_none() {
+        assert_eq!(
+            damage_title(9, -1).as_deref(),
+            Some("9 damage, 0 of 8 health left (maximum health 8: printed 9, Beat Cop -1)")
+        );
+    }
+
+    #[test]
+    fn no_damage_is_no_badge_even_under_a_changed_maximum() {
+        assert_eq!(damage_title(0, 1), None);
     }
 }

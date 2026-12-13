@@ -7,8 +7,8 @@ use crate::engine::outcome::{EngineOutcome, OptionId};
 use crate::engine::{dispatch, Cx};
 use crate::event::Event;
 use crate::state::{
-    Assignment, AttackLoopStage, CardCode, CardInstanceId, Continuation, EnemyAttackSource,
-    EnemyId, EnemyResume, GameStateBuilder, InvestigatorId,
+    Assignment, AttackLoopStage, CardCode, Continuation, EnemyAttackSource, EnemyId, EnemyResume,
+    GameStateBuilder, InvestigatorId,
 };
 use crate::{assert_event, assert_no_event, test_support};
 

@@ -26,7 +26,7 @@ use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, GameStateBuilder, InvestigatorId, LocationId, Owner,
     Status,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 
 const HYPOCHONDRIA: &str = "01100";
 const PSYCHOSIS: &str = "01099";
@@ -95,7 +95,7 @@ fn damage_on_the_investigator_deals_one_horror() {
 fn damage_soaked_entirely_by_an_asset_still_fires_with_no_soak_prompt() {
     let session = board(bearer().in_play([LEATHER_COAT, HOLY_ROSARY])).take_damage(INV, 1);
     let coat = session.state().card(INV, LEATHER_COAT);
-    let session = session.pick(coat);
+    let session = session.assign([(coat, Share::damage(1))]);
 
     session.assert_at_turn_menu(INV);
     let state = session.state();

@@ -226,9 +226,9 @@ pub(in crate::engine::dispatch) fn after_test(
 /// committed-skill accumulator the success path adds: Vicious Blow 01025's
 /// +1 is printed *"If this skill test is successful during an attack"*, and
 /// this test failed. The deal is ordinary damage through the harm adapter, so
-/// the teammate may soak it onto their assets and answers the soak prompt. Its
-/// source is [`DamageSource::Effect`], not an enemy attack, which is what keeps
-/// Guard Dog 01021's *"When an enemy attack deals damage to Guard Dog"*
+/// the teammate may soak it onto their assets and answers the assign prompt.
+/// Its source is [`DamageSource::Effect`], not an enemy attack, which is what
+/// keeps Guard Dog 01021's *"When an enemy attack deals damage to Guard Dog"*
 /// silent. The deal is a tail call (ADR 0003): it pushes its frame and
 /// returns its outcome, and the driver yields to that frame before the rest of
 /// ST.7. An `extra_damage` the evaluator can't answer is returned as the

@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::OptionId;
+use crate::engine::{HarmAmount, OptionId};
 use crate::state::{CardCode, InvestigatorId};
 
 /// A single entry in the action log.
@@ -157,6 +157,21 @@ pub enum InputResponse {
         /// The chosen option ids, each naming one of the request's options.
         selected: Vec<OptionId>,
     },
+    /// Assign a whole deal of damage and horror among the offered options
+    /// ([`InputRequest::assign`](crate::engine::InputRequest::assign)).
+    Assign {
+        /// What each option used is assigned.
+        shares: Vec<AssignedShare>,
+    },
+}
+
+/// What one option is assigned in an [`InputResponse::Assign`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssignedShare {
+    /// The option whose card takes it.
+    pub option: OptionId,
+    /// The damage and horror it takes.
+    pub amount: HarmAmount,
 }
 
 #[cfg(test)]

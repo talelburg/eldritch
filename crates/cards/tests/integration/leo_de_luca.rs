@@ -14,12 +14,12 @@
 use crate::common::attacker;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
-use game_core::engine::{self, ActionsAvailable, EngineOutcome, OptionTarget};
+use game_core::engine::{self, ActionsAvailable, EngineOutcome};
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, Phase,
+    AbilityAddress, AbilitySource, CardCode, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, Phase,
 };
-use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession};
 
 const LEO: &str = "01048";
 const SKIDS: &str = "01003";
@@ -78,15 +78,6 @@ fn leo_in_play(state: &GameState) -> bool {
         .cards_in_play
         .iter()
         .any(|card| card.code.as_str() == LEO)
-}
-
-/// Assign the pending damage to `leo` for as long as he is offered it.
-fn soak_onto(mut session: TestSession, leo: CardInstanceId) -> TestSession {
-    let leo = OptionTarget::CardInstance(leo);
-    while session.offered_at(&leo) > 0 {
-        session = session.pick(leo.clone());
-    }
-    session
 }
 
 /// Run `NativeCx::lose_actions` for them, as Blinding Light 01066's *"lose 1
@@ -180,7 +171,7 @@ fn with_leo_and_skids_grant_leos_is_used_first_without_asking() {
     let skids = session.state().investigators[&INV]
         .investigator_card
         .instance_id;
-    let leo = session.state().in_play(INV, LEO);
+    let leo = session.state().card(INV, LEO);
     let session = session
         .take(&TurnAction::ActivateAbility {
             investigator: INV,
@@ -191,7 +182,9 @@ fn with_leo_and_skids_grant_leos_is_used_first_without_asking() {
     session.assert_at_turn_menu(INV);
     assert_eq!(standard_actions(session.state()), 3);
 
-    let session = soak_onto(session.take_damage(INV, 2), leo);
+    let session = session
+        .take_damage(INV, 2)
+        .assign([(leo, Share::damage(2))]);
     assert!(!leo_in_play(session.state()));
     assert_eq!(
         actions(session.state()),
@@ -211,9 +204,8 @@ fn leo_defeated_after_the_first_action_costs_no_action() {
         // health.
         .with_enemy(attacker(100, 2, 0).engaged_with(INV))
         .session();
-    let leo = session.state().in_play(INV, LEO);
-    let session = session.take(&RESOURCE);
-    let session = soak_onto(session, leo);
+    let leo = session.state().card(INV, LEO);
+    let session = session.take(&RESOURCE).assign([(leo, Share::damage(2))]);
     assert!(!leo_in_play(session.state()), "the attack defeated Leo");
     assert_eq!(standard_actions(session.state()), 3);
     assert_eq!(actions(session.state()), 3);
@@ -224,8 +216,10 @@ fn leo_defeated_after_the_first_action_costs_no_action() {
 #[test]
 fn leo_defeated_before_any_action_takes_his_grant_with_him() {
     let session = staged(with_leo()).session();
-    let leo = session.state().in_play(INV, LEO);
-    let session = soak_onto(session.take_damage(INV, 2), leo);
+    let leo = session.state().card(INV, LEO);
+    let session = session
+        .take_damage(INV, 2)
+        .assign([(leo, Share::damage(2))]);
     assert!(!leo_in_play(session.state()));
     assert_eq!(actions(session.state()), 3);
 }
@@ -236,7 +230,7 @@ fn leo_defeated_before_any_action_takes_his_grant_with_him() {
 #[test]
 fn a_second_leo_played_after_the_first_left_play_grants_a_further_action() {
     let session = staged(with_leo().hand([LEO]).resources(6)).session();
-    let first = session.state().in_play(INV, LEO);
+    let first = session.state().card(INV, LEO);
     let session = session.take(&RESOURCE);
     assert_eq!(
         standard_actions(session.state()),
@@ -244,7 +238,9 @@ fn a_second_leo_played_after_the_first_left_play_grants_a_further_action() {
         "Leo's action was used"
     );
 
-    let session = soak_onto(session.take_damage(INV, 2), first);
+    let session = session
+        .take_damage(INV, 2)
+        .assign([(first, Share::damage(2))]);
     assert!(!leo_in_play(session.state()));
     assert_eq!(actions(session.state()), 3);
 
@@ -307,8 +303,10 @@ fn leo_grants_again_on_his_controllers_next_turn() {
 #[test]
 fn horror_soaks_onto_leo() {
     let session = staged(with_leo()).session();
-    let leo = session.state().in_play(INV, LEO);
-    let session = soak_onto(session.take_horror(INV, 2), leo);
+    let leo = session.state().card(INV, LEO);
+    let session = session
+        .take_horror(INV, 2)
+        .assign([(leo, Share::horror(2))]);
     assert!(!leo_in_play(session.state()), "2 horror defeated Leo");
     assert_eq!(session.state().investigators[&INV].horror(), 0);
 }

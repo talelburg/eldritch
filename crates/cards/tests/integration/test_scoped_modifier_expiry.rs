@@ -6,7 +6,7 @@
 //! afterwards. This file covers the two endings where a leak would be
 //! invisible: a test **abandoned** because its tester was eliminated
 //! mid-resolution, and one that **resolves across a suspension** (the
-//! per-point damage-distribution prompts). Both go through a teardown
+//! assignment of the damage it deals). Both go through a teardown
 //! that is easy to miss, and a surviving row would silently buff whatever
 //! test came next.
 //!
@@ -31,7 +31,7 @@ use game_core::state::{
     ChaosToken, GameState, GameStateBuilder, InvestigatorId, Lifetime, LocationId,
     MythosPhaseFrame, MythosResume, Phase, RecordedModifier, SkillTestId, Status,
 };
-use game_core::test_support::{location, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{location, seat, BoardLookup as _, Share, TestSession};
 
 const GRASPING_HANDS: &str = "01162";
 const GUARD_DOG: &str = "01021";
@@ -105,7 +105,7 @@ fn surviving_lifetimes(state: &GameState) -> Vec<Lifetime> {
 fn a_row_expires_when_its_test_is_abandoned_on_the_testers_elimination() {
     // The investigator at 7/8 damage takes 1 more → killed. The test is abandoned
     // rather than resolved, and its teardown must still expire the
-    // rows bought for it. No soaker, so no distribution prompt.
+    // rows bought for it. No soaker, so no assign prompt.
     let session = reveal(board(7, &[]));
     let state = session.state();
 
@@ -128,11 +128,11 @@ fn a_row_expires_when_its_test_is_abandoned_on_the_testers_elimination() {
 #[test]
 fn a_row_expires_when_its_test_resolves_across_a_suspension() {
     // Same failed test, but the investigator survives and soaks the point onto
-    // Guard Dog — a per-point prompt, so the test's resolution suspends before
+    // Guard Dog, so the test's resolution suspends for the assignment before
     // its teardown runs.
     let state = board(0, &[GUARD_DOG]);
     let dog = state.card(INV, GUARD_DOG);
-    let session = reveal(state).pick(dog);
+    let session = reveal(state).assign([(dog, Share::damage(1))]);
 
     // Play runs on out of the Mythos phase to the investigator's turn.
     session.assert_at_turn_menu(INV);

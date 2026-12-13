@@ -26,7 +26,7 @@ use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, CardInstanceId, DeckIndex, GameStateBuilder,
     InvestigatorId, LocationId,
 };
-use game_core::test_support::{self, doom, seat, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{self, doom, seat, BoardLookup as _, Seat, Share, TestSession};
 
 const INITIATE: &str = "01063";
 /// Dark Memory — an Agnes weakness event, trait Spell.
@@ -167,7 +167,9 @@ fn its_doom_leaves_play_with_it() {
     assert_eq!(board::doom_in_play(s.state()), 6, "agenda 5 + Initiate 1");
 
     let id = initiate(&s);
-    let s = s.take_damage(INV, 1).pick(OptionTarget::CardInstance(id));
+    let s = s
+        .take_damage(INV, 1)
+        .assign([(OptionTarget::CardInstance(id), Share::damage(1))]);
     assert_eq!(initiate_doom(&s), None, "the Initiate left play");
     assert!(s.state().investigators[&INV]
         .discard

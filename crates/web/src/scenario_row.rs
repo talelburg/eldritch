@@ -201,12 +201,13 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
             class={root_class}
             {..hover.handlers()}
         >
-            {image.view_with_badges(Frame::Slot, badge.clone(), fallback)}
+            {image.view_with_badges(Frame::Slot, badge.clone(), None, fallback)}
             <Popover hover=hover>
                 {
                     image.view_with_badges(
                         Frame::Hover,
                         badge.clone(),
+                        None,
                         card::card_popover(&popover_name, text.as_deref()),
                     )
                 }
