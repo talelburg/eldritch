@@ -8,12 +8,11 @@
 //! `assigned_harm` lays out one the engine asks.
 #![cfg(target_arch = "wasm32")]
 
-use game_core::action::{AssignedShare, InputResponse};
 use game_core::engine::{
     ChoiceOption, EngineOutcome, HarmAmount, InputRequest, OptionId, OptionTarget, Responder,
 };
 use game_core::state::{Assignment, CardInstanceId, GameState, GameStateBuilder, InvestigatorId};
-use game_core::test_support::{self, seat, BoardLookup as _};
+use game_core::test_support::{self, seat, BoardLookup as _, CardSetup, SeatCard};
 use leptos::task;
 use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
@@ -22,11 +21,8 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlButtonElement};
 
-use crate::common::harm_tokens::{
-    assert_token, dealing, investigator_slot, slot, to_investigator, token, token_boxes,
-};
-use crate::common::{self, BoardHandle, WarnCapture, YOU};
-use crate::double_click::click_counted;
+use crate::common::{self, harm_tokens, BoardHandle, WarnCapture, YOU};
+use crate::double_click;
 use crate::lobby::{self, SAM};
 use crate::tabs::{self, AGNES, ALEX, DAISY, ROLAND};
 
@@ -35,20 +31,16 @@ const VEST: &str = "01094";
 /// Roland's .38 Special: an asset that can take neither.
 const SPECIAL: &str = "01006";
 
-fn amount(damage: u8, horror: u8) -> HarmAmount {
-    HarmAmount { damage, horror }
-}
-
 /// Roland with `harm` (damage, horror) on him and `in_play`, beside Agnes
 /// Baker with a Beat Cop of her own, and Daisy Walker.
-fn game(harm: (u8, u8), in_play: &[&str]) -> GameState {
+fn game<C: Into<SeatCard>>(harm: (u8, u8), in_play: impl IntoIterator<Item = C>) -> GameState {
     GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(
             seat(ROLAND.0)
                 .as_card("01001")
                 .harm(harm.0, harm.1)
-                .in_play(in_play.iter().copied()),
+                .in_play(in_play),
         )
         .with_seat(seat(AGNES.0).as_card("01004").in_play([BEAT_COP]))
         .with_seat(seat(DAISY.0).as_card("01002"))
@@ -73,7 +65,7 @@ fn attack(
         .map(|(code, limit)| (named(code), game.card(investigator, *code), *limit));
     let own = (
         game.name_of(investigator),
-        game.investigators[&investigator].card_anchor(),
+        game.investigator_card(investigator),
         asked,
     );
     let options = (0..)
@@ -98,14 +90,19 @@ fn attack(
 /// Cop, who can take 2 and 2, and his .38 Special.
 async fn beside_beat_cop() -> BoardHandle {
     common::inject_style();
-    let game = game((0, 1), &[BEAT_COP, SPECIAL]);
-    let outcome = attack(&game, ROLAND, amount(2, 2), &[(BEAT_COP, amount(2, 2))]);
+    let game = game((0, 1), [BEAT_COP, SPECIAL]);
+    let outcome = attack(
+        &game,
+        ROLAND,
+        HarmAmount::new(2, 2),
+        &[(BEAT_COP, HarmAmount::new(2, 2))],
+    );
     common::mount_game(game, outcome).await
 }
 
 /// The button `class` beside `slot`'s `kind` token.
 fn button(slot: &Element, kind: &str, class: &str) -> HtmlButtonElement {
-    let token = token(slot, kind);
+    let token = harm_tokens::token(slot, kind);
     common::one(&token.parent_element().expect("a parent"), class)
         .dyn_into()
         .expect("a button")
@@ -143,25 +140,15 @@ fn left(board: &BoardHandle) -> Vec<String> {
         .collect()
 }
 
-/// `shares` as the answer: an option's id, its damage and its horror.
-fn assigned(shares: &[(u32, u8, u8)]) -> InputResponse {
-    InputResponse::Assign {
-        shares: shares
-            .iter()
-            .map(|(id, damage, horror)| AssignedShare {
-                option: OptionId(*id),
-                amount: amount(*damage, *horror),
-            })
-            .collect(),
-    }
-}
-
 /// Damage on Roland and horror on Beat Cop before the cop's damage: the answer
 /// still names the cards in the order the prompt offers them.
 #[wasm_bindgen_test]
 async fn a_whole_deal_is_laid_out_on_the_cards_and_sent_by_confirm() {
     let mut board = beside_beat_cop().await;
-    let (cop, roland) = (slot(&board, "Beat Cop"), investigator_slot(&board));
+    let (cop, roland) = (
+        harm_tokens::slot(&board, "Beat Cop"),
+        harm_tokens::investigator_slot(&board),
+    );
 
     let strip = common::one(&board.root, ".dock .prompt-strip");
     assert_eq!(
@@ -176,10 +163,10 @@ async fn a_whole_deal_is_laid_out_on_the_cards_and_sent_by_confirm() {
 
     press(&plus(&roland, "damage")).await;
     assert_eq!(left(&board), ["1 damage", "1 horror", "1 horror"]);
-    assert_token(&roland, "damage", "1", "0 damage placed, 1 assigned", true);
+    harm_tokens::assert_token(&roland, "damage", "1", "0 damage placed, 1 assigned", true);
     press(&plus(&cop, "horror")).await;
     press(&plus(&roland, "horror")).await;
-    assert_token(&roland, "horror", "2", "1 horror placed, 1 assigned", true);
+    harm_tokens::assert_token(&roland, "horror", "2", "1 horror placed, 1 assigned", true);
     assert!(confirm(&board).disabled(), "1 damage is left");
     press(&plus(&cop, "damage")).await;
 
@@ -191,7 +178,7 @@ async fn a_whole_deal_is_laid_out_on_the_cards_and_sent_by_confirm() {
     press(&confirm(&board)).await;
     assert_eq!(
         common::submitted(&mut board),
-        assigned(&[(0, 1, 1), (1, 1, 1)])
+        test_support::assign_by_id(&[(0, 1, 1), (1, 1, 1)])
     );
     assert!(board.rx.try_recv().is_err(), "sent once");
 }
@@ -203,32 +190,38 @@ async fn only_offered_cards_have_buttons_and_only_for_what_they_can_take() {
     common::inject_style();
     let steppers = |slot: &Element| common::count(slot, ".stepper");
     let cards = [VEST, BEAT_COP, SPECIAL];
-    let offered = [(VEST, amount(4, 0)), (BEAT_COP, amount(2, 1))];
+    let offered = [
+        (VEST, HarmAmount::new(4, 0)),
+        (BEAT_COP, HarmAmount::new(2, 1)),
+    ];
 
-    let board = game((0, 0), &cards);
-    let outcome = attack(&board, ROLAND, amount(2, 1), &offered);
+    let board = game((0, 0), cards);
+    let outcome = attack(&board, ROLAND, HarmAmount::new(2, 1), &offered);
     let board = common::mount_game(board, outcome).await;
-    assert_eq!(steppers(&investigator_slot(&board)), 2);
-    assert_eq!(steppers(&slot(&board, "Beat Cop")), 2);
-    let vest = slot(&board, "Bulletproof Vest");
+    assert_eq!(steppers(&harm_tokens::investigator_slot(&board)), 2);
+    assert_eq!(steppers(&harm_tokens::slot(&board, "Beat Cop")), 2);
+    let vest = harm_tokens::slot(&board, "Bulletproof Vest");
     assert_eq!(steppers(&vest), 1);
     assert!(!plus(&vest, "damage").disabled());
-    assert_eq!(steppers(&slot(&board, "Roland's .38 Special")), 0);
+    assert_eq!(
+        steppers(&harm_tokens::slot(&board, "Roland's .38 Special")),
+        0
+    );
 
-    let board = game((0, 2), &cards);
-    let offered = offered.map(|(code, limit)| (code, amount(limit.damage, 0)));
-    let outcome = attack(&board, ROLAND, amount(2, 0), &offered);
+    let board = game((0, 2), cards);
+    let offered = offered.map(|(code, limit)| (code, HarmAmount::new(limit.damage, 0)));
+    let outcome = attack(&board, ROLAND, HarmAmount::new(2, 0), &offered);
     let board = common::mount_game(board, outcome).await;
-    let roland = investigator_slot(&board);
+    let roland = harm_tokens::investigator_slot(&board);
     assert_eq!(steppers(&roland), 1);
-    assert_token(
+    harm_tokens::assert_token(
         &roland,
         "horror",
         "2",
         "2 horror, 3 of 5 sanity left",
         false,
     );
-    assert_eq!(steppers(&slot(&board, "Beat Cop")), 1);
+    assert_eq!(steppers(&harm_tokens::slot(&board, "Beat Cop")), 1);
 }
 
 /// 5 damage and a Beat Cop with 1 on him, who can take 1 more. An untouched
@@ -236,30 +229,36 @@ async fn only_offered_cards_have_buttons_and_only_for_what_they_can_take() {
 #[wasm_bindgen_test]
 async fn plus_stops_at_the_limit_and_minus_at_what_is_placed() {
     common::inject_style();
-    let mut state = game((0, 0), &[BEAT_COP]);
-    let roland = state.investigators.get_mut(&ROLAND).expect("seated");
-    roland.cards_in_play[0].accumulated_damage = 1;
-    let outcome = attack(&state, ROLAND, amount(3, 1), &[(BEAT_COP, amount(1, 1))]);
+    let state = game((0, 0), [(BEAT_COP, test_support::damage(1))]);
+    let outcome = attack(
+        &state,
+        ROLAND,
+        HarmAmount::new(3, 1),
+        &[(BEAT_COP, HarmAmount::new(1, 1))],
+    );
     let board = common::mount_game(state, outcome).await;
-    let (cop, roland) = (slot(&board, "Beat Cop"), investigator_slot(&board));
+    let (cop, roland) = (
+        harm_tokens::slot(&board, "Beat Cop"),
+        harm_tokens::investigator_slot(&board),
+    );
 
-    assert_token(&roland, "damage", "0", "0 damage", false);
+    harm_tokens::assert_token(&roland, "damage", "0", "0 damage", false);
     assert_eq!(
-        common::computed(&token(&roland, "damage"), "opacity"),
+        common::computed(&harm_tokens::token(&roland, "damage"), "opacity"),
         "0.65"
     );
-    assert_token(&cop, "damage", "1", "1 damage", false);
+    harm_tokens::assert_token(&cop, "damage", "1", "1 damage", false);
     assert!(!visible(&minus(&cop, "damage")), "what is placed stays");
 
     press(&plus(&cop, "damage")).await;
-    assert_token(&cop, "damage", "2", "1 damage placed, 1 assigned", true);
+    harm_tokens::assert_token(&cop, "damage", "2", "1 damage placed, 1 assigned", true);
     assert!(plus(&cop, "damage").disabled(), "at the cop's limit");
     assert!(visible(&plus(&cop, "damage")));
     assert!(visible(&minus(&cop, "damage")));
     assert!(!plus(&roland, "damage").disabled());
 
     press(&minus(&cop, "damage")).await;
-    assert_token(&cop, "damage", "1", "1 damage", false);
+    harm_tokens::assert_token(&cop, "damage", "1", "1 damage", false);
     assert!(!visible(&minus(&cop, "damage")));
     assert!(!plus(&cop, "damage").disabled());
 
@@ -278,17 +277,22 @@ async fn plus_stops_at_the_limit_and_minus_at_what_is_placed() {
 async fn a_settled_kind_shows_assigned_and_only_the_answering_account_lays_out() {
     common::inject_style();
     for you in [YOU, SAM, ALEX] {
-        let game = game((0, 1), &[VEST]);
-        let outcome = attack(&game, ROLAND, amount(2, 0), &[(VEST, amount(4, 0))]);
-        let game = dealing(game, [(ROLAND, to_investigator(0, 2))]);
+        let game = game((0, 1), [VEST]);
+        let outcome = attack(
+            &game,
+            ROLAND,
+            HarmAmount::new(2, 0),
+            &[(VEST, HarmAmount::new(4, 0))],
+        );
+        let game = harm_tokens::dealing(game, [(ROLAND, harm_tokens::to_investigator(0, 2))]);
         let board = tabs::mount_table_at(you, game, outcome).await;
         // The waiting strip shows while the open tab isn't the one asked.
         common::click_tab(&board.root, "Daisy Walker").await;
         let waiting = lobby::texts(&board, ".waiting-strip");
         common::click_tab(&board.root, "Roland Banks").await;
-        let roland = investigator_slot(&board);
+        let roland = harm_tokens::investigator_slot(&board);
 
-        assert_token(&roland, "horror", "3", "1 horror placed, 2 assigned", true);
+        harm_tokens::assert_token(&roland, "horror", "3", "1 horror placed, 2 assigned", true);
         let steppers = common::count(&board.root, ".stepper");
         if you == YOU {
             assert_eq!(steppers, 2, "Roland's damage and the Vest's");
@@ -311,25 +315,26 @@ async fn a_settled_kind_shows_assigned_and_only_the_answering_account_lays_out()
 async fn a_token_stays_where_it_is_when_its_buttons_appear() {
     common::inject_style();
     for (exhausted, failed) in [(false, false), (true, false), (false, true)] {
-        let mut state = game((1, 1), &[BEAT_COP]);
-        let cop = &mut state
-            .investigators
-            .get_mut(&ROLAND)
-            .expect("seated")
-            .cards_in_play[0];
-        cop.exhausted = exhausted;
-        cop.accumulated_damage = 1;
-        cop.accumulated_horror = 1;
-        let cop = cop.instance_id;
-        let outcome = attack(&state, ROLAND, amount(2, 2), &[(BEAT_COP, amount(1, 1))]);
+        let mut cop = test_support::damage(1).and(test_support::horror(1));
+        if exhausted {
+            cop = cop.and(test_support::exhausted());
+        }
+        let state = game((1, 1), [(BEAT_COP, cop)]);
+        let cop = state.in_play(ROLAND, BEAT_COP);
+        let outcome = attack(
+            &state,
+            ROLAND,
+            HarmAmount::new(2, 2),
+            &[(BEAT_COP, HarmAmount::new(1, 1))],
+        );
         // A failed image shows no token but an assigned one.
         let still = if failed {
             let all = Assignment {
                 asset_damage: [(cop, 1)].into(),
                 asset_horror: [(cop, 1)].into(),
-                ..to_investigator(1, 1)
+                ..harm_tokens::to_investigator(1, 1)
             };
-            dealing(state.clone(), [(ROLAND, all)])
+            harm_tokens::dealing(state.clone(), [(ROLAND, all)])
         } else {
             state.clone()
         };
@@ -338,13 +343,13 @@ async fn a_token_stays_where_it_is_when_its_buttons_appear() {
         for (card, still, asked) in [
             (
                 "Roland",
-                investigator_slot(&still),
-                investigator_slot(&asked),
+                harm_tokens::investigator_slot(&still),
+                harm_tokens::investigator_slot(&asked),
             ),
             (
                 "the cop",
-                slot(&still, "Beat Cop"),
-                slot(&asked, "Beat Cop"),
+                harm_tokens::slot(&still, "Beat Cop"),
+                harm_tokens::slot(&asked, "Beat Cop"),
             ),
         ] {
             if failed {
@@ -352,9 +357,9 @@ async fn a_token_stays_where_it_is_when_its_buttons_appear() {
                     common::fail_image(&common::one(slot, "img")).await;
                 }
             }
-            let was = token_boxes(&still);
+            let was = harm_tokens::token_boxes(&still);
             let check = |when: &str| {
-                let is = token_boxes(&asked);
+                let is = harm_tokens::token_boxes(&asked);
                 assert!(
                     was.iter().zip(&is).all(|(a, b)| (a - b).abs() < 0.5),
                     "{card}, exhausted {exhausted}, failed {failed}, {when}: {was:?} to {is:?}"
@@ -401,25 +406,25 @@ fn assert_clickable(button: &HtmlButtonElement, what: &str) {
 #[wasm_bindgen_test]
 async fn the_buttons_show_past_the_cards_edge_and_the_boxs() {
     common::inject_style();
-    let mut state = game((0, 0), &[BEAT_COP, BEAT_COP]);
-    let cards = &mut state
-        .investigators
-        .get_mut(&ROLAND)
-        .expect("seated")
-        .cards_in_play;
-    cards[0].exhausted = true;
+    let cops = [test_support::exhausted(), CardSetup::default()];
+    let state = game((0, 0), cops.map(|cop| (BEAT_COP, cop)));
+    let cards = &state.investigators[&ROLAND].cards_in_play;
     let ids: Vec<CardInstanceId> = cards.iter().map(|card| card.instance_id).collect();
     let options = (0..)
         .zip(&ids)
         .map(|(id, card)| {
             ChoiceOption::new(OptionId(id), "Beat Cop")
                 .at(OptionTarget::CardInstance(*card))
-                .limited_to(amount(2, 2))
+                .limited_to(HarmAmount::new(2, 2))
         })
         .collect();
     let outcome = test_support::awaiting_request(
-        InputRequest::assign("Assign 4 damage and 4 horror", options, amount(4, 4))
-            .answered_by(Responder::Investigator(ROLAND)),
+        InputRequest::assign(
+            "Assign 4 damage and 4 horror",
+            options,
+            HarmAmount::new(4, 4),
+        )
+        .answered_by(Responder::Investigator(ROLAND)),
     );
     let board = common::mount_game(state, outcome).await;
     let slots = common::all(&board.root, ".dock .in-play .card-slot");
@@ -432,12 +437,12 @@ async fn the_buttons_show_past_the_cards_edge_and_the_boxs() {
 
     let rect = |el: &Element| el.get_bounding_client_rect();
     for kind in ["damage", "horror"] {
-        let at = rect(&token(exhausted, kind));
+        let at = rect(&harm_tokens::token(exhausted, kind));
         assert!(rect(&minus(exhausted, kind)).right() <= at.left(), "{kind}");
         assert!(rect(&plus(exhausted, kind)).left() >= at.right(), "{kind}");
         assert!(rect(&minus(exhausted, kind)).left() < rect(exhausted).left());
 
-        let at = rect(&token(ready, kind));
+        let at = rect(&harm_tokens::token(ready, kind));
         assert!(rect(&plus(ready, kind)).bottom() <= at.top(), "{kind}");
         assert!(rect(&minus(ready, kind)).top() >= at.bottom(), "{kind}");
         assert!(rect(&minus(ready, kind)).bottom() > rect(ready).bottom() + 5.0);
@@ -471,8 +476,13 @@ async fn a_box_holding_more_cards_than_fit_scrolls_to_all_of_them() {
     common::inject_style();
     let mut cards = vec![SPECIAL; 29];
     cards.push(BEAT_COP);
-    let state = game((0, 0), &cards);
-    let outcome = attack(&state, ROLAND, amount(1, 1), &[(BEAT_COP, amount(2, 2))]);
+    let state = game((0, 0), cards);
+    let outcome = attack(
+        &state,
+        ROLAND,
+        HarmAmount::new(1, 1),
+        &[(BEAT_COP, HarmAmount::new(2, 2))],
+    );
 
     let overflows = |board: &BoardHandle| {
         let row = common::one(&board.root, ".dock .in-play .card-row");
@@ -482,7 +492,7 @@ async fn a_box_holding_more_cards_than_fit_scrolls_to_all_of_them() {
     assert!(overflows(&calm));
     let asked = common::mount_game(state, outcome).await;
     assert!(overflows(&asked));
-    let cop = slot(&asked, "Beat Cop");
+    let cop = harm_tokens::slot(&asked, "Beat Cop");
     assert_clickable(&plus(&cop, "damage"), "the last card's +");
     press(&plus(&cop, "damage")).await;
     assert_clickable(&minus(&cop, "damage"), "the last card's −");
@@ -493,17 +503,23 @@ async fn a_box_holding_more_cards_than_fit_scrolls_to_all_of_them() {
 #[wasm_bindgen_test]
 async fn a_card_whose_image_failed_can_be_assigned_to() {
     common::inject_style();
-    let state = game((0, 0), &[BEAT_COP, "01021"]);
-    let offered = [(BEAT_COP, amount(2, 2)), ("01021", amount(3, 1))];
-    let outcome = attack(&state, ROLAND, amount(2, 2), &offered);
+    let state = game((0, 0), [BEAT_COP, "01021"]);
+    let offered = [
+        (BEAT_COP, HarmAmount::new(2, 2)),
+        ("01021", HarmAmount::new(3, 1)),
+    ];
+    let outcome = attack(&state, ROLAND, HarmAmount::new(2, 2), &offered);
     let mut board = common::mount_game(state, outcome).await;
-    let slots = [slot(&board, "Beat Cop"), slot(&board, "Guard Dog")];
+    let slots = [
+        harm_tokens::slot(&board, "Beat Cop"),
+        harm_tokens::slot(&board, "Guard Dog"),
+    ];
     let mut buttons = Vec::new();
     for slot in &slots {
         common::fail_image(&common::one(slot, "img")).await;
         for kind in ["damage", "horror"] {
             press(&plus(slot, kind)).await;
-            let at = token(slot, kind).get_bounding_client_rect();
+            let at = harm_tokens::token(slot, kind).get_bounding_client_rect();
             assert!(at.top() >= common::rect(slot, ".tile").bottom());
             for button in [minus(slot, kind), plus(slot, kind)] {
                 assert_clickable(&button, &format!("{kind} {}", button.class_name()));
@@ -531,7 +547,7 @@ async fn a_card_whose_image_failed_can_be_assigned_to() {
     press(&confirm(&board)).await;
     assert_eq!(
         common::submitted(&mut board),
-        assigned(&[(0, 1, 1), (1, 1, 1)])
+        test_support::assign_by_id(&[(0, 1, 1), (1, 1, 1)])
     );
 }
 
@@ -540,10 +556,10 @@ async fn a_card_whose_image_failed_can_be_assigned_to() {
 #[wasm_bindgen_test]
 async fn the_large_image_counts_the_layout_and_closes_over_the_buttons() {
     let board = beside_beat_cop().await;
-    let cop = slot(&board, "Beat Cop");
+    let cop = harm_tokens::slot(&board, "Beat Cop");
     press(&plus(&cop, "damage")).await;
 
-    let damage = token(&cop, "damage");
+    let damage = harm_tokens::token(&cop, "damage");
     assert_eq!(common::hit_at_centre(&damage).as_ref(), Some(&damage));
     let buttons = [
         plus(&cop, "damage"),
@@ -552,7 +568,7 @@ async fn the_large_image_counts_the_layout_and_closes_over_the_buttons() {
     ];
     common::hover(&cop).await;
     let large = common::one(&cop, ".popover");
-    assert_token(&large, "damage", "1", "0 damage placed, 1 assigned", true);
+    harm_tokens::assert_token(&large, "damage", "1", "0 damage placed, 1 assigned", true);
     assert!(common::absent(&large, ".corner-badge--horror"), "no 0");
     assert!(common::absent(&large, "button"));
     for over in buttons.map(Element::from).into_iter().chain([damage]) {
@@ -574,7 +590,7 @@ async fn the_options_open_no_menus_and_light_nothing() {
     for sel in [".menu-hit", ".card-slot.actionable", ".inv-tab.actionable"] {
         assert!(common::absent(&board.root, sel), "{sel}");
     }
-    let cop = slot(&board, "Beat Cop");
+    let cop = harm_tokens::slot(&board, "Beat Cop");
     assert_ne!(common::computed(&cop, "cursor"), "pointer");
     common::click(&common::one(&cop, "img"));
     task::tick().await;
@@ -601,29 +617,42 @@ fn next_prompt(game: GameState, outcome: EngineOutcome) -> ServerMessage {
 #[wasm_bindgen_test]
 async fn a_refused_answer_keeps_the_layout_and_the_next_prompt_starts_empty() {
     common::inject_style();
-    let state = game((0, 0), &[BEAT_COP]);
-    let asked = || attack(&state, ROLAND, amount(1, 0), &[(BEAT_COP, amount(2, 0))]);
+    let state = game((0, 0), [BEAT_COP]);
+    let asked = || {
+        attack(
+            &state,
+            ROLAND,
+            HarmAmount::new(1, 0),
+            &[(BEAT_COP, HarmAmount::new(2, 0))],
+        )
+    };
     let mut board = common::mount_game(state.clone(), asked()).await;
-    let cop = slot(&board, "Beat Cop");
+    let cop = harm_tokens::slot(&board, "Beat Cop");
     press(&plus(&cop, "damage")).await;
     press(&confirm(&board)).await;
-    assert_eq!(common::submitted(&mut board), assigned(&[(0, 1, 0)]));
-    assert_token(&cop, "damage", "1", "0 damage placed, 1 assigned", true);
+    assert_eq!(
+        common::submitted(&mut board),
+        test_support::assign_by_id(&[(0, 1, 0)])
+    );
+    harm_tokens::assert_token(&cop, "damage", "1", "0 damage placed, 1 assigned", true);
 
     common::arrives(
         &board,
         ServerMessage::Rejected(Refusal::Engine("no".to_string())),
     )
     .await;
-    let cop = slot(&board, "Beat Cop");
-    assert_token(&cop, "damage", "1", "0 damage placed, 1 assigned", true);
+    let cop = harm_tokens::slot(&board, "Beat Cop");
+    harm_tokens::assert_token(&cop, "damage", "1", "0 damage placed, 1 assigned", true);
     press(&confirm(&board)).await;
-    assert_eq!(common::submitted(&mut board), assigned(&[(0, 1, 0)]));
+    assert_eq!(
+        common::submitted(&mut board),
+        test_support::assign_by_id(&[(0, 1, 0)])
+    );
 
     // A second, identical attack.
     common::arrives(&board, next_prompt(state.clone(), asked())).await;
-    let cop = slot(&board, "Beat Cop");
-    assert_token(&cop, "damage", "0", "0 damage", false);
+    let cop = harm_tokens::slot(&board, "Beat Cop");
+    harm_tokens::assert_token(&cop, "damage", "0", "0 damage", false);
     assert_eq!(left(&board), ["1 damage"]);
     assert!(confirm(&board).disabled());
 }
@@ -634,11 +663,18 @@ async fn a_refused_answer_keeps_the_layout_and_the_next_prompt_starts_empty() {
 #[wasm_bindgen_test]
 async fn each_of_two_investigators_you_hold_is_assigned_on_their_own_tab() {
     common::inject_style();
-    let state = game((0, 0), &[BEAT_COP]);
-    let asked = |who| attack(&state, who, amount(1, 1), &[(BEAT_COP, amount(2, 2))]);
+    let state = game((0, 0), [BEAT_COP]);
+    let asked = |who| {
+        attack(
+            &state,
+            who,
+            HarmAmount::new(1, 1),
+            &[(BEAT_COP, HarmAmount::new(2, 2))],
+        )
+    };
     let mut board = tabs::mount_table_at(YOU, state.clone(), asked(AGNES)).await;
     assert_eq!(tabs::docked(&board), "Agnes Baker");
-    press(&plus(&slot(&board, "Beat Cop"), "damage")).await;
+    press(&plus(&harm_tokens::slot(&board, "Beat Cop"), "damage")).await;
 
     common::click_tab(&board.root, "Roland Banks").await;
     assert!(common::absent(&board.root, ".stepper, .prompt-strip"));
@@ -650,19 +686,19 @@ async fn each_of_two_investigators_you_hold_is_assigned_on_their_own_tab() {
     assert!(common::absent(&board.root, ".inv-tab.actionable"));
 
     common::click_tab(&board.root, "Agnes Baker").await;
-    let cop = slot(&board, "Beat Cop");
-    assert_token(&cop, "damage", "1", "0 damage placed, 1 assigned", true);
-    press(&plus(&investigator_slot(&board), "horror")).await;
+    let cop = harm_tokens::slot(&board, "Beat Cop");
+    harm_tokens::assert_token(&cop, "damage", "1", "0 damage placed, 1 assigned", true);
+    press(&plus(&harm_tokens::investigator_slot(&board), "horror")).await;
     press(&confirm(&board)).await;
     assert_eq!(
         common::submitted(&mut board),
-        assigned(&[(0, 1, 0), (1, 0, 1)])
+        test_support::assign_by_id(&[(0, 1, 0), (1, 0, 1)])
     );
 
     common::arrives(&board, next_prompt(state.clone(), asked(ROLAND))).await;
     assert_eq!(tabs::docked(&board), "Roland Banks");
     assert_eq!(left(&board), ["1 damage", "1 horror"]);
-    assert!(!plus(&slot(&board, "Beat Cop"), "damage").disabled());
+    assert!(!plus(&harm_tokens::slot(&board, "Beat Cop"), "damage").disabled());
 }
 
 /// Each press of a fast pair counts, on + and on −, and a fast second click on
@@ -670,26 +706,33 @@ async fn each_of_two_investigators_you_hold_is_assigned_on_their_own_tab() {
 #[wasm_bindgen_test]
 async fn a_fast_second_press_counts_on_the_buttons_and_not_on_confirm() {
     common::inject_style();
-    let state = game((0, 0), &[BEAT_COP]);
-    let outcome = attack(&state, ROLAND, amount(2, 0), &[(BEAT_COP, amount(2, 0))]);
+    let state = game((0, 0), [BEAT_COP]);
+    let outcome = attack(
+        &state,
+        ROLAND,
+        HarmAmount::new(2, 0),
+        &[(BEAT_COP, HarmAmount::new(2, 0))],
+    );
     let mut board = common::mount_game(state, outcome).await;
-    let roland = investigator_slot(&board);
+    let roland = harm_tokens::investigator_slot(&board);
     for (button, count) in [
         (plus(&roland, "damage"), "2"),
         (minus(&roland, "damage"), "0"),
     ] {
         for press in [1, 2] {
-            click_counted(&button, press).await;
+            double_click::click_counted(&button, press).await;
         }
         assert_eq!(
-            token(&roland, "damage").text_content().as_deref(),
+            harm_tokens::token(&roland, "damage")
+                .text_content()
+                .as_deref(),
             Some(count)
         );
     }
     for press in [1, 2] {
-        click_counted(&plus(&roland, "damage"), press).await;
+        double_click::click_counted(&plus(&roland, "damage"), press).await;
     }
-    click_counted(&confirm(&board), 2).await;
+    double_click::click_counted(&confirm(&board), 2).await;
     assert!(board.rx.try_recv().is_err(), "Confirm is guarded");
 }
 
@@ -698,7 +741,7 @@ async fn a_fast_second_press_counts_on_the_buttons_and_not_on_confirm() {
 async fn the_buttons_are_named_and_keep_the_focus() {
     let warnings = WarnCapture::start();
     let board = beside_beat_cop().await;
-    let cop = slot(&board, "Beat Cop");
+    let cop = harm_tokens::slot(&board, "Beat Cop");
     let button = plus(&cop, "horror");
     for (button, name) in [
         (&button, "Assign 1 horror to Beat Cop"),

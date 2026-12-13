@@ -81,8 +81,8 @@ pub fn App() -> impl IntoView {
 ///
 /// They are the live prompt's options, the confirm anchor, whether a decision
 /// modal is up, the multi-select state with the effect that clears it, the
-/// layout of an assign prompt, and the open tab with the effect that settles it. The store, the card registry and
-/// the outbound channel are the caller's.
+/// layout of an assign prompt, and the open tab with the effect that settles
+/// it. The store, the card registry and the outbound channel are the caller's.
 ///
 /// `App` calls it, and so does the web tests' `mount_board`, so a context the
 /// app adds here reaches every board test without a test being edited.
@@ -192,8 +192,8 @@ pub fn MainColumn() -> impl IntoView {
 /// surface that submits input is a `<button>`; the hand-card toggles are not,
 /// so a fast select-then-deselect is untouched. The + and − of an assign prompt
 /// (`.step`) submit nothing, so each press of a fast pair counts. Keyboard
-/// activation reports a click count of 0 and passes. Bound in the capture phase on the board's
-/// lock wrapper, so it runs before any control's own handler.
+/// activation reports a click count of 0 and passes. Bound in the capture phase
+/// on the board's lock wrapper, so it runs before any control's own handler.
 fn swallow_repeat_button_click(ev: &MouseEvent) {
     if ev.detail() < 2 {
         return;

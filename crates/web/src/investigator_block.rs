@@ -5,6 +5,7 @@
 //! as badges, the skill band beneath it, and the stat ledger beside them. The
 //! block's deck, discard and End turn are the panel's own (`board.rs`).
 
+use card_dsl::dsl::HarmKind;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::modified_value::ModifierBreakdown;
 use game_core::engine::{ActionsAvailable, HarmAmount, OptionTarget};
@@ -52,13 +53,11 @@ pub fn InvestigatorCardView(
     let hover = Hover::beside_menu(open);
     let tile = card::card_tile(&code, Some(&instance));
     let cards = registry::use_cards();
-    let lost = (instance.accumulated_damage, instance.accumulated_horror);
+    let placed = HarmAmount::new(instance.accumulated_damage, instance.accumulated_horror);
     let badges = move |assigned: HarmAmount| {
-        let damage = (lost.0, assigned.damage);
-        let horror = (lost.1, assigned.horror);
         [
-            harm_badge(BadgeKind::Damage, damage, "health", &max_health, cards),
-            harm_badge(BadgeKind::Horror, horror, "sanity", &max_sanity, cards),
+            harm_badge(HarmKind::Damage, placed, assigned, &max_health, cards),
+            harm_badge(HarmKind::Horror, placed, assigned, &max_sanity, cards),
         ]
         .into_iter()
         .flatten()
@@ -76,20 +75,25 @@ pub fn InvestigatorCardView(
     }
 }
 
-/// The badge for the damage or horror on an investigator, `lost` already and
+/// The badge for the `kind` of harm on an investigator, `placed` already and
 /// `assigned` to them, `None` for neither. With none assigned it is titled with
-/// what is left of `maximum`, their maximum `stat`: *"2 damage, 7 of 9 health
-/// left"*.
+/// what is left of `maximum`, their maximum health for damage or sanity for
+/// horror: *"2 damage, 7 of 9 health left"*.
 ///
 /// The title of a maximum that differs from its base also gives its
 /// composition ([`modifier_label`](modified_stats::modifier_label)).
 fn harm_badge(
-    kind: BadgeKind,
-    (lost, assigned): (u8, u8),
-    stat: &str,
+    kind: HarmKind,
+    placed: HarmAmount,
+    assigned: HarmAmount,
     maximum: &ModifierBreakdown,
     cards: &CardRegistry,
 ) -> Option<Badge> {
+    let stat = match kind {
+        HarmKind::Damage => "health",
+        HarmKind::Horror => "sanity",
+    };
+    let lost = placed.of(kind);
     let total = maximum.total();
     let left = (total - i32::from(lost)).max(0);
     let composition = modified_stats::modifier_label(&format!("maximum {stat}"), maximum, cards)
@@ -97,9 +101,9 @@ fn harm_badge(
         .unwrap_or_default();
     let title = format!(
         "{lost} {}, {left} of {total} {stat} left{composition}",
-        kind.noun()
+        BadgeKind::from(kind).noun()
     );
-    Badge::harm(kind, lost, assigned, title)
+    Badge::harm(kind, placed, assigned, title)
 }
 
 /// The skill band beneath the investigator card, one section per skill.
@@ -225,8 +229,15 @@ mod tests {
             }],
         };
         let cards = &cards::TEST_REGISTRY;
-        harm_badge(BadgeKind::Damage, (lost, 0), "health", &maximum, cards)
-            .map(|badge| badge.title().to_owned())
+        let placed = HarmAmount::new(lost, 0);
+        harm_badge(
+            HarmKind::Damage,
+            placed,
+            HarmAmount::default(),
+            &maximum,
+            cards,
+        )
+        .map(|badge| badge.title().to_owned())
     }
 
     #[test]

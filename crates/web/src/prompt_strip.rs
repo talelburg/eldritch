@@ -18,10 +18,10 @@
 //! (submitting the `MultiSelect` selection), an assign prompt's tokens left to
 //! assign and its Confirm (submitting the `AssignLayout`), a skippable prompt's
 //! Pass, and a fallback Confirm for an un-anchored `Confirm` the skill-test
-//! panel is not already carrying. In a window several answer, each strip carries only
-//! its own investigator's options and a Pass for them alone (ADR 0019). A strip
-//! with nothing to say and nothing to offer renders nothing. wasm-only —
-//! submits via `OutboundTx`.
+//! panel is not already carrying. In a window several answer, each strip
+//! carries only its own investigator's options and a Pass for them alone (ADR
+//! 0019). A strip with nothing to say and nothing to offer renders nothing.
+//! wasm-only — submits via `OutboundTx`.
 
 use std::collections::BTreeSet;
 

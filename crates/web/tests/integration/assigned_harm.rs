@@ -4,18 +4,16 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::enumerate::TurnAction;
-use game_core::state::{Assignment, CardInPlay, EnemyId, GameState, GameStateBuilder, LocationId};
-use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
+use game_core::state::{Assignment, EnemyId, GameState, GameStateBuilder, LocationId};
+use game_core::test_support::{
+    self, enemy, location, seat, BoardLookup as _, CardSetup, TestSession,
+};
 use leptos::task;
 use protocol::AccountId;
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common::harm_tokens::{
-    assert_token, investigator_slot, mount_dealing, slot, to_asset, to_investigator, token,
-    token_boxes,
-};
-use crate::common::{self, BoardHandle, YOU};
+use crate::common::{self, harm_tokens, BoardHandle, YOU};
 use crate::lobby::SAM;
 use crate::tabs::{self, AGNES, ALEX, DAISY, ROLAND};
 
@@ -73,14 +71,16 @@ async fn every_account_sees_harm_assigned_until_it_is_placed() {
     for you in [YOU, SAM, ALEX] {
         let session = attack_on_agnes();
         let dog = session.state().card(AGNES, GUARD_DOG);
-        let agnes = session.state().investigators[&AGNES].card_anchor();
+        let agnes = session.state().investigator_card(AGNES);
 
         let mut board = agness_board(YOU, &session).await;
         for (slot, kind) in [
-            (slot(&board, "Guard Dog"), "damage"),
-            (investigator_slot(&board), "horror"),
+            (harm_tokens::slot(&board, "Guard Dog"), "damage"),
+            (harm_tokens::investigator_slot(&board), "horror"),
         ] {
-            let step = token(&slot, kind).parent_element().expect("a parent");
+            let step = harm_tokens::token(&slot, kind)
+                .parent_element()
+                .expect("a parent");
             common::click(&common::one(&step, ".step--plus"));
             task::tick().await;
         }
@@ -88,15 +88,15 @@ async fn every_account_sees_harm_assigned_until_it_is_placed() {
         let session = session.answer_as(AGNES, common::submitted(&mut board));
         assert_eq!(session.offered_at(&dog), 1, "the dog's reaction");
         let board = agness_board(you, &session).await;
-        assert_token(
-            &slot(&board, "Guard Dog"),
+        harm_tokens::assert_token(
+            &harm_tokens::slot(&board, "Guard Dog"),
             "damage",
             "1",
             "0 damage placed, 1 assigned",
             true,
         );
-        assert_token(
-            &investigator_slot(&board),
+        harm_tokens::assert_token(
+            &harm_tokens::investigator_slot(&board),
             "horror",
             "1",
             "0 horror placed, 1 assigned",
@@ -106,9 +106,15 @@ async fn every_account_sees_harm_assigned_until_it_is_placed() {
         let session = session.pick(dog);
         assert_eq!(session.offered_at(&agnes), 1, "Agnes's reaction");
         let board = agness_board(you, &session).await;
-        assert_token(&slot(&board, "Guard Dog"), "damage", "1", "1 damage", false);
-        assert_token(
-            &investigator_slot(&board),
+        harm_tokens::assert_token(
+            &harm_tokens::slot(&board, "Guard Dog"),
+            "damage",
+            "1",
+            "1 damage",
+            false,
+        );
+        harm_tokens::assert_token(
+            &harm_tokens::investigator_slot(&board),
             "horror",
             "1",
             "1 horror, 7 of 8 sanity left",
@@ -117,39 +123,32 @@ async fn every_account_sees_harm_assigned_until_it_is_placed() {
     }
 }
 
-/// Roland 01001 with `harm` (damage, horror) on him and a Guard Dog.
-fn roland_with_his_dog(harm: (u8, u8)) -> GameState {
+/// Roland 01001 with `harm` (damage, horror) on him and a Guard Dog in the
+/// state `dog`.
+fn roland_with_his_dog(harm: (u8, u8), dog: CardSetup) -> GameState {
     GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(
             seat(ROLAND.0)
                 .as_card("01001")
                 .harm(harm.0, harm.1)
-                .in_play([GUARD_DOG]),
+                .in_play([(GUARD_DOG, dog)]),
         )
         .build()
-}
-
-/// The Guard Dog in `game`, to change its state.
-fn guard_dog(game: &mut GameState) -> &mut CardInPlay {
-    let roland = game
-        .investigators
-        .get_mut(&ROLAND)
-        .expect("Roland is seated");
-    &mut roland.cards_in_play[0]
 }
 
 /// Roland has 2 damage and 1 horror, and is assigned 1 horror more: a dashed
 /// 2 on his horror and a solid 2 on his damage, on both images of his card.
 #[wasm_bindgen_test]
 async fn a_token_shows_placed_plus_assigned_on_the_card_and_its_large_image() {
-    let game = roland_with_his_dog((2, 1));
-    let board = mount_dealing(game, [(ROLAND, to_investigator(0, 1))]).await;
-    let slot = investigator_slot(&board);
+    let game = roland_with_his_dog((2, 1), CardSetup::default());
+    let board =
+        harm_tokens::mount_dealing(game, [(ROLAND, harm_tokens::to_investigator(0, 1))]).await;
+    let slot = harm_tokens::investigator_slot(&board);
     let check = |image: &Element| {
         let damage = "2 damage, 7 of 9 health left";
-        assert_token(image, "damage", "2", damage, false);
-        assert_token(image, "horror", "2", "1 horror placed, 1 assigned", true);
+        harm_tokens::assert_token(image, "damage", "2", damage, false);
+        harm_tokens::assert_token(image, "horror", "2", "1 horror placed, 1 assigned", true);
     };
     check(&slot);
 
@@ -162,70 +161,70 @@ async fn a_token_shows_placed_plus_assigned_on_the_card_and_its_large_image() {
 /// investigator shows on none of Roland's cards.
 #[wasm_bindgen_test]
 async fn a_deal_inside_another_hides_neither() {
-    let mut game = roland_with_his_dog((0, 0));
-    let dog = guard_dog(&mut game).instance_id;
+    let game = roland_with_his_dog((0, 0), CardSetup::default());
+    let dog = game.in_play(ROLAND, GUARD_DOG);
     let outer = Assignment {
         investigator_damage: 1,
-        ..to_asset(dog, 1, 0)
+        ..harm_tokens::to_asset(dog, 1, 0)
     };
     let inner = Assignment {
         investigator_horror: 1,
-        ..to_asset(dog, 1, 1)
+        ..harm_tokens::to_asset(dog, 1, 1)
     };
     let deals = [
         (ROLAND, outer),
         (ROLAND, inner),
-        (AGNES, to_investigator(3, 3)),
+        (AGNES, harm_tokens::to_investigator(3, 3)),
     ];
-    let board = mount_dealing(game, deals).await;
+    let board = harm_tokens::mount_dealing(game, deals).await;
 
-    let dogs = slot(&board, "Guard Dog");
-    assert_token(&dogs, "damage", "2", "0 damage placed, 2 assigned", true);
-    assert_token(&dogs, "horror", "1", "0 horror placed, 1 assigned", true);
-    let rolands = investigator_slot(&board);
-    assert_token(&rolands, "damage", "1", "0 damage placed, 1 assigned", true);
-    assert_token(&rolands, "horror", "1", "0 horror placed, 1 assigned", true);
+    let dogs = harm_tokens::slot(&board, "Guard Dog");
+    harm_tokens::assert_token(&dogs, "damage", "2", "0 damage placed, 2 assigned", true);
+    harm_tokens::assert_token(&dogs, "horror", "1", "0 horror placed, 1 assigned", true);
+    let rolands = harm_tokens::investigator_slot(&board);
+    harm_tokens::assert_token(&rolands, "damage", "1", "0 damage placed, 1 assigned", true);
+    harm_tokens::assert_token(&rolands, "horror", "1", "0 horror placed, 1 assigned", true);
 }
 
 /// On Roland, and on his Guard Dog ready and exhausted: 1 damage and 1 horror
 /// sit in the same place assigned as placed, and the pointer reaches them.
 #[wasm_bindgen_test]
 async fn an_assigned_token_sits_where_the_placed_badge_does() {
-    for exhausted in [false, true] {
-        let mut placed = roland_with_his_dog((1, 1));
-        let dog = guard_dog(&mut placed);
-        dog.exhausted = exhausted;
-        let mut assigned = roland_with_his_dog((0, 0));
-        guard_dog(&mut assigned).exhausted = exhausted;
-        dog.accumulated_damage = 1;
-        dog.accumulated_horror = 1;
+    for bare in [CardSetup::default(), test_support::exhausted()] {
+        let state = format!("{bare:?}");
+        let harmed = test_support::damage(1).and(test_support::horror(1));
+        let placed = roland_with_his_dog((1, 1), bare.clone().and(harmed));
+        let assigned = roland_with_his_dog((0, 0), bare);
         let deal = Assignment {
             investigator_damage: 1,
             investigator_horror: 1,
-            ..to_asset(guard_dog(&mut assigned).instance_id, 1, 1)
+            ..harm_tokens::to_asset(assigned.in_play(ROLAND, GUARD_DOG), 1, 1)
         };
 
-        let placed = mount_dealing(placed, []).await;
-        let assigned = mount_dealing(assigned, [(ROLAND, deal)]).await;
+        let placed = harm_tokens::mount_dealing(placed, []).await;
+        let assigned = harm_tokens::mount_dealing(assigned, [(ROLAND, deal)]).await;
         for (card, placed, assigned) in [
             (
                 "Roland",
-                investigator_slot(&placed),
-                investigator_slot(&assigned),
+                harm_tokens::investigator_slot(&placed),
+                harm_tokens::investigator_slot(&assigned),
             ),
             (
                 "the dog",
-                slot(&placed, "Guard Dog"),
-                slot(&assigned, "Guard Dog"),
+                harm_tokens::slot(&placed, "Guard Dog"),
+                harm_tokens::slot(&assigned, "Guard Dog"),
             ),
         ] {
-            let (was, is) = (token_boxes(&placed), token_boxes(&assigned));
+            let (was, is) = (
+                harm_tokens::token_boxes(&placed),
+                harm_tokens::token_boxes(&assigned),
+            );
             assert!(
                 was.iter().zip(&is).all(|(a, b)| (a - b).abs() < 0.5),
-                "{card}, exhausted {exhausted}: placed at {was:?}, assigned at {is:?}"
+                "{card}, {state}: placed at {was:?}, assigned at {is:?}"
             );
             for kind in ["damage", "horror"] {
-                let token = token(&assigned, kind);
+                let token = harm_tokens::token(&assigned, kind);
                 common::assert_badge_takes_the_pointer(&assigned, &token).await;
             }
         }
@@ -236,13 +235,12 @@ async fn an_assigned_token_sits_where_the_placed_badge_does() {
 /// token is.
 #[wasm_bindgen_test]
 async fn an_exhausted_cards_assigned_token_is_upright() {
-    let mut game = roland_with_his_dog((0, 0));
-    let dog = guard_dog(&mut game);
-    dog.exhausted = true;
-    let dog = dog.instance_id;
-    let board = mount_dealing(game, [(ROLAND, to_asset(dog, 10, 10))]).await;
+    let game = roland_with_his_dog((0, 0), test_support::exhausted());
+    let dog = game.in_play(ROLAND, GUARD_DOG);
+    let board =
+        harm_tokens::mount_dealing(game, [(ROLAND, harm_tokens::to_asset(dog, 10, 10))]).await;
     for kind in ["damage", "horror"] {
-        let token = token(&slot(&board, "Guard Dog"), kind);
+        let token = harm_tokens::token(&harm_tokens::slot(&board, "Guard Dog"), kind);
         assert_eq!(token.text_content().as_deref(), Some("10"));
         let rect = token.get_bounding_client_rect();
         assert!(
@@ -259,18 +257,16 @@ async fn an_exhausted_cards_assigned_token_is_upright() {
 /// with only one of the two. The large card on hover shows no token.
 #[wasm_bindgen_test]
 async fn a_card_whose_image_failed_shows_its_assigned_tokens_below_its_text() {
-    for exhausted in [false, true] {
-        let mut game = roland_with_his_dog((1, 0));
-        let dog = guard_dog(&mut game);
-        dog.exhausted = exhausted;
-        dog.accumulated_damage = 1;
+    for state in [CardSetup::default(), test_support::exhausted()] {
+        let game = roland_with_his_dog((1, 0), state.and(test_support::damage(1)));
+        let dog = game.in_play(ROLAND, GUARD_DOG);
         let deal = Assignment {
             investigator_horror: 2,
-            ..to_asset(dog.instance_id, 1, 1)
+            ..harm_tokens::to_asset(dog, 1, 1)
         };
-        let board = mount_dealing(game, [(ROLAND, deal)]).await;
-        let dogs = slot(&board, "Guard Dog");
-        let rolands = investigator_slot(&board);
+        let board = harm_tokens::mount_dealing(game, [(ROLAND, deal)]).await;
+        let dogs = harm_tokens::slot(&board, "Guard Dog");
+        let rolands = harm_tokens::investigator_slot(&board);
         for (slot, chips) in [
             (&dogs, ["dmg 1/3", "hor 0/1"]),
             (&rolands, ["dmg 1/9", "hor 0/5"]),
@@ -282,9 +278,9 @@ async fn a_card_whose_image_failed_shows_its_assigned_tokens_below_its_text() {
                 common::names(&chips)
             );
         }
-        assert_token(&dogs, "damage", "2", "1 damage placed, 1 assigned", true);
-        assert_token(&dogs, "horror", "1", "0 horror placed, 1 assigned", true);
-        assert_token(&rolands, "horror", "2", "0 horror placed, 2 assigned", true);
+        harm_tokens::assert_token(&dogs, "damage", "2", "1 damage placed, 1 assigned", true);
+        harm_tokens::assert_token(&dogs, "horror", "1", "0 horror placed, 1 assigned", true);
+        harm_tokens::assert_token(&rolands, "horror", "2", "0 horror placed, 2 assigned", true);
 
         for (slot, kind, left) in [
             (&dogs, "damage", true),
@@ -292,7 +288,7 @@ async fn a_card_whose_image_failed_shows_its_assigned_tokens_below_its_text() {
             (&rolands, "horror", false),
         ] {
             let tile = common::rect(slot, ".tile");
-            let token = token(slot, kind).get_bounding_client_rect();
+            let token = harm_tokens::token(slot, kind).get_bounding_client_rect();
             let below = token.top() - tile.bottom();
             assert!((0.0..10.0).contains(&below), "{kind}: {below} px below");
             let edge = if left {

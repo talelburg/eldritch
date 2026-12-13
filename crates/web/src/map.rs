@@ -285,6 +285,7 @@ fn card_token(
         {name} {note}
         {exhausted.then(|| view! { <span>" (exhausted)"</span> })}
     };
+    let badges = in_play_badges(card, HarmAmount::default());
     view! {
         <div
             class=format!("rail-marker {class}")
@@ -292,7 +293,7 @@ fn card_token(
             class:rail-marker--exhausted={exhausted}
             {..rail_hover_handlers(hover, node_hover)}
         >
-            {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card, HarmAmount::default()), token, hover)}
+            {marker_with_popover(&card.code, Some(card.clone()), badges, token, hover)}
             {
                 // wasm-only: the trigger + menu read/submit via web_sys / the
                 // wasm-only OutboundTx. On host the block is empty; `menu_opts`

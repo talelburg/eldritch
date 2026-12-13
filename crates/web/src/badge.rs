@@ -160,14 +160,21 @@ impl Badge {
         })
     }
 
-    /// The badge for a card's damage or horror, `None` for none: what is
-    /// `placed` on the card plus what is `assigned` to it, as one number.
+    /// The badge for a card's `kind` of harm, `None` for none: what is `placed`
+    /// on the card plus what is `assigned` to it, as one number.
     ///
     /// While any is assigned it says how much is which (*"2 damage placed, 1
     /// assigned"*), and otherwise `placed_title`. Every damage and horror badge
     /// that can count assigned harm is made here.
     #[must_use]
-    pub fn harm(kind: BadgeKind, placed: u8, assigned: u8, placed_title: String) -> Option<Self> {
+    pub fn harm(
+        kind: HarmKind,
+        placed: HarmAmount,
+        assigned: HarmAmount,
+        placed_title: String,
+    ) -> Option<Self> {
+        let (placed, assigned) = (placed.of(kind), assigned.of(kind));
+        let kind = BadgeKind::from(kind);
         if assigned == 0 {
             return Self::titled(kind, placed, placed_title);
         }
@@ -221,16 +228,17 @@ pub(crate) fn use_kind_label(kind: UseKind) -> &'static str {
 /// each non-zero count a badge.
 #[must_use]
 pub fn in_play_badges(inst: &CardInPlay, assigned: HarmAmount) -> Vec<Badge> {
-    let harm = |kind: BadgeKind, placed: u8, assigned: u8| {
-        let title = format!("{placed} {}", kind.noun());
+    let placed = HarmAmount::new(inst.accumulated_damage, inst.accumulated_horror);
+    let harm = |kind: HarmKind| {
+        let title = format!("{} {}", placed.of(kind), BadgeKind::from(kind).noun());
         Badge::harm(kind, placed, assigned, title)
     };
     inst.uses
         .iter()
         .map(|(kind, n)| Badge::uses(*kind, *n))
         .chain([
-            harm(BadgeKind::Damage, inst.accumulated_damage, assigned.damage),
-            harm(BadgeKind::Horror, inst.accumulated_horror, assigned.horror),
+            harm(HarmKind::Damage),
+            harm(HarmKind::Horror),
             Badge::new(BadgeKind::Clues, inst.clues),
             Badge::new(BadgeKind::Doom, inst.doom),
             Badge::new(BadgeKind::Resources, inst.resources),

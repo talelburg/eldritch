@@ -39,16 +39,9 @@ pub fn assigned_harm(
         if deal.investigator != investigator {
             continue;
         }
-        let shares = &deal.assignment;
-        let damage = shares.asset_damage.iter().map(|(card, n)| (*card, *n));
-        for (card, n) in damage.chain([(investigator_card, shares.investigator_damage)]) {
+        for (card, share) in deal.assignment.by_card(investigator_card) {
             let harm = assigned.entry(card).or_default();
-            harm.damage = harm.damage.saturating_add(n);
-        }
-        let horror = shares.asset_horror.iter().map(|(card, n)| (*card, *n));
-        for (card, n) in horror.chain([(investigator_card, shares.investigator_horror)]) {
-            let harm = assigned.entry(card).or_default();
-            harm.horror = harm.horror.saturating_add(n);
+            *harm = harm.saturating_add(share);
         }
     }
     assigned

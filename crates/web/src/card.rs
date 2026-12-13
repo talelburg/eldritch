@@ -21,7 +21,7 @@ use leptos::prelude::*;
 
 use crate::assign_layout::{self, AssignLayout};
 use crate::assigned_harm::CardDeal;
-use crate::badge::{assigned_tokens, in_play_badges, use_kind_label, Badge, BadgeKind};
+use crate::badge::{self, Badge, BadgeKind};
 use crate::card_image::{CardImage, Frame};
 use crate::glyph::{self, Glyph};
 use crate::interaction::{self, MultiSelect};
@@ -266,7 +266,7 @@ pub fn card_face(kind: &CardKind) -> Option<CardFace> {
 pub fn live_state_chips(inst: &CardInPlay, kind: &CardKind) -> Vec<String> {
     let mut chips = Vec::new();
     for (use_kind, n) in &inst.uses {
-        chips.push(format!("{n} {}", use_kind_label(*use_kind)));
+        chips.push(format!("{n} {}", badge::use_kind_label(*use_kind)));
     }
     let (health, sanity) = match kind {
         CardKind::Asset { health, sanity, .. } => (*health, *sanity),
@@ -533,10 +533,11 @@ pub(crate) fn image_with_popover(
 /// ([`Badge::harm`]).
 ///
 /// A badge that counts assigned harm is drawn beside the framed image
-/// ([`assigned_tokens`]) in place of on it, so the slot is `position: relative`
-/// and the image's size. Each kind this account can assign to the card now has
-/// a [`stepper`](assign_layout::stepper) there instead. The large image counts
-/// the layout in progress too, without its buttons.
+/// ([`assigned_tokens`](badge::assigned_tokens)) in place of on it, so the slot
+/// is `position: relative` and the image's size. Each kind this account can
+/// assign to the card now has a [`stepper`](assign_layout::stepper) there
+/// instead. The large image counts the layout in progress too, without its
+/// buttons.
 pub(crate) fn dealt_image_with_popover(
     code: CardCode,
     badges: impl Fn(HarmAmount) -> Vec<Badge> + Clone + Send + Sync + 'static,
@@ -552,17 +553,14 @@ pub(crate) fn dealt_image_with_popover(
         let offer = offer.as_ref().map(|(layout, option)| (*layout, option.id));
         move || {
             let laid_out = offer.map_or_else(HarmAmount::default, |(layout, id)| layout.share(id));
-            HarmAmount {
-                damage: assigned.damage.saturating_add(laid_out.damage),
-                horror: assigned.horror.saturating_add(laid_out.horror),
-            }
+            assigned.saturating_add(laid_out)
         }
     };
     let badges_now = move || badges(assigned_now());
 
     // The kinds with a stepper, and those steppers.
     let limit = offer.as_ref().and_then(|(_, option)| option.limit);
-    let kinds: Vec<HarmKind> = [HarmKind::Damage, HarmKind::Horror]
+    let kinds: Vec<HarmKind> = HarmKind::ALL
         .into_iter()
         .filter(|kind| limit.is_some_and(|limit| limit.of(*kind) > 0))
         .collect();
@@ -586,7 +584,7 @@ pub(crate) fn dealt_image_with_popover(
     let in_slot = image.view_with_badges(Frame::Slot, on_image, Some(hover), fallback);
     view! {
         {in_slot}
-        {assigned_tokens(&beside, steppers.unwrap_or_default(), hover)}
+        {badge::assigned_tokens(&beside, steppers.unwrap_or_default(), hover)}
         {large_image(image, code, badges_now, Some(in_play), hover)}
     }
 }
@@ -701,7 +699,7 @@ pub fn InPlayCardView(instance: CardInPlay, #[prop(optional)] deal: CardDeal) ->
     let exhausted = instance.exhausted;
     let badges = {
         let instance = instance.clone();
-        move |assigned| in_play_badges(&instance, assigned)
+        move |assigned| badge::in_play_badges(&instance, assigned)
     };
     let tile = card_tile(&code, Some(&instance));
     let pending = interaction::pending_options_untracked();

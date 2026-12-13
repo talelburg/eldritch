@@ -709,8 +709,9 @@ a { color: var(--accent); }
     display: flex; align-items: center; gap: 0.75rem;
     background: linear-gradient(90deg, var(--prompt-bg), var(--surface)); color: var(--text);
     border: 2px solid var(--accent); border-radius: 4px; padding: 0.5rem 1rem;
-    flex-wrap: wrap;
 }
+/* A large deal's tokens take a second line rather than run off the strip. */
+.prompt-strip:has(.left-to-assign) { flex-wrap: wrap; }
 .prompt-strip { animation: prompt-strip-in 0.6s ease-out; }
 .lead-strip { margin: 0.25rem 0; }
 .strip-name { font-weight: bold; white-space: nowrap; }

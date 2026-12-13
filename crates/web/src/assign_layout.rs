@@ -109,7 +109,7 @@ impl AssignLayout {
     pub fn left(self) -> HarmAmount {
         self.read(|live, shares| {
             let mut left = live.asked;
-            for kind in [HarmKind::Damage, HarmKind::Horror] {
+            for kind in HarmKind::ALL {
                 for share in shares.values() {
                     *left.of_mut(kind) -= share.of(kind);
                 }

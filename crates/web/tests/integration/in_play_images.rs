@@ -14,7 +14,7 @@ use game_core::engine::EngineOutcome;
 use game_core::state::{
     CardCode, CardInPlay, CardInstanceId, Enemy, GameStateBuilder, InvestigatorId, Owner, UseKind,
 };
-use game_core::test_support::{clues, enemy, horror, seat, uses};
+use game_core::test_support::{self, clues, enemy, horror, seat, uses};
 use leptos::prelude::*;
 use leptos::task;
 use wasm_bindgen_test::*;
@@ -121,16 +121,16 @@ async fn the_pointer_reaches_the_damage_and_horror_badges_in_the_dock() {
             .as_card(GHOUL_MINION)
             .damage(1)
             .engaged_with(InvestigatorId(1));
+        let mut cop = horror(1);
         if exhausted {
             minion = minion.exhausted();
+            cop = cop.and(test_support::exhausted());
         }
-        let mut state = GameStateBuilder::new()
+        let state = GameStateBuilder::new()
             .with_registries(cards::TEST_REGISTRIES)
-            .with_seat(seat(1).as_card("01001").in_play([(BEAT_COP, horror(1))]))
+            .with_seat(seat(1).as_card("01001").in_play([(BEAT_COP, cop)]))
             .with_enemy(minion)
             .build();
-        let roland = state.investigators.get_mut(&InvestigatorId(1));
-        roland.expect("Roland is seated").cards_in_play[0].exhausted = exhausted;
         let root = common::mount_game(state, EngineOutcome::Done).await.root;
 
         for (zone, name, kind, title) in [
