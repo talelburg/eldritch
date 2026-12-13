@@ -19,8 +19,8 @@ use crate::card;
 use crate::controls::AnchoredControl;
 use crate::glyph;
 use crate::modified_stats::{self, ModifiedStats};
-use crate::popover::Hover;
-use crate::{interaction, names, registry};
+use crate::popover::{Hover, Popover};
+use crate::{composition, interaction, names, registry};
 
 /// The investigator card as their card image, the front, with the image at
 /// native size in its hover popover. The slot's image falls back to the
@@ -113,6 +113,10 @@ fn harm_badge(
 /// The values are the modified ones (`stats`). One that differs from its
 /// base is marked with its direction, and its name is its composition
 /// ([`modifier_label`](modified_stats::modifier_label)).
+///
+/// Every section, modified or not, hovers to its value's
+/// [`Composition`](composition::Composition), in a popover rendered beside the
+/// section rather than in it.
 pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
     let cards = registry::use_cards();
     let sections: Vec<_> = stats
@@ -121,19 +125,22 @@ pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
         .map(|(skill, modified)| {
             let glyph = glyph::for_skill(*skill);
             let value = modified.total();
-            let name = modified_stats::modifier_label(names::skill_name(*skill), modified, cards)
+            let skill_name = names::skill_name(*skill);
+            let name = modified_stats::modifier_label(skill_name, modified, cards)
                 .unwrap_or_else(|| format!("{} {value}", glyph.name));
+            let composition = composition::composition(skill_name, "Printed", modified, cards);
+            let hover = Hover::new();
             let class = format!(
                 "skill-band-section skill-band-section--{} {}",
                 glyph.token,
                 modified_stats::modifier_class(modified)
             );
             view! {
-                <div class=class role="img" title=name.clone() aria-label=name>
-                    // The section's title names the glyph and the value both.
+                <div class=class role="img" aria-label={name} {..hover.handlers()}>
                     {glyph::untitled(glyph)}
                     <span class="skill-band-value">{value}</span>
                 </div>
+                <Popover hover=hover>{composition::view(composition.clone())}</Popover>
             }
         })
         .collect();

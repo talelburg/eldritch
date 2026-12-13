@@ -12,6 +12,7 @@ pub mod card;
 pub mod card_image;
 pub mod card_modal;
 pub mod choice_row;
+pub mod composition;
 pub mod controls;
 pub mod decision;
 pub mod delete_game;

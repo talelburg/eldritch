@@ -7,14 +7,19 @@
 //! `card::render_segments`), the moment the pointer enters the host.
 //!
 //! The host owns the hover: it creates a [`Hover`], spreads
-//! [`Hover::handlers`] onto itself, and places a [`Popover`] inside itself. The host, not the
-//! popover, is what the pointer enters, because a host can be covered by a
-//! layer of its own (a map node's `.menu-hit` lies over its card). The popover
+//! [`Hover::handlers`] onto itself, and places a [`Popover`] beside itself, or
+//! inside where nothing about the host can break one. The host, not the popover,
+//! is what the pointer enters, because a host can be covered by a layer of its
+//! own (a map node's `.menu-hit` lies over its card). The popover
 //! is `position: fixed` at the pointer, so no `overflow` ancestor clips it, and
 //! it takes no pointer events, so it never steals the hover from its host. It
 //! opens away from the window's nearer edges, so it stays on screen wherever
 //! its host sits: above the pointer in the hand along the bottom, left of it
 //! in the round band down the right.
+//!
+//! An ancestor's `transform`, `clip-path`, `mask-image` or `opacity` does reach
+//! a fixed popover: it opens misplaced and turned, cut away, or faded. A host
+//! styled with one of them renders its popover beside itself.
 //!
 //! It needs no context, so a component mounted on its own in a test can host
 //! one.

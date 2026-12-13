@@ -8,7 +8,7 @@ use game_core::card_registry::CardRegistry;
 use game_core::engine::modified_value::{
     self, Contribution, ContributionSource, ModifiedQuantity, ModifierBreakdown, ReadContext,
 };
-use game_core::state::{GameState, InvestigatorId, ModifierTarget};
+use game_core::state::{CardCode, GameState, InvestigatorId, ModifierTarget};
 
 use crate::{card, names};
 
@@ -68,15 +68,25 @@ pub fn modifier_label(
     let modifiers: String = value
         .contributions
         .iter()
-        .map(|Contribution { source, delta }| {
-            // TODO(#572): name a recorded row's source once one outlives its test.
-            let ContributionSource::Card { code, .. } = source else {
-                unreachable!("a read outside a test folds no recorded row: {source:?}");
-            };
-            [", ", &names::card_name(cards, code), &format!(" {delta:+}")].concat()
+        .map(|contribution| {
+            let card = names::card_name(cards, contributing_card(contribution));
+            format!(", {card} {:+}", contribution.delta)
         })
         .collect();
     Some(format!("{name} {total}: printed {}{modifiers}", value.base))
+}
+
+/// The card behind `contribution`, one read outside a skill test.
+///
+/// # Panics
+///
+/// On a recorded modifier, which a read outside a test doesn't fold.
+pub(crate) fn contributing_card(contribution: &Contribution) -> &CardCode {
+    // TODO(#572): name a recorded row's source once one outlives its test.
+    let ContributionSource::Card { code, .. } = &contribution.source else {
+        unreachable!("a read outside a test folds no recorded row: {contribution:?}");
+    };
+    code
 }
 
 /// The classes marking `value` as modified and which way it moved, empty when

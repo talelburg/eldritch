@@ -682,6 +682,11 @@ a { color: var(--accent); }
     display: flex; flex-direction: column; gap: 0.25rem; text-align: left;
 }
 .popover-title { font-weight: 600; }
+/* A modified value's composition (`composition.rs`): the base and each card on
+   a row, its number against the right edge. It is short, so its popover fits it. */
+.popover:has(> .composition) { width: max-content; max-width: 20rem; }
+.composition-row { display: flex; justify-content: space-between; gap: 1.5em; }
+.composition-amount { font-variant-numeric: tabular-nums; }
 /* A popover opens away from the window's nearer edges (`popover.rs` picks the
    direction from where the pointer is), so it stays on screen: its inline
    corner is the one nearest the pointer, and these move the box to that
@@ -1307,6 +1312,7 @@ a { color: var(--accent); }
     flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center;
     gap: 0.25em; padding: 0.1em 0; font-size: 0.85em; line-height: 1.2;
     color: var(--skill-glyph); font-weight: 700; font-variant-numeric: tabular-nums;
+    cursor: help;
 }
 .skill-band-section > .glyph { font-size: 1.1em; }
 .skill-band-section--willpower { background: var(--skill-willpower); }
@@ -1317,7 +1323,6 @@ a { color: var(--accent); }
    from the printed one. On the band it sits in the section's corner, out of
    the flow, in the band's parchment, since green or red would be lost on the
    skill colours. */
-.modified { cursor: help; }
 .modified--up::after { content: "▲"; }
 .modified--down::after { content: "▼"; }
 .skill-band-section.modified { position: relative; }

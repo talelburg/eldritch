@@ -22,6 +22,8 @@ const ROLAND: &str = "01001";
 /// Daisy Walker: *"You may take an additional action during your turn, which
 /// can only be used on \[\[Tome\]\] \[action\] abilities."*
 const DAISY: &str = "01002";
+/// Beat Cop: *"You get +1 \[combat\]."*
+const BEAT_COP: &str = "01018";
 /// Leo De Luca: *"You may take an additional action during your turn."*
 const LEO: &str = "01048";
 
@@ -361,23 +363,67 @@ async fn the_skill_band_reads_each_skill_on_its_colour() {
     assert_eq!(band_sections(&block), rolands_band());
 }
 
-/// Hovering anywhere on a section, its glyph included, shows its skill and
-/// value: the section carries the one title, and nothing inside it a title of
-/// its own that would show just the skill's name over the glyph.
+/// The composition the one open popover under `root` lists: its heading, then
+/// each row's label and number.
+fn open_composition(root: &Element) -> (String, Vec<(String, String)>) {
+    assert_eq!(common::count(root, ".popover"), 1, "one popover is open");
+    let popover = common::one(root, ".popover");
+    let rows = common::all(&popover, ".composition-row")
+        .iter()
+        .map(|row| {
+            (
+                common::text_of(row, ".composition-label"),
+                common::text_of(row, ".composition-amount"),
+            )
+        })
+        .collect();
+    (common::text_of(&popover, ".popover-title"), rows)
+}
+
+/// Roland with Beat Cop in play: each section, the three unmodified ones
+/// included, opens its value's composition while the pointer is on it. No native tooltip shows over the popover.
 #[wasm_bindgen_test]
-async fn hovering_a_band_section_names_its_skill_and_value() {
-    let block = rolands_block().await;
-    for section in common::all(&block, ".investigator-card .skill-band-section") {
-        let label = section.get_attribute("aria-label").unwrap_or_default();
-        assert_eq!(
-            section.get_attribute("title"),
-            Some(label.clone()),
-            "the section's title is its name"
-        );
+async fn hovering_a_band_section_opens_its_values_composition() {
+    common::inject_style();
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).as_card(ROLAND).at(HERE).in_play([BEAT_COP]))
+        .open_turn(INV)
+        .build();
+    let root = common::mount_board(
+        common::hello(state, EngineOutcome::Done),
+        &cards::TEST_REGISTRY,
+    )
+    .await
+    .root;
+    let sections = common::all(&root, ".investigator-card .skill-band-section");
+    let expected = [
+        ("willpower 3", "Willpower 3", vec![("Printed", "3")]),
+        ("intellect 3", "Intellect 3", vec![("Printed", "3")]),
+        (
+            "Combat 5: printed 4, Beat Cop +1",
+            "Combat 5",
+            vec![("Printed", "4"), ("Beat Cop", "+1")],
+        ),
+        ("agility 2", "Agility 2", vec![("Printed", "2")]),
+    ];
+    assert_eq!(sections.len(), expected.len());
+    for (section, (name, heading, rows)) in sections.iter().zip(expected) {
+        assert_eq!(section.get_attribute("aria-label").as_deref(), Some(name));
         assert!(
-            common::absent(&section, "[title]"),
-            "{label}: nothing inside the section titles itself"
+            !section.has_attribute("title") && common::absent(section, "[title]"),
+            "{name}: neither the section nor anything in it titles itself"
         );
+
+        common::hover(section).await;
+        let rows = rows
+            .into_iter()
+            .map(|(label, amount)| (label.to_owned(), amount.to_owned()))
+            .collect();
+        assert_eq!(open_composition(&root), (heading.to_owned(), rows));
+        common::unhover(section).await;
+        assert!(common::absent(&root, ".popover"), "{name}: closed again");
     }
 }
 
