@@ -198,7 +198,7 @@ pub(super) fn damage_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8, by: Optio
 /// already-`accumulated_*`. The caller ([`build_soakers`]) derives these
 /// so [`eligible_targets`] stays a pure function with no registry coupling.
 #[derive(Debug)]
-pub(super) struct Soaker {
+pub(crate) struct Soaker {
     /// The asset instance that may soak.
     pub instance: CardInstanceId,
     /// Remaining damage capacity (printed health − accumulated damage).
@@ -529,7 +529,7 @@ pub(crate) fn deal_harm(
 /// (printed stat − accumulated). An asset with `health: None` can't soak
 /// damage; `sanity: None` can't soak horror. Assets with both capacities
 /// exhausted (or non-asset cards) are skipped.
-fn build_soakers(
+pub(crate) fn build_soakers(
     state: &GameState,
     reg: &CardRegistry,
     investigator: InvestigatorId,

@@ -23,7 +23,7 @@ use game_core::event::Event;
 use game_core::state::{
     GameStateBuilder, InvestigatorId, LocationId, Phase, UpkeepPhaseFrame, UpkeepResume,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 /// Cover Up 01007: *"Revelation - Put Cover Up into play in your threat area,
@@ -66,7 +66,7 @@ fn deck_out_horror_offers_the_soak_to_a_sanity_bearing_asset() {
     assert_eq!(session.state().investigators[&INV].horror(), 0);
 
     // Take it on the investigator: the player's choice, not the soak-first default.
-    let session = session.pick(me);
+    let session = session.assign([(me, Share::horror(1))]);
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().investigators[&INV].horror(), 1);
     let rosary_card = session.state().investigators[&INV]
@@ -83,7 +83,7 @@ fn deck_out_horror_lands_before_the_drawn_weakness_revelation_resolves() {
     // deck pulls it. Rosary in play, so answer the soak on the investigator.
     let session = draw_from_empty_deck(&[COVER_UP]);
     let me = session.state().investigators[&INV].card_anchor();
-    let session = session.pick(me);
+    let session = session.assign([(me, Share::horror(1))]);
 
     session.assert_at_turn_menu(INV);
     // The horror completes the draw before the Revelation resolves.
@@ -184,7 +184,7 @@ fn upkeep_deck_out_soak_prompt_holds_the_next_investigators_draw() {
         }
     );
 
-    let session = session.pick(OptionTarget::CardInstance(rosary));
+    let session = session.assign([(OptionTarget::CardInstance(rosary), Share::horror(1))]);
     let rosary_card = session.state().investigators[&INV]
         .cards_in_play
         .iter()

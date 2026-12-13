@@ -27,7 +27,7 @@ use game_core::state::{
     AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume, CardCode, Continuation,
     GameState, GameStateBuilder, InvestigatorId, LocationId, Status,
 };
-use game_core::test_support::{self, location, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{self, location, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 /// *"\[fast\] Exhaust and take 1 horror: gain 1 resource."*
@@ -135,7 +135,7 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
 
     // Take it on the investigator: the effect resolves once it is placed.
     let me = session.state().investigators[&INV].card_anchor();
-    let session = session.pick(me);
+    let session = session.assign([(me, Share::horror(1))]);
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().investigators[&INV].horror(), 1);
     assert_eq!(session.state().investigators[&INV].resources, 1);
@@ -222,7 +222,7 @@ fn a_harm_cost_soaked_by_an_asset_is_still_paid() {
     let action = activate(&state, FAST_PROBE);
     let session = TestSession::new(state, REGISTRIES)
         .take(&action)
-        .pick(OptionTarget::CardInstance(rosary));
+        .assign([(OptionTarget::CardInstance(rosary), Share::horror(1))]);
 
     session.assert_at_turn_menu(INV);
     let investigator = &session.state().investigators[&INV];

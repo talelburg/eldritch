@@ -14,6 +14,7 @@ use crate::state::{
     FastWindowFrame, FastWindowKind, GameState, GameStateBuilder, InvestigatorId, PhaseStep,
     SkillKind,
 };
+use crate::test_support::deal::{DealAnswer, Share};
 use crate::test_support::resolver::{
     self, card_codes, drain_with_applier, hand_options_of, is_turn_menu, options_at,
     resolve_commit_codes, sole_option_at, turn_action_option, ChoiceResolver, ScriptedResolver,
@@ -610,6 +611,35 @@ impl TestSession {
         );
         let anchor = self.state.investigators[&investigator].card_anchor();
         self.pick(anchor)
+    }
+
+    /// Step: assign the whole deal of damage and horror the session rests at,
+    /// naming each card by its anchor and its [`Share`], then drain:
+    /// `assign([(cop, Share::damage(1)), (me, Share::damage(1))])`. The order
+    /// the cards are named in means nothing.
+    ///
+    /// Only what there is a choice about is named. Damage or horror that no
+    /// asset can take goes to the investigator without being asked for, so it
+    /// is left out. Every point of a kind some asset can take is named, the
+    /// investigator's included, even one left over once the assets are full.
+    ///
+    /// The points are applied back to back and drained once, after the last,
+    /// so the reply policy never answers part of the deal. A rejected answer
+    /// leaves the session where it was, with nothing assigned.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless the session rests at a deal's assignment, or if a named
+    /// card is not offered any of it, is named twice, is named with an empty
+    /// share or with more than would defeat it, or if the shares don't add up
+    /// to what the deal asks for.
+    #[track_caller]
+    pub fn assign(self, shares: impl IntoIterator<Item = (OptionTarget, Share)>) -> Self {
+        let shares: Vec<(OptionTarget, Share)> = shares.into_iter().collect();
+        let answer = DealAnswer::new(&self.state, self.registries.cards, &shares);
+        let request = self.prompt().clone();
+        let registries = self.registries;
+        self.advance(|state| answer.apply(state, request, registries))
     }
 
     /// The id of the one option of the current prompt whose anchor is

@@ -6,7 +6,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::state::{CardInstanceId, GameState, GameStateBuilder, InvestigatorId, LocationId};
-use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{enemy, location, seat, BoardLookup as _, Share, TestSession};
 
 const GUARD_DOG: &str = "01021"; // Ally, 3 health / 1 sanity, retaliate reaction
 
@@ -62,11 +62,12 @@ fn two_damage_attack_splits_one_to_guard_dog_one_to_self() {
     let me = state.investigators[&INV].card_anchor();
 
     // EndTurn → enemy phase → distribution prompt (Guard Dog has capacity).
-    // First point → Guard Dog; still contested → second prompt → self.
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
-        .pick(OptionTarget::CardInstance(dog))
-        .pick(me.clone());
+        .assign([
+            (OptionTarget::CardInstance(dog), Share::damage(1)),
+            (me, Share::damage(1)),
+        ]);
 
     // The distribution is complete but nothing is placed: Guard Dog is in the
     // assignment, so its `when` cell opens between the two rules steps,
@@ -111,8 +112,7 @@ fn player_may_decline_to_soak_taking_all_damage() {
     // Both points to the investigator — decline to soak.
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
-        .pick(me.clone())
-        .pick(me);
+        .assign([(me, Share::damage(2))]);
 
     assert_eq!(
         session.state().investigators[&INV].damage(),

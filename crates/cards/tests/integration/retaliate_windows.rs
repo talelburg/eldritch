@@ -42,7 +42,7 @@ use game_core::state::{
     CardCode, ChaosBag, ChaosToken, Continuation, EnemyId, GameState, GameStateBuilder,
     InvestigatorId, LocationId, SkillKind,
 };
-use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 /// Dodge (01023): Neutral Tactic, Fast, before-attack cancel reaction.
@@ -143,7 +143,7 @@ fn guard_dog_retaliates_against_retaliate_and_skill_test_ends() {
     // suspend, before anything is placed.
     // The retaliate's damage prompts the soak distribution: assign it
     // onto Guard Dog → soak window opens.
-    let session = fight_committing_nothing(session).pick(dog.clone());
+    let session = fight_committing_nothing(session).assign([(dog.clone(), Share::damage(1))]);
     let state = session.state();
 
     assert_ne!(

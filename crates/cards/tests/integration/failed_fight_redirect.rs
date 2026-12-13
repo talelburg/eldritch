@@ -22,7 +22,9 @@ use game_core::state::{
     AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
     LocationId, SkillKind, UseKind,
 };
-use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{
+    enemy, location, seat, uses, BoardLookup as _, Seat, Share, TestSession,
+};
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
 /// Ghoul Priest (01116): fight 4, health 5 per investigator, attack 2 / 2,
@@ -230,7 +232,7 @@ fn the_teammate_soaks_the_redirect_and_guard_dog_stays_silent() {
         "the soak prompt is Roland's: {:?}",
         session.prompt(),
     );
-    let session = session.pick(OptionTarget::CardInstance(dog));
+    let session = session.assign([(OptionTarget::CardInstance(dog), Share::damage(1))]);
 
     // No Guard Dog window: the next stop is Agnes's turn, after the Retaliate.
     session.assert_at_turn_menu(AGNES);
