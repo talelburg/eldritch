@@ -133,9 +133,11 @@ pub fn view(glyph: &'static Glyph) -> impl IntoView {
     }
 }
 
-/// A glyph inside an element that names it itself: the same span with no
-/// title or label of its own, hidden from assistive technology, so the
-/// element's own title shows wherever the pointer rests on it.
+/// A glyph inside an element that names it itself.
+///
+/// The same span with no title or label of its own, hidden from assistive
+/// technology, so no native tooltip of the glyph's opens over the element's own
+/// hover.
 pub fn untitled(glyph: &'static Glyph) -> impl IntoView {
     let class = format!("glyph glyph--{}", glyph.token);
     view! { <span class=class aria-hidden="true">{glyph.codepoint.to_string()}</span> }

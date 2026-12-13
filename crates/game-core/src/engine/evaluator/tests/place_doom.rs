@@ -168,7 +168,11 @@ fn place_doom_nests_in_choose_one_and_if() {
         may_advance: true,
     };
     assert_eq!(
-        run(&mut cx, &dsl::choose_one([("Place 1 doom", place(1))]), ctx),
+        run(
+            &mut cx,
+            &dsl::choose_one([("Place 1 doom", place(1))]),
+            ctx.clone()
+        ),
         EngineOutcome::Done
     );
     assert_eq!(

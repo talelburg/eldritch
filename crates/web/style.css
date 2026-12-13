@@ -646,9 +646,10 @@ a { color: var(--accent); }
    `.has-menu` rather than on `.actionable`, because a rail token can be the
    node's only actionable surface and its menu needs the same band (#847). */
 .map-location.has-menu { z-index: 20; }
-/* The same lift for a node whose popover is open: the popover is fixed, but it
-   still paints inside its node's band, under every later node. */
-.map-location.popover-open { z-index: 21; }
+/* The same lift for a node with a popover open, its own, a marker's or a header
+   badge's: the popover is fixed, but it still paints inside its node's band,
+   under every later node. */
+.map-location:has(.popover) { z-index: 21; }
 /* Glow and cursor go on the card and its hit-layer, never on the node: the node
    also spans the token rail, and a rail token that shows a pointer while the
    hit-layer doesn't reach it is advertising a click that does nothing. Rail
@@ -682,6 +683,17 @@ a { color: var(--accent); }
     display: flex; flex-direction: column; gap: 0.25rem; text-align: left;
 }
 .popover-title { font-weight: 600; }
+/* A modified value's composition (`composition.rs`): the base and each card or
+   token on a row, its number against the right edge. It is short, as a line of
+   plain text is, so its popover fits it. An automatic result is a sentence
+   rather than a number, so it follows its cause, over the dimmed rows it
+   overrode. */
+.popover:has(> :is(.composition, .popover-text)) { width: max-content; max-width: 20rem; }
+.composition-row { display: flex; justify-content: space-between; gap: 1.5em; }
+.composition-row--automatic { justify-content: flex-start; gap: 0.4em; }
+.composition-row--overridden { opacity: 0.55; }
+.composition-amount { font-variant-numeric: tabular-nums; }
+.composition-preview { border-top: 1px solid var(--line-soft); padding-top: 0.25rem; }
 /* A popover opens away from the window's nearer edges (`popover.rs` picks the
    direction from where the pointer is), so it stays on screen: its inline
    corner is the one nearest the pointer, and these move the box to that
@@ -951,6 +963,9 @@ a { color: var(--accent); }
 .skill-test-panel p { margin: 0.25rem 0; }
 .skill-test-panel .stp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .skill-test-panel .stp-header { font-weight: bold; }
+/* The total and the difficulty hover to what they are made of. On the pill the
+   pointer stays the button's, which a click on a number expands too. */
+.skill-test-panel p > .stp-number { cursor: help; }
 /* Collapsed: the panel shrinks to its one-line pill, which expands it
    on a click. */
 .skill-test-panel.collapsed { min-width: 0; padding: 0.25rem 0.6rem; }
@@ -1152,6 +1167,12 @@ a { color: var(--accent); }
 .popover:has(> .card-image--hover:not(.broken)) {
     width: auto; padding: 0; border: none; background: none; box-shadow: none;
 }
+/* A line under the card, a map marker's stats: with no frame around the image,
+   it has a ground of its own. */
+.popover:has(> .card-image--hover:not(.broken)) > .popover-note {
+    padding: 0.4rem 0.6rem; background: var(--surface);
+    border: 1px solid var(--accent-line); border-radius: 4px;
+}
 
 /* === #1437 card backs === */
 /* A face-down card (`CardBack` in `card_image.rs`): the generic back of the
@@ -1218,9 +1239,9 @@ a { color: var(--accent); }
     font-size: 0.75em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
     color: var(--text); border: 1px solid var(--shadow-modal); box-shadow: 0 1px 3px var(--shadow-modal);
 }
-/* On a card in a slot, damage and horror take the pointer, so their title
-   shows: what is left of an investigator's health, say. The card's menu
-   hit-layer still lies over them. */
+/* On a card in a slot, damage and horror take the pointer, to open a popover:
+   the maximum health an investigator's damage counts towards, say. The card's
+   menu hit-layer still lies over them. */
 .card-image--slot > .corner-badges > :is(.corner-badge--damage, .corner-badge--horror) {
     pointer-events: auto; cursor: help;
 }
@@ -1307,6 +1328,7 @@ a { color: var(--accent); }
     flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center;
     gap: 0.25em; padding: 0.1em 0; font-size: 0.85em; line-height: 1.2;
     color: var(--skill-glyph); font-weight: 700; font-variant-numeric: tabular-nums;
+    cursor: help;
 }
 .skill-band-section > .glyph { font-size: 1.1em; }
 .skill-band-section--willpower { background: var(--skill-willpower); }
@@ -1317,7 +1339,6 @@ a { color: var(--accent); }
    from the printed one. On the band it sits in the section's corner, out of
    the flow, in the band's parchment, since green or red would be lost on the
    skill colours. */
-.modified { cursor: help; }
 .modified--up::after { content: "▲"; }
 .modified--down::after { content: "▼"; }
 .skill-band-section.modified { position: relative; }
@@ -1412,8 +1433,6 @@ a { color: var(--accent); }
    broken marker's text token says "(exhausted)" itself. */
 .rail-marker--exhausted > .card-image--marker:not(.broken) { transform: rotate(90deg); }
 .rail-marker--exhausted > .card-image--marker:not(.broken) .corner-badge { transform: rotate(-90deg); }
-/* A marker's open popover lifts its node, as the node's own does. */
-.map-location:has(.rail-marker .popover) { z-index: 21; }
 
 /* === #1431 tight scenario row, floating resolution banner === */
 /* The board's header is the scenario row alone, as tall as its act and agenda

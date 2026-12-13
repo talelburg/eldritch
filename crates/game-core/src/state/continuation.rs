@@ -13,6 +13,7 @@ use card_dsl::dsl::{
 use serde::{Deserialize, Serialize};
 
 use crate::engine::evaluator::{EachBinding, EvalContext};
+use crate::engine::modified_value::ModifierBreakdown;
 use crate::engine::{HarmAmount, NativeOp, OptionTarget, PromptNature, TimingEvent};
 use crate::state::ability_source::{AbilityAddress, AbilitySource};
 use crate::state::card::{CardCode, CardInPlay, CardInstanceId, Owner};
@@ -605,10 +606,14 @@ pub enum ActionResume {
     /// ability's declaration is fixed at activation (not board-dependent), and
     /// the source may have self-discarded as a cost (First Aid 01019 depleting
     /// its last supply), so a live re-resolution by source would be fragile.
-    /// `source` is kept only as the eval context's source.
+    /// `source` and `code` are kept only for the eval context.
     ActivateAbility {
         /// The ability source — the eval context's `source` on resume.
         source: AbilitySource,
+        /// The source's printed code — the eval context's origin on resume.
+        /// Taken before the costs are paid, since one of them may discard the
+        /// card (Knife 01086).
+        code: CardCode,
         /// The bold action designator the ability prints, if any — what
         /// **performs the action**, snapshotted at activation exactly as
         /// `effect` is. Flashlight 01087's **Investigate** is performed here,
@@ -617,7 +622,7 @@ pub enum ActionResume {
         designator: Option<ActionDesignator>,
         /// The ability's residual effect, resolved at activation, run after the
         /// designated action. Empty for every ability implemented today.
-        effect: Effect,
+        effect: Box<Effect>,
     },
     /// Complete a non-fast card play after its `AoO` loop: run the card's
     /// `OnPlay` effects and, for an asset, move it into play. The card has
@@ -1608,7 +1613,7 @@ pub struct InFlightSkillTest {
     /// [`DetermineOutcome`](SkillTestStep::DetermineOutcome)". It is set at
     /// `DetermineOutcome` rather than at `Resolving`, so the ST.5 sum sees the
     /// board the ST.4 chaos-symbol effects left behind.
-    pub resolved: Option<ResolvedTest>,
+    pub resolved: Option<Box<ResolvedTest>>,
     /// The chaos token revealed at ST.3, the token it counts as, and its
     /// resolution, as the
     /// [`ChaosTokenRevealed`](crate::event::Event::ChaosTokenRevealed) event
@@ -1661,14 +1666,13 @@ pub struct InFlightSkillTest {
 /// driver step.
 ///
 /// One source of truth, rather than routing the same fields through each
-/// [`SkillTestStep`] payload. `Copy` (all scalar fields) so the driver reads it
-/// cheaply; the revealed token's result-conditional *effects* are looked up
-/// again at ST.7 from [`InFlightSkillTest::revealed`].
+/// [`SkillTestStep`] payload. The revealed token's result-conditional *effects*
+/// are looked up again at ST.7 from [`InFlightSkillTest::revealed`].
 ///
 /// [`verdict_as_it_stands`](crate::engine::verdict_as_it_stands) returns one
 /// too, unstored: the verdict as it would be if it were determined at that
 /// read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedTest {
     /// Whether the test passed: the test's determination where it has one,
     /// and `total >= difficulty` otherwise.
@@ -1704,6 +1708,15 @@ pub struct ResolvedTest {
     /// automatic success makes it 0). A display record like
     /// [`total`](Self::total), and supplied to the logged event with it.
     pub difficulty: i8,
+    /// What [`total`](Self::total) is made of, from the same calculation:
+    /// every modifier, committed card and, in a client's read, previewed card
+    /// that counted. A display record like the number itself; on the stored
+    /// verdict it is what the test was decided by, whatever has left play
+    /// since.
+    pub total_breakdown: ModifierBreakdown,
+    /// What [`difficulty`](Self::difficulty) is made of. A display record like
+    /// [`total_breakdown`](Self::total_breakdown).
+    pub difficulty_breakdown: ModifierBreakdown,
 }
 
 impl ResolvedTest {

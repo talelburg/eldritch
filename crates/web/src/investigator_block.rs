@@ -19,8 +19,8 @@ use crate::card;
 use crate::controls::AnchoredControl;
 use crate::glyph;
 use crate::modified_stats::{self, ModifiedStats};
-use crate::popover::Hover;
-use crate::{interaction, names, registry};
+use crate::popover::{Hover, Popover, TextPopover};
+use crate::{composition, interaction, names, registry};
 
 /// The investigator card as their card image, the front, with the image at
 /// native size in its hover popover. The slot's image falls back to the
@@ -28,7 +28,7 @@ use crate::{interaction, names, registry};
 /// are the [`skill_band`]'s beneath it, image or not.
 ///
 /// The damage and horror on them are badges on both images, as on an asset,
-/// each titled with what is left of `max_health` or `max_sanity`; the
+/// each giving the `max_health` or `max_sanity` it counts towards; the
 /// fallbacks give both themselves. `deal` is their card's part in the deals in
 /// progress: the badges count what is assigned to them too ([`Badge::harm`]),
 /// with steppers while this account can assign them more.
@@ -76,12 +76,12 @@ pub fn InvestigatorCardView(
 }
 
 /// The badge for the `kind` of harm on an investigator, `placed` already and
-/// `assigned` to them, `None` for neither. With none assigned it is titled with
-/// what is left of `maximum`, their maximum health for damage or sanity for
-/// horror: *"2 damage, 7 of 9 health left"*.
+/// `assigned` to them, `None` for neither. With none assigned it says what
+/// `maximum` it counts towards, their maximum health for damage or sanity for
+/// horror: *"2 damage out of 9 maximum health"*.
 ///
-/// The title of a maximum that differs from its base also gives its
-/// composition ([`modifier_label`](modified_stats::modifier_label)).
+/// A maximum that cards modify is explained by its composition, as rows and in
+/// the badge's name ([`Badge::explained`]).
 fn harm_badge(
     kind: HarmKind,
     placed: HarmAmount,
@@ -93,17 +93,19 @@ fn harm_badge(
         HarmKind::Damage => "health",
         HarmKind::Horror => "sanity",
     };
-    let lost = placed.of(kind);
-    let total = maximum.total();
-    let left = (total - i32::from(lost)).max(0);
-    let composition = modified_stats::modifier_label(&format!("maximum {stat}"), maximum, cards)
-        .map(|label| format!(" ({label})"))
-        .unwrap_or_default();
-    let title = format!(
-        "{lost} {}, {left} of {total} {stat} left{composition}",
-        BadgeKind::from(kind).noun()
+    let name = format!("maximum {stat}");
+    let text = format!(
+        "{} {} out of {} {name}",
+        placed.of(kind),
+        BadgeKind::from(kind).noun(),
+        maximum.total()
     );
-    Badge::harm(kind, placed, assigned, title)
+    let badge = Badge::harm(kind, placed, assigned, text)?;
+    let composition = composition::composition(&name, "Printed", maximum, cards);
+    match composition.in_words() {
+        Some(words) if !badge.is_assigned() => Some(badge.explained(composition.rows, &words)),
+        _ => Some(badge),
+    }
 }
 
 /// The skill band beneath the investigator card, one section per skill.
@@ -111,8 +113,12 @@ fn harm_badge(
 /// Four equal sections, willpower, intellect, combat and agility, each on its
 /// skill's colour with its glyph and value, named for both (`willpower 3`).
 /// The values are the modified ones (`stats`). One that differs from its
-/// base is marked with its direction, and its name is its composition
-/// ([`modifier_label`](modified_stats::modifier_label)).
+/// base is marked with its direction, and one that cards modify is named for its
+/// composition ([`Composition::sentence`](composition::Composition::sentence)).
+///
+/// Every section, modified or not, hovers to its value's
+/// [`Composition`](composition::Composition), in a popover rendered beside the
+/// section rather than in it.
 pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
     let cards = registry::use_cards();
     let sections: Vec<_> = stats
@@ -121,19 +127,23 @@ pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
         .map(|(skill, modified)| {
             let glyph = glyph::for_skill(*skill);
             let value = modified.total();
-            let name = modified_stats::modifier_label(names::skill_name(*skill), modified, cards)
+            let skill_name = names::skill_name(*skill);
+            let composition = composition::composition(skill_name, "Printed", modified, cards);
+            let name = composition
+                .sentence()
                 .unwrap_or_else(|| format!("{} {value}", glyph.name));
+            let hover = Hover::new();
             let class = format!(
                 "skill-band-section skill-band-section--{} {}",
                 glyph.token,
                 modified_stats::modifier_class(modified)
             );
             view! {
-                <div class=class role="img" title=name.clone() aria-label=name>
-                    // The section's title names the glyph and the value both.
+                <div class=class role="img" aria-label={name} {..hover.handlers()}>
                     {glyph::untitled(glyph)}
                     <span class="skill-band-value">{value}</span>
                 </div>
+                <Popover hover=hover>{composition::view(composition.clone())}</Popover>
             }
         })
         .collect();
@@ -177,13 +187,18 @@ pub fn stat_ledger(inv: &Investigator, actions: &ActionsAvailable) -> impl IntoV
 /// action can use, then the restricted ones.
 ///
 /// An additional action's pip is cyan, with a hole if the action is restricted,
-/// and hovers as what the action is for. A standard one has no hover, only a
-/// name for assistive technology.
+/// and opens a popover of what the action is for, beside the pip rather than in
+/// it, where the hole's mask would cut it away. A standard one has no hover,
+/// only a name for assistive technology.
 fn action_pips(actions: &ActionsAvailable) -> impl IntoView {
     let standard = (0..actions.standard)
         .map(|_| view! { <span class="pip" role="img" aria-label="Standard action"></span> });
     let additional = |class: &'static str, name: String| {
-        view! { <span class=class role="img" title=name.clone() aria-label=name></span> }
+        let hover = Hover::new();
+        view! {
+            <span class=class role="img" aria-label=name.clone() {..hover.handlers()}></span>
+            <TextPopover hover=hover text=name/>
+        }
     };
     let unrestricted = (0..actions.unrestricted).map(|_| {
         additional(
@@ -212,52 +227,89 @@ mod tests {
     use game_core::state::{CardCode, CardInstanceId};
 
     use super::*;
+    use crate::composition::Row;
 
-    /// The title of the badge for `lost` damage on an investigator printed
-    /// with 9 health, which Beat Cop 01018 changes by `delta`. No printed card
+    /// The badge for `lost` damage on an investigator printed with 9 health,
+    /// which Beat Cop 01018 changes by each of `deltas`. No printed card
     /// changes a maximum, so the breakdown is made up.
-    fn damage_title(lost: u8, delta: i8) -> Option<String> {
+    fn damage_badge(lost: u8, assigned: u8, deltas: &[i8]) -> Option<Badge> {
         let maximum = ModifierBreakdown {
             base: 9,
             substitution: None,
-            contributions: vec![Contribution {
-                source: ContributionSource::Card {
-                    code: CardCode::new("01018"),
-                    instance: Some(CardInstanceId(1)),
-                },
-                delta,
-            }],
+            contributions: deltas
+                .iter()
+                .map(|&delta| Contribution {
+                    source: ContributionSource::Card {
+                        code: CardCode::new("01018"),
+                        instance: Some(CardInstanceId(1)),
+                    },
+                    delta,
+                })
+                .collect(),
         };
-        let cards = &cards::TEST_REGISTRY;
-        let placed = HarmAmount::new(lost, 0);
         harm_badge(
             HarmKind::Damage,
-            placed,
-            HarmAmount::default(),
+            HarmAmount::new(lost, 0),
+            HarmAmount::new(assigned, 0),
             &maximum,
-            cards,
+            &cards::TEST_REGISTRY,
         )
-        .map(|badge| badge.title().to_owned())
+    }
+
+    /// What `badge`'s popover says, then its name, then each row under what it
+    /// says.
+    fn read(badge: &Badge) -> Vec<String> {
+        [badge.text(), badge.name()]
+            .map(str::to_owned)
+            .into_iter()
+            .chain(badge.rows().iter().map(Row::to_string))
+            .collect()
     }
 
     #[test]
-    fn a_changed_maximum_is_explained_in_the_badges_title() {
+    fn damage_is_stated_out_of_the_maximum() {
+        let badge = damage_badge(2, 0, &[]).expect("a badge");
+        let text = "2 damage out of 9 maximum health";
+        assert_eq!(read(&badge), [text, text]);
+    }
+
+    #[test]
+    fn a_changed_maximum_is_explained_in_rows_and_in_the_badges_name() {
+        let badge = damage_badge(2, 0, &[1]).expect("a badge");
         assert_eq!(
-            damage_title(2, 1).as_deref(),
-            Some("2 damage, 8 of 10 health left (maximum health 10: printed 9, Beat Cop +1)")
+            read(&badge),
+            [
+                "2 damage out of 10 maximum health",
+                "2 damage out of 10 maximum health (printed 9, Beat Cop +1)",
+                "Printed 9",
+                "Beat Cop +1"
+            ]
         );
     }
 
     #[test]
-    fn damage_beyond_the_maximum_leaves_none() {
+    fn damage_beyond_the_maximum_is_stated_in_full() {
+        let badge = damage_badge(9, 0, &[-1]).expect("a badge");
         assert_eq!(
-            damage_title(9, -1).as_deref(),
-            Some("9 damage, 0 of 8 health left (maximum health 8: printed 9, Beat Cop -1)")
+            read(&badge),
+            [
+                "9 damage out of 8 maximum health",
+                "9 damage out of 8 maximum health (printed 9, Beat Cop -1)",
+                "Printed 9",
+                "Beat Cop -1"
+            ]
         );
+    }
+
+    #[test]
+    fn while_damage_is_assigned_a_changed_maximum_is_left_out() {
+        let badge = damage_badge(2, 1, &[1]).expect("a badge");
+        let text = "2 damage placed, 1 assigned";
+        assert_eq!(read(&badge), [text, text]);
     }
 
     #[test]
     fn no_damage_is_no_badge_even_under_a_changed_maximum() {
-        assert_eq!(damage_title(0, 1), None);
+        assert_eq!(damage_badge(0, 0, &[1]), None);
     }
 }

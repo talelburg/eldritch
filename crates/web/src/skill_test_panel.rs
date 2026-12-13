@@ -2,7 +2,8 @@
 //!
 //! Its header shows the performer's total skill value against the difficulty
 //! as they stand, its token line the chaos token drawn, and its result part the
-//! final total vs difficulty and pass/fail by N.
+//! final total vs difficulty and pass/fail by N. Either number, wherever it
+//! shows, hovers to what it is made of ([`crate::skill_test_numbers`]).
 //!
 //! The header and the committed cards read the in-flight test off the game
 //! state every client holds.
@@ -17,17 +18,17 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::Determination;
 use game_core::action::InputResponse;
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{self, EngineOutcome, InputKind, OptionTarget};
-use game_core::event::Event;
+use game_core::engine::{EngineOutcome, InputKind, OptionTarget};
 use game_core::state::{
     CardCode, ChaosToken, CommittedIndex, SkillTestId, SkillTestPosition, TokenResolution,
 };
 use leptos::prelude::*;
 
-use crate::card::CommittedCardView;
+use crate::card::{self, CommittedCardView};
 #[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
@@ -35,16 +36,16 @@ use crate::glyph::{self, Glyph};
 use crate::interaction::{self, MultiSelect};
 use crate::names;
 use crate::registry;
-use crate::skill_line::{self, SkillLine};
 use crate::skill_test_ladder::{self, StepLadder};
+use crate::skill_test_numbers::{self, Explanation, NumberHovers, NumberPopovers, Numbers};
 use crate::store::{self, ClientState, RevealedToken};
 
-/// The data the panel's result part renders: the final total vs difficulty, and
-/// a player-facing outcome line.
+/// The data the panel's result part renders.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillTestSummary {
-    pub total: i8,
-    pub difficulty: i8,
+    /// The final total vs the difficulty.
+    pub numbers: Numbers,
+    /// A player-facing outcome line.
     pub outcome: String,
 }
 
@@ -80,8 +81,7 @@ pub enum DrawnToken {
 /// Build a [`SkillTestSummary`] from the store's latched skill-test state, or
 /// `None` if no resolution is being held. Pure — no DOM, unit-tested on native.
 ///
-/// `total` and `difficulty` are the outcome event's own, the two ST.6
-/// compared.
+/// The numbers are the outcome event's own, the two ST.6 compared.
 ///
 /// **The result is a latch, not read off the live batch.** A resolution can
 /// span several apply batches, and the batch carrying the outcome is not
@@ -93,10 +93,8 @@ pub enum DrawnToken {
 #[must_use]
 pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
     let result = state.last_skill_test_result.as_ref()?;
-    let Comparison { total, difficulty } = logged_comparison(state)?;
     Some(SkillTestSummary {
-        total,
-        difficulty,
+        numbers: skill_test_numbers::logged(state)?,
         outcome: capitalized(&names::outcome_words(result)?),
     })
 }
@@ -119,31 +117,7 @@ pub fn token_line(state: &ClientState) -> Option<TokenLine> {
         Some(RevealedToken { token, resolution }) => {
             Some(TokenLine::Drawn(drawn_token(token, resolution)))
         }
-        None => logged_comparison(state).map(|_| TokenLine::NoneDrawn),
-    }
-}
-
-/// The two numbers ST.6 compares.
-struct Comparison {
-    total: i8,
-    difficulty: i8,
-}
-
-/// The comparison the test was decided by, from the result the store holds.
-/// `None` while it holds none.
-fn logged_comparison(state: &ClientState) -> Option<Comparison> {
-    match state.last_skill_test_result.as_ref()? {
-        Event::SkillTestSucceeded {
-            total, difficulty, ..
-        }
-        | Event::SkillTestFailed {
-            total, difficulty, ..
-        } => Some(Comparison {
-            total: *total,
-            difficulty: *difficulty,
-        }),
-        // The store latches nothing else into this slot.
-        _ => None,
+        None => skill_test_numbers::logged(state).map(|_| TokenLine::NoneDrawn),
     }
 }
 
@@ -187,6 +161,39 @@ pub fn previewed_cards(state: &ClientState, selected: &BTreeSet<u32>) -> Vec<Car
         .collect()
 }
 
+/// The panel's one line about the in-flight test: some text, the skill's icon,
+/// the two numbers, then more text. The [`header`] and the [`pill`] are each
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestLine {
+    /// The text ahead of the icon, empty where the icon heads the line.
+    pub before: String,
+    /// The skill the test is of.
+    pub skill: SkillKind,
+    /// The total against the difficulty.
+    pub numbers: Numbers,
+    /// The text after the numbers.
+    pub after: String,
+}
+
+impl TestLine {
+    /// `before`, `skill`'s icon, `numbers`, then `after`.
+    #[must_use]
+    pub fn new(
+        before: impl Into<String>,
+        skill: SkillKind,
+        numbers: Numbers,
+        after: impl Into<String>,
+    ) -> Self {
+        Self {
+            before: before.into(),
+            skill,
+            numbers,
+            after: after.into(),
+        }
+    }
+}
+
 /// The panel's header for the in-flight test, as *"Roland Banks — `[intellect]`
 /// 6 vs 3"*.
 ///
@@ -200,13 +207,14 @@ pub fn header(
     state: &ClientState,
     cards: &CardRegistry,
     previewed: &[CardCode],
-) -> Option<SkillLine> {
+) -> Option<TestLine> {
     let test = state.game.as_ref()?.current_skill_test()?;
     let performer = state.investigator_name(test.investigator);
-    Some(SkillLine::new(
+    Some(TestLine::new(
         format!("{performer} — "),
         test.skill,
-        format!(" {}", total_vs(state, cards, previewed)?),
+        skill_test_numbers::numbers(state, cards, previewed)?,
+        "",
     ))
 }
 
@@ -216,48 +224,15 @@ pub fn header(
 ///
 /// The step is the rung the [`StepLadder`] lights.
 #[must_use]
-pub fn pill(
-    state: &ClientState,
-    cards: &CardRegistry,
-    previewed: &[CardCode],
-) -> Option<SkillLine> {
+pub fn pill(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<TestLine> {
     let test = state.game.as_ref()?.current_skill_test()?;
     let step = skill_test_ladder::position(state)?.step();
-    Some(SkillLine::new(
+    Some(TestLine::new(
         "",
         test.skill,
-        format!(
-            " {} · ST.{step} · {} committed",
-            total_vs(state, cards, previewed)?,
-            test.committed.len()
-        ),
+        skill_test_numbers::numbers(state, cards, previewed)?,
+        format!(" · ST.{step} · {} committed", test.committed.len()),
     ))
-}
-
-/// The performer's total skill value against the difficulty: *"6 vs 3"*. The
-/// numbers the [`header`] and the [`pill`] share. `None` while no test is in
-/// flight.
-///
-/// Until the result is logged the numbers are the engine's own read of the
-/// verdict as it stands ([`engine::verdict_as_it_stands`]), which Lucky!
-/// 01080's window is still before. From then on they are the result's, so a
-/// change to the board during ST.7 can't make the panel contradict it.
-///
-/// With cards `previewed` it reads *"6 → 7 vs 3"*: what is committed, then what
-/// the selection would make it. The client adds no icons itself.
-fn total_vs(state: &ClientState, cards: &CardRegistry, previewed: &[CardCode]) -> Option<String> {
-    let game = state.game.as_ref()?;
-    if let Some(Comparison { total, difficulty }) = logged_comparison(state) {
-        return Some(format!("{total} vs {difficulty}"));
-    }
-    let now = engine::verdict_as_it_stands(game, cards, &[])?;
-    let preview = if previewed.is_empty() {
-        String::new()
-    } else {
-        let then = engine::verdict_as_it_stands(game, cards, previewed)?;
-        format!(" → {}", then.total)
-    };
-    Some(format!("{}{preview} vs {}", now.total, now.difficulty))
 }
 
 /// True iff the panel carries a control **this account** answers.
@@ -295,7 +270,12 @@ pub fn provisional_verdict(state: &ClientState) -> Option<String> {
     if state.last_skill_test_result.is_some() {
         return None;
     }
-    let resolved = state.game.as_ref()?.current_skill_test()?.resolved?;
+    let resolved = state
+        .game
+        .as_ref()?
+        .current_skill_test()?
+        .resolved
+        .as_ref()?;
     Some(match (resolved.determination, resolved.succeeded) {
         (Some(Determination::AutomaticFailure), _) => format!("Failing{}", names::AUTO_FAIL_NOTE),
         (Some(Determination::AutomaticSuccess), _) => {
@@ -470,10 +450,21 @@ pub fn SkillTestPanel() -> impl IntoView {
         let selected = selected.map(|s| s.get()).unwrap_or_default();
         store.with(|s| previewed_cards(s, &selected))
     };
-    let header = move || {
+    let header = Memo::new(move |_| {
         let previewed = previewed();
-        store.with(|s| header(s, cards, &previewed).map(skill_line::view))
-    };
+        store.with(|s| header(s, cards, &previewed))
+    });
+    let pill = Memo::new(move |_| {
+        let previewed = previewed();
+        store.with(|s| pill(s, cards, &previewed))
+    });
+    // One for every place the numbers show. It is read while one of their
+    // popovers is open, and memoized because an open popover redraws on each
+    // move of the pointer.
+    let explanation = Memo::new(move |_| {
+        let previewed = previewed();
+        store.with(|s| skill_test_numbers::explanation(s, cards, &previewed))
+    });
     let token_line = Memo::new(move |_| store.with(token_line));
     let token = move || {
         token_line
@@ -516,14 +507,7 @@ pub fn SkillTestPanel() -> impl IntoView {
     });
     let shows_pill = move || collapsed.get() && !control.get();
     let pill = move || {
-        view! {
-            <button class="stp-pill" title="Expand" on:click=move |_| collapsed.set(false)>
-                {move || {
-                    let previewed = previewed();
-                    store.with(|s| pill(s, cards, &previewed).map(skill_line::view))
-                }}
-            </button>
-        }
+        view! { <Pill line=pill explanation=explanation collapsed=collapsed/> }
     };
     // No collapse while the panel carries a control: it would hide it.
     let collapse = move || {
@@ -552,17 +536,57 @@ pub fn SkillTestPanel() -> impl IntoView {
             >
                 <Show when=move || !shows_pill() fallback=pill>
                     <div class="stp-head">
-                        <p class="stp-header">{header}</p>
+                        <Header line=header explanation=explanation/>
                         {collapse}
                     </div>
                     <StepLadder/>
                     {committed}
                     {token}
                     {verdict}
-                    <TestResult/>
+                    <TestResult explanation=explanation/>
                 </Show>
             </section>
         </Show>
+    }
+}
+
+/// The panel's [`header`], either of its numbers hovering to what it is made of.
+#[component]
+fn Header(line: Memo<Option<TestLine>>, explanation: Memo<Option<Explanation>>) -> impl IntoView {
+    let hovers = NumberHovers::new();
+    view! {
+        <p class="stp-header">{line_view(line, hovers)}</p>
+        <NumberPopovers hovers=hovers explanation=explanation/>
+    }
+}
+
+/// The collapsed panel's [`pill`], which clears `collapsed` on a click. Its
+/// numbers hover as the [`Header`]'s do.
+#[component]
+fn Pill(
+    line: Memo<Option<TestLine>>,
+    explanation: Memo<Option<Explanation>>,
+    collapsed: RwSignal<bool>,
+) -> impl IntoView {
+    let hovers = NumberHovers::new();
+    view! {
+        <button class="stp-pill" on:click=move |_| collapsed.set(false)>
+            {line_view(line, hovers)}
+        </button>
+        <NumberPopovers hovers=hovers explanation=explanation/>
+    }
+}
+
+/// `line` with its skill as the coloured icon a card tile shows, its numbers
+/// the hosts of `hovers`. Each part redraws in place.
+fn line_view(line: Memo<Option<TestLine>>, hovers: NumberHovers) -> impl IntoView {
+    let numbers = Signal::derive(move || line.with(|l| l.as_ref().map(|l| l.numbers)));
+    view! {
+        {move || line.with(|l| l.as_ref().map(|l| l.before.clone()))}
+        {move || line.with(|l| l.as_ref().map(|l| card::skill_icon(l.skill)))}
+        " "
+        {skill_test_numbers::view(numbers, " vs ", hovers)}
+        {move || line.with(|l| l.as_ref().map(|l| l.after.clone()))}
     }
 }
 
@@ -571,13 +595,29 @@ pub fn SkillTestPanel() -> impl IntoView {
 /// Confirm, for the account answering it alone. Renders nothing until the store
 /// holds a result ([`summarize`]).
 #[component]
-fn TestResult() -> impl IntoView {
+fn TestResult(explanation: Memo<Option<Explanation>>) -> impl IntoView {
     let store = store::use_store();
-    let result =
-        Memo::new(move |_| store.with(|st| summarize(st).map(|s| (s, answers_the_pause(st)))));
-    move || {
-        let (s, answers) = result.get()?;
-        let confirm = answers.then(|| {
+    let result = Memo::new(move |_| store.with(summarize));
+    view! {
+        <Show when=move || result.with(Option::is_some)>
+            <ResultBox result=result explanation=explanation/>
+        </Show>
+    }
+}
+
+/// [`TestResult`] while there is one. Either number hovers to what it is made
+/// of.
+#[component]
+fn ResultBox(
+    result: Memo<Option<SkillTestSummary>>,
+    explanation: Memo<Option<Explanation>>,
+) -> impl IntoView {
+    let store = store::use_store();
+    let answers = Memo::new(move |_| store.with(answers_the_pause));
+    let hovers = NumberHovers::new();
+    let numbers = Signal::derive(move || result.with(|r| r.as_ref().map(|s| s.numbers)));
+    let confirm = move || {
+        answers.get().then(|| {
             view! {
                 <button
                     class="stp-confirm"
@@ -593,23 +633,27 @@ fn TestResult() -> impl IntoView {
                     "Confirm"
                 </button>
             }
-        });
-        Some(view! {
-            <div class="stp-result">
-                <p class="stp-total">"Total " {s.total} " vs difficulty " {s.difficulty}</p>
-                <p class="stp-outcome">{s.outcome}</p>
-                {confirm}
-            </div>
         })
+    };
+    view! {
+        <div class="stp-result">
+            <p class="stp-total">
+                "Total " {skill_test_numbers::view(numbers, " vs difficulty ", hovers)}
+            </p>
+            <NumberPopovers hovers=hovers explanation=explanation/>
+            <p class="stp-outcome">
+                {move || result.with(|r| r.as_ref().map(|s| s.outcome.clone()))}
+            </p>
+            {confirm}
+        </div>
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::card_data::SkillKind;
     use card_dsl::dsl::SkillTestKind;
-    use game_core::engine::{ChoiceOption, OptionId, OptionTarget};
-    use game_core::event::{FailureReason, SuccessReason};
+    use game_core::engine::{ChoiceOption, OptionId};
+    use game_core::event::{Event, FailureReason, SuccessReason};
     use game_core::state::{
         CommittedCard, Continuation, GameStateBuilder, InvestigatorId, LocationId,
     };
@@ -664,7 +708,7 @@ mod tests {
     fn summarizes_a_success() {
         let s = summarize(&holding(Some(latched(1)), Some(succeeded(5, 3))))
             .expect("a success summary");
-        assert_eq!((s.total, s.difficulty), (5, 3));
+        assert_eq!(s.numbers, Numbers::new(5, 3));
         assert_eq!(s.outcome, "Succeeded by 2");
     }
 
@@ -689,7 +733,7 @@ mod tests {
             }),
         ))
         .expect("a success summary");
-        assert_eq!((s.total, s.difficulty), (4, 0));
+        assert_eq!(s.numbers, Numbers::new(4, 0));
         assert_eq!(s.outcome, "Succeeded by 4 (auto-success)");
     }
 
@@ -697,7 +741,7 @@ mod tests {
     fn summarizes_a_failure() {
         let s =
             summarize(&holding(Some(latched(-1)), Some(failed(2, 4)))).expect("a failure summary");
-        assert_eq!((s.total, s.difficulty), (2, 4));
+        assert_eq!(s.numbers, Numbers::new(2, 4));
         assert_eq!(s.outcome, "Failed by 2");
     }
 
@@ -718,7 +762,7 @@ mod tests {
             }),
         ))
         .expect("an autofail summary");
-        assert_eq!((s.total, s.difficulty), (0, 3));
+        assert_eq!(s.numbers, Numbers::new(0, 3));
         assert_eq!(s.outcome, "Failed by 3 (auto-fail)");
     }
 
@@ -734,7 +778,7 @@ mod tests {
     fn summarizes_a_resolution_determined_in_an_earlier_batch() {
         let state = holding(Some(latched(0)), Some(succeeded(3, 3)));
         let s = summarize(&state).expect("a success summary");
-        assert_eq!(s.total, 3);
+        assert_eq!(s.numbers, Numbers::new(3, 3));
         assert_eq!(s.outcome, "Succeeded by 0");
     }
 
@@ -857,10 +901,11 @@ mod tests {
     fn the_header_names_the_performer_the_skill_the_total_and_the_difficulty() {
         assert_eq!(
             header(&roland_testing(SkillKind::Combat, 5), CARDS, &[]),
-            Some(SkillLine::new(
+            Some(TestLine::new(
                 "Roland Banks — ",
                 SkillKind::Combat,
-                " 4 vs 5"
+                Numbers::new(4, 5),
+                ""
             )),
         );
     }
@@ -871,10 +916,11 @@ mod tests {
     fn the_pill_names_the_skill_the_total_the_difficulty_the_step_and_the_commit_count() {
         assert_eq!(
             pill(&roland_testing_with(SkillKind::Willpower, 3, 2), CARDS, &[]),
-            Some(SkillLine::new(
+            Some(TestLine::new(
                 "",
                 SkillKind::Willpower,
-                " 7 vs 3 · ST.2 · 2 committed"
+                Numbers::new(7, 3),
+                " · ST.2 · 2 committed"
             )),
         );
     }
@@ -898,26 +944,29 @@ mod tests {
         test_support::awaiting_commit_input("Commit cards", &[1, 2])
     }
 
-    /// The header with the options `selected` chosen.
-    fn header_selecting<const N: usize>(state: &ClientState, selected: [u32; N]) -> SkillLine {
+    /// The header's numbers with the options `selected` chosen.
+    fn header_selecting<const N: usize>(state: &ClientState, selected: [u32; N]) -> Numbers {
         let previewed = previewed_cards(state, &BTreeSet::from(selected));
-        header(state, CARDS, &previewed).expect("a test is in flight")
+        let line = header(state, CARDS, &previewed).expect("a test is in flight");
+        line.numbers
+    }
+
+    /// Roland's 3 against 3, with a selection that would make it `total`.
+    fn arrow_to(total: i8) -> Numbers {
+        Numbers {
+            previewed: Some(total),
+            ..Numbers::new(3, 3)
+        }
     }
 
     #[test]
     fn a_selection_at_the_commit_prompt_shows_as_an_arrow_to_what_it_would_make() {
         let state = choosing(commit_prompt(), true);
-        assert_eq!(
-            header_selecting(&state, [1]),
-            SkillLine::new("Roland Banks — ", SkillKind::Intellect, " 3 → 4 vs 3")
-        );
-        assert_eq!(
-            header_selecting(&state, [0, 1]),
-            SkillLine::new("Roland Banks — ", SkillKind::Intellect, " 3 → 6 vs 3")
-        );
+        assert_eq!(header_selecting(&state, [1]), arrow_to(4));
+        assert_eq!(header_selecting(&state, [0, 1]), arrow_to(6));
         assert_eq!(
             header_selecting(&state, []),
-            SkillLine::new("Roland Banks — ", SkillKind::Intellect, " 3 vs 3"),
+            Numbers::new(3, 3),
             "nothing selected, no arrow"
         );
     }
@@ -928,10 +977,11 @@ mod tests {
         let previewed = previewed_cards(&state, &BTreeSet::from([1]));
         assert_eq!(
             pill(&state, CARDS, &previewed),
-            Some(SkillLine::new(
+            Some(TestLine::new(
                 "",
                 SkillKind::Intellect,
-                " 3 → 4 vs 3 · ST.2 · 0 committed"
+                arrow_to(4),
+                " · ST.2 · 0 committed"
             )),
         );
     }
@@ -952,10 +1002,7 @@ mod tests {
             WENDY,
             &[0],
         ));
-        assert_eq!(
-            header_selecting(&state, [0]),
-            SkillLine::new("Roland Banks — ", SkillKind::Intellect, " 3 → 5 vs 3")
-        );
+        assert_eq!(header_selecting(&state, [0]), arrow_to(5));
     }
 
     /// A selection is the answering account's alone.
@@ -991,18 +1038,20 @@ mod tests {
         state.last_skill_test_result = Some(succeeded(5, 2));
         assert_eq!(
             header(&state, CARDS, &[]),
-            Some(SkillLine::new(
+            Some(TestLine::new(
                 "Roland Banks — ",
                 SkillKind::Willpower,
-                " 5 vs 2"
+                Numbers::new(5, 2),
+                ""
             )),
         );
         assert_eq!(
             pill(&state, CARDS, &[]),
-            Some(SkillLine::new(
+            Some(TestLine::new(
                 "",
                 SkillKind::Willpower,
-                " 5 vs 2 · ST.2 · 0 committed"
+                Numbers::new(5, 2),
+                " · ST.2 · 0 committed"
             )),
         );
     }

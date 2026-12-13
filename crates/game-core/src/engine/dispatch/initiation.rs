@@ -409,7 +409,7 @@ fn restrictions_met(
     let ctx = EvalContext::for_controller_with_optional_source(controller, source.ability());
     if applies(Check::StateChange, kind)
         && !performs_an_action(ability)
-        && !evaluator::effect_can_change_state(state, ctx, &ability.effect)
+        && !evaluator::effect_can_change_state(state, &ctx, &ability.effect)
     {
         return Err(Refusal::NoStateChange);
     }
@@ -756,7 +756,8 @@ pub(super) fn initiate(
     let ctx = EvalContext::for_controller_with_optional_source(
         candidate.controller,
         candidate.source.ability(),
-    );
+    )
+    .with_card_origin(candidate.code.clone());
     record_initiation(cx.state, candidate, ability.usage_limit);
     if applies(Check::Cost, kind) && !ability.costs.is_empty() {
         let source = candidate.source.ability().unwrap_or_else(|| {

@@ -42,8 +42,7 @@ fn eval_context_round_trips_a_board_source_the_instance_projection_would_lose() 
 }
 
 /// The in-play case: the projection is the instance the descriptor names,
-/// so `DiscardSelf` and recorded-modifier provenance read exactly what they
-/// read before the collapse.
+/// which `DiscardSelf` and a recorded modifier's source read.
 #[test]
 fn an_in_play_source_projects_to_its_own_instance() {
     let ctx = EvalContext::for_controller_with_source(

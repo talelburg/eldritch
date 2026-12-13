@@ -34,6 +34,7 @@ use leptos::prelude::*;
 use crate::assign_layout::AssignLayout;
 use crate::badge::BadgeKind;
 use crate::interaction::MultiSelect;
+use crate::popover::{Hover, TextPopover};
 use crate::prompt_layout::{self, AboveBoard, OpenTab};
 use crate::store::ClientState;
 use crate::{card, card_modal, controls, decision, skill_test_panel, store};
@@ -338,7 +339,8 @@ fn multi_select_confirm(count: PickCount, selected: RwSignal<BTreeSet<u32>>) -> 
 }
 
 /// An assign prompt's controls: a loose token for each point `layout` has still
-/// to assign, and a Confirm that submits it, disabled until none are left.
+/// to assign, with a popover of what it is, and a Confirm that submits it,
+/// disabled until none are left.
 ///
 /// Like a selection's, its Confirm leaves the layout in place for a `Rejected`.
 fn assign_controls(layout: AssignLayout) -> impl IntoView {
@@ -353,7 +355,11 @@ fn assign_controls(layout: AssignLayout) -> impl IntoView {
             (0..kind_left).map(move |_| {
                 let class = format!("loose-token loose-token--{noun}");
                 let name = format!("1 {noun}");
-                view! { <span class=class role="img" title=name.clone() aria-label=name></span> }
+                let hover = Hover::new();
+                view! {
+                    <span class=class role="img" aria-label=name.clone() {..hover.handlers()}></span>
+                    <TextPopover hover=hover text=name/>
+                }
             })
         };
         let tokens: Vec<_> = tokens(HarmKind::Damage)

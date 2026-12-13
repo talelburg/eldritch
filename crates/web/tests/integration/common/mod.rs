@@ -285,6 +285,18 @@ pub(crate) async fn hover(host: &Element) {
     pointer(host, "mouseenter").await;
 }
 
+/// Point at `host` from `(x, y)` in the window, where its popover then opens.
+pub(crate) async fn hover_at(host: &Element, x: i32, y: i32) {
+    let init = MouseEventInit::new();
+    init.set_client_x(x);
+    init.set_client_y(y);
+    let event =
+        MouseEvent::new_with_mouse_event_init_dict("mouseenter", &init).expect("a mouse event");
+    host.dispatch_event(&event)
+        .expect("dispatch the mouse event");
+    task::tick().await;
+}
+
 /// Move the pointer off `host`, closing its popover.
 pub(crate) async fn unhover(host: &Element) {
     pointer(host, "mouseleave").await;
@@ -432,9 +444,23 @@ pub(crate) fn alone_on_the_page<T>(el: &Element, measure: impl FnOnce() -> T) ->
     measured
 }
 
-/// Check that a player can read the title of `badge`, on the card in `slot`:
-/// the pointer reaches the badge, and the slot's large hover image is closed
-/// while the pointer is on it, open again once it moves back over the card.
+/// Check that `el` names itself `name`, with no native tooltip to show beside
+/// a popover.
+pub(crate) fn assert_named(el: &Element, name: &str) {
+    assert_eq!(el.get_attribute("aria-label").as_deref(), Some(name));
+    assert!(!el.has_attribute("title"), "{name}: no native title");
+}
+
+/// The text of the one popover open under `root`.
+pub(crate) fn only_popover(root: &Element) -> String {
+    assert_eq!(count(root, ".popover"), 1, "one popover is open");
+    one(root, ".popover").text_content().unwrap_or_default()
+}
+
+/// Check that a player can read the popover of `badge`, on the card in `slot`:
+/// the pointer reaches the badge, and while it is there the badge's popover,
+/// which reads as the badge is named, is open in place of the slot's large
+/// hover image, which opens again once the pointer moves back over the card.
 pub(crate) async fn assert_badge_takes_the_pointer(slot: &Element, badge: &Element) {
     let hit = hit_at_centre(badge).expect("the badge's centre is on screen");
     assert_eq!(
@@ -445,17 +471,17 @@ pub(crate) async fn assert_badge_takes_the_pointer(slot: &Element, badge: &Eleme
         hit.class_name()
     );
 
+    let name = badge.get_attribute("aria-label").expect("a name");
     hover(slot).await;
-    assert!(popover_text(slot).is_some(), "open over the card");
+    assert_eq!(count(slot, ".popover .card-image--hover"), 1, "the card's");
     hover(badge).await;
-    assert!(popover_text(slot).is_none(), "closed over the badge");
+    assert_eq!(only_popover(slot), name, "the badge's alone");
     move_over(badge).await;
-    assert!(
-        popover_text(slot).is_none(),
-        "still closed as it moves there"
-    );
-    move_over(&one(slot, "img")).await;
-    assert!(popover_text(slot).is_some(), "open again over the card");
+    assert_eq!(only_popover(slot), name, "as it moves there too");
+    unhover(badge).await;
+    move_over(&one(slot, ".card-image--slot > img")).await;
+    only_popover(slot);
+    assert_eq!(count(slot, ".popover .card-image--hover"), 1, "the card's");
     unhover(slot).await;
 }
 
@@ -472,6 +498,23 @@ pub(crate) fn popover_text(host: &Element) -> Option<String> {
     host.query_selector(".popover")
         .expect("query")
         .map(|el| el.text_content().unwrap_or_default())
+}
+
+/// The composition the one open popover under `root` lists: its heading, then
+/// each row's label and number.
+pub(crate) fn open_composition(root: &Element) -> (String, Vec<(String, String)>) {
+    assert_eq!(count(root, ".popover"), 1, "one popover is open");
+    let popover = one(root, ".popover");
+    let rows = all(&popover, ".composition-row")
+        .iter()
+        .map(|row| {
+            (
+                text_of(row, ".composition-label"),
+                text_of(row, ".composition-amount"),
+            )
+        })
+        .collect();
+    (text_of(&popover, ".popover-title"), rows)
 }
 
 /// Mount `view` into a container of its own over a fresh store; return the

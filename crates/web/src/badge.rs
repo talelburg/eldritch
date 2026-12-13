@@ -22,7 +22,8 @@ use game_core::engine::HarmAmount;
 use game_core::state::{CardInPlay, UseKind};
 use leptos::prelude::*;
 
-use crate::popover::Hover;
+use crate::composition::{self, Row};
+use crate::popover::{self, Hover, Popover};
 
 /// What a badge counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +98,7 @@ impl BadgeKind {
         }
     }
 
-    /// What one of the kind is called, in a badge's title ("2 damage").
+    /// What one of the kind is called, in a badge's words ("2 damage").
     pub(crate) fn noun(self) -> &'static str {
         match self {
             Self::Uses => "uses",
@@ -108,15 +109,27 @@ impl BadgeKind {
             Self::Resources => "resources",
         }
     }
+
+    /// The harm a badge of this kind counts, `None` for a kind that counts
+    /// none.
+    fn harm(self) -> Option<HarmKind> {
+        match self {
+            Self::Damage => Some(HarmKind::Damage),
+            Self::Horror => Some(HarmKind::Horror),
+            Self::Uses | Self::Clues | Self::Doom | Self::Resources => None,
+        }
+    }
 }
 
-/// One badge: a kind, its count, and the title that says what the count is
+/// One badge: a kind, its count, and the words that say what the count is
 /// ("2 supplies").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Badge {
     kind: BadgeKind,
     value: u8,
-    title: String,
+    text: String,
+    name: String,
+    rows: Vec<Row>,
     /// Some of the count is only assigned.
     assigned: bool,
 }
@@ -125,13 +138,13 @@ impl Badge {
     /// A badge of `value` `kind`, or `None` for zero, which has no badge.
     #[must_use]
     pub fn new(kind: BadgeKind, value: u8) -> Option<Self> {
-        Self::titled(kind, value, format!("{value} {}", kind.noun()))
+        Self::counting(kind, value, format!("{value} {}", kind.noun()))
     }
 
-    /// A uses badge, titled with the pool's own word ("2 supplies").
+    /// A uses badge, in the pool's own word ("2 supplies").
     #[must_use]
     pub fn uses(kind: UseKind, value: u8) -> Option<Self> {
-        Self::titled(
+        Self::counting(
             BadgeKind::Uses,
             value,
             format!("{value} {}", use_kind_label(kind)),
@@ -142,48 +155,61 @@ impl Badge {
     /// to it.
     #[must_use]
     pub fn nothing_yet(kind: BadgeKind) -> Self {
-        Self {
-            kind,
-            value: 0,
-            title: format!("0 {}", kind.noun()),
-            assigned: false,
-        }
+        Self::saying(kind, 0, format!("0 {}", kind.noun()))
     }
 
-    /// A badge of `value` `kind` that says `title`, or `None` for zero.
-    pub(crate) fn titled(kind: BadgeKind, value: u8, title: String) -> Option<Self> {
-        (value > 0).then_some(Self {
+    /// A badge of `value` `kind` that says `text`, or `None` for zero.
+    fn counting(kind: BadgeKind, value: u8, text: String) -> Option<Self> {
+        (value > 0).then(|| Self::saying(kind, value, text))
+    }
+
+    /// A badge of `value` `kind`, zero included, that says and is named `text`.
+    fn saying(kind: BadgeKind, value: u8, text: String) -> Self {
+        Self {
             kind,
             value,
-            title,
+            name: text.clone(),
+            text,
+            rows: Vec::new(),
             assigned: false,
-        })
+        }
     }
 
     /// The badge for a card's `kind` of harm, `None` for none: what is `placed`
     /// on the card plus what is `assigned` to it, as one number.
     ///
     /// While any is assigned it says how much is which (*"2 damage placed, 1
-    /// assigned"*), and otherwise `placed_title`. Every damage and horror badge
+    /// assigned"*), and otherwise `placed_text`. Every damage and horror badge
     /// that can count assigned harm is made here.
     #[must_use]
     pub fn harm(
         kind: HarmKind,
         placed: HarmAmount,
         assigned: HarmAmount,
-        placed_title: String,
+        placed_text: String,
     ) -> Option<Self> {
         let (placed, assigned) = (placed.of(kind), assigned.of(kind));
         let kind = BadgeKind::from(kind);
         if assigned == 0 {
-            return Self::titled(kind, placed, placed_title);
+            return Self::counting(kind, placed, placed_text);
         }
+        let text = format!("{placed} {} placed, {assigned} assigned", kind.noun());
         Some(Self {
-            kind,
-            value: placed.saturating_add(assigned),
-            title: format!("{placed} {} placed, {assigned} assigned", kind.noun()),
             assigned: true,
+            ..Self::saying(kind, placed.saturating_add(assigned), text)
         })
+    }
+
+    /// This badge with a composition explaining a number in its words: its
+    /// `rows` beneath them, and `in_words` after them in its name, in
+    /// parentheses.
+    #[must_use]
+    pub fn explained(self, rows: Vec<Row>, in_words: &str) -> Self {
+        Self {
+            name: format!("{} ({in_words})", self.text),
+            rows,
+            ..self
+        }
     }
 
     /// What the badge counts.
@@ -206,8 +232,21 @@ impl Badge {
 
     /// What it says under the pointer.
     #[must_use]
-    pub fn title(&self) -> &str {
-        &self.title
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The rows beneath its [`text`](Self::text), explaining a number in it,
+    /// none for most badges.
+    #[must_use]
+    pub fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    /// Its accessible name: its text, with what its rows say in words.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
     }
 }
 
@@ -230,8 +269,8 @@ pub(crate) fn use_kind_label(kind: UseKind) -> &'static str {
 pub fn in_play_badges(inst: &CardInPlay, assigned: HarmAmount) -> Vec<Badge> {
     let placed = HarmAmount::new(inst.accumulated_damage, inst.accumulated_horror);
     let harm = |kind: HarmKind| {
-        let title = format!("{} {}", placed.of(kind), BadgeKind::from(kind).noun());
-        Badge::harm(kind, placed, assigned, title)
+        let text = format!("{} {}", placed.of(kind), BadgeKind::from(kind).noun());
+        Badge::harm(kind, placed, assigned, text)
     };
     inst.uses
         .iter()
@@ -251,43 +290,119 @@ pub fn in_play_badges(inst: &CardInPlay, assigned: HarmAmount) -> Vec<Badge> {
 ///
 /// A `.corner-badges` overlay per occupied corner holds its `.corner-badge`s
 /// in the order given. Place it in a `position: relative` box the image fills.
-/// `hover` is [`badge_view`]'s.
-pub fn corner_badges(badges: &[Badge], hover: Option<Hover>) -> impl IntoView {
+/// `hovers` is [`badge_view`]'s.
+pub fn corner_badges(badges: &[Badge], hovers: Option<SlotHovers>) -> impl IntoView {
     Corner::ALL
         .into_iter()
         .filter_map(|corner| {
             let here: Vec<_> = badges
                 .iter()
                 .filter(|b| b.kind.corner() == corner)
-                .map(|b| badge_view(b, hover))
+                .map(|b| badge_view(b, hovers))
                 .collect();
             (!here.is_empty()).then(|| view! { <div class=corner.class()>{here}</div> })
         })
         .collect::<Vec<_>>()
 }
 
+/// The hovers of a card in a slot: the card's own, and one for each badge on it
+/// that opens a popover, damage and horror. A slot shows each kind once, on the
+/// image or beside it.
+#[derive(Debug, Clone, Copy)]
+pub struct SlotHovers {
+    card: Hover,
+    damage: Hover,
+    horror: Hover,
+}
+
+impl SlotHovers {
+    /// The hovers of the card whose own is `card`, the pointer on no badge.
+    #[must_use]
+    pub fn new(card: Hover) -> Self {
+        Self {
+            card,
+            damage: Hover::new(),
+            horror: Hover::new(),
+        }
+    }
+
+    /// The card's own hover.
+    #[must_use]
+    pub fn card(self) -> Hover {
+        self.card
+    }
+
+    /// The hover of the card's badge for the `kind` of harm.
+    fn of(self, kind: HarmKind) -> Hover {
+        match kind {
+            HarmKind::Damage => self.damage,
+            HarmKind::Horror => self.horror,
+        }
+    }
+}
+
+/// The popovers of the damage and horror badges of a card in a slot, whose
+/// badges now are `badges`: what a badge says, over the rows explaining it.
+///
+/// They go in the slot, beside its image: on an exhausted card the image and
+/// the badges on it are turned, and would turn a popover inside them.
+pub fn badge_popovers(
+    badges: impl Fn() -> Vec<Badge> + Clone + Send + Sync + 'static,
+    hovers: SlotHovers,
+) -> impl IntoView {
+    HarmKind::ALL
+        .into_iter()
+        .map(|harm| {
+            let hover = hovers.of(harm);
+            let kind = BadgeKind::from(harm);
+            let badges = badges.clone();
+            let badge = move || {
+                let shown = badges().into_iter().find(|badge| badge.kind == kind);
+                shown.unwrap_or_else(|| Badge::nothing_yet(kind))
+            };
+            view! {
+                <Popover hover=hover>
+                    {
+                        let Badge { text, rows, .. } = badge();
+                        let rows = (!rows.is_empty()).then(|| composition::rows_view(rows));
+                        view! { {popover::text_line(text)} {rows} }
+                    }
+                </Popover>
+            }
+        })
+        .collect::<Vec<_>>()
+}
+
 /// One badge, wherever it is placed.
 ///
-/// `hover`, for a badge on a card that opens a hover popover, is that card's:
-/// its popover stays closed while the pointer is on the badge, so the badge's
-/// own title can be read.
+/// `hovers`, for a badge on a card in a slot, is that card's: while the pointer
+/// is on a damage or horror badge the badge's popover ([`badge_popovers`]) is
+/// open in place of the card's.
+///
+/// A damage or horror badge is an image to assistive technology, named by
+/// [`Badge::name`]; any other says its text in a native `title`.
 ///
 /// `style.css` decides which badges the pointer reaches: damage and horror, on
 /// a card in a slot. It draws one that counts assigned harm in a dashed rim, and
 /// a 0 faded.
-pub fn badge_view(badge: &Badge, hover: Option<Hover>) -> impl IntoView {
+pub fn badge_view(badge: &Badge, hovers: Option<SlotHovers>) -> impl IntoView {
+    let harm = badge.kind.harm();
     let shown = view! {
         <span
             class=badge.kind.class()
             class:corner-badge--assigned=badge.assigned
             class:corner-badge--zero={badge.value == 0}
-            title=badge.title.clone()
+            role=harm.map(|_| "img")
+            aria-label=harm.map(|_| badge.name.clone())
+            title=harm.is_none().then(|| badge.text.clone())
         >
             {badge.value}
         </span>
     };
-    match hover {
-        Some(hover) => shown.add_any_attr(hover.closed_over()).into_any(),
+    match harm.zip(hovers) {
+        Some((kind, hovers)) => shown
+            .add_any_attr((hovers.of(kind).handlers(), hovers.card.closed_over()))
+            .into_any(),
         None => shown.into_any(),
     }
 }
@@ -303,10 +418,10 @@ pub fn badge_view(badge: &Badge, hover: Option<Hover>) -> impl IntoView {
 pub fn assigned_tokens(
     assigned: &[Badge],
     steppers: Vec<AnyView>,
-    hover: Hover,
+    hovers: SlotHovers,
 ) -> Option<impl IntoView + use<>> {
     (!assigned.is_empty() || !steppers.is_empty()).then(|| {
-        let tokens = corner_badges(assigned, Some(hover)).into_any();
+        let tokens = corner_badges(assigned, Some(hovers)).into_any();
         view! { <div class="assigned-tokens">{tokens}{steppers}</div> }
     })
 }
@@ -336,12 +451,12 @@ mod tests {
 
     /// Roland's .38 Special 01006, "Uses (4 ammo)", fired once.
     #[test]
-    fn uses_are_a_badge_titled_with_the_pools_word() {
+    fn uses_are_a_badge_in_the_pools_word() {
         let mut gun = card();
         gun.uses.insert(UseKind::Ammo, 3);
         let badges = in_play_badges(&gun, HarmAmount::default());
         assert_eq!(shown(&badges), vec![(BadgeKind::Uses, 3)]);
-        assert_eq!(badges[0].title, "3 ammo");
+        assert_eq!(badges[0].text(), "3 ammo");
     }
 
     #[test]

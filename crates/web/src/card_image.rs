@@ -21,8 +21,7 @@ use game_core::card_registry::CardRegistry;
 use game_core::state::CardCode;
 use leptos::prelude::*;
 
-use crate::badge::{corner_badges, Badge};
-use crate::popover::Hover;
+use crate::badge::{corner_badges, Badge, SlotHovers};
 use crate::{names, registry};
 
 /// `ArkhamDB`'s base: card images are hotlinked from
@@ -306,15 +305,15 @@ impl CardImage {
 
     /// [`view`](Self::view), with `badges` laid over the image's corners
     /// ([`corner_badges`]). They stand down with the image when it fails: the
-    /// fallback carries the live state itself. `hover` is the popover of the
-    /// card the image is on, which a badge closes while the pointer is on it
+    /// fallback carries the live state itself. `hovers` are those of the card
+    /// in a slot the image is on, whose badges open popovers of their own
     /// ([`badge_view`](crate::badge::badge_view)), and `None` for an image
     /// whose badges take no pointer.
     pub fn view_with_badges(
         &self,
         frame: Frame,
         badges: impl IntoIterator<Item = Badge>,
-        hover: Option<Hover>,
+        hovers: Option<SlotHovers>,
         fallback: impl IntoView + 'static,
     ) -> impl IntoView {
         let badges: Vec<Badge> = badges.into_iter().collect();
@@ -338,7 +337,7 @@ impl CardImage {
                     alt=self.alt.clone()
                     on:error=move |_| broken.set(true)
                 />
-                {corner_badges(&badges, hover)}
+                {corner_badges(&badges, hovers)}
                 <div class="card-image-fallback">{fallback}</div>
             </div>
         }

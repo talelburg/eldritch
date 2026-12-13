@@ -136,16 +136,97 @@ async fn the_pointer_reaches_the_damage_and_horror_badges_in_the_dock() {
             .build();
         let root = common::mount_game(state, EngineOutcome::Done).await.root;
 
-        for (zone, name, kind, title) in [
+        for (zone, name, kind, text) in [
             (".in-play", "Beat Cop", "horror", "1 horror"),
             (".threat", "Ghoul Minion", "damage", "1 damage"),
         ] {
             let slot = slot_named(&root, zone, name);
             let badge = common::one(&slot, &format!(".corner-badge--{kind}"));
-            assert_eq!(badge.get_attribute("title").as_deref(), Some(title));
+            common::assert_named(&badge, text);
             common::assert_badge_takes_the_pointer(&slot, &badge).await;
         }
     }
+}
+
+/// An exhausted card's image is turned, its badges with it, and their popovers
+/// are not.
+#[wasm_bindgen_test]
+async fn an_exhausted_cards_damage_badge_opens_its_popover_upright_at_the_pointer() {
+    common::inject_style();
+    let cop = test_support::damage(1).and(test_support::exhausted());
+    let minion = enemy(3)
+        .as_card(GHOUL_MINION)
+        .damage(1)
+        .engaged_with(InvestigatorId(1))
+        .exhausted();
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card("01001").in_play([(BEAT_COP, cop)]))
+        .with_enemy(minion)
+        .build();
+    let root = common::mount_game(state, EngineOutcome::Done).await.root;
+
+    // In each quarter of the window the popover opens another way.
+    for (x, y) in [(40, 30), (900, 30), (40, 500), (900, 500)] {
+        for (zone, name) in [(".in-play", "Beat Cop"), (".threat", "Ghoul Minion")] {
+            let slot = slot_named(&root, zone, name);
+            let badge = common::one(&slot, ".corner-badge--damage");
+            common::hover(&slot).await;
+            common::hover_at(&badge, x, y).await;
+            assert_eq!(common::only_popover(&slot), "1 damage", "the card's closed");
+
+            let popover = common::one(&slot, ".popover").get_bounding_client_rect();
+            let beside = |near: f64, far: f64, at: i32| {
+                let at = f64::from(at);
+                (near - at - 14.0).abs() < 0.5 || (at - far - 14.0).abs() < 0.5
+            };
+            assert!(
+                beside(popover.left(), popover.right(), x)
+                    && beside(popover.top(), popover.bottom(), y),
+                "{name}: ({}, {})-({}, {}) for a pointer at ({x}, {y})",
+                popover.left(),
+                popover.top(),
+                popover.right(),
+                popover.bottom(),
+            );
+            assert!(popover.width() > popover.height(), "{name}: upright");
+            common::unhover(&badge).await;
+            common::unhover(&slot).await;
+        }
+    }
+}
+
+/// The enemy's text stands in for a failed image: its fight, health and evade
+/// in one chip, which opens the words for them in place of the whole card.
+#[wasm_bindgen_test]
+async fn an_enemys_stat_chip_opens_what_its_numbers_are() {
+    common::inject_style();
+    let minion = enemy(3)
+        .as_card(GHOUL_MINION)
+        .engaged_with(InvestigatorId(1))
+        .exhausted();
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card("01001"))
+        .with_enemy(minion)
+        .build();
+    let root = common::mount_game(state, EngineOutcome::Done).await.root;
+    let slot = slot_named(&root, ".threat", "Ghoul Minion");
+    common::fail_image(&common::one(&slot, "img")).await;
+
+    let chip = common::one(&slot, ".tile .chip--enemy-stat");
+    common::assert_named(&chip, "fight · health · evade");
+    assert_eq!(chip.get_attribute("role").as_deref(), Some("group"));
+    common::hover(&slot).await;
+    common::hover(&chip).await;
+    assert_eq!(common::only_popover(&slot), "fight · health · evade");
+    let popover = common::one(&slot, ".popover");
+    assert!(
+        popover.closest(".tile").expect("closest").is_none(),
+        "outside the faded tile"
+    );
+    common::unhover(&chip).await;
+    common::unhover(&slot).await;
 }
 
 #[wasm_bindgen_test]

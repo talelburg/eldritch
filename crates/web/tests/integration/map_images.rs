@@ -162,3 +162,42 @@ async fn a_location_whose_image_fails_shows_its_text_card() {
         "the header carries the clues; the badge stands down"
     );
 }
+
+/// The text card's header badges each open what their numeral is, in place of
+/// the node's own popover: on a revealed location its shroud and clues, on an
+/// unrevealed one that it has neither.
+#[wasm_bindgen_test]
+async fn the_text_cards_badges_open_what_they_count() {
+    let cases = [
+        (true, ["shroud 2", "clues 2"]),
+        (
+            false,
+            ["unrevealed: no shroud value", "unrevealed: no clue value"],
+        ),
+    ];
+    for (revealed, texts) in cases {
+        let root = mount(study(revealed, 2)).await.root;
+        let study = common::study_node(&root);
+        common::fail_image(&common::one(&study, ".card-image > img")).await;
+        let badges = common::all(&study, ".loc-head .badge");
+        assert_eq!(badges.len(), 2);
+        for (badge, text) in badges.iter().zip(texts) {
+            common::assert_named(badge, text);
+            common::hover(&study).await;
+            common::hover(badge).await;
+            assert_eq!(common::only_popover(&study), text);
+            let popover = common::one(&study, ".popover");
+            assert!(
+                popover.closest(".loc-card").expect("closest").is_none(),
+                "outside the badge, whose shape would cut it off"
+            );
+            assert_eq!(
+                common::computed(&study, "z-index"),
+                "21",
+                "the node is lifted over later ones"
+            );
+            common::unhover(badge).await;
+            common::unhover(&study).await;
+        }
+    }
+}

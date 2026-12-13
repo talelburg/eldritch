@@ -117,7 +117,7 @@ async fn every_account_sees_harm_assigned_until_it_is_placed() {
             &harm_tokens::investigator_slot(&board),
             "horror",
             "1",
-            "1 horror, 7 of 8 sanity left",
+            "1 horror out of 8 maximum sanity",
             false,
         );
     }
@@ -146,7 +146,7 @@ async fn a_token_shows_placed_plus_assigned_on_the_card_and_its_large_image() {
         harm_tokens::mount_dealing(game, [(ROLAND, harm_tokens::to_investigator(0, 1))]).await;
     let slot = harm_tokens::investigator_slot(&board);
     let check = |image: &Element| {
-        let damage = "2 damage, 7 of 9 health left";
+        let damage = "2 damage out of 9 maximum health";
         harm_tokens::assert_token(image, "damage", "2", damage, false);
         harm_tokens::assert_token(image, "horror", "2", "1 horror placed, 1 assigned", true);
     };

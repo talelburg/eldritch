@@ -144,7 +144,8 @@ fn activate(
             return EngineOutcome::Rejected { reason };
         }
         let Some((damage, horror)) = harm_cost(&costs) else {
-            let eval_ctx = EvalContext::for_controller_with_source(investigator, source);
+            let eval_ctx = EvalContext::for_controller_with_source(investigator, source)
+                .with_card_origin(candidate.code.clone());
             push_activation_resolution(cx, designator.as_ref(), &effect, eval_ctx);
             // A hand-discard cost's choice goes above the effect, so it is paid
             // first. Validation refuses it beside a harm cost, so it is only
@@ -156,8 +157,9 @@ fn activate(
             investigator,
             resume: ActionResume::ActivateAbility {
                 source,
+                code: candidate.code,
                 designator,
-                effect,
+                effect: Box::new(effect),
             },
         });
         return combat::deal_harm(
@@ -182,8 +184,9 @@ fn activate(
         pay_and_announce(cx)?;
         Ok(ActionResume::ActivateAbility {
             source,
+            code: candidate.code.clone(),
             designator,
-            effect,
+            effect: Box::new(effect),
         })
     })
 }
@@ -225,8 +228,8 @@ fn push_activation_resolution(
 /// The actor-`Active` re-validation gate has already run in
 /// [`resume_action_resolution`](super::resume_action_resolution); the source
 /// may have self-discarded as a cost (so we run the snapshotted `effect`, not a
-/// re-resolution by instance), with `instance_id` only seeding the eval
-/// context's source.
+/// re-resolution by instance), with `source` and `code` only seeding the eval
+/// context's source and origin.
 ///
 /// TODO(#417): unlike the basic-action resumes
 /// (`investigate::perform` etc., which return `Done` to *suppress*
@@ -245,10 +248,12 @@ pub(super) fn resume_activate_ability(
     cx: &mut Cx,
     investigator: InvestigatorId,
     source: AbilitySource,
+    code: CardCode,
     designator: Option<&ActionDesignator>,
     effect: &Effect,
 ) -> EngineOutcome {
-    let eval_ctx = EvalContext::for_controller_with_source(investigator, source);
+    let eval_ctx =
+        EvalContext::for_controller_with_source(investigator, source).with_card_origin(code);
     push_activation_resolution(cx, designator, effect, eval_ctx);
     EngineOutcome::Done
 }

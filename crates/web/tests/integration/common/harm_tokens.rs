@@ -21,16 +21,16 @@ pub(crate) fn token(slot: &Element, kind: &str) -> Element {
     shown[0].clone()
 }
 
-/// Check that `slot`'s `kind` token shows `count`, says `title`, and has the
+/// Check that `slot`'s `kind` token shows `count`, is named `name`, and has the
 /// dashed gold rim exactly when `assigned`.
-pub(crate) fn assert_token(slot: &Element, kind: &str, count: &str, title: &str, assigned: bool) {
+pub(crate) fn assert_token(slot: &Element, kind: &str, count: &str, name: &str, assigned: bool) {
     let token = token(slot, kind);
-    assert_eq!(token.text_content().as_deref(), Some(count), "{title}");
-    assert_eq!(token.get_attribute("title").as_deref(), Some(title));
+    assert_eq!(token.text_content().as_deref(), Some(count), "{name}");
+    common::assert_named(&token, name);
     // `--gold` #e0b84c.
     let rim = common::computed(&token, "border-top-style") == "dashed"
         && common::computed(&token, "border-top-color") == "rgb(224, 184, 76)";
-    assert_eq!(rim, assigned, "{title}: the dashed gold rim");
+    assert_eq!(rim, assigned, "{name}: the dashed gold rim");
 }
 
 /// The slot of the docked investigator's card.

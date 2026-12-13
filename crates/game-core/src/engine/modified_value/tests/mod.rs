@@ -2,8 +2,8 @@ use card_dsl::dsl::{self, Ability, BlankTarget, ControlStatus, GrantTarget, IntE
 
 use super::*;
 use crate::state::{
-    Continuation, EnemyId, GameStateBuilder, InFlightSkillTest, Lifetime, LocationId, Owner,
-    RecordedModifier, SkillTestId,
+    ChaosToken, Continuation, EnemyId, GameStateBuilder, InFlightSkillTest, Lifetime, LocationId,
+    Owner, RecordedModifier, SkillTestId,
 };
 use crate::test_support::{
     self, enemy, location, seat, BoardLookup as _, StagedLocation, TEST_REGISTRIES,

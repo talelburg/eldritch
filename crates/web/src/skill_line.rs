@@ -1,5 +1,5 @@
-//! A line of text with one skill's icon in it, as the skill-test panel and the
-//! event log name the skill a test is of.
+//! A line of text with one skill's icon in it, as the event log names the skill
+//! a test is of.
 
 use card_dsl::card_data::SkillKind;
 use leptos::prelude::*;

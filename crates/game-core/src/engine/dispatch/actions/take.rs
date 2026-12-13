@@ -931,12 +931,14 @@ pub(in crate::engine::dispatch) fn perform(
         }
         ActionResume::ActivateAbility {
             source,
+            code,
             designator,
             effect,
         } => abilities::resume_activate_ability(
             cx,
             investigator,
             source,
+            code,
             designator.as_ref(),
             &effect,
         ),

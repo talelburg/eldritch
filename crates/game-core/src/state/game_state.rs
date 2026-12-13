@@ -13,8 +13,8 @@ use crate::state::continuation::{
     InFlightSkillTest, MulliganFrame,
 };
 use crate::state::{
-    CardCode, CardInstanceId, ChaosBag, Counter, Enemy, EnemyId, Investigator, InvestigatorId,
-    Location, LocationId, Phase, RoundPosition, TokenModifiers,
+    CardCode, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator,
+    InvestigatorId, Location, LocationId, Phase, RoundPosition, TokenModifiers,
 };
 
 /// The full state of a scenario at a single point in time.
@@ -683,6 +683,33 @@ pub enum RecordedModifierKind {
     Determination(Determination),
 }
 
+/// What a recorded row came from, for naming it: a card or a chaos token.
+///
+/// Stored on the row when it is written rather than looked up at the read,
+/// because a row outlives the card that wrote it (see [`RecordedModifier`]).
+/// Knife 01086's *"Discard Knife: **Fight.** You get +2 \[combat\] for this
+/// attack."* pays its discard as a cost, so the card has left play before the
+/// test its row belongs to has even started.
+///
+/// It answers a client's question, never the engine's: nothing is computed
+/// from it. The card an expression is evaluated from is
+/// [`RecordedModifier::source`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ModifierOrigin {
+    /// A card: the one an ability was used from, or the one played from hand.
+    Card {
+        /// The card's printed code.
+        code: CardCode,
+        /// The in-play instance, where the card had one. It need not still be
+        /// in play.
+        instance: Option<CardInstanceId>,
+    },
+    /// A chaos token: the one **drawn**, whatever it counts as (The
+    /// Necronomicon 01009: *"Treat each \[elder_sign\] you reveal on a chaos
+    /// token as a \[auto_fail\]."*).
+    ChaosToken(ChaosToken),
+}
+
 /// One **recorded** modifier: a contribution whose lifetime is decoupled
 /// from any card's zone, so the modified-value sweep over the board cannot
 /// find it.
@@ -743,7 +770,15 @@ pub struct RecordedModifier {
     /// per-test logic in later cycles (Roland Banks, Hard Knocks
     /// upgrades) will key off this, as will Fire Axe 02032's *"(Limit three
     /// times per attack.)"*.
+    ///
+    /// It is what a [`Delta`](RecordedModifierKind::Delta)'s expression is
+    /// evaluated from, not what the row is named after: an elder sign's row is
+    /// evaluated from the investigator card and named after the token
+    /// ([`origin`](Self::origin)).
     pub source: Option<CardInstanceId>,
+    /// What the row is named after in a breakdown. `None` when the effect that
+    /// wrote it had no known origin.
+    pub origin: Option<ModifierOrigin>,
 }
 
 impl RecordedModifier {
@@ -791,6 +826,7 @@ impl RecordedModifier {
             kind: RecordedModifierKind::Determination(determination),
             lifetime,
             source,
+            origin: None,
         }
     }
 
@@ -816,7 +852,14 @@ impl RecordedModifier {
             kind: RecordedModifierKind::Delta { stat, delta },
             lifetime,
             source,
+            origin: None,
         }
+    }
+
+    /// This row, named after `origin`. The constructors leave a row unnamed.
+    #[must_use]
+    pub fn with_origin(self, origin: Option<ModifierOrigin>) -> Self {
+        Self { origin, ..self }
     }
 }
 

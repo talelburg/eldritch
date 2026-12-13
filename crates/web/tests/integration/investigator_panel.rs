@@ -8,11 +8,16 @@
 //! 3, intellect 3, combat 4, agility 2, as `core.json` prints them.
 #![cfg(target_arch = "wasm32")]
 
+use game_core::engine::modified_value::{Contribution, ContributionSource, ModifierBreakdown};
 use game_core::engine::EngineOutcome;
-use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat, AnyKind, Seat};
+use leptos::prelude::*;
 use leptos::task;
 use wasm_bindgen_test::*;
+use web::assigned_harm::CardDeal;
+use web::investigator_block::InvestigatorCardView;
+use web::registry::provide_cards;
 use web_sys::{Element, HtmlElement};
 
 use crate::common;
@@ -22,6 +27,8 @@ const ROLAND: &str = "01001";
 /// Daisy Walker: *"You may take an additional action during your turn, which
 /// can only be used on \[\[Tome\]\] \[action\] abilities."*
 const DAISY: &str = "01002";
+/// Beat Cop: *"You get +1 \[combat\]."*
+const BEAT_COP: &str = "01018";
 /// Leo De Luca: *"You may take an additional action during your turn."*
 const LEO: &str = "01048";
 
@@ -121,22 +128,22 @@ async fn an_investigator_whose_image_fails_shows_their_tile_and_hovers_their_car
 }
 
 /// Check that `image`, a card image of Roland's, shows 2 damage in its
-/// bottom-left corner and 1 horror in its bottom-right, each titled with what
-/// is left of the printed 9 health and 5 sanity.
+/// bottom-left corner and 1 horror in its bottom-right, each named for how
+/// much of the printed 9 health or 5 sanity it is.
 fn assert_shows_rolands_harm(image: &Element) {
     let card = common::rect(image, "img");
     let damage = common::one(image, ".corner-badge--damage");
     let horror = common::one(image, ".corner-badge--horror");
-    for (badge, count, title) in [
-        (&damage, "2", "2 damage, 7 of 9 health left"),
-        (&horror, "1", "1 horror, 4 of 5 sanity left"),
+    for (badge, count, name) in [
+        (&damage, "2", "2 damage out of 9 maximum health"),
+        (&horror, "1", "1 horror out of 5 maximum sanity"),
     ] {
         assert_eq!(badge.text_content().as_deref(), Some(count));
-        assert_eq!(badge.get_attribute("title").as_deref(), Some(title));
+        common::assert_named(badge, name);
         let bottom = badge.get_bounding_client_rect().bottom();
         assert!(
             (0.0..10.0).contains(&(card.bottom() - bottom)),
-            "{title}: the badge ends at {bottom}, the card at {}",
+            "{name}: the badge ends at {bottom}, the card at {}",
             card.bottom()
         );
     }
@@ -191,6 +198,53 @@ async fn the_pointer_reaches_the_investigators_damage_and_horror_badges() {
     }
 }
 
+/// No printed card changes a maximum, so Roland's is made up.
+#[wasm_bindgen_test]
+async fn a_changed_maximum_is_explained_in_rows_under_the_damage() {
+    let game = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card(ROLAND).harm(2, 0))
+        .build();
+    let instance = game.investigators[&INV].investigator_card.clone();
+    let maximum = |base, contributions| ModifierBreakdown {
+        base,
+        substitution: None,
+        contributions,
+    };
+    let beat_cop = Contribution {
+        source: ContributionSource::Card {
+            code: CardCode::new(BEAT_COP),
+            instance: None,
+        },
+        delta: 1,
+    };
+    let (_, root) = common::mount(move || {
+        provide_cards(&cards::TEST_REGISTRY);
+        common::provide_stub_images();
+        view! {
+            <InvestigatorCardView
+                instance=instance
+                max_health=maximum(9, vec![beat_cop])
+                max_sanity=maximum(5, vec![])
+                deal=CardDeal::default()
+            />
+        }
+    });
+    task::tick().await;
+
+    common::hover(&common::one(&root, ".corner-badge--damage")).await;
+    let popover = common::one(&root, ".popover");
+    assert_eq!(
+        common::text_of(&popover, ".popover-text"),
+        "2 damage out of 10 maximum health"
+    );
+    assert_eq!(
+        common::texts_in(&popover, ".composition-row"),
+        ["Printed9", "Beat Cop+1"]
+    );
+    assert!(common::absent(&popover, ".popover-title"), "no heading");
+}
+
 #[wasm_bindgen_test]
 async fn the_ledger_beside_the_card_reads_each_stat_by_name() {
     let block = rolands_block().await;
@@ -231,30 +285,38 @@ async fn pips_on_turn(investigator: impl Into<Seat<AnyKind>>) -> Vec<Element> {
     common::all(&root, ".dock .inv-ledger .inv-actions .pip")
 }
 
-/// Each pip's hover, in order, `None` for a pip without one. A hover is also
-/// the pip's accessible name.
-fn hovers(pips: &[Element]) -> Vec<Option<String>> {
-    pips.iter()
-        .map(|pip| {
-            let title = pip.get_attribute("title");
-            if title.is_some() {
-                assert_eq!(pip.get_attribute("aria-label"), title);
-            }
-            title
-        })
-        .collect()
+/// What the popover each pip opens reads, in order, `None` for a pip that opens
+/// none. A popover reads as its pip is named.
+async fn hovers(pips: &[Element]) -> Vec<Option<String>> {
+    let mut read = Vec::new();
+    for pip in pips {
+        let ledger = pip.closest(".inv-ledger").expect("closest").expect("one");
+        common::hover(pip).await;
+        let text = common::popover_text(&ledger);
+        common::assert_named(pip, text.as_deref().unwrap_or("Standard action"));
+        common::unhover(pip).await;
+        assert!(common::absent(&ledger, ".popover"), "closed again");
+        read.push(text);
+    }
+    read
 }
 
 #[wasm_bindgen_test]
 async fn daisys_ledger_shows_three_standard_pips_then_the_tome_one() {
     let pips = pips_on_turn(seat(1).as_card(DAISY).at(HERE)).await;
-    assert_eq!(hovers(&pips), [None, None, None, Some(TOME_ONLY.into())]);
+    assert_eq!(
+        hovers(&pips).await,
+        [None, None, None, Some(TOME_ONLY.into())]
+    );
 }
 
 #[wasm_bindgen_test]
 async fn with_leo_in_play_a_ledger_shows_an_unrestricted_additional_pip() {
     let pips = pips_on_turn(seat(1).as_card(ROLAND).at(HERE).in_play([LEO])).await;
-    assert_eq!(hovers(&pips), [None, None, None, Some(ADDITIONAL.into())]);
+    assert_eq!(
+        hovers(&pips).await,
+        [None, None, None, Some(ADDITIONAL.into())]
+    );
 }
 
 /// Standard, then unrestricted additional, then restricted: gold, cyan, and
@@ -263,7 +325,7 @@ async fn with_leo_in_play_a_ledger_shows_an_unrestricted_additional_pip() {
 async fn the_three_kinds_of_pip_stand_in_order_and_look_different_at_one_size() {
     let pips = pips_on_turn(seat(1).as_card(DAISY).at(HERE).in_play([LEO])).await;
     assert_eq!(
-        hovers(&pips),
+        hovers(&pips).await,
         [
             None,
             None,
@@ -361,23 +423,51 @@ async fn the_skill_band_reads_each_skill_on_its_colour() {
     assert_eq!(band_sections(&block), rolands_band());
 }
 
-/// Hovering anywhere on a section, its glyph included, shows its skill and
-/// value: the section carries the one title, and nothing inside it a title of
-/// its own that would show just the skill's name over the glyph.
+/// Roland with Beat Cop in play: each section, the three unmodified ones
+/// included, opens its value's composition while the pointer is on it. No native
+/// tooltip shows over the popover.
 #[wasm_bindgen_test]
-async fn hovering_a_band_section_names_its_skill_and_value() {
-    let block = rolands_block().await;
-    for section in common::all(&block, ".investigator-card .skill-band-section") {
-        let label = section.get_attribute("aria-label").unwrap_or_default();
-        assert_eq!(
-            section.get_attribute("title"),
-            Some(label.clone()),
-            "the section's title is its name"
-        );
+async fn hovering_a_band_section_opens_its_values_composition() {
+    common::inject_style();
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).as_card(ROLAND).at(HERE).in_play([BEAT_COP]))
+        .open_turn(INV)
+        .build();
+    let root = common::mount_board(
+        common::hello(state, EngineOutcome::Done),
+        &cards::TEST_REGISTRY,
+    )
+    .await
+    .root;
+    let sections = common::all(&root, ".investigator-card .skill-band-section");
+    let expected = [
+        ("willpower 3", "Willpower 3", vec![("Printed", "3")]),
+        ("intellect 3", "Intellect 3", vec![("Printed", "3")]),
+        (
+            "Combat 5: printed 4, Beat Cop +1",
+            "Combat 5",
+            vec![("Printed", "4"), ("Beat Cop", "+1")],
+        ),
+        ("agility 2", "Agility 2", vec![("Printed", "2")]),
+    ];
+    assert_eq!(sections.len(), expected.len());
+    for (section, (name, heading, rows)) in sections.iter().zip(expected) {
+        assert_eq!(section.get_attribute("aria-label").as_deref(), Some(name));
         assert!(
-            common::absent(&section, "[title]"),
-            "{label}: nothing inside the section titles itself"
+            !section.has_attribute("title") && common::absent(section, "[title]"),
+            "{name}: neither the section nor anything in it titles itself"
         );
+
+        common::hover(section).await;
+        let rows = rows
+            .into_iter()
+            .map(|(label, amount)| (label.to_owned(), amount.to_owned()))
+            .collect();
+        assert_eq!(common::open_composition(&root), (heading.to_owned(), rows));
+        common::unhover(section).await;
+        assert!(common::absent(&root, ".popover"), "{name}: closed again");
     }
 }
 
