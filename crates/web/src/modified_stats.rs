@@ -81,7 +81,7 @@ pub fn modifier_label(
 /// # Panics
 ///
 /// On a recorded modifier, which a read outside a test doesn't fold.
-pub(crate) fn contributing_card(contribution: &Contribution) -> &CardCode {
+fn contributing_card(contribution: &Contribution) -> &CardCode {
     // TODO(#572): name a recorded row's source once one outlives its test.
     let ContributionSource::Card { code, .. } = &contribution.source else {
         unreachable!("a read outside a test folds no recorded row: {contribution:?}");

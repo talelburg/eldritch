@@ -682,11 +682,16 @@ a { color: var(--accent); }
     display: flex; flex-direction: column; gap: 0.25rem; text-align: left;
 }
 .popover-title { font-weight: 600; }
-/* A modified value's composition (`composition.rs`): the base and each card on
-   a row, its number against the right edge. It is short, so its popover fits it. */
+/* A modified value's composition (`composition.rs`): the base and each card or
+   token on a row, its number against the right edge. It is short, so its popover
+   fits it. An automatic result is a sentence rather than a number, so it
+   follows its cause, over the dimmed rows it overrode. */
 .popover:has(> .composition) { width: max-content; max-width: 20rem; }
 .composition-row { display: flex; justify-content: space-between; gap: 1.5em; }
+.composition-row--automatic { justify-content: flex-start; gap: 0.4em; }
+.composition-row--overridden { opacity: 0.55; }
 .composition-amount { font-variant-numeric: tabular-nums; }
+.composition-preview { border-top: 1px solid var(--line-soft); padding-top: 0.25rem; }
 /* A popover opens away from the window's nearer edges (`popover.rs` picks the
    direction from where the pointer is), so it stays on screen: its inline
    corner is the one nearest the pointer, and these move the box to that
@@ -956,6 +961,9 @@ a { color: var(--accent); }
 .skill-test-panel p { margin: 0.25rem 0; }
 .skill-test-panel .stp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .skill-test-panel .stp-header { font-weight: bold; }
+/* The total and the difficulty hover to what they are made of. On the pill the
+   pointer stays the button's, which a click on a number expands too. */
+.skill-test-panel p > .stp-number { cursor: help; }
 /* Collapsed: the panel shrinks to its one-line pill, which expands it
    on a click. */
 .skill-test-panel.collapsed { min-width: 0; padding: 0.25rem 0.6rem; }
