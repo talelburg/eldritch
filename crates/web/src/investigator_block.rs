@@ -6,7 +6,7 @@
 //! own (`board.rs`).
 
 use game_core::engine::modified_value::ModifierBreakdown;
-use game_core::engine::OptionTarget;
+use game_core::engine::{ActionsAvailable, OptionTarget};
 use game_core::state::investigator::Investigator;
 use game_core::state::CardInPlay;
 use leptos::prelude::*;
@@ -93,13 +93,14 @@ pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
 ///
 /// Health and sanity read as what remains of the modified maximum in `stats`
 /// (`health 7/9` with 2 damage).
-pub fn stat_ledger(inv: &Investigator, stats: &ModifiedStats, actions: u8) -> impl IntoView {
+pub fn stat_ledger(
+    inv: &Investigator,
+    stats: &ModifiedStats,
+    actions: &ActionsAvailable,
+) -> impl IntoView {
     let health = remaining_view("Maximum health", &stats.max_health, inv.damage());
     let sanity = remaining_view("Maximum sanity", &stats.max_sanity, inv.horror());
-    // Standard plus additional: "Skids" O'Toole's bought action is a pip too.
-    let pips: Vec<_> = (0..actions)
-        .map(|_| view! { <span class="pip">"●"</span> })
-        .collect();
+    let pips = action_pips(actions);
     view! {
         <dl class="inv-ledger">
             <div class="inv-stat inv-hp"><dt>"Health"</dt>{health}</div>
@@ -125,6 +126,39 @@ pub fn stat_ledger(inv: &Investigator, stats: &ModifiedStats, actions: u8) -> im
             </div>
         </dl>
     }
+}
+
+/// One pip per action left: the standard ones, then the additional ones any
+/// action can use, then the restricted ones.
+///
+/// An additional action's pip is cyan, with a hole if the action is restricted,
+/// and hovers as what the action is for. A standard one has no hover, only a
+/// name for assistive technology.
+fn action_pips(actions: &ActionsAvailable) -> impl IntoView {
+    let standard = (0..actions.standard)
+        .map(|_| view! { <span class="pip" role="img" aria-label="Standard action"></span> });
+    let additional = |class: &'static str, name: String| {
+        view! { <span class=class role="img" title=name.clone() aria-label=name></span> }
+    };
+    let unrestricted = (0..actions.unrestricted).map(|_| {
+        additional(
+            "pip pip--additional",
+            "Additional action: used before your standard actions".to_owned(),
+        )
+    });
+    let restricted = actions.restricted.iter().map(|restriction| {
+        additional(
+            "pip pip--additional pip--restricted",
+            format!(
+                "Additional action: {}",
+                names::restriction_words(restriction)
+            ),
+        )
+    });
+    (
+        standard.collect::<Vec<_>>(),
+        unrestricted.chain(restricted).collect::<Vec<_>>(),
+    )
 }
 
 /// What remains of `maximum` after `lost`, as the ledger's value. A maximum

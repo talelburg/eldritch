@@ -14,7 +14,7 @@
 use crate::common::attacker;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
-use game_core::engine::{self, EngineOutcome, OptionTarget};
+use game_core::engine::{self, ActionsAvailable, EngineOutcome, OptionTarget};
 use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, CardInstanceId, GameState, GameStateBuilder,
     InvestigatorId, LocationId, Phase,
@@ -55,9 +55,14 @@ fn staged(investigator: impl Into<Seat<AnyKind>>) -> GameStateBuilder {
         .open_turn(INV)
 }
 
+/// The split of actions left this turn, by kind.
+fn available(state: &GameState) -> ActionsAvailable {
+    engine::actions_available(state, TEST_REGISTRIES.cards, INV)
+}
+
 /// The actions they can still take this turn: standard plus additional.
 fn actions(state: &GameState) -> u8 {
-    engine::actions_available(state, TEST_REGISTRIES.cards, INV)
+    available(state).total()
 }
 
 fn standard_actions(state: &GameState) -> u8 {
@@ -115,6 +120,31 @@ fn with_leo_in_play_an_investigator_has_four_actions() {
     let session = session.take(&RESOURCE);
     assert_eq!(actions(session.state()), 0);
     assert!(!menu(&session).contains(&RESOURCE), "no fifth");
+}
+
+/// Leo's action is an additional one any action can use, and the next basic
+/// action uses it before a standard one.
+#[test]
+fn leos_action_is_unrestricted_and_used_before_a_standard_one() {
+    let session = staged(with_leo()).session();
+    assert_eq!(
+        available(session.state()),
+        ActionsAvailable {
+            standard: 3,
+            unrestricted: 1,
+            restricted: vec![],
+        }
+    );
+
+    let session = session.take(&RESOURCE);
+    assert_eq!(
+        available(session.state()),
+        ActionsAvailable {
+            standard: 3,
+            unrestricted: 0,
+            restricted: vec![],
+        }
+    );
 }
 
 /// With Leo in play and "Skids" O'Toole 01003's grant bought, five actions,

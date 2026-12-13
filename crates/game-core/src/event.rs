@@ -59,7 +59,7 @@ pub enum Event {
     },
     /// An investigator's count of **standard** actions changed. Additional
     /// actions are not announced: gaining, using or losing one emits nothing,
-    /// so a client reads the total from state (`engine::actions_available`).
+    /// so a client reads them from state (`engine::actions_available`).
     ActionsRemainingChanged {
         /// Whose action count changed.
         investigator: InvestigatorId,

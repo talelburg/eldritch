@@ -7,7 +7,7 @@
 //! mount ([`registry::use_cards`]).
 
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{self, ChoiceOption, OptionTarget};
+use game_core::engine::{self, ActionsAvailable, ChoiceOption, OptionTarget};
 use game_core::scenario::ScenarioEnding;
 use game_core::state::enemy::Enemy;
 use game_core::state::investigator::{Investigator, InvestigatorId};
@@ -247,8 +247,8 @@ struct PanelShown {
     stats: ModifiedStats,
     /// The enemies engaged with them, in their threat area.
     engaged: Vec<Enemy>,
-    /// Their actions left, additional ones included.
-    actions: u8,
+    /// Their actions left, by kind.
+    actions: ActionsAvailable,
     /// This account holds them, so their hand shows.
     held: bool,
     /// Their prompt strip is docked here.
@@ -310,7 +310,7 @@ fn panel_shown(
 /// with engaged enemies. The bottom row is their hand. Cards are card images.
 fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let inv = &shown.inv;
-    let (actions, held) = (shown.actions, shown.held);
+    let held = shown.held;
     let (engaged, strip, row) = (shown.engaged, shown.strip, shown.row);
     let strip = strip.then(|| prompt_strip(inv.id));
     let row = row.map(|row| view! { <ChoiceRowView row=row/> });
@@ -344,7 +344,7 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
                         <InvestigatorCardView instance=inv.investigator_card.clone()/>
                         {skill_band(&shown.stats)}
                     </div>
-                    {stat_ledger(inv, &shown.stats, actions)}
+                    {stat_ledger(inv, &shown.stats, &shown.actions)}
                     <div class="inv-piles">
                         // Each investigator shows their *own* deck, so a
                         // multiplayer board never leaves a count ambiguous.

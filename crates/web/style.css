@@ -36,6 +36,7 @@
     --on-accent: #1a1308;
     --gold: #e0b84c;
     --selected: #6aa8e8;
+    --additional-action: #5cc4d0; /* an additional action's pip */
     /* A prompt waiting on you */
     --prompt-bg: #2e2417;
     --prompt-glow: rgba(201, 163, 74, 0.7);
@@ -178,7 +179,17 @@ a { color: var(--accent); }
 .inv-zones-bottom { flex: none; }
 .investigator-block { flex: none; display: flex; gap: 0.5em; align-items: flex-start; }
 .investigator-card .tile { width: auto; }
-.inv-actions .pip { color: var(--gold); margin-right: 1px; }
+/* One circle per action left (`investigator_block.rs`), drawn rather than typed,
+   so every kind is one size in any font, and rounded to whole pixels, so no
+   pip comes out a pixel wider than its neighbour. The restricted one's hole is
+   a mask, which shows the panel through it. */
+.inv-actions .pip {
+    display: inline-block; width: round(0.75em, 1px); height: round(0.75em, 1px);
+    margin-left: round(0.15em, 1px);
+    border-radius: 50%; background: var(--gold);
+}
+.inv-actions .pip--additional { background: var(--additional-action); cursor: help; }
+.inv-actions .pip--restricted { mask-image: radial-gradient(closest-side, transparent 40%, black 48%); }
 .inv-piles { display: flex; flex-direction: column; gap: 0.3em; font-size: 0.85em; }
 /* A zone is a label over its tiles. In play and the threat area are boxed and
    wrap their tiles, scrolling down when they overflow; the hand is one row
