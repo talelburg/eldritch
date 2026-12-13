@@ -198,9 +198,11 @@ pub fn corner_badges(badges: &[Badge], hover: Option<Hover>) -> impl IntoView {
         .collect::<Vec<_>>()
 }
 
-/// One badge, wherever it is placed. `hover`, for a badge on a card that opens
-/// a hover popover, is that card's: its popover stays closed while the pointer
-/// is on the badge, so the badge's own title can be read.
+/// One badge, wherever it is placed.
+///
+/// `hover`, for a badge on a card that opens a hover popover, is that card's:
+/// its popover stays closed while the pointer is on the badge, so the badge's
+/// own title can be read.
 ///
 /// `style.css` decides which badges the pointer reaches: damage and horror, on
 /// a card in a slot.
