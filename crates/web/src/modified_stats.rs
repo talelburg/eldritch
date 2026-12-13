@@ -70,7 +70,7 @@ pub fn modifier_label(
         .iter()
         .map(|contribution| {
             let card = names::card_name(cards, contributing_card(contribution));
-            format!(", {card} {:+}", contribution.delta)
+            [", ", &card, &format!(" {:+}", contribution.delta)].concat()
         })
         .collect();
     Some(format!("{name} {total}: printed {}{modifiers}", value.base))
