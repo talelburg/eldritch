@@ -2270,8 +2270,9 @@ fn deal_effect(
     // Dealing damage is the two-step procedure of ADR 0009, walked on a
     // `DealDamage` frame: distribution across soakers + self (in one
     // prompt, if a soaker can take any), then the `DamageDealt` condition with
-    // `DamagePlaced` nested in its resolve step. This call is therefore **tail position** — the effect walk is
-    // parked on its own frame beneath and `Finish` resumes it.
+    // `DamagePlaced` nested in its resolve step. This call is therefore **tail
+    // position** — the effect walk is parked on its own frame beneath and
+    // `Finish` resumes it.
     let (damage, horror) = match kind {
         HarmKind::Damage => (amount, 0),
         HarmKind::Horror => (0, amount),

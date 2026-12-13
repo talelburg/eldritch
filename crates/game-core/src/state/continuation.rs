@@ -752,9 +752,9 @@ impl Continuation {
                 ScenarioEndDisposition::Complete,
             ),
             // A deal of damage is the assign prompt while it distributes; its
-            // other steps are sequencing the loop dispatches on sight. Under way either way: half of it is the
-            // placement, and abandoning it would leave an assignment that never
-            // lands.
+            // other steps are sequencing the loop dispatches on sight. Under way
+            // either way: half of it is the placement, and abandoning it would
+            // leave an assignment that never lands.
             Continuation::DealDamage(DealDamageFrame { step, .. }) => (
                 match step {
                     DealDamageStep::Distribute { .. } => FrameActivity::Prompt,
