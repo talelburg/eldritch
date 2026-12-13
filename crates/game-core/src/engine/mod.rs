@@ -33,7 +33,7 @@ pub(crate) mod pathfinding;
 // `NativeCx` methods.
 
 pub use dispatch::act_agenda::round_end_advance_affordable;
-pub use dispatch::actions::take::actions_available;
+pub use dispatch::actions::take::{actions_available, ActionsAvailable};
 pub use dispatch::choice::{resolve_card_choice, resolve_grounded_choice, Grounded, Suspension};
 pub use dispatch::cursor::{active_investigators_at, player_order, the_lead, turn_open};
 pub use dispatch::movement::{enemy_can_enter_location, investigator_can_enter_location};

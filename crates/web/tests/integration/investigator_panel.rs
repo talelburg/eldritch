@@ -9,8 +9,8 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::EngineOutcome;
-use game_core::state::GameStateBuilder;
-use game_core::test_support::seat;
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
+use game_core::test_support::{location, seat, AnyKind, Seat};
 use leptos::task;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlElement};
@@ -19,6 +19,19 @@ use crate::common;
 
 /// Roland Banks.
 const ROLAND: &str = "01001";
+/// Daisy Walker: *"You may take an additional action during your turn, which
+/// can only be used on \[\[Tome\]\] \[action\] abilities."*
+const DAISY: &str = "01002";
+/// Leo De Luca: *"You may take an additional action during your turn."*
+const LEO: &str = "01048";
+
+const INV: InvestigatorId = InvestigatorId(1);
+const HERE: LocationId = LocationId(10);
+
+/// The name an unrestricted additional action's pip carries.
+const ADDITIONAL: &str = "Additional action: used before your standard actions";
+/// The name the pip of Daisy's additional action carries.
+const TOME_ONLY: &str = "Additional action: only for action abilities on Tome cards";
 
 /// Roland with 2 damage, 1 horror, 4 resources, 3 clues and 2 actions left,
 /// and Roland's .38 Special 01006 in hand, so the hand row takes its height;
@@ -125,6 +138,94 @@ async fn the_ledger_beside_the_card_reads_each_stat_by_name() {
     assert_eq!(common::text_of(&ledger, ".inv-clues dd"), "3");
     assert_eq!(common::count(&ledger, ".inv-actions dd .pip"), 2);
     assert_eq!(common::text_of(&ledger, ".inv-status dd"), "Active");
+}
+
+/// The action pips in the ledger of `investigator`, on their open turn.
+async fn pips_on_turn(investigator: impl Into<Seat<AnyKind>>) -> Vec<Element> {
+    common::inject_style();
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(investigator)
+        .open_turn(INV)
+        .build();
+    let root = common::mount_board(
+        common::hello(state, EngineOutcome::Done),
+        &cards::TEST_REGISTRY,
+    )
+    .await
+    .root;
+    common::all(&root, ".dock .inv-ledger .inv-actions .pip")
+}
+
+/// Each pip's hover, in order, `None` for a pip without one. A hover is also
+/// the pip's accessible name.
+fn hovers(pips: &[Element]) -> Vec<Option<String>> {
+    pips.iter()
+        .map(|pip| {
+            let title = pip.get_attribute("title");
+            if title.is_some() {
+                assert_eq!(pip.get_attribute("aria-label"), title);
+            }
+            title
+        })
+        .collect()
+}
+
+#[wasm_bindgen_test]
+async fn daisys_ledger_shows_three_standard_pips_then_the_tome_one() {
+    let pips = pips_on_turn(seat(1).as_card(DAISY).at(HERE)).await;
+    assert_eq!(hovers(&pips), [None, None, None, Some(TOME_ONLY.into())]);
+}
+
+#[wasm_bindgen_test]
+async fn with_leo_in_play_a_ledger_shows_an_unrestricted_additional_pip() {
+    let pips = pips_on_turn(seat(1).as_card(ROLAND).at(HERE).in_play([LEO])).await;
+    assert_eq!(hovers(&pips), [None, None, None, Some(ADDITIONAL.into())]);
+}
+
+/// Standard, then unrestricted additional, then restricted: gold, cyan, and
+/// cyan with a hole, all one size.
+#[wasm_bindgen_test]
+async fn the_three_kinds_of_pip_stand_in_order_and_look_different_at_one_size() {
+    let pips = pips_on_turn(seat(1).as_card(DAISY).at(HERE).in_play([LEO])).await;
+    assert_eq!(
+        hovers(&pips),
+        [
+            None,
+            None,
+            None,
+            Some(ADDITIONAL.into()),
+            Some(TOME_ONLY.into())
+        ]
+    );
+
+    // `--gold` #e0b84c and `--additional-action` #5cc4d0.
+    let (gold, cyan) = ("rgb(224, 184, 76)", "rgb(92, 196, 208)");
+    let colours: Vec<String> = pips
+        .iter()
+        .map(|pip| common::computed(pip, "background-color"))
+        .collect();
+    assert_eq!(colours, [gold, gold, gold, cyan, cyan]);
+    let holed: Vec<bool> = pips
+        .iter()
+        .map(|pip| common::computed(pip, "mask-image") != "none")
+        .collect();
+    assert_eq!(holed, [false, false, false, false, true]);
+
+    let first = pips[0].get_bounding_client_rect();
+    assert!(first.width() > 0.0, "a pip is drawn");
+    for pip in &pips {
+        let rect = pip.get_bounding_client_rect();
+        assert!(
+            (rect.width() - first.width()).abs() < 0.1
+                && (rect.height() - first.width()).abs() < 0.1,
+            "one size, as wide as tall: {}x{} beside {}",
+            rect.width(),
+            rect.height(),
+            first.width()
+        );
+    }
 }
 
 /// Each section of the skill band under the card, in order: its skill (from

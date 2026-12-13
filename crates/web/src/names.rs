@@ -1,10 +1,12 @@
-//! Display-name helpers for the web UI: resolve entity codes/ids to their
-//! printed names, falling back to the raw code/id when unavailable, and word a
-//! skill test's outcome.
+//! Display names for the web UI: an entity code or id as its printed name, or
+//! raw when it has none.
+//!
+//! It also words a skill test's outcome and an additional action's restriction.
 //!
 //! UI display only — never used for engine input.
 
 use card_dsl::card_data::SkillKind;
+use card_dsl::dsl::{AdditionalActionRestriction, CardFilter};
 use game_core::card_registry::CardRegistry;
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::ScenarioId;
@@ -55,6 +57,22 @@ pub fn outcome_words(event: &Event) -> Option<String> {
             Some(format!("failed by {by}{note}"))
         }
         _ => None,
+    }
+}
+
+/// What a restricted additional action may be used on, in the client's words.
+/// Daisy Walker 01002's reads `only for action abilities on Tome cards`.
+#[must_use]
+pub fn restriction_words(restriction: &AdditionalActionRestriction) -> String {
+    match restriction {
+        AdditionalActionRestriction::ActivatedAbilityOn(CardFilter {
+            trait_: Some(trait_name),
+            kind: None,
+            non_weakness: false,
+        }) => format!("only for action abilities on {trait_name} cards"),
+        AdditionalActionRestriction::ActivatedAbilityOn(_) => {
+            "only for certain action abilities".to_owned()
+        }
     }
 }
 

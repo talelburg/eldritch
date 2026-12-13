@@ -358,28 +358,56 @@ fn additional_actions(
     pool
 }
 
-/// How many actions `investigator` can still take this turn: their standard
-/// actions plus every additional action they hold, whatever it is restricted
-/// to.
+/// The actions an investigator can still take this turn, by kind (see
+/// **Standard action / additional action** in `GLOSSARY.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActionsAvailable {
+    /// How many standard actions are left.
+    pub standard: u8,
+    /// How many additional actions any action can use (Leo De Luca 01048).
+    pub unrestricted: u8,
+    /// What each restricted additional action may be used on, one entry per
+    /// action (Daisy Walker 01002's Tome-only one).
+    pub restricted: Vec<AdditionalActionRestriction>,
+}
+
+impl ActionsAvailable {
+    /// Every action left, whatever it is restricted to.
+    #[must_use]
+    pub fn total(&self) -> u8 {
+        let restricted = u8::try_from(self.restricted.len()).unwrap_or(u8::MAX);
+        self.standard
+            .saturating_add(self.unrestricted)
+            .saturating_add(restricted)
+    }
+}
+
+/// The actions `investigator` can still take this turn, by kind. None of any
+/// kind for an investigator not in state.
 ///
-/// What a client shows as "actions remaining". `0` for an investigator not in
-/// state.
-///
-/// Whether a particular action can be afforded is the take step's question, not
-/// this count's: a restricted additional action counts here but pays only for
-/// the actions it admits.
+/// What a client shows as "actions remaining". Whether a particular action can
+/// be afforded is the take step's question, not this one's: a restricted
+/// additional action is listed here but pays only for the actions it admits.
 #[must_use]
 pub fn actions_available(
     state: &GameState,
     cards: &CardRegistry,
     investigator: InvestigatorId,
-) -> u8 {
+) -> ActionsAvailable {
     let Some(inv) = state.investigators.get(&investigator) else {
-        return 0;
+        return ActionsAvailable::default();
     };
-    let additional = additional_actions(state, cards, investigator).len();
-    inv.actions_remaining
-        .saturating_add(u8::try_from(additional).unwrap_or(u8::MAX))
+    let mut available = ActionsAvailable {
+        standard: inv.actions_remaining,
+        ..ActionsAvailable::default()
+    };
+    for action in additional_actions(state, cards, investigator) {
+        match action.restriction {
+            None => available.unrestricted = available.unrestricted.saturating_add(1),
+            Some(restriction) => available.restricted.push(restriction),
+        }
+    }
+    available
 }
 
 /// Use the additional actions `origins` names for `investigator`: remove each

@@ -16,9 +16,10 @@
 //! playing Daisy and an effect instructs you to “lose 2 actions”, you would
 //! have 1 normal action and Daisy’s special additional action left."*
 
+use card_dsl::dsl::{AdditionalActionRestriction, CardFilter};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
-use game_core::engine::{self, EngineOutcome, OptionTarget};
+use game_core::engine::{self, ActionsAvailable, EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
     AbilityAddress, AbilitySource, ChaosBag, ChaosToken, DeckIndex, GameState, GameStateBuilder,
@@ -92,9 +93,19 @@ fn standard_actions(state: &GameState) -> u8 {
     state.investigators[&INV].actions_remaining
 }
 
+/// *"which can only be used on \[\[Tome\]\] \[action\] abilities"*.
+fn tome_only() -> AdditionalActionRestriction {
+    AdditionalActionRestriction::ActivatedAbilityOn(CardFilter::with_trait("Tome"))
+}
+
+/// The split of actions left this turn, by kind.
+fn available(state: &GameState) -> ActionsAvailable {
+    engine::actions_available(state, TEST_REGISTRIES.cards, INV)
+}
+
 /// The actions she can still take this turn: standard plus additional.
 fn actions(state: &GameState) -> u8 {
-    engine::actions_available(state, TEST_REGISTRIES.cards, INV)
+    available(state).total()
 }
 
 /// Run `NativeCx::lose_actions` for her, as Blinding Light 01066's *"lose 1
@@ -120,6 +131,49 @@ fn lose(session: TestSession, count: u8) -> TestSession {
 fn her_turn_counts_four_actions() {
     let session = board(daisy());
     assert_eq!(actions(session.state()), 4);
+}
+
+/// Three standard actions, and one restricted to *"\[\[Tome\]\] \[action\]
+/// abilities"*. A Tome ability uses the restricted one.
+#[test]
+fn a_tome_ability_leaves_the_three_standard_actions() {
+    let session = board(daisy().in_play([OLD_BOOK_OF_LORE]));
+    assert_eq!(
+        available(session.state()),
+        ActionsAvailable {
+            standard: 3,
+            unrestricted: 0,
+            restricted: vec![tome_only()],
+        }
+    );
+
+    let session = activate(session, OLD_BOOK_OF_LORE);
+    assert_eq!(
+        available(session.state()),
+        ActionsAvailable {
+            standard: 3,
+            unrestricted: 0,
+            restricted: vec![],
+        }
+    );
+}
+
+/// Basic actions can't use the Tome-only action, so three of them leave only
+/// that one.
+#[test]
+fn three_basic_actions_leave_only_the_tome_action() {
+    let session = board(daisy())
+        .take(&RESOURCE)
+        .take(&RESOURCE)
+        .take(&RESOURCE);
+    assert_eq!(
+        available(session.state()),
+        ActionsAvailable {
+            standard: 0,
+            unrestricted: 0,
+            restricted: vec![tome_only()],
+        }
+    );
 }
 
 /// Old Book of Lore's `[action]` is a Tome `[action]` ability: her additional

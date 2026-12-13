@@ -17,7 +17,7 @@
 
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{self, EngineOutcome, OptionTarget};
+use game_core::engine::{self, ActionsAvailable, EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
     AbilityAddress, AbilitySource, ChaosBag, ChaosToken, CommittedIndex, EnemyId, GameState,
@@ -75,9 +75,14 @@ fn buy(state: &GameState) -> TurnAction {
 
 const RESOURCE: TurnAction = TurnAction::Resource { investigator: INV };
 
+/// The split of actions left this turn, by kind.
+fn available(state: &GameState) -> ActionsAvailable {
+    engine::actions_available(state, TEST_REGISTRIES.cards, INV)
+}
+
 /// The actions he can still take this turn: standard plus additional.
 fn actions(state: &GameState) -> u8 {
-    engine::actions_available(state, TEST_REGISTRIES.cards, INV)
+    available(state).total()
 }
 
 fn standard_actions(state: &GameState) -> u8 {
@@ -157,13 +162,26 @@ fn the_menu_offers_the_additional_action_once_the_standard_ones_are_spent() {
 fn his_next_action_uses_the_additional_action_first() {
     let session = staged(skids()).session();
     let buy = buy(session.state());
-    let session = session.take(&buy).take(&RESOURCE);
+    let session = session.take(&buy);
     assert_eq!(
-        standard_actions(session.state()),
-        3,
+        available(session.state()),
+        ActionsAvailable {
+            standard: 3,
+            unrestricted: 1,
+            restricted: vec![],
+        }
+    );
+
+    let session = session.take(&RESOURCE);
+    assert_eq!(
+        available(session.state()),
+        ActionsAvailable {
+            standard: 3,
+            unrestricted: 0,
+            restricted: vec![],
+        },
         "the additional one was used"
     );
-    assert_eq!(actions(session.state()), 3);
     assert_no_event!(session.events(), Event::ActionsRemainingChanged { .. });
 }
 
