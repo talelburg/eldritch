@@ -14,7 +14,7 @@
 //! defeat → victory points / Roland's reaction) and every investigator
 //! ([`deal_harm`](NativeCx::deal_harm) — the controller included if they
 //! blast their own location) at the chosen location. Each investigator gets
-//! their own deal, with its own soak prompt, dealt in a forward loop and so
+//! their own deal, with its own assign prompt, dealt in a forward loop and so
 //! resolving in ascending id order (ADR 0020).
 //!
 //! # Native, not a typed fan-out — on purpose
@@ -123,7 +123,7 @@ fn blast_location(cx: &mut NativeCx, controller: InvestigatorId, loc: LocationId
         .collect();
     // One deal per investigator, in ascending id order: the first deal is left
     // pending, and each later one waits for the one before it to resolve (its
-    // soak prompt, both conditions, any reaction) (ADR 0020).
+    // assign prompt, both conditions, any reaction) (ADR 0020).
     for inv in investigators {
         let dealt = cx.deal_harm(inv, DAMAGE, 0);
         if !matches!(dealt, EngineOutcome::Done) {

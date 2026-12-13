@@ -244,7 +244,7 @@ fn blasted_investigator_is_offered_the_soak() {
 
 /// With two investigators at the chosen location, each is dealt their own
 /// damage in ascending id order, the first deal completing before the second
-/// begins: investigator 1's damage is placed while investigator 2's soak
+/// begins: investigator 1's damage is placed while investigator 2's assign
 /// prompt is still open.
 #[test]
 fn two_blasted_investigators_are_dealt_one_at_a_time_in_ascending_order() {
@@ -258,7 +258,7 @@ fn two_blasted_investigators_are_dealt_one_at_a_time_in_ascending_order() {
     let dog = OptionTarget::CardInstance(state.in_play(INV2, GUARD_DOG));
 
     let s = play(state);
-    assert_eq!(s.offered_at(&dog), 1, "investigator 2's soak prompt");
+    assert_eq!(s.offered_at(&dog), 1, "investigator 2's assign prompt");
     assert_eq!(
         s.state().investigators[&INV].damage(),
         3,

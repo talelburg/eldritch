@@ -311,7 +311,7 @@ impl TestSession {
 
     /// Step: deal `amount` damage to `investigator` outside any attack, the
     /// way a card effect does, then drain. A soak-bearing asset is offered the
-    /// soak, so the session may rest at the distribution prompt. Lethal damage
+    /// soak, so the session may rest at the assign prompt. Lethal damage
     /// defeats them and runs `glossary/Elimination.md` to its end — including
     /// the scenario ending once no investigator is left.
     pub fn take_damage(self, investigator: InvestigatorId, amount: u8) -> Self {

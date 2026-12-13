@@ -287,7 +287,7 @@ async fn names_a_token_revealed_in_an_earlier_batch() {
         vec![started(SkillKind::Willpower, 3)],
         EngineOutcome::Done,
     );
-    // The Tablet is revealed and its ST.4 damage suspends for the soak prompt:
+    // The Tablet is revealed and its ST.4 damage suspends for the assign prompt:
     // no outcome yet.
     apply(
         &board,

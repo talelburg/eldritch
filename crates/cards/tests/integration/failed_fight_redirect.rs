@@ -229,7 +229,7 @@ fn the_teammate_soaks_the_redirect_and_guard_dog_stays_silent() {
     assert_eq!(
         session.prompt().responder,
         Responder::Investigator(ROLAND),
-        "the soak prompt is Roland's: {:?}",
+        "the assign prompt is Roland's: {:?}",
         session.prompt(),
     );
     let session = session.assign([(OptionTarget::CardInstance(dog), Share::damage(1))]);

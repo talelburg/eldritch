@@ -171,7 +171,7 @@ fn end_turn_firing(asset: &str, fired: &[&str]) -> TestSession {
     let soaker = session.state().card(INV, asset);
     assert!(
         matches!(soaker, OptionTarget::CardInstance(_)),
-        "the asset anchors the distribution prompt"
+        "the asset anchors the assign prompt"
     );
     let session = session.assign([(soaker, Share::damage(1))]);
     fired.iter().fold(session, |session, code| {

@@ -131,7 +131,7 @@ fn activating_a_non_fight_ability_while_engaged_provokes_an_aoo() {
 
     // Activate First Aid (ability 0). Action-cost, non-fight → provokes an AoO
     // after the supply cost is paid and before the heal effect resolves.
-    // The AoO provokes a soak distribution prompt (Guard Dog has capacity):
+    // The AoO provokes an assign prompt (Guard Dog has capacity):
     // assign both AoO damage points onto Guard Dog to reproduce the soak.
     let session = activate(session, FIRST_AID, 0).assign([(dog, Share::damage(2))]);
     let state = session.state();

@@ -141,7 +141,7 @@ fn guard_dog_retaliates_against_retaliate_and_skill_test_ends() {
     // → Guard Dog has no cancel reaction so the attack's `when` cell auto-skips →
     // its damage is assigned to Guard Dog → the `DamageDealt` window opens →
     // suspend, before anything is placed.
-    // The retaliate's damage prompts the soak distribution: assign it
+    // The retaliate's damage opens the assign prompt: assign it
     // onto Guard Dog → soak window opens.
     let session = fight_committing_nothing(session).assign([(dog.clone(), Share::damage(1))]);
     let state = session.state();

@@ -180,7 +180,7 @@ fn timeline(events: &[Event]) -> Vec<Option<u8>> {
         .collect()
 }
 
-/// A direct deal offers no soak prompt, though an asset could take the horror,
+/// A direct deal offers no assign prompt, though an asset could take the horror,
 /// and still announces both conditions: the placement's `after` (+4), then the
 /// whole deal's (+8).
 #[test]
@@ -192,7 +192,7 @@ fn a_direct_deal_offers_no_soak_and_still_walks_both_conditions() {
         source,
         address: AbilityAddress::Printed(0),
     });
-    // The first prompt is the placement's reaction, on the probe: no soak
+    // The first prompt is the placement's reaction, on the probe: no assign
     // prompt came before it.
     let card = session.state().card(INV, DIRECT);
     assert_eq!(session.offered_at(&card), 1, "the HarmPlaced marker");

@@ -1417,7 +1417,7 @@ pub(super) fn upkeep_resume(cx: &mut Cx) -> EngineOutcome {
 /// `glossary/In_Player_Order.md`: *"the lead investigator performs his or her
 /// part of the sequence first, followed by the other players in clockwise
 /// order."* So one investigator's draw resolves **completely** — the deck-out
-/// horror's deal with its soak prompt and reactions, then a drawn weakness's
+/// horror's deal with its assign prompt and reactions, then a drawn weakness's
 /// Revelation — before the next investigator draws.
 ///
 /// A draw that pushes frames cedes to the drive loop with the anchor at

@@ -59,7 +59,7 @@ fn deck_out_horror_offers_the_soak_to_a_sanity_bearing_asset() {
     let session = draw_from_empty_deck(&[HOLY_ROSARY]);
     let rosary = session.state().in_play(INV, HOLY_ROSARY);
 
-    // The draw stops at the distribution prompt instead of auto-soaking.
+    // The draw stops at the assign prompt instead of auto-soaking.
     let me = session.state().investigators[&INV].card_anchor();
     assert_eq!(session.offered_at(&OptionTarget::CardInstance(rosary)), 1);
     assert_eq!(session.offered_at(&me), 1);

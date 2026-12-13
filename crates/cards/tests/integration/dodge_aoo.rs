@@ -271,7 +271,7 @@ fn guard_dog_retaliates_against_aoo_and_move_completes() {
     let dog_id = session.state().in_play(INV, GUARD_DOG);
     let dog = OptionTarget::CardInstance(dog_id);
 
-    // Step 1: Move → AoO → distribution prompt (Guard Dog has capacity).
+    // Step 1: Move → AoO → assign prompt (Guard Dog has capacity).
     // Assign both AoO damage points onto Guard Dog → soak window opens.
     let session = session
         .take(&MOVE_TO_HALLWAY)

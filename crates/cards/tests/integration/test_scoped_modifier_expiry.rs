@@ -105,7 +105,7 @@ fn surviving_lifetimes(state: &GameState) -> Vec<Lifetime> {
 fn a_row_expires_when_its_test_is_abandoned_on_the_testers_elimination() {
     // The investigator at 7/8 damage takes 1 more → killed. The test is abandoned
     // rather than resolved, and its teardown must still expire the
-    // rows bought for it. No soaker, so no distribution prompt.
+    // rows bought for it. No soaker, so no assign prompt.
     let session = reveal(board(7, &[]));
     let state = session.state();
 
