@@ -956,8 +956,9 @@ pub(super) fn resume_damage_distribution(cx: &mut Cx, response: &InputResponse) 
 }
 
 /// Overwrite the top [`Continuation::DealDamage`] frame's live assignment and
-/// cursor. The frame owns the assignment — each emit only snapshots it — so this
-/// is the single writer (ADR 0009).
+/// cursor. The frame owns the assignment, and each emit only snapshots it. This
+/// is its only writer until the placement, which empties it
+/// (`emit::resolve_damage_placed`; ADR 0009).
 fn set_deal_damage(cx: &mut Cx, new_assignment: Assignment, new_step: DealDamageStep) {
     let frame = cx.state.continuations.top_mut::<DealDamageFrame>();
     frame.assignment = new_assignment;

@@ -2909,8 +2909,9 @@ pub struct AttackLoopFrame {
 /// snapshots it into its own event, so both events are true when emitted and
 /// there is no write-back protocol — `DamageDealt`'s resolve step simply
 /// re-reads this frame after `DamageDealt`'s `when` cell has had its chance to
-/// edit it, and emits `DamagePlaced` with what it finds. See
-/// `docs/adr/0009-damage-is-assigned-then-placed.md`.
+/// edit it, and emits `DamagePlaced` with what it finds. The placement empties
+/// it, so what the frame holds is exactly what is assigned and not yet placed.
+/// See `docs/adr/0009-damage-is-assigned-then-placed.md`.
 ///
 /// Awaits input only at [`Distribute`](DealDamageStep::Distribute), where it
 /// is the top frame and *is* the per-point prompt (resumed by
@@ -2930,7 +2931,7 @@ pub struct DealDamageFrame {
     /// re-assigned elsewhere."*
     pub direct: bool,
     /// The live assignment: accumulating at `Distribute`, settled from
-    /// `Announce` on.
+    /// `Announce` on, and empty once it has been placed.
     pub assignment: Assignment,
     /// Where in the two-step procedure this deal stands.
     pub step: DealDamageStep,

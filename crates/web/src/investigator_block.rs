@@ -12,6 +12,7 @@ use game_core::state::investigator::Investigator;
 use game_core::state::CardInPlay;
 use leptos::prelude::*;
 
+use crate::assigned_harm::AssignedHarm;
 use crate::badge::{Badge, BadgeKind};
 use crate::card;
 use crate::card_image::Frame;
@@ -28,7 +29,8 @@ use crate::{interaction, names, registry};
 ///
 /// The damage and horror on them are badges on both images, as on an asset,
 /// each titled with what is left of `max_health` or `max_sanity`; the
-/// fallbacks give both themselves.
+/// fallbacks give both themselves. `assigned` is the damage and horror assigned
+/// to them and not yet placed, which the badges count too ([`Badge::harm`]).
 ///
 /// Like [`InPlayCardView`](crate::card::InPlayCardView), it reads
 /// `PendingOptions` and, via the card's `CardInstance` anchor, glows and
@@ -43,6 +45,7 @@ pub fn InvestigatorCardView(
     instance: CardInPlay,
     max_health: ModifierBreakdown,
     max_sanity: ModifierBreakdown,
+    assigned: AssignedHarm,
 ) -> impl IntoView {
     let code = instance.code.clone();
     let pending = interaction::pending_options_untracked();
@@ -53,7 +56,8 @@ pub fn InvestigatorCardView(
     let hover = Hover::beside_menu(open);
     let tile = card::card_tile(&code, Some(&instance));
     let cards = registry::use_cards();
-    let (damage, horror) = (instance.accumulated_damage, instance.accumulated_horror);
+    let damage = (instance.accumulated_damage, assigned.damage);
+    let horror = (instance.accumulated_horror, assigned.horror);
     let badges = [
         harm_badge(BadgeKind::Damage, damage, "health", &max_health, cards),
         harm_badge(BadgeKind::Horror, horror, "sanity", &max_sanity, cards),
@@ -72,15 +76,16 @@ pub fn InvestigatorCardView(
     }
 }
 
-/// The badge for the `lost` damage or horror on an investigator, `None` for
-/// zero, titled with what is left of `maximum`, their maximum `stat`: *"2
-/// damage, 7 of 9 health left"*.
+/// The badge for the damage or horror on an investigator, `lost` already and
+/// `assigned` to them, `None` for neither. With none assigned it is titled with
+/// what is left of `maximum`, their maximum `stat`: *"2 damage, 7 of 9 health
+/// left"*.
 ///
 /// The title of a maximum that differs from its base also gives its
 /// composition ([`modifier_label`](modified_stats::modifier_label)).
 fn harm_badge(
     kind: BadgeKind,
-    lost: u8,
+    (lost, assigned): (u8, u8),
     stat: &str,
     maximum: &ModifierBreakdown,
     cards: &CardRegistry,
@@ -94,7 +99,7 @@ fn harm_badge(
         "{lost} {}, {left} of {total} {stat} left{composition}",
         kind.noun()
     );
-    Badge::titled(kind, lost, title)
+    Badge::harm(kind, lost, assigned, title)
 }
 
 /// The skill band beneath the investigator card, one section per skill.
@@ -220,7 +225,7 @@ mod tests {
             }],
         };
         let cards = &cards::TEST_REGISTRY;
-        harm_badge(BadgeKind::Damage, lost, "health", &maximum, cards)
+        harm_badge(BadgeKind::Damage, (lost, 0), "health", &maximum, cards)
             .map(|badge| badge.title().to_owned())
     }
 

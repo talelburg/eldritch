@@ -1199,6 +1199,29 @@ a { color: var(--accent); }
 .card-image--slot > .corner-badges > :is(.corner-badge--damage, .corner-badge--horror) {
     pointer-events: auto; cursor: help;
 }
+/* Damage or horror that counts some only assigned to the card, not yet placed:
+   the same size, in a dashed rim, the padding giving up what the rim takes. */
+.corner-badge--assigned { border: 2px dashed var(--gold); padding: 0 calc(0.3em - 1px); }
+/* On a card in a slot such a badge lies over the slot, beside the image
+   (`badge::assigned_tokens`), exactly where the image's own badge sits. */
+.assigned-tokens .corner-badge { pointer-events: auto; cursor: help; }
+/* Over an exhausted card's image: the image is centred in a square slot and
+   turned a quarter clockwise, so its bottom-left corner is at the top left and
+   its bottom-right at the bottom left, each in from the slot's edge by half of
+   what the card's width falls short of its height. */
+.card-slot--exhausted > .card-image:not(.broken) + .assigned-tokens {
+    --in: calc((100% - 100% * 300 / 419) / 2 + 0.25em);
+}
+.card-slot--exhausted > .card-image:not(.broken) + .assigned-tokens > .corner-badges--bl {
+    top: var(--in); bottom: auto;
+}
+.card-slot--exhausted > .card-image:not(.broken) + .assigned-tokens > .corner-badges--br {
+    bottom: var(--in); left: 0.25em; right: auto;
+}
+/* With no image, a row below the text in its place: damage left, horror right. */
+.card-image.broken + .assigned-tokens { display: flex; padding: 0.25em 0.25em 0; }
+.card-image.broken + .assigned-tokens > .corner-badges { position: static; }
+.card-image.broken + .assigned-tokens > .corner-badges--br { margin-left: auto; }
 .corner-badge--uses { background: var(--tok-uses); }
 .corner-badge--damage { background: var(--tok-dmg); }
 .corner-badge--horror { background: var(--tok-horror); }

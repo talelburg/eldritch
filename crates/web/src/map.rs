@@ -14,6 +14,7 @@ use game_core::state::{CardCode, CardInPlay, GameState, Location, LocationId};
 use leptos::attr::Attribute;
 use leptos::prelude::*;
 
+use crate::assigned_harm::AssignedHarm;
 use crate::badge::{in_play_badges, Badge, BadgeKind};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
@@ -292,7 +293,7 @@ fn card_token(
             class:rail-marker--exhausted={exhausted}
             {..rail_hover_handlers(hover, node_hover)}
         >
-            {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card), token, hover)}
+            {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card, AssignedHarm::default()), token, hover)}
             {
                 // wasm-only: the trigger + menu read/submit via web_sys / the
                 // wasm-only OutboundTx. On host the block is empty; `menu_opts`

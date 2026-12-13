@@ -6,14 +6,17 @@
 //! locations render as their card images, named from the registry provided at
 //! mount ([`registry::use_cards`]).
 
+use std::collections::BTreeMap;
+
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{self, ActionsAvailable, ChoiceOption, OptionTarget};
 use game_core::scenario::ScenarioEnding;
 use game_core::state::enemy::Enemy;
 use game_core::state::investigator::{Investigator, InvestigatorId};
-use game_core::state::GameState;
+use game_core::state::{CardInPlay, CardInstanceId, GameState};
 use leptos::prelude::*;
 
+use crate::assigned_harm::{self, AssignedHarm};
 use crate::card::{HandCardView, InPlayCardView};
 use crate::card_image::CardBack;
 use crate::choice_row::{ChoiceRow, ChoiceRowView};
@@ -245,6 +248,9 @@ struct PanelShown {
     /// Their modified values, which cards outside their own area change too
     /// (a teammate's Lita Chantler 01117).
     stats: ModifiedStats,
+    /// The damage and horror assigned to each of their cards and not yet
+    /// placed.
+    assigned: BTreeMap<CardInstanceId, AssignedHarm>,
     /// The enemies engaged with them, in their threat area.
     engaged: Vec<Enemy>,
     /// Their actions left, by kind.
@@ -283,6 +289,7 @@ fn panel_shown(
     Some(PanelShown {
         inv: inv.clone(),
         stats: modified_stats::modified_stats(game, cards, investigator),
+        assigned: assigned_harm::assigned_harm(game, investigator),
         engaged: game
             .enemies
             .values()
@@ -318,11 +325,14 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let deck_remaining = inv.deck.len();
     let discard = inv.discard.clone();
     let hand = hand_view(inv, held);
+    let assigned_to = |card: &CardInPlay| {
+        let assigned = shown.assigned.get(&card.instance_id);
+        assigned.copied().unwrap_or_default()
+    };
     let in_play: Vec<_> = inv
         .cards_in_play
         .iter()
-        .cloned()
-        .map(|c| view! { <InPlayCardView instance=c/> })
+        .map(|c| view! { <InPlayCardView instance=c.clone() assigned=assigned_to(c)/> })
         .collect();
     let threat: Vec<_> = inv
         .threat_area
@@ -345,6 +355,7 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
                             instance=inv.investigator_card.clone()
                             max_health=shown.stats.max_health.clone()
                             max_sanity=shown.stats.max_sanity.clone()
+                            assigned=assigned_to(&inv.investigator_card)
                         />
                         {skill_band(&shown.stats)}
                     </div>

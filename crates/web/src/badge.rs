@@ -12,13 +12,15 @@
 //! | bottom left  | damage                      |
 //! | bottom right | horror                      |
 //!
-//! Damage and horror sit where a card prints its health and sanity. The view,
-//! [`corner_badges`], is an overlay to place inside a `position: relative` box
-//! the size of the card image (`style.css`).
+//! Damage and horror sit where a card prints its health and sanity. Theirs also
+//! count what is assigned to the card and not yet placed, in a dashed rim
+//! ([`Badge::harm`]). The view, [`corner_badges`], is an overlay to place inside
+//! a `position: relative` box the size of the card image (`style.css`).
 
 use game_core::state::{CardInPlay, UseKind};
 use leptos::prelude::*;
 
+use crate::assigned_harm::AssignedHarm;
 use crate::popover::Hover;
 
 /// What a badge counts.
@@ -105,6 +107,8 @@ pub struct Badge {
     kind: BadgeKind,
     value: u8,
     title: String,
+    /// Some of the count is only assigned.
+    assigned: bool,
 }
 
 impl Badge {
@@ -126,7 +130,35 @@ impl Badge {
 
     /// A badge of `value` `kind` that says `title`, or `None` for zero.
     pub(crate) fn titled(kind: BadgeKind, value: u8, title: String) -> Option<Self> {
-        (value > 0).then_some(Self { kind, value, title })
+        (value > 0).then_some(Self {
+            kind,
+            value,
+            title,
+            assigned: false,
+        })
+    }
+
+    /// The badge for a card's damage or horror, `None` for none: what is
+    /// `placed` on the card plus what is `assigned` to it, as one number.
+    ///
+    /// While any is assigned it says how much is which (*"2 damage placed, 1
+    /// assigned"*), and otherwise `placed_title`. Every damage and horror badge
+    /// that can count assigned harm is made here.
+    pub(crate) fn harm(
+        kind: BadgeKind,
+        placed: u8,
+        assigned: u8,
+        placed_title: String,
+    ) -> Option<Self> {
+        if assigned == 0 {
+            return Self::titled(kind, placed, placed_title);
+        }
+        Some(Self {
+            kind,
+            value: placed.saturating_add(assigned),
+            title: format!("{placed} {} placed, {assigned} assigned", kind.noun()),
+            assigned: true,
+        })
     }
 
     /// What the badge counts.
@@ -139,6 +171,12 @@ impl Badge {
     #[must_use]
     pub fn value(&self) -> u8 {
         self.value
+    }
+
+    /// Whether some of the count is only assigned, not yet placed.
+    #[must_use]
+    pub fn is_assigned(&self) -> bool {
+        self.assigned
     }
 
     /// What it says under the pointer.
@@ -161,16 +199,20 @@ pub(crate) fn use_kind_label(kind: UseKind) -> &'static str {
 }
 
 /// The badges for the live state on a card in play: its uses, the damage and
-/// horror on it, and the clues, doom and resources on it, each non-zero count
-/// a badge.
+/// horror on it or `assigned` to it, and the clues, doom and resources on it,
+/// each non-zero count a badge.
 #[must_use]
-pub fn in_play_badges(inst: &CardInPlay) -> Vec<Badge> {
+pub fn in_play_badges(inst: &CardInPlay, assigned: AssignedHarm) -> Vec<Badge> {
+    let harm = |kind: BadgeKind, placed: u8, assigned: u8| {
+        let title = format!("{placed} {}", kind.noun());
+        Badge::harm(kind, placed, assigned, title)
+    };
     inst.uses
         .iter()
         .map(|(kind, n)| Badge::uses(*kind, *n))
         .chain([
-            Badge::new(BadgeKind::Damage, inst.accumulated_damage),
-            Badge::new(BadgeKind::Horror, inst.accumulated_horror),
+            harm(BadgeKind::Damage, inst.accumulated_damage, assigned.damage),
+            harm(BadgeKind::Horror, inst.accumulated_horror, assigned.horror),
             Badge::new(BadgeKind::Clues, inst.clues),
             Badge::new(BadgeKind::Doom, inst.doom),
             Badge::new(BadgeKind::Resources, inst.resources),
@@ -205,15 +247,34 @@ pub fn corner_badges(badges: &[Badge], hover: Option<Hover>) -> impl IntoView {
 /// own title can be read.
 ///
 /// `style.css` decides which badges the pointer reaches: damage and horror, on
-/// a card in a slot.
+/// a card in a slot. It draws one that counts assigned harm in a dashed rim.
 pub fn badge_view(badge: &Badge, hover: Option<Hover>) -> impl IntoView {
     let shown = view! {
-        <span class=badge.kind.class() title=badge.title.clone()>{badge.value}</span>
+        <span
+            class=badge.kind.class()
+            class:corner-badge--assigned=badge.assigned
+            title=badge.title.clone()
+        >
+            {badge.value}
+        </span>
     };
     match hover {
         Some(hover) => shown.add_any_attr(hover.closed_over()).into_any(),
         None => shown.into_any(),
     }
+}
+
+/// `assigned`, a card's badges that count assigned harm, laid over its slot
+/// beside its image rather than on it, each where the image's badge would be.
+/// Nothing for none.
+///
+/// Outside the image they stay up when it fails, in a row below the text in
+/// its place, and stay upright on an exhausted card.
+pub fn assigned_tokens(assigned: &[Badge], hover: Hover) -> Option<impl IntoView + use<>> {
+    (!assigned.is_empty()).then(|| {
+        let tokens = corner_badges(assigned, Some(hover)).into_any();
+        view! { <div class="assigned-tokens">{tokens}</div> }
+    })
 }
 
 #[cfg(test)]
@@ -236,7 +297,7 @@ mod tests {
 
     #[test]
     fn a_card_with_nothing_on_it_has_no_badges() {
-        assert!(in_play_badges(&card()).is_empty());
+        assert!(in_play_badges(&card(), AssignedHarm::default()).is_empty());
     }
 
     /// Roland's .38 Special 01006, "Uses (4 ammo)", fired once.
@@ -244,7 +305,7 @@ mod tests {
     fn uses_are_a_badge_titled_with_the_pools_word() {
         let mut gun = card();
         gun.uses.insert(UseKind::Ammo, 3);
-        let badges = in_play_badges(&gun);
+        let badges = in_play_badges(&gun, AssignedHarm::default());
         assert_eq!(shown(&badges), vec![(BadgeKind::Uses, 3)]);
         assert_eq!(badges[0].title, "3 ammo");
     }
@@ -259,7 +320,7 @@ mod tests {
         inst.doom = 1;
         inst.resources = 4;
         assert_eq!(
-            shown(&in_play_badges(&inst)),
+            shown(&in_play_badges(&inst, AssignedHarm::default())),
             vec![
                 (BadgeKind::Damage, 1),
                 (BadgeKind::Horror, 2),
