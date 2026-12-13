@@ -60,8 +60,8 @@ pub fn outcome_words(event: &Event) -> Option<String> {
     }
 }
 
-/// What a restricted additional action may be used on: *"only for action
-/// abilities on Tome cards"* for Daisy Walker 01002's.
+/// What a restricted additional action may be used on, in the client's words.
+/// Daisy Walker 01002's reads `only for action abilities on Tome cards`.
 #[must_use]
 pub fn restriction_words(restriction: &AdditionalActionRestriction) -> String {
     match restriction {
