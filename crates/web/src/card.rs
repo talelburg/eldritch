@@ -257,10 +257,12 @@ pub fn card_face(kind: &CardKind) -> Option<CardFace> {
 
 /// Live per-instance state of an in-play card as chip strings.
 ///
-/// Uses pools come first (`"2 ammo"`), then soak (`"dmg 1/2"` / `"hor 0/2"`)
-/// for an `Asset` that has that capacity and for an investigator, against the
-/// printed maximum, then clues, doom and resources on the card when non-zero.
-/// Empty for a plain asset with no uses, no soak capacity and no tokens.
+/// Uses pools come first (`"2 ammo"`), then damage and horror, then clues, doom
+/// and resources on the card when non-zero. Damage on a card that prints health,
+/// and horror on one that prints sanity, is always shown, against that maximum
+/// (`"dmg 1/2"` / `"hor 0/2"`). On a card that doesn't, it is a plain count when
+/// non-zero (`"horror 3"`). Empty for a plain asset with no uses, no soak
+/// capacity and no tokens.
 #[must_use]
 pub fn live_state_chips(inst: &CardInPlay, kind: &CardKind) -> Vec<String> {
     let mut chips = Vec::new();
@@ -274,9 +276,13 @@ pub fn live_state_chips(inst: &CardInPlay, kind: &CardKind) -> Vec<String> {
     };
     if let Some(cap) = health {
         chips.push(format!("dmg {}/{cap}", inst.accumulated_damage));
+    } else if inst.accumulated_damage > 0 {
+        chips.push(format!("damage {}", inst.accumulated_damage));
     }
     if let Some(cap) = sanity {
         chips.push(format!("hor {}/{cap}", inst.accumulated_horror));
+    } else if inst.accumulated_horror > 0 {
+        chips.push(format!("horror {}", inst.accumulated_horror));
     }
     if inst.clues > 0 {
         chips.push(format!("clues {}", inst.clues));
@@ -1097,6 +1103,26 @@ mod tests {
         assert_eq!(
             live_state_chips(&inst, &meta.kind),
             vec!["dmg 2/9".to_string(), "hor 0/5".to_string()]
+        );
+    }
+
+    /// Regression for #1454: horror on an asset that prints no sanity is a
+    /// chip, and none is no chip.
+    #[test]
+    fn live_state_chips_give_the_horror_on_a_card_without_sanity() {
+        // The Necronomicon 01009: an asset with neither health nor sanity, put
+        // into play "with 3 horror on it".
+        let meta = cards::by_code("01009").expect("The Necronomicon in corpus");
+        let mut inst = TestCardInPlay::enter_play(
+            CardCode::new("01009"),
+            CardInstanceId(0),
+            CardOwner::Investigator(InvestigatorId(1)),
+        );
+        assert!(live_state_chips(&inst, &meta.kind).is_empty());
+        inst.accumulated_horror = 3;
+        assert_eq!(
+            live_state_chips(&inst, &meta.kind),
+            vec!["horror 3".to_string()]
         );
     }
 
