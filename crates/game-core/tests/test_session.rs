@@ -1049,10 +1049,10 @@ fn assign_splits_a_deal_of_both_kinds() {
     assert_eq!(harm_on(&session, SOAKER), (1, 1));
 }
 
-/// A point today's engine gives the investigator by itself, every asset being
-/// full, is named like any other.
+/// Damage left over once every asset is full can only be the investigator's,
+/// and is named like the rest.
 #[test]
-fn assign_names_the_points_the_engine_settles_once_every_asset_is_full() {
+fn assign_names_what_is_left_over_once_every_asset_is_full() {
     let session = attacked(&[PADDING], 3, 0);
     let (me, padding) = (me(&session), session.state().card(INV, PADDING));
 
@@ -1071,33 +1071,6 @@ fn assign_leaves_out_a_kind_only_the_investigator_can_take() {
     let session = session.assign([(padding, Share::damage(1))]);
 
     assert_eq!(own_harm(&session), (0, 2));
-}
-
-/// The deal's points are one step: the reply policy answers only the prompt
-/// after it. Here that is the next attack's assignment.
-#[test]
-fn assign_leaves_the_script_for_the_prompt_after_the_deal() {
-    let session = GameStateBuilder::new()
-        .with_registries(registries())
-        .with_seat(seat(1).at(HERE).in_play([SOAKER]).deck([FREE]))
-        .with_location(test_support::location(HERE))
-        .with_enemy(enemy(FIRST).attack_damage(2).engaged_with(INV))
-        .with_enemy(enemy(SECOND).attack_damage(1).engaged_with(INV))
-        .open_turn(INV)
-        .session()
-        .take(&TurnAction::EndTurn)
-        .pick(OptionTarget::Enemy(FIRST));
-    let (me, soaker) = (me(&session), session.state().card(INV, SOAKER));
-
-    let scripted = soaker.clone();
-    let session = session
-        .resolve_choices(|c| {
-            c.pick(scripted);
-        })
-        .assign([(me, Share::damage(2))]);
-
-    assert_eq!(own_harm(&session), (2, 0));
-    assert_eq!(harm_on(&session, SOAKER), (1, 0));
 }
 
 /// The second of two deals in a row, asked as soon as the first is settled, is

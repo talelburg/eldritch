@@ -526,10 +526,10 @@ fn a_staged_forced_acknowledge_asks_its_controller_to_resolve_on_its_card() {
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
 }
 
-/// A deal of damage staged at its distribution asks where the contested point
-/// goes: the soaking ally or the investigator.
+/// A deal of damage staged at its distribution asks for the whole of it to be
+/// assigned, among the soaking ally and the investigator.
 #[test]
-fn a_staged_damage_distribution_asks_where_the_point_goes() {
+fn a_staged_damage_distribution_asks_for_the_deal_to_be_assigned() {
     let session = table(&[SOAKER])
         .with_frame(DealDamageFrame {
             investigator: INV,
@@ -537,20 +537,21 @@ fn a_staged_damage_distribution_asks_where_the_point_goes() {
             direct: false,
             assignment: Assignment::default(),
             step: DealDamageStep::Distribute {
-                remaining_damage: 1,
+                remaining_damage: 3,
                 remaining_horror: 0,
             },
         })
         .session();
     assert_reads_as_a_game(&session);
-    assert_eq!(
-        session.prompt().prompt,
-        "Assign 1 damage to which target? (1 damage / 0 horror left)"
-    );
-    let soaker = OptionTarget::CardInstance(session.state().in_play(INV, SOAKER));
+    let prompt = session.prompt();
+    assert_eq!(prompt.prompt, "Assign 3 damage");
+    let damage = |damage| HarmAmount { damage, horror: 0 };
+    assert_eq!(prompt.kind, InputKind::Assign(damage(3)));
+    let soaker = session.state().card(INV, SOAKER);
     let me = session.state().investigators[&INV].card_anchor();
-    assert_eq!(session.offered_at(&soaker), 1, "{:?}", session.prompt());
-    assert_eq!(session.offered_at(&me), 1, "{:?}", session.prompt());
+    assert_eq!(anchors(&session), [Some(soaker), Some(me)]);
+    let limits: Vec<_> = prompt.options.iter().map(|option| option.limit).collect();
+    assert_eq!(limits, [Some(damage(2)), Some(damage(3))]);
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
 }
 

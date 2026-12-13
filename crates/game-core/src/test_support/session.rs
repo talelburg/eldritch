@@ -14,7 +14,7 @@ use crate::state::{
     FastWindowFrame, FastWindowKind, GameState, GameStateBuilder, InvestigatorId, PhaseStep,
     SkillKind,
 };
-use crate::test_support::deal::{DealAnswer, Share};
+use crate::test_support::deal::{self, Share};
 use crate::test_support::resolver::{
     self, card_codes, drain_with_applier, hand_options_of, is_turn_menu, options_at,
     resolve_commit_codes, sole_option_at, turn_action_option, ChoiceResolver, ScriptedResolver,
@@ -623,10 +623,6 @@ impl TestSession {
     /// is left out. Every point of a kind some asset can take is named, the
     /// investigator's included, even one left over once the assets are full.
     ///
-    /// The points are applied back to back and drained once, after the last,
-    /// so the reply policy never answers part of the deal. A rejected answer
-    /// leaves the session where it was, with nothing assigned.
-    ///
     /// # Panics
     ///
     /// Panics unless the session rests at a deal's assignment, or if a named
@@ -636,10 +632,8 @@ impl TestSession {
     #[track_caller]
     pub fn assign(self, shares: impl IntoIterator<Item = (OptionTarget, Share)>) -> Self {
         let shares: Vec<(OptionTarget, Share)> = shares.into_iter().collect();
-        let answer = DealAnswer::new(&self.state, self.registries.cards, &shares);
-        let request = self.prompt().clone();
-        let registries = self.registries;
-        self.advance(|state| answer.apply(state, request, registries))
+        let response = deal::assign_response(self.prompt(), &shares);
+        self.respond(response)
     }
 
     /// The id of the one option of the current prompt whose anchor is

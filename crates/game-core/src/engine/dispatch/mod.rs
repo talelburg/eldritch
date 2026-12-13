@@ -229,7 +229,7 @@ pub(crate) fn drive(cx: &mut Cx, mut outcome: EngineOutcome) -> EngineOutcome {
 ///   the [prompt table](prompt::request) (the open turn's menu, a queue's
 ///   prompt, a push-time choice), or stepped by a driver that does its writes
 ///   first and then rests it there (a window's lapse sweep, a skill test's
-///   steps up to its commit window, a deal of damage's uncontested points);
+///   steps up to its commit window, what of a deal no asset can take);
 /// - an **Inert** frame is a phase anchor, woken via
 ///   [`phases::anchor_on_child_pop`] (which at a phase boundary pops itself and
 ///   pushes the next phase's anchor), or the ending frame at
@@ -371,8 +371,8 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             Continuation::EmitEvent(_) => coordinator::dispatch_emit_event(cx),
             Continuation::TimingPoint(_) => coordinator::dispatch_timing_point(cx),
             // A deal of damage, mid-procedure: step its cursor —
-            // distribute (surfacing the per-point prompt while a point is
-            // contested), announce the assignment, place it, resume the caller.
+            // distribute (asking for the assignment if an asset can take some),
+            // announce it, place it, resume the caller.
             Continuation::DealDamage(_) => combat::drive_deal_damage(cx),
             // An attack loop past its order pick was re-exposed once the head attacker's
             // `EnemyAttacks` coordinator popped: take the head off,
@@ -745,9 +745,8 @@ pub(crate) fn resolve_input(
         // The attack-order pick: the `AttackLoop` frame at `PickOrder`
         // *is* the prompt.
         Continuation::AttackLoop(_) => combat::resume_attack_order_pick(cx, response),
-        // The interactive soak distribution's per-point prompt: a
-        // `DealDamage` frame at its `Distribute` step, resumed by its
-        // `PickSingle`.
+        // The assign prompt: a `DealDamage` frame at its `Distribute` step,
+        // resumed by the `Assign` of the whole deal.
         Continuation::DealDamage(_) => combat::resume_damage_distribution(cx, response),
         // The interactive slot make-room choice.
         Continuation::SlotDiscard(_) => slots::resume_slot_discard(cx, response),

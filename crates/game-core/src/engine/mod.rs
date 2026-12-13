@@ -40,9 +40,8 @@ pub use dispatch::movement::{enemy_can_enter_location, investigator_can_enter_lo
 pub use dispatch::skill_test::verdict_as_it_stands;
 pub use dispatch::tokens::MoveHorrorError;
 pub use dispatch::uses::{MoveUsesError, SpendUsesError};
-// `pub(crate)`: `test_support`'s session deals damage outside any attack, and
-// its `assign` step checks each share against what the assets can take.
-pub(crate) use dispatch::combat::{build_soakers, deal_harm};
+// `pub(crate)`: `test_support`'s session deals damage outside any attack.
+pub(crate) use dispatch::combat::deal_harm;
 // `pub(crate)`: `Enemy::from_metadata` scales its health by it.
 pub(crate) use dispatch::cursor::{per_investigator, scale_per_investigator};
 pub use enumerate::{legal_actions, PlaySource, TurnAction};

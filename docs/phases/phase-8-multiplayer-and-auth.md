@@ -106,6 +106,7 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #1450 | The skill-test panel's header and pill, and the event log's line for a skill test's outcome, show the skill as the coloured icon card tiles show, titled with its name, PR #1458 |
 | #1451 | A card drawn from the encounter deck is shown before anything on it happens: the account answering for the drawer sees it in a modal and clicks Resolve, every other account sees the card alone, and Resolve takes it off every screen, PR #1460 |
 | #1452 | The dock's action pips tell a standard action (gold), an additional one (cyan) and a restricted additional one (cyan with a hole) apart, and an additional one's hover says what it is for, PR #1461 |
+| #1453 | One deal of damage and horror is one prompt, naming the attacking enemy, laid out on the cards with + and − and sent whole by Confirm; every account sees what is assigned as dashed tokens until it is placed. An investigator's damage and horror are tokens on their card, as an asset's are, and the Health and Sanity rows are gone, PR #1468; slices #1463, #1464, #1465, #1466, #1467 |
 
 ## Ordering
 

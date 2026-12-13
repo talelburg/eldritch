@@ -2,9 +2,10 @@
 //! the cards that can take it, and sent whole by the strip's Confirm.
 //!
 //! The running example is Ghoul Priest 01116's attack on Roland Banks 01001 for
-//! 2 damage and 2 horror. The engine asks no such prompt, so each one here is
-//! built by hand, over Beat Cop 01018 (health 2, sanity 2) and Bulletproof Vest
-//! 01094 (health 4, no sanity).
+//! 2 damage and 2 horror, with Beat Cop 01018 (health 2, sanity 2) and
+//! Bulletproof Vest 01094 (health 4, no sanity) to help. Each prompt is built by
+//! hand, so that a test states the amounts and limits it is about;
+//! `assigned_harm` lays out one the engine asks.
 #![cfg(target_arch = "wasm32")]
 
 use game_core::action::{AssignedShare, InputResponse};

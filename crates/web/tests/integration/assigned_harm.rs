@@ -6,6 +6,7 @@
 use game_core::engine::enumerate::TurnAction;
 use game_core::state::{Assignment, CardInPlay, EnemyId, GameState, GameStateBuilder, LocationId};
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
+use leptos::task;
 use protocol::AccountId;
 use wasm_bindgen_test::*;
 use web_sys::Element;
@@ -61,8 +62,9 @@ async fn agness_board(you: AccountId, session: &TestSession) -> BoardHandle {
     board
 }
 
-/// The holder, another player and a viewer all see each point as it is
-/// assigned, dashed while Guard Dog's reaction to it is offered, and solid,
+/// The layout Agnes's player makes of the engine's own prompt is the answer
+/// the engine takes. The holder, another player and a viewer then all see what
+/// is assigned, dashed while Guard Dog's reaction to it is offered, and solid,
 /// counted once, while Agnes's *"After 1 or more horror is placed on Agnes
 /// Baker"* is.
 #[wasm_bindgen_test]
@@ -73,18 +75,17 @@ async fn every_account_sees_harm_assigned_until_it_is_placed() {
         let dog = session.state().card(AGNES, GUARD_DOG);
         let agnes = session.state().investigators[&AGNES].card_anchor();
 
-        let session = session.pick(dog.clone());
-        let board = agness_board(you, &session).await;
-        assert_token(
-            &slot(&board, "Guard Dog"),
-            "damage",
-            "1",
-            "0 damage placed, 1 assigned",
-            true,
-        );
-        assert!(common::absent(&investigator_slot(&board), ".corner-badge"));
-
-        let session = session.pick(agnes.clone());
+        let mut board = agness_board(YOU, &session).await;
+        for (slot, kind) in [
+            (slot(&board, "Guard Dog"), "damage"),
+            (investigator_slot(&board), "horror"),
+        ] {
+            let step = token(&slot, kind).parent_element().expect("a parent");
+            common::click(&common::one(&step, ".step--plus"));
+            task::tick().await;
+        }
+        common::click(&common::one(&board.root, ".dock .prompt-strip .confirm"));
+        let session = session.answer_as(AGNES, common::submitted(&mut board));
         assert_eq!(session.offered_at(&dog), 1, "the dog's reaction");
         let board = agness_board(you, &session).await;
         assert_token(

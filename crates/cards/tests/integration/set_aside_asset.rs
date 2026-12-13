@@ -223,9 +223,9 @@ fn a_set_aside_asset_named_at_a_location_not_in_play_is_rejected() {
 
 /// `glossary/Asset_Cards.md` limits assignment to assets an investigator
 /// *"controls"*, so an uncontrolled Lita is not an eligible soaker even for an
-/// investigator standing on top of her: Grasping Hands' 2 damage is not
-/// contested, so no per-point prompt opens and every point lands on the
-/// investigator.
+/// investigator standing on top of her: nothing but the
+/// investigator can take Grasping Hands' 2 damage, so no prompt asks and all of
+/// it lands on them.
 #[test]
 fn an_uncontrolled_asset_cannot_soak_damage_for_a_colocated_investigator() {
     // Mythos step 1.4: `INV` is to draw the top encounter card, Grasping Hands.
@@ -254,7 +254,7 @@ fn an_uncontrolled_asset_cannot_soak_damage_for_a_colocated_investigator() {
         .confirm()
         .commit(&[]);
 
-    // A contested point would prompt; instead play runs on out of the Mythos
+    // Damage she could take would be asked about; instead play runs on out of the Mythos
     // phase to `INV`'s turn.
     session.assert_at_turn_menu(INV);
     assert_eq!(

@@ -69,8 +69,8 @@ pub enum AttackLoopStage {
 /// A computed damage/horror distribution for one source of harm.
 ///
 /// How much of the harm's damage and horror lands on the defending investigator
-/// versus each soak-bearing asset. Built by the per-point distribution,
-/// which prompts for each contested point; placed simultaneously by
+/// versus each soak-bearing asset. Built by the distribution, which
+/// asks for it in one prompt; placed simultaneously by
 /// `place_assignment`, per Rules Reference page 7's "Apply Damage/Horror" clause.
 /// Lives here (not in `engine`) because the live one is owned by the
 /// [`Continuation::DealDamage`] frame that walks the two steps, and each of the
@@ -144,14 +144,15 @@ pub enum DamageSource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DealDamageStep {
     /// Rules Reference step 1's determination: distribute the harm across
-    /// eligible soakers and the investigator, one point at a time (RR p.7).
-    /// Drains immediately when no point is contested, so the cursor always
-    /// starts at the top; while a point *is* contested this frame is the top
-    /// frame and **is** the prompt, resumed by its `PickSingle`.
+    /// eligible soakers and the investigator (RR p.7). A kind no soaker can
+    /// take is the investigator's at once, and if that is all of it the cursor
+    /// moves on, so it always starts at the top. Otherwise this frame is the
+    /// top frame and **is** the prompt for all the rest, resumed by one
+    /// `Assign`.
     Distribute {
-        /// Damage points still to assign.
+        /// Damage still to assign: at the prompt, what it asks for.
         remaining_damage: u8,
-        /// Horror points still to assign.
+        /// Horror still to assign: at the prompt, what it asks for.
         remaining_horror: u8,
     },
     /// Emit [`DamageDealt`](crate::engine::TimingEvent::DamageDealt), whose
@@ -750,9 +751,8 @@ impl Continuation {
                 FrameActivity::Prompt,
                 ScenarioEndDisposition::Complete,
             ),
-            // A deal of damage is the per-point prompt while distributing a
-            // contested point; its other steps are sequencing the loop
-            // dispatches on sight. Under way either way: half of it is the
+            // A deal of damage is the assign prompt while it distributes; its
+            // other steps are sequencing the loop dispatches on sight. Under way either way: half of it is the
             // placement, and abandoning it would leave an assignment that never
             // lands.
             Continuation::DealDamage(DealDamageFrame { step, .. }) => (
@@ -2914,7 +2914,7 @@ pub struct AttackLoopFrame {
 /// See `docs/adr/0009-damage-is-assigned-then-placed.md`.
 ///
 /// Awaits input only at [`Distribute`](DealDamageStep::Distribute), where it
-/// is the top frame and *is* the per-point prompt (resumed by
+/// is the top frame and *is* the assign prompt (resumed by
 /// `resume_damage_distribution`); at every other step the `drive` loop
 /// dispatches it the moment it is exposed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2930,8 +2930,8 @@ pub struct DealDamageFrame {
     /// be assigned directly to the specified card, and cannot be assigned or
     /// re-assigned elsewhere."*
     pub direct: bool,
-    /// The live assignment: accumulating at `Distribute`, settled from
-    /// `Announce` on, and empty once it has been placed.
+    /// The live assignment: at `Distribute` only what no asset can take,
+    /// whole from `Announce` on, and empty once it has been placed.
     pub assignment: Assignment,
     /// Where in the two-step procedure this deal stands.
     pub step: DealDamageStep,

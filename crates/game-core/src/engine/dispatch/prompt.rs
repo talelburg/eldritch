@@ -15,7 +15,7 @@
 //!
 //! The table decides only *what* is asked. *Whether* a frame rests is its drive
 //! arm's call, because some frames do work before they rest: a window sweeps
-//! its lapsed candidates, a deal of damage assigns its uncontested points, a
+//! its lapsed candidates, a deal of damage assigns what no asset can take, a
 //! hand-discard cost pays a lone candidate. Those arms do their writes, then
 //! return [`suspend`].
 
