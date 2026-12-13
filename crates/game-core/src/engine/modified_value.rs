@@ -91,7 +91,6 @@ use card_dsl::dsl::{
     Determination, Effect, ModifierAudience, ModifierScope, SkillTestKind, Stat, TokenOutcome,
     Trigger,
 };
-
 use serde::{Deserialize, Serialize};
 
 use crate::card_registry::CardRegistry;

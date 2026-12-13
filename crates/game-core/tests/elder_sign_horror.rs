@@ -129,7 +129,8 @@ fn horror_placed_at_st4_counts_at_st5() {
 
 /// The ST.5 breakdown names the elder-sign row after the token drawn. The
 /// investigator card is only where its expression is evaluated from, which the
-/// 2 horror counted here shows. Read at the post-ST.6 acknowledge, while the test frame is still open.
+/// 2 horror counted here shows. Read at the post-ST.6 acknowledge, while the
+/// test frame is still open.
 #[test]
 fn the_elder_sign_row_is_named_after_the_token() {
     let mut state = board(COUNTS_HORROR, 2);

@@ -230,7 +230,7 @@ pub struct EvalContext {
     /// is captured here before the costs are paid.
     ///
     /// `None` where the dispatch site sets none, and a row recorded there has
-    /// no name.
+    /// no name. TODO(#1459): a Revelation's context sets no origin.
     pub origin: Option<ModifierOrigin>,
     /// The target the enclosing [`Effect::ForEach`] body is running for, bound
     /// only inside that body. Read via [`Self::each_investigator`]. Kept apart

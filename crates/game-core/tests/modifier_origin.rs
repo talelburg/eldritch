@@ -3,8 +3,7 @@
 //! play, and a triggered ability.
 //!
 //! The other ways are covered with real cards, in
-//! `crates/cards/tests/integration/verdict_breakdowns.rs`. Its own
-//! integration-test binary, so its `MockRegistry` gets a process to itself.
+//! `crates/cards/tests/integration/verdict_breakdowns.rs`.
 
 use std::sync::LazyLock;
 
@@ -13,14 +12,15 @@ use card_dsl::dsl::{
     self, EventPattern, EventTiming, ModifierScope, Stat, TestOutcome, TestedLocationScope,
 };
 use game_core::engine::enumerate::{PlaySource, TurnAction};
-use game_core::engine::{verdict_as_it_stands, Contribution, ContributionSource, Registries};
+use game_core::engine::modified_value::Contribution;
+use game_core::engine::{self, Registries};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, ModifierOrigin, SkillKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{
-    self, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, TestSession,
+    self, effect_contribution, enemy, location, seat, BoardLookup as _, MockRegistry, Seat,
+    TestSession,
 };
 
 /// An event: `Fight. You get +1 [combat] for this attack.`
@@ -85,23 +85,10 @@ fn session(investigator: Seat) -> TestSession {
 
 /// What `session`'s test total is made of besides the base.
 fn contributions(session: &TestSession) -> Vec<Contribution> {
-    verdict_as_it_stands(session.state(), registries().cards, &[])
+    engine::verdict_as_it_stands(session.state(), registries().cards, &[])
         .expect("a test is in flight")
         .total_breakdown
         .contributions
-}
-
-/// The contribution `delta` of an effect of the card `code`.
-fn effect_of(code: &str, instance: Option<CardInstanceId>, delta: i8) -> Contribution {
-    Contribution {
-        source: ContributionSource::Recorded {
-            origin: Some(ModifierOrigin::Card {
-                code: CardCode::new(code),
-                instance,
-            }),
-        },
-        delta,
-    }
 }
 
 /// A played event is never in play, so it is named by its code alone.
@@ -111,7 +98,10 @@ fn an_ordinary_play_names_the_event() {
         investigator: INV,
         source: PlaySource::Hand(0),
     });
-    assert_eq!(contributions(&session), [effect_of(ATTACK, None, 1)]);
+    assert_eq!(
+        contributions(&session),
+        [effect_contribution(ATTACK, None, 1)]
+    );
 }
 
 #[test]
@@ -127,7 +117,7 @@ fn a_forced_ability_names_the_card_it_is_on() {
         .pick(card);
     assert_eq!(
         contributions(&session).last(),
-        Some(&effect_of(BOOST, Some(boost), 2)),
+        Some(&effect_contribution(BOOST, Some(boost), 2)),
         "{:?}",
         session.prompt()
     );

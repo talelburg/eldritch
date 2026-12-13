@@ -2672,20 +2672,19 @@ fn sum_skill_value(
         ModifiedQuantity::Skill(skill),
         ReadContext::DuringTest(kind),
     );
-    let committed = test.committed.iter().map(|card| {
-        let code = card.code.clone();
-        (&card.code, ContributionSource::Committed { code })
+    let committed = test.committed.iter().map(|card| &card.code);
+    push_icons(cards, &mut breakdown, skill, committed, |code| {
+        ContributionSource::Committed { code }
     });
-    let previewed = previewed
-        .iter()
-        .map(|code| (code, ContributionSource::Previewed { code: code.clone() }));
-    push_icons(cards, &mut breakdown, committed.chain(previewed), skill);
+    push_icons(cards, &mut breakdown, skill, previewed, |code| {
+        ContributionSource::Previewed { code }
+    });
     breakdown
 }
 
-/// Push the skill-icon contribution of the committed and previewed cards (RR
-/// ST.5) onto a breakdown: each card adds its matching-skill icons plus its
-/// wild icons, under the source naming it. Cards whose code isn't in the
+/// Push the skill-icon contribution of the `counted` cards (RR ST.5) onto a
+/// breakdown: each card adds its matching-skill icons plus its wild icons,
+/// under the source `source` makes of its code. Cards whose code isn't in the
 /// registry contribute nothing.
 ///
 /// They are contributions rather than a number added to the fold's result so
@@ -2698,17 +2697,18 @@ fn sum_skill_value(
 fn push_icons<'a>(
     cards: &CardRegistry,
     out: &mut ModifierBreakdown,
-    committed: impl Iterator<Item = (&'a CardCode, ContributionSource)>,
     skill: SkillKind,
+    counted: impl IntoIterator<Item = &'a CardCode>,
+    source: impl Fn(CardCode) -> ContributionSource,
 ) {
-    for (code, source) in committed {
+    for code in counted {
         let Some(meta) = (cards.metadata_for)(code) else {
             continue;
         };
         let icons = meta.skill_icons();
         let delta =
             i8::try_from(icons.matching(skill).saturating_add(icons.wild)).unwrap_or(i8::MAX);
-        out.push(source, delta);
+        out.push(source(code.clone()), delta);
     }
 }
 

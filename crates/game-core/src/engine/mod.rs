@@ -48,7 +48,7 @@ pub use enumerate::{legal_actions, PlaySource, TurnAction};
 pub use evaluator::{location_id_by_code, EvalContext};
 pub use modified_value::{
     modified_value, Contribution, ContributionSource, ModifiedQuantity, ModifierBreakdown,
-    ModifierTarget, ReadContext, Substitution,
+    ModifierTarget, ReadContext,
 };
 pub use outcome::{
     ChoiceOption, EngineOutcome, HarmAmount, InputKind, InputRequest, OptionId, OptionTarget,

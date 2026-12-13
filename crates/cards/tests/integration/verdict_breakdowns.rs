@@ -1,5 +1,6 @@
 //! Integration: what the in-flight skill test's total and difficulty are made
-//! of, read at the pauses of a real test through [`verdict_as_it_stands`].
+//! of, read at the pauses of a real test through
+//! [`engine::verdict_as_it_stands`].
 //!
 //! Every contribution has a name, also after the card that gave it is gone.
 //! `glossary/Lasting_Effects.md`: *"The effect continues to affect the game
@@ -9,21 +10,23 @@
 //! Runs against `cards::TEST_REGISTRIES`. `cards` has no scenario module, so a
 //! `[skull]` is worth what the state's `token_modifiers` says.
 
-use crate::common::attacker;
 use card_dsl::dsl::Determination;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{
-    verdict_as_it_stands, Contribution, ContributionSource, ModifierBreakdown, OptionTarget,
-    Substitution,
+use game_core::engine::modified_value::{
+    Contribution, ContributionSource, ModifierBreakdown, Substitution,
 };
+use game_core::engine::{self, OptionTarget};
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, ChaosBag, ChaosToken, EnemyId,
-    GameStateBuilder, InvestigatorId, LocationId, ModifierOrigin, ResolvedTest, SkillKind, UseKind,
+    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder,
+    InvestigatorId, LocationId, ModifierOrigin, ResolvedTest, SkillKind, UseKind,
 };
 use game_core::test_support::{
-    enemy, horror, location, seat, uses, AnyKind, BoardLookup as _, Seat, TestSession,
+    effect_contribution, enemy, horror, location, seat, uses, AnyKind, BoardLookup as _, Seat,
+    TestSession,
 };
+
+use crate::common::attacker;
 
 const ROLAND: &str = "01001";
 const DAISY: &str = "01002";
@@ -117,7 +120,7 @@ fn at_luckys_window(copies: usize, token: ChaosToken) -> TestSession {
 /// committed.
 fn previewing(session: &TestSession, previewed: &[&str]) -> ResolvedTest {
     let previewed: Vec<CardCode> = previewed.iter().map(|&code| CardCode::new(code)).collect();
-    verdict_as_it_stands(session.state(), TEST_REGISTRIES.cards, &previewed)
+    engine::verdict_as_it_stands(session.state(), TEST_REGISTRIES.cards, &previewed)
         .expect("a test is in flight")
 }
 
@@ -131,30 +134,13 @@ fn difficulty(session: &TestSession) -> ModifierBreakdown {
     previewing(session, &[]).difficulty_breakdown
 }
 
-/// The contribution `delta` of an effect of the card `code`, used from
-/// `instance` or, with `None`, played from hand.
-fn effect_of(code: &str, instance: Option<CardInstanceId>, delta: i8) -> Contribution {
-    recorded(card(code, instance), delta)
-}
-
 /// The contribution `delta` of the drawn `token`.
 fn token(token: ChaosToken, delta: i8) -> Contribution {
-    recorded(ModifierOrigin::ChaosToken(token), delta)
-}
-
-fn recorded(origin: ModifierOrigin, delta: i8) -> Contribution {
     Contribution {
         source: ContributionSource::Recorded {
-            origin: Some(origin),
+            origin: Some(ModifierOrigin::ChaosToken(token)),
         },
         delta,
-    }
-}
-
-fn card(code: &str, instance: Option<CardInstanceId>) -> ModifierOrigin {
-    ModifierOrigin::Card {
-        code: CardCode::new(code),
-        instance,
     }
 }
 
@@ -194,7 +180,7 @@ fn the_token_and_a_played_lucky_are_named() {
         total.contributions,
         [
             token(ChaosToken::Numeric(-1), -1),
-            effect_of(LUCKY, None, 2)
+            effect_contribution(LUCKY, None, 2)
         ]
     );
     assert_eq!(total.substitution, None);
@@ -260,7 +246,7 @@ fn a_knife_discarded_to_attack_is_named() {
     assert!(session.state().investigators[&INV].cards_in_play.is_empty());
     assert_eq!(
         total(&session).contributions,
-        [effect_of(KNIFE, Some(knife), 2)]
+        [effect_contribution(KNIFE, Some(knife), 2)]
     );
 }
 
@@ -293,7 +279,7 @@ fn a_flashlight_used_under_attack_is_named_in_the_difficulty() {
     assert_eq!(difficulty.base, 3, "the printed shroud");
     assert_eq!(
         difficulty.contributions,
-        [effect_of(FLASHLIGHT, Some(flashlight), -2)]
+        [effect_contribution(FLASHLIGHT, Some(flashlight), -2)]
     );
     assert_eq!(total(&session).contributions, []);
 }
@@ -338,8 +324,8 @@ fn each_payment_for_hyperawareness_is_named() {
     assert_eq!(
         total(&session).contributions,
         [
-            effect_of(HYPERAWARENESS, Some(instance), 1),
-            effect_of(HYPERAWARENESS, Some(instance), 1),
+            effect_contribution(HYPERAWARENESS, Some(instance), 1),
+            effect_contribution(HYPERAWARENESS, Some(instance), 1),
         ]
     );
 }
@@ -519,7 +505,7 @@ fn at_the_acknowledge_pause_the_stored_verdict_carries_its_breakdowns() {
         stored.difficulty_breakdown,
         ModifierBreakdown {
             base: 3,
-            contributions: vec![effect_of(FLASHLIGHT, Some(flashlight), -2)],
+            contributions: vec![effect_contribution(FLASHLIGHT, Some(flashlight), -2)],
             substitution: None,
         }
     );

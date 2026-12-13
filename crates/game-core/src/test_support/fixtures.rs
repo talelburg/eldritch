@@ -21,13 +21,14 @@ use std::collections::BTreeSet;
 use card_dsl::card_data::{CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey};
 use card_dsl::dsl::SkillTestKind;
 
+use crate::engine::modified_value::{Contribution, ContributionSource};
 use crate::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, PickCount, Responder,
 };
 use crate::state::{
     CardCode, CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis, Enemy,
-    EnemyId, InFlightSkillTest, Investigator, InvestigatorId, Location, LocationId, Owner,
-    SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep, Skills, Status,
+    EnemyId, InFlightSkillTest, Investigator, InvestigatorId, Location, LocationId, ModifierOrigin,
+    Owner, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep, Skills, Status,
 };
 use crate::test_support;
 
@@ -439,5 +440,24 @@ mod tests {
             }
             other => panic!("expected AwaitingInput, got {other:?}"),
         }
+    }
+}
+
+/// What a breakdown lists for a modifier of `delta` recorded by an effect of the
+/// card `code`, used from `instance` or, with `None`, played from hand.
+#[must_use]
+pub fn effect_contribution(
+    code: &str,
+    instance: Option<CardInstanceId>,
+    delta: i8,
+) -> Contribution {
+    Contribution {
+        source: ContributionSource::Recorded {
+            origin: Some(ModifierOrigin::Card {
+                code: CardCode::new(code),
+                instance,
+            }),
+        },
+        delta,
     }
 }
