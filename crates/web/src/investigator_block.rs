@@ -228,6 +228,7 @@ mod tests {
     use game_core::state::{CardCode, CardInstanceId};
 
     use super::*;
+    use crate::composition::Row;
 
     /// The badge for `lost` damage on an investigator printed with 9 health,
     /// which Beat Cop 01018 changes by each of `deltas`. No printed card
@@ -256,19 +257,13 @@ mod tests {
         )
     }
 
-    /// What `badge`'s popover says, its name, and the rows under what it says.
-    fn read(badge: &Badge) -> (&str, &str, Vec<(String, String)>) {
-        let rows = badge
-            .rows()
-            .iter()
-            .map(|row| (row.label.to_string(), row.amount.to_string()))
-            .collect();
-        (badge.text(), badge.name(), rows)
-    }
-
-    fn rows(rows: &[(&str, &str)]) -> Vec<(String, String)> {
-        rows.iter()
-            .map(|&(label, amount)| (label.to_owned(), amount.to_owned()))
+    /// What `badge`'s popover says, then its name, then each row under what it
+    /// says.
+    fn read(badge: &Badge) -> Vec<String> {
+        [badge.text(), badge.name()]
+            .map(str::to_owned)
+            .into_iter()
+            .chain(badge.rows().iter().map(Row::to_string))
             .collect()
     }
 
@@ -276,7 +271,7 @@ mod tests {
     fn damage_is_stated_out_of_the_maximum() {
         let badge = damage_badge(2, 0, &[]).expect("a badge");
         let text = "2 damage out of 9 maximum health";
-        assert_eq!(read(&badge), (text, text, rows(&[])));
+        assert_eq!(read(&badge), [text, text]);
     }
 
     #[test]
@@ -284,11 +279,12 @@ mod tests {
         let badge = damage_badge(2, 0, &[1]).expect("a badge");
         assert_eq!(
             read(&badge),
-            (
+            [
                 "2 damage out of 10 maximum health",
                 "2 damage out of 10 maximum health (printed 9, Beat Cop +1)",
-                rows(&[("Printed", "9"), ("Beat Cop", "+1")])
-            )
+                "Printed 9",
+                "Beat Cop +1"
+            ]
         );
     }
 
@@ -297,11 +293,12 @@ mod tests {
         let badge = damage_badge(9, 0, &[-1]).expect("a badge");
         assert_eq!(
             read(&badge),
-            (
+            [
                 "9 damage out of 8 maximum health",
                 "9 damage out of 8 maximum health (printed 9, Beat Cop -1)",
-                rows(&[("Printed", "9"), ("Beat Cop", "-1")])
-            )
+                "Printed 9",
+                "Beat Cop -1"
+            ]
         );
     }
 
@@ -309,7 +306,7 @@ mod tests {
     fn while_damage_is_assigned_a_changed_maximum_is_left_out() {
         let badge = damage_badge(2, 1, &[1]).expect("a badge");
         let text = "2 damage placed, 1 assigned";
-        assert_eq!(read(&badge), (text, text, rows(&[])));
+        assert_eq!(read(&badge), [text, text]);
     }
 
     #[test]

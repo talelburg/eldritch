@@ -49,6 +49,8 @@ mod map_images;
 mod map_node_layout;
 mod more_menu;
 mod multi_select;
+#[cfg(not(target_arch = "wasm32"))]
+mod native;
 mod panel_controls;
 mod pile;
 mod prompt_layout;
@@ -63,6 +65,7 @@ mod scenario_row_layout;
 mod search_face_down;
 mod sign_in;
 mod skill_test_ladder;
+mod skill_test_numbers;
 mod skill_test_panel;
 mod skill_test_pill;
 mod skill_test_result_across_batches;

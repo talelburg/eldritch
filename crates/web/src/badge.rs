@@ -109,6 +109,16 @@ impl BadgeKind {
             Self::Resources => "resources",
         }
     }
+
+    /// The harm a badge of this kind counts, `None` for a kind that counts
+    /// none.
+    fn harm(self) -> Option<HarmKind> {
+        match self {
+            Self::Damage => Some(HarmKind::Damage),
+            Self::Horror => Some(HarmKind::Horror),
+            Self::Uses | Self::Clues | Self::Doom | Self::Resources => None,
+        }
+    }
 }
 
 /// One badge: a kind, its count, and the words that say what the count is
@@ -322,13 +332,11 @@ impl SlotHovers {
         self.card
     }
 
-    /// The hover of the card's badge of `kind`, `None` for a kind that opens
-    /// no popover.
-    fn of(self, kind: BadgeKind) -> Option<Hover> {
+    /// The hover of the card's badge for the `kind` of harm.
+    fn of(self, kind: HarmKind) -> Hover {
         match kind {
-            BadgeKind::Damage => Some(self.damage),
-            BadgeKind::Horror => Some(self.horror),
-            BadgeKind::Uses | BadgeKind::Clues | BadgeKind::Doom | BadgeKind::Resources => None,
+            HarmKind::Damage => self.damage,
+            HarmKind::Horror => self.horror,
         }
     }
 }
@@ -342,16 +350,17 @@ pub fn badge_popovers(
     badges: impl Fn() -> Vec<Badge> + Clone + Send + Sync + 'static,
     hovers: SlotHovers,
 ) -> impl IntoView {
-    [BadgeKind::Damage, BadgeKind::Horror]
+    HarmKind::ALL
         .into_iter()
-        .filter_map(|kind| {
-            let hover = hovers.of(kind)?;
+        .map(|harm| {
+            let hover = hovers.of(harm);
+            let kind = BadgeKind::from(harm);
             let badges = badges.clone();
             let badge = move || {
                 let shown = badges().into_iter().find(|badge| badge.kind == kind);
                 shown.unwrap_or_else(|| Badge::nothing_yet(kind))
             };
-            Some(view! {
+            view! {
                 <Popover hover=hover>
                     {
                         let Badge { text, rows, .. } = badge();
@@ -359,7 +368,7 @@ pub fn badge_popovers(
                         view! { {popover::text_line(text)} {rows} }
                     }
                 </Popover>
-            })
+            }
         })
         .collect::<Vec<_>>()
 }
@@ -377,22 +386,22 @@ pub fn badge_popovers(
 /// a card in a slot. It draws one that counts assigned harm in a dashed rim, and
 /// a 0 faded.
 pub fn badge_view(badge: &Badge, hovers: Option<SlotHovers>) -> impl IntoView {
-    let harm = matches!(badge.kind, BadgeKind::Damage | BadgeKind::Horror);
+    let harm = badge.kind.harm();
     let shown = view! {
         <span
             class=badge.kind.class()
             class:corner-badge--assigned=badge.assigned
             class:corner-badge--zero={badge.value == 0}
-            role=harm.then_some("img")
-            aria-label=harm.then(|| badge.name.clone())
-            title=(!harm).then(|| badge.text.clone())
+            role=harm.map(|_| "img")
+            aria-label=harm.map(|_| badge.name.clone())
+            title=harm.is_none().then(|| badge.text.clone())
         >
             {badge.value}
         </span>
     };
-    match hovers.and_then(|hovers| Some((hovers.of(badge.kind)?, hovers.card))) {
-        Some((own, card)) => shown
-            .add_any_attr((own.handlers(), card.closed_over()))
+    match harm.zip(hovers) {
+        Some((kind, hovers)) => shown
+            .add_any_attr((hovers.of(kind).handlers(), hovers.card.closed_over()))
             .into_any(),
         None => shown.into_any(),
     }

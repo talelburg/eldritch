@@ -28,18 +28,17 @@
 
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{EngineOutcome, OptionTarget};
+use game_core::engine::OptionTarget;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
     SkillKind,
 };
-use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
-use protocol::event_log::Answered;
-use protocol::logged_answer::LoggedResponse;
-use protocol::{Applied, LogPosition, ServerMessage};
+use game_core::test_support::{enemy, location, seat, BoardLookup as _};
 use web::skill_test_numbers::Numbers;
 use web::skill_test_panel::{self, DrawnToken, TestLine, TokenLine};
-use web::store::{self, ClientState};
+use web::store::ClientState;
+
+use crate::native::client_of;
 
 const LUCKY: &str = "01080";
 const LITA: &str = "01117";
@@ -51,25 +50,6 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// The panel's header over `client`, with nothing selected.
 fn header(client: &ClientState) -> TestLine {
     skill_test_panel::header(client, TEST_REGISTRIES.cards, &[]).expect("a test is in flight")
-}
-
-/// The client after `session`'s last step: its state and its events.
-fn client(session: &TestSession) -> ClientState {
-    let mut client = ClientState::default();
-    store::reduce(
-        &mut client,
-        ServerMessage::Applied(Applied {
-            answered: LogPosition(0),
-            by: InvestigatorId(1),
-            response: LoggedResponse::Confirm,
-            what: Answered::Confirm,
-            prompt: LogPosition(1),
-            state: Box::new(session.state().clone()),
-            events: session.events().to_vec(),
-            outcome: EngineOutcome::Done,
-        }),
-    );
-    client
 }
 
 fn lucky() -> OptionTarget {
@@ -91,7 +71,7 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
         .test_skill(INV, SkillKind::Intellect, 6)
         .commit(&[]);
     assert_eq!(window.offered_at(&lucky()), 2, "{:?}", window.prompt());
-    let shown = client(&window);
+    let shown = client_of(&window);
     assert_eq!(
         (header(&shown).skill, header(&shown).numbers),
         (SkillKind::Intellect, Numbers::new(3, 6))
@@ -108,7 +88,7 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     // One Lucky! later the test is failing by 1, and the window says so.
     let window = window.pick_nth_at(lucky(), 0);
     assert_eq!(window.offered_at(&lucky()), 1, "{:?}", window.prompt());
-    let shown = client(&window);
+    let shown = client_of(&window);
     assert_eq!(
         (header(&shown).skill, header(&shown).numbers),
         (SkillKind::Intellect, Numbers::new(5, 6))
@@ -146,7 +126,7 @@ fn litas_window_marks_an_automatic_success() {
     let lita = window.state().card(INV, LITA);
     assert_eq!(window.offered_at(&lita), 1, "{:?}", window.prompt());
     assert_eq!(
-        skill_test_panel::provisional_verdict(&client(&window)).as_deref(),
+        skill_test_panel::provisional_verdict(&client_of(&window)).as_deref(),
         Some("Succeeding by 2 (auto-success)")
     );
 }
@@ -167,7 +147,7 @@ fn wendys_window_shows_the_token_beside_a_total_it_is_not_in() {
     let wendy = window.state().investigator_card(INV);
     assert_eq!(window.offered_at(&wendy), 1, "{:?}", window.prompt());
 
-    let shown = client(&window);
+    let shown = client_of(&window);
     assert_eq!(
         skill_test_panel::token_line(&shown),
         Some(TokenLine::Drawn(DrawnToken::Numeric(-2)))

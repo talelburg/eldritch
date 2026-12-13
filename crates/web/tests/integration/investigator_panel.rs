@@ -424,7 +424,8 @@ async fn the_skill_band_reads_each_skill_on_its_colour() {
 }
 
 /// Roland with Beat Cop in play: each section, the three unmodified ones
-/// included, opens its value's composition while the pointer is on it. No native tooltip shows over the popover.
+/// included, opens its value's composition while the pointer is on it. No native
+/// tooltip shows over the popover.
 #[wasm_bindgen_test]
 async fn hovering_a_band_section_opens_its_values_composition() {
     common::inject_style();

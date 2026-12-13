@@ -40,12 +40,12 @@ use crate::skill_test_ladder::{self, StepLadder};
 use crate::skill_test_numbers::{self, Explanation, NumberHovers, NumberPopovers, Numbers};
 use crate::store::{self, ClientState, RevealedToken};
 
-/// The data the panel's result part renders: the final total vs difficulty, and
-/// a player-facing outcome line.
+/// The data the panel's result part renders.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillTestSummary {
-    pub total: i8,
-    pub difficulty: i8,
+    /// The final total vs the difficulty.
+    pub numbers: Numbers,
+    /// A player-facing outcome line.
     pub outcome: String,
 }
 
@@ -81,8 +81,7 @@ pub enum DrawnToken {
 /// Build a [`SkillTestSummary`] from the store's latched skill-test state, or
 /// `None` if no resolution is being held. Pure — no DOM, unit-tested on native.
 ///
-/// `total` and `difficulty` are the outcome event's own, the two ST.6
-/// compared.
+/// The numbers are the outcome event's own, the two ST.6 compared.
 ///
 /// **The result is a latch, not read off the live batch.** A resolution can
 /// span several apply batches, and the batch carrying the outcome is not
@@ -94,12 +93,8 @@ pub enum DrawnToken {
 #[must_use]
 pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
     let result = state.last_skill_test_result.as_ref()?;
-    let Numbers {
-        total, difficulty, ..
-    } = skill_test_numbers::logged(state)?;
     Some(SkillTestSummary {
-        total,
-        difficulty,
+        numbers: skill_test_numbers::logged(state)?,
         outcome: capitalized(&names::outcome_words(result)?),
     })
 }
@@ -620,9 +615,7 @@ fn ResultBox(
     let store = store::use_store();
     let answers = Memo::new(move |_| store.with(answers_the_pause));
     let hovers = NumberHovers::new();
-    let numbers = Signal::derive(move || {
-        result.with(|r| r.as_ref().map(|s| Numbers::new(s.total, s.difficulty)))
-    });
+    let numbers = Signal::derive(move || result.with(|r| r.as_ref().map(|s| s.numbers)));
     let confirm = move || {
         answers.get().then(|| {
             view! {
@@ -715,7 +708,7 @@ mod tests {
     fn summarizes_a_success() {
         let s = summarize(&holding(Some(latched(1)), Some(succeeded(5, 3))))
             .expect("a success summary");
-        assert_eq!((s.total, s.difficulty), (5, 3));
+        assert_eq!(s.numbers, Numbers::new(5, 3));
         assert_eq!(s.outcome, "Succeeded by 2");
     }
 
@@ -740,7 +733,7 @@ mod tests {
             }),
         ))
         .expect("a success summary");
-        assert_eq!((s.total, s.difficulty), (4, 0));
+        assert_eq!(s.numbers, Numbers::new(4, 0));
         assert_eq!(s.outcome, "Succeeded by 4 (auto-success)");
     }
 
@@ -748,7 +741,7 @@ mod tests {
     fn summarizes_a_failure() {
         let s =
             summarize(&holding(Some(latched(-1)), Some(failed(2, 4)))).expect("a failure summary");
-        assert_eq!((s.total, s.difficulty), (2, 4));
+        assert_eq!(s.numbers, Numbers::new(2, 4));
         assert_eq!(s.outcome, "Failed by 2");
     }
 
@@ -769,7 +762,7 @@ mod tests {
             }),
         ))
         .expect("an autofail summary");
-        assert_eq!((s.total, s.difficulty), (0, 3));
+        assert_eq!(s.numbers, Numbers::new(0, 3));
         assert_eq!(s.outcome, "Failed by 3 (auto-fail)");
     }
 
@@ -785,7 +778,7 @@ mod tests {
     fn summarizes_a_resolution_determined_in_an_earlier_batch() {
         let state = holding(Some(latched(0)), Some(succeeded(3, 3)));
         let s = summarize(&state).expect("a success summary");
-        assert_eq!(s.total, 3);
+        assert_eq!(s.numbers, Numbers::new(3, 3));
         assert_eq!(s.outcome, "Succeeded by 0");
     }
 

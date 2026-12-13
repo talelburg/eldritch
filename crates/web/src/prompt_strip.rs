@@ -339,7 +339,8 @@ fn multi_select_confirm(count: PickCount, selected: RwSignal<BTreeSet<u32>>) -> 
 }
 
 /// An assign prompt's controls: a loose token for each point `layout` has still
-/// to assign, with a popover of what it is, and a Confirm that submits it, disabled until none are left.
+/// to assign, with a popover of what it is, and a Confirm that submits it,
+/// disabled until none are left.
 ///
 /// Like a selection's, its Confirm leaves the layout in place for a `Rejected`.
 fn assign_controls(layout: AssignLayout) -> impl IntoView {

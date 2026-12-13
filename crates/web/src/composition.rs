@@ -41,12 +41,18 @@ impl Composition {
     /// [`preview`](Self::preview).
     #[must_use]
     pub fn heading(&self) -> String {
-        let arrow = self
-            .preview
-            .as_ref()
-            .map(|preview| format!(" → {}", preview.value))
-            .unwrap_or_default();
-        format!("{} {}{arrow}", self.name, self.value)
+        let previewed = self.preview.as_ref().map(|preview| preview.value);
+        format!("{} {}", self.name, value_text(self.value, previewed))
+    }
+}
+
+/// `value`, with an arrow to what a selection would make it where one is
+/// `previewed`: *"6"*, or *"6 → 7"*.
+#[must_use]
+pub fn value_text(value: i32, previewed: Option<i32>) -> String {
+    match previewed {
+        Some(previewed) => format!("{value} → {previewed}"),
+        None => value.to_string(),
     }
 }
 
@@ -59,6 +65,13 @@ pub struct Row {
     pub amount: Amount,
     /// An automatic result replaced the value, so the amount doesn't count.
     pub overridden: bool,
+}
+
+impl fmt::Display for Row {
+    /// *"Beat Cop +1"*.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", self.label, self.amount)
+    }
 }
 
 /// What a [`Row`] is named by.
@@ -351,42 +364,25 @@ mod tests {
         }
     }
 
-    /// The origin of an effect of the card `code`.
-    fn effect_of(code: &str) -> ModifierOrigin {
+    /// The origin an effect of the card `code` records.
+    fn card_origin(code: &str) -> ModifierOrigin {
         ModifierOrigin::Card {
             code: CardCode::new(code),
             instance: None,
         }
     }
 
-    /// `composition` as a popover lists it: its heading, then each row's label
-    /// and number.
-    fn read(composition: &Composition) -> (String, Vec<(String, String)>) {
-        (composition.heading(), listed(&composition.rows))
-    }
-
-    /// The label and number of each of `rows`.
-    fn listed(rows: &[Row]) -> Vec<(String, String)> {
-        rows.iter()
-            .map(|row| (row.label.to_string(), row.amount.to_string()))
-            .collect()
-    }
-
-    /// What [`listed`] reads off rows that say `rows`.
-    fn says(rows: &[(&str, &str)]) -> Vec<(String, String)> {
-        rows.iter()
-            .map(|&(label, amount)| (label.to_owned(), amount.to_owned()))
-            .collect()
+    /// `composition` as a popover lists it: its heading, then each row.
+    fn read(composition: &Composition) -> Vec<String> {
+        let rows = composition.rows.iter().map(Row::to_string);
+        [composition.heading()].into_iter().chain(rows).collect()
     }
 
     #[test]
     fn a_card_is_listed_under_the_printed_value() {
         assert_eq!(
             read(&combat(4, &[(BEAT_COP, 1)])),
-            (
-                "Combat 5".to_owned(),
-                says(&[("Printed", "4"), ("Beat Cop", "+1")])
-            )
+            ["Combat 5", "Printed 4", "Beat Cop +1"]
         );
     }
 
@@ -394,23 +390,13 @@ mod tests {
     fn every_contributing_card_has_a_row() {
         assert_eq!(
             read(&combat(4, &[(BEAT_COP, 1), (LITA, 1)])),
-            (
-                "Combat 6".to_owned(),
-                says(&[
-                    ("Printed", "4"),
-                    ("Beat Cop", "+1"),
-                    ("Lita Chantler", "+1")
-                ])
-            )
+            ["Combat 6", "Printed 4", "Beat Cop +1", "Lita Chantler +1"]
         );
     }
 
     #[test]
     fn an_unmodified_value_is_just_the_printed_one() {
-        assert_eq!(
-            read(&combat(4, &[])),
-            ("Combat 4".to_owned(), says(&[("Printed", "4")]))
-        );
+        assert_eq!(read(&combat(4, &[])), ["Combat 4", "Printed 4"]);
     }
 
     /// `glossary/Modifiers.md`: *"any resultant value below zero is treated as
@@ -419,10 +405,7 @@ mod tests {
     fn a_value_pushed_below_zero_is_headed_zero() {
         assert_eq!(
             read(&combat(2, &[(HAUNTED, -1), (HAUNTED, -1), (HAUNTED, -1)])),
-            (
-                "Combat 0".to_owned(),
-                says(&[("Printed", "2"), ("Haunted", "-3")])
-            )
+            ["Combat 0", "Printed 2", "Haunted -3"]
         );
     }
 
@@ -430,10 +413,7 @@ mod tests {
     fn copies_of_a_card_add_up_where_the_first_one_stands() {
         assert_eq!(
             read(&combat(4, &[(HAUNTED, -1), (BEAT_COP, 1), (HAUNTED, -1)])),
-            (
-                "Combat 3".to_owned(),
-                says(&[("Printed", "4"), ("Haunted", "-2"), ("Beat Cop", "+1")])
-            )
+            ["Combat 3", "Printed 4", "Haunted -2", "Beat Cop +1"]
         );
     }
 
@@ -442,17 +422,11 @@ mod tests {
         let drawn = |n| recorded(Some(ModifierOrigin::ChaosToken(ChaosToken::Numeric(n))), n);
         assert_eq!(
             read(&intellect(vec![drawn(-1)])),
-            (
-                "Intellect 2".to_owned(),
-                says(&[("Printed", "3"), ("Chaos token", "-1")])
-            )
+            ["Intellect 2", "Printed 3", "Chaos token -1"]
         );
         assert_eq!(
             read(&intellect(vec![drawn(0)])),
-            (
-                "Intellect 3".to_owned(),
-                says(&[("Printed", "3"), ("Chaos token", "+0")])
-            )
+            ["Intellect 3", "Printed 3", "Chaos token +0"]
         );
     }
 
@@ -466,15 +440,13 @@ mod tests {
                 skull,
                 committed(PERCEPTION, 2)
             ])),
-            (
-                "Intellect 4".to_owned(),
-                says(&[
-                    ("Printed", "3"),
-                    ("Magnifying Glass", "+1"),
-                    ("[skull]", "-2"),
-                    ("Perception", "+2")
-                ])
-            )
+            [
+                "Intellect 4",
+                "Printed 3",
+                "Magnifying Glass +1",
+                "[skull] -2",
+                "Perception +2"
+            ]
         );
     }
 
@@ -482,7 +454,7 @@ mod tests {
     /// committed for its one intellect icon and a token in between.
     #[test]
     fn a_card_has_one_row_however_it_counts() {
-        let payment = recorded(Some(effect_of(HYPERAWARENESS)), 1);
+        let payment = recorded(Some(card_origin(HYPERAWARENESS)), 1);
         let token = recorded(Some(ModifierOrigin::ChaosToken(ChaosToken::Numeric(1))), 1);
         assert_eq!(
             read(&intellect(vec![
@@ -492,14 +464,12 @@ mod tests {
                 payment,
                 committed(HYPERAWARENESS, 1)
             ])),
-            (
-                "Intellect 8".to_owned(),
-                says(&[
-                    ("Printed", "3"),
-                    ("Hyperawareness", "+4"),
-                    ("Chaos token", "+1")
-                ])
-            )
+            [
+                "Intellect 8",
+                "Printed 3",
+                "Hyperawareness +4",
+                "Chaos token +1"
+            ]
         );
     }
 
@@ -507,10 +477,7 @@ mod tests {
     fn a_contribution_with_no_origin_is_another_effect() {
         assert_eq!(
             read(&intellect(vec![recorded(None, 2)])),
-            (
-                "Intellect 5".to_owned(),
-                says(&[("Printed", "3"), ("Another effect", "+2")])
-            )
+            ["Intellect 5", "Printed 3", "Another effect +2"]
         );
     }
 
@@ -526,20 +493,16 @@ mod tests {
         ]);
         assert_eq!(
             read(&composition),
-            (
-                "Intellect 6 → 9".to_owned(),
-                says(&[
-                    ("Printed", "3"),
-                    ("Magnifying Glass", "+1"),
-                    ("Perception", "+2")
-                ])
-            )
+            [
+                "Intellect 6 → 9",
+                "Printed 3",
+                "Magnifying Glass +1",
+                "Perception +2"
+            ]
         );
         let preview = composition.preview.expect("two cards are selected");
-        assert_eq!(
-            listed(&preview.rows),
-            says(&[("Perception", "+2"), ("Deduction", "+1")])
-        );
+        let listed: Vec<_> = preview.rows.iter().map(Row::to_string).collect();
+        assert_eq!(listed, ["Perception +2", "Deduction +1"]);
     }
 
     /// The composition of a value called `name`, printed as `base`, under
@@ -583,14 +546,12 @@ mod tests {
         );
         assert_eq!(
             read(&total),
-            (
-                "Intellect 0".to_owned(),
-                says(&[
-                    ("[auto_fail]", "Automatic failure"),
-                    ("Printed", "3"),
-                    ("Perception", "+2")
-                ])
-            )
+            [
+                "Intellect 0",
+                "[auto_fail] Automatic failure",
+                "Printed 3",
+                "Perception +2"
+            ]
         );
         assert_eq!(overridden(&total), [false, true, true]);
     }
@@ -608,10 +569,11 @@ mod tests {
         );
         assert_eq!(
             read(&difficulty),
-            (
-                "Difficulty 0".to_owned(),
-                says(&[("[elder_sign]", "Automatic success"), ("Printed", "3")])
-            )
+            [
+                "Difficulty 0",
+                "[elder_sign] Automatic success",
+                "Printed 3"
+            ]
         );
         assert_eq!(overridden(&difficulty), [false, true]);
     }
