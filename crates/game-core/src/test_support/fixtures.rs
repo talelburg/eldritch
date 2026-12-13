@@ -427,22 +427,6 @@ pub fn awaiting_skippable_pick_single_with(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn awaiting_commit_input_carries_the_prompt() {
-        let outcome = awaiting_commit_input("Commit cards for the test", &[0]);
-        match outcome {
-            EngineOutcome::AwaitingInput { request, .. } => {
-                assert_eq!(request.prompt, "Commit cards for the test");
-            }
-            other => panic!("expected AwaitingInput, got {other:?}"),
-        }
-    }
-}
-
 /// What a breakdown lists for a modifier of `delta` recorded by an effect of the
 /// card `code`, used from `instance` or, with `None`, played from hand.
 #[must_use]
@@ -459,5 +443,21 @@ pub fn effect_contribution(
             }),
         },
         delta,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn awaiting_commit_input_carries_the_prompt() {
+        let outcome = awaiting_commit_input("Commit cards for the test", &[0]);
+        match outcome {
+            EngineOutcome::AwaitingInput { request, .. } => {
+                assert_eq!(request.prompt, "Commit cards for the test");
+            }
+            other => panic!("expected AwaitingInput, got {other:?}"),
+        }
     }
 }
