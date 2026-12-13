@@ -695,7 +695,7 @@ async fn a_board_entity_can_be_clicked_while_the_panel_is_up() {
     assert!(panel(&board).is_some(), "the panel is up");
 
     let node = common::one(&board.root, ".map-location .menu-hit");
-    let hit = hit_at_centre(&board, &node).expect("the node's centre is on screen");
+    let hit = common::hit_at_centre(&node).expect("the node's centre is on screen");
     assert!(
         node.contains(Some(&hit)),
         "a click at the node's centre lands on the node, not on <{}.{}>",
@@ -715,68 +715,6 @@ async fn a_board_entity_can_be_clicked_while_the_panel_is_up() {
         common::submitted(&mut board),
         InputResponse::PickSingle(OptionId(0))
     );
-}
-
-/// The element the browser hit-tests at `el`'s centre, with this mount alone
-/// on the page.
-///
-/// The page is shared and nothing unmounts, so earlier tests' boards push this
-/// one down the page, and their fixed overlays (a panel, a modal's scrim) cover
-/// the viewport. Every other child of the body is hidden for the hit test, and
-/// this mount is laid out as the app lays out its column, a full-height flex
-/// column, rather than at its content's height, where the dock would overlap
-/// the map. Both are undone before this returns, with no await in between.
-fn hit_at_centre(board: &BoardHandle, el: &Element) -> Option<Element> {
-    let doc = document();
-    let body: Element = doc.body().expect("body").into();
-    let mut own = board.root.clone();
-    while let Some(parent) = own.parent_element() {
-        if parent == body {
-            break;
-        }
-        own = parent;
-    }
-    let others = doc.query_selector_all("body > *").expect("query");
-    let hidden: Vec<(Element, Option<String>)> = (0..others.length())
-        .filter_map(|i| others.item(i))
-        .filter_map(|node| node.dyn_into::<Element>().ok())
-        .filter(|other| *other != own)
-        .map(|other| {
-            let style = other.get_attribute("style");
-            let hide = format!("{};display:none !important", style.as_deref().unwrap_or(""));
-            other.set_attribute("style", &hide).expect("hide");
-            (other, style)
-        })
-        .collect();
-    let own_style = own.get_attribute("style");
-    own.set_attribute(
-        "style",
-        "height:100vh;display:flex;flex-direction:column;overflow:hidden",
-    )
-    .expect("lay out");
-    window().scroll_to_with_x_and_y(0.0, 0.0);
-
-    let rect = el.get_bounding_client_rect();
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a viewport coordinate fits an f32"
-    )]
-    let hit = doc.element_from_point(
-        f64::midpoint(rect.left(), rect.right()) as f32,
-        f64::midpoint(rect.top(), rect.bottom()) as f32,
-    );
-
-    match own_style {
-        Some(style) => own.set_attribute("style", &style).expect("restore"),
-        None => own.remove_attribute("style").expect("restore"),
-    }
-    for (other, style) in hidden {
-        match style {
-            Some(style) => other.set_attribute("style", &style).expect("restore"),
-            None => other.remove_attribute("style").expect("restore"),
-        }
-    }
-    hit
 }
 
 /// `el`'s computed `z-index`.

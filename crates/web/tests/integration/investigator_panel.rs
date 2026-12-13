@@ -37,13 +37,18 @@ const TOME_ONLY: &str = "Additional action: only for action abilities on Tome ca
 /// and Roland's .38 Special 01006 in hand, so the hand row takes its height;
 /// the dock's investigator block.
 async fn rolands_block() -> Element {
+    rolands_block_with_harm(2, 1).await
+}
+
+/// [`rolands_block`], with `damage` and `horror` on Roland instead.
+async fn rolands_block_with_harm(damage: u8, horror: u8) -> Element {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .as_card(ROLAND)
-                .harm(2, 1)
+                .harm(damage, horror)
                 .resources(4)
                 .clues(3)
                 .actions(2)
@@ -97,6 +102,12 @@ async fn an_investigator_whose_image_fails_shows_their_tile_and_hovers_their_car
     let tile = common::one(&slot, ".tile");
     assert!(common::shown(&tile), "the tile stands in for the image");
     assert_eq!(common::text_of(&tile, ".tile-name"), "Roland Banks");
+    let harm = common::names(&["dmg 2/9", "hor 1/5"]);
+    assert_eq!(common::texts_in(&tile, ".chip--live"), harm);
+    assert!(
+        !common::shown(&common::one(&slot, ".corner-badge--damage")),
+        "the tile gives the damage, not a badge"
+    );
 
     common::hover(&slot).await;
     let card = common::one(&common::one(&slot, ".popover"), ".card");
@@ -105,7 +116,79 @@ async fn an_investigator_whose_image_fails_shows_their_tile_and_hovers_their_car
         "the whole card stands in for the image"
     );
     assert_eq!(common::text_of(&card, ".card-name"), "Roland Banks");
+    assert_eq!(common::texts_in(&card, ".chip--live"), harm);
     common::unhover(&slot).await;
+}
+
+/// Check that `image`, a card image of Roland's, shows 2 damage in its
+/// bottom-left corner and 1 horror in its bottom-right, each titled with what
+/// is left of the printed 9 health and 5 sanity.
+fn assert_shows_rolands_harm(image: &Element) {
+    let card = common::rect(image, "img");
+    let damage = common::one(image, ".corner-badge--damage");
+    let horror = common::one(image, ".corner-badge--horror");
+    for (badge, count, title) in [
+        (&damage, "2", "2 damage, 7 of 9 health left"),
+        (&horror, "1", "1 horror, 4 of 5 sanity left"),
+    ] {
+        assert_eq!(badge.text_content().as_deref(), Some(count));
+        assert_eq!(badge.get_attribute("title").as_deref(), Some(title));
+        let bottom = badge.get_bounding_client_rect().bottom();
+        assert!(
+            (0.0..10.0).contains(&(card.bottom() - bottom)),
+            "{title}: the badge ends at {bottom}, the card at {}",
+            card.bottom()
+        );
+    }
+    let (damage, horror) = (
+        damage.get_bounding_client_rect(),
+        horror.get_bounding_client_rect(),
+    );
+    assert!(
+        (0.0..10.0).contains(&(damage.left() - card.left())),
+        "damage in the left corner: {} of {}",
+        damage.left(),
+        card.left()
+    );
+    assert!(
+        (0.0..10.0).contains(&(card.right() - horror.right())),
+        "horror in the right corner: {} of {}",
+        horror.right(),
+        card.right()
+    );
+}
+
+#[wasm_bindgen_test]
+async fn the_investigators_damage_and_horror_are_badges_on_both_their_images() {
+    let block = rolands_block().await;
+    let slot = common::one(&block, ".investigator-card .card-slot");
+    assert_shows_rolands_harm(&common::one(&slot, ".card-image--slot"));
+
+    common::hover(&slot).await;
+    assert_shows_rolands_harm(&common::one(&slot, ".popover .card-image--hover"));
+    common::unhover(&slot).await;
+}
+
+#[wasm_bindgen_test]
+async fn an_investigator_has_no_badge_for_zero_damage_or_zero_horror() {
+    for (damage, horror, kinds) in [(0, 0, vec![]), (0, 1, vec!["1"]), (3, 0, vec!["3"])] {
+        let block = rolands_block_with_harm(damage, horror).await;
+        assert_eq!(
+            common::texts_in(&block, ".investigator-card .corner-badge"),
+            common::names(&kinds),
+            "{damage} damage, {horror} horror"
+        );
+    }
+}
+
+#[wasm_bindgen_test]
+async fn the_pointer_reaches_the_investigators_damage_and_horror_badges() {
+    let block = rolands_block().await;
+    let slot = common::one(&block, ".investigator-card .card-slot");
+    for kind in ["damage", "horror"] {
+        let badge = common::one(&slot, &format!(".corner-badge--{kind}"));
+        common::assert_badge_takes_the_pointer(&slot, &badge).await;
+    }
 }
 
 #[wasm_bindgen_test]
@@ -115,18 +198,8 @@ async fn the_ledger_beside_the_card_reads_each_stat_by_name() {
 
     assert_eq!(
         common::texts_in(&ledger, ".inv-stat dt"),
-        common::names(&[
-            "Health",
-            "Sanity",
-            "Resources",
-            "Clues",
-            "Actions",
-            "Status"
-        ])
+        common::names(&["Resources", "Clues", "Actions", "Status"])
     );
-    // Health and sanity read as what remains of the maximum.
-    assert_eq!(common::text_of(&ledger, ".inv-hp dd"), "7/9");
-    assert_eq!(common::text_of(&ledger, ".inv-san dd"), "4/5");
     assert!(
         common::text_of(&ledger, ".inv-resources dd").starts_with('4'),
         "four resources, then the Gain resource control"

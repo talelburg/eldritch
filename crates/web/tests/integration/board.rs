@@ -158,7 +158,7 @@ async fn investigators_panel_renders_stats_and_hand() {
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(
             roland(1)
-                .harm(2, 1) // health 7/9, sanity 4/5
+                .harm(2, 1)
                 .clues(3)
                 .resources(4)
                 .actions(2)
@@ -193,8 +193,11 @@ async fn investigators_panel_renders_stats_and_hand() {
         common::absent(&inv_el, ".investigator-card .tile .glyph"),
         "the tile doesn't repeat the band's skills"
     );
-    assert_eq!(common::text_of(&inv_el, ".inv-hp dd"), "7/9");
-    assert_eq!(common::text_of(&inv_el, ".inv-san dd"), "4/5");
+    // Their damage and horror are badges on the card.
+    for (kind, n) in [("damage", "2"), ("horror", "1")] {
+        let badge = format!(".investigator-card .corner-badge--{kind}");
+        assert_eq!(common::text_of(&inv_el, &badge), n, "{kind}");
+    }
     // The ledger: actions as pips.
     assert_eq!(
         common::count(&inv_el, ".inv-ledger .inv-actions .pip"),

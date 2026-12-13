@@ -256,22 +256,25 @@ pub fn card_face(kind: &CardKind) -> Option<CardFace> {
 /// Live per-instance state of an in-play card as chip strings.
 ///
 /// Uses pools come first (`"2 ammo"`), then soak (`"dmg 1/2"` / `"hor 0/2"`)
-/// for an `Asset` that has that capacity, then clues, doom and resources on the
-/// card when non-zero. Empty for a plain asset with no uses, no soak capacity
-/// and no tokens.
+/// for an `Asset` that has that capacity and for an investigator, against the
+/// printed maximum, then clues, doom and resources on the card when non-zero.
+/// Empty for a plain asset with no uses, no soak capacity and no tokens.
 #[must_use]
 pub fn live_state_chips(inst: &CardInPlay, kind: &CardKind) -> Vec<String> {
     let mut chips = Vec::new();
     for (use_kind, n) in &inst.uses {
         chips.push(format!("{n} {}", use_kind_label(*use_kind)));
     }
-    if let CardKind::Asset { health, sanity, .. } = kind {
-        if let Some(cap) = health {
-            chips.push(format!("dmg {}/{cap}", inst.accumulated_damage));
-        }
-        if let Some(cap) = sanity {
-            chips.push(format!("hor {}/{cap}", inst.accumulated_horror));
-        }
+    let (health, sanity) = match kind {
+        CardKind::Asset { health, sanity, .. } => (*health, *sanity),
+        CardKind::Investigator { health, sanity, .. } => (Some(*health), Some(*sanity)),
+        _ => (None, None),
+    };
+    if let Some(cap) = health {
+        chips.push(format!("dmg {}/{cap}", inst.accumulated_damage));
+    }
+    if let Some(cap) = sanity {
+        chips.push(format!("hor {}/{cap}", inst.accumulated_horror));
     }
     if inst.clues > 0 {
         chips.push(format!("clues {}", inst.clues));
@@ -515,7 +518,7 @@ pub(crate) fn image_with_popover(
 ) -> impl IntoView {
     let image = CardImage::front(&code);
     let badges: Vec<Badge> = badges.into_iter().collect();
-    let in_frame = image.view_with_badges(frame, badges.clone(), fallback);
+    let in_frame = image.view_with_badges(frame, badges.clone(), Some(hover), fallback);
     view! {
         {in_frame}
         <Popover hover=hover>
@@ -524,7 +527,7 @@ pub(crate) fn image_with_popover(
                     Some(instance) => view! { <Card code=code.clone() in_play=instance/> }.into_any(),
                     None => view! { <Card code=code.clone()/> }.into_any(),
                 };
-                image.view_with_badges(Frame::Hover, badges.clone(), card)
+                image.view_with_badges(Frame::Hover, badges.clone(), None, card)
             }
         </Popover>
     }
@@ -995,6 +998,22 @@ mod tests {
         assert_eq!(
             live_state_chips(&inst, &meta.kind),
             vec!["dmg 1/2".to_string(), "hor 0/2".to_string()]
+        );
+    }
+
+    #[test]
+    fn live_state_chips_give_an_investigators_damage_and_horror() {
+        // Roland Banks 01001: health 9, sanity 5.
+        let meta = cards::by_code("01001").expect("Roland Banks in corpus");
+        let mut inst = TestCardInPlay::enter_play(
+            CardCode::new("01001"),
+            CardInstanceId(0),
+            CardOwner::Investigator(InvestigatorId(1)),
+        );
+        inst.accumulated_damage = 2;
+        assert_eq!(
+            live_state_chips(&inst, &meta.kind),
+            vec!["dmg 2/9".to_string(), "hor 0/5".to_string()]
         );
     }
 

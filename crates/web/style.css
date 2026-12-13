@@ -1193,6 +1193,12 @@ a { color: var(--accent); }
     font-size: 0.75em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
     color: var(--text); border: 1px solid var(--shadow-modal); box-shadow: 0 1px 3px var(--shadow-modal);
 }
+/* On a card in a slot, damage and horror take the pointer, so their title
+   shows: what is left of an investigator's health, say. The card's menu
+   hit-layer still lies over them. */
+.card-image--slot > .corner-badges > :is(.corner-badge--damage, .corner-badge--horror) {
+    pointer-events: auto; cursor: help;
+}
 .corner-badge--uses { background: var(--tok-uses); }
 .corner-badge--damage { background: var(--tok-dmg); }
 .corner-badge--horror { background: var(--tok-horror); }
@@ -1230,7 +1236,7 @@ a { color: var(--accent); }
 /* A modified value (`modified_stats.rs`) carries an arrow for the way it moved
    from the printed one. On the band it sits in the section's corner, out of
    the flow, in the band's parchment, since green or red would be lost on the
-   skill colours; the ledger colours the value instead. */
+   skill colours. */
 .modified { cursor: help; }
 .modified--up::after { content: "▲"; }
 .modified--down::after { content: "▼"; }
@@ -1238,9 +1244,6 @@ a { color: var(--accent); }
 .skill-band-section.modified::after {
     position: absolute; top: 0; right: 0.15em; font-size: 0.6em; line-height: 1.2;
 }
-.inv-ledger .modified::after { margin-left: 0.2em; font-size: 0.8em; }
-.inv-ledger .modified--up { color: var(--active); }
-.inv-ledger .modified--down { color: var(--enemy); }
 /* The stat ledger beside them: one name / value row per stat, ruled off from
    the card. */
 .inv-ledger {

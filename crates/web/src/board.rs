@@ -341,10 +341,14 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
             <div class="inv-zones-top">
                 <div class="investigator-block">
                     <div class="investigator-card">
-                        <InvestigatorCardView instance=inv.investigator_card.clone()/>
+                        <InvestigatorCardView
+                            instance=inv.investigator_card.clone()
+                            max_health=shown.stats.max_health.clone()
+                            max_sanity=shown.stats.max_sanity.clone()
+                        />
                         {skill_band(&shown.stats)}
                     </div>
-                    {stat_ledger(inv, &shown.stats, &shown.actions)}
+                    {stat_ledger(inv, &shown.actions)}
                     <div class="inv-piles">
                         // Each investigator shows their *own* deck, so a
                         // multiplayer board never leaves a count ambiguous.

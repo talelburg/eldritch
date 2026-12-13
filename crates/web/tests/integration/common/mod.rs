@@ -29,7 +29,8 @@ use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
 use web::{card_image, registry};
 use web_sys::{
-    DomRect, Element, HtmlElement, HtmlImageElement, MouseEvent, PointerEvent, PointerEventInit,
+    DomRect, Element, HtmlElement, HtmlImageElement, MouseEvent, MouseEventInit, PointerEvent,
+    PointerEventInit,
 };
 
 /// The last element matching `sel`: the browser tests share one page and
@@ -288,6 +289,16 @@ pub(crate) async fn unhover(host: &Element) {
     pointer(host, "mouseleave").await;
 }
 
+/// Move the pointer within `el`, bubbling as a real move does.
+pub(crate) async fn move_over(el: &Element) {
+    let init = MouseEventInit::new();
+    init.set_bubbles(true);
+    let event =
+        MouseEvent::new_with_mouse_event_init_dict("mousemove", &init).expect("a mouse event");
+    el.dispatch_event(&event).expect("dispatch the mouse event");
+    task::tick().await;
+}
+
 /// Dispatch the mouse event `kind` on `host`, and let the page react.
 async fn pointer(host: &Element, kind: &str) {
     let event = MouseEvent::new(kind).expect("a mouse event");
@@ -344,6 +355,95 @@ pub(crate) fn pointer_at(el: &Element, kind: &str, x: i32, y: i32) {
     let ev =
         PointerEvent::new_with_event_init_dict(kind, &init).expect("construct a pointer event");
     el.dispatch_event(&ev).expect("dispatch");
+}
+
+/// The element the browser hit-tests at `el`'s centre, with `el`'s mount
+/// alone on the page.
+///
+/// The page is shared and nothing unmounts, so earlier tests' boards push this
+/// one down the page, and their fixed overlays (a panel, a modal's scrim) cover
+/// the viewport. Every other child of the body is hidden for the hit test, and
+/// this mount is laid out as the app lays out its column, a full-height flex
+/// column, rather than at its content's height, where the dock would overlap
+/// the map. Both are undone before this returns, with no await in between.
+pub(crate) fn hit_at_centre(el: &Element) -> Option<Element> {
+    let doc = document();
+    let body: Element = doc.body().expect("body").into();
+    let mut own = el.clone();
+    while let Some(parent) = own.parent_element() {
+        if parent == body {
+            break;
+        }
+        own = parent;
+    }
+    let others = doc.query_selector_all("body > *").expect("query");
+    let hidden: Vec<(Element, Option<String>)> = (0..others.length())
+        .filter_map(|i| others.item(i))
+        .filter_map(|node| node.dyn_into::<Element>().ok())
+        .filter(|other| *other != own)
+        .map(|other| {
+            let style = other.get_attribute("style");
+            let hide = format!("{};display:none !important", style.as_deref().unwrap_or(""));
+            other.set_attribute("style", &hide).expect("hide");
+            (other, style)
+        })
+        .collect();
+    let own_style = own.get_attribute("style");
+    own.set_attribute(
+        "style",
+        "height:100vh;display:flex;flex-direction:column;overflow:hidden",
+    )
+    .expect("lay out");
+    window().scroll_to_with_x_and_y(0.0, 0.0);
+
+    let rect = el.get_bounding_client_rect();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a viewport coordinate fits an f32"
+    )]
+    let hit = doc.element_from_point(
+        f64::midpoint(rect.left(), rect.right()) as f32,
+        f64::midpoint(rect.top(), rect.bottom()) as f32,
+    );
+
+    match own_style {
+        Some(style) => own.set_attribute("style", &style).expect("restore"),
+        None => own.remove_attribute("style").expect("restore"),
+    }
+    for (other, style) in hidden {
+        match style {
+            Some(style) => other.set_attribute("style", &style).expect("restore"),
+            None => other.remove_attribute("style").expect("restore"),
+        }
+    }
+    hit
+}
+
+/// Check that a player can read the title of `badge`, on the card in `slot`:
+/// the pointer reaches the badge, and the slot's large hover image is closed
+/// while the pointer is on it, open again once it moves back over the card.
+pub(crate) async fn assert_badge_takes_the_pointer(slot: &Element, badge: &Element) {
+    let hit = hit_at_centre(badge).expect("the badge's centre is on screen");
+    assert_eq!(
+        &hit,
+        badge,
+        "the pointer over the badge is on it, not on <{}.{}>",
+        hit.tag_name(),
+        hit.class_name()
+    );
+
+    hover(slot).await;
+    assert!(popover_text(slot).is_some(), "open over the card");
+    hover(badge).await;
+    assert!(popover_text(slot).is_none(), "closed over the badge");
+    move_over(badge).await;
+    assert!(
+        popover_text(slot).is_none(),
+        "still closed as it moves there"
+    );
+    move_over(&one(slot, "img")).await;
+    assert!(popover_text(slot).is_some(), "open again over the card");
+    unhover(slot).await;
 }
 
 /// Click `el`. The page reacts on the next tick, which the caller awaits.

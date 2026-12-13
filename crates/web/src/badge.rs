@@ -19,6 +19,8 @@
 use game_core::state::{CardInPlay, UseKind};
 use leptos::prelude::*;
 
+use crate::popover::Hover;
+
 /// What a badge counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BadgeKind {
@@ -84,7 +86,7 @@ impl BadgeKind {
     }
 
     /// What one of the kind is called, in a badge's title ("2 damage").
-    fn noun(self) -> &'static str {
+    pub(crate) fn noun(self) -> &'static str {
         match self {
             Self::Uses => "uses",
             Self::Damage => "damage",
@@ -109,21 +111,22 @@ impl Badge {
     /// A badge of `value` `kind`, or `None` for zero, which has no badge.
     #[must_use]
     pub fn new(kind: BadgeKind, value: u8) -> Option<Self> {
-        Self::titled(kind, value, kind.noun())
+        Self::titled(kind, value, format!("{value} {}", kind.noun()))
     }
 
     /// A uses badge, titled with the pool's own word ("2 supplies").
     #[must_use]
     pub fn uses(kind: UseKind, value: u8) -> Option<Self> {
-        Self::titled(BadgeKind::Uses, value, use_kind_label(kind))
+        Self::titled(
+            BadgeKind::Uses,
+            value,
+            format!("{value} {}", use_kind_label(kind)),
+        )
     }
 
-    fn titled(kind: BadgeKind, value: u8, noun: &str) -> Option<Self> {
-        (value > 0).then(|| Self {
-            kind,
-            value,
-            title: format!("{value} {noun}"),
-        })
+    /// A badge of `value` `kind` that says `title`, or `None` for zero.
+    pub(crate) fn titled(kind: BadgeKind, value: u8, title: String) -> Option<Self> {
+        (value > 0).then_some(Self { kind, value, title })
     }
 
     /// What the badge counts.
@@ -136,6 +139,12 @@ impl Badge {
     #[must_use]
     pub fn value(&self) -> u8 {
         self.value
+    }
+
+    /// What it says under the pointer.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        &self.title
     }
 }
 
@@ -174,22 +183,35 @@ pub fn in_play_badges(inst: &CardInPlay) -> Vec<Badge> {
 ///
 /// A `.corner-badges` overlay per occupied corner holds its `.corner-badge`s
 /// in the order given. Place it in a `position: relative` box the image fills.
-pub fn corner_badges(badges: &[Badge]) -> impl IntoView {
+/// `hover` is [`badge_view`]'s.
+pub fn corner_badges(badges: &[Badge], hover: Option<Hover>) -> impl IntoView {
     Corner::ALL
         .into_iter()
         .filter_map(|corner| {
             let here: Vec<_> = badges
                 .iter()
                 .filter(|b| b.kind.corner() == corner)
-                .map(|b| {
-                    view! {
-                        <span class=b.kind.class() title=b.title.clone()>{b.value}</span>
-                    }
-                })
+                .map(|b| badge_view(b, hover))
                 .collect();
             (!here.is_empty()).then(|| view! { <div class=corner.class()>{here}</div> })
         })
         .collect::<Vec<_>>()
+}
+
+/// One badge, wherever it is placed. `hover`, for a badge on a card that opens
+/// a hover popover, is that card's: its popover stays closed while the pointer
+/// is on the badge, so the badge's own title can be read.
+///
+/// `style.css` decides which badges the pointer reaches: damage and horror, on
+/// a card in a slot.
+pub fn badge_view(badge: &Badge, hover: Option<Hover>) -> impl IntoView {
+    let shown = view! {
+        <span class=badge.kind.class() title=badge.title.clone()>{badge.value}</span>
+    };
+    match hover {
+        Some(hover) => shown.add_any_attr(hover.closed_over()).into_any(),
+        None => shown.into_any(),
+    }
 }
 
 #[cfg(test)]
