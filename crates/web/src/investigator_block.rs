@@ -80,8 +80,8 @@ pub fn InvestigatorCardView(
 /// `maximum` it counts towards, their maximum health for damage or sanity for
 /// horror: *"2 damage out of 9 maximum health"*.
 ///
-/// A maximum that differs from its base is explained by its composition, as
-/// rows and in the badge's name ([`Badge::explained`]).
+/// A maximum that cards modify is explained by its composition, as rows and in
+/// the badge's name ([`Badge::explained`]).
 fn harm_badge(
     kind: HarmKind,
     placed: HarmAmount,
@@ -101,11 +101,9 @@ fn harm_badge(
         maximum.total()
     );
     let badge = Badge::harm(kind, placed, assigned, text)?;
-    match modified_stats::modifier_list(maximum, cards) {
-        Some(list) if !badge.is_assigned() => {
-            let composition = composition::composition(&name, "Printed", maximum, cards);
-            Some(badge.explained(composition.rows, &list))
-        }
+    let composition = composition::composition(&name, "Printed", maximum, cards);
+    match composition.in_words() {
+        Some(words) if !badge.is_assigned() => Some(badge.explained(composition.rows, &words)),
         _ => Some(badge),
     }
 }
@@ -115,8 +113,8 @@ fn harm_badge(
 /// Four equal sections, willpower, intellect, combat and agility, each on its
 /// skill's colour with its glyph and value, named for both (`willpower 3`).
 /// The values are the modified ones (`stats`). One that differs from its
-/// base is marked with its direction, and its name is its composition
-/// ([`modifier_label`](modified_stats::modifier_label)).
+/// base is marked with its direction, and one that cards modify is named for its
+/// composition ([`Composition::sentence`](composition::Composition::sentence)).
 ///
 /// Every section, modified or not, hovers to its value's
 /// [`Composition`](composition::Composition), in a popover rendered beside the
@@ -130,9 +128,10 @@ pub fn skill_band(stats: &ModifiedStats) -> impl IntoView {
             let glyph = glyph::for_skill(*skill);
             let value = modified.total();
             let skill_name = names::skill_name(*skill);
-            let name = modified_stats::modifier_label(skill_name, modified, cards)
-                .unwrap_or_else(|| format!("{} {value}", glyph.name));
             let composition = composition::composition(skill_name, "Printed", modified, cards);
+            let name = composition
+                .sentence()
+                .unwrap_or_else(|| format!("{} {value}", glyph.name));
             let hover = Hover::new();
             let class = format!(
                 "skill-band-section skill-band-section--{} {}",

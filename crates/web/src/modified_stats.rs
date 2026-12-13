@@ -5,12 +5,10 @@ use std::cmp::Ordering;
 
 use card_dsl::card_data::SkillKind;
 use game_core::card_registry::CardRegistry;
-use game_core::engine::modified_value::{
-    self, Contribution, ContributionSource, ModifiedQuantity, ModifierBreakdown, ReadContext,
-};
-use game_core::state::{CardCode, GameState, InvestigatorId, ModifierTarget};
+use game_core::engine::modified_value::{self, ModifiedQuantity, ModifierBreakdown, ReadContext};
+use game_core::state::{GameState, InvestigatorId, ModifierTarget};
 
-use crate::{card, names};
+use crate::card;
 
 /// An investigator's modified values as they stand outside any skill test,
 /// each with its composition.
@@ -52,50 +50,6 @@ pub fn modified_stats(
     }
 }
 
-/// How `value`, called `name`, composes: *"Combat 5: printed 4, Beat Cop +1"*,
-/// with one entry per contributing card. `None` when `value` equals its base,
-/// which shows as a plain value.
-#[must_use]
-pub fn modifier_label(
-    name: &str,
-    value: &ModifierBreakdown,
-    cards: &CardRegistry,
-) -> Option<String> {
-    let list = modifier_list(value, cards)?;
-    Some(format!("{name} {}: {list}", value.total()))
-}
-
-/// What `value` is made of, in words: *"printed 4, Beat Cop +1"*, with one
-/// entry per contributing card. `None` when `value` equals its base.
-#[must_use]
-pub fn modifier_list(value: &ModifierBreakdown, cards: &CardRegistry) -> Option<String> {
-    if value.total() == value.base {
-        return None;
-    }
-    let modifiers: String = value
-        .contributions
-        .iter()
-        .map(|contribution| {
-            let card = names::card_name(cards, contributing_card(contribution));
-            [", ", &card, &format!(" {:+}", contribution.delta)].concat()
-        })
-        .collect();
-    Some(format!("printed {}{modifiers}", value.base))
-}
-
-/// The card behind `contribution`, one read outside a skill test.
-///
-/// # Panics
-///
-/// On a recorded modifier, which a read outside a test doesn't fold.
-fn contributing_card(contribution: &Contribution) -> &CardCode {
-    // TODO(#572): name a recorded row's source once one outlives its test.
-    let ContributionSource::Card { code, .. } = &contribution.source else {
-        unreachable!("a read outside a test folds no recorded row: {contribution:?}");
-    };
-    code
-}
-
 /// The classes marking `value` as modified and which way it moved, empty when
 /// it equals its base.
 #[must_use]
@@ -110,12 +64,14 @@ pub fn modifier_class(value: &ModifierBreakdown) -> &'static str {
 #[cfg(test)]
 mod tests {
     use card_dsl::dsl::{IntExpr, SkillTestKind, Stat};
+    use game_core::engine::modified_value::ContributionSource;
     use game_core::state::{
         Continuation, GameStateBuilder, Lifetime, LocationId, RecordedModifier, SkillTestId,
     };
     use game_core::test_support::{self, location, seat, Printed, Seat};
 
     use super::*;
+    use crate::{composition, names};
 
     const INV: InvestigatorId = InvestigatorId(1);
     const HERE: LocationId = LocationId(10);
@@ -271,13 +227,11 @@ mod tests {
         assert_eq!((stats.max_sanity.base, stats.max_sanity.total()), (5, 5));
     }
 
-    /// The label of one of the skills in `stats`.
+    /// How one of the skills in `stats` composes, in words.
     fn label(stats: &ModifiedStats, skill: SkillKind) -> Option<String> {
-        modifier_label(
-            names::skill_name(skill),
-            breakdown(stats, skill),
-            &cards::TEST_REGISTRY,
-        )
+        let value = breakdown(stats, skill);
+        let name = names::skill_name(skill);
+        composition::composition(name, "Printed", value, &cards::TEST_REGISTRY).sentence()
     }
 
     #[test]
@@ -305,7 +259,18 @@ mod tests {
         let stats = haunted_roland(3);
         assert_eq!(
             label(&stats, SkillKind::Agility).as_deref(),
-            Some("Agility 0: printed 2, Haunted -1, Haunted -1, Haunted -1")
+            Some("Agility 0: printed 2, Haunted -3")
+        );
+    }
+
+    /// The value is the printed one, and the cards are still why.
+    #[test]
+    fn modifiers_that_cancel_are_labelled() {
+        let roland = seat(1).as_card(ROLAND).at(HERE);
+        let stats = dock_of(roland.in_play([BEAT_COP]).threat_area([HAUNTED]));
+        assert_eq!(
+            label(&stats, SkillKind::Combat).as_deref(),
+            Some("Combat 4: printed 4, Beat Cop +1, Haunted -1")
         );
     }
 

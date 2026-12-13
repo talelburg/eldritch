@@ -44,6 +44,29 @@ impl Composition {
         let previewed = self.preview.as_ref().map(|preview| preview.value);
         format!("{} {}", self.name, value_text(self.value, previewed))
     }
+
+    /// The rows as a phrase, for an accessible name: *"printed 4, Beat Cop
+    /// +1"*. `None` where the base is the only row, which needs no explaining.
+    #[must_use]
+    pub fn in_words(&self) -> Option<String> {
+        let words: Vec<_> = self
+            .rows
+            .iter()
+            .map(|row| match row.amount {
+                Amount::Base(_) => row.to_string().to_lowercase(),
+                Amount::Modifier(_) | Amount::Automatic(_) => row.to_string(),
+            })
+            .collect();
+        (words.len() > 1).then(|| words.join(", "))
+    }
+
+    /// The heading, then the rows [in words](Self::in_words): *"Combat 5:
+    /// printed 4, Beat Cop +1"*. `None` where the base is the only row.
+    #[must_use]
+    pub fn sentence(&self) -> Option<String> {
+        let words = self.in_words()?;
+        Some(format!("{}: {words}", self.heading()))
+    }
 }
 
 /// `value`, with an arrow to what a selection would make it where one is
