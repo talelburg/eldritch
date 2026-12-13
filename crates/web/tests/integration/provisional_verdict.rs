@@ -37,8 +37,8 @@ use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSessi
 use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, LogPosition, ServerMessage};
-use web::skill_line::SkillLine;
-use web::skill_test_panel::{self, DrawnToken, TokenLine};
+use web::skill_test_numbers::Numbers;
+use web::skill_test_panel::{self, DrawnToken, TestLine, TokenLine};
 use web::store::{self, ClientState};
 
 const LUCKY: &str = "01080";
@@ -49,7 +49,7 @@ const GHOUL_MINION: &str = "01160";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The panel's header over `client`, with nothing selected.
-fn header(client: &ClientState) -> SkillLine {
+fn header(client: &ClientState) -> TestLine {
     skill_test_panel::header(client, TEST_REGISTRIES.cards, &[]).expect("a test is in flight")
 }
 
@@ -93,8 +93,8 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     assert_eq!(window.offered_at(&lucky()), 2, "{:?}", window.prompt());
     let shown = client(&window);
     assert_eq!(
-        (header(&shown).skill, header(&shown).after.as_str()),
-        (SkillKind::Intellect, " 3 vs 6")
+        (header(&shown).skill, header(&shown).numbers),
+        (SkillKind::Intellect, Numbers::new(3, 6))
     );
     assert!(
         skill_test_panel::summarize(&shown).is_none(),
@@ -110,8 +110,8 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     assert_eq!(window.offered_at(&lucky()), 1, "{:?}", window.prompt());
     let shown = client(&window);
     assert_eq!(
-        (header(&shown).skill, header(&shown).after.as_str()),
-        (SkillKind::Intellect, " 5 vs 6")
+        (header(&shown).skill, header(&shown).numbers),
+        (SkillKind::Intellect, Numbers::new(5, 6))
     );
     assert_eq!(
         skill_test_panel::provisional_verdict(&shown).as_deref(),
@@ -174,6 +174,11 @@ fn wendys_window_shows_the_token_beside_a_total_it_is_not_in() {
     );
     assert_eq!(
         header(&shown),
-        SkillLine::new("Wendy Adams — ", SkillKind::Willpower, " 4 vs 3")
+        TestLine::new(
+            "Wendy Adams — ",
+            SkillKind::Willpower,
+            Numbers::new(4, 3),
+            ""
+        )
     );
 }

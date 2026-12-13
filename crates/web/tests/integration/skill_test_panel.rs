@@ -7,7 +7,8 @@
 //! batch (the chaos token and the outcome) through the store, it renders the
 //! token, total-vs-difficulty and outcome lines, carries the acknowledge
 //! pause's **only** Confirm, and cannot be dismissed by anything else. It keeps
-//! the result through ST.7.
+//! the result through ST.7. Its total and its difficulty hover to what they
+//! are made of.
 //!
 //! It has no scrim: the dock and the board take input while it is up, and the
 //! decision and card modals stack above it.
@@ -17,6 +18,7 @@
 
 use card_dsl::dsl::SkillTestKind;
 use game_core::action::InputResponse;
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, Responder,
 };
@@ -39,7 +41,9 @@ use crate::common::{self, BoardHandle, Harness};
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ROLAND: &str = "01001";
+const MAGNIFYING_GLASS: &str = "01030";
 const LUCKY: &str = "01080";
+const PERCEPTION: &str = "01090";
 const GUTS: &str = "01089";
 const ROTTING_REMAINS: &str = "01163";
 
@@ -224,6 +228,173 @@ async fn selecting_a_hand_card_at_the_commit_previews_its_icons_in_the_header() 
     common::click(&guts);
     task::tick().await;
     assert_eq!(header(), "Roland Banks — f 3 vs 3");
+}
+
+/// What [`common::open_composition`] reads off a popover headed `heading` with
+/// `rows`.
+fn composition(heading: &str, rows: &[(&str, &str)]) -> (String, Vec<(String, String)>) {
+    let rows = rows
+        .iter()
+        .map(|&(label, amount)| (label.to_owned(), amount.to_owned()))
+        .collect();
+    (heading.to_owned(), rows)
+}
+
+/// Hover the total and then the difficulty under `line`, which `board` shows:
+/// each opens its own popover, reading `total` and `difficulty`, and leaving it
+/// closes it again.
+async fn assert_each_number_hovers(
+    board: &BoardHandle,
+    line: &str,
+    total: &(String, Vec<(String, String)>),
+    difficulty: &(String, Vec<(String, String)>),
+) {
+    for (number, expected) in [("total", total), ("difficulty", difficulty)] {
+        let number = common::one(&board.root, &format!("{line} .stp-number--{number}"));
+        common::hover(&number).await;
+        assert_eq!(&common::open_composition(&board.root), expected, "{line}");
+        assert!(
+            common::absent(&board.root, &format!("{line} .popover")),
+            "{line}: beside the line, so no part of its text"
+        );
+        common::unhover(&number).await;
+        assert!(common::absent(&board.root, ".popover"), "{line}: closed");
+    }
+}
+
+/// Roland investigates a shroud-2 location with Magnifying Glass 01030, *"You
+/// get +1 \[intellect\] while investigating."* He commits Perception 01090, two
+/// `[intellect]`, and draws the -1: 5 vs 2. The total and the difficulty each
+/// say what they are made of, in the header, in the pill and in the result.
+#[wasm_bindgen_test]
+async fn the_total_and_the_difficulty_hover_to_what_they_are_made_of() {
+    let at_commit = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .as_card(ROLAND)
+                .at(HERE)
+                .hand([PERCEPTION])
+                .in_play([MAGNIFYING_GLASS]),
+        )
+        .with_location(location(HERE).shroud(2).clues(1))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(-1)]))
+        .open_turn(INV)
+        .session()
+        .edit_state(|state| state.interactive_acknowledge = true)
+        .take(&TurnAction::Investigate { investigator: INV });
+    let board = common::mount_game(at_commit.state().clone(), EngineOutcome::Done).await;
+    let difficulty = composition("Difficulty 2", &[("Printed shroud", "2")]);
+
+    let total = composition(
+        "Intellect 4",
+        &[("Printed", "3"), ("Magnifying Glass", "+1")],
+    );
+    assert_each_number_hovers(&board, ".stp-header", &total, &difficulty).await;
+    common::click(&common::one(&board.root, ".stp-collapse"));
+    task::tick().await;
+    assert_each_number_hovers(&board, ".stp-pill", &total, &difficulty).await;
+    common::click(&common::one(&board.root, ".stp-pill"));
+    task::tick().await;
+
+    let decided = at_commit.commit(&[PERCEPTION]);
+    apply(
+        &board,
+        decided.state(),
+        decided.events().to_vec(),
+        acknowledge_pause(),
+    );
+    task::tick().await;
+    let total = composition(
+        "Intellect 5",
+        &[
+            ("Printed", "3"),
+            ("Magnifying Glass", "+1"),
+            ("Chaos token", "-1"),
+            ("Perception", "+2"),
+        ],
+    );
+    assert_each_number_hovers(&board, ".stp-header", &total, &difficulty).await;
+    assert_each_number_hovers(&board, ".stp-total", &total, &difficulty).await;
+}
+
+/// The pointer rests on the total while Guts 01089, two `[willpower]`, is
+/// selected and deselected: the open popover keeps up with the number, and sets
+/// the selection apart.
+#[wasm_bindgen_test]
+async fn an_open_popover_stays_open_and_updates_when_its_number_changes() {
+    let game = with_test(
+        GameStateBuilder::new()
+            .with_registries(cards::TEST_REGISTRIES)
+            .with_seat(seat(1).as_card(ROLAND).at(HERE).hand([GUTS]))
+            .with_location(location(HERE))
+            .open_turn(INV)
+            .build(),
+        0,
+        SkillKind::Willpower,
+    );
+    let board = common::mount_game(game, test_support::awaiting_commit_input("Commit", &[0])).await;
+    let guts = common::one(&board.root, ".dock .hand-slot.selectable");
+    let unselected = composition("Willpower 3", &[("Printed", "3")]);
+    common::hover(&common::one(&board.root, ".stp-header .stp-number--total")).await;
+    assert_eq!(common::open_composition(&board.root), unselected);
+    assert!(common::absent(&board.root, ".composition-preview"));
+
+    common::click(&guts);
+    task::tick().await;
+    assert_eq!(
+        common::open_composition(&board.root),
+        composition("Willpower 3 → 5", &[("Printed", "3"), ("Guts", "+2")])
+    );
+    assert_eq!(
+        common::text_of(&board.root, ".composition-preview"),
+        "If you commit:"
+    );
+
+    common::click(&guts);
+    task::tick().await;
+    assert_eq!(common::open_composition(&board.root), unselected);
+}
+
+/// The pointer rests on the result's total as the Confirm goes away with its
+/// pause: the result part stays, and so does the popover.
+#[wasm_bindgen_test]
+async fn the_results_popover_outlives_the_confirm() {
+    let decided = rolands_turn()
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .session()
+        .edit_state(|state| state.interactive_acknowledge = true)
+        .test_skill(INV, SkillKind::Willpower, 3)
+        .commit(&[]);
+    let board = common::mount_game(idle(), EngineOutcome::Done).await;
+    let events = decided.events().to_vec();
+    apply(&board, decided.state(), events, acknowledge_pause());
+    task::tick().await;
+    common::hover(&common::one(&board.root, ".stp-total .stp-number--total")).await;
+    let explained = composition("Willpower 3", &[("Printed", "3"), ("Chaos token", "+0")]);
+    assert_eq!(common::open_composition(&board.root), explained);
+
+    apply(&board, decided.state(), vec![], EngineOutcome::Done);
+    task::tick().await;
+    assert!(confirm(&board).is_none(), "the pause is over");
+    assert_eq!(common::open_composition(&board.root), explained);
+}
+
+/// A number that goes away under the pointer takes its popover with it, and the
+/// browser sends no `mouseleave` for it: the popover isn't there when the number
+/// comes back.
+#[wasm_bindgen_test]
+async fn a_popover_closes_with_its_number_and_does_not_come_back_with_it() {
+    let board = common::mount_game(testing(0), EngineOutcome::Done).await;
+    common::hover(&common::one(&board.root, ".stp-header .stp-number--total")).await;
+    assert_eq!(common::count(&board.root, ".popover"), 1);
+
+    common::click(&common::one(&board.root, ".stp-collapse"));
+    task::tick().await;
+    assert!(common::absent(&board.root, ".popover"), "collapsed");
+    common::click(&common::one(&board.root, ".stp-pill"));
+    task::tick().await;
+    assert!(common::absent(&board.root, ".popover"), "expanded again");
 }
 
 /// Lucky! 01080: *"Fast. Play when you would fail a skill test. Get +2 to your
@@ -651,7 +822,7 @@ async fn a_hand_card_in_the_dock_can_be_committed_while_the_panel_is_up() {
         .build();
     state.interactive_acknowledge = true;
     let seeded = test_support::TestSession::new(state, cards::TEST_REGISTRIES)
-        .take(&game_core::engine::enumerate::TurnAction::Resource { investigator: INV })
+        .take(&TurnAction::Resource { investigator: INV })
         .finish();
     let mut h = Harness::mount(seeded.state, seeded.outcome).await;
     h.find(".turn-control").click();

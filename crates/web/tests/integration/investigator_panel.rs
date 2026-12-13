@@ -363,23 +363,6 @@ async fn the_skill_band_reads_each_skill_on_its_colour() {
     assert_eq!(band_sections(&block), rolands_band());
 }
 
-/// The composition the one open popover under `root` lists: its heading, then
-/// each row's label and number.
-fn open_composition(root: &Element) -> (String, Vec<(String, String)>) {
-    assert_eq!(common::count(root, ".popover"), 1, "one popover is open");
-    let popover = common::one(root, ".popover");
-    let rows = common::all(&popover, ".composition-row")
-        .iter()
-        .map(|row| {
-            (
-                common::text_of(row, ".composition-label"),
-                common::text_of(row, ".composition-amount"),
-            )
-        })
-        .collect();
-    (common::text_of(&popover, ".popover-title"), rows)
-}
-
 /// Roland with Beat Cop in play: each section, the three unmodified ones
 /// included, opens its value's composition while the pointer is on it. No native tooltip shows over the popover.
 #[wasm_bindgen_test]
@@ -421,7 +404,7 @@ async fn hovering_a_band_section_opens_its_values_composition() {
             .into_iter()
             .map(|(label, amount)| (label.to_owned(), amount.to_owned()))
             .collect();
-        assert_eq!(open_composition(&root), (heading.to_owned(), rows));
+        assert_eq!(common::open_composition(&root), (heading.to_owned(), rows));
         common::unhover(section).await;
         assert!(common::absent(&root, ".popover"), "{name}: closed again");
     }

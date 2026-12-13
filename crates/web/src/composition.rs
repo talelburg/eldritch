@@ -352,11 +352,11 @@ mod tests {
     }
 
     /// The origin of an effect of the card `code`.
-    fn effect_of(code: &str) -> Option<ModifierOrigin> {
-        Some(ModifierOrigin::Card {
+    fn effect_of(code: &str) -> ModifierOrigin {
+        ModifierOrigin::Card {
             code: CardCode::new(code),
             instance: None,
-        })
+        }
     }
 
     /// `composition` as a popover lists it: its heading, then each row's label
@@ -482,7 +482,7 @@ mod tests {
     /// committed for its one intellect icon and a token in between.
     #[test]
     fn a_card_has_one_row_however_it_counts() {
-        let payment = recorded(effect_of(HYPERAWARENESS), 1);
+        let payment = recorded(Some(effect_of(HYPERAWARENESS)), 1);
         let token = recorded(Some(ModifierOrigin::ChaosToken(ChaosToken::Numeric(1))), 1);
         assert_eq!(
             read(&intellect(vec![

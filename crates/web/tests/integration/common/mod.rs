@@ -474,6 +474,23 @@ pub(crate) fn popover_text(host: &Element) -> Option<String> {
         .map(|el| el.text_content().unwrap_or_default())
 }
 
+/// The composition the one open popover under `root` lists: its heading, then
+/// each row's label and number.
+pub(crate) fn open_composition(root: &Element) -> (String, Vec<(String, String)>) {
+    assert_eq!(count(root, ".popover"), 1, "one popover is open");
+    let popover = one(root, ".popover");
+    let rows = all(&popover, ".composition-row")
+        .iter()
+        .map(|row| {
+            (
+                text_of(row, ".composition-label"),
+                text_of(row, ".composition-amount"),
+            )
+        })
+        .collect();
+    (text_of(&popover, ".popover-title"), rows)
+}
+
 /// Mount `view` into a container of its own over a fresh store; return the
 /// store and the container. The DOM accumulates across tests in one browser
 /// session, so every assertion is scoped to this container.

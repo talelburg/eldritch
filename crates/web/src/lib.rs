@@ -35,6 +35,7 @@ pub mod scenario_row;
 pub mod sign_in;
 pub mod skill_line;
 pub mod skill_test_ladder;
+pub mod skill_test_numbers;
 pub mod skill_test_panel;
 pub mod socket_ending;
 pub mod status_bar;

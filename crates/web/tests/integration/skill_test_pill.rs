@@ -74,6 +74,19 @@ async fn the_panel_collapses_to_a_pill_and_expands_on_click() {
     );
 }
 
+/// The pill's numbers hover, so it has no native tooltip to open over their
+/// popovers, and a click on one of them expands the panel like any other.
+#[wasm_bindgen_test]
+async fn the_pill_has_no_tooltip_and_a_click_on_a_number_expands_it() {
+    let board = collapsed().await;
+    let pill = common::one(&board.root, ".skill-test-panel .stp-pill");
+    assert_eq!(pill.get_attribute("title"), None);
+
+    common::click(&common::one(&pill, ".stp-number--total"));
+    task::tick().await;
+    assert!(!is_collapsed(&board), "a click on the total expands it");
+}
+
 /// The ST.7 pick offers Roland's account an option on each committed card, so
 /// the panel expands to draw the tiles that carry them.
 #[wasm_bindgen_test]
