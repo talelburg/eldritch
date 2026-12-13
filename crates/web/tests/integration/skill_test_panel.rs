@@ -318,6 +318,56 @@ async fn the_total_and_the_difficulty_hover_to_what_they_are_made_of() {
     assert_each_number_hovers(&board, ".stp-total", &total, &difficulty).await;
 }
 
+/// Roland commits Perception 01090, two `[intellect]`, and draws the
+/// `[auto_fail]`: the total is 0 whatever he has, so its popover gives the
+/// token's glyph and the automatic failure first, over his own rows, dimmed.
+#[wasm_bindgen_test]
+async fn an_automatic_failure_heads_the_totals_popover_over_dimmed_rows() {
+    common::inject_style();
+    let decided = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card(ROLAND).at(HERE).hand([PERCEPTION]))
+        .with_location(location(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::AutoFail]))
+        .open_turn(INV)
+        .session()
+        .edit_state(|state| state.interactive_acknowledge = true)
+        .test_skill(INV, SkillKind::Intellect, 3)
+        .commit(&[PERCEPTION]);
+    let board = common::mount_game(idle(), EngineOutcome::Done).await;
+    let events = decided.events().to_vec();
+    apply(&board, decided.state(), events, acknowledge_pause());
+    task::tick().await;
+    common::hover(&common::one(&board.root, ".stp-total .stp-number--total")).await;
+
+    // `q` is the auto-fail's letter in the icon font.
+    assert_eq!(
+        common::open_composition(&board.root),
+        composition(
+            "Intellect 0",
+            &[
+                ("q", "Automatic failure"),
+                ("Printed", "3"),
+                ("Perception", "+2")
+            ]
+        )
+    );
+    let rows = common::all(&board.root, ".popover .composition-row");
+    let glyph = common::one(&rows[0], ".composition-label .glyph--auto_fail");
+    assert_eq!(
+        glyph.get_attribute("aria-label").as_deref(),
+        Some("auto-fail")
+    );
+    let dimmed: Vec<bool> = rows
+        .iter()
+        .map(|row| {
+            let opacity: f64 = common::computed(row, "opacity").parse().expect("a number");
+            opacity < 1.0
+        })
+        .collect();
+    assert_eq!(dimmed, [false, true, true]);
+}
+
 /// The pointer rests on the total while Guts 01089, two `[willpower]`, is
 /// selected and deselected: the open popover keeps up with the number, and sets
 /// the selection apart.
