@@ -328,7 +328,7 @@ fn refresh_provisional_verdict(cx: &mut Cx, event: &TimingEvent, bucket: EventTi
     }
     let fresh = skill_test::verdict(cx.state, cx.cards);
     if let Some(test) = cx.state.current_skill_test_mut() {
-        test.resolved = Some(fresh);
+        test.resolved = Some(Box::new(fresh));
     }
 }
 
@@ -1006,7 +1006,7 @@ fn play_fast_event(
         })
         .effect
         .clone();
-    let eval_ctx = EvalContext::for_controller(controller);
+    let eval_ctx = EvalContext::for_controller(controller).with_card_origin(candidate.code.clone());
 
     // Push the event's disposal frame (above the window) holding the card, then
     // push its effect for the drive loop. On the effect's completion,

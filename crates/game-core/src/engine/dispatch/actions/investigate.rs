@@ -9,7 +9,9 @@ use crate::engine::dispatch::skill_test::SkillTestSpec;
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
-use crate::state::{AbilitySource, ActionResume, GameState, InvestigatorId, LocationId};
+use crate::state::{
+    AbilitySource, ActionResume, GameState, InvestigatorId, LocationId, ModifierOrigin,
+};
 
 /// The location an Investigate would test: `investigator`'s current location,
 /// if it exists and is revealed. `glossary/Investigate_Action.md`: *"he or she
@@ -114,6 +116,9 @@ pub(in crate::engine::dispatch) fn handle(
 /// [`EvadeModification`](super::evade::EvadeModification).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct InvestigateModification {
+    /// The card the modification comes from, which the shroud modifier is
+    /// named after. `None` for the basic action, which has no modification.
+    pub origin: Option<ModifierOrigin>,
     /// Flashlight 01087's *"Your location gets -2 shroud for this
     /// investigation"*. It adjusts the **location difficulty** (shroud), not
     /// the investigator's total, and it is one contribution among however many

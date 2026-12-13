@@ -60,8 +60,8 @@ use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
     AbilitySource, AdvanceTrigger, Answerer, CardCode, CardInstanceId, Continuation, DamageSource,
     DeckIndex, EffectBaseFrame, EffectFrame, EffectPrompt, EmitStep, EnemyId, GameState,
-    InvestigatorId, Lifetime, LocationId, Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest,
-    Status,
+    InvestigatorId, Lifetime, LocationId, ModifierOrigin, Owner, PlayFromHandFrame,
+    RecordedModifier, ResolvedTest, Status,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
@@ -198,15 +198,16 @@ pub struct EvalContext {
     /// [`Self::chosen_location`] / [`Self::chosen_enemy`] /
     /// [`Self::chosen_option`]. `None` outside a grounded choice.
     pub choice: Option<ChoiceBinding>,
-    /// **The one source this evaluation has** — the ability source the effect
-    /// is *printed on*, when the dispatch site knows it.
+    /// **Where the effect acts from** — the ability source it is *printed on*,
+    /// when the dispatch site knows it. What the effect is *named after* is
+    /// [`origin`](Self::origin), and the two can differ.
     ///
     /// Two things read it, and they read it at different widths. The board home
     /// an effect-internal [`Effect::ChooseOne`] anchors its options to
     /// wants the whole descriptor, act and agenda included; the in-play
     /// instance [`Effect::DiscardSelf`] removes, and that a
-    /// [`RecordedModifier`] names as its
-    /// origin, wants the [`source_instance`](Self::source_instance) projection.
+    /// [`RecordedModifier`]'s expression is evaluated from, wants the
+    /// [`source_instance`](Self::source_instance) projection.
     /// One field carries both because the narrow reading is a function of the
     /// wide one.
     ///
@@ -218,6 +219,19 @@ pub struct EvalContext {
     /// a `hand_index` and neither [`AbilitySource`]
     /// nor `CandidateSource` carries one.
     pub ability_source: Option<AbilitySource>,
+    /// What a modifier this effect records is named after: the card it was
+    /// used or played from, or the chaos token drawn.
+    ///
+    /// Apart from [`ability_source`](Self::ability_source) because neither
+    /// follows from the other. A card played from hand has an origin and no
+    /// source. An elder sign's effect acts from the investigator card and is
+    /// named after the token. And the source of an ability that discarded
+    /// itself as a cost (Knife 01086) no longer leads to a card, so the code
+    /// is captured here before the costs are paid.
+    ///
+    /// `None` where the dispatch site sets none, and a row recorded there has
+    /// no name.
+    pub origin: Option<ModifierOrigin>,
     /// The target the enclosing [`Effect::ForEach`] body is running for, bound
     /// only inside that body. Read via [`Self::each_investigator`]. Kept apart
     /// from [`controller`](Self::controller) so "you" still means the card's
@@ -252,6 +266,7 @@ impl EvalContext {
             committed_card: None,
             choice: None,
             ability_source: None,
+            origin: None,
             each: None,
             kept_investigator: None,
         }
@@ -274,7 +289,7 @@ impl EvalContext {
     /// [`AbilitySource`] — the activation, forced
     /// and reaction paths, which all hold one. The source is what a nested
     /// [`Effect::ChooseOne`] anchors to and what [`Self::source_instance`] projects for
-    /// `DiscardSelf` and recorded-modifier provenance.
+    /// `DiscardSelf` and a recorded modifier's source.
     #[must_use]
     pub fn for_controller_with_source(controller: InvestigatorId, source: AbilitySource) -> Self {
         Self::for_controller_with_optional_source(controller, Some(source))
@@ -296,6 +311,24 @@ impl EvalContext {
             ..Self::for_controller(controller)
         }
     }
+
+    /// This context, with what it records named after `origin`.
+    #[must_use]
+    pub fn with_origin(self, origin: ModifierOrigin) -> Self {
+        Self {
+            origin: Some(origin),
+            ..self
+        }
+    }
+
+    /// This context, with what it records named after the card `code` whose
+    /// effect is resolving. Its in-play instance is the
+    /// [source](Self::source_instance)'s, so a card played from hand has none.
+    #[must_use]
+    pub fn with_card_origin(self, code: CardCode) -> Self {
+        let instance = self.source_instance();
+        self.with_origin(ModifierOrigin::Card { code, instance })
+    }
 }
 
 impl EvalContext {
@@ -311,8 +344,8 @@ impl EvalContext {
     /// agenda), which carry no [`CardInstanceId`]
     /// — so a reader wanting *"the card this effect is printed on, as a thing
     /// with per-instance state"* gets an honest `None` rather than a fabricated
-    /// id. Read by [`Effect::DiscardSelf`] and by the recorded-modifier rows
-    /// that name their origin.
+    /// id. Read by [`Effect::DiscardSelf`] and by the recorded-modifier rows,
+    /// which are evaluated from it.
     #[must_use]
     pub fn source_instance(&self) -> Option<CardInstanceId> {
         self.ability_source.and_then(AbilitySource::instance)
@@ -842,6 +875,7 @@ fn perform_designated(
                 InvestigateModification {
                     shroud_modifier: Some(shroud_modifier.clone()),
                     instead_of_discovery: instead_of_discovery.as_deref().cloned(),
+                    origin: eval_ctx.origin.clone(),
                 },
                 eval_ctx.ability_source,
             )
@@ -932,6 +966,7 @@ fn perform_designated_fight(
             extra_damage: Some(extra_damage.clone()),
             skill_override,
             reveal_clause: reveal_clause.cloned(),
+            origin: eval_ctx.origin.clone(),
         },
         eval_ctx.ability_source,
     )
@@ -1926,17 +1961,20 @@ fn modify(
             } else {
                 stat
             };
-            cx.state.recorded_modifiers.push(RecordedModifier::new(
-                eval_ctx.controller,
-                stat,
-                // The DSL's `Modify` carries a literal delta, so every row
-                // written today is a `Lit`. The row is expression-valued
-                // regardless (ADR 0005): what is stored is evaluated at
-                // read time, not at push time.
-                IntExpr::Lit(delta),
-                lifetime,
-                eval_ctx.source_instance(),
-            ));
+            cx.state.recorded_modifiers.push(
+                RecordedModifier::new(
+                    eval_ctx.controller,
+                    stat,
+                    // The DSL's `Modify` carries a literal delta, so every row
+                    // written today is a `Lit`. The row is expression-valued
+                    // regardless (ADR 0005): what is stored is evaluated at
+                    // read time, not at push time.
+                    IntExpr::Lit(delta),
+                    lifetime,
+                    eval_ctx.source_instance(),
+                )
+                .with_origin(eval_ctx.origin.clone()),
+            );
             EngineOutcome::Done
         }
         ModifierScope::WhileInPlay | ModifierScope::WhileInPlayDuring(_) => {
@@ -1995,7 +2033,8 @@ fn modify(
 /// The row names the **performer**, not the effect's controller: the
 /// determination belongs to the test, and a card may latch one on a test
 /// another investigator is taking. `source` is the effect's own, so the
-/// event and the row agree on attribution.
+/// event and the row agree on it, and the row is named after the effect's
+/// [`origin`](EvalContext::origin).
 fn auto_resolve(
     cx: &mut Cx,
     eval_ctx: &EvalContext,
@@ -2011,14 +2050,15 @@ fn auto_resolve(
         };
     };
     let (test_id, investigator) = (test.id, test.investigator);
-    cx.state
-        .recorded_modifiers
-        .push(RecordedModifier::determination(
+    cx.state.recorded_modifiers.push(
+        RecordedModifier::determination(
             investigator,
             determination,
             Lifetime::SkillTest(test_id),
             eval_ctx.source_instance(),
-        ));
+        )
+        .with_origin(eval_ctx.origin.clone()),
+    );
     cx.events.push(Event::SkillTestDeterminationLatched {
         investigator,
         determination,

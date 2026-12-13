@@ -166,7 +166,7 @@ mod tests {
     use card_dsl::dsl::{self, Effect};
 
     use super::*;
-    use crate::state::{ActionResume, CandidateSource};
+    use crate::state::{ActionResume, CandidateSource, CardCode};
 
     /// The descriptor rides the wire inside a parked
     /// [`ActionResume::ActivateAbility`] frame in serialized game state, so
@@ -185,10 +185,11 @@ mod tests {
     fn a_parked_activation_frame_round_trips_through_serialization() {
         let resume = ActionResume::ActivateAbility {
             source: AbilitySource::InPlay(CardInstanceId(7)),
+            code: CardCode::new("a-tool"),
             // Flashlight 01087's shape: the designated action rides the frame
             // beside the (empty) residual effect.
             designator: Some(dsl::investigate(-2i8)),
-            effect: Effect::Seq(vec![]),
+            effect: Box::new(Effect::Seq(vec![])),
         };
         let json = serde_json::to_string(&resume).expect("serializes");
         assert_eq!(

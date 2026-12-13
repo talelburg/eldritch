@@ -150,7 +150,7 @@ mod tests {
             .iter()
             .map(|c| match &c.source {
                 ContributionSource::Card { code, .. } => (code.to_string(), c.delta),
-                ContributionSource::Recorded { .. } => panic!("a recorded row in the dock"),
+                source => panic!("not a card in play in the dock: {source:?}"),
             })
             .collect()
     }

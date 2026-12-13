@@ -37,9 +37,9 @@ use crate::state::{
     self, AbilitySource, CardCode, CardInstanceId, ChaosToken, CommittedCard,
     CommittedCardDestination, CommittedIndex, Continuation, DifficultyBasis, DiscardPile,
     EncounterCardFrame, EnemyId, FastWindowKind, GameState, InFlightSkillTest, InvestigatorId,
-    LastingEffect, LastingEffectKind, Lifetime, LocationId, PendingResults, RecordedModifier,
-    ResolvedTest, RevealedToken, SkillKind, SkillSubstitution, SkillTestFollowUp, SkillTestStep,
-    St7Result, Status, SubstitutionPromptFrame, TokenResolution, Zone,
+    LastingEffect, LastingEffectKind, Lifetime, LocationId, ModifierOrigin, PendingResults,
+    RecordedModifier, ResolvedTest, RevealedToken, SkillKind, SkillSubstitution, SkillTestFollowUp,
+    SkillTestStep, St7Result, Status, SubstitutionPromptFrame, TokenResolution, Zone,
 };
 
 /// The one-shot modifier an initiator grants the test it starts: a weapon's
@@ -67,6 +67,8 @@ use crate::state::{
 /// other `IntExpr` in reach is a `Count`, which always resolves.
 #[derive(Debug, Clone)]
 struct InitiatorModifier {
+    /// The card it is named after, where the initiator knew one.
+    origin: Option<ModifierOrigin>,
     /// What it modifies — the controller for a combat bonus, the
     /// investigated location for a shroud reduction.
     target: ModifierTarget,
@@ -74,6 +76,31 @@ struct InitiatorModifier {
     stat: Stat,
     /// The signed magnitude, evaluated at every read.
     delta: IntExpr,
+}
+
+impl InitiatorModifier {
+    /// The modifier of `target`'s `stat` a bold action designator declares, or
+    /// `None` when the card named by `origin` prints none.
+    ///
+    /// A designator always holds a modifier, so a card that prints no such
+    /// clause declares a literal 0: Burglary 01045's *"\[action\] Exhaust
+    /// Burglary: **Investigate.** If you succeed, instead of discovering clues,
+    /// gain 3 resources."* Recording that 0 would list Burglary among what the
+    /// difficulty is made of.
+    fn printed(
+        declared: Option<IntExpr>,
+        origin: Option<ModifierOrigin>,
+        target: ModifierTarget,
+        stat: Stat,
+    ) -> Option<Self> {
+        let delta = declared.filter(|modifier| *modifier != IntExpr::Lit(0))?;
+        Some(Self {
+            origin,
+            target,
+            stat,
+            delta,
+        })
+    }
 }
 
 /// The skill test to start, named by its kind. Each variant carries only what
@@ -157,6 +184,7 @@ impl SkillTestSpec {
                         extra_damage,
                         skill_override,
                         reveal_clause,
+                        origin,
                     },
             } => {
                 let skill = skill_override.unwrap_or(SkillKind::Combat);
@@ -174,11 +202,12 @@ impl SkillTestSpec {
                     // "+N [combat] for this attack" — a row over the
                     // controller's tested skill, scoped to the test about to
                     // start.
-                    initiator_modifier: combat_modifier.map(|delta| InitiatorModifier {
-                        target: ModifierTarget::Investigator(investigator),
-                        stat: modified_value::stat_for_skill(skill),
-                        delta,
-                    }),
+                    initiator_modifier: InitiatorModifier::printed(
+                        combat_modifier,
+                        origin,
+                        ModifierTarget::Investigator(investigator),
+                        modified_value::stat_for_skill(skill),
+                    ),
                     reveal_clause,
                 }
             }
@@ -210,6 +239,7 @@ impl SkillTestSpec {
                     InvestigateModification {
                         shroud_modifier,
                         instead_of_discovery,
+                        origin,
                     },
             } => DerivedSkillTest {
                 skill: SkillKind::Intellect,
@@ -227,11 +257,12 @@ impl SkillTestSpec {
                 kept_investigator: None,
                 // "Your location gets -2 shroud for this investigation" — a row
                 // over the *location*, scoped to the test about to start.
-                initiator_modifier: shroud_modifier.map(|delta| InitiatorModifier {
-                    target: ModifierTarget::Location(location),
-                    stat: Stat::Shroud,
-                    delta,
-                }),
+                initiator_modifier: InitiatorModifier::printed(
+                    shroud_modifier,
+                    origin,
+                    ModifierTarget::Location(location),
+                    Stat::Shroud,
+                ),
                 reveal_clause: None,
             },
             Self::Plain {
@@ -367,22 +398,23 @@ pub(in crate::engine) fn start_skill_test(
     // stamped here because this is the first moment there is an identity to
     // stamp it with.
     if let Some(modifier) = initiator_modifier {
-        cx.state
-            .recorded_modifiers
-            .push(RecordedModifier::targeting(
+        cx.state.recorded_modifiers.push(
+            RecordedModifier::targeting(
                 modifier.target,
                 investigator,
                 modifier.stat,
                 modifier.delta,
                 Lifetime::SkillTest(id),
-                // A row names its origin as an instance, not as an ability
-                // source: it is provenance for a modifier, and the per-instance
-                // limit-keying it will feed (Fire Axe 02032's *"Limit three
-                // times per attack"*) has nothing to key on for a board source.
-                // Narrowing here rather than widening `RecordedModifier` keeps
-                // the projection at the row's own boundary.
+                // A row holds its source as an instance, not as an ability
+                // source: the per-instance limit-keying it will feed (Fire Axe
+                // 02032's *"Limit three times per attack"*) has nothing to key
+                // on for a board source. Narrowing here rather than widening
+                // `RecordedModifier` keeps the projection at the row's own
+                // boundary.
                 source.and_then(AbilitySource::instance),
-            ));
+            )
+            .with_origin(modifier.origin),
+        );
     }
     // The announced difficulty is the modified difficulty as it stands at
     // ST.1 — a display value for the client, not the number the test
@@ -837,7 +869,7 @@ fn run_resolution(cx: &mut Cx, investigator: InvestigatorId) {
     // From here on the test reads the token it counts as, never the drawn one.
     let counts_as = counted_token(cx, token, investigator);
     let printed = state::resolve_token(counts_as, &cx.state.token_modifiers);
-    let (outcome, ctx) = chaos_symbol_effect(cx, counts_as, investigator);
+    let (outcome, ctx) = chaos_symbol_effect(cx, token, counts_as, investigator);
     let resolution = match (&outcome, counts_as) {
         // The elder sign keeps its own resolution label.
         (_, ChaosToken::ElderSign) | (None, _) => printed,
@@ -904,18 +936,12 @@ fn run_resolution(cx: &mut Cx, investigator: InvestigatorId) {
 /// reveal's `at` cell and then the test's ST.5, never re-drawing the token.
 pub(super) fn resolve_reveal(cx: &mut Cx, investigator: InvestigatorId, revealed: RevealedToken) {
     let RevealedToken {
+        token,
         counts_as,
         resolution,
-        ..
     } = revealed;
-    let (outcome, ctx) = chaos_symbol_effect(cx, counts_as, investigator);
-    record_token_contribution(
-        cx,
-        investigator,
-        resolution,
-        outcome.as_ref(),
-        ctx.source_instance(),
-    );
+    let (outcome, ctx) = chaos_symbol_effect(cx, token, counts_as, investigator);
+    record_token_contribution(cx, investigator, resolution, outcome.as_ref(), &ctx);
     cx.state
         .current_skill_test_mut()
         .expect("resolve_reveal: the SkillTest frame must exist")
@@ -996,27 +1022,33 @@ fn counted_token(cx: &Cx, drawn: ChaosToken, investigator: InvestigatorId) -> Ch
         .unwrap_or(drawn)
 }
 
-/// The chaos symbol effect a revealed `token` initiates, with the context its
+/// The chaos symbol effect a revealed token initiates, with the context its
 /// parts evaluate under — `None` for a token that initiates none.
+///
+/// `counts_as` is what picks the effect. `drawn` is what everything the effect
+/// records is named after, its bonus and an automatic result alike: an elder
+/// sign that The Necronomicon 01009 makes an automatic failure is still the
+/// token the player saw come out of the bag.
 ///
 /// A scenario symbol's is the scenario reference card's, through the
 /// scenario module's [`resolve_symbol`](scenario::ScenarioModule::resolve_symbol)
-/// hook, and runs with the controller-only context: the reference card is not
-/// a card in play to source it from. The elder sign's is the performer's
+/// hook, and its context has no source: the reference card is not a card in play
+/// to source it from. The elder sign's is the performer's
 /// investigator card's [`elder_sign_outcome`](modified_value::elder_sign_outcome),
-/// sourced to that card, so whatever it latches names it.
+/// sourced to that card, which its expressions are evaluated from.
 ///
 /// Called at ST.3 by [`run_resolution`] and again at ST.7 by
 /// [`collect_results_step`] and [`apply_result`], so each step reads the outcome as the board
 /// stands when it uses it (ADR 0005) rather than a copy parked at reveal.
 fn chaos_symbol_effect(
     cx: &Cx,
-    token: ChaosToken,
+    drawn: ChaosToken,
+    counts_as: ChaosToken,
     investigator: InvestigatorId,
 ) -> (Option<TokenOutcome>, EvalContext) {
-    let (outcome, source) = match token {
+    let (outcome, source) = match counts_as {
         ChaosToken::Skull | ChaosToken::Cultist | ChaosToken::Tablet | ChaosToken::ElderThing => (
-            scenario::resolve_symbol_token(cx.scenario, cx.state, token, investigator),
+            scenario::resolve_symbol_token(cx.scenario, cx.state, counts_as, investigator),
             None,
         ),
         ChaosToken::ElderSign => (
@@ -1028,10 +1060,9 @@ fn chaos_symbol_effect(
         ),
         _ => (None, None),
     };
-    (
-        outcome,
-        EvalContext::for_controller_with_optional_source(investigator, source),
-    )
+    let ctx = EvalContext::for_controller_with_optional_source(investigator, source)
+        .with_origin(ModifierOrigin::ChaosToken(drawn));
+    (outcome, ctx)
 }
 
 /// Record the revealed token's contribution to this test's ST.5 total as a
@@ -1056,8 +1087,7 @@ fn chaos_symbol_effect(
 ///   (`data/arkhamdb-snapshot/pack/core/core.json`) counts the clues on his
 ///   location when ST.5 reads the row, not the ones that were there when the
 ///   token came out — the ST.4 window sits between the two. An investigator
-///   with no elder-sign ability records no row. The row is attributed to the
-///   investigator card, so the ST.5 breakdown names whose ability it is.
+///   with no elder-sign ability records no row.
 /// - [`AutoFail`](TokenResolution::AutoFail) records a **determination**
 ///   rather than a modifier: it carries no ±N, and what it does instead —
 ///   *"the investigator's total skill value for that test is considered
@@ -1069,14 +1099,15 @@ fn chaos_symbol_effect(
 ///   ([`Effect::AutoResolve`](card_dsl::dsl::Effect::AutoResolve)) the same one
 ///   rule and not a second one.
 ///
-/// `source` is the instance the chaos symbol effect is sourced to: the
-/// investigator card for an elder sign, `None` for every other token.
+/// `ctx` is the chaos symbol effect's own ([`chaos_symbol_effect`]). The row is
+/// evaluated from its source, the investigator card for an elder sign and
+/// nothing for every other token, and named after its origin, the token drawn.
 fn record_token_contribution(
     cx: &mut Cx,
     investigator: InvestigatorId,
     resolution: TokenResolution,
     outcome: Option<&TokenOutcome>,
-    source: Option<CardInstanceId>,
+    ctx: &EvalContext,
 ) {
     let (test_id, skill) = {
         let t = cx
@@ -1096,24 +1127,28 @@ fn record_token_contribution(
             outcome.modifier.clone()
         }
         TokenResolution::AutoFail => {
-            cx.state
-                .recorded_modifiers
-                .push(RecordedModifier::determination(
+            cx.state.recorded_modifiers.push(
+                RecordedModifier::determination(
                     investigator,
                     Determination::AutomaticFailure,
                     Lifetime::SkillTest(test_id),
-                    source,
-                ));
+                    ctx.source_instance(),
+                )
+                .with_origin(ctx.origin.clone()),
+            );
             return;
         }
     };
-    cx.state.recorded_modifiers.push(RecordedModifier::new(
-        investigator,
-        modified_value::stat_for_skill(skill),
-        delta,
-        Lifetime::SkillTest(test_id),
-        source,
-    ));
+    cx.state.recorded_modifiers.push(
+        RecordedModifier::new(
+            investigator,
+            modified_value::stat_for_skill(skill),
+            delta,
+            Lifetime::SkillTest(test_id),
+            ctx.source_instance(),
+        )
+        .with_origin(ctx.origin.clone()),
+    );
 }
 
 /// Read the determination stashed on the in-flight test at the
@@ -1126,7 +1161,7 @@ fn resolved<'a>(cx: &'a Cx) -> &'a ResolvedTest {
         .current_skill_test()
         .expect("resolved: the SkillTest frame must persist")
         .resolved
-        .as_ref()
+        .as_deref()
         .expect("resolved: set at the DetermineOutcome step (ST.5–ST.6) for every later step")
 }
 
@@ -1291,7 +1326,7 @@ fn determine_outcome_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOu
         .state
         .current_skill_test_mut()
         .expect("determine_outcome_step: the SkillTest frame must persist");
-    t.resolved = Some(provisional);
+    t.resolved = Some(Box::new(provisional));
     t.continuation = SkillTestStep::AcknowledgeOutcome;
     let kind = t.kind;
     emit::queue_event(
@@ -1350,14 +1385,14 @@ pub fn verdict_as_it_stands(
     // the board as it stands now, not as it stood at ST.1. An enemy's
     // modified fight value *is* the difficulty of a Fight action, so a card
     // that changed it after initiation has changed this test.
-    let difficulty = current_difficulty(state, cards);
+    let difficulty_breakdown = difficulty_breakdown(state, cards);
 
     // ST.5 modified skill value, read off the board as it stands, with the
     // clamp applied once at the end. By the time ST.5 itself runs, the ST.4
     // symbol effects have left their mark on that board, and the revealed
     // token's own row is among the modifiers it folds.
-    let committed = t.committed.iter().map(|card| &card.code).chain(previewed);
-    let total = sum_skill_value(state, cards, t.investigator, t.skill, t.kind, committed);
+    let total_breakdown = sum_skill_value(state, cards, t, previewed);
+    let (total, difficulty) = (narrow(&total_breakdown), narrow(&difficulty_breakdown));
     // Both quantities above already carry the ST.6 substitution, applied as
     // the last stage of the fold that produced them:
     // `glossary/Automatic_Failure_Success.md` — *"If a skill test
@@ -1402,6 +1437,8 @@ pub fn verdict_as_it_stands(
         determination,
         total,
         difficulty,
+        total_breakdown,
+        difficulty_breakdown,
     })
 }
 
@@ -1451,7 +1488,7 @@ pub(super) fn resolve_verdict(
         .state
         .current_skill_test_mut()
         .expect("resolve_verdict: the SkillTest frame must persist under its condition");
-    t.resolved = Some(fresh.clone());
+    t.resolved = Some(Box::new(fresh.clone()));
     let skill = t.skill;
     if outcome_of(&fresh) != announced {
         t.continuation = SkillTestStep::DetermineOutcome;
@@ -1506,7 +1543,7 @@ pub(super) fn resolve_verdict(
 /// membership. Each entry's effect is looked up again when it is applied.
 fn collect_results_step(cx: &mut Cx, investigator: InvestigatorId, committed: &[CommittedCard]) {
     let succeeded = resolved(cx).succeeded;
-    let (card, token) = {
+    let (card, revealed) = {
         let t = cx
             .state
             .current_skill_test()
@@ -1516,10 +1553,10 @@ fn collect_results_step(cx: &mut Cx, investigator: InvestigatorId, committed: &[
         } else {
             t.on_fail.is_some()
         };
-        (card, t.revealed.map(|revealed| revealed.counts_as))
+        (card, t.revealed)
     };
-    let token = token.is_some_and(|token| {
-        chaos_symbol_effect(cx, token, investigator)
+    let token = revealed.is_some_and(|revealed| {
+        chaos_symbol_effect(cx, revealed.token, revealed.counts_as, investigator)
             .0
             .is_some_and(|outcome| token_result_part(&outcome, succeeded).is_some())
     });
@@ -1837,7 +1874,8 @@ fn apply_result(
             .expect("apply_result: the SkillTest frame must persist")
             .revealed
             .and_then(|revealed| {
-                let (outcome, ctx) = chaos_symbol_effect(cx, revealed.counts_as, investigator);
+                let (outcome, ctx) =
+                    chaos_symbol_effect(cx, revealed.token, revealed.counts_as, investigator);
                 outcome
                     .and_then(|outcome| token_result_part(&outcome, resolved_test.succeeded))
                     .map(|effect| (effect, ctx))
@@ -2504,7 +2542,7 @@ fn remaining_allowance(state: &GameState, cards: &CardRegistry, code: &CardCode)
 /// an Intellect test) is what the icons are matched against.
 ///
 /// A card with no registry entry is unconstrained, matching
-/// [`check_commit_limits`] and `push_committed_icons`: engine-only tests run
+/// [`check_commit_limits`] and `push_icons`: engine-only tests run
 /// against a registry that knows no real cards.
 fn may_commit(cards: &CardRegistry, code: &CardCode, by: CommitBy, skill: SkillKind) -> bool {
     let Some(meta) = (cards.metadata_for)(code) else {
@@ -2567,20 +2605,27 @@ fn check_commit_limits(
 /// difficulty; [`DifficultyBasis`](crate::state::DifficultyBasis) carries
 /// the rule that makes it a query at all, and the ST.6 check that sets it.
 ///
-/// `0` with no test in flight. Saturates into `i8` for the absurd case;
-/// realistic difficulties are 0–6.
+/// `0` with no test in flight.
 fn current_difficulty(state: &GameState, cards: &CardRegistry) -> i8 {
-    i8::try_from(
-        modified_value::modified_value(
-            state,
-            cards,
-            ModifierTarget::Test,
-            ModifiedQuantity::Difficulty,
-            ReadContext::from_state(state),
-        )
-        .total(),
+    narrow(&difficulty_breakdown(state, cards))
+}
+
+/// The in-flight test's modified difficulty, as [`current_difficulty`], with
+/// what it is made of.
+fn difficulty_breakdown(state: &GameState, cards: &CardRegistry) -> ModifierBreakdown {
+    modified_value::modified_value(
+        state,
+        cards,
+        ModifierTarget::Test,
+        ModifiedQuantity::Difficulty,
+        ReadContext::from_state(state),
     )
-    .unwrap_or(i8::MAX)
+}
+
+/// The `i8` a test compares and announces for a breakdown's total. Saturates
+/// for the absurd case; a realistic total or difficulty is a small number.
+fn narrow(breakdown: &ModifierBreakdown) -> i8 {
+    i8::try_from(breakdown.total()).unwrap_or(i8::MAX)
 }
 
 /// RR ST.5's **total** modified skill value: the investigator's
@@ -2593,21 +2638,28 @@ fn current_difficulty(state: &GameState, cards: &CardRegistry) -> i8 {
 /// is a recorded row the query itself folds in, and so is the
 /// revealed token's ±N and the elder sign's bonus.
 ///
-/// **Returned clamped**, because nothing is left to add: the icons go
-/// into the breakdown rather than onto its result, so the clamp is last
+/// `previewed` cards are pushed after the committed ones, under their own
+/// [source](ContributionSource::Previewed).
+///
+/// Nothing is left to add to the breakdown returned: the icons go
+/// into it rather than onto its result, so the clamp is last
 /// and `Modifiers.md`'s worked example comes out right — base 4 with a
 /// −8 token and a +2 is −2 → 0, not 0 + 2 → 2.
 ///
 /// Cards the registry can't address contribute 0 — the same
 /// silent-skip policy the sweep uses.
-fn sum_skill_value<'a>(
+fn sum_skill_value(
     state: &GameState,
     cards: &CardRegistry,
-    investigator: InvestigatorId,
-    skill: SkillKind,
-    kind: SkillTestKind,
-    committed: impl Iterator<Item = &'a CardCode>,
-) -> i8 {
+    test: &InFlightSkillTest,
+    previewed: &[CardCode],
+) -> ModifierBreakdown {
+    let InFlightSkillTest {
+        investigator,
+        skill,
+        kind,
+        ..
+    } = *test;
     assert!(
         state.investigators.contains_key(&investigator),
         "sum_skill_value: investigator {investigator:?} disappeared while test was in flight; \
@@ -2620,47 +2672,43 @@ fn sum_skill_value<'a>(
         ModifiedQuantity::Skill(skill),
         ReadContext::DuringTest(kind),
     );
-    push_committed_icons(cards, &mut breakdown, committed, skill);
-    i8::try_from(
-        breakdown
-            .total()
-            .clamp(i32::from(i8::MIN), i32::from(i8::MAX)),
-    )
-    .expect("clamped into i8's range on the line above")
+    let committed = test.committed.iter().map(|card| {
+        let code = card.code.clone();
+        (&card.code, ContributionSource::Committed { code })
+    });
+    let previewed = previewed
+        .iter()
+        .map(|code| (code, ContributionSource::Previewed { code: code.clone() }));
+    push_icons(cards, &mut breakdown, committed.chain(previewed), skill);
+    breakdown
 }
 
-/// Push the skill-icon contribution of the `committed` cards (RR ST.5) onto
-/// a breakdown: each card adds its matching-skill icons plus its wild icons,
-/// attributed to the card that was committed. Cards whose code isn't in the
+/// Push the skill-icon contribution of the committed and previewed cards (RR
+/// ST.5) onto a breakdown: each card adds its matching-skill icons plus its
+/// wild icons, under the source naming it. Cards whose code isn't in the
 /// registry contribute nothing.
 ///
 /// They are contributions rather than a number added to the fold's result so
 /// that the clamp stays last (see [`sum_skill_value`]) and so the breakdown
 /// can say which committed card bought which point.
 ///
-/// The caller names the codes: those the commit hop moved into limbo, and any
+/// The caller names the cards: those the commit hop moved into limbo, and any
 /// a client previews. A committed card is **not** looked up in the hand, which
 /// the ST.2→ST.3 player window between the commit and ST.5 is free to mutate.
-fn push_committed_icons<'a>(
+fn push_icons<'a>(
     cards: &CardRegistry,
     out: &mut ModifierBreakdown,
-    committed: impl Iterator<Item = &'a CardCode>,
+    committed: impl Iterator<Item = (&'a CardCode, ContributionSource)>,
     skill: SkillKind,
 ) {
-    for code in committed {
+    for (code, source) in committed {
         let Some(meta) = (cards.metadata_for)(code) else {
             continue;
         };
         let icons = meta.skill_icons();
         let delta =
             i8::try_from(icons.matching(skill).saturating_add(icons.wild)).unwrap_or(i8::MAX);
-        out.push(
-            ContributionSource::Card {
-                code: code.clone(),
-                instance: None,
-            },
-            delta,
-        );
+        out.push(source, delta);
     }
 }
 

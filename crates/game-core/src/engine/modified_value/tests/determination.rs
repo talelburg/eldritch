@@ -58,7 +58,14 @@ fn an_automatic_failure_keeps_the_breakdown_it_substitutes() {
     );
     assert_eq!(breakdown.base, 3, "the printed intellect");
     assert_eq!(breakdown.contributions.len(), 1, "the +2 row still counts");
-    assert_eq!(breakdown.substitution, Some(0));
+    assert_eq!(
+        breakdown.substitution,
+        Some(Substitution {
+            value: 0,
+            determination: Determination::AutomaticFailure,
+            origin: None,
+        })
+    );
     assert_eq!(breakdown.total(), 0);
 }
 
@@ -118,6 +125,59 @@ fn automatic_failure_beats_automatic_success_in_either_latch_order() {
              too, or 0 versus 0 compares as a success",
         );
     }
+}
+
+/// The substitution names what latched the determination that won, and of two of
+/// the same kind the first to be latched. The order the losing one came in
+/// changes nothing.
+#[test]
+fn the_substitution_names_the_origin_of_the_determination_that_won() {
+    let latched_by = |determination, token| {
+        determination_row(determination).with_origin(Some(ModifierOrigin::ChaosToken(token)))
+    };
+    let failure = latched_by(Determination::AutomaticFailure, ChaosToken::AutoFail);
+    let later_failure = latched_by(Determination::AutomaticFailure, ChaosToken::Skull);
+    let success = latched_by(Determination::AutomaticSuccess, ChaosToken::ElderSign);
+    let later_success = latched_by(Determination::AutomaticSuccess, ChaosToken::Skull);
+
+    for rows in [
+        vec![success.clone(), failure.clone(), later_failure.clone()],
+        vec![failure, later_failure, success.clone()],
+    ] {
+        let state = state_with_determinations(rows);
+        let total = modified_value(
+            &state,
+            &mock_registry(),
+            ModifierTarget::Investigator(InvestigatorId(1)),
+            ModifiedQuantity::Skill(SkillKind::Intellect),
+            ReadContext::DuringTest(SkillTestKind::Investigate),
+        );
+        assert_eq!(
+            total.substitution,
+            Some(Substitution {
+                value: 0,
+                determination: Determination::AutomaticFailure,
+                origin: Some(ModifierOrigin::ChaosToken(ChaosToken::AutoFail)),
+            })
+        );
+    }
+
+    let state = state_with_determinations(vec![success, later_success]);
+    let difficulty = modified_value(
+        &state,
+        &mock_registry(),
+        ModifierTarget::Test,
+        ModifiedQuantity::Difficulty,
+        ReadContext::DuringTest(SkillTestKind::Investigate),
+    );
+    assert_eq!(
+        difficulty.substitution,
+        Some(Substitution {
+            value: 0,
+            determination: Determination::AutomaticSuccess,
+            origin: Some(ModifierOrigin::ChaosToken(ChaosToken::ElderSign)),
+        })
+    );
 }
 
 /// *"the investigator's total skill value **for that test**"* — the
