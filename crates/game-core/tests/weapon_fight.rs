@@ -378,11 +378,10 @@ fn weapon_fight_with_two_enemies_suspends_for_pick_then_attacks_chosen() {
 /// an activation announces `AbilityActivated` and charges the ability's printed
 /// cost, a basic action charges 1 — and everything after is the action itself.
 ///
-/// *"Apart from the modifier row"* is the whole of the licensed difference, so
-/// the row count is asserted too rather than left implicit: the designated path
-/// records one (the modification, `+0` here) and the basic path records none.
-/// Without that assertion an unmodified designated Fight and a basic one could
-/// differ in a way the event stream never shows.
+/// The row count is asserted too rather than left implicit. This asset prints no
+/// modifier, so neither path records one, and the two fights are made of the
+/// same numbers. Without that assertion they could differ in a way the event
+/// stream never shows.
 #[test]
 fn a_designated_fight_is_a_fight_action() {
     /// The board of [`board_with_weapon`], with the bare-Fight asset in play
@@ -446,16 +445,14 @@ fn a_designated_fight_is_a_fight_action() {
         designated_fight.state().enemies[&GHOUL].damage,
         basic.state().enemies[&GHOUL].damage,
     );
-    // The one licensed difference, pinned in both directions while the test is
-    // still in flight: the designated Fight carries the ability's modification
-    // as a row over the controller's combat (a `+0` one here, since this asset
-    // prints no bonus), and the basic action carries none at all.
+    // Read while the test is still in flight: no bonus is printed, so there is
+    // nothing to record on either path.
     let board = board_with_bare_asset();
     let action = designated(&board);
     assert_eq!(
         rows_mid_test(board, &action),
-        1,
-        "the designated Fight records its modification as one row",
+        0,
+        "a designated Fight with no printed modifier records none",
     );
     assert_eq!(
         rows_mid_test(board_with_bare_asset(), &BASIC),

@@ -92,13 +92,15 @@ use card_dsl::dsl::{
     Trigger,
 };
 
+use serde::{Deserialize, Serialize};
+
 use crate::card_registry::CardRegistry;
 use crate::engine::abilities_in_effect;
 use crate::engine::board::{self, Placement};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::state::{
     AbilitySource, CardCode, CardInPlay, CardInstanceId, DifficultyBasis, GameState,
-    InvestigatorId, RecordedModifierKind,
+    InvestigatorId, ModifierOrigin, RecordedModifierKind,
 };
 
 /// Which entity's quantity is being asked about.
@@ -164,7 +166,7 @@ impl ReadContext {
 }
 
 /// What produced one contribution to a modified value.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ContributionSource {
     /// A card the sweep found on the board. `instance` is `None` for
     /// cards that have no in-play instance of their own — a location, an
@@ -175,16 +177,28 @@ pub enum ContributionSource {
         /// The contributing card's in-play instance, where it has one.
         instance: Option<CardInstanceId>,
     },
-    /// A recorded row queued by an earlier effect resolution, attributed
-    /// to the in-play instance that pushed it where one is known.
+    /// A card committed to the test, giving its matching and wild icons.
+    Committed {
+        /// The committed card's printed code.
+        code: CardCode,
+    },
+    /// A card a client previews, counted as if it were committed. Only
+    /// [`verdict_as_it_stands`](crate::engine::verdict_as_it_stands) given
+    /// previewed cards returns one; the engine's own reads preview none.
+    Previewed {
+        /// The previewed card's printed code.
+        code: CardCode,
+    },
+    /// A recorded row queued by an earlier effect resolution, named after the
+    /// origin the row stores.
     Recorded {
-        /// The instance whose ability pushed the row.
-        instance: Option<CardInstanceId>,
+        /// What the row came from, where the effect that pushed it knew.
+        origin: Option<ModifierOrigin>,
     },
 }
 
 /// One modifier's contribution to a modified value.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Contribution {
     /// What produced it.
     pub source: ContributionSource,
@@ -192,12 +206,23 @@ pub struct Contribution {
     pub delta: i8,
 }
 
+/// A value a test's determination puts in place of a whole quantity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Substitution {
+    /// The value the quantity has instead.
+    pub value: i32,
+    /// The determination that substituted it.
+    pub determination: Determination,
+    /// What latched that determination, where the effect that did knew.
+    pub origin: Option<ModifierOrigin>,
+}
+
 /// A modified value and its composition: the base value plus each
 /// active modifier attributed to its source.
 ///
 /// The breakdown is a product feature, not a debugging aid — it is what
 /// lets a client show why a combat value is 5.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModifierBreakdown {
     /// The base value — the printed number, until a card replaces it
     /// (Duke 02014's *"You attack with a base \[combat\] skill of 4."*,
@@ -208,7 +233,7 @@ pub struct ModifierBreakdown {
     /// The fold's **stage 5**: a value substituted for the whole quantity,
     /// overriding base, contributions and clamp alike.
     ///
-    /// `Some(0)` when the in-flight test's
+    /// A value of 0 when the in-flight test's
     /// [determination](test_determination) substitutes *this* quantity —
     /// the tester's total skill value on an automatic failure, the test's
     /// total difficulty on an automatic success
@@ -225,7 +250,7 @@ pub struct ModifierBreakdown {
     /// nothing either way about an automatic failure. Keeping the
     /// breakdown on both reads the same rule the same way rather than
     /// discarding information on the case the example does not cover.
-    pub substitution: Option<i32>,
+    pub substitution: Option<Substitution>,
 }
 
 impl ModifierBreakdown {
@@ -267,8 +292,8 @@ impl ModifierBreakdown {
     /// this query already folds.
     #[must_use]
     pub fn total(&self) -> i32 {
-        if let Some(substituted) = self.substitution {
-            return substituted;
+        if let Some(substitution) = &self.substitution {
+            return substitution.value;
         }
         self.contributions
             .iter()
@@ -349,6 +374,15 @@ pub fn modified_value(
 /// determination *is* one of those rows.
 #[must_use]
 pub fn test_determination(state: &GameState, context: ReadContext) -> Option<Determination> {
+    winning_determination(state, context).map(|(determination, _)| determination)
+}
+
+/// [`test_determination`], with the origin of the row that latched it: of
+/// several of the kind that wins, the first.
+fn winning_determination(
+    state: &GameState,
+    context: ReadContext,
+) -> Option<(Determination, Option<&ModifierOrigin>)> {
     let ReadContext::DuringTest(_) = context else {
         return None;
     };
@@ -361,17 +395,20 @@ pub fn test_determination(state: &GameState, context: ReadContext) -> Option<Det
         if !row.lifetime.applies_during_test(in_flight) {
             continue;
         }
+        let latched = (d, row.origin.as_ref());
         match d {
-            Determination::AutomaticFailure => return Some(Determination::AutomaticFailure),
-            Determination::AutomaticSuccess => found = Some(Determination::AutomaticSuccess),
+            Determination::AutomaticFailure => return Some(latched),
+            Determination::AutomaticSuccess => {
+                found.get_or_insert(latched);
+            }
         }
     }
     found
 }
 
 /// The fold's stage-5 substitution for one `target`/`quantity` pair:
-/// `Some(0)` when the test's determination replaces this quantity
-/// wholesale, `None` otherwise.
+/// a 0 when the test's determination replaces this quantity wholesale,
+/// `None` otherwise.
 ///
 /// `glossary/Automatic_Failure_Success.md`:
 ///
@@ -389,23 +426,23 @@ fn substitution(
     target: ModifierTarget,
     quantity: ModifiedQuantity,
     context: ReadContext,
-) -> Option<i32> {
-    let determination = test_determination(state, context)?;
+) -> Option<Substitution> {
+    let (determination, origin) = winning_determination(state, context)?;
     let test = state.current_skill_test()?;
-    match determination {
-        Determination::AutomaticFailure
-            if target == ModifierTarget::Investigator(test.investigator)
-                && quantity == ModifiedQuantity::Skill(test.skill) =>
-        {
-            Some(0)
+    let substituted = match determination {
+        Determination::AutomaticFailure => {
+            target == ModifierTarget::Investigator(test.investigator)
+                && quantity == ModifiedQuantity::Skill(test.skill)
         }
-        Determination::AutomaticSuccess
-            if target == ModifierTarget::Test && quantity == ModifiedQuantity::Difficulty =>
-        {
-            Some(0)
+        Determination::AutomaticSuccess => {
+            target == ModifierTarget::Test && quantity == ModifiedQuantity::Difficulty
         }
-        _ => None,
-    }
+    };
+    substituted.then_some(Substitution {
+        value: 0,
+        determination,
+        origin: origin.cloned(),
+    })
 }
 
 /// The in-flight test's difficulty: whatever its
@@ -664,9 +701,7 @@ fn collect_recorded(
         }
         // `AbilitySource::InPlay` is an **address** — *"any card instance in
         // play, wherever it sits"* — not a record that an ability was
-        // activated, so a recorded row's origin instance is one honestly. The
-        // row itself stays instance-valued: widening it would push the
-        // same narrowing one layer down onto `ContributionSource::Recorded`.
+        // activated, so a recorded row's source instance is one honestly.
         let eval_ctx = EvalContext::for_controller_with_optional_source(
             row.investigator,
             row.source.map(AbilitySource::InPlay),
@@ -676,7 +711,7 @@ fn collect_recorded(
         };
         out.push(Contribution {
             source: ContributionSource::Recorded {
-                instance: row.source,
+                origin: row.origin.clone(),
             },
             delta,
         });

@@ -11,11 +11,11 @@ fn the_clamp_is_applied_once_after_every_modifier() {
         base: 4,
         contributions: vec![
             Contribution {
-                source: ContributionSource::Recorded { instance: None },
+                source: ContributionSource::Recorded { origin: None },
                 delta: -8,
             },
             Contribution {
-                source: ContributionSource::Recorded { instance: None },
+                source: ContributionSource::Recorded { origin: None },
                 delta: 2,
             },
         ],

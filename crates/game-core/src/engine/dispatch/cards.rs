@@ -1330,11 +1330,11 @@ fn complete_play(cx: &mut Cx, investigator: InvestigatorId, card: CardCode) -> E
     // Combine the OnPlay effects into one Seq and push it for the drive loop,
     // below a PlayFromHand frame that holds the card and disposes of it (event →
     // discard; asset → enter play) once the effect pops.
+    let eval_ctx = EvalContext::for_controller(investigator).with_card_origin(card.clone());
     cx.state.continuations.push(PlayFromHandFrame {
         investigator,
         card: Some(card),
     });
-    let eval_ctx = EvalContext::for_controller(investigator);
     let on_play_effects: Vec<Effect> = abilities
         .iter()
         .filter(|a| a.trigger == Trigger::OnPlay)

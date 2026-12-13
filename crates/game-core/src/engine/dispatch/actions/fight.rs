@@ -12,7 +12,7 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::state::{
     AbilitySource, ActionResume, DamageSource, Enemy, EnemyId, GameState, InvestigatorId,
-    SkillKind, SkillTestFollowUp,
+    ModifierOrigin, SkillKind, SkillTestFollowUp,
 };
 
 /// The enemies a Fight may target: every enemy at `investigator`'s location, in
@@ -138,6 +138,9 @@ pub(crate) struct FightModification {
     pub skill_override: Option<SkillKind>,
     /// The card's *"If a \<symbol\> is revealed during this attack"*.
     pub reveal_clause: Option<RevealClause>,
+    /// The card the modification comes from, which the combat modifier is
+    /// named after. `None` for the basic action, which has no modification.
+    pub origin: Option<ModifierOrigin>,
 }
 
 /// Perform a **fight** against `enemy_id`: a Combat test (or the skill
@@ -281,11 +284,11 @@ fn attack_damage(
     let (source, resolved) = cx
         .state
         .current_skill_test()
-        .map_or((None, None), |t| (t.source, t.resolved));
+        .map_or((None, None), |t| (t.source, t.resolved.as_deref()));
     let mut ctx = EvalContext::for_controller_with_optional_source(investigator, source);
     ctx.set_chosen_enemy(enemy_id);
     if let Some(resolved) = resolved {
-        ctx.bind_resolved(&resolved);
+        ctx.bind_resolved(resolved);
     }
     let extra = match extra_damage {
         Some(expr) => {

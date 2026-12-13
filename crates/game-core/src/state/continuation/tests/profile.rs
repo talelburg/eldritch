@@ -352,7 +352,7 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         (
             Continuation::Effect(EffectFrame::Leaf {
                 effect: Box::new(Effect::Seq(vec![])),
-                ctx,
+                ctx: ctx.clone(),
                 prompt: None,
             }),
             profile(PROMPT, COMPLETE),
@@ -361,7 +361,7 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             Continuation::Effect(EffectFrame::Seq {
                 effects: vec![],
                 next: 0,
-                ctx,
+                ctx: ctx.clone(),
             }),
             profile(PROMPT, COMPLETE),
         ),
