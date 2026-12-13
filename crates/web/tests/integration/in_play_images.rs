@@ -29,6 +29,9 @@ use crate::common;
 const THIRTY_EIGHT: &str = "01006";
 /// Cover Up: a treachery that enters the threat area "with 3 clues on it".
 const COVER_UP: &str = "01007";
+/// The Necronomicon: an asset with neither health nor sanity that enters the
+/// threat area "with 3 horror on it".
+const THE_NECRONOMICON: &str = "01009";
 /// Beat Cop: an ally, health 2, sanity 2.
 const BEAT_COP: &str = "01018";
 /// Ghoul Minion: an enemy, health 2.
@@ -183,6 +186,34 @@ async fn an_in_play_card_whose_image_fails_shows_its_tile_and_hovers_its_card() 
     );
     assert_eq!(common::text_of(&card, ".card-name"), "Roland's .38 Special");
     common::unhover(&slot).await;
+}
+
+/// Regression for #1454: the horror on The Necronomicon, which prints no
+/// sanity, shows on its image and on the tile that stands in for it.
+#[wasm_bindgen_test]
+async fn the_horror_on_a_card_without_sanity_shows_on_its_image_and_its_tile() {
+    common::inject_style();
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .as_card("01002")
+                .threat_area([(THE_NECRONOMICON, horror(3))]),
+        )
+        .build();
+    let root = common::mount_board(
+        common::hello(state, EngineOutcome::Done),
+        &cards::TEST_REGISTRY,
+    )
+    .await
+    .root;
+    let slot = slot_named(&root, ".threat", "The Necronomicon");
+    assert_eq!(badges(&slot, "horror"), vec!["3"]);
+
+    common::fail_image(&common::one(&slot, "img")).await;
+    let tile = common::one(&slot, ".tile");
+    assert!(common::shown(&tile), "the tile stands in for the image");
+    assert_eq!(common::texts_in(&tile, ".chip--live"), vec!["horror 3"]);
 }
 
 #[wasm_bindgen_test]
