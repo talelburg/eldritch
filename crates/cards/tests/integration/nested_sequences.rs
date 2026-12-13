@@ -65,7 +65,7 @@ use game_core::event::Event;
 use game_core::state::{
     CardCode, CardInstanceId, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
 };
-use game_core::test_support::{enemy, location, seat, BoardLookup as _, StagedEnemy, TestSession};
+use game_core::test_support::{enemy, location, seat, BoardLookup as _, Share, StagedEnemy};
 
 /// Roland Banks (01001) — the example's investigator, and the source of the
 /// nested sequence that hangs off the Goat Spawn's defeat.
@@ -79,16 +79,6 @@ const AUTOMATIC_45: &str = "01016";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
 const SPAWN: EnemyId = EnemyId(7);
-
-/// Assign every contested point to `inst`, reproducing the example's "Roland
-/// assigns this damage to his Guard Dog". The distribution must be answered;
-/// the reaction window it leads to may be passed.
-fn assign_to(mut session: TestSession, inst: CardInstanceId) -> TestSession {
-    while !session.prompt().skippable {
-        session = session.pick(OptionTarget::CardInstance(inst));
-    }
-    session
-}
 
 fn guard_dog_damage(state: &GameState, inst: CardInstanceId) -> u8 {
     state.investigators[&INV]
@@ -148,7 +138,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         investigator: INV,
         source: PlaySource::Hand(0),
     });
-    let session = assign_to(session, dog);
+    let session = session.assign([(OptionTarget::CardInstance(dog), Share::damage(1))]);
     let state = session.state();
 
     // The assignment is made and **nothing is placed**: what is open is Guard

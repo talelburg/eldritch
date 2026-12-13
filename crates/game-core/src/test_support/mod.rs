@@ -286,7 +286,7 @@ fn test_registry_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
     abilities_for_terminal(code).or_else(|| abilities_for_test_cardtypes(code))
 }
 
-pub use deal::assert_effect_deal;
+pub use deal::{assert_effect_deal, Share};
 pub use deck::{act, agenda, objective_act, StagedAct, StagedAgenda};
 pub use fixtures::{
     awaiting_commit_input, awaiting_commit_input_for, awaiting_confirm_input,

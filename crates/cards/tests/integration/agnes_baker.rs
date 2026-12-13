@@ -25,7 +25,9 @@ use game_core::event::Event;
 use game_core::state::{
     ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase, SkillKind,
 };
-use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Printed, Seat, TestSession};
+use game_core::test_support::{
+    self, seat, AnyKind, BoardLookup as _, Printed, Seat, Share, TestSession,
+};
 use game_core::{assert_event, assert_no_event};
 
 const AGNES: &str = "01004";
@@ -138,7 +140,7 @@ fn her_reaction_to_abandoned_and_alone_waits_for_the_revelation_and_precedes_psy
 fn horror_fully_soaked_by_holy_rosary_does_not_offer_her_reaction() {
     let session = board(agnes().in_play([HOLY_ROSARY])).take_horror(INV, 1);
     let rosary = session.state().card(INV, HOLY_ROSARY);
-    let session = session.pick(rosary);
+    let session = session.assign([(rosary, Share::horror(1))]);
 
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().investigators[&INV].horror(), 0);
@@ -151,7 +153,7 @@ fn horror_partly_soaked_still_offers_her_reaction() {
     let session = board(agnes().in_play([HOLY_ROSARY])).take_horror(INV, 2);
     let rosary = session.state().card(INV, HOLY_ROSARY);
     let me = agnes_card(&session);
-    let session = session.pick(rosary).pick(me);
+    let session = session.assign([(rosary, Share::horror(1)), (me, Share::horror(1))]);
 
     let card = agnes_card(&session);
     assert_eq!(session.offered_at(&card), 1);

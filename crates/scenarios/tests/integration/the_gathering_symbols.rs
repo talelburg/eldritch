@@ -11,7 +11,7 @@ use game_core::state::{
     LocationId, SkillKind, TokenResolution,
 };
 use game_core::test_support::{
-    self, act, enemy, location, seat, BoardLookup as _, Printed, StagedLocation, TestSession,
+    self, act, enemy, location, seat, BoardLookup as _, Printed, Share, StagedLocation, TestSession,
 };
 use game_core::{assert_event, assert_event_count, assert_no_event};
 use scenarios::the_gathering;
@@ -188,17 +188,17 @@ const GUARD_DOG: &str = "01021"; // Ally, 3 health.
 #[test]
 fn tablet_immediate_damage_suspends_on_soak_without_redrawing() {
     // Tablet + ghoul deals immediate Damage(1) at ST.4. With Guard Dog (01021,
-    // health 3) controlled, that non-attack damage is distributed interactively
-    // (one PickSingle prompt) — the symbol effect suspends mid-ST.4. Resuming
-    // must finish the test from DetermineOutcome WITHOUT re-drawing the chaos
-    // token. (Symbol damage is effect-source, so no Guard Dog reaction window.)
+    // health 3) controlled, that non-attack damage is the player's to assign —
+    // the symbol effect suspends mid-ST.4. Resuming must finish the test from
+    // DetermineOutcome WITHOUT re-drawing the chaos token. (Symbol damage is
+    // effect-source, so no Guard Dog reaction window.)
     let state = gathering_board(ChaosToken::Tablet, 1, &[GUARD_DOG]);
     let dog = state.in_play(INV, GUARD_DOG);
 
     let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
         .test_skill(INV, SkillKind::Willpower, 0)
         .commit(&[]) // ST.2 commit window: commit nothing.
-        .pick(OptionTarget::CardInstance(dog)); // soak the 1 damage onto Guard Dog.
+        .assign([(OptionTarget::CardInstance(dog), Share::damage(1))]);
     session.assert_at_turn_menu(INV);
 
     let inv = &session.state().investigators[&INV];
@@ -251,7 +251,7 @@ fn drive_combat_test_soaking_onto_the_ally(state: GameState) -> (TestSession, Ca
         .skip()
         .commit(&[])
         .skip()
-        .pick(OptionTarget::CardInstance(cop));
+        .assign([(OptionTarget::CardInstance(cop), Share::damage(1))]);
     session.assert_at_turn_menu(INV);
     (session, cop)
 }

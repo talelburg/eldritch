@@ -36,7 +36,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId};
-use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 /// Dodge (01023): Neutral Tactic, Fast, before-attack cancel reaction.
@@ -275,8 +275,7 @@ fn guard_dog_retaliates_against_aoo_and_move_completes() {
     // Assign both AoO damage points onto Guard Dog → soak window opens.
     let session = session
         .take(&MOVE_TO_HALLWAY)
-        .pick(dog.clone())
-        .pick(dog.clone());
+        .assign([(dog.clone(), Share::damage(2))]);
     let state = session.state();
 
     assert!(

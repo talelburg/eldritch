@@ -33,7 +33,7 @@ use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
     AbilityAddress, AbilitySource, GameStateBuilder, InvestigatorId, LocationId,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, Share, TestSession};
 
 /// Psychosis 01099, printed: the real card's abilities and metadata.
 const PSYCHOSIS: &str = "01099";
@@ -226,7 +226,7 @@ fn prevented_horror_does_not_fire_psychosis() {
     let session = board(&[PSYCHOSIS, PREVENT]).take_horror(INV, 1);
     // Assigned to the investigator card, then cancelled in the window.
     let me = session.state().investigators[&INV].card_anchor();
-    let session = session.pick(me);
+    let session = session.assign([(me, Share::horror(1))]);
     let canceller = session.state().card(INV, PREVENT);
     let session = session.pick(canceller);
 

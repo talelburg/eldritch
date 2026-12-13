@@ -14,7 +14,7 @@ use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
-use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 const LEATHER_COAT: &str = "01072";
@@ -70,8 +70,11 @@ fn a_second_leather_coat_displaces_the_first_from_the_body_slot() {
 fn leather_coat_soaks_damage_until_its_two_health_is_spent() {
     let session = board(&[], true);
     let coat = coat(&session);
+    let me = session.state().investigators[&INV].card_anchor();
 
-    let session = session.take_damage(INV, 3).pick(coat.clone()).pick(coat);
+    let session = session
+        .take_damage(INV, 3)
+        .assign([(coat, Share::damage(2)), (me, Share::damage(1))]);
 
     // Two points on the coat defeat it; the third has nowhere else to go.
     let inv = &session.state().investigators[&INV];
