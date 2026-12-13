@@ -461,7 +461,7 @@ pub(super) fn condition_as_it_now_stands(
         } if bucket == EventTiming::When => TimingEvent::SkillTestResolved {
             investigator: *investigator,
             kind: *kind,
-            outcome: skill_test::outcome_of(skill_test::verdict(state, cards)),
+            outcome: skill_test::outcome_of(&skill_test::verdict(state, cards)),
         },
         _ => event.clone(),
     }

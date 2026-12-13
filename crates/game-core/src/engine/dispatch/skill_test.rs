@@ -1121,11 +1121,12 @@ fn record_token_contribution(
 /// outcome here instead of threading `succeeded`/`failed_by` through cursor
 /// payloads; the `.expect` is the structural witness that the test is past
 /// `DetermineOutcome` (the cursor never reaches these steps before it runs).
-fn resolved(cx: &Cx) -> ResolvedTest {
+fn resolved<'a>(cx: &'a Cx) -> &'a ResolvedTest {
     cx.state
         .current_skill_test()
         .expect("resolved: the SkillTest frame must persist")
         .resolved
+        .as_ref()
         .expect("resolved: set at the DetermineOutcome step (ST.5–ST.6) for every later step")
 }
 
@@ -1285,6 +1286,7 @@ fn apply_follow_up_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutc
 /// **before** the emit, so a suspending reaction window resumes past this step.
 fn determine_outcome_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutcome {
     let provisional = verdict(cx.state, cx.cards);
+    let outcome = outcome_of(&provisional);
     let t = cx
         .state
         .current_skill_test_mut()
@@ -1297,7 +1299,7 @@ fn determine_outcome_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOu
         &TimingEvent::SkillTestResolved {
             investigator,
             kind,
-            outcome: outcome_of(provisional),
+            outcome,
         },
     )
 }
@@ -1404,7 +1406,7 @@ pub fn verdict_as_it_stands(
 }
 
 /// The [`TestOutcome`] a verdict announces.
-pub(crate) fn outcome_of(resolved: ResolvedTest) -> TestOutcome {
+pub(crate) fn outcome_of(resolved: &ResolvedTest) -> TestOutcome {
     if resolved.succeeded {
         TestOutcome::Success
     } else {
@@ -1449,9 +1451,9 @@ pub(super) fn resolve_verdict(
         .state
         .current_skill_test_mut()
         .expect("resolve_verdict: the SkillTest frame must persist under its condition");
-    t.resolved = Some(fresh);
+    t.resolved = Some(fresh.clone());
     let skill = t.skill;
-    if outcome_of(fresh) != announced {
+    if outcome_of(&fresh) != announced {
         t.continuation = SkillTestStep::DetermineOutcome;
         coordinator::void_remaining_sequence(cx);
         return EngineOutcome::Done;
@@ -1662,7 +1664,7 @@ fn result_option(
         }
         St7Result::Addition { index } => {
             // Map the addition to the committed card that prints it.
-            let card = test.resolved.and_then(|resolved| {
+            let card = test.resolved.as_ref().and_then(|resolved| {
                 collect_result_contributions(
                     cards,
                     &test.committed,
@@ -1862,7 +1864,7 @@ fn apply_result(
         }),
     };
     if let Some((effect, mut ctx)) = pushed {
-        ctx.bind_resolved(&resolved_test);
+        ctx.bind_resolved(resolved_test);
         evaluator::push_effect(cx, &effect, ctx);
     }
 }

@@ -167,7 +167,7 @@ pub enum EachBinding {
 ///
 /// Keep the surface narrow: add a field only when an effect's evaluator
 /// actually reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct EvalContext {
     /// The investigator whose card-effect we're resolving — the
@@ -583,7 +583,7 @@ pub(crate) fn step_effect_frame(cx: &mut Cx) -> EngineOutcome {
     match cx.state.continuations.pop_expect::<EffectFrame>() {
         EffectFrame::Seq { effects, next, ctx } => {
             if next < effects.len() {
-                let child = frame_of(&effects[next], ctx);
+                let child = frame_of(&effects[next], ctx.clone());
                 cx.state
                     .continuations
                     .push(Continuation::Effect(EffectFrame::Seq {
@@ -607,7 +607,7 @@ pub(crate) fn step_effect_frame(cx: &mut Cx) -> EngineOutcome {
             else {
                 return EngineOutcome::Done;
             };
-            let mut body_ctx = ctx;
+            let mut body_ctx = ctx.clone();
             body_ctx.set_each(targets[at]);
             let child = frame_of(&body, body_ctx);
             cx.state
@@ -634,7 +634,7 @@ pub(crate) fn step_effect_frame(cx: &mut Cx) -> EngineOutcome {
 /// re-checks it ([`still_targetable`]), never re-resolves it, so the body
 /// cannot add a target to the walk it is part of.
 fn start_for_each(cx: &mut Cx, targets: ForEachTargets, body: &Effect, ctx: EvalContext) {
-    let targets = for_each_targets(cx.state, ctx, targets);
+    let targets = for_each_targets(cx.state, &ctx, targets);
     cx.state
         .continuations
         .push(Continuation::Effect(EffectFrame::ForEach {
@@ -656,7 +656,7 @@ fn start_for_each(cx: &mut Cx, targets: ForEachTargets, body: &Effect, ctx: Eval
 /// an enemy fan-out, and id order is deterministic for replay.
 fn for_each_targets(
     state: &GameState,
-    ctx: EvalContext,
+    ctx: &EvalContext,
     targets: ForEachTargets,
 ) -> Vec<EachBinding> {
     match targets {
@@ -735,7 +735,7 @@ fn push_designated_action(
 ) {
     push_effect_base(cx);
     if let Some(residual) = residual {
-        push_effect_frame(cx, residual, eval_ctx);
+        push_effect_frame(cx, residual, eval_ctx.clone());
     }
     cx.state
         .continuations
@@ -765,7 +765,7 @@ fn step_designated(
         _ => None,
     };
     let eval_ctx = if let Some(target) = target.filter(|_| eval_ctx.chosen_enemy().is_none()) {
-        match ground_designated_enemy(cx, eval_ctx, target) {
+        match ground_designated_enemy(cx, &eval_ctx, target) {
             Ok(ctx) => ctx,
             Err(Unbound::Stop(outcome)) => return outcome,
             Err(Unbound::Ask(prompt)) => {
@@ -971,14 +971,14 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
     // Ground any `Chosen` target this node carries before running it. On a 2+
     // candidate suspension, re-push this Leaf (the prompt) and surface the
     // AwaitingInput; resume re-steps with `chosen_option` set.
-    let eval_ctx = match ground_chosen_targets(cx, effect, eval_ctx) {
+    let eval_ctx = match ground_chosen_targets(cx, effect, &eval_ctx) {
         Ok(ctx) => ctx,
         Err(Unbound::Stop(outcome)) => return outcome,
         Err(Unbound::Ask(prompt)) => return suspend_leaf_in_place(cx, effect, eval_ctx, prompt),
     };
     match effect {
-        Effect::GainResources { target, amount } => gain_resources(cx, eval_ctx, *target, *amount),
-        Effect::DiscoverClue { from, count } => discover_clue(cx, eval_ctx, *from, *count),
+        Effect::GainResources { target, amount } => gain_resources(cx, &eval_ctx, *target, *amount),
+        Effect::DiscoverClue { from, count } => discover_clue(cx, &eval_ctx, *from, *count),
         Effect::Deal {
             kind,
             target,
@@ -993,12 +993,12 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
                     }
                 }
             };
-            deal_effect(cx, eval_ctx, *kind, *target, n, *direct)
+            deal_effect(cx, &eval_ctx, *kind, *target, n, *direct)
         }
         Effect::DealDamageToEnemy { target, amount } => {
-            deal_damage_to_enemy_effect(cx, eval_ctx, target, *amount)
+            deal_damage_to_enemy_effect(cx, &eval_ctx, target, *amount)
         }
-        Effect::Disengage { target } => match resolve_enemy_target(eval_ctx, target) {
+        Effect::Disengage { target } => match resolve_enemy_target(&eval_ctx, target) {
             Ok(enemy) => {
                 engagement::disengage_from(cx, enemy, eval_ctx.controller);
                 EngineOutcome::Done
@@ -1009,7 +1009,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         },
         // The shared evade exit, which queues the coordinator-owned
         // `EnemyEvaded` (ADR 0003): returned as is, with no work after it.
-        Effect::AutoEvade { target } => match resolve_enemy_target(eval_ctx, target) {
+        Effect::AutoEvade { target } => match resolve_enemy_target(&eval_ctx, target) {
             Ok(enemy) => actions::evade::evade_enemy(cx, eval_ctx.controller, enemy),
             Err(reason) => EngineOutcome::Rejected {
                 reason: reason.into(),
@@ -1019,7 +1019,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             kind,
             target,
             count,
-        } => heal_effect(cx, eval_ctx, *kind, *target, *count),
+        } => heal_effect(cx, &eval_ctx, *kind, *target, *count),
         Effect::Seq(_) => {
             cx.state
                 .continuations
@@ -1031,8 +1031,8 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             delta,
             scope,
             audience,
-        } => modify(cx, eval_ctx, *stat, *delta, *scope, *audience),
-        Effect::AutoResolve { determination } => auto_resolve(cx, eval_ctx, *determination),
+        } => modify(cx, &eval_ctx, *stat, *delta, *scope, *audience),
+        Effect::AutoResolve { determination } => auto_resolve(cx, &eval_ctx, *determination),
         Effect::If {
             condition,
             then,
@@ -1074,7 +1074,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::PlaceDoomOnCurrentAgenda { count, may_advance } => {
             apply_place_doom_on_current_agenda(cx, &eval_ctx, count, *may_advance)
         }
-        Effect::Native { tag } => step_native(cx, tag, eval_ctx, effect),
+        Effect::Native { tag } => step_native(cx, tag, &eval_ctx, effect),
         Effect::SkillTest {
             skill,
             difficulty,
@@ -1176,7 +1176,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         },
         Effect::BoostAttackDamage(amount) => boost_attack_damage_effect(cx, *amount),
         Effect::DiscoverAdditionalClues(amount) => discover_additional_clues_effect(cx, *amount),
-        Effect::DrawCards { target, count } => draw_cards_effect(cx, eval_ctx, *target, count),
+        Effect::DrawCards { target, count } => draw_cards_effect(cx, &eval_ctx, *target, count),
         Effect::SearchDeck {
             target,
             scope,
@@ -1251,7 +1251,7 @@ fn step_choose_one(
     let live: Vec<usize> = branches
         .iter()
         .enumerate()
-        .filter(|(_, branch)| effect_can_change_state(cx.state, eval_ctx, &branch.effect))
+        .filter(|(_, branch)| effect_can_change_state(cx.state, &eval_ctx, &branch.effect))
         .map(|(i, _)| i)
         .collect();
     if live.is_empty() && !branches.is_empty() {
@@ -1261,7 +1261,7 @@ fn step_choose_one(
         cx.state
             .continuations
             .push(Continuation::Effect(frame_of(&branches[i].effect, {
-                let mut ctx = eval_ctx;
+                let mut ctx = eval_ctx.clone();
                 ctx.set_chosen_option(None);
                 ctx
             })));
@@ -1325,7 +1325,7 @@ fn step_choose_investigator(
     let candidates = investigator_candidates(cx.state, eval_ctx.controller, scope);
     let picked = pick_investigator(
         cx,
-        eval_ctx,
+        &eval_ctx,
         &candidates,
         "ChooseInvestigator: no investigator in scope",
         EvalContext::set_kept_investigator,
@@ -1354,7 +1354,7 @@ fn step_choose_investigator(
 /// pending. The apply's snapshot rollback then undoes its writes. Otherwise
 /// the exits it called after that work are parked beneath it as the native's
 /// tail (ADR 0020).
-fn step_native(cx: &mut Cx, tag: &str, eval_ctx: EvalContext, node: &Effect) -> EngineOutcome {
+fn step_native(cx: &mut Cx, tag: &str, eval_ctx: &EvalContext, node: &Effect) -> EngineOutcome {
     let Some(f) = (cx.cards.native_effect_for)(tag) else {
         return EngineOutcome::Rejected {
             reason: format!("Native effect {tag:?}: no handler registered").into(),
@@ -1368,9 +1368,9 @@ fn step_native(cx: &mut Cx, tag: &str, eval_ctx: EvalContext, node: &Effect) -> 
             scenario: cx.scenario,
         },
         node,
-        eval_ctx,
+        eval_ctx.clone(),
     );
-    let outcome = f(&mut native_cx, &eval_ctx);
+    let outcome = f(&mut native_cx, eval_ctx);
     let written = native_cx.written();
     let suspended = native_cx.suspended();
     if native_cx.read_after_deferral() {
@@ -1416,11 +1416,11 @@ fn step_native(cx: &mut Cx, tag: &str, eval_ctx: EvalContext, node: &Effect) -> 
 /// resolution, no event).
 fn draw_cards_effect(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     target: InvestigatorTarget,
     count: &IntExpr,
 ) -> EngineOutcome {
-    let count = match eval_int_expr(cx.state, cx.cards, &eval_ctx, count) {
+    let count = match eval_int_expr(cx.state, cx.cards, eval_ctx, count) {
         Ok(v) => u8::try_from(v.max(0)).unwrap_or(u8::MAX),
         Err(reason) => {
             return EngineOutcome::Rejected {
@@ -1468,7 +1468,7 @@ fn apply_search_deck(
 ) -> EngineOutcome {
     // 1. Whose deck. `Chosen` is bound by ground_chosen_targets; You/Active
     //    resolve directly.
-    let who = match resolve_investigator_target(cx.state, eval_ctx, target) {
+    let who = match resolve_investigator_target(cx.state, &eval_ctx, target) {
         Ok(id) => id,
         Err(reason) => {
             return EngineOutcome::Rejected {
@@ -1884,7 +1884,7 @@ pub(crate) fn eval_int_expr(
 /// effect carries the scope still lands here.
 fn modify(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     stat: Stat,
     delta: i8,
     scope: ModifierScope,
@@ -1996,7 +1996,11 @@ fn modify(
 /// determination belongs to the test, and a card may latch one on a test
 /// another investigator is taking. `source` is the effect's own, so the
 /// event and the row agree on attribution.
-fn auto_resolve(cx: &mut Cx, eval_ctx: EvalContext, determination: Determination) -> EngineOutcome {
+fn auto_resolve(
+    cx: &mut Cx,
+    eval_ctx: &EvalContext,
+    determination: Determination,
+) -> EngineOutcome {
     let Some(test) = cx.state.current_skill_test() else {
         return EngineOutcome::Rejected {
             reason: format!(
@@ -2027,7 +2031,7 @@ fn auto_resolve(cx: &mut Cx, eval_ctx: EvalContext, determination: Determination
 
 fn gain_resources(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     target: InvestigatorTarget,
     amount: u8,
 ) -> EngineOutcome {
@@ -2060,7 +2064,7 @@ fn gain_resources(
 
 fn discover_clue(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     from: LocationTarget,
     count: u8,
 ) -> EngineOutcome {
@@ -2242,7 +2246,7 @@ pub(crate) fn perform_discovery(
 /// it. `amount == 0` is a no-op.
 fn deal_effect(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     kind: HarmKind,
     target: InvestigatorTarget,
     amount: u8,
@@ -2286,7 +2290,7 @@ fn deal_effect(
 /// triggers fire. `amount == 0` is a no-op.
 fn deal_damage_to_enemy_effect(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     target: &EnemyTarget,
     amount: u8,
 ) -> EngineOutcome {
@@ -2310,7 +2314,7 @@ fn deal_damage_to_enemy_effect(
 /// when something was healed. `count == 0` (or nothing to heal) is a no-op.
 fn heal_effect(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     kind: HarmKind,
     target: InvestigatorTarget,
     count: u8,
@@ -2443,7 +2447,7 @@ fn apply_place_doom_on_current_agenda(
 fn ground_chosen_targets(
     cx: &mut Cx,
     effect: &Effect,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
 ) -> Result<EvalContext, Unbound> {
     let inv_target = match effect {
         Effect::GainResources { target, .. }
@@ -2485,7 +2489,7 @@ fn ground_chosen_targets(
         }
     }
 
-    Ok(eval_ctx)
+    Ok(eval_ctx.clone())
 }
 
 /// Why grounding a node's target did not bind it.
@@ -2543,7 +2547,7 @@ fn picked_or_reject<T>(grounded: Grounded<T>, empty_reason: &'static str) -> Res
 /// rejects.
 fn ground_investigator_choice(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     scope: LocationSet,
     effect: &Effect,
 ) -> Result<EvalContext, Unbound> {
@@ -2573,7 +2577,7 @@ fn ground_investigator_choice(
 /// `empty_reason`.
 fn pick_investigator(
     cx: &Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     candidates: &[InvestigatorId],
     empty_reason: &'static str,
     bind: fn(&mut EvalContext, InvestigatorId),
@@ -2582,14 +2586,14 @@ fn pick_investigator(
         choice::resolve_grounded_choice(
             cx.state,
             cx.cards,
-            &eval_ctx,
+            eval_ctx,
             candidates,
             "Choose an investigator",
             |id| cx.state.investigators[id].card_anchor(),
         ),
         empty_reason,
     )?;
-    let mut ctx = eval_ctx;
+    let mut ctx = eval_ctx.clone();
     bind(&mut ctx, id);
     ctx.set_chosen_option(None);
     Ok(ctx)
@@ -2600,7 +2604,7 @@ fn pick_investigator(
 /// or suspends in place.
 fn ground_location_choice(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     set: LocationSet,
 ) -> Result<EvalContext, Unbound> {
     let candidates = location_candidates(cx.state, eval_ctx.controller, set);
@@ -2608,14 +2612,14 @@ fn ground_location_choice(
         choice::resolve_grounded_choice(
             cx.state,
             cx.cards,
-            &eval_ctx,
+            eval_ctx,
             &candidates,
             "Choose a location",
             |id| OptionTarget::Location(*id),
         ),
         "Chosen location: no candidate in scope",
     )?;
-    let mut ctx = eval_ctx;
+    let mut ctx = eval_ctx.clone();
     ctx.set_chosen_location(id);
     ctx.set_chosen_option(None);
     Ok(ctx)
@@ -2625,7 +2629,7 @@ fn ground_location_choice(
 /// `combat::enemies_in_scope`. Binds `chosen_enemy`, or suspends in place.
 fn ground_enemy_choice(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     scope: &EnemyScope,
 ) -> Result<EvalContext, Unbound> {
     let candidates = combat::enemies_in_scope(cx.state, cx.cards, eval_ctx.controller, scope);
@@ -2633,14 +2637,14 @@ fn ground_enemy_choice(
         choice::resolve_grounded_choice(
             cx.state,
             cx.cards,
-            &eval_ctx,
+            eval_ctx,
             &candidates,
             "Choose an enemy",
             |id| OptionTarget::Enemy(*id),
         ),
         "Chosen enemy: no candidate in scope",
     )?;
-    let mut ctx = eval_ctx;
+    let mut ctx = eval_ctx.clone();
     ctx.set_chosen_enemy(id);
     ctx.set_chosen_option(None);
     Ok(ctx)
@@ -2674,7 +2678,7 @@ enum DesignatedTarget {
 /// is set and `resolve_grounded_choice` picks from the same deterministic list.
 fn ground_designated_enemy(
     cx: &mut Cx,
-    eval_ctx: EvalContext,
+    eval_ctx: &EvalContext,
     target: DesignatedTarget,
 ) -> Result<EvalContext, Unbound> {
     let (candidates, prompt, none) = match target {
@@ -2690,12 +2694,12 @@ fn ground_designated_enemy(
         ),
     };
     let id = picked_or_reject(
-        choice::resolve_grounded_choice(cx.state, cx.cards, &eval_ctx, &candidates, prompt, |id| {
+        choice::resolve_grounded_choice(cx.state, cx.cards, eval_ctx, &candidates, prompt, |id| {
             OptionTarget::Enemy(*id)
         }),
         none,
     )?;
-    let mut ctx = eval_ctx;
+    let mut ctx = eval_ctx.clone();
     ctx.set_chosen_enemy(id);
     ctx.set_chosen_option(None);
     Ok(ctx)
@@ -2766,7 +2770,7 @@ fn location_candidates(
 /// "the player who triggered this" — it doesn't depend on phase.
 fn resolve_investigator_target(
     state: &GameState,
-    ctx: EvalContext,
+    ctx: &EvalContext,
     target: InvestigatorTarget,
 ) -> Result<InvestigatorId, &'static str> {
     match target {
@@ -2805,7 +2809,7 @@ fn resolve_investigator_target(
 /// no-op detection stays with the card's `eligibility` predicate.
 pub(crate) fn effect_can_change_state(
     state: &GameState,
-    ctx: EvalContext,
+    ctx: &EvalContext,
     effect: &Effect,
 ) -> bool {
     match effect {
@@ -2891,9 +2895,9 @@ pub(crate) fn effect_can_change_state(
         Effect::ForEach { targets, body } => for_each_targets(state, ctx, *targets)
             .into_iter()
             .any(|target| {
-                let mut body_ctx = ctx;
+                let mut body_ctx = ctx.clone();
                 body_ctx.set_each(target);
-                effect_can_change_state(state, body_ctx, body)
+                effect_can_change_state(state, &body_ctx, body)
             }),
         // Choosing an investigator changes state iff `then` can with some
         // candidate kept: with none in scope grounding rejects, so the ability
@@ -2902,9 +2906,9 @@ pub(crate) fn effect_can_change_state(
             investigator_candidates(state, ctx.controller, *scope)
                 .into_iter()
                 .any(|id| {
-                    let mut then_ctx = ctx;
+                    let mut then_ctx = ctx.clone();
                     then_ctx.set_kept_investigator(id);
-                    effect_can_change_state(state, then_ctx, then)
+                    effect_can_change_state(state, &then_ctx, then)
                 })
         }
         // A sequence changes state iff any step can (an empty `Seq` is inert).
@@ -2924,7 +2928,7 @@ pub(crate) fn effect_can_change_state(
 /// Whether a chosen-enemy effect over `scope` has an enemy to choose: the bound
 /// one, or some enemy in the scope before its exemption (see the
 /// `DealDamageToEnemy` arm of [`effect_can_change_state`]).
-fn any_enemy_in_scope(state: &GameState, ctx: EvalContext, scope: &EnemyScope) -> bool {
+fn any_enemy_in_scope(state: &GameState, ctx: &EvalContext, scope: &EnemyScope) -> bool {
     ctx.chosen_enemy().is_some()
         || !combat::enemies_in_scope_before_exemption(state, ctx.controller, scope).is_empty()
 }
@@ -2945,7 +2949,7 @@ fn any_enemy_in_scope(state: &GameState, ctx: EvalContext, scope: &EnemyScope) -
 /// invert the conservative posture and silently suppress a meaningful ability.
 fn any_eligible_investigator_target(
     state: &GameState,
-    ctx: EvalContext,
+    ctx: &EvalContext,
     effect: &Effect,
     target: InvestigatorTarget,
 ) -> bool {
@@ -2990,7 +2994,7 @@ fn investigator_target_eligible(state: &GameState, effect: &Effect, id: Investig
 
 fn resolve_location_target(
     state: &GameState,
-    ctx: EvalContext,
+    ctx: &EvalContext,
     target: LocationTarget,
 ) -> Result<LocationId, &'static str> {
     match target {
@@ -3015,7 +3019,7 @@ fn resolve_location_target(
     }
 }
 
-fn resolve_enemy_target(ctx: EvalContext, target: &EnemyTarget) -> Result<EnemyId, &'static str> {
+fn resolve_enemy_target(ctx: &EvalContext, target: &EnemyTarget) -> Result<EnemyId, &'static str> {
     match target {
         EnemyTarget::Chosen(_) => ctx.chosen_enemy().ok_or(
             "EnemyTarget::Chosen resolved before target-grounding bound it \

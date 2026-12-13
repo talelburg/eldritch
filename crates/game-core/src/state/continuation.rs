@@ -1661,14 +1661,13 @@ pub struct InFlightSkillTest {
 /// driver step.
 ///
 /// One source of truth, rather than routing the same fields through each
-/// [`SkillTestStep`] payload. `Copy` (all scalar fields) so the driver reads it
-/// cheaply; the revealed token's result-conditional *effects* are looked up
-/// again at ST.7 from [`InFlightSkillTest::revealed`].
+/// [`SkillTestStep`] payload. The revealed token's result-conditional *effects*
+/// are looked up again at ST.7 from [`InFlightSkillTest::revealed`].
 ///
 /// [`verdict_as_it_stands`](crate::engine::verdict_as_it_stands) returns one
 /// too, unstored: the verdict as it would be if it were determined at that
 /// read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedTest {
     /// Whether the test passed: the test's determination where it has one,
     /// and `total >= difficulty` otherwise.

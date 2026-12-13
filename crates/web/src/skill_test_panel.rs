@@ -295,7 +295,12 @@ pub fn provisional_verdict(state: &ClientState) -> Option<String> {
     if state.last_skill_test_result.is_some() {
         return None;
     }
-    let resolved = state.game.as_ref()?.current_skill_test()?.resolved?;
+    let resolved = state
+        .game
+        .as_ref()?
+        .current_skill_test()?
+        .resolved
+        .as_ref()?;
     Some(match (resolved.determination, resolved.succeeded) {
         (Some(Determination::AutomaticFailure), _) => format!("Failing{}", names::AUTO_FAIL_NOTE),
         (Some(Determination::AutomaticSuccess), _) => {

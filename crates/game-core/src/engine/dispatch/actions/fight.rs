@@ -281,11 +281,11 @@ fn attack_damage(
     let (source, resolved) = cx
         .state
         .current_skill_test()
-        .map_or((None, None), |t| (t.source, t.resolved));
+        .map_or((None, None), |t| (t.source, t.resolved.as_ref()));
     let mut ctx = EvalContext::for_controller_with_optional_source(investigator, source);
     ctx.set_chosen_enemy(enemy_id);
     if let Some(resolved) = resolved {
-        ctx.bind_resolved(&resolved);
+        ctx.bind_resolved(resolved);
     }
     let extra = match extra_damage {
         Some(expr) => {
