@@ -9,10 +9,9 @@ use game_core::engine::EngineOutcome;
 use game_core::state::{GameStateBuilder, UseKind};
 use game_core::test_support::{clues, horror, seat, uses};
 use leptos::prelude::*;
-use leptos::task;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
-use web_sys::{Element, MouseEvent, MouseEventInit};
+use web_sys::Element;
 
 use crate::common;
 
@@ -142,18 +141,12 @@ async fn a_tiles_popover_stays_on_screen_at_the_windows_corner() {
             .as_f64()
             .expect("a number"),
     );
-    let init = MouseEventInit::new();
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a window's size in CSS pixels fits an i32"
     )]
-    {
-        init.set_client_x(width as i32 - 5);
-        init.set_client_y(height as i32 - 5);
-    }
-    let enter = MouseEvent::new_with_mouse_event_init_dict("mouseenter", &init).expect("event");
-    slot.dispatch_event(&enter).expect("dispatch");
-    task::tick().await;
+    let corner = (width as i32 - 5, height as i32 - 5);
+    common::hover_at(&slot, corner.0, corner.1).await;
 
     let popover = common::one(&slot, ".popover").get_bounding_client_rect();
     assert!(

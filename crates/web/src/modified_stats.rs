@@ -61,8 +61,15 @@ pub fn modifier_label(
     value: &ModifierBreakdown,
     cards: &CardRegistry,
 ) -> Option<String> {
-    let total = value.total();
-    if total == value.base {
+    let list = modifier_list(value, cards)?;
+    Some(format!("{name} {}: {list}", value.total()))
+}
+
+/// What `value` is made of, in words: *"printed 4, Beat Cop +1"*, with one
+/// entry per contributing card. `None` when `value` equals its base.
+#[must_use]
+pub fn modifier_list(value: &ModifierBreakdown, cards: &CardRegistry) -> Option<String> {
+    if value.total() == value.base {
         return None;
     }
     let modifiers: String = value
@@ -73,7 +80,7 @@ pub fn modifier_label(
             [", ", &card, &format!(" {:+}", contribution.delta)].concat()
         })
         .collect();
-    Some(format!("{name} {total}: printed {}{modifiers}", value.base))
+    Some(format!("printed {}{modifiers}", value.base))
 }
 
 /// The card behind `contribution`, one read outside a skill test.

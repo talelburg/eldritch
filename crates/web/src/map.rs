@@ -17,7 +17,7 @@ use leptos::prelude::*;
 use crate::badge::{in_play_badges, Badge, BadgeKind};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
-use crate::popover::{Hover, Popover};
+use crate::popover::{Hover, Popover, TextPopover};
 use crate::prompt_layout::OpenTabSignal;
 use crate::{card, names, registry};
 
@@ -115,15 +115,15 @@ fn cell_centre((col, row): (u16, u16), (cols, rows): (u16, u16)) -> (f32, f32) {
 
 /// One numeral in a location's text header, the fallback a node shows when its
 /// card image fails: the class that gives it its shape and colour, the numeral
-/// itself, and the words it carries only as a tooltip.
+/// itself, and the words only its name and its popover carry.
 ///
 /// The header is `[shroud] Name [clues]`, so each quantity is read by its
 /// position and its colour; the words "shroud" and "clues" are gone from the
-/// face of the card and survive only in `title`.
+/// face of the card.
 struct HeaderBadge {
     class: &'static str,
     text: String,
-    title: String,
+    words: String,
 }
 
 impl HeaderBadge {
@@ -137,7 +137,7 @@ impl HeaderBadge {
         Self {
             class: "badge badge--unknown",
             text: "?".to_string(),
-            title: format!("unrevealed: no {quantity} value"),
+            words: format!("unrevealed: no {quantity} value"),
         }
     }
 
@@ -148,7 +148,7 @@ impl HeaderBadge {
         Self {
             class: "badge badge--shroud",
             text: loc.shroud.to_string(),
-            title: format!("shroud {}", loc.shroud),
+            words: format!("shroud {}", loc.shroud),
         }
     }
 
@@ -161,12 +161,23 @@ impl HeaderBadge {
         (loc.clues > 0).then(|| Self {
             class: "badge badge--clues",
             text: loc.clues.to_string(),
-            title: format!("clues {}", loc.clues),
+            words: format!("clues {}", loc.clues),
         })
     }
 
-    fn into_view(self) -> impl IntoView {
-        view! { <span class=self.class title=self.title>{self.text}</span> }
+    /// The badge, and the popover of its words, which opens in place of the one
+    /// of the `node` it is in. The popover goes in the node rather than in the
+    /// badge, whose `clip-path` would cut it away.
+    fn into_views(self, node: Hover) -> (impl IntoView, impl IntoView) {
+        let Self { class, text, words } = self;
+        let hover = Hover::new();
+        let handlers = hover_inside(hover, node);
+        (
+            view! {
+                <span class=class role="img" aria-label=words.clone() {..handlers}>{text}</span>
+            },
+            view! { <TextPopover hover=hover text=words/> },
+        )
     }
 }
 
@@ -234,21 +245,23 @@ fn connection_lines(
 /// opens: an **art crop** of `code`'s card image (`card_image::Frame::Marker`)
 /// with `badges` on its corners, falling back to `token`, the text token,
 /// when the image fails; and the whole card image, which falls back to the
-/// whole `Card` (`in_play`'s live state on it, for a card in play).
+/// whole `Card` (`in_play`'s live state on it, for a card in play), over `note`.
 fn marker_with_popover(
     code: &CardCode,
     in_play: Option<CardInPlay>,
     badges: impl IntoIterator<Item = Badge>,
     token: impl IntoView + 'static,
+    note: Option<String>,
     hover: Hover,
 ) -> impl IntoView {
-    card::image_with_popover(code.clone(), Frame::Marker, badges, token, in_play, hover)
+    let code = code.clone();
+    card::image_with_popover(code, Frame::Marker, badges, token, in_play, note, hover)
 }
 
-/// The pointer handlers of a rail occupant hosting `hover`, inside the node
-/// hosting `node`: the marker's popover opens in place of the node's, never
-/// beside it ([`Hover::closed_over`]).
-fn rail_hover_handlers(hover: Hover, node: Hover) -> impl Attribute {
+/// The pointer handlers of something hosting `hover` (a rail occupant, a header
+/// badge) inside the node hosting `node`: its popover opens in place of the
+/// node's, never beside it ([`Hover::closed_over`]).
+fn hover_inside(hover: Hover, node: Hover) -> impl Attribute {
     (hover.handlers(), node.closed_over())
 }
 
@@ -291,9 +304,9 @@ fn card_token(
             class=format!("rail-marker {class}")
             class:actionable=actionable
             class:rail-marker--exhausted={exhausted}
-            {..rail_hover_handlers(hover, node_hover)}
+            {..hover_inside(hover, node_hover)}
         >
-            {marker_with_popover(&card.code, Some(card.clone()), badges, token, hover)}
+            {marker_with_popover(&card.code, Some(card.clone()), badges, token, None, hover)}
             {
                 // wasm-only: the trigger + menu read/submit via web_sys / the
                 // wasm-only OutboundTx. On host the block is empty; `menu_opts`
@@ -398,7 +411,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                 .map(|i| {
                     // Name only: in a row this short, three tokens of stats
                     // would push the node into the row below. The stats are
-                    // the investigator's panel's, and the title's.
+                    // the investigator's panel's, and the popover's.
                     let stats = format!(
                         "{}/{} hp · {}/{} san · clues {}",
                         i.damage(),
@@ -412,22 +425,25 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                     let investigator = i.id;
                     let token = view! { <span class="token-name">{i.name.clone()}</span> };
                     let marker_hover = Hover::new();
+                    let note = Some(stats.clone());
                     view! {
                         <div
                             class="rail-marker inv-token"
-                            title=stats
+                            role="group"
+                            aria-label=stats
                             on:click=move |_| {
                                 if let Some(signal) = open_tab_signal {
                                     signal.click(investigator);
                                 }
                             }
-                            {..rail_hover_handlers(marker_hover, hover)}
+                            {..hover_inside(marker_hover, hover)}
                         >
                             {marker_with_popover(
                                 &i.investigator_card.code,
                                 None,
                                 None,
                                 token,
+                                note,
                                 marker_hover,
                             )}
                         </div>
@@ -451,9 +467,9 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                         <div
                             class="rail-marker enemy-token"
                             class:rail-marker--exhausted={e.exhausted}
-                            {..rail_hover_handlers(marker_hover, hover)}
+                            {..hover_inside(marker_hover, hover)}
                         >
-                            {marker_with_popover(&e.code, None, badge, token, marker_hover)}
+                            {marker_with_popover(&e.code, None, badge, token, None, marker_hover)}
                         </div>
                     }
                 })
@@ -520,15 +536,19 @@ pub fn location_map(game: &GameState) -> impl IntoView {
             let badge = location_badge(loc);
             // The fallback is the text card: a header of shroud, name and
             // clues, the three things a player acts on every turn.
+            let (shroud, shroud_popover) = HeaderBadge::shroud(loc).into_views(hover);
+            let (clues, clues_popover) = HeaderBadge::clues(loc)
+                .map(|badge| badge.into_views(hover))
+                .unzip();
             let header = view! {
                 <div class="loc-card">
                     <div class="loc-head">
-                        {HeaderBadge::shroud(loc).into_view()}
+                        {shroud}
                         // The name wraps in the narrow card, and carries
                         // its full text as a title too.
                         <span class="loc-name" title=loc.name.clone()>{loc.name.clone()}</span>
-                        {match HeaderBadge::clues(loc) {
-                            Some(clues) => clues.into_view().into_any(),
+                        {match clues {
+                            Some(clues) => clues.into_any(),
                             None => view! { <span class="badge-slot"></span> }.into_any(),
                         }}
                     </div>
@@ -538,7 +558,6 @@ pub fn location_map(game: &GameState) -> impl IntoView {
             view! {
                 <div
                     class=node_class
-                    class:popover-open=move || hover.is_open()
                     data-loc=loc.name.clone()
                     style={style}
                     {..hover.handlers()}
@@ -554,6 +573,8 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                             location_popover(&popover_name, revealed, meta),
                         )}
                     </Popover>
+                    {shroud_popover}
+                    {clues_popover}
                     // The satellite rail: one square art-crop marker per
                     // occupant, laid out beside the card rather than inside
                     // it, so a long printed text can never push one out of

@@ -175,6 +175,37 @@ async fn hovering_a_marker_shows_the_whole_card_image() {
     common::unhover(&study).await;
 }
 
+/// Roland's stats, which his marker has no room for, are in the popover with
+/// his card image, and the marker is named for them.
+#[wasm_bindgen_test]
+async fn an_investigators_marker_opens_their_card_image_over_their_stats() {
+    let root = mount().await;
+    let study = common::study_node(&root);
+    let host = common::one(&study, ".inv-token");
+    let stats = "0/9 hp · 0/5 san · clues 0";
+    common::assert_named(&host, stats);
+    assert_eq!(host.get_attribute("role").as_deref(), Some("group"));
+
+    common::hover(&study).await;
+    common::hover(&host).await;
+    let popover = common::one(&study, ".popover");
+    let img = common::one(&popover, "img");
+    common::assert_card_image(&img, "01001.png", "Roland Banks");
+    let note = common::one(&popover, ".popover-note");
+    assert_eq!(note.text_content().as_deref(), Some(stats));
+    assert!(
+        note.get_bounding_client_rect().top() >= img.get_bounding_client_rect().bottom(),
+        "under the image"
+    );
+    assert_ne!(
+        common::computed(&note, "background-color"),
+        "rgba(0, 0, 0, 0)",
+        "on a ground of its own: the popover drops its frame around an image"
+    );
+    common::unhover(&host).await;
+    common::unhover(&study).await;
+}
+
 /// The rail beside the card is a column of markers, no wider than a
 /// full-size marker: the space beside the card is what the map gives up per
 /// node, so a rail wider than its markers makes every location smaller for

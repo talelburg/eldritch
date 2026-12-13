@@ -180,3 +180,15 @@ pub fn Popover(hover: Hover, children: ChildrenFn) -> impl IntoView {
         })
     }
 }
+
+/// A [`Popover`] that says `text` and nothing else, fitted to it.
+#[component]
+pub fn TextPopover(hover: Hover, #[prop(into)] text: String) -> impl IntoView {
+    view! { <Popover hover=hover>{text_line(text.clone())}</Popover> }
+}
+
+/// A popover's line of plain text. `style.css` fits a popover holding one to
+/// its content.
+pub(crate) fn text_line(text: String) -> impl IntoView {
+    view! { <div class="popover-text">{text}</div> }
+}

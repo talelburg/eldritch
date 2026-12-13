@@ -12,11 +12,14 @@ use game_core::engine::OptionTarget;
 use game_core::state::Enemy;
 use leptos::prelude::*;
 
-use crate::badge::{Badge, BadgeKind};
+use crate::badge::{self, Badge, BadgeKind, SlotHovers};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
-use crate::popover::{Hover, Popover};
+use crate::popover::{Hover, Popover, TextPopover};
 use crate::{card, registry};
+
+/// What the three numbers on an enemy's tile are, in order.
+const STATS_IN_WORDS: &str = "fight · health · evade";
 
 /// Combat stat chips for an enemy: fight, evade, health (damage/max), attack
 /// (damage + horror), in that order.
@@ -96,7 +99,9 @@ fn enemy_face(enemy: &Enemy) -> impl IntoView {
 /// hover popover. Exhausted, its slot is `.card-slot--exhausted`, turned as an
 /// exhausted card in play is. Its image falls back to a tile (its name, its
 /// fight, health and evade, and the damage on it) and the hover's to the whole
-/// card. The slot glows and opens a context menu of its offered actions
+/// card. The damage badge and the tile's stats open popovers of their own in
+/// its place, rendered in the slot, outside the turned image and the faded
+/// tile. The slot glows and opens a context menu of its offered actions
 /// (Fight / Evade) when the live prompt anchors any to it.
 #[expect(
     clippy::needless_pass_by_value,
@@ -109,6 +114,8 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
     let actionable = !menu_opts.is_empty();
     let open = RwSignal::new(None::<(i32, i32)>);
     let hover = Hover::beside_menu(open);
+    let hovers = SlotHovers::new(hover);
+    let stats_hover = Hover::new();
     let face = enemy.clone();
     let tile_class = card::exhaustible_class("tile card--enemy", enemy.exhausted);
     let image = CardImage::front(&enemy.code);
@@ -126,13 +133,24 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
                 <span class="tile-name">{enemy.name.clone()}</span>
             </div>
             <div class="tile-icons">
-                <span class="chip chip--enemy-stat" title="fight · health · evade">{stats}</span>
+                <span
+                    class="chip chip--enemy-stat"
+                    role="group"
+                    aria-label={STATS_IN_WORDS}
+                    {..(stats_hover.handlers(), hover.closed_over())}
+                >
+                    {stats}
+                </span>
                 {enemy.exhausted.then(|| view! { <span class="tile-exhausted">"Exhausted"</span> })}
                 {damage}
             </div>
         </div>
     };
-    let in_slot = image.view_with_badges(Frame::Slot, badge.clone(), Some(hover), tile);
+    let badges = {
+        let badge = badge.clone();
+        move || badge.clone().into_iter().collect()
+    };
+    let in_slot = image.view_with_badges(Frame::Slot, badge.clone(), Some(hovers), tile);
     view! {
         <div
             class="card-slot"
@@ -144,6 +162,8 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
             <Popover hover=hover>
                 {image.view_with_badges(Frame::Hover, badge.clone(), None, enemy_face(&face))}
             </Popover>
+            {badge::badge_popovers(badges, hovers)}
+            <TextPopover hover=stats_hover text={STATS_IN_WORDS}/>
             {
                 // wasm-only trigger + menu (web_sys / OutboundTx); host: empty,
                 // `menu_opts` used above by `actionable` (no unused-var warning).

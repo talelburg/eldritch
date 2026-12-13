@@ -646,9 +646,10 @@ a { color: var(--accent); }
    `.has-menu` rather than on `.actionable`, because a rail token can be the
    node's only actionable surface and its menu needs the same band (#847). */
 .map-location.has-menu { z-index: 20; }
-/* The same lift for a node whose popover is open: the popover is fixed, but it
-   still paints inside its node's band, under every later node. */
-.map-location.popover-open { z-index: 21; }
+/* The same lift for a node with a popover open, its own, a marker's or a header
+   badge's: the popover is fixed, but it still paints inside its node's band,
+   under every later node. */
+.map-location:has(.popover) { z-index: 21; }
 /* Glow and cursor go on the card and its hit-layer, never on the node: the node
    also spans the token rail, and a rail token that shows a pointer while the
    hit-layer doesn't reach it is advertising a click that does nothing. Rail
@@ -683,8 +684,9 @@ a { color: var(--accent); }
 }
 .popover-title { font-weight: 600; }
 /* A modified value's composition (`composition.rs`): the base and each card on
-   a row, its number against the right edge. It is short, so its popover fits it. */
-.popover:has(> .composition) { width: max-content; max-width: 20rem; }
+   a row, its number against the right edge. It is short, as a line of plain text
+   is, so its popover fits it. */
+.popover:has(> :is(.composition, .popover-text)) { width: max-content; max-width: 20rem; }
 .composition-row { display: flex; justify-content: space-between; gap: 1.5em; }
 .composition-amount { font-variant-numeric: tabular-nums; }
 /* A popover opens away from the window's nearer edges (`popover.rs` picks the
@@ -1157,6 +1159,12 @@ a { color: var(--accent); }
 .popover:has(> .card-image--hover:not(.broken)) {
     width: auto; padding: 0; border: none; background: none; box-shadow: none;
 }
+/* A line under the card, a map marker's stats: with no frame around the image,
+   it has a ground of its own. */
+.popover:has(> .card-image--hover:not(.broken)) > .popover-note {
+    padding: 0.4rem 0.6rem; background: var(--surface);
+    border: 1px solid var(--accent-line); border-radius: 4px;
+}
 
 /* === #1437 card backs === */
 /* A face-down card (`CardBack` in `card_image.rs`): the generic back of the
@@ -1223,9 +1231,9 @@ a { color: var(--accent); }
     font-size: 0.75em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
     color: var(--text); border: 1px solid var(--shadow-modal); box-shadow: 0 1px 3px var(--shadow-modal);
 }
-/* On a card in a slot, damage and horror take the pointer, so their title
-   shows: what is left of an investigator's health, say. The card's menu
-   hit-layer still lies over them. */
+/* On a card in a slot, damage and horror take the pointer, to open a popover:
+   the maximum health an investigator's damage counts towards, say. The card's
+   menu hit-layer still lies over them. */
 .card-image--slot > .corner-badges > :is(.corner-badge--damage, .corner-badge--horror) {
     pointer-events: auto; cursor: help;
 }
@@ -1417,8 +1425,6 @@ a { color: var(--accent); }
    broken marker's text token says "(exhausted)" itself. */
 .rail-marker--exhausted > .card-image--marker:not(.broken) { transform: rotate(90deg); }
 .rail-marker--exhausted > .card-image--marker:not(.broken) .corner-badge { transform: rotate(-90deg); }
-/* A marker's open popover lifts its node, as the node's own does. */
-.map-location:has(.rail-marker .popover) { z-index: 21; }
 
 /* === #1431 tight scenario row, floating resolution banner === */
 /* The board's header is the scenario row alone, as tall as its act and agenda

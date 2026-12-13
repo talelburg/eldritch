@@ -20,7 +20,7 @@ use leptos::prelude::*;
 
 use crate::assign_layout::{self, AssignLayout};
 use crate::assigned_harm::CardDeal;
-use crate::badge::{self, Badge, BadgeKind};
+use crate::badge::{self, Badge, BadgeKind, SlotHovers};
 use crate::card_image::{CardImage, Frame};
 use crate::glyph::{self, Glyph};
 use crate::interaction::{self, MultiSelect};
@@ -515,21 +515,22 @@ pub(crate) fn card_tile(code: &CardCode, in_play: Option<&CardInPlay>) -> AnyVie
 /// `code`'s front as a card image in `frame` with `badges` on its corners,
 /// falling back to `fallback`; and, while `hover` is open, the same image at
 /// native size in a popover, falling back to the whole [`Card`] (`in_play`'s
-/// live state on it, for a card in play). One failure breaks both.
+/// live state on it, for a card in play), over `note`. One failure breaks both.
 pub(crate) fn image_with_popover(
     code: CardCode,
     frame: Frame,
     badges: impl IntoIterator<Item = Badge>,
     fallback: impl IntoView + 'static,
     in_play: Option<CardInPlay>,
+    note: Option<String>,
     hover: Hover,
 ) -> impl IntoView {
     let image = CardImage::front(&code);
     let badges: Vec<Badge> = badges.into_iter().collect();
-    let in_frame = image.view_with_badges(frame, badges.clone(), Some(hover), fallback);
+    let in_frame = image.view_with_badges(frame, badges.clone(), None, fallback);
     view! {
         {in_frame}
-        {large_image(image, code, move || badges.clone(), in_play, hover)}
+        {large_image(image, code, move || badges.clone(), in_play, note, hover)}
     }
 }
 
@@ -542,7 +543,8 @@ pub(crate) fn image_with_popover(
 /// is `position: relative` and the image's size. Each kind this account can
 /// assign to the card now has a [`stepper`](assign_layout::stepper) there
 /// instead. The large image counts the layout in progress too, without its
-/// buttons.
+/// buttons. The damage and horror badges open popovers of their own
+/// ([`badge_popovers`](badge::badge_popovers)), one at a time with the card's.
 pub(crate) fn dealt_image_with_popover(
     code: CardCode,
     badges: impl Fn(HarmAmount) -> Vec<Badge> + Clone + Send + Sync + 'static,
@@ -552,6 +554,7 @@ pub(crate) fn dealt_image_with_popover(
     hover: Hover,
 ) -> impl IntoView {
     let CardDeal { assigned, offer } = deal;
+    let hovers = SlotHovers::new(hover);
     let offer = use_context::<AssignLayout>().zip(offer);
     // What is assigned to the card, the layout in progress included. Reactive.
     let assigned_now = {
@@ -574,7 +577,7 @@ pub(crate) fn dealt_image_with_popover(
             let badges_now = badges_now.clone();
             let counts = BadgeKind::from(*kind);
             let badge = move || badges_now().into_iter().find(|b| b.kind() == counts);
-            assign_layout::stepper(layout, option.clone(), *kind, badge, hover).into_any()
+            assign_layout::stepper(layout, option.clone(), *kind, badge, hovers).into_any()
         };
         kinds.iter().map(of_kind).collect()
     });
@@ -586,21 +589,23 @@ pub(crate) fn dealt_image_with_popover(
         .partition(Badge::is_assigned);
 
     let image = CardImage::front(&code);
-    let in_slot = image.view_with_badges(Frame::Slot, on_image, Some(hover), fallback);
+    let in_slot = image.view_with_badges(Frame::Slot, on_image, Some(hovers), fallback);
     view! {
         {in_slot}
-        {badge::assigned_tokens(&beside, steppers.unwrap_or_default(), hover)}
-        {large_image(image, code, badges_now, Some(in_play), hover)}
+        {badge::assigned_tokens(&beside, steppers.unwrap_or_default(), hovers)}
+        {large_image(image, code, badges_now.clone(), Some(in_play), None, hover)}
+        {badge::badge_popovers(badges_now, hovers)}
     }
 }
 
 /// `image`, the front of `code`, at native size in `hover`'s popover with
-/// `badges` on it, falling back to the whole [`Card`].
+/// `badges` on it, falling back to the whole [`Card`], and `note` beneath it.
 fn large_image(
     image: CardImage,
     code: CardCode,
     badges: impl Fn() -> Vec<Badge> + Send + Sync + 'static,
     in_play: Option<CardInPlay>,
+    note: Option<String>,
     hover: Hover,
 ) -> impl IntoView {
     view! {
@@ -612,6 +617,7 @@ fn large_image(
                 };
                 image.view_with_badges(Frame::Hover, badges(), None, card)
             }
+            {note.clone().map(|note| view! { <div class="popover-note">{note}</div> })}
         </Popover>
     }
 }
@@ -621,7 +627,7 @@ fn large_image(
 /// card's tile.
 fn slot_image(code: CardCode, hover: Hover) -> impl IntoView {
     let tile = card_tile(&code, None);
-    image_with_popover(code, Frame::Slot, [], tile, None, hover)
+    image_with_popover(code, Frame::Slot, [], tile, None, None, hover)
 }
 
 /// Interactive wrapper for a hand card, shown as its card image with the image
