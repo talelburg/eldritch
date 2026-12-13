@@ -390,6 +390,12 @@ pub struct HarmAmount {
 }
 
 impl HarmAmount {
+    /// `damage` damage and `horror` horror.
+    #[must_use]
+    pub const fn new(damage: u8, horror: u8) -> Self {
+        Self { damage, horror }
+    }
+
     /// How much of `kind` there is.
     #[must_use]
     pub fn of(self, kind: HarmKind) -> u8 {
@@ -404,6 +410,15 @@ impl HarmAmount {
         match kind {
             HarmKind::Damage => &mut self.damage,
             HarmKind::Horror => &mut self.horror,
+        }
+    }
+
+    /// The two amounts together, kind by kind.
+    #[must_use]
+    pub fn saturating_add(self, other: Self) -> Self {
+        Self {
+            damage: self.damage.saturating_add(other.damage),
+            horror: self.horror.saturating_add(other.horror),
         }
     }
 
@@ -851,14 +866,8 @@ mod tests {
 
     #[test]
     fn an_assign_prompt_round_trips_with_its_amounts_and_limits() {
-        let asked = HarmAmount {
-            damage: 2,
-            horror: 1,
-        };
-        let limit = HarmAmount {
-            damage: 1,
-            horror: 0,
-        };
+        let asked = HarmAmount::new(2, 1);
+        let limit = HarmAmount::new(1, 0);
         let request = InputRequest::assign(
             "Assign 2 damage and 1 horror",
             vec![ChoiceOption::new(OptionId(0), "Beat Cop").limited_to(limit)],

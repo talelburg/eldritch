@@ -79,14 +79,36 @@ pub struct SeatCard {
     setup: CardSetup,
 }
 
-/// The state a [`SeatCard`] enters with: [`uses`], [`clues`], [`doom`] or [`horror`]. A
-/// plain code enters with none — no printed uses are seeded.
+/// The state a [`SeatCard`] enters with.
+///
+/// It is [`uses`], [`clues`], [`doom`], [`damage`], [`horror`] or
+/// [`exhausted`], or several of them joined with [`and`](Self::and). A plain
+/// code enters with none — no printed uses are seeded.
 #[derive(Debug, Clone, Default)]
 pub struct CardSetup {
     uses: BTreeMap<UseKind, u8>,
     clues: u8,
     doom: u8,
+    damage: u8,
     horror: u8,
+    exhausted: bool,
+}
+
+impl CardSetup {
+    /// This state and `other`'s, the counts added up:
+    /// `(BEAT_COP, damage(1).and(exhausted()))`.
+    #[must_use]
+    pub fn and(mut self, other: Self) -> Self {
+        for (kind, n) in other.uses {
+            *self.uses.entry(kind).or_default() += n;
+        }
+        self.clues += other.clues;
+        self.doom += other.doom;
+        self.damage += other.damage;
+        self.horror += other.horror;
+        self.exhausted |= other.exhausted;
+        self
+    }
 }
 
 /// A card entering with `n` uses of `kind`: `(FIRST_AID, uses(UseKind::Supplies, 3))`.
@@ -103,6 +125,24 @@ pub fn uses(kind: UseKind, n: u8) -> CardSetup {
 pub fn clues(n: u8) -> CardSetup {
     CardSetup {
         clues: n,
+        ..CardSetup::default()
+    }
+}
+
+/// A card entering with `n` damage on it: `(BEAT_COP, damage(1))`.
+#[must_use]
+pub fn damage(n: u8) -> CardSetup {
+    CardSetup {
+        damage: n,
+        ..CardSetup::default()
+    }
+}
+
+/// A card entering exhausted: `(BEAT_COP, exhausted())`.
+#[must_use]
+pub fn exhausted() -> CardSetup {
+    CardSetup {
+        exhausted: true,
         ..CardSetup::default()
     }
 }
@@ -439,7 +479,9 @@ impl GameStateBuilder {
             in_play.uses = card.setup.uses;
             in_play.clues = card.setup.clues;
             in_play.doom = card.setup.doom;
+            in_play.accumulated_damage = card.setup.damage;
             in_play.accumulated_horror = card.setup.horror;
+            in_play.exhausted = card.setup.exhausted;
             match zone {
                 SeatZone::InPlay => investigator.cards_in_play.push(in_play),
                 SeatZone::ThreatArea => investigator.threat_area.push(in_play),

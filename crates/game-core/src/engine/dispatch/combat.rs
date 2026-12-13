@@ -510,8 +510,7 @@ pub(crate) fn deal_harm(
         direct,
         assignment: Assignment::default(),
         step: DealDamageStep::Distribute {
-            remaining_damage: damage,
-            remaining_horror: horror,
+            remaining: HarmAmount::new(damage, horror),
         },
     });
     EngineOutcome::Done
@@ -748,7 +747,7 @@ fn settle_uncontested(
     mut remaining: HarmAmount,
     assignment: &mut Assignment,
 ) -> HarmAmount {
-    for kind in [HarmKind::Damage, HarmKind::Horror] {
+    for kind in HarmKind::ALL {
         if soakers.iter().all(|soaker| soaker.limit.of(kind) == 0) {
             let settled = mem::take(remaining.of_mut(kind));
             credit(assignment, DistributionTarget::Investigator, kind, settled);
@@ -764,7 +763,7 @@ fn settle_uncontested(
 fn offered_targets(soakers: &[Soaker], asked: HarmAmount) -> Vec<(DistributionTarget, HarmAmount)> {
     let assets = soakers.iter().filter_map(|soaker| {
         let mut limit = soaker.limit;
-        for kind in [HarmKind::Damage, HarmKind::Horror] {
+        for kind in HarmKind::ALL {
             if asked.of(kind) == 0 {
                 *limit.of_mut(kind) = 0;
             }
@@ -827,10 +826,7 @@ pub(super) fn distribution_request(
         u8::try_from(u32::from(asked.of(kind)) + frame.assignment.total(kind))
             .expect("a deal's damage and horror each fit in the u8 it was dealt as")
     };
-    let whole = HarmAmount {
-        damage: whole(HarmKind::Damage),
-        horror: whole(HarmKind::Horror),
-    };
+    let whole = HarmAmount::new(whole(HarmKind::Damage), whole(HarmKind::Horror));
     let text = match frame.source {
         DamageSource::EnemyAttack { enemy } => {
             format!("{} attacks: assign {whole}", state.enemies[&enemy].name)
@@ -846,17 +842,10 @@ pub(super) fn distribution_request(
 ///
 /// If `frame` is not at `Distribute`.
 fn still_to_assign(frame: &DealDamageFrame) -> HarmAmount {
-    let DealDamageStep::Distribute {
-        remaining_damage,
-        remaining_horror,
-    } = frame.step
-    else {
+    let DealDamageStep::Distribute { remaining } = frame.step else {
         unreachable!("still_to_assign: the DealDamage frame is not at Distribute: {frame:?}");
     };
-    HarmAmount {
-        damage: remaining_damage,
-        horror: remaining_horror,
-    }
+    remaining
 }
 
 /// Resume a distribution with the player's whole assignment: credit every share
@@ -888,7 +877,7 @@ pub(super) fn resume_damage_distribution(cx: &mut Cx, response: &InputResponse) 
         }
     };
     for (target, share) in targets.into_iter().zip(shares) {
-        for kind in [HarmKind::Damage, HarmKind::Horror] {
+        for kind in HarmKind::ALL {
             credit(&mut assignment, target, kind, share.amount.of(kind));
         }
     }
@@ -989,10 +978,7 @@ pub(crate) fn drive_deal_damage(cx: &mut Cx) -> EngineOutcome {
         .top_expect::<DealDamageFrame>()
         .clone();
     match step {
-        DealDamageStep::Distribute {
-            remaining_damage,
-            remaining_horror,
-        } => {
+        DealDamageStep::Distribute { remaining } => {
             let mut assignment = assignment;
             // Direct harm *"cannot be assigned or re-assigned elsewhere"*: with
             // no soaker, all of it goes to the investigator card and nothing is
@@ -1002,19 +988,12 @@ pub(crate) fn drive_deal_damage(cx: &mut Cx) -> EngineOutcome {
             } else {
                 build_soakers(cx.state, cx.cards, investigator)
             };
-            let remaining = HarmAmount {
-                damage: remaining_damage,
-                horror: remaining_horror,
-            };
-            let asked = settle_uncontested(&soakers, remaining, &mut assignment);
-            if asked.is_zero() {
+            let remaining = settle_uncontested(&soakers, remaining, &mut assignment);
+            if remaining.is_zero() {
                 set_deal_damage(cx, assignment, DealDamageStep::Announce);
                 return EngineOutcome::Done;
             }
-            let step = DealDamageStep::Distribute {
-                remaining_damage: asked.damage,
-                remaining_horror: asked.horror,
-            };
+            let step = DealDamageStep::Distribute { remaining };
             set_deal_damage(cx, assignment, step);
             prompt::suspend(cx.state, cx.cards)
         }

@@ -4,7 +4,7 @@
 use card_dsl::dsl::HarmKind;
 
 use crate::action::{AssignedShare, InputResponse};
-use crate::engine::{HarmAmount, InputKind, InputRequest, OptionTarget};
+use crate::engine::{HarmAmount, InputKind, InputRequest, OptionId, OptionTarget};
 use crate::state::{Continuation, DamageSource, DealDamageFrame, DealDamageStep, InvestigatorId};
 use crate::test_support::resolver;
 
@@ -35,14 +35,10 @@ pub fn assert_effect_deal(
             Some(Continuation::DealDamage(DealDamageFrame {
                 investigator: dealt_to,
                 source: DamageSource::Effect,
-                step: DealDamageStep::Distribute {
-                    remaining_damage,
-                    remaining_horror,
-                },
+                step: DealDamageStep::Distribute { remaining },
                 ..
             })) if *dealt_to == investigator
-                && *remaining_damage == damage
-                && *remaining_horror == horror
+                && *remaining == HarmAmount::new(damage, horror)
         ),
         "expected an effect's DealDamage frame dealing {damage} damage + {horror} horror \
          to {investigator:?}, got {frame:?}",
@@ -70,7 +66,25 @@ impl Share {
     /// `damage` damage and `horror` horror.
     #[must_use]
     pub fn both(damage: u8, horror: u8) -> Self {
-        Self(HarmAmount { damage, horror })
+        Self(HarmAmount::new(damage, horror))
+    }
+}
+
+/// The answer that assigns each of `shares`, an option's id with its damage and
+/// its horror, unchecked against any prompt.
+///
+/// It is for a test whose subject is the answer itself. A test that only means
+/// to assign a deal takes [`TestSession::assign`](super::TestSession::assign).
+#[must_use]
+pub fn assign_by_id(shares: &[(u32, u8, u8)]) -> InputResponse {
+    InputResponse::Assign {
+        shares: shares
+            .iter()
+            .map(|&(option, damage, horror)| AssignedShare {
+                option: OptionId(option),
+                amount: HarmAmount::new(damage, horror),
+            })
+            .collect(),
     }
 }
 

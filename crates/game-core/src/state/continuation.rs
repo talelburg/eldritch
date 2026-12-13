@@ -13,7 +13,7 @@ use card_dsl::dsl::{
 use serde::{Deserialize, Serialize};
 
 use crate::engine::evaluator::{EachBinding, EvalContext};
-use crate::engine::{NativeOp, OptionTarget, PromptNature, TimingEvent};
+use crate::engine::{HarmAmount, NativeOp, OptionTarget, PromptNature, TimingEvent};
 use crate::state::ability_source::{AbilityAddress, AbilitySource};
 use crate::state::card::{CardCode, CardInPlay, CardInstanceId, Owner};
 use crate::state::chaos_bag::RevealedToken;
@@ -51,7 +51,7 @@ pub enum AttackLoopStage {
     ///
     /// Not a suspension: the `drive` loop dispatches this frame directly. It
     /// exists so the attack's sequence can suspend *anywhere* inside itself (a
-    /// `when` cancel window, the soak distribution prompt, an `after` reaction)
+    /// `when` cancel window, the assign prompt, an `after` reaction)
     /// without the loop having to read the stack after emitting — the shape ADR
     /// 0003 forbids, and the reason the attack was the last condition to bypass
     /// the coordinator.
@@ -69,9 +69,9 @@ pub enum AttackLoopStage {
 /// A computed damage/horror distribution for one source of harm.
 ///
 /// How much of the harm's damage and horror lands on the defending investigator
-/// versus each soak-bearing asset. Built by the distribution, which
-/// asks for it in one prompt; placed simultaneously by
-/// `place_assignment`, per Rules Reference page 7's "Apply Damage/Horror" clause.
+/// versus each soak-bearing asset. Built by the distribution, which asks for it in
+/// one prompt; placed simultaneously by `place_assignment`, per Rules Reference
+/// page 7's "Apply Damage/Horror" clause.
 /// Lives here (not in `engine`) because the live one is owned by the
 /// [`Continuation::DealDamage`] frame that walks the two steps, and each of the
 /// two triggering conditions snapshots it into its own event
@@ -98,6 +98,24 @@ impl Assignment {
             HarmKind::Horror => (self.investigator_horror, &self.asset_horror),
         };
         u32::from(investigator) + assets.values().map(|n| u32::from(*n)).sum::<u32>()
+    }
+
+    /// What each card is assigned, the investigator's share on
+    /// `investigator_card`, which is listed even with none.
+    #[must_use]
+    pub fn by_card(
+        &self,
+        investigator_card: CardInstanceId,
+    ) -> BTreeMap<CardInstanceId, HarmAmount> {
+        let own = HarmAmount::new(self.investigator_damage, self.investigator_horror);
+        let mut by_card = BTreeMap::from([(investigator_card, own)]);
+        for (card, damage) in &self.asset_damage {
+            by_card.entry(*card).or_default().damage = *damage;
+        }
+        for (card, horror) in &self.asset_horror {
+            by_card.entry(*card).or_default().horror = *horror;
+        }
+        by_card
     }
 }
 
@@ -150,10 +168,8 @@ pub enum DealDamageStep {
     /// top frame and **is** the prompt for all the rest, resumed by one
     /// `Assign`.
     Distribute {
-        /// Damage still to assign: at the prompt, what it asks for.
-        remaining_damage: u8,
-        /// Horror still to assign: at the prompt, what it asks for.
-        remaining_horror: u8,
+        /// What is still to assign: at the prompt, what it asks for.
+        remaining: HarmAmount,
     },
     /// Emit [`DamageDealt`](crate::engine::TimingEvent::DamageDealt), whose
     /// resolve step emits [`DamagePlaced`](crate::engine::TimingEvent::DamagePlaced)

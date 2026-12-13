@@ -21,8 +21,7 @@ fn deal_damage_frame_round_trips_through_serde() {
         direct: false,
         assignment: Assignment::default(),
         step: DealDamageStep::Distribute {
-            remaining_damage: 2,
-            remaining_horror: 0,
+            remaining: HarmAmount::new(2, 0),
         },
     });
     let json = serde_json::to_string(&state).expect("serialize");

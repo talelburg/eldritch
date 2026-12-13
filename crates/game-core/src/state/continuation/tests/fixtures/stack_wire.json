@@ -270,8 +270,10 @@
       },
       "step": {
         "Distribute": {
-          "remaining_damage": 0,
-          "remaining_horror": 1
+          "remaining": {
+            "damage": 0,
+            "horror": 1
+          }
         }
       }
     }
