@@ -1,5 +1,6 @@
 //! Shared helpers for the web crate's browser tests.
 
+pub(crate) mod harm_tokens;
 pub(crate) mod skill_test;
 
 use std::cell::RefCell;
@@ -358,15 +359,35 @@ pub(crate) fn pointer_at(el: &Element, kind: &str, x: i32, y: i32) {
 }
 
 /// The element the browser hit-tests at `el`'s centre, with `el`'s mount
-/// alone on the page.
+/// [alone on the page](alone_on_the_page).
+pub(crate) fn hit_at_centre(el: &Element) -> Option<Element> {
+    alone_on_the_page(el, || hit_at(el))
+}
+
+/// The element the browser hit-tests at `el`'s centre, as the page stands.
+pub(crate) fn hit_at(el: &Element) -> Option<Element> {
+    let rect = el.get_bounding_client_rect();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a viewport coordinate fits an f32"
+    )]
+    let (x, y) = (
+        f64::midpoint(rect.left(), rect.right()) as f32,
+        f64::midpoint(rect.top(), rect.bottom()) as f32,
+    );
+    document().element_from_point(x, y)
+}
+
+/// Run `measure` with `el`'s mount alone on the page, laid out as the app lays
+/// it out.
 ///
 /// The page is shared and nothing unmounts, so earlier tests' boards push this
 /// one down the page, and their fixed overlays (a panel, a modal's scrim) cover
-/// the viewport. Every other child of the body is hidden for the hit test, and
+/// the viewport. Every other child of the body is hidden while it runs, and
 /// this mount is laid out as the app lays out its column, a full-height flex
 /// column, rather than at its content's height, where the dock would overlap
 /// the map. Both are undone before this returns, with no await in between.
-pub(crate) fn hit_at_centre(el: &Element) -> Option<Element> {
+pub(crate) fn alone_on_the_page<T>(el: &Element, measure: impl FnOnce() -> T) -> T {
     let doc = document();
     let body: Element = doc.body().expect("body").into();
     let mut own = el.clone();
@@ -396,15 +417,7 @@ pub(crate) fn hit_at_centre(el: &Element) -> Option<Element> {
     .expect("lay out");
     window().scroll_to_with_x_and_y(0.0, 0.0);
 
-    let rect = el.get_bounding_client_rect();
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a viewport coordinate fits an f32"
-    )]
-    let hit = doc.element_from_point(
-        f64::midpoint(rect.left(), rect.right()) as f32,
-        f64::midpoint(rect.top(), rect.bottom()) as f32,
-    );
+    let measured = measure();
 
     match own_style {
         Some(style) => own.set_attribute("style", &style).expect("restore"),
@@ -416,7 +429,7 @@ pub(crate) fn hit_at_centre(el: &Element) -> Option<Element> {
             None => other.remove_attribute("style").expect("restore"),
         }
     }
-    hit
+    measured
 }
 
 /// Check that a player can read the title of `badge`, on the card in `slot`:

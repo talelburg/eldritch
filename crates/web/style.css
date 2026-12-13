@@ -192,8 +192,9 @@ a { color: var(--accent); }
 .inv-actions .pip--restricted { mask-image: radial-gradient(closest-side, transparent 40%, black 48%); }
 .inv-piles { display: flex; flex-direction: column; gap: 0.3em; font-size: 0.85em; }
 /* A zone is a label over its tiles. In play and the threat area are boxed and
-   wrap their tiles, scrolling down when they overflow; the hand is one row
-   that scrolls sideways. */
+   wrap their tiles, scrolling down when they overflow: the threat area as a
+   whole, in play its row of cards under the label. The hand is one row that
+   scrolls sideways. */
 .zone { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0.2em; }
 .zone-label {
     font-size: 0.68em; text-transform: uppercase; letter-spacing: 0.04em;
@@ -203,6 +204,18 @@ a { color: var(--accent); }
 /* Room for the glow and the selection ring, which the row would clip. */
 .dock .card-row { display: flex; gap: 0.4em; padding: 3px; align-items: flex-start; }
 .inv-zones-top .card-row { flex-wrap: wrap; }
+.in-play.zone { overflow: visible; }
+.in-play .card-row { flex: 1 1 0; min-height: 0; overflow-y: auto; align-content: flex-start; }
+/* While damage or horror is being assigned there, the row reaches one button
+   past the box's left and bottom edges, so the buttons that hang off a card's
+   edge show past the box and no card moves. It lies over what it reaches, the
+   hand below included, and its large image over that. */
+.in-play .card-row:has(.stepper) {
+    --out: 1.3em; position: relative; z-index: 4;
+    margin: 0 0 calc(-1 * var(--out)) calc(-1 * var(--out));
+    padding-bottom: calc(3px + var(--out)); padding-left: calc(3px + var(--out));
+}
+.in-play .card-row:has(.stepper):has(.popover) { z-index: 21; }
 .hand .card-row { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
 .dock .card-row > * { flex: none; }
 /* A hand this account does not hold: a face-down back and a count, nothing more. */
@@ -696,6 +709,7 @@ a { color: var(--accent); }
     display: flex; align-items: center; gap: 0.75rem;
     background: linear-gradient(90deg, var(--prompt-bg), var(--surface)); color: var(--text);
     border: 2px solid var(--accent); border-radius: 4px; padding: 0.5rem 1rem;
+    flex-wrap: wrap;
 }
 .prompt-strip { animation: prompt-strip-in 0.6s ease-out; }
 .lead-strip { margin: 0.25rem 0; }
@@ -706,6 +720,16 @@ a { color: var(--accent); }
     background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
     padding: 0.4rem 1.1rem; font-weight: bold; cursor: pointer;
 }
+:is(.prompt-strip, .lead-strip) .confirm:disabled { opacity: 0.4; cursor: default; }
+/* What an assign prompt has left to assign: a token for each point. */
+.left-to-assign { display: flex; gap: 0.3em; align-items: center; }
+.left-to-assign small { color: var(--muted); }
+.loose-token {
+    width: 1.5em; height: 1.5em; box-sizing: border-box; border-radius: 999px;
+    border: 1px solid var(--shadow-modal); box-shadow: 0 1px 3px var(--shadow-modal);
+}
+.loose-token--damage { background: var(--tok-dmg); }
+.loose-token--horror { background: var(--tok-horror); }
 :is(.prompt-strip, .lead-strip) .pass {
     background: transparent; color: var(--text); border: 1px solid var(--accent-line);
     border-radius: 4px; padding: 0.4rem 0.9rem; cursor: pointer;
@@ -1218,10 +1242,42 @@ a { color: var(--accent); }
 .card-slot--exhausted > .card-image:not(.broken) + .assigned-tokens > .corner-badges--br {
     bottom: var(--in); left: 0.25em; right: auto;
 }
-/* With no image, a row below the text in its place: damage left, horror right. */
-.card-image.broken + .assigned-tokens { display: flex; padding: 0.25em 0.25em 0; }
+/* With no image, a row below the text in its place: damage left, horror right,
+   each in from the text's edge by the button that may stand beside it, so the
+   buttons of two such cards side by side never meet. */
+.card-image.broken + .assigned-tokens { display: flex; padding: 0.25em 1.35em 0; }
 .card-image.broken + .assigned-tokens > .corner-badges { position: static; }
-.card-image.broken + .assigned-tokens > .corner-badges--br { margin-left: auto; }
+.card-image.broken + .assigned-tokens > .corner-badges--br { margin-left: auto; order: 1; }
+/* A kind its player can assign to the card now (`assign_layout::stepper`): the
+   token exactly where it always sits, a faded 0 for none, with + hung above it
+   and − below, out over the card's edge and whatever is past it. */
+.corner-badge--zero { opacity: 0.65; }
+.assigned-tokens > .corner-badges:has(> .stepper) { z-index: 3; }
+.stepper { position: relative; display: flex; pointer-events: auto; }
+.step {
+    position: absolute; left: 50%; translate: -50% 0;
+    width: 1.5em; height: 1.5em; padding: 0; border-radius: 999px;
+    font-size: 0.85em; font-weight: 700; line-height: 1; cursor: pointer;
+    background: var(--bg); border-color: var(--accent); box-shadow: 0 1px 4px var(--shadow-modal);
+}
+.step--plus { bottom: calc(100% + 1px); }
+.step--minus { top: calc(100% + 1px); }
+/* No card shows through between a button and its token, so the large image
+   stays closed as the pointer crosses. */
+.step::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; }
+.step:disabled { color: var(--ghost); border-color: var(--line); cursor: default; }
+.step--minus:disabled { visibility: hidden; } /* nothing to take back */
+/* On a card turned sideways, or with no image, the buttons stand either side of
+   the token. */
+:is(.card-slot--exhausted > .card-image, .card-image.broken) + .assigned-tokens .step {
+    left: auto; top: 50%; bottom: auto; translate: 0 -50%;
+}
+:is(.card-slot--exhausted > .card-image, .card-image.broken) + .assigned-tokens .step--plus {
+    left: calc(100% + 1px);
+}
+:is(.card-slot--exhausted > .card-image, .card-image.broken) + .assigned-tokens .step--minus {
+    right: calc(100% + 1px);
+}
 .corner-badge--uses { background: var(--tok-uses); }
 .corner-badge--damage { background: var(--tok-dmg); }
 .corner-badge--horror { background: var(--tok-horror); }

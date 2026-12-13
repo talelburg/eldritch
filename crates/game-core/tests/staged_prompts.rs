@@ -15,11 +15,11 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot};
 use card_dsl::dsl::{self, EventPattern, EventTiming, InvestigatorTarget, SkillTestKind};
-use game_core::action::InputResponse;
+use game_core::action::{AssignedShare, InputResponse};
 use game_core::assert_event_count;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{
-    InputKind, OptionTarget, PromptNature, Registries, Responder, TimingEvent,
+    HarmAmount, InputKind, OptionId, OptionTarget, PromptNature, Registries, Responder, TimingEvent,
 };
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
@@ -844,6 +844,61 @@ fn a_staged_mulligan_and_hand_size_discard_read_as_a_game() {
         .with_hand_size_discard_pending([INV])
         .session();
     assert_reads_as_a_game(&hand_size);
+}
+
+/// A prompt that didn't ask for a deal to be assigned refuses an answer that
+/// assigns one, though it names an option the prompt offers, and stays up.
+#[test]
+fn a_prompt_that_asks_no_assignment_rejects_one() {
+    let staged = |frame: Continuation| table(&[]).with_frame(frame).session();
+    let prompts = [
+        ("the turn menu", table(&[]).session()),
+        (
+            "a commit",
+            table_with(seat(1).at(HERE).hand([FILLER]))
+                .with_frame(test_support::test_skill_test(
+                    SkillTestId(0),
+                    INV,
+                    SkillKind::Willpower,
+                    SkillTestKind::Plain,
+                    2,
+                ))
+                .session(),
+        ),
+        (
+            "a mulligan",
+            table_with(seat(1).at(HERE).hand([FILLER]))
+                .with_frame(MulliganFrame {
+                    remaining: vec![INV],
+                })
+                .session(),
+        ),
+        (
+            "a hand-size discard",
+            table_with(seat(1).at(HERE).hand([FILLER; 9]))
+                .with_hand_size_discard_pending([INV])
+                .session(),
+        ),
+        (
+            "an encounter draw",
+            staged(Continuation::EncounterDraw(EncounterDrawFrame {
+                remaining: vec![INV],
+            })),
+        ),
+    ];
+    for (asked, session) in prompts {
+        let assign = InputResponse::Assign {
+            shares: vec![AssignedShare {
+                option: OptionId(0),
+                amount: HarmAmount {
+                    damage: 1,
+                    horror: 0,
+                },
+            }],
+        };
+        let reason = session.assert_rejects(|s| s.answer_as(INV, assign));
+        assert!(!reason.is_empty(), "{asked}");
+    }
 }
 
 /// The turn menu offers a card in hand by its name.

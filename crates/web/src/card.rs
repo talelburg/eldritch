@@ -13,13 +13,15 @@
 use std::mem;
 
 use card_dsl::card_data::{CardKind, Class, SkillIcons, SkillKind, Slot};
+use card_dsl::dsl::HarmKind;
 use game_core::card_registry::CardRegistry;
-use game_core::engine::OptionTarget;
+use game_core::engine::{HarmAmount, OptionTarget};
 use game_core::state::{CardCode, CardInPlay, CommittedIndex, InvestigatorId};
 use leptos::prelude::*;
 
-use crate::assigned_harm::AssignedHarm;
-use crate::badge::{assigned_tokens, in_play_badges, use_kind_label, Badge};
+use crate::assign_layout::{self, AssignLayout};
+use crate::assigned_harm::CardDeal;
+use crate::badge::{assigned_tokens, in_play_badges, use_kind_label, Badge, BadgeKind};
 use crate::card_image::{CardImage, Frame};
 use crate::glyph::{self, Glyph};
 use crate::interaction::{self, MultiSelect};
@@ -509,10 +511,6 @@ pub(crate) fn card_tile(code: &CardCode, in_play: Option<&CardInPlay>) -> AnyVie
 /// falling back to `fallback`; and, while `hover` is open, the same image at
 /// native size in a popover, falling back to the whole [`Card`] (`in_play`'s
 /// live state on it, for a card in play). One failure breaks both.
-///
-/// A badge that counts assigned harm is drawn beside the framed image
-/// ([`assigned_tokens`]) in place of on it, so `frame` sits in a
-/// `position: relative` slot its size.
 pub(crate) fn image_with_popover(
     code: CardCode,
     frame: Frame,
@@ -523,19 +521,93 @@ pub(crate) fn image_with_popover(
 ) -> impl IntoView {
     let image = CardImage::front(&code);
     let badges: Vec<Badge> = badges.into_iter().collect();
-    let (assigned, on_image): (Vec<Badge>, Vec<Badge>) =
-        badges.iter().cloned().partition(Badge::is_assigned);
-    let in_frame = image.view_with_badges(frame, on_image, Some(hover), fallback);
+    let in_frame = image.view_with_badges(frame, badges.clone(), Some(hover), fallback);
     view! {
         {in_frame}
-        {assigned_tokens(&assigned, hover)}
+        {large_image(image, code, move || badges.clone(), in_play, hover)}
+    }
+}
+
+/// [`image_with_popover`] in the slot of a card `deal` may assign damage and
+/// horror to. `badges` gives the card's badges with an amount assigned to it
+/// ([`Badge::harm`]).
+///
+/// A badge that counts assigned harm is drawn beside the framed image
+/// ([`assigned_tokens`]) in place of on it, so the slot is `position: relative`
+/// and the image's size. Each kind this account can assign to the card now has
+/// a [`stepper`](assign_layout::stepper) there instead. The large image counts
+/// the layout in progress too, without its buttons.
+pub(crate) fn dealt_image_with_popover(
+    code: CardCode,
+    badges: impl Fn(HarmAmount) -> Vec<Badge> + Clone + Send + Sync + 'static,
+    fallback: impl IntoView + 'static,
+    in_play: CardInPlay,
+    deal: CardDeal,
+    hover: Hover,
+) -> impl IntoView {
+    let CardDeal { assigned, offer } = deal;
+    let offer = use_context::<AssignLayout>().zip(offer);
+    // What is assigned to the card, the layout in progress included. Reactive.
+    let assigned_now = {
+        let offer = offer.as_ref().map(|(layout, option)| (*layout, option.id));
+        move || {
+            let laid_out = offer.map_or_else(HarmAmount::default, |(layout, id)| layout.share(id));
+            HarmAmount {
+                damage: assigned.damage.saturating_add(laid_out.damage),
+                horror: assigned.horror.saturating_add(laid_out.horror),
+            }
+        }
+    };
+    let badges_now = move || badges(assigned_now());
+
+    // The kinds with a stepper, and those steppers.
+    let limit = offer.as_ref().and_then(|(_, option)| option.limit);
+    let kinds: Vec<HarmKind> = [HarmKind::Damage, HarmKind::Horror]
+        .into_iter()
+        .filter(|kind| limit.is_some_and(|limit| limit.of(*kind) > 0))
+        .collect();
+    let steppers = offer.map(|(layout, option)| {
+        let of_kind = |kind: &HarmKind| {
+            let badges_now = badges_now.clone();
+            let counts = BadgeKind::from(*kind);
+            let badge = move || badges_now().into_iter().find(|b| b.kind() == counts);
+            assign_layout::stepper(layout, option.clone(), *kind, badge, hover).into_any()
+        };
+        kinds.iter().map(of_kind).collect()
+    });
+    // The other kinds' badges don't change while the prompt is up.
+    let in_steppers = |badge: &Badge| kinds.iter().any(|k| BadgeKind::from(*k) == badge.kind());
+    let (beside, on_image): (Vec<Badge>, Vec<Badge>) = untrack(&badges_now)
+        .into_iter()
+        .filter(|badge| !in_steppers(badge))
+        .partition(Badge::is_assigned);
+
+    let image = CardImage::front(&code);
+    let in_slot = image.view_with_badges(Frame::Slot, on_image, Some(hover), fallback);
+    view! {
+        {in_slot}
+        {assigned_tokens(&beside, steppers.unwrap_or_default(), hover)}
+        {large_image(image, code, badges_now, Some(in_play), hover)}
+    }
+}
+
+/// `image`, the front of `code`, at native size in `hover`'s popover with
+/// `badges` on it, falling back to the whole [`Card`].
+fn large_image(
+    image: CardImage,
+    code: CardCode,
+    badges: impl Fn() -> Vec<Badge> + Send + Sync + 'static,
+    in_play: Option<CardInPlay>,
+    hover: Hover,
+) -> impl IntoView {
+    view! {
         <Popover hover=hover>
             {
                 let card = match in_play.clone() {
                     Some(instance) => view! { <Card code=code.clone() in_play=instance/> }.into_any(),
                     None => view! { <Card code=code.clone()/> }.into_any(),
                 };
-                image.view_with_badges(Frame::Hover, badges.clone(), None, card)
+                image.view_with_badges(Frame::Hover, badges(), None, card)
             }
         </Popover>
     }
@@ -619,17 +691,18 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
 /// Activate (open-turn) / Trigger (reaction-window) menu. No selection mode —
 /// that is hand-only.
 ///
-/// `assigned` is the damage and horror assigned to the card and not yet
-/// placed, which its badges count too ([`Badge::harm`]).
+/// `deal` is the card's part in the deals in progress: its badges count what is
+/// assigned to it too, with steppers while this account can assign it more
+/// ([`dealt_image_with_popover`]).
 #[component]
-pub fn InPlayCardView(
-    instance: CardInPlay,
-    #[prop(optional)] assigned: AssignedHarm,
-) -> impl IntoView {
+pub fn InPlayCardView(instance: CardInPlay, #[prop(optional)] deal: CardDeal) -> impl IntoView {
     let code = instance.code.clone();
     let instance_id = instance.instance_id;
     let exhausted = instance.exhausted;
-    let badges = in_play_badges(&instance, assigned);
+    let badges = {
+        let instance = instance.clone();
+        move |assigned| in_play_badges(&instance, assigned)
+    };
     let tile = card_tile(&code, Some(&instance));
     let pending = interaction::pending_options_untracked();
     let menu_opts = interaction::options_for(&pending, &OptionTarget::CardInstance(instance_id));
@@ -643,7 +716,7 @@ pub fn InPlayCardView(
             class:card-slot--exhausted={exhausted}
             {..hover.handlers()}
         >
-            {image_with_popover(code, Frame::Slot, badges, tile, Some(instance), hover)}
+            {dealt_image_with_popover(code, badges, tile, instance, deal, hover)}
             {
                 // wasm-only Activate/Trigger trigger + menu (web_sys / OutboundTx).
                 #[cfg(target_arch = "wasm32")]

@@ -4,16 +4,16 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::EngineOutcome;
-use game_core::state::{
-    Assignment, CardInPlay, CardInstanceId, Continuation, DamageSource, DealDamageFrame,
-    DealDamageStep, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
-};
-use game_core::test_support::{self, enemy, location, seat, BoardLookup as _, TestSession};
+use game_core::state::{Assignment, CardInPlay, EnemyId, GameState, GameStateBuilder, LocationId};
+use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
 use protocol::AccountId;
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
+use crate::common::harm_tokens::{
+    assert_token, investigator_slot, mount_dealing, slot, to_asset, to_investigator, token,
+    token_boxes,
+};
 use crate::common::{self, BoardHandle, YOU};
 use crate::lobby::SAM;
 use crate::tabs::{self, AGNES, ALEX, DAISY, ROLAND};
@@ -23,39 +23,6 @@ use crate::tabs::{self, AGNES, ALEX, DAISY, ROLAND};
 const GUARD_DOG: &str = "01021";
 
 const HERE: LocationId = LocationId(10);
-
-/// The corner badge of `kind` shown on `slot`, in or over its card image.
-fn token(slot: &Element, kind: &str) -> Element {
-    let shown: Vec<Element> = common::all(slot, &format!(".corner-badge--{kind}"))
-        .into_iter()
-        .filter(common::shown)
-        .collect();
-    assert_eq!(shown.len(), 1, "one {kind} token");
-    shown[0].clone()
-}
-
-/// Check that `slot`'s `kind` token shows `count`, says `title`, and has the
-/// dashed gold rim exactly when `assigned`.
-fn assert_token(slot: &Element, kind: &str, count: &str, title: &str, assigned: bool) {
-    let token = token(slot, kind);
-    assert_eq!(token.text_content().as_deref(), Some(count), "{title}");
-    assert_eq!(token.get_attribute("title").as_deref(), Some(title));
-    // `--gold` #e0b84c.
-    let rim = common::computed(&token, "border-top-style") == "dashed"
-        && common::computed(&token, "border-top-color") == "rgb(224, 184, 76)";
-    assert_eq!(rim, assigned, "{title}: the dashed gold rim");
-}
-
-/// The slot of the docked investigator's card.
-fn investigator_slot(board: &BoardHandle) -> Element {
-    common::one(&board.root, ".dock .investigator-card .card-slot")
-}
-
-/// The slot of the card named `name` in the docked investigator's play area.
-fn slot(board: &BoardHandle, name: &str) -> Element {
-    let cards = ".dock .in-play .card-slot";
-    common::named(&board.root, cards, ".tile-name", name)
-}
 
 /// Agnes Baker 01004 on her turn with a Guard Dog, drawing a card beside an
 /// enemy that attacks her for 1 damage and 1 horror. Roland and Daisy are at
@@ -171,46 +138,6 @@ fn guard_dog(game: &mut GameState) -> &mut CardInPlay {
     &mut roland.cards_in_play[0]
 }
 
-/// The board on `game` with a deal in progress for each of `deals`, innermost
-/// last, each assigned and not yet placed. No card in the corpus deals an
-/// investigator harm between another deal's two steps, so the frames are staged.
-async fn mount_dealing(
-    mut game: GameState,
-    deals: impl IntoIterator<Item = (InvestigatorId, Assignment)>,
-) -> BoardHandle {
-    common::inject_style();
-    let deals = deals.into_iter().map(|(investigator, assignment)| {
-        Continuation::DealDamage(DealDamageFrame {
-            investigator,
-            source: DamageSource::Effect,
-            direct: false,
-            assignment,
-            step: DealDamageStep::Finish,
-        })
-    });
-    let frames: Vec<_> = game.continuations.iter().cloned().chain(deals).collect();
-    game.continuations = test_support::from_frames_unchecked(frames);
-    common::mount_game(game, EngineOutcome::Done).await
-}
-
-/// `damage` and `horror` assigned to the card `asset`.
-fn to_asset(asset: CardInstanceId, damage: u8, horror: u8) -> Assignment {
-    Assignment {
-        asset_damage: [(asset, damage)].into(),
-        asset_horror: [(asset, horror)].into(),
-        ..Assignment::default()
-    }
-}
-
-/// `damage` and `horror` assigned to the investigator.
-fn to_investigator(damage: u8, horror: u8) -> Assignment {
-    Assignment {
-        investigator_damage: damage,
-        investigator_horror: horror,
-        ..Assignment::default()
-    }
-}
-
 /// Roland has 2 damage and 1 horror, and is assigned 1 horror more: a dashed
 /// 2 on his horror and a solid 2 on his damage, on both images of his card.
 #[wasm_bindgen_test]
@@ -257,24 +184,6 @@ async fn a_deal_inside_another_hides_neither() {
     let rolands = investigator_slot(&board);
     assert_token(&rolands, "damage", "1", "0 damage placed, 1 assigned", true);
     assert_token(&rolands, "horror", "1", "0 horror placed, 1 assigned", true);
-}
-
-/// Where `slot`'s damage and horror tokens sit in it, as the left, top, width
-/// and height of each.
-fn token_boxes(slot: &Element) -> Vec<f64> {
-    let outer = slot.get_bounding_client_rect();
-    ["damage", "horror"]
-        .into_iter()
-        .flat_map(|kind| {
-            let rect = token(slot, kind).get_bounding_client_rect();
-            [
-                rect.left() - outer.left(),
-                rect.top() - outer.top(),
-                rect.width(),
-                rect.height(),
-            ]
-        })
-        .collect()
 }
 
 /// On Roland, and on his Guard Dog ready and exhausted: 1 damage and 1 horror
@@ -390,7 +299,8 @@ async fn a_card_whose_image_failed_shows_its_assigned_tokens_below_its_text() {
             } else {
                 tile.right() - token.right()
             };
-            assert!((0.0..10.0).contains(&edge), "{kind}: {edge} px in");
+            let button = 1.5 * token.width();
+            assert!((0.0..button).contains(&edge), "{kind}: {edge} px in");
             let slot = slot.get_bounding_client_rect();
             assert!(token.bottom() <= slot.bottom() + 0.5, "{kind}: in the slot");
         }

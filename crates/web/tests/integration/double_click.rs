@@ -6,7 +6,8 @@
 //! the second would answer the new prompt unread. So a click whose click count
 //! (`MouseEvent.detail`) is 2 or more is swallowed when it lands in a
 //! `<button>`. Hand cards aren't buttons, so a fast select-then-deselect still
-//! works.
+//! works, and an assign prompt's + and − submit nothing, so a fast pair of
+//! presses still counts twice (`assign_prompt.rs`).
 #![cfg(target_arch = "wasm32")]
 
 use game_core::action::InputResponse;
@@ -42,7 +43,7 @@ fn strip_choice() -> EngineOutcome {
 
 /// Dispatch a bubbling `click` on `el` whose click count is `detail`, as the
 /// browser reports the `n`th click of a rapid series.
-async fn click_counted(el: &Element, detail: i32) {
+pub(crate) async fn click_counted(el: &Element, detail: i32) {
     let init = MouseEventInit::new();
     init.set_bubbles(true);
     init.set_cancelable(true);

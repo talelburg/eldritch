@@ -17,10 +17,11 @@
 //! ([`Badge::harm`]). The view, [`corner_badges`], is an overlay to place inside
 //! a `position: relative` box the size of the card image (`style.css`).
 
+use card_dsl::dsl::HarmKind;
+use game_core::engine::HarmAmount;
 use game_core::state::{CardInPlay, UseKind};
 use leptos::prelude::*;
 
-use crate::assigned_harm::AssignedHarm;
 use crate::popover::Hover;
 
 /// What a badge counts.
@@ -33,6 +34,15 @@ pub enum BadgeKind {
     Clues,
     Doom,
     Resources,
+}
+
+impl From<HarmKind> for BadgeKind {
+    fn from(kind: HarmKind) -> Self {
+        match kind {
+            HarmKind::Damage => Self::Damage,
+            HarmKind::Horror => Self::Horror,
+        }
+    }
 }
 
 /// A corner of a card image.
@@ -53,7 +63,7 @@ impl Corner {
         Self::BottomRight,
     ];
 
-    fn class(self) -> &'static str {
+    pub(crate) fn class(self) -> &'static str {
         match self {
             Self::TopLeft => "corner-badges corner-badges--tl",
             Self::TopRight => "corner-badges corner-badges--tr",
@@ -128,6 +138,18 @@ impl Badge {
         )
     }
 
+    /// The 0 a card shows for `kind` while it has none and some can be assigned
+    /// to it.
+    #[must_use]
+    pub fn nothing_yet(kind: BadgeKind) -> Self {
+        Self {
+            kind,
+            value: 0,
+            title: format!("0 {}", kind.noun()),
+            assigned: false,
+        }
+    }
+
     /// A badge of `value` `kind` that says `title`, or `None` for zero.
     pub(crate) fn titled(kind: BadgeKind, value: u8, title: String) -> Option<Self> {
         (value > 0).then_some(Self {
@@ -198,7 +220,7 @@ pub(crate) fn use_kind_label(kind: UseKind) -> &'static str {
 /// horror on it or `assigned` to it, and the clues, doom and resources on it,
 /// each non-zero count a badge.
 #[must_use]
-pub fn in_play_badges(inst: &CardInPlay, assigned: AssignedHarm) -> Vec<Badge> {
+pub fn in_play_badges(inst: &CardInPlay, assigned: HarmAmount) -> Vec<Badge> {
     let harm = |kind: BadgeKind, placed: u8, assigned: u8| {
         let title = format!("{placed} {}", kind.noun());
         Badge::harm(kind, placed, assigned, title)
@@ -243,12 +265,14 @@ pub fn corner_badges(badges: &[Badge], hover: Option<Hover>) -> impl IntoView {
 /// own title can be read.
 ///
 /// `style.css` decides which badges the pointer reaches: damage and horror, on
-/// a card in a slot. It draws one that counts assigned harm in a dashed rim.
+/// a card in a slot. It draws one that counts assigned harm in a dashed rim, and
+/// a 0 faded.
 pub fn badge_view(badge: &Badge, hover: Option<Hover>) -> impl IntoView {
     let shown = view! {
         <span
             class=badge.kind.class()
             class:corner-badge--assigned=badge.assigned
+            class:corner-badge--zero={badge.value == 0}
             title=badge.title.clone()
         >
             {badge.value}
@@ -260,16 +284,22 @@ pub fn badge_view(badge: &Badge, hover: Option<Hover>) -> impl IntoView {
     }
 }
 
-/// `assigned`, a card's badges that count assigned harm, laid over its slot
-/// beside its image rather than on it, each where the image's badge would be.
-/// Nothing for none.
+/// A card's badges that count assigned harm, laid over its slot beside its
+/// image rather than on it, each where the image's badge would be.
+///
+/// They are the `assigned` badges and the `steppers` of the kinds its player
+/// can assign to it now; nothing for neither.
 ///
 /// Outside the image they stay up when it fails, in a row below the text in
 /// its place, and stay upright on an exhausted card.
-pub fn assigned_tokens(assigned: &[Badge], hover: Hover) -> Option<impl IntoView + use<>> {
-    (!assigned.is_empty()).then(|| {
+pub fn assigned_tokens(
+    assigned: &[Badge],
+    steppers: Vec<AnyView>,
+    hover: Hover,
+) -> Option<impl IntoView + use<>> {
+    (!assigned.is_empty() || !steppers.is_empty()).then(|| {
         let tokens = corner_badges(assigned, Some(hover)).into_any();
-        view! { <div class="assigned-tokens">{tokens}</div> }
+        view! { <div class="assigned-tokens">{tokens}{steppers}</div> }
     })
 }
 
@@ -293,7 +323,7 @@ mod tests {
 
     #[test]
     fn a_card_with_nothing_on_it_has_no_badges() {
-        assert!(in_play_badges(&card(), AssignedHarm::default()).is_empty());
+        assert!(in_play_badges(&card(), HarmAmount::default()).is_empty());
     }
 
     /// Roland's .38 Special 01006, "Uses (4 ammo)", fired once.
@@ -301,7 +331,7 @@ mod tests {
     fn uses_are_a_badge_titled_with_the_pools_word() {
         let mut gun = card();
         gun.uses.insert(UseKind::Ammo, 3);
-        let badges = in_play_badges(&gun, AssignedHarm::default());
+        let badges = in_play_badges(&gun, HarmAmount::default());
         assert_eq!(shown(&badges), vec![(BadgeKind::Uses, 3)]);
         assert_eq!(badges[0].title, "3 ammo");
     }
@@ -316,7 +346,7 @@ mod tests {
         inst.doom = 1;
         inst.resources = 4;
         assert_eq!(
-            shown(&in_play_badges(&inst, AssignedHarm::default())),
+            shown(&in_play_badges(&inst, HarmAmount::default())),
             vec![
                 (BadgeKind::Damage, 1),
                 (BadgeKind::Horror, 2),

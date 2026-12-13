@@ -3,15 +3,17 @@
 
 use std::collections::BTreeMap;
 
+use game_core::engine::{ChoiceOption, HarmAmount};
 use game_core::state::{CardInstanceId, Continuation, GameState, InvestigatorId};
 
-/// The damage and horror assigned to one card and not yet placed on it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct AssignedHarm {
-    /// The damage.
-    pub damage: u8,
-    /// The horror.
-    pub horror: u8,
+/// One card's part in the deals in progress.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CardDeal {
+    /// The damage and horror assigned to it and not yet placed, which every
+    /// account sees.
+    pub assigned: HarmAmount,
+    /// Its option in the assign prompt this account answers, if it has one.
+    pub offer: Option<ChoiceOption>,
 }
 
 /// What is assigned to each of `investigator`'s cards, their investigator card
@@ -24,8 +26,8 @@ pub struct AssignedHarm {
 pub fn assigned_harm(
     game: &GameState,
     investigator: InvestigatorId,
-) -> BTreeMap<CardInstanceId, AssignedHarm> {
-    let mut assigned = BTreeMap::<CardInstanceId, AssignedHarm>::new();
+) -> BTreeMap<CardInstanceId, HarmAmount> {
+    let mut assigned = BTreeMap::<CardInstanceId, HarmAmount>::new();
     let Some(inv) = game.investigators.get(&investigator) else {
         return assigned;
     };

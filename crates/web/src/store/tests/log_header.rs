@@ -1,3 +1,6 @@
+use game_core::engine::HarmAmount;
+use protocol::event_log::AnsweredShare;
+
 use super::*;
 
 /// [`applied`], as the frame it arrives in.
@@ -157,6 +160,28 @@ fn an_empty_mulligan_is_logged_as_keeping_the_opening_hand() {
         ),
     );
     assert_eq!(only_header(&s), "Test Investigator 1: Keep opening hand");
+}
+
+#[test]
+fn an_assigned_deal_is_logged_with_each_cards_share_in_the_order_answered() {
+    let share = |label: &str, damage, horror| AnsweredShare {
+        label: label.into(),
+        amount: HarmAmount { damage, horror },
+    };
+    let mut s = watching();
+    reduce(
+        &mut s,
+        applied_by(
+            1,
+            Answered::Assign {
+                shares: vec![share("Beat Cop", 1, 0), share("Roland Banks", 1, 1)],
+            },
+        ),
+    );
+    assert_eq!(
+        only_header(&s),
+        "Test Investigator 1: Assign 1 damage to Beat Cop, 1 damage and 1 horror to Roland Banks"
+    );
 }
 
 #[test]

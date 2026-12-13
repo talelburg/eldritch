@@ -7,15 +7,14 @@
 
 use game_core::card_registry::CardRegistry;
 use game_core::engine::modified_value::ModifierBreakdown;
-use game_core::engine::{ActionsAvailable, OptionTarget};
+use game_core::engine::{ActionsAvailable, HarmAmount, OptionTarget};
 use game_core::state::investigator::Investigator;
 use game_core::state::CardInPlay;
 use leptos::prelude::*;
 
-use crate::assigned_harm::AssignedHarm;
+use crate::assigned_harm::CardDeal;
 use crate::badge::{Badge, BadgeKind};
 use crate::card;
-use crate::card_image::Frame;
 use crate::controls::AnchoredControl;
 use crate::glyph;
 use crate::modified_stats::{self, ModifiedStats};
@@ -29,23 +28,20 @@ use crate::{interaction, names, registry};
 ///
 /// The damage and horror on them are badges on both images, as on an asset,
 /// each titled with what is left of `max_health` or `max_sanity`; the
-/// fallbacks give both themselves. `assigned` is the damage and horror assigned
-/// to them and not yet placed, which the badges count too ([`Badge::harm`]).
+/// fallbacks give both themselves. `deal` is their card's part in the deals in
+/// progress: the badges count what is assigned to them too ([`Badge::harm`]),
+/// with steppers while this account can assign them more.
 ///
 /// Like [`InPlayCardView`](crate::card::InPlayCardView), it reads
 /// `PendingOptions` and, via the card's `CardInstance` anchor, glows and
 /// offers an Activate / Trigger menu: a reaction on the investigator card
 /// (Roland Banks 01001's) anchors there.
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos `#[component]` takes the maximums by value into its owned props struct"
-)]
 #[component]
 pub fn InvestigatorCardView(
     instance: CardInPlay,
     max_health: ModifierBreakdown,
     max_sanity: ModifierBreakdown,
-    assigned: AssignedHarm,
+    deal: CardDeal,
 ) -> impl IntoView {
     let code = instance.code.clone();
     let pending = interaction::pending_options_untracked();
@@ -56,17 +52,21 @@ pub fn InvestigatorCardView(
     let hover = Hover::beside_menu(open);
     let tile = card::card_tile(&code, Some(&instance));
     let cards = registry::use_cards();
-    let damage = (instance.accumulated_damage, assigned.damage);
-    let horror = (instance.accumulated_horror, assigned.horror);
-    let badges = [
-        harm_badge(BadgeKind::Damage, damage, "health", &max_health, cards),
-        harm_badge(BadgeKind::Horror, horror, "sanity", &max_sanity, cards),
-    ]
-    .into_iter()
-    .flatten();
+    let lost = (instance.accumulated_damage, instance.accumulated_horror);
+    let badges = move |assigned: HarmAmount| {
+        let damage = (lost.0, assigned.damage);
+        let horror = (lost.1, assigned.horror);
+        [
+            harm_badge(BadgeKind::Damage, damage, "health", &max_health, cards),
+            harm_badge(BadgeKind::Horror, horror, "sanity", &max_sanity, cards),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    };
     view! {
         <div class="card-slot" class:actionable={actionable} {..hover.handlers()}>
-            {card::image_with_popover(code, Frame::Slot, badges, tile, Some(instance), hover)}
+            {card::dealt_image_with_popover(code, badges, tile, instance, deal, hover)}
             {
                 // wasm-only Activate/Trigger trigger + menu (web_sys / OutboundTx).
                 #[cfg(target_arch = "wasm32")]

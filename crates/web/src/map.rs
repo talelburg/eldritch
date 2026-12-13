@@ -9,12 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use card_dsl::card_data::{CardKind, CardMetadata};
 use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{ChoiceOption, OptionTarget};
+use game_core::engine::{ChoiceOption, HarmAmount, OptionTarget};
 use game_core::state::{CardCode, CardInPlay, GameState, Location, LocationId};
 use leptos::attr::Attribute;
 use leptos::prelude::*;
 
-use crate::assigned_harm::AssignedHarm;
 use crate::badge::{in_play_badges, Badge, BadgeKind};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
@@ -293,7 +292,7 @@ fn card_token(
             class:rail-marker--exhausted={exhausted}
             {..rail_hover_handlers(hover, node_hover)}
         >
-            {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card, AssignedHarm::default()), token, hover)}
+            {marker_with_popover(&card.code, Some(card.clone()), in_play_badges(card, HarmAmount::default()), token, hover)}
             {
                 // wasm-only: the trigger + menu read/submit via web_sys / the
                 // wasm-only OutboundTx. On host the block is empty; `menu_opts`

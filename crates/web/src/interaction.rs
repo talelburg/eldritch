@@ -33,11 +33,14 @@ use crate::store::ClientState;
 ///
 /// They are the [`answerable_request`](ClientState::answerable_request)'s
 /// `options`, else empty: `Done`, `Rejected`, no outcome, or a prompt this
-/// account doesn't answer.
+/// account doesn't answer. Empty too for an assign prompt, whose options are
+/// not picked but given a share
+/// ([`assign_options`](crate::assign_layout::assign_options)).
 #[must_use]
 pub fn pending_options(state: &ClientState) -> Vec<ChoiceOption> {
     state
         .answerable_request()
+        .filter(|request| !matches!(request.kind, InputKind::Assign(_)))
         .map(|request| request.options)
         .unwrap_or_default()
 }

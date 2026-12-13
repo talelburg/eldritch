@@ -10,8 +10,10 @@
 
 use std::fmt;
 
-use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::{ChoiceOption, InputKind, InputRequest, OptionId, OptionTarget, Responder};
+use game_core::action::{AssignedShare, InputResponse, PlayerAction};
+use game_core::engine::{
+    ChoiceOption, HarmAmount, InputKind, InputRequest, OptionId, OptionTarget, Responder,
+};
 use game_core::state::investigator::InvestigatorId;
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +50,23 @@ pub enum LoggedResponse {
         /// The selected options.
         options: Vec<LoggedOption>,
     },
+    /// [`InputResponse::Assign`], with the options it assigned a share, in the
+    /// order the response named them.
+    Assign {
+        /// What each option used was assigned.
+        shares: Vec<LoggedShare>,
+    },
+}
+
+/// One option's share of an assigned deal. Replay finds the option by its key
+/// and gives it the same amount, which the engine checks against its limit
+/// again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoggedShare {
+    /// The option whose card took the share.
+    pub option: LoggedOption,
+    /// The damage and horror it took.
+    pub amount: HarmAmount,
 }
 
 /// A picked option. Replay finds it by its key, `(label, target,
@@ -136,19 +155,20 @@ pub fn answered_options<'a>(
     request: &'a InputRequest,
     response: &InputResponse,
 ) -> Result<Vec<&'a ChoiceOption>, Unrecordable> {
-    let ids: &[OptionId] = match response {
-        InputResponse::Confirm | InputResponse::Skip => &[],
-        InputResponse::PickSingle(id) => std::slice::from_ref(id),
-        InputResponse::PickMultiple { selected } => selected,
+    let ids = match response {
+        InputResponse::Confirm | InputResponse::Skip => Vec::new(),
+        InputResponse::PickSingle(id) => vec![*id],
+        InputResponse::PickMultiple { selected } => selected.clone(),
+        InputResponse::Assign { shares } => shares.iter().map(|share| share.option).collect(),
         other => return Err(Unrecordable::UnknownResponse(other.clone())),
     };
-    ids.iter()
+    ids.into_iter()
         .map(|id| {
             request
                 .options
                 .iter()
-                .find(|option| option.id == *id)
-                .ok_or(Unrecordable::NotOffered(*id))
+                .find(|option| option.id == id)
+                .ok_or(Unrecordable::NotOffered(id))
         })
         .collect()
 }
@@ -172,10 +192,19 @@ pub fn record(
         InputResponse::PickSingle(id) => LoggedResponse::PickSingle {
             option: picked.next().ok_or(Unrecordable::NotOffered(*id))?,
         },
-        // `answered_options` has refused every other variant.
-        _ => LoggedResponse::PickMultiple {
+        InputResponse::PickMultiple { .. } => LoggedResponse::PickMultiple {
             options: picked.collect(),
         },
+        InputResponse::Assign { shares } => LoggedResponse::Assign {
+            shares: picked
+                .zip(shares)
+                .map(|(option, share)| LoggedShare {
+                    option,
+                    amount: share.amount,
+                })
+                .collect(),
+        },
+        other => return Err(Unrecordable::UnknownResponse(other.clone())),
     };
     Ok(LoggedAnswer {
         investigator,
@@ -275,6 +304,17 @@ pub fn replay(
                 .map(|option| find(&request.options, option))
                 .collect::<Result<_, _>>()?,
         },
+        LoggedResponse::Assign { shares } => InputResponse::Assign {
+            shares: shares
+                .iter()
+                .map(|share| {
+                    Ok(AssignedShare {
+                        option: find(&request.options, &share.option)?,
+                        amount: share.amount,
+                    })
+                })
+                .collect::<Result<_, _>>()?,
+        },
     };
     Ok(PlayerAction::ResolveInput {
         investigator: answer.investigator,
@@ -297,7 +337,7 @@ fn find(options: &[ChoiceOption], logged: &LoggedOption) -> Result<OptionId, Rep
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_core::state::CommittedIndex;
+    use game_core::state::{CardInstanceId, CommittedIndex};
 
     #[test]
     fn a_pick_finds_the_option_offered_to_its_investigator() {
@@ -372,5 +412,113 @@ mod tests {
                 }),
             );
         }
+    }
+
+    const ROLAND: InvestigatorId = InvestigatorId(1);
+
+    fn amount(damage: u8, horror: u8) -> HarmAmount {
+        HarmAmount { damage, horror }
+    }
+
+    /// Ghoul Priest 01116's attack for 2 damage and 2 horror, asked of Roland
+    /// 01001 over `cards`, each a card's name and instance, in that order.
+    fn assign_prompt(cards: &[(&str, u32)]) -> InputRequest {
+        let options = (0..)
+            .zip(cards)
+            .map(|(id, (name, instance))| {
+                ChoiceOption::new(OptionId(id), *name)
+                    .at(OptionTarget::CardInstance(CardInstanceId(*instance)))
+                    .limited_to(amount(2, 2))
+            })
+            .collect();
+        InputRequest::assign(
+            "Ghoul Priest attacks: assign 2 damage and 2 horror",
+            options,
+            amount(2, 2),
+        )
+        .answered_by(Responder::Investigator(ROLAND))
+    }
+
+    /// `shares` as an answer: an option's id, its damage and its horror.
+    fn assign(shares: &[(u32, u8, u8)]) -> InputResponse {
+        InputResponse::Assign {
+            shares: shares
+                .iter()
+                .map(|(id, damage, horror)| AssignedShare {
+                    option: OptionId(*id),
+                    amount: amount(*damage, *horror),
+                })
+                .collect(),
+        }
+    }
+
+    /// Two Beat Cops 01018 share a label, so each one's share must follow its
+    /// own card.
+    #[test]
+    fn an_assigned_deal_replays_by_card_when_the_options_have_moved() {
+        let asked = assign_prompt(&[("Beat Cop", 7), ("Beat Cop", 8), ("Roland Banks", 1)]);
+        let answer = record(&asked, ROLAND, &assign(&[(1, 2, 0), (0, 0, 1), (2, 0, 1)]))
+            .expect("each share names an offered option");
+        let stored = serde_json::to_string(&answer).expect("serialize");
+        let answer: LoggedAnswer = serde_json::from_str(&stored).expect("deserialize");
+
+        let now = assign_prompt(&[
+            ("Guard Dog", 9),
+            ("Roland Banks", 1),
+            ("Beat Cop", 8),
+            ("Beat Cop", 7),
+        ]);
+        assert_eq!(
+            replay(&now, &answer),
+            Ok(PlayerAction::ResolveInput {
+                investigator: ROLAND,
+                response: assign(&[(2, 2, 0), (3, 0, 1), (1, 0, 1)]),
+            }),
+        );
+    }
+
+    #[test]
+    fn an_assigned_deal_whose_card_is_no_longer_offered_fails() {
+        let asked = assign_prompt(&[("Beat Cop", 7), ("Roland Banks", 1)]);
+        let answer = record(&asked, ROLAND, &assign(&[(0, 2, 0), (1, 0, 2)]))
+            .expect("each share names an offered option");
+
+        let failure = replay(&assign_prompt(&[("Roland Banks", 1)]), &answer);
+        assert!(
+            matches!(
+                &failure,
+                Err(ReplayFailure::OptionNotFound { option, matches: 0 })
+                    if option.label == "Beat Cop"
+            ),
+            "{failure:?}"
+        );
+    }
+
+    #[test]
+    fn a_share_of_an_option_not_offered_is_not_recorded() {
+        let asked = assign_prompt(&[("Roland Banks", 1)]);
+        assert_eq!(
+            record(&asked, ROLAND, &assign(&[(0, 2, 1), (4, 0, 1)])),
+            Err(Unrecordable::NotOffered(OptionId(4))),
+        );
+    }
+
+    /// A game saved when each point of a deal was its own pick meets one
+    /// prompt for the whole deal.
+    #[test]
+    fn a_point_by_point_answer_meeting_an_assign_prompt_is_a_changed_prompt() {
+        let mut point = assign_prompt(&[("Roland Banks", 1), ("Beat Cop", 7)]);
+        point.kind = InputKind::PickSingle;
+        let answer = record(&point, ROLAND, &InputResponse::PickSingle(OptionId(1)))
+            .expect("the pick names an offered option");
+
+        let now = assign_prompt(&[("Beat Cop", 7), ("Roland Banks", 1)]);
+        assert_eq!(
+            replay(&now, &answer),
+            Err(ReplayFailure::PromptChanged {
+                recorded: PromptIdentity::of(&point),
+                now: Some(PromptIdentity::of(&now)),
+            }),
+        );
     }
 }
