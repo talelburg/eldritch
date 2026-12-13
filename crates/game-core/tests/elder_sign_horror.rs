@@ -21,8 +21,8 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, ModifierTarget,
-    SkillKind,
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, ModifierOrigin,
+    ModifierTarget, SkillKind,
 };
 use game_core::test_support::{self, seat, test_investigator_card, MockRegistry, TestSession};
 
@@ -127,18 +127,17 @@ fn horror_placed_at_st4_counts_at_st5() {
     );
 }
 
-/// The ST.5 breakdown names the elder-sign row after the investigator card
-/// whose ability it is, as the elder sign's ST.4 and ST.7 parts already are.
-/// Read at the post-ST.6 acknowledge, while the test frame is still open.
+/// The ST.5 breakdown names the elder-sign row after the token drawn. The
+/// investigator card is only where its expression is evaluated from, which the
+/// 2 horror counted here shows. Read at the post-ST.6 acknowledge, while the test frame is still open.
 #[test]
-fn the_elder_sign_row_is_sourced_to_the_investigator_card() {
+fn the_elder_sign_row_is_named_after_the_token() {
     let mut state = board(COUNTS_HORROR, 2);
     state.interactive_acknowledge = true;
     let session = TestSession::new(state, registries())
         .test_skill(INV, SkillKind::Willpower, 1)
         .commit(&[]);
     let state = session.state();
-    let card = state.investigators[&INV].investigator_card.instance_id;
     let breakdown = modified_value::modified_value(
         state,
         registries().cards,
@@ -150,7 +149,7 @@ fn the_elder_sign_row_is_sourced_to_the_investigator_card() {
         breakdown.contributions,
         vec![Contribution {
             source: ContributionSource::Recorded {
-                instance: Some(card),
+                origin: Some(ModifierOrigin::ChaosToken(ChaosToken::ElderSign)),
             },
             delta: 2,
         }]

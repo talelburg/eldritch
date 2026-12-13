@@ -179,7 +179,12 @@ impl<'a> NativeCx<'a> {
         match suspension.into_prompt() {
             Ok(prompt) => {
                 self.suspended = true;
-                evaluator::suspend_leaf_in_place(&mut self.cx, self.node, self.eval_ctx, prompt)
+                evaluator::suspend_leaf_in_place(
+                    &mut self.cx,
+                    self.node,
+                    self.eval_ctx.clone(),
+                    prompt,
+                )
             }
             Err(rejected) => rejected,
         }

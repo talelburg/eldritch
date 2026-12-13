@@ -62,6 +62,7 @@ fn modify_with_this_skill_test_scope_records_a_row_stamped_with_the_test() {
     );
     assert_eq!(m.lifetime, Lifetime::SkillTest(test_id));
     assert_eq!(m.source, None, "no source on a bare for_controller ctx");
+    assert_eq!(m.origin, None, "nor anything to name the row after");
 }
 
 /// Regression for #676: the scope says "for **this** skill test", so with no

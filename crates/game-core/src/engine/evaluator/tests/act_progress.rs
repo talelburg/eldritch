@@ -80,7 +80,7 @@ fn reach_resolution_does_not_overwrite_an_ending_already_latched() {
     let mut events = Vec::new();
     let mut cx = Cx::for_test(&mut state, &mut events);
     let ctx = EvalContext::for_controller(InvestigatorId(1));
-    run(&mut cx, &Effect::ReachResolution(1), ctx);
+    run(&mut cx, &Effect::ReachResolution(1), ctx.clone());
     run(&mut cx, &Effect::ReachResolution(2), ctx);
     assert_eq!(
         state.ending,

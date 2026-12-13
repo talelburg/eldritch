@@ -39,7 +39,7 @@ pub fn run_native(
             scenario: None,
         },
         &node,
-        *eval_ctx,
+        eval_ctx.clone(),
     );
     let outcome = native(&mut cx, eval_ctx);
     cx.park_tail();

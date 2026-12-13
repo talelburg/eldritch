@@ -207,6 +207,7 @@
           "committed_card": null,
           "choice": null,
           "ability_source": null,
+          "origin": null,
           "each": null,
           "kept_investigator": null
         },
@@ -228,6 +229,7 @@
           "committed_card": null,
           "choice": null,
           "ability_source": null,
+          "origin": null,
           "each": null,
           "kept_investigator": null
         }
@@ -251,6 +253,7 @@
           "committed_card": null,
           "choice": null,
           "ability_source": null,
+          "origin": null,
           "each": null,
           "kept_investigator": null
         }

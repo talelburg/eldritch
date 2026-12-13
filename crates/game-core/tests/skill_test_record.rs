@@ -119,7 +119,7 @@ fn read_record(session: &TestSession) -> (Option<RevealedToken>, i8) {
         .state()
         .current_skill_test()
         .expect("the acknowledge pause holds the test frame open");
-    let resolved = test.resolved.expect("the pause follows ST.6");
+    let resolved = test.resolved.as_ref().expect("the pause follows ST.6");
     (test.revealed, resolved.total)
 }
 
