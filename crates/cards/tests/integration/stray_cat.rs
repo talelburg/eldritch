@@ -82,9 +82,15 @@ fn it_evades_an_unengaged_non_elite_enemy_at_your_location() {
         vec![enemy(MINION).as_card(GHOUL_MINION).at(HERE)],
     );
     let action = activate(&s);
+    let actions_before = s.state().investigators[&INV].actions_remaining;
     let s = s.take(&action);
 
     s.assert_at_turn_menu(INV);
+    assert_eq!(
+        s.state().investigators[&INV].actions_remaining,
+        actions_before,
+        "[fast]: no action",
+    );
     let minion = &s.state().enemies[&MINION];
     assert!(minion.exhausted, "the evaded enemy is exhausted");
     assert_eq!(minion.engaged_with, None);

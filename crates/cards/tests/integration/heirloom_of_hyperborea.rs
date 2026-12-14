@@ -23,6 +23,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::dsl::EventTiming;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -88,6 +89,9 @@ fn playing_a_spell_event_offers_the_draw_once_it_is_in_the_discard_pile() {
     let inv = &s.state().investigators[&INV];
     assert_eq!(inv.discard, vec![CardCode::new(DARK_MEMORY)]);
     assert_eq!(s.state().agenda_doom, 1);
+    // *"After you play"*: the Spell is already resolved before either cell
+    // opens, so the board is the same in both.
+    assert_eq!(s.timing_cell(), Some(EventTiming::After));
 
     let target = heirloom(&s, INV);
     let s = s.pick(target);

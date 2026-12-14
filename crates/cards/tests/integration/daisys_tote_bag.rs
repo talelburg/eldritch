@@ -52,10 +52,11 @@ fn codes_in_play(session: &TestSession) -> Vec<&str> {
 }
 
 #[test]
-fn four_hand_tomes_fit_with_the_tote_bag_in_play() {
+fn four_hand_tomes_fit_with_the_tote_bag_in_play_and_a_fifth_does_not() {
     let mut session = session_with(seat(1).in_play([TOTE_BAG]).hand([
         OLD_BOOK_OF_LORE,
         OLD_BOOK_OF_LORE,
+        MEDICAL_TEXTS,
         MEDICAL_TEXTS,
         MEDICAL_TEXTS,
     ]));
@@ -75,6 +76,19 @@ fn four_hand_tomes_fit_with_the_tote_bag_in_play() {
         "two default hand slots plus the Tote Bag's two hold four Tomes"
     );
     assert!(session.state().investigators[&INV].discard.is_empty());
+
+    let tomes: Vec<_> = session.state().investigators[&INV]
+        .cards_in_play
+        .iter()
+        .filter(|c| c.code.as_str() != TOTE_BAG)
+        .map(|c| Some(OptionTarget::CardInstance(c.instance_id)))
+        .collect();
+    let session = play(session);
+    assert_eq!(
+        session.offered_targets(),
+        tomes,
+        "a fifth Tome needs one of the four discarded to make room",
+    );
 }
 
 #[test]

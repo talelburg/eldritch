@@ -22,6 +22,7 @@ use game_core::test_support::{self, seat, uses, BoardLookup as _, Seat, TestSess
 const FIRST_AID: &str = "01019";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
+const ELSEWHERE: LocationId = LocationId(11);
 
 /// Investigator 1 at the Study carrying `damage` damage and `horror` horror,
 /// with First Aid in play holding `supplies` supplies.
@@ -303,6 +304,28 @@ fn only_a_damaged_investigator_is_offered_as_a_heal_target() {
     );
 }
 
+/// *"from an investigator at your location"*, in either mode: a second
+/// investigator hurt the same way at another location is no target, so the heal
+/// binds the healer without asking.
+#[test]
+fn an_investigator_at_another_location_is_not_a_heal_target() {
+    for (mode, kind) in [(0, HarmKind::Damage), (1, HarmKind::Horror)] {
+        let s = activate(
+            board(3)
+                .with_location(test_support::location(ELSEWHERE))
+                .with_seat(seat(2).at(ELSEWHERE).harm(2, 2))
+                .session(),
+        )
+        .pick_nth(mode);
+
+        s.assert_at_turn_menu(INV);
+        assert_event!(
+            s.events(),
+            Event::Healed { investigator: INV, kind: healed, amount: 1, .. } if *healed == kind
+        );
+    }
+}
+
 // -----------------------------------------------------------------------
 // The same gate, applied per *mode* rather than per ability.
 // -----------------------------------------------------------------------
@@ -375,11 +398,12 @@ fn only_the_damage_mode_is_offered_with_no_horror_to_heal() {
 #[test]
 fn both_modes_are_offered_when_both_harms_are_present() {
     let s = activate(board_with_harm(3, 2, 2).session());
-    let options = &s.prompt().options;
     assert_eq!(
-        options.len(),
-        2,
-        "damage and horror both offered: {options:?}",
+        s.offered_labels(),
+        [
+            "Heal 1 damage from an investigator at your location",
+            "Heal 1 horror from an investigator at your location",
+        ],
     );
     assert_eq!(
         s.state().investigators[&INV].damage(),

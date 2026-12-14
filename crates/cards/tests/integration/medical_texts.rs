@@ -33,11 +33,11 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, seated after [`INV`].
 const AGNES: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
+const ELSEWHERE: LocationId = LocationId(11);
 
 /// Board: Medical Texts in play; the active investigator with `intellect`
 /// intellect and `damage` damage, alone at `HERE`. A `Numeric(0)` chaos bag
-/// makes the intellect(2) test deterministic — intellect 3 succeeds, 1 fails,
-/// both off the difficulty boundary.
+/// makes the intellect(2) test deterministic — intellect 2 succeeds, 1 fails.
 fn board(intellect: i8, damage: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -69,8 +69,8 @@ fn activate(session: TestSession) -> TestSession {
 
 #[test]
 fn success_heals_one_damage_from_the_chosen_investigator() {
-    // intellect 3 + 0 = 3 >= difficulty 2 → success → heal 1 damage.
-    let session = activate(board(3, 2));
+    // intellect 2 + 0 = 2 >= difficulty 2 → success → heal 1 damage.
+    let session = activate(board(2, 2));
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::SkillTestSucceeded { .. });
     assert_event!(
@@ -139,6 +139,7 @@ fn board_with(intellect: i8, agnes: Seat) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
+        .with_location(location(ELSEWHERE))
         .with_seat(
             seat(1)
                 .at(HERE)
@@ -212,6 +213,22 @@ fn a_success_heals_the_chosen_investigator() {
         session.state().investigators[&AGNES].damage(),
         1,
         "1 of Agnes's 2 damage healed",
+    );
+}
+
+/// *"Choose an investigator at your location"*: Agnes, damaged at another
+/// location, is no candidate, so the controller is chosen without a prompt and
+/// the activation goes straight to the commit window.
+#[test]
+fn an_investigator_at_another_location_is_not_offered() {
+    let session = activate_only(board_with(1, seat(2).at(ELSEWHERE).harm(2, 0))).commit(&[]);
+
+    session.assert_at_turn_menu(INV);
+    assert_eq!(session.state().investigators[&INV].damage(), 1);
+    assert_eq!(
+        session.state().investigators[&AGNES].damage(),
+        2,
+        "Agnes is untouched",
     );
 }
 
