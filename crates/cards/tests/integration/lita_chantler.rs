@@ -57,6 +57,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::dsl::EventTiming;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
@@ -284,10 +285,12 @@ fn fight(state: GameState, actor: InvestigatorId, enemy: EnemyId) -> TestSession
         .commit(&[])
 }
 
-/// A Fight that **does** open Lita's reaction window, which is then either
-/// fired or declined; the turn goes on.
+/// A Fight that **does** open Lita's reaction window, in the `when` cell her
+/// *"\[reaction\] When …"* prints, which is then either fired or declined; the
+/// turn goes on. The damage is the same in any cell, so the session reads it.
 fn fight_and_answer_window(state: GameState, enemy: EnemyId, fire: bool) -> TestSession {
     let window = fight(state, OTHER, enemy);
+    assert_eq!(window.timing_cell(), Some(EventTiming::When));
     let session = if fire {
         let lita = lita_anchor(window.state());
         window.pick(lita)

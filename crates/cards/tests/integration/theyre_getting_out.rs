@@ -20,6 +20,7 @@
 //! investigators: the lead answers it, and the agenda's next Ghoul moves only
 //! after she has.
 
+use card_dsl::dsl::EventTiming;
 use cards::TEST_REGISTRIES;
 use game_core::action::InputResponse;
 use game_core::engine::enumerate::TurnAction;
@@ -122,6 +123,31 @@ fn enemy_phase_end_moves_ghoul_before_the_upkeep_transition() {
         "the queued forced ability must resolve before the Upkeep phase begins; \
          events = {events:?}"
     );
+}
+
+/// *"**At** the end of the enemy phase"*. Nothing else happens at a phase's end,
+/// so no board shows which cell the move is in, and the session reads it.
+/// `interactive_acknowledge` makes the lone forced ability stop the session in
+/// its cell.
+#[test]
+fn the_enemy_phase_end_move_is_in_the_at_cell() {
+    let mut state = board_from(
+        GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .ending_enemy_phase()
+            .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).at(HALLWAY)),
+        seat(1).at(HALLWAY).deck(["01006"]),
+    );
+    state.interactive_acknowledge = true;
+
+    let session = TestSession::new(state, TEST_REGISTRIES);
+    assert_eq!(session.offered_targets(), [Some(OptionTarget::Agenda)]);
+    assert_eq!(
+        session.state().enemies[&GHOUL].current_location,
+        Some(HALLWAY),
+        "it has not moved yet"
+    );
+    assert_eq!(session.timing_cell(), Some(EventTiming::At));
 }
 
 /// Regression for #633: a Ghoul the agenda walks into the investigator's location engages on

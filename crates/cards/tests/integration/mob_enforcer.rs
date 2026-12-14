@@ -130,7 +130,8 @@ fn drawn_in_upkeep_it_spawns_engaged_with_its_bearer() {
     );
 }
 
-/// **The Parley spends 4 resources and discards it to its bearer's discard.**
+/// **The Parley spends an action and 4 resources and discards it to its
+/// bearer's discard.**
 /// Discarding is not defeating (the ruling), so it logs no `EnemyDefeated` and
 /// Roland's *"After you defeat an enemy"* reaction is not offered: the session
 /// comes straight back to the turn menu. Leaving play ends the engagement with
@@ -146,6 +147,10 @@ fn the_parley_spends_4_resources_and_discards_it_to_its_bearers_discard() {
     let state = session.state();
     assert!(!state.enemies.contains_key(&enforcer));
     assert_eq!(state.investigators[&BEARER].resources, 1);
+    assert_eq!(
+        state.investigators[&BEARER].actions_remaining, 1,
+        "of 3 actions, the Draw spent one and the Parley one"
+    );
     assert_eq!(
         state.investigators[&BEARER].discard,
         vec![CardCode::new(MOB_ENFORCER)],

@@ -7,10 +7,11 @@
 //! is `scenarios/tests/integration/the_gathering_resolutions.rs`.
 
 use card_dsl::card_data::SkillKind;
+use card_dsl::dsl::EventTiming;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::OptionTarget;
+use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
@@ -19,6 +20,7 @@ use game_core::state::{
 use game_core::test_support::{self, seat, Seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
+const LEAD: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 const FOE: EnemyId = EnemyId(1);
 
@@ -116,6 +118,67 @@ fn each_printed_bullet_reaches_its_own_resolution() {
             result.state().ending,
         );
     }
+}
+
+/// *"If the Ghoul Priest is Defeated"* names no one who has to defeat it: an
+/// investigator who is not the lead does, and the act advances. The act's
+/// abilities are the lead's, so it is the lead who decides the ending.
+#[test]
+fn another_investigators_defeat_of_the_ghoul_priest_advances_the_act() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(test_support::location(HERE))
+        .with_two_seats_led_by_the_second(
+            seat(1).at(HERE).skill(SkillKind::Combat, 4),
+            seat(2).at(HERE),
+        )
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .with_act_deck(["01110"])
+        // 5 health per investigator, so 10 here: one short of it.
+        .with_enemy(
+            test_support::enemy(FOE)
+                .as_card("01116")
+                .damage(9)
+                .engaged_with(INV),
+        )
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::Fight {
+            investigator: INV,
+            enemy: FOE,
+        })
+        .commit(&[]);
+
+    assert_event!(session.events(), Event::ActAdvanced { .. });
+    assert_eq!(session.prompt().responder, Responder::Investigator(LEAD));
+}
+
+/// The objective resolves in the `at` cell of the defeat: `glossary/If.md`
+/// names this card for it, *"such as … "if the Ghoul Priest is defeated."
+/// These abilities trigger in between any "when..." abilities and any
+/// "after..." abilities with the same triggering condition."* Only *"After you
+/// defeat an enemy"* reactions share the moment, and a cell's forced abilities
+/// come before its reactions, so no board shows the cell and the session reads
+/// it. `interactive_acknowledge` stops the session at the act's advance.
+#[test]
+fn the_objective_resolves_in_the_at_cell_of_the_defeat() {
+    let priest = test_support::enemy(FOE).as_card("01116").damage(4);
+    let mut state = act3_state(seat(1).at(HERE).skill(SkillKind::Combat, 4), |b| {
+        b.with_enemy(priest.engaged_with(INV))
+    });
+    state.interactive_acknowledge = true;
+
+    let advancing = TestSession::new(state, TEST_REGISTRIES)
+        .take(&TurnAction::Fight {
+            investigator: INV,
+            enemy: FOE,
+        })
+        .commit(&[])
+        // The skill test's result.
+        .confirm();
+
+    assert_eq!(advancing.offered_targets(), [Some(OptionTarget::Act)]);
+    assert_eq!(advancing.timing_cell(), Some(EventTiming::At));
 }
 
 #[test]

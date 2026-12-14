@@ -25,14 +25,16 @@
 //! pile if it is a weakness)."* Printed health 3, fight 2.
 
 use cards::TEST_REGISTRIES;
-use game_core::assert_event_sequence;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DiscardPile, Enemy, EnemyId,
     GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, Zone,
 };
-use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{
+    enemy, location, seat, BoardLookup as _, Printed, StagedEnemy, TestSession,
+};
+use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 const ACOLYTE: &str = "01102";
 const MACHETE: &str = "01020";
@@ -117,6 +119,101 @@ fn the_acolyte_keeps_its_bearer_as_owner_through_its_attack() {
         "its Forced placed 1 doom on the current agenda (plus Mythos step 1.2's)"
     );
     assert_eq!(spawned_acolyte(&session).owner, Owner::Investigator(bearer));
+}
+
+/// What's Going On?! 01105, which prints a doom threshold of 3.
+const WHATS_GOING_ON: &str = "01105";
+
+/// The Acolyte as a draw mints it, owned by investigator 1.
+fn staged_acolyte(id: EnemyId) -> StagedEnemy<Printed> {
+    enemy(id)
+        .as_card(ACOLYTE)
+        .owner(Owner::Investigator(InvestigatorId(1)))
+}
+
+/// **Its doom can't advance the agenda.** The card stops at *"Place 1 doom on
+/// the current agenda"*, where Ancient Evils 01166 goes on to *"This effect can
+/// cause the current agenda to advance."* `glossary/Doom.md`: *"Unless a card
+/// otherwise specifies that it can advance the agenda, this is the only time at
+/// which the agenda can advance."* An attack of opportunity places the third
+/// doom on an agenda with threshold 3, and the agenda stays.
+#[test]
+fn its_doom_reaching_the_threshold_does_not_advance_the_agenda() {
+    let bearer = InvestigatorId(1);
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE))
+        .with_enemy(staged_acolyte(EnemyId(50)).engaged_with(bearer))
+        .with_agenda_deck([WHATS_GOING_ON, "01106"])
+        .with_agenda_doom(2)
+        .open_turn(bearer)
+        .session()
+        .take(&TurnAction::Resource {
+            investigator: bearer,
+        });
+
+    session.assert_at_turn_menu(bearer);
+    assert_eq!(session.state().agenda_doom, 3);
+    assert_eq!(session.state().agenda_index, 0);
+    assert_no_event!(session.events(), Event::AgendaAdvanced { .. });
+}
+
+/// *"After **Silver Twilight Acolyte** attacks"*: another enemy's attack places
+/// no doom. The Acolyte is exhausted beside its bearer, whom a Ghoul Minion
+/// 01160 attacks.
+#[test]
+fn another_enemys_attack_places_no_doom() {
+    let bearer = InvestigatorId(1);
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE))
+        .with_enemy(staged_acolyte(EnemyId(50)).at(HERE).exhausted())
+        .with_enemy(enemy(51).as_card("01160").engaged_with(bearer))
+        .with_agenda_deck([WHATS_GOING_ON])
+        .open_turn(bearer)
+        .session()
+        .take(&TurnAction::Resource {
+            investigator: bearer,
+        });
+
+    session.assert_at_turn_menu(bearer);
+    assert_eq!(
+        session.state().investigators[&bearer].damage(),
+        1,
+        "the Ghoul Minion attacked"
+    );
+    assert_eq!(session.state().agenda_doom, 0);
+}
+
+/// *"After Silver Twilight Acolyte attacks"* names no one it has to attack, so
+/// the doom lands even when the attack defeats its bearer, who then stands at
+/// no location. The bearer is one damage from defeat and provokes the attack.
+#[test]
+fn an_attack_that_defeats_its_bearer_still_places_doom() {
+    let bearer = InvestigatorId(1);
+    let other = InvestigatorId(2);
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE).harm(7, 0))
+        .with_seat(seat(2).at(HERE))
+        .with_seating([bearer, other])
+        .with_enemy(staged_acolyte(EnemyId(50)).engaged_with(bearer))
+        .with_agenda_deck([WHATS_GOING_ON])
+        .open_turn(bearer)
+        .session()
+        .take(&TurnAction::Resource {
+            investigator: bearer,
+        });
+
+    session.assert_at_turn_menu(other);
+    assert_event!(
+        session.events(),
+        Event::InvestigatorEliminated { investigator, .. } if *investigator == bearer
+    );
+    assert_eq!(session.state().agenda_doom, 1);
 }
 
 /// **Defeated in a two-investigator game, it goes to its bearer's discard** —
