@@ -13,7 +13,7 @@ use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, Responder};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
-use js_sys::{Object, Reflect};
+use js_sys::{Object, Promise, Reflect};
 use leptos::html::Div;
 use leptos::prelude::*;
 use leptos::task;
@@ -30,8 +30,8 @@ use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
 use web::{card_image, registry};
 use web_sys::{
-    DomRect, Element, HtmlElement, HtmlImageElement, MouseEvent, MouseEventInit, PointerEvent,
-    PointerEventInit,
+    DomRect, Element, HtmlElement, HtmlIFrameElement, HtmlImageElement, MouseEvent, MouseEventInit,
+    PointerEvent, PointerEventInit,
 };
 
 /// The last element matching `sel`: the browser tests share one page and
@@ -441,6 +441,53 @@ pub(crate) fn alone_on_the_page<T>(el: &Element, measure: impl FnOnce() -> T) ->
             None => other.remove_attribute("style").expect("restore"),
         }
     }
+    measured
+}
+
+/// Run `measure` on a copy of `board` laid out by the app's own page, under its
+/// header, in a window of `size` (width, then height): an `<iframe>`, whose size
+/// is what `vw` and `vh` in it are of. The copy is inert markup. Needs
+/// [`inject_style`].
+pub(crate) async fn in_a_window<T>(
+    board: &BoardHandle,
+    size: (u32, u32),
+    measure: impl FnOnce(&Element) -> T,
+) -> T {
+    let doc = document();
+    let frame = doc.create_element("iframe").expect("create an iframe");
+    let (width, height) = size;
+    frame
+        .set_attribute(
+            "style",
+            &format!("border:0;width:{width}px;height:{height}px"),
+        )
+        .expect("size it");
+    let page = format!(
+        "<!doctype html><style>{}</style><main class=\"app-shell\"><div class=\"app-column\">\
+         <header class=\"app-header\"><h1>Eldritch</h1></header>{}</div></main>",
+        include_str!("../../../style.css"),
+        board.root.inner_html(),
+    );
+    frame.set_attribute("srcdoc", &page).expect("fill it");
+    let loaded = Promise::new(&mut |resolve, _| {
+        frame
+            .add_event_listener_with_callback("load", &resolve)
+            .expect("listen for its load");
+    });
+    doc.body()
+        .expect("body")
+        .append_child(&frame)
+        .expect("append");
+    JsFuture::from(loaded).await.expect("the copy loads");
+    let copy: Element = frame
+        .dyn_ref::<HtmlIFrameElement>()
+        .expect("an <iframe>")
+        .content_document()
+        .expect("its document")
+        .document_element()
+        .expect("its root");
+    let measured = measure(&copy);
+    frame.remove();
     measured
 }
 

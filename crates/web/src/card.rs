@@ -623,8 +623,8 @@ fn large_image(
 }
 
 /// [`image_with_popover`] in a slot of a card that isn't in play: the inside
-/// of a hand slot or a committed card. The slot's image falls back to the
-/// card's tile.
+/// of a hand slot, a committed card or a card a skill test is about. The slot's
+/// image falls back to the card's tile.
 fn slot_image(code: CardCode, hover: Hover) -> impl IntoView {
     let tile = card_tile(&code, None);
     image_with_popover(code, Frame::Slot, [], tile, None, None, hover)
@@ -731,6 +731,21 @@ pub fn InPlayCardView(instance: CardInPlay, #[prop(optional)] deal: CardDeal) ->
                 #[cfg(target_arch = "wasm32")]
                 actionable.then(|| interaction::menu_layer(menu_opts, open))
             }
+        </div>
+    }
+}
+
+/// A card the in-flight skill test is about, as its card image at the top of the
+/// skill-test panel, with the image at native size in its hover popover (falling
+/// back to the tile and the whole [`Card`]).
+///
+/// It shows the printed card alone, with no live state and no option.
+#[component]
+pub fn PicturedCard(code: CardCode) -> impl IntoView {
+    let hover = Hover::new();
+    view! {
+        <div class="stp-picture" {..hover.handlers()}>
+            {slot_image(code, hover)}
         </div>
     }
 }

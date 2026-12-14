@@ -10,7 +10,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
-use game_core::event::{Event, FailureReason};
+use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::state::{
     ChaosToken, GameState, InvestigatorId, SkillKind, SkillTestId, TokenResolution,
 };
@@ -23,7 +23,7 @@ use web::store::StripEntry;
 use web_sys::Element;
 
 use crate::common::skill_test::{
-    acknowledge_pause, apply, fearless_and_guts_committed, started, testing_with,
+    acknowledge_pause, apply, fearless_and_guts_committed, naming, started, testing_with,
     testing_with_committed, DAISY, FEARLESS, GUTS, ROLAND,
 };
 use crate::common::{self, BoardHandle};
@@ -379,4 +379,90 @@ async fn scrolling_the_committed_cards_does_not_drag_the_panel() {
     drag(&common::one(&board.root, ".committed-card")).await;
     let [dragged] = places(&board, [".skill-test-panel"]);
     assert!(!dragged.starts_with(corner), "a card drags the panel");
+}
+
+/// The windows the finished panel is measured in, as the width and height of the
+/// page: full-screen laptops and a desktop, then short windows of each.
+const WINDOWS: [(u32, u32); 7] = [
+    (1920, 1080),
+    (1600, 900),
+    (1366, 768),
+    (1280, 720),
+    (1920, 900),
+    (1600, 700),
+    (1366, 620),
+];
+
+/// Shrivelling 01060 attacks the Ghoul Priest 01116, more cards are committed
+/// than fit, so their row has its scrollbar, and the test succeeds automatically
+/// by 10, whose outcome takes two lines beside Confirm. The panel, as tall as a
+/// test makes it, ends above the dock, under the app's header and in each window.
+#[wasm_bindgen_test]
+async fn a_finished_panel_with_both_rows_of_pictures_ends_above_the_dock() {
+    let game = naming(
+        testing_with_committed(&FIVE_CARDS),
+        Some("01060"),
+        Some("01116"),
+    );
+    let board = at_the_commit(&game).await;
+    let result = vec![
+        Event::ChaosTokenRevealed {
+            token: ChaosToken::ElderSign,
+            resolution: TokenResolution::ElderSign,
+        },
+        Event::SkillTestSucceeded {
+            investigator: ROLAND,
+            skill: SkillKind::Willpower,
+            reason: SuccessReason::AutoSuccess,
+            total: 10,
+            difficulty: 0,
+            margin: 10,
+        },
+    ];
+    apply(&board, &game, result, acknowledge_pause());
+    task::tick().await;
+    for (width, height) in WINDOWS {
+        common::in_a_window(&board, (width, height), |page| {
+            let at = format!("{width}x{height}");
+            let rect = |selector| common::rect(page, selector);
+            assert_eq!(common::count(page, ".stp-picture"), 2, "{at}: the pictures");
+            assert_eq!(common::count(page, ".committed-card"), 5, "{at}: the cards");
+            let pictured = rect(".stp-picture .card-image").height();
+            assert!(
+                (pictured - rect(".committed-card .card-image").height()).abs() <= SLACK,
+                "{at}: the pictures and the committed cards are one size"
+            );
+            assert!(pictured >= 40.0, "{at}: a picture is {pictured}px tall");
+            let outcome = rect(".stp-outcome").height();
+            let header = rect(".stp-header").height();
+            assert!(outcome >= 1.9 * header, "{at}: the outcome takes two lines");
+            let (panel, dock) = (rect(".skill-test-panel").bottom(), rect(".dock").top());
+            assert!(
+                panel <= dock,
+                "{at}: the panel ends at {panel}, under the dock's top at {dock}"
+            );
+        })
+        .await;
+    }
+}
+
+/// A press on a card image is the panel's, not the image's, whose own drag the
+/// browser would start in place of the panel's: on a picture at the panel's top
+/// and on a committed card alike.
+#[wasm_bindgen_test]
+async fn a_press_on_a_card_image_drags_the_panel() {
+    let game = naming(fearless_and_guts_committed(), Some("01060"), None);
+    for card in [".stp-picture", ".committed-card"] {
+        let board = at_the_commit(&game).await;
+        let [corner] = places(&board, [".skill-test-panel"]);
+        let host = common::one(&board.root, card);
+        let image = common::one(&host, ".card-image > img");
+        let pressed = common::hit_at_centre(&image).expect("the image is on screen");
+
+        assert_ne!(pressed, image, "{card}: the press isn't the image's");
+        assert!(host.contains(Some(&pressed)), "{card}: it is on the card");
+        drag(&pressed).await;
+        let [dragged] = places(&board, [".skill-test-panel"]);
+        assert!(!dragged.starts_with(corner), "{card}: it drags the panel");
+    }
 }

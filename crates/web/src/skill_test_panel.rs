@@ -5,8 +5,11 @@
 //! final total vs difficulty and pass/fail by N. Either number, wherever it
 //! shows, hovers to what it is made of ([`crate::skill_test_numbers`]).
 //!
-//! The header and the committed cards read the in-flight test off the game
-//! state every client holds.
+//! Above the header it pictures the cards the test is about: the one it comes
+//! from, and the enemy or location it is made against ([`pictures`]).
+//!
+//! The pictures, the header and the committed cards read the in-flight test off
+//! the game state every client holds.
 //! The token and the result render from the two things the store latches:
 //! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result)
 //! and [`last_revealed_token`](crate::store::ClientState::last_revealed_token).
@@ -28,7 +31,7 @@ use game_core::state::{
 };
 use leptos::prelude::*;
 
-use crate::card::{self, CommittedCardView};
+use crate::card::{self, CommittedCardView, PicturedCard};
 #[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
@@ -191,6 +194,34 @@ impl TestLine {
             numbers,
             after: after.into(),
         }
+    }
+}
+
+/// The cards the in-flight test is about, as the panel pictures them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pictures {
+    /// One card: the one whose effect started the test, or the one the test is
+    /// made against.
+    Alone(CardCode),
+    /// The card whose effect started the test, then an arrow to the enemy or
+    /// location the test is made against.
+    OriginToTarget {
+        /// The card the test comes from.
+        origin: CardCode,
+        /// What it is made against.
+        target: CardCode,
+    },
+}
+
+/// The [`Pictures`] of the in-flight test, from the cards it recorded when it
+/// started. `None` while no test is in flight, and for a test that names no
+/// card. Pure.
+#[must_use]
+pub fn pictures(state: &ClientState) -> Option<Pictures> {
+    let test = state.game.as_ref()?.current_skill_test()?;
+    match (test.origin_card.clone(), test.target_card.clone()) {
+        (Some(origin), Some(target)) => Some(Pictures::OriginToTarget { origin, target }),
+        (origin, target) => origin.or(target).map(Pictures::Alone),
     }
 }
 
@@ -535,6 +566,7 @@ pub fn SkillTestPanel() -> impl IntoView {
                 on:pointerup=move |ev| drag.up(&ev)
             >
                 <Show when=move || !shows_pill() fallback=pill>
+                    <PicturesView/>
                     <div class="stp-head">
                         <Header line=header explanation=explanation/>
                         {collapse}
@@ -547,6 +579,28 @@ pub fn SkillTestPanel() -> impl IntoView {
                 </Show>
             </section>
         </Show>
+    }
+}
+
+/// The panel's [`pictures`], in one row. Memoized, so a picture's open popover
+/// outlasts an update that leaves the test's cards alone.
+#[component]
+fn PicturesView() -> impl IntoView {
+    let store = store::use_store();
+    let pictures = Memo::new(move |_| store.with(pictures));
+    move || {
+        pictures.get().map(|pictures| {
+            let row = match pictures {
+                Pictures::Alone(code) => view! { <PicturedCard code=code/> }.into_any(),
+                Pictures::OriginToTarget { origin, target } => view! {
+                    <PicturedCard code=origin/>
+                    <span class="stp-arrow">"→"</span>
+                    <PicturedCard code=target/>
+                }
+                .into_any(),
+            };
+            view! { <div class="stp-pictures">{row}</div> }
+        })
     }
 }
 
@@ -1134,6 +1188,83 @@ mod tests {
             true,
         );
         assert!(!carries_control(&elsewhere));
+    }
+
+    const SHRIVELLING: &str = "01060";
+    const FLASHLIGHT: &str = "01087";
+    const CELLAR: &str = "01114";
+    const GHOUL_PRIEST: &str = "01116";
+    const ROTTING_REMAINS: &str = "01163";
+    const FROZEN_IN_FEAR: &str = "01164";
+
+    /// The [`pictures`] of a test that recorded `origin` and `target`.
+    fn pictures_of(origin: Option<&str>, target: Option<&str>) -> Option<Pictures> {
+        let mut state = roland_testing(SkillKind::Willpower, 3);
+        let game = state.game.as_mut().expect("a game");
+        game.continuations =
+            test_support::from_frames_unchecked(game.continuations.iter().cloned().map(|frame| {
+                match frame {
+                    Continuation::SkillTest(mut test) => {
+                        test.origin_card = origin.map(CardCode::new);
+                        test.target_card = target.map(CardCode::new);
+                        Continuation::SkillTest(test)
+                    }
+                    other => other,
+                }
+            }));
+        pictures(&state)
+    }
+
+    fn alone(code: &str) -> Option<Pictures> {
+        Some(Pictures::Alone(CardCode::new(code)))
+    }
+
+    #[test]
+    fn a_treacherys_test_pictures_the_treachery() {
+        assert_eq!(
+            pictures_of(Some(ROTTING_REMAINS), None),
+            alone(ROTTING_REMAINS)
+        );
+        assert_eq!(
+            pictures_of(Some(FROZEN_IN_FEAR), None),
+            alone(FROZEN_IN_FEAR)
+        );
+    }
+
+    /// Shrivelling's attack on the Ghoul Priest, and Flashlight's investigation
+    /// of the Cellar.
+    #[test]
+    fn a_card_used_on_something_is_pictured_first_then_what_it_is_used_on() {
+        for (origin, target) in [(SHRIVELLING, GHOUL_PRIEST), (FLASHLIGHT, CELLAR)] {
+            assert_eq!(
+                pictures_of(Some(origin), Some(target)),
+                Some(Pictures::OriginToTarget {
+                    origin: CardCode::new(origin),
+                    target: CardCode::new(target),
+                })
+            );
+        }
+    }
+
+    /// A basic fight or evade, then a basic investigate.
+    #[test]
+    fn a_basic_actions_test_pictures_what_it_is_made_against() {
+        assert_eq!(pictures_of(None, Some(GHOUL_PRIEST)), alone(GHOUL_PRIEST));
+        assert_eq!(pictures_of(None, Some(CELLAR)), alone(CELLAR));
+    }
+
+    #[test]
+    fn a_test_that_names_no_card_has_no_pictures() {
+        assert_eq!(pictures_of(None, None), None);
+    }
+
+    #[test]
+    fn no_pictures_without_a_test_in_flight() {
+        let idle = ClientState {
+            game: Some(GameStateBuilder::new().build()),
+            ..Default::default()
+        };
+        assert_eq!(pictures(&idle), None);
     }
 
     #[test]

@@ -69,6 +69,23 @@ pub(crate) fn testing_with(id: SkillTestId, committed: &[(&str, InvestigatorId)]
     game
 }
 
+/// `game`, its in-flight test naming the card `origin` started it and the card
+/// `target` it is made against. Render-only.
+pub(crate) fn naming(mut game: GameState, origin: Option<&str>, target: Option<&str>) -> GameState {
+    game.continuations =
+        test_support::from_frames_unchecked(game.continuations.iter().cloned().map(|frame| {
+            match frame {
+                Continuation::SkillTest(mut test) => {
+                    test.origin_card = origin.map(CardCode::new);
+                    test.target_card = target.map(CardCode::new);
+                    Continuation::SkillTest(test)
+                }
+                other => other,
+            }
+        }));
+    game
+}
+
 /// ST.7's result-order pick on a success, asked of Roland: Rotting Remains'
 /// own result (its Revelation is in limbo, so un-anchored), then each
 /// committed card's addition, anchored to its place in the committed list.
