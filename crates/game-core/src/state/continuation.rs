@@ -606,7 +606,7 @@ pub enum ActionResume {
     /// ability's declaration is fixed at activation (not board-dependent), and
     /// the source may have self-discarded as a cost (First Aid 01019 depleting
     /// its last supply), so a live re-resolution by source would be fragile.
-    /// `source` and `code` are kept only for the eval context.
+    /// `source`, `code` and `address` are kept only for the eval context.
     ActivateAbility {
         /// The ability source — the eval context's `source` on resume.
         source: AbilitySource,
@@ -614,6 +614,9 @@ pub enum ActionResume {
         /// Taken before the costs are paid, since one of them may discard the
         /// card (Knife 01086).
         code: CardCode,
+        /// Where the ability is printed. The eval context's
+        /// [granting card](EvalContext::granting_card) comes from it on resume.
+        address: AbilityAddress,
         /// The bold action designator the ability prints, if any — what
         /// **performs the action**, snapshotted at activation exactly as
         /// `effect` is. Flashlight 01087's **Investigate** is performed here,
@@ -1569,6 +1572,14 @@ pub struct InFlightSkillTest {
     ///
     /// The engine computes nothing from it.
     pub origin_card: Option<CardCode>,
+    /// The printed code of the card that grants the ability this test comes
+    /// from, for a client to show. `None` unless it is a granted ability
+    /// (`GLOSSARY.md`): for Lita Chantler 01117's Parley, the Parlor 01115,
+    /// which prints it, while [`origin_card`](Self::origin_card) is Lita, who
+    /// gains it.
+    ///
+    /// The engine computes nothing from it.
+    pub granting_card: Option<CardCode>,
     /// The printed code of what this test is made against, for a client to
     /// show: the enemy fought or evaded, or the location investigated. `None`
     /// for a test with neither.

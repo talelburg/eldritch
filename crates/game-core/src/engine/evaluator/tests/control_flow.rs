@@ -19,6 +19,7 @@ fn state_with_in_flight_kind(kind: SkillTestKind) -> GameState {
             on_success: None,
             source: None,
             origin_card: None,
+            granting_card: None,
             target_card: None,
             kept_investigator: None,
             continuation: SkillTestStep::AwaitingCommit,

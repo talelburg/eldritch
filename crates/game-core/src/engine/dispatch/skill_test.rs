@@ -317,8 +317,8 @@ impl SkillTestSpec {
 /// Start the skill test `spec` names, for `investigator` to make, started by the
 /// effect resolving in `initiator`. A basic action's test has no initiator.
 ///
-/// The initiator gives the test its ability source, its origin card, and the
-/// name of the modifier `spec` declares.
+/// The initiator gives the test its ability source, its origin card, its
+/// granting card, and the name of the modifier `spec` declares.
 pub(in crate::engine) fn start_skill_test(
     cx: &mut Cx,
     investigator: InvestigatorId,
@@ -415,6 +415,7 @@ pub(in crate::engine) fn start_skill_test(
             on_success,
             source: initiator.and_then(|ctx| ctx.ability_source),
             origin_card: initiator.and_then(|ctx| ctx.origin_card().cloned()),
+            granting_card: initiator.and_then(|ctx| ctx.granting_card.clone()),
             target_card,
             kept_investigator,
             continuation: SkillTestStep::PreCommitWindow,

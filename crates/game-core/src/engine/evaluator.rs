@@ -58,10 +58,10 @@ use crate::engine::{Cx, NativeCx};
 use crate::event::Event;
 use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
-    AbilitySource, AdvanceTrigger, Answerer, CardCode, CardInstanceId, Continuation, DamageSource,
-    DeckIndex, EffectBaseFrame, EffectFrame, EffectPrompt, EmitStep, EnemyId, GameState,
-    InvestigatorId, Lifetime, LocationId, ModifierOrigin, Owner, PlayFromHandFrame,
-    RecordedModifier, ResolvedTest, Status,
+    AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardCode, CardInstanceId,
+    Continuation, DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectPrompt, EmitStep,
+    EnemyId, GameState, InvestigatorId, Lifetime, LocationId, ModifierOrigin, Owner,
+    PlayFromHandFrame, RecordedModifier, ResolvedTest, Status,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
@@ -233,6 +233,15 @@ pub struct EvalContext {
     /// `None` where the dispatch site sets none, and a row recorded there has
     /// no name.
     pub origin: Option<ModifierOrigin>,
+    /// The printed code of the card that grants the ability being resolved, for
+    /// a granted ability (`GLOSSARY.md`). `None` for an ability its own card
+    /// prints, and for an effect that is no ability in play.
+    ///
+    /// Beside [`origin`](Self::origin), which is the card that gained the
+    /// ability, and never in its place. `glossary/Gains.md`: *"the card
+    /// functions as if it possesses the gained characteristic."* Only a skill
+    /// test the effect starts reads it, to name the card for a client to show.
+    pub granting_card: Option<CardCode>,
     /// The target the enclosing [`Effect::ForEach`] body is running for, bound
     /// only inside that body. Read via [`Self::each_investigator`]. Kept apart
     /// from [`controller`](Self::controller) so "you" still means the card's
@@ -268,6 +277,7 @@ impl EvalContext {
             choice: None,
             ability_source: None,
             origin: None,
+            granting_card: None,
             each: None,
             kept_investigator: None,
         }
@@ -329,6 +339,18 @@ impl EvalContext {
     pub fn with_card_origin(self, code: CardCode) -> Self {
         let instance = self.source_instance();
         self.with_origin(ModifierOrigin::Card { code, instance })
+    }
+
+    /// This context, for the ability at `address` on the card `code`: named
+    /// after that card as [`with_card_origin`](Self::with_card_origin) has it,
+    /// and holding the [card that grants](Self::granting_card) the ability where
+    /// the address is a granted one.
+    #[must_use]
+    pub fn with_ability_origin(self, code: CardCode, address: &AbilityAddress) -> Self {
+        Self {
+            granting_card: address.granter().cloned(),
+            ..self.with_card_origin(code)
+        }
     }
 
     /// The printed code of the card whose effect is resolving, where its

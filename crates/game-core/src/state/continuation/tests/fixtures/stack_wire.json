@@ -149,6 +149,7 @@
       "on_success": null,
       "source": null,
       "origin_card": null,
+      "granting_card": null,
       "target_card": null,
       "kept_investigator": null,
       "continuation": {
@@ -210,6 +211,7 @@
           "choice": null,
           "ability_source": null,
           "origin": null,
+          "granting_card": null,
           "each": null,
           "kept_investigator": null
         },
@@ -232,6 +234,7 @@
           "choice": null,
           "ability_source": null,
           "origin": null,
+          "granting_card": null,
           "each": null,
           "kept_investigator": null
         }
@@ -256,6 +259,7 @@
           "choice": null,
           "ability_source": null,
           "origin": null,
+          "granting_card": null,
           "each": null,
           "kept_investigator": null
         }
