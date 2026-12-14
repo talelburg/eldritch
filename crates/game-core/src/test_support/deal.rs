@@ -1,5 +1,5 @@
-//! Asserting the deal frame an effect's harm pushes, and assigning a deal for
-//! the session's [`assign`](super::TestSession::assign) step.
+//! Asserting the frame a deal of harm pushes, and assigning a deal for the
+//! session's [`assign`](super::TestSession::assign) step.
 
 use card_dsl::dsl::HarmKind;
 

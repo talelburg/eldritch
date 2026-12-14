@@ -286,7 +286,7 @@ fn strip_view(
         .map(|opt: ChoiceOption| {
             let ChoiceOption { id, label, .. } = opt;
             let pick = move |_| controls::submit(InputResponse::PickSingle(id));
-            let label = card::render_label(&label);
+            let label = card::render_markup(&label);
             view! { <button class="strip-option" on:click=pick>{label}</button> }
         })
         .collect();
@@ -311,7 +311,7 @@ fn strip_view(
         view! { <button class="pass" on:click=pass>"Pass"</button> }
     });
     view! {
-        {prompt.map(|p| view! { <span class="prompt">{card::render_label(&p)}</span> })}
+        {prompt.map(|p| view! { <span class="prompt">{card::render_markup(&p)}</span> })}
         {option_btns}
         {confirm_btn}
         {assign}

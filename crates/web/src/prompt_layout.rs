@@ -222,7 +222,7 @@ pub struct Waiting {
     /// written, because account names are the players' own.
     pub who: String,
     /// What the prompt asks them, drawn as card text
-    /// ([`card::render_label`]). `None` on the lead-waiting line, and while the
+    /// ([`card::render_markup`]). `None` on the lead-waiting line, and while the
     /// prompt's text is suppressed.
     pub prompt: Option<String>,
     /// The investigators the line offers to reassign, in seating order: for
@@ -338,7 +338,7 @@ fn waiting_view(class: &'static str, waiting: Waiting) -> AnyView {
         .collect_view();
     let prompt = waiting
         .prompt
-        .map(|prompt| view! { ": " {card::render_label(&prompt)} });
+        .map(|prompt| view! { ": " {card::render_markup(&prompt)} });
     view! { <div class=class role="status">{waiting.who}{prompt}{controls}</div> }.into_any()
 }
 

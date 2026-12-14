@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn no_asset_fallback_deals_two_damage_through_the_deal_frame() {
         // No asset to discard → "take 2 damage instead", dealt through the one
-        // harm adapter: a `DealDamage { Effect }` frame for 2 damage is the
+        // harm adapter: a `DealDamage` frame for 2 damage is the
         // native's tail, and nothing is placed until that frame runs.
         let mut state = GameStateBuilder::new()
             .with_registries(crate::TEST_REGISTRIES)

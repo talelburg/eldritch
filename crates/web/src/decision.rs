@@ -203,7 +203,7 @@ pub fn DecisionView() -> impl IntoView {
                                 }
                             }
                         >
-                            {card::render_label(&label)}
+                            {card::render_markup(&label)}
                         </button>
                     }
                 })

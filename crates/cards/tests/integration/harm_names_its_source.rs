@@ -245,7 +245,6 @@ fn a_failed_attacks_damage_names_the_attacker() {
             .with_location(location(HERE))
             .with_seat(
                 seat(1)
-                    .as_card("01004")
                     .at(HERE)
                     .in_play([("01016", uses(UseKind::Ammo, 4))]),
             )
@@ -261,8 +260,14 @@ fn a_failed_attacks_damage_names_the_attacker() {
     });
     let armed = activate(board(), "01016");
     for (session, asked) in [
-        (basic, "Agnes Baker's failed attack: assign 1 damage"),
-        (armed, "Agnes Baker's failed attack: assign 2 damage"),
+        (
+            basic,
+            "Test Investigator 1's failed attack: assign 1 damage",
+        ),
+        (
+            armed,
+            "Test Investigator 1's failed attack: assign 2 damage",
+        ),
     ] {
         let session = session.skip().commit(&[]).skip();
         let prompt = session.prompt();

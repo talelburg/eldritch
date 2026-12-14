@@ -227,7 +227,7 @@ pub fn ContextMenu(
                                 open.set(None);
                             }
                         >
-                            {card::render_label(&label)}
+                            {card::render_markup(&label)}
                         </button>
                     }
                 })

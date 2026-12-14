@@ -334,8 +334,9 @@ impl EvalContext {
         }
     }
 
-    /// This context, with its effect named after the card `code`. Its in-play instance is the
-    /// [source](Self::source_instance)'s, so a card played from hand has none.
+    /// This context, with its effect named after the card `code`. Its in-play
+    /// instance is the [source](Self::source_instance)'s, so a card played from
+    /// hand has none.
     #[must_use]
     pub fn with_card_origin(self, code: CardCode) -> Self {
         let instance = self.source_instance();

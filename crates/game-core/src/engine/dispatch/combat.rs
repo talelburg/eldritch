@@ -469,7 +469,7 @@ pub(super) fn sanity_reached(inv: &Investigator, cards: &CardRegistry) -> bool {
 }
 
 /// Deal `damage` + `horror` to `investigator` from `source`: the one harm
-/// adapter, for an enemy attack and an effect alike. It pushes the
+/// adapter, whatever kind of [`DamageSource`] deals it. It pushes the
 /// [`Continuation::DealDamage`] frame at its first step and returns `Done`,
 /// which hands the `drive` loop a frame it dispatches on sight.
 ///

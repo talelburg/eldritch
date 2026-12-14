@@ -142,3 +142,29 @@ pub fn untitled(glyph: &'static Glyph) -> impl IntoView {
     let class = format!("glyph glyph--{}", glyph.token);
     view! { <span class=class aria-hidden="true">{glyph.codepoint.to_string()}</span> }
 }
+
+#[cfg(test)]
+mod tests {
+    use card_dsl::dsl::ChaosSymbol;
+
+    use super::*;
+
+    /// The engine names a chaos token in a prompt by its symbol's markup, so
+    /// every one of them maps to the glyph its token is drawn as.
+    #[test]
+    fn every_chaos_symbols_markup_names_its_tokens_glyph() {
+        for symbol in ChaosSymbol::ALL_BUT_ELDER_SIGN
+            .into_iter()
+            .chain([ChaosSymbol::ElderSign])
+        {
+            let token = symbol.markup().trim_matches(['[', ']']);
+            let glyph = for_token(token);
+            assert!(glyph.is_some(), "{symbol:?}");
+            assert_eq!(
+                glyph,
+                for_chaos_token(ChaosToken::from(symbol)),
+                "{symbol:?}"
+            );
+        }
+    }
+}
