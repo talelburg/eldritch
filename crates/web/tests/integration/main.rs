@@ -67,6 +67,7 @@ mod sign_in;
 mod skill_test_ladder;
 mod skill_test_numbers;
 mod skill_test_panel;
+mod skill_test_panel_layout;
 mod skill_test_pill;
 mod skill_test_result_across_batches;
 mod smoke;

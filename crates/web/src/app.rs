@@ -234,10 +234,10 @@ fn BoardStrip() -> impl IntoView {
 }
 
 /// The board's in-game overlays: the skill-test panel, the decision modal, the
-/// card modal and the drawn encounter card. Each is its own viewport-fixed
-/// overlay, and all of them sit inside the lockout wrapper with the board. The
-/// panel comes first, and its stylesheet band is below the modals', which can
-/// open during a test.
+/// card modal and the drawn encounter card. Each is its own overlay, the panel
+/// placed in the main column and the rest in the window, and all of them sit
+/// inside the lockout wrapper with the board. The panel comes first, and its
+/// stylesheet band is below the modals', which can open during a test.
 #[component]
 fn BoardOverlays() -> impl IntoView {
     view! {

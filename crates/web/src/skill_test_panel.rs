@@ -420,10 +420,10 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 /// - at the acknowledge pause ([`acknowledge_is_live`]), the pause's only
 ///   Confirm, to the account answering it alone.
 ///
-/// **No scrim.** The panel floats over a corner of the map and blocks nothing
-/// around it: a helper commits from the dock and the performer clicks the board
-/// while it is up. The decision modal and the card modal, which can open during
-/// a test, stack above it.
+/// **No scrim.** The panel hangs from the board's top left corner, over the
+/// map's left side, and blocks nothing around it: a helper commits from the
+/// dock and the performer clicks the board while it is up. The decision modal
+/// and the card modal, which can open during a test, stack above it.
 ///
 /// **Collapsible** to a one-line [`pill`], which expands it on a click. A
 /// collapsed panel expands on its own while it [`carries_control`], and
@@ -637,13 +637,15 @@ fn ResultBox(
     };
     view! {
         <div class="stp-result">
-            <p class="stp-total">
-                "Total " {skill_test_numbers::view(numbers, " vs difficulty ", hovers)}
-            </p>
+            <div>
+                <p class="stp-total">
+                    "Total " {skill_test_numbers::view(numbers, " vs difficulty ", hovers)}
+                </p>
+                <p class="stp-outcome">
+                    {move || result.with(|r| r.as_ref().map(|s| s.outcome.clone()))}
+                </p>
+            </div>
             <NumberPopovers hovers=hovers explanation=explanation/>
-            <p class="stp-outcome">
-                {move || result.with(|r| r.as_ref().map(|s| s.outcome.clone()))}
-            </p>
             {confirm}
         </div>
     }

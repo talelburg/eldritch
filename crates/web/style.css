@@ -471,10 +471,13 @@ a { color: var(--accent); }
 
 /* Below the header: the board. min-height:0 lets the column shrink to the
    screen instead of overflowing it. */
-/* `--dock-height` is the dock's height, set here because the skill-test
-   panel, which sits just above the dock, reads it too. */
+/* `--dock-height` is the dock's height and `--stp-width` the skill-test
+   panel's, which the lines above the board keep clear of. It is positioned so
+   that the panel is placed from its top left corner; with no z-index it makes no
+   stacking context, so the surfaces inside it keep their bands. */
 .main-column {
-    --dock-height: 40vh;
+    --dock-height: 40vh; --stp-width: 21rem;
+    position: relative;
     flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0.5rem;
 }
 /* The input-lockout wrapper around the board and its in-game modals. It adds no
@@ -918,6 +921,12 @@ a { color: var(--accent); }
     background: var(--muted-bg); color: var(--muted); border: 1px solid var(--line-strong); border-radius: 4px;
     padding: 0.4rem 1rem; margin: 0.25rem 0;
 }
+/* While a test is in flight, the lines above the board start to the right of
+   the skill-test panel's corner, wherever the panel was dragged and whether or
+   not it is collapsed. */
+.main-column:has(.skill-test-panel) :is(.start-strip, .waiting-strip, .lead-waiting, .lead-strip) {
+    margin-left: calc(1rem + var(--stp-width) + 0.5rem);
+}
 .waiting-reassign { display: inline-block; margin-left: 0.75rem; }
 .waiting-reassign .more-menu-items { left: 0; right: auto; }
 
@@ -942,10 +951,12 @@ a { color: var(--accent); }
 }
 
 /* Skill-test panel: the in-flight test, from ST.1 until ST.8 ends it.
-   It floats over the map's bottom-left corner, just above the dock, and has no
-   scrim, so the dock and the board stay usable while it is up. It grows
-   upward as the result arrives, never into the dock.
-   It is placed by `left`/`bottom` and never by a `transform`, which would
+   It hangs from the top left corner of `.main-column`, level with the scenario
+   row and over the map's left side, and has no scrim, so the dock and the board
+   stay usable while it is up. That corner stays put when a line appears above
+   the board. The panel has one width and grows downward, so what is already on
+   it doesn't move as cards are committed and the result arrives.
+   It is placed by `left`/`top` and never by a `transform`, which would
    misplace the fixed context menus and popovers inside it; drag.rs hands the
    drag offset in as `--drag-x`/`--drag-y`.
    Its band is 10: above the map's nodes (1), below the raised band of a map
@@ -954,9 +965,9 @@ a { color: var(--accent); }
    decision and card modals (28/29), which can open during a test. */
 .skill-test-panel {
     --drag-x: 0px; --drag-y: 0px;
-    position: fixed; z-index: 10;
-    left: calc(1rem + var(--drag-x)); bottom: calc(var(--dock-height) + 1rem - var(--drag-y));
-    cursor: grab; min-width: 16rem; max-width: 24rem; background: var(--surface);
+    position: absolute; z-index: 10;
+    left: calc(1rem + var(--drag-x)); top: var(--drag-y);
+    cursor: grab; width: var(--stp-width); box-sizing: border-box; background: var(--surface);
     border: 2px solid var(--accent); border-radius: 6px; padding: 0.6rem 1rem;
     box-shadow: 0 4px 16px var(--shadow);
 }
@@ -968,7 +979,7 @@ a { color: var(--accent); }
 .skill-test-panel p > .stp-number { cursor: help; }
 /* Collapsed: the panel shrinks to its one-line pill, which expands it
    on a click. */
-.skill-test-panel.collapsed { min-width: 0; padding: 0.25rem 0.6rem; }
+.skill-test-panel.collapsed { width: auto; padding: 0.25rem 0.6rem; }
 .skill-test-panel .stp-pill,
 .skill-test-panel .stp-collapse {
     background: none; border: none; font: inherit; cursor: pointer; padding: 0;
@@ -987,16 +998,25 @@ a { color: var(--accent); }
 .skill-test-panel .stp-rung.lit { background: var(--accent); color: var(--on-accent); font-weight: bold; }
 .skill-test-panel .stp-step { font-size: 0.85rem; }
 /* The committed cards, each a tile with its committer beneath. A tile with a
-   live option (the ST.7 result-order pick) glows and opens its menu. */
-.skill-test-panel .stp-committed { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.4rem 0; }
-.committed-card { position: relative; border-radius: 6px; cursor: default; }
+   live option (the ST.7 result-order pick) glows and opens its menu. They keep
+   to one row, which scrolls sideways when they don't fit, with room around them
+   for the glow, which the row would clip. */
+.skill-test-panel .stp-committed {
+    display: flex; gap: 0.4rem; margin: 0.4rem 0; padding: 3px; overflow: auto hidden;
+    scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+}
+.committed-card { flex: none; position: relative; border-radius: 6px; cursor: default; }
 .committed-card.actionable { box-shadow: 0 0 0 2px var(--accent); cursor: pointer; }
 .committed-card .committed-by { display: block; font-size: 0.8rem; text-align: center; }
-.skill-test-panel .stp-result { border-top: 1px solid var(--line-soft); margin-top: 0.4rem; padding-top: 0.3rem; }
+/* The result: the total over the outcome, and Confirm at their right. */
+.skill-test-panel .stp-result {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    border-top: 1px solid var(--line-soft); margin-top: 0.4rem; padding-top: 0.3rem;
+}
 .skill-test-panel .stp-outcome { font-weight: bold; font-size: 1.1rem; }
 .stp-confirm {
-    background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
-    padding: 0.4rem 1.4rem; font-weight: bold; cursor: pointer;
+    flex: none; background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
+    padding: 0.4rem 1rem; font-weight: bold; cursor: pointer;
 }
 
 /* Decision modal (#856): a choice among alternatives printed on one card
