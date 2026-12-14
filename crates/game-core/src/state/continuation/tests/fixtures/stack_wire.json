@@ -148,6 +148,8 @@
       "on_fail": null,
       "on_success": null,
       "source": null,
+      "origin_card": null,
+      "target_card": null,
       "kept_investigator": null,
       "continuation": {
         "AwaitingHelperCommit": {

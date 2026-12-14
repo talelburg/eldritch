@@ -236,6 +236,8 @@ pub fn test_skill_test(
         on_fail: None,
         on_success: None,
         source: None,
+        origin_card: None,
+        target_card: None,
         kept_investigator: None,
         continuation: SkillTestStep::AwaitingCommit,
         bonus_attack_damage: 0,

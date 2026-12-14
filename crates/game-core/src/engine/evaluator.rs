@@ -220,7 +220,8 @@ pub struct EvalContext {
     /// nor `CandidateSource` carries one.
     pub ability_source: Option<AbilitySource>,
     /// What a modifier this effect records is named after: the card it was
-    /// used or played from, or the chaos token drawn.
+    /// used, played or revealed from, or the chaos token drawn. A skill test it
+    /// starts names the same card ([`origin_card`](Self::origin_card)).
     ///
     /// Apart from [`ability_source`](Self::ability_source) because neither
     /// follows from the other. A card played from hand has an origin and no
@@ -230,7 +231,7 @@ pub struct EvalContext {
     /// is captured here before the costs are paid.
     ///
     /// `None` where the dispatch site sets none, and a row recorded there has
-    /// no name. TODO(#1459): a Revelation's context sets no origin.
+    /// no name.
     pub origin: Option<ModifierOrigin>,
     /// The target the enclosing [`Effect::ForEach`] body is running for, bound
     /// only inside that body. Read via [`Self::each_investigator`]. Kept apart
@@ -247,7 +248,7 @@ pub struct EvalContext {
     ///
     /// A skill test parks it and gives it back to its `on_success` /
     /// `on_fail`; [`InFlightSkillTest::kept_investigator`](crate::state::InFlightSkillTest::kept_investigator)
-    /// says why it is the one binding besides the source that crosses.
+    /// says why it is the one binding besides the source they get back.
     pub kept_investigator: Option<InvestigatorId>,
 }
 
@@ -328,6 +329,16 @@ impl EvalContext {
     pub fn with_card_origin(self, code: CardCode) -> Self {
         let instance = self.source_instance();
         self.with_origin(ModifierOrigin::Card { code, instance })
+    }
+
+    /// The printed code of the card whose effect is resolving, where its
+    /// [`origin`](Self::origin) is a card.
+    #[must_use]
+    pub fn origin_card(&self) -> Option<&CardCode> {
+        match self.origin.as_ref()? {
+            ModifierOrigin::Card { code, .. } => Some(code),
+            ModifierOrigin::ChaosToken(_) => None,
+        }
     }
 }
 
@@ -875,9 +886,8 @@ fn perform_designated(
                 InvestigateModification {
                     shroud_modifier: Some(shroud_modifier.clone()),
                     instead_of_discovery: instead_of_discovery.as_deref().cloned(),
-                    origin: eval_ctx.origin.clone(),
                 },
-                eval_ctx.ability_source,
+                Some(eval_ctx),
             )
         }
         ActionDesignator::Resign => {
@@ -914,7 +924,7 @@ fn perform_designated(
                     reveal_clause: reveal_clause.clone(),
                     on_success: on_success.as_deref().cloned(),
                 },
-                eval_ctx.ability_source,
+                Some(eval_ctx),
             )
         }
         // Unreachable through the activation and play paths: `can_perform`
@@ -966,9 +976,8 @@ fn perform_designated_fight(
             extra_damage: Some(extra_damage.clone()),
             skill_override,
             reveal_clause: reveal_clause.cloned(),
-            origin: eval_ctx.origin.clone(),
         },
-        eval_ctx.ability_source,
+        Some(eval_ctx),
     )
 }
 
@@ -1130,7 +1139,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
                 // enclosing `ChooseInvestigator` ("that investigator").
                 kept_investigator: eval_ctx.kept_investigator(),
             },
-            eval_ctx.ability_source,
+            Some(&eval_ctx),
         ),
         Effect::DiscardSelf => discard_self(cx, &eval_ctx),
         Effect::Cancel => cancel_current_impact(cx),

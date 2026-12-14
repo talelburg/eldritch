@@ -9,12 +9,11 @@ use crate::engine::dispatch::actions::take::{self, ActionDescription, ActionKind
 use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::skill_test::SkillTestSpec;
 use crate::engine::dispatch::{engagement, skill_test};
+use crate::engine::evaluator::EvalContext;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{
-    AbilitySource, ActionResume, Enemy, EnemyId, GameState, InvestigatorId, SkillKind,
-};
+use crate::state::{ActionResume, Enemy, EnemyId, GameState, InvestigatorId, SkillKind};
 
 /// The enemies an Evade may target: every enemy engaged with `investigator`, in
 /// ascending [`EnemyId`] order. `glossary/Evade_Action.md`: *"To evade an enemy
@@ -128,7 +127,7 @@ pub(crate) fn perform(
     investigator: InvestigatorId,
     enemy_id: EnemyId,
     modification: EvadeModification,
-    source: Option<AbilitySource>,
+    initiator: Option<&EvalContext>,
 ) -> EngineOutcome {
     skill_test::start_skill_test(
         cx,
@@ -137,7 +136,7 @@ pub(crate) fn perform(
             enemy: enemy_id,
             modification,
         },
-        source,
+        initiator,
     )
 }
 

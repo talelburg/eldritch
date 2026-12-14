@@ -11,8 +11,8 @@ use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::state::{
-    AbilitySource, ActionResume, DamageSource, Enemy, EnemyId, GameState, InvestigatorId,
-    ModifierOrigin, SkillKind, SkillTestFollowUp,
+    ActionResume, DamageSource, Enemy, EnemyId, GameState, InvestigatorId, SkillKind,
+    SkillTestFollowUp,
 };
 
 /// The enemies a Fight may target: every enemy at `investigator`'s location, in
@@ -138,9 +138,6 @@ pub(crate) struct FightModification {
     pub skill_override: Option<SkillKind>,
     /// The card's *"If a \<symbol\> is revealed during this attack"*.
     pub reveal_clause: Option<RevealClause>,
-    /// The card the modification comes from, which the combat modifier is
-    /// named after. `None` for the basic action, which has no modification.
-    pub origin: Option<ModifierOrigin>,
 }
 
 /// Perform a **fight** against `enemy_id`: a Combat test (or the skill
@@ -169,7 +166,7 @@ pub(crate) fn perform(
     investigator: InvestigatorId,
     enemy_id: EnemyId,
     modification: FightModification,
-    source: Option<AbilitySource>,
+    initiator: Option<&EvalContext>,
 ) -> EngineOutcome {
     skill_test::start_skill_test(
         cx,
@@ -178,7 +175,7 @@ pub(crate) fn perform(
             enemy: enemy_id,
             modification,
         },
-        source,
+        initiator,
     )
 }
 

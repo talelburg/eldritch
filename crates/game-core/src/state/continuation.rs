@@ -1558,6 +1558,26 @@ pub struct InFlightSkillTest {
     /// [`Effect::DiscardSelf`] reads back
     /// out to find itself.
     pub source: Option<AbilitySource>,
+    /// The printed code of the card whose effect started this test, for a
+    /// client to show. `None` for a basic action's test, which no card starts.
+    ///
+    /// Recorded at the start, and apart from [`source`](Self::source), because
+    /// the source doesn't always lead to it. An event played from hand
+    /// (Backstab 01051) and a Revelation have no ability source, and Knife
+    /// 01086's *"Discard Knife: **Fight.**"* pays its discard before the test
+    /// starts.
+    ///
+    /// The engine computes nothing from it.
+    pub origin_card: Option<CardCode>,
+    /// The printed code of what this test is made against, for a client to
+    /// show: the enemy fought or evaded, or the location investigated. `None`
+    /// for a test with neither.
+    ///
+    /// Recorded at the start, because an enemy the attack defeats leaves play
+    /// before the test ends. The engine computes nothing from it: what it
+    /// reads is on [`difficulty_basis`](Self::difficulty_basis) and
+    /// [`follow_up`](Self::follow_up).
+    pub target_card: Option<CardCode>,
     /// The investigator an enclosing
     /// [`Effect::ChooseInvestigator`]
     /// picked before this test started, parked beside
@@ -1568,7 +1588,7 @@ pub struct InFlightSkillTest {
     /// for every test not started under one.
     ///
     /// It is the only part of the starting [`EvalContext`] besides the source
-    /// that crosses the test. ST.7 builds the `on_success` / `on_fail` context
+    /// that ST.7 reads back. ST.7 builds the `on_success` / `on_fail` context
     /// fresh, so every other binding on it is gone by construction: each
     /// belongs to a moment that ends before ST.7, and carrying one over would
     /// revive a closed binding.
