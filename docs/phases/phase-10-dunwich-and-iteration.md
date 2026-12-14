@@ -27,13 +27,13 @@ From the 2026-05-01/02 strategy phase:
 
 - **Scope (POC):** Core Set + Dunwich Legacy cycle only. Don't pre-build infrastructure for cycles beyond Dunwich, but the effect system must be extensible enough that adding cycles later is mechanical work, not a rewrite.
 - **Old-format Dunwich** (deluxe expansion + 6 mythos packs: `dwl`, `tmm`, `bota`, `uau`, `wda`, `litas`, `tece`) is what `data/arkhamdb-snapshot/` carries. Old format is the source of truth.
-- **Dunwich-specific mechanics that didn't exist in Core:** investigator-skill commits across distances, more complex enemy abilities, multi-phase scenarios with new structural patterns. Each gets scoped when its first card / scenario needs it.
+- **Dunwich-specific mechanics that didn't exist in Core:** more complex enemy abilities, multi-phase scenarios with new structural patterns. Each gets scoped when its first card / scenario needs it.
 
 ## Open questions
 
 ⏳ **Scoping TBD.** When Phase 9 closes, file:
 
-- **The Dunwich Legacy campaign module.** Eight scenarios: Extracurricular Activity, The House Always Wins, The Miskatonic Museum, The Essex County Express, Blood on the Altar, Undimensioned and Unseen, Where Doom Awaits, Lost in Time and Space. Plus the Lita Chantler / Jenny Barnes etc. campaign-wide investigator availability.
+- **The Dunwich Legacy campaign module.** Eight scenarios: Extracurricular Activity, The House Always Wins, The Miskatonic Museum, The Essex County Express, Blood on the Altar, Undimensioned and Unseen, Where Doom Awaits, Lost in Time and Space.
 - **Dunwich card implementations.** Substantial volume — hundreds of cards across the cycle. Per the project's "no manual-resolution fallback" rule, every card a player wants to use needs an implementation; the deck-import gate enforces this. Iterative.
 - **Encounter sets specific to Dunwich.** New encounter sets per scenario.
 - **New DSL primitives surfaced by Dunwich cards.** Some Dunwich cards will need primitives that Core didn't (conditional `Effect::If` consumers with richer predicates; etc.). `#716` is the first of these to land: the doom-placement clause nests inside a `Seq` / `ChooseOne` / `If` on Saracenic Script 02240 and Blood on the Altar 02195, which a card-local native tag cannot do.

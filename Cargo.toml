@@ -46,9 +46,7 @@ too_long_first_doc_paragraph = "warn"
 # firing fails the build, so a dead suppression can't linger, and the reason
 # says why the lint is wrong at that site. `allow_attributes` checks outer
 # `#[allow]` only, not inner `#![allow]`; `allow_attributes_without_reason`
-# covers both, so an inner `allow` still has to give its reason. The one
-# deliberate `allow` (server's shared test module, on each `mod common;`)
-# marks itself with `#[expect(clippy::allow_attributes, …)]`.
+# covers both, so an inner `allow` still has to give its reason.
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
 # Considered and rejected:
