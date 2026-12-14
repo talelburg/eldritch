@@ -14,13 +14,13 @@ use game_core::state::GameStateBuilder;
 use game_core::test_support::seat;
 use wasm_bindgen_test::*;
 
-use crate::common::{self, OnBoard};
+use crate::common::{self, BoardElement};
 
 /// Machete: a Guardian asset.
 const MACHETE: &str = "01020";
 
 /// Roland Banks holding only Machete; Machete's hand slot.
-async fn machetes_slot() -> OnBoard {
+async fn machetes_slot() -> BoardElement {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)

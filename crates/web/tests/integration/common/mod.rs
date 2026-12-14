@@ -647,12 +647,12 @@ impl Drop for BoardHandle {
 }
 
 /// An element of a board, which stays on the page as long as this does.
-pub(crate) struct OnBoard {
+pub(crate) struct BoardElement {
     element: Element,
     _board: BoardHandle,
 }
 
-impl Deref for OnBoard {
+impl Deref for BoardElement {
     type Target = Element;
 
     fn deref(&self) -> &Element {
@@ -662,14 +662,14 @@ impl Deref for OnBoard {
 
 impl BoardHandle {
     /// The board's root, for a test that needs nothing else of the handle.
-    pub(crate) fn into_root(self) -> OnBoard {
+    pub(crate) fn into_root(self) -> BoardElement {
         self.into_element(Element::clone)
     }
 
     /// The element `find` picks under the board's root, for a test that needs
     /// nothing else of the handle.
-    pub(crate) fn into_element(self, find: impl FnOnce(&Element) -> Element) -> OnBoard {
-        OnBoard {
+    pub(crate) fn into_element(self, find: impl FnOnce(&Element) -> Element) -> BoardElement {
+        BoardElement {
             element: find(&self.root),
             _board: self,
         }

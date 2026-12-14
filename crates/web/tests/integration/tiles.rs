@@ -13,7 +13,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common::{self, OnBoard};
+use crate::common::{self, BoardElement};
 
 /// Machete: Guardian asset, cost 3, one `[combat]` icon.
 const MACHETE: &str = "01020";
@@ -27,7 +27,7 @@ const BEAT_COP: &str = "01018";
 
 /// Roland Banks holding Machete, with a Flashlight down to 2 supplies in play
 /// and Cover Up in his threat area; the board's root.
-async fn rolands_dock() -> OnBoard {
+async fn rolands_dock() -> BoardElement {
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(

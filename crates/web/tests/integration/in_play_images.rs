@@ -23,7 +23,7 @@ use web::enemy_card::EnemyCard;
 use web::registry::provide_cards;
 use web_sys::Element;
 
-use crate::common::{self, OnBoard};
+use crate::common::{self, BoardElement};
 
 /// Roland's .38 Special: "Uses (4 ammo)".
 const THIRTY_EIGHT: &str = "01006";
@@ -39,7 +39,7 @@ const GHOUL_MINION: &str = "01160";
 
 /// Roland with his .38 Special down to 3 ammo and a Beat Cop with 1 horror in
 /// play, and Cover Up in his threat area; the board's root.
-async fn rolands_dock() -> OnBoard {
+async fn rolands_dock() -> BoardElement {
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(

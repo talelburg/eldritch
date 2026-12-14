@@ -14,11 +14,11 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlButtonElement};
 
-use crate::common::{self, OnBoard};
+use crate::common::{self, BoardElement};
 
 /// Mount the board on a `Hello` carrying `state`, and return its root so
 /// absence assertions are scoped to this test.
-async fn mount(state: GameState) -> OnBoard {
+async fn mount(state: GameState) -> BoardElement {
     // Panels read investigator-card capacity from the registry.
     common::mount_board(
         common::hello(state, EngineOutcome::Done),

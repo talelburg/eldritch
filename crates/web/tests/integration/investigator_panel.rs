@@ -20,7 +20,7 @@ use web::investigator_block::InvestigatorCardView;
 use web::registry::provide_cards;
 use web_sys::{Element, HtmlElement};
 
-use crate::common::{self, OnBoard};
+use crate::common::{self, BoardElement};
 
 /// Roland Banks.
 const ROLAND: &str = "01001";
@@ -43,12 +43,12 @@ const TOME_ONLY: &str = "Additional action: only for action abilities on Tome ca
 /// Roland with 2 damage, 1 horror, 4 resources, 3 clues and 2 actions left,
 /// and Roland's .38 Special 01006 in hand, so the hand row takes its height;
 /// the dock's investigator block.
-async fn rolands_block() -> OnBoard {
+async fn rolands_block() -> BoardElement {
     rolands_block_with_harm(2, 1).await
 }
 
 /// [`rolands_block`], with `damage` and `horror` on Roland instead.
-async fn rolands_block_with_harm(damage: u8, horror: u8) -> OnBoard {
+async fn rolands_block_with_harm(damage: u8, horror: u8) -> BoardElement {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
@@ -268,7 +268,7 @@ async fn the_ledger_beside_the_card_reads_each_stat_by_name() {
 
 /// The action pips in the ledger of `investigator`, on their open turn, and the
 /// board they are on.
-async fn pips_on_turn(investigator: impl Into<Seat<AnyKind>>) -> (OnBoard, Vec<Element>) {
+async fn pips_on_turn(investigator: impl Into<Seat<AnyKind>>) -> (BoardElement, Vec<Element>) {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)

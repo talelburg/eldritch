@@ -28,7 +28,7 @@ use game_core::test_support::{clues, enemy, location, seat, Printed, Seat};
 use wasm_bindgen_test::*;
 use web::store::ClientState;
 
-use crate::common::{self, OnBoard};
+use crate::common::{self, BoardElement};
 
 /// Roland Banks — 9 health / 5 sanity, per
 /// `data/arkhamdb-snapshot/pack/core/core.json`.
@@ -67,7 +67,7 @@ fn roland(id: u32) -> Seat<Printed> {
 
 /// Mount the board on a `Hello` carrying `state` and return the root it
 /// mounted.
-async fn render_state(state: GameState) -> OnBoard {
+async fn render_state(state: GameState) -> BoardElement {
     // The real corpus registry: the code→name/kind source, and the source of
     // the investigator capacity the panel reads.
     let root = common::mount_board(

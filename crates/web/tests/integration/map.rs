@@ -15,10 +15,10 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlElement};
 
-use crate::common::{self, BoardHandle, OnBoard};
+use crate::common::{self, BoardElement, BoardHandle};
 
 /// Mount the board on a `Hello` carrying `state`, and return its root.
-async fn mount_state(state: GameState) -> OnBoard {
+async fn mount_state(state: GameState) -> BoardElement {
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
         &test_support::TEST_REGISTRY,

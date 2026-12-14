@@ -20,7 +20,7 @@ use web::card_image::CardBack;
 use web::choice_row::{ChoiceRow, ChoiceRowView, RowCards};
 use web_sys::Element;
 
-use crate::common::{self, OnBoard};
+use crate::common::{self, BoardElement};
 
 /// The bundled image `back` is drawn with: the file name its computed
 /// `background-image` ends in.
@@ -35,7 +35,7 @@ pub(crate) fn back_image(back: &Element) -> String {
 }
 
 /// A board for one investigator with a 3-card deck and a 2-card encounter deck.
-async fn board() -> OnBoard {
+async fn board() -> BoardElement {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_investigator(test_support::test_investigator(1))
