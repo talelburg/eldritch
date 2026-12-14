@@ -292,7 +292,7 @@ run_job() {
       local output status
       output=$(mktemp)
       # The runner kills the browser when the whole suite outlasts its timeout,
-      # 20 s by default, which the suite can take on a machine slower than CI's.
+      # 20 s by default, which the suite can take. ci.yml sets the same value.
       WASM_BINDGEN_TEST_TIMEOUT="${WASM_BINDGEN_TEST_TIMEOUT:-80}" \
         wasm-pack test --headless --firefox crates/web 2>&1 | tee "$output"
       status=${PIPESTATUS[0]}
