@@ -72,7 +72,12 @@ fn dr_milan_plus_one_intellect_succeeds_then_reaction_gains_resource() {
     let resources_before = session.state().investigators[&INV].resources;
 
     // Investigate → commit nothing → intellect 1 + Dr. Milan's +1 = 2 ≥ shroud
-    // 2 → success → clue discovered → after-investigate window suspends.
+    // 2 → success → after-investigate window suspends, before the clue. The
+    // Official FAQ (`data/official-faq/Frequently_Asked_Questions.md`): "Dr. Milan
+    // Christopher’s ability is a reaction to succeeding at a skill test, and
+    // therefore is triggered and resolved during step 6, after success is
+    // determined. During step 7, the game result of the investigation
+    // (discovering 1 clue), …".
     let (window, dr_milan) = investigate_to_dr_milans_window(session);
     assert_event!(window.events(), Event::SkillTestSucceeded { margin: 0, .. });
     assert_eq!(
@@ -81,7 +86,8 @@ fn dr_milan_plus_one_intellect_succeeds_then_reaction_gains_resource() {
         "the clue is discovered at ST.7, after his reaction"
     );
 
-    // Fire the reaction → gain 1 resource → back to the turn menu.
+    // Fire the reaction → gain 1 resource → clue discovered → back to the turn
+    // menu.
     let resumed = window.pick(dr_milan);
     resumed.assert_at_turn_menu(INV);
     assert_eq!(resumed.state().locations[&HERE].clues, 0, "clue discovered");
