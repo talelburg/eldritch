@@ -97,6 +97,7 @@ mod opportunist;
 mod paranoia;
 mod parlor_barrier;
 mod persistent_treachery;
+mod physical_training;
 mod pickpocketing;
 mod play_card;
 mod play_card_aoo;

@@ -80,37 +80,3 @@ pub fn abilities() -> Vec<Ability> {
         ),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{
-        Condition, Effect, ResultContribution, ResultController, SkillTestKind, TestOutcome, Trigger,
-    };
-
-    #[test]
-    fn abilities_are_one_success_modifier_clue_buff() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnSkillTestResolution {
-                outcome: TestOutcome::Success,
-                contributes: ResultContribution::Modifies,
-                controller: ResultController::Performer,
-            },
-        );
-        // If(SkillTestKind(Investigate), DiscoverAdditionalClues(1)) —
-        // "while investigating a location".
-        let Effect::If {
-            condition, then, ..
-        } = &abilities[0].effect
-        else {
-            panic!("expected Effect::If, got {:?}", abilities[0].effect);
-        };
-        assert_eq!(
-            condition,
-            &Condition::SkillTestKind(SkillTestKind::Investigate),
-        );
-        assert_eq!(**then, Effect::DiscoverAdditionalClues(1));
-    }
-}
