@@ -252,7 +252,7 @@ pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
 /// Split out of [`run_elimination_steps`] to keep it under the function-size
 /// lint; the *why* — a card mid-play or in limbo is reachable by no zone drain —
 /// is at the call site.
-fn take_limbo_cards(cx: &mut Cx, investigator: InvestigatorId) -> (Vec<CardCode>, Vec<CardCode>) {
+fn sweep_limbo_cards(cx: &mut Cx, investigator: InvestigatorId) -> (Vec<CardCode>, Vec<CardCode>) {
     let mut theirs = Vec::new();
     let mut scenarios = Vec::new();
     for frame in cx.state.continuations.frames_mut() {
@@ -359,7 +359,7 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
     // own pile is for their own deck's cards, and a card mid-take-control on a
     // `SlotDiscard` frame is the scenario's. A committed skill card is always
     // its own player's — it came from their hand.
-    let (in_limbo, scenario_owned_limbo) = take_limbo_cards(cx, investigator);
+    let (in_limbo, scenario_owned_limbo) = sweep_limbo_cards(cx, investigator);
 
     // Step 1, part two: remove every card this investigator controls in play and
     // owns in out-of-play areas (hand/deck/discard) from the game.

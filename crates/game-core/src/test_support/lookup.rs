@@ -13,7 +13,8 @@ use crate::state::{
 ///
 /// A card is mid-play once it has commenced being played (Rules Reference
 /// Appendix I step 3) and until it is placed in play or in a discard pile
-/// (step 4).
+/// (step 4). An asset at a make-room prompt counts too, even one entering
+/// without being played (see [`AssetEntry`](crate::state::AssetEntry)).
 ///
 /// Innermost because plays nest: a Fast event played to cancel the attack of
 /// opportunity a non-fast play provoked runs while the first card is still

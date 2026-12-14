@@ -961,19 +961,23 @@ impl Continuation {
     /// the [`ActionResume`] inside an action resolution, so a new one does not
     /// compile until it has answered. A frame that only *names* a card
     /// that is somewhere else (a window candidate, a test's origin card, an
-    /// advancing act's code) holds none.
+    /// advancing act's code) holds none. A [`NativeTail`](Self::NativeTail) can
+    /// carry a card an op has yet to place, but only one the encounter deck
+    /// owns, so it answers none for every investigator.
     ///
     /// Three kinds of card are in limbo:
     ///
     /// - an **in-progress play**, between Rules Reference Appendix I steps 3 and
-    ///   4. One frame at a time holds it, and each hand-off pops the frame it
-    ///   came from: [`ActionResolution`](Self::ActionResolution) across the
+    ///   4, which is the player's own card. One frame at a time holds it, and
+    ///   each hand-off pops the frame it came from:
+    ///   [`ActionResolution`](Self::ActionResolution) across the
     ///   attack-of-opportunity loop, then [`PlayFromHand`](Self::PlayFromHand)
     ///   across the `OnPlay` effect, then [`SlotDiscard`](Self::SlotDiscard)
-    ///   across a make-room prompt. A card played from hand is the player's own;
-    ///   one on a `SlotDiscard` may have been lifted off the board by a
-    ///   [`TakeControl`](card_dsl::dsl::Effect::TakeControl), and keeps the
-    ///   owner it entered play with.
+    ///   across a make-room prompt. TODO(#649): the rules put a play in limbo
+    ///   only after its attacks of opportunity. A `SlotDiscard` also holds an
+    ///   asset that is entering without being played (see [`AssetEntry`]), so
+    ///   its card comes back with the owner the instance records: Lita Chantler
+    ///   01117, whose control is being taken, is the scenario's.
     /// - a **committed card**, on the [`SkillTest`](Self::SkillTest) it was
     ///   committed to, whoever is performing it. It is its committer's, so other
     ///   committers' cards stay for the test's teardown. Its
