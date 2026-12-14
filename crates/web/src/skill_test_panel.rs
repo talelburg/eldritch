@@ -1215,19 +1215,19 @@ mod tests {
         pictures(&state)
     }
 
-    fn alone(code: &str) -> Option<Pictures> {
-        Some(Pictures::Alone(CardCode::new(code)))
+    fn alone(code: &str) -> Pictures {
+        Pictures::Alone(CardCode::new(code))
     }
 
     #[test]
     fn a_treacherys_test_pictures_the_treachery() {
         assert_eq!(
             pictures_of(Some(ROTTING_REMAINS), None),
-            alone(ROTTING_REMAINS)
+            Some(alone(ROTTING_REMAINS))
         );
         assert_eq!(
             pictures_of(Some(FROZEN_IN_FEAR), None),
-            alone(FROZEN_IN_FEAR)
+            Some(alone(FROZEN_IN_FEAR))
         );
     }
 
@@ -1249,8 +1249,11 @@ mod tests {
     /// A basic fight or evade, then a basic investigate.
     #[test]
     fn a_basic_actions_test_pictures_what_it_is_made_against() {
-        assert_eq!(pictures_of(None, Some(GHOUL_PRIEST)), alone(GHOUL_PRIEST));
-        assert_eq!(pictures_of(None, Some(CELLAR)), alone(CELLAR));
+        assert_eq!(
+            pictures_of(None, Some(GHOUL_PRIEST)),
+            Some(alone(GHOUL_PRIEST))
+        );
+        assert_eq!(pictures_of(None, Some(CELLAR)), Some(alone(CELLAR)));
     }
 
     #[test]
