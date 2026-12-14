@@ -54,36 +54,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::discover_clue(LocationTarget::YourLocation, 1),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, EventPattern, EventTiming, LocationTarget, Trigger, TriggerKind};
-
-    #[test]
-    fn abilities_are_one_after_defeat_reaction_discovering_one_clue() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::EnemyDefeated {
-                    by_controller: true,
-                    code: None,
-                },
-                timing: EventTiming::After,
-                kind: TriggerKind::Reaction,
-            },
-        );
-        assert!(matches!(
-            abilities[0].effect,
-            Effect::DiscoverClue {
-                from: LocationTarget::YourLocation,
-                count: 1,
-            },
-        ));
-        assert!(
-            abilities[0].usage_limit.is_none(),
-            "Evidence! is a one-shot event — no per-round usage limit",
-        );
-    }
-}

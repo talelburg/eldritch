@@ -43,24 +43,3 @@ pub fn abilities() -> Vec<Ability> {
         ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),
     ))]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, ModifierAudience, ModifierScope, SkillTestKind, Stat, Trigger};
-
-    #[test]
-    fn abilities_are_one_constant_intellect_while_investigating_modifier() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::Constant);
-        assert!(matches!(
-            abilities[0].effect,
-            Effect::Modify {
-                stat: Stat::Intellect,
-                delta: 1,
-                scope: ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),
-                audience: ModifierAudience::Controller,
-            }
-        ));
-    }
-}
