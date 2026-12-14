@@ -117,7 +117,7 @@ pub fn transform_style(offset: (f64, f64)) -> String {
 }
 
 /// The offset as the two custom properties `--drag-x` and `--drag-y`, for a
-/// surface whose stylesheet places it with `left`/`bottom` and adds them in.
+/// surface whose stylesheet places it with `left`/`top` and adds them in.
 ///
 /// **No `transform`.** A transformed ancestor becomes the containing block of
 /// its `position: fixed` descendants, so the context menu and popover a surface
@@ -161,6 +161,14 @@ pub fn scrim_alpha(offset: (f64, f64)) -> f64 {
 /// menu would never open.
 #[cfg(target_arch = "wasm32")]
 const CONTROLS: &str = "button, .menu-hit, .actionable";
+
+/// The row a surface scrolls sideways: the skill-test panel's committed cards.
+///
+/// A press on its scrollbar is dispatched to the row itself, and must scroll the
+/// cards and not also drag the surface. A press on a card in it is dispatched to
+/// the card, so it still drags.
+#[cfg(target_arch = "wasm32")]
+const SCROLLING_ROW: &str = ".stp-committed";
 
 /// The scrim's alpha under a centred modal.
 ///
@@ -254,8 +262,9 @@ impl Drag {
         self.gesture.set(None);
     }
 
-    /// Begin a drag, unless the press landed on a control: a button, or a card
-    /// that carries a live option ([`CONTROLS`]).
+    /// Begin a drag, unless the press landed on a control: a button, a card that
+    /// carries a live option ([`CONTROLS`]), or a row's scrollbar
+    /// ([`SCROLLING_ROW`]).
     #[cfg(target_arch = "wasm32")]
     pub fn down(self, ev: &PointerEvent) {
         use wasm_bindgen::JsCast as _;
@@ -263,7 +272,11 @@ impl Drag {
         let on_control = ev
             .target()
             .and_then(|t| t.dyn_into::<Element>().ok())
-            .is_some_and(|el| el.closest(CONTROLS).ok().flatten().is_some());
+            .is_some_and(|el| {
+                el.closest(CONTROLS).ok().flatten().is_some()
+                    || (el.matches(SCROLLING_ROW).unwrap_or(false)
+                        && el.scroll_width() > el.client_width())
+            });
         let pointer = (f64::from(ev.client_x()), f64::from(ev.client_y()));
         let Some(gesture) = gesture_from(on_control, pointer, self.offset.get_untracked()) else {
             return;
@@ -355,7 +368,7 @@ mod tests {
 
     /// A surface that holds context menus places its offset with no
     /// `transform`, which would misplace the fixed menus inside it: the offset
-    /// is handed to the stylesheet's own `left`/`bottom` as two properties.
+    /// is handed to the stylesheet's own `left`/`top` as two properties.
     #[test]
     fn the_offset_is_handed_to_the_stylesheet_without_a_transform() {
         let style = offset_style((40.0, -30.0));

@@ -27,8 +27,9 @@ use crate::engine::{
 };
 use crate::state::{
     CardCode, CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis, Enemy,
-    EnemyId, InFlightSkillTest, Investigator, InvestigatorId, Location, LocationId, ModifierOrigin,
-    Owner, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep, Skills, Status,
+    EnemyId, GameState, InFlightSkillTest, Investigator, InvestigatorId, Location, LocationId,
+    ModifierOrigin, Owner, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep, Skills,
+    Status,
 };
 use crate::test_support;
 
@@ -236,6 +237,9 @@ pub fn test_skill_test(
         on_fail: None,
         on_success: None,
         source: None,
+        origin_card: None,
+        granting_card: None,
+        target_card: None,
         kept_investigator: None,
         continuation: SkillTestStep::AwaitingCommit,
         bonus_attack_damage: 0,
@@ -262,6 +266,21 @@ pub fn test_skill_test(
 #[must_use]
 pub fn from_frames_unchecked(frames: impl IntoIterator<Item = Continuation>) -> ContinuationStack {
     ContinuationStack::from_frames_unchecked(frames.into_iter().collect())
+}
+
+/// Change the skill test in flight on `game` with `edit`.
+///
+/// **Render-only**, as [`from_frames_unchecked`] is: the engine may never
+/// produce the test `edit` leaves.
+///
+/// # Panics
+///
+/// If no skill test is in flight.
+pub fn edit_skill_test(game: &mut GameState, edit: impl FnOnce(&mut InFlightSkillTest)) {
+    edit(
+        game.current_skill_test_mut()
+            .expect("a skill test is in flight"),
+    );
 }
 
 /// Who answers the `AwaitingInput` fixtures below, unless a `_for` variant

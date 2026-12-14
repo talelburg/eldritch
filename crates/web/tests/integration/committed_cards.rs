@@ -14,15 +14,11 @@
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, OptionId};
 use game_core::state::SkillKind;
-use leptos::prelude::*;
 use leptos::task;
-use protocol::{AccountId, Assignment};
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common::skill_test::{
-    apply, fearless_and_guts_committed, result_order_pick, started, DAISY, ROLAND,
-};
+use crate::common::skill_test::{apply, fearless_and_guts_committed, result_order_pick, started};
 use crate::common::{self, BoardHandle};
 
 /// The committed card named `name` on the panel.
@@ -133,10 +129,7 @@ async fn at_st7_the_strip_carries_no_committed_cards_option() {
 #[wasm_bindgen_test]
 async fn an_account_not_answering_the_pick_sees_the_committed_cards_without_controls() {
     let board = common::mount_game(fearless_and_guts_committed(), result_order_pick()).await;
-    board.store.update(|s| {
-        s.assigned = Assignment::all_to(AccountId(2), [ROLAND, DAISY]);
-    });
-    task::tick().await;
+    common::another_account_answers(&board).await;
 
     assert_eq!(committed(&board).len(), 2, "both cards still show");
     assert!(
@@ -157,10 +150,7 @@ async fn a_press_on_a_glowing_tile_does_not_drag_the_panel() {
     let board = common::mount_game(fearless_and_guts_committed(), result_order_pick()).await;
     let hit = common::one(&tile(&board, "Guts"), ".menu-hit");
 
-    common::pointer_at(&hit, "pointerdown", 200, 200);
-    common::pointer_at(&hit, "pointermove", 320, 140);
-    common::pointer_at(&hit, "pointerup", 320, 140);
-    task::tick().await;
+    common::drag(&hit, (200, 200), (320, 140)).await;
     let style = common::one(&board.root, ".skill-test-panel")
         .get_attribute("style")
         .unwrap_or_default();

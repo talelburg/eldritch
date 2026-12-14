@@ -291,7 +291,10 @@ run_job() {
       # not run, rather than as a test failure.
       local output status
       output=$(mktemp)
-      wasm-pack test --headless --firefox crates/web 2>&1 | tee "$output"
+      # The runner kills the browser when the whole suite outlasts its timeout,
+      # 20 s by default, which the suite can take on a machine slower than CI's.
+      WASM_BINDGEN_TEST_TIMEOUT="${WASM_BINDGEN_TEST_TIMEOUT:-80}" \
+        wasm-pack test --headless --firefox crates/web 2>&1 | tee "$output"
       status=${PIPESTATUS[0]}
       if [ "$status" -ne 0 ] && grep -q 'driver failed to bind port during startup' "$output"; then
         echo "!! geckodriver failed to start — the tests compiled but did not run." >&2

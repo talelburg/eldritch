@@ -39,7 +39,7 @@ use crate::state::{
     EncounterCardFrame, EnemyId, FastWindowKind, GameState, InFlightSkillTest, InvestigatorId,
     LastingEffect, LastingEffectKind, Lifetime, LocationId, ModifierOrigin, PendingResults,
     RecordedModifier, ResolvedTest, RevealedToken, SkillKind, SkillSubstitution, SkillTestFollowUp,
-    SkillTestStep, St7Result, Status, SubstitutionPromptFrame, TokenResolution, Zone,
+    SkillTestId, SkillTestStep, St7Result, Status, SubstitutionPromptFrame, TokenResolution, Zone,
 };
 
 /// The one-shot modifier an initiator grants the test it starts: a weapon's
@@ -67,8 +67,6 @@ use crate::state::{
 /// other `IntExpr` in reach is a `Count`, which always resolves.
 #[derive(Debug, Clone)]
 struct InitiatorModifier {
-    /// The card it is named after, where the initiator knew one.
-    origin: Option<ModifierOrigin>,
     /// What it modifies — the controller for a combat bonus, the
     /// investigated location for a shroud reduction.
     target: ModifierTarget,
@@ -80,26 +78,45 @@ struct InitiatorModifier {
 
 impl InitiatorModifier {
     /// The modifier of `target`'s `stat` a bold action designator declares, or
-    /// `None` when the card named by `origin` prints none.
+    /// `None` when its card prints none.
     ///
     /// A designator always holds a modifier, so a card that prints no such
     /// clause declares a literal 0: Burglary 01045's *"\[action\] Exhaust
     /// Burglary: **Investigate.** If you succeed, instead of discovering clues,
     /// gain 3 resources."* Recording that 0 would list Burglary among what the
     /// difficulty is made of.
-    fn printed(
-        declared: Option<IntExpr>,
-        origin: Option<ModifierOrigin>,
-        target: ModifierTarget,
-        stat: Stat,
-    ) -> Option<Self> {
+    fn printed(declared: Option<IntExpr>, target: ModifierTarget, stat: Stat) -> Option<Self> {
         let delta = declared.filter(|modifier| *modifier != IntExpr::Lit(0))?;
         Some(Self {
-            origin,
             target,
             stat,
             delta,
         })
+    }
+
+    /// The row it becomes, scoped to `test`, which `investigator` makes, and
+    /// named after the card whose effect, resolving in `initiator`, started it.
+    fn recorded(
+        self,
+        test: SkillTestId,
+        investigator: InvestigatorId,
+        initiator: Option<&EvalContext>,
+    ) -> RecordedModifier {
+        RecordedModifier::targeting(
+            self.target,
+            investigator,
+            self.stat,
+            self.delta,
+            Lifetime::SkillTest(test),
+            // A row holds its source as an instance, not as an ability
+            // source: the per-instance limit-keying it will feed (Fire Axe
+            // 02032's *"Limit three times per attack"*) has nothing to key
+            // on for a board source. Narrowing here rather than widening
+            // `RecordedModifier` keeps the projection at the row's own
+            // boundary.
+            initiator.and_then(EvalContext::source_instance),
+        )
+        .with_origin(initiator.and_then(|ctx| ctx.origin.clone()))
     }
 }
 
@@ -173,6 +190,21 @@ struct DerivedSkillTest {
 }
 
 impl SkillTestSpec {
+    /// The printed code of the enemy or location the test is made against, or
+    /// `None` for a plain test, which has neither.
+    fn target_card(&self, state: &GameState) -> Option<CardCode> {
+        match self {
+            Self::Fight { enemy, .. } | Self::Evade { enemy, .. } => {
+                state.enemies.get(enemy).map(|enemy| enemy.code.clone())
+            }
+            Self::Investigate { location, .. } => state
+                .locations
+                .get(location)
+                .map(|location| location.code.clone()),
+            Self::Plain { .. } => None,
+        }
+    }
+
     /// Derive the test this spec names, for `investigator` to make.
     fn derive(self, investigator: InvestigatorId) -> DerivedSkillTest {
         match self {
@@ -184,7 +216,6 @@ impl SkillTestSpec {
                         extra_damage,
                         skill_override,
                         reveal_clause,
-                        origin,
                     },
             } => {
                 let skill = skill_override.unwrap_or(SkillKind::Combat);
@@ -204,7 +235,6 @@ impl SkillTestSpec {
                     // start.
                     initiator_modifier: InitiatorModifier::printed(
                         combat_modifier,
-                        origin,
                         ModifierTarget::Investigator(investigator),
                         modified_value::stat_for_skill(skill),
                     ),
@@ -239,7 +269,6 @@ impl SkillTestSpec {
                     InvestigateModification {
                         shroud_modifier,
                         instead_of_discovery,
-                        origin,
                     },
             } => DerivedSkillTest {
                 skill: SkillKind::Intellect,
@@ -259,7 +288,6 @@ impl SkillTestSpec {
                 // over the *location*, scoped to the test about to start.
                 initiator_modifier: InitiatorModifier::printed(
                     shroud_modifier,
-                    origin,
                     ModifierTarget::Location(location),
                     Stat::Shroud,
                 ),
@@ -286,14 +314,18 @@ impl SkillTestSpec {
     }
 }
 
-/// Start the skill test `spec` names, for `investigator` to make, from
-/// `source` (the ability that initiated it, if any).
+/// Start the skill test `spec` names, for `investigator` to make, started by the
+/// effect resolving in `initiator`. A basic action's test has no initiator.
+///
+/// The initiator gives the test its ability source, its origin card, its
+/// granting card, and the name of the modifier `spec` declares.
 pub(in crate::engine) fn start_skill_test(
     cx: &mut Cx,
     investigator: InvestigatorId,
     spec: SkillTestSpec,
-    source: Option<AbilitySource>,
+    initiator: Option<&EvalContext>,
 ) -> EngineOutcome {
+    let target_card = spec.target_card(cx.state);
     let DerivedSkillTest {
         skill,
         kind,
@@ -381,7 +413,10 @@ pub(in crate::engine) fn start_skill_test(
             follow_up,
             on_fail,
             on_success,
-            source,
+            source: initiator.and_then(|ctx| ctx.ability_source),
+            origin_card: initiator.and_then(|ctx| ctx.origin_card().cloned()),
+            granting_card: initiator.and_then(|ctx| ctx.granting_card.clone()),
+            target_card,
             kept_investigator,
             continuation: SkillTestStep::PreCommitWindow,
             bonus_attack_damage: 0,
@@ -398,23 +433,9 @@ pub(in crate::engine) fn start_skill_test(
     // stamped here because this is the first moment there is an identity to
     // stamp it with.
     if let Some(modifier) = initiator_modifier {
-        cx.state.recorded_modifiers.push(
-            RecordedModifier::targeting(
-                modifier.target,
-                investigator,
-                modifier.stat,
-                modifier.delta,
-                Lifetime::SkillTest(id),
-                // A row holds its source as an instance, not as an ability
-                // source: the per-instance limit-keying it will feed (Fire Axe
-                // 02032's *"Limit three times per attack"*) has nothing to key
-                // on for a board source. Narrowing here rather than widening
-                // `RecordedModifier` keeps the projection at the row's own
-                // boundary.
-                source.and_then(AbilitySource::instance),
-            )
-            .with_origin(modifier.origin),
-        );
+        cx.state
+            .recorded_modifiers
+            .push(modifier.recorded(id, investigator, initiator));
     }
     // The announced difficulty is the modified difficulty as it stands at
     // ST.1 — a display value for the client, not the number the test

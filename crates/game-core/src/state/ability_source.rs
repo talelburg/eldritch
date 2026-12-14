@@ -143,6 +143,16 @@ pub enum AbilityAddress {
 }
 
 impl AbilityAddress {
+    /// The printed code of the card that grants the ability this address names,
+    /// or `None` for an ability printed on its own card.
+    #[must_use]
+    pub fn granter(&self) -> Option<&CardCode> {
+        match self {
+            AbilityAddress::Printed(_) => None,
+            AbilityAddress::Granted { granter, .. } => Some(granter),
+        }
+    }
+
     /// The printed index this address names, or `None` for a granted ability.
     ///
     /// The per-instance usage counter (`CardInPlay::ability_usage`) is keyed by
@@ -186,6 +196,7 @@ mod tests {
         let resume = ActionResume::ActivateAbility {
             source: AbilitySource::InPlay(CardInstanceId(7)),
             code: CardCode::new("a-tool"),
+            address: AbilityAddress::Printed(0),
             // Flashlight 01087's shape: the designated action rides the frame
             // beside the (empty) residual effect.
             designator: Some(dsl::investigate(-2i8)),

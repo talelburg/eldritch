@@ -28,9 +28,7 @@ use game_core::state::{
     InvestigatorId, LocationId, SkillKind, SkillTestId, TokenResolution,
 };
 use game_core::test_support::{self, location, seat};
-use leptos::prelude::*;
 use leptos::task;
-use protocol::{AccountId, Assignment};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlElement};
@@ -606,10 +604,7 @@ async fn its_confirm_submits_the_acknowledge() {
 async fn an_account_not_answering_the_pause_sees_the_result_without_a_confirm() {
     let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
-    board.store.update(|s| {
-        s.assigned = Assignment::all_to(AccountId(2), [INV]);
-    });
-    task::tick().await;
+    common::another_account_answers(&board).await;
 
     let text = the_panel(&board).text_content().unwrap_or_default();
     assert!(text.contains("Succeeded by 2"), "shows outcome: {text}");
@@ -692,13 +687,6 @@ async fn a_click_on_the_panel_does_not_dismiss_it() {
     assert!(panel(&board).is_some(), "the panel is still up");
 }
 
-/// Drag `el` from `(from_x, from_y)` to `(to_x, to_y)`.
-fn drag(el: &Element, from: (i32, i32), to: (i32, i32)) {
-    common::pointer_at(el, "pointerdown", from.0, from.1);
-    common::pointer_at(el, "pointermove", to.0, to.1);
-    common::pointer_at(el, "pointerup", to.0, to.1);
-}
-
 fn style_of(el: &Element) -> String {
     el.get_attribute("style").unwrap_or_default()
 }
@@ -712,8 +700,7 @@ async fn its_confirm_still_submits_after_the_panel_has_been_dragged() {
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     let panel = the_panel(&board);
 
-    drag(&panel, (200, 200), (320, 140));
-    task::tick().await;
+    common::drag(&panel, (200, 200), (320, 140)).await;
     let style = style_of(&panel);
     assert!(
         style.contains("--drag-x: 120px") && style.contains("--drag-y: -60px"),
@@ -740,8 +727,7 @@ async fn a_press_on_confirm_does_not_drag_the_panel() {
     let panel = the_panel(&board);
     let button = confirm(&board).expect("the panel carries the pause's Confirm");
 
-    drag(&button, (200, 200), (320, 140));
-    task::tick().await;
+    common::drag(&button, (200, 200), (320, 140)).await;
     let style = style_of(&panel);
     assert!(
         style.contains("--drag-x: 0px; --drag-y: 0px"),
@@ -759,8 +745,7 @@ async fn a_press_on_confirm_does_not_drag_the_panel() {
 async fn the_next_tests_panel_opens_in_its_corner_again() {
     let board = common::mount_game(testing(0), EngineOutcome::Done).await;
     resolve_a_test(&board, 0, acknowledge_pause()).await;
-    drag(&the_panel(&board), (200, 200), (320, 140));
-    task::tick().await;
+    common::drag(&the_panel(&board), (200, 200), (320, 140)).await;
     assert!(
         style_of(&the_panel(&board)).contains("120px"),
         "moved first"

@@ -757,7 +757,7 @@ pub(super) fn initiate(
         candidate.controller,
         candidate.source.ability(),
     )
-    .with_card_origin(candidate.code.clone());
+    .with_ability_origin(candidate.code.clone(), &candidate.address);
     record_initiation(cx.state, candidate, ability.usage_limit);
     if applies(Check::Cost, kind) && !ability.costs.is_empty() {
         let source = candidate.source.ability().unwrap_or_else(|| {

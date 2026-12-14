@@ -145,7 +145,7 @@ fn activate(
         }
         let Some((damage, horror)) = harm_cost(&costs) else {
             let eval_ctx = EvalContext::for_controller_with_source(investigator, source)
-                .with_card_origin(candidate.code.clone());
+                .with_ability_origin(candidate.code.clone(), address);
             push_activation_resolution(cx, designator.as_ref(), &effect, eval_ctx);
             // A hand-discard cost's choice goes above the effect, so it is paid
             // first. Validation refuses it beside a harm cost, so it is only
@@ -158,6 +158,7 @@ fn activate(
             resume: ActionResume::ActivateAbility {
                 source,
                 code: candidate.code,
+                address: address.clone(),
                 designator,
                 effect: Box::new(effect),
             },
@@ -185,6 +186,7 @@ fn activate(
         Ok(ActionResume::ActivateAbility {
             source,
             code: candidate.code.clone(),
+            address: address.clone(),
             designator,
             effect: Box::new(effect),
         })
@@ -228,8 +230,8 @@ fn push_activation_resolution(
 /// The actor-`Active` re-validation gate has already run in
 /// [`resume_action_resolution`](super::resume_action_resolution); the source
 /// may have self-discarded as a cost (so we run the snapshotted `effect`, not a
-/// re-resolution by instance), with `source` and `code` only seeding the eval
-/// context's source and origin.
+/// re-resolution by instance), with `source`, `code` and `address` only seeding
+/// the eval context's source, origin and granting card.
 ///
 /// TODO(#417): unlike the basic-action resumes
 /// (`investigate::perform` etc., which return `Done` to *suppress*
@@ -249,11 +251,12 @@ pub(super) fn resume_activate_ability(
     investigator: InvestigatorId,
     source: AbilitySource,
     code: CardCode,
+    address: &AbilityAddress,
     designator: Option<&ActionDesignator>,
     effect: &Effect,
 ) -> EngineOutcome {
-    let eval_ctx =
-        EvalContext::for_controller_with_source(investigator, source).with_card_origin(code);
+    let eval_ctx = EvalContext::for_controller_with_source(investigator, source)
+        .with_ability_origin(code, address);
     push_activation_resolution(cx, designator, effect, eval_ctx);
     EngineOutcome::Done
 }

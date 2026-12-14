@@ -28,12 +28,24 @@ pub(crate) const DAISY: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 const ROLAND_BANKS: &str = "01001";
 const DAISY_WALKER: &str = "01002";
-const FEARLESS: &str = "01067";
-const GUTS: &str = "01089";
+pub(crate) const FEARLESS: &str = "01067";
+pub(crate) const GUTS: &str = "01089";
 
 /// Roland's Willpower test in flight on his turn, with Daisy's Fearless and
 /// then Roland's Guts committed to it. Render-only.
 pub(crate) fn fearless_and_guts_committed() -> GameState {
+    testing_with_committed(&[(FEARLESS, DAISY), (GUTS, ROLAND)])
+}
+
+/// Roland's Willpower test in flight on his turn, with each card of
+/// `committed` committed to it by the investigator beside it. Render-only.
+pub(crate) fn testing_with_committed(committed: &[(&str, InvestigatorId)]) -> GameState {
+    testing_with(SkillTestId(0), committed)
+}
+
+/// [`testing_with_committed`], as test `id`, for a test that follows another.
+/// Render-only.
+pub(crate) fn testing_with(id: SkillTestId, committed: &[(&str, InvestigatorId)]) -> GameState {
     let mut game = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE))
@@ -42,23 +54,38 @@ pub(crate) fn fearless_and_guts_committed() -> GameState {
         .with_seating([ROLAND, DAISY])
         .open_turn(ROLAND)
         .build();
-    let mut test = test_support::test_skill_test(
-        SkillTestId(0),
-        ROLAND,
-        SkillKind::Willpower,
-        SkillTestKind::Plain,
-        3,
-    );
-    test.committed = vec![
-        CommittedCard::new(CardCode::new(FEARLESS), DAISY),
-        CommittedCard::new(CardCode::new(GUTS), ROLAND),
-    ];
+    let mut test =
+        test_support::test_skill_test(id, ROLAND, SkillKind::Willpower, SkillTestKind::Plain, 3);
+    test.committed = committed
+        .iter()
+        .map(|&(code, by)| CommittedCard::new(CardCode::new(code), by))
+        .collect();
     game.continuations = test_support::from_frames_unchecked(
         game.continuations
             .iter()
             .cloned()
             .chain([Continuation::SkillTest(test)]),
     );
+    game
+}
+
+/// `game`, its in-flight test naming the card `origin` started it and the card
+/// `target` it is made against. Render-only.
+pub(crate) fn naming(mut game: GameState, origin: Option<&str>, target: Option<&str>) -> GameState {
+    test_support::edit_skill_test(&mut game, |test| {
+        test.origin_card = origin.map(CardCode::new);
+        test.target_card = target.map(CardCode::new);
+    });
+    game
+}
+
+/// `game`, its in-flight test naming the card `origin` started it by an ability
+/// it gained from the card `granting`. Render-only.
+pub(crate) fn naming_granted(mut game: GameState, origin: &str, granting: &str) -> GameState {
+    test_support::edit_skill_test(&mut game, |test| {
+        test.origin_card = Some(CardCode::new(origin));
+        test.granting_card = Some(CardCode::new(granting));
+    });
     game
 }
 

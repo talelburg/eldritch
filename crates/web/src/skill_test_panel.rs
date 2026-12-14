@@ -5,8 +5,11 @@
 //! final total vs difficulty and pass/fail by N. Either number, wherever it
 //! shows, hovers to what it is made of ([`crate::skill_test_numbers`]).
 //!
-//! The header and the committed cards read the in-flight test off the game
-//! state every client holds.
+//! Above the header it pictures the cards the test is about: the one it comes
+//! from, and the enemy or location it is made against ([`pictures`]).
+//!
+//! The pictures, the header and the committed cards read the in-flight test off
+//! the game state every client holds.
 //! The token and the result render from the two things the store latches:
 //! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result)
 //! and [`last_revealed_token`](crate::store::ClientState::last_revealed_token).
@@ -28,7 +31,7 @@ use game_core::state::{
 };
 use leptos::prelude::*;
 
-use crate::card::{self, CommittedCardView};
+use crate::card::{self, CommittedCardView, PicturedCard};
 #[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
@@ -191,6 +194,54 @@ impl TestLine {
             numbers,
             after: after.into(),
         }
+    }
+}
+
+/// The cards the in-flight test is about, as the panel pictures them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pictures {
+    /// One card: the one whose effect started the test, or the one the test is
+    /// made against.
+    Alone(CardCode),
+    /// The card whose effect started the test, then an arrow to the enemy or
+    /// location the test is made against.
+    OriginToTarget {
+        /// The card the test comes from.
+        origin: CardCode,
+        /// What it is made against.
+        target: CardCode,
+    },
+    /// The card whose granted ability started the test, then an arrow back to it
+    /// from the card that grants the ability, whose picture is where the
+    /// ability can be read.
+    OriginFromGranter {
+        /// The card the test comes from, which gained the ability.
+        origin: CardCode,
+        /// The card that grants it.
+        granting: CardCode,
+    },
+}
+
+/// The [`Pictures`] of the in-flight test, from the cards it recorded when it
+/// started. `None` while no test is in flight, and for a test that names no
+/// card. Pure.
+///
+/// A card that grants itself the ability is pictured once. The panel has no
+/// layout for three cards, so a test that names all three is pictured without
+/// its granting card.
+#[must_use]
+pub fn pictures(state: &ClientState) -> Option<Pictures> {
+    let test = state.game.as_ref()?.current_skill_test()?;
+    match (
+        test.origin_card.clone(),
+        test.granting_card.clone(),
+        test.target_card.clone(),
+    ) {
+        (Some(origin), _, Some(target)) => Some(Pictures::OriginToTarget { origin, target }),
+        (Some(origin), Some(granting), None) if granting != origin => {
+            Some(Pictures::OriginFromGranter { origin, granting })
+        }
+        (origin, _, target) => origin.or(target).map(Pictures::Alone),
     }
 }
 
@@ -420,10 +471,10 @@ fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
 /// - at the acknowledge pause ([`acknowledge_is_live`]), the pause's only
 ///   Confirm, to the account answering it alone.
 ///
-/// **No scrim.** The panel floats over a corner of the map and blocks nothing
-/// around it: a helper commits from the dock and the performer clicks the board
-/// while it is up. The decision modal and the card modal, which can open during
-/// a test, stack above it.
+/// **No scrim.** The panel hangs from the board's top left corner, over the
+/// map's left side, and blocks nothing around it: a helper commits from the
+/// dock and the performer clicks the board while it is up. The decision modal
+/// and the card modal, which can open during a test, stack above it.
 ///
 /// **Collapsible** to a one-line [`pill`], which expands it on a click. A
 /// collapsed panel expands on its own while it [`carries_control`], and
@@ -535,6 +586,7 @@ pub fn SkillTestPanel() -> impl IntoView {
                 on:pointerup=move |ev| drag.up(&ev)
             >
                 <Show when=move || !shows_pill() fallback=pill>
+                    <PicturesView/>
                     <div class="stp-head">
                         <Header line=header explanation=explanation/>
                         {collapse}
@@ -547,6 +599,34 @@ pub fn SkillTestPanel() -> impl IntoView {
                 </Show>
             </section>
         </Show>
+    }
+}
+
+/// The panel's [`pictures`], in one row. Memoized, so a picture's open popover
+/// outlasts an update that leaves the test's cards alone.
+#[component]
+fn PicturesView() -> impl IntoView {
+    let store = store::use_store();
+    let pictures = Memo::new(move |_| store.with(pictures));
+    move || {
+        pictures.get().map(|pictures| {
+            let row = match pictures {
+                Pictures::Alone(code) => view! { <PicturedCard code=code/> }.into_any(),
+                Pictures::OriginToTarget { origin, target } => view! {
+                    <PicturedCard code=origin/>
+                    <span class="stp-arrow">"→"</span>
+                    <PicturedCard code=target/>
+                }
+                .into_any(),
+                Pictures::OriginFromGranter { origin, granting } => view! {
+                    <PicturedCard code=origin/>
+                    <span class="stp-arrow">"←"</span>
+                    <PicturedCard code=granting/>
+                }
+                .into_any(),
+            };
+            view! { <div class="stp-pictures">{row}</div> }
+        })
     }
 }
 
@@ -637,13 +717,15 @@ fn ResultBox(
     };
     view! {
         <div class="stp-result">
-            <p class="stp-total">
-                "Total " {skill_test_numbers::view(numbers, " vs difficulty ", hovers)}
-            </p>
+            <div>
+                <p class="stp-total">
+                    "Total " {skill_test_numbers::view(numbers, " vs difficulty ", hovers)}
+                </p>
+                <p class="stp-outcome">
+                    {move || result.with(|r| r.as_ref().map(|s| s.outcome.clone()))}
+                </p>
+            </div>
             <NumberPopovers hovers=hovers explanation=explanation/>
-            <p class="stp-outcome">
-                {move || result.with(|r| r.as_ref().map(|s| s.outcome.clone()))}
-            </p>
             {confirm}
         </div>
     }
@@ -1132,6 +1214,122 @@ mod tests {
             true,
         );
         assert!(!carries_control(&elsewhere));
+    }
+
+    const SHRIVELLING: &str = "01060";
+    const FLASHLIGHT: &str = "01087";
+    const CELLAR: &str = "01114";
+    const GHOUL_PRIEST: &str = "01116";
+    const ROTTING_REMAINS: &str = "01163";
+    const LITA: &str = "01117";
+    const PARLOR: &str = "01115";
+    const JAZZ_MULLIGAN: &str = "02060";
+
+    /// The [`pictures`] of a test that recorded `origin` and `target`, and no
+    /// granting card.
+    fn pictures_of(origin: Option<&str>, target: Option<&str>) -> Option<Pictures> {
+        pictures_of_granted(origin, None, target)
+    }
+
+    /// The [`pictures`] of a test that recorded `origin`, `granting` and
+    /// `target`.
+    fn pictures_of_granted(
+        origin: Option<&str>,
+        granting: Option<&str>,
+        target: Option<&str>,
+    ) -> Option<Pictures> {
+        let mut state = roland_testing(SkillKind::Willpower, 3);
+        test_support::edit_skill_test(state.game.as_mut().expect("a game"), |test| {
+            test.origin_card = origin.map(CardCode::new);
+            test.granting_card = granting.map(CardCode::new);
+            test.target_card = target.map(CardCode::new);
+        });
+        pictures(&state)
+    }
+
+    fn alone(code: &str) -> Pictures {
+        Pictures::Alone(CardCode::new(code))
+    }
+
+    #[test]
+    fn a_treacherys_test_pictures_the_treachery() {
+        assert_eq!(
+            pictures_of(Some(ROTTING_REMAINS), None),
+            Some(alone(ROTTING_REMAINS))
+        );
+    }
+
+    /// Shrivelling's attack on the Ghoul Priest, and Flashlight's investigation
+    /// of the Cellar.
+    #[test]
+    fn a_card_used_on_something_is_pictured_first_then_what_it_is_used_on() {
+        for (origin, target) in [(SHRIVELLING, GHOUL_PRIEST), (FLASHLIGHT, CELLAR)] {
+            assert_eq!(
+                pictures_of(Some(origin), Some(target)),
+                Some(Pictures::OriginToTarget {
+                    origin: CardCode::new(origin),
+                    target: CardCode::new(target),
+                })
+            );
+        }
+    }
+
+    /// Lita gains the Parley the Parlor prints.
+    #[test]
+    fn a_granted_abilitys_test_pictures_the_card_that_gained_it_then_its_granter() {
+        assert_eq!(
+            pictures_of_granted(Some(LITA), Some(PARLOR), None),
+            Some(Pictures::OriginFromGranter {
+                origin: CardCode::new(LITA),
+                granting: CardCode::new(PARLOR),
+            })
+        );
+    }
+
+    /// *"While "Jazz" Mulligan is not controlled by a player, he gains:
+    /// "\[action\]: **Parley.** Test \[intellect\] (3). If successful, take
+    /// control of "Jazz" Mulligan.""*
+    #[test]
+    fn a_card_that_grants_itself_the_ability_is_pictured_once() {
+        assert_eq!(
+            pictures_of_granted(Some(JAZZ_MULLIGAN), Some(JAZZ_MULLIGAN), None),
+            Some(alone(JAZZ_MULLIGAN))
+        );
+    }
+
+    /// The panel has no layout for three cards, so the granting card is left out.
+    #[test]
+    fn a_granted_abilitys_test_with_a_target_pictures_the_target_and_not_the_granter() {
+        assert_eq!(
+            pictures_of_granted(Some(LITA), Some(PARLOR), Some(GHOUL_PRIEST)),
+            Some(Pictures::OriginToTarget {
+                origin: CardCode::new(LITA),
+                target: CardCode::new(GHOUL_PRIEST),
+            })
+        );
+    }
+
+    /// A basic fight or evade.
+    #[test]
+    fn a_basic_actions_test_pictures_what_it_is_made_against() {
+        assert_eq!(
+            pictures_of(None, Some(GHOUL_PRIEST)),
+            Some(alone(GHOUL_PRIEST))
+        );
+    }
+
+    #[test]
+    fn a_test_that_names_no_card_has_no_pictures() {
+        assert_eq!(pictures_of(None, None), None);
+    }
+
+    #[test]
+    fn no_pictures_without_a_test_in_flight() {
+        let idle = ClientState {
+            game: Some(GameStateBuilder::new().build()),
+            ..Default::default()
+        };
+        assert_eq!(pictures(&idle), None);
     }
 
     #[test]

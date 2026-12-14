@@ -65,15 +65,27 @@ pub fn App() -> impl IntoView {
     view! {
         <main class="app-shell">
             <div class="app-column">
-                <header class="app-header">
-                    <h1>"Eldritch"</h1>
-                    <EventLogView/>
-                    <StatusBarView/>
-                </header>
+                <AppHeader/>
                 <MainColumn/>
             </div>
             <TurnTrackerView/>
         </main>
+    }
+}
+
+/// The app's header: its title, the event log's drawer and toggle, and the
+/// status bar.
+///
+/// A component rather than inline tags, as [`MainColumn`] is, so a headless test
+/// can measure a board under the exact header the app puts over it.
+#[component]
+pub fn AppHeader() -> impl IntoView {
+    view! {
+        <header class="app-header">
+            <h1>"Eldritch"</h1>
+            <EventLogView/>
+            <StatusBarView/>
+        </header>
     }
 }
 
@@ -234,10 +246,10 @@ fn BoardStrip() -> impl IntoView {
 }
 
 /// The board's in-game overlays: the skill-test panel, the decision modal, the
-/// card modal and the drawn encounter card. Each is its own viewport-fixed
-/// overlay, and all of them sit inside the lockout wrapper with the board. The
-/// panel comes first, and its stylesheet band is below the modals', which can
-/// open during a test.
+/// card modal and the drawn encounter card. Each is its own overlay, the panel
+/// placed in the main column and the rest in the window, and all of them sit
+/// inside the lockout wrapper with the board. The panel comes first, and its
+/// stylesheet band is below the modals', which can open during a test.
 #[component]
 fn BoardOverlays() -> impl IntoView {
     view! {

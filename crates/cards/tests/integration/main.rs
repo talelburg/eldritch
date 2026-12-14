@@ -120,6 +120,7 @@ mod set_aside_asset;
 mod shrivelling;
 mod silver_twilight_acolyte;
 mod skids_otoole;
+mod skill_test_cards;
 mod skill_test_commits;
 mod skill_test_position;
 mod skill_test_target_leaves_play;

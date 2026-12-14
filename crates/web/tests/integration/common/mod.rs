@@ -13,7 +13,7 @@ use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, Responder};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
-use js_sys::{Object, Reflect};
+use js_sys::{Object, Promise, Reflect};
 use leptos::html::Div;
 use leptos::prelude::*;
 use leptos::task;
@@ -24,14 +24,14 @@ use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, Server
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web::app::{self, MainColumn};
+use web::app::{self, AppHeader, MainColumn};
 use web::delete_game::DeleteGame;
 use web::store::{self, ClientState, ConnStatus};
 use web::transport::OutboundTx;
 use web::{card_image, registry};
 use web_sys::{
-    DomRect, Element, HtmlElement, HtmlImageElement, MouseEvent, MouseEventInit, PointerEvent,
-    PointerEventInit,
+    DomRect, Element, HtmlElement, HtmlIFrameElement, HtmlImageElement, MouseEvent, MouseEventInit,
+    PointerEvent, PointerEventInit,
 };
 
 /// The last element matching `sel`: the browser tests share one page and
@@ -370,6 +370,15 @@ pub(crate) fn pointer_at(el: &Element, kind: &str, x: i32, y: i32) {
     el.dispatch_event(&ev).expect("dispatch");
 }
 
+/// Press on `el` at `from`, move the pointer to `to`, release it there, and let
+/// the page react.
+pub(crate) async fn drag(el: &Element, from: (i32, i32), to: (i32, i32)) {
+    pointer_at(el, "pointerdown", from.0, from.1);
+    pointer_at(el, "pointermove", to.0, to.1);
+    pointer_at(el, "pointerup", to.0, to.1);
+    task::tick().await;
+}
+
 /// The element the browser hit-tests at `el`'s centre, with `el`'s mount
 /// [alone on the page](alone_on_the_page).
 pub(crate) fn hit_at_centre(el: &Element) -> Option<Element> {
@@ -441,6 +450,66 @@ pub(crate) fn alone_on_the_page<T>(el: &Element, measure: impl FnOnce() -> T) ->
             None => other.remove_attribute("style").expect("restore"),
         }
     }
+    measured
+}
+
+/// Run `measure` on a copy of `board` laid out by the app's own page, under its
+/// [`AppHeader`], in a window of `size` (width, then height): an `<iframe>`,
+/// whose size is what `vw` and `vh` in it are of. The copy is inert markup.
+/// Needs [`inject_style`].
+pub(crate) async fn in_a_window<T>(
+    board: &BoardHandle,
+    size: (u32, u32),
+    measure: impl FnOnce(&Element) -> T,
+) -> T {
+    let doc = document();
+    let header: HtmlElement = doc
+        .create_element("div")
+        .expect("create_element")
+        .dyn_into()
+        .expect("HtmlElement");
+    let store = board.store;
+    mount_to(header.clone(), move || {
+        provide_context(store);
+        view! { <AppHeader/> }
+    })
+    .forget();
+    task::tick().await;
+    let frame = doc.create_element("iframe").expect("create an iframe");
+    let (width, height) = size;
+    frame
+        .set_attribute(
+            "style",
+            &format!("border:0;width:{width}px;height:{height}px"),
+        )
+        .expect("size it");
+    let page = format!(
+        "<!doctype html><style>{}</style><main class=\"app-shell\"><div class=\"app-column\">\
+         {}{}</div></main>",
+        include_str!("../../../style.css"),
+        header.inner_html(),
+        board.root.inner_html(),
+    );
+    frame.set_attribute("srcdoc", &page).expect("fill it");
+    let loaded = Promise::new(&mut |resolve, _| {
+        frame
+            .add_event_listener_with_callback("load", &resolve)
+            .expect("listen for its load");
+    });
+    doc.body()
+        .expect("body")
+        .append_child(&frame)
+        .expect("append");
+    JsFuture::from(loaded).await.expect("the copy loads");
+    let copy: Element = frame
+        .dyn_ref::<HtmlIFrameElement>()
+        .expect("an <iframe>")
+        .content_document()
+        .expect("its document")
+        .document_element()
+        .expect("its root");
+    let measured = measure(&copy);
+    frame.remove();
     measured
 }
 
@@ -713,6 +782,20 @@ pub(crate) fn you_hold(game: Option<&GameState>, outcome: Option<&EngineOutcome>
 pub(crate) fn you_hold_every_investigator(client: &mut ClientState) {
     client.you = Some(YOU);
     client.assigned = you_hold(client.game.as_ref(), client.outcome.as_ref());
+}
+
+/// Hand every investigator on `board` to an account other than [`YOU`], which
+/// then answers the prompts while this client watches.
+pub(crate) async fn another_account_answers(board: &BoardHandle) {
+    board.store.update(|s| {
+        let seated: Vec<InvestigatorId> = s
+            .game
+            .iter()
+            .flat_map(|game| game.investigators.keys().copied())
+            .collect();
+        s.assigned = Assignment::all_to(AccountId(2), seated);
+    });
+    task::tick().await;
 }
 
 /// The client state a `Hello` carrying `state` and `outcome` leaves behind,

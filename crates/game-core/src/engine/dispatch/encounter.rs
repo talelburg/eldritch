@@ -310,7 +310,8 @@ pub(super) fn push_revelation(
         .map(|a| a.effect)
         .collect();
     if !revelation_effects.is_empty() {
-        let eval_ctx = EvalContext::for_revelation(investigator, owner);
+        let eval_ctx =
+            EvalContext::for_revelation(investigator, owner).with_card_origin(code.clone());
         evaluator::push_effect(cx, &Effect::Seq(revelation_effects), eval_ctx);
     }
 }
