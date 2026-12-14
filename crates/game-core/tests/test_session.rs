@@ -15,7 +15,10 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
-use card_dsl::dsl::{self, Ability, EnemyTarget, InvestigatorTarget, SkillTestKind};
+use card_dsl::dsl::{
+    self, Ability, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
+    InvestigatorTarget, SkillTestKind,
+};
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
@@ -52,6 +55,18 @@ const TWO_FREE: &str = "_ts_two_free";
 const SOAKER: &str = "_ts_soaker";
 /// An asset with 1 health and no sanity, which can take damage only.
 const PADDING: &str = "_ts_padding";
+/// `[reaction] When the round ends: Gain 1 resource.`
+const WHEN_REACTION: &str = "_ts_when_reaction";
+/// `Forced - At the end of the round: Gain 1 resource.`, printed twice, so the
+/// lead orders the two.
+const AT_TWO_FORCED: &str = "_ts_at_two_forced";
+/// `Forced - After the round ends: Take 1 horror.`
+const AFTER_FORCED: &str = "_ts_after_forced";
+/// `Forced - At the end of the round: Take 1 horror.`
+const AT_HORROR: &str = "_ts_at_horror";
+/// `[reaction] After 1 or more horror is placed on your investigator: Gain 1
+/// resource.`
+const AFTER_HORROR: &str = "_ts_after_horror";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -132,6 +147,45 @@ fn registries() -> Registries {
                     dsl::activated(0, vec![], dsl::gain_resources(InvestigatorTarget::You, 1)),
                     dsl::activated(0, vec![], dsl::gain_resources(InvestigatorTarget::You, 2)),
                 ]
+            })
+            .with_abilities(WHEN_REACTION, || -> Vec<Ability> {
+                vec![dsl::reaction_on_event(
+                    EventPattern::RoundEnded,
+                    EventTiming::When,
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .with_abilities(AT_TWO_FORCED, || -> Vec<Ability> {
+                let gain = dsl::forced_on_event(
+                    EventPattern::RoundEnded,
+                    EventTiming::At,
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                );
+                vec![gain.clone(), gain]
+            })
+            .with_abilities(AFTER_FORCED, || -> Vec<Ability> {
+                vec![dsl::forced_on_event(
+                    EventPattern::RoundEnded,
+                    EventTiming::After,
+                    dsl::deal_horror(InvestigatorTarget::You, 1u8),
+                )]
+            })
+            .with_abilities(AT_HORROR, || -> Vec<Ability> {
+                vec![dsl::forced_on_event(
+                    EventPattern::RoundEnded,
+                    EventTiming::At,
+                    dsl::deal_horror(InvestigatorTarget::You, 1u8),
+                )]
+            })
+            .with_abilities(AFTER_HORROR, || -> Vec<Ability> {
+                vec![dsl::reaction_on_event(
+                    EventPattern::HarmPlaced {
+                        kind: HarmKind::Horror,
+                        scope: HarmPlacedScope::YourInvestigator,
+                    },
+                    EventTiming::After,
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
             })
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,
@@ -1163,4 +1217,90 @@ fn assign_naming_an_empty_share_panics() {
         session.state().card(INV, SOAKER),
     );
     let _ = session.assign([(me, Share::damage(1)), (soaker, Share::damage(0))]);
+}
+
+// ---- the timing cell ---------------------------------------------------
+
+/// The session at the first prompt the end of the round opens, with the cards
+/// `in_play` and `interactive_acknowledge` as given.
+fn round_end(in_play: &[&str], interactive: bool) -> TestSession {
+    let mut state = GameStateBuilder::new()
+        .with_registries(registries())
+        // A card for Upkeep's draw, so no empty-deck horror lands first.
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .in_play(in_play.iter().copied())
+                .deck([FREE]),
+        )
+        .with_location(test_support::location(HERE))
+        .open_turn(INV)
+        .build();
+    state.interactive_acknowledge = interactive;
+    TestSession::new(state, registries()).take(&TurnAction::EndTurn)
+}
+
+/// `timing_cell` is the cell a reaction window was opened in.
+#[test]
+fn timing_cell_at_a_reaction_window() {
+    let session = round_end(&[WHEN_REACTION], false);
+    let reaction = session.state().card(INV, WHEN_REACTION);
+    assert_eq!(session.offered_at(&reaction), 1);
+    assert!(session.prompt().skippable);
+    assert_eq!(session.timing_cell(), Some(EventTiming::When));
+}
+
+/// `timing_cell` is the cell of the forced abilities the lead is ordering.
+#[test]
+fn timing_cell_at_the_ordering_of_two_forced_abilities() {
+    let session = round_end(&[AT_TWO_FORCED], false);
+    let forced = session.state().card(INV, AT_TWO_FORCED);
+    assert_eq!(session.offered_at(&forced), 2);
+    assert_eq!(session.timing_cell(), Some(EventTiming::At));
+}
+
+/// `timing_cell` at the one-option acknowledge a lone forced ability raises
+/// under `interactive_acknowledge`, in each of two cells.
+#[test]
+fn timing_cell_at_a_lone_forced_abilitys_acknowledge() {
+    for (code, cell) in [
+        (AT_HORROR, EventTiming::At),
+        (AFTER_FORCED, EventTiming::After),
+    ] {
+        let session = round_end(&[code], true);
+        let forced = session.state().card(INV, code);
+        assert_eq!(session.offered_targets(), [Some(forced)]);
+        assert_eq!(own_harm(&session), (0, 0), "it has not resolved yet");
+        assert_eq!(session.timing_cell(), Some(cell));
+    }
+}
+
+/// Of two sequences in progress, `timing_cell` reads the inner: the horror
+/// placed by an ability in the round end's `at` cell is answered in its own
+/// `after` cell.
+#[test]
+fn timing_cell_is_the_innermost_sequences() {
+    let session = round_end(&[AT_HORROR, AFTER_HORROR], false);
+    let reaction = session.state().card(INV, AFTER_HORROR);
+    assert_eq!(session.offered_targets(), [Some(reaction)]);
+    assert_eq!(session.timing_cell(), Some(EventTiming::After));
+}
+
+/// `timing_cell` is `None` at the turn menu, where no condition is being
+/// resolved.
+#[test]
+fn timing_cell_at_the_turn_menu_is_none() {
+    let session = board().open_turn(INV).session();
+    session.assert_at_turn_menu(INV);
+    assert_eq!(session.timing_cell(), None);
+}
+
+/// `timing_cell` is `None` while a condition itself resolves: an attack's
+/// damage is assigned after its `when` cell and before its `at` cell.
+#[test]
+fn timing_cell_between_cells_is_none() {
+    let session = attacked(&[SOAKER], 1, 0);
+    let soaker = session.state().card(INV, SOAKER);
+    assert_eq!(session.offered_at(&soaker), 1);
+    assert_eq!(session.timing_cell(), None);
 }
