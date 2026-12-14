@@ -886,7 +886,7 @@ pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
 ///
 /// A frame whose card elimination has taken (a drawn weakness whose bearer was
 /// defeated mid-resolution,
-/// [`Continuation::take_resolving_weakness`](crate::state::Continuation::take_resolving_weakness))
+/// [`Continuation::take_limbo_cards`](crate::state::Continuation::take_limbo_cards))
 /// is popped with nothing disposed of: the card is already removed from the
 /// game.
 ///

@@ -99,7 +99,7 @@ fn blasts_only_the_chosen_location_then_discards_the_event() {
         "not discarded until the effect completes",
     );
     assert_eq!(
-        s.state().play_in_progress().map(|(_, c)| c.clone()),
+        test_support::play_in_progress(s.state()).map(|(_, c)| c.clone()),
         Some(CardCode::new(DYNAMITE)),
         "the event is mid-play, held by its frame",
     );
@@ -137,7 +137,7 @@ fn blasts_only_the_chosen_location_then_discards_the_event() {
         "event discarded when its effect completed",
     );
     assert!(
-        s.state().play_in_progress().is_none(),
+        test_support::play_in_progress(s.state()).is_none(),
         "no play left in progress once the card is placed",
     );
 }

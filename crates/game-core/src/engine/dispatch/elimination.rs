@@ -256,15 +256,13 @@ fn take_limbo_cards(cx: &mut Cx, investigator: InvestigatorId) -> (Vec<CardCode>
     let mut theirs = Vec::new();
     let mut scenarios = Vec::new();
     for frame in cx.state.continuations.frames_mut() {
-        if let Some((card, owner)) = frame.take_play_in_progress(investigator) {
+        for (card, owner) in frame.take_limbo_cards(investigator) {
             if owner == Owner::Investigator(investigator) {
                 theirs.push(card);
             } else {
                 scenarios.push(card);
             }
         }
-        theirs.extend(frame.take_committed_cards(investigator));
-        theirs.extend(frame.take_resolving_weakness(investigator));
     }
     (theirs, scenarios)
 }

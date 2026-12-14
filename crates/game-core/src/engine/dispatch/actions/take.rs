@@ -947,7 +947,7 @@ pub(in crate::engine::dispatch) fn perform(
                 unreachable!(
                     "perform: the play frame for {investigator:?} lost its card while they \
                      are still Active — elimination is the only thing that empties an \
-                     ActionResolution frame (see Continuation::take_play_in_progress), and it \
+                     ActionResolution frame (see Continuation::take_limbo_cards), and it \
                      flips status first"
                 );
             };

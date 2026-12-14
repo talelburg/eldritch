@@ -39,7 +39,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Status};
-use game_core::test_support::{enemy, location, seat, TestSession};
+use game_core::test_support::{self, enemy, location, seat, TestSession};
 
 const DYNAMITE: &str = "01024";
 const DODGE: &str = "01023";
@@ -118,7 +118,7 @@ fn dodging_the_aoo_of_a_non_fast_event_does_not_erase_it() {
         s.prompt()
     );
     assert_eq!(
-        s.state().play_in_progress().map(|(_, c)| c.clone()),
+        test_support::play_in_progress(s.state()).map(|(_, c)| c.clone()),
         Some(CardCode::new(DYNAMITE)),
         "Dynamite Blast is mid-play (commenced, not yet placed)",
     );
@@ -150,7 +150,7 @@ fn dodging_the_aoo_of_a_non_fast_event_does_not_erase_it() {
          discard pile once its effect resolves. discard={discard:?} hand={hand:?}",
     );
     assert!(
-        s.state().play_in_progress().is_none(),
+        test_support::play_in_progress(s.state()).is_none(),
         "both plays completed — no card left mid-play",
     );
 }
@@ -196,7 +196,7 @@ fn defeated_by_its_own_aoo_the_mid_play_event_is_removed_not_discarded() {
         "nothing may be placed in the drained discard pile of a dead investigator",
     );
     assert!(
-        s.state().play_in_progress().is_none(),
+        test_support::play_in_progress(s.state()).is_none(),
         "the sweep took the card off its frame",
     );
 }
@@ -223,7 +223,7 @@ fn a_hand_shifting_reaction_does_not_swap_the_asset_that_enters_play() {
         s.prompt()
     );
     assert_eq!(
-        s.state().play_in_progress().map(|(_, c)| c.clone()),
+        test_support::play_in_progress(s.state()).map(|(_, c)| c.clone()),
         Some(CardCode::new(MACHETE)),
         "the announced asset rides its frame across the suspension",
     );

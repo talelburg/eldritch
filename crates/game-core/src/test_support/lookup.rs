@@ -1,10 +1,43 @@
-//! [`BoardLookup`]: find a staged piece of the board again by what it is.
+//! Find a piece of the game in a test: [`BoardLookup`] for what is on the
+//! board, [`play_in_progress`] for the card mid-play, which is in no zone.
 
 use crate::engine::OptionTarget;
 use crate::state::{
-    CardCode, CardInPlay, CardInstanceId, DeckIndex, Enemy, EnemyId, GameState, InvestigatorId,
-    Location, LocationId,
+    ActionResolutionFrame, ActionResume, CardCode, CardInPlay, CardInstanceId, Continuation,
+    DeckIndex, Enemy, EnemyId, GameState, InvestigatorId, Location, LocationId, PlayFromHandFrame,
+    SlotDiscardFrame,
 };
+
+/// The **innermost** card mid-play, with its controller, or `None` when no play
+/// is in progress.
+///
+/// A card is mid-play once it has commenced being played (Rules Reference
+/// Appendix I step 3) and until it is placed in play or in a discard pile
+/// (step 4).
+///
+/// Innermost because plays nest: a Fast event played to cancel the attack of
+/// opportunity a non-fast play provoked runs while the first card is still
+/// mid-play.
+#[must_use]
+pub fn play_in_progress(state: &GameState) -> Option<(InvestigatorId, &CardCode)> {
+    state
+        .continuations
+        .iter()
+        .rev()
+        .find_map(|frame| match frame {
+            Continuation::ActionResolution(ActionResolutionFrame {
+                investigator,
+                resume: ActionResume::PlayCard { card },
+            })
+            | Continuation::PlayFromHand(PlayFromHandFrame { investigator, card }) => {
+                card.as_ref().map(|code| (*investigator, code))
+            }
+            Continuation::SlotDiscard(SlotDiscardFrame {
+                investigator, card, ..
+            }) => card.as_ref().map(|asset| (*investigator, &asset.code)),
+            _ => None,
+        })
+}
 
 /// Find a piece of the board by what it is: a seated card by its code, an
 /// enemy or location by its id. Each panics with what *is* there. Import it as

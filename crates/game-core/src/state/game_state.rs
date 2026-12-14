@@ -959,24 +959,6 @@ impl GameState {
             .and_then(|d| d.remaining.first().copied())
     }
 
-    /// The **innermost** card currently mid-play, with its controller: one that
-    /// has commenced being played (Rules Reference Appendix I step 3) and is not
-    /// yet placed in play or in a discard pile (step 4). `None` when no play is
-    /// in progress.
-    ///
-    /// Innermost because plays nest — a Fast event played to cancel the attack
-    /// of opportunity a non-fast play provoked runs while the first card is
-    /// still mid-play — and the topmost frame is the one whose play the engine
-    /// is resolving right now. See
-    /// [`Continuation::play_in_progress`].
-    #[must_use]
-    pub fn play_in_progress(&self) -> Option<(InvestigatorId, &CardCode)> {
-        self.continuations
-            .iter()
-            .rev()
-            .find_map(Continuation::play_in_progress)
-    }
-
     /// Where the advance of `deck`'s current card stands, or `None` while that
     /// deck isn't advancing. Finds the deck's own
     /// [`Continuation::AdvanceReverse`] frame rather than the topmost, which

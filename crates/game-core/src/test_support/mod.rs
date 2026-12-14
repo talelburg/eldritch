@@ -296,7 +296,7 @@ pub use fixtures::{
     from_frames_unchecked, test_card_metadata, test_investigator, test_investigator_card,
     test_skill_test,
 };
-pub use lookup::BoardLookup;
+pub use lookup::{play_in_progress, BoardLookup};
 pub use mock_registry::MockRegistry;
 pub use native::run_native;
 pub use resolver::{ChoiceResolver, ScriptedResolver};
