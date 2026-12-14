@@ -2,12 +2,12 @@
 //! against the real `cards::REGISTRY`.
 //!
 //! - Emergency Cache 01088: `on_play(gain_resources(You, 3))`.
-//! - Guts 01089 and Manual Dexterity 01092: *"If this test is successful, draw
-//!   1 card."* — each draws on a successful committed-to test, not on a failed
-//!   one.
+//! - Guts 01089, Overpower 01091 and Manual Dexterity 01092: *"If this test is
+//!   successful, draw 1 card."* — each draws on a successful committed-to test,
+//!   not on a failed one.
 //!
-//! Perception 01090 and Overpower 01091 print the same text. `helper_commits`
-//! plays all four committed to another investigator's test.
+//! Perception 01090 prints the same text. `helper_commits` plays all four
+//! committed to another investigator's test.
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
@@ -22,6 +22,7 @@ use game_core::{assert_event, assert_no_event};
 
 const EMERGENCY_CACHE: &str = "01088";
 const GUTS: &str = "01089";
+const OVERPOWER: &str = "01091";
 const MANUAL_DEXTERITY: &str = "01092";
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -60,42 +61,17 @@ fn board(investigator: Seat, token: ChaosToken) -> TestSession {
         .session()
 }
 
-/// A willpower (1) test, committing Guts to it.
-fn perform_and_commit_guts(session: TestSession) -> TestSession {
-    session
-        .test_skill(INV, SkillKind::Willpower, 1)
-        .commit(&[GUTS])
-}
-
-#[test]
-fn guts_draws_a_card_on_a_successful_test() {
-    // willpower 3 + Numeric(0) vs difficulty 1 → success → draw 1.
-    let s = perform_and_commit_guts(board(holding(GUTS), ChaosToken::Numeric(0)));
-    s.assert_at_turn_menu(INV);
-    assert_event!(s.finish().events, Event::CardsDrawn { count: 1, .. });
-}
-
-#[test]
-fn guts_draws_nothing_on_a_failed_test() {
-    // AutoFail → failure → no draw.
-    let s = perform_and_commit_guts(board(holding(GUTS), ChaosToken::AutoFail));
-    s.assert_at_turn_menu(INV);
-    assert_no_event!(s.finish().events, Event::CardsDrawn { .. });
-}
-
-/// An agility (1) test, committing Manual Dexterity to it.
-fn perform_and_commit_manual_dexterity(token: ChaosToken) -> TestSession {
-    let session = board(holding(MANUAL_DEXTERITY), token)
-        .test_skill(INV, SkillKind::Agility, 1)
-        .commit(&[MANUAL_DEXTERITY]);
+/// A `skill` (1) test, committing `code` to it, back at the turn menu.
+fn perform_and_commit(session: TestSession, skill: SkillKind, code: &str) -> TestSession {
+    let session = session.test_skill(INV, skill, 1).commit(&[code]);
     session.assert_at_turn_menu(INV);
     session
 }
 
-#[test]
-fn manual_dexterity_draws_a_card_on_a_successful_test() {
-    // agility 3 + 2 icons + Numeric(0) vs difficulty 1 → success → draw 1.
-    let session = perform_and_commit_manual_dexterity(ChaosToken::Numeric(0));
+/// `code`, committed to a successful `skill` test, draws exactly 1 card.
+fn assert_draws_one_on_success(skill: SkillKind, code: &str) {
+    // skill 3 + 2 icons + Numeric(0) vs difficulty 1 → success → draw 1.
+    let session = perform_and_commit(board(holding(code), ChaosToken::Numeric(0)), skill, code);
     assert_event!(session.events(), Event::CardsDrawn { count: 1, .. });
     assert_eq!(
         session.state().investigators[&INV].hand,
@@ -103,12 +79,42 @@ fn manual_dexterity_draws_a_card_on_a_successful_test() {
     );
 }
 
-#[test]
-fn manual_dexterity_draws_nothing_on_a_failed_test() {
+/// `code`, committed to a failed `skill` test, draws nothing.
+fn assert_draws_nothing_on_failure(skill: SkillKind, code: &str) {
     // AutoFail → failure → no draw.
-    let session = perform_and_commit_manual_dexterity(ChaosToken::AutoFail);
+    let session = perform_and_commit(board(holding(code), ChaosToken::AutoFail), skill, code);
     assert_no_event!(session.events(), Event::CardsDrawn { .. });
     assert!(session.state().investigators[&INV].hand.is_empty());
+}
+
+#[test]
+fn guts_draws_a_card_on_a_successful_test() {
+    assert_draws_one_on_success(SkillKind::Willpower, GUTS);
+}
+
+#[test]
+fn guts_draws_nothing_on_a_failed_test() {
+    assert_draws_nothing_on_failure(SkillKind::Willpower, GUTS);
+}
+
+#[test]
+fn overpower_draws_a_card_on_a_successful_test() {
+    assert_draws_one_on_success(SkillKind::Combat, OVERPOWER);
+}
+
+#[test]
+fn overpower_draws_nothing_on_a_failed_test() {
+    assert_draws_nothing_on_failure(SkillKind::Combat, OVERPOWER);
+}
+
+#[test]
+fn manual_dexterity_draws_a_card_on_a_successful_test() {
+    assert_draws_one_on_success(SkillKind::Agility, MANUAL_DEXTERITY);
+}
+
+#[test]
+fn manual_dexterity_draws_nothing_on_a_failed_test() {
+    assert_draws_nothing_on_failure(SkillKind::Agility, MANUAL_DEXTERITY);
 }
 
 /// Regression for #636: a card-effect draw obeys the empty-deck rule like the
@@ -120,10 +126,8 @@ fn manual_dexterity_draws_nothing_on_a_failed_test() {
 fn guts_on_an_empty_deck_reshuffles_the_discard_and_takes_one_horror() {
     let empty_deck = seat(1).hand([GUTS]).discard(["spare-1", "spare-2"]);
 
-    let s = perform_and_commit_guts(board(empty_deck, ChaosToken::Numeric(0)));
-
-    s.assert_at_turn_menu(INV);
-    let r = s.finish();
+    let board = board(empty_deck, ChaosToken::Numeric(0));
+    let r = perform_and_commit(board, SkillKind::Willpower, GUTS).finish();
     assert_event!(r.events, Event::DeckShuffled { .. });
     assert_event!(r.events, Event::CardsDrawn { count: 1, .. });
     assert_event!(

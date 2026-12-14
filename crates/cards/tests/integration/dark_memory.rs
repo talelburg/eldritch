@@ -139,9 +139,9 @@ fn dark_memorys_horror_can_be_assigned_to_an_ally() {
     let session = session.assign([(me, Share::horror(1)), (beat_cop, Share::horror(1))]);
 
     session.assert_at_turn_menu(INV2);
-    let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.horror(), 1);
-    assert_eq!(inv.cards_in_play[0].accumulated_horror, 1);
+    let state = session.state();
+    assert_eq!(state.investigators[&INV].horror(), 1);
+    assert_eq!(state.card_in_play(INV, BEAT_COP).accumulated_horror, 1);
 }
 
 #[test]

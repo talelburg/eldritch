@@ -21,6 +21,7 @@ use game_core::test_support::{location, seat, BoardLookup as _, TestSession};
 const LIBRARIAN: &str = "01032";
 const OLD_BOOK: &str = "01031"; // Item. Tome. asset
 const MEDICAL_TEXTS: &str = "01035"; // Item. Tome. asset
+const KNIFE: &str = "01086"; // Item. Weapon. Melee. asset, so not a Tome
 const GUTS: &str = "01089"; // a skill — not a Tome asset (filler)
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -56,8 +57,9 @@ fn librarian(session: &TestSession) -> OptionTarget {
 
 #[test]
 fn entering_play_tutors_the_only_tome_asset() {
-    // Deck has exactly one Tome asset (Old Book) + non-Tome filler.
-    let s = play(board(&[OLD_BOOK, GUTS, GUTS]));
+    // Deck has exactly one Tome asset (Old Book), an asset that is not a Tome
+    // and a skill.
+    let s = play(board(&[OLD_BOOK, KNIFE, GUTS]));
     // Research Librarian entered play → its EnteredPlay reaction window opened.
     assert!(s.prompt().skippable, "EnteredPlay reaction window opens");
 

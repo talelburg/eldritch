@@ -146,6 +146,21 @@ fn succeeding_by_one_does_not_offer_scavenging() {
     );
 }
 
+/// *"After you successfully **investigate** by 2 or more"*: an intellect test
+/// that is not an investigation, succeeded by 2, does not offer it.
+#[test]
+fn a_test_that_is_not_an_investigation_does_not_offer_scavenging() {
+    let done = board(scavenger(4, &[FLASHLIGHT]))
+        .test_skill(INV, SkillKind::Intellect, 2)
+        .commit(&[]);
+    done.assert_at_turn_menu(INV);
+    assert_event!(done.events(), Event::SkillTestSucceeded { margin: 2, .. });
+    assert_eq!(
+        done.state().investigators[&INV].discard,
+        codes(&[FLASHLIGHT])
+    );
+}
+
 #[test]
 fn scavenging_is_not_offered_with_no_item_in_the_discard_pile() {
     let done = investigate(board(scavenger(4, &[GUTS])), &[]);

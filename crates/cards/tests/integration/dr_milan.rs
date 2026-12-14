@@ -139,6 +139,18 @@ fn obscuring_fog_forced_discard_precedes_dr_milan_reaction_window() {
     assert_eq!(resumed.state().locations[&HERE].clues, 0, "clue discovered");
 }
 
+/// *"After you successfully **investigate**"*: a successful intellect test that
+/// is not an investigation does not offer him.
+#[test]
+fn a_successful_test_that_is_not_an_investigation_does_not_offer_his_reaction() {
+    let session = board(3, |loc| loc)
+        .test_skill(INV, SkillKind::Intellect, 2)
+        .commit(&[]);
+    session.assert_at_turn_menu(INV);
+    assert_event!(session.events(), Event::SkillTestSucceeded { .. });
+    assert_eq!(session.state().investigators[&INV].resources, 5);
+}
+
 /// `OTHER`, with intellect `intellect`, investigates the shroud-2 Study beside
 /// `INV`, who controls Dr. Milan. The session is back at `OTHER`'s turn menu, so
 /// Dr. Milan was not offered.

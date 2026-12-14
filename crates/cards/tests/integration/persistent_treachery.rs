@@ -42,7 +42,7 @@ const FOG_ATTACHMENT: CardInstanceId = CardInstanceId(1);
 
 /// The investigators `seats` at `HERE` at Mythos step 1.4, each about to draw
 /// in seat order, with `treacheries` on top of the encounter deck in draw
-/// order.
+/// order and a `Numeric(0)` bag.
 fn mythos_draw(seats: Vec<Seat>, treacheries: &[&str]) -> TestSession {
     let ids: Vec<InvestigatorId> = (1..=seats.len())
         .map(|n| InvestigatorId(u32::try_from(n).expect("a handful of seats")))
@@ -61,6 +61,7 @@ fn mythos_draw(seats: Vec<Seat>, treacheries: &[&str]) -> TestSession {
         })
         .with_mythos_draw_remaining(ids)
         .with_encounter_deck(treacheries.iter().copied())
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
 }
 
@@ -198,6 +199,22 @@ fn obscuring_fog_stays_when_another_location_is_investigated() {
         "the investigation succeeds"
     );
     assert_eq!(state.locations[&ELSEWHERE].attachments.len(), 1);
+    assert!(state.encounter_discard.is_empty());
+}
+
+/// *"After attached location is successfully **investigated**"*: a successful
+/// test at the attached location that is not an investigation leaves Obscuring
+/// Fog attached.
+#[test]
+fn obscuring_fog_stays_after_a_test_that_is_not_an_investigation() {
+    let session = reveal(OBSCURING_FOG)
+        .test_skill(INV, SkillKind::Intellect, 2)
+        .commit(&[]);
+
+    session.assert_at_turn_menu(INV);
+    assert_event!(session.events(), Event::SkillTestSucceeded { .. });
+    let state = session.state();
+    assert_eq!(state.locations[&HERE].attachments.len(), 1);
     assert!(state.encounter_discard.is_empty());
 }
 
