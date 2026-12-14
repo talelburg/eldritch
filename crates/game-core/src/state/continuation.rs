@@ -435,10 +435,9 @@ pub enum ScenarioEndStep {
 ///
 /// Carried by [`Continuation::EncounterCard`] so the unified disposal step
 /// (`dispose_encounter_card_if_top`) handles both encounter card types from one
-/// frame, regardless of which path revealed the card (engine-record draw,
-/// Mythos chain, or an agenda reverse-draw — the last two having no
-/// `EncounterDraw` frame to read the drawer from, so the enemy disposition
-/// carries it).
+/// frame, regardless of which path revealed the card: the Mythos chain, or a
+/// card effect's draw, which has no `EncounterDraw` frame to read the drawer
+/// from, so the enemy disposition carries it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EncounterDisposition {
     /// A treachery: discard to its owner's discard pile (or skip, if
@@ -447,9 +446,9 @@ pub enum EncounterDisposition {
     /// An enemy: spawn it into play at disposal, engaging the drawer
     /// (`investigator`) per the card's spawn instruction.
     Spawn {
-        /// The drawing/controlling investigator — carried because the
-        /// engine-record and agenda reverse-draw paths have no `EncounterDraw`
-        /// frame beneath to read it from.
+        /// The drawing/controlling investigator — carried because a
+        /// card effect's draw has no `EncounterDraw` frame beneath to read it
+        /// from.
         investigator: InvestigatorId,
     },
 }

@@ -992,9 +992,9 @@ impl GameState {
     /// (`BTreeMap` iteration), so callers that compare or index replay
     /// deterministically.
     ///
-    /// The single reading of "engaged with you", shared by the kernel
-    /// and by card predicates in the `cards` crate (Machete 01020), so the
-    /// filter has one copy to keep right.
+    /// The reading of "engaged with you" a card predicate in the `cards` crate
+    /// asks for (Machete 01020). Not the only one: kernel code also filters
+    /// `engaged_with` itself.
     ///
     /// TODO(#579): **Massive** enemies are "considered" engaged with every
     /// investigator at their location, so they belong in this iterator — the

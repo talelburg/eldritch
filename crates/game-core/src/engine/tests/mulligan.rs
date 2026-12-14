@@ -223,8 +223,7 @@ fn mulligan_replays_from_the_action_log_bit_for_bit() {
     let make_initial = || mulligan_board().build();
     // The RNG cursor is compared directly below, so a shuffle that consumed a
     // different number of RNG values diverges even when the post-mulligan hand
-    // happens to agree. (No engine record follows the mulligan: the turn menu
-    // it opens is an outstanding prompt, and engine records reject there.)
+    // happens to agree.
     let log = vec![mulligan_resolve(&[0, 2, 4])];
     let replay = |log: &[Action]| {
         let mut state = make_initial();

@@ -790,8 +790,8 @@ pub enum EventPattern {
     /// The mirror of [`PhaseEnded`](Self::PhaseEnded), and wired at all four
     /// starts. No card declares it: Mind Wipe 01068 needs it (*"Fast. Play
     /// after a phase begins."*), as do Hunting Horror
-    /// 02141 and Peter Clover 02079, which print *"**Forced** - At the start of the
-    /// enemy phase: …"*, as does agenda 02065.
+    /// 02141, Peter Clover 02079 and agenda 02065, whose Forced abilities are
+    /// each *"At the start of the enemy phase"*.
     PhaseStarted { phase: Phase },
     /// A game phase ended. Forced agenda/act effects keyed to a phase
     /// boundary listen here: agenda `01107` moves Ghouls at
@@ -3132,7 +3132,7 @@ pub enum SkillTestKind {
 
 // ---- targets --------------------------------------------------
 
-/// A controller-facing choice of a board entity or location.
+/// A controller-facing choice of a board entity.
 ///
 /// Generic over its `scope` (the candidate filter). `chooser` is deferred —
 /// every choice is the controller's today; agenda 01105's "lead" choice already
@@ -3144,10 +3144,8 @@ pub struct Choose<S> {
     pub scope: S,
 }
 
-/// The chooser-relative set of locations a choice is measured against.
-///
-/// Shared by location-picks (which locations may I pick?) and entity-position filters
-/// (where must the entity be?), so "your location" is defined once.
+/// The chooser-relative set of locations a choice is measured against: where
+/// the chosen investigator or enemy must be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LocationSet {
     /// The chooser's own location ("your location"). Empty when the chooser is
@@ -3166,8 +3164,7 @@ pub enum LocationSet {
 /// [`exempt`](Self::exempt)) adds a field here rather than an arm, so the
 /// constraints compose — *"an exhausted enemy at your location"* is one scope
 /// with two fields set. A new field is optional, so [`EnemyScope::at`] keeps
-/// reading as "no further constraint", touching neither [`LocationSet`] nor
-/// location-picks.
+/// reading as "no further constraint", leaving [`LocationSet`] alone.
 ///
 /// Enemy choices only: an investigator choice is scoped by a bare
 /// [`LocationSet`] (see [`InvestigatorTarget::Chosen`]), since an investigator
@@ -3237,7 +3234,8 @@ pub enum InvestigatorTarget {
     /// Resolving it outside a `ForEach` body over investigators is a rejection.
     ///
     /// No card declares it: Goat Spawn 01180 needs it (*"Each investigator at
-    /// this location takes 1 horror."*). A native in such a body reads the same
+    /// this location takes 1 horror."*), along with an
+    /// [`InvestigatorTargetSet`] for its location. A native in such a body reads the same
     /// investigator off its context (What's Going On?! 01105).
     Each,
     /// *"that investigator"*: the investigator kept by the nearest enclosing
@@ -3341,12 +3339,6 @@ pub enum LocationTarget {
     /// The location "you" are currently at — the location of the
     /// investigator this ability acts on (see [`InvestigatorTarget::You`]).
     YourLocation,
-    /// The chooser picks one location from the [`Choose`]'s scope. Bound by
-    /// `ground_chosen_targets` before the handler runs.
-    ///
-    /// No card declares it: On Wings of Darkness 01173 needs it (*"move to a
-    /// \[\[Central\]\] location."*).
-    Chosen(Choose<LocationSet>),
     /// The location associated with the in-flight skill test. For
     /// Investigate that's the location being investigated; the engine
     /// snapshots it onto
@@ -3359,17 +3351,6 @@ pub enum LocationTarget {
     /// only reachable via a bare plain skill test from outside an
     /// Investigate path).
     TestedLocation,
-}
-
-impl LocationTarget {
-    /// "Choose a location" with no constraint (any location in play). The
-    /// successor to the bare `ChosenByController`.
-    #[must_use]
-    pub fn chosen_anywhere() -> Self {
-        LocationTarget::Chosen(Choose {
-            scope: LocationSet::Anywhere,
-        })
-    }
 }
 
 /// Single-enemy target spec. Another non-chosen form (`Engaged`, a specific

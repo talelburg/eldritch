@@ -75,57 +75,6 @@ fn chosen_investigator_two_candidates_suspends_then_binds_the_pick() {
 }
 
 #[test]
-fn chosen_location_two_candidates_suspends() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .with_location(location(A))
-        .with_location(location(B))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::chosen_anywhere(), 1),
-        ctx(1),
-    );
-    assert!(matches!(outcome, EngineOutcome::AwaitingInput { .. }));
-    assert_eq!(offered_count(&outcome), 2, "two locations offered");
-    assert_suspended_leaf(&state);
-}
-
-#[test]
-fn chosen_location_here_auto_binds_the_controllers_location() {
-    // Two locations present, but `Here` filters to the controller's own ⇒
-    // singleton ⇒ auto-bind (no Choice frame), unlike `Anywhere` which
-    // would offer both and suspend.
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(A))
-        .with_location(location(A))
-        .with_location(location(B))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(
-            LocationTarget::Chosen(Choose {
-                scope: LocationSet::Here,
-            }),
-            1,
-        ),
-        ctx(1),
-    );
-    assert!(
-        !matches!(outcome, EngineOutcome::AwaitingInput { .. }),
-        "Here is a singleton ⇒ auto-binds, never suspends: {outcome:?}",
-    );
-    assert!(
-        state.continuations.is_empty(),
-        "no Choice frame for a singleton scope",
-    );
-}
-
-#[test]
 fn chosen_at_your_location_auto_binds_the_sole_co_located_investigator() {
     // Investigator 1 (controller) and 2 are in play; only 1 is at the
     // controller's location. `LocationSet::Here` must offer only investigator 1 and

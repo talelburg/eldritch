@@ -14,11 +14,9 @@
 //!   engine as actions resolve).
 //! - [`engine`] — the [`apply`](engine::apply) loop and
 //!   [`EngineOutcome`](engine::EngineOutcome) terminal status.
-//!
-//! Subsequent PRs add the RNG, phase machine, and test harness.
 
-// A `let _` discard of a `#[must_use]` value is how a queued event gets
-// dropped unresolved (ADR 0003), so in the kernel every such discard either
+// A `let _` discard of a `#[must_use]` value is how a refused or suspended step
+// goes unnoticed, so in the kernel every such discard either
 // goes or says why it is safe. Here rather than in the workspace lints: the
 // pipeline's `let _ = writeln!(String, …)` discards are infallible.
 #![warn(clippy::let_underscore_must_use)]

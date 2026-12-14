@@ -85,8 +85,7 @@ pub fn abilities() -> Vec<Ability> {
 /// set, so the set can never equal `{target}` while it holds that target.
 ///
 /// Engagement is read through [`GameState::enemies_engaged_with`] rather than
-/// re-filtered here, so this predicate and the kernel can't drift to two
-/// readings of "engaged with you".
+/// re-filtered here.
 ///
 /// TODO(#579): the card's second FAQ ruling is **not** honoured — "Machete
 /// will provide a damage bonus for attacking a Massive enemy, as long as it is

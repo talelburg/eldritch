@@ -47,11 +47,11 @@ pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
 
 /// Shared post-draw resolution helper. Frames the per-card 5-step
 /// sub-sequence's steps 3 (Revelation) and 4 (disposition: treachery discard /
-/// enemy spawn) for an already-drawn encounter card. Called
-/// by the Mythos draw chain (`draw_encounter_card_into_frame`, driven by the
-/// [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame), and by card effects that
-/// draw from the encounter deck (agenda 01106's reverse, Drawn to the Flame
-/// 01064).
+/// enemy spawn) for an already-drawn encounter card. Called by the Mythos draw
+/// chain (`draw_encounter_card_into_frame`, driven by the
+/// [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame), and by card
+/// effects that draw from the encounter deck (agenda 01106's reverse, Drawn to
+/// the Flame 01064).
 ///
 /// Body: emits [`Event::CardRevealed`], pushes a
 /// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
@@ -173,7 +173,7 @@ pub(super) fn begin_encounter_card(
         other => {
             return EngineOutcome::Rejected {
                 reason: format!(
-                    "resolve_encounter_card: invalid encounter card type {other:?}; \
+                    "begin_encounter_card: invalid encounter card type {other:?}; \
                      encounter decks contain only treachery and enemy cards",
                 )
                 .into(),
@@ -260,8 +260,8 @@ pub(super) fn push_revelation(
 
 /// Spawn one encounter-deck enemy into play.
 ///
-/// Called after `Event::CardRevealed`
-/// has fired and any [`Trigger::Revelation`](card_dsl::dsl::Trigger::Revelation)
+/// Called after `Event::CardRevealed` has fired and any
+/// [`Trigger::Revelation`](card_dsl::dsl::Trigger::Revelation)
 /// abilities on the enemy have resolved.
 ///
 /// # Spawn-location resolution
@@ -560,7 +560,7 @@ fn spawn_enemy_engaging(
 }
 
 /// Fisher-Yates shuffle of the shared encounter deck using the
-/// shared deterministic RNG. Used by [`reshuffle_encounter_discard`].
+/// shared deterministic RNG. Every shuffle of it goes through here.
 ///
 /// Emits [`Event::EncounterDeckShuffled`] iff the deck had at least
 /// 2 cards (a 0- or 1-card deck has nothing to permute).
@@ -682,8 +682,8 @@ pub(super) fn resume_encounter_draw(cx: &mut Cx, response: &InputResponse) -> En
 ///
 /// - On the first step (`chain_count == 0`) or when the last-drawn card surged
 ///   (`surge_pending`), draw the next card via [`draw_encounter_card_into_frame`]
-///   — which bumps `chain_count`, enforces [`MAX_SURGE_CHAIN`], records `surge_pending` for the next step, and pushes the card's
-///   disposition + Revelation frames for the loop to resolve. The
+///   — which bumps `chain_count`, enforces [`MAX_SURGE_CHAIN`], records
+///   `surge_pending` for the next step, and pushes the card's disposition + Revelation frames for the loop to resolve. The
 ///   [`EncounterCard`](crate::state::Continuation::EncounterCard) disposal re-exposes this
 ///   `PlayerDraw` frame, so the chain continues here.
 /// - Otherwise (resumed, no pending surge) the chain is over: pop this frame and
@@ -893,7 +893,7 @@ pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
 /// After disposal the frame is gone and the loop re-dispatches whatever is
 /// beneath: a [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame (Mythos chain →
 /// `drive_player_draw` continues / ends it), or nothing / another frame
-/// (engine-record reveal, agenda reverse-draw → done). The `while` keeps
+/// (a card effect's draw → done). The `while` keeps
 /// draining any further stacked `EncounterCard` frames.
 ///
 /// Called from the `drive` loop's
