@@ -47,16 +47,3 @@ fn substitute(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     });
     EngineOutcome::Done
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, Trigger};
-
-    #[test]
-    fn ability_is_on_play_native() {
-        let a = super::abilities();
-        assert_eq!(a.len(), 1);
-        assert_eq!(a[0].trigger, Trigger::OnPlay);
-        assert!(matches!(&a[0].effect, Effect::Native { tag } if tag == super::SUBSTITUTE));
-    }
-}

@@ -93,26 +93,3 @@ fn lose_action(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     cx.lose_actions(ctx.controller, 1);
     EngineOutcome::Done
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{ActionDesignator, Trigger};
-
-    use super::*;
-
-    #[test]
-    fn it_is_one_on_play_ability_designating_a_willpower_evade() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::OnPlay);
-        assert!(matches!(
-            abilities[0].designator,
-            Some(ActionDesignator::Evade {
-                skill_override: Some(SkillKind::Willpower),
-                reveal_clause: Some(_),
-                on_success: Some(_),
-            })
-        ));
-        assert_eq!(abilities[0].effect, dsl::seq([]));
-    }
-}

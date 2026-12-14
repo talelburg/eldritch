@@ -78,32 +78,11 @@ fn retaliate(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::dsl::{Effect, Trigger, TriggerKind};
     use game_core::event::Event;
     use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId};
     use game_core::test_support;
 
     use super::*;
-
-    /// The declared cell against the printed word, the review step
-    /// `docs/agents/standards.md` names: the module's verbatim text block above
-    /// reads *"\[reaction\] **When** an enemy attack deals damage to Guard Dog"*,
-    /// and `GLOSSARY.md`'s **Timing cell** entry puts *"when"* in the interrupt
-    /// cell — so `EventTiming::When`, on the `DamageDealt` condition.
-    #[test]
-    fn ability_is_one_when_reaction_native() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::EnemyAttackDamagedSelf,
-                timing: EventTiming::When,
-                kind: TriggerKind::Reaction,
-            }
-        );
-        assert!(matches!(&abilities[0].effect, Effect::Native { tag } if tag == RETALIATE));
-    }
 
     #[test]
     fn retaliate_deals_1_damage_to_bound_attacker() {

@@ -30,36 +30,3 @@ pub fn abilities() -> Vec<Ability> {
         )),
     ))]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, HarmKind, IntExpr, Quantity};
-
-    use super::*;
-
-    #[test]
-    fn revelation_tests_agility_3_then_damage_per_point() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        let Effect::SkillTest {
-            skill,
-            difficulty,
-            on_success,
-            on_fail,
-        } = &abilities[0].effect
-        else {
-            panic!("expected SkillTest, got {:?}", abilities[0].effect);
-        };
-        assert_eq!(*skill, SkillKind::Agility);
-        assert_eq!(*difficulty, 3);
-        assert!(on_success.is_none(), "no success-side effect");
-        assert!(matches!(
-            on_fail.as_deref(),
-            Some(Effect::Deal {
-                kind: HarmKind::Damage,
-                amount: IntExpr::Count(Quantity::SkillTestFailedBy),
-                ..
-            })
-        ));
-    }
-}

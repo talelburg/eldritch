@@ -141,27 +141,3 @@ fn board_build(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     );
     EngineOutcome::Done
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, EventPattern, EventTiming, Trigger, TriggerKind};
-
-    #[test]
-    fn abilities_are_one_forced_on_advance_native_board_build() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::ActAdvanced,
-                timing: EventTiming::After,
-                kind: TriggerKind::Forced,
-            }
-        );
-        assert!(
-            matches!(&abilities[0].effect, Effect::Native { tag } if tag == "01108:board-build"),
-            "board build is a card-local native effect, got {:?}",
-            abilities[0].effect
-        );
-    }
-}

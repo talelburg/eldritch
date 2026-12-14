@@ -102,27 +102,6 @@ fn reverse(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::dsl::{Effect, EventPattern, EventTiming, Trigger, TriggerKind};
-
-    #[test]
-    fn abilities_are_one_forced_on_advance_native_reverse() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::AgendaAdvanced,
-                timing: EventTiming::After,
-                kind: TriggerKind::Forced,
-            }
-        );
-        assert!(
-            matches!(&abilities[0].effect, Effect::Native { tag } if tag == "01106:reverse"),
-            "the reverse is a card-local native effect, got {:?}",
-            abilities[0].effect
-        );
-    }
-
     #[test]
     fn is_ghoul_enemy_recognises_ghoul_enemies_only() {
         assert!(

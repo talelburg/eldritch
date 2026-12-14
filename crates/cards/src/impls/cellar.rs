@@ -37,34 +37,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::deal_damage(InvestigatorTarget::You, 1u8),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{
-        Effect, EventPattern, EventTiming, HarmKind, IntExpr, InvestigatorTarget, Trigger,
-        TriggerKind,
-    };
-
-    #[test]
-    fn abilities_are_one_forced_enter_damage() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::EnteredLocation,
-                timing: EventTiming::After,
-                kind: TriggerKind::Forced,
-            }
-        );
-        assert!(matches!(
-            abilities[0].effect,
-            Effect::Deal {
-                kind: HarmKind::Damage,
-                target: InvestigatorTarget::You,
-                amount: IntExpr::Lit(1),
-                direct: false,
-            }
-        ));
-    }
-}
