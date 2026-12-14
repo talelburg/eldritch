@@ -17,15 +17,11 @@ use game_core::state::{
 use game_core::test_support;
 use leptos::prelude::*;
 use leptos::task;
-use protocol::{AccountId, Assignment};
+use protocol::SignedIn;
 use wasm_bindgen_test::*;
 use web::store::StripEntry;
-use web_sys::Element;
 
-use crate::common::skill_test::{
-    acknowledge_pause, apply, fearless_and_guts_committed, naming, started, testing_with,
-    testing_with_committed, DAISY, FEARLESS, GUTS, ROLAND,
-};
+use crate::common::skill_test::{self, DAISY, FEARLESS, GUTS, ROLAND};
 use crate::common::{self, BoardHandle};
 
 /// Measurements agree to within this many pixels (sub-pixel rounding).
@@ -91,10 +87,10 @@ fn commit_prompt() -> EngineOutcome {
 async fn at_the_commit(game: &GameState) -> BoardHandle {
     common::inject_style();
     let board = common::mount_game(game.clone(), EngineOutcome::Done).await;
-    apply(
+    skill_test::apply(
         &board,
         game,
-        vec![started(SkillKind::Willpower, 3)],
+        vec![skill_test::started(SkillKind::Willpower, 3)],
         commit_prompt(),
     );
     task::tick().await;
@@ -104,7 +100,7 @@ async fn at_the_commit(game: &GameState) -> BoardHandle {
 /// Take `board` from its commit to the acknowledge pause of `game`'s test, an
 /// automatic failure by 3.
 async fn resolve(board: &BoardHandle, game: &GameState) {
-    apply(
+    skill_test::apply(
         board,
         game,
         vec![
@@ -121,7 +117,7 @@ async fn resolve(board: &BoardHandle, game: &GameState) {
                 by: 3,
             },
         ],
-        acknowledge_pause(),
+        skill_test::acknowledge_pause(),
     );
     task::tick().await;
 }
@@ -131,8 +127,8 @@ async fn resolve(board: &BoardHandle, game: &GameState) {
 /// panel no wider than it was.
 #[wasm_bindgen_test]
 async fn the_header_and_the_panels_width_hold_through_commits_and_the_result() {
-    let before = testing_with_committed(&[]);
-    let committed = fearless_and_guts_committed();
+    let before = skill_test::testing_with_committed(&[]);
+    let committed = skill_test::fearless_and_guts_committed();
     let board = at_the_commit(&before).await;
     let measure = || {
         places(
@@ -146,7 +142,7 @@ async fn the_header_and_the_panels_width_hold_through_commits_and_the_result() {
         close(panel.top, row.top),
         "the panel starts level with the scenario row: {panel:?}, {row:?}"
     );
-    apply(&board, &committed, vec![], commit_prompt());
+    skill_test::apply(&board, &committed, vec![], commit_prompt());
     task::tick().await;
     let with_cards = measure();
     resolve(&board, &committed).await;
@@ -178,16 +174,16 @@ async fn the_header_and_the_panels_width_hold_through_commits_and_the_result() {
 #[wasm_bindgen_test]
 async fn more_committed_cards_than_fit_stay_on_one_row_that_scrolls() {
     let one_card = [(FEARLESS, DAISY)];
-    let board = at_the_commit(&testing_with_committed(&one_card)).await;
+    let board = at_the_commit(&skill_test::testing_with_committed(&one_card)).await;
     let row_height = || {
         common::alone_on_the_page(&board.root, || {
             common::one(&board.root, ".stp-committed").client_height()
         })
     };
     let one_card_tall = row_height();
-    apply(
+    skill_test::apply(
         &board,
-        &testing_with_committed(&FIVE_CARDS),
+        &skill_test::testing_with_committed(&FIVE_CARDS),
         vec![],
         commit_prompt(),
     );
@@ -218,7 +214,7 @@ async fn more_committed_cards_than_fit_stay_on_one_row_that_scrolls() {
 /// under them.
 #[wasm_bindgen_test]
 async fn confirm_is_to_the_right_of_the_result_and_level_with_it() {
-    let game = fearless_and_guts_committed();
+    let game = skill_test::fearless_and_guts_committed();
     let board = at_the_commit(&game).await;
     resolve(&board, &game).await;
 
@@ -231,14 +227,6 @@ async fn confirm_is_to_the_right_of_the_result_and_level_with_it() {
         confirm.top >= total.top && confirm.bottom <= outcome.bottom,
         "and between the top of one and the bottom of the other"
     );
-}
-
-/// Hand the prompt's investigators to another account, so this one waits.
-async fn another_account_answers(board: &BoardHandle) {
-    board.store.update(|s| {
-        s.assigned = Assignment::all_to(AccountId(2), [ROLAND, DAISY]);
-    });
-    task::tick().await;
 }
 
 /// The lead choosing where a Swarm of Rats moves, from two locations.
@@ -266,11 +254,11 @@ async fn bring_up(board: &BoardHandle, line: &str) {
                 lead: true,
             }]);
         }),
-        ".waiting-strip" => another_account_answers(board).await,
+        ".waiting-strip" => common::another_account_answers(board).await,
         ".lead-strip" => board.store.update(|s| s.outcome = Some(lead_decides())),
         ".lead-waiting" => {
             board.store.update(|s| s.outcome = Some(lead_decides()));
-            another_account_answers(board).await;
+            common::another_account_answers(board).await;
         }
         other => panic!("no such line: {other}"),
     }
@@ -291,7 +279,7 @@ async fn a_line_above_the_board_starts_to_the_right_of_the_panel_without_moving_
     ] {
         for collapsed in [false, true] {
             let at = format!("{line}, collapsed: {collapsed}");
-            let board = at_the_commit(&fearless_and_guts_committed()).await;
+            let board = at_the_commit(&skill_test::fearless_and_guts_committed()).await;
             if collapsed {
                 common::click(&common::one(&board.root, ".stp-collapse"));
                 task::tick().await;
@@ -329,32 +317,29 @@ async fn a_line_above_the_board_starts_to_the_right_of_the_panel_without_moving_
     }
 }
 
-/// Press on `el` and move the pointer 120px right and 60px down.
-async fn drag(el: &Element) {
-    common::pointer_at(el, "pointerdown", 200, 200);
-    common::pointer_at(el, "pointermove", 320, 260);
-    common::pointer_at(el, "pointerup", 320, 260);
-    task::tick().await;
-}
+/// Where a drag starts.
+const FROM: (i32, i32) = (200, 200);
+/// Where it ends, 120px right and 60px down.
+const TO: (i32, i32) = (320, 260);
 
 /// A drag carries the panel with the pointer, and the next test's panel opens
 /// back in the top left corner.
 #[wasm_bindgen_test]
 async fn the_next_tests_panel_opens_where_the_last_ones_did_before_its_drag() {
-    let board = at_the_commit(&fearless_and_guts_committed()).await;
+    let board = at_the_commit(&skill_test::fearless_and_guts_committed()).await;
     let [corner] = places(&board, [".skill-test-panel"]);
 
-    drag(&common::one(&board.root, ".skill-test-panel")).await;
+    common::drag(&common::one(&board.root, ".skill-test-panel"), FROM, TO).await;
     let [dragged] = places(&board, [".skill-test-panel"]);
     assert!(
         close(dragged.left, corner.left + 120.0) && close(dragged.top, corner.top + 60.0),
         "the panel follows the pointer: from {corner:?} to {dragged:?}"
     );
 
-    apply(
+    skill_test::apply(
         &board,
-        &testing_with(SkillTestId(1), &[]),
-        vec![started(SkillKind::Willpower, 3)],
+        &skill_test::testing_with(SkillTestId(1), &[]),
+        vec![skill_test::started(SkillKind::Willpower, 3)],
         commit_prompt(),
     );
     task::tick().await;
@@ -369,14 +354,14 @@ async fn the_next_tests_panel_opens_where_the_last_ones_did_before_its_drag() {
 /// doesn't drag the panel. A press on a card in the row still drags it.
 #[wasm_bindgen_test]
 async fn scrolling_the_committed_cards_does_not_drag_the_panel() {
-    let board = at_the_commit(&testing_with_committed(&FIVE_CARDS)).await;
+    let board = at_the_commit(&skill_test::testing_with_committed(&FIVE_CARDS)).await;
     let [corner] = places(&board, [".skill-test-panel"]);
 
-    drag(&common::one(&board.root, ".stp-committed")).await;
+    common::drag(&common::one(&board.root, ".stp-committed"), FROM, TO).await;
     let [scrolled] = places(&board, [".skill-test-panel"]);
     assert!(scrolled.starts_with(corner), "the panel stays put");
 
-    drag(&common::one(&board.root, ".committed-card")).await;
+    common::drag(&common::one(&board.root, ".committed-card"), FROM, TO).await;
     let [dragged] = places(&board, [".skill-test-panel"]);
     assert!(!dragged.starts_with(corner), "a card drags the panel");
 }
@@ -396,11 +381,12 @@ const WINDOWS: [(u32, u32); 7] = [
 /// Shrivelling 01060 attacks the Ghoul Priest 01116, more cards are committed
 /// than fit, so their row has its scrollbar, and the test succeeds automatically
 /// by 10, whose outcome takes two lines beside Confirm. The panel, as tall as a
-/// test makes it, ends above the dock, under the app's header and in each window.
+/// test makes it, ends above the dock, under the header of a signed-in account
+/// and in each window.
 #[wasm_bindgen_test]
 async fn a_finished_panel_with_both_rows_of_pictures_ends_above_the_dock() {
-    let game = naming(
-        testing_with_committed(&FIVE_CARDS),
+    let game = skill_test::naming(
+        skill_test::testing_with_committed(&FIVE_CARDS),
         Some("01060"),
         Some("01116"),
     );
@@ -419,7 +405,13 @@ async fn a_finished_panel_with_both_rows_of_pictures_ends_above_the_dock() {
             margin: 10,
         },
     ];
-    apply(&board, &game, result, acknowledge_pause());
+    skill_test::apply(&board, &game, result, skill_test::acknowledge_pause());
+    board.store.update(|s| {
+        s.account = Some(SignedIn {
+            account_id: common::YOU,
+            display_name: "You".to_string(),
+        });
+    });
     task::tick().await;
     for (width, height) in WINDOWS {
         common::in_a_window(&board, (width, height), |page| {
@@ -451,7 +443,11 @@ async fn a_finished_panel_with_both_rows_of_pictures_ends_above_the_dock() {
 /// and on a committed card alike.
 #[wasm_bindgen_test]
 async fn a_press_on_a_card_image_drags_the_panel() {
-    let game = naming(fearless_and_guts_committed(), Some("01060"), None);
+    let game = skill_test::naming(
+        skill_test::fearless_and_guts_committed(),
+        Some("01060"),
+        None,
+    );
     for card in [".stp-picture", ".committed-card"] {
         let board = at_the_commit(&game).await;
         let [corner] = places(&board, [".skill-test-panel"]);
@@ -461,7 +457,7 @@ async fn a_press_on_a_card_image_drags_the_panel() {
 
         assert_ne!(pressed, image, "{card}: the press isn't the image's");
         assert!(host.contains(Some(&pressed)), "{card}: it is on the card");
-        drag(&pressed).await;
+        common::drag(&pressed, FROM, TO).await;
         let [dragged] = places(&board, [".skill-test-panel"]);
         assert!(!dragged.starts_with(corner), "{card}: it drags the panel");
     }

@@ -9,16 +9,11 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::EngineOutcome;
-use leptos::prelude::*;
 use leptos::task;
-use protocol::{AccountId, Assignment};
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common::skill_test::{
-    fearless_and_guts_committed, naming, naming_granted, DAISY, ROLAND,
-};
-use crate::common::{self, BoardHandle};
+use crate::common::{self, skill_test, BoardHandle};
 
 const SHRIVELLING: &str = "01060";
 const GHOUL_PRIEST: &str = "01116";
@@ -30,7 +25,7 @@ const PARLOR: &str = "01115";
 /// force.
 async fn board_naming(origin: Option<&str>, target: Option<&str>) -> BoardHandle {
     common::inject_style();
-    let game = naming(fearless_and_guts_committed(), origin, target);
+    let game = skill_test::naming(skill_test::fearless_and_guts_committed(), origin, target);
     common::mount_game(game, EngineOutcome::Done).await
 }
 
@@ -80,7 +75,7 @@ async fn the_panel_pictures_the_card_used_then_the_enemy_above_the_header() {
 #[wasm_bindgen_test]
 async fn the_parleys_panel_pictures_lita_then_the_parlor_that_grants_it() {
     common::inject_style();
-    let game = naming_granted(fearless_and_guts_committed(), LITA, PARLOR);
+    let game = skill_test::naming_granted(skill_test::fearless_and_guts_committed(), LITA, PARLOR);
     let board = common::mount_game(game, EngineOutcome::Done).await;
 
     assert_eq!(pictured(&board), ["Lita Chantler", "Parlor"]);
@@ -165,10 +160,7 @@ async fn the_collapsed_panel_shows_no_picture() {
 async fn a_viewer_holding_no_investigator_sees_the_pictures() {
     let board = board_naming(Some(SHRIVELLING), Some(GHOUL_PRIEST)).await;
 
-    board.store.update(|s| {
-        s.assigned = Assignment::all_to(AccountId(2), [ROLAND, DAISY]);
-    });
-    task::tick().await;
+    common::another_account_answers(&board).await;
 
     assert_eq!(pictured(&board), ["Shrivelling", "Ghoul Priest"]);
 }

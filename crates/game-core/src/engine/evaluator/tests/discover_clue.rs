@@ -139,28 +139,14 @@ fn discover_clue_tested_location_resolves_to_in_flight_test_location() {
     state
         .continuations
         .push(Continuation::SkillTest(InFlightSkillTest {
-            id: SkillTestId(0),
-            investigator: InvestigatorId(1),
-            skill: SkillKind::Intellect,
-            kind: SkillTestKind::Investigate,
-            difficulty_basis: DifficultyBasis::Fixed(2),
-            committed: Vec::new(),
             tested_location: Some(tested),
-            follow_up: SkillTestFollowUp::Investigate,
-            on_fail: None,
-            on_success: None,
-            source: None,
-            origin_card: None,
-            granting_card: None,
-            target_card: None,
-            kept_investigator: None,
-            continuation: SkillTestStep::AwaitingCommit,
-            bonus_attack_damage: 0,
-            bonus_clues_discovered: 0,
-            resolved: None,
-            revealed: None,
-            reveal_clause: None,
-            discard_after: None,
+            ..test_support::test_skill_test(
+                SkillTestId(0),
+                InvestigatorId(1),
+                SkillKind::Intellect,
+                SkillTestKind::Investigate,
+                2,
+            )
         }));
     let mut events = Vec::new();
 
@@ -202,30 +188,13 @@ fn tested_location_rejects_when_test_has_no_location_snapshot() {
         .build();
     state
         .continuations
-        .push(Continuation::SkillTest(InFlightSkillTest {
-            id: SkillTestId(0),
-            investigator: InvestigatorId(1),
-            skill: SkillKind::Willpower,
-            kind: SkillTestKind::Plain,
-            difficulty_basis: DifficultyBasis::Fixed(2),
-            committed: Vec::new(),
-            tested_location: None,
-            follow_up: SkillTestFollowUp::None,
-            on_fail: None,
-            on_success: None,
-            source: None,
-            origin_card: None,
-            granting_card: None,
-            target_card: None,
-            kept_investigator: None,
-            continuation: SkillTestStep::AwaitingCommit,
-            bonus_attack_damage: 0,
-            bonus_clues_discovered: 0,
-            resolved: None,
-            revealed: None,
-            reveal_clause: None,
-            discard_after: None,
-        }));
+        .push(Continuation::SkillTest(test_support::test_skill_test(
+            SkillTestId(0),
+            InvestigatorId(1),
+            SkillKind::Willpower,
+            SkillTestKind::Plain,
+            2,
+        )));
     let mut events = Vec::new();
 
     let outcome = run(

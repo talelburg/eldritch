@@ -4,8 +4,8 @@
 //! against. Read at the pauses of a real test.
 //!
 //! The cards are real but for [`GRANTER`] and [`RECIPIENT`], probes composed
-//! into `cards::TEST_REGISTRY`: the Parlor's Parley is the one printed granted
-//! ability that starts a test, and it provokes no attack and costs no damage.
+//! into `cards::TEST_REGISTRY`, for the granted abilities that pause before
+//! their test: the Parlor's Parley provokes no attack and costs no damage.
 
 use card_dsl::dsl::{self, Ability, ControlStatus, Cost, EventPattern, EventTiming, GrantTarget};
 use cards::TEST_REGISTRY;

@@ -1012,10 +1012,11 @@ a { color: var(--accent); }
 }
 .skill-test-panel .stp-rung.lit { background: var(--accent); color: var(--on-accent); font-weight: bold; }
 .skill-test-panel .stp-step { font-size: 0.85rem; }
-/* The committed cards, each a tile with its committer beneath. A tile with a
-   live option (the ST.7 result-order pick) glows and opens its menu. They keep
-   to one row, which scrolls sideways when they don't fit, with room around them
-   for the glow, which the row would clip. */
+/* The committed cards, each an image, or its tile where the image fails, with
+   its committer beneath. A card with a live option (the ST.7 result-order
+   pick) glows and opens its menu. They keep to one row, which scrolls sideways
+   when they don't fit, with room around them for the glow, which the row would
+   clip. */
 .skill-test-panel .stp-committed {
     display: flex; gap: 0.4rem; margin: 0.4rem 0; padding: 3px; overflow: auto hidden;
     scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;

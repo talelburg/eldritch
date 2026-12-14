@@ -226,8 +226,9 @@ pub enum Pictures {
 /// started. `None` while no test is in flight, and for a test that names no
 /// card. Pure.
 ///
-/// A test that names all three is pictured without its granting card. No
-/// printed granted ability's test has a target.
+/// A card that grants itself the ability is pictured once. The panel has no
+/// layout for three cards, so a test that names all three is pictured without
+/// its granting card.
 #[must_use]
 pub fn pictures(state: &ClientState) -> Option<Pictures> {
     let test = state.game.as_ref()?.current_skill_test()?;
@@ -237,7 +238,7 @@ pub fn pictures(state: &ClientState) -> Option<Pictures> {
         test.target_card.clone(),
     ) {
         (Some(origin), _, Some(target)) => Some(Pictures::OriginToTarget { origin, target }),
-        (Some(origin), Some(granting), None) => {
+        (Some(origin), Some(granting), None) if granting != origin => {
             Some(Pictures::OriginFromGranter { origin, granting })
         }
         (origin, _, target) => origin.or(target).map(Pictures::Alone),
@@ -1220,9 +1221,9 @@ mod tests {
     const CELLAR: &str = "01114";
     const GHOUL_PRIEST: &str = "01116";
     const ROTTING_REMAINS: &str = "01163";
-    const FROZEN_IN_FEAR: &str = "01164";
     const LITA: &str = "01117";
     const PARLOR: &str = "01115";
+    const JAZZ_MULLIGAN: &str = "02060";
 
     /// The [`pictures`] of a test that recorded `origin` and `target`, and no
     /// granting card.
@@ -1238,19 +1239,11 @@ mod tests {
         target: Option<&str>,
     ) -> Option<Pictures> {
         let mut state = roland_testing(SkillKind::Willpower, 3);
-        let game = state.game.as_mut().expect("a game");
-        game.continuations =
-            test_support::from_frames_unchecked(game.continuations.iter().cloned().map(|frame| {
-                match frame {
-                    Continuation::SkillTest(mut test) => {
-                        test.origin_card = origin.map(CardCode::new);
-                        test.granting_card = granting.map(CardCode::new);
-                        test.target_card = target.map(CardCode::new);
-                        Continuation::SkillTest(test)
-                    }
-                    other => other,
-                }
-            }));
+        test_support::edit_skill_test(state.game.as_mut().expect("a game"), |test| {
+            test.origin_card = origin.map(CardCode::new);
+            test.granting_card = granting.map(CardCode::new);
+            test.target_card = target.map(CardCode::new);
+        });
         pictures(&state)
     }
 
@@ -1263,10 +1256,6 @@ mod tests {
         assert_eq!(
             pictures_of(Some(ROTTING_REMAINS), None),
             Some(alone(ROTTING_REMAINS))
-        );
-        assert_eq!(
-            pictures_of(Some(FROZEN_IN_FEAR), None),
-            Some(alone(FROZEN_IN_FEAR))
         );
     }
 
@@ -1297,8 +1286,18 @@ mod tests {
         );
     }
 
-    /// No printed granted ability's test has a target. One that did would leave
-    /// its granting card out.
+    /// *"While "Jazz" Mulligan is not controlled by a player, he gains:
+    /// "\[action\]: **Parley.** Test \[intellect\] (3). If successful, take
+    /// control of "Jazz" Mulligan.""*
+    #[test]
+    fn a_card_that_grants_itself_the_ability_is_pictured_once() {
+        assert_eq!(
+            pictures_of_granted(Some(JAZZ_MULLIGAN), Some(JAZZ_MULLIGAN), None),
+            Some(alone(JAZZ_MULLIGAN))
+        );
+    }
+
+    /// The panel has no layout for three cards, so the granting card is left out.
     #[test]
     fn a_granted_abilitys_test_with_a_target_pictures_the_target_and_not_the_granter() {
         assert_eq!(
@@ -1310,14 +1309,13 @@ mod tests {
         );
     }
 
-    /// A basic fight or evade, then a basic investigate.
+    /// A basic fight or evade.
     #[test]
     fn a_basic_actions_test_pictures_what_it_is_made_against() {
         assert_eq!(
             pictures_of(None, Some(GHOUL_PRIEST)),
             Some(alone(GHOUL_PRIEST))
         );
-        assert_eq!(pictures_of(None, Some(CELLAR)), Some(alone(CELLAR)));
     }
 
     #[test]

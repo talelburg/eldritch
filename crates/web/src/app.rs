@@ -65,15 +65,27 @@ pub fn App() -> impl IntoView {
     view! {
         <main class="app-shell">
             <div class="app-column">
-                <header class="app-header">
-                    <h1>"Eldritch"</h1>
-                    <EventLogView/>
-                    <StatusBarView/>
-                </header>
+                <AppHeader/>
                 <MainColumn/>
             </div>
             <TurnTrackerView/>
         </main>
+    }
+}
+
+/// The app's header: its title, the event log's drawer and toggle, and the
+/// status bar.
+///
+/// A component rather than inline tags, as [`MainColumn`] is, so a headless test
+/// can measure a board under the exact header the app puts over it.
+#[component]
+pub fn AppHeader() -> impl IntoView {
+    view! {
+        <header class="app-header">
+            <h1>"Eldritch"</h1>
+            <EventLogView/>
+            <StatusBarView/>
+        </header>
     }
 }
 

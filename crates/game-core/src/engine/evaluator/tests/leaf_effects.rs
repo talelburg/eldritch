@@ -74,30 +74,13 @@ fn boost_attack_damage_accumulates_on_in_flight_test() {
 
     state
         .continuations
-        .push(Continuation::SkillTest(InFlightSkillTest {
-            id: SkillTestId(0),
-            investigator: InvestigatorId(1),
-            skill: SkillKind::Combat,
-            kind: SkillTestKind::Fight,
-            difficulty_basis: DifficultyBasis::Fixed(3),
-            committed: Vec::new(),
-            tested_location: None,
-            follow_up: SkillTestFollowUp::None,
-            on_fail: None,
-            on_success: None,
-            source: None,
-            origin_card: None,
-            granting_card: None,
-            target_card: None,
-            kept_investigator: None,
-            continuation: SkillTestStep::AwaitingCommit,
-            bonus_attack_damage: 0,
-            bonus_clues_discovered: 0,
-            resolved: None,
-            revealed: None,
-            reveal_clause: None,
-            discard_after: None,
-        }));
+        .push(Continuation::SkillTest(test_support::test_skill_test(
+            SkillTestId(0),
+            InvestigatorId(1),
+            SkillKind::Combat,
+            SkillTestKind::Fight,
+            3,
+        )));
 
     for _ in 0..2 {
         run(
@@ -135,30 +118,13 @@ fn discover_additional_clues_accumulates_on_in_flight_test() {
 
     state
         .continuations
-        .push(Continuation::SkillTest(InFlightSkillTest {
-            id: SkillTestId(0),
-            investigator: InvestigatorId(1),
-            skill: SkillKind::Intellect,
-            kind: SkillTestKind::Investigate,
-            difficulty_basis: DifficultyBasis::Fixed(3),
-            committed: Vec::new(),
-            tested_location: None,
-            follow_up: SkillTestFollowUp::Investigate,
-            on_fail: None,
-            on_success: None,
-            source: None,
-            origin_card: None,
-            granting_card: None,
-            target_card: None,
-            kept_investigator: None,
-            continuation: SkillTestStep::AwaitingCommit,
-            bonus_attack_damage: 0,
-            bonus_clues_discovered: 0,
-            resolved: None,
-            revealed: None,
-            reveal_clause: None,
-            discard_after: None,
-        }));
+        .push(Continuation::SkillTest(test_support::test_skill_test(
+            SkillTestId(0),
+            InvestigatorId(1),
+            SkillKind::Intellect,
+            SkillTestKind::Investigate,
+            3,
+        )));
 
     for _ in 0..2 {
         run(

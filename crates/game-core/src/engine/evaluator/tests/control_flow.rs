@@ -7,28 +7,14 @@ fn state_with_in_flight_kind(kind: SkillTestKind) -> GameState {
     state
         .continuations
         .push(Continuation::SkillTest(InFlightSkillTest {
-            id: SkillTestId(0),
-            investigator: InvestigatorId(1),
-            skill: SkillKind::Intellect,
-            kind,
-            difficulty_basis: DifficultyBasis::Fixed(2),
-            committed: Vec::new(),
             tested_location: Some(HERE),
-            follow_up: SkillTestFollowUp::None,
-            on_fail: None,
-            on_success: None,
-            source: None,
-            origin_card: None,
-            granting_card: None,
-            target_card: None,
-            kept_investigator: None,
-            continuation: SkillTestStep::AwaitingCommit,
-            bonus_attack_damage: 0,
-            bonus_clues_discovered: 0,
-            resolved: None,
-            revealed: None,
-            reveal_clause: None,
-            discard_after: None,
+            ..test_support::test_skill_test(
+                SkillTestId(0),
+                InvestigatorId(1),
+                SkillKind::Intellect,
+                kind,
+                2,
+            )
         }));
     state
 }

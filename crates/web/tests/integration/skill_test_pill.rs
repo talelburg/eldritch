@@ -19,11 +19,10 @@ use game_core::event::{Event, SuccessReason};
 use game_core::state::SkillKind;
 use leptos::prelude::*;
 use leptos::task;
-use protocol::{AccountId, Assignment};
 use wasm_bindgen_test::*;
 
 use crate::common::skill_test::{
-    acknowledge_pause, fearless_and_guts_committed, result_order_pick, DAISY, ROLAND,
+    acknowledge_pause, fearless_and_guts_committed, result_order_pick, ROLAND,
 };
 use crate::common::{self, BoardHandle};
 
@@ -128,8 +127,8 @@ async fn a_collapsed_panel_expands_when_the_acknowledge_pause_goes_live() {
 #[wasm_bindgen_test]
 async fn a_collapsed_panel_stays_collapsed_for_an_account_with_no_control() {
     let board = collapsed().await;
+    common::another_account_answers(&board).await;
     board.store.update(|s| {
-        s.assigned = Assignment::all_to(AccountId(2), [ROLAND, DAISY]);
         resolved(s);
         s.outcome = Some(acknowledge_pause());
     });
