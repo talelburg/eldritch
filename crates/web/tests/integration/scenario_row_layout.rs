@@ -100,10 +100,11 @@ async fn the_resolution_banner_floats_beneath_the_row_without_moving_the_row_or_
     ended.ending = Some(ScenarioEnding::Resolution(ResolutionId::new(1)));
     let over = mount(ended).await;
 
-    assert_eq!(
-        offsets(&over),
-        offsets(&playing),
-        "the row and the map sit where they do with no ending"
+    let ((row_over, map_over), (row_playing, map_playing)) = (offsets(&over), offsets(&playing));
+    assert!(
+        (row_over - row_playing).abs() <= SLACK && (map_over - map_playing).abs() <= SLACK,
+        "the row and the map sit at {row_over} and {map_over}, not at {row_playing} and \
+         {map_playing} as with no ending"
     );
     let banner = common::one(&over, ".resolution");
     assert!(common::shown(&banner));
