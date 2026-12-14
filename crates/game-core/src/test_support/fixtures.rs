@@ -26,9 +26,9 @@ use crate::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, PickCount, Responder,
 };
 use crate::state::{
-    CardCode, CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis, Enemy,
-    EnemyId, GameState, InFlightSkillTest, Investigator, InvestigatorId, Location, LocationId,
-    ModifierOrigin, Owner, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep, Skills,
+    CardCode, CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis,
+    EffectOrigin, Enemy, EnemyId, GameState, InFlightSkillTest, Investigator, InvestigatorId,
+    Location, LocationId, Owner, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep, Skills,
     Status,
 };
 use crate::test_support;
@@ -456,7 +456,7 @@ pub fn effect_contribution(
 ) -> Contribution {
     Contribution {
         source: ContributionSource::Recorded {
-            origin: Some(ModifierOrigin::Card {
+            origin: Some(EffectOrigin::Card {
                 code: CardCode::new(code),
                 instance,
             }),

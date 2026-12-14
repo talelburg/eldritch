@@ -1,18 +1,17 @@
-//! Asserting the deal frame an effect's harm pushes, and assigning a deal for
-//! the session's [`assign`](super::TestSession::assign) step.
+//! Asserting the frame a deal of harm pushes, and assigning a deal for the
+//! session's [`assign`](super::TestSession::assign) step.
 
 use card_dsl::dsl::HarmKind;
 
 use crate::action::{AssignedShare, InputResponse};
 use crate::engine::{HarmAmount, InputKind, InputRequest, OptionId, OptionTarget};
-use crate::state::{Continuation, DamageSource, DealDamageFrame, DealDamageStep, InvestigatorId};
+use crate::state::{Continuation, DealDamageFrame, DealDamageStep, InvestigatorId};
 use crate::test_support::resolver;
 
-/// Assert that `frame` is an effect's deal of `damage` + `horror` to
+/// Assert that `frame` is a deal of `damage` + `horror` to
 /// `investigator`, none of it assigned yet.
 ///
-/// That is a [`DealDamage`](Continuation::DealDamage) frame with source
-/// [`Effect`](DamageSource::Effect) at its
+/// That is a [`DealDamage`](Continuation::DealDamage) frame at its
 /// [`Distribute`](DealDamageStep::Distribute) step.
 ///
 /// The one check each caller of the harm adapter makes that it routes its harm
@@ -23,7 +22,7 @@ use crate::test_support::resolver;
 ///
 /// Panics, printing `frame`, if it is anything else.
 #[track_caller]
-pub fn assert_effect_deal(
+pub fn assert_deal(
     frame: Option<&Continuation>,
     investigator: InvestigatorId,
     damage: u8,
@@ -34,14 +33,13 @@ pub fn assert_effect_deal(
             frame,
             Some(Continuation::DealDamage(DealDamageFrame {
                 investigator: dealt_to,
-                source: DamageSource::Effect,
                 step: DealDamageStep::Distribute { remaining },
                 ..
             })) if *dealt_to == investigator
                 && *remaining == HarmAmount::new(damage, horror)
         ),
-        "expected an effect's DealDamage frame dealing {damage} damage + {horror} horror \
-         to {investigator:?}, got {frame:?}",
+        "expected a DealDamage frame dealing {damage} damage + {horror} horror to \
+         {investigator:?}, got {frame:?}",
     );
 }
 

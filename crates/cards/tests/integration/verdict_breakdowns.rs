@@ -18,8 +18,8 @@ use game_core::engine::modified_value::{
 };
 use game_core::engine::{self, OptionTarget};
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, ModifierOrigin, ResolvedTest, SkillKind, UseKind,
+    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EffectOrigin, EnemyId,
+    GameStateBuilder, InvestigatorId, LocationId, ResolvedTest, SkillKind, UseKind,
 };
 use game_core::test_support::{
     effect_contribution, enemy, horror, location, seat, uses, AnyKind, BoardLookup as _, Seat,
@@ -138,7 +138,7 @@ fn difficulty(session: &TestSession) -> ModifierBreakdown {
 fn token(token: ChaosToken, delta: i8) -> Contribution {
     Contribution {
         source: ContributionSource::Recorded {
-            origin: Some(ModifierOrigin::ChaosToken(token)),
+            origin: Some(EffectOrigin::ChaosToken(token)),
         },
         delta,
     }
@@ -159,7 +159,7 @@ fn zeroed_by(determination: Determination, drawn: ChaosToken) -> Substitution {
     Substitution {
         value: 0,
         determination,
-        origin: Some(ModifierOrigin::ChaosToken(drawn)),
+        origin: Some(EffectOrigin::ChaosToken(drawn)),
     }
 }
 

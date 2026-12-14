@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn no_asset_fallback_deals_two_damage_through_the_deal_frame() {
         // No asset to discard → "take 2 damage instead", dealt through the one
-        // harm adapter: a `DealDamage { Effect }` frame for 2 damage is the
+        // harm adapter: a `DealDamage` frame for 2 damage is the
         // native's tail, and nothing is placed until that frame runs.
         let mut state = GameStateBuilder::new()
             .with_registries(crate::TEST_REGISTRIES)
@@ -193,7 +193,7 @@ mod tests {
         let (out, _) =
             test_support::run_native(&mut state, &crate::REGISTRY, crypt_chill_fail, &ctx);
         assert_eq!(out, EngineOutcome::Done);
-        test_support::assert_effect_deal(state.continuations.top(), InvestigatorId(1), 2, 0);
+        test_support::assert_deal(state.continuations.top(), InvestigatorId(1), 2, 0);
         assert_eq!(state.investigators[&InvestigatorId(1)].damage(), 0);
     }
 }

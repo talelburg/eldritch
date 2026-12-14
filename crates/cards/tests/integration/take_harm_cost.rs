@@ -81,7 +81,7 @@ fn activate(state: &GameState, probe: &str) -> TurnAction {
 }
 
 /// The harm cost stops at the assign prompt with the effect parked beneath it:
-/// a `DealDamage { Effect }` frame on top of the actor-`Active` gate that holds
+/// a `DealDamage` frame on top of the actor-`Active` gate that holds
 /// the ability's effect. The resource is gained only once the horror is placed.
 #[test]
 fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
@@ -120,7 +120,7 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
 
     // The harm cost's deal frame is on top.
     let mut frames = session.state().continuations.iter().rev();
-    test_support::assert_effect_deal(frames.next(), INV, 0, 1);
+    test_support::assert_deal(frames.next(), INV, 0, 1);
     assert!(
         matches!(
             frames.next(),

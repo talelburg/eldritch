@@ -59,8 +59,8 @@ use crate::event::Event;
 use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
     AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardCode, CardInstanceId,
-    Continuation, DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectPrompt, EmitStep,
-    EnemyId, GameState, InvestigatorId, Lifetime, LocationId, ModifierOrigin, Owner,
+    Continuation, DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectOrigin,
+    EffectPrompt, EmitStep, EnemyId, GameState, InvestigatorId, Lifetime, LocationId, Owner,
     PlayFromHandFrame, RecordedModifier, ResolvedTest, Status,
 };
 
@@ -219,9 +219,10 @@ pub struct EvalContext {
     /// a `hand_index` and neither [`AbilitySource`]
     /// nor `CandidateSource` carries one.
     pub ability_source: Option<AbilitySource>,
-    /// What a modifier this effect records is named after: the card it was
-    /// used, played or revealed from, or the chaos token drawn. A skill test it
-    /// starts names the same card ([`origin_card`](Self::origin_card)).
+    /// What this effect is named after: the card it was used, played or
+    /// revealed from, or the chaos token drawn. A modifier it records and a
+    /// deal of damage or horror it makes keep it, and a skill test it starts
+    /// names the same card ([`origin_card`](Self::origin_card)).
     ///
     /// Apart from [`ability_source`](Self::ability_source) because neither
     /// follows from the other. A card played from hand has an origin and no
@@ -230,9 +231,9 @@ pub struct EvalContext {
     /// itself as a cost (Knife 01086) no longer leads to a card, so the code
     /// is captured here before the costs are paid.
     ///
-    /// `None` where the dispatch site sets none, and a row recorded there has
-    /// no name.
-    pub origin: Option<ModifierOrigin>,
+    /// `None` where the dispatch site sets none. A row recorded there has no
+    /// name, and neither has a deal made there.
+    pub origin: Option<EffectOrigin>,
     /// The printed code of the card that grants the ability being resolved, for
     /// a granted ability (`GLOSSARY.md`). `None` for an ability its own card
     /// prints, and for an effect that is no ability in play.
@@ -257,7 +258,8 @@ pub struct EvalContext {
     ///
     /// A skill test parks it and gives it back to its `on_success` /
     /// `on_fail`; [`InFlightSkillTest::kept_investigator`](crate::state::InFlightSkillTest::kept_investigator)
-    /// says why it is the one binding besides the source they get back.
+    /// says why it is the one binding besides the source and the origin they
+    /// get back.
     pub kept_investigator: Option<InvestigatorId>,
 }
 
@@ -323,22 +325,22 @@ impl EvalContext {
         }
     }
 
-    /// This context, with what it records named after `origin`.
+    /// This context, with its effect named after `origin`.
     #[must_use]
-    pub fn with_origin(self, origin: ModifierOrigin) -> Self {
+    pub fn with_origin(self, origin: EffectOrigin) -> Self {
         Self {
             origin: Some(origin),
             ..self
         }
     }
 
-    /// This context, with what it records named after the card `code` whose
-    /// effect is resolving. Its in-play instance is the
-    /// [source](Self::source_instance)'s, so a card played from hand has none.
+    /// This context, with its effect named after the card `code`. Its in-play
+    /// instance is the [source](Self::source_instance)'s, so a card played from
+    /// hand has none.
     #[must_use]
     pub fn with_card_origin(self, code: CardCode) -> Self {
         let instance = self.source_instance();
-        self.with_origin(ModifierOrigin::Card { code, instance })
+        self.with_origin(EffectOrigin::Card { code, instance })
     }
 
     /// This context, for the ability at `address` on the card `code`: named
@@ -358,8 +360,8 @@ impl EvalContext {
     #[must_use]
     pub fn origin_card(&self) -> Option<&CardCode> {
         match self.origin.as_ref()? {
-            ModifierOrigin::Card { code, .. } => Some(code),
-            ModifierOrigin::ChaosToken(_) => None,
+            EffectOrigin::Card { code, .. } => Some(code),
+            EffectOrigin::ChaosToken(_) => None,
         }
     }
 }
@@ -2352,7 +2354,10 @@ fn deal_effect(
         HarmKind::Damage => (amount, 0),
         HarmKind::Horror => (0, amount),
     };
-    combat::deal_harm(cx, target_id, damage, horror, DamageSource::Effect, direct)
+    let source = DamageSource::Effect {
+        origin: eval_ctx.origin.clone(),
+    };
+    combat::deal_harm(cx, target_id, damage, horror, source, direct)
 }
 
 /// Resolve [`Effect::DealDamageToEnemy`]: ground the chosen enemy (already bound

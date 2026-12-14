@@ -6,7 +6,7 @@ use std::fmt;
 use card_dsl::dsl::Determination;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::modified_value::{Contribution, ContributionSource, ModifierBreakdown};
-use game_core::state::{CardCode, ChaosToken, ModifierOrigin};
+use game_core::state::{CardCode, ChaosToken, EffectOrigin};
 use leptos::prelude::*;
 
 use crate::glyph::{self, Glyph};
@@ -161,10 +161,10 @@ impl<'a> Origin<'a> {
         }
     }
 
-    fn of_recorded(origin: Option<&'a ModifierOrigin>) -> Self {
+    fn of_recorded(origin: Option<&'a EffectOrigin>) -> Self {
         match origin {
-            Some(ModifierOrigin::Card { code, .. }) => Self::Card(code),
-            Some(ModifierOrigin::ChaosToken(token)) => Self::Token(*token),
+            Some(EffectOrigin::Card { code, .. }) => Self::Card(code),
+            Some(EffectOrigin::ChaosToken(token)) => Self::Token(*token),
             None => Self::Unknown,
         }
     }
@@ -380,7 +380,7 @@ mod tests {
     }
 
     /// An effect or a token that gave `delta`, with the origin it recorded.
-    fn recorded(origin: Option<ModifierOrigin>, delta: i8) -> Contribution {
+    fn recorded(origin: Option<EffectOrigin>, delta: i8) -> Contribution {
         Contribution {
             source: ContributionSource::Recorded { origin },
             delta,
@@ -388,8 +388,8 @@ mod tests {
     }
 
     /// The origin an effect of the card `code` records.
-    fn card_origin(code: &str) -> ModifierOrigin {
-        ModifierOrigin::Card {
+    fn card_origin(code: &str) -> EffectOrigin {
+        EffectOrigin::Card {
             code: CardCode::new(code),
             instance: None,
         }
@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn a_numeric_token_is_the_chaos_token_listed_even_at_zero() {
-        let drawn = |n| recorded(Some(ModifierOrigin::ChaosToken(ChaosToken::Numeric(n))), n);
+        let drawn = |n| recorded(Some(EffectOrigin::ChaosToken(ChaosToken::Numeric(n))), n);
         assert_eq!(
             read(&intellect(vec![drawn(-1)])),
             ["Intellect 2", "Printed 3", "Chaos token -1"]
@@ -456,7 +456,7 @@ mod tests {
     /// Magnifying Glass in play, a `[skull]` worth -2, then Perception.
     #[test]
     fn a_symbol_token_is_named_by_its_glyph() {
-        let skull = recorded(Some(ModifierOrigin::ChaosToken(ChaosToken::Skull)), -2);
+        let skull = recorded(Some(EffectOrigin::ChaosToken(ChaosToken::Skull)), -2);
         assert_eq!(
             read(&intellect(vec![
                 in_play(MAGNIFYING_GLASS, 1),
@@ -478,7 +478,7 @@ mod tests {
     #[test]
     fn a_card_has_one_row_however_it_counts() {
         let payment = recorded(Some(card_origin(HYPERAWARENESS)), 1);
-        let token = recorded(Some(ModifierOrigin::ChaosToken(ChaosToken::Numeric(1))), 1);
+        let token = recorded(Some(EffectOrigin::ChaosToken(ChaosToken::Numeric(1))), 1);
         assert_eq!(
             read(&intellect(vec![
                 payment.clone(),
@@ -544,7 +544,7 @@ mod tests {
             substitution: Some(Substitution {
                 value: 0,
                 determination,
-                origin: Some(ModifierOrigin::ChaosToken(token)),
+                origin: Some(EffectOrigin::ChaosToken(token)),
             }),
         };
         composition(name, "Printed", &value, &cards::TEST_REGISTRY)

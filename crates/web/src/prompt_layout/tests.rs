@@ -84,10 +84,11 @@ fn with_offline(mut state: ClientState, account: AccountId) -> ClientState {
     state
 }
 
-/// The waiting strip saying `text`, with no reassign control.
-fn waiting_strip(text: &str) -> AboveBoard {
+/// The waiting strip saying `who` and then `prompt`, with no reassign control.
+fn waiting_strip(who: &str, prompt: &str) -> AboveBoard {
     AboveBoard::WaitingStrip(Waiting {
-        text: text.to_owned(),
+        who: who.to_owned(),
+        prompt: Some(prompt.to_owned()),
         reassign: Vec::new(),
     })
 }
@@ -95,7 +96,8 @@ fn waiting_strip(text: &str) -> AboveBoard {
 /// The lead-waiting line saying `text`, with no reassign control.
 fn lead_waiting(text: &str) -> AboveBoard {
     AboveBoard::LeadWaitingLine(Waiting {
-        text: text.to_owned(),
+        who: text.to_owned(),
+        prompt: None,
         reassign: Vec::new(),
     })
 }
@@ -333,7 +335,8 @@ fn tal_sees_a_spinner_on_daisy_and_what_sam_is_deciding() {
     assert_eq!(
         placed.above_board,
         Some(waiting_strip(
-            "Waiting for Sam: Daisy Walker: Assign the horror"
+            "Waiting for Sam: Daisy Walker",
+            "Assign the horror"
         ))
     );
 }
@@ -344,7 +347,10 @@ fn with_sam_offline_tal_the_creator_waits_for_sam_offline_and_may_reassign_daisy
     assert_eq!(
         layout_of(&tal).above_board,
         Some(reassigning(
-            waiting_strip("Waiting for Sam (offline): Daisy Walker: Assign the horror"),
+            waiting_strip(
+                "Waiting for Sam (offline): Daisy Walker",
+                "Assign the horror"
+            ),
             &[DAISY]
         ))
     );
@@ -357,7 +363,8 @@ fn with_sam_offline_a_member_not_the_creator_sees_the_note_but_no_reassign_contr
         assert_eq!(
             layout_of(&state).above_board,
             Some(waiting_strip(
-                "Waiting for Sam (offline): Daisy Walker: Assign the horror"
+                "Waiting for Sam (offline): Daisy Walker",
+                "Assign the horror"
             ))
         );
     }
@@ -370,7 +377,8 @@ fn the_creator_may_reassign_only_the_offline_holders_asked_investigators() {
         layout(&tal, clicked_after(&tal, ROLAND)).above_board,
         Some(reassigning(
             waiting_strip(
-                "Waiting for Sam: Daisy Walker · Jo (offline): Wendy Adams: You may trigger"
+                "Waiting for Sam: Daisy Walker · Jo (offline): Wendy Adams",
+                "You may trigger"
             ),
             &[WENDY]
         ))
@@ -409,7 +417,8 @@ fn only_the_offline_holders_clause_says_so() {
     assert_eq!(
         layout_of(&alex).above_board,
         Some(waiting_strip(
-            "Waiting for Sam: Daisy Walker · Jo (offline): Wendy Adams: You may trigger"
+            "Waiting for Sam: Daisy Walker · Jo (offline): Wendy Adams",
+            "You may trigger"
         ))
     );
 }
@@ -432,7 +441,8 @@ fn a_viewer_sees_spinners_and_the_waiting_strip_but_never_a_strip() {
     assert_eq!(
         alone.above_board,
         Some(waiting_strip(
-            "Waiting for Sam: Daisy Walker: Assign the horror"
+            "Waiting for Sam: Daisy Walker",
+            "Assign the horror"
         ))
     );
 
@@ -507,12 +517,15 @@ fn a_window_several_answer_splits_into_strips_and_spinners_per_account() {
     assert_eq!(sam.above_board, None);
 }
 
-/// The waiting strip text `you` see for `request` on `open`'s tab, which
+/// The line the waiting strip reads to `you` for `request` on `open`'s tab, which
 /// the request doesn't ask.
 fn waiting_for(you: AccountId, request: InputRequest, open: InvestigatorId) -> String {
     let state = seen_by(you, request);
     match layout(&state, clicked_after(&state, open)).above_board {
-        Some(AboveBoard::WaitingStrip(waiting)) => waiting.text,
+        Some(AboveBoard::WaitingStrip(waiting)) => match waiting.prompt {
+            Some(prompt) => format!("{}: {prompt}", waiting.who),
+            None => waiting.who,
+        },
         other => panic!("expected a waiting strip, got {other:?}"),
     }
 }
@@ -684,7 +697,8 @@ fn every_other_account_gets_the_drawn_card_alone() {
         assert_eq!(
             placed.above_board,
             Some(waiting_strip(
-                "Waiting for Sam: Daisy Walker: Resolve Ancient Evils."
+                "Waiting for Sam: Daisy Walker",
+                "Resolve Ancient Evils."
             )),
             "{you:?}"
         );
@@ -709,7 +723,8 @@ fn an_investigator_no_account_holds_is_waited_for_as_someone() {
     assert_eq!(
         placed.above_board,
         Some(waiting_strip(
-            "Waiting for someone: Daisy Walker: Assign the horror"
+            "Waiting for someone: Daisy Walker",
+            "Assign the horror"
         ))
     );
 }
@@ -723,7 +738,8 @@ fn with_no_seating_the_clauses_follow_investigator_order() {
     assert_eq!(
         layout_of(&state).above_board,
         Some(waiting_strip(
-            "Waiting for Jo: Wendy Adams · Sam: Daisy Walker: You may trigger"
+            "Waiting for Jo: Wendy Adams · Sam: Daisy Walker",
+            "You may trigger"
         ))
     );
 }
@@ -756,7 +772,8 @@ fn a_reassignment_moves_agness_strip_from_tal_to_sam() {
     assert_eq!(
         tal.above_board,
         Some(waiting_strip(
-            "Waiting for Sam: Agnes Baker: Choose a card to discard"
+            "Waiting for Sam: Agnes Baker",
+            "Choose a card to discard"
         ))
     );
     let sam = layout_of(&sam);
@@ -876,7 +893,8 @@ fn tal_on_daisys_tab_sees_no_waiting_strip_and_on_any_other_tab_sees_it() {
         "the spinner on the open tab already says it"
     );
     let waiting = Some(waiting_strip(
-        "Waiting for Sam: Daisy Walker: Assign the horror",
+        "Waiting for Sam: Daisy Walker",
+        "Assign the horror",
     ));
     for open in [ROLAND, AGNES, WENDY] {
         assert_eq!(layout(&tal, clicked_after(&tal, open)).above_board, waiting);
@@ -889,7 +907,10 @@ fn with_sam_offline_tal_on_daisys_tab_still_sees_the_waiting_strip() {
     assert_eq!(
         layout(&tal, clicked_after(&tal, DAISY)).above_board,
         Some(reassigning(
-            waiting_strip("Waiting for Sam (offline): Daisy Walker: Assign the horror"),
+            waiting_strip(
+                "Waiting for Sam (offline): Daisy Walker",
+                "Assign the horror"
+            ),
             &[DAISY]
         )),
         "the spinner doesn't say Sam is gone"

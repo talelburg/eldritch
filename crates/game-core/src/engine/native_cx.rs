@@ -263,6 +263,9 @@ impl<'a> NativeCx<'a> {
     /// until it has resolved (ADR 0020). **Propagate an outcome that is not
     /// `Done`**: a deal deferred behind earlier work returns `Done`, meaning
     /// queued (ADR 0003).
+    ///
+    /// The assign prompt names the native's own effect's
+    /// [`origin`](EvalContext::origin).
     #[must_use = "deal_harm may be Rejected: propagate an outcome that is not Done"]
     pub fn deal_harm(
         &mut self,
@@ -270,10 +273,12 @@ impl<'a> NativeCx<'a> {
         damage: u8,
         horror: u8,
     ) -> EngineOutcome {
+        let origin = self.eval_ctx.origin.clone();
         self.run_op(NativeOp::DealHarm {
             investigator,
             damage,
             horror,
+            origin,
         })
     }
 

@@ -227,9 +227,9 @@ pub(in crate::engine::dispatch) fn after_test(
 /// +1 is printed *"If this skill test is successful during an attack"*, and
 /// this test failed. The deal is ordinary damage through the harm adapter, so
 /// the teammate may soak it onto their assets and answers the assign prompt.
-/// Its source is [`DamageSource::Effect`], not an enemy attack, which is what
-/// keeps Guard Dog 01021's *"When an enemy attack deals damage to Guard Dog"*
-/// silent. The deal is a tail call (ADR 0003): it pushes its frame and
+/// Its source is [`DamageSource::FailedAttack`], not an enemy attack, which is
+/// what keeps Guard Dog 01021's *"When an enemy attack deals damage to Guard
+/// Dog"* silent. The deal is a tail call (ADR 0003): it pushes its frame and
 /// returns its outcome, and the driver yields to that frame before the rest of
 /// ST.7. An `extra_damage` the evaluator can't answer is returned as the
 /// rejection, as on success.
@@ -252,7 +252,16 @@ pub(in crate::engine::dispatch) fn after_failed_test(
         return EngineOutcome::Done;
     };
     match attack_damage(cx, investigator, enemy_id, extra_damage) {
-        Ok(damage) => combat::deal_harm(cx, engaged, damage, 0, DamageSource::Effect, false),
+        Ok(damage) => combat::deal_harm(
+            cx,
+            engaged,
+            damage,
+            0,
+            DamageSource::FailedAttack {
+                attacker: investigator,
+            },
+            false,
+        ),
         Err(rejection) => rejection,
     }
 }

@@ -98,8 +98,8 @@ use crate::engine::abilities_in_effect;
 use crate::engine::board::{self, Placement};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::state::{
-    AbilitySource, CardCode, CardInPlay, CardInstanceId, DifficultyBasis, GameState,
-    InvestigatorId, ModifierOrigin, RecordedModifierKind,
+    AbilitySource, CardCode, CardInPlay, CardInstanceId, DifficultyBasis, EffectOrigin, GameState,
+    InvestigatorId, RecordedModifierKind,
 };
 
 /// Which entity's quantity is being asked about.
@@ -192,7 +192,7 @@ pub enum ContributionSource {
     /// origin the row stores.
     Recorded {
         /// What the row came from, where the effect that pushed it knew.
-        origin: Option<ModifierOrigin>,
+        origin: Option<EffectOrigin>,
     },
 }
 
@@ -213,7 +213,7 @@ pub struct Substitution {
     /// The determination that substituted it.
     pub determination: Determination,
     /// What latched that determination, where the effect that did knew.
-    pub origin: Option<ModifierOrigin>,
+    pub origin: Option<EffectOrigin>,
 }
 
 /// A modified value and its composition: the base value plus each
@@ -381,7 +381,7 @@ pub fn test_determination(state: &GameState, context: ReadContext) -> Option<Det
 fn winning_determination(
     state: &GameState,
     context: ReadContext,
-) -> Option<(Determination, Option<&ModifierOrigin>)> {
+) -> Option<(Determination, Option<&EffectOrigin>)> {
     let ReadContext::DuringTest(_) = context else {
         return None;
     };

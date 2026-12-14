@@ -143,9 +143,9 @@ fn activate(
         if let Err(reason) = pay_and_announce(cx) {
             return EngineOutcome::Rejected { reason };
         }
+        let eval_ctx = EvalContext::for_controller_with_source(investigator, source)
+            .with_ability_origin(candidate.code.clone(), address);
         let Some((damage, horror)) = harm_cost(&costs) else {
-            let eval_ctx = EvalContext::for_controller_with_source(investigator, source)
-                .with_ability_origin(candidate.code.clone(), address);
             push_activation_resolution(cx, designator.as_ref(), &effect, eval_ctx);
             // A hand-discard cost's choice goes above the effect, so it is paid
             // first. Validation refuses it beside a harm cost, so it is only
@@ -168,7 +168,9 @@ fn activate(
             investigator,
             damage,
             horror,
-            DamageSource::Effect,
+            DamageSource::Effect {
+                origin: eval_ctx.origin,
+            },
             false,
         );
     }

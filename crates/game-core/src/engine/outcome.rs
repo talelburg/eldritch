@@ -551,7 +551,9 @@ pub enum Responder {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct InputRequest {
-    /// Human-readable text describing what the player must choose.
+    /// Human-readable text describing what the player must choose. It may hold
+    /// a symbol as card text writes it (`[cultist]`), for a client to draw as
+    /// its glyph.
     pub prompt: String,
     /// The offered options: the one a [`PickSingle`](InputKind::PickSingle)
     /// response names, the candidates a

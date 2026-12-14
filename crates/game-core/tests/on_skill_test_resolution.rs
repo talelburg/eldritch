@@ -12,6 +12,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::{CardKind, Class, SkillIcons, Slot};
 use card_dsl::dsl::{self, InvestigatorTarget, LocationTarget, ModifierScope, Stat, TestOutcome};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Registries};
@@ -48,6 +49,13 @@ const MODIFIER_SUCCESS: &str = "MOCK-OSR-MOD";
 /// Mock: a success-gated result **addition** gaining 2 resources, the
 /// counterpart of [`MODIFIER_SUCCESS`].
 const ADDITION_SUCCESS: &str = "MOCK-OSR-ADD";
+
+/// Mock: `If this test fails, take 1 damage.` A failure-gated result
+/// **addition** that deals harm, which no printed card in the corpus has.
+const HARM_FAILURE: &str = "MOCK-OSR-HARM";
+
+/// An ally with 2 health, which can soak that damage.
+const SOAKER: &str = "MOCK-OSR-SOAKER";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -88,6 +96,44 @@ fn registries() -> Registries {
                     dsl::gain_resources(InvestigatorTarget::You, 2),
                 )]
             })
+            .with_card(test_support::test_card_metadata(
+                HARM_FAILURE,
+                "Mock Backlash",
+                CardKind::Skill {
+                    class: Class::Neutral,
+                    xp: None,
+                    skill_icons: SkillIcons {
+                        wild: 1,
+                        ..SkillIcons::default()
+                    },
+                    deck_limit: 1,
+                    commit_limit: None,
+                    commit_only_to_own_test: false,
+                },
+            ))
+            .with_abilities(HARM_FAILURE, || {
+                vec![dsl::adds_result(
+                    TestOutcome::Failure,
+                    dsl::deal_damage(InvestigatorTarget::You, 1u8),
+                )]
+            })
+            .with_card(test_support::test_card_metadata(
+                SOAKER,
+                "Mock Ally",
+                CardKind::Asset {
+                    class: Class::Neutral,
+                    cost: Some(0),
+                    xp: None,
+                    slots: vec![Slot::Ally],
+                    health: Some(2),
+                    sanity: None,
+                    skill_icons: SkillIcons::default(),
+                    is_fast: false,
+                    deck_limit: 1,
+                    uses: None,
+                    play_only_during_turn: false,
+                },
+            ))
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,
     });
@@ -359,4 +405,19 @@ fn a_success_gated_modifier_does_not_apply_on_a_failing_test() {
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::SkillTestFailed { .. });
     assert_no_event!(session.events(), Event::ResourcesGained { .. });
+}
+
+/// Harm a committed card's added result deals is named after that card.
+#[test]
+fn an_added_results_harm_names_the_committed_card() {
+    let session = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(1).at(HERE).hand([HARM_FAILURE]).in_play([SOAKER]))
+        .with_location(test_support::location(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(INV)
+        .session()
+        .test_skill(INV, SkillKind::Intellect, 9)
+        .commit(&[HARM_FAILURE]);
+    assert_eq!(session.prompt().prompt, "Mock Backlash: assign 1 damage");
 }

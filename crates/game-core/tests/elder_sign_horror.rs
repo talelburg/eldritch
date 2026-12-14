@@ -21,7 +21,7 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, ModifierOrigin,
+    ChaosBag, ChaosToken, EffectOrigin, GameState, GameStateBuilder, InvestigatorId, LocationId,
     ModifierTarget, SkillKind,
 };
 use game_core::test_support::{self, seat, test_investigator_card, MockRegistry, TestSession};
@@ -150,7 +150,7 @@ fn the_elder_sign_row_is_named_after_the_token() {
         breakdown.contributions,
         vec![Contribution {
             source: ContributionSource::Recorded {
-                origin: Some(ModifierOrigin::ChaosToken(ChaosToken::ElderSign)),
+                origin: Some(EffectOrigin::ChaosToken(ChaosToken::ElderSign)),
             },
             delta: 2,
         }]

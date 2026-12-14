@@ -274,10 +274,10 @@ fn every_kind_of_attack_names_its_enemy() {
     );
 }
 
-/// A deal that is no attack says only what there is to assign, and leaves out
-/// the kind there is none of.
+/// The session's own harm steps have no card behind them. A deal with no origin
+/// says only what there is to assign, and leaves out the kind there is none of.
 #[test]
-fn a_deal_that_is_no_attack_gives_only_its_amount() {
+fn a_deal_with_no_origin_gives_only_its_amount() {
     let damage = dealt(&[BEAT_COP], 2);
     assert_eq!(damage.prompt().prompt, "Assign 2 damage");
 

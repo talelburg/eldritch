@@ -575,13 +575,14 @@ fn a_staged_forced_acknowledge_asks_its_controller_to_resolve_on_its_card() {
 }
 
 /// A deal of damage staged at its distribution asks for the whole of it to be
-/// assigned, among the soaking ally and the investigator.
+/// assigned, among the soaking ally and the investigator. Its effect has no
+/// origin, so the prompt names none.
 #[test]
 fn a_staged_damage_distribution_asks_for_the_deal_to_be_assigned() {
     let session = table(&[SOAKER])
         .with_frame(DealDamageFrame {
             investigator: INV,
-            source: DamageSource::Effect,
+            source: DamageSource::Effect { origin: None },
             direct: false,
             assignment: Assignment::default(),
             step: DealDamageStep::Distribute {

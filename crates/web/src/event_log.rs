@@ -130,7 +130,7 @@ fn batch_view(s: &ClientState, batch: &LogBatch) -> impl IntoView {
         })
         .collect();
     view! {
-        <div class="log-action">"▸ "{card::render_label(&header)}</div>
+        <div class="log-action">"▸ "{card::render_markup(&header)}</div>
         {events}
     }
 }

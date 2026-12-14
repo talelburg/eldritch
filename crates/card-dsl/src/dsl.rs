@@ -434,6 +434,19 @@ impl ChaosSymbol {
         Self::ElderThing,
         Self::AutoFail,
     ];
+
+    /// The symbol as card text writes it, brackets included: `[cultist]`.
+    #[must_use]
+    pub fn markup(self) -> &'static str {
+        match self {
+            Self::Skull => "[skull]",
+            Self::Cultist => "[cultist]",
+            Self::Tablet => "[tablet]",
+            Self::ElderThing => "[elder_thing]",
+            Self::AutoFail => "[auto_fail]",
+            Self::ElderSign => "[elder_sign]",
+        }
+    }
 }
 
 /// A card's *"If a \<symbol\> is revealed during this test, \<effect\>"*,
