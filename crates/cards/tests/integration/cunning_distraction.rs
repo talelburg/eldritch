@@ -131,7 +131,7 @@ fn as_an_evade_it_provokes_no_attack_of_opportunity() {
 }
 
 /// Playing it performs an evade action, so Frozen in Fear's surcharge on
-/// *"the first time you perform one of the following actions (move, fight, or
+/// *"The first time you perform one of the following actions (move, fight, or
 /// evade) each round"* reaches it. Its ruling (<https://arkhamdb.com/card/01164>)
 /// names the designators: *"Also applies to \[action\] card abilities with
 /// action designators (**Move**, **Fight**, **Evade**)."* The play costs its 1

@@ -8,9 +8,9 @@
 //!
 //! Two abilities: a `Constant` +1 intellect while in play, and an `OnEvent`
 //! reaction at the after-successful-investigate window that gains the
-//! controller 1 resource. "after **you** investigate" is enforced by the window
-//! being controller-scoped, so the pattern is bare and the effect's `You`
-//! resolves to the controller.
+//! controller 1 resource. *"After **you** successfully investigate"* is the
+//! pattern's `by_controller: true`, which matches only his controller's own
+//! test, and the effect's `You` resolves to that controller.
 //!
 //! # Ally soak
 //!

@@ -1,6 +1,8 @@
-//! End-to-end test that Magnifying Glass's +1 intellect applies
-//! during Investigate but not during a bare intellect test, with the real card
-//! and real registry.
+//! Magnifying Glass 01030's +1 intellect applies while its controller
+//! investigates, and neither to a bare intellect test nor to another
+//! investigator.
+//!
+//! Runs against `cards::TEST_REGISTRIES`.
 
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;

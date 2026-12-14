@@ -1,5 +1,5 @@
-//! Silver Twilight Acolyte 01102 carries its owner, drawn from its bearer's
-//! deck.
+//! Silver Twilight Acolyte 01102: whose it is, whom it hunts and engages, and
+//! the doom its attacks place.
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 //!
@@ -14,10 +14,12 @@
 //!
 //! Its owner is its bearer (`glossary/Weakness.md`: *"The bearer of a weakness
 //! is the investigator who started the game with the weakness in his or her deck
-//! or play area."*). Every test draws it from the bearer's deck with the Draw
-//! action, which resolves it *"as if it were just drawn from the encounter
-//! deck"* (`glossary/Weakness.md`), and pins that the owner is the enemy's to
-//! keep through its own attack and Forced, and through its defeat.
+//! or play area."*). The tests about its owner draw it from the bearer's deck
+//! with the Draw action, which resolves it *"as if it were just drawn from the
+//! encounter deck"* (`glossary/Weakness.md`), and pin that it keeps that owner
+//! through its own attack and Forced, and through its defeat. The tests about
+//! its Forced stage it as a draw mints it, and pin that only its own attack
+//! places doom, whoever it attacks, and that the doom cannot advance the agenda.
 //!
 //! Defeated, it leaves play to its owner's pile. `glossary/Defeat.md`: *"If an
 //! enemy has as much or more damage on it as it has health, that enemy is

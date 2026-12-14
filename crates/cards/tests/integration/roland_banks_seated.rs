@@ -10,7 +10,6 @@
 //!
 //! Integration test so it can run against `cards::TEST_REGISTRIES`.
 
-use crate::common::attacker;
 use card_dsl::dsl::UsagePeriod;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
@@ -22,6 +21,8 @@ use game_core::state::{
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
+
+use crate::common::attacker;
 
 const ROLAND: &str = "01001";
 /// *"\[reaction\] When an enemy attack deals damage to Guard Dog: Deal 1 damage to

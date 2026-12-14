@@ -1,9 +1,9 @@
 //! .45 Automatic 01016: a firearm whose Fight spends 1 ammo, gives +1
-//! [combat], and deals +1 damage.
+//! `[combat]`, and deals +1 damage.
 //!
 //! Card text (`data/arkhamdb-snapshot/pack/core/core.json`, 01016):
 //! > Uses (4 ammo).
-//! > [action] Spend 1 ammo: **Fight.** You get +1 [combat] for this attack.
+//! > \[action\] Spend 1 ammo: **Fight.** You get +1 \[combat\] for this attack.
 //! > This attack deals +1 damage.
 //!
 //! No rulings (`data/arkhamdb-faq/no-rulings.txt`).
