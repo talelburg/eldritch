@@ -36,6 +36,7 @@ use game_core::test_support::{location, seat, uses, BoardLookup as _, Seat, Test
 const SCRYING: &str = "01061";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
+const ELSEWHERE: LocationId = LocationId(11);
 
 /// Player cards for the deck, by name so a prompt's labels read as names.
 const EMERGENCY_CACHE: &str = "01088";
@@ -112,8 +113,19 @@ fn codes(deck: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<CardCode> {
 fn reordering_your_deck_puts_the_chosen_order_on_top() {
     let session = board(seer(&[EMERGENCY_CACHE, GUTS, PERCEPTION, OVERPOWER]), &[]);
     let scrying = scrying(&session);
+    let actions_before = session.state().investigators[&INV].actions_remaining;
 
-    let s = session.take(&activate(scrying)).pick_nth(INVESTIGATOR_DECK);
+    let s = session.take(&activate(scrying));
+    assert_eq!(
+        s.state().investigators[&INV].actions_remaining,
+        actions_before - 1,
+        "one action spent",
+    );
+    assert_eq!(
+        s.offered_labels(),
+        ["An investigator's deck", "The encounter deck"],
+    );
+    let s = s.pick_nth(INVESTIGATOR_DECK);
     let card = s.state().investigators[&INV]
         .cards_in_play
         .iter()
@@ -243,6 +255,7 @@ fn board_with(seer: Seat, other: Seat) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
+        .with_location(location(ELSEWHERE))
         .with_seat(seer)
         .with_seat(other)
         .with_seating([INV, ROLAND])
@@ -251,13 +264,14 @@ fn board_with(seer: Seat, other: Seat) -> TestSession {
 }
 
 /// On the investigator-deck branch the seer is asked which investigator's
-/// deck, a selection anchored on each investigator card, and every
-/// investigator is offered, the seer included.
+/// deck, a selection anchored on each investigator card. *"any
+/// investigator's deck"* offers everyone, the seer included, wherever they
+/// stand.
 #[test]
 fn the_investigator_deck_branch_asks_which_investigator() {
     let session = board_with(
         seer(&[EMERGENCY_CACHE, GUTS, PERCEPTION]),
-        seat(2).at(HERE).deck([OVERPOWER, GUTS, PERCEPTION]),
+        seat(2).at(ELSEWHERE).deck([OVERPOWER, GUTS, PERCEPTION]),
     );
     let scrying = scrying(&session);
 
