@@ -743,21 +743,9 @@ fn for_each_targets(
                 .map(|(&id, _)| EachBinding::Enemy(id))
                 .collect()
         }
-        ForEachTargets::Investigators(set) => {
-            let here = state
-                .investigators
-                .get(&ctx.controller)
-                .and_then(|i| i.current_location);
+        ForEachTargets::Investigators(InvestigatorTargetSet::All) => {
             crate::engine::player_order(state)
                 .into_iter()
-                .filter(|id| {
-                    state.investigators.get(id).is_some_and(|i| match set {
-                        InvestigatorTargetSet::All => true,
-                        InvestigatorTargetSet::AtControllerLocation => {
-                            here.is_some() && i.current_location == here
-                        }
-                    })
-                })
                 .map(EachBinding::Investigator)
                 .collect()
         }
@@ -1078,7 +1066,10 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         // The shared evade exit, which queues the coordinator-owned
         // `EnemyEvaded` (ADR 0003): returned as is, with no work after it.
         Effect::AutoEvade { target } => match resolve_enemy_target(&eval_ctx, target) {
-            Ok(enemy) => actions::evade::evade_enemy(cx, eval_ctx.controller, enemy),
+            Ok(enemy) => {
+                actions::evade::evade_enemy(cx, eval_ctx.controller, enemy);
+                EngineOutcome::Done
+            }
             Err(reason) => EngineOutcome::Rejected {
                 reason: reason.into(),
             },
@@ -1740,7 +1731,7 @@ fn discard_self(cx: &mut Cx, eval_ctx: &EvalContext) -> EngineOutcome {
         }
     };
     let reason = match board::discard_from_play(cx, source) {
-        Ok(_) => return EngineOutcome::Done,
+        Ok(()) => return EngineOutcome::Done,
         Err(NotLeft::NotInPlay) => {
             format!("DiscardSelf: source {source:?} is not in play")
         }
@@ -1814,7 +1805,6 @@ pub(crate) fn eval_condition(
             let rhs = *value;
             Ok(match op {
                 CmpOp::Eq => lhs == rhs,
-                CmpOp::Ne => lhs != rhs,
                 CmpOp::Lt => lhs < rhs,
                 CmpOp::Le => lhs <= rhs,
                 CmpOp::Gt => lhs > rhs,
@@ -1864,7 +1854,6 @@ fn eval_quantity(
             .source_instance()
             .and_then(|id| board::find_instance(state, id))
             .map_or(0, |(card, _)| usize::from(card.accumulated_horror)),
-        Quantity::EngagedEnemies => state.enemies_engaged_with(controller).count(),
         // On the other outcome (and outside a test) the margin reads 0. That
         // is right for every "by N or more" reader, since the clause cannot
         // fire, but wrong for "by exactly 0" and "by N or less": Book of Verse
@@ -1933,8 +1922,6 @@ pub(crate) fn eval_int_expr(
 ///   [`ModifierScope`] becomes the engine's
 ///   [`Lifetime`](crate::state::Lifetime) — and therefore where a scope with
 ///   nothing to stamp is refused (see below).
-/// - [`ModifierScope::ThisTurn`]: rejected. TODO(#572): a turn-scoped
-///   accumulator that drains on `TurnEnded`.
 ///
 /// # A test-scoped modifier with no test
 ///
@@ -2020,11 +2007,6 @@ fn modify(
                 .into(),
             }
         }
-        ModifierScope::ThisTurn => EngineOutcome::Rejected {
-            reason: "TODO(#572): ThisTurn scope not yet wired; needs a turn-scoped \
-                     accumulator that drains on TurnEnded."
-                .into(),
-        },
     }
 }
 
@@ -2205,9 +2187,8 @@ fn discover_clue(
     // at your location: Discard that many clues from Cover Up instead"* replace
     // a discovery that has not happened yet.
     //
-    // In tail position with nothing after it: this returns `queue_event`'s
-    // outcome unexamined (see its doc), whether or not a `when` window opened,
-    // and the `drive` loop owns both. Peeking at the top frame here to tell
+    // In tail position with nothing after it: whether or not a `when` window
+    // opens, the `drive` loop owns it. Peeking at the top frame here to tell
     // those apart is the shape ADR 0003 forbids.
     emit::queue_event(
         cx,
@@ -2216,7 +2197,8 @@ fn discover_clue(
             location: location_id,
             count: capped,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Flag the condition [`Effect::Cancel`] prevents: the topmost

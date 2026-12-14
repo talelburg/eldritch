@@ -10,7 +10,7 @@ The Ghoul Priest is why the rule has to be shaped this way. Act 01110's objectiv
 
 **Inserting a `ScenarioEnd` frame above the topmost framework frame** was rejected once the Ghoul Priest trace was written out. A single insertion index assumes the stack partitions into "in-flight above, framework below"; it does not, and every index that preserves the skill-test teardown also lets Roland's window open. Index 0 is the one position that assumes nothing, which is where the frame goes — but it is the gate, not the index, that does the cancelling.
 
-**Pushing the `ScenarioEnd` frame from the drive loop instead of the latch**, when the gate finds nothing left to cancel, was rejected on fire-once grounds. Popping the frame at the apply boundary would then make "not started" and "already finished" the same observable state — an empty stack with a latched resolution — so the next `apply` of an `EngineRecord` would push a second ending and run the game-end forced abilities and `apply_resolution` again. Pushing under `end_scenario`'s first-writer-wins guard makes the frame exist exactly once by construction, which is what lets the finalize pop it without a second flag.
+**Pushing the `ScenarioEnd` frame from the drive loop instead of the latch**, when the gate finds nothing left to cancel, was rejected on fire-once grounds. Popping the frame at the apply boundary would then make "not started" and "already finished" the same observable state — an empty stack with a latched resolution — so anything that drove the loop again would push a second ending and run the game-end forced abilities and `apply_resolution` again. Pushing under `end_scenario`'s first-writer-wins guard makes the frame exist exactly once by construction, which is what lets the finalize pop it without a second flag.
 
 **Pre-empting on the next drive iteration** was rejected because a drive iteration is one *step*, not one ability: it would bisect a `Seq` effect or a multi-step advance-reverse.
 
@@ -28,4 +28,4 @@ The game-end acknowledge still prompts. Cover Up 01007's *"Forced – When the g
 
 The rule applies to every suspension the engine surfaces, not only to frames the loop reaches at its head: a step that rests its frame and suspends on it — Mythos step 1.4 parking on the encounter-draw prompt after step 1.3's doom crossed the terminal threshold — has that prompt dropped by the same predicate, or it would surface a cancelled frame's question for an ended scenario. That is why the loop is wrapped rather than merely gated at the top.
 
-*Folded: #151, #1244.*
+*Folded: #151, #1244, #1486.*

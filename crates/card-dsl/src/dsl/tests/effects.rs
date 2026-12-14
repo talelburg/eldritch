@@ -168,7 +168,7 @@ fn deeply_nested_effect_round_trips_through_serde_json() {
         if_else(
             Condition::SkillTestKind(SkillTestKind::Investigate),
             for_each(
-                InvestigatorTargetSet::AtControllerLocation,
+                InvestigatorTargetSet::All,
                 gain_resources(InvestigatorTarget::Active, 1),
             ),
             modify(Stat::Intellect, -1, ModifierScope::ThisSkillTest),
@@ -398,7 +398,7 @@ fn deeply_nested_effect_clones() {
         if_else(
             Condition::SkillTestKind(SkillTestKind::Investigate),
             for_each(
-                InvestigatorTargetSet::AtControllerLocation,
+                InvestigatorTargetSet::All,
                 gain_resources(InvestigatorTarget::Active, 1),
             ),
             modify(Stat::Intellect, -1, ModifierScope::ThisSkillTest),

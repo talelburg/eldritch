@@ -168,16 +168,10 @@ pub(super) fn damage_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8, by: Optio
         // follow-up pushes anything, while `advance` yields whenever the
         // `SkillTest` is no longer the top frame. So the queued frames resolve
         // first and the test resumes at the already-advanced cursor afterwards —
-        // no post-emit work runs here. The outcome is deliberately discarded
-        // rather than returned: this helper's callers (`deal_damage_to_enemy`
-        // and `fight::after_test`) have their own frames, and the loop drives
-        // what was queued.
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "this fn returns `()` and its callers own the suspension channel: they have \
-                      their own frames, and the `drive` loop runs what is queued"
-        )]
-        let _ = emit::queue_event(
+        // no post-emit work runs here. This helper's callers
+        // (`deal_damage_to_enemy` and `fight::after_test`) have their own
+        // frames, and the loop drives what was queued.
+        emit::queue_event(
             cx,
             &TimingEvent::EnemyDefeated {
                 enemy: enemy_id,
@@ -1019,7 +1013,8 @@ pub(crate) fn drive_deal_damage(cx: &mut Cx) -> EngineOutcome {
                     investigator,
                     assignment,
                 },
-            )
+            );
+            EngineOutcome::Done
         }
         DealDamageStep::Finish => {
             cx.state.continuations.pop_expect::<DealDamageFrame>();
@@ -1105,7 +1100,8 @@ fn begin_head_attack(
             enemy,
             investigator,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Dispatch a [`Continuation::AttackLoop`] at [`AttackLoopStage::Attacking`] the

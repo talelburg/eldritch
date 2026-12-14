@@ -362,24 +362,8 @@ fn resolve_weaknesses_from_hand(
     EngineOutcome::Done
 }
 
-/// Handler for [`EngineRecord::DeckShuffled`].
-///
-/// Permutes the named investigator's player deck via the deterministic
-/// RNG and emits [`Event::DeckShuffled`]. Empty decks are a silent
-/// no-op (no event emitted) — there's nothing to shuffle.
-pub(super) fn deck_shuffled(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutcome {
-    if !cx.state.investigators.contains_key(&investigator) {
-        return EngineOutcome::Rejected {
-            reason: format!("DeckShuffled: investigator {investigator:?} is not in state").into(),
-        };
-    }
-    shuffle_player_deck(cx, investigator);
-    EngineOutcome::Done
-}
-
 /// Fisher-Yates shuffle of the named investigator's deck using the
-/// shared deterministic RNG. Used by [`deck_shuffled`] and by
-/// scenario setup (initial-hand draw).
+/// shared deterministic RNG. Every shuffle of a player deck goes through here.
 ///
 /// Emits [`Event::DeckShuffled`] iff the deck had at least 2 cards
 /// (a 0- or 1-card deck has nothing to permute).
@@ -450,8 +434,7 @@ fn move_deck_top_to_hand(cx: &mut Cx, investigator: InvestigatorId, count: u8) -
 /// code. A no-op returning `None` if the hand is empty.
 ///
 /// The random index is drawn through the engine RNG ([`RngState`](crate::rng::RngState)),
-/// so it replays deterministically from `(seed, draws)` — no `EngineRecord` is
-/// needed (see `EngineRecord`'s doc-comment). Card-local natives reach it as
+/// so it replays deterministically from `(seed, draws)`. Card-local natives reach it as
 /// [`NativeCx::discard_random_from_hand`](crate::engine::NativeCx::discard_random_from_hand),
 /// so they drive "discard at random from hand" without reaching into the
 /// crate-private RNG (agenda 01105's random-discard branch).
@@ -1207,18 +1190,8 @@ pub(in crate::engine) fn enter_asset_into_play(
     if entry == AssetEntry::PlayedFromHand {
         // The play is complete (Appendix I step 4). Queued first so that
         // `EnteredPlay`'s sequence, pushed above it, resolves first.
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "this fn returns `()` and its caller owns the suspension channel: the \
-                      frame driving it is already popped, and the `drive` loop runs what is queued"
-        )]
-        let _ = emit::queue_event(cx, &TimingEvent::CardPlayed { investigator, code });
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "this fn returns `()` and its caller owns the suspension channel: the \
-                      frame driving it is already popped, and the `drive` loop runs what is queued"
-        )]
-        let _ = emit::queue_event(
+        emit::queue_event(cx, &TimingEvent::CardPlayed { investigator, code });
+        emit::queue_event(
             cx,
             &TimingEvent::EnteredPlay {
                 instance,
@@ -1272,7 +1245,8 @@ pub(super) fn dispose_play_from_hand(cx: &mut Cx) -> EngineOutcome {
                     investigator,
                     code: card,
                 },
-            )
+            );
+            EngineOutcome::Done
         }
         PlayDestination::InPlay => {
             // Play from hand mints the instance here, at the door: the card is

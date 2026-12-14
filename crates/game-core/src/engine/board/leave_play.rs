@@ -148,19 +148,13 @@ impl From<EnemyId> for LeavingCard {
 /// the game (see the `leave_play` module docs). Its attachments are discarded with it, each by its own
 /// owner, and its tokens go away.
 ///
-/// Returns the [`Placement`] the card left, from which a caller derives the
-/// investigator whose area held it or the location it was at.
-///
 /// # Errors
 ///
 /// With nothing changed and no event: [`NotLeft::NotInPlay`] when `card` is not
 /// in play, or names an investigator card, which never leaves play;
 /// [`NotLeft::Refused`] when the card cannot leave play right now (see the
 /// `leave_play` module docs).
-pub(crate) fn discard_from_play(
-    cx: &mut Cx,
-    card: impl Into<LeavingCard>,
-) -> Result<Placement, NotLeft> {
+pub(crate) fn discard_from_play(cx: &mut Cx, card: impl Into<LeavingCard>) -> Result<(), NotLeft> {
     leave_play(cx, card.into(), Exit::Discard, Prohibition::Honoured)
 }
 
@@ -170,16 +164,11 @@ pub(crate) fn discard_from_play(
 /// — Leaves Play discards them whichever way the card itself went — and its
 /// tokens go away.
 ///
-/// Returns the [`Placement`] the card left.
-///
 /// # Errors
 ///
 /// [`NotLeft`], with nothing changed and no event, as for
 /// [`discard_from_play`].
-pub(crate) fn remove_from_game(
-    cx: &mut Cx,
-    card: impl Into<LeavingCard>,
-) -> Result<Placement, NotLeft> {
+pub(crate) fn remove_from_game(cx: &mut Cx, card: impl Into<LeavingCard>) -> Result<(), NotLeft> {
     leave_play(cx, card.into(), Exit::RemoveFromGame, Prohibition::Honoured)
 }
 
@@ -193,7 +182,7 @@ pub(crate) fn remove_from_game(
 pub(crate) fn remove_from_game_on_elimination(
     cx: &mut Cx,
     card: impl Into<LeavingCard>,
-) -> Result<Placement, NotLeft> {
+) -> Result<(), NotLeft> {
     leave_play(
         cx,
         card.into(),
@@ -212,7 +201,7 @@ pub(crate) fn remove_from_game_on_elimination(
 pub(crate) fn discard_from_play_on_elimination(
     cx: &mut Cx,
     card: impl Into<LeavingCard>,
-) -> Result<Placement, NotLeft> {
+) -> Result<(), NotLeft> {
     leave_play(cx, card.into(), Exit::Discard, Prohibition::Overridden)
 }
 
@@ -229,8 +218,6 @@ pub(crate) fn discard_from_play_on_elimination(
 /// defeated, place the card in the victory display instead of in the discard
 /// pile."*
 ///
-/// Returns the [`Placement`] the card left.
-///
 /// # Errors
 ///
 /// [`NotLeft`], with nothing changed and no event, as for
@@ -239,7 +226,7 @@ pub(crate) fn place_in_victory_display(
     cx: &mut Cx,
     card: impl Into<LeavingCard>,
     victory: u8,
-) -> Result<Placement, NotLeft> {
+) -> Result<(), NotLeft> {
     leave_play(
         cx,
         card.into(),
@@ -351,7 +338,7 @@ fn leave_play(
     card: LeavingCard,
     exit: Exit,
     prohibition: Prohibition,
-) -> Result<Placement, NotLeft> {
+) -> Result<(), NotLeft> {
     let (code, owner, placement, attachments) = match card {
         LeavingCard::Instance(id) => {
             if matches!(prohibition, Prohibition::Honoured)
@@ -374,7 +361,7 @@ fn leave_play(
     };
     file(cx, code, owner, zone_left(placement), exit);
     discard_attachments(cx, attachments, Zone::EnemyAttachment);
-    Ok(placement)
+    Ok(())
 }
 
 /// Discard `attachments`, already taken off the card they were attached to,
@@ -613,19 +600,19 @@ mod tests {
 
     fn run(
         state: &mut GameState,
-        exit: fn(&mut Cx, LeavingCard) -> Result<Placement, NotLeft>,
+        exit: fn(&mut Cx, LeavingCard) -> Result<(), NotLeft>,
         card: LeavingCard,
-    ) -> (Result<Placement, NotLeft>, Vec<Event>) {
+    ) -> (Result<(), NotLeft>, Vec<Event>) {
         let mut events = Vec::new();
         let left = exit(&mut Cx::for_test(state, &mut events), card);
         (left, events)
     }
 
-    fn discard(cx: &mut Cx, card: LeavingCard) -> Result<Placement, NotLeft> {
+    fn discard(cx: &mut Cx, card: LeavingCard) -> Result<(), NotLeft> {
         discard_from_play(cx, card)
     }
 
-    fn remove(cx: &mut Cx, card: LeavingCard) -> Result<Placement, NotLeft> {
+    fn remove(cx: &mut Cx, card: LeavingCard) -> Result<(), NotLeft> {
         remove_from_game(cx, card)
     }
 
@@ -667,7 +654,7 @@ mod tests {
                 let (mut state, card) = board_with(owner, zone);
                 let (left, events) = run(&mut state, discard, card);
                 let case = format!("{owner:?} leaving {zone:?}");
-                assert_eq!(left, Ok(zone), "{case}: reports where it left");
+                assert_eq!(left, Ok(()), "{case}");
                 assert!(!still_on_board(&state, card), "{case}: off the board");
                 let code = CardCode::new(LEAVING_CODE);
                 let from = zone_left(zone);
@@ -711,7 +698,7 @@ mod tests {
                 let (mut state, card) = board_with(owner, zone);
                 let (left, events) = run(&mut state, remove, card);
                 let case = format!("{owner:?} leaving {zone:?}");
-                assert_eq!(left, Ok(zone), "{case}: reports where it left");
+                assert_eq!(left, Ok(()), "{case}");
                 assert!(!still_on_board(&state, card), "{case}: off the board");
                 let landed = match owner {
                     Owner::Investigator(_) => only(LEAVING_CODE, 3),
@@ -750,7 +737,7 @@ mod tests {
                     card,
                 );
                 let case = format!("{owner:?} leaving {zone:?}");
-                assert_eq!(left, Ok(zone), "{case}: reports where it left");
+                assert_eq!(left, Ok(()), "{case}");
                 assert!(!still_on_board(&state, card), "{case}: off the board");
                 assert_eq!(
                     state.victory_display,
@@ -791,7 +778,7 @@ mod tests {
     #[test]
     fn an_enemys_attachments_are_discarded_each_by_its_own_owner() {
         for exit in [
-            discard as fn(&mut Cx, LeavingCard) -> Result<Placement, NotLeft>,
+            discard as fn(&mut Cx, LeavingCard) -> Result<(), NotLeft>,
             remove,
         ] {
             let mut state = board_on(
@@ -803,7 +790,7 @@ mod tests {
                 location(STUDY),
             );
             let (left, events) = run(&mut state, exit, GHOUL.into());
-            assert_eq!(left, Ok(Placement::Enemy(GHOUL)));
+            assert_eq!(left, Ok(()));
             assert!(!state.enemies.contains_key(&GHOUL));
             for id in [71, 72, 73] {
                 assert!(board::find_instance(&state, CardInstanceId(id)).is_none());
@@ -867,7 +854,7 @@ mod tests {
 
         let (left, _) = run(&mut state, discard, card);
 
-        assert_eq!(left, Ok(Placement::ThreatArea(CONTROLLER)));
+        assert_eq!(left, Ok(()));
         assert!(board::find_instance(&state, LEAVING).is_none());
         assert_eq!(
             state.locations[&STUDY].clues, location_clues,
@@ -902,7 +889,7 @@ mod tests {
             LeavingCard::Enemy(EnemyId(99)),
         ] {
             for exit in [
-                discard as fn(&mut Cx, LeavingCard) -> Result<Placement, NotLeft>,
+                discard as fn(&mut Cx, LeavingCard) -> Result<(), NotLeft>,
                 remove,
             ] {
                 let mut state = empty_board();

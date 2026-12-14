@@ -1,62 +1,6 @@
 use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
 
 use super::*;
-use crate::action::EngineRecord;
-use crate::engine::outcome::EngineOutcome;
-use crate::engine::{dispatch, Cx};
-use crate::state::{GameStateBuilder, InvestigatorId};
-use crate::test_support::{self, TEST_REGISTRIES};
-
-/// Exercises the early-reject guard: when the handler cannot
-/// proceed past the registry / metadata checks, it must reject
-/// without drawing from the deck and without emitting any events.
-///
-/// The test registry doesn't know the synthetic code `"__no_such_card"`, so
-/// the reveal rejects with `"unknown card code: ..."`.
-#[test]
-fn rejects_an_unknown_encounter_card() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(test_support::seat(1))
-        // Seed the encounter deck so we can prove the reject fires
-        // *before* the draw mutates state. Use a code that no real
-        // or fake registry knows so we always hit an early rejection.
-        .with_encounter_deck(["__no_such_card"])
-        .build();
-    let pre_deck_len = state.encounter_deck.len();
-    let mut events = Vec::new();
-
-    let outcome = dispatch::apply_engine_record(
-        &mut Cx::for_test(&mut state, &mut events),
-        &EngineRecord::EncounterCardRevealed {
-            investigator: InvestigatorId(1),
-        },
-    );
-
-    match outcome {
-        EngineOutcome::Rejected { reason } => {
-            assert!(
-                reason.contains("unknown card code"),
-                "unexpected reject reason: {reason:?}",
-            );
-        }
-        other => panic!("expected Rejected, got {other:?}"),
-    }
-    // The unknown-code reject fires after the draw, so under the
-    // plan's documented exception the deck may be shorter by one.
-    // We assert on the *invariant* that
-    // matters: no events were emitted, and the deck shrank by at
-    // most one (not more).
-    assert!(
-        state.encounter_deck.len() <= pre_deck_len,
-        "deck should not grow; expected <= {pre_deck_len}, got {}",
-        state.encounter_deck.len(),
-    );
-    assert!(
-        events.is_empty(),
-        "no events should fire before Event::CardRevealed; got {events:?}",
-    );
-}
 
 #[test]
 fn persistence_is_derived_from_non_revelation_abilities() {

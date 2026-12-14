@@ -7,7 +7,7 @@ use std::cell::Cell;
 use card_dsl::dsl::{Effect, Restriction};
 
 use crate::card_registry::CardRegistry;
-use crate::engine::board::{self, LeavingCard, MoveResourcesError, NotLeft, Placement};
+use crate::engine::board::{self, LeavingCard, MoveResourcesError, NotLeft};
 use crate::engine::dispatch::choice::Suspension;
 use crate::engine::dispatch::tokens::{self, MoveHorrorError};
 use crate::engine::dispatch::{
@@ -548,27 +548,23 @@ impl<'a> NativeCx<'a> {
     // --- Leaving play ---
 
     /// Discard `card` from play to its owner's pile, with its leave-play
-    /// consequences. Returns where it was.
+    /// consequences.
     ///
     /// # Errors
     ///
     /// [`NotLeft::NotInPlay`] if it was not in play, and [`NotLeft::Refused`]
     /// if it cannot leave play right now (The Necronomicon 01009 while it has
     /// horror); nothing changes either way.
-    pub fn discard_from_play(
-        &mut self,
-        card: impl Into<LeavingCard>,
-    ) -> Result<Placement, NotLeft> {
+    pub fn discard_from_play(&mut self, card: impl Into<LeavingCard>) -> Result<(), NotLeft> {
         self.value_exit(|cx| board::discard_from_play(cx, card))
     }
 
-    /// Remove `card` from the game, with its leave-play consequences. Returns
-    /// where it was.
+    /// Remove `card` from the game, with its leave-play consequences.
     ///
     /// # Errors
     ///
     /// [`NotLeft`], as for [`discard_from_play`](Self::discard_from_play).
-    pub fn remove_from_game(&mut self, card: impl Into<LeavingCard>) -> Result<Placement, NotLeft> {
+    pub fn remove_from_game(&mut self, card: impl Into<LeavingCard>) -> Result<(), NotLeft> {
         self.value_exit(|cx| board::remove_from_game(cx, card))
     }
 

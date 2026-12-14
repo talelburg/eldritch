@@ -470,7 +470,7 @@ fn discard_the_necronomicon(session: &TestSession) -> (Result<(), NotLeft>, Game
         &mut state,
         TEST_REGISTRIES.cards,
         |cx, _| {
-            left = cx.discard_from_play(necronomicon).map(|_| ());
+            left = cx.discard_from_play(necronomicon);
             EngineOutcome::Done
         },
         &EvalContext::for_controller(INV),

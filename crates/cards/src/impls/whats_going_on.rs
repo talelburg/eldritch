@@ -33,8 +33,7 @@
 //! card at random from the investigator it is running for, via
 //! [`NativeCx::discard_random_from_hand`]. The order shows only in which
 //! investigator's discard draws from the RNG first. The randomness replays
-//! deterministically from the engine's `(seed, draws)` RNG (no `EngineRecord`
-//! is needed — see that helper's docs).
+//! deterministically from the engine's `(seed, draws)` RNG.
 //!
 //! **Cell: the `after` cell of the `AgendaAdvanced` condition.** The reverse
 //! prints no trigger word, because it is not a triggered ability: it is step 2

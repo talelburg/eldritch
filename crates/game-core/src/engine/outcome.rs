@@ -35,8 +35,8 @@ use crate::state::{
 pub enum EngineOutcome {
     /// From [`apply`](crate::engine::apply), the game is over and the
     /// continuation stack is empty. A dispatch step inside the engine returns
-    /// it to mean only that the step did not suspend; what that means after an
-    /// emit is on `emit::queue_event`.
+    /// it to mean only that the step did not suspend: whatever it queued (see
+    /// `emit::queue_event`) is still on the stack, unresolved.
     Done,
     /// Engine paused mid-resolution waiting for a player choice.
     AwaitingInput {

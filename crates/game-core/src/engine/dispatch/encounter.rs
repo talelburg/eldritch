@@ -10,9 +10,7 @@ use crate::card_registry::CardRegistry;
 use crate::engine::board;
 use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::hunters::PreyResolution;
-use crate::engine::dispatch::{
-    choice, cursor, engagement, hunters, prompt, reaction_windows, skill_test,
-};
+use crate::engine::dispatch::{choice, cursor, engagement, hunters, prompt, reaction_windows};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
@@ -30,62 +28,6 @@ use crate::state::{
 /// — never reached in legitimate play.
 ///
 const MAX_SURGE_CHAIN: usize = 64;
-
-/// Handler for [`EngineRecord::EncounterDeckShuffled`].
-///
-/// Permutes the shared encounter deck via the deterministic RNG and
-/// emits [`Event::EncounterDeckShuffled`] (when ≥ 2 cards). No
-/// validation — the encounter deck is shared, so there's no
-/// per-investigator existence check.
-pub(super) fn encounter_deck_shuffled(cx: &mut Cx) -> EngineOutcome {
-    shuffle_encounter_deck(cx);
-    EngineOutcome::Done
-}
-
-/// Handler for [`EngineRecord::EncounterCardRevealed`].
-///
-/// Drives the on-draw resolution path for one encounter card:
-///
-/// 1. Draw the top of the encounter deck via [`draw_encounter_top`]
-///    (transparently reshuffles discard back in if the deck is
-///    empty). Reject with `"EncounterCardRevealed: encounter deck and discard both empty"`
-///    if both piles are exhausted.
-/// 2. Look up the drawn card's metadata via the card registry.
-///    Reject with `"EncounterCardRevealed: unknown card code: {code}"` if the registry
-///    doesn't know the code.
-/// 3. Delegate to [`resolve_encounter_card`] for the post-draw
-///    resolution prefix (emit [`Event::CardRevealed`] + type-dispatch
-///    to Revelation / spawn / reject).
-///
-/// # Validate-first ordering note
-///
-/// `draw_encounter_top` mutates `state.encounter_deck` /
-/// `state.encounter_discard` BEFORE the unknown-code reject can
-/// fire; `Event::CardRevealed` then emits BEFORE Revelation /
-/// spawn resolve. The ordering is deliberate — the card must be
-/// removed from the deck before the reaction window opens
-/// (Before-timing listeners need to see the revealed-but-not-yet-
-/// resolved state), and `CardRevealed` emits before Revelation for
-/// the same rules-correct interposition point. A mid-handler
-/// `Rejected` is NOT a hazard here: `apply_via` snapshot-restores
-/// the whole state (deck, discard, and RNG included) on rejection,
-/// so the ordering only matters on non-rejecting paths.
-pub(super) fn encounter_card_revealed(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutcome {
-    let registry = cx.cards;
-
-    let Some(code) = draw_encounter_top(cx) else {
-        return EngineOutcome::Rejected {
-            reason: "EncounterCardRevealed: encounter deck and discard both empty".into(),
-        };
-    };
-
-    let Some(metadata) = (registry.metadata_for)(&code) else {
-        return EngineOutcome::Rejected {
-            reason: format!("EncounterCardRevealed: unknown card code: {code:?}").into(),
-        };
-    };
-    resolve_encounter_card(cx, investigator, code, metadata, Owner::EncounterDeck)
-}
 
 /// A treachery is **persistent** (stays in play after its Revelation,
 /// owning its own disposition) iff it has at least one ability whose
@@ -105,8 +47,7 @@ pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
 
 /// Shared post-draw resolution helper. Frames the per-card 5-step
 /// sub-sequence's steps 3 (Revelation) and 4 (disposition: treachery discard /
-/// enemy spawn) for an already-drawn encounter card. Called by
-/// `encounter_card_revealed` (the `EngineRecord::EncounterCardRevealed` path),
+/// enemy spawn) for an already-drawn encounter card. Called
 /// by the Mythos draw chain (`draw_encounter_card_into_frame`, driven by the
 /// [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame), and by card effects that
 /// draw from the encounter deck (agenda 01106's reverse, Drawn to the Flame
@@ -166,7 +107,7 @@ pub(crate) fn resolve_encounter_card(
     metadata: &CardMetadata,
     owner: Owner,
 ) -> EngineOutcome {
-    // Emit BEFORE Revelation resolves — see caveat in encounter_card_revealed.
+    // Emit BEFORE Revelation resolves — see the mid-resolution caveat above.
     cx.events.push(Event::CardRevealed {
         investigator,
         code: code.clone(),
@@ -232,7 +173,7 @@ pub(super) fn begin_encounter_card(
         other => {
             return EngineOutcome::Rejected {
                 reason: format!(
-                    "EncounterCardRevealed: invalid encounter card type {other:?}; \
+                    "resolve_encounter_card: invalid encounter card type {other:?}; \
                      encounter decks contain only treachery and enemy cards",
                 )
                 .into(),
@@ -246,7 +187,8 @@ pub(super) fn begin_encounter_card(
         disposition,
         revelation_resolved: false,
     });
-    emit::queue_event(cx, &TimingEvent::EncounterCardDrawn { investigator, code })
+    emit::queue_event(cx, &TimingEvent::EncounterCardDrawn { investigator, code });
+    EngineOutcome::Done
 }
 
 /// Resolve the drawn card `code`'s Revelation for `investigator`: the resolve
@@ -318,7 +260,7 @@ pub(super) fn push_revelation(
 
 /// Spawn one encounter-deck enemy into play.
 ///
-/// Called by [`encounter_card_revealed`] after `Event::CardRevealed`
+/// Called after `Event::CardRevealed`
 /// has fired and any [`Trigger::Revelation`](card_dsl::dsl::Trigger::Revelation)
 /// abilities on the enemy have resolved.
 ///
@@ -618,8 +560,7 @@ fn spawn_enemy_engaging(
 }
 
 /// Fisher-Yates shuffle of the shared encounter deck using the
-/// shared deterministic RNG. Used by [`encounter_deck_shuffled`] and
-/// by [`reshuffle_encounter_discard`].
+/// shared deterministic RNG. Used by [`reshuffle_encounter_discard`].
 ///
 /// Emits [`Event::EncounterDeckShuffled`] iff the deck had at least
 /// 2 cards (a 0- or 1-card deck has nothing to permute).
@@ -638,12 +579,7 @@ pub(super) fn shuffle_encounter_deck(cx: &mut Cx) {
 /// deck runs empty, and by card effects that "Shuffle the encounter discard
 /// pile into the encounter deck." (agenda 01106's reverse).
 ///
-/// Does NOT push an `EngineRecord::EncounterDeckShuffled` to the
-/// action log — mid-handler reshuffles rely on RNG determinism for
-/// replay rather than log entries, mirroring the existing
-/// player-deck pattern. The `EngineRecord` variant is reserved for
-/// explicit shuffle actions (future "shuffle X into the encounter
-/// deck" effects).
+/// Nothing is logged for the shuffle: it replays from the seeded RNG.
 pub(crate) fn reshuffle_encounter_discard(cx: &mut Cx) {
     cx.state
         .encounter_deck
@@ -746,8 +682,7 @@ pub(super) fn resume_encounter_draw(cx: &mut Cx, response: &InputResponse) -> En
 ///
 /// - On the first step (`chain_count == 0`) or when the last-drawn card surged
 ///   (`surge_pending`), draw the next card via [`draw_encounter_card_into_frame`]
-///   — which bumps `chain_count`, enforces [`MAX_SURGE_CHAIN`], runs the peril
-///   check, records `surge_pending` for the next step, and pushes the card's
+///   — which bumps `chain_count`, enforces [`MAX_SURGE_CHAIN`], records `surge_pending` for the next step, and pushes the card's
 ///   disposition + Revelation frames for the loop to resolve. The
 ///   [`EncounterCard`](crate::state::Continuation::EncounterCard) disposal re-exposes this
 ///   `PlayerDraw` frame, so the chain continues here.
@@ -780,7 +715,7 @@ pub(super) fn drive_player_draw(cx: &mut Cx) -> EngineOutcome {
 /// the Mythos surge chain: bump the topmost
 /// [`Continuation::PlayerDraw`](crate::state::Continuation::PlayerDraw)
 /// frame's `chain_count`, enforce
-/// [`MAX_SURGE_CHAIN`], [`draw_encounter_top`], run the peril check, record the
+/// [`MAX_SURGE_CHAIN`], [`draw_encounter_top`], record the
 /// drawn card's `surge` bit back onto the `PlayerDraw` frame (so the next
 /// [`drive_player_draw`] step knows whether to draw again), then push the card's
 /// disposition + Revelation frames via [`resolve_encounter_card`]. Returns its
@@ -857,8 +792,9 @@ fn draw_encounter_card_into_frame(cx: &mut Cx, investigator: InvestigatorId) -> 
         .top_mut::<PlayerDrawFrame>()
         .surge_pending = surges;
 
-    // Step 2: Check for the peril keyword on the drawn card.
-    skill_test::peril_check(cx, &code, investigator, metadata.peril());
+    // Step 2 is "Check for the peril keyword on the drawn card."
+    // TODO(#139): while a peril card resolves, the other investigators cannot
+    // play cards, trigger abilities, or commit to the drawer's skill tests.
 
     // Step 3 + 4: Push the disposition + Revelation frames; the `drive` loop
     // resolves them, then disposes of the card.

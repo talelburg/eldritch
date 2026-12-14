@@ -7,10 +7,8 @@
 //! [`ScenarioRegistry`] of function pointers, and the host hands it to
 //! every [`apply`](crate::engine::apply) inside a
 //! [`Registries`](crate::engine::Registries).
-//! The engine watches `GameState.ending` for a `None`->`Some`
-//! transition during an apply (a push-model latch set at discrete
-//! trigger sites); on that transition it looks up the active
-//! scenario's module and runs its `apply_resolution`.
+//! Each apply looks the active scenario's module up once. When the scenario's
+//! ending finishes, the engine runs that module's `apply_resolution`.
 //!
 //! # Why function pointers, not `dyn Trait`?
 //!
@@ -227,14 +225,15 @@ pub struct ScenarioModule {
     /// populates encounter / act / agenda decks, sets chaos-bag
     /// modifiers, etc.
     pub setup: fn() -> GameState,
-    /// Apply the resolution's effects (XP, trauma, scenario-end cleanup).
-    /// Called by [`apply`](crate::engine::apply) exactly once, when the
-    /// engine observes `GameState.ending` transition from `None` to
-    /// `Some` during an apply. Receives the events buffer so changes are
-    /// observable to clients.
+    /// The scenario's own hook on its ending. Called by
+    /// [`apply`](crate::engine::apply) exactly once, when the ending finishes:
+    /// after the "when the game ends" abilities have resolved and the
+    /// victory-point locations are in the victory display. Receives the events
+    /// buffer so changes are observable to clients.
     ///
-    /// It may be a no-op. TODO(#766): record each resolution in the campaign
-    /// log.
+    /// The one shipped scenario's is a no-op, so no experience, trauma or
+    /// campaign log is applied. TODO(#766): record each resolution in the
+    /// campaign log.
     pub apply_resolution: fn(ScenarioEnding, &mut GameState, &mut Vec<Event>),
     /// This scenario's [`LocationLayout`]. Read when a set-aside location
     /// enters play, which is the only moment both of a connection's

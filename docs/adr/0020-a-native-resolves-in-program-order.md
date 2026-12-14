@@ -24,7 +24,7 @@ The rule survives ADR 0008's migration without revisiting. Once `EnemyDefeated` 
 
 After the deferral, the board the native can see is not the board the pending frames will leave. **A `state()` read after the deferral makes the native `Rejected`**, and the apply's snapshot rollback undoes everything. So does an exit that returns a value (`take_encounter_top`, `discard_from_play`, `spend_uses`, `move_horror`, and the rest): a placeholder would lie to the caller, and a continuation closure can't ride a frame that serializes. `cards()` stays allowed, because the registry doesn't change during an apply.
 
-**A deferred exit returns `Done`, meaning queued**, as [ADR 0003](0003-emitting-a-timing-point-queues-abilities.md) defines it for an emit. Op preconditions are not checked up front. An op that turns out `Rejected` when the tail runs it rejects the whole apply, which rolls back cleanly. Choose-before-write is unchanged: a suspend after the deferral is a suspend after a write.
+**A deferred exit returns `Done`, meaning queued**, in the sense [ADR 0003](0003-emitting-a-timing-point-queues-abilities.md) gives the word. Op preconditions are not checked up front. An op that turns out `Rejected` when the tail runs it rejects the whole apply, which rolls back cleanly. Choose-before-write is unchanged: a suspend after the deferral is a suspend after a write.
 
 The tail frame is Driven and completes under a latched ending, because it is mandatory resolution already under way. It also counts as a queued ability for the phase-anchor assertion. It holds the native's tag, its ops and a cursor, and serializes like every other frame.
 
@@ -42,4 +42,4 @@ The tail frame is Driven and completes under a latched ending, because it is man
 
 **(C) Keep #1189's refusal.** It catches the bug, but it leaves two clocks. The next card that prints "take harm, then X" would have to be written in reverse order or split into two natives.
 
-*Folded: #1205, #151, #1309.*
+*Folded: #1205, #151, #1309, #1486.*

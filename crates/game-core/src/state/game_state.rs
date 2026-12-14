@@ -611,12 +611,9 @@ pub enum Lifetime {
     /// Stamped today only by the engine exits that register a
     /// [`LastingEffect`]. The evaluator's `Modify` arm still refuses every
     /// scope but `ThisSkillTest`, so no [`RecordedModifier`] carries it yet;
-    /// the remaining lifetimes ADR 0005 names — until end of turn
-    /// ([`ModifierScope::ThisTurn`]), until end of phase (Encyclopedia
-    /// 01042) — arrive with the effects that record them. TODO(#572): the
-    /// turn-scoped one.
-    ///
-    /// [`ModifierScope::ThisTurn`]: card_dsl::dsl::ModifierScope::ThisTurn
+    /// the remaining lifetimes ADR 0005 names — until end of turn, until end
+    /// of phase (Encyclopedia 01042) — arrive with the effects that record
+    /// them. TODO(#572): the turn-scoped one.
     Round,
 }
 
@@ -995,8 +992,7 @@ impl GameState {
     /// (`BTreeMap` iteration), so callers that compare or index replay
     /// deterministically.
     ///
-    /// The single reading of "engaged with you", shared by the kernel's
-    /// [`Quantity::EngagedEnemies`](card_dsl::dsl::Quantity::EngagedEnemies) count
+    /// The single reading of "engaged with you", shared by the kernel
     /// and by card predicates in the `cards` crate (Machete 01020), so the
     /// filter has one copy to keep right.
     ///

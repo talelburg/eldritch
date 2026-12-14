@@ -868,8 +868,8 @@ impl Continuation {
                 ScenarioEndDisposition::Complete,
             ),
             // The ending emits `GameEnd` when driven, then rests at `Finalize`
-            // for the apply boundary — the only place holding the scenario
-            // registry — to pop. It is the ending itself, so it completes.
+            // for the apply boundary (`finalize_scenario_end`) to pop. It is
+            // the ending itself, so it completes.
             Continuation::ScenarioEnd(ScenarioEndFrame { step }) => (
                 match step {
                     ScenarioEndStep::EmitGameEnd => FrameActivity::Driven,
@@ -3018,8 +3018,8 @@ pub struct DealDamageFrame {
 /// Cover Up: You suffer 1 mental trauma"* — whose forced abilities drain
 /// *above* it, possibly across an `apply` boundary (the interactive
 /// acknowledge). When it is exposed again at
-/// [`Finalize`](ScenarioEndStep::Finalize) the apply boundary — the only place
-/// holding the [`ScenarioRegistry`](crate::scenario::ScenarioRegistry) — pops
+/// [`Finalize`](ScenarioEndStep::Finalize) the apply boundary
+/// (`finalize_scenario_end`, once the `drive` loop has nothing left to run) pops
 /// it and runs the victory-display scan + the module's `apply_resolution`.
 ///
 /// That shape is also what makes `GameEnd` a **bare milestone**, and so

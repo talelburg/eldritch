@@ -257,7 +257,8 @@ fn begin_move(
             location: from,
             destination,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// The departure's own impact: the engaged enemies that ride along (or
@@ -405,16 +406,14 @@ pub(in crate::engine::dispatch) fn resume_move_enter(cx: &mut Cx) -> EngineOutco
     // and before the entered-location forced window, so an "after you enter"
     // forced ability sees the engagement already established.
     engagement::engage_ready_enemies_on_enter(cx, investigator, destination);
-    // Terminal step: the entered location's Forced on-enter abilities are queued,
-    // and that outcome becomes the move's outcome. This runs *after* the move is
-    // applied, so if it returns Rejected, `apply`'s structural rollback restores
-    // the pre-move state — the partial mutation above is safe (same reliance on
-    // the apply-loop snapshot that `play_card` documents).
+    // Terminal step: the entered location's Forced on-enter abilities are queued
+    // in tail position (ADR 0003), so they resolve with the move already applied.
     emit::queue_event(
         cx,
         &TimingEvent::EnteredLocation {
             investigator,
             location: destination,
         },
-    )
+    );
+    EngineOutcome::Done
 }

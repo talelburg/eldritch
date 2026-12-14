@@ -104,23 +104,3 @@ fn modify_records_source_when_ctx_has_one() {
     assert_eq!(outcome, EngineOutcome::Done);
     assert_eq!(state.recorded_modifiers[0].source, Some(src));
 }
-
-#[test]
-fn modify_with_this_turn_scope_rejects_with_todo() {
-    let mut state = GameStateBuilder::new().build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::modify(Stat::Willpower, 1, ModifierScope::ThisTurn),
-        ctx(1),
-    );
-    match outcome {
-        EngineOutcome::Rejected { reason } => {
-            assert!(
-                reason.contains("ThisTurn"),
-                "reason should mention ThisTurn: {reason:?}",
-            );
-        }
-        _ => panic!("expected Rejected"),
-    }
-}

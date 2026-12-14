@@ -9,8 +9,7 @@
 //!
 //! - [`state`] — pure data: [`GameState`](state::GameState) and the entities it contains.
 //! - [`action`] — the [`Action`](action::Action) enum (the alphabet of the action log),
-//!   split into [`PlayerAction`](action::PlayerAction) (human input) and [`EngineRecord`](action::EngineRecord)
-//!   (engine-recorded RNG and system events).
+//!   which wraps a [`PlayerAction`](action::PlayerAction) (human input).
 //! - [`event`] — the [`Event`](event::Event) enum (state-change records emitted by the
 //!   engine as actions resolve).
 //! - [`engine`] — the [`apply`](engine::apply) loop and

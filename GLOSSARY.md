@@ -150,7 +150,7 @@ _Avoid_: "Perform" for the cost-and-attack-of-opportunity half, and "take" for r
 
 **Queued ability**:
 An ability whose continuation frame is on the stack but whose effect has not run. Emitting a timing point *queues* its forced and reaction abilities; it does not resolve them. A caller's own work after the emit therefore runs **before** those abilities unless it rides a resumption frame; see `docs/adr/0003-emitting-a-timing-point-queues-abilities.md`.
-_Avoid_: saying an emit "fires" or "resolves" abilities, and reading `EngineOutcome::Done` from one as "nothing happened" — that reading orphaned agenda 01107's forced Ghoul movement for an entire scenario.
+_Avoid_: saying an emit "fires" or "resolves" abilities, and reading an emit's return as "nothing happened" — that reading orphaned agenda 01107's forced Ghoul movement for an entire scenario.
 
 **Base value**:
 A quantity before any modifier applies. Per the Rules Reference: *"Base value is the value of an element before any modifiers are applied. Unless otherwise specified, the base value of an element derived from a card is the value printed on that card."* Usually the printed number, but a card can **replace** it — Duke 02014's *"You attack with a base [combat] skill of 4"* — and modifiers still stack on top of the replacement.

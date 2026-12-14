@@ -8,7 +8,8 @@
 //! binary pins the two teardowns that honour the mark: the ST.8 one, and the
 //! abandonment of a test whose target left play, which no Core card
 //! reaches between the ST.3 mark and ST.6 — so the abandoning native here
-//! takes the target out of play itself.
+//! takes the target out of play itself. It also pins the marked card the
+//! teardown cannot discard, because it cannot leave play.
 //!
 //! Synthetic cards only (ADR 0016). Its own integration-test binary, so its
 //! `MockRegistry` gets a process to itself.
@@ -18,7 +19,9 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot};
-use card_dsl::dsl::{self, Ability, ChaosSymbol, RevealClause};
+use card_dsl::dsl::{
+    self, Ability, ChaosSymbol, CmpOp, Condition, Quantity, Restriction, RevealClause,
+};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries};
@@ -37,6 +40,9 @@ const MARKING: &str = "MOCK-DA-MARK";
 /// Mock weapon: as [`MARKING`], and the same clause also discards the attacked
 /// enemy, so the test is abandoned before ST.6.
 const ABANDONING: &str = "MOCK-DA-ABANDON";
+
+/// Mock weapon: as [`MARKING`], and it cannot leave play.
+const PINNED: &str = "MOCK-DA-PINNED";
 
 const MARK_TAG: &str = "MOCK-DA-MARK:mark";
 const ABANDON_TAG: &str = "MOCK-DA-ABANDON:mark-and-discard-target";
@@ -112,8 +118,20 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(weapon_metadata(MARKING))
             .with_card(weapon_metadata(ABANDONING))
+            .with_card(weapon_metadata(PINNED))
             .with_abilities(MARKING, || fight_with_skull_clause(MARK_TAG))
             .with_abilities(ABANDONING, || fight_with_skull_clause(ABANDON_TAG))
+            .with_abilities(PINNED, || {
+                let mut abilities = fight_with_skull_clause(MARK_TAG);
+                abilities.push(dsl::constant(dsl::restrict(Restriction::CannotLeavePlay {
+                    while_: Condition::Compare {
+                        quantity: Quantity::HorrorOnSource,
+                        op: CmpOp::Ge,
+                        value: 0,
+                    },
+                })));
+                abilities
+            })
             .with_native_effect(MARK_TAG, mark)
             .with_native_effect(ABANDON_TAG, mark_and_discard_target)
             .build(),
@@ -147,17 +165,22 @@ fn board(weapon: &str, token: ChaosToken) -> GameState {
 
 /// Fight with `weapon`, committing nothing, back to the turn menu.
 fn attack(weapon: &str, token: ChaosToken) -> TestSession {
+    let session = commit_to_attack(weapon, token);
+    session.assert_at_turn_menu(INV);
+    session
+}
+
+/// Fight with `weapon`, committing nothing.
+fn commit_to_attack(weapon: &str, token: ChaosToken) -> TestSession {
     let state = board(weapon, token);
     let card = state.in_play(INV, weapon);
-    let session = TestSession::new(state, registries())
+    TestSession::new(state, registries())
         .take(&TurnAction::ActivateAbility {
             investigator: INV,
             source: AbilitySource::InPlay(card),
             address: AbilityAddress::Printed(0),
         })
-        .commit(&[]);
-    session.assert_at_turn_menu(INV);
-    session
+        .commit(&[])
 }
 
 #[test]
@@ -198,5 +221,18 @@ fn a_test_abandoned_because_its_target_left_play_still_discards_the_marked_card(
     assert_eq!(
         session.state().investigators[&INV].discard,
         vec![CardCode::new(ABANDONING)]
+    );
+}
+
+/// `glossary/Cannot.md`: *"The word "cannot" is absolute, and cannot be
+/// countermanded by other abilities."* No corpus card is both marked and
+/// pinned, so the teardown rejects rather than dropping the discard unseen.
+#[test]
+fn a_marked_card_that_cannot_leave_play_is_rejected_as_the_test_ends() {
+    let session = commit_to_attack(PINNED, ChaosToken::Skull);
+    let reason = session.expect_rejected();
+    assert!(
+        reason.contains("cannot leave play"),
+        "unexpected reject reason: {reason:?}",
     );
 }

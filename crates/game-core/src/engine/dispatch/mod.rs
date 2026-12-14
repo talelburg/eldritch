@@ -2,12 +2,11 @@
 //! stack, and [`resolve_input`]'s routing of an answer to the prompt on top.
 //!
 //! An action mutates the state in place and pushes the resulting events onto
-//! the events buffer, returning the [`EngineOutcome`]. The entry points are
-//! split by `Action` bucket: [`apply_player_action`] for human-initiated
-//! actions, [`apply_engine_record`] for engine-emitted ones. The handlers
-//! themselves live in the submodules.
+//! the events buffer, returning the [`EngineOutcome`]. [`apply_player_action`]
+//! is the entry point for a logged action; the handlers themselves live in the
+//! submodules.
 
-use crate::action::{EngineRecord, InputResponse, PlayerAction, RosterEntry};
+use crate::action::{InputResponse, PlayerAction, RosterEntry};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::enumerate::TurnAction;
 use crate::engine::outcome::EngineOutcome;
@@ -399,8 +398,8 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // (ADR 0021).
             Continuation::EffectBase(_) => evaluator::close_effect_base(cx),
             // The ending at rest (Inert at `Finalize`): the loop has nothing to
-            // drive, and hands the frame to the apply boundary, which holds the
-            // `ScenarioRegistry`.
+            // drive, and leaves the frame to the apply boundary
+            // (`finalize_scenario_end`).
             Continuation::ScenarioEnd(_) if top.profile().activity == FrameActivity::Inert => {
                 return EngineOutcome::Done
             }
@@ -412,7 +411,8 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             Continuation::ScenarioEnd(_) => {
                 cx.state.continuations.top_mut::<ScenarioEndFrame>().step =
                     ScenarioEndStep::Finalize;
-                emit::queue_event(cx, &TimingEvent::GameEnd)
+                emit::queue_event(cx, &TimingEvent::GameEnd);
+                EngineOutcome::Done
             }
             // A hand-discard cost being paid: prompt for the card, or
             // discard a lone candidate and pop, exposing the parked effect.
@@ -512,37 +512,6 @@ fn resume_action_resolution(cx: &mut Cx) -> EngineOutcome {
 /// action log that follows is `ResolveInput`-only.
 pub(crate) fn seat_and_open(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -> EngineOutcome {
     let outcome = phases::start_scenario(cx, roster, lead);
-    drive(cx, outcome)
-}
-
-/// Apply an [`EngineRecord`] to the state, pushing events.
-///
-/// Runs the main [`drive`] loop at the tail (mirroring [`apply_player_action`]):
-/// `EncounterCardRevealed` pushes a [`Continuation::EncounterCard`]
-/// disposition frame plus the card's Revelation effect frames for the loop to
-/// step, rather than resolving synchronously.
-///
-/// Rejected while a prompt is outstanding — the gate [`resolve_input`] has,
-/// inverted. A record in a replay log only ever sits where the engine was at
-/// rest, never between a prompt and its answer; applied there, it would run
-/// beneath the prompt and leave it stranded.
-pub(super) fn apply_engine_record(cx: &mut Cx, record: &EngineRecord) -> EngineOutcome {
-    if let Some(top) = cx.state.continuations.top().filter(|t| t.awaits_input()) {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "engine record {record:?} cannot be applied while a prompt is outstanding \
-                 (the top frame awaits input: {top:?})"
-            )
-            .into(),
-        };
-    }
-    let outcome = match record {
-        EngineRecord::DeckShuffled { investigator } => cards::deck_shuffled(cx, *investigator),
-        EngineRecord::EncounterDeckShuffled => encounter::encounter_deck_shuffled(cx),
-        EngineRecord::EncounterCardRevealed { investigator } => {
-            encounter::encounter_card_revealed(cx, *investigator)
-        }
-    };
     drive(cx, outcome)
 }
 

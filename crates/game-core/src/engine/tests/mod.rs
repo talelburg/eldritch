@@ -2,7 +2,7 @@ use card_dsl::card_data::ClueValue;
 use card_dsl::dsl::{IntExpr, Stat};
 
 use super::*;
-use crate::action::{EngineRecord, InputResponse, PlayerAction};
+use crate::action::{InputResponse, PlayerAction};
 use crate::event::{FailureReason, SuccessReason};
 use crate::scenario::ScenarioId;
 use crate::state::{

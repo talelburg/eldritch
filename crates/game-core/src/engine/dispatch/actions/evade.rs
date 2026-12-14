@@ -163,8 +163,8 @@ pub(in crate::engine::dispatch) fn after_test(
     );
     // The test's step loop owns the suspension channel: it yields to the
     // coordinator this pushes, as it does to the Investigate follow-up's
-    // discovery, and `queue_event` itself never suspends.
-    let _ = evade_enemy(cx, investigator, enemy_id);
+    // discovery.
+    evade_enemy(cx, investigator, enemy_id);
 }
 
 /// **`investigator` evades `enemy_id`**: the one evade exit, which every way
@@ -179,18 +179,14 @@ pub(in crate::engine::dispatch) fn after_test(
 /// enemy is evaded and an `after` one (Pickpocketing) once it has. **Queues;
 /// does not resolve** (ADR 0003): a caller with work after the evasion puts it
 /// on a frame beneath this one.
-pub(crate) fn evade_enemy(
-    cx: &mut Cx,
-    investigator: InvestigatorId,
-    enemy_id: EnemyId,
-) -> EngineOutcome {
+pub(crate) fn evade_enemy(cx: &mut Cx, investigator: InvestigatorId, enemy_id: EnemyId) {
     emit::queue_event(
         cx,
         &TimingEvent::EnemyEvaded {
             investigator,
             enemy: enemy_id,
         },
-    )
+    );
 }
 
 /// The evasion's own impact, the resolve step of [`TimingEvent::EnemyEvaded`]:

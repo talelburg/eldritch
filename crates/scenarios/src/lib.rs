@@ -1,8 +1,7 @@
-//! Scenarios and campaigns for Eldritch.
+//! Scenarios for Eldritch.
 //!
 //! Each scenario is a Rust module exposing `setup` and
-//! `apply_resolution`. Campaigns orchestrate scenarios with branching
-//! rules and a typed campaign log.
+//! `apply_resolution`. Nothing links one scenario to the next.
 //!
 //! # Engine integration
 //!
