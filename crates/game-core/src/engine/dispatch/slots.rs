@@ -444,7 +444,7 @@ pub(super) fn resume_slot_discard(cx: &mut Cx, response: &InputResponse) -> Engi
         .clone();
     let Some(card) = card else {
         // Elimination is the only thing that empties a `SlotDiscard` frame (see
-        // `Continuation::take_play_in_progress`), and it cannot run while this
+        // `Continuation::take_limbo_cards`), and it cannot run while this
         // prompt is outstanding: the frame awaits input, so every action but its
         // own `ResolveInput` is refused.
         unreachable!(

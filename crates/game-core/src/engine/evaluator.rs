@@ -60,8 +60,8 @@ use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
     AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardCode, CardInstanceId,
     Continuation, DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectOrigin,
-    EffectPrompt, EmitStep, EnemyId, GameState, InvestigatorId, Lifetime, LocationId, Owner,
-    PlayFromHandFrame, RecordedModifier, ResolvedTest, Status,
+    EffectPrompt, EmitStep, EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId,
+    Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest, Status,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
@@ -1662,14 +1662,15 @@ fn apply_attach_self_to_location(cx: &mut Cx) -> EngineOutcome {
         };
     };
     // Validated: take the card off its frame so it is re-homed, not discarded.
-    let (code, owner) = cx
+    let code = cx
         .state
         .continuations
         .frames_mut()
         .nth(frame_idx)
-        .and_then(|frame| frame.take_play_in_progress(investigator))
+        .and_then(PlayFromHandFrame::downcast_mut)
+        .and_then(|play| play.card.take())
         .expect("AttachSelfToLocation: the located frame still holds its card");
-    threat_area::attach_to_location(cx, location, code, owner);
+    threat_area::attach_to_location(cx, location, code, Owner::Investigator(investigator));
     EngineOutcome::Done
 }
 

@@ -32,7 +32,7 @@ use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Status};
 use game_core::test_support::{
-    location, seat, BoardLookup as _, Seat, Share, StagedEnemy, TestSession,
+    self, location, seat, BoardLookup as _, Seat, Share, StagedEnemy, TestSession,
 };
 
 /// Emergency Cache (01088): non-fast event, `OnPlay` gain 3 resources → provokes.
@@ -268,7 +268,7 @@ fn aoo_that_defeats_the_player_suppresses_the_event_effect() {
         "the mid-play event was removed from the game with its owner (RR p.10 step 1)"
     );
     assert!(
-        state.play_in_progress().is_none(),
+        test_support::play_in_progress(&state).is_none(),
         "elimination swept the in-progress play off its frame"
     );
 }
@@ -307,7 +307,7 @@ fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
         "the asset left hand when the play commenced (RR Appendix I step 3)"
     );
     assert_eq!(
-        state.play_in_progress().map(|(_, c)| c.clone()),
+        test_support::play_in_progress(state).map(|(_, c)| c.clone()),
         Some(CardCode::new(MACHETE)),
         "the asset rides its frame while the AoO window is open — no hand index \
          to go stale (#565)",
@@ -370,7 +370,7 @@ fn aoo_that_defeats_the_player_mid_asset_play_leaves_no_asset_in_play() {
         "elimination swept the un-entered asset off its frame and out of the game"
     );
     assert!(
-        state.play_in_progress().is_none(),
+        test_support::play_in_progress(&state).is_none(),
         "no play is left in progress after the sweep"
     );
 }

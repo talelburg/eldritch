@@ -640,7 +640,7 @@ pub enum ActionResume {
     /// frame across the whole `AoO` suspension, and its code re-derives the
     /// destination + `OnPlay` abilities from the registry on resume.
     PlayCard {
-        /// The card mid-play — see [`Continuation::play_in_progress`].
+        /// The card mid-play — see [`Continuation::take_limbo_cards`].
         card: Option<CardCode>,
     },
 }
@@ -952,145 +952,123 @@ impl Continuation {
         }
     }
 
-    /// The card this frame holds mid-play, with its controller, if any.
+    /// Take every **limbo** card of `investigator`'s off this frame, each with
+    /// its owner, leaving the frame in place holding nothing of theirs.
     ///
-    /// Between Rules Reference Appendix I steps 3 and 4 a played card is in **no
-    /// zone**: it has left hand ("the card commences being played") and is not
-    /// yet "placed in play, or in its owner's discard pile if it's an event".
-    /// The frame driving the play holds it for that stretch and hands it on —
-    /// [`ActionResolution`](Self::ActionResolution) with an
-    /// [`ActionResume::PlayCard`] across the attack-of-opportunity loop, then
-    /// [`PlayFromHand`](Self::PlayFromHand) across the `OnPlay` effect, then
-    /// [`SlotDiscard`](Self::SlotDiscard) across a make-room prompt. Exactly one
-    /// frame holds a given card at a time, and the hand-off always pops the
-    /// frame it came from.
+    /// A card in limbo is in no zone (`glossary/Limbo.md`), so elimination's
+    /// hand/deck/discard drain cannot reach it: its sweep asks this of every
+    /// frame on the stack. Exhaustive with no wildcard, over the frames and over
+    /// the [`ActionResume`] inside an action resolution, so a new one does not
+    /// compile until it has answered. A frame that only *names* a card
+    /// that is somewhere else (a window candidate, a test's origin card, an
+    /// advancing act's code) holds none. A [`NativeTail`](Self::NativeTail) can
+    /// carry a card an op has yet to place, but only one the encounter deck
+    /// owns, so it answers none for every investigator.
     ///
-    /// `None` for every other frame, and for a play frame whose card has already
-    /// been taken — [`take_play_in_progress`](Self::take_play_in_progress) is the
-    /// only taker that does not pop the frame. See
-    /// `docs/adr/0002-in-progress-play-lives-on-its-frame.md`.
-    #[must_use]
-    pub fn play_in_progress(&self) -> Option<(InvestigatorId, &CardCode)> {
-        match self {
-            Continuation::ActionResolution(ActionResolutionFrame {
-                investigator,
-                resume: ActionResume::PlayCard { card },
-            })
-            | Continuation::PlayFromHand(PlayFromHandFrame { investigator, card }) => {
-                card.as_ref().map(|c| (*investigator, c))
-            }
-            // Same role, different payload: this frame holds the whole instance,
-            // so the code is read off it.
-            Continuation::SlotDiscard(SlotDiscardFrame {
-                investigator, card, ..
-            }) => card.as_ref().map(|c| (*investigator, &c.code)),
-            _ => None,
-        }
-    }
-
-    /// Take `investigator`'s in-progress play off this frame, leaving the frame
-    /// in place holding nothing. Returns `None` when the frame is not a play
-    /// frame, belongs to someone else, or has already been emptied.
+    /// Three kinds of card are in limbo:
+    ///
+    /// - an **in-progress play**, between Rules Reference Appendix I steps 3 and
+    ///   4, which is the player's own card. One frame at a time holds it, and
+    ///   each hand-off pops the frame it came from:
+    ///   [`ActionResolution`](Self::ActionResolution) across the
+    ///   attack-of-opportunity loop, then [`PlayFromHand`](Self::PlayFromHand)
+    ///   across the `OnPlay` effect, then [`SlotDiscard`](Self::SlotDiscard)
+    ///   across a make-room prompt. TODO(#649): the rules put a play in limbo
+    ///   only after its attacks of opportunity. A `SlotDiscard` also holds an
+    ///   asset that is entering without being played (see [`AssetEntry`]), so
+    ///   its card comes back with the owner the instance records: Lita Chantler
+    ///   01117, whose control is being taken, is the scenario's.
+    /// - a **committed card**, on the [`SkillTest`](Self::SkillTest) it was
+    ///   committed to, whoever is performing it. It is its committer's, so other
+    ///   committers' cards stay for the test's teardown. Its
+    ///   [destination](CommittedCard::destination) is dropped: elimination
+    ///   removes it from the game wherever ST.8 would have sent it.
+    /// - a **resolving encounter card**, on its
+    ///   [`EncounterCard`](Self::EncounterCard), if `investigator` owns it: an
+    ///   encounter-cardtype weakness they drew. One the encounter deck owns
+    ///   stays, and the frame's own disposal files it.
     ///
     /// Taking rather than copying is what keeps the frame's own disposal from
-    /// placing a card that something else already placed. Two callers do so, and
-    /// they reach different frames:
-    ///
-    /// - **elimination's sweep** walks *every* frame of the eliminated
-    ///   investigator (Rules Reference p.10, step 1: their owned cards are
-    ///   removed from the game — and a card mid-play is in no zone, so the
-    ///   hand/deck/discard drain cannot reach it);
-    /// - **`Effect::AttachSelfToLocation`** takes from one
-    ///   [`PlayFromHand`](Self::PlayFromHand) frame only — its own (Barricade
-    ///   01038 re-homing itself rather than discarding).
-    ///
-    /// So an [`ActionResolution`](Self::ActionResolution) or
-    /// [`SlotDiscard`](Self::SlotDiscard) frame is emptied by elimination alone,
-    /// which is what lets their resume paths treat "emptied" and "controller is
-    /// no longer `Active`" as the same condition.
-    ///
-    /// **The card comes back with its owner**, because where a card in no zone
-    /// is finally placed is a question about its owner rather than about the
-    /// frame that was holding it. A card being played from hand is the
-    /// player's own; a card riding a [`SlotDiscard`](Self::SlotDiscard) frame
-    /// may be one a [`TakeControl`](card_dsl::dsl::Effect::TakeControl) lifted off
-    /// the board, and that one keeps the owner it entered play with.
-    pub fn take_play_in_progress(
-        &mut self,
-        investigator: InvestigatorId,
-    ) -> Option<(CardCode, Owner)> {
-        match self {
+    /// placing a card elimination has already removed from the game. Nothing
+    /// but elimination empties an `ActionResolution` or a `SlotDiscard` frame in
+    /// place, which is what lets their resume paths treat "emptied" and
+    /// "controller is no longer `Active`" as the same condition. See
+    /// `docs/adr/0002-in-progress-play-lives-on-its-frame.md`.
+    pub fn take_limbo_cards(&mut self, investigator: InvestigatorId) -> Vec<(CardCode, Owner)> {
+        let own = Owner::Investigator(investigator);
+        let held = match self {
             Continuation::ActionResolution(ActionResolutionFrame {
-                investigator: owner,
-                resume: ActionResume::PlayCard { card },
-            })
-            | Continuation::PlayFromHand(PlayFromHandFrame {
-                investigator: owner,
+                investigator: player,
+                resume,
+            }) => match resume {
+                ActionResume::PlayCard { card } => card
+                    .take_if(|_| *player == investigator)
+                    .map(|code| (code, own)),
+                ActionResume::Move { .. }
+                | ActionResume::Investigate
+                | ActionResume::Resource
+                | ActionResume::Engage { .. }
+                | ActionResume::Draw
+                | ActionResume::Fight { .. }
+                | ActionResume::Evade { .. }
+                | ActionResume::ActivateAbility { .. } => None,
+            },
+            Continuation::PlayFromHand(PlayFromHandFrame {
+                investigator: player,
                 card,
-            }) if *owner == investigator => card
-                .take()
-                .map(|code| (code, Owner::Investigator(investigator))),
+            }) => card
+                .take_if(|_| *player == investigator)
+                .map(|code| (code, own)),
             Continuation::SlotDiscard(SlotDiscardFrame {
-                investigator: owner,
+                investigator: player,
                 card,
-                ..
-            }) if *owner == investigator => card.take().map(|c| (c.code, c.owner)),
-            _ => None,
-        }
-    }
-
-    /// Take the encounter-cardtype weakness `investigator` owns off this frame,
-    /// if it is an [`EncounterCard`](Self::EncounterCard) frame whose card is
-    /// theirs and still on it. `None` otherwise — in particular for every card
-    /// drawn from the encounter deck, which no investigator owns.
-    ///
-    /// The third sibling of [`take_play_in_progress`](Self::take_play_in_progress):
-    /// a drawn weakness resolving as an encounter card is in limbo, like a
-    /// treachery from the encounter deck (`glossary/Limbo.md`: *"A treachery
-    /// card enters limbo after it is drawn, while its revelation ability is
-    /// being resolved."*), but it is its bearer's card, so elimination removes
-    /// it from the game with the rest of theirs. Taking rather than copying
-    /// keeps the frame's own disposal from filing it into a discard pile that
-    /// elimination has already removed (ADR 0002).
-    pub fn take_resolving_weakness(&mut self, investigator: InvestigatorId) -> Option<CardCode> {
-        match self {
-            Continuation::EncounterCard(EncounterCardFrame { card, owner, .. })
-                if *owner == Owner::Investigator(investigator) =>
-            {
-                card.take()
+                entry: _,
+            }) => card
+                .take_if(|_| *player == investigator)
+                .map(|asset| (asset.code, asset.owner)),
+            Continuation::EncounterCard(EncounterCardFrame { card, owner, .. }) => {
+                card.take_if(|_| *owner == own).map(|code| (code, own))
             }
-            _ => None,
-        }
-    }
-
-    /// Take the cards `investigator` committed off this frame's skill test,
-    /// whoever is performing it, and leave every other committer's card where
-    /// it is. Returns an empty `Vec` when the frame is not a
-    /// [`SkillTest`](Self::SkillTest) or holds none of `investigator`'s cards.
-    /// A card's [destination](CommittedCard::destination) is dropped:
-    /// elimination removes it from the game wherever ST.8 would have sent it.
-    /// A card another investigator committed is still theirs, so the test's
-    /// teardown discards it to its owner's pile.
-    ///
-    /// The sibling of [`take_play_in_progress`](Self::take_play_in_progress),
-    /// for the other card state that is in **no zone**: a card committed to a
-    /// skill test is in limbo, "no longer considered to be in any
-    /// investigator's hand" but not yet in a discard pile (Rules Reference
-    /// glossary, "Limbo"), so elimination's hand/deck/discard drain cannot
-    /// reach it either. Taking rather than copying keeps the ST.8 teardown from
-    /// discarding a card that step 1 has already removed from the game — same
-    /// order-independence argument as the play sweep.
-    pub fn take_committed_cards(&mut self, investigator: InvestigatorId) -> Vec<CardCode> {
-        match self {
-            Continuation::SkillTest(t) => {
-                let (theirs, others): (Vec<_>, Vec<_>) = mem::take(&mut t.committed)
+            Continuation::SkillTest(test) => {
+                let (theirs, others): (Vec<_>, Vec<_>) = mem::take(&mut test.committed)
                     .into_iter()
                     .partition(|c| c.committer == investigator);
-                t.committed = others;
-                theirs.into_iter().map(|c| c.code).collect()
+                test.committed = others;
+                return theirs.into_iter().map(|c| (c.code, own)).collect();
             }
-            _ => Vec::new(),
-        }
+            Continuation::TimingPointWindow(_)
+            | Continuation::FastWindow(_)
+            | Continuation::AdvanceReverse(_)
+            | Continuation::AcknowledgeForced(_)
+            | Continuation::AcknowledgeDraw(_)
+            | Continuation::HunterMove(_)
+            | Continuation::EngagementTie(_)
+            | Continuation::TurnChoice(_)
+            | Continuation::HandSizeDiscard(_)
+            | Continuation::EmitEvent(_)
+            | Continuation::TimingPoint(_)
+            | Continuation::SubstitutionPrompt(_)
+            | Continuation::Mulligan(_)
+            | Continuation::EncounterDraw(_)
+            | Continuation::PlayerDraw(_)
+            | Continuation::MoveEnter(_)
+            | Continuation::AdditionalActionChoice(_)
+            | Continuation::HandDiscardCost(_)
+            | Continuation::ClueAllocation(_)
+            | Continuation::MythosPhase(_)
+            | Continuation::InvestigationPhase(_)
+            | Continuation::EnemyPhase(_)
+            | Continuation::UpkeepPhase(_)
+            | Continuation::InvestigatorTurn(_)
+            | Continuation::AttackLoop(_)
+            | Continuation::DealDamage(_)
+            | Continuation::Effect(_)
+            | Continuation::ScenarioEnd(_)
+            | Continuation::Elimination(_)
+            | Continuation::NativeTail(_)
+            | Continuation::EffectBase(_) => None,
+        };
+        held.into_iter().collect()
     }
 
     /// Whether the frame is the mandatory forced-ability run. `false` for reaction
@@ -3391,7 +3369,7 @@ pub struct PlayerDrawFrame {
 /// that card as if it were just drawn from the encounter deck"*).
 /// While it rides this frame it is in **limbo**, in no zone, so elimination
 /// takes a bearer's weakness off it
-/// ([`take_resolving_weakness`](Continuation::take_resolving_weakness)).
+/// ([`take_limbo_cards`](Continuation::take_limbo_cards)).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EncounterCardFrame {
     /// The drawn card's code, disposed of at teardown. `None` once
@@ -3426,7 +3404,7 @@ pub struct EncounterCardFrame {
 pub struct PlayFromHandFrame {
     /// The playing investigator.
     pub investigator: InvestigatorId,
-    /// The card mid-play — see [`Continuation::play_in_progress`].
+    /// The card mid-play — see [`Continuation::take_limbo_cards`].
     pub card: Option<CardCode>,
 }
 
@@ -3446,7 +3424,7 @@ pub struct SlotDiscardFrame {
     /// The investigator playing the asset, taking control of it, or having it
     /// put into their threat area.
     pub investigator: InvestigatorId,
-    /// The asset mid-entry — see [`Continuation::play_in_progress`].
+    /// The asset mid-entry — see [`Continuation::take_limbo_cards`].
     ///
     /// A whole [`CardInPlay`] rather than a bare code: the frame's
     /// job is to hold the card that is in no zone (ADR 0002), and the

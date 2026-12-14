@@ -18,7 +18,7 @@ use game_core::state::{
     CardCode, CardInstanceId, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Status,
     Zone,
 };
-use game_core::test_support::{location, seat, Seat, TestSession};
+use game_core::test_support::{self, location, seat, Seat, TestSession};
 use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
 
 /// Holy Rosary (01059) — Mystic asset, +1 willpower constant.
@@ -325,7 +325,7 @@ fn normal_event_play_discards_exactly_once() {
         }
     );
     assert!(
-        result.state.play_in_progress().is_none(),
+        test_support::play_in_progress(&result.state).is_none(),
         "no play may be left in progress once it completes"
     );
 }

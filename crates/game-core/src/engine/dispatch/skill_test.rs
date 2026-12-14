@@ -2503,7 +2503,7 @@ enum TestEnd {
     /// his or her out-of-play areas (such as hand, deck, discard pile) are
     /// removed from the game"*) has already taken the performer's own
     /// committed cards off the test
-    /// ([`Continuation::take_committed_cards`]), so what is left is other
+    /// ([`Continuation::take_limbo_cards`]), so what is left is other
     /// committers', still theirs and discarded to their piles. The marked card
     /// is in play under the performer, so the same step removed it from the
     /// game and it is not discarded here.

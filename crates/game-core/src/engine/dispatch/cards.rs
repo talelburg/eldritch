@@ -1356,7 +1356,7 @@ pub(super) fn resume_play_card(
 /// [`Event::PlayCommenced`], remove the card from its zone, and hand it back to the
 /// caller, which parks it on the frame driving the play. Between here and
 /// step 4 the card is in no zone at all — see
-/// [`Continuation::play_in_progress`](crate::state::Continuation::play_in_progress).
+/// [`Continuation::take_limbo_cards`](crate::state::Continuation::take_limbo_cards).
 ///
 /// Asset and event alike: the step-3 wording draws no distinction, and carrying
 /// an asset on its frame is what keeps a mid-play hand shuffle (a Fast event

@@ -183,7 +183,7 @@ fn out_of_range_make_room_pick_is_rejected_and_keeps_the_prompt() {
     assert_eq!(inv.cards_in_play.len(), 2);
     assert!(inv.discard.is_empty());
     assert_eq!(
-        session.state().play_in_progress().map(|(_, c)| c.clone()),
+        test_support::play_in_progress(session.state()).map(|(_, c)| c.clone()),
         Some(CardCode::new(FLASHLIGHT)),
         "the mid-play asset rides the make-room prompt",
     );
