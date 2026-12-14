@@ -15,16 +15,16 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlElement};
 
-use crate::common::{self, BoardHandle};
+use crate::common::{self, BoardElement, BoardHandle};
 
 /// Mount the board on a `Hello` carrying `state`, and return its root.
-async fn mount_state(state: GameState) -> Element {
+async fn mount_state(state: GameState) -> BoardElement {
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
         &test_support::TEST_REGISTRY,
     )
     .await
-    .root
+    .into_root()
 }
 
 /// The `<section class="map">` under `root`.
@@ -357,7 +357,7 @@ async fn a_locations_popover_closes_while_its_menu_is_open() {
         vec![ChoiceOption::new(OptionId(0), "Investigate")
             .at(OptionTarget::Location(LocationId(10)))],
     );
-    let root = mount_interactive(study_game(), outcome).await.root;
+    let root = mount_interactive(study_game(), outcome).await.into_root();
     let node = map_in(&root)
         .query_selector(".map-location[data-loc=\"Study\"]")
         .expect("query")
@@ -449,7 +449,7 @@ async fn location_without_a_matching_option_is_not_actionable() {
         vec![ChoiceOption::new(OptionId(0), "Investigate")
             .at(OptionTarget::Location(LocationId(11)))],
     );
-    let root = mount_interactive(study_game(), outcome).await.root;
+    let root = mount_interactive(study_game(), outcome).await.into_root();
     assert!(!node_class(&root, "Study").contains("actionable"));
 }
 
@@ -470,7 +470,7 @@ async fn investigator_card_glows_for_a_reaction_anchored_to_it() {
         "You may trigger",
         vec![ChoiceOption::new(OptionId(0), "Trigger").at(OptionTarget::CardInstance(iid))],
     );
-    let root = mount_interactive(game, outcome).await.root;
+    let root = mount_interactive(game, outcome).await.into_root();
     let slot = root
         .query_selector(".investigator-card .card-slot")
         .expect("query")

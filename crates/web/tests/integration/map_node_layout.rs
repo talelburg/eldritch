@@ -24,7 +24,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlElement};
 
-use crate::common;
+use crate::common::{self, BoardElement};
 
 const PARLOR: LocationId = LocationId(5);
 const HALLWAY: LocationId = LocationId(6);
@@ -58,16 +58,16 @@ fn parlor_board(
 
 /// Mount the board with `state`, and return the root this mount put it in
 /// (each test mounts into the same document body).
-async fn mount(state: GameState) -> Element {
+async fn mount(state: GameState) -> BoardElement {
     mount_with(state, EngineOutcome::Done).await
 }
 
 /// As [`mount`], but with a live `outcome` so the board has options to anchor.
-async fn mount_with(state: GameState, outcome: EngineOutcome) -> Element {
+async fn mount_with(state: GameState, outcome: EngineOutcome) -> BoardElement {
     common::inject_style();
     common::mount_board(common::hello(state, outcome), &cards::TEST_REGISTRY)
         .await
-        .root
+        .into_root()
 }
 
 /// Assert every occupancy token in the Parlor node is inside the node's client

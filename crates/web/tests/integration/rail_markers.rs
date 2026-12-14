@@ -22,7 +22,7 @@ use game_core::test_support::{enemy, location, seat};
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common;
+use crate::common::{self, BoardElement};
 
 const STUDY: LocationId = LocationId(1);
 
@@ -60,18 +60,18 @@ fn two_at_the_study() -> GameState {
         .build()
 }
 
-async fn mount() -> Element {
+async fn mount() -> BoardElement {
     mount_on(crowded_study()).await
 }
 
-async fn mount_on(state: GameState) -> Element {
+async fn mount_on(state: GameState) -> BoardElement {
     common::inject_style();
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
         &cards::TEST_REGISTRY,
     )
     .await
-    .root
+    .into_root()
 }
 
 /// The marker inside the rail occupant `host` (`.inv-token` and so on).

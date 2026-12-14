@@ -20,7 +20,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common;
+use crate::common::{self, BoardElement};
 
 /// Measurements agree to within this many pixels (sub-pixel rounding).
 const SLACK: f64 = 1.0;
@@ -43,18 +43,16 @@ fn full_row() -> GameState {
 
 /// Mount the board on `state` as its creator, so the ⋯ menu shows (it offers
 /// Delete), as it does in the app, and return the board's `.game`.
-async fn mount(state: GameState) -> Element {
+async fn mount(state: GameState) -> BoardElement {
     common::inject_style();
     let mut client = common::hello(state, EngineOutcome::Done);
     client.game_id = Some(GameId::new("g-layout"));
-    let root = common::mount_board(client, &cards::TEST_REGISTRY)
-        .await
-        .root;
+    let board = common::mount_board(client, &cards::TEST_REGISTRY).await;
     assert!(
-        !common::absent(&root, ".board-menu .more-menu-toggle"),
+        !common::absent(&board.root, ".board-menu .more-menu-toggle"),
         "the ⋯ menu shows"
     );
-    common::one(&root, ".game")
+    board.into_element(|root| common::one(root, ".game"))
 }
 
 /// Where the row and the map start, from the top of the board.

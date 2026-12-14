@@ -23,7 +23,7 @@ use web::enemy_card::EnemyCard;
 use web::registry::provide_cards;
 use web_sys::Element;
 
-use crate::common;
+use crate::common::{self, BoardElement};
 
 /// Roland's .38 Special: "Uses (4 ammo)".
 const THIRTY_EIGHT: &str = "01006";
@@ -39,7 +39,7 @@ const GHOUL_MINION: &str = "01160";
 
 /// Roland with his .38 Special down to 3 ammo and a Beat Cop with 1 horror in
 /// play, and Cover Up in his threat area; the board's root.
-async fn rolands_dock() -> Element {
+async fn rolands_dock() -> BoardElement {
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(
@@ -57,7 +57,7 @@ async fn rolands_dock() -> Element {
         &cards::TEST_REGISTRY,
     )
     .await
-    .root
+    .into_root()
 }
 
 /// The value each badge of `kind` in `within` shows, in order.
@@ -134,7 +134,9 @@ async fn the_pointer_reaches_the_damage_and_horror_badges_in_the_dock() {
             .with_seat(seat(1).as_card("01001").in_play([(BEAT_COP, cop)]))
             .with_enemy(minion)
             .build();
-        let root = common::mount_game(state, EngineOutcome::Done).await.root;
+        let root = common::mount_game(state, EngineOutcome::Done)
+            .await
+            .into_root();
 
         for (zone, name, kind, text) in [
             (".in-play", "Beat Cop", "horror", "1 horror"),
@@ -164,7 +166,9 @@ async fn an_exhausted_cards_damage_badge_opens_its_popover_upright_at_the_pointe
         .with_seat(seat(1).as_card("01001").in_play([(BEAT_COP, cop)]))
         .with_enemy(minion)
         .build();
-    let root = common::mount_game(state, EngineOutcome::Done).await.root;
+    let root = common::mount_game(state, EngineOutcome::Done)
+        .await
+        .into_root();
 
     // In each quarter of the window the popover opens another way.
     for (x, y) in [(40, 30), (900, 30), (40, 500), (900, 500)] {
@@ -210,7 +214,9 @@ async fn an_enemys_stat_chip_opens_what_its_numbers_are() {
         .with_seat(seat(1).as_card("01001"))
         .with_enemy(minion)
         .build();
-    let root = common::mount_game(state, EngineOutcome::Done).await.root;
+    let root = common::mount_game(state, EngineOutcome::Done)
+        .await
+        .into_root();
     let slot = slot_named(&root, ".threat", "Ghoul Minion");
     common::fail_image(&common::one(&slot, "img")).await;
 
@@ -287,7 +293,7 @@ async fn the_horror_on_a_card_without_sanity_shows_on_its_image_and_its_tile() {
         &cards::TEST_REGISTRY,
     )
     .await
-    .root;
+    .into_root();
     let slot = slot_named(&root, ".threat", "The Necronomicon");
     assert_eq!(badges(&slot, "horror"), vec!["3"]);
 

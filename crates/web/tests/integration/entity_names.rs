@@ -29,7 +29,7 @@ async fn board_renders_card_and_location_names() {
         &cards::TEST_REGISTRY,
     )
     .await
-    .root;
+    .into_root();
 
     let text = root
         .query_selector(".board")

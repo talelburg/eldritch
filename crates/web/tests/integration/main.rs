@@ -6,8 +6,9 @@
 //! `cargo test` runs, and the files gated `target_arch = "wasm32"` build into
 //! the wasm binary that `wasm-pack test` runs in one headless-browser page.
 //!
-//! The browser tests share that page and nothing unmounts, so a test asserts
-//! only on the root it mounted, never on the whole document.
+//! The browser tests share that page, so a test asserts only on the root it
+//! mounted, never on the whole document. A board leaves the page when its test
+//! drops the handle (`common::BoardHandle`); anything else a test mounts stays.
 
 #[cfg(target_arch = "wasm32")]
 wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
@@ -78,6 +79,7 @@ mod tabs;
 mod tiles;
 mod tracking_warnings;
 mod turn_tracker;
+mod unmounting;
 mod unresumable;
 mod version_mismatch;
 mod your_games;

@@ -13,27 +13,25 @@ use game_core::engine::EngineOutcome;
 use game_core::state::GameStateBuilder;
 use game_core::test_support::seat;
 use wasm_bindgen_test::*;
-use web_sys::Element;
 
-use crate::common;
+use crate::common::{self, BoardElement};
 
 /// Machete: a Guardian asset.
 const MACHETE: &str = "01020";
 
 /// Roland Banks holding only Machete; Machete's hand slot.
-async fn machetes_slot() -> Element {
+async fn machetes_slot() -> BoardElement {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(seat(1).as_card("01001").hand([MACHETE]))
         .build();
-    let root = common::mount_board(
+    common::mount_board(
         common::hello(state, EngineOutcome::Done),
         &cards::TEST_REGISTRY,
     )
     .await
-    .root;
-    common::one(&root, ".dock .hand .hand-slot")
+    .into_element(|root| common::one(root, ".dock .hand .hand-slot"))
 }
 
 #[wasm_bindgen_test]
