@@ -263,3 +263,24 @@ fn each_investigator_gets_their_own_two_triggers_per_round() {
 
     assert_third_refused(friend_done, FRIEND);
 }
+
+/// *"(Limit twice per round.)"*, not per phase: Skids uses both in his turn, and
+/// the Enemy phase of the same round offers it to the friend alone.
+#[test]
+fn both_triggers_spent_in_one_phase_leave_none_in_the_next() {
+    let skids_done = pay_in(pay_in(board(HERE, SKIDS), SKIDS), SKIDS);
+    let round = skids_done.state().round;
+
+    let friends_turn = skids_done.take(&TurnAction::EndTurn).skip();
+    friends_turn.assert_at_turn_menu(FRIEND);
+    let enemy_phase = friends_turn.take(&TurnAction::EndTurn);
+
+    assert_eq!(enemy_phase.state().phase, Phase::Enemy);
+    assert_eq!(enemy_phase.state().round, round, "still the same round");
+    assert_eq!(
+        enemy_phase.offered_to(),
+        [Some(FRIEND)],
+        "{:?}",
+        enemy_phase.prompt()
+    );
+}

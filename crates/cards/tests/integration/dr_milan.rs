@@ -5,8 +5,10 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use cards::TEST_REGISTRIES;
+use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
+use game_core::event::Event;
 use game_core::state::{
     CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId,
     LocationId, Owner, SkillKind,
@@ -17,6 +19,8 @@ const DR_MILAN: &str = "01033";
 /// Obscuring Fog.
 const OBSCURING_FOG: &str = "01168";
 const INV: InvestigatorId = InvestigatorId(1);
+/// A second investigator, at the same location.
+const OTHER: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 /// Obscuring Fog's instance, attached to the Study. A seat cannot attach a
 /// card to a location, so its id is named here; seated cards are minted past
@@ -70,6 +74,12 @@ fn dr_milan_plus_one_intellect_succeeds_then_reaction_gains_resource() {
     // Investigate → commit nothing → intellect 1 + Dr. Milan's +1 = 2 ≥ shroud
     // 2 → success → clue discovered → after-investigate window suspends.
     let (window, dr_milan) = investigate_to_dr_milans_window(session);
+    assert_event!(window.events(), Event::SkillTestSucceeded { margin: 0, .. });
+    assert_eq!(
+        window.state().locations[&HERE].clues,
+        1,
+        "the clue is discovered at ST.7, after his reaction"
+    );
 
     // Fire the reaction → gain 1 resource → back to the turn menu.
     let resumed = window.pick(dr_milan);
@@ -121,4 +131,42 @@ fn obscuring_fog_forced_discard_precedes_dr_milan_reaction_window() {
     let resumed = window.pick(dr_milan);
     resumed.assert_at_turn_menu(INV);
     assert_eq!(resumed.state().locations[&HERE].clues, 0, "clue discovered");
+}
+
+/// `OTHER`, with intellect `intellect`, investigates the shroud-2 Study beside
+/// `INV`, who controls Dr. Milan. The session is back at `OTHER`'s turn menu, so
+/// Dr. Milan was not offered.
+fn another_investigates(intellect: i8) -> TestSession {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).at(HERE).in_play([DR_MILAN]))
+        .with_seat(seat(2).at(HERE).skill(SkillKind::Intellect, intellect))
+        .with_seating([INV, OTHER])
+        .with_location(test_support::location(HERE).clues(1))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(OTHER)
+        .session()
+        .take(&TurnAction::Investigate {
+            investigator: OTHER,
+        })
+        .commit(&[]);
+    session.assert_at_turn_menu(OTHER);
+    session
+}
+
+/// *"You get +1 \[intellect\]."*: "you" is his controller. Another
+/// investigator's intellect 1 against shroud 2 fails by 1.
+#[test]
+fn another_investigator_at_the_location_gets_no_intellect() {
+    let session = another_investigates(1);
+    assert_event!(session.events(), Event::SkillTestFailed { by: 1, .. });
+}
+
+/// *"After **you** successfully investigate"*: another investigator's success
+/// does not offer him, and his controller gains nothing.
+#[test]
+fn another_investigators_success_does_not_offer_his_reaction() {
+    let session = another_investigates(3);
+    assert_event!(session.events(), Event::SkillTestSucceeded { .. });
+    assert_eq!(session.state().investigators[&INV].resources, 5);
 }

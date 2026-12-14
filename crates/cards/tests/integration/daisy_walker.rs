@@ -22,8 +22,8 @@ use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::{self, ActionsAvailable, EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, DeckIndex, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, UseKind,
+    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, CommittedIndex, DeckIndex,
+    GameState, GameStateBuilder, InvestigatorId, LocationId, SkillKind, UseKind,
 };
 use game_core::test_support::{
     self, seat, uses, AnyKind, BoardLookup as _, CardSetup, Printed, Seat, TestSession,
@@ -41,6 +41,11 @@ const MEDICAL_TEXTS: &str = "01035";
 const FLASHLIGHT: &str = "01087";
 /// *"You may take an additional action during your turn."*
 const LEO_DE_LUCA: &str = "01048";
+/// Her weakness, *"Item. Tome."* `<b>Revelation</b> - Put The Necronomicon into
+/// play in your threat area, with 3 horror on it. …`
+const THE_NECRONOMICON: &str = "01009";
+/// `[willpower][willpower]`. *"If this test is successful, draw 1 card."*
+const GUTS: &str = "01089";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -431,4 +436,34 @@ fn the_elder_sign_draws_nothing_without_a_tome() {
     );
     assert_no_event!(session.events(), Event::CardsDrawn { .. });
     assert_eq!(hand_size(session.state()), 0);
+}
+
+/// *"each \[\[Tome\]\] you control"* counts a weakness: `glossary/Weakness.md`,
+/// *"Weaknesses with a player cardtype are controlled by their bearer."* The
+/// Necronomicon 01009 turns a revealed `[elder_sign]` into an `[auto_fail]`, so
+/// it has to arrive after the reveal: Guts' draw, which she resolves before the
+/// elder sign's, puts it in her threat area, and it is then her one Tome.
+#[test]
+fn the_elder_sign_counts_a_tome_that_is_a_weakness() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_chaos_bag(ChaosBag::new([ChaosToken::ElderSign]))
+        .with_location(test_support::location(HERE))
+        .with_seat(seat(1).as_card(DAISY).at(HERE).hand([GUTS]).deck([
+            THE_NECRONOMICON,
+            "90001",
+            "90002",
+        ]))
+        .open_turn(INV)
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 3)
+        .commit(&[GUTS])
+        .pick(OptionTarget::CommittedCard {
+            index: CommittedIndex(0),
+        });
+
+    session.assert_at_turn_menu(INV);
+    let daisy = &session.state().investigators[&INV];
+    assert_eq!(daisy.threat_area[0].code, CardCode::new(THE_NECRONOMICON));
+    assert_eq!(daisy.hand, [CardCode::new("90001")], "one Tome, one draw");
 }

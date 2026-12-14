@@ -243,6 +243,25 @@ fn no_reaction_is_offered_with_a_hand_of_only_weaknesses() {
     );
 }
 
+/// *"(Limit once per test/ability.)"*: used in one test, the reaction is offered
+/// again in the next, in the same turn.
+#[test]
+fn the_reaction_is_offered_again_in_the_next_test_of_the_turn() {
+    let session = willpower_test(
+        wendy().hand([EMERGENCY_CACHE, EMERGENCY_CACHE, EMERGENCY_CACHE]),
+        [ChaosToken::Numeric(0)],
+        4,
+        &[],
+    );
+    let reaction = wendys_card(&session);
+    let session = session.pick(reaction.clone()).pick(hand_card(0));
+    // The limit holds for the rest of this test.
+    session.assert_at_turn_menu(INV);
+
+    let session = session.test_skill(INV, SkillKind::Willpower, 4).commit(&[]);
+    assert_eq!(session.offered_at(&reaction), 1, "{:?}", session.prompt());
+}
+
 // ---- the elder sign --------------------------------------------------------
 
 /// Without the Amulet the elder sign is `+0`: willpower 4 passes 4 by 0 and

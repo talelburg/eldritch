@@ -24,6 +24,8 @@ use game_core::{assert_event, assert_event_count, assert_no_event};
 const EVIDENCE: &str = "01022";
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// A second investigator, at the same location.
+const OTHER: InvestigatorId = InvestigatorId(2);
 const ENEMY: EnemyId = EnemyId(100);
 const HERE: LocationId = LocationId(10);
 
@@ -291,4 +293,41 @@ fn window_offers_both_in_play_reaction_and_hand_evidence() {
     // Evidence! discovered its clue; Roland's reaction was skipped.
     assert_event!(session.events(), Event::CluePlaced { investigator, count: 1 } if *investigator == INV);
     assert_eq!(session.state().investigators[&INV].clues, 1);
+}
+
+/// *"Play after **you** defeat an enemy."*: another investigator's defeat at
+/// the holder's location does not offer it, with a clue there and the cost in
+/// hand.
+#[test]
+fn another_investigators_defeat_does_not_offer_evidence() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(holding_evidence())
+        .with_seat(seat(2).at(HERE))
+        .with_seating([INV, OTHER])
+        .with_enemy(
+            test_support::enemy(ENEMY)
+                .fight(1)
+                .health(1)
+                .engaged_with(OTHER),
+        )
+        .with_location(test_support::location(HERE).clues(2))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(OTHER)
+        .session()
+        .take(&TurnAction::Fight {
+            investigator: OTHER,
+            enemy: ENEMY,
+        })
+        .commit(&[]);
+
+    session.assert_at_turn_menu(OTHER);
+    assert_event!(
+        session.events(),
+        Event::EnemyDefeated { enemy, by: Some(by) } if *enemy == ENEMY && *by == OTHER
+    );
+    assert_eq!(
+        session.state().investigators[&INV].hand,
+        [CardCode::new(EVIDENCE)]
+    );
 }
