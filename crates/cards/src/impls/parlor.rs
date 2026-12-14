@@ -35,8 +35,9 @@
 //! - **The condition is a field on the `Grant`, never an `Effect::If` around
 //!   it.** A gated grant is silently invisible to the sweep, exactly as a gated
 //!   `Effect::Modify` is invisible to the modifier sweep (TODO(#679): sweep a
-//!   conditional constant modifier). The test below
-//!   pins the bare shape, as the back-side `Restrict` test already does.
+//!   conditional constant modifier). A wrapped grant fails the card tests in
+//!   `crates/cards/tests/integration/lita_parley.rs`, because nobody is offered
+//!   the Parley.
 //! - **The gate is board-global.** *"not controlled by a player"* asks about
 //!   Lita and about nobody's "you" — which is what lets it be answered at all,
 //!   since the sweep evaluates a grant's condition against the *recipient's*

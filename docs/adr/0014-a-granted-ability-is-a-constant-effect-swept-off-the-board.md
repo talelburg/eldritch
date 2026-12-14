@@ -68,10 +68,10 @@ So `Condition::ControlStatus { code, status }`, board-global by construction. **
 
 **A granted ability cannot carry a printed usage limit.** `CardInPlay::ability_usage` is a `BTreeMap<u8, _>` keyed by printed index — a JSON object key is a string, so an enum key does not survive the wire — and a granted ability has no printed index. `reject_untrackable_usage_limit` refuses one before any cost is paid, beside the same refusal for a source with no card instance (#699). No corpus grant prints a limit; the Parlor's Parley is unlimited.
 
-**`Effect::If { then: Grant }` is a trap.** It is silently invisible to the sweep. The variant's doc-comment says so, and each granting card's own test pins the bare shape, as `parlor.rs`'s back-side test already does for its `Restrict`.
+**`Effect::If { then: Grant }` is a trap.** It is silently invisible to the sweep. The variant's doc-comment says so, and the granting cards' card tests catch it, because a skipped grant leaves its ability out of the game: `lita_parley.rs` fails when the Parlor's grant is wrapped, and `lita_chantler.rs` when Lita's own is (`crates/cards/tests/integration/`).
 
 **The two grants are complements, and nothing enforces it.** 01115 grants while Lita is uncontrolled, 01117 while she is controlled, so exactly one fires. That is a property of the two cards agreeing, not of the mechanism: a third card granting to Lita would simply append. This is correct — `Gains.md` puts no cap on gained characteristics — but the engine has no notion of a grant *replacing* one, which is the shape to watch for.
 
 ---
 
-*Folded: #773, #977, #1038, #1127, #1186.*
+*Folded: #773, #977, #1038, #1127, #1186, #1501.*

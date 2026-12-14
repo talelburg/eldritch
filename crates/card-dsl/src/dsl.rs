@@ -2620,7 +2620,9 @@ pub enum Effect {
     /// [`Modify`](Self::Modify) (TODO(#679): a conditional constant modifier is
     /// skipped by the modified-value sweep), and two sweeps with different traversal
     /// power would give two answers to *"does this constant effect apply"*.
-    /// Each granting card's own test pins the bare shape.
+    /// A wrapped grant fails the granting card's card tests, because the ability
+    /// is never there to use: `lita_parley.rs` and `lita_chantler.rs` in
+    /// `crates/cards/tests/integration/`.
     ///
     /// # Who "you" is
     ///

@@ -62,8 +62,9 @@
 //! (<https://arkhamdb.com/card/01110>) reach only the Objective's timing, quoted
 //! above; nothing contests this cell.
 //!
-//! This objective is unit-tested here and played end to end in
-//! `crates/scenarios/tests/integration/the_gathering.rs`.
+//! This objective is tested in
+//! `crates/cards/tests/integration/act_advancement.rs` and played end to end in
+//! `crates/scenarios/tests/integration/the_gathering_resolutions.rs`.
 //!
 //! # Module gap
 //!
