@@ -1,5 +1,6 @@
 use super::*;
 use crate::state::GameStateBuilder;
+use crate::test_support;
 
 #[test]
 fn awaits_input_gates_suspensions_but_not_anchors() {
@@ -188,6 +189,61 @@ fn current_hand_size_discard_reads_the_frame() {
             remaining: vec![InvestigatorId(2), InvestigatorId(3)],
         }));
     assert_eq!(state.current_hand_size_discard(), Some(InvestigatorId(2)));
+}
+
+#[test]
+fn advance_step_reads_the_named_decks_own_frame() {
+    let advancing = |deck, step| {
+        Continuation::AdvanceReverse(AdvanceReverseFrame {
+            deck,
+            from: 0,
+            leaving_code: CardCode::new("_leaving"),
+            step,
+            trigger: AdvanceTrigger::Forced,
+        })
+    };
+    let mut state = GameStateBuilder::new().build();
+    assert_eq!(state.advance_step(AdvanceDeck::Act), None);
+
+    state.continuations = test_support::from_frames_unchecked([
+        advancing(AdvanceDeck::Agenda, AdvanceStep::FireReverse),
+        advancing(AdvanceDeck::Act, AdvanceStep::AwaitAck),
+    ]);
+
+    assert_eq!(
+        state.advance_step(AdvanceDeck::Agenda),
+        Some(AdvanceStep::FireReverse),
+        "not the act's, though it is topmost"
+    );
+    assert_eq!(
+        state.advance_step(AdvanceDeck::Act),
+        Some(AdvanceStep::AwaitAck)
+    );
+}
+
+#[test]
+fn unplaced_assignments_lists_every_deal_against_the_investigator() {
+    let deal = |investigator, damage| {
+        Continuation::DealDamage(DealDamageFrame {
+            investigator: InvestigatorId(investigator),
+            source: DamageSource::EmptyDeck,
+            direct: false,
+            assignment: Assignment {
+                investigator_damage: damage,
+                ..Assignment::default()
+            },
+            step: DealDamageStep::Announce,
+        })
+    };
+    let mut state = GameStateBuilder::new().build();
+    state.continuations = test_support::from_frames_unchecked([deal(1, 3), deal(2, 1), deal(1, 2)]);
+
+    let damage: Vec<u8> = state
+        .unplaced_assignments(InvestigatorId(1))
+        .map(|assignment| assignment.investigator_damage)
+        .collect();
+
+    assert_eq!(damage, [3, 2]);
 }
 
 #[test]

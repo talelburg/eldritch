@@ -23,7 +23,7 @@ use web::enemy_card::EnemyCard;
 use web::registry::provide_cards;
 use web_sys::Element;
 
-use crate::common::{self, BoardElement};
+use crate::common::{self, BoardElement, ViewElement};
 
 /// Roland's .38 Special: "Uses (4 ammo)".
 const THIRTY_EIGHT: &str = "01006";
@@ -321,7 +321,7 @@ async fn hovering_an_in_play_card_shows_its_card_image_at_native_size() {
 }
 
 /// Mount the .38 Special alone, `exhausted` or not, with 3 ammo; its slot.
-async fn thirty_eight(exhausted: bool) -> Element {
+async fn thirty_eight(exhausted: bool) -> ViewElement {
     let mut gun = CardInPlay::enter_play(
         CardCode::new(THIRTY_EIGHT),
         CardInstanceId(6),
@@ -335,7 +335,7 @@ async fn thirty_eight(exhausted: bool) -> Element {
         view! { <InPlayCardView instance=gun.clone()/> }
     });
     task::tick().await;
-    common::one(&root, ".card-slot")
+    root.into_one(".card-slot")
 }
 
 /// An exhausted .38 Special: its slot is marked exhausted (and so
@@ -359,14 +359,14 @@ async fn a_ready_card_is_not_marked_exhausted() {
 }
 
 /// Mount `enemy` as an engaged enemy; its slot.
-async fn engaged(enemy: Enemy) -> Element {
+async fn engaged(enemy: Enemy) -> ViewElement {
     let (_, root) = common::mount(move || {
         provide_cards(&cards::TEST_REGISTRY);
         common::provide_stub_images();
         view! { <EnemyCard enemy=enemy.clone()/> }
     });
     task::tick().await;
-    common::one(&root, ".card-slot")
+    root.into_one(".card-slot")
 }
 
 #[wasm_bindgen_test]
