@@ -2,9 +2,10 @@
 
 ## Status
 
-🟡 **In progress** (planned 2026-10-30). Every row below is a filed issue on the
-[milestone](https://github.com/talelburg/eldritch/milestone/9), and its blocking
-edges are wired on the tracker. The plan came out of the wayfinder map
+✅ **Closed 2026-12-14** (planned 2026-10-30). The server runs at
+[eldritch.gripe](https://eldritch.gripe), and two accounts played The Gathering
+on it; every issue on the [milestone](https://github.com/talelburg/eldritch/milestone/9)
+is closed. The plan came out of the wayfinder map
 [#1210](https://github.com/talelburg/eldritch/issues/1210). Each decision lives
 in the resolution comment of the map's ticket that made it, and each slice's
 body links the ticket it came from.
@@ -30,8 +31,6 @@ Gathering together, and any of them can drop and reconnect mid-game.
 
 ## Issues
 
-**Open:** every issue named in the Ordering below that isn't marked ✅.
-
 ### Closed
 
 | Issue | Work |
@@ -52,6 +51,8 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #581 | Seat identity on the wire: every answer names its investigator, each account gets its own messages, with #1230, PR #1297 |
 | #582 | Server error handling: a refusal carries no internal error text, its cause is logged with the game's id, and so is a game that couldn't be created; an answer the action log can't record is its own refusal, `Unrecordable`, which the client shows as an error rather than a retry; a connection that falls behind the room's broadcasts is sent a fresh `Hello` or `Lobby`, or closed as the events it missed would have closed it, PR #1412; slices #1410, #1411 |
 | #583 | Wire versioning: `Hello` carries the build, with #1230, PR #1297 |
+| #584 | Server hardening: the WebSocket upgrade refuses a foreign Origin, inbound frames are capped, the SQLite options are pinned, and a failed send doesn't panic, PR #1423; slices #1420, #1421, #1422 |
+| #585 | A failed *New game* shows a toast, a failed send ends the socket as a disconnect, and a malformed game link goes to "Your games", PR #1419; slices #1416, #1417, #1418 |
 | #586 | A seated investigator whose card the client's corpus can't resolve shows the version-mismatch view instead of panicking the board, PR #1424 |
 | #587 | `Hello` carries the whole event log, so a reconnect, reload, second tab or server restart shows every batch and the skill-test result a pause is confirming; the server decides each batch's header, and a loaded game's log equals the live one's with nothing new stored, PR #1406; slices #1404, #1405 |
 | #588 | A `PickMultiple` selection lasts as long as its prompt, so a rejected Confirm keeps it for a retry and the next prompt starts empty; the second click of a double-click doesn't reach a board button, PR #1427 |
@@ -101,12 +102,16 @@ Gathering together, and any of them can drop and reconnect mid-game.
 | #1364 | The game's symbols drawn as glyphs from the vendored `arkhamicons` font, in card text, on tile and card-face skill icons, and as the result modal's drawn token, PR #1374; slices #1372, #1373 |
 | #1381 | The event log names a searched or looked-at card, a mulligan's set-aside cards and a weakness set aside from an opening hand only to the account holding the investigator who looked; every other account and every viewer reads "a card", a mulligan's count or a masked code, decided at render against who holds the investigator now, PR #1388; slices #1386, #1387 |
 | #1403 | A frame costs the same at batch 300 as at batch 3: each reader re-renders only when what it shows changes, `use_store()` offers no whole-state `get`, and the event log renders an appended batch as one new row, re-rendering every row only for a `Hello` or a reassignment, PR #1407 |
+| #1425 | One fallible investigator-capacity lookup, shared by the engine's panic and the client's version-mismatch guard, PR #1428 |
+| #1426 | `store.rs`'s unit tests live in `store/tests/`, PR #1429 |
 | #1448 | The event log prints a skill test's outcome as its performer, skill, total, difficulty and margin, marking an automatic failure or success, and the skill-test panel shows the same numbers, PR #1455 |
 | #1449 | The skill-test panel's header and pill show the performer's total skill value against the difficulty from ST.1 on, and freeze on the result's numbers once it is logged; an account choosing cards to commit sees what its selection would make the total; the drawn token shows from its reveal, PR #1457 |
 | #1450 | The skill-test panel's header and pill, and the event log's line for a skill test's outcome, show the skill as the coloured icon card tiles show, titled with its name, PR #1458 |
 | #1451 | A card drawn from the encounter deck is shown before anything on it happens: the account answering for the drawer sees it in a modal and clicks Resolve, every other account sees the card alone, and Resolve takes it off every screen, PR #1460 |
 | #1452 | The dock's action pips tell a standard action (gold), an additional one (cyan) and a restricted additional one (cyan with a hole) apart, and an additional one's hover says what it is for, PR #1461 |
 | #1453 | One deal of damage and horror is one prompt, naming the attacking enemy, laid out on the cards with + and − and sent whole by Confirm; every account sees what is assigned as dashed tokens until it is placed. An investigator's damage and horror are tokens on their card, as an asset's are, and the Health and Sanity rows are gone, PR #1468; slices #1463, #1464, #1465, #1466, #1467 |
+| #1454 | The text fallback shows damage and horror on a card without health or sanity, PR #1469 |
+| #1244 | The phase-close sweep, PR #1484 |
 
 ## Ordering
 
@@ -130,9 +135,6 @@ tracker, and the tracker's dependency view is authoritative.
 **2. The wire break: #1229 (✅ PR #1280) + #1234 (✅ PR #1259) → #1230
 (✅ PR #1297).** One change to the wire format. #458, #581, #583 and #1194 close
 with it (all ✅ PR #1297).
-
-**→ The next architecture review** (#1145 step 5) is due now that #1230
-(✅ PR #1297) has landed, before phase 9 is scoped.
 
 **3. Rules fixes, after #1234 (✅ PR #1259).**
 
@@ -170,16 +172,15 @@ prompts stop prefixing the investigator's name) follows #1242 (✅ PR #1353).
 #1230 (✅ PR #1297), put the whole event log in `Hello`. #1232 (✅ PR #1415) follows #1230 (✅ PR #1297), #1140
 (✅ PR #1290) and #1241 (✅ PR #1349).
 
-**7. Hardening.** #584 after #1225 (✅ PR #1261), #585 after #1236 (✅ PR #1271),
+**7. Hardening.** #584 (✅ PR #1423) after #1225 (✅ PR #1261), #585 (✅ PR #1419) after #1236 (✅ PR #1271),
 #586 (✅ PR #1424) after #583 (✅ PR #1297), #588 (✅ PR #1427) after #458 (✅ PR #1297), and
 #1403 (✅ PR #1407).
 
-**8. Exit:** a two-account Gathering on the deployed host, then #1244.
+**8. Exit:** ✅ a two-account Gathering on the deployed host, then #1244 (✅ PR #1484).
 
 ## Open questions
 
-None. #1230's spec settles one question the rules don't answer: whether a pass
-still stands after another investigator plays a Fast card.
+None.
 
 ## Dependencies
 

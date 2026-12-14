@@ -26,7 +26,8 @@ prey clauses ingested silently as `Prey::Default`), #1133 (Amnesia 01096 with tw
 weaknesses in hand), #1138 (a `Quantity` counting enemies at a location, so The
 Gathering's skull is read live — The Midnight Masks 01120 and The Devourer Below
 01142 count over the board too), #1141 (simultaneously lethal damage and horror:
-the investigator chooses the trauma). Scoping proper happens when Phase 8 closes.
+the investigator chooses the trauma). The next architecture review (#1145 step 5)
+runs before this phase is scoped.
 
 ## Goal
 
@@ -47,7 +48,7 @@ From the 2026-05-01/02 strategy phase:
 
 ## Open questions
 
-⏳ **Scoping TBD.** When Phase 8 closes, file:
+⏳ **Scoping TBD.** When the phase is scoped, file:
 
 - **`Fact` enum scoping.** Every Night of the Zealot fact needs an enum variant. Audit the campaign rules to enumerate them.
 - **Campaign module structure.** Trait + impl, or function-table, or plain Rust module per campaign?

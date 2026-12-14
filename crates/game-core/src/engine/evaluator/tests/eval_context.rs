@@ -20,10 +20,8 @@ fn eval_context_round_trips_with_grouped_bindings() {
 }
 
 /// The context rides `GameState` inside a `Continuation::Effect` frame, so
-/// the source is part of the serialized shape. Nothing versions that shape:
-/// a change to it breaks persisted games, which are discarded rather than
-/// migrated. That is what makes the shape worth pinning.
-/// TODO(#583): version the wire format and schema.
+/// the source is part of the shape a client is sent. A stored game holds no
+/// state, so nothing on disk carries it.
 ///
 /// A **board** source is the case that needs the whole descriptor: an act
 /// carries no `CardInstanceId`, so a `CardInstanceId` projection would throw
