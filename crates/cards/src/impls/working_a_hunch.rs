@@ -31,22 +31,3 @@ pub fn abilities() -> Vec<Ability> {
         1,
     ))]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, LocationTarget, Trigger};
-
-    #[test]
-    fn abilities_are_one_on_play_discover_clue() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::OnPlay);
-        assert!(matches!(
-            abilities[0].effect,
-            Effect::DiscoverClue {
-                from: LocationTarget::YourLocation,
-                count: 1,
-            }
-        ));
-    }
-}

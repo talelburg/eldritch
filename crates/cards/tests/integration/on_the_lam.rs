@@ -18,6 +18,7 @@
 //! `Appendix_II_Timing_and_Gameplay.md` 3.3 exhausts only *"Upon completion of
 //! dealing the attack"*.
 
+use card_dsl::dsl::EventTiming;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -170,6 +171,9 @@ fn played_after_the_turn_begins() {
         "the cell after the turn begins offers On the Lam: {:?}",
         window.prompt(),
     );
+    // *"Play after your turn begins."* Nothing else happens between the two
+    // cells, so the board is the same in either.
+    assert_eq!(window.timing_cell(), Some(EventTiming::After));
     let before = window.state().investigators[&INV].actions_remaining;
     let session = play_on_the_lam(window);
     assert_event!(

@@ -187,9 +187,11 @@ fn the_search_must_take_dark_memory() {
             .deck([GUTS, DARK_MEMORY, GUTS, SHRIVELLING]),
     );
     let id = initiate(&s);
+    let actions_before = s.state().investigators[&INV].actions_remaining;
     let s = s.take(&search(id));
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
+    assert_eq!(inv.actions_remaining, actions_before, "[fast]: no action");
     assert_eq!(inv.hand, vec![CardCode::new(DARK_MEMORY)]);
     assert!(
         inv.cards_in_play

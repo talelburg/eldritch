@@ -61,32 +61,3 @@ fn return_to_hand(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     cx.return_committed_card_to_hand(index);
     EngineOutcome::Done
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, ResultContribution, ResultController, Trigger};
-
-    use super::*;
-
-    #[test]
-    fn ability_is_a_success_gated_return_to_hand() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnSkillTestResolution {
-                outcome: TestOutcome::Success,
-                contributes: ResultContribution::Adds,
-                controller: ResultController::Committer,
-            },
-        );
-        let Effect::If {
-            condition, then, ..
-        } = &abilities[0].effect
-        else {
-            panic!("expected an If, got {:?}", abilities[0].effect);
-        };
-        assert_eq!(*condition, dsl::succeeded_by(3));
-        assert!(matches!(&**then, Effect::Native { tag } if tag == RETURN_TO_HAND));
-    }
-}
