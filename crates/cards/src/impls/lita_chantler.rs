@@ -111,11 +111,11 @@
 //!
 //! # Module gap
 //!
-//! TODO(#609): promote the predicate to DSL vocabulary when a second card
-//! wants the same shape. The graduation triggers are **Grievous Wound 09027** (*"Play after you
+//! TODO(#609): promote the predicate to DSL vocabulary, with Machete 01020's.
+//! Two later cards want this exact shape: **Grievous Wound 09027** (*"Play after you
 //! successfully attack a non-\[\[Elite\]\] enemy using a \[\[Melee\]\] asset."*)
-//! and **Queen of Ash 12168**; the second of them arriving is the signal to
-//! turn "successful attack against a trait-filtered enemy" into a real pattern.
+//! and **Queen of Ash 12168**; they are why
+//! "successful attack against a trait-filtered enemy" should be a real pattern.
 //!
 //! # Rulings (`data/arkhamdb-faq/core/01117.md`, <https://arkhamdb.com/card/01117>)
 //!

@@ -436,7 +436,7 @@ pub enum CardKind {
     Asset {
         /// Card class.
         class: Class,
-        /// Resource cost to play (`None` for X-cost).
+        /// Resource cost to play, encoded as [`CardMetadata::play_cost`] says.
         cost: Option<i8>,
         /// XP cost in deckbuilding.
         xp: Option<u8>,

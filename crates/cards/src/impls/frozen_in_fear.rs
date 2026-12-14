@@ -50,8 +50,11 @@
 //!
 //! Neither is reachable in the current corpus — every implemented ability with
 //! a Move/Fight/Evade designator prints an action cost, and no granted-action
-//! effect exists — and taxing a zero-action ability needs a decision about an
-//! actor spending actions outside their own turn.
+//! effect exists. Outside the actor's own turn the tax can't be paid, so it
+//! makes the ability unusable there (Official FAQ 1.31): *"An investigator may
+//! lose actions via card effects outside of their turn, but may not voluntarily
+//! spend actions outside of their turn unless explicitly granted via a card
+//! effect."*
 //!
 //! TODO(#759): tax `[fast]` abilities with a bold Move/Fight/Evade designator.
 

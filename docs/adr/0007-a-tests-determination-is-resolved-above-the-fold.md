@@ -31,7 +31,7 @@ Finally, the revealed token's own contribution is a recorded row, as ADR 0005 sp
 
 **Substituting in the driver and leaving the token out of the fold** is the smaller change and was seriously considered. It leaves the clamp in the driver, the substitution in the driver, and the fold's documented stage 5 describing neither — code contradicting a shipped ADR, which is worse than a larger diff.
 
-**Resolving the elder sign's bonus to a literal when the token is revealed** was recommended during design on the reasoning that an elder sign is a printed constant with no live inputs. A sweep of all 106 investigators in the snapshot falsified it: twelve have a state-contingent modifier, and one of them, **Roland Banks 01001** (*"[elder_sign] effect: +1 for each clue on your location."*), is Core, in the corpus, and the only elder sign with a card impl today. Freezing it would have pinned his clue count across the ST.4 window — the staleness bug ADR 0005 exists to kill, reintroduced by the ticket completing it. Others: Agnes Baker 01004, Jenny Barnes 02003, Mark Harrigan 03001, Finn Edwards 04003, Norman Withers 08004, Bob Jenkins 08016, Lucius Galloway 11004, and two parallel investigators.
+**Resolving the elder sign's bonus to a literal when the token is revealed** was recommended during design on the reasoning that an elder sign is a printed constant with no live inputs. A sweep of all 106 investigators in the snapshot falsified it: twelve have a state-contingent modifier, and one of them, **Roland Banks 01001** (*"[elder_sign] effect: +1 for each clue on your location."*), is Core and in the corpus. Freezing it would have pinned his clue count across the ST.4 window — the staleness bug ADR 0005 exists to kill, reintroduced by the ticket completing it. Others: Agnes Baker 01004, Jenny Barnes 02003, Mark Harrigan 03001, Finn Edwards 04003, Norman Withers 08004, Bob Jenkins 08016, Lucius Galloway 11004, and two parallel investigators.
 
 ## Consequences
 
@@ -43,4 +43,4 @@ Finally, the revealed token's own contribution is a recorded row, as ADR 0005 sp
 
 An elder sign can carry a determination as well as a number. Its `TokenOutcome` has an `immediate` arm that runs at ST.4, and an `Effect::AutoResolve` there latches a determination exactly as a card's does. The row is evaluated from the investigator card and attributed to the token drawn, as the elder sign's bonus is. Wendy Adams 01005 is the first consumer (#780); Rex Murphy 02002 is the corpus consumer this ADR is written for. Father Mateo 04004 (*"[elder_sign] effect: You automatically succeed. …"*) is out of corpus but shows the plainest case: an elder sign whose modifier never decides the test, because the determination is resolved above the fold.
 
-*Folded: #776, #1086, #1448, #1470.*
+*Folded: #776, #1086, #1448, #1470, #1244.*

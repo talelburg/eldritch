@@ -18,6 +18,8 @@ The nesting is the whole reason, and it is invisible at every individual call si
 
 Elimination gains a sweep it never had. `run_elimination_steps` drained `cards_in_play`, owned threat-area weaknesses, `hand`, `deck` and `discard`, and never looked at the in-progress slot — so a controller defeated by the attack of opportunity its own Dynamite Blast provoked ended with the card in the *drained* discard pile of a defeated investigator and an empty `removed_from_game`. Frame-carried makes the sweep a walk of that investigator's continuation frames, which is order-independent and so immune to the flush-versus-teardown ordering that caused it.
 
-The state shape changes, and there is no wire or schema versioning yet (#583). Persisted games from before this change will not load. That is acceptable now and will not be later — it is an argument for #583 landing before real games exist, not against this shape.
+The state shape changes, and no stored game holds it: the server stores a game's creation inputs and its log of answers, never its state, and versions that format ([ADR 0022](0022-a-stored-game-is-its-inputs-and-a-checked-log.md)). A client compiled from another build is told so by the build id it is sent, rather than left to parse a state it doesn't know.
 
 This ADR covers only the **stale reference** half of the re-validation arc (#605) — what we store. The arc's other half, **stale verdict** (a scan-time conclusion acted on at fire time, #568), is deliberately not recorded here: moving a check from scan time to fire time is locally reversible, and the Rules Reference clause that governs it — "A triggered ability can only be initiated if its effect has the potential to change the game state, and its cost (if any) has the potential to be paid in full, taking active cost modifiers into account" — belongs in a doc-comment at the site that enforces it.
+
+*Folded: #1244.*

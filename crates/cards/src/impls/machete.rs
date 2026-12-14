@@ -40,8 +40,8 @@
 //!
 //! # Module gap
 //!
-//! TODO(#609): promote the condition to declarative vocab when a second card
-//! wants either half.
+//! TODO(#609): promote the condition to declarative vocab. Lita Chantler 01117
+//! is the second card that wants one like it.
 
 use card_dsl::dsl::{self, Ability, IntExpr};
 use game_core::engine::evaluator::EvalContext;

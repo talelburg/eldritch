@@ -12,7 +12,7 @@ Thursday's game is half-played. On Friday a PR adds a field to `GameState`. On S
 
 ## The replay checks
 
-Each log entry is a host-owned type, not an engine one, that records what it answered: the response, each picked option's `id`, `label`, `target` and `investigator` (and, in an assign answer, the damage and horror it was given), the answered prompt's `kind`, `target` and `responder` (not its text, since a copy-edit would break every saved game), and `RngState.draws` after the action applied. A `target` (`OptionTarget`), the `responder` (`Responder`) and the `kind` (`InputKind`) keep their engine serde form, like the roster, so renaming a variant fails a load as a deserialization error. Replay checks each entry in order:
+Each log entry is a host-owned type, not an engine one, that records who answered and what: the response, each picked option's `id`, `label`, `target` and `investigator` (and, in an assign answer, the damage and horror it was given), the answered prompt's `kind`, `target` and `responder` (not its text, since a copy-edit would break every saved game), and `RngState.draws` after the action applied. A `target` (`OptionTarget`), the `responder` (`Responder`) and the `kind` (`InputKind`) keep their engine serde form, like the roster, so renaming a variant fails a load as a deserialization error. Replay checks each entry in order:
 
 1. **The prompt is the one it answered.** The current prompt's identity must equal the recorded one. This is what catches an inserted prompt absorbing an old `Skip`. #1230's `prompt: seq` doesn't replace it: it guards a live submit from a stale tab, but during replay entry N always answers whatever sits at position N.
 2. **Each pick finds its option by (label, target, investigator)**, and replay answers with the id the option has now. Zero matches or several fails the load. Additions and reorderings survive, which matters because every new card adds options; a removed or renamed option fails. The investigator is in the key because a several-answerer window can offer two investigators the same label on the same anchor ([ADR 0019](0019-every-prompt-names-who-answers-it.md); `ChoiceOption::investigator`: *"Two options on one anchor offered to two investigators differ here."*).
@@ -23,7 +23,7 @@ Recording and checks 1 and 2 are one pure, I/O-free module, `protocol::logged_an
 
 ## An unresumable game is kept
 
-A load that fails a check returns `SessionError::Unresumable` with the game id and a reason: the version found, the fingerprint zone that differs, setup no longer running from the inputs, or the zero-based seq of the action that failed and why. `Ok(None)` stays "no such game". A partial replay is never served. The rows are left as they are, so rolling the deploy back recovers the game, which deleting it or falling back to the last good prefix would not. A rollback past the build that added a form of answer has the opposite effect: a game whose log holds one, such as an assign answer, can't load until the server rolls forward again. Only the current `format_version` loads, and no converter is written until real games exist to convert.
+A load that fails a check returns `SessionError::Unresumable` with the game id and a reason: the version found, no assignment stored beside the game ([ADR 0024](0024-a-lobby-is-separate-rows-until-start-and-the-assignment-sits-beside-the-stored-game.md)), the fingerprint zone that differs, setup no longer running from the inputs, or the zero-based seq of the action that failed and why. `Ok(None)` stays "no such game". A partial replay is never served. The rows are left as they are, so rolling the deploy back recovers the game, which deleting it or falling back to the last good prefix would not. A rollback past the build that added a form of answer has the opposite effect: a game whose log holds one, such as an assign answer, can't load until the server rolls forward again. Only the current `format_version` loads, and no converter is written until real games exist to convert.
 
 ## Considered options
 
@@ -37,4 +37,4 @@ A load that fails a check returns `SessionError::Unresumable` with the game id a
 
 **Snapshots** (#174) stay deferred. If one is ever built, it is a cache tagged with the build that wrote it and discarded on a mismatch, never the source of truth.
 
-*Folded: #1466.*
+*Folded: #1466, #1244.*

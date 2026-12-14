@@ -13,4 +13,6 @@ The allowlist is the `accounts` and `account_emails` tables in the server's SQLi
 
 ## Considered options
 
-**Keying an account on the provider's user id** (GitHub's numeric id, Google's `sub`), with the email used only to check the allowlist, was rejected. It is the conventional choice, and it makes Sam two accounts, one per provider, until a linking step joins them, which a friends-scale site would have to build and explain. Provider user ids are not stored at all. The cost is that whoever controls a verified address on the list is that account, so a friend who loses an address tells the host, who edits the entry.
+**Keying an account on the provider's user id** (GitHub's numeric id, Google's `sub`), with the email used only to check the allowlist, was rejected. It is the conventional choice, and it makes Sam two accounts, one per provider, until a linking step joins them, which a friends-scale site would have to build and explain. Provider user ids are not stored at all. The cost is that whoever controls a verified address on the list is that account, so a friend who loses an address tells the host, who takes it off the entry in the database: `server accounts` adds, disables and lists entries, and edits none.
+
+*Folded: #1244.*

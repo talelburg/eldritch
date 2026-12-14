@@ -6,7 +6,7 @@ The Ghoul Priest is why the rule has to be shaped this way. Act 01110's objectiv
 
 ## Considered options
 
-**Clearing the stack at latch time** was the first proposal and is wrong: it destroys the in-flight skill test mid-teardown, and for a terminal act it would destroy the lead investigator's own R1/R2 resolution choice printed on the advancing card's back (#593).
+**Clearing the stack at latch time** was the first proposal and is wrong: it destroys the in-flight skill test mid-teardown, and for a terminal act it would destroy the lead investigator's own R1/R2 resolution choice printed on the advancing card's back (act 01110).
 
 **Inserting a `ScenarioEnd` frame above the topmost framework frame** was rejected once the Ghoul Priest trace was written out. A single insertion index assumes the stack partitions into "in-flight above, framework below"; it does not, and every index that preserves the skill-test teardown also lets Roland's window open. Index 0 is the one position that assumes nothing, which is where the frame goes — but it is the gate, not the index, that does the cancelling.
 
@@ -28,4 +28,4 @@ The game-end acknowledge still prompts. Cover Up 01007's *"Forced – When the g
 
 The rule applies to every suspension the engine surfaces, not only to frames the loop reaches at its head: a step that rests its frame and suspends on it — Mythos step 1.4 parking on the encounter-draw prompt after step 1.3's doom crossed the terminal threshold — has that prompt dropped by the same predicate, or it would surface a cancelled frame's question for an ended scenario. That is why the loop is wrapped rather than merely gated at the top.
 
-*Folded: #151.*
+*Folded: #151, #1244.*
