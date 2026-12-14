@@ -73,7 +73,8 @@ pub enum DrawnToken {
         glyph: &'static Glyph,
         resolution: TokenResolution,
     },
-    /// A symbol token with no glyph, shown by its name as text.
+    /// A symbol token with no glyph, shown by its name as text. Every symbol has
+    /// a glyph, so nothing is shown this way.
     Named {
         name: String,
         resolution: TokenResolution,

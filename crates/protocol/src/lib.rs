@@ -303,7 +303,7 @@ pub enum Refusal {
     /// the store couldn't save it. Nothing changed, and the player may try
     /// again. The server logs the cause; none of it crosses the wire.
     Failed,
-    /// The engine accepted the answer but the action log has no form for it.
+    /// The engine accepted the answer but the action log can't record it.
     /// Nothing changed. It is a bug, not a transient failure: retrying fails
     /// the same way.
     Unrecordable,
