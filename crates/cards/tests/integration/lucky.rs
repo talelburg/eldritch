@@ -34,6 +34,8 @@ const RABBITS_FOOT: &str = "01075";
 const LEATHER_COAT: &str = "01072";
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// Another investigator, at the same location.
+const OTHER: InvestigatorId = InvestigatorId(2);
 /// A shroud-4 Study with 3 clues.
 const HERE: LocationId = LocationId(10);
 
@@ -124,6 +126,43 @@ fn turning_a_failure_into_a_success_means_no_after_failure_card_sees_it() {
         4,
         "Lucky! cost 1"
     );
+}
+
+#[test]
+fn its_bonus_applies_to_whichever_skill_is_tested() {
+    // Willpower 3 against 4 fails by 1; Lucky! makes it 5, a success by 1.
+    let window = board(3, &[LUCKY], ChaosToken::Numeric(0))
+        .test_skill(INV, SkillKind::Willpower, 4)
+        .commit(&[]);
+    let done = window.pick(in_hand(LUCKY));
+    done.assert_at_turn_menu(INV);
+    assert_event!(
+        done.events(),
+        Event::SkillTestSucceeded { investigator, skill: SkillKind::Willpower, margin: 1, .. }
+            if *investigator == INV
+    );
+}
+
+/// *"Play when you would fail"*: the holder's own test, not another
+/// investigator's. Lucky! has no icons either, so its holder is asked nothing.
+#[test]
+fn it_is_not_offered_when_another_investigator_would_fail() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).at(HERE).resources(5).hand([LUCKY]))
+        .with_seat(seat(2).at(HERE))
+        .with_location(test_support::location(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(OTHER)
+        .session()
+        .test_skill(OTHER, SkillKind::Willpower, 4)
+        .commit(&[]);
+    session.assert_at_turn_menu(OTHER);
+    assert_event!(
+        session.events(),
+        Event::SkillTestFailed { investigator, by: 1, .. } if *investigator == OTHER
+    );
+    assert_eq!(copies_in_hand(&session, LUCKY), 1, "never played");
 }
 
 #[test]

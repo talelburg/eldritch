@@ -99,6 +99,11 @@ fn intellect_ability_buffs_an_intellect_test() {
         Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
+    assert_eq!(
+        result.state().investigators[&INV].resources,
+        4,
+        "1 resource paid"
+    );
 }
 
 #[test]
@@ -115,6 +120,24 @@ fn willpower_ability_does_not_buff_an_intellect_test() {
     assert_event!(
         result.events(),
         Event::SkillTestFailed { investigator, skill: SkillKind::Intellect, by: 1, .. }
+            if *investigator == INV
+    );
+}
+
+#[test]
+fn intellect_ability_does_not_buff_a_willpower_test() {
+    // The row targets intellect; 3 willpower + 0 vs 4 → fail by 1.
+    let result = test_buying(
+        with_arcane_studies(5),
+        SkillKind::Willpower,
+        4,
+        INTELLECT_ABILITY,
+        1,
+    );
+
+    assert_event!(
+        result.events(),
+        Event::SkillTestFailed { investigator, skill: SkillKind::Willpower, by: 1, .. }
             if *investigator == INV
     );
 }
