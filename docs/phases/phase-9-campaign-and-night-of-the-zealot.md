@@ -9,12 +9,12 @@ authoritative): #75 (campaign log), #138/#139 (Surge / Peril), #575/#578 (spawn-
 location-index pipeline bugs, p1 — Ruth Turner 01141 is refused on a parser
 bug), #670 (the non-`Specific` spawn shapes and the spawning investigator's
 choice among valid locations — first consumers Acolyte 01169, Wizard of the Order
-01170 and The Masked Hunter 01121b, all Midnight Masks), #792 (doom on a card in
-play, and the phase-boundary forced scan that reaches it — 01169/01170 again), #577 (play-cost representation), #579 (ingestion-gaps
+01170 and The Masked Hunter 01121b, all Midnight Masks), #792 (doom on an enemy, and
+an enemy's enters-play timing point — 01169/01170 again), #577 (play-cost representation), #579 (ingestion-gaps
 umbrella), #679 (conditional constant modifiers — Screeching Byakhee 01175),
 #765 (`is_unique` / `permanent` / `restrictions` ingestion, p1 — deck import
-cannot validate without them), #766 (The Gathering's resolution fidelity: agenda
-01107's act-conditional back, act 01110's R1/R2 choice), #699 (usage limits on a
+cannot validate without them), #766 (what The Gathering's resolutions record: trauma,
+the resolution reached, and the lead earning Lita Chantler), #699 (usage limits on a
 location, act or agenda ability — eight Night of the Zealot location abilities
 print a limit), #783 (the deckbuilding validator, for imported decks), #862 (difficulty
 selection: the four chaos bags and the reference card's Hard/Expert face), #1062
@@ -26,7 +26,8 @@ prey clauses ingested silently as `Prey::Default`), #1133 (Amnesia 01096 with tw
 weaknesses in hand), #1138 (a `Quantity` counting enemies at a location, so The
 Gathering's skull is read live — The Midnight Masks 01120 and The Devourer Below
 01142 count over the board too), #1141 (simultaneously lethal damage and horror:
-the investigator chooses the trauma). Scoping proper happens when Phase 8 closes.
+the investigator chooses the trauma). The next architecture review (#1145 step 5)
+runs before this phase is scoped.
 
 ## Goal
 
@@ -47,7 +48,7 @@ From the 2026-05-01/02 strategy phase:
 
 ## Open questions
 
-⏳ **Scoping TBD.** When Phase 8 closes, file:
+⏳ **Scoping TBD.** When the phase is scoped, file:
 
 - **`Fact` enum scoping.** Every Night of the Zealot fact needs an enum variant. Audit the campaign rules to enumerate them.
 - **Campaign module structure.** Trait + impl, or function-table, or plain Rust module per campaign?

@@ -36,7 +36,7 @@ use crate::logged_answer::{LoggedResponse, ReplayFailure};
 ///
 /// `server` logs it at startup. `web` depends on `protocol` too, so a client
 /// reading it here gets the id its bundle was compiled with, from the same
-/// definition. TODO(#1226): the release build sets it to the commit sha.
+/// definition. The release build sets it to the commit sha.
 #[must_use]
 pub fn build_id() -> &'static str {
     option_env!("ELDRITCH_BUILD").unwrap_or("dev")

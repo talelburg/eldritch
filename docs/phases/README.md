@@ -21,7 +21,7 @@ When starting work on a new issue, read the relevant phase doc first. It's faste
 | 6 | Web client v0 | ✅ closed | [phase-6-web-client-v0.md](phase-6-web-client-v0.md) |
 | 7 | The Gathering | ✅ closed | [phase-7-the-gathering.md](phase-7-the-gathering.md) |
 | 7.5 | Investigator breadth | ✅ closed | [phase-7.5-investigator-breadth.md](phase-7.5-investigator-breadth.md) |
-| 8 | Multiplayer + auth | 🟡 in progress | [phase-8-multiplayer-and-auth.md](phase-8-multiplayer-and-auth.md) |
+| 8 | Multiplayer + auth | ✅ closed | [phase-8-multiplayer-and-auth.md](phase-8-multiplayer-and-auth.md) |
 | 9 | Campaign + Night of the Zealot | ⏳ planned | [phase-9-campaign-and-night-of-the-zealot.md](phase-9-campaign-and-night-of-the-zealot.md) |
 | 10 | Dunwich + iteration | ⏳ planned | [phase-10-dunwich-and-iteration.md](phase-10-dunwich-and-iteration.md) |
 
@@ -125,7 +125,7 @@ The sweep issue's PR works through these six items, and its description lists ev
    - An issue number appears only as `TODO(#N):`, or as `Regression for #N:` in test code. The first command lists every other `#N` in a comment. The second lists `Regression for #N:` outside a `tests/` directory, and each hit must sit in a `#[cfg(test)]` module. The third lists a `TODO(#N)` that is backticked or has no colon after it.
 
      ```sh
-     rg -nP '//.*(?<![\w&#])(?<!TODO\()(?<!Regression for )#\d+\b' crates/
+     rg -nP '//.*(?<![\w&#])(?<!TODO\()(?<!Regression for )#\d{1,5}\b' crates/
      rg -n 'Regression for #' crates/ --glob '!**/tests/**'
      rg -nP '//.*(`TODO\(#\d+\)|TODO\(#\d+\)(?!:))' crates/
      ```

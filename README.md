@@ -6,7 +6,7 @@ Digital simulator for the Arkham Horror Living Card Game. Lets a small group pla
 
 ## Status
 
-Early development. Not yet playable. Tracking work via issues and milestones; see the project board.
+In development. The Gathering is playable by one to four investigators with the five Core Set investigators, solo or with friends on a hosted server ([`docs/deploy.md`](docs/deploy.md)). Campaign play and deck import come next; [`docs/phases/`](docs/phases/README.md) has the plan.
 
 ## Quick start
 
@@ -49,8 +49,8 @@ crates/
 ├── game-core/           # rules engine, no I/O
 ├── cards/               # card definitions (DSL + Rust)
 ├── scenarios/           # scenario modules + campaign orchestrators
-├── protocol/            # client↔server wire messages
-├── server/              # Axum binary, websocket hub, persistence
+├── protocol/            # client↔server wire messages, the live game, the lobby
+├── server/              # Axum binary: sign-in, websocket hub, persistence
 ├── web/                 # Leptos WASM client
 └── card-data-pipeline/  # CLI for ingesting ArkhamDB metadata
 data/

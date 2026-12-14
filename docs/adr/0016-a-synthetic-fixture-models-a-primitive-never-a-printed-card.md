@@ -198,6 +198,7 @@ of the result, not a second copy to keep in sync.
 
 **`crates/scenarios/tests/` is scenario-level end-to-end only.** Its tests
 exercise scenario data in situ: the `the_gathering*` files, and
+`act_clues_per_investigator.rs`, `helper_commits.rs`, `st7_result_order.rs`,
 `issue_476_fast_window.rs` and `issue_482_advance.rs` beside them — `issue_482`
 drives the doom cascade through The Gathering's own agenda 01105 — and
 `test_registries.rs`, which checks that `scenarios::TEST_REGISTRIES` serves The
@@ -235,4 +236,4 @@ compile rather than because of `default-features = false`.
 
 ---
 
-*Folded: #868, #878, #1038, #1234.*
+*Folded: #868, #878, #1038, #1234, #1244.*

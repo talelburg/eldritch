@@ -46,9 +46,9 @@ use crate::state::{GameState, InvestigatorId};
 /// rejection here.
 ///
 /// - **Fight** — needs ≥1 enemy *at your location*. Scope is co-located, not
-///   engaged-only: per RR you choose an enemy at your location to attack and
-///   need not already be engaged (an Aloof enemy, or one engaged with another
-///   investigator in MP, is a legal target).
+///   engaged-only. `glossary/Fight_Action.md`: *"An investigator may fight any
+///   enemy at his or her location"*, so one engaged with another investigator
+///   is a legal target.
 /// - **Evade** — needs ≥1 enemy *engaged with you*. `glossary/Evade_Action.md`:
 ///   *"Unlike the fight and engage action, an investigator can only perform an
 ///   evade action against an enemy engaged with him or her."*

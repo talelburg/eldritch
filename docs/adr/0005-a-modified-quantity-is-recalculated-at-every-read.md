@@ -14,7 +14,7 @@ Beat Cop 01018 is why the read time matters rather than merely the arithmetic. `
 
 Most modifiers are true exactly while a card sits somewhere, so the scan over those places *is* the population and there is no bookkeeping to get wrong. It also disposes of the conditional cases for free, and there are many of them: Screeching Byakhee 01175 (*"While engaged with an investigator with remaining sanity 4 or fewer, Screeching Byakhee gets +1 fight and +1 evade."*) and Avian Thrall 02094 (*"While Avian Thrall is being attacked using a [[Ranged]], [[Firearm]], or [[Spell]] asset, it gets -3 fight."*) have no "applied" or "removed" moment to hook — they blink on and off as sanity drops or a different weapon is chosen.
 
-A minority have a lifetime decoupled from any zone, and those are recorded explicitly: `ThisSkillTest`, `ThisTurn`, until end of phase (Encyclopedia 01042 — *"[action] Exhaust Encyclopedia: Choose an investigator at your location. That investigator gets +2 to a skill of your choice until the end of the phase."*), the revealed chaos token's ±N, and the one-shot "+N for this attack" a weapon grants. There is nothing to scan for these; the asset stays in play and exhausted while the buff runs and expires independently of it.
+A minority have a lifetime decoupled from any zone, and those are recorded explicitly: `ThisSkillTest`, `ThisTurn`, until end of phase (Encyclopedia 01042 — *"[action] Exhaust Encyclopedia: Choose an investigator at your location. That investigator gets +2 to a skill of your choice until the end of the phase."*), the revealed chaos token's ±N, and the one-shot "+N for this attack" a weapon grants. There is nothing to scan for these; the asset stays in play and exhausted while the buff runs and expires independently of it. The engine's `Lifetime` holds the two that have an implemented card, the skill test and the round; the turn-long and phase-long ones arrive with the first cards that record them (#572 for the turn).
 
 Both populations feed one fold, and a recorded row stores its **expression**, not a resolved integer, evaluated at read time like the derived ones. Esoteric Formula 02254 forces this: *"You get +2 [willpower] for this attack for each clue on the attacked enemy."* Freezing that to a number at push time reintroduces the same class of bug one level down.
 
@@ -22,7 +22,7 @@ The scan sweeps every place a card that modifies something can sit — all inves
 
 ## The fold
 
-Five stages, each with a corpus consumer:
+Five stages, each with a corpus consumer. The additive pass, the clamp and the substitution are built, and stage 1 reads the printed base. Replacing the base, the row transform and the multiplicative pass each arrive with their first implemented card:
 
 1. **Base.** The printed value, unless replaced. `glossary/Base_Value.md`: *"Base value is the value of an element before any modifiers are applied. **Unless otherwise specified**, the base value of an element derived from a card is the value printed on that card."* Duke 02014 (*"You attack with a base [combat] skill of 4."*) and Strange Solution 02263/02264 are the "otherwise specified" — and because they replace only the *base*, everything in stages 2–4 still stacks on top. The official FAQ says so of a base replacement directly, on George Barnaby 11017: *"While George Barnaby's ability sets his base maximum hand size to be equal to the number of facedown cards beneath him (rather than the default value of 8), **this value can then be modified by other abilities**."* (`data/official-faq/Frequently_Asked_Questions.md`).
 2. **Row transform.** A modifier whose subject is another modifier. Jim Culver 02004 — *"Treat the modifier on [skull] tokens you reveal as '0.'"*, whose ruling is emphatic that the substitution is narrow: *"Only treat the **modifier** on [skull] skull tokens as 0, not the whole token. It's still a skull token, so any additional effects (from the scenario reference card, **Spells**, etc.) trigger."* (<https://arkhamdb.com/card/02004>) — and Hunting Nightgaunt 01172, *"While attempting to evade Hunting Nightgaunt, double the negative modifier of each revealed chaos token."*
@@ -42,7 +42,7 @@ The query is keyed on a `ModifierTarget` — investigator, location, enemy, or t
 
 Difficulty stops being a field. `InFlightSkillTest.difficulty`, `InFlightSkillTest.test_modifier`, `Effect::Fight`'s evaluated `combat_modifier`, and `Effect::Investigate`'s evaluated `shroud_modifier` all become rows over the appropriate target. The DSL fields survive — a card still declares "+N for this attack" — but the evaluator translates them into rows instead of into snapshots. Flashlight 01087's *"Your location gets -2 shroud for this investigation"* is then live alongside Obscuring Fog 01168's *"Attached location gets +2 shroud"*, and the clamp happens once at stage 5 rather than twice at two different times.
 
-`ModifierScope` stays the card author's vocabulary in `card-dsl`; the engine records a `Lifetime` with the `SkillTestId` or the turn or phase boundary already resolved. The two types diverge the moment a scope needs an identity baked in, so they are separate from the start.
+`ModifierScope` stays the card author's vocabulary in `card-dsl`; the engine records a `Lifetime` with the `SkillTestId` already resolved, and a turn or phase boundary likewise once a card records one. The two types diverge the moment a scope needs an identity baked in, so they are separate from the start.
 
 ## Considered options
 
@@ -50,7 +50,7 @@ Difficulty stops being a field. `InFlightSkillTest.difficulty`, `InFlightSkillTe
 
 **Keeping the sum at ST.3 and special-casing whether an ST.4 effect could have mattered** is what the code did, under an in-comment justification (*"The in-scope `immediate` effects (damage/horror) don't change the skill value"*) that the Beat Cop trace falsifies. Any such predicate has to be re-derived every time a new symbol effect lands.
 
-**An additive-only fold, with substitution and multiplication deferred**, was proposed and withdrawn: both tiers have shipping consumers. Duke and Strange Solution need stage 1, Jim Culver and Hunting Nightgaunt stage 2, Double or Nothing and Hunting Nightgaunt stage 4. Deferring them would have shipped a layer that is wrong by construction for cards already in `PACK_FILES`.
+**An additive-only fold, with no place for substitution or multiplication**, was proposed and withdrawn: both tiers have consumers in the corpus. Duke and Strange Solution need stage 1, Jim Culver and Hunting Nightgaunt stage 2, Double or Nothing and Hunting Nightgaunt stage 4. A fold without a place for them is wrong by construction for cards already in `PACK_FILES`, so the order fixes where each stage goes before its first card is implemented.
 
 **Collapsing base replacement and automatic failure into one "override" tier** was an early error worth recording, because the two look alike and sit at opposite ends: Duke replaces the value *before* modifiers, auto-fail replaces the total *after* them. A single tier gets one of them wrong whichever end it is placed at.
 
@@ -66,10 +66,10 @@ The query returns a breakdown — base plus attributed contributions — rather 
 
 Reconstructing an `EvalContext` at read time is the substantive cost. The queries are `&GameState` reads in places the evaluator's machinery does not reach, so the sweep builds the context itself rather than receiving one from a resolution in progress.
 
-Stage 2 exists but stays narrow. A *filter* over rows — 83001's `[tablet]`, *"For this skill test, ignore all bonuses to your skill value"* — has no Chapter 1 corpus consumer and is not built; the stage's signature is a transform over the row set, so a filter slots in without reshaping the fold.
+Stage 2 stays narrow when it is built. A *filter* over rows — 83001's `[tablet]`, *"For this skill test, ignore all bonuses to your skill value"* — has no Chapter 1 corpus consumer and is not planned; the stage is a transform over the row set, so a filter slots in without reshaping the fold.
 
 The precedence rule at stage 5 is **not in the rules reference**. `glossary/Automatic_Failure_Success.md`, `Appendix_II_Timing_and_Gameplay.md`, `glossary/Cannot.md`, `glossary/Priority_of_Simultaneous_Resolution.md`, and `glossary/Choices_and_the_Grim_Rule.md` were all checked and none states it; Stroke of Luck 02271's parenthetical (*"unless a [auto_fail] token was revealed"*) is that card's own text, not a general rule. It is answered in the official FAQ's Q&A, which is now vendored — `data/official-faq/Frequently_Asked_Questions.md`, quoted at stage 5 above. That vendoring was **#672**, filed because this was the one clause in this ADR with no local citation.
 
-Duke 02014 and Strange Solution 02263/02264 motivate stage 1 but are not implemented by it — they are card work with their own tests, tracked on **#673**. The stage exists regardless, because a fold without a base-replacement hook is wrong for them by construction.
+Duke 02014 and Strange Solution 02263/02264 motivate stage 1's replacement, which is built with them on **#673**. Its place is fixed here: `modified_value::base_value`, ahead of every other stage.
 
-*Folded: #672, #756.*
+*Folded: #672, #756, #1244.*

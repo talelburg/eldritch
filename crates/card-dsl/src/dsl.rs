@@ -2410,10 +2410,11 @@ pub enum Effect {
     /// The `code` is carried because at Revelation the card isn't in play
     /// yet, so the evaluator context has no instance handle for "self"
     /// (unlike [`DiscardSelf`](Self::DiscardSelf), which reads the
-    /// already-in-play `EvalContext.source`). TODO(#290): once encounter
-    /// cards are minted as in-play instances *at reveal* (so the source
-    /// instance exists before the Revelation runs), this can drop the
-    /// `code` and place "self" uniformly with `DiscardSelf`.
+    /// already-in-play `EvalContext.source`). TODO(#290): drop the
+    /// `code` and place the card taken off the `EncounterCardFrame` it is in
+    /// limbo on, as [`AttachSelfToLocation`](Self::AttachSelfToLocation) does
+    /// with a played event. The Necronomicon rides no such frame, so it needs
+    /// its own answer.
     PutIntoThreatArea {
         /// Printed `ArkhamDB` code of the card to place.
         code: String,

@@ -250,9 +250,8 @@ fn weapon_fight_spends_ammo_and_deals_bonus_damage() {
 /// enemy, not only an engaged one.
 #[test]
 fn weapon_fight_targets_a_co_located_unengaged_enemy() {
-    // A co-located but unengaged enemy (e.g. Aloof, or engaged with another
-    // investigator in MP) is a legal weapon Fight target — RR: you choose an
-    // enemy *at your location* to attack; you need not already be engaged.
+    // `glossary/Fight_Action.md`: "An investigator may fight any enemy at his
+    // or her location, including: … an unengaged enemy at the same location".
     // With exactly one such enemy the target auto-binds (no suspend),
     // mirroring the single-engaged case.
     let session = board(loaded_weapon(), 1, false).session();

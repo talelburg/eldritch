@@ -33,9 +33,9 @@ Exposure is effectively zero at friends-only scale. These are what keep it there
 
 ## Hosting and auth (v1)
 
-The smallest thing that works: one small VM ($5–10/month) or self-hosting on home hardware. No Kubernetes, no autoscaling, no CDN. A `Dockerfile` is cheap portability insurance, not a requirement.
+The smallest thing that works: one small VM ($5–10/month), set up as [`deploy.md`](deploy.md) describes. No Kubernetes, no autoscaling, no CDN. A `Dockerfile` is cheap portability insurance, not a requirement.
 
-Auth is **invite-only** — GitHub or Google OAuth against a hand-maintained email allowlist. No signup flow, no password reset, no email verification, no abuse handling. Those are the first things to build if scope ever expands, and deliberately the first things skipped until then. This lands in Phase 8.
+Auth is **invite-only** — GitHub or Google OAuth against a hand-maintained email allowlist. No signup flow, no password reset, no email verification, no abuse handling. Those are the first things to build if scope ever expands, and deliberately the first things skipped until then.
 
 ## Decks are imported, not built
 
