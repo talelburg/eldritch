@@ -82,8 +82,8 @@ fn attack(token: ChaosToken) -> TestSession {
 
 #[test]
 fn the_attack_tests_willpower_and_deals_one_extra_damage() {
-    // Willpower 5 vs fight 3 succeeds (combat 1 would not), and the hit deals
-    // 1 + 1 = 2.
+    // Willpower 5 vs fight 3 succeeds by 2 (combat 1 would not succeed, and no
+    // skill bonus is printed), and the hit deals 1 + 1 = 2.
     let session = attack(ChaosToken::Numeric(0));
     assert_event!(
         session.events(),
@@ -92,9 +92,17 @@ fn the_attack_tests_willpower_and_deals_one_extra_damage() {
             ..
         }
     );
-    assert_event!(session.events(), Event::SkillTestSucceeded { .. });
+    assert_event!(
+        session.events(),
+        Event::SkillTestSucceeded { margin: 2, .. }
+    );
     assert_event!(session.events(), Event::EnemyDamaged { amount: 2, .. });
     assert_eq!(session.state().enemies[&ENEMY].damage, 2);
+    assert_eq!(
+        session.state().investigators[&INV].actions_remaining,
+        2,
+        "1 of 3 actions spent"
+    );
 }
 
 #[test]

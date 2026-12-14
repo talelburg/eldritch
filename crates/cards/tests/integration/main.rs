@@ -16,6 +16,7 @@ mod amnesia;
 mod arcane_initiate;
 mod arcane_studies;
 mod asset_slots;
+mod automatic_45;
 mod back_side;
 mod backstab;
 mod barricade;
