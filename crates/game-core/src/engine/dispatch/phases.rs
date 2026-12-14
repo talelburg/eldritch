@@ -348,7 +348,6 @@ pub(super) fn end_turn(cx: &mut Cx) -> EngineOutcome {
     // (its `Terminal` continuation), so the turn frame is the single resume
     // path.
     //
-    // A `Rejected` propagates as-is.
     // Frame-driven rotation: arm the `InvestigatorTurn` frame's
     // `ending` flag BEFORE emitting `EndOfTurn`, then emit. `queue_event` pushes
     // the forced/reaction abilities (Frozen in Fear 01164's willpower test, a 2+
@@ -356,8 +355,6 @@ pub(super) fn end_turn(cx: &mut Cx) -> EngineOutcome {
     // re-dispatches the turn frame → `drive_open_turn` → `resume_end_turn`
     // for the rotation (RR p.24 step 2.2.2). Uniform whether the forced run is
     // empty, completes immediately, or suspends — there is no inline-resume branch.
-    // A `Rejected` from `queue_event` rolls back the armed flag with the rest of
-    // the apply (transactional snapshot).
     cursor::turn_frame_mut(cx.state, active_id)
         .unwrap_or_else(|| {
             unreachable!("end_turn: no InvestigatorTurn({active_id:?}) on the stack")
@@ -368,7 +365,8 @@ pub(super) fn end_turn(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::EndOfTurn {
             investigator: active_id,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Run the post-`EndOfTurn`-forced portion of [`end_turn`] (Rules
@@ -543,7 +541,8 @@ pub(super) fn investigation_phase(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::PhaseStarted {
             phase: Phase::Investigation,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Reached via the Investigation anchor's
@@ -608,7 +607,8 @@ pub(super) fn begin_investigator_turn(cx: &mut Cx, who: InvestigatorId) -> Engin
         inv.grants_spent_this_turn.clear();
     }
     set_investigation_resume(cx, InvestigationResume::AfterTurnBegan);
-    emit::queue_event(cx, &TimingEvent::TurnBegan { investigator: who })
+    emit::queue_event(cx, &TimingEvent::TurnBegan { investigator: who });
+    EngineOutcome::Done
 }
 
 /// Reached via the Investigation anchor's
@@ -697,7 +697,8 @@ fn investigation_phase_end(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::PhaseEnded {
             phase: Phase::Investigation,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Investigation → Enemy, reached via the Investigation
@@ -768,7 +769,8 @@ fn mythos_phase(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::PhaseStarted {
             phase: Phase::Mythos,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Mythos steps 1.2 + 1.3, reached via the Mythos anchor's
@@ -945,7 +947,8 @@ fn enemy_phase(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::PhaseStarted {
             phase: Phase::Enemy,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Enemy steps 3.2 + 3.3 on from the hunter `after` (from the first when
@@ -1010,7 +1013,8 @@ pub(crate) fn enemy_phase_end(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::PhaseEnded {
             phase: Phase::Enemy,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Enemy → Upkeep, reached via the Enemy anchor's
@@ -1061,7 +1065,8 @@ pub(super) fn mythos_phase_end(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::PhaseEnded {
             phase: Phase::Mythos,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Mythos → Investigation, reached via the Mythos anchor's
@@ -1372,7 +1377,8 @@ fn upkeep_phase(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::PhaseStarted {
             phase: Phase::Upkeep,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// The post-4.1 player window, reached via the Upkeep anchor's
@@ -1487,7 +1493,8 @@ pub(crate) fn upkeep_phase_end(cx: &mut Cx) -> EngineOutcome {
         &TimingEvent::PhaseEnded {
             phase: Phase::Upkeep,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// "Round ends" (RR p.24), reached via the Upkeep anchor's
@@ -1514,7 +1521,8 @@ pub(crate) fn upkeep_phase_end(cx: &mut Cx) -> EngineOutcome {
 fn upkeep_round_end(cx: &mut Cx) -> EngineOutcome {
     cx.state.expire_lasting_effects(Lifetime::Round);
     set_upkeep_resume(cx, UpkeepResume::AfterRoundEnd);
-    emit::queue_event(cx, &TimingEvent::RoundEnded)
+    emit::queue_event(cx, &TimingEvent::RoundEnded);
+    EngineOutcome::Done
 }
 
 /// Set the [`UpkeepPhase`](crate::state::Continuation::UpkeepPhase) anchor's

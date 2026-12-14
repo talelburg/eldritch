@@ -92,7 +92,7 @@ fn crypt_chill_fail(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 /// refusal here means a candidate set that missed one.
 fn discard_asset_instance(cx: &mut NativeCx, instance: CardInstanceId) -> EngineOutcome {
     match cx.discard_from_play(instance) {
-        Ok(_) => EngineOutcome::Done,
+        Ok(()) => EngineOutcome::Done,
         Err(NotLeft::NotInPlay) => EngineOutcome::Rejected {
             reason: "01167 crypt-chill-fail: chosen asset no longer in play".into(),
         },

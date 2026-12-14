@@ -76,7 +76,8 @@ pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
             // Pre-advance BEFORE emitting so a suspending reverse resumes at
             // Finalize once its frames pop.
             set_step(cx, AdvanceStep::Finalize);
-            emit::queue_event(cx, &reverse_timing(deck, leaving_code))
+            emit::queue_event(cx, &reverse_timing(deck, leaving_code));
+            EngineOutcome::Done
         }
         AdvanceStep::Finalize => {
             finalize(cx, deck, from);

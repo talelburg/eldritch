@@ -14,9 +14,8 @@
 //! 2. **reaction** — the optional player reaction window opens.
 //!
 //! **Queues; does not resolve.** Firing an ability means *pushing a frame*, and
-//! nothing here is evaluated synchronously. What that makes a returned
-//! [`EngineOutcome::Done`] mean, and how a caller with post-emit work resumes,
-//! is on [`queue_event`].
+//! nothing here is evaluated synchronously. How a caller with post-emit work
+//! resumes is on [`queue_event`].
 //!
 //! Which abilities a cell holds is the one trigger scan's answer
 //! ([`trigger_scan`](super::trigger_scan)): a walk over the whole board, the same
@@ -760,7 +759,8 @@ fn resolve_damage_dealt(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
             investigator: *investigator,
             assignment,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// The resolve step of [`TimingEvent::DamagePlaced`]: the tokens land.
@@ -905,8 +905,8 @@ fn resolve_chaos_token_revealed(cx: &mut Cx, event: &TimingEvent) -> EngineOutco
 ///
 /// # This queues; it does not resolve
 ///
-/// Every path here pushes frames for the `drive` loop to own. So **`Done` means
-/// queued, not resolved** — a caller that does synchronous work after this call
+/// This pushes a frame for the `drive` loop to own and returns nothing, because
+/// nothing has resolved yet: a caller that does synchronous work after this call
 /// pushes that work *above* the abilities it just queued, and it runs *first*.
 ///
 /// A caller with post-emit work therefore **emits in tail position and resumes
@@ -914,7 +914,7 @@ fn resolve_chaos_token_revealed(cx: &mut Cx, event: &TimingEvent) -> EngineOutco
 /// `upkeep_phase_end` re-park their phase anchor; `end_turn` arms
 /// `InvestigatorTurn { ending: true }`), or push a dedicated frame beneath the
 /// emit (`move::perform`'s [`MoveEnter`](crate::state::Continuation::MoveEnter)),
-/// then return this outcome unexamined. See
+/// then cede to the loop. See
 /// `docs/adr/0003-emitting-a-timing-point-queues-abilities.md`.
 ///
 /// # The sequence
@@ -929,19 +929,15 @@ fn resolve_chaos_token_revealed(cx: &mut Cx, event: &TimingEvent) -> EngineOutco
 /// (RR p.2) is the [`TimingPoint`](crate::state::Continuation::TimingPoint)
 /// frame's `sub` cursor.
 ///
-/// Returns `Done`: the walk itself never suspends here, because pushing the
-/// coordinator *is* the whole of the queueing. The suspensions it will produce —
-/// a reaction window, or the ordering pick for 2+ simultaneous forced
-/// abilities — surface from the `drive` loop as it walks the cells, which
-/// is why a call site's only obligation is to emit in tail position.
-#[must_use = "queue_event only queues frames: post-emit work belongs on a resume \
-              frame, not after this call (ADR 0003). Return the outcome, or bind \
-              it to `_` at a site whose caller owns the suspension channel"]
-pub(crate) fn queue_event(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
+/// The walk never suspends here, because pushing the coordinator *is* the whole
+/// of the queueing. The suspensions it will produce — a reaction window, or the
+/// ordering pick for 2+ simultaneous forced abilities — surface from the `drive`
+/// loop as it walks the cells, which is why a call site's only obligation is to
+/// emit in tail position.
+pub(crate) fn queue_event(cx: &mut Cx, event: &TimingEvent) {
     cx.state.continuations.push(EmitEventFrame {
         event: event.clone(),
         step: EmitStep::When,
         prevented: false,
     });
-    EngineOutcome::Done
 }

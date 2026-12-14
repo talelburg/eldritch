@@ -133,14 +133,12 @@ pub struct EnemyAttackBinding {
 
 /// Controller picks bound while grounding `*::Chosen` targets.
 ///
-/// Cohesive: the four `*::Chosen` kinds compose on one binding (a single effect
-/// may pick an investigator *and* a location). `Default` is all-`None`.
+/// Cohesive: the `*::Chosen` kinds compose on one binding (a single effect
+/// may pick an investigator *and* an enemy). `Default` is all-`None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ChoiceBinding {
     /// `InvestigatorTarget::Chosen` pick.
     pub investigator: Option<InvestigatorId>,
-    /// `LocationTarget::Chosen` pick.
-    pub location: Option<LocationId>,
     /// `EnemyTarget::Chosen` pick.
     pub enemy: Option<EnemyId>,
     /// Native-leaf option pick.
@@ -194,8 +192,7 @@ pub struct EvalContext {
     /// `None` outside that window.
     pub committed_card: Option<CommittedCardBinding>,
     /// Grounded `*::Chosen` picks, bound during a grounded-choice evaluation.
-    /// Read via [`Self::chosen_investigator`] /
-    /// [`Self::chosen_location`] / [`Self::chosen_enemy`] /
+    /// Read via [`Self::chosen_investigator`] / [`Self::chosen_enemy`] /
     /// [`Self::chosen_option`]. `None` outside a grounded choice.
     pub choice: Option<ChoiceBinding>,
     /// **Where the effect acts from** — the ability source it is *printed on*,
@@ -435,11 +432,6 @@ impl EvalContext {
     pub fn chosen_investigator(&self) -> Option<InvestigatorId> {
         self.choice.and_then(|c| c.investigator)
     }
-    /// Location picked for a `LocationTarget::Chosen`.
-    #[must_use]
-    pub fn chosen_location(&self) -> Option<LocationId> {
-        self.choice.and_then(|c| c.location)
-    }
     /// Enemy picked for an `EnemyTarget::Chosen`.
     #[must_use]
     pub fn chosen_enemy(&self) -> Option<EnemyId> {
@@ -534,10 +526,6 @@ impl EvalContext {
         self.choice
             .get_or_insert_with(Default::default)
             .investigator = Some(id);
-    }
-    /// Bind the chosen location (see [`Self::chosen_location`]).
-    pub fn set_chosen_location(&mut self, id: LocationId) {
-        self.choice.get_or_insert_with(Default::default).location = Some(id);
     }
     /// Bind the chosen enemy (see [`Self::chosen_enemy`]).
     pub fn set_chosen_enemy(&mut self, id: EnemyId) {
@@ -743,21 +731,9 @@ fn for_each_targets(
                 .map(|(&id, _)| EachBinding::Enemy(id))
                 .collect()
         }
-        ForEachTargets::Investigators(set) => {
-            let here = state
-                .investigators
-                .get(&ctx.controller)
-                .and_then(|i| i.current_location);
+        ForEachTargets::Investigators(InvestigatorTargetSet::All) => {
             crate::engine::player_order(state)
                 .into_iter()
-                .filter(|id| {
-                    state.investigators.get(id).is_some_and(|i| match set {
-                        InvestigatorTargetSet::All => true,
-                        InvestigatorTargetSet::AtControllerLocation => {
-                            here.is_some() && i.current_location == here
-                        }
-                    })
-                })
                 .map(EachBinding::Investigator)
                 .collect()
         }
@@ -1078,7 +1054,10 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         // The shared evade exit, which queues the coordinator-owned
         // `EnemyEvaded` (ADR 0003): returned as is, with no work after it.
         Effect::AutoEvade { target } => match resolve_enemy_target(&eval_ctx, target) {
-            Ok(enemy) => actions::evade::evade_enemy(cx, eval_ctx.controller, enemy),
+            Ok(enemy) => {
+                actions::evade::evade_enemy(cx, eval_ctx.controller, enemy);
+                EngineOutcome::Done
+            }
             Err(reason) => EngineOutcome::Rejected {
                 reason: reason.into(),
             },
@@ -1740,7 +1719,7 @@ fn discard_self(cx: &mut Cx, eval_ctx: &EvalContext) -> EngineOutcome {
         }
     };
     let reason = match board::discard_from_play(cx, source) {
-        Ok(_) => return EngineOutcome::Done,
+        Ok(()) => return EngineOutcome::Done,
         Err(NotLeft::NotInPlay) => {
             format!("DiscardSelf: source {source:?} is not in play")
         }
@@ -1814,7 +1793,6 @@ pub(crate) fn eval_condition(
             let rhs = *value;
             Ok(match op {
                 CmpOp::Eq => lhs == rhs,
-                CmpOp::Ne => lhs != rhs,
                 CmpOp::Lt => lhs < rhs,
                 CmpOp::Le => lhs <= rhs,
                 CmpOp::Gt => lhs > rhs,
@@ -1864,7 +1842,6 @@ fn eval_quantity(
             .source_instance()
             .and_then(|id| board::find_instance(state, id))
             .map_or(0, |(card, _)| usize::from(card.accumulated_horror)),
-        Quantity::EngagedEnemies => state.enemies_engaged_with(controller).count(),
         // On the other outcome (and outside a test) the margin reads 0. That
         // is right for every "by N or more" reader, since the clause cannot
         // fire, but wrong for "by exactly 0" and "by N or less": Book of Verse
@@ -1933,8 +1910,6 @@ pub(crate) fn eval_int_expr(
 ///   [`ModifierScope`] becomes the engine's
 ///   [`Lifetime`](crate::state::Lifetime) — and therefore where a scope with
 ///   nothing to stamp is refused (see below).
-/// - [`ModifierScope::ThisTurn`]: rejected. TODO(#572): a turn-scoped
-///   accumulator that drains on `TurnEnded`.
 ///
 /// # A test-scoped modifier with no test
 ///
@@ -2020,11 +1995,6 @@ fn modify(
                 .into(),
             }
         }
-        ModifierScope::ThisTurn => EngineOutcome::Rejected {
-            reason: "TODO(#572): ThisTurn scope not yet wired; needs a turn-scoped \
-                     accumulator that drains on TurnEnded."
-                .into(),
-        },
     }
 }
 
@@ -2205,9 +2175,8 @@ fn discover_clue(
     // at your location: Discard that many clues from Cover Up instead"* replace
     // a discovery that has not happened yet.
     //
-    // In tail position with nothing after it: this returns `queue_event`'s
-    // outcome unexamined (see its doc), whether or not a `when` window opened,
-    // and the `drive` loop owns both. Peeking at the top frame here to tell
+    // In tail position with nothing after it: whether or not a `when` window
+    // opens, the `drive` loop owns it. Peeking at the top frame here to tell
     // those apart is the shape ADR 0003 forbids.
     emit::queue_event(
         cx,
@@ -2216,7 +2185,8 @@ fn discover_clue(
             location: location_id,
             count: capped,
         },
-    )
+    );
+    EngineOutcome::Done
 }
 
 /// Flag the condition [`Effect::Cancel`] prevents: the topmost
@@ -2509,16 +2479,15 @@ fn apply_place_doom_on_current_agenda(
 /// Ground any `Chosen` target carried by `effect` before its
 /// handler runs: enumerate candidates, apply the resolve convention
 /// (auto 0/1, suspend on 2+, replay from `cursor`), and bind the choice into
-/// the returned [`EvalContext`] (`chosen_investigator` / `chosen_location`)
+/// the returned [`EvalContext`] (`chosen_investigator` / `chosen_enemy`)
 /// that the handler's target resolver reads. A no-op (returns `eval_ctx`
 /// unchanged) for effects with no `Chosen` target, or when the
 /// choice is already bound (re-entry within the same evaluation).
 ///
 /// **Candidate scope:** the [`Choose`](card_dsl::dsl::Choose) scope is forwarded
-/// to a per-variety enumerator. `Anywhere` offers all investigators / locations;
-/// `LocationSet::Here` on an investigator choice filters to investigators co-located with the
-/// controller and `LocationSet::Here` to the controller's own location (empty —
-/// hence a reject — when the controller is between locations). An enemy choice
+/// to a per-variety enumerator. On an investigator choice `Anywhere` offers
+/// every investigator, and `Here` those co-located with the controller (none,
+/// hence a reject, when the controller is between locations). An enemy choice
 /// is grounded against its [`EnemyScope`] by `ground_enemy_choice`.
 fn ground_chosen_targets(
     cx: &mut Cx,
@@ -2536,16 +2505,6 @@ fn ground_chosen_targets(
     if let Some(InvestigatorTarget::Chosen(choose)) = inv_target {
         if eval_ctx.chosen_investigator().is_none() {
             return ground_investigator_choice(cx, eval_ctx, choose.scope, effect);
-        }
-    }
-
-    if let Effect::DiscoverClue {
-        from: LocationTarget::Chosen(choose),
-        ..
-    } = effect
-    {
-        if eval_ctx.chosen_location().is_none() {
-            return ground_location_choice(cx, eval_ctx, choose.scope);
         }
     }
 
@@ -2675,32 +2634,6 @@ fn pick_investigator(
     Ok(ctx)
 }
 
-/// Ground a `LocationTarget::Chosen` against its [`LocationSet`]: candidates are
-/// the matching locations in sorted `BTreeMap` order. Binds `chosen_location`,
-/// or suspends in place.
-fn ground_location_choice(
-    cx: &mut Cx,
-    eval_ctx: &EvalContext,
-    set: LocationSet,
-) -> Result<EvalContext, Unbound> {
-    let candidates = location_candidates(cx.state, eval_ctx.controller, set);
-    let id = picked_or_reject(
-        choice::resolve_grounded_choice(
-            cx.state,
-            cx.cards,
-            eval_ctx,
-            &candidates,
-            "Choose a location",
-            |id| OptionTarget::Location(*id),
-        ),
-        "Chosen location: no candidate in scope",
-    )?;
-    let mut ctx = eval_ctx.clone();
-    ctx.set_chosen_location(id);
-    ctx.set_chosen_option(None);
-    Ok(ctx)
-}
-
 /// Ground an `EnemyTarget::Chosen` against its [`EnemyScope`]: candidates from
 /// `combat::enemies_in_scope`. Binds `chosen_enemy`, or suspends in place.
 fn ground_enemy_choice(
@@ -2814,25 +2747,6 @@ fn investigator_candidates(
         .collect()
 }
 
-/// Locations matching a [`LocationSet`](card_dsl::dsl::LocationSet), in `BTreeMap`
-/// (id) order.
-fn location_candidates(
-    state: &GameState,
-    controller: InvestigatorId,
-    set: LocationSet,
-) -> Vec<LocationId> {
-    match set {
-        LocationSet::Anywhere => state.locations.keys().copied().collect(),
-        // the singleton your-location, or empty when between locations
-        LocationSet::Here => state
-            .investigators
-            .get(&controller)
-            .and_then(|i| i.current_location)
-            .into_iter()
-            .collect(),
-    }
-}
-
 // ---- target resolution ----------------------------------------
 
 /// Resolve an [`InvestigatorTarget`] to a concrete id given the
@@ -2892,19 +2806,13 @@ pub(crate) fn effect_can_change_state(
         // Discovering 0 clues moves nothing. Otherwise the discovery is inert iff
         // its source location resolves to one with no clues — or genuinely doesn't
         // resolve (a between-locations `YourLocation`, an out-of-test
-        // `TestedLocation`). A `Chosen` target is *not yet grounded* at initiation
-        // time, so its `Err` is "unknown", not "inert" — assume eligible (no
-        // corpus card uses `DiscoverClue { Chosen }` yet; this keeps the
-        // conservative invariant honest if one lands).
+        // `TestedLocation`).
         Effect::DiscoverClue { from, count } => {
             *count > 0
-                && match from {
-                    LocationTarget::Chosen(_) => true,
-                    _ => resolve_location_target(state, ctx, *from)
-                        .ok()
-                        .and_then(|id| state.locations.get(&id))
-                        .is_some_and(|loc| loc.clues > 0),
-                }
+                && resolve_location_target(state, ctx, *from)
+                    .ok()
+                    .and_then(|id| state.locations.get(&id))
+                    .is_some_and(|loc| loc.clues > 0)
         }
         // Investigator-targeted effects whose no-op case is a property of the
         // *target*: inert iff no investigator the target could resolve to
@@ -3079,10 +2987,6 @@ fn resolve_location_target(
             .get(&ctx.controller)
             .and_then(|i| i.current_location)
             .ok_or("LocationTarget::YourLocation but the controller is between locations"),
-        LocationTarget::Chosen(_) => ctx.chosen_location().ok_or(
-            "LocationTarget::Chosen resolved before target-grounding bound it \
-             (ground_chosen_targets should run first)",
-        ),
         LocationTarget::TestedLocation => state
             .current_skill_test()
             .ok_or("LocationTarget::TestedLocation but no skill test is in flight")

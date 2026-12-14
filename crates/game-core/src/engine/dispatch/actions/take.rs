@@ -7,7 +7,7 @@
 //! action, so it takes none and never reaches the step. Taking an action is
 //! also what reopens the turn's player window once the action has resolved
 //! (step 2.2.1, see `phases::drive_open_turn`). The turn menu asks
-//! [`check`] what taking a basic action would cost, and the play and activation
+//! [`check`] whether a basic action can be taken, and the play and activation
 //! validators ask it whether a non-fast play or an action-cost ability can be
 //! afforded.
 //!
@@ -467,13 +467,12 @@ pub(crate) fn gain_additional_action(
     }
 }
 
-/// What taking an action costs: the total actions, the additional actions that
+/// What taking an action costs: the additional actions that
 /// pay for part of it, the standard actions that pay the rest, and the
 /// surcharge sources to mark spent once they are paid.
 struct Quote {
-    total: u8,
     additional: Vec<AdditionalActionOrigin>,
-    /// `total` less the additional actions: what the standard actions pay.
+    /// The total less the additional actions: what the standard actions pay.
     from_standard: u8,
     surcharge_sources: Vec<CardInstanceId>,
     /// The additional actions the player must choose between before the
@@ -512,9 +511,9 @@ fn additional_action_options(qualifying: &[AdditionalAction]) -> Vec<usize> {
     options
 }
 
-/// Whether `investigator` may take the action `description` describes, and if so
-/// how many actions it costs: its printed cost plus any surcharge (Frozen in
-/// Fear 01164). Pure, so the turn menu can price an action without taking it.
+/// Whether `investigator` may take the action `description` describes, given
+/// what it costs: its printed cost plus any surcharge (Frozen in Fear 01164).
+/// Pure, so the turn menu can ask without taking it.
 ///
 /// Checks, in order: the investigator exists, is Active, and it is the
 /// Investigation phase and their turn; then that they can afford the total,
@@ -526,8 +525,8 @@ pub(crate) fn check(
     cards: &CardRegistry,
     investigator: InvestigatorId,
     description: &ActionDescription,
-) -> Result<u8, Cow<'static, str>> {
-    quote(state, cards, investigator, description).map(|quote| quote.total)
+) -> Result<(), Cow<'static, str>> {
+    quote(state, cards, investigator, description).map(|_| ())
 }
 
 fn quote(
@@ -626,7 +625,6 @@ fn quote(
         return Err(format!("{name} requires {total} action point(s)").into());
     }
     Ok(Quote {
-        total,
         additional: qualifying[..from_additional]
             .iter()
             .map(|action| action.origin)

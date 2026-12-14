@@ -75,9 +75,7 @@ fn the_draw_prompt_is_anchored_to_the_encounter_deck() {
 /// test registry doesn't know the synthetic code
 /// `"__no_such_card"`, so the draw rejects with `"unknown card code: ..."`.
 ///
-/// State is not further mutated. The deck-length assertion allows for the
-/// draw-then-reject case (deck shrinks by at most one) matching the
-/// `encounter_card_revealed_tests` pattern.
+/// The rejection is rolled back, so the drawn card is on the deck again.
 #[test]
 fn rejects_an_unknown_encounter_code() {
     // Seed the encounter deck with an unknown code so we prove the
@@ -96,12 +94,5 @@ fn rejects_an_unknown_encounter_code() {
         reason.contains("unknown card code"),
         "unexpected reject reason: {reason:?}",
     );
-    // Deck must not grow; may shrink by 1 if draw happened before
-    // the unknown-code reject (documented exception matching the
-    // encounter_card_revealed validate-first caveat).
-    assert!(
-        session.state().encounter_deck.len() <= pre_deck_len,
-        "deck should not grow; expected <= {pre_deck_len}, got {}",
-        session.state().encounter_deck.len(),
-    );
+    assert_eq!(session.state().encounter_deck.len(), pre_deck_len);
 }

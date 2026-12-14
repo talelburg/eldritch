@@ -788,9 +788,10 @@ pub enum EventPattern {
     /// a lasting effect expires."*
     ///
     /// The mirror of [`PhaseEnded`](Self::PhaseEnded), and wired at all four
-    /// starts. Dunwich supplies the first consumers — Hunting Horror
-    /// 02141 and Peter Clover 02079 print *"**Forced** - At the start of the
-    /// enemy phase: …"*, as does agenda 02065.
+    /// starts. No card declares it: Mind Wipe 01068 needs it (*"Fast. Play
+    /// after a phase begins."*), as do Hunting Horror
+    /// 02141, Peter Clover 02079 and agenda 02065, whose Forced abilities are
+    /// each *"At the start of the enemy phase"*.
     PhaseStarted { phase: Phase },
     /// A game phase ended. Forced agenda/act effects keyed to a phase
     /// boundary listen here: agenda `01107` moves Ghouls at
@@ -1328,7 +1329,6 @@ impl MarginScope {
     pub fn admits(self, margin: u8) -> bool {
         match self.op {
             CmpOp::Eq => margin == self.amount,
-            CmpOp::Ne => margin != self.amount,
             CmpOp::Lt => margin < self.amount,
             CmpOp::Le => margin <= self.amount,
             CmpOp::Gt => margin > self.amount,
@@ -2866,16 +2866,20 @@ pub enum Stat {
     Intellect,
     Combat,
     Agility,
+    /// No card declares it: The Masked Hunter 01121b needs it (*"The Masked
+    /// Hunter gets +2 health per investigator."*).
     MaxHealth,
+    /// No card declares it: Dreams of R'lyeh 01182 needs it (*"You get -1
+    /// \[willpower\] and -1 sanity."*).
     MaxSanity,
     /// A location's shroud (investigate difficulty), adjusted by
     /// location attachments such as Obscuring Fog 01168's `+2`.
     Shroud,
-    /// An enemy's fight value (The Ritual Begins 01144: *"Each enemy
-    /// gets +1 fight and +1 evade."*).
+    /// An enemy's fight value. No card declares it: The Ritual Begins 01144
+    /// needs it (*"Each enemy gets +1 fight and +1 evade."*).
     Fight,
-    /// An enemy's evade value (Cold Spring Glen 02244: *"Each enemy in
-    /// Cold Spring Glen gets -1 evade."*).
+    /// An enemy's evade value. No card declares it: The Ritual Begins 01144
+    /// needs it, as [`Fight`](Self::Fight).
     Evade,
     /// "Your skill value for that test" — whichever skill the in-flight
     /// test is against. Lucky! 01080: *"Get +2 to your skill value for
@@ -2914,12 +2918,13 @@ pub enum ModifierAudience {
     /// in Whateley Ruins gets -1 \[willpower\]."*) are all this one,
     /// from a controlled asset, an enemy and a location respectively.
     EachInvestigatorAtSourceLocation,
-    /// "Each enemy at \<the source\>'s location gets …" — Cold Spring
-    /// Glen 02244 (*"Each enemy in Cold Spring Glen gets -1 evade."*).
+    /// "Each enemy at \<the source\>'s location gets …". No card declares it:
+    /// Cold Spring Glen 02244 needs it (*"Each enemy in Cold Spring Glen gets
+    /// -1 evade."*, ADR 0006).
     EachEnemyAtSourceLocation,
     /// "Each enemy gets …" — every enemy in play, wherever the source
-    /// sits. The Ritual Begins 01144 (*"Each enemy gets +1 fight and +1
-    /// evade."*).
+    /// sits. No card declares it: The Ritual Begins 01144 needs it (*"Each
+    /// enemy gets +1 fight and +1 evade."*).
     EachEnemy,
     /// "Attached \<location/enemy\> gets …" — the entity the modifier's card
     /// is attached to. Obscuring Fog 01168 (*"Attached location gets +2
@@ -2934,8 +2939,8 @@ pub enum ModifierAudience {
 /// Most cards land in `WhileInPlay` (Holy Rosary's
 /// unconditional +1 willpower) or `WhileInPlayDuring(...)` (Magnifying
 /// Glass's *"You get +1 \[intellect\] while investigating."* — the qualifier
-/// that gates most +stat assets in Core+Dunwich). Commit-time and
-/// turn-scoped buffs use `ThisSkillTest` / `ThisTurn`.
+/// that gates most +stat assets in Core+Dunwich). Commit-time buffs use
+/// `ThisSkillTest`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierScope {
     /// Active for as long as the modifier's card is in play. Used by
@@ -2949,8 +2954,6 @@ pub enum ModifierScope {
     /// Active until the current skill test resolves. Used by
     /// commit-time bonuses and action abilities like Hyperawareness.
     ThisSkillTest,
-    /// Active until the end of the current investigator turn.
-    ThisTurn,
 }
 
 /// A skill test's **determination**: the two-valued statement that the
@@ -3001,14 +3004,6 @@ pub enum Restriction {
     /// Performing one of `actions` costs 1 additional action. When
     /// `first_each_round` is set, only the first matching action each
     /// round is surcharged (Frozen in Fear 01164).
-    ///
-    /// TODO: the `first_each_round` gate also applies to non-cost
-    /// mechanisms (a constant ability that suppresses attacks of
-    /// opportunity on the first action each round; a forced trigger on the
-    /// first move each turn). Promote it to a shared "first-applicable each
-    /// round/turn" scope spanning constant modifiers and forced triggers
-    /// once a second mechanism needs the same gate — not while action cost
-    /// is its only consumer.
     ExtraActionCost {
         /// Which action kinds are surcharged (Frozen in Fear 01164: move,
         /// fight, evade).
@@ -3137,7 +3132,7 @@ pub enum SkillTestKind {
 
 // ---- targets --------------------------------------------------
 
-/// A controller-facing choice of a board entity or location.
+/// A controller-facing choice of a board entity.
 ///
 /// Generic over its `scope` (the candidate filter). `chooser` is deferred —
 /// every choice is the controller's today; agenda 01105's "lead" choice already
@@ -3149,10 +3144,8 @@ pub struct Choose<S> {
     pub scope: S,
 }
 
-/// The chooser-relative set of locations a choice is measured against.
-///
-/// Shared by location-picks (which locations may I pick?) and entity-position filters
-/// (where must the entity be?), so "your location" is defined once.
+/// The chooser-relative set of locations a choice is measured against: where
+/// the chosen investigator or enemy must be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LocationSet {
     /// The chooser's own location ("your location"). Empty when the chooser is
@@ -3171,8 +3164,7 @@ pub enum LocationSet {
 /// [`exempt`](Self::exempt)) adds a field here rather than an arm, so the
 /// constraints compose — *"an exhausted enemy at your location"* is one scope
 /// with two fields set. A new field is optional, so [`EnemyScope::at`] keeps
-/// reading as "no further constraint", touching neither [`LocationSet`] nor
-/// location-picks.
+/// reading as "no further constraint", leaving [`LocationSet`] alone.
 ///
 /// Enemy choices only: an investigator choice is scoped by a bare
 /// [`LocationSet`] (see [`InvestigatorTarget::Chosen`]), since an investigator
@@ -3226,6 +3218,10 @@ pub enum InvestigatorTarget {
     You,
     /// The active investigator at evaluation time. May or may not be
     /// "you"; matters during reactions across turns.
+    ///
+    /// No card declares it: Police Badge 01027 needs it (*"\[fast\] While an
+    /// investigator at your location is taking his or her turn, discard Police
+    /// Badge: That investigator may take 2 additional actions this turn."*).
     Active,
     /// The chooser picks one investigator at a location in the [`Choose`]'s
     /// [`LocationSet`]. Bound by the evaluator's `ground_chosen_targets` before
@@ -3236,6 +3232,11 @@ pub enum InvestigatorTarget {
     /// the evaluator's walking frame, separately from [`You`](Self::You), so a
     /// body can name both the card's controller and the iterated investigator.
     /// Resolving it outside a `ForEach` body over investigators is a rejection.
+    ///
+    /// No card declares it: Goat Spawn 01180 needs it (*"Each investigator at
+    /// this location takes 1 horror."*), along with an
+    /// [`InvestigatorTargetSet`] for its location. A native in such a body reads the same
+    /// investigator off its context (What's Going On?! 01105).
     Each,
     /// *"that investigator"*: the investigator kept by the nearest enclosing
     /// [`Effect::ChooseInvestigator`]. It names the pick already made rather
@@ -3268,15 +3269,13 @@ impl InvestigatorTarget {
 
 /// Set-of-investigators target spec for [`Effect::ForEach`].
 ///
-/// Either set holds only investigators still in the game (`Active`): one who
+/// A set holds only investigators still in the game (`Active`): one who
 /// has resigned or been defeated is no longer an investigator the card can
-/// reach. Both are walked in player order, starting at the lead investigator.
+/// reach. It is walked in player order, starting at the lead investigator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum InvestigatorTargetSet {
     /// All investigators currently in the scenario, in player order.
     All,
-    /// All investigators at the controller's location.
-    AtControllerLocation,
 }
 
 /// Set-of-enemies target spec for [`Effect::ForEach`], walked in enemy-id
@@ -3340,9 +3339,6 @@ pub enum LocationTarget {
     /// The location "you" are currently at — the location of the
     /// investigator this ability acts on (see [`InvestigatorTarget::You`]).
     YourLocation,
-    /// The chooser picks one location from the [`Choose`]'s scope. Bound by
-    /// `ground_chosen_targets` before the handler runs.
-    Chosen(Choose<LocationSet>),
     /// The location associated with the in-flight skill test. For
     /// Investigate that's the location being investigated; the engine
     /// snapshots it onto
@@ -3355,17 +3351,6 @@ pub enum LocationTarget {
     /// only reachable via a bare plain skill test from outside an
     /// Investigate path).
     TestedLocation,
-}
-
-impl LocationTarget {
-    /// "Choose a location" with no constraint (any location in play). The
-    /// successor to the bare `ChosenByController`.
-    #[must_use]
-    pub fn chosen_anywhere() -> Self {
-        LocationTarget::Chosen(Choose {
-            scope: LocationSet::Anywhere,
-        })
-    }
 }
 
 /// Single-enemy target spec. Another non-chosen form (`Engaged`, a specific
@@ -3533,8 +3518,6 @@ pub enum Quantity {
     /// reads her own horror and not the horror on her assets. The Necronomicon
     /// 01009's *"while it has 1 or more horror on it"* reads the card's own.
     HorrorOnSource,
-    /// Enemies engaged with the controller.
-    EngagedEnemies,
     /// Failure margin of the resolving skill test (0 outside one).
     SkillTestFailedBy,
     /// Success margin of the resolving skill test: its modified skill value
@@ -3556,8 +3539,11 @@ pub enum Quantity {
 /// Comparison operator for [`Condition::Compare`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CmpOp {
+    /// No card declares it: Magnifying Glass 01040 needs it (*"If there are no
+    /// clues on your location"*).
     Eq,
-    Ne,
+    /// No card declares it: Ritual Site 01156 needs it (*"if there are fewer
+    /// than 2 clues per investigator on Ritual Site"*).
     Lt,
     Le,
     Gt,

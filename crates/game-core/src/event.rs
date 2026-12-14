@@ -24,14 +24,15 @@ use crate::state::{
 
 /// Which trauma track an [`Event::TraumaSuffered`] applies to.
 ///
-/// The engine keeps no trauma state, so the event is the whole record: campaign
-/// play, where trauma persists and lowers max health or sanity, is not
-/// modelled.
+/// The engine keeps no trauma state, so the event is the whole record: what
+/// trauma does in campaign play (`glossary/Campaign_Play.md`) is not modelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TraumaKind {
-    /// Physical trauma (reduces max health in campaign play).
+    /// *"For each physical trauma an investigator has, that investigator begins
+    /// each subsequent scenario in the campaign with 1 damage."*
     Physical,
-    /// Mental trauma (reduces max sanity in campaign play).
+    /// *"For each mental trauma an investigator has, that investigator begins
+    /// each subsequent scenario in the campaign with 1 horror."*
     Mental,
 }
 
@@ -730,8 +731,8 @@ pub enum Event {
     /// deck and identified, but its Revelation effect has not yet
     /// applied.
     ///
-    /// Emitted by `encounter_card_revealed` (in `engine::dispatch`) in
-    /// response to `EngineRecord::EncounterCardRevealed`.
+    /// Emitted by `resolve_encounter_card` (in `engine::dispatch`), and for a
+    /// player draw of weaknesses by `resolve_weaknesses_from_hand`.
     CardRevealed {
         /// The investigator whose draw produced this reveal. For
         /// Mythos draws, this is the investigator drawing; for forced

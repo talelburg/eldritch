@@ -729,7 +729,7 @@ fn scope_applies(scope: ModifierScope, context: ReadContext) -> bool {
     match scope {
         ModifierScope::WhileInPlay => true,
         ModifierScope::WhileInPlayDuring(kind) => context == ReadContext::DuringTest(kind),
-        ModifierScope::ThisSkillTest | ModifierScope::ThisTurn => false,
+        ModifierScope::ThisSkillTest => false,
     }
 }
 

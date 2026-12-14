@@ -1,24 +1,6 @@
 use super::*;
+use crate::engine::dispatch::cards;
 use crate::test_support::TEST_REGISTRIES;
-
-// An engine record applies only with no prompt outstanding (see
-// `engine_record_applied_while_a_prompt_is_outstanding_is_rejected` in
-// `reject_rollback.rs`), and no step produces one, so the record tests
-// below apply it raw to a built state with an empty stack.
-
-#[test]
-fn deck_shuffled_engine_record_with_unknown_investigator_is_rejected() {
-    let state = GameStateBuilder::new().build();
-    let result = apply(
-        state,
-        Action::Engine(EngineRecord::DeckShuffled {
-            investigator: InvestigatorId(999),
-        }),
-        TEST_REGISTRIES,
-    );
-    assert!(matches!(result.outcome, EngineOutcome::Rejected { .. }));
-    assert!(result.events.is_empty());
-}
 
 #[test]
 fn deck_shuffle_is_deterministic_across_replay() {
@@ -49,29 +31,24 @@ fn deck_shuffle_is_deterministic_across_replay() {
 }
 
 #[test]
-fn deck_shuffled_engine_record_shuffles_named_investigator() {
-    let id = INV;
+fn shuffling_a_player_deck_permutes_it_and_announces_it() {
     let original_deck = make_test_deck(8);
-    let state = GameStateBuilder::new()
+    let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).deck(original_deck.clone()))
         .with_rng_seed(99)
         .build();
-    let result = apply(
-        state,
-        Action::Engine(EngineRecord::DeckShuffled { investigator: id }),
-        TEST_REGISTRIES,
-    );
+    let mut events = Vec::new();
+    cards::shuffle_player_deck(&mut Cx::for_test(&mut state, &mut events), INV);
 
-    assert_eq!(result.outcome, EngineOutcome::Done);
     assert_event!(
-        result.events,
-        Event::DeckShuffled { investigator } if *investigator == id
+        events,
+        Event::DeckShuffled { investigator } if *investigator == INV
     );
     // Deck contains the same cards (multiset equal) but reordered.
-    // With seed 99 and 8 cards, the shuffle should differ from
-    // the original; treat that as a probabilistic check.
-    let after = &result.state.investigators[&id].deck;
+    // Seed 99 moves at least one of the 8.
+    let after = &state.investigators[&INV].deck;
+    assert_ne!(after, &original_deck);
     assert_eq!(after.len(), original_deck.len());
     let mut sorted_before = original_deck.clone();
     sorted_before.sort();

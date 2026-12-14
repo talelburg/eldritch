@@ -2,7 +2,7 @@
 //! steps, horror application, and no-remaining-players detection.
 
 use crate::card_registry::CardRegistry;
-use crate::engine::board::{self, NotLeft, Placement};
+use crate::engine::board::{self, NotLeft};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::{act_agenda, cursor, emit, engagement, trigger_scan};
 use crate::engine::outcome::EngineOutcome;
@@ -229,7 +229,8 @@ pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
     match frame.step {
         EliminationStep::FireWeaknessGameEnd => {
             frame.step = EliminationStep::RunSteps;
-            emit::queue_event(cx, &TimingEvent::EliminationGameEnd { investigator })
+            emit::queue_event(cx, &TimingEvent::EliminationGameEnd { investigator });
+            EngineOutcome::Done
         }
         EliminationStep::RunSteps => {
             cx.state.continuations.pop_expect::<EliminationFrame>();
@@ -309,7 +310,7 @@ fn drain(
     cx: &mut Cx,
     leaving: Vec<CardInstanceId>,
     step: &str,
-    exit: fn(&mut Cx, CardInstanceId) -> Result<Placement, NotLeft>,
+    exit: fn(&mut Cx, CardInstanceId) -> Result<(), NotLeft>,
 ) {
     for instance_id in leaving {
         let left = exit(cx, instance_id);

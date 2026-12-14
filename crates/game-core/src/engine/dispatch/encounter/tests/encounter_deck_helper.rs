@@ -1,10 +1,7 @@
 use super::*;
-use crate::action::{Action, EngineRecord};
-use crate::engine;
 use crate::event::Event;
 use crate::rng::RngState;
 use crate::state::{CardCode, GameStateBuilder};
-use crate::test_support::TEST_REGISTRIES;
 
 #[test]
 fn shuffle_encounter_deck_emits_event_when_two_or_more_cards() {
@@ -160,36 +157,6 @@ fn draw_encounter_top_returns_none_when_deck_and_discard_both_empty() {
         None
     );
     assert!(events.is_empty(), "no events on empty-on-both");
-}
-
-#[test]
-fn engine_record_encounter_deck_shuffled_drives_shuffle() {
-    let state = GameStateBuilder::new()
-        .with_rng(RngState::new(99))
-        .with_encounter_deck((0..4).map(|i| CardCode(format!("c{i}"))))
-        .build();
-    let original: Vec<_> = state.encounter_deck.iter().cloned().collect();
-
-    let result = engine::apply(
-        state,
-        Action::Engine(EngineRecord::EncounterDeckShuffled),
-        TEST_REGISTRIES,
-    );
-
-    assert!(
-        matches!(result.outcome, EngineOutcome::Done),
-        "expected Done, got {:?}",
-        result.outcome
-    );
-    let mut shuffled: Vec<_> = result.state.encounter_deck.iter().cloned().collect();
-    let mut orig_sorted = original.clone();
-    shuffled.sort_by(|a, b| a.0.cmp(&b.0));
-    orig_sorted.sort_by(|a, b| a.0.cmp(&b.0));
-    assert_eq!(shuffled, orig_sorted);
-    assert!(result
-        .events
-        .iter()
-        .any(|e| matches!(e, Event::EncounterDeckShuffled)));
 }
 
 #[test]

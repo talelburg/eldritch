@@ -2,19 +2,11 @@
 //!
 //! Every change to game state happens by applying an [`Action`]. The
 //! action log is a flat sequence of these, replayable into bit-identical
-//! state. There are two kinds of actions, distinguished by who or what
-//! initiated them:
-//!
-//! - [`Action::Player`] wraps a [`PlayerAction`] — input crossing the
-//!   transport boundary from a client. The wire layer parses incoming
-//!   messages as `PlayerAction`, so a client cannot fabricate
-//!   engine-only events.
-//! - [`Action::Engine`] wraps an [`EngineRecord`] — a system event
-//!   (a deck shuffle, an encounter reveal) applied without a player
-//!   decision. Production code never constructs one; only tests issue
-//!   them, to drive those handlers directly. Replay stays deterministic
-//!   because every random draw comes from the seeded `RngState` in
-//!   `GameState`, not because draws are logged.
+//! state. Every action is a player's: [`Action::Player`] wraps a
+//! [`PlayerAction`], the input that crosses the transport boundary from a
+//! client. Random draws are not actions. Replay stays deterministic because
+//! every one of them comes from the seeded `RngState` in `GameState`, not
+//! because draws are logged.
 
 use serde::{Deserialize, Serialize};
 
@@ -22,16 +14,11 @@ use crate::engine::{HarmAmount, OptionId};
 use crate::state::{CardCode, InvestigatorId};
 
 /// A single entry in the action log.
-///
-/// See the module docs for the rationale of the two-bucket split.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum Action {
     /// Action initiated by a human player.
     Player(PlayerAction),
-    /// A system event applied without a player decision. Only tests
-    /// issue one.
-    Engine(EngineRecord),
 }
 
 /// Input from a human player.
@@ -92,45 +79,6 @@ pub struct RosterEntry {
     pub random_basic_weaknesses: u8,
 }
 
-/// Engine-recorded events.
-///
-/// Anything that doesn't originate from a single player action but
-/// still needs an action-log entry for replay clarity. Chaos token
-/// draws and inline-during-handler deck shuffles do NOT use this
-/// channel — they happen as side effects of the action that triggered
-/// them (e.g. `seat_and_open` shuffles every player deck during scenario
-/// setup), and RNG determinism reproduces them from the same triggering
-/// action.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[non_exhaustive]
-pub enum EngineRecord {
-    /// Shuffle the named investigator's player deck.
-    DeckShuffled {
-        /// Whose deck to shuffle.
-        investigator: InvestigatorId,
-    },
-    /// Shuffle the shared encounter deck. Reserved for explicit
-    /// shuffle effects ("shuffle X into the encounter deck") — the
-    /// empty-deck reshuffle inside `draw_encounter_top` (in
-    /// `engine::dispatch`) happens as an in-handler side effect and
-    /// does NOT push this variant. No payload — the deck is shared.
-    EncounterDeckShuffled,
-    /// The named investigator reveals the top card of the encounter
-    /// deck — the engine-record draw, separate from the Mythos draw loop's
-    /// frames. Tests issue it directly to exercise the on-draw path.
-    ///
-    /// The reveal flow: the dispatch handler (`encounter_card_revealed`
-    /// in `engine::dispatch`) draws the top of the deck (transparently
-    /// reshuffling discard if needed), emits `Event::CardRevealed`, runs
-    /// any `Trigger::Revelation` abilities through the DSL evaluator,
-    /// then routes by card type (treachery → discard; enemy → spawn
-    /// handler).
-    EncounterCardRevealed {
-        /// The investigator whose draw produced this reveal.
-        investigator: InvestigatorId,
-    },
-}
-
 /// The shape of a response to an `AwaitingInput` prompt.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -172,21 +120,6 @@ pub struct AssignedShare {
     pub option: OptionId,
     /// The damage and horror it takes.
     pub amount: HarmAmount,
-}
-
-#[cfg(test)]
-mod encounter_card_revealed_action_tests {
-    use super::*;
-
-    #[test]
-    fn encounter_card_revealed_engine_record_serde_roundtrip() {
-        let rec = EngineRecord::EncounterCardRevealed {
-            investigator: InvestigatorId(1),
-        };
-        let json = serde_json::to_string(&rec).expect("serialize");
-        let back: EngineRecord = serde_json::from_str(&json).expect("deserialize");
-        assert_eq!(back, rec);
-    }
 }
 
 // The wire response type is these tests' subject, so they build

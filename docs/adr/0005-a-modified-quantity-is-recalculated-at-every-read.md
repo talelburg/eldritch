@@ -14,7 +14,7 @@ Beat Cop 01018 is why the read time matters rather than merely the arithmetic. `
 
 Most modifiers are true exactly while a card sits somewhere, so the scan over those places *is* the population and there is no bookkeeping to get wrong. It also disposes of the conditional cases for free, and there are many of them: Screeching Byakhee 01175 (*"While engaged with an investigator with remaining sanity 4 or fewer, Screeching Byakhee gets +1 fight and +1 evade."*) and Avian Thrall 02094 (*"While Avian Thrall is being attacked using a [[Ranged]], [[Firearm]], or [[Spell]] asset, it gets -3 fight."*) have no "applied" or "removed" moment to hook — they blink on and off as sanity drops or a different weapon is chosen.
 
-A minority have a lifetime decoupled from any zone, and those are recorded explicitly: `ThisSkillTest`, `ThisTurn`, until end of phase (Encyclopedia 01042 — *"[action] Exhaust Encyclopedia: Choose an investigator at your location. That investigator gets +2 to a skill of your choice until the end of the phase."*), the revealed chaos token's ±N, and the one-shot "+N for this attack" a weapon grants. There is nothing to scan for these; the asset stays in play and exhausted while the buff runs and expires independently of it. The engine's `Lifetime` holds the two that have an implemented card, the skill test and the round; the turn-long and phase-long ones arrive with the first cards that record them (#572 for the turn).
+A minority have a lifetime decoupled from any zone, and those are recorded explicitly: `ThisSkillTest`, until end of turn, until end of phase (Encyclopedia 01042 — *"[action] Exhaust Encyclopedia: Choose an investigator at your location. That investigator gets +2 to a skill of your choice until the end of the phase."*), the revealed chaos token's ±N, and the one-shot "+N for this attack" a weapon grants. There is nothing to scan for these; the asset stays in play and exhausted while the buff runs and expires independently of it. The engine's `Lifetime` holds the two that have an implemented card, the skill test and the round; the turn-long and phase-long ones arrive with the first cards that record them (#572 for the turn).
 
 Both populations feed one fold, and a recorded row stores its **expression**, not a resolved integer, evaluated at read time like the derived ones. Esoteric Formula 02254 forces this: *"You get +2 [willpower] for this attack for each clue on the attacked enemy."* Freezing that to a number at push time reintroduces the same class of bug one level down.
 
@@ -72,4 +72,4 @@ The precedence rule at stage 5 is **not in the rules reference**. `glossary/Auto
 
 Duke 02014 and Strange Solution 02263/02264 motivate stage 1's replacement, which is built with them on **#673**. Its place is fixed here: `modified_value::base_value`, ahead of every other stage.
 
-*Folded: #672, #756, #1244.*
+*Folded: #672, #756, #1244, #1486.*

@@ -156,7 +156,7 @@ fn discard_if_empty(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
         .is_some_and(|(card, _)| card.accumulated_horror == 0);
     if empty {
         match cx.discard_from_play(source) {
-            Ok(_) | Err(NotLeft::NotInPlay) => {}
+            Ok(()) | Err(NotLeft::NotInPlay) => {}
             Err(NotLeft::Refused) => {
                 return EngineOutcome::Rejected {
                     reason: "the_necronomicon: refused to leave play with no horror".into(),

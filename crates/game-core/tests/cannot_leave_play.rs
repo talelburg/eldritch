@@ -21,7 +21,7 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot, WeaknessKind};
 use card_dsl::dsl::{self, CmpOp, Condition, Quantity, Restriction};
-use game_core::engine::board::{NotLeft, Placement};
+use game_core::engine::board::NotLeft;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries};
@@ -109,7 +109,7 @@ fn board(horror_on_it: u8) -> TestSession {
 /// discarding or removing it would. Returns the exit's answer and its events.
 fn exit_pinned(
     session: &TestSession,
-    exit: fn(&mut NativeCx, CardInstanceId) -> Result<Placement, NotLeft>,
+    exit: fn(&mut NativeCx, CardInstanceId) -> Result<(), NotLeft>,
 ) -> (GameState, Result<(), NotLeft>, Vec<Event>) {
     let mut state = session.state().clone();
     let pinned = state.in_play(INV, PINNED);
@@ -118,7 +118,7 @@ fn exit_pinned(
         &mut state,
         registries().cards,
         |cx, _| {
-            left = exit(cx, pinned).map(|_| ());
+            left = exit(cx, pinned);
             EngineOutcome::Done
         },
         &EvalContext::for_controller(INV),
@@ -127,11 +127,11 @@ fn exit_pinned(
     (state, left, events)
 }
 
-fn discard(cx: &mut NativeCx, id: CardInstanceId) -> Result<Placement, NotLeft> {
+fn discard(cx: &mut NativeCx, id: CardInstanceId) -> Result<(), NotLeft> {
     cx.discard_from_play(id)
 }
 
-fn remove(cx: &mut NativeCx, id: CardInstanceId) -> Result<Placement, NotLeft> {
+fn remove(cx: &mut NativeCx, id: CardInstanceId) -> Result<(), NotLeft> {
     cx.remove_from_game(id)
 }
 

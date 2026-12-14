@@ -31,59 +31,6 @@
 //! core, `holy_rosary_rcore` if a revised-core variant lands. Codes
 //! are the disambiguator at the registry level; filenames just stay
 //! greppable.
-//!
-//! # Trigger-shape examples
-//!
-//! The authoritative list of implemented cards is [`ALL`] — this list is NOT
-//! exhaustive; it survives as a worked example per trigger shape:
-//!
-//! - Holy Rosary (01059) — `Trigger::Constant` + unqualified
-//!   `WhileInPlay`.
-//! - Working a Hunch (01037) — `Trigger::OnPlay` + `DiscoverClue`.
-//! - Magnifying Glass (01030) — `Trigger::Constant` +
-//!   `WhileInPlayDuring(SkillTestKind::Investigate)`.
-//! - Hyperawareness (01034) — two undesignated `Trigger::Activated
-//!   { action_cost: 0 }` abilities with `Cost::Resources(1)` and
-//!   `ThisSkillTest`-scoped `Modify`.
-//! - .45 Automatic (01016) — `Trigger::Activated { action_cost: 1 }` with the
-//!   **Fight** action designator carrying the modification (flat +1 combat,
-//!   +1 damage) and `Cost::SpendUses(Ammo)`.
-//! - Physical Training (01017) — two undesignated `Trigger::Activated
-//!   { action_cost: 0 }` abilities (`Cost::Resources(1)`, `ThisSkillTest`
-//!   `Modify`), willpower / combat (the Hyperawareness shape).
-//! - Machete (01020) — bare `Trigger::Activated { action_cost: 1 }` with the
-//!   **Fight** action designator carrying the modification (+1 combat;
-//!   conditional +1 damage via `IntExpr::cond` over a `Condition::Native` predicate that
-//!   reads the *attacked* enemy, since the fight scope is every co-located
-//!   enemy).
-//! - Attic (01113) — `Trigger::OnEvent` (`EnteredLocation`, `After`) +
-//!   `deal_horror(You, 1)`.
-//! - Cellar (01114) — `Trigger::OnEvent` (`EnteredLocation`, `After`) +
-//!   `deal_damage(You, 1)`.
-//! - Parlor (01115) — `Trigger::Activated { action_cost: 1 }` with the
-//!   nullary **Resign** action designator, which performs the elimination;
-//!   and the corpus's only **back-side** abilities (its record's [`back`](CardRecord::back)),
-//!   a `Trigger::Constant` `Restrict` that blocks investigator movement while
-//!   the location is unrevealed.
-//! - Lita Chantler (01117) — a `Trigger::Constant` `Effect::Grant` to
-//!   **herself**, gated on `ControlStatus::ByAPlayer`, holding the two
-//!   abilities she gains: a location-scoped `Modify` (the corpus's first
-//!   *granted* modifier) and an `OnEvent` reaction on another investigator's
-//!   test (`SkillTestResolved { by_controller: false }`) carrying a
-//!   card-local native eligibility condition. The complement of the Parlor's
-//!   grant above.
-//! - Deduction (01039) — `dsl::modifies_result(Success, …)` +
-//!   `If(SkillTestKind(Investigate), DiscoverAdditionalClues(1))`.
-//! - Roland Banks (01001) — investigator. `Trigger::OnEvent`
-//!   reaction (`EnemyDefeated { by_controller: true }`, `After`) +
-//!   `UsageLimit { count: 1, period: Round }` for "Limit once per
-//!   round." Elder-sign half: `Trigger::ElderSign` over
-//!   `Count(CluesAtControllerLocation)`.
-//! - Trapped (01108) — Act 1; `Trigger::OnEvent` (`ActAdvanced`, `After`) on-advance board build.
-//! - The Barrier (01109) — Act 2; `Trigger::OnEvent` (`ActAdvanced`, `After`) on-advance reverse: reveal the Parlor + spawn the set-aside Ghoul Priest.
-//! - What Have You Done? (01110) — Act 3; `Trigger::OnEvent` (`EnemyDefeated` 01116, `At`) -> `AdvanceCurrentAct`.
-//! - What's Going On?! (01105) — Agenda 1; `Trigger::OnEvent` (`AgendaAdvanced`, `After`) reverse: the lead investigator's interactive `ChooseOne` (each investigator discards 1 random card, or the lead takes 2 horror).
-//! - Rise of the Ghouls (01106) — Agenda 2; `Trigger::OnEvent` (`AgendaAdvanced`, `After`) reverse: dig the encounter deck until a Ghoul, which the lead draws.
 
 use card_dsl::dsl::Ability;
 use game_core::card_registry::{NativeConditionFn, NativeEffectFn};

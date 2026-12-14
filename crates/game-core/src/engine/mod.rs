@@ -151,7 +151,6 @@ pub struct ApplyResult {
 pub fn apply(state: GameState, action: Action, registries: Registries) -> ApplyResult {
     apply_via(state, registries, |cx| match action {
         Action::Player(p) => apply_player_action(cx, &p),
-        Action::Engine(e) => dispatch::apply_engine_record(cx, &e),
     })
 }
 

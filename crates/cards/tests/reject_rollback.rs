@@ -51,13 +51,14 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_card(probe_metadata())
-            // `OnPlay` that gains 2 resources (mutates) then runs a `ThisTurn`
-            // Modify, which is an evaluator TODO stub that returns `Rejected` —
-            // producing a mid-resolution reject after a committed mutation.
+            // `OnPlay` that gains 2 resources (mutates) then runs a
+            // `ThisSkillTest` Modify with no test in flight, which the
+            // evaluator rejects — a mid-resolution reject after a committed
+            // mutation.
             .with_abilities(PROBE, || {
                 vec![dsl::on_play(dsl::seq([
                     dsl::gain_resources(InvestigatorTarget::Active, 2),
-                    dsl::modify(Stat::Willpower, 1, ModifierScope::ThisTurn),
+                    dsl::modify(Stat::Willpower, 1, ModifierScope::ThisSkillTest),
                 ]))]
             })
             .build(),
@@ -87,8 +88,8 @@ fn mid_resolution_reject_leaves_state_and_events_untouched() {
 
     let reason = session.expect_rejected();
     assert!(
-        !reason.is_empty(),
-        "ThisTurn Modify stub should reject: {reason}",
+        reason.contains("no skill test in flight"),
+        "the out-of-test Modify should reject: {reason}",
     );
     let result = session.finish();
     assert_eq!(

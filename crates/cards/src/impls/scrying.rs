@@ -17,16 +17,18 @@
 //! native cannot hand a pick to the next one: the effect tree holds it
 //! instead. The investigator-deck branch then chooses the investigator with an
 //! `Effect::ChooseInvestigator` over every investigator in play, which keeps
-//! the pick for both of the branch's natives
-//! ([`EvalContext::kept_investigator`]). With one investigator left in the
-//! game, that choice binds without a prompt outside interactive play.
+//! the pick for both natives ([`EvalContext::kept_investigator`]). Both
+//! branches run the same two, which place in the kept investigator's deck, or
+//! in the encounter deck when none was kept. With one investigator left in the
+//! game, the investigator choice binds without a prompt outside interactive
+//! play.
 //!
 //! **The order** is built one card at a time, one native per pick, since a
 //! native sees one pick and must make it before it writes. Pick `k` offers the
 //! looked-at cards still unplaced, which sit at positions `k..` of the top 3,
 //! and moves the chosen one to position `k`
 //! ([`NativeCx::move_card_in_deck`]). The last card needs no pick, so there are
-//! two per deck, and a deck of fewer than 3 cards asks fewer: one pick for 2
+//! two, and a deck of fewer than 3 cards asks fewer: one pick for 2
 //! cards, none for 0 or 1. The cards are offered through
 //! [`resolve_card_choice`](engine::resolve_card_choice), the deck search's
 //! choice, which is how they are looked at: each anchored by its position in
@@ -57,16 +59,14 @@ pub const CODE: &str = "01061";
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[
-    (INVESTIGATOR_DECK_FIRST, investigator_deck_first),
-    (INVESTIGATOR_DECK_SECOND, investigator_deck_second),
-    (ENCOUNTER_DECK_FIRST, encounter_deck_first),
-    (ENCOUNTER_DECK_SECOND, encounter_deck_second),
+    (PLACE_FIRST, place_first),
+    (PLACE_SECOND, place_second),
 ]);
 
-const INVESTIGATOR_DECK_FIRST: &str = "01061:investigator-deck-first";
-const INVESTIGATOR_DECK_SECOND: &str = "01061:investigator-deck-second";
-const ENCOUNTER_DECK_FIRST: &str = "01061:encounter-deck-first";
-const ENCOUNTER_DECK_SECOND: &str = "01061:encounter-deck-second";
+/// Native tag: pick the card that goes on top.
+const PLACE_FIRST: &str = "01061:place-first";
+/// Native tag: pick the card that goes next.
+const PLACE_SECOND: &str = "01061:place-second";
 
 /// How many cards from the top Scrying looks at.
 const LOOKED_AT: usize = 3;
@@ -75,6 +75,7 @@ const LOOKED_AT: usize = 3;
 /// then the investigator), then put its top 3 back in the order picked.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
+    let place = || dsl::seq([dsl::native(PLACE_FIRST), dsl::native(PLACE_SECOND)]);
     vec![dsl::activated(
         1,
         vec![
@@ -87,50 +88,26 @@ pub fn abilities() -> Vec<Ability> {
         dsl::choose_one(vec![
             (
                 "An investigator's deck",
-                dsl::choose_investigator(
-                    LocationSet::Anywhere,
-                    dsl::seq([
-                        dsl::native(INVESTIGATOR_DECK_FIRST),
-                        dsl::native(INVESTIGATOR_DECK_SECOND),
-                    ]),
-                ),
+                dsl::choose_investigator(LocationSet::Anywhere, place()),
             ),
-            (
-                "The encounter deck",
-                dsl::seq([
-                    dsl::native(ENCOUNTER_DECK_FIRST),
-                    dsl::native(ENCOUNTER_DECK_SECOND),
-                ]),
-            ),
+            ("The encounter deck", place()),
         ]),
     )]
 }
 
-fn investigator_deck_first(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    place_next_in_kept_deck(cx, ctx, 0)
+fn place_first(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
+    place_next(cx, ctx, 0)
 }
 
-fn investigator_deck_second(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    place_next_in_kept_deck(cx, ctx, 1)
+fn place_second(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
+    place_next(cx, ctx, 1)
 }
 
-/// [`place_next`] in the deck of the investigator the enclosing
-/// `ChooseInvestigator` kept.
-fn place_next_in_kept_deck(cx: &mut NativeCx, ctx: &EvalContext, position: usize) -> EngineOutcome {
-    match ctx.kept_investigator() {
-        Some(id) => place_next(cx, ctx, Deck::Investigator(id), position),
-        None => EngineOutcome::Rejected {
-            reason: "Scrying: an investigator's deck outside a ChooseInvestigator".into(),
-        },
-    }
-}
-
-fn encounter_deck_first(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    place_next(cx, ctx, Deck::Encounter, 0)
-}
-
-fn encounter_deck_second(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    place_next(cx, ctx, Deck::Encounter, 1)
+/// The deck chosen: the investigator's the enclosing `ChooseInvestigator` kept,
+/// or the encounter deck outside one.
+fn chosen_deck(ctx: &EvalContext) -> Deck {
+    ctx.kept_investigator()
+        .map_or(Deck::Encounter, Deck::Investigator)
 }
 
 /// Pick which of the looked-at cards still unplaced goes `position` cards
@@ -140,7 +117,8 @@ fn encounter_deck_second(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome 
 /// Each card is anchored by its position in the deck, and the prompt by every
 /// card looked at, the placed ones included, so a host can show the order
 /// built so far.
-fn place_next(cx: &mut NativeCx, ctx: &EvalContext, deck: Deck, position: usize) -> EngineOutcome {
+fn place_next(cx: &mut NativeCx, ctx: &EvalContext, position: usize) -> EngineOutcome {
+    let deck = chosen_deck(ctx);
     let looked_at = looked_at(cx.state(), deck);
     if looked_at.saturating_sub(position) < 2 {
         return EngineOutcome::Done;
@@ -215,10 +193,7 @@ mod tests {
             branches[0].effect,
             dsl::choose_investigator(
                 LocationSet::Anywhere,
-                dsl::seq([
-                    dsl::native(INVESTIGATOR_DECK_FIRST),
-                    dsl::native(INVESTIGATOR_DECK_SECOND),
-                ]),
+                dsl::seq([dsl::native(PLACE_FIRST), dsl::native(PLACE_SECOND)]),
             ),
             "the investigator-deck branch chooses any investigator, then places in their deck",
         );

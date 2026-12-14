@@ -33,8 +33,8 @@ A load that fails a check returns `SessionError::Unresumable` with the game id a
 
 **A label check that only compares**, keeping the logged position and failing when the label there differs, was rejected because it strands a game on every addition to a menu.
 
-**Logging every random outcome** instead of checkpointing `draws` was rejected as an engine rewrite: production code never constructs an `EngineRecord`, and every draw comes from the seeded `RngState`.
+**Logging every random outcome** instead of checkpointing `draws` was rejected as an engine rewrite: an action is only ever a player's input, and every draw comes from the seeded `RngState`.
 
 **Snapshots** (#174) stay deferred. If one is ever built, it is a cache tagged with the build that wrote it and discarded on a mismatch, never the source of truth.
 
-*Folded: #1466, #1244.*
+*Folded: #1466, #1244, #1486.*

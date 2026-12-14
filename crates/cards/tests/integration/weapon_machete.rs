@@ -187,7 +187,7 @@ fn unengaged_co_located_target_gets_no_bonus() {
 /// when you are engaged with nothing.
 ///
 /// Unlike its two siblings this board does *not* discriminate against an
-/// `EngagedEnemies == 1` encoding, which reads 0 here and also withholds the
+/// "exactly one engaged enemy" count, which reads 0 here and also withholds the
 /// bonus. It guards a different wrong answer: an encoding phrased as "no
 /// engaged enemy *other than* the target" would count 0 and grant the bonus.
 #[test]
@@ -215,7 +215,7 @@ fn no_engaged_enemies_at_all_gets_no_bonus() {
 /// enemy engaged to another player").
 ///
 /// The actor is deliberately engaged with exactly one enemy of their own
-/// (enemy 100), so a count-only encoding would read `EngagedEnemies == 1` and
+/// (enemy 100), so a count-only encoding would read 1 and
 /// grant the bonus: this board discriminates against that encoding rather than
 /// merely agreeing with it.
 #[test]

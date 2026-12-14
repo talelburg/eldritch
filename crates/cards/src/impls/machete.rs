@@ -85,9 +85,7 @@ pub fn abilities() -> Vec<Ability> {
 /// set, so the set can never equal `{target}` while it holds that target.
 ///
 /// Engagement is read through [`GameState::enemies_engaged_with`] rather than
-/// re-filtered here, so this predicate and the kernel's
-/// [`Quantity::EngagedEnemies`](card_dsl::dsl::Quantity::EngagedEnemies) can't
-/// drift to two readings of "engaged with you".
+/// re-filtered here.
 ///
 /// TODO(#579): the card's second FAQ ruling is **not** honoured — "Machete
 /// will provide a damage bonus for attacking a Massive enemy, as long as it is
@@ -194,8 +192,8 @@ mod tests {
         );
         // The two shapes above agree with a count-only encoding (the actor is
         // engaged with nothing, so it reads 0 too). This one does not: the
-        // actor is engaged with exactly one enemy, so `EngagedEnemies == 1`
-        // holds and a count would wrongly grant the bonus.
+        // actor is engaged with exactly one enemy, so a count of 1
+        // holds and would wrongly grant the bonus.
         assert!(
             !sole_engaged_target(&board(&[(1, Some(OTHER)), (2, Some(ACTOR))]), &ctx),
             "target engaged to another player while you are engaged with exactly \

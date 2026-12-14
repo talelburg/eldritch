@@ -410,7 +410,7 @@ fn discard_source(
     instance_id: CardInstanceId,
 ) -> Result<(), Cow<'static, str>> {
     match board::discard_from_play(cx, instance_id) {
-        Ok(_) => Ok(()),
+        Ok(()) => Ok(()),
         Err(NotLeft::NotInPlay) => Err(undiscardable_source(investigator, instance_id)),
         Err(NotLeft::Refused) => Err(format!(
             "ActivateAbility: {investigator:?}'s source {instance_id:?} cannot leave play, \

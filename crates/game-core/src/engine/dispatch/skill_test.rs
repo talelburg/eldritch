@@ -536,15 +536,25 @@ pub(crate) fn discard_after_this_test(cx: &mut Cx, card: CardInstanceId) {
 /// target-left-play abandonment, with the frame still on the stack.
 ///
 /// A card already gone from play (an effect discarded it earlier in the test)
-/// is left where it went; one that cannot leave play right now stays in play
+/// is left where it went, with nothing announced.
+///
+/// Rejects loudly if the card cannot leave play right now
 /// (`glossary/Cannot.md`: *"The word "cannot" is absolute, and cannot be
-/// countermanded by other abilities."*). Either way nothing is announced.
-fn discard_marked_card(cx: &mut Cx) {
+/// countermanded by other abilities."*). No corpus card is both marked and held
+/// there.
+fn discard_marked_card(cx: &mut Cx) -> EngineOutcome {
     let Some(card) = cx.state.current_skill_test().and_then(|t| t.discard_after) else {
-        return;
+        return EngineOutcome::Done;
     };
     match board::discard_from_play(cx, card) {
-        Ok(_) | Err(NotLeft::NotInPlay | NotLeft::Refused) => {}
+        Ok(()) | Err(NotLeft::NotInPlay) => EngineOutcome::Done,
+        Err(NotLeft::Refused) => EngineOutcome::Rejected {
+            reason: format!(
+                "skill-test teardown: {card:?}, marked to be discarded after the test, \
+                 cannot leave play"
+            )
+            .into(),
+        },
     }
 }
 
@@ -830,9 +840,8 @@ pub(super) fn acknowledge_outcome(cx: &mut Cx) -> EngineOutcome {
 /// *"that test automatically succeeds <i>(do not reveal chaos tokens from the
 /// chaos bag)</i>"*) skips the draw, while the `[auto_fail]` token's own row —
 /// written by [`record_token_contribution`] below, after the reveal — has
-/// nothing left to skip. Nothing is recorded for the skip: there is no
-/// `EngineRecord` for a chaos draw, so a skip that is a pure function of game
-/// state replays identically.
+/// nothing left to skip. Nothing is recorded for the skip: it is a pure function
+/// of game state, so it replays identically.
 ///
 /// **This is the draw step; the token's effect on the test is a step of its
 /// own.** The token is drawn and announced here, and then the
@@ -913,14 +922,8 @@ fn run_resolution(cx: &mut Cx, investigator: InvestigatorId) {
         .expect("run_resolution: the SkillTest frame must exist")
         .continuation = SkillTestStep::DetermineOutcome;
     // Queued in tail position: the driver's loop sees the coordinator on top
-    // and yields to it, so the outcome (always a queued `Done`) has nothing
-    // to carry.
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "this fn returns `()` and the driver loop owns the suspension channel: it yields \
-                  to the queued coordinator, so the outcome (always `Done`) has nothing to carry"
-    )]
-    let _ = emit::queue_event(
+    // and yields to it.
+    emit::queue_event(
         cx,
         &TimingEvent::ChaosTokenRevealed {
             investigator,
@@ -1349,11 +1352,10 @@ fn apply_follow_up_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutc
 /// away by the time this runs.
 ///
 /// The forced/reaction scans (and an empty candidate set) decide whether any
-/// window actually opens, so a test no card listens to costs nothing. Returns
-/// the `queue_event` outcome so the caller yields if a 2+ forced run suspends.
+/// window actually opens, so a test no card listens to costs nothing.
 /// Pre-advances the cursor to [`AcknowledgeOutcome`](SkillTestStep::AcknowledgeOutcome)
 /// **before** the emit, so a suspending reaction window resumes past this step.
-fn determine_outcome_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutcome {
+fn determine_outcome_step(cx: &mut Cx, investigator: InvestigatorId) {
     let provisional = verdict(cx.state, cx.cards);
     let outcome = outcome_of(&provisional);
     let t = cx
@@ -1370,7 +1372,7 @@ fn determine_outcome_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOu
             kind,
             outcome,
         },
-    )
+    );
 }
 
 /// [`verdict_as_it_stands`], for a caller inside the test: the engine's own
@@ -2305,10 +2307,7 @@ pub(super) fn advance(cx: &mut Cx) -> EngineOutcome {
                     "a skill test reached ST.5 with its chaos token cancelled and no new token \
                      revealed"
                 );
-                let outcome = determine_outcome_step(cx, investigator);
-                if matches!(outcome, EngineOutcome::AwaitingInput { .. }) {
-                    return outcome;
-                }
+                determine_outcome_step(cx, investigator);
             }
             SkillTestStep::AcknowledgeOutcome => {
                 // RR-neutral cosmetic pause. The result events were emitted
@@ -2470,7 +2469,10 @@ fn tear_down_test(
     if end == TestEnd::PerformerRemains {
         // The marked card goes with them: the symbol that marked it was
         // revealed during this test, abandoned or not.
-        discard_marked_card(cx);
+        let discarded = discard_marked_card(cx);
+        if discarded != EngineOutcome::Done {
+            return discarded;
+        }
     }
     cx.events.push(Event::SkillTestEnded { investigator });
     // ModifierScope::ThisSkillTest contributions expire with the test, however
@@ -2891,19 +2893,6 @@ pub(crate) fn perform_skill_test(
         },
         None,
     )
-}
-
-pub(super) fn peril_check(
-    _cx: &mut Cx,
-    _code: &CardCode,
-    _investigator: InvestigatorId,
-    _is_peril: bool,
-) {
-    // TODO(#139): if `is_peril`, install a temporary
-    //   restriction on `_cx.state` such that other investigators cannot
-    //   (a) play cards, (b) trigger abilities, or (c) commit to the
-    //   drawing investigator's skill tests until this card's
-    //   resolution completes.
 }
 
 #[cfg(test)]
