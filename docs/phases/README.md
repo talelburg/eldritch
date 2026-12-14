@@ -51,7 +51,7 @@ Read it before concluding that a seam is untested territory: the verdict names f
 
 [Record](../audits/2026-08-14-chapter-1-forward-compatibility.md). It measures the DSL and engine against the whole Chapter 1 snapshot — not the corpus — and sorts what it finds into four buckets: expressible today, wants a new DSL primitive, wants a new engine capability, or contradicts a current architectural assumption. Unlike the other records it filed **no** issues, deliberately: only the five bucket-4 entries ask for a decision, and each is written to become a decision ticket when its phase arrives rather than to be actioned now.
 
-**Read it before any work that would widen the `CardRegistry`, the `GameState` partition, the home for hidden information, or the scenario-scoped action log** — those are the assumptions bucket 4 contradicts, and a widening that ignores the register buys a shape the rest of Chapter 1 will not fit. One correction is outstanding: #657 records that the register's nested-skill-tests entry describes an engine that stacks a frame, where it in fact rejects, so read that entry against the code.
+**Read it before any work that would widen the `CardRegistry`, the `GameState` partition, the home for hidden information, or the scenario-scoped action log** — those are the assumptions bucket 4 contradicts, and a widening that ignores the register buys a shape the rest of Chapter 1 will not fit.
 
 ### The 2026-08-16 rules-conformance audits
 

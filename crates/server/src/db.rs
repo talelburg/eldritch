@@ -1,4 +1,5 @@
-//! `SQLite` persistence: connection pool + schema migrations.
+//! `SQLite` persistence: the connection pool, the schema migrations, and the
+//! clock stored times are read from.
 
 use std::str::FromStr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

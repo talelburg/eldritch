@@ -449,7 +449,8 @@ enum Disposition {
 /// via its own subscription), and so is an accepted lobby command's lobby;
 /// rejections, lobby refusals and malformed frames reply to the sender only.
 ///
-/// Each lobby command is one arm, mapping it to its [`Lobby`](protocol::lobby::Lobby) function through
+/// Each lobby command is one arm, mapping it to its
+/// [`Lobby`](protocol::lobby::Lobby) function through
 /// [`GameRoom::change_lobby`]. An accepted command's lobby is broadcast to the
 /// whole room, the sender's connection included, so nothing is replied; a
 /// refusal goes to the sender only.
@@ -553,11 +554,12 @@ fn lobby_refused(reason: LobbyRefusal) -> Disposition {
     Disposition::Reply(Box::new(ServerMessage::LobbyRefused { reason }))
 }
 
-/// The refusal a client is sent for an answer [`GameSession::apply`](crate::session::GameSession::apply) didn't
-/// apply to the game `game_id`. One the live game accepted but the store
-/// couldn't save is [`Refusal::Failed`]; one the action log can't record is
-/// [`Refusal::Unrecordable`]. Both are logged with their full cause, which
-/// the refusal doesn't carry.
+/// The refusal a client is sent for an answer
+/// [`GameSession::apply`](crate::session::GameSession::apply) didn't apply to
+/// the game `game_id`. One the live game accepted but the store couldn't save
+/// is [`Refusal::Failed`]; one the action log can't record is
+/// [`Refusal::Unrecordable`]. Both are logged with their full cause, which the
+/// refusal doesn't carry.
 fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
     match error {
         ApplyError::Refused(unrecordable @ Refused::Unrecordable(_)) => {

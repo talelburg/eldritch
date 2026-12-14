@@ -589,25 +589,31 @@ pub(crate) fn open_composition(root: &Element) -> (String, Vec<(String, String)>
     (text_of(&popover, ".popover-title"), rows)
 }
 
-/// An element of a view mounted by [`mount`], which stays on the page as long
-/// as this does.
-pub(crate) struct ViewElement {
+/// An element of something mounted, which stays on the page as long as this
+/// does: `M` is the mount, whose own drop takes it off.
+pub(crate) struct MountedElement<M> {
     element: Element,
-    view: MountedView,
+    mount: M,
 }
 
-impl ViewElement {
+/// An element of a view mounted by [`mount`].
+pub(crate) type ViewElement = MountedElement<MountedView>;
+
+/// An element of a board mounted by [`mount_board`].
+pub(crate) type BoardElement = MountedElement<BoardHandle>;
+
+impl<M> MountedElement<M> {
     /// The first element under this one matching `sel`, for a helper that
     /// hands back only that.
     pub(crate) fn into_one(self, sel: &str) -> Self {
         Self {
             element: one(&self.element, sel),
-            view: self.view,
+            mount: self.mount,
         }
     }
 }
 
-impl Deref for ViewElement {
+impl<M> Deref for MountedElement<M> {
     type Target = Element;
 
     fn deref(&self) -> &Element {
@@ -616,7 +622,7 @@ impl Deref for ViewElement {
 }
 
 /// What [`mount`] put on the page, taken off it when this is dropped.
-struct MountedView {
+pub(crate) struct MountedView {
     container: HtmlElement,
     /// The mount, whose own drop unmounts the view from `container`.
     mounted: Option<Box<dyn Any>>,
@@ -653,7 +659,7 @@ pub(crate) fn mount<V: IntoView + 'static>(
     });
     let element = ViewElement {
         element: container.clone().into(),
-        view: MountedView {
+        mount: MountedView {
             container,
             mounted: Some(Box::new(mounted)),
         },
@@ -692,20 +698,6 @@ impl Drop for BoardHandle {
     }
 }
 
-/// An element of a board, which stays on the page as long as this does.
-pub(crate) struct BoardElement {
-    element: Element,
-    _board: BoardHandle,
-}
-
-impl Deref for BoardElement {
-    type Target = Element;
-
-    fn deref(&self) -> &Element {
-        &self.element
-    }
-}
-
 impl BoardHandle {
     /// The board's root, for a test that needs nothing else of the handle.
     pub(crate) fn into_root(self) -> BoardElement {
@@ -717,7 +709,7 @@ impl BoardHandle {
     pub(crate) fn into_element(self, find: impl FnOnce(&Element) -> Element) -> BoardElement {
         BoardElement {
             element: find(&self.root),
-            _board: self,
+            mount: self,
         }
     }
 

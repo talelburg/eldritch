@@ -1108,16 +1108,15 @@ impl TestSession {
     ///
     /// # Panics
     ///
-    /// Panics if the last step stopped at a prompt other than the turn menu: the
-    /// script ran short of the prompts the step opened. Script the answers with
-    /// [`resolve_choices`](Self::resolve_choices) before the step, or read the
-    /// session with [`prompt`](Self::prompt) and [`state`](Self::state) instead.
+    /// Panics if the last step stopped at a prompt other than the turn menu.
+    /// Answer it with the step named for its answer, or read the session with
+    /// [`prompt`](Self::prompt) and [`state`](Self::state) instead.
     pub fn finish(self) -> ApplyResult {
         if let EngineOutcome::AwaitingInput { request, .. } = &self.last_outcome {
             assert!(
                 is_turn_menu(request),
                 "TestSession::finish: the last step stopped at an unanswered prompt {:?} \
-                 (options {:?}); script its answer with `resolve_choices` before the step",
+                 (options {:?}); answer it with another step first",
                 request.prompt,
                 request.options,
             );
