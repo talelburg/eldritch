@@ -104,32 +104,10 @@ fn discard_asset_instance(cx: &mut NativeCx, instance: CardInstanceId) -> Engine
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::dsl::Effect;
     use game_core::state::{CardCode, GameStateBuilder};
     use game_core::test_support::{self, seat};
 
     use super::*;
-
-    #[test]
-    fn revelation_tests_willpower_4_then_native_fail() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        let Effect::SkillTest {
-            skill,
-            difficulty,
-            on_success,
-            on_fail,
-        } = &abilities[0].effect
-        else {
-            panic!("expected SkillTest, got {:?}", abilities[0].effect);
-        };
-        assert_eq!(*skill, SkillKind::Willpower);
-        assert_eq!(*difficulty, 4);
-        assert!(on_success.is_none(), "no success-side effect");
-        assert!(
-            matches!(on_fail.as_deref(), Some(Effect::Native { tag }) if tag == CRYPT_CHILL_FAIL)
-        );
-    }
 
     #[test]
     fn single_asset_discard_surfaces_under_interactive_flag() {

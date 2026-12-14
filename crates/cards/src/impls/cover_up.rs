@@ -159,65 +159,16 @@ fn trauma(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::dsl::{Effect, Trigger};
     use game_core::state::{AbilitySource, GameStateBuilder, InvestigatorId};
     use game_core::test_support::{clues, seat, BoardLookup as _};
 
     use super::*;
     use crate::impls;
 
-    #[test]
-    fn revelation_places_with_three_clues_plus_interrupt_and_gameend() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 3);
-        assert_eq!(abilities[0].trigger, Trigger::Revelation);
-        assert!(matches!(
-            &abilities[0].effect,
-            Effect::PutIntoThreatArea { code, clues: 3, horror: 0 } if code == CODE
-        ));
-        assert!(matches!(
-            abilities[1].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::DiscoverClues,
-                timing: EventTiming::When,
-                ..
-            }
-        ));
-        // The reaction discards from self, then cancels the discovery.
-        assert!(matches!(
-            &abilities[1].effect,
-            Effect::Seq(steps) if steps.len() == 2 && matches!(steps[1], Effect::Cancel)
-        ));
-        // *"**Forced** - When the game ends…"* — the `when` cell of the
-        // `GameEnd` condition, a bare milestone.
-        assert!(matches!(
-            abilities[2].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::GameEnd,
-                timing: EventTiming::When,
-                ..
-            }
-        ));
-    }
-
-    /// Regression for #786: the game-end Forced declares the clue gate too, so
-    /// a clueless Cover Up never initiates.
+    /// The predicate both clue-conditional abilities gate on is true while the
+    /// source instance holds clues, and false at 0.
     #[test]
     fn has_clues_predicate_gates_on_source_instance_clues() {
-        // Both clue-conditional abilities gate on the eligibility condition.
-        let abilities = abilities();
-        let has_clues = Some(dsl::native_condition("01007:has-clues"));
-        assert_eq!(
-            abilities[1].eligibility, has_clues,
-            "the discover-replacement reaction declares the potential gate"
-        );
-        assert_eq!(
-            abilities[2].eligibility, has_clues,
-            "the game-end Forced declares it too, so a clueless Cover Up never \
-             initiates (#786)"
-        );
-
-        // Predicate: true while the source instance holds clues, false at 0.
         let pred = impls::native_condition_for("01007:has-clues").expect("registered");
         let mut state = GameStateBuilder::new()
             .with_registries(crate::TEST_REGISTRIES)

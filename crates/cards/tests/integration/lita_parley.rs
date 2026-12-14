@@ -99,10 +99,10 @@ fn parley() -> TurnAction {
     }
 }
 
-/// The investigator: intellect 5, so a `[intellect]` (4) test turns on the
-/// chaos token rather than on the investigator.
+/// The investigator: intellect 4, so a `[intellect]` (4) test succeeds on a `0`
+/// token and fails on a `-1`.
 fn sharp() -> Seat {
-    seat(1).skill(SkillKind::Intellect, 5)
+    seat(1).skill(SkillKind::Intellect, 4)
 }
 
 /// Lita as she is put into play at the Parlor: the scenario's, under nobody's
@@ -203,7 +203,7 @@ fn the_parley_is_no_longer_offered_once_she_is_controlled() {
 // ---- the test and its consequence ------------------------------------
 
 /// *"Test \[intellect\] (4). If you succeed, take control of Lita Chantler."*
-/// Intellect 5 against difficulty 4 with a `0` token succeeds, and she moves out
+/// Intellect 4 against difficulty 4 with a `0` token succeeds, and she moves out
 /// of the Parlor's `cards_at_location` and into the investigator's play area — *"it enters
 /// your play area (not your hand)"*.
 #[test]
@@ -237,14 +237,19 @@ fn a_successful_parley_takes_control_of_lita() {
     assert_eq!(in_play[0].code.as_str(), LITA);
 }
 
-/// A failed Parley costs the action and nothing else: intellect 5 minus the
-/// `[-2]` token is 3 against difficulty 4, and the take-control is on the
+/// A failed Parley costs the action and nothing else: intellect 4 minus the
+/// `[-1]` token is 3 against difficulty 4, and the take-control is on the
 /// **success** side alone.
 #[test]
 fn a_failed_parley_leaves_her_where_she_is() {
-    let result = parley_on(board(ChaosToken::Numeric(-2)));
+    let result = parley_on(board(ChaosToken::Numeric(-1)));
 
     assert_event!(result.events(), Event::SkillTestFailed { .. });
+    assert_eq!(
+        result.state().investigators[&INV].actions_remaining,
+        2,
+        "the Parley is 1 action of 3",
+    );
     assert_no_event!(result.events(), Event::ControlTaken { .. });
     assert_eq!(
         result.state().locations[&PARLOR_ID].cards_at_location.len(),

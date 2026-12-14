@@ -62,8 +62,9 @@
 //! (<https://arkhamdb.com/card/01110>) reach only the Objective's timing, quoted
 //! above; nothing contests this cell.
 //!
-//! This objective is unit-tested here and played end to end in
-//! `crates/scenarios/tests/integration/the_gathering.rs`.
+//! This objective is tested in
+//! `crates/cards/tests/integration/act_advancement.rs` and played end to end in
+//! `crates/scenarios/tests/integration/the_gathering_resolutions.rs`.
 //!
 //! # Module gap
 //!
@@ -114,60 +115,4 @@ pub fn abilities() -> Vec<Ability> {
             ]),
         ),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, EventPattern, EventTiming, Trigger, TriggerKind};
-
-    #[test]
-    fn abilities_advance_on_ghoul_priest_defeat() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 2);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::EnemyDefeated {
-                    by_controller: false,
-                    code: Some("01116".into()),
-                },
-                timing: EventTiming::At,
-                kind: TriggerKind::Forced,
-            }
-        );
-        assert!(matches!(abilities[0].effect, Effect::AdvanceCurrentAct));
-    }
-
-    /// The reverse offers the lead investigator the two printed resolution
-    /// points on the `after` cell of the act's own advance (ADR 0013). Both
-    /// bullets are reachable; the labels are the printed text, markers and all.
-    #[test]
-    fn reverse_offers_both_printed_resolution_points_after_the_act_advances() {
-        let abilities = super::abilities();
-        assert_eq!(
-            abilities[1].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::ActAdvanced,
-                timing: EventTiming::After,
-                kind: TriggerKind::Forced,
-            }
-        );
-        let Effect::ChooseOne(branches) = &abilities[1].effect else {
-            panic!(
-                "expected the R1/R2 ChooseOne, got {:?}",
-                abilities[1].effect
-            );
-        };
-        assert_eq!(branches.len(), 2);
-        assert_eq!(
-            branches[0].label,
-            "It was never much of a home. Burn it down! (→R1)"
-        );
-        assert!(matches!(branches[0].effect, Effect::ReachResolution(1)));
-        assert_eq!(
-            branches[1].label,
-            "This hell-pit is my home! No way are we burning it! (→R2)"
-        );
-        assert!(matches!(branches[1].effect, Effect::ReachResolution(2)));
-    }
 }

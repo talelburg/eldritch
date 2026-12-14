@@ -4,6 +4,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::dsl::EventTiming;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{EngineOutcome, OptionTarget};
@@ -378,6 +379,9 @@ fn interactive_game_end_trauma_surfaces_an_acknowledge_before_resolving() {
     );
     assert_no_event!(paused.events(), Event::ScenarioResolved { .. });
     assert_no_event!(paused.events(), Event::TraumaSuffered { .. });
+    // *"**When** the game ends"*: no board shows the cell, because nothing
+    // happens between the cells of the game's end.
+    assert_eq!(paused.timing_cell(), Some(EventTiming::When));
 
     let done = paused.pick(cover_up);
 
