@@ -110,10 +110,7 @@ impl fmt::Display for ResolutionId {
 /// the next scenario in the campaign regardless of the outcome"*, and only
 /// the standalone bullet collapses the endings into two. See
 /// `docs/adr/0012-a-scenario-ends-at-a-resolution-point-or-at-none.md`.
-///
-/// `#[non_exhaustive]` reserves room for the campaign log's needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum ScenarioEnding {
     /// A printed resolution point was reached, from the act deck or the
     /// agenda deck. Which deck invoked it is deliberately not recorded:

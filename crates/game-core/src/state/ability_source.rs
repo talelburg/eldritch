@@ -32,17 +32,16 @@ use crate::state::{CardCode, CardInstanceId, EnemyId, LocationId};
 /// membership out of the addressing vocabulary is what stops the four bullets
 /// becoming a pile of special cases.
 ///
-/// The enum is `#[non_exhaustive]`, and covers every kind the bullets name. It
-/// is **not** the activation side's private vocabulary: the forced and reaction
-/// scans say where an ability comes from with the same descriptor, through
+/// The enum covers every kind the bullets name. It is **not** the activation
+/// side's private vocabulary: the forced and reaction scans say where an
+/// ability comes from with the same descriptor, through
 /// [`CandidateSource::Ability`](crate::state::CandidateSource::Ability). The
-/// one thing outside it is a Fast event played from hand, which is
-/// not an ability source in the rules' sense — no bullet above names a card in
-/// hand — which is why `CandidateSource` wraps this enum rather than the two
-/// merging into one. See
+/// one thing outside it is a Fast event played from hand, which is not an
+/// ability source in the rules' sense — no bullet above names a card in hand —
+/// which is why `CandidateSource` wraps this enum rather than the two merging
+/// into one. See
 /// `docs/adr/0010-an-activation-names-an-ability-source.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum AbilitySource {
     /// A card instance in play, wherever it sits.
     InPlay(CardInstanceId),
@@ -119,7 +118,6 @@ impl AbilitySource {
 /// on an open window frame, and `protocol::ServerMessage::Hello` carries
 /// `state: Box<GameState>` — so this is part of the serialized shape.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum AbilityAddress {
     /// The ability at this index of the card's **printed** abilities, on the
     /// side of it that is in effect.

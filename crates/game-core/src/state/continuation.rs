@@ -1859,7 +1859,6 @@ impl ResolvedTest {
 ///   attack, after every ST.7 result.
 /// - [`PostOnResolution`](Self::PostOnResolution) — terminal teardown (ST.8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum SkillTestStep {
     /// The RR p.26 player window after ST.1 (skill determined) and before ST.2
     /// (commit). The initial state at skill-test start. `advance` opens the
@@ -2202,7 +2201,6 @@ impl SkillTestPosition {
 /// effect itself, which [`ApplyResults`](SkillTestStep::ApplyResults) looks up
 /// when it applies the entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum St7Result {
     /// The `on_success` / `on_fail` printed on the card or rule that
     /// initiated the test (Rotting Remains 01163's horror).
@@ -2323,7 +2321,6 @@ impl PendingResults {
 /// Not `Copy`: the Fight follow-up carries its damage bonus as an unevaluated
 /// [`IntExpr`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum SkillTestFollowUp {
     /// No action-specific follow-up. Used by a bare plain skill test (the
     /// [`TestSession::test_skill`](crate::test_support::TestSession::test_skill)
@@ -2404,7 +2401,6 @@ pub enum TimingMode {
 /// separately (the engine reads
 /// [`GameState::phase`](crate::state::game_state::GameState::phase)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum PhaseStep {
     /// The player window between Rules Reference p.24 step 1.4
     /// (each investigator draws an encounter card) and step 1.5
@@ -2488,7 +2484,6 @@ pub enum PhaseStep {
 /// Offering the tied investigators would let the lead pick the blocked one and
 /// keep the hunter in place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum HunterChoice {
     /// The pick of the hunter's destination among tied
     /// prey-legal shortest-path next steps (Rules Reference p.12).

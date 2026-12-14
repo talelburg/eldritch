@@ -128,20 +128,13 @@ impl PromptIdentity {
 
 /// An action this build can't log as the answer to the prompt the game awaits.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
-#[non_exhaustive]
 pub enum Unrecordable {
-    /// It is a player action that answers no prompt.
-    #[error("{0:?} answers no prompt")]
-    NotAnAnswer(PlayerAction),
     /// The game awaits no answer.
     #[error("the game awaits no answer")]
     NoPrompt,
     /// It picks an id the prompt doesn't offer.
     #[error("option {} is not offered", .0.0)]
     NotOffered(OptionId),
-    /// It is a response variant the log has no form for.
-    #[error("the log has no form for {0:?}")]
-    UnknownResponse(InputResponse),
 }
 
 /// The options `response` picks from `request`, in the order it names them:
@@ -149,8 +142,8 @@ pub enum Unrecordable {
 ///
 /// # Errors
 ///
-/// [`Unrecordable`] if the response names an id `request` doesn't offer, or is
-/// a variant the log has no form for.
+/// [`Unrecordable::NotOffered`] if the response names an id `request` doesn't
+/// offer.
 pub fn answered_options<'a>(
     request: &'a InputRequest,
     response: &InputResponse,
@@ -160,7 +153,6 @@ pub fn answered_options<'a>(
         InputResponse::PickSingle(id) => vec![*id],
         InputResponse::PickMultiple { selected } => selected.clone(),
         InputResponse::Assign { shares } => shares.iter().map(|share| share.option).collect(),
-        other => return Err(Unrecordable::UnknownResponse(other.clone())),
     };
     ids.into_iter()
         .map(|id| {
@@ -204,7 +196,6 @@ pub fn record(
                 })
                 .collect(),
         },
-        other => return Err(Unrecordable::UnknownResponse(other.clone())),
     };
     Ok(LoggedAnswer {
         investigator,
@@ -216,7 +207,6 @@ pub fn record(
 /// Why a logged answer no longer replays. Each variant is one of the replay
 /// checks ADR 0022 lists, in the order they run.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
 pub enum ReplayFailure {
     /// The engine now asks a different prompt, or none.
     PromptChanged {

@@ -173,7 +173,7 @@ impl<'a> Origin<'a> {
         match self {
             Self::Card(code) => Label::Text(names::card_name(cards, code)),
             Self::Token(ChaosToken::Numeric(_)) => Label::Text("Chaos token".to_owned()),
-            // A symbol the glyph table doesn't map yet is named in words.
+            // A symbol with no glyph is named in words.
             Self::Token(symbol) => glyph::for_chaos_token(symbol)
                 .map_or_else(|| Label::Text(format!("{symbol:?}")), Label::Symbol),
             Self::Unknown => Label::Text("Another effect".to_owned()),

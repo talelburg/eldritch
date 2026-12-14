@@ -26,10 +26,8 @@ fn offered_to_both_seats() -> EngineOutcome {
 }
 
 fn answering_as(action: Option<PlayerAction>) -> Option<InvestigatorId> {
-    match action? {
-        PlayerAction::ResolveInput { investigator, .. } => Some(investigator),
-        other => panic!("expected ResolveInput, got {other:?}"),
-    }
+    let PlayerAction::ResolveInput { investigator, .. } = action?;
+    Some(investigator)
 }
 
 /// Seat 1's skill test asks seat 1: the account holding it answers, and

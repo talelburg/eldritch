@@ -138,8 +138,7 @@ impl Skills {
 
 /// Which of the four skill values a skill test is being made against.
 ///
-/// Deliberately NOT `#[non_exhaustive]` — same rationale as [`Skills`]:
-/// the four skill kinds are fixed by FFG's rules.
+/// The four skill kinds are fixed by FFG's rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SkillKind {
     /// Tests against the will, fear, sanity-eroding effects.
@@ -185,10 +184,6 @@ pub enum SpawnLocation {
     /// The card prints a spawn instruction the pipeline could not model,
     /// carrying the clause as the pipeline parsed it (e.g. `"Any empty
     /// location"`) so the refusal names what is missing.
-    ///
-    /// Deliberately **not** exhaustive-match-escaping: every consumer must
-    /// handle it, and adding a modelled variant later is a compile error at
-    /// each site rather than a silent fallthrough.
     Unrepresented(String),
 }
 
@@ -225,9 +220,8 @@ pub struct Spawn {
 /// `Skill(Combat)`) and Ravenous Ghoul's "Lowest remaining health"
 /// (`Lowest` + `RemainingHealth`). [`BearerOnly`](Self::BearerOnly) is the
 /// one non-comparative shape: it rules investigators out rather than ranking
-/// them. `#[non_exhaustive]` leaves room for more such shapes.
+/// them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum Prey {
     /// No discriminating instruction — all candidates are equal, and a tie is
     /// settled per `glossary/Prey.md` (quoted on [`Prey`]).
@@ -263,11 +257,9 @@ pub enum PreyDirection {
 
 /// The quantity a [`Prey::Ranked`] instruction ranks investigators by.
 ///
-/// Exhaustive (unlike [`Prey`]): adding a measure must force the engine's
-/// `resolve_prey` to wire it, so the compiler flags the site. New printed
-/// measures land here with their first card consumer — `RemainingSanity`
-/// (Lowest remaining sanity), `Clues` (Most clues), `CardsInHand` (Fewest
-/// cards in hand), ….
+/// New printed measures land here with their first card consumer —
+/// `RemainingSanity` (Lowest remaining sanity), `Clues` (Most clues),
+/// `CardsInHand` (Fewest cards in hand), ….
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PreyMeasure {
     /// One of the four skills (Rules Reference p.17). Ghoul Priest's
@@ -397,7 +389,6 @@ pub struct Uses {
 /// The kinds implemented cards use. Other printed kinds (Time on some
 /// Dunwich cards, Resource on a few Mystic effects) are not modelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum UseKind {
     /// Charges — most spell assets (Rite of Seeking, Shrivelling).
     Charges,
@@ -417,8 +408,7 @@ pub enum UseKind {
 /// [`CardMetadata::card_type`]. Player variants carry a [`Class`]; encounter
 /// variants do not (encounter cards have no player class).
 ///
-/// One variant per card type in the corpus. Not `#[non_exhaustive]` for the same reason as
-/// [`CardMetadata`] — the generated corpus constructs these variants.
+/// One variant per card type in the corpus.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardKind {
     /// Investigator — the player character; never deckbuilt.

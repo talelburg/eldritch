@@ -43,7 +43,6 @@ pub const FORMAT_VERSION: i64 = 3;
 
 /// Errors from [`GameSession`] persistence operations.
 #[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
 pub enum SessionError {
     /// A database / persistence failure.
     #[error("database error: {0}")]
@@ -89,7 +88,6 @@ pub enum SessionError {
 /// Why [`GameSession::apply`] didn't apply an action. The socket sends the
 /// submitting client the wire [`Refusal`](protocol::Refusal) it maps to.
 #[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
 pub enum ApplyError {
     /// The live game refused it. Nothing was stored.
     #[error(transparent)]
@@ -104,7 +102,6 @@ pub enum ApplyError {
 /// sends the account that asked the wire [`Refusal`](protocol::Refusal) it
 /// maps to.
 #[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
 pub enum ReassignError {
     /// The live game refused it. Nothing was stored.
     #[error(transparent)]
@@ -117,7 +114,6 @@ pub enum ReassignError {
 
 /// Why a stored game is unresumable.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[non_exhaustive]
 pub enum UnresumableReason {
     /// The game was stored in a format version this build doesn't load.
     #[error(

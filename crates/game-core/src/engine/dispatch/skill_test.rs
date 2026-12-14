@@ -565,7 +565,7 @@ fn substitution_covers(state: &GameState, investigator: InvestigatorId, skill: S
         LastingEffectKind::SkillSubstitution(s) => {
             s.investigator == investigator && s.for_skills.contains(&skill)
         }
-        _ => false,
+        LastingEffectKind::Restriction { .. } => false,
     })
 }
 
@@ -1791,7 +1791,7 @@ fn token_symbol_name(token: ChaosToken) -> &'static str {
         ChaosToken::ElderThing => "Elder Thing",
         ChaosToken::ElderSign => "Elder Sign",
         ChaosToken::AutoFail => "Auto-fail",
-        _ => "chaos",
+        ChaosToken::Numeric(_) => "chaos",
     }
 }
 

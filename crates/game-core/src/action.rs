@@ -15,7 +15,6 @@ use crate::state::{CardCode, InvestigatorId};
 
 /// A single entry in the action log.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum Action {
     /// Action initiated by a human player.
     Player(PlayerAction),
@@ -30,7 +29,6 @@ pub enum Action {
 /// against the `InvestigatorTurn` menu, dispatched internally via the
 /// `TurnAction` id→action map.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum PlayerAction {
     /// Respond to an [`AwaitingInput`](crate::engine::EngineOutcome::AwaitingInput)
     /// prompt the engine emitted. The shape of `response` is dictated by the
@@ -81,7 +79,6 @@ pub struct RosterEntry {
 
 /// The shape of a response to an `AwaitingInput` prompt.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum InputResponse {
     /// Confirm / yes / proceed with the prompted action.
     Confirm,

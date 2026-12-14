@@ -31,7 +31,6 @@ use crate::state::{
 ///   phase) and was not applied. The state and event list returned
 ///   alongside this outcome are unchanged from the input.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum EngineOutcome {
     /// From [`apply`](crate::engine::apply), the game is over and the
     /// continuation stack is empty. A dispatch step inside the engine returns
@@ -70,7 +69,6 @@ pub struct OptionId(pub u32);
 /// [`Option`] wrapping this enum**, not a variant here — see ADR 0011; a host
 /// that reads a `None` anchor falls back to the prompt banner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum OptionTarget {
     /// A location on the map.
     Location(LocationId),
@@ -361,7 +359,6 @@ impl ChoiceOption {
 /// expected response — the host renders the matching control without inspecting
 /// the prompt text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum InputKind {
     /// Pick exactly one offered [`option`](InputRequest::options) →
     /// [`InputResponse::PickSingle`](crate::action::InputResponse::PickSingle).
@@ -453,7 +450,6 @@ impl fmt::Display for HarmAmount {
 /// builder that never considered its nature produces the status quo. The type
 /// will not catch an omission — tests do (ADR 0015).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum PromptNature {
     /// Options are board entities; the anchor disambiguates which one.
     #[default]
@@ -522,7 +518,6 @@ impl PickCount {
 /// *account* may answer for that investigator is the live game's check
 /// (`protocol::live`), not the engine's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum Responder {
     /// One named investigator: the one whose turn, test, cost, queue slot or
     /// effect the prompt belongs to.

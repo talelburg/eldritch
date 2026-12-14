@@ -204,6 +204,12 @@ When a type deliberately omits a derive — `PartialEq` on `GameState`, say, bec
 
 **Why:** comments about code that isn't there go stale, can't be checked, and imply a positive assertion where there is only a default.
 
+### Never mark a first-party enum `#[non_exhaustive]`
+
+A struct may carry the attribute, when it is meant to be built through a constructor, builder or stager: there it blocks the struct literal outside the defining crate. An enum never does, and needs no comment saying so.
+
+**Why:** nothing in the workspace is published, so on an enum the attribute protects no outside consumer. It only forces a `_ =>` arm on every match in another crate, and that arm hides the next variant from the compiler. With the attribute on `ScenarioEnding`, a third ending would have compiled and shown players "Scenario ended" without naming it, and a new `Prey` shape would have reached an `unreachable!` mid-game.
+
 ### Import types by full path; reach functions through their parent module
 
 Six rules. The first is adopted verbatim from The Rust Programming Language ch. 7.4, "Creating Idiomatic use Paths"; the rest are house rules the book says nothing about.
