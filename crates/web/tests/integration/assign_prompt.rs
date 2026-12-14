@@ -13,12 +13,15 @@ use game_core::engine::{
 };
 use game_core::state::{Assignment, CardInstanceId, GameState, GameStateBuilder, InvestigatorId};
 use game_core::test_support::{self, seat, BoardLookup as _, CardSetup, SeatCard};
+use leptos::prelude::*;
 use leptos::task;
 use protocol::event_log::Answered;
+use protocol::lobby::Member;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, LogPosition, Refusal, ServerMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
+use web::store;
 use web_sys::{Element, HtmlButtonElement};
 
 use crate::common::{self, harm_tokens, BoardHandle, WarnCapture, YOU};
@@ -327,6 +330,52 @@ async fn a_settled_kind_shows_assigned_and_only_the_answering_account_lays_out()
             waiting,
             ["Waiting for Tal: Roland Banks: Ghoul Priest attacks: assign 2 damage"]
         );
+    }
+}
+
+/// A chaos token named in the prompt is drawn as its glyph (codepoint `n`), on
+/// Roland's own strip and on the one that waits for him. The account and
+/// investigator names before it there are literal, so Tal's new name, which
+/// reads as a symbol, isn't drawn as one.
+#[wasm_bindgen_test]
+async fn a_token_in_the_prompt_is_drawn_as_its_glyph_and_a_name_is_not() {
+    common::inject_style();
+    for (you, strip, says) in [
+        (YOU, ".prompt-strip .prompt", "n: assign 1 horror"),
+        (
+            SAM,
+            ".waiting-strip",
+            "Waiting for [skull] <b>Tal</b>: Roland Banks: n: assign 1 horror",
+        ),
+    ] {
+        let game = game((0, 0), [BEAT_COP]);
+        let asked = HarmAmount::new(0, 1);
+        let options = vec![
+            ChoiceOption::new(OptionId(0), "Beat Cop")
+                .at(game.card(ROLAND, BEAT_COP))
+                .limited_to(asked),
+            ChoiceOption::new(OptionId(1), "Roland Banks")
+                .at(game.investigator_card(ROLAND))
+                .limited_to(asked),
+        ];
+        let outcome = test_support::awaiting_request(
+            InputRequest::assign("[cultist]: assign 1 horror", options, asked)
+                .answered_by(Responder::Investigator(ROLAND)),
+        );
+        let board = tabs::mount_table_at(you, game, outcome).await;
+        let renamed = Member {
+            account: YOU,
+            display_name: "[skull] <b>Tal</b>".to_owned(),
+        };
+        board
+            .store
+            .update(|state| store::reduce(state, ServerMessage::Members(vec![renamed])));
+        task::tick().await;
+
+        let strip = common::one(&board.root, strip);
+        assert_eq!(strip.text_content().as_deref(), Some(says));
+        assert_eq!(common::count(&strip, ".glyph"), 1);
+        assert_eq!(common::count(&strip, ".glyph--cultist"), 1);
     }
 }
 
@@ -784,7 +833,7 @@ async fn the_buttons_are_named_and_keep_the_focus() {
     }
     button.focus().expect("focus");
     press(&button).await;
-    let focused = leptos::prelude::document().active_element();
+    let focused = document().active_element();
     assert_eq!(focused.as_ref(), Some(button.as_ref()));
     press(&minus(&cop, "horror")).await;
     assert_eq!(warnings.untracked_reads(), Vec::<String>::new());

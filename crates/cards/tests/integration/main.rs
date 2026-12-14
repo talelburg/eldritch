@@ -66,6 +66,7 @@ mod forbidden_knowledge;
 mod forced_acknowledge;
 mod guard_dog_soak;
 mod hard_knocks;
+mod harm_names_its_source;
 mod haunted;
 mod heirloom_of_hyperborea;
 mod helper_commits;

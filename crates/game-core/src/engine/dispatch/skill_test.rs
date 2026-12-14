@@ -36,8 +36,8 @@ use crate::scenario;
 use crate::state::{
     self, AbilitySource, CardCode, CardInstanceId, ChaosToken, CommittedCard,
     CommittedCardDestination, CommittedIndex, Continuation, DifficultyBasis, DiscardPile,
-    EncounterCardFrame, EnemyId, FastWindowKind, GameState, InFlightSkillTest, InvestigatorId,
-    LastingEffect, LastingEffectKind, Lifetime, LocationId, ModifierOrigin, PendingResults,
+    EffectOrigin, EncounterCardFrame, EnemyId, FastWindowKind, GameState, InFlightSkillTest,
+    InvestigatorId, LastingEffect, LastingEffectKind, Lifetime, LocationId, PendingResults,
     RecordedModifier, ResolvedTest, RevealedToken, SkillKind, SkillSubstitution, SkillTestFollowUp,
     SkillTestId, SkillTestStep, St7Result, Status, SubstitutionPromptFrame, TokenResolution, Zone,
 };
@@ -987,9 +987,22 @@ pub(super) fn resolve_reveal(cx: &mut Cx, investigator: InvestigatorId, revealed
     if let (Some(clause), Some(symbol)) = (&t.reveal_clause, counts_as.symbol()) {
         if clause.fires_on(symbol) {
             let effect = clause.effect.clone();
-            let ctx = EvalContext::for_controller_with_optional_source(investigator, t.source);
+            let ctx = initiating_card_context(t);
             evaluator::push_effect(cx, &effect, ctx);
         }
+    }
+}
+
+/// The context an effect of the card that started `test` resolves in once the
+/// test is under way: the performer's, acting from the parked
+/// [`source`](InFlightSkillTest::source) and named after the parked
+/// [`origin_card`](InFlightSkillTest::origin_card). A test no card starts has
+/// neither.
+fn initiating_card_context(test: &InFlightSkillTest) -> EvalContext {
+    let ctx = EvalContext::for_controller_with_optional_source(test.investigator, test.source);
+    match &test.origin_card {
+        Some(code) => ctx.with_card_origin(code.clone()),
+        None => ctx,
     }
 }
 
@@ -1082,7 +1095,7 @@ fn chaos_symbol_effect(
         _ => (None, None),
     };
     let ctx = EvalContext::for_controller_with_optional_source(investigator, source)
-        .with_origin(ModifierOrigin::ChaosToken(drawn));
+        .with_origin(EffectOrigin::ChaosToken(drawn));
     (outcome, ctx)
 }
 
@@ -1842,9 +1855,10 @@ pub(super) fn resume_result_order(cx: &mut Cx, response: &InputResponse) -> Engi
 ///
 /// - [`St7Result::Card`]: the test's `on_success` / `on_fail` (Frozen in Fear
 ///   01164's self-discard, Crypt Chill 01167's discard choice), in a context
-///   rebuilt from the parked source, so `Effect::DiscardSelf` finds itself
-///   across the suspend/resume boundary and a `ChooseOne` in either branch
-///   keeps the anchor the activation gave it. The parked
+///   rebuilt by [`initiating_card_context`]. So across the suspend/resume
+///   boundary `Effect::DiscardSelf` finds itself, a `ChooseOne` in either
+///   branch keeps the anchor the activation gave it, and what the effect does
+///   is named after the card. The parked
 ///   [`kept_investigator`](InFlightSkillTest::kept_investigator) is put back
 ///   too; that field's doc says why nothing else crosses. Only this arm
 ///   restores the kept pick; the token and addition arms build their own
@@ -1854,9 +1868,9 @@ pub(super) fn resume_result_order(cx: &mut Cx, response: &InputResponse) -> Engi
 ///   [`revealed`](InFlightSkillTest::revealed), the way the committed cards'
 ///   abilities are looked up: an elder sign from the investigator card, sourced
 ///   to it; a scenario symbol from the scenario's symbol hook, controller-only.
-/// - [`St7Result::Addition`]: the committed card's added effect, with the
-///   position of the card it is printed on, so the effect can name its own card
-///   (Opportunist 01053 returns itself to hand).
+/// - [`St7Result::Addition`]: the committed card's added effect, named after that
+///   card, with its position, so the effect can act on its own card (Opportunist
+///   01053 returns itself to hand).
 ///
 /// An entry whose effect is gone when it is applied pushes nothing.
 fn apply_result(
@@ -1868,22 +1882,18 @@ fn apply_result(
     let resolved_test = resolved(cx);
     let pushed = match result {
         St7Result::Card => {
-            let (effect, source, kept_investigator) = {
-                let t = cx
-                    .state
-                    .current_skill_test()
-                    .expect("apply_result: the SkillTest frame must persist");
-                let effect = if resolved_test.succeeded {
-                    &t.on_success
-                } else {
-                    &t.on_fail
-                };
-                (effect.clone(), t.source, t.kept_investigator)
+            let t = cx
+                .state
+                .current_skill_test()
+                .expect("apply_result: the SkillTest frame must persist");
+            let effect = if resolved_test.succeeded {
+                &t.on_success
+            } else {
+                &t.on_fail
             };
-            effect.map(|effect| {
-                let mut ctx =
-                    EvalContext::for_controller_with_optional_source(investigator, source);
-                if let Some(kept) = kept_investigator {
+            effect.clone().map(|effect| {
+                let mut ctx = initiating_card_context(t);
+                if let Some(kept) = t.kept_investigator {
                     ctx.set_kept_investigator(kept);
                 }
                 (effect, ctx)
@@ -1913,11 +1923,13 @@ fn apply_result(
             // Overpower 01091's ruling (https://arkhamdb.com/card/01091): *"If
             // you commit this card to another player's skill test, and the test
             // is successful, you draw a card (not the other player)."*
+            let card = &committed[card_index.to_usize()];
             let controller = match controller {
-                ResultController::Committer => committed[card_index.to_usize()].committer,
+                ResultController::Committer => card.committer,
                 ResultController::Performer => investigator,
             };
-            let mut ctx = EvalContext::for_controller(controller);
+            let mut ctx =
+                EvalContext::for_controller(controller).with_card_origin(card.code.clone());
             ctx.set_committed_card(card_index.0);
             (effect, ctx)
         }),

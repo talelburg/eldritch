@@ -793,7 +793,7 @@ pub(in crate::engine) fn draw_with_deckout(
         return outcome;
     }
     if deck_ran_out {
-        return combat::deal_harm(cx, investigator, 0, 1, DamageSource::Effect, false);
+        return combat::deal_harm(cx, investigator, 0, 1, DamageSource::EmptyDeck, false);
     }
     EngineOutcome::Done
 }
@@ -1592,8 +1592,8 @@ mod draw_with_deckout_tests {
     use crate::test_support::{self, TEST_REGISTRIES};
 
     /// The deck-out horror is dealt, not placed: the draw's tail is one
-    /// `DealDamage { Effect }` frame for 1 horror, so the assign prompt
-    /// and both damage conditions run before anything lands.
+    /// `DealDamage` frame for 1 horror, so the assign prompt and both damage
+    /// conditions run before anything lands.
     fn assert_deals_one_deckout_horror(state: &GameState, id: InvestigatorId) {
         let deals: Vec<_> = state
             .continuations
@@ -1601,7 +1601,7 @@ mod draw_with_deckout_tests {
             .filter(|c| matches!(c, Continuation::DealDamage(_)))
             .collect();
         assert_eq!(deals.len(), 1, "one deal for the whole draw: {deals:?}");
-        test_support::assert_effect_deal(state.continuations.top(), id, 0, 1);
+        test_support::assert_deal(state.continuations.top(), id, 0, 1);
         assert_eq!(
             state.investigators[&id].horror(),
             0,

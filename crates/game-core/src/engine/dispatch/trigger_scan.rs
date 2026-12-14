@@ -548,7 +548,7 @@ pub(super) fn trigger_matches(
             source,
             investigator,
             assignment,
-        } => damage_dealt_matches(pattern, *source, *investigator, assignment, controller),
+        } => damage_dealt_matches(pattern, source, *investigator, assignment, controller),
         // "after you succeed/fail a skill test" — narrowed by outcome,
         // (optionally) test kind, and whether the card says *"**you**"*. Dr.
         // Milan 01033 is `{ Success, Some(Investigate), by_controller: true }`.
@@ -633,7 +633,7 @@ pub(super) fn trigger_matches(
 /// you" of [`EventPattern::HarmTaken`].
 fn damage_dealt_matches(
     pattern: &EventPattern,
-    source: DamageSource,
+    source: &DamageSource,
     investigator: InvestigatorId,
     assignment: &Assignment,
     controller: InvestigatorId,

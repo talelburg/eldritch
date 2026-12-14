@@ -756,7 +756,7 @@ fn resolve_damage_dealt(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
     queue_event(
         cx,
         &TimingEvent::DamagePlaced {
-            source: *source,
+            source: source.clone(),
             investigator: *investigator,
             assignment,
         },

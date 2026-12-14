@@ -196,7 +196,7 @@ mod tests {
         let (out, _) = test_support::run_native(&mut state, &crate::REGISTRY, dynamite_blast, &ctx);
         assert_eq!(out, EngineOutcome::Done);
 
-        test_support::assert_effect_deal(state.continuations.top(), InvestigatorId(1), 3, 0);
+        test_support::assert_deal(state.continuations.top(), InvestigatorId(1), 3, 0);
         assert_eq!(state.investigators[&InvestigatorId(1)].damage(), 0);
         assert_eq!(state.investigators[&InvestigatorId(2)].damage(), 0);
     }

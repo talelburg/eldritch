@@ -796,8 +796,10 @@ fn credit(assignment: &mut Assignment, target: DistributionTarget, kind: HarmKin
 
 /// What a `DealDamage` frame at [`DealDamageStep::Distribute`] asks: to assign
 /// what is left of the deal among the [`offered_targets`], each anchored to its
-/// card. The text gives the whole deal, what is already settled included. One
-/// of the [prompt table](super::prompt::request)'s helpers.
+/// card. The text names what is dealing the harm and gives the whole deal, what
+/// is already settled included. An effect with no origin has nothing to name, so
+/// its text gives the deal alone. One of the [prompt
+/// table](super::prompt::request)'s helpers.
 ///
 /// # Panics
 ///
@@ -827,11 +829,22 @@ pub(super) fn distribution_request(
             .expect("a deal's damage and horror each fit in the u8 it was dealt as")
     };
     let whole = HarmAmount::new(whole(HarmKind::Damage), whole(HarmKind::Horror));
-    let text = match frame.source {
+    let dealt_by = match &frame.source {
         DamageSource::EnemyAttack { enemy } => {
-            format!("{} attacks: assign {whole}", state.enemies[&enemy].name)
+            Some(format!("{} attacks", state.enemies[enemy].name))
         }
-        DamageSource::Effect => format!("Assign {whole}"),
+        DamageSource::Effect { origin } => origin
+            .as_ref()
+            .and_then(|origin| choice::origin_name(cards, origin)),
+        DamageSource::EmptyDeck => Some("Empty deck".to_owned()),
+        DamageSource::FailedAttack { attacker } => Some(format!(
+            "{}'s failed attack",
+            choice::investigator_name(state, *attacker)
+        )),
+    };
+    let text = match dealt_by {
+        Some(dealt_by) => format!("{dealt_by}: assign {whole}"),
+        None => format!("Assign {whole}"),
     };
     InputRequest::assign(text, options, asked)
 }
@@ -958,7 +971,7 @@ fn set_deal_damage(cx: &mut Cx, new_assignment: Assignment, new_step: DealDamage
 ///   (`emit::resolve_damage_dealt`). That nested condition's resolve step
 ///   places the assignment simultaneously, re-read from this frame, so what
 ///   lands is whatever `DamageDealt`'s `when` cell made of it.
-/// - `Finish` — pop and resume by source.
+/// - `Finish` — pop.
 ///
 /// `Announce` **advances the cursor before emitting**, so the emit is in tail
 /// position (ADR 0003): the coordinator it pushes lands above this frame and

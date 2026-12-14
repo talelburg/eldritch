@@ -20,7 +20,7 @@ use crate::state::card::{CardCode, CardInPlay, CardInstanceId, Owner};
 use crate::state::chaos_bag::RevealedToken;
 use crate::state::continuation::frame::impl_frame;
 use crate::state::enemy::EnemyId;
-use crate::state::game_state::{DifficultyBasis, GameState, SkillTestId};
+use crate::state::game_state::{DifficultyBasis, EffectOrigin, GameState, SkillTestId};
 use crate::state::investigator::InvestigatorId;
 use crate::state::location::LocationId;
 
@@ -123,29 +123,37 @@ impl Assignment {
 /// What is dealing the damage/horror a [`Continuation::DealDamage`] frame is
 /// walking.
 ///
-/// Carried on the frame and snapshotted into both of its triggering conditions,
-/// and read at [`DealDamageStep::Finish`] to decide how the frame resumes its
-/// caller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Carried on the frame and snapshotted into both of its triggering conditions.
+/// The assign prompt names it, so every new kind of deal says what deals it.
+/// Rules read one thing from it, whether it is an
+/// [`EnemyAttack`](Self::EnemyAttack). The rest is for display.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DamageSource {
     /// An enemy attack. Guard Dog 01021's *"When an enemy attack deals damage to
     /// Guard Dog"* is scoped to this arm, and the reaction window binds `enemy`
-    /// as the attacker its retaliate names. The frame simply pops at `Finish`:
-    /// the rest of the attack — its `at`/`after` cells, and the exhaust the
-    /// parked [`Continuation::AttackLoop`] owns — is on the frames beneath.
+    /// as the attacker its retaliate names.
     EnemyAttack {
         /// The attacking enemy (binds the retaliate's target).
         enemy: EnemyId,
     },
-    /// Every deal that isn't an enemy attack: a card/treachery `Effect::Deal`,
-    /// a card-local native's harm, or a rule's (the deck-out horror, or a
-    /// failed attack's damage dealt to the investigator engaged with the
-    /// attacked enemy — not an enemy attack, so Guard Dog 01021 stays silent),
-    /// all through the one harm adapter `deal_harm` or `Effect::Deal`. Nothing
-    /// in the corpus distinguishes harm from a rule from harm from a card
-    /// effect, so they share the arm. Like the enemy attack's, its `Finish` is a
-    /// pop and no more: whatever the caller does next is on the frames beneath.
-    Effect,
+    /// An effect: an `Effect::Deal`, a card-local native's harm, or the harm an
+    /// ability costs, which is named after the card whose ability it pays for.
+    Effect {
+        /// The card or chaos token the effect is named after, or `None` for an
+        /// effect that has no origin.
+        origin: Option<EffectOrigin>,
+    },
+    /// Drawing from an empty deck. `glossary/Drawing_Cards.md`: *"upon
+    /// completion of the entire draw takes one horror."*
+    EmptyDeck,
+    /// An investigator's failed attack on an enemy engaged with another.
+    /// `glossary/Fight_Action.md`: *"the damage of the attack is dealt to the
+    /// investigator engaged with that enemy."* It is no enemy attack, so Guard
+    /// Dog 01021 stays silent.
+    FailedAttack {
+        /// The investigator who made the attack.
+        attacker: InvestigatorId,
+    },
 }
 
 /// Where a [`Continuation::DealDamage`] frame stands in the Rules Reference's
@@ -179,8 +187,8 @@ pub enum DealDamageStep {
     /// `DamageDealt`'s `when` cell abandons that resolve step, and the frame
     /// then only pops, so nothing is placed.
     Announce,
-    /// The deal's sequence has run, or was cancelled: pop and resume by
-    /// [`DamageSource`].
+    /// The deal's sequence has run, or was cancelled: pop. Whatever the deal's
+    /// caller does next is on the frames beneath.
     Finish,
 }
 
@@ -1570,7 +1578,9 @@ pub struct InFlightSkillTest {
     /// 01086's *"Discard Knife: **Fight.**"* pays its discard before the test
     /// starts.
     ///
-    /// The engine computes nothing from it.
+    /// The card's effects later in the test, its `on_success` / `on_fail` and
+    /// its [`reveal_clause`](Self::reveal_clause), are named after it
+    /// ([`EvalContext::origin`]). The engine computes nothing from it.
     pub origin_card: Option<CardCode>,
     /// The printed code of the card that grants the ability this test comes
     /// from, for a client to show. `None` unless it is a granted ability
@@ -1599,10 +1609,10 @@ pub struct InFlightSkillTest {
     /// for every test not started under one.
     ///
     /// It is the only part of the starting [`EvalContext`] besides the source
-    /// that ST.7 reads back. ST.7 builds the `on_success` / `on_fail` context
-    /// fresh, so every other binding on it is gone by construction: each
-    /// belongs to a moment that ends before ST.7, and carrying one over would
-    /// revive a closed binding.
+    /// and the [`origin_card`](Self::origin_card) that ST.7 reads back. ST.7
+    /// builds the `on_success` / `on_fail` context fresh, so every other
+    /// binding on it is gone by construction: each belongs to a moment that
+    /// ends before ST.7, and carrying one over would revive a closed binding.
     pub kept_investigator: Option<InvestigatorId>,
     /// Where the resolution driver should resume on the next call to
     /// `advance`. Initialized to
@@ -2981,8 +2991,8 @@ pub struct AttackLoopFrame {
 pub struct DealDamageFrame {
     /// The investigator the harm is being dealt to.
     pub investigator: InvestigatorId,
-    /// What is dealing it — the scoping both conditions carry, and how this
-    /// frame resumes its caller at `Finish`.
+    /// What is dealing it: what the assign prompt names, and the scoping both
+    /// conditions carry.
     pub source: DamageSource,
     /// **Direct** harm: `Distribute` offers no asset the soak, so every point
     /// drains onto the investigator card with no prompt.

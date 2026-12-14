@@ -311,7 +311,7 @@ fn strip_view(
         view! { <button class="pass" on:click=pass>"Pass"</button> }
     });
     view! {
-        {prompt.map(|p| view! { <span class="prompt">{p}</span> })}
+        {prompt.map(|p| view! { <span class="prompt">{card::render_label(&p)}</span> })}
         {option_btns}
         {confirm_btn}
         {assign}

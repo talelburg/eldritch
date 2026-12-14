@@ -683,19 +683,21 @@ pub enum RecordedModifierKind {
     Determination(Determination),
 }
 
-/// What a recorded row came from, for naming it: a card or a chaos token.
+/// What an effect is named after when a player is told where something came
+/// from: a card or a chaos token (**Origin** in `GLOSSARY.md`).
 ///
-/// Stored on the row when it is written rather than looked up at the read,
-/// because a row outlives the card that wrote it (see [`RecordedModifier`]).
-/// Knife 01086's *"Discard Knife: **Fight.** You get +2 \[combat\] for this
-/// attack."* pays its discard as a cost, so the card has left play before the
-/// test its row belongs to has even started.
+/// A [`RecordedModifier`] and a deal of damage or horror
+/// ([`DamageSource::Effect`](crate::state::DamageSource::Effect)) store it when
+/// they are written rather than looking it up at the read, because either can
+/// outlive the card. Knife 01086's *"Discard Knife: **Fight.** You get +2
+/// \[combat\] for this attack."* pays its discard as a cost, so the card has
+/// left play before the test its row belongs to has even started.
 ///
 /// It answers a client's question, never the engine's: nothing is computed
-/// from it. The card an expression is evaluated from is
+/// from it. The card a row's expression is evaluated from is
 /// [`RecordedModifier::source`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ModifierOrigin {
+pub enum EffectOrigin {
     /// A card: the one an ability was used from, or the one played from hand.
     Card {
         /// The card's printed code.
@@ -778,7 +780,7 @@ pub struct RecordedModifier {
     pub source: Option<CardInstanceId>,
     /// What the row is named after in a breakdown. `None` when the effect that
     /// wrote it had no known origin.
-    pub origin: Option<ModifierOrigin>,
+    pub origin: Option<EffectOrigin>,
 }
 
 impl RecordedModifier {
@@ -858,7 +860,7 @@ impl RecordedModifier {
 
     /// This row, named after `origin`. The constructors leave a row unnamed.
     #[must_use]
-    pub fn with_origin(self, origin: Option<ModifierOrigin>) -> Self {
+    pub fn with_origin(self, origin: Option<EffectOrigin>) -> Self {
         Self { origin, ..self }
     }
 }

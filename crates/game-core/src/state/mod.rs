@@ -51,8 +51,8 @@ pub use counter::Counter;
 pub(crate) use counter::define_id;
 pub use enemy::{Enemy, EnemyId};
 pub use game_state::{
-    Act, Agenda, DifficultyBasis, GameState, LastingEffect, LastingEffectKind, Lifetime,
-    ModifierOrigin, ModifierTarget, RecordedModifier, RecordedModifierKind, SkillSubstitution,
+    Act, Agenda, DifficultyBasis, EffectOrigin, GameState, LastingEffect, LastingEffectKind,
+    Lifetime, ModifierTarget, RecordedModifier, RecordedModifierKind, SkillSubstitution,
     SkillTestId,
 };
 pub use investigator::{

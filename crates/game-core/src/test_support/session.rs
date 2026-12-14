@@ -294,7 +294,7 @@ impl TestSession {
             {
                 cx.state.continuations.push(DealDamageFrame {
                     investigator: *investigator,
-                    source: *source,
+                    source: source.clone(),
                     direct: false,
                     assignment: assignment.clone(),
                     step: DealDamageStep::Finish,
@@ -316,8 +316,14 @@ impl TestSession {
     /// the scenario ending once no investigator is left.
     pub fn take_damage(self, investigator: InvestigatorId, amount: u8) -> Self {
         self.framework_step(|cx| {
-            let outcome =
-                engine::deal_harm(cx, investigator, amount, 0, DamageSource::Effect, false);
+            let outcome = engine::deal_harm(
+                cx,
+                investigator,
+                amount,
+                0,
+                DamageSource::Effect { origin: None },
+                false,
+            );
             engine::drive(cx, outcome)
         })
     }
@@ -328,8 +334,14 @@ impl TestSession {
     /// placement opens its window), and the same drain.
     pub fn take_horror(self, investigator: InvestigatorId, amount: u8) -> Self {
         self.framework_step(|cx| {
-            let outcome =
-                engine::deal_harm(cx, investigator, 0, amount, DamageSource::Effect, false);
+            let outcome = engine::deal_harm(
+                cx,
+                investigator,
+                0,
+                amount,
+                DamageSource::Effect { origin: None },
+                false,
+            );
             engine::drive(cx, outcome)
         })
     }

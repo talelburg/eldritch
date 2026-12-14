@@ -133,7 +133,7 @@ fn automatic_failure_beats_automatic_success_in_either_latch_order() {
 #[test]
 fn the_substitution_names_the_origin_of_the_determination_that_won() {
     let latched_by = |determination, token| {
-        determination_row(determination).with_origin(Some(ModifierOrigin::ChaosToken(token)))
+        determination_row(determination).with_origin(Some(EffectOrigin::ChaosToken(token)))
     };
     let failure = latched_by(Determination::AutomaticFailure, ChaosToken::AutoFail);
     let later_failure = latched_by(Determination::AutomaticFailure, ChaosToken::Skull);
@@ -157,7 +157,7 @@ fn the_substitution_names_the_origin_of_the_determination_that_won() {
             Some(Substitution {
                 value: 0,
                 determination: Determination::AutomaticFailure,
-                origin: Some(ModifierOrigin::ChaosToken(ChaosToken::AutoFail)),
+                origin: Some(EffectOrigin::ChaosToken(ChaosToken::AutoFail)),
             })
         );
     }
@@ -175,7 +175,7 @@ fn the_substitution_names_the_origin_of_the_determination_that_won() {
         Some(Substitution {
             value: 0,
             determination: Determination::AutomaticSuccess,
-            origin: Some(ModifierOrigin::ChaosToken(ChaosToken::ElderSign)),
+            origin: Some(EffectOrigin::ChaosToken(ChaosToken::ElderSign)),
         })
     );
 }

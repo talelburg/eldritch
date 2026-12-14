@@ -84,10 +84,13 @@ fn with_offline(mut state: ClientState, account: AccountId) -> ClientState {
     state
 }
 
-/// The waiting strip saying `text`, with no reassign control.
-fn waiting_strip(text: &str) -> AboveBoard {
+/// The waiting strip reading `line`, whose last clause is the prompt's text,
+/// with no reassign control.
+fn waiting_strip(line: &str) -> AboveBoard {
+    let (who, prompt) = line.rsplit_once(": ").expect("a prompt's text");
     AboveBoard::WaitingStrip(Waiting {
-        text: text.to_owned(),
+        who: who.to_owned(),
+        prompt: Some(prompt.to_owned()),
         reassign: Vec::new(),
     })
 }
@@ -95,7 +98,8 @@ fn waiting_strip(text: &str) -> AboveBoard {
 /// The lead-waiting line saying `text`, with no reassign control.
 fn lead_waiting(text: &str) -> AboveBoard {
     AboveBoard::LeadWaitingLine(Waiting {
-        text: text.to_owned(),
+        who: text.to_owned(),
+        prompt: None,
         reassign: Vec::new(),
     })
 }
@@ -507,12 +511,15 @@ fn a_window_several_answer_splits_into_strips_and_spinners_per_account() {
     assert_eq!(sam.above_board, None);
 }
 
-/// The waiting strip text `you` see for `request` on `open`'s tab, which
+/// The line the waiting strip reads to `you` for `request` on `open`'s tab, which
 /// the request doesn't ask.
 fn waiting_for(you: AccountId, request: InputRequest, open: InvestigatorId) -> String {
     let state = seen_by(you, request);
     match layout(&state, clicked_after(&state, open)).above_board {
-        Some(AboveBoard::WaitingStrip(waiting)) => waiting.text,
+        Some(AboveBoard::WaitingStrip(waiting)) => match waiting.prompt {
+            Some(prompt) => format!("{}: {prompt}", waiting.who),
+            None => waiting.who,
+        },
         other => panic!("expected a waiting strip, got {other:?}"),
     }
 }

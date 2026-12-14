@@ -139,7 +139,14 @@ fn damage_dealt_places_the_live_assignment_not_the_announced_one() {
     let mut events = Vec::new();
     let mut cx = Cx::for_test(&mut state, &mut events);
     assert_eq!(
-        deal_harm(&mut cx, id, 2, 0, DamageSource::Effect, false),
+        deal_harm(
+            &mut cx,
+            id,
+            2,
+            0,
+            DamageSource::Effect { origin: None },
+            false
+        ),
         EngineOutcome::Done
     );
     assert_eq!(drive_deal_damage(&mut cx), EngineOutcome::Done);
@@ -175,7 +182,7 @@ fn the_two_damage_conditions_are_classified_as_the_adr_says() {
         ..Assignment::default()
     };
     let dealt = TimingEvent::DamageDealt {
-        source,
+        source: source.clone(),
         investigator: InvestigatorId(1),
         assignment: assignment.clone(),
     };
@@ -185,7 +192,7 @@ fn the_two_damage_conditions_are_classified_as_the_adr_says() {
         .build();
     state.continuations.push(DealDamageFrame {
         investigator: InvestigatorId(1),
-        source,
+        source: source.clone(),
         direct: false,
         assignment: assignment.clone(),
         step: DealDamageStep::Finish,
@@ -230,10 +237,17 @@ fn deal_harm_walks_distribute_announce_finish_from_an_effect() {
     let mut cx = Cx::for_test(&mut state, &mut events);
 
     assert_eq!(
-        deal_harm(&mut cx, id, 0, 1, DamageSource::Effect, false),
+        deal_harm(
+            &mut cx,
+            id,
+            0,
+            1,
+            DamageSource::Effect { origin: None },
+            false
+        ),
         EngineOutcome::Done
     );
-    test_support::assert_effect_deal(cx.state.continuations.top(), id, 0, 1);
+    test_support::assert_deal(cx.state.continuations.top(), id, 0, 1);
 
     // Distribute drains (no soaker), then Announce emits DamageDealt.
     assert_eq!(drive_deal_damage(&mut cx), EngineOutcome::Done);
@@ -243,7 +257,7 @@ fn deal_harm_walks_distribute_announce_finish_from_an_effect() {
         matches!(
             dealt,
             TimingEvent::DamageDealt {
-                source: DamageSource::Effect,
+                source: DamageSource::Effect { origin: None },
                 ..
             }
         ),
@@ -282,12 +296,12 @@ fn deal_harm_of_nothing_pushes_no_frame() {
     let mut events = Vec::new();
     let mut cx = Cx::for_test(&mut state, &mut events);
     for (source, direct) in [
-        (DamageSource::Effect, false),
+        (DamageSource::Effect { origin: None }, false),
         (DamageSource::EnemyAttack { enemy: EnemyId(7) }, false),
-        (DamageSource::Effect, true),
+        (DamageSource::Effect { origin: None }, true),
     ] {
         assert_eq!(
-            deal_harm(&mut cx, InvestigatorId(1), 0, 0, source, direct),
+            deal_harm(&mut cx, InvestigatorId(1), 0, 0, source.clone(), direct),
             EngineOutcome::Done
         );
         assert!(

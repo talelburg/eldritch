@@ -100,18 +100,30 @@ fn soak_event_matches_only_the_self_soak_pattern() {
         &EventPattern::EnemyAttackDamagedSelf,
         controller,
     ));
-    // …but not the same condition from a non-attack source: Guard Dog
-    // retaliates to an enemy *attack*, not to treachery harm.
-    let effect_harm = TimingEvent::DamageDealt {
-        source: DamageSource::Effect,
-        investigator: controller,
-        assignment: assignment_damaging(CardInstanceId(7)),
-    };
-    assert!(!trigger_matches(
-        &effect_harm,
-        &EventPattern::EnemyAttackDamagedSelf,
-        controller,
-    ));
+    // …but not the same condition from any other source: Guard Dog retaliates
+    // to an enemy *attack*, not to treachery harm, nor to a teammate's failed
+    // attack.
+    for source in [
+        DamageSource::Effect { origin: None },
+        DamageSource::EmptyDeck,
+        DamageSource::FailedAttack {
+            attacker: InvestigatorId(2),
+        },
+    ] {
+        let other_harm = TimingEvent::DamageDealt {
+            source,
+            investigator: controller,
+            assignment: assignment_damaging(CardInstanceId(7)),
+        };
+        assert!(
+            !trigger_matches(
+                &other_harm,
+                &EventPattern::EnemyAttackDamagedSelf,
+                controller,
+            ),
+            "{other_harm:?}",
+        );
+    }
     // No other pattern matches the soak event.
     assert!(!trigger_matches(
         &soak,

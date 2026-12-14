@@ -19,8 +19,8 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
 use crate::state::{
-    CardCode, CardInstanceId, DamageSource, EnemyId, InvestigatorId, LocationId, Owner,
-    SkillSubstitution, Zone,
+    CardCode, CardInstanceId, DamageSource, EffectOrigin, EnemyId, InvestigatorId, LocationId,
+    Owner, SkillSubstitution, Zone,
 };
 
 /// One call of a `NativeCx` exit that returns `()` or an [`EngineOutcome`],
@@ -34,6 +34,8 @@ pub enum NativeOp {
         investigator: InvestigatorId,
         damage: u8,
         horror: u8,
+        /// The native's own effect's [origin](crate::engine::EvalContext::origin).
+        origin: Option<EffectOrigin>,
     },
     /// [`NativeCx::defeat_investigator`](crate::engine::NativeCx::defeat_investigator).
     DefeatInvestigator { investigator: InvestigatorId },
@@ -132,13 +134,14 @@ impl NativeOp {
                 investigator,
                 damage,
                 horror,
+                origin,
             } => {
                 return combat::deal_harm(
                     cx,
                     investigator,
                     damage,
                     horror,
-                    DamageSource::Effect,
+                    DamageSource::Effect { origin },
                     false,
                 );
             }

@@ -212,6 +212,26 @@ fn tablet_immediate_damage_suspends_on_soak_without_redrawing() {
     assert_event_count!(session.events(), 1, Event::ChaosTokenRevealed { .. });
 }
 
+/// The harm a scenario symbol's effect deals is named after the token, written
+/// as the reference card 01104 writes it: *"\[cultist\] -1. If you fail, take 1
+/// horror."* and *"\[tablet\] -2. If there is a \[\[Ghoul\]\] enemy at your
+/// location, take 1 damage."*
+#[test]
+fn a_symbols_harm_names_the_token() {
+    for (token, difficulty, asked) in [
+        (ChaosToken::Cultist, 99, "[cultist]: assign 1 horror"),
+        (ChaosToken::Tablet, 0, "[tablet]: assign 1 damage"),
+    ] {
+        let state = gathering_board(token, 1, &[BEAT_COP]);
+        let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
+            .test_skill(INV, SkillKind::Willpower, difficulty)
+            .skip()
+            .commit(&[])
+            .skip();
+        assert_eq!(session.prompt().prompt, asked);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // ST.5 reads the board the ST.4 symbol effects left behind
 // ---------------------------------------------------------------------------

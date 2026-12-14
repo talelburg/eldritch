@@ -269,7 +269,11 @@
   {
     "DealDamage": {
       "investigator": 1,
-      "source": "Effect",
+      "source": {
+        "Effect": {
+          "origin": null
+        }
+      },
       "direct": false,
       "assignment": {
         "investigator_damage": 0,
@@ -453,7 +457,11 @@
   {
     "DealDamage": {
       "investigator": 1,
-      "source": "Effect",
+      "source": {
+        "Effect": {
+          "origin": null
+        }
+      },
       "direct": false,
       "assignment": {
         "investigator_damage": 0,

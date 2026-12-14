@@ -19,7 +19,8 @@ use crate::engine::outcome::{
 };
 use crate::engine::{board, Cx, EvalContext};
 use crate::state::{
-    Answerer, CardCode, Continuation, EffectFrame, EffectPrompt, EnemyId, GameState, InvestigatorId,
+    Answerer, CardCode, Continuation, EffectFrame, EffectOrigin, EffectPrompt, EnemyId, GameState,
+    InvestigatorId,
 };
 
 /// Outcome of applying the uniform resolve convention to a count of legal
@@ -403,6 +404,16 @@ pub(crate) fn enemy_name(state: &GameState, id: EnemyId) -> String {
 /// degrades readably rather than crashing a live game.
 pub(crate) fn card_name(cards: &CardRegistry, code: &CardCode) -> String {
     (cards.metadata_for)(code).map_or_else(|| code.0.clone(), |m| m.name.clone())
+}
+
+/// What an effect is named after in prompt text: a card by its name, and a chaos
+/// token as card text writes its symbol (`[cultist]`), which a client draws as a
+/// glyph. `None` for a numeric token, which shows no symbol and has no effect.
+pub(crate) fn origin_name(cards: &CardRegistry, origin: &EffectOrigin) -> Option<String> {
+    match origin {
+        EffectOrigin::Card { code, .. } => Some(card_name(cards, code)),
+        EffectOrigin::ChaosToken(token) => token.symbol().map(|symbol| symbol.markup().to_owned()),
+    }
 }
 
 /// The prompt for a **decision** — a choice among alternatives printed on one

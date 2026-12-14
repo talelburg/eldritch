@@ -64,7 +64,7 @@ pub(crate) fn dealing(
     let deals = deals.into_iter().map(|(investigator, assignment)| {
         Continuation::DealDamage(DealDamageFrame {
             investigator,
-            source: DamageSource::Effect,
+            source: DamageSource::Effect { origin: None },
             direct: false,
             assignment,
             step: DealDamageStep::Finish,
