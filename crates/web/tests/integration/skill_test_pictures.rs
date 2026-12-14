@@ -1,5 +1,6 @@
 //! The pictures at the top of the skill-test panel: the card a test comes from,
-//! and the enemy or the location it is made against.
+//! and the enemy or the location it is made against, or the card that grants the
+//! ability it comes from.
 //!
 //! The running example is Shrivelling 01060 (*"\[action\] Spend 1 charge:
 //! **Fight.** This attack uses \[willpower\] instead of \[combat\] and deals +1
@@ -14,12 +15,16 @@ use protocol::{AccountId, Assignment};
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common::skill_test::{fearless_and_guts_committed, naming, DAISY, ROLAND};
+use crate::common::skill_test::{
+    fearless_and_guts_committed, naming, naming_granted, DAISY, ROLAND,
+};
 use crate::common::{self, BoardHandle};
 
 const SHRIVELLING: &str = "01060";
 const GHOUL_PRIEST: &str = "01116";
 const ROTTING_REMAINS: &str = "01163";
+const LITA: &str = "01117";
+const PARLOR: &str = "01115";
 
 /// The board on a test that names `origin` and `target`, with `style.css` in
 /// force.
@@ -42,15 +47,12 @@ fn pictured(board: &BoardHandle) -> Vec<String> {
     )
 }
 
-/// Shrivelling, an arrow, then the Ghoul Priest, left to right above the header.
-#[wasm_bindgen_test]
-async fn the_panel_pictures_the_card_used_then_the_enemy_above_the_header() {
-    let board = board_naming(Some(SHRIVELLING), Some(GHOUL_PRIEST)).await;
-
-    assert_eq!(pictured(&board), ["Shrivelling", "Ghoul Priest"]);
-    assert_eq!(common::text_of(&board.root, ".stp-arrow"), "→");
+/// The two pictures and the arrow between them are in order from left to right,
+/// above the header.
+#[track_caller]
+fn assert_one_row_above_the_header(board: &BoardHandle) {
     common::alone_on_the_page(&board.root, || {
-        let cards: Vec<_> = pictures(&board)
+        let cards: Vec<_> = pictures(board)
             .iter()
             .map(Element::get_bounding_client_rect)
             .collect();
@@ -59,6 +61,31 @@ async fn the_panel_pictures_the_card_used_then_the_enemy_above_the_header() {
         assert!(cards[0].right() <= arrow.left() && arrow.right() <= cards[1].left());
         assert!(cards.iter().all(|card| card.bottom() <= header.top()));
     });
+}
+
+/// Shrivelling, an arrow, then the Ghoul Priest.
+#[wasm_bindgen_test]
+async fn the_panel_pictures_the_card_used_then_the_enemy_above_the_header() {
+    let board = board_naming(Some(SHRIVELLING), Some(GHOUL_PRIEST)).await;
+
+    assert_eq!(pictured(&board), ["Shrivelling", "Ghoul Priest"]);
+    assert_eq!(common::text_of(&board.root, ".stp-arrow"), "→");
+    assert_one_row_above_the_header(&board);
+}
+
+/// The Parley is used on Lita Chantler 01117, so she comes first, and the arrow
+/// points at her from the Parlor 01115: *"While Lita Chantler is not controlled
+/// by a player, she gains: "\[action\]: **Parley.** Test \[intellect\] (4). If
+/// you succeed, take control of Lita Chantler.""*
+#[wasm_bindgen_test]
+async fn the_parleys_panel_pictures_lita_then_the_parlor_that_grants_it() {
+    common::inject_style();
+    let game = naming_granted(fearless_and_guts_committed(), LITA, PARLOR);
+    let board = common::mount_game(game, EngineOutcome::Done).await;
+
+    assert_eq!(pictured(&board), ["Lita Chantler", "Parlor"]);
+    assert_eq!(common::text_of(&board.root, ".stp-arrow"), "←");
+    assert_one_row_above_the_header(&board);
 }
 
 /// Rotting Remains 01163's test is made against no card, so it is pictured

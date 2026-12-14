@@ -211,17 +211,36 @@ pub enum Pictures {
         /// What it is made against.
         target: CardCode,
     },
+    /// The card whose granted ability started the test, then an arrow back to it
+    /// from the card that grants the ability, whose picture is where the
+    /// ability can be read.
+    OriginFromGranter {
+        /// The card the test comes from, which gained the ability.
+        origin: CardCode,
+        /// The card that grants it.
+        granting: CardCode,
+    },
 }
 
 /// The [`Pictures`] of the in-flight test, from the cards it recorded when it
 /// started. `None` while no test is in flight, and for a test that names no
 /// card. Pure.
+///
+/// A test that names all three is pictured without its granting card. No
+/// printed granted ability's test has a target.
 #[must_use]
 pub fn pictures(state: &ClientState) -> Option<Pictures> {
     let test = state.game.as_ref()?.current_skill_test()?;
-    match (test.origin_card.clone(), test.target_card.clone()) {
-        (Some(origin), Some(target)) => Some(Pictures::OriginToTarget { origin, target }),
-        (origin, target) => origin.or(target).map(Pictures::Alone),
+    match (
+        test.origin_card.clone(),
+        test.granting_card.clone(),
+        test.target_card.clone(),
+    ) {
+        (Some(origin), _, Some(target)) => Some(Pictures::OriginToTarget { origin, target }),
+        (Some(origin), Some(granting), None) => {
+            Some(Pictures::OriginFromGranter { origin, granting })
+        }
+        (origin, _, target) => origin.or(target).map(Pictures::Alone),
     }
 }
 
@@ -596,6 +615,12 @@ fn PicturesView() -> impl IntoView {
                     <PicturedCard code=origin/>
                     <span class="stp-arrow">"→"</span>
                     <PicturedCard code=target/>
+                }
+                .into_any(),
+                Pictures::OriginFromGranter { origin, granting } => view! {
+                    <PicturedCard code=origin/>
+                    <span class="stp-arrow">"←"</span>
+                    <PicturedCard code=granting/>
                 }
                 .into_any(),
             };
@@ -1196,9 +1221,22 @@ mod tests {
     const GHOUL_PRIEST: &str = "01116";
     const ROTTING_REMAINS: &str = "01163";
     const FROZEN_IN_FEAR: &str = "01164";
+    const LITA: &str = "01117";
+    const PARLOR: &str = "01115";
 
-    /// The [`pictures`] of a test that recorded `origin` and `target`.
+    /// The [`pictures`] of a test that recorded `origin` and `target`, and no
+    /// granting card.
     fn pictures_of(origin: Option<&str>, target: Option<&str>) -> Option<Pictures> {
+        pictures_of_granted(origin, None, target)
+    }
+
+    /// The [`pictures`] of a test that recorded `origin`, `granting` and
+    /// `target`.
+    fn pictures_of_granted(
+        origin: Option<&str>,
+        granting: Option<&str>,
+        target: Option<&str>,
+    ) -> Option<Pictures> {
         let mut state = roland_testing(SkillKind::Willpower, 3);
         let game = state.game.as_mut().expect("a game");
         game.continuations =
@@ -1206,6 +1244,7 @@ mod tests {
                 match frame {
                     Continuation::SkillTest(mut test) => {
                         test.origin_card = origin.map(CardCode::new);
+                        test.granting_card = granting.map(CardCode::new);
                         test.target_card = target.map(CardCode::new);
                         Continuation::SkillTest(test)
                     }
@@ -1244,6 +1283,31 @@ mod tests {
                 })
             );
         }
+    }
+
+    /// Lita gains the Parley the Parlor prints.
+    #[test]
+    fn a_granted_abilitys_test_pictures_the_card_that_gained_it_then_its_granter() {
+        assert_eq!(
+            pictures_of_granted(Some(LITA), Some(PARLOR), None),
+            Some(Pictures::OriginFromGranter {
+                origin: CardCode::new(LITA),
+                granting: CardCode::new(PARLOR),
+            })
+        );
+    }
+
+    /// No printed granted ability's test has a target. One that did would leave
+    /// its granting card out.
+    #[test]
+    fn a_granted_abilitys_test_with_a_target_pictures_the_target_and_not_the_granter() {
+        assert_eq!(
+            pictures_of_granted(Some(LITA), Some(PARLOR), Some(GHOUL_PRIEST)),
+            Some(Pictures::OriginToTarget {
+                origin: CardCode::new(LITA),
+                target: CardCode::new(GHOUL_PRIEST),
+            })
+        );
     }
 
     /// A basic fight or evade, then a basic investigate.

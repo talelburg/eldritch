@@ -12,7 +12,7 @@ use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
     CardCode, CommittedCard, CommittedIndex, Continuation, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, SkillTestId,
+    InFlightSkillTest, InvestigatorId, LocationId, SkillKind, SkillTestId,
 };
 use game_core::test_support::{self, location, seat};
 use leptos::prelude::*;
@@ -71,13 +71,29 @@ pub(crate) fn testing_with(id: SkillTestId, committed: &[(&str, InvestigatorId)]
 
 /// `game`, its in-flight test naming the card `origin` started it and the card
 /// `target` it is made against. Render-only.
-pub(crate) fn naming(mut game: GameState, origin: Option<&str>, target: Option<&str>) -> GameState {
+pub(crate) fn naming(game: GameState, origin: Option<&str>, target: Option<&str>) -> GameState {
+    editing_the_test(game, |test| {
+        test.origin_card = origin.map(CardCode::new);
+        test.target_card = target.map(CardCode::new);
+    })
+}
+
+/// `game`, its in-flight test naming the card `origin` started it by an ability
+/// it gained from the card `granting`. Render-only.
+pub(crate) fn naming_granted(game: GameState, origin: &str, granting: &str) -> GameState {
+    editing_the_test(game, |test| {
+        test.origin_card = Some(CardCode::new(origin));
+        test.granting_card = Some(CardCode::new(granting));
+    })
+}
+
+/// `game` after `edit` of its in-flight test.
+fn editing_the_test(mut game: GameState, edit: impl Fn(&mut InFlightSkillTest)) -> GameState {
     game.continuations =
         test_support::from_frames_unchecked(game.continuations.iter().cloned().map(|frame| {
             match frame {
                 Continuation::SkillTest(mut test) => {
-                    test.origin_card = origin.map(CardCode::new);
-                    test.target_card = target.map(CardCode::new);
+                    edit(&mut test);
                     Continuation::SkillTest(test)
                 }
                 other => other,
