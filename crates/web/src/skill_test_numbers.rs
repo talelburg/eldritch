@@ -150,10 +150,8 @@ fn printed_difficulty(basis: DifficultyBasis) -> &'static str {
         DifficultyBasis::Shroud(_) => "Printed shroud",
         DifficultyBasis::Fight(_) => "Printed fight",
         DifficultyBasis::Evade(_) => "Printed evade",
-        // A number printed on the card. `DifficultyBasis` is
-        // #[non_exhaustive]; a future basis is a printed number too, until it
-        // has a name of its own here.
-        _ => "Printed",
+        // A number printed on the card.
+        DifficultyBasis::Fixed(_) => "Printed",
     }
 }
 

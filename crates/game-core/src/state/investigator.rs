@@ -317,7 +317,6 @@ pub struct Capacity {
 ///
 /// [`Event::InvestigatorEliminated`]: crate::event::Event::InvestigatorEliminated
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum Status {
     /// Investigator is in play and can take actions.
     #[default]
@@ -363,7 +362,6 @@ pub enum Status {
 ///
 /// [`Event::InvestigatorEliminated`]: crate::event::Event::InvestigatorEliminated
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum EliminationCause {
     /// Damage reached `max_health`. Flips status to [`Status::Defeated`].
     Damage,

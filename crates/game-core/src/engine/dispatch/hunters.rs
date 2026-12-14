@@ -113,14 +113,6 @@ pub(super) fn resolve_prey(
                 None => Vec::new(),
             }
         }
-        // `Prey` is #[non_exhaustive]; new *comparative* measures are
-        // added to `PreyMeasure` (compile-forced — exhaustive), so this
-        // arm only guards genuinely new non-`Ranked` shapes, which must be
-        // wired here when they land.
-        _ => unreachable!(
-            "resolve_prey: unrecognised Prey variant {prey:?} — \
-             card-impl bug or new variant needs engine wiring"
-        ),
     };
     match best.as_slice() {
         [] => PreyResolution::None,

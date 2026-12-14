@@ -39,7 +39,6 @@ pub enum TraumaKind {
 /// One state-change record emitted by the engine. The [module docs](self) say
 /// who reads the stream.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum Event {
     /// A scenario session has begun.
     ScenarioStarted,
@@ -857,7 +856,6 @@ pub enum Event {
 /// [`FailureReason`] does for a failure: nothing in the engine branches on it
 /// (ADR 0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum SuccessReason {
     /// The investigator's total met or exceeded the difficulty.
     Total,
@@ -874,7 +872,6 @@ pub enum SuccessReason {
 /// Core + Dunwich card keys off a failure being automatic rather than
 /// ordinary, and nothing in the engine branches on it (ADR 0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum FailureReason {
     /// The investigator's clamped total fell short of the difficulty.
     Total,
@@ -899,7 +896,6 @@ pub enum FailureReason {
 /// rather than guessing at one. A candidate the gate still passes fell out of
 /// the scan's own scoping instead ([`OutOfScope`](Self::OutOfScope)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum LapseReason {
     /// The card is no longer where the scan found it — played out of hand by a
     /// sibling option, discarded, left play, or (for an act/agenda reaction) no

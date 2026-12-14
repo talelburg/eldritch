@@ -304,7 +304,7 @@ fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
             InputKind::PickMultiple(_) => InputResponse::PickMultiple { selected: vec![] },
             // Lita's reaction window: fire it.
             InputKind::PickSingle => InputResponse::PickSingle(OptionId(0)),
-            other => panic!("unexpected prompt kind {other:?}"),
+            other @ InputKind::Assign(_) => panic!("unexpected prompt kind {other:?}"),
         };
     }
     Driven {

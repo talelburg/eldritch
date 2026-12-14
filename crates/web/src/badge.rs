@@ -250,15 +250,13 @@ impl Badge {
     }
 }
 
-/// Display word for a uses pool. `UseKind` is `#[non_exhaustive]`, so a future
-/// variant reads as the generic `"uses"`.
+/// Display word for a uses pool.
 pub(crate) fn use_kind_label(kind: UseKind) -> &'static str {
     match kind {
         UseKind::Charges => "charges",
         UseKind::Ammo => "ammo",
         UseKind::Secrets => "secrets",
         UseKind::Supplies => "supplies",
-        _ => "uses",
     }
 }
 

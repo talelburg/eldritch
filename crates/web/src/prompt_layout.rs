@@ -489,9 +489,6 @@ fn placements(state: &ClientState) -> PromptLayout {
         Responder::Several => request.holders(),
         // A table-wide decision: no tab is marked.
         Responder::Lead(lead) => return lead_layout(state, lead),
-        // `Responder` is non-exhaustive; a kind this client doesn't know is
-        // placed nowhere.
-        _ => Vec::new(),
     };
     let investigators = asked
         .into_iter()

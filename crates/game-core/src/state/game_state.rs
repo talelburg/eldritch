@@ -402,7 +402,6 @@ pub struct LastingEffect {
 
 /// What a [`LastingEffect`] does while it lasts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum LastingEffectKind {
     /// "Use X in place of Y" (Mind over Matter 01036), read at skill-test
     /// initiation.
@@ -573,7 +572,6 @@ pub enum ModifierTarget {
 /// play is *ordinary* — a successful Fight's own follow-up damage is what
 /// defeats the enemy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum DifficultyBasis {
     /// A number printed on the initiating card — a Revelation test's
     /// difficulty ([`Effect::SkillTest`](card_dsl::dsl::Effect::SkillTest)).
@@ -598,7 +596,6 @@ pub enum DifficultyBasis {
 ///
 /// [`ModifierScope`]: card_dsl::dsl::ModifierScope
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum Lifetime {
     /// Until the skill test with this id finishes tearing down. Inert
     /// while any other test is in flight, and outside a test entirely.
@@ -651,7 +648,6 @@ impl Lifetime {
 /// the stage-5 substitution — and they carry different payloads, so a row
 /// is one or the other rather than a struct with fields that go unread.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum RecordedModifierKind {
     /// A signed magnitude on one stat, folded into the additive pass.
     Delta {

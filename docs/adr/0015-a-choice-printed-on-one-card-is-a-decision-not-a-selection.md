@@ -21,7 +21,6 @@ The count is a symptom. The defect is that after committing to an ability the pl
 **A prompt therefore declares its nature, and the client maps nature to presentation.**
 
 ```rust
-#[non_exhaustive]
 pub enum PromptNature {
     /// Options are board entities; the anchor disambiguates which one.
     #[default]

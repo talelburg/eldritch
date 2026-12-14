@@ -252,9 +252,6 @@ fn ending_reached(ending: ScenarioEnding) -> String {
     match ending {
         ScenarioEnding::Resolution(id) => id.to_string(),
         ScenarioEnding::NoResolution => "No resolution reached".to_owned(),
-        // `ScenarioEnding` is #[non_exhaustive]; a future variant is still
-        // finished.
-        _ => "Finished".to_owned(),
     }
 }
 

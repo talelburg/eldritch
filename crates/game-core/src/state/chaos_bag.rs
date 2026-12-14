@@ -17,7 +17,6 @@ use serde::{Deserialize, Serialize};
 /// [`Tablet`]: ChaosToken::Tablet
 /// [`ElderThing`]: ChaosToken::ElderThing
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum ChaosToken {
     /// Numeric modifier token (+1, 0, −1, …, −8). The wrapped value is the
     /// modifier applied to the test's skill total when drawn.
@@ -104,7 +103,6 @@ pub struct TokenModifiers {
 /// investigator's elder-sign ability, whose dispatch is downstream of
 /// this resolution step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum TokenResolution {
     /// Numeric modifier contributed to the skill-test total.
     Modifier(i8),

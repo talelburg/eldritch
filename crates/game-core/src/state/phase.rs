@@ -8,8 +8,7 @@ use crate::state::continuation::PhaseStep;
 ///
 /// Phases cycle in order: [`Mythos`] → [`Investigation`] → [`Enemy`] → [`Upkeep`] → [`Mythos`]…
 ///
-/// Deliberately NOT `#[non_exhaustive]`: the four phases are fixed by FFG's
-/// rules, not an open extension point. Scenario-specific timing
+/// The four phases are fixed by FFG's rules. Scenario-specific timing
 /// (interludes, special encounter windows) is modeled with special rules,
 /// not by adding new phase variants.
 ///
@@ -57,7 +56,6 @@ impl Phase {
 /// rather than derived from the continuation stack: a phase anchor's resume
 /// names what runs *next*, not where play is. Display-only; no rule reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum RoundPosition {
     /// 1.1 Round begins. Mythos phase begins.
     MythosBegins,

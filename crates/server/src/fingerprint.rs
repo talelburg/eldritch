@@ -37,7 +37,6 @@ struct InvestigatorZones {
 
 /// A zone of the fingerprint, named so a mismatch says where setup diverged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
 pub enum Zone {
     /// Which investigators were seated.
     Investigators,
@@ -159,8 +158,7 @@ fn token_name(token: ChaosToken) -> String {
     match token {
         ChaosToken::Numeric(0) => "0".to_owned(),
         ChaosToken::Numeric(n) => format!("{n:+}"),
-        // `ChaosToken` is non-exhaustive: a symbol token added later is named
-        // by its variant without a change here.
+        // Every symbol token is named by its variant.
         other => format!("{other:?}"),
     }
 }

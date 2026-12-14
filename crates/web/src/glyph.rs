@@ -107,19 +107,17 @@ pub fn free() -> &'static Glyph {
     &FREE
 }
 
-/// The glyph a chaos token is drawn as, or `None` for a numeric token and for
-/// a `ChaosToken` variant this table doesn't map yet.
+/// The glyph a chaos token is drawn as, or `None` for a numeric token.
 #[must_use]
 pub fn for_chaos_token(token: ChaosToken) -> Option<&'static Glyph> {
     match token {
+        ChaosToken::Numeric(_) => None,
         ChaosToken::Skull => Some(&SKULL),
         ChaosToken::Cultist => Some(&CULTIST),
         ChaosToken::Tablet => Some(&TABLET),
         ChaosToken::ElderThing => Some(&ELDER_THING),
         ChaosToken::AutoFail => Some(&AUTO_FAIL),
         ChaosToken::ElderSign => Some(&ELDER_SIGN),
-        // `ChaosToken` is #[non_exhaustive]: a future variant has no glyph.
-        _ => None,
     }
 }
 

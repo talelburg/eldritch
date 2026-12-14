@@ -73,8 +73,8 @@ pub enum DrawnToken {
         glyph: &'static Glyph,
         resolution: TokenResolution,
     },
-    /// A symbol token the glyph table doesn't map (a `ChaosToken` variant added
-    /// after this client), shown by its name as text.
+    /// A symbol token with no glyph, shown by its name as text. Every symbol has
+    /// a glyph, so nothing is shown this way.
     Named {
         name: String,
         resolution: TokenResolution,
@@ -362,8 +362,6 @@ fn resolution_text(resolution: TokenResolution) -> String {
         TokenResolution::Modifier(n) => format!("{n:+}"),
         TokenResolution::AutoFail => "auto-fail".to_string(),
         TokenResolution::ElderSign => "elder sign".to_string(),
-        // `TokenResolution` is #[non_exhaustive]; a future kind gets a placeholder.
-        _ => "?".to_string(),
     }
 }
 

@@ -45,14 +45,14 @@ pub fn outcome_words(event: &Event) -> Option<String> {
         Event::SkillTestSucceeded { reason, margin, .. } => {
             let note = match reason {
                 SuccessReason::AutoSuccess => AUTO_SUCCESS_NOTE,
-                _ => "",
+                SuccessReason::Total => "",
             };
             Some(format!("succeeded by {margin}{note}"))
         }
         Event::SkillTestFailed { reason, by, .. } => {
             let note = match reason {
                 FailureReason::AutoFail => AUTO_FAIL_NOTE,
-                _ => "",
+                FailureReason::Total => "",
             };
             Some(format!("failed by {by}{note}"))
         }

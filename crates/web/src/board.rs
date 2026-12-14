@@ -459,9 +459,6 @@ fn resolution_banner(game: &GameState) -> impl IntoView {
             // e.g. "Resolution 3".
             ScenarioEnding::Resolution(id) => format!("Scenario ended — {id}"),
             ScenarioEnding::NoResolution => "Scenario ended — no resolution reached".to_string(),
-            // `ScenarioEnding` is #[non_exhaustive]; a future variant gets a
-            // generic banner until the client learns its shape.
-            _ => "Scenario ended".to_string(),
         };
         view! { <section class="resolution">{text}</section> }
     })

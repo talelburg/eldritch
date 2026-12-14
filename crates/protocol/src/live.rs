@@ -119,7 +119,6 @@ impl Reassigned {
 /// Why [`LiveGame::submit`] refused an answer. A host sends it to the client
 /// as the wire [`Refusal`] its `From` impl maps it to.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
-#[non_exhaustive]
 pub enum Refused {
     /// It answered another log position than the prompt the game awaits.
     #[error("the answer is for an earlier prompt")]
@@ -309,8 +308,8 @@ impl LiveGame {
     ///
     /// In the order they are checked: [`Refused::StalePrompt`] if `prompt`
     /// isn't the position the game awaits; [`Refused::NotYours`] if `account`
-    /// doesn't hold the investigator the action answers for, or the action
-    /// names none; [`Refused::Engine`] if the engine rejects the action; or
+    /// doesn't hold the investigator the action answers for;
+    /// [`Refused::Engine`] if the engine rejects the action; or
     /// [`Refused::Unrecordable`] if it accepts one the log can't record.
     pub fn submit(
         &self,
@@ -321,7 +320,7 @@ impl LiveGame {
         if prompt != self.prompt() {
             return Err(Refused::StalePrompt);
         }
-        if !answering(&action).is_some_and(|inv| self.assignment.holds(account, inv)) {
+        if !self.assignment.holds(account, answering(&action)) {
             return Err(Refused::NotYours);
         }
         let answer = self.record(&action);
@@ -439,10 +438,7 @@ impl LiveGame {
         let PlayerAction::ResolveInput {
             investigator,
             response,
-        } = action
-        else {
-            return Err(Unrecordable::NotAnAnswer(action.clone()));
-        };
+        } = action;
         let EngineOutcome::AwaitingInput { request, .. } = &self.outcome else {
             return Err(Unrecordable::NoPrompt);
         };
@@ -534,18 +530,13 @@ fn waited_on(request: &InputRequest) -> Vec<InvestigatorId> {
     match request.responder {
         Responder::Investigator(id) | Responder::Lead(id) => vec![id],
         Responder::Several => request.holders(),
-        // `Responder` is non-exhaustive; a kind this build does not know
-        // names nobody it can show.
-        _ => Vec::new(),
     }
 }
 
-/// The investigator `action` answers for, if it names one.
-fn answering(action: &PlayerAction) -> Option<InvestigatorId> {
-    match action {
-        PlayerAction::ResolveInput { investigator, .. } => Some(*investigator),
-        _ => None,
-    }
+/// The investigator `action` answers for.
+fn answering(action: &PlayerAction) -> InvestigatorId {
+    let PlayerAction::ResolveInput { investigator, .. } = action;
+    *investigator
 }
 
 /// `state` as `account` may see it: the one place a message for an account

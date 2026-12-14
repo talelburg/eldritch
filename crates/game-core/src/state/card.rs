@@ -122,7 +122,6 @@ impl DiscardIndex {
 /// discard event names its destination as a [`DiscardPile`]. Further zones
 /// land when they're needed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
 pub enum Zone {
     /// A player's hand.
     Hand,
