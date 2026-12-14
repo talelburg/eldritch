@@ -20,9 +20,7 @@
 use card_dsl::card_data::{CardKind, ClueValue};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::OptionTarget;
-use game_core::state::{
-    Act, AdvanceDeck, AdvanceReverseFrame, AdvanceStep, Agenda, CardCode, Frame as _, GameState,
-};
+use game_core::state::{Act, AdvanceDeck, AdvanceStep, Agenda, CardCode, GameState};
 use leptos::prelude::*;
 
 use crate::badge::{Badge, BadgeKind};
@@ -37,14 +35,7 @@ use crate::{controls, registry};
 /// passed its acknowledge (`step` ≥ `FireReverse`), else `Front`. `Front` when the
 /// deck isn't advancing.
 pub(crate) fn deck_face(game: &GameState, deck: AdvanceDeck) -> Face {
-    // A scan rather than `topmost_of`, which can't filter on the deck: the
-    // topmost advance may be the other deck's.
-    let advancing = game
-        .continuations
-        .iter()
-        .filter_map(AdvanceReverseFrame::downcast_ref)
-        .find(|frame| frame.deck == deck);
-    match advancing.map(|frame| frame.step) {
+    match game.advance_step(deck) {
         None | Some(AdvanceStep::Announce | AdvanceStep::AwaitAck) => Face::Front,
         Some(AdvanceStep::FireReverse | AdvanceStep::Finalize) => Face::Reverse,
     }

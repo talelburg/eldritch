@@ -1,7 +1,8 @@
-//! `SQLite` persistence: connection pool + schema migrations.
+//! `SQLite` persistence: the connection pool, the schema migrations, and the
+//! clock stored times are read from.
 
 use std::str::FromStr;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
@@ -47,3 +48,16 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// baked into the binary at compile time, so a deployed server needs no
 /// external migration files to bring a fresh database up to schema.
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
+
+/// The time now in unix milliseconds, as the database stores times.
+///
+/// # Panics
+///
+/// The system clock reads before the epoch. Any stand-in time would be wrong:
+/// at `0`, every expired sign-in session would read as live.
+pub(crate) fn unix_millis() -> i64 {
+    let since_epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("the clock is past the epoch");
+    i64::try_from(since_epoch.as_millis()).expect("milliseconds fit in i64")
+}

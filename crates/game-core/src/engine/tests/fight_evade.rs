@@ -371,6 +371,7 @@ fn evade_on_already_exhausted_enemy_is_idempotent_on_exhaust() {
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::SkillTestSucceeded { .. });
     assert_event!(session.events(), Event::EnemyDisengaged { .. });
+    assert_no_event!(session.events(), Event::EnemyExhausted { .. });
     assert!(session.state().enemies[&GHOUL].exhausted);
     assert_eq!(session.state().enemies[&GHOUL].engaged_with, None);
 }

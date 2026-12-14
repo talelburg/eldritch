@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::rng::RngState;
 use crate::scenario::{ScenarioEnding, ScenarioId};
 use crate::state::continuation::{
-    Continuation, ContinuationStack, EncounterCardFrame, EncounterDrawFrame, HandSizeDiscard,
+    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, Assignment, Continuation, ContinuationStack,
+    DealDamageFrame, EncounterCardFrame, EncounterDrawFrame, Frame as _, HandSizeDiscard,
     InFlightSkillTest, MulliganFrame,
 };
 use crate::state::{
@@ -978,6 +979,35 @@ impl GameState {
             .iter()
             .rev()
             .find_map(Continuation::play_in_progress)
+    }
+
+    /// Where the advance of `deck`'s current card stands, or `None` while that
+    /// deck isn't advancing. Finds the deck's own
+    /// [`Continuation::AdvanceReverse`] frame rather than the topmost, which
+    /// may be the other deck's.
+    #[must_use]
+    pub fn advance_step(&self, deck: AdvanceDeck) -> Option<AdvanceStep> {
+        self.continuations
+            .iter()
+            .filter_map(AdvanceReverseFrame::downcast_ref)
+            .find(|frame| frame.deck == deck)
+            .map(|frame| frame.step)
+    }
+
+    /// What each deal in progress against `investigator` has assigned and not
+    /// yet placed, in stack order. Several, because one deal can interrupt
+    /// another between its assignment and its placement; a
+    /// [`Continuation::DealDamage`] frame's assignment is empty once placed
+    /// (ADR 0009).
+    pub fn unplaced_assignments(
+        &self,
+        investigator: InvestigatorId,
+    ) -> impl Iterator<Item = &Assignment> {
+        self.continuations
+            .iter()
+            .filter_map(DealDamageFrame::downcast_ref)
+            .filter(move |deal| deal.investigator == investigator)
+            .map(|deal| &deal.assignment)
     }
 
     /// Whether a skill test is currently in flight.

@@ -18,7 +18,7 @@ use crate::room::{DeleteError, RoomGame};
 use crate::rooms::LoadFailure;
 use crate::session::{SessionError, UnresumableReason};
 use crate::store::{self, StartedGame, StoredCreator};
-use crate::{id, lobby, session, AppState};
+use crate::{auth, db, id, lobby, AppState};
 
 /// `POST /games`: create a game of a scenario as a lobby, with the signed-in
 /// account as its creator and first member, and return its id. Nothing is
@@ -42,7 +42,7 @@ pub(crate) async fn create_game(
         &game_id,
         &request.scenario_id,
         account.id,
-        session::unix_millis(),
+        db::unix_millis(),
     )
     .await
     .map_err(|error| {
@@ -74,14 +74,14 @@ pub(crate) async fn list_games(
 ) -> Result<Json<Vec<GameEntry>>, StatusCode> {
     let lobbies = lobby::of_member(&state.db, account.id)
         .await
-        .map_err(internal_error)?;
+        .map_err(|error| auth::internal_error("listing lobbies", &error))?;
     let mut entries: Vec<GameEntry> = lobbies
         .into_iter()
         .map(|(game_id, view, created_at)| GameEntry::of_lobby(game_id, &view, created_at))
         .collect();
     for game in store::started_games_of(&state.db, account.id)
         .await
-        .map_err(internal_error)?
+        .map_err(|error| auth::internal_error("listing started games", &error))?
     {
         if let Some(entry) = started_entry(&state, account.id, game).await? {
             entries.push(entry);
@@ -119,7 +119,7 @@ pub(crate) async fn delete_game(
                 .map_err(|error| match error {
                     DeleteError::NotCreator => StatusCode::FORBIDDEN,
                     DeleteError::Deleted => StatusCode::NOT_FOUND,
-                    DeleteError::Db(error) => internal_error(error),
+                    DeleteError::Db(error) => auth::internal_error("deleting a game", &error),
                 });
             if deleted.is_ok() {
                 state.rooms.forget(&game_id);
@@ -162,13 +162,13 @@ async fn delete_unresumable(
 ) -> Result<(), StatusCode> {
     match store::creator_of(&state.db, game_id)
         .await
-        .map_err(internal_error)?
+        .map_err(|error| auth::internal_error("reading a game's creator", &error))?
     {
         StoredCreator::NoGame => Err(StatusCode::NOT_FOUND),
         StoredCreator::Account(creator) if creator == account => {
             store::delete_game(&state.db, game_id)
                 .await
-                .map_err(internal_error)
+                .map_err(|error| auth::internal_error("deleting a game", &error))
         }
         StoredCreator::Account(_) | StoredCreator::Unrecorded => Err(StatusCode::FORBIDDEN),
     }
@@ -203,7 +203,7 @@ async fn started_entry(
     };
     let members = lobby::named_members(&state.db, &game.game_id)
         .await
-        .map_err(internal_error)?;
+        .map_err(|error| auth::internal_error("reading a game's members", &error))?;
     let room_state = connection.room().state.lock().await;
     let RoomGame::Live(session) = &room_state.game else {
         return Ok(None);
@@ -229,10 +229,10 @@ async fn unresumable_entry(
 ) -> Result<GameEntry, StatusCode> {
     let members = lobby::named_members(&state.db, &game.game_id)
         .await
-        .map_err(internal_error)?;
+        .map_err(|error| auth::internal_error("reading a game's members", &error))?;
     let assignment = store::load_assignment(&state.db, &game.game_id)
         .await
-        .map_err(internal_error)?;
+        .map_err(|error| auth::internal_error("reading a game's assignment", &error))?;
     let investigators = stored_investigators(&game.roster, game.lead, &assignment);
     let summary = UnresumableSummary {
         reason: reason.cause(),
@@ -256,11 +256,6 @@ fn listed(game: StartedGame, members: Vec<Member>) -> ListedGame {
         members,
         last_activity: game.last_activity,
     }
-}
-
-/// The `500` a listing answers a persistence failure with.
-fn internal_error<E>(_: E) -> StatusCode {
-    StatusCode::INTERNAL_SERVER_ERROR
 }
 
 /// The investigators of the stored `roster` JSON, in seating order, the one

@@ -23,7 +23,7 @@ use web::event_log::EventLogView;
 use web::store::{self, ClientState};
 use web_sys::{Element, HtmlElement, Node};
 
-use crate::common::{self, WarnCapture};
+use crate::common::{self, ViewElement, WarnCapture};
 
 /// A batch seat 1's move to the Cellar caused, carrying `ScenarioStarted`.
 fn moved_to_cellar() -> LogBatch {
@@ -58,7 +58,7 @@ fn searched_by_seat_1() -> LogBatch {
 }
 
 /// Every log row `container` renders, oldest first.
-fn rows(container: &HtmlElement) -> Vec<Node> {
+fn rows(container: &Element) -> Vec<Node> {
     let rows = container.query_selector_all(".log-batch").expect("query");
     (0..rows.length())
         .map(|i| rows.item(i).expect("a row"))
@@ -211,7 +211,7 @@ async fn a_symbol_token_in_a_picked_label_renders_as_its_glyph() {
 
 /// The one event line in the drawer after a batch carrying `event` is logged
 /// over Roland Banks's game.
-async fn logged_line(event: Event) -> Element {
+async fn logged_line(event: Event) -> ViewElement {
     let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
     store.update(|s| {
         s.game = Some(
@@ -229,7 +229,7 @@ async fn logged_line(event: Event) -> Element {
         });
     });
     task::tick().await;
-    common::one(&container, ".log-event")
+    container.into_one(".log-event")
 }
 
 #[wasm_bindgen_test]

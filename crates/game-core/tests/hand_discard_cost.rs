@@ -339,12 +339,15 @@ fn the_discard_stays_made_when_the_effect_is_cancelled() {
 /// TODO(#1031): pay an `[action]` ability's costs before its attacks of
 /// opportunity.
 #[test]
-fn an_action_ability_with_the_cost_is_refused_with_a_todo() {
+fn an_action_ability_with_the_cost_is_refused() {
     let session = session(&[ACTION_GAIN], &[CARD_A]);
     let action = activate(&session, ACTION_GAIN);
     assert!(!enumerate::legal_actions(session.state(), registries().cards).contains(&action));
 
     let reason = session.assert_rejects(|s| s.submit_off_menu(&action));
 
-    assert!(reason.contains("TODO(#1031)"), "{reason}");
+    assert!(
+        reason.contains("its choice made before the attacks of opportunity"),
+        "{reason}"
+    );
 }

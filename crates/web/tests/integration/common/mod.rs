@@ -37,7 +37,7 @@ use web_sys::{
 };
 
 /// The last element matching `sel`: the browser tests share one page, where
-/// views mounted without a [`BoardHandle`] stay, so a test reads the last match.
+/// views mounted with `mount_to_body` stay, so a test reads the last match.
 pub(crate) fn last_mounted(sel: &str) -> Element {
     let nodes = document()
         .query_selector_all(sel)
@@ -589,12 +589,58 @@ pub(crate) fn open_composition(root: &Element) -> (String, Vec<(String, String)>
     (text_of(&popover, ".popover-title"), rows)
 }
 
+/// An element of something mounted, which stays on the page as long as this
+/// does: `M` is the mount, whose own drop takes it off.
+pub(crate) struct MountedElement<M> {
+    element: Element,
+    mount: M,
+}
+
+/// An element of a view mounted by [`mount`].
+pub(crate) type ViewElement = MountedElement<MountedView>;
+
+/// An element of a board mounted by [`mount_board`].
+pub(crate) type BoardElement = MountedElement<BoardHandle>;
+
+impl<M> MountedElement<M> {
+    /// The first element under this one matching `sel`, for a helper that
+    /// hands back only that.
+    pub(crate) fn into_one(self, sel: &str) -> Self {
+        Self {
+            element: one(&self.element, sel),
+            mount: self.mount,
+        }
+    }
+}
+
+impl<M> Deref for MountedElement<M> {
+    type Target = Element;
+
+    fn deref(&self) -> &Element {
+        &self.element
+    }
+}
+
+/// What [`mount`] put on the page, taken off it when this is dropped.
+pub(crate) struct MountedView {
+    container: HtmlElement,
+    /// The mount, whose own drop unmounts the view from `container`.
+    mounted: Option<Box<dyn Any>>,
+}
+
+impl Drop for MountedView {
+    fn drop(&mut self) {
+        drop(self.mounted.take());
+        self.container.remove();
+    }
+}
+
 /// Mount `view` into a container of its own over a fresh store; return the
-/// store and the container. The DOM accumulates across tests in one browser
-/// session, so every assertion is scoped to this container.
+/// store and the container. The tests share one page, so every assertion is
+/// scoped to this container.
 pub(crate) fn mount<V: IntoView + 'static>(
     view: impl FnOnce() -> V + 'static,
-) -> (RwSignal<ClientState>, HtmlElement) {
+) -> (RwSignal<ClientState>, ViewElement) {
     let container = document()
         .create_element("div")
         .expect("create_element")
@@ -607,12 +653,18 @@ pub(crate) fn mount<V: IntoView + 'static>(
         .expect("append_child");
 
     let store = RwSignal::new(ClientState::default());
-    mount_to(container.clone(), move || {
+    let mounted = mount_to(container.clone(), move || {
         provide_context(store);
         view()
-    })
-    .forget();
-    (store, container)
+    });
+    let element = ViewElement {
+        element: container.clone().into(),
+        mount: MountedView {
+            container,
+            mounted: Some(Box::new(mounted)),
+        },
+    };
+    (store, element)
 }
 
 /// A board mounted by [`mount_board`], on the page until this is dropped: a board
@@ -646,20 +698,6 @@ impl Drop for BoardHandle {
     }
 }
 
-/// An element of a board, which stays on the page as long as this does.
-pub(crate) struct BoardElement {
-    element: Element,
-    _board: BoardHandle,
-}
-
-impl Deref for BoardElement {
-    type Target = Element;
-
-    fn deref(&self) -> &Element {
-        &self.element
-    }
-}
-
 impl BoardHandle {
     /// The board's root, for a test that needs nothing else of the handle.
     pub(crate) fn into_root(self) -> BoardElement {
@@ -671,7 +709,7 @@ impl BoardHandle {
     pub(crate) fn into_element(self, find: impl FnOnce(&Element) -> Element) -> BoardElement {
         BoardElement {
             element: find(&self.root),
-            _board: self,
+            mount: self,
         }
     }
 

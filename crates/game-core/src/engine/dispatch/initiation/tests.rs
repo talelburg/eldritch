@@ -821,7 +821,7 @@ fn payable_play_cost_rejects_an_x_cost_as_unmodelled() {
     let err = payable_play_cost(Some(-2), &CardCode::new("02010"))
         .expect_err("an X cost is not yet modeled");
     assert!(
-        err.contains("X cost") && err.contains("TODO(#577)"),
-        "the reject should name X and the deferral: {err}"
+        err.contains("has an X cost, which is not yet modeled"),
+        "the reject should name X as unmodelled: {err}"
     );
 }

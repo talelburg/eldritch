@@ -336,9 +336,13 @@ variant. Nothing here contradicts an invariant.
     composition is reachable in the current corpus: Ruins of Eztli 04053's
     Forced fires at `SkillTestResolved`, inside the outer test, and the drawn
     encounter card's Revelation may be a testing treachery (Rotting Remains
-    01163 is already ingested). Today that pushes a `SkillTest` frame above a
-    live one; correct behaviour holds it until the whole investigate action has
-    finished resolving.
+    01163 is already ingested). Today `start_skill_test` rejects it, as it does
+    whenever any skill test is in flight on the continuation stack, and the
+    rejection rolls back the whole enclosing apply, the response that was
+    driving the outer test included. Every resubmission is rejected the same
+    way, so this is a soft-lock and not a silent no-op (#572's
+    "Deterministic-rejection soft-lock backstop"). Correct behaviour holds the
+    test until the whole investigate action has finished resolving.
 
     Additive — a deferred-test queue drained at an action boundary — and the
     target behaviour is specified rather than open, which is why this is bucket

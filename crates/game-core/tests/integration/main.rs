@@ -6,6 +6,7 @@
 //! binary: the mock's tables live in one process-wide `OnceLock`, so a second
 //! mock in the same process panics.
 
+mod clue_allocation;
 mod hunter_move_tie_break;
 mod open_turn_builder;
 mod player_order;

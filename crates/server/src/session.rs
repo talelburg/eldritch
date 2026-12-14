@@ -13,8 +13,6 @@
 //! fails a check is an **unresumable game**: the load fails with
 //! [`SessionError::Unresumable`] and its rows are kept.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use game_core::action::{Action, PlayerAction, RosterEntry};
 use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::event::Event;
@@ -33,7 +31,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::fingerprint::{FingerprintMismatch, SetupFingerprint};
 use crate::store::{self, ActionRow, GameRow};
-use crate::{id, lobby};
+use crate::{db, id, lobby};
 
 /// The version of the stored shape: the creation inputs and a log entry.
 ///
@@ -219,7 +217,7 @@ impl NewGame {
             &self.game_id,
             &self.row,
             protocol::build_id(),
-            unix_millis(),
+            db::unix_millis(),
         )
         .await?;
         store::insert_assignment(db, &self.game_id, &self.assignment).await?;
@@ -459,7 +457,7 @@ impl GameSession {
             &self.game_id,
             self.live.prompt().0,
             &row,
-            unix_millis(),
+            db::unix_millis(),
         )
         .await
         .map_err(SessionError::from)?;
@@ -707,14 +705,4 @@ fn to_sql_integer(bits: u64) -> i64 {
 /// The `u64` whose bits [`to_sql_integer`] stored as `integer`.
 fn from_sql_integer(integer: i64) -> u64 {
     u64::from_ne_bytes(integer.to_ne_bytes())
-}
-
-/// Milliseconds since the Unix epoch, for the `created_at` and `at` columns.
-/// Never replay-load-bearing.
-pub(crate) fn unix_millis() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|d| i64::try_from(d.as_millis()).ok())
-        .unwrap_or(0)
 }

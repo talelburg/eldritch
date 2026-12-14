@@ -12,14 +12,13 @@ use leptos::task;
 use wasm_bindgen_test::*;
 use web::store::{self, ClientState, ConnStatus};
 use web::version_mismatch::VersionMismatchView;
-use web_sys::HtmlElement;
 
-use crate::common::{self, BoardHandle};
+use crate::common::{self, BoardHandle, ViewElement};
 
 /// Mount `VersionMismatchView` with [`common::mount`]. Scoping every
 /// assertion to its container, rather than the shared document, is what lets
 /// "renders nothing" be asserted at all.
-fn mount() -> (RwSignal<ClientState>, HtmlElement) {
+fn mount() -> (RwSignal<ClientState>, ViewElement) {
     common::mount(|| leptos::view! { <VersionMismatchView/> })
 }
 
