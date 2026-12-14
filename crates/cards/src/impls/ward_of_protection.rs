@@ -51,29 +51,3 @@ pub fn abilities() -> Vec<Ability> {
         ]),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::card_data::CardType;
-    use card_dsl::dsl::{CardFilter, EventPattern, EventTiming, Trigger, TriggerKind};
-
-    #[test]
-    fn one_when_draw_reaction_narrowed_to_a_non_weakness_treachery() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::EncounterCardDrawn {
-                    filter: CardFilter {
-                        trait_: None,
-                        kind: Some(CardType::Treachery),
-                        non_weakness: true,
-                    },
-                },
-                timing: EventTiming::When,
-                kind: TriggerKind::Reaction,
-            },
-        );
-    }
-}

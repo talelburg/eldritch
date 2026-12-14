@@ -106,6 +106,23 @@ fn willpower_ability_does_not_buff_an_agility_test() {
     );
 }
 
+#[test]
+fn agility_ability_does_not_buff_a_willpower_test() {
+    // The row targets agility; 3 willpower + 0 vs 4 → fail by 1.
+    let session = test_buying(
+        with_dig_deep(5),
+        SkillKind::Willpower,
+        4,
+        &[AGILITY_ABILITY],
+    );
+
+    assert_event!(
+        session.events(),
+        Event::SkillTestFailed { investigator, skill: SkillKind::Willpower, by: 1, .. }
+            if *investigator == INV
+    );
+}
+
 /// The ruling: no limit but the cost. Three buys in one test stack to +3.
 #[test]
 fn the_same_ability_can_be_bought_again_in_one_test() {

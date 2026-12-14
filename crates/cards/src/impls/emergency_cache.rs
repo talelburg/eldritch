@@ -24,22 +24,3 @@ pub fn abilities() -> Vec<Ability> {
         3,
     ))]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, InvestigatorTarget, Trigger};
-
-    #[test]
-    fn abilities_are_one_on_play_gain_three_resources() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::OnPlay);
-        assert_eq!(
-            abilities[0].effect,
-            Effect::GainResources {
-                target: InvestigatorTarget::You,
-                amount: 3,
-            }
-        );
-    }
-}

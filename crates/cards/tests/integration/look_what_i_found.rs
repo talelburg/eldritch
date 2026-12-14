@@ -12,8 +12,10 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use cards::TEST_REGISTRIES;
+use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
+use game_core::event::Event;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
@@ -22,6 +24,8 @@ use game_core::test_support::{self, seat, TestSession};
 const LOOK_WHAT_I_FOUND: &str = "01079";
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// A second investigator, at the same location.
+const OTHER: InvestigatorId = InvestigatorId(2);
 /// A shroud-4 Study.
 const HERE: LocationId = LocationId(10);
 
@@ -102,4 +106,30 @@ fn it_discovers_only_the_clues_the_location_has() {
     done.assert_at_turn_menu(INV);
     assert_eq!(done.state().investigators[&INV].clues, 1);
     assert_eq!(done.state().locations[&HERE].clues, 0);
+}
+
+/// *"Play after **you** fail a skill test"*: another investigator failing to
+/// investigate by 2 at the holder's location does not offer it.
+#[test]
+fn another_investigators_failure_does_not_offer_it() {
+    let done = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).at(HERE).resources(5).hand([LOOK_WHAT_I_FOUND]))
+        .with_seat(seat(2).at(HERE).skill(SkillKind::Intellect, 2))
+        .with_seating([INV, OTHER])
+        .with_location(test_support::location(HERE).shroud(4).clues(3))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(OTHER)
+        .session()
+        .take(&TurnAction::Investigate {
+            investigator: OTHER,
+        })
+        // The holder is asked first, since its icons could help the test.
+        .commit(&[])
+        .commit(&[]);
+
+    done.assert_at_turn_menu(OTHER);
+    assert_event!(done.events(), Event::SkillTestFailed { by: 2, .. });
+    assert!(still_in_hand(&done));
+    assert_eq!(done.state().locations[&HERE].clues, 3);
 }

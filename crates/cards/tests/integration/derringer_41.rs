@@ -92,13 +92,18 @@ fn enters_play_with_three_ammo() {
 }
 
 /// Combat 1 + 2 = 3 vs fight 3: a hit by 0, which the +2 alone makes. One
-/// ammo spent, base damage.
+/// action and one ammo spent, base damage.
 #[test]
 fn the_attack_spends_one_ammo_and_gets_plus_two_combat() {
     let session = fire(board(armed(1)));
     assert_event!(session.events(), Event::EnemyDamaged { amount: 1, .. });
     assert_eq!(damage(&session), 1);
     assert_eq!(ammo(session.state()), 2, "1 ammo spent");
+    assert_eq!(
+        session.state().investigators[&INV].actions_remaining,
+        2,
+        "1 of 3 actions spent"
+    );
 }
 
 /// Combat 2 + 2 = 4 vs fight 3: succeeds by 1, base damage.

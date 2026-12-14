@@ -8,9 +8,9 @@
 //!
 //! Two abilities: a `Constant` +1 intellect while in play, and an `OnEvent`
 //! reaction at the after-successful-investigate window that gains the
-//! controller 1 resource. "after **you** investigate" is enforced by the window
-//! being controller-scoped, so the pattern is bare and the effect's `You`
-//! resolves to the controller.
+//! controller 1 resource. *"After **you** successfully investigate"* is the
+//! pattern's `by_controller: true`, which matches only his controller's own
+//! test, and the effect's `You` resolves to that controller.
 //!
 //! # Ally soak
 //!
@@ -23,9 +23,13 @@
 //! **Cell: the `after` cell of the `SkillTestResolved` condition.** The printed
 //! word is *"After"* — *"\[reaction\] After you successfully investigate: Gain
 //! 1 resource."* — and `glossary/After.md` puts that *"immediately after the
-//! specified timing point or triggering condition has fully resolved."* So the
-//! investigation has already paid out, clue and all, before the resource
-//! arrives — and a barren location still fires it, since *"You can successfully
+//! specified timing point or triggering condition has fully resolved."* The
+//! condition is the success itself, so the resource arrives before the clue. The
+//! Official FAQ (`data/official-faq/Frequently_Asked_Questions.md`): *"Dr. Milan
+//! Christopher’s ability is a reaction to succeeding at a skill test, and
+//! therefore is triggered and resolved during step 6, after success is
+//! determined. During step 7, the game result of the investigation (discovering
+//! 1 clue), …"*. A barren location still fires it, since *"You can successfully
 //! **Investigate** a location even if there are no clues on it."*
 //! (<https://arkhamdb.com/card/01033>).
 
@@ -60,51 +64,4 @@ pub fn abilities() -> Vec<Ability> {
             dsl::gain_resources(InvestigatorTarget::You, 1),
         ),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{
-        Effect, EventPattern, EventTiming, InvestigatorTarget, ModifierAudience, ModifierScope,
-        SkillTestKind, Stat, TestOutcome, TestedLocationScope, Trigger, TriggerKind,
-    };
-
-    #[test]
-    fn abilities_are_constant_intellect_and_after_investigate_reaction() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 2);
-
-        assert_eq!(abilities[0].trigger, Trigger::Constant);
-        assert!(matches!(
-            abilities[0].effect,
-            Effect::Modify {
-                stat: Stat::Intellect,
-                delta: 1,
-                scope: ModifierScope::WhileInPlay,
-                audience: ModifierAudience::Controller,
-            }
-        ));
-
-        assert_eq!(
-            abilities[1].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::SkillTestResolved {
-                    outcome: TestOutcome::Success,
-                    kind: Some(SkillTestKind::Investigate),
-                    by_controller: true,
-                    tested_location: TestedLocationScope::Any,
-                    margin: None,
-                },
-                timing: EventTiming::After,
-                kind: TriggerKind::Reaction,
-            },
-        );
-        assert_eq!(
-            abilities[1].effect,
-            Effect::GainResources {
-                target: InvestigatorTarget::You,
-                amount: 1,
-            },
-        );
-    }
 }

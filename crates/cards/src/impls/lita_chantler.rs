@@ -227,11 +227,7 @@ fn investigator_location(state: &GameState, id: InvestigatorId) -> Option<Locati
 #[cfg(test)]
 mod tests {
     use card_dsl::card_data::SkillKind;
-    use card_dsl::dsl::{
-        self, Ability, Condition, ControlStatus, Effect, EventPattern, EventTiming, GrantTarget,
-        ModifierAudience, ModifierScope, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
-        Trigger, TriggerKind,
-    };
+    use card_dsl::dsl::SkillTestKind;
     use game_core::engine::evaluator::EvalContext;
     use game_core::state::{
         AbilitySource, Continuation, EnemyId, GameState, GameStateBuilder,
@@ -240,96 +236,6 @@ mod tests {
     use game_core::test_support::{self, seat, BoardLookup as _};
 
     use crate::impls;
-
-    /// The one thing 01117 prints. Destructured rather than `matches!`-ed with
-    /// `..`, so an `Effect::If` wrapper — which the grant sweep skips silently —
-    /// fails the test rather than passing it.
-    fn granted() -> Vec<Ability> {
-        let abilities = super::abilities();
-        assert_eq!(
-            abilities.len(),
-            1,
-            "the card prints one grant and nothing else"
-        );
-        assert_eq!(abilities[0].trigger, Trigger::Constant);
-        let Effect::Grant {
-            to,
-            condition,
-            abilities: granted,
-        } = &abilities[0].effect
-        else {
-            panic!(
-                "01117 prints a bare Effect::Grant, got {:?}",
-                abilities[0].effect
-            );
-        };
-        assert_eq!(
-            *to,
-            GrantTarget::SelfCard,
-            "\"she gains\" — she grants to herself"
-        );
-        assert_eq!(
-            *condition,
-            Some(Condition::ControlStatus {
-                code: super::CODE.to_owned(),
-                status: ControlStatus::ByAPlayer,
-            }),
-            "\"While you control Lita Chantler\" — and on the grant, never \
-             wrapped in an Effect::If",
-        );
-        granted.clone()
-    }
-
-    #[test]
-    fn the_grant_holds_the_two_abilities_she_gains() {
-        assert_eq!(granted().len(), 2);
-    }
-
-    #[test]
-    fn the_first_granted_ability_is_the_location_scoped_combat_buff() {
-        let granted = granted();
-        assert_eq!(granted[0].trigger, Trigger::Constant);
-        assert_eq!(
-            granted[0].effect,
-            Effect::Modify {
-                stat: Stat::Combat,
-                delta: 1,
-                scope: ModifierScope::WhileInPlay,
-                audience: ModifierAudience::EachInvestigatorAtSourceLocation,
-            },
-            "\"Each investigator at your location\" — the printed predicate, \
-             not the 1p degenerate case",
-        );
-    }
-
-    #[test]
-    fn the_second_granted_ability_is_the_when_reaction_on_any_investigators_attack() {
-        let granted = granted();
-        assert_eq!(
-            granted[1].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::SkillTestResolved {
-                    outcome: TestOutcome::Success,
-                    kind: Some(SkillTestKind::Fight),
-                    by_controller: false,
-                    tested_location: TestedLocationScope::Any,
-                    margin: None,
-                },
-                timing: EventTiming::When,
-                kind: TriggerKind::Reaction,
-            },
-            "\"[reaction] When an investigator ... successfully attacks\": the \
-             `when` cell, which #773 opened on this condition by migrating it \
-             to coordinator-owned — and unqualified, \"an investigator\", not \
-             \"you\"",
-        );
-        assert_eq!(granted[1].effect, Effect::BoostAttackDamage(1));
-        assert_eq!(
-            granted[1].eligibility,
-            Some(dsl::native_condition(super::MONSTER_ATTACKED_HERE_TAG)),
-            "the [[Monster]] and at-your-location halves ride the tag",
-        );
-    }
 
     /// Board for the predicate: Lita's controller and the attacker each at a
     /// location of their own, one `[[Monster]]` enemy and one that is not.

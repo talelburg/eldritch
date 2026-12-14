@@ -13,13 +13,13 @@
 //! `cards::TEST_REGISTRIES`, which `game-core` cannot reach by crate
 //! direction.
 
-use card_dsl::dsl::{UsageLimit, UsagePeriod};
-use cards::{REGISTRY, TEST_REGISTRIES};
+use card_dsl::dsl::UsagePeriod;
+use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityUsageRecord, CardCode, CardInPlay, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Phase, SkillKind, SkillTestId, UsageClock,
+    AbilityUsageRecord, CardInPlay, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Phase, SkillKind, SkillTestId, UsageClock,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};
@@ -249,23 +249,5 @@ fn reaction_not_offered_when_location_has_no_clues() {
         card.ability_usage.is_empty(),
         "a suppressed reaction must not record a use; ability_usage = {:?}",
         card.ability_usage,
-    );
-}
-
-/// Belt-and-suspenders sanity check: the real registry returns
-/// Roland's abilities with the once-per-round usage limit set.
-/// Card-level unit tests verify this against `super::abilities()`;
-/// this verifies the dispatch through `cards::REGISTRY` (which
-/// downstream code goes through) sees the same shape.
-#[test]
-fn registry_returns_reaction_with_once_per_round_limit() {
-    let abilities = (REGISTRY.abilities_for)(&CardCode::new(ROLAND)).expect("Roland is registered");
-    assert_eq!(abilities.len(), 2);
-    assert_eq!(
-        abilities[0].usage_limit,
-        Some(UsageLimit {
-            count: 1,
-            period: UsagePeriod::Round,
-        }),
     );
 }

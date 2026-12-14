@@ -42,7 +42,7 @@ const FOG_ATTACHMENT: CardInstanceId = CardInstanceId(1);
 
 /// The investigators `seats` at `HERE` at Mythos step 1.4, each about to draw
 /// in seat order, with `treacheries` on top of the encounter deck in draw
-/// order.
+/// order and a `Numeric(0)` bag.
 fn mythos_draw(seats: Vec<Seat>, treacheries: &[&str]) -> TestSession {
     let ids: Vec<InvestigatorId> = (1..=seats.len())
         .map(|n| InvestigatorId(u32::try_from(n).expect("a handful of seats")))
@@ -61,6 +61,7 @@ fn mythos_draw(seats: Vec<Seat>, treacheries: &[&str]) -> TestSession {
         })
         .with_mythos_draw_remaining(ids)
         .with_encounter_deck(treacheries.iter().copied())
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
 }
 
@@ -91,10 +92,9 @@ fn a_revealed_persistent_treachery_is_owned_by_the_encounter_deck() {
     );
 
     let fear = reveal(FROZEN_IN_FEAR);
-    assert_eq!(
-        fear.state().investigators[&INV].threat_area[0].owner,
-        Owner::EncounterDeck,
-    );
+    let in_threat_area = &fear.state().investigators[&INV].threat_area[0];
+    assert_eq!(in_threat_area.code.as_str(), FROZEN_IN_FEAR);
+    assert_eq!(in_threat_area.owner, Owner::EncounterDeck);
 }
 
 #[test]
@@ -171,6 +171,51 @@ fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
             to: DiscardPile::Encounter,
         } if code.as_str() == OBSCURING_FOG
     );
+}
+
+/// *"After **attached location** is successfully investigated"*: investigating
+/// another location leaves Obscuring Fog where it is.
+#[test]
+fn obscuring_fog_stays_when_another_location_is_investigated() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE).clues(1))
+        .with_location(location(ELSEWHERE).attachments([CardInPlay::enter_play(
+            CardCode::new(OBSCURING_FOG),
+            FOG_ATTACHMENT,
+            Owner::EncounterDeck,
+        )]))
+        .with_seat(seat(1).at(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::Investigate { investigator: INV })
+        .commit(&[]);
+
+    session.assert_at_turn_menu(INV);
+    let state = session.state();
+    assert_eq!(
+        state.locations[&HERE].clues, 0,
+        "the investigation succeeds"
+    );
+    assert_eq!(state.locations[&ELSEWHERE].attachments.len(), 1);
+    assert!(state.encounter_discard.is_empty());
+}
+
+/// *"After attached location is successfully **investigated**"*: a successful
+/// test at the attached location that is not an investigation leaves Obscuring
+/// Fog attached.
+#[test]
+fn obscuring_fog_stays_after_a_test_that_is_not_an_investigation() {
+    let session = reveal(OBSCURING_FOG)
+        .test_skill(INV, SkillKind::Intellect, 2)
+        .commit(&[]);
+
+    session.assert_at_turn_menu(INV);
+    assert_event!(session.events(), Event::SkillTestSucceeded { .. });
+    let state = session.state();
+    assert_eq!(state.locations[&HERE].attachments.len(), 1);
+    assert!(state.encounter_discard.is_empty());
 }
 
 // ---- Dissonant Voices (01165) --------------------------------------
@@ -409,11 +454,19 @@ fn the_action_menu_offers_only_what_the_frozen_in_fear_surcharge_leaves_affordab
 
 /// A two-investigator Investigation-phase board, investigator 1's turn, with
 /// `copies` Frozen in Fear in investigator 1's threat area and the chaos bag
-/// rigged to `tokens`.
+/// rigged to `tokens`. Investigator 1 has willpower 3 and nothing in any other
+/// skill, so only a *"Test \[willpower\] (3)"* can succeed.
 fn frozen_in_fear_board(copies: usize, tokens: Vec<ChaosToken>) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).threat_area(vec![FROZEN_IN_FEAR; copies]))
+        .with_seat(
+            seat(1)
+                .skill(SkillKind::Willpower, 3)
+                .skill(SkillKind::Intellect, 0)
+                .skill(SkillKind::Combat, 0)
+                .skill(SkillKind::Agility, 0)
+                .threat_area(vec![FROZEN_IN_FEAR; copies]),
+        )
         .with_seat(seat(2))
         .with_seating([INV, INV2])
         .with_chaos_bag(ChaosBag::new(tokens))

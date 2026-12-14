@@ -103,41 +103,10 @@ fn sole_engaged_target(state: &GameState, ctx: &EvalContext) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::dsl::{ActionDesignator, Effect, Trigger};
     use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId};
     use game_core::test_support;
 
     use super::*;
-
-    #[test]
-    fn one_costless_activated_fight_ability() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::Activated { action_cost: 1 });
-        let Some(ActionDesignator::Fight {
-            combat_modifier,
-            extra_damage,
-            ..
-        }) = &abilities[0].designator
-        else {
-            panic!(
-                "expected a Fight designator, got {:?}",
-                abilities[0].designator
-            );
-        };
-        assert!(
-            abilities[0].costs.is_empty(),
-            "Machete's Fight has no exhaust/uses cost — just the action",
-        );
-        assert_eq!(*combat_modifier, IntExpr::Lit(1));
-        // +1 only when the *attacked* enemy is the sole engaged enemy.
-        assert_eq!(
-            *extra_damage,
-            IntExpr::cond(dsl::native_condition(SOLE_ENGAGED_TAG), 1, 0)
-        );
-        // The designator performs the attack; nothing is printed beside it.
-        assert_eq!(abilities[0].effect, Effect::Seq(vec![]));
-    }
 
     /// Regression for #592: the bonus asks whether the *attacked* enemy is the
     /// only one engaged with you, not how many enemies are engaged with you.

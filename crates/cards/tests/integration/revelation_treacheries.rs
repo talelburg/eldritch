@@ -11,8 +11,8 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, LocationId,
-    MythosPhaseFrame, MythosResume, Phase, Zone,
+    CardCode, ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, LocationId,
+    MythosPhaseFrame, MythosResume, Phase, SkillKind, Zone,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_event_count};
@@ -26,15 +26,10 @@ const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(20);
 
 /// Common board: Mythos step 1.4, with `investigator` at a location about to
-/// draw, the named treachery on top of the encounter deck, a single rigged
-/// chaos token, and the printed `agenda` cards as the agenda deck.
-fn board_seating(
-    investigator: Seat,
-    treachery: &str,
-    token: ChaosToken,
-    agenda: &[&str],
-) -> TestSession {
-    let mut state = GameStateBuilder::new()
+/// draw, the named treachery on top of the encounter deck, and a single rigged
+/// chaos token.
+fn drawing_board(investigator: Seat, treachery: &str, token: ChaosToken) -> GameStateBuilder {
+    GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(investigator)
         .with_location(location(HERE))
@@ -45,10 +40,19 @@ fn board_seating(
         })
         .with_mythos_draw_remaining([INV])
         .with_encounter_deck([treachery])
+        .with_chaos_bag(ChaosBag::new([token]))
+}
+
+/// [`drawing_board`] with the printed `agenda` cards as the agenda deck.
+fn board_seating(
+    investigator: Seat,
+    treachery: &str,
+    token: ChaosToken,
+    agenda: &[&str],
+) -> TestSession {
+    drawing_board(investigator, treachery, token)
         .with_agenda_deck(agenda.iter().copied())
-        .build();
-    state.chaos_bag.tokens = vec![token];
-    TestSession::new(state, TEST_REGISTRIES)
+        .session()
 }
 
 /// [`board_seating`] with a plain investigator at `HERE` and no agenda.
@@ -140,6 +144,32 @@ fn rotting_remains_is_discarded_to_the_encounter_discard_with_an_event() {
             from: Zone::EncounterDeck,
             to: DiscardPile::Encounter,
         } if code.as_str() == "01163"
+    );
+}
+
+/// *"Test \[willpower\] (4)"*: willpower 4 and nothing in any other skill
+/// passes it on a `0` token, and the asset in play stays.
+#[test]
+fn crypt_chill_passed_with_willpower_4_does_nothing() {
+    let session = reveal_committing_nothing(board_seating(
+        seat(1)
+            .at(HERE)
+            .skill(SkillKind::Willpower, 4)
+            .skill(SkillKind::Intellect, 0)
+            .skill(SkillKind::Combat, 0)
+            .skill(SkillKind::Agility, 0)
+            .in_play([MAGNIFYING_GLASS]),
+        "01167",
+        ChaosToken::Numeric(0),
+        &[],
+    ));
+
+    let inv = &session.state().investigators[&INV];
+    assert_eq!(inv.cards_in_play.len(), 1);
+    assert_eq!(inv.damage(), 0);
+    assert_eq!(
+        session.state().encounter_discard,
+        vec![CardCode::new("01167")]
     );
 }
 
@@ -278,4 +308,24 @@ fn ancient_evils_places_doom_on_the_current_agenda_then_discards() {
         .state()
         .encounter_discard
         .contains(&CardCode::new("01166")));
+}
+
+/// *"This effect can cause the current agenda to advance."* With 2 doom on
+/// What's Going On?! 01105 (threshold 3), Ancient Evils' doom advances it at
+/// once. 01105's reverse asks the lead to choose; its second branch is *"the
+/// lead investigator takes 2 horror"*.
+#[test]
+fn ancient_evils_can_advance_the_agenda() {
+    let session = drawing_board(seat(1).at(HERE), "01166", ChaosToken::Numeric(0))
+        .with_agenda_deck(["01105", "01106"])
+        .with_agenda_doom(2)
+        .session()
+        .confirm()
+        .pick_nth(1);
+
+    session.assert_at_turn_menu(INV);
+    assert_event!(session.events(), Event::AgendaAdvanced { from: 0 });
+    assert_eq!(session.state().agenda_index, 1);
+    assert_eq!(session.state().agenda_doom, 0);
+    assert_eq!(session.state().investigators[&INV].horror(), 2);
 }

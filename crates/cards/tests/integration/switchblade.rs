@@ -100,6 +100,11 @@ fn succeeding_by_exactly_1_deals_base_damage() {
     let session = attack(board(armed(4)), &[]);
     assert_event!(session.events(), Event::EnemyDamaged { amount: 1, .. });
     assert_eq!(damage(&session), 1);
+    assert_eq!(
+        session.state().investigators[&INV].actions_remaining,
+        2,
+        "1 of 3 actions spent"
+    );
 }
 
 #[test]

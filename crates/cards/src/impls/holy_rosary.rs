@@ -37,24 +37,3 @@ pub fn abilities() -> Vec<Ability> {
         ModifierScope::WhileInPlay,
     ))]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, ModifierAudience, ModifierScope, Stat, Trigger};
-
-    #[test]
-    fn abilities_are_one_constant_willpower_modifier() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::Constant);
-        assert!(matches!(
-            abilities[0].effect,
-            Effect::Modify {
-                stat: Stat::Willpower,
-                delta: 1,
-                scope: ModifierScope::WhileInPlay,
-                audience: ModifierAudience::Controller,
-            }
-        ));
-    }
-}

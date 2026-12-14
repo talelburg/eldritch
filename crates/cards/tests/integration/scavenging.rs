@@ -25,8 +25,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardIndex, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind,
+    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardIndex, GameStateBuilder,
+    InvestigatorId, LocationId, Owner, SkillKind,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
@@ -37,8 +37,13 @@ const FLASHLIGHT: &str = "01087";
 const KNIFE: &str = "01086";
 /// Not an Item.
 const GUTS: &str = "01089";
+/// *"Attached location gets +2 shroud. **Forced** - After attached location is
+/// successfully investigated: Discard Obscuring Fog."*
+const OBSCURING_FOG: &str = "01168";
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// A second investigator, at the same location.
+const OTHER: InvestigatorId = InvestigatorId(2);
 /// A shroud-2 Study with 1 clue.
 const HERE: LocationId = LocationId(10);
 
@@ -141,6 +146,21 @@ fn succeeding_by_one_does_not_offer_scavenging() {
     );
 }
 
+/// *"After you successfully **investigate** by 2 or more"*: an intellect test
+/// that is not an investigation, succeeded by 2, does not offer it.
+#[test]
+fn a_test_that_is_not_an_investigation_does_not_offer_scavenging() {
+    let done = board(scavenger(4, &[FLASHLIGHT]))
+        .test_skill(INV, SkillKind::Intellect, 2)
+        .commit(&[]);
+    done.assert_at_turn_menu(INV);
+    assert_event!(done.events(), Event::SkillTestSucceeded { margin: 2, .. });
+    assert_eq!(
+        done.state().investigators[&INV].discard,
+        codes(&[FLASHLIGHT])
+    );
+}
+
 #[test]
 fn scavenging_is_not_offered_with_no_item_in_the_discard_pile() {
     let done = investigate(board(scavenger(4, &[GUTS])), &[]);
@@ -181,4 +201,57 @@ fn only_a_committed_item_leaves_scavenging_unoffered() {
         done.state().investigators[&INV].discard,
         codes(&[GUTS, FLASHLIGHT])
     );
+}
+
+/// *"After **you** successfully investigate by 2 or more"*: another
+/// investigator's success by 2 does not offer it, with an Item in its
+/// controller's discard pile.
+#[test]
+fn another_investigators_success_does_not_offer_scavenging() {
+    let done = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(scavenger(3, &[FLASHLIGHT]))
+        .with_seat(seat(2).at(HERE).skill(SkillKind::Intellect, 4))
+        .with_seating([INV, OTHER])
+        .with_location(location(HERE).clues(1))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(OTHER)
+        .session()
+        .take(&TurnAction::Investigate {
+            investigator: OTHER,
+        })
+        .commit(&[]);
+
+    done.assert_at_turn_menu(OTHER);
+    assert_event!(done.events(), Event::SkillTestSucceeded { margin: 2, .. });
+    assert_eq!(
+        done.state().investigators[&INV].discard,
+        codes(&[FLASHLIGHT])
+    );
+}
+
+/// *"**After** you successfully investigate"* shares its moment with Obscuring
+/// Fog's Forced, which resolves first. Intellect 6 against shroud 2 + 2
+/// succeeds by 2, and the Fog is already discarded when Scavenging is offered.
+#[test]
+fn scavenging_is_offered_after_obscuring_fogs_forced_discard() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(scavenger(6, &[FLASHLIGHT]))
+        .with_location(location(HERE).clues(1).attachments([CardInPlay::enter_play(
+            CardCode::new(OBSCURING_FOG),
+            // A seat cannot attach a card to a location, so its id is named
+            // here; seated cards are minted past it.
+            CardInstanceId(2),
+            Owner::EncounterDeck,
+        )]))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(INV)
+        .session();
+    let scavenging = session.state().card(INV, SCAVENGING);
+
+    let window = investigate(session, &[]);
+    assert_eq!(window.offered_at(&scavenging), 1, "{:?}", window.prompt());
+    assert!(window.state().locations[&HERE].attachments.is_empty());
+    assert_eq!(window.state().encounter_discard, codes(&[OBSCURING_FOG]));
 }

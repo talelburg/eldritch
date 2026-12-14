@@ -23,11 +23,14 @@ use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{InputKind, OptionTarget, PickCount};
 use game_core::event::Event;
 use game_core::state::{CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId};
-use game_core::test_support::{seat, TestSession};
+use game_core::test_support::{seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 /// `ArkhamDB` code for Dark Memory.
 const DARK_MEMORY: &str = "01013";
+
+/// Beat Cop 01018, an ally with 2 sanity.
+const BEAT_COP: &str = "01018";
 
 /// `ArkhamDB` code for Frozen in Fear.
 const FROZEN_IN_FEAR: &str = "01164";
@@ -115,6 +118,30 @@ fn holding_dark_memory_at_the_end_of_your_turn_deals_two_horror() {
         session.events(),
         Event::HorrorPlacedOnInvestigator { investigator, amount: 2 } if *investigator == INV
     );
+}
+
+/// *"take 2 horror"*, not 2 **direct** horror: an ally with sanity can take it.
+/// `glossary/Direct_Damage_Direct_Horror.md` keeps only direct horror off the
+/// investigator's assets.
+#[test]
+fn dark_memorys_horror_can_be_assigned_to_an_ally() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).hand([DARK_MEMORY]).in_play([BEAT_COP]))
+        .with_seat(seat(2))
+        .with_seating([INV, INV2])
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::EndTurn);
+
+    let me = session.state().investigators[&INV].card_anchor();
+    let beat_cop = session.state().card(INV, BEAT_COP);
+    let session = session.assign([(me, Share::horror(1)), (beat_cop, Share::horror(1))]);
+
+    session.assert_at_turn_menu(INV2);
+    let state = session.state();
+    assert_eq!(state.investigators[&INV].horror(), 1);
+    assert_eq!(state.card_in_play(INV, BEAT_COP).accumulated_horror, 1);
 }
 
 #[test]

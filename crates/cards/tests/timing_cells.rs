@@ -28,11 +28,13 @@
 //! per 01110's ruling that the objective fires *"before any "After you defeat
 //! an enemy" reactions can be used."* None of those must move.
 //!
-//! The corpus's two remaining `at`-tagged abilities — Frozen in Fear 01164's
-//! end-of-turn test, agenda 01107's enemy-phase-end move — are alone on their
-//! condition, so nothing orders against them and their own module tests pin
-//! the declaration and nothing more. So the walk itself is proved with a
-//! mock registry (prior art: `advance_act_interactive_reverse`).
+//! The corpus's other `at`-tagged abilities have no neighbour in another cell
+//! of their condition. The end-of-turn pair, Frozen in Fear 01164's test and
+//! Dark Memory 01013's horror, share the `at` cell, and `dark_memory.rs` has
+//! the player order them. Agenda 01107's enemy-phase-end move is alone on its
+//! condition, and `theyre_getting_out.rs` reads its cell with `timing_cell()`.
+//! So the walk itself is proved with a mock registry (prior art:
+//! `advance_act_interactive_reverse`).
 //!
 //! The condition under test is `SkillTestResolved` (RR ST.6), picked because
 //! the trigger scan's board walk reaches a card in the investigator's threat

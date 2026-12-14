@@ -43,27 +43,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::place_doom_that_can_advance_the_agenda(1u8),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, IntExpr, Trigger};
-
-    use super::*;
-
-    #[test]
-    fn revelation_places_one_doom_on_the_current_agenda() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::Revelation);
-        assert_eq!(
-            abilities[0].effect,
-            Effect::PlaceDoomOnCurrentAgenda {
-                count: IntExpr::Lit(1),
-                may_advance: true,
-            },
-            "the card prints `Place 1 doom on the current agenda. This effect \
-             can cause the current agenda to advance.` — the second sentence \
-             is `may_advance`"
-        );
-    }
-}

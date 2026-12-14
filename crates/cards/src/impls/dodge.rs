@@ -53,32 +53,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::cancel(),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{
-        AttackerScope, Effect, EventPattern, EventTiming, TargetScope, Trigger, TriggerKind,
-    };
-
-    #[test]
-    fn one_before_enemy_attack_reaction_that_cancels() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::EnemyAttacks {
-                    attacker: AttackerScope::Any,
-                    target: TargetScope::AtYourLocation,
-                },
-                timing: EventTiming::When,
-                kind: TriggerKind::Reaction,
-            },
-        );
-        assert!(matches!(abilities[0].effect, Effect::Cancel));
-        assert!(
-            abilities[0].usage_limit.is_none(),
-            "Dodge is a one-shot event — no per-round usage limit",
-        );
-    }
-}

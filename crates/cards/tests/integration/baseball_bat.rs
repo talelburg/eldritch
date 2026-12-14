@@ -81,12 +81,20 @@ fn bat_in_play(state: &GameState) -> bool {
 
 #[test]
 fn the_attack_gets_two_combat_and_deals_one_extra_damage() {
-    // Combat 1 + 2 = 3 against fight 3 succeeds (combat 1 alone would not),
+    // Combat 1 + 2 = 3 against fight 3 succeeds by 0 (combat 1 alone would not),
     // and the hit deals 1 + 1 = 2.
     let session = swing(1, ChaosToken::Numeric(0));
-    assert_event!(session.events(), Event::SkillTestSucceeded { .. });
+    assert_event!(
+        session.events(),
+        Event::SkillTestSucceeded { margin: 0, .. }
+    );
     assert_event!(session.events(), Event::EnemyDamaged { amount: 2, .. });
     assert_eq!(session.state().enemies[&ENEMY].damage, 2);
+    assert_eq!(
+        session.state().investigators[&INV].actions_remaining,
+        2,
+        "1 of 3 actions spent"
+    );
 }
 
 #[test]

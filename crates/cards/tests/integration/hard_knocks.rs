@@ -117,6 +117,24 @@ fn combat_ability_does_not_buff_an_agility_test() {
     );
 }
 
+#[test]
+fn agility_ability_does_not_buff_a_combat_test() {
+    // The row targets agility; 3 combat + 0 vs 4 → fail by 1.
+    let result = test_buying(
+        with_hard_knocks(5),
+        SkillKind::Combat,
+        4,
+        AGILITY_ABILITY,
+        1,
+    );
+
+    assert_event!(
+        result.events(),
+        Event::SkillTestFailed { investigator, skill: SkillKind::Combat, by: 1, .. }
+            if *investigator == INV
+    );
+}
+
 /// The ruling: no limit beyond the cost. Three buys in one test stack to +3,
 /// for 3 resources. (A fourth resource is left over, so the window stays open
 /// for the pass the flow expects.)

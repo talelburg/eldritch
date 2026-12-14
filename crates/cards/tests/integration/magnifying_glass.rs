@@ -1,6 +1,8 @@
-//! End-to-end test that Magnifying Glass's +1 intellect applies
-//! during Investigate but not during a bare intellect test, with the real card
-//! and real registry.
+//! Magnifying Glass 01030's +1 intellect applies while its controller
+//! investigates, and neither to a bare intellect test nor to another
+//! investigator.
+//!
+//! Runs against `cards::TEST_REGISTRIES`.
 
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
@@ -14,6 +16,8 @@ use game_core::test_support::{location, seat, TestSession};
 const MAGNIFYING_GLASS: &str = "01030";
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// A second investigator, at the same location.
+const OTHER: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(101);
 
 const PLAY_MAGNIFYING_GLASS: TurnAction = TurnAction::PlayCard {
@@ -98,5 +102,29 @@ fn bare_intellect_test_unaffected_by_magnifying_glass_in_play() {
         session.finish().events,
         Event::SkillTestFailed { investigator, skill: SkillKind::Intellect, by: 1, .. }
             if *investigator == INV
+    );
+}
+
+/// *"You get +1 \[intellect\] while investigating."*: "you" is its controller.
+/// Another investigator's intellect 3 at the same shroud-4 location fails by 1.
+#[test]
+fn another_investigator_at_the_location_gets_no_intellect() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE).shroud(4).clues(1))
+        .with_seat(seat(1).at(HERE).in_play([MAGNIFYING_GLASS]))
+        .with_seat(seat(2).at(HERE))
+        .with_seating([INV, OTHER])
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(OTHER)
+        .session()
+        .take(&TurnAction::Investigate {
+            investigator: OTHER,
+        })
+        .commit(&[]);
+    session.assert_at_turn_menu(OTHER);
+    assert_event!(
+        session.events(),
+        Event::SkillTestFailed { investigator, by: 1, .. } if *investigator == OTHER
     );
 }

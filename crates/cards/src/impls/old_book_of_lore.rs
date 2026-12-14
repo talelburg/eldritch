@@ -38,25 +38,3 @@ pub fn abilities() -> Vec<Ability> {
         ),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Cost, Effect, InvestigatorTarget, SearchScope, Trigger};
-
-    #[test]
-    fn abilities_are_action_exhaust_search_top_3() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::Activated { action_cost: 1 },);
-        assert_eq!(abilities[0].designator, None);
-        assert_eq!(abilities[0].costs, vec![Cost::Exhaust]);
-        assert!(matches!(
-            abilities[0].effect,
-            Effect::SearchDeck {
-                target: InvestigatorTarget::Chosen(_),
-                scope: SearchScope::Top(3),
-                filter: None,
-            }
-        ));
-    }
-}

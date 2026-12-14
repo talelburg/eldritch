@@ -1,21 +1,28 @@
-//! Integration: Beat Cop 01018's `[fast] Discard Beat Cop: Deal 1 damage to an
-//! enemy at your location` end-to-end against the real `cards::REGISTRY`.
+//! Integration: Beat Cop 01018's two abilities end-to-end against the real
+//! `cards::REGISTRY`.
 //!
-//! The activated ability is at index 1 (index 0 is the constant `+1 [combat]`).
+//! - Index 0, *"You get +1 \[combat\]."*, reaches its controller and nobody
+//!   else.
+//! - Index 1, *"\[fast\] Discard Beat Cop: Deal 1 damage to an enemy at your
+//!   location."*, pays its discard and deals the damage, and is refused with no
+//!   enemy there.
+//!
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, Zone,
+    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId,
+    GameStateBuilder, InvestigatorId, LocationId, SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 const BEAT_COP: &str = "01018";
 const INV: InvestigatorId = InvestigatorId(1);
+/// A second investigator, at the same location.
+const OTHER: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
 
@@ -86,4 +93,33 @@ fn rejects_with_no_enemy_at_location_and_keeps_beat_cop_in_play() {
         "Beat Cop not discarded for a no-target activation",
     );
     assert_no_event!(session.finish().events, Event::CardDiscarded { .. });
+}
+
+/// *"You get +1 \[combat\]."*: "you" is Beat Cop's controller
+/// (`glossary/You_Your.md`, *"the investigator who controls the card"*). Combat
+/// 3 against 4 passes for them, and fails by 1 for an investigator beside them.
+#[test]
+fn only_its_controller_gets_the_combat() {
+    let combat_test = |investigator| {
+        let session = GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .with_seat(seat(1).at(HERE).in_play([BEAT_COP]))
+            .with_seat(seat(2).at(HERE))
+            .with_seating([INV, OTHER])
+            .with_location(test_support::location(HERE))
+            .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+            .open_turn(investigator)
+            .session()
+            .test_skill(investigator, SkillKind::Combat, 4)
+            .commit(&[]);
+        session.assert_at_turn_menu(investigator);
+        session
+    };
+    let controllers = combat_test(INV);
+    assert_event!(
+        controllers.events(),
+        Event::SkillTestSucceeded { margin: 0, .. }
+    );
+    let others = combat_test(OTHER);
+    assert_event!(others.events(), Event::SkillTestFailed { by: 1, .. });
 }

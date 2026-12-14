@@ -135,7 +135,6 @@ fn blast_location(cx: &mut NativeCx, controller: InvestigatorId, loc: LocationId
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::dsl::{Effect, Trigger};
     use game_core::state::GameStateBuilder;
     use game_core::test_support;
 
@@ -143,17 +142,6 @@ mod tests {
 
     /// The lone location, with no connections, so the blast auto-targets it.
     const HERE: LocationId = LocationId(1);
-
-    #[test]
-    fn one_on_play_native_blast() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::OnPlay);
-        assert!(
-            matches!(&abilities[0].effect, Effect::Native { tag } if tag == BLAST),
-            "OnPlay is the blast native",
-        );
-    }
 
     #[test]
     fn single_location_blast_surfaces_under_interactive_flag() {

@@ -2,6 +2,8 @@
 //! apply one step at a time and drain to the next rest through the one drain
 //! loop in [`resolver`](crate::test_support::resolver).
 
+use card_dsl::dsl::EventTiming;
+
 use crate::action::{Action, InputResponse, PlayerAction};
 use crate::engine::enumerate::TurnAction;
 use crate::engine::{
@@ -12,7 +14,7 @@ use crate::event::Event;
 use crate::state::{
     Continuation, DamageSource, DealDamageFrame, DealDamageStep, EmitEventFrame, EmitStep,
     FastWindowFrame, FastWindowKind, GameState, GameStateBuilder, InvestigatorId, PhaseStep,
-    SkillKind,
+    SkillKind, TimingPointFrame, TimingPointWindowFrame,
 };
 use crate::test_support::deal::{self, Share};
 use crate::test_support::resolver::{
@@ -54,6 +56,7 @@ use crate::test_support::resolver::{
 ///   [`offered_at`](Self::offered_at), [`offered_to`](Self::offered_to),
 ///   [`offered_targets`](Self::offered_targets),
 ///   [`offered_labels`](Self::offered_labels),
+///   [`timing_cell`](Self::timing_cell),
 ///   [`assert_at_turn_menu`](Self::assert_at_turn_menu),
 ///   [`assert_at_encounter_draw`](Self::assert_at_encounter_draw) and
 ///   [`assert_lead_asked_between`](Self::assert_lead_asked_between) — look at the
@@ -966,6 +969,29 @@ impl TestSession {
             .iter()
             .map(|option| option.target.clone())
             .collect()
+    }
+
+    /// The timing cell whose abilities the engine is resolving while the
+    /// session rests here, the innermost one when sequences nest. It answers at
+    /// a reaction window, at the lead's ordering of several forced abilities, at
+    /// the acknowledge a lone forced ability raises under
+    /// `interactive_acknowledge`, and at any prompt an ability resolving in the
+    /// cell opens.
+    ///
+    /// `None` when no cell is open: at the turn menu, and while a condition
+    /// itself resolves between its `when` and `at` cells, such as an attack's
+    /// damage being assigned.
+    ///
+    /// It pins a card's printed trigger word where no board shows it, because
+    /// nothing else happens between the two cells. Where the board differs,
+    /// assert on the board.
+    pub fn timing_cell(&self) -> Option<EventTiming> {
+        let mut frames = self.state.continuations.iter().rev();
+        frames.find_map(|frame| match frame {
+            Continuation::TimingPointWindow(TimingPointWindowFrame { bucket, .. })
+            | Continuation::TimingPoint(TimingPointFrame { bucket, .. }) => Some(*bucket),
+            _ => None,
+        })
     }
 
     /// Assert the session rests at `investigator`'s turn menu: the prompt

@@ -28,11 +28,3 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 pub fn abilities() -> Vec<Ability> {
     Vec::new()
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn has_no_triggered_abilities() {
-        assert!(super::abilities().is_empty());
-    }
-}

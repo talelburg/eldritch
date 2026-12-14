@@ -26,13 +26,16 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    MythosPhaseFrame, MythosResume, Phase,
+    AbilityAddress, AbilitySource, CardCode, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
 
 const HOSPITAL_DEBTS: &str = "01011";
+/// *"**Revelation** - Put Dissonant Voices into play in your threat area."*: an
+/// encounter card drawn with no choice to make.
+const DISSONANT_VOICES: &str = "01165";
 
 /// The bearer, standing in for "Skids".
 const SKIDS: InvestigatorId = InvestigatorId(1);
@@ -262,4 +265,48 @@ fn each_investigator_gets_their_own_two_triggers_per_round() {
     assert_eq!(friend_done.state().investigators[&FRIEND].resources, 3);
 
     assert_third_refused(friend_done, FRIEND);
+}
+
+/// *"(Limit twice per round.)"*, not per phase: Skids uses both in his turn, and
+/// the Enemy phase of the same round offers it to the friend alone.
+#[test]
+fn both_triggers_spent_in_one_phase_leave_none_in_the_next() {
+    let skids_done = pay_in(pay_in(board(HERE, SKIDS), SKIDS), SKIDS);
+    let round = skids_done.state().round;
+
+    let friends_turn = skids_done.take(&TurnAction::EndTurn).skip();
+    friends_turn.assert_at_turn_menu(FRIEND);
+    let enemy_phase = friends_turn.take(&TurnAction::EndTurn);
+
+    assert_eq!(enemy_phase.state().phase, Phase::Enemy);
+    assert_eq!(enemy_phase.state().round, round, "still the same round");
+    assert_eq!(
+        enemy_phase.offered_to(),
+        [Some(FRIEND)],
+        "{:?}",
+        enemy_phase.prompt()
+    );
+}
+
+/// *"(Limit twice per round.)"*: a new round brings two more. The friend is
+/// elsewhere, so no window opens before the next round's encounter draws.
+#[test]
+fn the_next_round_offers_it_again() {
+    let spent = pay_in(pay_in(board(THERE, SKIDS), SKIDS), SKIDS).edit_state(|state| {
+        state.encounter_deck = [DISSONANT_VOICES, DISSONANT_VOICES]
+            .map(CardCode::new)
+            .into();
+    });
+    let round = spent.state().round;
+
+    let session = spent.take(&TurnAction::EndTurn).take(&TurnAction::EndTurn);
+    session.assert_at_encounter_draw();
+    let window = session.confirm().confirm();
+    assert_eq!(window.state().round, round + 1);
+    assert_eq!(
+        window.offered_at(&window.state().card(SKIDS, HOSPITAL_DEBTS)),
+        1,
+        "{:?}",
+        window.prompt()
+    );
 }

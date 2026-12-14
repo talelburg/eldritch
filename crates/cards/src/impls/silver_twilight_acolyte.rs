@@ -71,38 +71,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::place_doom_on_current_agenda(1u8),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, IntExpr, Trigger, TriggerKind};
-
-    use super::*;
-
-    #[test]
-    fn forced_after_it_attacks_places_doom() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::EnemyAttacks {
-                    attacker: AttackerScope::This,
-                    target: TargetScope::Any,
-                },
-                timing: EventTiming::After,
-                kind: TriggerKind::Forced,
-            },
-            "the card prints `Forced - After … attacks`, so it declares the \
-             attack condition's `after` cell"
-        );
-        assert_eq!(
-            abilities[0].effect,
-            Effect::PlaceDoomOnCurrentAgenda {
-                count: IntExpr::Lit(1),
-                may_advance: false,
-            },
-            "the card prints `Place 1 doom on the current agenda` and stops \
-             there — no advance clause, so no threshold check"
-        );
-    }
-}

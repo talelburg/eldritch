@@ -40,6 +40,8 @@ const PSYCHOSIS: &str = "01099";
 const GUTS: &str = "01089";
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// A second investigator, at the same location.
+const OTHER: InvestigatorId = InvestigatorId(2);
 /// The enemy every test here stages: 3 health and an attack of 1 horror and
 /// no damage, so its attack is itself a horror placement and it survives
 /// Agnes's 1 damage.
@@ -269,4 +271,26 @@ fn elder_sign_adds_one_per_horror_on_her() {
         );
         assert_no_event!(session.events(), Event::SkillTestFailed { .. });
     }
+}
+
+/// *"(Limit once per phase.)"*, not once per turn: the next investigator's turn
+/// is in the same Investigation phase, and horror placed on her there is not
+/// offered.
+#[test]
+fn once_per_phase_refuses_a_second_fire_in_another_investigators_turn() {
+    let session = staged(agnes())
+        .with_seat(seat(2).at(HERE))
+        .with_seating([INV, OTHER])
+        .with_enemy(attacker(ENEMY, 0, 1).health(3).engaged_with(INV))
+        .session()
+        .take_horror(INV, 1);
+    let card = agnes_card(&session);
+    let session = session.pick(card).take(&TurnAction::EndTurn);
+    session.assert_at_turn_menu(OTHER);
+    assert_eq!(enemy_damage(&session), 1);
+
+    let session = session.take_horror(INV, 1);
+    session.assert_at_turn_menu(OTHER);
+    assert_eq!(session.state().investigators[&INV].horror(), 2);
+    assert_eq!(enemy_damage(&session), 1, "second fire refused");
 }

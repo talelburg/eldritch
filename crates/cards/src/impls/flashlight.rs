@@ -51,34 +51,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::seq([]),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{ActionDesignator, Effect, IntExpr, Trigger};
-
-    use super::*;
-
-    #[test]
-    fn one_action_ability_spending_a_supply_to_investigate_minus_two_shroud() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::Activated { action_cost: 1 });
-        assert_eq!(
-            abilities[0].designator,
-            Some(ActionDesignator::Investigate {
-                shroud_modifier: IntExpr::Lit(-2),
-                instead_of_discovery: None,
-            }),
-        );
-        assert_eq!(
-            abilities[0].costs,
-            vec![Cost::SpendUses {
-                kind: UseKind::Supplies,
-                count: 1,
-            }]
-        );
-        // The designator performs the investigation; nothing is printed beside
-        // it.
-        assert_eq!(abilities[0].effect, Effect::Seq(vec![]));
-    }
-}
