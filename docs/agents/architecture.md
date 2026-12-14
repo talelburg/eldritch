@@ -7,7 +7,8 @@ How this repo is put together: what each crate may depend on, how state changes,
 ```
 card-dsl  ←  game-core   ←  cards          ←  scenarios
                 ↑              ↑                  ↑
-                └───────  server, web (consume both)
+                └───────  protocol (consumes game-core, cards)  ←  server, web
+                └───────  server (consumes all three), web (consumes game-core, cards)
                 └───────  card-data-pipeline (depends on no workspace crate — emits cards/src/generated/, which uses card-dsl)
 ```
 

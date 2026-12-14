@@ -112,10 +112,9 @@
 //! # Module gap
 //!
 //! TODO(#609): promote the predicate to DSL vocabulary, with Machete 01020's.
-//! Two later cards want this exact shape: **Grievous Wound 09027** (*"Play after you
-//! successfully attack a non-\[\[Elite\]\] enemy using a \[\[Melee\]\] asset."*)
-//! and **Queen of Ash 12168**; they are why
-//! "successful attack against a trait-filtered enemy" should be a real pattern.
+//! A later card wants a successful attack on a trait-filtered enemy too:
+//! **Grievous Wound 09027** (*"Play after you successfully attack a
+//! non-\[\[Elite\]\] enemy using a \[\[Melee\]\] asset."*).
 //!
 //! # Rulings (`data/arkhamdb-faq/core/01117.md`, <https://arkhamdb.com/card/01117>)
 //!

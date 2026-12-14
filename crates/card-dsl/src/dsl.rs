@@ -2413,7 +2413,8 @@ pub enum Effect {
     /// already-in-play `EvalContext.source`). TODO(#290): drop the
     /// `code` and place the card taken off the `EncounterCardFrame` it is in
     /// limbo on, as [`AttachSelfToLocation`](Self::AttachSelfToLocation) does
-    /// with a played event.
+    /// with a played event. The Necronomicon rides no such frame, so it needs
+    /// its own answer.
     PutIntoThreatArea {
         /// Printed `ArkhamDB` code of the card to place.
         code: String,
