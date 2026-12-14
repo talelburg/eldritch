@@ -99,7 +99,12 @@ jobs:
         uses: taiki-e/install-action@v2.90.12
         with:
           tool: wasm-pack@0.15.0
+      # The runner kills the browser when the whole suite outlasts its timeout,
+      # 20 s by default, which the suite can take here. `scripts/ci-local.sh`
+      # sets the same value.
       - name: Headless wasm tests
+        env:
+          WASM_BINDGEN_TEST_TIMEOUT: 80
         run: wasm-pack test --headless --firefox crates/web
 
   # The `clippy` job lints the host target, so `#[cfg(target_arch =
