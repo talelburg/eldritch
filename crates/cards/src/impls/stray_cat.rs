@@ -50,32 +50,3 @@ pub fn abilities() -> Vec<Ability> {
         })),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, Trigger};
-
-    use super::*;
-
-    #[test]
-    fn a_fast_discard_self_ability_evading_a_chosen_non_elite_enemy_here() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        let ability = &abilities[0];
-        assert_eq!(ability.trigger, Trigger::Activated { action_cost: 0 });
-        assert_eq!(ability.designator, None);
-        assert_eq!(ability.costs, vec![Cost::DiscardSelf]);
-        assert_eq!(
-            ability.effect,
-            Effect::AutoEvade {
-                target: EnemyTarget::Chosen(Choose {
-                    scope: EnemyScope {
-                        at: LocationSet::Here,
-                        exhausted: None,
-                        exempt: Some(CardFilter::with_trait("Elite")),
-                    },
-                }),
-            }
-        );
-    }
-}

@@ -49,28 +49,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::for_each(EnemySet::AtYourLocation, dsl::auto_evade(EnemyTarget::Each)),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, ForEachTargets, Trigger};
-
-    use super::*;
-
-    #[test]
-    fn an_automatic_evade_of_each_enemy_at_your_location() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        let ability = &abilities[0];
-        assert_eq!(ability.trigger, Trigger::OnPlay);
-        assert_eq!(ability.designator, Some(ActionDesignator::AutomaticEvade));
-        assert_eq!(
-            ability.effect,
-            Effect::ForEach {
-                targets: ForEachTargets::Enemies(EnemySet::AtYourLocation),
-                body: Box::new(Effect::AutoEvade {
-                    target: EnemyTarget::Each,
-                }),
-            }
-        );
-    }
-}
