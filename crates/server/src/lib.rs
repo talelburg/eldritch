@@ -18,6 +18,7 @@ mod rooms;
 pub mod session;
 pub mod shutdown;
 mod store;
+mod stored_games;
 mod ws;
 
 use std::path::PathBuf;
@@ -36,7 +37,7 @@ use url::{Origin, Url};
 use crate::auth::oauth::ConfiguredProvider;
 use crate::auth::provider::IdentityProvider;
 use crate::shutdown::Shutdown;
-use crate::ws::Rooms;
+use crate::stored_games::Rooms;
 
 /// Shared application state handed to every Axum handler.
 #[derive(Clone)]
@@ -91,7 +92,7 @@ impl AppState {
     #[must_use]
     pub fn new_with_dist(db: SqlitePool, registries: Registries, dist_dir: PathBuf) -> Self {
         Self {
-            rooms: ws::rooms(db.clone(), registries),
+            rooms: stored_games::rooms(db.clone(), registries),
             db,
             registries,
             dist_dir,

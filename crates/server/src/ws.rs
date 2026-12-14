@@ -15,14 +15,12 @@ use axum::response::{IntoResponse as _, Response};
 use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt as _, StreamExt as _};
-use game_core::engine::Registries;
 use protocol::live::Refused;
-use protocol::lobby::{Lobby, LobbyRefusal, Member};
+use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
     AccountId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
     CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED, CLOSE_UNRESUMABLE,
 };
-use sqlx::SqlitePool;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::broadcast::Receiver;
 use tokio::time::{self, Instant};
@@ -30,9 +28,9 @@ use url::Origin;
 
 use crate::auth::SignedInAccount;
 use crate::room::{self, AttachError, Attached, Close, GameRoom, Resync, RoomEvent, RoomGame};
-use crate::rooms::{LoadFailure, Loader, RoomRegistry};
-use crate::session::{ApplyError, GameSession, SessionError, StoredGame};
-use crate::{auth, lobby, AppState};
+use crate::rooms::LoadFailure;
+use crate::session::{ApplyError, SessionError};
+use crate::{auth, AppState};
 
 /// How long a close may take, its frame's send and the wait for the client's
 /// reply together, before the socket is dropped. A peer that stopped reading
@@ -51,70 +49,6 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(2);
 /// [`ClientMessage`] is well under 1 KiB. A larger one is a read error, and
 /// ends the socket the way any read error does.
 const MAX_INBOUND_SIZE: usize = 64 * 1024;
-
-/// The production [`Loader`]: a game's room is loaded from its stored game,
-/// read from `db` and rebuilt against `registries`, or from its stored lobby.
-pub(crate) struct StoredGames {
-    db: SqlitePool,
-    registries: Registries,
-}
-
-/// What is stored under a game id: a started game, or a lobby.
-pub(crate) enum Stored {
-    /// A started game's rows, to rebuild.
-    Game(StoredGame),
-    /// A lobby, read whole.
-    Lobby(GameId, Lobby),
-}
-
-impl Loader for StoredGames {
-    type Stored = Stored;
-    type Room = GameRoom;
-
-    /// A started game is looked for first: Start writes its row under the
-    /// lobby's id.
-    async fn read(&self, game_id: &GameId) -> Result<Option<Stored>, SessionError> {
-        if let Some(game) = GameSession::read(&self.db, game_id).await? {
-            return Ok(Some(Stored::Game(game)));
-        }
-        Ok(lobby::read(&self.db, game_id)
-            .await?
-            .map(|lobby| Stored::Lobby(game_id.clone(), lobby)))
-    }
-
-    fn rebuild(&self, stored: Stored) -> Result<GameRoom, SessionError> {
-        let (game_id, game) = match stored {
-            Stored::Game(stored) => {
-                let session = GameSession::rebuild(self.db.clone(), self.registries, stored)?;
-                (session.game_id.clone(), RoomGame::Live(Box::new(session)))
-            }
-            Stored::Lobby(game_id, lobby) => (game_id, RoomGame::Lobby(lobby)),
-        };
-        Ok(GameRoom::new(
-            game_id,
-            game,
-            self.db.clone(),
-            self.registries,
-            room::BROADCAST_CAPACITY,
-        ))
-    }
-
-    /// An unresumable game fails the same way on every load until the build
-    /// changes, which restarts the process. Every other failure is retried
-    /// by the next get.
-    fn is_permanent(&self, error: &SessionError) -> bool {
-        matches!(error, SessionError::Unresumable { .. })
-    }
-}
-
-/// The server's games' rooms, loaded from their stored games and lobbies.
-pub(crate) type Rooms = Arc<RoomRegistry<StoredGames>>;
-
-/// Build an empty room registry for [`AppState`], loading from `db` against
-/// `registries`.
-pub(crate) fn rooms(db: SqlitePool, registries: Registries) -> Rooms {
-    Arc::new(RoomRegistry::new(StoredGames { db, registries }))
-}
 
 /// Axum handler: upgrade a `GET /ws/{game_id}` request to a
 /// websocket attached to that game's broadcast group.
@@ -515,7 +449,7 @@ enum Disposition {
 /// via its own subscription), and so is an accepted lobby command's lobby;
 /// rejections, lobby refusals and malformed frames reply to the sender only.
 ///
-/// Each lobby command is one arm, mapping it to its [`Lobby`] function through
+/// Each lobby command is one arm, mapping it to its [`Lobby`](protocol::lobby::Lobby) function through
 /// [`GameRoom::change_lobby`]. An accepted command's lobby is broadcast to the
 /// whole room, the sender's connection included, so nothing is replied; a
 /// refusal goes to the sender only.
@@ -619,7 +553,7 @@ fn lobby_refused(reason: LobbyRefusal) -> Disposition {
     Disposition::Reply(Box::new(ServerMessage::LobbyRefused { reason }))
 }
 
-/// The refusal a client is sent for an answer [`GameSession::apply`] didn't
+/// The refusal a client is sent for an answer [`GameSession::apply`](crate::session::GameSession::apply) didn't
 /// apply to the game `game_id`. One the live game accepted but the store
 /// couldn't save is [`Refusal::Failed`]; one the action log can't record is
 /// [`Refusal::Unrecordable`]. Both are logged with their full cause, which

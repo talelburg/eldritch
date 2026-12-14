@@ -20,7 +20,6 @@ pub mod provider;
 pub(crate) mod return_to;
 
 use std::fmt::{Display, Write as _};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{FromRequestParts, RawQuery, State};
 use axum::http::request::Parts;
@@ -36,7 +35,7 @@ use time::Duration;
 use crate::accounts::{self, Account};
 use crate::auth::oauth::ConfiguredProvider;
 use crate::auth::return_to::ReturnTo;
-use crate::AppState;
+use crate::{db, AppState};
 
 /// The name of the cookie that carries the session id.
 pub const SESSION_COOKIE: &str = "eldritch_session";
@@ -97,7 +96,7 @@ pub(crate) async fn signed_in(
     let Some(session_id) = SessionId::from_cookie(jar) else {
         return Ok(None);
     };
-    let now = now_ms();
+    let now = db::unix_millis();
     let row: Option<(i64, String)> = sqlx::query_as(
         "UPDATE sessions SET expires_at = ?
          WHERE session_id = ? AND expires_at > ?
@@ -222,10 +221,15 @@ async fn dev_sign_in(
     }
 }
 
-/// Start a session for `account`; return its id.
+/// Start a session for `account`; return its id. Every expired session, of any
+/// account, is deleted first, so `sessions` doesn't grow with each sign-in.
 async fn create_session(db: &SqlitePool, account: AccountId) -> Result<SessionId, sqlx::Error> {
     let session_id = SessionId::new();
-    let now = now_ms();
+    let now = db::unix_millis();
+    sqlx::query("DELETE FROM sessions WHERE expires_at <= ?")
+        .bind(now)
+        .execute(db)
+        .await?;
     sqlx::query(
         "INSERT INTO sessions (session_id, account_id, created_at, expires_at)
          VALUES (?, ?, ?, ?)",
@@ -383,14 +387,6 @@ fn escape(text: &str) -> String {
             }
             out
         })
-}
-
-/// Unix time in milliseconds, as the database stores times.
-fn now_ms() -> i64 {
-    let since_epoch = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("the clock is past the epoch");
-    i64::try_from(since_epoch.as_millis()).expect("milliseconds fit in i64")
 }
 
 /// Log that `operation` failed with `error`, and answer `500`.

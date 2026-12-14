@@ -261,6 +261,27 @@ async fn signing_out_without_a_session_succeeds() {
     assert!(sign_out(addr, None).await.status().is_success());
 }
 
+/// A sign-in deletes every expired session, whoever's it was, and leaves the
+/// live ones.
+#[tokio::test]
+async fn signing_in_sweeps_the_expired_sessions() {
+    let pool = common::memory_pool().await;
+    let addr = common::spawn_server(pool.clone()).await;
+    common::sign_in_over_http(addr, TEST_ACCOUNT).await;
+    expire_every_session(&pool).await;
+
+    let live = common::sign_in_over_http(addr, TEST_ACCOUNT).await;
+    assert_eq!(
+        common::session_count(&pool).await,
+        1,
+        "the expired one went"
+    );
+
+    common::sign_in_over_http(addr, TEST_ACCOUNT).await;
+    assert_eq!(common::session_count(&pool).await, 2, "the live one stayed");
+    assert_eq!(common::me(addr, Some(&live)).await.status(), StatusCode::OK);
+}
+
 /// `POST /auth/sign-out` at `addr`, with `cookie` if there is one.
 async fn sign_out(addr: SocketAddr, cookie: Option<&str>) -> Response {
     common::send_with_cookie(
