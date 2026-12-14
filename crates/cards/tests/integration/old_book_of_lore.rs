@@ -25,7 +25,8 @@ use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSessio
 const OLD_BOOK: &str = "01031";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
-/// A second investigator at `HERE`, for a search of someone else's deck.
+const ELSEWHERE: LocationId = LocationId(11);
+/// A second investigator, for a search of someone else's deck.
 const ROLAND: InvestigatorId = InvestigatorId(2);
 const BEAT_COP: &str = "01018";
 const MAGNIFYING_GLASS: &str = "01030";
@@ -50,16 +51,22 @@ fn board(investigator: Seat) -> TestSession {
         .session()
 }
 
-/// `reader()`'s turn at `HERE`, with Roland beside her holding a known deck:
-/// Beat Cop, Magnifying Glass and Emergency Cache on top, then a 4th card.
+/// [`reader_with_roland_at`] with Roland beside the reader.
 fn reader_beside_roland() -> TestSession {
+    reader_with_roland_at(HERE)
+}
+
+/// `reader()`'s turn at `HERE`, with Roland at `at` holding a known deck:
+/// Beat Cop, Magnifying Glass and Emergency Cache on top, then a 4th card.
+fn reader_with_roland_at(at: LocationId) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
+        .with_location(location(ELSEWHERE))
         .with_seat(reader())
         .with_seat(
             seat(2)
-                .at(HERE)
+                .at(at)
                 .deck([BEAT_COP, MAGNIFYING_GLASS, EMERGENCY_CACHE, "90004"]),
         )
         .with_seating([INV, ROLAND])
@@ -243,6 +250,23 @@ fn a_search_of_another_investigators_deck_is_answered_by_that_investigator() {
     assert!(
         s.state().investigators[&INV].hand.is_empty(),
         "the reader drew nothing",
+    );
+}
+
+/// *"Choose an investigator at your location"*: Roland, at another location
+/// with a deck to search, is no candidate, so the reader is chosen without a
+/// prompt and her own top 3 are searched at once.
+#[test]
+fn an_investigator_at_another_location_is_not_offered() {
+    let session = reader_with_roland_at(ELSEWHERE);
+    let book = book(&session);
+    let s = session.take(&activate_book(book));
+    assert_eq!(
+        s.prompt().target,
+        Some(OptionTarget::SearchedTopOfDeck {
+            investigator: INV,
+            count: 3,
+        }),
     );
 }
 

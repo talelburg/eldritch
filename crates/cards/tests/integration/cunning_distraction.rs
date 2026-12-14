@@ -27,6 +27,7 @@ use game_core::{assert_event, assert_event_count, assert_no_event};
 
 const CUNNING_DISTRACTION: &str = "01078";
 const PICKPOCKETING: &str = "01046";
+const FROZEN_IN_FEAR: &str = "01164";
 /// Deck filler, the card Pickpocketing draws.
 const GUTS: &str = "01089";
 
@@ -127,6 +128,25 @@ fn as_an_evade_it_provokes_no_attack_of_opportunity() {
         "the play is the one action spent",
     );
     assert_no_event!(s.events(), Event::DamagePlacedOnInvestigator { .. });
+}
+
+/// Playing it performs an evade action, so Frozen in Fear's surcharge on
+/// *"the first time you perform one of the following actions (move, fight, or
+/// evade) each round"* reaches it. Its ruling (<https://arkhamdb.com/card/01164>)
+/// names the designators: *"Also applies to \[action\] card abilities with
+/// action designators (**Move**, **Fight**, **Evade**)."* The play costs its 1
+/// action and 1 more.
+#[test]
+fn under_frozen_in_fear_the_play_is_surcharged_as_an_evade_action() {
+    let s = board(survivor(1).threat_area([FROZEN_IN_FEAR]), &[ENGAGED]).take(&play());
+
+    s.assert_at_turn_menu(INV);
+    assert_event!(s.events(), Event::EnemyEvaded { .. });
+    assert_eq!(
+        s.state().investigators[&INV].actions_remaining,
+        1,
+        "3 actions, 2 spent on the play",
+    );
 }
 
 #[test]

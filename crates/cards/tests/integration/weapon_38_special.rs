@@ -66,11 +66,20 @@ fn fire(state: GameState) -> TestSession {
 
 #[test]
 fn plus_three_with_a_clue_on_location_hits_for_two() {
-    // Clue present → +3: combat 3 + 3 = 6 vs fight 5 → success, 1 + 1 = 2.
+    // Clue present → +3: combat 3 + 3 = 6 vs fight 5 → success by 1, 1 + 1 = 2.
     let session = fire(board(1));
+    assert_event!(
+        session.events(),
+        Event::SkillTestSucceeded { margin: 1, .. }
+    );
     assert_event!(session.events(), Event::EnemyDamaged { amount: 2, .. });
     assert_eq!(session.state().enemies[&ENEMY].damage, 2);
     assert_eq!(ammo(session.state()), 3, "1 ammo spent");
+    assert_eq!(
+        session.state().investigators[&INV].actions_remaining,
+        2,
+        "1 of 3 actions spent"
+    );
 }
 
 #[test]

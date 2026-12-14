@@ -153,6 +153,11 @@ fn agility_ability_buffs_the_agility_test_it_is_bought_during() {
         Event::SkillTestSucceeded { investigator, skill: SkillKind::Agility, margin: 0, .. }
             if *investigator == INV
     );
+    assert_eq!(
+        result.state().investigators[&INV].resources,
+        4,
+        "1 resource paid"
+    );
 }
 
 #[test]
@@ -169,6 +174,23 @@ fn intellect_ability_does_not_buff_an_agility_test() {
     assert_event!(
         result.events(),
         Event::SkillTestFailed { investigator, skill: SkillKind::Agility, by: 1, .. }
+            if *investigator == INV
+    );
+}
+
+#[test]
+fn agility_ability_does_not_buff_an_intellect_test() {
+    // The row targets agility; 3 intellect + 0 vs 4 → fail by 1.
+    let result = test_buying(
+        with_hyperawareness(5),
+        SkillKind::Intellect,
+        4,
+        AGILITY_ABILITY,
+    );
+
+    assert_event!(
+        result.events(),
+        Event::SkillTestFailed { investigator, skill: SkillKind::Intellect, by: 1, .. }
             if *investigator == INV
     );
 }

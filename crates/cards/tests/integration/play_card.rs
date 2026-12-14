@@ -175,10 +175,10 @@ fn two_copies_of_magnifying_glass_get_distinct_instance_ids() {
 #[test]
 fn play_working_a_hunch_resolves_on_play_and_discards() {
     // Working a Hunch's OnPlay is "discover 1 clue at your location."
-    // Seed the location with a clue so the discover is visible in the
-    // event stream (rulebook lets you play with 0 clues too — that's
-    // a separate no-op test below).
-    let session = play_board(holding(&[WORKING_A_HUNCH]), 1).take(&PLAY_FIRST);
+    // Seed the location with two clues, so that discovering one and not more
+    // is visible (rulebook lets you play with 0 clues too — that's a separate
+    // no-op test below).
+    let session = play_board(holding(&[WORKING_A_HUNCH]), 2).take(&PLAY_FIRST);
 
     session.assert_at_turn_menu(INV);
     let result = session.finish();
@@ -195,8 +195,8 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     );
     assert_eq!(inv.clues, 1, "discovered 1 clue from location");
     assert_eq!(
-        result.state.locations[&HERE].clues, 0,
-        "location's clue moved to investigator",
+        result.state.locations[&HERE].clues, 1,
+        "one of the location's clues moved to investigator",
     );
 
     // Each expected event fires exactly once. Ordering is asserted

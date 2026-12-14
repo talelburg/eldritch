@@ -76,23 +76,3 @@ fn protect(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     );
     EngineOutcome::Done
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{Effect, EventPattern, EventTiming, Trigger, TriggerKind};
-
-    #[test]
-    fn ability_is_an_after_turn_began_reaction_native() {
-        let a = super::abilities();
-        assert_eq!(a.len(), 1);
-        assert_eq!(
-            a[0].trigger,
-            Trigger::OnEvent {
-                pattern: EventPattern::TurnBegan,
-                timing: EventTiming::After,
-                kind: TriggerKind::Reaction,
-            },
-        );
-        assert!(matches!(&a[0].effect, Effect::Native { tag } if tag == super::PROTECT));
-    }
-}

@@ -92,9 +92,20 @@ fn assert_decision(session: &TestSession) {
 fn disengaging_and_moving_leaves_the_other_enemy_behind() {
     let session = evade_committing(board(&[HALLWAY], &[GHOUL, RAT], ChaosToken::Numeric(0)));
     assert_decision(&session);
+    assert_eq!(
+        session.offered_labels(),
+        [
+            "Disengage from each other enemy engaged with you",
+            "Do not disengage",
+        ],
+    );
 
     let session = session.pick_nth(DISENGAGE);
     assert_decision(&session);
+    assert_eq!(
+        session.offered_labels(),
+        ["Move to a connecting location", "Do not move"],
+    );
     // One connecting location: choosing to move goes there.
     let session = session.pick_nth(MOVE);
 

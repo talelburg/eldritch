@@ -404,11 +404,17 @@ fn roland_fights(board: GameStateBuilder, daisy_commits: &[&str]) -> TestSession
 /// Overpower 01091's ruling (<https://arkhamdb.com/card/01091>): *"If you
 /// commit this card to another player's skill test, and the test is
 /// successful, you draw a card (not the other player)."* Combat 3 + 2 combat
-/// icons against fight 2 succeeds.
+/// icons against fight 2 succeeds. Daisy's deck holds a second card, which a
+/// draw of 1 leaves there.
 #[test]
 fn a_helpers_overpower_draws_the_helper_a_card() {
     let session = roland_fights(
-        board_with_the_ghoul(seat(2).at(HERE).hand([OVERPOWER]).deck(["spare-1"])),
+        board_with_the_ghoul(
+            seat(2)
+                .at(HERE)
+                .hand([OVERPOWER])
+                .deck(["spare-1", "spare-2"]),
+        ),
         &[OVERPOWER],
     );
     let state = session.state();
@@ -425,6 +431,60 @@ fn a_helpers_overpower_draws_the_helper_a_card() {
         0,
         "no empty-deck draw"
     );
+}
+
+/// Perception 01090 and Manual Dexterity 01092: Guts' text, with two intellect
+/// and two agility icons.
+const PERCEPTION: &str = "01090";
+const MANUAL_DEXTERITY: &str = "01092";
+
+/// Daisy commits the draw skill `code` to Roland's `skill` test of difficulty
+/// 1, which succeeds: she draws its one card, and Roland, whose deck has a card
+/// too, draws none.
+fn assert_the_helper_draws(code: &str, skill: SkillKind) {
+    let session = board_with_roland(
+        seat(1).at(HERE).deck(["rolands-spare"]),
+        seat(2).at(HERE).hand([code]).deck(["spare-1", "spare-2"]),
+    )
+    .session()
+    .test_skill(ROLAND, skill, 1)
+    .commit(&[code])
+    .commit(&[]);
+    session.assert_at_turn_menu(ROLAND);
+    let state = session.state();
+    assert_eq!(
+        state.investigators[&DAISY].hand,
+        vec![CardCode::new("spare-1")],
+        "Daisy draws 1"
+    );
+    assert!(
+        state.investigators[&ROLAND].hand.is_empty(),
+        "Roland draws none"
+    );
+}
+
+/// Guts 01089's ruling (<https://arkhamdb.com/card/01089>): *"If you commit
+/// this card to another player's skill test, and the test is successful, you
+/// draw a card (not the other player)."*
+#[test]
+fn a_helpers_guts_draws_the_helper_a_card() {
+    assert_the_helper_draws(GUTS, SkillKind::Willpower);
+}
+
+/// Perception 01090's ruling (<https://arkhamdb.com/card/01090>): *"If you
+/// commit this card to another player's skill test, and the test is
+/// successful, you draw a card (not the other player)."*
+#[test]
+fn a_helpers_perception_draws_the_helper_a_card() {
+    assert_the_helper_draws(PERCEPTION, SkillKind::Intellect);
+}
+
+/// Manual Dexterity 01092's ruling (<https://arkhamdb.com/card/01092>): *"If
+/// you commit this card to another player's skill test, and the test is
+/// successful, you draw a card (not the other player)."*
+#[test]
+fn a_helpers_manual_dexterity_draws_the_helper_a_card() {
+    assert_the_helper_draws(MANUAL_DEXTERITY, SkillKind::Agility);
 }
 
 /// Fearless 01067: *"If this skill test is successful, heal 1 horror."*

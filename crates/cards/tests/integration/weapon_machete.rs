@@ -84,10 +84,15 @@ fn activate_machete(state: GameState) -> TestSession {
 }
 
 /// With exactly one enemy engaged, a successful Machete Fight deals
-/// `1 (base) + 1 (sole-engaged) = 2` damage.
+/// `1 (base) + 1 (sole-engaged) = 2` damage. The attack's +1 \[combat\] makes
+/// combat 4 succeed by 2 against fight 3.
 #[test]
 fn sole_engaged_enemy_gets_bonus_damage() {
     let session = activate_machete(board(1));
+    assert_event!(
+        session.events(),
+        Event::SkillTestSucceeded { margin: 2, .. }
+    );
     assert_event!(session.events(), Event::EnemyDamaged { amount: 2, .. });
     assert_eq!(session.state().enemies[&EnemyId(100)].damage, 2);
 }

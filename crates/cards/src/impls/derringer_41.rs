@@ -45,35 +45,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::seq([]),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{ActionDesignator, Effect, Trigger};
-
-    use super::*;
-
-    #[test]
-    fn one_activated_fight_ability_spending_ammo() {
-        let abilities = abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(abilities[0].trigger, Trigger::Activated { action_cost: 1 });
-        assert_eq!(
-            abilities[0].costs,
-            vec![Cost::SpendUses {
-                kind: UseKind::Ammo,
-                count: 1
-            }]
-        );
-        let Some(ActionDesignator::Fight {
-            combat_modifier, ..
-        }) = &abilities[0].designator
-        else {
-            panic!(
-                "expected a Fight designator, got {:?}",
-                abilities[0].designator
-            );
-        };
-        assert_eq!(*combat_modifier, IntExpr::Lit(2));
-        assert_eq!(abilities[0].effect, Effect::Seq(vec![]));
-    }
-}

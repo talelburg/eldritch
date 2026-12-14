@@ -88,6 +88,15 @@ fn investigate_with_committed_deduction_succeeds_at_shroud_4_via_intellect_icon(
 }
 
 #[test]
+fn deduction_discovers_only_one_additional_clue() {
+    // Three clues, so the location doesn't cap the discovery: 1 + 1 of them.
+    let result = drive_committing_deduction(board_with_deduction(3, 4));
+
+    assert_eq!(result.state.investigators[&INV].clues, 2);
+    assert_eq!(result.state.locations[&HERE].clues, 1);
+}
+
+#[test]
 fn deduction_at_a_one_clue_location_discovers_exactly_one() {
     // Deduction "doesn’t allow you to discover clues that aren’t at that
     // location. If your location has 1 clue at it, you can only discover 1

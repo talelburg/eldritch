@@ -32,31 +32,3 @@ pub fn abilities() -> Vec<Ability> {
         dsl::draw_cards(InvestigatorTarget::You, 1u8),
     )]
 }
-
-#[cfg(test)]
-mod tests {
-    use card_dsl::dsl::{
-        Effect, IntExpr, InvestigatorTarget, ResultContribution, ResultController, TestOutcome, Trigger,
-    };
-
-    #[test]
-    fn abilities_are_one_on_success_draw_one() {
-        let abilities = super::abilities();
-        assert_eq!(abilities.len(), 1);
-        assert_eq!(
-            abilities[0].trigger,
-            Trigger::OnSkillTestResolution {
-                outcome: TestOutcome::Success,
-                contributes: ResultContribution::Adds,
-                controller: ResultController::Committer,
-            },
-        );
-        assert_eq!(
-            abilities[0].effect,
-            Effect::DrawCards {
-                target: InvestigatorTarget::You,
-                count: IntExpr::Lit(1),
-            },
-        );
-    }
-}
