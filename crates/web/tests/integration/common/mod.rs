@@ -3,8 +3,10 @@
 pub(crate) mod harm_tokens;
 pub(crate) mod skill_test;
 
+use std::any::Any;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::ops::Deref;
 use std::rc::Rc;
 
 use futures::channel::mpsc::{self, UnboundedReceiver};
@@ -34,8 +36,8 @@ use web_sys::{
     PointerEvent, PointerEventInit,
 };
 
-/// The last element matching `sel`: the browser tests share one page and
-/// nothing unmounts, so a test reads the last match.
+/// The last element matching `sel`: the browser tests share one page, where
+/// views mounted without a [`BoardHandle`] stay, so a test reads the last match.
 pub(crate) fn last_mounted(sel: &str) -> Element {
     let nodes = document()
         .query_selector_all(sel)
@@ -402,12 +404,13 @@ pub(crate) fn hit_at(el: &Element) -> Option<Element> {
 /// Run `measure` with `el`'s mount alone on the page, laid out as the app lays
 /// it out.
 ///
-/// The page is shared and nothing unmounts, so earlier tests' boards push this
-/// one down the page, and their fixed overlays (a panel, a modal's scrim) cover
-/// the viewport. Every other child of the body is hidden while it runs, and
-/// this mount is laid out as the app lays out its column, a full-height flex
-/// column, rather than at its content's height, where the dock would overlap
-/// the map. Both are undone before this returns, with no await in between.
+/// The page is shared, so a test's other boards, and what earlier tests left,
+/// push this one down the page, and their fixed overlays (a panel, a modal's
+/// scrim) cover the viewport. Every other child of the body is hidden while it
+/// runs, and this mount is laid out as the app lays out its column, a
+/// full-height flex column, rather than at its content's height, where the dock
+/// would overlap the map. Both are undone before this returns, with no await in
+/// between.
 pub(crate) fn alone_on_the_page<T>(el: &Element, measure: impl FnOnce() -> T) -> T {
     let doc = document();
     let body: Element = doc.body().expect("body").into();
@@ -612,11 +615,12 @@ pub(crate) fn mount<V: IntoView + 'static>(
     (store, container)
 }
 
-/// A board mounted by [`mount_board`].
+/// A board mounted by [`mount_board`], on the page until this is dropped: a board
+/// left there makes every later test's layout slower.
 pub(crate) struct BoardHandle {
     /// The `.board-root` this mount put the board and its overlays in. Query
-    /// from here: the page is shared, so a document-wide query can match an
-    /// earlier test's board.
+    /// from here: the page is shared, so a document-wide query can match
+    /// another test's view.
     pub(crate) root: Element,
     /// The store the board renders from, for a test that feeds it frames.
     pub(crate) store: RwSignal<ClientState>,
@@ -629,9 +633,48 @@ pub(crate) struct BoardHandle {
     /// The card registry this mount provided, for a test that decodes frames
     /// against the registry the board renders against.
     pub(crate) cards: &'static CardRegistry,
+    /// The mount, whose own drop unmounts the board.
+    mounted: Option<Box<dyn Any>>,
+}
+
+/// Written out, although dropping the fields would unmount the board too: a type
+/// with a `Drop` can't have a field moved out of it, so `mount_game(..).await.root`
+/// doesn't compile. It would keep the root of a board that has left the page.
+impl Drop for BoardHandle {
+    fn drop(&mut self) {
+        drop(self.mounted.take());
+    }
+}
+
+/// An element of a board, which stays on the page as long as this does.
+pub(crate) struct OnBoard {
+    element: Element,
+    _board: BoardHandle,
+}
+
+impl Deref for OnBoard {
+    type Target = Element;
+
+    fn deref(&self) -> &Element {
+        &self.element
+    }
 }
 
 impl BoardHandle {
+    /// The board's root, for a test that needs nothing else of the handle.
+    pub(crate) fn into_root(self) -> OnBoard {
+        self.into_element(Element::clone)
+    }
+
+    /// The element `find` picks under the board's root, for a test that needs
+    /// nothing else of the handle.
+    pub(crate) fn into_element(self, find: impl FnOnce(&Element) -> Element) -> OnBoard {
+        OnBoard {
+            element: find(&self.root),
+            _board: self,
+        }
+    }
+
     /// The lockout wrapper this mount rendered: the board and its in-game
     /// modals sit in it, and it carries `inert` at every status but
     /// `Connected`.
@@ -702,7 +745,8 @@ pub(crate) async fn mount_board(
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     let (delete_tx, deleted) = mpsc::unbounded::<GameId>();
     let root = NodeRef::<Div>::new();
-    mount_to_body(move || {
+    let body = document().body().expect("body");
+    let mounted = mount_to(body, move || {
         registry::provide_cards(registry);
         provide_stub_images();
         provide_context(store);
@@ -721,6 +765,7 @@ pub(crate) async fn mount_board(
         rx,
         deleted,
         cards: registry,
+        mounted: Some(Box::new(mounted)),
     }
 }
 

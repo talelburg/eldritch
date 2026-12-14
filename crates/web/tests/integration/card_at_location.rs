@@ -27,7 +27,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlElement};
 
-use crate::common;
+use crate::common::{self, OnBoard};
 
 const PARLOR: LocationId = LocationId(5);
 const LITA: CardInstanceId = CardInstanceId(60);
@@ -63,10 +63,10 @@ fn option_anchored_to(instance: CardInstanceId) -> EngineOutcome {
     )
 }
 
-async fn mount(state: GameState, outcome: EngineOutcome) -> Element {
+async fn mount(state: GameState, outcome: EngineOutcome) -> OnBoard {
     common::mount_board(common::hello(state, outcome), &cards::TEST_REGISTRY)
         .await
-        .root
+        .into_root()
 }
 
 fn query(root: &Element, selector: &str) -> Option<Element> {

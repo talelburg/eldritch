@@ -13,7 +13,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::Element;
 
-use crate::common;
+use crate::common::{self, OnBoard};
 
 /// Machete: Guardian asset, cost 3, one `[combat]` icon.
 const MACHETE: &str = "01020";
@@ -27,7 +27,7 @@ const BEAT_COP: &str = "01018";
 
 /// Roland Banks holding Machete, with a Flashlight down to 2 supplies in play
 /// and Cover Up in his threat area; the board's root.
-async fn rolands_dock() -> Element {
+async fn rolands_dock() -> OnBoard {
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(
@@ -43,7 +43,7 @@ async fn rolands_dock() -> Element {
         &cards::TEST_REGISTRY,
     )
     .await
-    .root
+    .into_root()
 }
 
 /// The skill each of the tile's icons stands for, in order.
@@ -112,7 +112,7 @@ async fn an_in_play_tile_shows_the_damage_and_horror_on_it() {
         &cards::TEST_REGISTRY,
     )
     .await
-    .root;
+    .into_root();
     let tile = common::one(&root, ".dock .in-play .card-slot .tile");
 
     assert_eq!(common::text_of(&tile, ".tile-name"), "Beat Cop");

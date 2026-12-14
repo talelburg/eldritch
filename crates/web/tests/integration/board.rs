@@ -27,9 +27,8 @@ use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
 use game_core::test_support::{clues, enemy, location, seat, Printed, Seat};
 use wasm_bindgen_test::*;
 use web::store::ClientState;
-use web_sys::Element;
 
-use crate::common;
+use crate::common::{self, OnBoard};
 
 /// Roland Banks — 9 health / 5 sanity, per
 /// `data/arkhamdb-snapshot/pack/core/core.json`.
@@ -68,7 +67,7 @@ fn roland(id: u32) -> Seat<Printed> {
 
 /// Mount the board on a `Hello` carrying `state` and return the root it
 /// mounted.
-async fn render_state(state: GameState) -> Element {
+async fn render_state(state: GameState) -> OnBoard {
     // The real corpus registry: the code→name/kind source, and the source of
     // the investigator capacity the panel reads.
     let root = common::mount_board(
@@ -76,7 +75,7 @@ async fn render_state(state: GameState) -> Element {
         &cards::TEST_REGISTRY,
     )
     .await
-    .root;
+    .into_root();
     let html = root.inner_html();
     // The guard that keeps this file honest. A tile renders
     // `card--unknown` for a code the registry cannot resolve
@@ -258,7 +257,7 @@ async fn investigators_panel_renders_stats_and_hand() {
 async fn empty_board_renders_placeholder_without_panels() {
     let root = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY)
         .await
-        .root;
+        .into_root();
 
     let html = common::one(&root, ".board").inner_html();
 

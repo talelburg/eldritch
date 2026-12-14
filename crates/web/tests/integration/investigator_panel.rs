@@ -20,7 +20,7 @@ use web::investigator_block::InvestigatorCardView;
 use web::registry::provide_cards;
 use web_sys::{Element, HtmlElement};
 
-use crate::common;
+use crate::common::{self, OnBoard};
 
 /// Roland Banks.
 const ROLAND: &str = "01001";
@@ -43,12 +43,12 @@ const TOME_ONLY: &str = "Additional action: only for action abilities on Tome ca
 /// Roland with 2 damage, 1 horror, 4 resources, 3 clues and 2 actions left,
 /// and Roland's .38 Special 01006 in hand, so the hand row takes its height;
 /// the dock's investigator block.
-async fn rolands_block() -> Element {
+async fn rolands_block() -> OnBoard {
     rolands_block_with_harm(2, 1).await
 }
 
 /// [`rolands_block`], with `damage` and `horror` on Roland instead.
-async fn rolands_block_with_harm(damage: u8, horror: u8) -> Element {
+async fn rolands_block_with_harm(damage: u8, horror: u8) -> OnBoard {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
@@ -62,13 +62,12 @@ async fn rolands_block_with_harm(damage: u8, horror: u8) -> Element {
                 .hand(["01006"]),
         )
         .build();
-    let root = common::mount_board(
+    common::mount_board(
         common::hello(state, EngineOutcome::Done),
         &cards::TEST_REGISTRY,
     )
     .await
-    .root;
-    common::one(&root, ".dock .investigator-block")
+    .into_element(|root| common::one(root, ".dock .investigator-block"))
 }
 
 #[wasm_bindgen_test]
@@ -267,8 +266,9 @@ async fn the_ledger_beside_the_card_reads_each_stat_by_name() {
     assert_eq!(common::text_of(&ledger, ".inv-status dd"), "Active");
 }
 
-/// The action pips in the ledger of `investigator`, on their open turn.
-async fn pips_on_turn(investigator: impl Into<Seat<AnyKind>>) -> Vec<Element> {
+/// The action pips in the ledger of `investigator`, on their open turn, and the
+/// board they are on.
+async fn pips_on_turn(investigator: impl Into<Seat<AnyKind>>) -> (OnBoard, Vec<Element>) {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
@@ -281,8 +281,9 @@ async fn pips_on_turn(investigator: impl Into<Seat<AnyKind>>) -> Vec<Element> {
         &cards::TEST_REGISTRY,
     )
     .await
-    .root;
-    common::all(&root, ".dock .inv-ledger .inv-actions .pip")
+    .into_root();
+    let pips = common::all(&root, ".dock .inv-ledger .inv-actions .pip");
+    (root, pips)
 }
 
 /// What the popover each pip opens reads, in order, `None` for a pip that opens
@@ -303,7 +304,7 @@ async fn hovers(pips: &[Element]) -> Vec<Option<String>> {
 
 #[wasm_bindgen_test]
 async fn daisys_ledger_shows_three_standard_pips_then_the_tome_one() {
-    let pips = pips_on_turn(seat(1).as_card(DAISY).at(HERE)).await;
+    let (_board, pips) = pips_on_turn(seat(1).as_card(DAISY).at(HERE)).await;
     assert_eq!(
         hovers(&pips).await,
         [None, None, None, Some(TOME_ONLY.into())]
@@ -312,7 +313,7 @@ async fn daisys_ledger_shows_three_standard_pips_then_the_tome_one() {
 
 #[wasm_bindgen_test]
 async fn with_leo_in_play_a_ledger_shows_an_unrestricted_additional_pip() {
-    let pips = pips_on_turn(seat(1).as_card(ROLAND).at(HERE).in_play([LEO])).await;
+    let (_board, pips) = pips_on_turn(seat(1).as_card(ROLAND).at(HERE).in_play([LEO])).await;
     assert_eq!(
         hovers(&pips).await,
         [None, None, None, Some(ADDITIONAL.into())]
@@ -323,7 +324,7 @@ async fn with_leo_in_play_a_ledger_shows_an_unrestricted_additional_pip() {
 /// cyan with a hole, all one size.
 #[wasm_bindgen_test]
 async fn the_three_kinds_of_pip_stand_in_order_and_look_different_at_one_size() {
-    let pips = pips_on_turn(seat(1).as_card(DAISY).at(HERE).in_play([LEO])).await;
+    let (_board, pips) = pips_on_turn(seat(1).as_card(DAISY).at(HERE).in_play([LEO])).await;
     assert_eq!(
         hovers(&pips).await,
         [
@@ -440,7 +441,7 @@ async fn hovering_a_band_section_opens_its_values_composition() {
         &cards::TEST_REGISTRY,
     )
     .await
-    .root;
+    .into_root();
     let sections = common::all(&root, ".investigator-card .skill-band-section");
     let expected = [
         ("willpower 3", "Willpower 3", vec![("Printed", "3")]),

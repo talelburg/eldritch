@@ -60,14 +60,14 @@ fn clue_badges(root: &Element) -> Vec<String> {
 
 #[wasm_bindgen_test]
 async fn an_unrevealed_location_shows_its_back_side_named_for_the_card() {
-    let root = mount(study(false, 0)).await.root;
+    let root = mount(study(false, 0)).await.into_root();
     let img = common::one(&common::study_node(&root), ".card-image > img");
     common::assert_card_image(&img, "01111b.png", "Study");
 }
 
 #[wasm_bindgen_test]
 async fn a_revealed_location_shows_its_front() {
-    let root = mount(study(true, 2)).await.root;
+    let root = mount(study(true, 2)).await.into_root();
     let src = card_src(&root);
     assert!(src.ends_with("/bundles/cards/01111.png"), "{src}");
 }
@@ -88,7 +88,7 @@ async fn revealing_a_location_switches_its_image_to_the_front() {
 
 #[wasm_bindgen_test]
 async fn a_revealed_locations_clues_are_a_badge_on_its_image() {
-    let root = mount(study(true, 2)).await.root;
+    let root = mount(study(true, 2)).await.into_root();
     assert_eq!(clue_badges(&root), ["2"]);
     let badge = common::one(&common::study_node(&root), ".corner-badge--clues");
     assert_eq!(badge.get_attribute("title").as_deref(), Some("2 clues"));
@@ -98,7 +98,7 @@ async fn a_revealed_locations_clues_are_a_badge_on_its_image() {
 /// zero is none (`badge.rs`).
 #[wasm_bindgen_test]
 async fn a_location_with_no_clues_has_no_clue_badge() {
-    let root = mount(study(true, 0)).await.root;
+    let root = mount(study(true, 0)).await.into_root();
     assert_eq!(clue_badges(&root), Vec::<String>::new());
     assert!(
         common::absent(&common::study_node(&root), ".badge--clues"),
@@ -110,13 +110,13 @@ async fn a_location_with_no_clues_has_no_clue_badge() {
 /// "Location Cards"), so the clues it holds are not shown.
 #[wasm_bindgen_test]
 async fn an_unrevealed_locations_clues_are_not_a_badge() {
-    let root = mount(study(false, 3)).await.root;
+    let root = mount(study(false, 3)).await.into_root();
     assert_eq!(clue_badges(&root), Vec::<String>::new());
 }
 
 #[wasm_bindgen_test]
 async fn hovering_a_location_shows_its_card_image_at_native_size() {
-    let root = mount(study(false, 0)).await.root;
+    let root = mount(study(false, 0)).await.into_root();
     let study = common::study_node(&root);
     common::hover(&study).await;
     let popover = common::one(&study, ".popover");
@@ -134,7 +134,7 @@ async fn hovering_a_location_shows_its_card_image_at_native_size() {
 /// comes from the stylesheet, not the image.
 #[wasm_bindgen_test]
 async fn a_location_card_is_portrait() {
-    let root = mount(study(true, 0)).await.root;
+    let root = mount(study(true, 0)).await.into_root();
     let rect = common::one(&common::study_node(&root), ".card-image").get_bounding_client_rect();
     assert!(rect.height() > 0.0, "the card has a size: {rect:?}");
     let ratio = rect.width() / rect.height();
@@ -148,7 +148,7 @@ async fn a_location_card_is_portrait() {
 
 #[wasm_bindgen_test]
 async fn a_location_whose_image_fails_shows_its_text_card() {
-    let root = mount(study(true, 2)).await.root;
+    let root = mount(study(true, 2)).await.into_root();
     let study = common::study_node(&root);
     common::fail_image(&common::one(&study, ".card-image > img")).await;
     let card = common::one(&study, ".loc-card");
@@ -176,7 +176,7 @@ async fn the_text_cards_badges_open_what_they_count() {
         ),
     ];
     for (revealed, texts) in cases {
-        let root = mount(study(revealed, 2)).await.root;
+        let root = mount(study(revealed, 2)).await.into_root();
         let study = common::study_node(&root);
         common::fail_image(&common::one(&study, ".card-image > img")).await;
         let badges = common::all(&study, ".loc-head .badge");
