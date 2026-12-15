@@ -434,7 +434,7 @@ fn automatic_failure_beats_automatic_success_latched_success_first() {
 /// declaring card's own trigger. Here that is `OnPlay` — a `[fast]` event
 /// played from hand at the running test's player window, Stroke of Luck
 /// 02271's shape — rather than the `Activated` trigger the in-play cards in
-/// this file uses. The snapshot's latch range is wider still: Delusory Evils
+/// this file use. The snapshot's latch range is wider still: Delusory Evils
 /// 52065 reacts at ST.6.
 #[test]
 fn a_determination_can_be_latched_from_a_play_trigger() {
