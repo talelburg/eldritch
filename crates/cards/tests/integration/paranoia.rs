@@ -7,15 +7,13 @@
 //! > During the Upkeep phase, you draw a card first, then gain a resource. So
 //! > if you draw Paranoia, you immediately discard all resources, then gain 1.
 
+use cards::impls::{holy_rosary, paranoia};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
-
-const PARANOIA: &str = "01097";
-const HOLY_ROSARY: &str = "01059"; // a real non-weakness asset, deck filler
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -27,9 +25,9 @@ fn board() -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE).actions(3).resources(5).deck([
-            PARANOIA,
-            HOLY_ROSARY,
-            HOLY_ROSARY,
+            paranoia::CODE,
+            holy_rosary::CODE,
+            holy_rosary::CODE,
         ]))
         .open_turn(INV)
         .session()
@@ -46,17 +44,17 @@ fn drawn_with_the_draw_action_it_discards_every_resource() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.resources, 0);
     assert!(inv.hand.is_empty(), "Paranoia does not stay in hand");
-    assert_eq!(inv.discard, vec![CardCode::new(PARANOIA)]);
+    assert_eq!(inv.discard, vec![CardCode::new(paranoia::CODE)]);
     assert_no_event!(session.events(), Event::ResourcesPaid { .. });
     assert_event_sequence!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == PARANOIA,
+        Event::CardRevealed { code, .. } if code.as_str() == paranoia::CODE,
         Event::ResourcesDiscarded { investigator, amount: 5 } if *investigator == INV,
         Event::CardDiscarded {
             code,
             from: Zone::Deck,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == PARANOIA && *to == INV,
+        } if code.as_str() == paranoia::CODE && *to == INV,
     );
 }
 
@@ -69,10 +67,10 @@ fn drawn_in_upkeep_it_leaves_exactly_the_upkeep_resource() {
 
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.resources, 1);
-    assert_eq!(inv.discard, vec![CardCode::new(PARANOIA)]);
+    assert_eq!(inv.discard, vec![CardCode::new(paranoia::CODE)]);
     assert_event_sequence!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == PARANOIA,
+        Event::CardRevealed { code, .. } if code.as_str() == paranoia::CODE,
         Event::ResourcesDiscarded { amount: 5, .. },
         Event::ResourcesGained { amount: 1, .. },
     );

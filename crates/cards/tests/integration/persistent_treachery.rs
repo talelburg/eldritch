@@ -2,6 +2,11 @@
 //! resolved through the real `cards` registry — they stay in play, enforce
 //! their constant restriction, and discard at a forced timing point.
 
+use cards::codes;
+use cards::impls::{
+    automatic_45, dissonant_voices, emergency_cache, first_aid, frozen_in_fear, holy_rosary,
+    obscuring_fog, parlor, theyre_getting_out, working_a_hunch,
+};
 use cards::{REGISTRY, TEST_REGISTRIES};
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::modified_value::{self, ModifiedQuantity, ReadContext};
@@ -15,19 +20,6 @@ use game_core::state::{
 };
 use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_no_event};
-
-/// Obscuring Fog 01168.
-const OBSCURING_FOG: &str = "01168";
-/// Dissonant Voices 01165.
-const DISSONANT_VOICES: &str = "01165";
-/// Frozen in Fear 01164.
-const FROZEN_IN_FEAR: &str = "01164";
-/// Holy Rosary 01059 — a playable asset.
-const HOLY_ROSARY: &str = "01059";
-/// .45 Automatic 01016.
-const AUTOMATIC_45: &str = "01016";
-/// Working a Hunch 01037 — a Fast event.
-const WORKING_A_HUNCH: &str = "01037";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -54,7 +46,6 @@ fn mythos_draw(seats: Vec<Seat>, treacheries: &[&str]) -> TestSession {
             GameStateBuilder::with_seat,
         )
         .with_location(location(HERE))
-        .with_seating(ids.clone())
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
@@ -67,7 +58,7 @@ fn mythos_draw(seats: Vec<Seat>, treacheries: &[&str]) -> TestSession {
 
 /// Investigator 1 at `HERE`, with a filler deck for Upkeep 4.4's draw.
 fn at_here() -> Seat {
-    seat(1).at(HERE).deck(["01088"])
+    seat(1).at(HERE).deck([emergency_cache::CODE])
 }
 
 /// Investigator 1 draws `treachery` at Mythos step 1.4 and reveals it,
@@ -85,30 +76,30 @@ fn reveal(treachery: &str) -> TestSession {
 /// attaches to a location, Frozen in Fear 01164 enters the threat area.
 #[test]
 fn a_revealed_persistent_treachery_is_owned_by_the_encounter_deck() {
-    let fog = reveal(OBSCURING_FOG);
+    let fog = reveal(obscuring_fog::CODE);
     assert_eq!(
         fog.state().locations[&HERE].attachments[0].owner,
         Owner::EncounterDeck,
     );
 
-    let fear = reveal(FROZEN_IN_FEAR);
+    let fear = reveal(frozen_in_fear::CODE);
     let in_threat_area = &fear.state().investigators[&INV].threat_area[0];
-    assert_eq!(in_threat_area.code.as_str(), FROZEN_IN_FEAR);
+    assert_eq!(in_threat_area.code.as_str(), frozen_in_fear::CODE);
     assert_eq!(in_threat_area.owner, Owner::EncounterDeck);
 }
 
 #[test]
 fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
     // Reveal: attaches to the investigator's location, not discarded.
-    let revealed = reveal(OBSCURING_FOG);
+    let revealed = reveal(obscuring_fog::CODE);
     let state = revealed.state();
     let loc = &state.locations[&HERE];
     assert_eq!(loc.attachments.len(), 1, "Obscuring Fog attached");
-    assert_eq!(loc.attachments[0].code.as_str(), OBSCURING_FOG);
+    assert_eq!(loc.attachments[0].code.as_str(), obscuring_fog::CODE);
     assert!(
         !state
             .encounter_discard
-            .contains(&CardCode::new(OBSCURING_FOG)),
+            .contains(&CardCode::new(obscuring_fog::CODE)),
         "a persistent treachery is not auto-discarded after its Revelation",
     );
 
@@ -140,7 +131,7 @@ fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
                 .shroud(0)
                 .clues(1)
                 .attachments([CardInPlay::enter_play(
-                    CardCode::new(OBSCURING_FOG),
+                    CardCode::new(obscuring_fog::CODE),
                     FOG_ATTACHMENT,
                     Owner::EncounterDeck,
                 )]),
@@ -160,7 +151,7 @@ fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
     // Through the leave-play exit, filed by its owner: the encounter deck.
     assert_eq!(
         result.state.encounter_discard,
-        vec![CardCode::new(OBSCURING_FOG)]
+        vec![CardCode::new(obscuring_fog::CODE)]
     );
     assert!(result.state.investigators[&INV].discard.is_empty());
     assert_event!(
@@ -169,7 +160,7 @@ fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
             code,
             from: Zone::LocationAttachment,
             to: DiscardPile::Encounter,
-        } if code.as_str() == OBSCURING_FOG
+        } if code.as_str() == obscuring_fog::CODE
     );
 }
 
@@ -181,7 +172,7 @@ fn obscuring_fog_stays_when_another_location_is_investigated() {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).clues(1))
         .with_location(location(ELSEWHERE).attachments([CardInPlay::enter_play(
-            CardCode::new(OBSCURING_FOG),
+            CardCode::new(obscuring_fog::CODE),
             FOG_ATTACHMENT,
             Owner::EncounterDeck,
         )]))
@@ -207,7 +198,7 @@ fn obscuring_fog_stays_when_another_location_is_investigated() {
 /// Fog attached.
 #[test]
 fn obscuring_fog_stays_after_a_test_that_is_not_an_investigation() {
-    let session = reveal(OBSCURING_FOG)
+    let session = reveal(obscuring_fog::CODE)
         .test_skill(INV, SkillKind::Intellect, 2)
         .commit(&[]);
 
@@ -222,14 +213,14 @@ fn obscuring_fog_stays_after_a_test_that_is_not_an_investigation() {
 
 #[test]
 fn dissonant_voices_enters_threat_area_and_discards_on_round_end() {
-    let revealed = reveal(DISSONANT_VOICES);
+    let revealed = reveal(dissonant_voices::CODE);
     let inv = &revealed.state().investigators[&INV];
     assert_eq!(inv.threat_area.len(), 1, "Dissonant Voices in threat area");
-    assert_eq!(inv.threat_area[0].code.as_str(), DISSONANT_VOICES);
+    assert_eq!(inv.threat_area[0].code.as_str(), dissonant_voices::CODE);
     assert!(!revealed
         .state()
         .encounter_discard
-        .contains(&CardCode::new(DISSONANT_VOICES)));
+        .contains(&CardCode::new(dissonant_voices::CODE)));
 
     // Forced — at the end of the round, discard Dissonant Voices. The solo
     // investigator ends the turn, and the round runs on through the Enemy and
@@ -244,7 +235,7 @@ fn dissonant_voices_enters_threat_area_and_discards_on_round_end() {
     );
     assert!(state
         .encounter_discard
-        .contains(&CardCode::new(DISSONANT_VOICES)));
+        .contains(&CardCode::new(dissonant_voices::CODE)));
 }
 
 #[test]
@@ -262,8 +253,8 @@ fn dissonant_voices_forbids_playing_an_asset() {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand([HOLY_ROSARY])
-                .threat_area([DISSONANT_VOICES]),
+                .hand([holy_rosary::CODE])
+                .threat_area([dissonant_voices::CODE]),
         )
         .with_location(location(HERE))
         .open_turn(INV)
@@ -280,7 +271,7 @@ fn dissonant_voices_forbids_playing_an_asset() {
     );
     // Validate-first: the asset stays in hand, nothing entered play.
     let inv = &result.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(HOLY_ROSARY)]);
+    assert_eq!(inv.hand, vec![CardCode::new(holy_rosary::CODE)]);
     assert!(inv.cards_in_play.is_empty());
 }
 
@@ -299,15 +290,14 @@ fn dissonant_voices_round_end_coexists_with_agenda_01107_doom() {
     let opened = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .ending_upkeep_phase()
-        .with_seat(seat(1).threat_area([DISSONANT_VOICES]))
-        .with_seating([INV])
-        .with_location(location(HALLWAY).as_card("01112"))
-        .with_location(location(5).as_card("01115"))
+        .with_seat(seat(1).threat_area([dissonant_voices::CODE]))
+        .with_location(location(HALLWAY).as_card(codes::HALLWAY))
+        .with_location(location(5).as_card(parlor::CODE))
         // Ghoul Minion 01160 (Humanoid. Monster. Ghoul.), in the Hallway.
-        .with_enemy(enemy(1).as_card("01160").at(HALLWAY))
-        .with_agenda_deck(["01107"])
+        .with_enemy(enemy(1).as_card(codes::GHOUL_MINION).at(HALLWAY))
+        .with_agenda_deck([theyre_getting_out::CODE])
         .session();
-    let dissonant_voices = opened.state().card(INV, DISSONANT_VOICES);
+    let dissonant_voices = opened.state().card(INV, dissonant_voices::CODE);
     let offered: Vec<_> = opened
         .prompt()
         .options
@@ -361,7 +351,7 @@ fn move_to(destination: LocationId) -> TurnAction {
 #[test]
 fn frozen_in_fear_surcharges_first_move_each_round_only() {
     let session = two_locations(GameStateBuilder::new().with_registries(TEST_REGISTRIES))
-        .with_seat(seat(1).at(HERE).threat_area([FROZEN_IN_FEAR]))
+        .with_seat(seat(1).at(HERE).threat_area([frozen_in_fear::CODE]))
         .open_turn(INV)
         .session();
     assert_eq!(session.state().investigators[&INV].actions_remaining, 3);
@@ -400,8 +390,8 @@ fn the_action_menu_offers_only_what_the_frozen_in_fear_surcharge_leaves_affordab
             .with_seat(
                 seat(1)
                     .at(HERE)
-                    .deck(["01019"])
-                    .threat_area([FROZEN_IN_FEAR])
+                    .deck([first_aid::CODE])
+                    .threat_area([frozen_in_fear::CODE])
                     .actions(actions),
             )
             .with_enemy(enemy(8).at(HERE))
@@ -465,10 +455,9 @@ fn frozen_in_fear_board(copies: usize, tokens: Vec<ChaosToken>) -> TestSession {
                 .skill(SkillKind::Intellect, 0)
                 .skill(SkillKind::Combat, 0)
                 .skill(SkillKind::Agility, 0)
-                .threat_area(vec![FROZEN_IN_FEAR; copies]),
+                .threat_area(vec![frozen_in_fear::CODE; copies]),
         )
         .with_seat(seat(2))
-        .with_seating([INV, INV2])
         .with_chaos_bag(ChaosBag::new(tokens))
         .open_turn(INV)
         .session()
@@ -506,7 +495,7 @@ fn frozen_in_fear_end_of_turn_success_discards_and_turn_resumes() {
     );
     assert!(state
         .encounter_discard
-        .contains(&CardCode::new(FROZEN_IN_FEAR)));
+        .contains(&CardCode::new(frozen_in_fear::CODE)));
     assert_eq!(
         state.active_investigator,
         Some(INV2),
@@ -529,7 +518,7 @@ fn frozen_in_fear_end_of_turn_failure_keeps_card_but_turn_still_resumes() {
     );
     assert!(!state
         .encounter_discard
-        .contains(&CardCode::new(FROZEN_IN_FEAR)));
+        .contains(&CardCode::new(frozen_in_fear::CODE)));
     assert_eq!(state.active_investigator, Some(INV2));
     assert_no_turn_mid_end(state);
 }
@@ -574,7 +563,7 @@ fn two_frozen_in_fear_end_of_turn_tests_both_resolve_then_turn_resumes() {
         state
             .encounter_discard
             .iter()
-            .filter(|c| **c == CardCode::new(FROZEN_IN_FEAR))
+            .filter(|c| **c == CardCode::new(frozen_in_fear::CODE))
             .count(),
         2,
         "both copies land in the encounter discard",
@@ -591,7 +580,7 @@ fn two_frozen_in_fear_end_of_turn_tests_both_resolve_then_turn_resumes() {
 #[test]
 fn obscuring_fog_limit_one_per_location_discards_the_second_copy() {
     // Two investigators at `HERE` draw an Obscuring Fog each at Mythos 1.4.
-    let first = mythos_draw(vec![at_here(), seat(2).at(HERE)], &[OBSCURING_FOG; 2]);
+    let first = mythos_draw(vec![at_here(), seat(2).at(HERE)], &[obscuring_fog::CODE; 2]);
 
     // First copy attaches.
     let second = first.confirm();
@@ -609,7 +598,7 @@ fn obscuring_fog_limit_one_per_location_discards_the_second_copy() {
     assert!(
         done.state()
             .encounter_discard
-            .contains(&CardCode::new(OBSCURING_FOG)),
+            .contains(&CardCode::new(obscuring_fog::CODE)),
         "the over-limit copy is discarded",
     );
     // An encounter card's discard names the encounter pile, not a stand-in
@@ -620,7 +609,7 @@ fn obscuring_fog_limit_one_per_location_discards_the_second_copy() {
             code,
             from: Zone::LocationAttachment,
             to: DiscardPile::Encounter,
-        } if code.as_str() == OBSCURING_FOG
+        } if code.as_str() == obscuring_fog::CODE
     );
 }
 
@@ -641,8 +630,8 @@ fn frozen_in_fear_with_weapon_board(actions: u8) -> TestSession {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .threat_area([FROZEN_IN_FEAR])
-                .in_play([(AUTOMATIC_45, uses(UseKind::Ammo, 4))])
+                .threat_area([frozen_in_fear::CODE])
+                .in_play([(automatic_45::CODE, uses(UseKind::Ammo, 4))])
                 .actions(actions),
         )
         .with_location(location(HERE))
@@ -656,15 +645,14 @@ fn frozen_in_fear_with_weapon_board(actions: u8) -> TestSession {
 fn weapon_fight(session: &TestSession) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(session.state().in_play(INV, AUTOMATIC_45)),
+        source: AbilitySource::InPlay(session.state().in_play(INV, automatic_45::CODE)),
         address: AbilityAddress::Printed(0),
     }
 }
 
 /// Fire the .45 Automatic, committing nothing to the attack's skill test.
 fn fire_weapon(session: TestSession) -> TestSession {
-    let fight = weapon_fight(&session);
-    session.take(&fight).commit(&[])
+    session.activate(INV, automatic_45::CODE, 0).commit(&[])
 }
 
 /// Regression for #754: Frozen in Fear surcharges a Fight-designated ability
@@ -698,7 +686,7 @@ fn frozen_in_fear_surcharges_a_fight_designated_ability() {
 #[test]
 fn a_designated_fight_consumes_the_once_each_round_surcharge() {
     let s = fire_weapon(frozen_in_fear_with_weapon_board(3));
-    let fear = s.state().in_play(INV, FROZEN_IN_FEAR);
+    let fear = s.state().in_play(INV, frozen_in_fear::CODE);
     assert_eq!(s.state().investigators[&INV].actions_remaining, 1);
     assert!(
         s.state().investigators[&INV]
@@ -759,11 +747,10 @@ fn dissonant_voices_keeps_a_fast_event_out_of_a_player_window() {
             seat(1)
                 .at(HERE)
                 .resources(5)
-                .hand([WORKING_A_HUNCH])
-                .threat_area([DISSONANT_VOICES]),
+                .hand([working_a_hunch::CODE])
+                .threat_area([dissonant_voices::CODE]),
         )
         .with_location(location(HERE).clues(2))
-        .with_seating([INV])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session()

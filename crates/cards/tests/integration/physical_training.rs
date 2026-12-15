@@ -12,13 +12,13 @@
 //! into the next test). This file pins what differs: the two stats, and each
 //! ability's own cost and bonus.
 
+use cards::impls::physical_training;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::event::Event;
 use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind};
 use game_core::test_support::{seat, BoardLookup as _, TestSession};
 
-const PHYSICAL_TRAINING: &str = "01017";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The printed order of Physical Training's two `[fast]` abilities.
@@ -32,11 +32,11 @@ const COMBAT_ABILITY: usize = 1;
 fn test_buying(skill: SkillKind, ability: usize) -> TestSession {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).resources(5).in_play([PHYSICAL_TRAINING]))
+        .with_seat(seat(1).resources(5).in_play([physical_training::CODE]))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session();
-    let card = session.state().card(INV, PHYSICAL_TRAINING);
+    let card = session.state().card(INV, physical_training::CODE);
     let session = session
         .test_skill(INV, skill, 4)
         .pick_nth_at(card, ability)

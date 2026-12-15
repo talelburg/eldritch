@@ -8,6 +8,9 @@
 //! random basic weakness is added to a player's deck at the end of the
 //! deckbuilding process."*
 
+use cards::impls::{
+    daisy_walker, emergency_cache, guts, knife, magnifying_glass, roland_banks, unexpected_courage,
+};
 use cards::{decks, REGISTRIES};
 use game_core::action::RosterEntry;
 use game_core::card_registry::CardRegistry;
@@ -15,14 +18,20 @@ use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId};
 
-const ROLAND: &str = "01001";
-const DAISY: &str = "01002";
-
 /// A ten-card deck of implemented core cards: Magnifying Glass 01030 ×2,
 /// Emergency Cache 01088 ×2, Guts 01089 ×2, Unexpected Courage 01093 ×2 and
 /// Knife 01086 ×2.
 const DECK: [&str; 10] = [
-    "01030", "01030", "01088", "01088", "01089", "01089", "01093", "01093", "01086", "01086",
+    magnifying_glass::CODE,
+    magnifying_glass::CODE,
+    emergency_cache::CODE,
+    emergency_cache::CODE,
+    guts::CODE,
+    guts::CODE,
+    unexpected_courage::CODE,
+    unexpected_courage::CODE,
+    knife::CODE,
+    knife::CODE,
 ];
 
 fn entry(investigator: &str, random_basic_weaknesses: u8) -> RosterEntry {
@@ -92,7 +101,7 @@ fn pool_copies(code: &str) -> usize {
 
 #[test]
 fn a_count_of_one_seats_one_pool_card_more_than_the_roster_deck() {
-    let result = seat(7, &[entry(ROLAND, 1)]);
+    let result = seat(7, &[entry(roland_banks::CODE, 1)]);
 
     assert_eq!(
         seated_cards(&result.state, InvestigatorId(1)).len(),
@@ -106,7 +115,10 @@ fn a_count_of_one_seats_one_pool_card_more_than_the_roster_deck() {
 #[test]
 fn two_seats_drawing_two_each_never_draw_more_copies_than_the_pool_holds() {
     for seed in 0..20 {
-        let result = seat(seed, &[entry(ROLAND, 2), entry(DAISY, 2)]);
+        let result = seat(
+            seed,
+            &[entry(roland_banks::CODE, 2), entry(daisy_walker::CODE, 2)],
+        );
 
         let mut drawn: Vec<String> = Vec::new();
         for id in [InvestigatorId(1), InvestigatorId(2)] {
@@ -144,7 +156,7 @@ fn a_count_of_zero_seats_exactly_as_with_no_pool() {
         cards: &NO_POOL,
         scenarios: &ScenarioRegistry::EMPTY,
     };
-    let roster = [entry(ROLAND, 0), entry(DAISY, 0)];
+    let roster = [entry(roland_banks::CODE, 0), entry(daisy_walker::CODE, 0)];
 
     let with_pool = seat(3, &roster);
     let without_pool =
@@ -163,7 +175,7 @@ fn a_count_of_zero_seats_exactly_as_with_no_pool() {
 #[test]
 fn a_roster_asking_for_more_weaknesses_than_the_pool_holds_is_refused() {
     let state = setup(0, REGISTRIES);
-    let roster = [entry(ROLAND, 6), entry(DAISY, 6)];
+    let roster = [entry(roland_banks::CODE, 6), entry(daisy_walker::CODE, 6)];
 
     let result = engine::seat_and_open(state.clone(), &roster, 0, REGISTRIES);
 

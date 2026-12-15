@@ -8,6 +8,7 @@
 //! Integration test so it runs against the real corpus (which carries
 //! Roland's `Trigger::ElderSign` ability), via `cards::TEST_REGISTRIES`.
 
+use cards::impls::{cover_up, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::event::Event;
@@ -16,8 +17,6 @@ use game_core::state::{
 };
 use game_core::test_support::{clues, location, seat, AnyKind, Printed, Seat};
 
-const ROLAND: &str = "01001";
-const COVER_UP: &str = "01007";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
@@ -25,7 +24,7 @@ const HERE: LocationId = LocationId(10);
 /// play only as his investigator card, so the bonus can come from nothing but
 /// the investigator-card elder-sign bridge.
 fn roland() -> Seat<Printed> {
-    seat(1).as_card(ROLAND).at(HERE)
+    seat(1).as_card(roland_banks::CODE).at(HERE)
 }
 
 /// Run a Willpower test at difficulty 3 with the `ElderSign` token, [`roland`]
@@ -102,6 +101,6 @@ fn elder_sign_adds_two_clues() {
 fn clues_on_a_threat_area_card_are_not_clues_at_the_location() {
     // Cover Up's Revelation places 3 clues on itself; 0 are on the location,
     // so +0.
-    let events = run_elder_sign_test_seated(roland().threat_area([(COVER_UP, clues(3))]), 0);
+    let events = run_elder_sign_test_seated(roland().threat_area([(cover_up::CODE, clues(3))]), 0);
     assert_event!(events, Event::SkillTestSucceeded { margin: 0, .. });
 }

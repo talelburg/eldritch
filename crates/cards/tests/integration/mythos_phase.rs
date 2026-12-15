@@ -58,6 +58,8 @@
 //! `mythos_phase_probes.rs` with their probes inline.
 
 use card_dsl::card_data::CardType;
+use cards::codes;
+use cards::impls::{ancient_evils, attic, beat_cop, rise_of_the_ghouls, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
@@ -70,21 +72,7 @@ use game_core::state::{
 use game_core::test_support::{BoardLookup as _, TestSession};
 use game_core::{assert_event, test_support};
 
-/// Ancient Evils — *"**Revelation** - Place 1 doom on the current agenda. This
-/// effect can cause the current agenda to advance."*
-const ANCIENT_EVILS: &str = "01166";
-/// Flesh-Eater — *"**Spawn** - Attic."*
-const FLESH_EATER: &str = "01118";
-/// The Attic — Flesh-Eater's spawn location, and where the roster is seated.
-const ATTIC: &str = "01113";
 const ATTIC_ID: LocationId = LocationId(10);
-/// Beat Cop — *"\[fast\] Discard Beat Cop: Deal 1 damage to an enemy at your
-/// location."*
-const BEAT_COP: &str = "01018";
-/// Rise of the Ghouls — the board's sole agenda.
-const RISE_OF_THE_GHOULS: &str = "01106";
-/// Roland Banks — seated through the roster, which reads his printed metadata.
-const ROLAND: &str = "01001";
 
 const INV1: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -109,9 +97,13 @@ fn board(encounter: &[&str]) -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .with_agenda_deck([RISE_OF_THE_GHOULS])
+        .with_agenda_deck([rise_of_the_ghouls::CODE])
         .with_encounter_deck(encounter.iter().copied())
-        .with_location(test_support::location(ATTIC_ID).as_card(ATTIC).unrevealed())
+        .with_location(
+            test_support::location(ATTIC_ID)
+                .as_card(attic::CODE)
+                .unrevealed(),
+        )
         .with_starting_location(ATTIC_ID)
         .build()
 }
@@ -141,14 +133,14 @@ fn setup_at_mythos_draw(state: GameState) -> TestSession {
     // Sole investigator ends their turn → auto-advance through
     // Investigation → Enemy → Upkeep → Mythos (round 2).
     // Pauses with the encounter-draw cursor on inv1.
-    seat_keeping_hands(state, &[ROLAND]).take(&TurnAction::EndTurn)
+    seat_keeping_hands(state, &[roland_banks::CODE]).take(&TurnAction::EndTurn)
 }
 
 /// The two-investigator equivalent: Roland and the test investigator, both seated at the
 /// Attic by `seat_and_open`, both mulliganed, both turns ended — which ticks
 /// through the phases into Mythos with the cursor on inv1.
 fn setup_two_investigators_at_mythos_draw(state: GameState) -> TestSession {
-    seat_keeping_hands(state, &[ROLAND, test_support::TEST_INV])
+    seat_keeping_hands(state, &[roland_banks::CODE, test_support::TEST_INV])
         .choose_turn(INV1)
         // inv1 ends turn → inv2, the only one still waiting, goes next.
         .take(&TurnAction::EndTurn)
@@ -162,7 +154,7 @@ fn setup_two_investigators_at_mythos_draw(state: GameState) -> TestSession {
 
 #[test]
 fn mythos_phase_resolves_single_treachery() {
-    let base = board(&[ANCIENT_EVILS]);
+    let base = board(&[ancient_evils::CODE]);
 
     let drawing = setup_at_mythos_draw(base);
     drawing.assert_at_encounter_draw();
@@ -189,7 +181,7 @@ fn mythos_phase_resolves_single_treachery() {
     assert!(
         state
             .encounter_discard
-            .contains(&CardCode::new(ANCIENT_EVILS)),
+            .contains(&CardCode::new(ancient_evils::CODE)),
         "treachery must be in discard after Revelation resolves",
     );
     assert_eq!(
@@ -209,7 +201,7 @@ fn mythos_phase_resolves_single_treachery() {
         result.events,
         Event::CardRevealed { investigator, code, card_type }
             if *investigator == INV1
-                && *code == CardCode::new(ANCIENT_EVILS)
+                && *code == CardCode::new(ancient_evils::CODE)
                 && *card_type == CardType::Treachery
     );
     // …and its Revelation actually ran: 1 doom from Mythos step 1.2, 1 more
@@ -230,7 +222,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     // seat_and_open (called inside setup_at_mythos_draw) places the investigator
     // at starting_location = the Attic, which is where Flesh-Eater spawns, so
     // the spawned enemy engages them.
-    let base = board(&[FLESH_EATER]);
+    let base = board(&[codes::FLESH_EATER]);
 
     let drawing = setup_at_mythos_draw(base);
     assert_eq!(drawing.state().phase, Phase::Mythos);
@@ -250,7 +242,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     assert!(
         !state
             .encounter_discard
-            .contains(&CardCode::new(FLESH_EATER)),
+            .contains(&CardCode::new(codes::FLESH_EATER)),
         "spawned enemy must not be in encounter_discard",
     );
     assert_eq!(state.phase, Phase::Investigation);
@@ -259,7 +251,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     assert_event!(
         session.finish().events,
         Event::EnemySpawned { code, location, engaged_with, .. }
-            if *code == CardCode::new(FLESH_EATER)
+            if *code == CardCode::new(codes::FLESH_EATER)
                 && *location == ATTIC_ID
                 && *engaged_with == Some(INV1)
     );
@@ -279,7 +271,9 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
         // inv1 draws the enemy; inv2 draws a plain treachery afterward. The
         // draw prompt does not depend on the deck, so it stands.
         .edit_state(|state| {
-            state.encounter_deck = [FLESH_EATER, ANCIENT_EVILS].map(CardCode::new).into();
+            state.encounter_deck = [codes::FLESH_EATER, ancient_evils::CODE]
+                .map(CardCode::new)
+                .into();
         });
     assert_eq!(drawing.state().phase, Phase::Mythos);
     assert_eq!(drawing.state().current_encounter_drawer(), Some(INV1));
@@ -340,7 +334,7 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
 #[test]
 fn mythos_phase_multi_investigator_player_order() {
     // Two treacheries — one per investigator.
-    let base = board(&[ANCIENT_EVILS, ANCIENT_EVILS]);
+    let base = board(&[ancient_evils::CODE, ancient_evils::CODE]);
 
     let drawing = setup_two_investigators_at_mythos_draw(base);
 
@@ -373,7 +367,7 @@ fn mythos_phase_multi_investigator_player_order() {
 
 #[test]
 fn mythos_phase_full_round_chain() {
-    let base = board(&[ANCIENT_EVILS]);
+    let base = board(&[ancient_evils::CODE]);
 
     let drawing = setup_at_mythos_draw(base);
     // Confirm the round bumped on Mythos entry.
@@ -447,7 +441,7 @@ fn at_mythos_draw_with_beat_cop_in_play() -> TestSession {
     // already gave the seated investigator card instance 0, and a second card
     // sharing that id resolves to the investigator instead — the ability
     // lookup then finds no printed index 1 and the window silently auto-skips.
-    setup_at_mythos_draw(board(&[FLESH_EATER])).edit_state(|state| {
+    setup_at_mythos_draw(board(&[codes::FLESH_EATER])).edit_state(|state| {
         let instance = state.card_instance_ids.mint();
         state
             .investigators
@@ -455,7 +449,7 @@ fn at_mythos_draw_with_beat_cop_in_play() -> TestSession {
             .expect("inv1 must be present")
             .cards_in_play
             .push(CardInPlay::enter_play(
-                CardCode::new(BEAT_COP),
+                CardCode::new(beat_cop::CODE),
                 instance,
                 Owner::Investigator(INV1),
             ));
@@ -490,7 +484,7 @@ fn mythos_after_draws_window_stays_open_when_a_fast_play_is_eligible() {
         "the fast window is skippable (pass): {request:?}"
     );
     // The window was NOT auto-skipped: it offers Beat Cop's ability.
-    let beat_cop = session.state().card(INV1, BEAT_COP);
+    let beat_cop = session.state().card(INV1, beat_cop::CODE);
     assert_eq!(
         session.offered_at(&beat_cop),
         1,
@@ -522,7 +516,7 @@ fn mythos_after_draws_window_closed_by_skip_and_transitions_to_investigation() {
     // Advance through the draw to land in the open-window state (a skippable
     // fast-window prompt, not Done-idle).
     let window = at_mythos_draw_with_beat_cop_in_play().confirm();
-    let beat_cop = window.state().card(INV1, BEAT_COP);
+    let beat_cop = window.state().card(INV1, beat_cop::CODE);
     assert!(
         window.prompt().skippable && window.offered_at(&beat_cop) == 1,
         "the draw lands on the skippable fast-window prompt, got {:?}",

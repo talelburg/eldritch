@@ -34,6 +34,7 @@
 //!     to it."
 //!   - Guard Dog's ability triggers only on damage, not horror.
 
+use cards::impls::{dodge, guard_dog};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -44,12 +45,6 @@ use game_core::state::{
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
-
-/// Dodge (01023): Neutral Tactic, Fast, before-attack cancel reaction.
-const DODGE: &str = "01023";
-
-/// Guard Dog (01021): Guardian Ally, health 3 / sanity 1, damage-retaliate.
-const GUARD_DOG: &str = "01021";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -133,8 +128,8 @@ fn assert_nothing_stranded(state: &GameState) {
 fn guard_dog_retaliates_against_retaliate_and_skill_test_ends() {
     // Enemy fight 5, damage 1 (soaks onto Guard Dog health 3), max_health 5
     // (survives Guard Dog's 1-point retaliation after absorbing 0 prior damage).
-    let session = fight_board(fighter().in_play([GUARD_DOG]), 1);
-    let dog_id = session.state().in_play(INV, GUARD_DOG);
+    let session = fight_board(fighter().in_play([guard_dog::CODE]), 1);
+    let dog_id = session.state().in_play(INV, guard_dog::CODE);
     let dog = OptionTarget::CardInstance(dog_id);
 
     // Initiate Fight → empty commit → fails → fire_retaliate_if_any → drive_retaliate
@@ -230,14 +225,14 @@ fn guard_dog_retaliates_against_retaliate_and_skill_test_ends() {
 fn dodge_cancels_retaliate_and_skill_test_ends() {
     // Enemy fight 5, damage 2, max_health 5.  No Guard Dog — Dodge is the
     // only reaction card.
-    let session = fight_board(fighter().hand([DODGE]), 2);
+    let session = fight_board(fighter().hand([dodge::CODE]), 2);
 
     // Initiate Fight → empty commit → fails → fire_retaliate_if_any → drive_retaliate
     // → BeforeEnemyAttack window opens (Dodge in hand) → suspend.
     let session = fight_committing_nothing(session);
     let dodge = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(DODGE),
+        code: CardCode::new(dodge::CODE),
     };
     assert_eq!(
         session.offered_at(&dodge),
@@ -262,7 +257,7 @@ fn dodge_cancels_retaliate_and_skill_test_ends() {
     assert!(
         state.investigators[&INV]
             .hand
-            .contains(&CardCode::new(DODGE)),
+            .contains(&CardCode::new(dodge::CODE)),
         "Dodge is still in hand while the cancel window is open"
     );
 
@@ -300,13 +295,13 @@ fn dodge_cancels_retaliate_and_skill_test_ends() {
     assert!(
         !state.investigators[&INV]
             .hand
-            .contains(&CardCode::new(DODGE)),
+            .contains(&CardCode::new(dodge::CODE)),
         "Dodge left hand after being played"
     );
     assert!(
         state.investigators[&INV]
             .discard
-            .contains(&CardCode::new(DODGE)),
+            .contains(&CardCode::new(dodge::CODE)),
         "Dodge is in the discard pile after being played"
     );
 

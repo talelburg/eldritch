@@ -4,26 +4,20 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::magnifying_glass;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{location, seat, TestSession};
 
-const MAGNIFYING_GLASS: &str = "01030";
-
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.
 const OTHER: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(101);
-
-const PLAY_MAGNIFYING_GLASS: TurnAction = TurnAction::PlayCard {
-    investigator: INV,
-    source: PlaySource::Hand(0),
-};
 
 /// A session at the controller's turn menu, with Magnifying Glass in hand,
 /// placed at a 4-shroud location with a clue, and a single-Numeric(0) chaos
@@ -34,7 +28,7 @@ fn mg_in_hand() -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).shroud(4).clues(1))
-        .with_seat(seat(1).at(HERE).hand([MAGNIFYING_GLASS]))
+        .with_seat(seat(1).at(HERE).hand([magnifying_glass::CODE]))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session()
@@ -43,11 +37,11 @@ fn mg_in_hand() -> TestSession {
 #[test]
 fn investigate_succeeds_at_shroud_4_after_playing_magnifying_glass() {
     // 3 intellect + 1 (Magnifying Glass) + 0 (token) = 4 vs shroud 4 → succeed by 0.
-    let after_play = mg_in_hand().take(&PLAY_MAGNIFYING_GLASS);
+    let after_play = mg_in_hand().play(INV, magnifying_glass::CODE);
     after_play.assert_at_turn_menu(INV);
     assert_eq!(
         after_play.state().investigators[&INV].cards_in_play[0].code,
-        CardCode::new(MAGNIFYING_GLASS),
+        CardCode::new(magnifying_glass::CODE),
     );
 
     let session = after_play
@@ -91,7 +85,7 @@ fn bare_intellect_test_unaffected_by_magnifying_glass_in_play() {
     // through a plain skill test (`SkillTestKind::Plain`) —
     // the Magnifying Glass contribution must NOT apply. 3 + 0 < 4
     // → fail by 1, even with the card in play.
-    let after_play = mg_in_hand().take(&PLAY_MAGNIFYING_GLASS);
+    let after_play = mg_in_hand().play(INV, magnifying_glass::CODE);
     after_play.assert_at_turn_menu(INV);
 
     let session = after_play
@@ -112,9 +106,8 @@ fn another_investigator_at_the_location_gets_no_intellect() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).shroud(4).clues(1))
-        .with_seat(seat(1).at(HERE).in_play([MAGNIFYING_GLASS]))
+        .with_seat(seat(1).at(HERE).in_play([magnifying_glass::CODE]))
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, OTHER])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(OTHER)
         .session()

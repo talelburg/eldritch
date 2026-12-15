@@ -19,6 +19,8 @@
 //! dealing the attack"*.
 
 use card_dsl::dsl::EventTiming;
+use cards::codes;
+use cards::impls::{beat_cop, emergency_cache, on_the_lam, the_barrier};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -30,20 +32,6 @@ use game_core::state::{
 use game_core::test_support::{enemy, location, seat, Printed, Seat, StagedEnemy, TestSession};
 
 use game_core::{assert_event, assert_no_event};
-
-/// On the Lam (01010).
-const ON_THE_LAM: &str = "01010";
-/// Beat Cop (01018): its `[fast]` ability keeps the Enemy phase's player
-/// window standing, so a play there can be attempted.
-const BEAT_COP: &str = "01018";
-/// Ghoul Priest (01116): *Humanoid. Monster. Ghoul. Elite.*, Retaliate.
-const GHOUL_PRIEST: &str = "01116";
-/// Ghoul Minion (01160): *Humanoid. Monster. Ghoul.* — not Elite.
-const GHOUL_MINION: &str = "01160";
-/// Wizard of the Order (01170): *Humanoid. Cultist.*, Retaliate — not Elite.
-const WIZARD_OF_THE_ORDER: &str = "01170";
-/// A deck card for the round-ending cascade's Upkeep step-4.4 draw.
-const FILLER: &str = "01088";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const OTHER: InvestigatorId = InvestigatorId(2);
@@ -58,8 +46,8 @@ fn skids() -> Seat {
     seat(1)
         .at(HERE)
         .resources(1)
-        .hand([ON_THE_LAM])
-        .deck([FILLER])
+        .hand([on_the_lam::CODE])
+        .deck([emergency_cache::CODE])
 }
 
 /// The Study (connected to the Hallway) and the Hallway, investigator 1 at the
@@ -86,8 +74,8 @@ fn board(enemies: Vec<StagedEnemy<Printed>>) -> TestSession {
 /// the Lam is played.
 fn turn_began(builder: GameStateBuilder, other: Seat) -> TestSession {
     builder
-        .with_seat(other.deck([FILLER]))
-        .with_seating([OTHER, INV])
+        .with_seat(other.deck([emergency_cache::CODE]))
+        .with_lead(OTHER)
         .open_turn(OTHER)
         .session()
         .take(&TurnAction::EndTurn)
@@ -107,7 +95,7 @@ fn on_the_lam_played(enemies: Vec<StagedEnemy<Printed>>) -> TestSession {
 fn on_the_lam_of(who: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: who,
-        code: CardCode::new(ON_THE_LAM),
+        code: CardCode::new(on_the_lam::CODE),
     }
 }
 
@@ -155,7 +143,7 @@ fn enemy_phase_events(session: &TestSession) -> Vec<Event> {
 /// if `other_holds` (as if it were in their deck too).
 fn after_skids_turn_begins(other_holds: bool) -> TestSession {
     let other = if other_holds {
-        seat(2).at(HERE).hand([ON_THE_LAM]).resources(1)
+        seat(2).at(HERE).hand([on_the_lam::CODE]).resources(1)
     } else {
         seat(2).at(HERE)
     };
@@ -178,7 +166,7 @@ fn played_after_the_turn_begins() {
     let session = play_on_the_lam(window);
     assert_event!(
         session.events(),
-        Event::PlayCommenced { investigator: INV, code } if code.as_str() == ON_THE_LAM
+        Event::PlayCommenced { investigator: INV, code } if code.as_str() == on_the_lam::CODE
     );
     assert_eq!(
         session.state().investigators[&INV].actions_remaining,
@@ -195,7 +183,6 @@ fn played_after_the_turn_begins() {
 fn played_after_the_turn_the_lead_chose_begins() {
     let window = study_board(skids(), vec![])
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, OTHER])
         .beginning_investigation_phase()
         .session()
         .choose_turn(INV);
@@ -208,7 +195,7 @@ fn played_after_the_turn_the_lead_chose_begins() {
     let session = play_on_the_lam(window);
     assert_event!(
         session.events(),
-        Event::PlayCommenced { investigator: INV, code } if code.as_str() == ON_THE_LAM
+        Event::PlayCommenced { investigator: INV, code } if code.as_str() == on_the_lam::CODE
     );
     session.assert_at_turn_menu(INV);
 }
@@ -250,8 +237,12 @@ fn not_playable_in_the_enemy_phase() {
     let paused = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(skids().in_play([BEAT_COP]))
-        .with_enemy(enemy(ATTACKER).as_card(GHOUL_MINION).engaged_with(INV))
+        .with_seat(skids().in_play([beat_cop::CODE]))
+        .with_enemy(
+            enemy(ATTACKER)
+                .as_card(codes::GHOUL_MINION)
+                .engaged_with(INV),
+        )
         .open_turn(INV)
         .session()
         .take(&TurnAction::EndTurn);
@@ -274,7 +265,7 @@ fn not_playable_in_the_enemy_phase() {
 #[test]
 fn a_non_elite_enemy_makes_no_attack_of_opportunity() {
     let session = move_to_hallway(on_the_lam_played(vec![
-        enemy(ATTACKER).as_card(GHOUL_MINION)
+        enemy(ATTACKER).as_card(codes::GHOUL_MINION)
     ]));
     assert_no_event!(session.events(), Event::DamagePlacedOnInvestigator { .. });
     assert_eq!(
@@ -288,7 +279,7 @@ fn a_non_elite_enemy_makes_no_attack_of_opportunity() {
 #[test]
 fn an_elite_enemy_still_makes_an_attack_of_opportunity() {
     let session = move_to_hallway(on_the_lam_played(vec![
-        enemy(ATTACKER).as_card(GHOUL_PRIEST)
+        enemy(ATTACKER).as_card(codes::GHOUL_PRIEST)
     ]));
     // The Ghoul Priest's printed attack deals 2 damage.
     assert_event!(
@@ -302,7 +293,7 @@ fn an_elite_enemy_still_makes_an_attack_of_opportunity() {
 
 #[test]
 fn without_on_the_lam_a_non_elite_enemy_attacks_of_opportunity() {
-    let session = move_to_hallway(board(vec![enemy(ATTACKER).as_card(GHOUL_MINION)]));
+    let session = move_to_hallway(board(vec![enemy(ATTACKER).as_card(codes::GHOUL_MINION)]));
     assert_event!(
         session.events(),
         Event::DamagePlacedOnInvestigator {
@@ -316,8 +307,8 @@ fn without_on_the_lam_a_non_elite_enemy_attacks_of_opportunity() {
 
 #[test]
 fn a_non_elite_enemy_makes_no_enemy_phase_attack_and_stays_ready() {
-    let session =
-        on_the_lam_played(vec![enemy(ATTACKER).as_card(GHOUL_MINION)]).take(&TurnAction::EndTurn);
+    let session = on_the_lam_played(vec![enemy(ATTACKER).as_card(codes::GHOUL_MINION)])
+        .take(&TurnAction::EndTurn);
     let events = enemy_phase_events(&session);
     assert_event!(
         events,
@@ -333,8 +324,8 @@ fn a_non_elite_enemy_makes_no_enemy_phase_attack_and_stays_ready() {
 fn an_elite_enemy_still_attacks_in_the_enemy_phase() {
     // Engaged with both: the Elite attacks, the non-Elite does not.
     let session = on_the_lam_played(vec![
-        enemy(ATTACKER).as_card(GHOUL_PRIEST),
-        enemy(SECOND_ATTACKER).as_card(GHOUL_MINION),
+        enemy(ATTACKER).as_card(codes::GHOUL_PRIEST),
+        enemy(SECOND_ATTACKER).as_card(codes::GHOUL_MINION),
     ])
     .take(&TurnAction::EndTurn);
     let events = enemy_phase_events(&session);
@@ -382,14 +373,14 @@ fn failed_fight_against(code: &str, on_the_lam: bool) -> TestSession {
 
 #[test]
 fn retaliate_is_suppressed_for_a_non_elite_enemy() {
-    let session = failed_fight_against(WIZARD_OF_THE_ORDER, true);
+    let session = failed_fight_against(codes::WIZARD_OF_THE_ORDER, true);
     assert_event!(session.events(), Event::SkillTestEnded { .. });
     assert_no_event!(session.events(), Event::DamagePlacedOnInvestigator { .. });
 }
 
 #[test]
 fn without_on_the_lam_a_non_elite_enemy_retaliates() {
-    let session = failed_fight_against(WIZARD_OF_THE_ORDER, false);
+    let session = failed_fight_against(codes::WIZARD_OF_THE_ORDER, false);
     assert_event!(
         session.events(),
         Event::DamagePlacedOnInvestigator {
@@ -401,7 +392,7 @@ fn without_on_the_lam_a_non_elite_enemy_retaliates() {
 
 #[test]
 fn an_elite_enemy_still_retaliates() {
-    let session = failed_fight_against(GHOUL_PRIEST, true);
+    let session = failed_fight_against(codes::GHOUL_PRIEST, true);
     // The Ghoul Priest's printed attack deals 2 damage.
     assert_event!(
         session.events(),
@@ -424,9 +415,9 @@ fn the_protection_is_gone_before_any_round_end_ability() {
     let builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(skids().at(HALLWAY).clues(6))
-        .with_location(location(HALLWAY).as_card("01112"))
+        .with_location(location(HALLWAY).as_card(codes::HALLWAY))
         // The Barrier prints 3 clues per investigator: 6 for the two seated.
-        .with_act_deck(["01109"]);
+        .with_act_deck([the_barrier::CODE]);
     let played = play_on_the_lam(turn_began(builder, seat(2).at(HALLWAY)));
     assert!(
         !played.state().lasting_effects.is_empty(),

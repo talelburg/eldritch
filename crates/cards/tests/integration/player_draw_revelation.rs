@@ -5,16 +5,13 @@
 //! A drawn one-shot weakness (Paranoia 01097) whose bearer is defeated before
 //! it resolves leaves the game with them.
 
+use cards::impls::{cover_up, holy_rosary, paranoia};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Owner, Status};
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event, assert_no_event};
-
-const COVER_UP: &str = "01007";
-const PARANOIA: &str = "01097";
-const HOLY_ROSARY: &str = "01059"; // a non-weakness asset, for the negative case
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -28,12 +25,11 @@ fn draw(deck_top: &str) -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         // Top of deck is drawn first (draw_cards drains from the front).
-        .with_seat(
-            seat(1)
-                .at(HERE)
-                .actions(3)
-                .deck([deck_top, HOLY_ROSARY, HOLY_ROSARY]),
-        )
+        .with_seat(seat(1).at(HERE).actions(3).deck([
+            deck_top,
+            holy_rosary::CODE,
+            holy_rosary::CODE,
+        ]))
         .open_turn(INV)
         .session()
         .take(&TurnAction::Draw { investigator: INV })
@@ -41,19 +37,19 @@ fn draw(deck_top: &str) -> TestSession {
 
 #[test]
 fn drawing_cover_up_reveals_it_into_the_threat_area() {
-    let session = draw(COVER_UP);
+    let session = draw(cover_up::CODE);
 
     // Draw is not rejected: it resolves back to the turn menu.
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert!(
-        !inv.hand.iter().any(|c| c.as_str() == COVER_UP),
+        !inv.hand.iter().any(|c| c.as_str() == cover_up::CODE),
         "Cover Up must not stay in hand — it is revealed on draw",
     );
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == COVER_UP)
+        .find(|c| c.code.as_str() == cover_up::CODE)
         .expect("Cover Up should be in the threat area after being drawn");
     assert_eq!(
         placed.clues, 3,
@@ -62,7 +58,7 @@ fn drawing_cover_up_reveals_it_into_the_threat_area() {
     // A CardRevealed event fires for the drawn weakness.
     assert_event!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == COVER_UP
+        Event::CardRevealed { code, .. } if code.as_str() == cover_up::CODE
     );
 }
 
@@ -74,23 +70,23 @@ fn drawing_cover_up_reveals_it_into_the_threat_area() {
 /// cards.
 #[test]
 fn a_drawn_cover_up_is_owned_by_its_bearer() {
-    let session = draw(COVER_UP);
+    let session = draw(cover_up::CODE);
 
     let placed = session.state().investigators[&INV]
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == COVER_UP)
+        .find(|c| c.code.as_str() == cover_up::CODE)
         .expect("Cover Up is in the threat area after being drawn");
     assert_eq!(placed.owner, Owner::Investigator(INV));
 }
 
 #[test]
 fn drawing_a_non_weakness_leaves_it_in_hand() {
-    let session = draw(HOLY_ROSARY);
+    let session = draw(holy_rosary::CODE);
 
     let inv = &session.state().investigators[&INV];
     assert!(
-        inv.hand.iter().any(|c| c.as_str() == HOLY_ROSARY),
+        inv.hand.iter().any(|c| c.as_str() == holy_rosary::CODE),
         "a normal drawn card stays in hand",
     );
     assert!(inv.threat_area.is_empty(), "nothing enters the threat area");
@@ -121,7 +117,7 @@ fn a_weakness_resolving_when_its_bearer_is_defeated_is_removed_from_the_game() {
                 .actions(3)
                 .resources(5)
                 .harm(0, 7)
-                .discard([PARANOIA]),
+                .discard([paranoia::CODE]),
         )
         .open_turn(INV)
         .session()
@@ -129,7 +125,7 @@ fn a_weakness_resolving_when_its_bearer_is_defeated_is_removed_from_the_game() {
 
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.status, Status::Defeated);
-    assert_eq!(inv.removed_from_game, vec![CardCode::new(PARANOIA)]);
+    assert_eq!(inv.removed_from_game, vec![CardCode::new(paranoia::CODE)]);
     assert!(inv.discard.is_empty());
     assert!(inv.hand.is_empty());
     assert_no_event!(session.events(), Event::ResourcesDiscarded { .. });

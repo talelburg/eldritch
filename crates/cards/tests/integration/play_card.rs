@@ -11,6 +11,10 @@
 //!   exercising only validation paths that short-circuit before the
 //!   registry lookup.
 
+use cards::codes;
+use cards::impls::{
+    emergency_cache, holy_rosary, machete, magnifying_glass, roland_banks, working_a_hunch,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::event::Event;
@@ -21,36 +25,13 @@ use game_core::state::{
 use game_core::test_support::{self, location, seat, Seat, TestSession};
 use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
 
-/// Holy Rosary (01059) — Mystic asset, +1 willpower constant.
-const HOLY_ROSARY: &str = "01059";
-
-/// Working a Hunch (01037) — Seeker event, on-play "discover 1 clue
-/// at your location."
-const WORKING_A_HUNCH: &str = "01037";
-
-/// Fire Axe (02032) — a Dunwich Legacy Survivor weapon asset, in the
-/// corpus but unimplemented. Chosen as the "unimplemented but known"
-/// rejection canary precisely because it's far-future content (the
-/// Dunwich cycle comes after the Core Set), so it stays unimplemented long after
-/// the Core Set assets land and won't churn this test.
-const UNIMPLEMENTED_ASSET: &str = "02032";
-
-/// Magnifying Glass (01030) — Seeker Hand-slot, deck-limit 2. Two
-/// copies in play simultaneously is rules-valid (one Hand slot each,
-/// both slots filled); used here for the multi-copy counter test.
-const MAGNIFYING_GLASS: &str = "01030";
-
-/// Roland Banks (01001) — investigator card. Represents the player
-/// character itself; never legally in hand. Used as the
-/// "investigator-type-from-hand" rejection case.
-const ROLAND_BANKS: &str = "01001";
-
 const UNKNOWN_CODE: &str = "99999";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
 
-/// Play the first card in hand.
+/// The play of the first card in hand, sent off the menu by the rejection
+/// tests; a play the menu offers goes through `TestSession::play`.
 const PLAY_FIRST: TurnAction = TurnAction::PlayCard {
     investigator: INV,
     source: PlaySource::Hand(0),
@@ -93,7 +74,7 @@ fn play_off_menu(session: TestSession) -> TestSession {
 
 #[test]
 fn play_holy_rosary_emits_card_played_and_lands_in_play() {
-    let session = play_state(&[HOLY_ROSARY]).take(&PLAY_FIRST);
+    let session = play_state(&[holy_rosary::CODE]).play(INV, holy_rosary::CODE);
 
     session.assert_at_turn_menu(INV);
     let result = session.finish();
@@ -104,7 +85,7 @@ fn play_holy_rosary_emits_card_played_and_lands_in_play() {
         1,
         "asset should land in cards_in_play"
     );
-    assert_eq!(inv.cards_in_play[0].code, CardCode::new(HOLY_ROSARY));
+    assert_eq!(inv.cards_in_play[0].code, CardCode::new(holy_rosary::CODE));
     assert!(
         !inv.cards_in_play[0].exhausted,
         "asset enters play ready, not exhausted",
@@ -115,7 +96,7 @@ fn play_holy_rosary_emits_card_played_and_lands_in_play() {
         result.events,
         1,
         Event::PlayCommenced { investigator, code }
-            if *investigator == INV && code.as_str() == HOLY_ROSARY
+            if *investigator == INV && code.as_str() == holy_rosary::CODE
     );
     assert_no_event!(result.events, Event::CardDiscarded { .. });
 }
@@ -125,14 +106,14 @@ fn asset_enters_play_with_instance_id_from_state_counter() {
     // The per-state counter assigns a fresh CardInstanceId to each
     // asset entering play and advances after each assignment.
 
-    let session = play_state(&[HOLY_ROSARY]);
+    let session = play_state(&[holy_rosary::CODE]);
     assert_eq!(
         session.state().card_instance_ids.peek(),
         0,
         "counter starts at 0"
     );
 
-    let session = session.take(&PLAY_FIRST);
+    let session = session.play(INV, holy_rosary::CODE);
     session.assert_at_turn_menu(INV);
 
     let in_play = &session.state().investigators[&INV].cards_in_play;
@@ -155,10 +136,11 @@ fn two_copies_of_magnifying_glass_get_distinct_instance_ids() {
     // is rules-valid (two Hand slots per investigator). The counter
     // must assign distinct ids so per-instance state stays separable.
 
-    let after_first = play_state(&[MAGNIFYING_GLASS, MAGNIFYING_GLASS]).take(&PLAY_FIRST);
+    let after_first = play_state(&[magnifying_glass::CODE, magnifying_glass::CODE])
+        .play(INV, magnifying_glass::CODE);
     after_first.assert_at_turn_menu(INV);
 
-    let after_second = after_first.take(&PLAY_FIRST);
+    let after_second = after_first.play(INV, magnifying_glass::CODE);
     after_second.assert_at_turn_menu(INV);
 
     let in_play = &after_second.state().investigators[&INV].cards_in_play;
@@ -178,7 +160,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     // Seed the location with two clues, so that discovering one and not more
     // is visible (rulebook lets you play with 0 clues too — that's a separate
     // no-op test below).
-    let session = play_board(holding(&[WORKING_A_HUNCH]), 2).take(&PLAY_FIRST);
+    let session = play_board(holding(&[working_a_hunch::CODE]), 2).play(INV, working_a_hunch::CODE);
 
     session.assert_at_turn_menu(INV);
     let result = session.finish();
@@ -190,7 +172,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     );
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(WORKING_A_HUNCH)],
+        vec![CardCode::new(working_a_hunch::CODE)],
         "event should land in discard after on-play",
     );
     assert_eq!(inv.clues, 1, "discovered 1 clue from location");
@@ -204,7 +186,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     assert_event_count!(
         result.events,
         1,
-        Event::PlayCommenced { code, .. } if code.as_str() == WORKING_A_HUNCH
+        Event::PlayCommenced { code, .. } if code.as_str() == working_a_hunch::CODE
     );
     assert_event_count!(
         result.events,
@@ -215,7 +197,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
         result.events,
         1,
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && code.as_str() == WORKING_A_HUNCH
+            if *investigator == INV && code.as_str() == working_a_hunch::CODE
     );
 
     // Ordering: PlayCommenced < CluePlaced < CardDiscarded. Matters
@@ -236,7 +218,7 @@ fn play_working_a_hunch_on_empty_location_is_rejected() {
     // only effect is "discover 1 clue at your location"; at a 0-clue location it
     // would discover nothing, so the play is **rejected** — not played-and-
     // fizzled. The card stays in hand, nothing is discarded, no clue moves.
-    let session = play_state(&[WORKING_A_HUNCH]);
+    let session = play_state(&[working_a_hunch::CODE]);
     assert_eq!(session.state().locations[&HERE].clues, 0);
 
     let result = play_off_menu(session).finish();
@@ -244,7 +226,7 @@ fn play_working_a_hunch_on_empty_location_is_rejected() {
     let inv = &result.state.investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(WORKING_A_HUNCH)],
+        vec![CardCode::new(working_a_hunch::CODE)],
         "rejected play leaves the card in hand"
     );
     assert!(inv.discard.is_empty(), "rejected play discards nothing");
@@ -269,12 +251,12 @@ fn play_non_event_or_asset_card_is_rejected() {
     // (and skill, treachery, enemy, location, agenda, act, scenario,
     // story) all reject. Roland Banks (01001) is the in-corpus
     // sample for the non-playable case.
-    let result = play_off_menu(play_state(&[ROLAND_BANKS])).finish();
+    let result = play_off_menu(play_state(&[roland_banks::CODE])).finish();
     assert!(result.events.is_empty());
     // Hand untouched.
     assert_eq!(
         result.state.investigators[&INV].hand,
-        vec![CardCode::new(ROLAND_BANKS)],
+        vec![CardCode::new(roland_banks::CODE)],
     );
 }
 
@@ -284,15 +266,9 @@ fn play_unimplemented_card_is_rejected() {
     // no ability implementation yet. The deck-import gate refuses
     // decks containing unimplemented cards at scenario start; PlayCard
     // double-checks rather than silently no-op.
-    let result = play_off_menu(play_state(&[UNIMPLEMENTED_ASSET])).finish();
+    let result = play_off_menu(play_state(&[codes::UNIMPLEMENTED_FIRE_AXE])).finish();
     assert!(result.events.is_empty());
 }
-
-/// Emergency Cache (01088) — Neutral event, non-fast, `OnPlay` `GainResources(3)`.
-const EMERGENCY_CACHE: &str = "01088";
-
-/// Machete (01020) — Guardian weapon asset, no `OnPlay`.
-const MACHETE: &str = "01020";
 
 #[test]
 fn normal_event_play_discards_exactly_once() {
@@ -300,7 +276,7 @@ fn normal_event_play_discards_exactly_once() {
     // engaged enemy (no AoO). Invariant guard for the PlayFromHand frame: the
     // card must be discarded exactly once (single disposal site)
     // and no play may be left in progress once it completes.
-    let session = play_state(&[EMERGENCY_CACHE]).take(&PLAY_FIRST);
+    let session = play_state(&[emergency_cache::CODE]).play(INV, emergency_cache::CODE);
 
     session.assert_at_turn_menu(INV);
     let result = session.finish();
@@ -310,7 +286,7 @@ fn normal_event_play_discards_exactly_once() {
     assert!(inv.cards_in_play.is_empty(), "event should not enter play");
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(EMERGENCY_CACHE)],
+        vec![CardCode::new(emergency_cache::CODE)],
         "event should be in discard"
     );
     // Resources gained.
@@ -335,7 +311,7 @@ fn asset_play_enters_play_through_the_frame() {
     // Play Machete 01020 (asset, no OnPlay), no engaged enemy. Invariant
     // guard for the PlayFromHand frame: the asset must land in
     // cards_in_play and be removed from hand, and no CardDiscarded fires.
-    let session = play_state(&[MACHETE]).take(&PLAY_FIRST);
+    let session = play_state(&[machete::CODE]).play(INV, machete::CODE);
 
     session.assert_at_turn_menu(INV);
     let result = session.finish();
@@ -348,7 +324,7 @@ fn asset_play_enters_play_through_the_frame() {
         1,
         "asset should land in cards_in_play"
     );
-    assert_eq!(inv.cards_in_play[0].code, CardCode::new(MACHETE));
+    assert_eq!(inv.cards_in_play[0].code, CardCode::new(machete::CODE));
     // No discard for assets.
     assert!(inv.discard.is_empty(), "asset should not land in discard");
     assert_no_event!(result.events, Event::CardDiscarded { .. });
@@ -360,7 +336,7 @@ fn play_card_after_defeat_is_rejected() {
     // check should reject before the registry lookup runs.
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand([HOLY_ROSARY]).status(Status::Defeated))
+        .with_seat(seat(1).hand([holy_rosary::CODE]).status(Status::Defeated))
         .open_turn(INV)
         .build();
 
@@ -379,7 +355,7 @@ fn play_card_after_defeat_is_rejected() {
 /// not played.
 #[test]
 fn play_card_rejected_when_resources_below_cost() {
-    let session = play_board(holding(&[HOLY_ROSARY]).resources(1), 0); // cost 2
+    let session = play_board(holding(&[holy_rosary::CODE]).resources(1), 0); // cost 2
 
     let result = play_off_menu(session).finish();
 
@@ -393,7 +369,8 @@ fn play_card_rejected_when_resources_below_cost() {
 /// Regression for #501: a successful play deducts the card's resource cost.
 #[test]
 fn play_card_deducts_resource_cost_and_emits_resources_paid() {
-    let session = play_board(holding(&[HOLY_ROSARY]).resources(5), 0).take(&PLAY_FIRST); // cost 2
+    let session =
+        play_board(holding(&[holy_rosary::CODE]).resources(5), 0).play(INV, holy_rosary::CODE); // cost 2
 
     session.assert_at_turn_menu(INV);
     let result = session.finish();
@@ -411,7 +388,8 @@ fn play_card_deducts_resource_cost_and_emits_resources_paid() {
 
 #[test]
 fn play_card_at_exactly_its_cost_succeeds() {
-    let session = play_board(holding(&[HOLY_ROSARY]).resources(2), 0).take(&PLAY_FIRST); // cost 2
+    let session =
+        play_board(holding(&[holy_rosary::CODE]).resources(2), 0).play(INV, holy_rosary::CODE); // cost 2
 
     session.assert_at_turn_menu(INV);
     assert_eq!(
@@ -426,7 +404,7 @@ fn play_single_hand_asset_is_not_slot_rejected_on_empty_hands() {
     // Sanity: the new slot gate must not over-reject a normal single-slot asset
     // with both Hand slots free. Machete takes a single Hand slot and costs 3;
     // test_investigator starts with 5 resources, so no override is needed.
-    let session = play_state(&[MACHETE]).take(&PLAY_FIRST);
+    let session = play_state(&[machete::CODE]).play(INV, machete::CODE);
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().investigators[&INV].cards_in_play.len(), 1);
 }
@@ -435,7 +413,8 @@ fn play_single_hand_asset_is_not_slot_rejected_on_empty_hands() {
 fn play_zero_cost_card_is_free_and_emits_no_resources_paid() {
     // Emergency Cache (01088) costs 0: affordable even at 0 resources, and a
     // 0-resource deduction emits no ResourcesPaid event.
-    let session = play_board(holding(&[EMERGENCY_CACHE]).resources(0), 0).take(&PLAY_FIRST);
+    let session = play_board(holding(&[emergency_cache::CODE]).resources(0), 0)
+        .play(INV, emergency_cache::CODE);
 
     session.assert_at_turn_menu(INV);
     assert_no_event!(session.finish().events, Event::ResourcesPaid { .. });

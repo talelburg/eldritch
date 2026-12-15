@@ -17,18 +17,16 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::dsl::HarmKind;
+use cards::impls::medical_texts;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{EngineOutcome, PromptNature};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
-const MEDICAL_TEXTS: &str = "01035";
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, seated after [`INV`].
 const AGNES: InvestigatorId = InvestigatorId(2);
@@ -48,7 +46,7 @@ fn board(intellect: i8, damage: u8) -> TestSession {
                 .skill(SkillKind::Intellect, intellect)
                 // Harm accumulates on the investigator card.
                 .harm(damage, 0)
-                .in_play([MEDICAL_TEXTS]),
+                .in_play([medical_texts::CODE]),
         )
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -57,14 +55,7 @@ fn board(intellect: i8, damage: u8) -> TestSession {
 
 /// Activate Medical Texts and commit nothing to its test.
 fn activate(session: TestSession) -> TestSession {
-    let book = session.state().in_play(INV, MEDICAL_TEXTS);
-    session
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(book),
-            address: AbilityAddress::Printed(0),
-        })
-        .commit(&[])
+    session.activate(INV, medical_texts::CODE, 0).commit(&[])
 }
 
 #[test]
@@ -144,10 +135,9 @@ fn board_with(intellect: i8, agnes: Seat) -> TestSession {
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Intellect, intellect)
-                .in_play([MEDICAL_TEXTS]),
+                .in_play([medical_texts::CODE]),
         )
         .with_seat(agnes)
-        .with_seating([INV, AGNES])
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
@@ -155,12 +145,7 @@ fn board_with(intellect: i8, agnes: Seat) -> TestSession {
 
 /// Activate Medical Texts and rest at its first prompt.
 fn activate_only(session: TestSession) -> TestSession {
-    let book = session.state().in_play(INV, MEDICAL_TEXTS);
-    session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(book),
-        address: AbilityAddress::Printed(0),
-    })
+    session.activate(INV, medical_texts::CODE, 0)
 }
 
 /// *"Choose an investigator at your location and test"*: the target is

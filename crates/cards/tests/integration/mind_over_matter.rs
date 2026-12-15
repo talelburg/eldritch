@@ -6,22 +6,18 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::card_data::UseKind;
+use cards::impls::{magnifying_glass, mind_over_matter, overpower, roland_38_special};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{InputKind, OptionTarget, PromptNature};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, FastWindowKind,
-    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep,
-    SkillKind,
+    CardCode, ChaosBag, ChaosToken, EnemyId, FastWindowKind, GameStateBuilder, InvestigatorId,
+    LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, SkillKind,
 };
-use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{enemy, location, seat, uses, Seat, TestSession};
 
-const MOM: &str = "01036";
-const OVERPOWER: &str = "01091"; // combat skill icons
-const SPECIAL: &str = "01006"; // .38 Special — Fight weapon
-const MAGNIFYING_GLASS: &str = "01030"; // a Fast asset
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
@@ -33,7 +29,7 @@ fn fighter(combat: i8, intellect: i8) -> Seat {
         .at(HERE)
         .skill(SkillKind::Intellect, intellect)
         .skill(SkillKind::Combat, combat)
-        .hand([MOM])
+        .hand([mind_over_matter::CODE])
 }
 
 /// `investigator`'s turn at `HERE`, engaged with a fight-3 enemy. `combat` /
@@ -52,13 +48,6 @@ fn board(investigator: Seat) -> TestSession {
         .session()
 }
 
-fn play_card(session: TestSession, hand_index: u8) -> TestSession {
-    session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(hand_index),
-    })
-}
-
 fn fight(session: TestSession) -> TestSession {
     session.take(&TurnAction::Fight {
         investigator: INV,
@@ -75,13 +64,13 @@ fn substitute(session: TestSession, use_substitute: bool) -> TestSession {
 #[test]
 fn play_then_fight_substituting_succeeds_via_intellect() {
     // combat 1 fails fight-3; intellect 4 passes.
-    let s = play_card(board(fighter(1, 4)), 0);
+    let s = board(fighter(1, 4)).play(INV, mind_over_matter::CODE);
     // MoM plays (Fast, your turn) and returns to the open-turn menu.
     s.assert_at_turn_menu(INV);
     assert!(
         s.state().investigators[&INV]
             .discard
-            .contains(&CardCode::new(MOM)),
+            .contains(&CardCode::new(mind_over_matter::CODE)),
         "event discarded after play",
     );
 
@@ -107,7 +96,7 @@ fn play_then_fight_substituting_succeeds_via_intellect() {
 
 #[test]
 fn fight_declining_substitution_fails_on_combat() {
-    let s = play_card(board(fighter(1, 4)), 0);
+    let s = board(fighter(1, 4)).play(INV, mind_over_matter::CODE);
     let s = substitute(fight(s), false).commit(&[]); // keep Combat
     s.assert_at_turn_menu(INV);
     assert_event!(s.events(), Event::SkillTestFailed { .. });
@@ -131,7 +120,10 @@ fn substituted_intellect_test_does_not_offer_a_combat_icon() {
         hand_index: 0,
     };
     let combat = substitute(
-        fight(play_card(board(fighter(4, 2).hand([MOM, OVERPOWER])), 0)),
+        fight(
+            board(fighter(4, 2).hand([mind_over_matter::CODE, overpower::CODE]))
+                .play(INV, mind_over_matter::CODE),
+        ),
         false,
     );
     assert!(
@@ -140,7 +132,8 @@ fn substituted_intellect_test_does_not_offer_a_combat_icon() {
     );
     assert_eq!(combat.offered_at(&overpower), 1, "offered to a Combat test");
 
-    let s = play_card(board(fighter(4, 2).hand([MOM, OVERPOWER])), 0);
+    let s = board(fighter(4, 2).hand([mind_over_matter::CODE, overpower::CODE]))
+        .play(INV, mind_over_matter::CODE);
     let s = substitute(fight(s), true); // use Intellect → it's now an Intellect test
     assert!(
         matches!(s.prompt().kind, InputKind::PickMultiple(_)),
@@ -172,9 +165,12 @@ fn mind_over_matter_rejected_outside_your_turn() {
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
         .with_location(location(HERE))
-        .with_seat(seat(1).at(HERE).hand([MOM, MAGNIFYING_GLASS]))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .hand([mind_over_matter::CODE, magnifying_glass::CODE]),
+        )
         .with_active_investigator(INV)
-        .with_seating([INV])
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
@@ -209,15 +205,11 @@ fn weapon_fight_substituting_uses_intellect_and_keeps_weapon_damage() {
     // combat 1 + weapon +1 = 2 < fight 3 (would fail); substituting drops the
     // weapon's combat bonus and tests intellect 4 ≥ 3 → success, and the
     // weapon's +1 damage is still dealt (base 1 + 1 = 2).
-    let session = board(fighter(1, 4).in_play([(SPECIAL, uses(UseKind::Ammo, 4))]));
-    let weapon = session.state().in_play(INV, SPECIAL);
+    let session = board(fighter(1, 4).in_play([(roland_38_special::CODE, uses(UseKind::Ammo, 4))]));
 
-    let s = play_card(session, 0) // MoM
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(weapon),
-            address: AbilityAddress::Printed(0),
-        });
+    let s = session
+        .play(INV, mind_over_matter::CODE)
+        .activate(INV, roland_38_special::CODE, 0);
     assert_eq!(
         s.prompt().nature,
         PromptNature::Decision,
