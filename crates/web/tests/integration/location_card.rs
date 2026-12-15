@@ -12,7 +12,7 @@ use cards::TEST_REGISTRIES;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{CardCode, GameState, GameStateBuilder};
+use game_core::state::{GameState, GameStateBuilder};
 use game_core::test_support::{location, MockRegistry};
 use leptos::prelude::document;
 use leptos::{mount, task};
