@@ -16,7 +16,7 @@
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot, UseKind, Uses};
 use card_dsl::dsl::{self, Cost, IntExpr};
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
@@ -180,7 +180,8 @@ fn held(state: &GameState, code: &str) -> CardInstanceId {
     state.in_play(INV, code)
 }
 
-/// Activate the printed ability of the asset `code` the controller holds.
+/// Activating the printed ability of the asset `code` the controller holds, as
+/// an action the off-menu tests submit; the menu leaves it out there.
 fn activate(state: &GameState, code: &str) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
@@ -206,10 +207,7 @@ fn play_card_seeds_the_ammo_pool_from_metadata() {
         .with_seat(seat(INV.0).hand([WEAPON]))
         .open_turn(INV)
         .session()
-        .take(&TurnAction::PlayCard {
-            investigator: INV,
-            source: PlaySource::Hand(0),
-        });
+        .play(INV, WEAPON);
     session.assert_at_turn_menu(INV);
     let weapon = session.state().investigators[&INV]
         .cards_in_play
@@ -225,8 +223,7 @@ fn weapon_fight_spends_ammo_and_deals_bonus_damage() {
 
     // Activate → pays 1 ammo up front, then the Combat test resolves
     // (combat 3 + modifier 1 vs fight 3 → success) dealing 1 + 1 = 2.
-    let action = activate(session.state(), WEAPON);
-    let session = session.take(&action).commit(&[]);
+    let session = session.activate(INV, WEAPON, 0).commit(&[]);
 
     session.assert_at_turn_menu(INV);
     assert_event!(
@@ -261,8 +258,7 @@ fn weapon_fight_targets_a_co_located_unengaged_enemy() {
         "precondition: the enemy is co-located but NOT engaged"
     );
 
-    let action = activate(session.state(), WEAPON);
-    let session = session.take(&action).commit(&[]);
+    let session = session.activate(INV, WEAPON, 0).commit(&[]);
 
     session.assert_at_turn_menu(INV);
     assert_event!(
@@ -334,8 +330,7 @@ fn weapon_fight_with_two_enemies_suspends_for_pick_then_attacks_chosen() {
     let other = EnemyId(GHOUL.0 + 1);
 
     // Step 1: activation suspends for the target pick, offering both enemies.
-    let action = activate(session.state(), WEAPON);
-    let paused = session.take(&action);
+    let paused = session.activate(INV, WEAPON, 0);
     assert_eq!(
         (
             paused.offered_at(&OptionTarget::Enemy(GHOUL)),
@@ -390,14 +385,17 @@ fn a_designated_fight_is_a_fight_action() {
     }
 
     /// The bare asset's designated Fight, activated.
-    fn designated(session: &TestSession) -> TurnAction {
-        activate(session.state(), BARE)
+    fn designated(session: TestSession) -> TestSession {
+        session.activate(INV, BARE, 0)
     }
 
-    const BASIC: TurnAction = TurnAction::Fight {
-        investigator: INV,
-        enemy: GHOUL,
-    };
+    /// The basic Fight action, against the same enemy.
+    fn basic(session: TestSession) -> TestSession {
+        session.take(&TurnAction::Fight {
+            investigator: INV,
+            enemy: GHOUL,
+        })
+    }
 
     /// Everything from the skill test's start onward, as `Debug` strings.
     fn from_the_test_onward(events: &[Event]) -> Vec<String> {
@@ -412,8 +410,8 @@ fn a_designated_fight_is_a_fight_action() {
     /// stops at the commit window, because a `Lifetime::SkillTest` row is
     /// swept when the test resolves, so after resolution both paths read empty
     /// and the comparison would be vacuous.
-    fn rows_mid_test(session: TestSession, action: &TurnAction) -> usize {
-        let session = session.take(action);
+    fn rows_mid_test(session: TestSession, fight: fn(TestSession) -> TestSession) -> usize {
+        let session = fight(session);
         assert!(
             matches!(session.prompt().kind, InputKind::PickMultiple(_)),
             "expected the commit window with the test in flight; got {:?}",
@@ -422,39 +420,35 @@ fn a_designated_fight_is_a_fight_action() {
         session.state().recorded_modifiers.len()
     }
 
-    /// Take `action` and commit nothing, back to the turn menu.
-    fn resolve(session: TestSession, action: &TurnAction) -> TestSession {
-        let session = session.take(action).commit(&[]);
+    /// Take `fight` and commit nothing, back to the turn menu.
+    fn resolve(session: TestSession, fight: fn(TestSession) -> TestSession) -> TestSession {
+        let session = fight(session).commit(&[]);
         session.assert_at_turn_menu(INV);
         session
     }
 
-    let board = board_with_bare_asset();
-    let action = designated(&board);
-    let designated_fight = resolve(board, &action);
-    let basic = resolve(board_with_bare_asset(), &BASIC);
+    let designated_fight = resolve(board_with_bare_asset(), designated);
+    let basic_fight = resolve(board_with_bare_asset(), basic);
 
     assert_eq!(
         from_the_test_onward(designated_fight.events()),
-        from_the_test_onward(basic.events()),
+        from_the_test_onward(basic_fight.events()),
         "an unmodified designated Fight must resolve exactly as the basic \
          Fight action does",
     );
     assert_eq!(
         designated_fight.state().enemies[&GHOUL].damage,
-        basic.state().enemies[&GHOUL].damage,
+        basic_fight.state().enemies[&GHOUL].damage,
     );
     // Read while the test is still in flight: no bonus is printed, so there is
     // nothing to record on either path.
-    let board = board_with_bare_asset();
-    let action = designated(&board);
     assert_eq!(
-        rows_mid_test(board, &action),
+        rows_mid_test(board_with_bare_asset(), designated),
         0,
         "a designated Fight with no printed modifier records none",
     );
     assert_eq!(
-        rows_mid_test(board_with_bare_asset(), &BASIC),
+        rows_mid_test(board_with_bare_asset(), basic),
         0,
         "the basic Fight action carries no modification",
     );

@@ -18,13 +18,11 @@
 use std::sync::LazyLock;
 
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind,
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 use game_core::{assert_event, assert_no_event};
@@ -87,20 +85,10 @@ fn board(damage: u8, horror: u8) -> GameState {
         .build()
 }
 
-/// The mock asset's activation.
-fn activation(state: &GameState) -> TurnAction {
-    TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(state.in_play(INV, MODAL_HEAL_ON_SUCCESS)),
-        address: AbilityAddress::Printed(0),
-    }
-}
-
 /// Activate the mock asset and commit nothing to its test.
 fn activate(state: GameState) -> ApplyResult {
-    let action = activation(&state);
     TestSession::new(state, registries())
-        .take(&action)
+        .activate(INV, MODAL_HEAL_ON_SUCCESS, 0)
         .commit(&[])
         .finish()
 }
@@ -159,10 +147,9 @@ fn every_mode_dead_under_a_skill_test_skips_rather_than_rejecting() {
 fn a_modal_on_success_keeps_the_activating_cards_anchor_across_the_test() {
     // Both modes live, so the ChooseOne suspends instead of auto-resolving.
     let state = board(2, 2);
-    let action = activation(&state);
     let card = state.in_play(INV, MODAL_HEAL_ON_SUCCESS);
     let session = TestSession::new(state, registries())
-        .take(&action)
+        .activate(INV, MODAL_HEAL_ON_SUCCESS, 0)
         .commit(&[]);
     // The session rests at the `on_success` ChooseOne.
     let request = session.prompt();

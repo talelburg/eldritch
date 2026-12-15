@@ -28,13 +28,12 @@ use card_dsl::dsl::{
     self, ChaosSymbol, Cost, Determination, Effect, EventPattern, EventTiming, IntExpr,
     InvestigatorTarget, RevealClause, TokenOutcome, UsageLimit, UsagePeriod,
 };
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, TokenResolution,
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, TokenResolution,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession, TEST_INV};
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
@@ -206,14 +205,9 @@ fn a_cancelled_token_fires_no_reveal_clause() {
             .engaged_with(INV),
         registries(),
     );
-    let fight = TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(state.in_play(INV, SKULL_CLAUSE_FIGHT)),
-        address: AbilityAddress::Printed(0),
-    };
 
     let session = TestSession::new(state, registries())
-        .take(&fight)
+        .activate(INV, SKULL_CLAUSE_FIGHT, 0)
         .commit(&[]);
     let session = pick_cancel_and_redraw(session);
 
