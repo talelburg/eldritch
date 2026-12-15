@@ -216,13 +216,11 @@ mod tests {
         // The setup mulligan queue (phases.rs) is seeded from this filter, so a
         // Defeated/Resigned investigator is structurally excluded — it never
         // gets prompted. inv1 is Defeated, inv2 is Active; only inv2 survives.
-        let inv1 = InvestigatorId(1);
         let inv2 = InvestigatorId(2);
         let state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1).status(Status::Defeated))
             .with_seat(test_support::seat(2))
-            .with_seating([inv1, inv2])
             .build();
         assert_eq!(
             player_order(&state),
@@ -240,7 +238,6 @@ mod tests {
             .with_seat(test_support::seat(1).status(s1))
             .with_seat(test_support::seat(2).status(s2))
             .with_seat(test_support::seat(3).status(s3))
-            .with_seating([InvestigatorId(1), InvestigatorId(2), InvestigatorId(3)])
             .with_lead(InvestigatorId(lead))
             .build()
     }

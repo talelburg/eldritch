@@ -45,7 +45,6 @@ fn open_turn_respects_a_seating_already_set() {
         .with_seat(seat(1).at(HERE))
         .with_seat(seat(2).at(HERE))
         .with_location(test_support::location(HERE))
-        .with_seating([MINE, OTHER])
         .open_turn(MINE)
         .session()
         .take(&TurnAction::EndTurn);
@@ -66,7 +65,6 @@ fn turns_taken_composes_with_open_turn_in_either_order() {
             .with_seat(seat(1).at(HERE))
             .with_seat(seat(2).at(HERE))
             .with_location(test_support::location(HERE))
-            .with_seating([MINE, OTHER])
     };
     for builder in [
         board().turns_taken([MINE]).open_turn(OTHER),

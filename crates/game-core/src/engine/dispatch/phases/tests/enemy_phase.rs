@@ -259,11 +259,9 @@ fn enemy_phase_emits_phase_started_and_cascades_to_mythos_in_no_eligibility_case
     // 1 Active investigator, no engaged enemies. Auto-skip
     // cascades through both windows + enemy_phase_end +
     // Upkeep → Mythos.
-    let inv_id = InvestigatorId(1);
     let mut state = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
-        .with_seating([inv_id])
         .with_phase(Phase::Investigation)
         .build();
     let mut events = Vec::new();
@@ -329,7 +327,6 @@ fn enemy_phase_with_two_investigators_iterates_in_player_order() {
         .with_seat(test_support::seat(2))
         .with_enemy(e1)
         .with_enemy(e2)
-        .with_seating([id1, id2])
         .with_phase(Phase::Investigation)
         .build();
     let mut events = Vec::new();
@@ -370,7 +367,6 @@ fn enemy_phase_skips_eliminated_investigator_in_advance() {
         .with_enemy(e1)
         .with_enemy(e2)
         .with_enemy(e3)
-        .with_seating([id1, id2, id3])
         .with_phase(Phase::Investigation)
         .build();
     state.investigators.get_mut(&id2).unwrap().status = Status::Defeated;
@@ -404,7 +400,6 @@ fn enemy_phase_with_all_eliminated_opens_after_all_directly() {
     let mut state = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
-        .with_seating([id1])
         .with_phase(Phase::Investigation)
         .build();
     state.investigators.get_mut(&id1).unwrap().status = Status::Defeated;
@@ -433,7 +428,6 @@ fn enemy_phase_attack_lands_in_full_cascade() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
         .with_enemy(enemy)
-        .with_seating([inv_id])
         .with_phase(Phase::Investigation)
         .build();
     let mut events = Vec::new();
@@ -468,7 +462,6 @@ fn step_phase_from_enemy_does_not_emit_phase_ended_enemy() {
     let mut state = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
-        .with_seating([InvestigatorId(1)])
         .with_phase(Phase::Enemy)
         .build();
     // Use a state where Upkeep's cascade can complete (Active investigator exists).
@@ -528,7 +521,6 @@ fn enemy_phase_resumes_via_skip_input() {
         .with_seat(test_support::seat(1))
         .with_enemy(enemy)
         .with_phase(Phase::Enemy)
-        .with_seating([inv_id])
         .with_phase_anchor(EnemyPhaseFrame {
             resume: EnemyResume::BeforeInvestigatorAttacked(inv_id),
         })

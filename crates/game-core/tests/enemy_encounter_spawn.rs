@@ -73,7 +73,6 @@ fn enemy_encounter_card_spawns_via_the_disposition_frame() {
         .with_registries(registries())
         .with_seat(seat(1).at(HERE))
         .with_location(test_support::location(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,

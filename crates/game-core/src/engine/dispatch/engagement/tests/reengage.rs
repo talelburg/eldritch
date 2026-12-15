@@ -15,7 +15,6 @@ fn engage_or_report_tie_engages_sole_co_located_survivor() {
         .with_seat(survivor)
         .with_location(location(1))
         .with_enemy(enemy)
-        .with_seating([surv])
         .build();
     let mut events = Vec::new();
 
@@ -34,7 +33,6 @@ fn engage_or_report_tie_no_co_located_investigator_leaves_unengaged() {
     let mut state = GameStateBuilder::default()
         .with_location(location(1))
         .with_enemy(enemy)
-        .with_seating([])
         .build();
     let mut events = Vec::new();
 
@@ -61,7 +59,6 @@ fn engage_or_report_tie_reports_a_tie_and_engages_nobody() {
         .with_seat(test_support::seat(3).at(loc))
         .with_location(location(1))
         .with_enemy(enemy)
-        .with_seating([lead, other]) // lead first
         .build();
     let mut events = Vec::new();
 
@@ -78,7 +75,6 @@ fn engage_or_report_tie_reports_a_tie_and_engages_nobody() {
 
 #[test]
 fn engage_or_report_tie_exhausted_enemy_does_not_engage() {
-    let surv = InvestigatorId(2);
     let loc = LocationId(1);
     let survivor = test_support::seat(2).at(loc);
     // exhausted unengaged enemy does not engage (RR p.10)
@@ -88,7 +84,6 @@ fn engage_or_report_tie_exhausted_enemy_does_not_engage() {
         .with_seat(survivor)
         .with_location(location(1))
         .with_enemy(enemy)
-        .with_seating([surv])
         .build();
     let mut events = Vec::new();
 
@@ -132,7 +127,6 @@ fn engage_or_report_tie_bearer_only_picks_the_bearer_over_the_lead() {
         .with_seat(test_support::seat(lead.0).at(loc))
         .with_seat(test_support::seat(bearer.0).at(loc))
         .with_enemy(enemy)
-        .with_seating([lead, bearer])
         .build();
     let mut events = Vec::new();
 

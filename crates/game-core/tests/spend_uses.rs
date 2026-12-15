@@ -139,8 +139,7 @@ fn board(
         GameStateBuilder::new()
             .with_registries(registries())
             .with_seat(holder.deck(["filler-card"]))
-            .with_seat(seat(OWNER.0).deck(["filler-card"]))
-            .with_seating([HOLDER, OWNER]),
+            .with_seat(seat(OWNER.0).deck(["filler-card"])),
     )
     .with_act_deck([act(act_code, 99)])
     .build();

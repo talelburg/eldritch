@@ -130,7 +130,6 @@ fn registries() -> Registries {
 }
 
 const ME: InvestigatorId = InvestigatorId(1);
-const TEAMMATE: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 const THERE: LocationId = LocationId(11);
 
@@ -150,7 +149,6 @@ fn me() -> Seat {
 fn board_of(me: Seat, teammate: Seat) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
-        .with_seating([ME, TEAMMATE])
         .open_turn(ME)
         .with_seat(me)
         .with_seat(teammate)

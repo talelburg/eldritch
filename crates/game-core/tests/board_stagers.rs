@@ -262,7 +262,6 @@ fn a_spawn_after_staging_enemy_zero_mints_a_fresh_id() {
         .with_seat(seat(1).at(HERE))
         .with_location(location(HERE))
         .with_enemy(enemy(0).at(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,

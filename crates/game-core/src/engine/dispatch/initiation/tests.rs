@@ -231,7 +231,6 @@ fn state() -> GameState {
                 .hand([COSTED_EVENT]),
         )
         .with_location(location(LOCATION))
-        .with_seating([CONTROLLER])
         .with_round(1)
         .build()
 }

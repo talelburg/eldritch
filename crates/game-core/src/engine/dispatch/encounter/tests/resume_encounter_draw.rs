@@ -26,7 +26,6 @@ fn drawing_board() -> GameStateBuilder {
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
-        .with_seating([InvestigatorId(1)])
         .with_mythos_draw_remaining([InvestigatorId(1)])
 }
 

@@ -10,12 +10,10 @@ mod turn_end;
 /// Two investigators mid-`Investigation`, with `whose` holding the open
 /// turn. `dying` is the one about to be defeated.
 fn two_investigator_open_turn(whose: InvestigatorId) -> GameState {
-    let (a, b) = (InvestigatorId(1), InvestigatorId(2));
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).actions(2))
         .with_seat(test_support::seat(2).actions(2))
-        .with_seating([a, b])
         .open_turn(whose)
         .build()
 }

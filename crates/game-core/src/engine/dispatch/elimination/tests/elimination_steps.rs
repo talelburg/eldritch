@@ -93,7 +93,6 @@ fn elimination_step3_disengages_then_reengages_ready_enemy_onto_survivor() {
         .with_seat(test_support::seat(2).at(loc))
         .with_location(location(1))
         .with_enemy(enemy)
-        .with_seating([dead, surv])
         .build();
     let mut events = Vec::new();
 
@@ -131,7 +130,6 @@ fn elimination_step3_solo_defeat_leaves_enemy_unengaged() {
         .with_seat(test_support::seat(1).at(loc))
         .with_location(location(1))
         .with_enemy(enemy)
-        .with_seating([dead])
         .build();
     let mut events = Vec::new();
 
@@ -166,7 +164,6 @@ fn three_beside_an_enemy_engaged_with(
         .with_seat(test_support::seat(3).at(HERE))
         .with_location(location(HERE))
         .with_enemy(enemy(1).at(HERE).engaged_with(engaged))
-        .with_seating([InvestigatorId(1), InvestigatorId(2), InvestigatorId(3)])
         .open_turn(turn)
         .session()
 }
@@ -272,7 +269,6 @@ fn elimination_runs_on_horror_defeat_too() {
         .with_seat(test_support::seat(2).at(loc))
         .with_location(location(1))
         .with_enemy(enemy)
-        .with_seating([dead, surv])
         .build();
     let mut events = Vec::new();
 
@@ -295,7 +291,6 @@ fn elimination_runs_on_horror_defeat_too() {
 #[test]
 fn elimination_step3_exhausted_engaged_enemy_disengages_but_does_not_reengage() {
     let dead = InvestigatorId(1);
-    let surv = InvestigatorId(2);
     let loc = LocationId(1);
 
     // does not re-engage even with a co-located survivor
@@ -307,7 +302,6 @@ fn elimination_step3_exhausted_engaged_enemy_disengages_but_does_not_reengage() 
         .with_seat(test_support::seat(2).at(loc))
         .with_location(location(1))
         .with_enemy(enemy)
-        .with_seating([dead, surv])
         .build();
     let mut events = Vec::new();
 

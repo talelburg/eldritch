@@ -29,7 +29,6 @@ fn open_turn_leaves_investigator_turn_frame_on_top() {
     let mut state = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
-        .with_seating([InvestigatorId(1)])
         .with_phase(Phase::Investigation)
         .build();
 
@@ -71,7 +70,6 @@ fn mulligan_completion_kicks_off_investigation_phase() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
         .with_phase(Phase::Investigation)
-        .with_seating([InvestigatorId(1)])
         .with_mulligan_remaining([InvestigatorId(1)])
         .session()
         // Keep the hand.
@@ -104,11 +102,9 @@ fn investigation_anchor_pushed_and_persists_through_turn() {
     // The Investigation driver pushes its anchor at entry; it persists
     // beneath the open-action turn after the framework windows
     // auto-skip closed.
-    let id = InvestigatorId(1);
     let mut state = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
-        .with_seating([id])
         .with_phase(Phase::Investigation)
         .build();
     let mut events = Vec::new();
@@ -134,7 +130,6 @@ fn investigation_phase_emits_phase_started_and_asks_who_goes_first() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
         .with_seat(test_support::seat(2))
-        .with_seating([InvestigatorId(1), InvestigatorId(2)])
         .with_phase(Phase::Mythos)
         .build();
 
@@ -210,7 +205,6 @@ fn investigation_phase_skips_defeated_lead_and_picks_first_active() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
         .with_seat(test_support::seat(2))
-        .with_seating([InvestigatorId(1), InvestigatorId(2)])
         .with_phase(Phase::Mythos)
         .build();
     state
@@ -291,7 +285,6 @@ fn end_turn_rotates_to_next_active_and_opens_turn_window() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
         .with_seat(test_support::seat(2))
-        .with_seating([InvestigatorId(1), InvestigatorId(2)])
         .open_turn(InvestigatorId(1))
         .session()
         .take(&TurnAction::EndTurn);
@@ -329,7 +322,6 @@ fn step_phase_emits_no_phase_ended() {
     let mut state = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
-        .with_seating([InvestigatorId(1)])
         .with_phase(Phase::Investigation)
         .build();
 
@@ -354,7 +346,6 @@ fn investigation_entry_emits_phase_started_then_windows_then_lead_active() {
     let mut state = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
-        .with_seating([InvestigatorId(1)])
         .with_phase(Phase::Mythos)
         .build();
 
@@ -387,7 +378,9 @@ fn the_next_turn_goes_to_the_first_investigator_who_has_not_taken_one() {
     let (first_seat, lead) = (InvestigatorId(1), InvestigatorId(2));
     let session = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
-        .with_two_seats_led_by_the_second(test_support::seat(1), test_support::seat(2))
+        .with_seat(test_support::seat(1))
+        .with_seat(test_support::seat(2))
+        .with_lead(lead)
         .open_turn(first_seat)
         .session()
         .take(&TurnAction::EndTurn);
@@ -416,7 +409,6 @@ fn an_investigator_eliminated_on_their_turn_is_not_offered_another() {
         .with_seat(test_support::seat(1).at(HERE))
         // 7 + 1 = 8, the stock health.
         .with_seat(test_support::seat(2).at(HERE).harm(7, 0))
-        .with_seating([first_seat, dying])
         .with_enemy(test_support::enemy(1).attack_damage(1).engaged_with(dying))
         .open_turn(dying)
         .session()
