@@ -33,7 +33,7 @@ const ATTACKER: EnemyId = EnemyId(7);
 
 #[test]
 fn enemy_01102_forced_ack_anchors_to_the_attacking_enemy() {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
         .with_seat(seat(1).at(HERE))
@@ -47,8 +47,8 @@ fn enemy_01102_forced_ack_anchors_to_the_attacking_enemy() {
         // for the effect to have the potential to change the game state (RR
         // p.2 initiation).
         .with_agenda_deck(["01105"])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
 
     // Ending the turn runs into the Enemy phase, where the Acolyte attacks.
     let session = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn);

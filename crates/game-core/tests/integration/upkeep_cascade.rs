@@ -37,7 +37,7 @@ fn deck_code(i: u32) -> CardCode {
 /// advances the terminal agenda: these tests are about Upkeep, and a scenario
 /// that ends mid-cascade would test something else.
 fn setup() -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         // Something for the Mythos step-1.4 prompt to be pending over. These tests
@@ -53,11 +53,10 @@ fn setup() -> GameState {
             // Terminal: last in the deck. Its reverse reaches R1.
             act(test_support::terminal_code(1), 2),
         ])
-        .build();
-    // `seat_and_open` places roster investigators at `starting_location` and
-    // reveals it; point it at the already-revealed location above.
-    state.starting_location = Some(LocationId(10));
-    state
+        // `seat_and_open` places roster investigators here and reveals it;
+        // point it at the already-revealed location above.
+        .with_starting_location(LocationId(10))
+        .build()
 }
 
 /// A one-investigator roster holding 6 cards: `seat_and_open` draws 5 for the

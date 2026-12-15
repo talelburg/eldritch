@@ -854,8 +854,8 @@ async fn a_hand_card_in_the_dock_can_be_committed_while_the_panel_is_up() {
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(1)]))
         .with_encounter_deck([ROTTING_REMAINS])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     let seeded = test_support::TestSession::new(state, cards::TEST_REGISTRIES)
         .take(&TurnAction::Resource { investigator: INV })
         .finish();

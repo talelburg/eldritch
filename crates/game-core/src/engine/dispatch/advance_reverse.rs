@@ -205,8 +205,8 @@ mod tests {
             .with_seat(test_support::seat(1))
             .with_seating([InvestigatorId(1)])
             .with_agenda_deck(deck)
+            .with_interactive_acknowledge(interactive)
             .build();
-        state.interactive_acknowledge = interactive;
         // An AdvanceReverse frame as advance_agenda would push it (leaving = a1).
         // Agenda advances are always Forced.
         state.continuations.push(AdvanceReverseFrame {
@@ -227,8 +227,8 @@ mod tests {
             .with_seat(test_support::seat(1))
             .with_seating([InvestigatorId(1)])
             .with_act_deck([act("_c1", 1), act("_c2", 2)])
+            .with_interactive_acknowledge(interactive)
             .build();
-        state.interactive_acknowledge = interactive;
         state.continuations.push(AdvanceReverseFrame {
             deck: AdvanceDeck::Act,
             from: 0,
@@ -327,8 +327,8 @@ mod tests {
             // it: the real trigger (the Ghoul Priest's defeat) is scenario
             // content this crate cannot reach.
             .with_act_deck([objective_act(test_support::terminal_code(1))])
+            .with_interactive_acknowledge(true)
             .build();
-        state.interactive_acknowledge = true;
         state.continuations.push(AdvanceReverseFrame {
             deck: AdvanceDeck::Act,
             from: 0,

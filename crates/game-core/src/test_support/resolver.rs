@@ -825,14 +825,13 @@ mod tests {
     #[test]
     fn flag_on_confirming_the_acknowledge_resolves_the_test() {
         let inv = InvestigatorId(1);
-        let mut state = GameStateBuilder::new()
+        let state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1))
             .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
             .open_turn(inv)
+            .with_interactive_acknowledge(true)
             .build();
-        // No builder setter for the acknowledge flag.
-        state.interactive_acknowledge = true;
 
         let session = TestSession::new(state, TEST_REGISTRIES)
             .test_skill(inv, SkillKind::Willpower, 2)

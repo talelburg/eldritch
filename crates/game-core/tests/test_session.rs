@@ -811,8 +811,10 @@ fn assert_at_encounter_draw_at_the_turn_menu_panics() {
 /// reply policy set ahead of the step.
 #[test]
 fn confirm_acknowledges_a_pause() {
-    let mut state = board().open_turn(INV).build();
-    state.interactive_acknowledge = true;
+    let state = board()
+        .open_turn(INV)
+        .with_interactive_acknowledge(true)
+        .build();
     let session = TestSession::new(state, registries())
         .resolve_choices(|c| {
             c.commit_cards(&[]);
@@ -1224,7 +1226,7 @@ fn assign_naming_an_empty_share_panics() {
 /// The session at the first prompt the end of the round opens, with the cards
 /// `in_play` and `interactive_acknowledge` as given.
 fn round_end(in_play: &[&str], interactive: bool) -> TestSession {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(registries())
         // A card for Upkeep's draw, so no empty-deck horror lands first.
         .with_seat(
@@ -1235,8 +1237,8 @@ fn round_end(in_play: &[&str], interactive: bool) -> TestSession {
         )
         .with_location(test_support::location(HERE))
         .open_turn(INV)
+        .with_interactive_acknowledge(interactive)
         .build();
-    state.interactive_acknowledge = interactive;
     TestSession::new(state, registries()).take(&TurnAction::EndTurn)
 }
 

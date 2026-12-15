@@ -116,13 +116,12 @@ fn choice_revelation() -> Vec<Ability> {
 fn board() -> GameState {
     let location = test_support::location(HERE).code(PROBE_LOCATION);
 
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(registries())
         .with_location(location)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .build();
-    state.starting_location = Some(HERE);
-    state
+        .with_starting_location(HERE)
+        .build()
 }
 
 /// Seed the encounter deck in draw order (top of deck = index 0), replacing

@@ -225,15 +225,15 @@ fn a_pick_from_a_searched_deck_is_headed_hidden() {
 /// Deduction in hand, their turn open, against a `+0` bag, and the acknowledge
 /// pause on, as the server plays.
 fn investigating() -> LiveGame {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).shroud(2).clues(3))
         .with_seat(seat(1).at(HERE).hand([PERCEPTION, DEDUCTION]))
         .with_seating([INV])
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     let mut live = live_at(&TestSession::new(state, TEST_REGISTRIES));
     let investigate = take(&live, &TurnAction::Investigate { investigator: INV });
     answer(&mut live, TAL, investigate);

@@ -511,10 +511,14 @@ mod tests {
 
     /// A state holding the investigator [`live_branch`] pays out to.
     fn state_with_investigator() -> GameState {
+        investigator_builder().build()
+    }
+
+    /// [`state_with_investigator`] unbuilt.
+    fn investigator_builder() -> GameStateBuilder {
         GameStateBuilder::default()
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1))
-            .build()
     }
 
     #[test]
@@ -600,8 +604,9 @@ mod tests {
         let effect = dsl::choose_one([("Only", live_branch())]);
         let ctx = EvalContext::for_controller(InvestigatorId(1));
 
-        let mut state = state_with_investigator();
-        state.interactive_acknowledge = true;
+        let mut state = investigator_builder()
+            .with_interactive_acknowledge(true)
+            .build();
         let mut events = Vec::new();
         let out = {
             let mut cx = Cx::for_test(&mut state, &mut events);
@@ -703,6 +708,11 @@ mod tests {
     /// (enemy 1) there, and a [`test_support::TEST_ASSET`] in play (find it
     /// with [`asset`]).
     fn labelled_board() -> GameState {
+        labelled_builder().build()
+    }
+
+    /// [`labelled_board`] unbuilt.
+    fn labelled_builder() -> GameStateBuilder {
         GameStateBuilder::default()
             .with_registries(TEST_REGISTRIES)
             .with_location(location(HERE).name("Study"))
@@ -712,7 +722,6 @@ mod tests {
                     .in_play([test_support::TEST_ASSET]),
             )
             .with_enemy(enemy(1).name("Test Lurker"))
-            .build()
     }
 
     /// The instance id of [`labelled_board`]'s in-play asset.
@@ -835,8 +844,9 @@ mod tests {
     #[test]
     fn grounded_choice_surfaces_a_lone_candidate_under_the_interactive_flag() {
         // In human play a lone candidate is a one-option pick.
-        let mut state = labelled_board();
-        state.interactive_acknowledge = true;
+        let state = labelled_builder()
+            .with_interactive_acknowledge(true)
+            .build();
         let ctx = EvalContext::for_controller(InvestigatorId(1));
         let out = resolve_grounded_choice(
             &state,

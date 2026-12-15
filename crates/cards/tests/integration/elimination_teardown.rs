@@ -90,6 +90,11 @@ fn hurt_with_threat(damage: u8, threat: &[(&str, u8)]) -> Seat {
 /// has drawn already) keeps the game running and holds a spare deck card for
 /// Upkeep step 4.4's draw.
 fn drawing_grasping_hands(investigator: Seat, survivor: bool) -> GameState {
+    grasping_hands_board(investigator, survivor).build()
+}
+
+/// The board [`drawing_grasping_hands`] builds, for a test that stages more on it.
+fn grasping_hands_board(investigator: Seat, survivor: bool) -> GameStateBuilder {
     let builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
@@ -110,7 +115,6 @@ fn drawing_grasping_hands(investigator: Seat, survivor: bool) -> GameState {
         .with_mythos_draw_remaining([INV])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(-2)]))
         .with_encounter_deck([GRASPING_HANDS])
-        .build()
 }
 
 /// Draw the top encounter card for investigator 1, committing `commit` at the
@@ -375,8 +379,9 @@ fn interactive_elimination_with_a_clueless_cover_up_raises_no_acknowledge() {
     // declaration as the game's end, so the initiation gate must hold there
     // too: with no clues the Forced does not initiate, and the acknowledge
     // `interactive_acknowledge` would otherwise raise never appears.
-    let mut state = drawing_grasping_hands(hurt_with_threat(7, &[(COVER_UP, 0)]), false);
-    state.interactive_acknowledge = true;
+    let state = grasping_hands_board(hurt_with_threat(7, &[(COVER_UP, 0)]), false)
+        .with_interactive_acknowledge(true)
+        .build();
 
     // Two unrelated prompts on the way: `interactive_acknowledge` also pauses
     // on the drawn card, before its revelation, and on the skill-test result,

@@ -25,7 +25,7 @@ const LEAD: InvestigatorId = InvestigatorId(1);
 fn state_on_agenda_01105() -> GameState {
     // A filler deck card so Upkeep step 4.4's draw doesn't deal empty-deck
     // horror.
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).deck(["01088"]))
         .open_turn(LEAD)
@@ -35,9 +35,8 @@ fn state_on_agenda_01105() -> GameState {
         // prints a doom threshold of 3.
         .with_agenda_deck(["01105"])
         .with_agenda_doom(2)
-        .build();
-    state.interactive_acknowledge = true;
-    state
+        .with_interactive_acknowledge(true)
+        .build()
 }
 
 /// Advance 01105 for real and acknowledge its flip, so the session

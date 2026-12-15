@@ -21,7 +21,7 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    ChaosBag, ChaosToken, EffectOrigin, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    ChaosBag, ChaosToken, EffectOrigin, GameStateBuilder, InvestigatorId, LocationId,
     ModifierTarget, SkillKind,
 };
 use game_core::test_support::{self, seat, test_investigator_card, MockRegistry, TestSession};
@@ -64,18 +64,17 @@ fn registries() -> Registries {
 /// The investigator printed as `code`, at `HERE`, with `horror` horror on
 /// them, drawing only `[elder_sign]`, with play at their turn menu.
 fn session(code: &str, horror: u8) -> TestSession {
-    TestSession::new(board(code, horror), registries())
+    TestSession::new(board(code, horror).build(), registries())
 }
 
 /// The board [`session`] starts from.
-fn board(code: &str, horror: u8) -> GameState {
+fn board(code: &str, horror: u8) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(seat(1).as_card(code).at(HERE).harm(0, horror))
         .with_location(test_support::location(HERE))
         .with_chaos_bag(ChaosBag::new([ChaosToken::ElderSign]))
         .open_turn(INV)
-        .build()
 }
 
 /// A difficulty-1 willpower test, committing nothing, run to the end.
@@ -133,8 +132,9 @@ fn horror_placed_at_st4_counts_at_st5() {
 /// test frame is still open.
 #[test]
 fn the_elder_sign_row_is_named_after_the_token() {
-    let mut state = board(COUNTS_HORROR, 2);
-    state.interactive_acknowledge = true;
+    let state = board(COUNTS_HORROR, 2)
+        .with_interactive_acknowledge(true)
+        .build();
     let session = TestSession::new(state, registries())
         .test_skill(INV, SkillKind::Willpower, 1)
         .commit(&[]);

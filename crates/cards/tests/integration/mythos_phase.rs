@@ -77,6 +77,7 @@ const ANCIENT_EVILS: &str = "01166";
 const FLESH_EATER: &str = "01118";
 /// The Attic — Flesh-Eater's spawn location, and where the roster is seated.
 const ATTIC: &str = "01113";
+const ATTIC_ID: LocationId = LocationId(10);
 /// Beat Cop — *"\[fast\] Discard Beat Cop: Deal 1 damage to an enemy at your
 /// location."*
 const BEAT_COP: &str = "01018";
@@ -95,27 +96,24 @@ const INV2: InvestigatorId = InvestigatorId(2);
 /// invalidate the "no agenda ever advances" premise in the module docs. No
 /// investigators — callers supply the roster to
 /// [`seat_and_open`](engine::seat_and_open), whose setup shuffles the
-/// encounter deck. Returns the minted [`LocationId`] alongside, since
-/// `add_location` mints it.
+/// encounter deck. The Attic is [`ATTIC_ID`], unrevealed until
+/// `seat_and_open` places the roster there.
 ///
-/// The Attic is built **through the engine from its own corpus metadata**
-/// (`GameState::add_location`, the same call The Gathering's `setup` makes),
-/// not hand-stamped onto a stock location: shroud, printed clues and victory
-/// come off card 01113 rather than from a fixture wearing its code, which is
-/// the impersonation ADR 0016 forbids. Its *"**Forced** - After you enter the
+/// The Attic is staged **printed**, from its own corpus metadata: shroud,
+/// printed clues and victory come off card 01113 rather than from a fixture
+/// wearing its code, which is the impersonation ADR 0016 forbids. Its *"**Forced** - After you enter the
 /// Attic: Take 1 horror."* is live in the registry and simply never
 /// fires — only the Move action emits `EnteredLocation`, and `seat_and_open`
 /// *places* the roster rather than moving it.
-fn board(encounter: &[&str]) -> (GameState, LocationId) {
-    let mut state = GameStateBuilder::new()
+fn board(encounter: &[&str]) -> GameState {
+    GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_agenda_deck([RISE_OF_THE_GHOULS])
         .with_encounter_deck(encounter.iter().copied())
-        .build();
-    let attic = state.add_location(cards::by_code(ATTIC).expect("Attic 01113 in corpus"));
-    state.starting_location = Some(attic);
-    (state, attic)
+        .with_location(test_support::location(ATTIC_ID).as_card(ATTIC).unrevealed())
+        .with_starting_location(ATTIC_ID)
+        .build()
 }
 
 /// Seat `roster` on `state` through `seat_and_open`, and keep every opening
@@ -170,7 +168,7 @@ fn setup_two_investigators_at_mythos_draw(state: GameState) -> TestSession {
 
 #[test]
 fn mythos_phase_resolves_single_treachery() {
-    let (base, _) = board(&[ANCIENT_EVILS]);
+    let base = board(&[ANCIENT_EVILS]);
 
     let drawing = setup_at_mythos_draw(base);
     drawing.assert_at_encounter_draw();
@@ -238,7 +236,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     // seat_and_open (called inside setup_at_mythos_draw) places the investigator
     // at starting_location = the Attic, which is where Flesh-Eater spawns, so
     // the spawned enemy engages them.
-    let (base, attic) = board(&[FLESH_EATER]);
+    let base = board(&[FLESH_EATER]);
 
     let drawing = setup_at_mythos_draw(base);
     assert_eq!(drawing.state().phase, Phase::Mythos);
@@ -253,7 +251,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
         "one enemy must be in play after spawn",
     );
     let enemy = state.enemies.values().next().unwrap();
-    assert_eq!(enemy.current_location, Some(attic));
+    assert_eq!(enemy.current_location, Some(ATTIC_ID));
     assert_eq!(enemy.engaged_with, Some(INV1));
     assert!(
         !state
@@ -268,7 +266,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
         session.finish().events,
         Event::EnemySpawned { code, location, engaged_with, .. }
             if *code == CardCode::new(FLESH_EATER)
-                && *location == attic
+                && *location == ATTIC_ID
                 && *engaged_with == Some(INV1)
     );
 }
@@ -282,7 +280,7 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
     // advances the cursor to inv2 and stays in Mythos.
     // Both investigators are seated at the Attic (starting_location) by
     // seat_and_open; no pre-seating needed.
-    let drawing = setup_two_investigators_at_mythos_draw(board(&[]).0)
+    let drawing = setup_two_investigators_at_mythos_draw(board(&[]))
         // Seed the controlled draw order *after* seat_and_open's shuffle:
         // inv1 draws the enemy; inv2 draws a plain treachery afterward. The
         // draw prompt does not depend on the deck, so it stands.
@@ -348,7 +346,7 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
 #[test]
 fn mythos_phase_multi_investigator_player_order() {
     // Two treacheries — one per investigator.
-    let (base, _) = board(&[ANCIENT_EVILS, ANCIENT_EVILS]);
+    let base = board(&[ANCIENT_EVILS, ANCIENT_EVILS]);
 
     let drawing = setup_two_investigators_at_mythos_draw(base);
 
@@ -381,7 +379,7 @@ fn mythos_phase_multi_investigator_player_order() {
 
 #[test]
 fn mythos_phase_full_round_chain() {
-    let (base, _) = board(&[ANCIENT_EVILS]);
+    let base = board(&[ANCIENT_EVILS]);
 
     let drawing = setup_at_mythos_draw(base);
     // Confirm the round bumped on Mythos entry.
@@ -407,7 +405,7 @@ fn mythos_phase_full_round_chain() {
 #[test]
 fn mythos_draw_rejects_when_initial_deck_and_discard_both_empty() {
     // Deck and discard both empty from `board()`; nothing seeds either.
-    let drawing = setup_at_mythos_draw(board(&[]).0);
+    let drawing = setup_at_mythos_draw(board(&[]));
     assert_eq!(drawing.state().phase, Phase::Mythos);
     assert_eq!(drawing.state().current_encounter_drawer(), Some(INV1));
 
@@ -455,7 +453,7 @@ fn at_mythos_draw_with_beat_cop_in_play() -> TestSession {
     // already gave the seated investigator card instance 0, and a second card
     // sharing that id resolves to the investigator instead — the ability
     // lookup then finds no printed index 1 and the window silently auto-skips.
-    setup_at_mythos_draw(board(&[FLESH_EATER]).0).edit_state(|state| {
+    setup_at_mythos_draw(board(&[FLESH_EATER])).edit_state(|state| {
         let instance = state.card_instance_ids.mint();
         state
             .investigators

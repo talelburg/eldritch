@@ -136,11 +136,16 @@ const HERE: LocationId = LocationId(10);
 /// or her deck or play area."*); every other threat-area card here is the
 /// encounter deck's — the owner the seat gives each by its printed card.
 fn board(code: &str, clues_on_card: u8, in_threat_area: bool) -> GameState {
-    board_seated(seat(1), code, clues_on_card, in_threat_area)
+    board_seated(seat(1), code, clues_on_card, in_threat_area).build()
 }
 
-/// [`board`] with the investigator seated as `seated`.
-fn board_seated(seated: Seat, code: &str, clues_on_card: u8, in_threat_area: bool) -> GameState {
+/// [`board`] unbuilt, with the investigator seated as `seated`.
+fn board_seated(
+    seated: Seat,
+    code: &str,
+    clues_on_card: u8,
+    in_threat_area: bool,
+) -> GameStateBuilder {
     let card = (code, clues(clues_on_card));
     let seated = seated.at(HERE);
     let seated = if in_threat_area {
@@ -153,7 +158,6 @@ fn board_seated(seated: Seat, code: &str, clues_on_card: u8, in_threat_area: boo
         .with_seat(seated)
         .with_location(test_support::location(HERE))
         .open_turn(INV)
-        .build()
 }
 
 #[test]
@@ -243,7 +247,7 @@ fn elimination_without_a_step_zero_ability_still_runs_its_steps() {
     // The other side of the fork in `apply_investigator_elimination`: with nothing
     // for step 0 to fire, elimination stays synchronous. Steps 1–6 must land
     // identically either way.
-    let state = board_seated(seat(1).clues(2), "plain-card", 0, true);
+    let state = board_seated(seat(1).clues(2), "plain-card", 0, true).build();
 
     let ApplyResult {
         state,
@@ -281,9 +285,9 @@ fn interactive_elimination_acknowledges_step_zero_before_running_the_steps() {
     // `AcknowledgeForced`, elimination *suspends* mid-sequence, and steps 1–6
     // run only once the player has acknowledged. The resumability the
     // `Elimination` frame exists for.
-    let mut state = board(WEAKNESS, 3, true);
-    // No builder setter stages `interactive_acknowledge`.
-    state.interactive_acknowledge = true;
+    let state = board_seated(seat(1), WEAKNESS, 3, true)
+        .with_interactive_acknowledge(true)
+        .build();
     let weakness = state.card(INV, WEAKNESS);
     let paused = TestSession::new(state, registries()).take_damage(INV, 8);
 

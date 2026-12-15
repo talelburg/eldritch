@@ -38,7 +38,7 @@ const PADDED_HAND: usize = 11;
 /// a chaos bag, and two-card act/agenda decks ending in a terminal card. Phase =
 /// Mythos, round = 0 — ready for [`engine::seat_and_open`].
 fn setup() -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         // Something for the Mythos step-1.4 prompt to be pending over; these tests
@@ -54,9 +54,8 @@ fn setup() -> GameState {
             // Terminal: last in the deck. Its reverse reaches R1.
             act(test_support::terminal_code(1), 2),
         ])
-        .build();
-    state.starting_location = Some(LocationId(10));
-    state
+        .with_starting_location(LocationId(10))
+        .build()
 }
 
 /// A one-investigator roster holding 6 cards: `seat_and_open` draws 5 for the

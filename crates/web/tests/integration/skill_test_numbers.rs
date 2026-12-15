@@ -55,11 +55,9 @@ fn board(roland: impl Into<Seat<AnyKind>>, token: ChaosToken) -> TestSession {
         .with_location(location(HERE).shroud(3).clues(2))
         .with_chaos_bag(ChaosBag::new([token]))
         .open_turn(INV)
+        .with_interactive_acknowledge(true)
         .session()
-        .edit_state(|state| {
-            state.interactive_acknowledge = true;
-            state.token_modifiers.skull = -2;
-        })
+        .edit_state(|state| state.token_modifiers.skull = -2)
 }
 
 /// Roland with a Flashlight and a Magnifying Glass, investigating with the

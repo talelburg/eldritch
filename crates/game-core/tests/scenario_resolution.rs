@@ -87,7 +87,7 @@ fn registries() -> Registries {
 /// encounter card, and two-card act and agenda decks whose **last** card is the
 /// synthetic terminal card (ADR 0013) — act → R1, agenda → R2.
 fn setup() -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_scenario_id(ScenarioId::new(SCENARIO_ID))
@@ -100,11 +100,10 @@ fn setup() -> GameState {
             act(format!("{PREFIX}act_1"), 2),
             act(test_support::terminal_code(1), 2),
         ])
-        .build();
-    // `seat_and_open` places roster investigators at `starting_location` and
-    // reveals it; point it at the already-revealed location above.
-    state.starting_location = Some(LocationId(10));
-    state
+        // `seat_and_open` places roster investigators here and reveals it;
+        // point it at the already-revealed location above.
+        .with_starting_location(LocationId(10))
+        .build()
 }
 
 /// No-op: these tests assert on the ending being latched and the event emitted,

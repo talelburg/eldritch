@@ -94,11 +94,9 @@ fn use_ability(session: TestSession, code: &str, index: u8) -> TestSession {
 }
 
 /// Commit `codes`, then stop at the pause between the result and its
-/// consequences.
+/// consequences: `session` was staged with the interactive acknowledge on.
 fn commit_to_the_pause(session: TestSession, codes: &[&str]) -> TestSession {
-    let session = session
-        .edit_state(|state| state.interactive_acknowledge = true)
-        .commit(codes);
+    let session = session.commit(codes);
     let test = session.state().current_skill_test().expect("a paused test");
     assert!(test.resolved.is_some(), "{:?}", session.prompt());
     session
@@ -189,6 +187,7 @@ fn the_token_and_a_played_lucky_are_named() {
 #[test]
 fn a_token_worth_nothing_is_listed() {
     let session = board(seat(1).at(HERE), ChaosToken::Numeric(0))
+        .with_interactive_acknowledge(true)
         .session()
         .test_skill(INV, SkillKind::Intellect, 3);
     assert_eq!(total(&session).contributions, [], "before the token");
@@ -223,6 +222,7 @@ fn a_skull_is_named_with_its_value() {
 fn rolands_elder_sign_is_the_tokens() {
     let session = commit_to_the_pause(
         board(seat(1).as_card(ROLAND).at(HERE), ChaosToken::ElderSign)
+            .with_interactive_acknowledge(true)
             .session()
             .test_skill(INV, SkillKind::Willpower, 3),
         &[],
@@ -380,6 +380,7 @@ fn cards_in_play_committed_and_previewed_are_told_apart() {
 fn an_auto_fail_token_is_the_cause_and_the_rest_stays_listed() {
     let session = commit_to_the_pause(
         board(seat(1).at(HERE).hand([PERCEPTION]), ChaosToken::AutoFail)
+            .with_interactive_acknowledge(true)
             .session()
             .test_skill(INV, SkillKind::Intellect, 3),
         &[PERCEPTION],
@@ -412,6 +413,7 @@ fn wendys_elder_sign_is_the_cause_on_the_difficulty() {
             seat(1).as_card(WENDY).at(HERE).in_play([WENDYS_AMULET]),
             ChaosToken::ElderSign,
         )
+        .with_interactive_acknowledge(true)
         .session()
         .test_skill(INV, SkillKind::Willpower, 9),
         &[],
@@ -444,6 +446,7 @@ fn under_the_necronomicon_the_drawn_elder_sign_is_the_cause() {
                 .threat_area([(NECRONOMICON, horror(3))]),
             ChaosToken::ElderSign,
         )
+        .with_interactive_acknowledge(true)
         .session()
         .test_skill(INV, SkillKind::Willpower, 3),
         &[],
@@ -469,6 +472,7 @@ fn at_the_acknowledge_pause_the_stored_verdict_carries_its_breakdowns() {
             .in_play([MAGNIFYING_GLASS]),
         ChaosToken::Numeric(-1),
     )
+    .with_interactive_acknowledge(true)
     .session();
     let flashlight = session.state().in_play(INV, FLASHLIGHT);
     let glass = session.state().in_play(INV, MAGNIFYING_GLASS);

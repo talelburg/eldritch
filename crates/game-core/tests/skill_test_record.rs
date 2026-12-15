@@ -88,7 +88,7 @@ fn registries() -> Registries {
 /// instance of each code in `in_play`, drawing only `token`, on their open
 /// turn, with the post-ST.6 acknowledge on so the test pauses there.
 fn board(token: ChaosToken, in_play: &[&str]) -> GameState {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(
             seat(1)
@@ -100,8 +100,8 @@ fn board(token: ChaosToken, in_play: &[&str]) -> GameState {
         .with_chaos_bag(ChaosBag::new([token]))
         .with_scenario_id(ScenarioId::new(SCENARIO))
         .open_turn(INV)
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     state
 }
 

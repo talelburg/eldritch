@@ -49,8 +49,8 @@ use cards::TEST_REGISTRIES;
 use game_core::action::RosterEntry;
 use game_core::engine::{self, EngineOutcome};
 use game_core::event::Event;
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, Phase};
-use game_core::test_support::{seat, TestSession};
+use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
+use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 /// Cover Up — the real Core Set weakness this file sets aside.
@@ -59,6 +59,7 @@ const COVER_UP: &str = "01007";
 const ROLAND: &str = "01001";
 /// The Study — the starting location.
 const STUDY: &str = "01111";
+const STUDY_ID: LocationId = LocationId(10);
 
 /// The opaque non-weakness filler. Not a card, and self-evidently so: the
 /// underscore prefix cannot collide with an `ArkhamDB` code, and `ohw` scopes it
@@ -74,12 +75,11 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// The board the `seat_and_open` tests start from: the Study in play as the
 /// starting location and no investigators — callers supply the roster.
 fn board() -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .build();
-    let study = state.add_location(cards::by_code(STUDY).expect("Study 01111 in corpus"));
-    state.starting_location = Some(study);
-    state
+        .with_location(location(STUDY_ID).as_card(STUDY).unrevealed())
+        .with_starting_location(STUDY_ID)
+        .build()
 }
 
 /// Roland, seated with `deck` through the roster.

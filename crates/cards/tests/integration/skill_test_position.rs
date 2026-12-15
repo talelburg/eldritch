@@ -60,8 +60,8 @@ fn board(interactive: bool) -> TestSession {
         .with_seating([ROLAND, DAISY])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(ROLAND)
+        .with_interactive_acknowledge(interactive)
         .session()
-        .edit_state(|state| state.interactive_acknowledge = interactive)
 }
 
 /// Roland's Willpower test against 3, resting at the window after ST.1.

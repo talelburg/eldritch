@@ -43,12 +43,16 @@ const HERE: LocationId = LocationId(10);
 
 /// `investigator`'s turn, alone at `HERE`.
 fn turn(investigator: Seat) -> TestSession {
+    turn_board(investigator).session()
+}
+
+/// [`turn`]'s board, unopened.
+fn turn_board(investigator: Seat) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
         .with_seat(investigator.at(HERE))
         .open_turn(INV)
-        .session()
 }
 
 /// `investigator`'s turn, alone at `HERE`, with Rise of the Ghouls current and
@@ -242,12 +246,13 @@ fn two_spells_prompt_a_pick_that_cannot_be_declined() {
 /// the area searched, so a host can show the 2 passed over.
 #[test]
 fn one_spell_in_interactive_play_is_offered_from_the_whole_top_three() {
-    let s = turn(
+    let s = turn_board(
         seat(1)
             .in_play([INITIATE])
             .deck([GUTS, DARK_MEMORY, GUTS, SHRIVELLING]),
     )
-    .edit_state(|state| state.interactive_acknowledge = true);
+    .with_interactive_acknowledge(true)
+    .session();
     let id = initiate(&s);
     let s = s.take(&search(id));
     assert_eq!(s.offered_targets(), [Some(deck_card(1))]);

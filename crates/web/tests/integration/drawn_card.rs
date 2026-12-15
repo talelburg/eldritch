@@ -34,8 +34,8 @@ async fn the_drawer_sees_ancient_evils_and_resolves_it() {
         .with_mythos_draw_remaining([INV])
         .with_agenda_deck(["01105"])
         .with_encounter_deck(["01166"])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     let session = TestSession::new(state, cards::TEST_REGISTRIES);
     let outcome = test_support::awaiting_request(session.prompt().clone());
     let mut h = Harness::mount(session.state().clone(), outcome).await;

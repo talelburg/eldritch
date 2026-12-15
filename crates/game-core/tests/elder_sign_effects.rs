@@ -32,8 +32,8 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    RecordedModifierKind, SkillKind,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, RecordedModifierKind,
+    SkillKind,
 };
 use game_core::test_support::{location, seat, test_investigator_card, MockRegistry, TestSession};
 use game_core::{assert_event, assert_no_event};
@@ -88,18 +88,17 @@ fn registries() -> Registries {
 /// The investigator printed as `code`, at `HERE` (holding `clues` clues),
 /// drawing only `[elder_sign]`, with play at their turn menu.
 fn session(code: &str, clues: u8) -> TestSession {
-    TestSession::new(board(code, clues), registries())
+    TestSession::new(board(code, clues).build(), registries())
 }
 
 /// The board [`session`] starts from.
-fn board(code: &str, clues: u8) -> GameState {
+fn board(code: &str, clues: u8) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(seat(1).as_card(code).at(HERE))
         .with_location(location(HERE).clues(clues))
         .with_chaos_bag(ChaosBag::new([ChaosToken::ElderSign]))
         .open_turn(INV)
-        .build()
 }
 
 /// A plain willpower test at `difficulty`, committing nothing, run to the end.
@@ -225,8 +224,9 @@ fn an_elder_signs_immediate_automatic_success_wins_a_test_the_numbers_lose() {
     );
     // The latched determination's recorded row names the investigator card
     // too. Read at the post-ST.6 acknowledge, before ST.8 sweeps the row.
-    let mut state = board(AUTO_SUCCESS, 0);
-    state.interactive_acknowledge = true;
+    let state = board(AUTO_SUCCESS, 0)
+        .with_interactive_acknowledge(true)
+        .build();
     let paused = TestSession::new(state, registries())
         .test_skill(INV, SkillKind::Willpower, 6)
         .commit(&[]);

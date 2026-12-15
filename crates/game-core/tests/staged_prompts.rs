@@ -495,7 +495,7 @@ fn a_staged_attack_order_pick_asks_which_enemy_attacks_next() {
 
 /// An act's advance waiting to be acknowledged.
 fn advance_acknowledge() -> TestSession {
-    let mut state = led_by_other(seat(1).at(HERE), seat(2).at(HERE))
+    let state = led_by_other(seat(1).at(HERE), seat(2).at(HERE))
         .open_turn(INV)
         .with_frame(AdvanceReverseFrame {
             deck: AdvanceDeck::Act,
@@ -505,8 +505,8 @@ fn advance_acknowledge() -> TestSession {
             trigger: AdvanceTrigger::Forced,
         })
         .with_act_deck([act("_sp_act_1", 1), act("_sp_act_2", 1)])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     TestSession::new(state, registries())
 }
 
@@ -527,7 +527,7 @@ fn a_staged_advance_acknowledge_asks_the_lead_without_announcing_again() {
 /// eliminated. Nobody is Active to lead then, and the stored lead answers.
 #[test]
 fn an_advance_acknowledge_with_everyone_eliminated_asks_the_stored_lead() {
-    let mut state = led_by_other(
+    let state = led_by_other(
         seat(1).at(HERE).status(Status::Defeated),
         seat(2).at(HERE).status(Status::Resigned),
     )
@@ -539,8 +539,8 @@ fn an_advance_acknowledge_with_everyone_eliminated_asks_the_stored_lead() {
         trigger: AdvanceTrigger::Forced,
     })
     .with_act_deck([act("_sp_act_1", 1), act("_sp_act_2", 1)])
+    .with_interactive_acknowledge(true)
     .build();
-    state.interactive_acknowledge = true;
     let session = TestSession::new(state, registries());
     assert_eq!(anchors(&session), [Some(OptionTarget::Act)]);
     assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
