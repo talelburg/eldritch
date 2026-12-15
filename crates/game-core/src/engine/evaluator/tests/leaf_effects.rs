@@ -80,11 +80,7 @@ fn boost_attack_damage_accumulates_on_in_flight_test() {
         .resolve(INV, &dsl::boost_attack_damage(1));
 
     assert_eq!(
-        session
-            .state()
-            .current_skill_test()
-            .unwrap()
-            .bonus_attack_damage,
+        test_in_flight(&session).bonus_attack_damage,
         2,
         "two BoostAttackDamage(1) applications should stack to 2"
     );
@@ -106,11 +102,7 @@ fn discover_additional_clues_accumulates_on_in_flight_test() {
         .resolve(INV, &dsl::discover_additional_clues(1));
 
     assert_eq!(
-        session
-            .state()
-            .current_skill_test()
-            .unwrap()
-            .bonus_clues_discovered,
+        test_in_flight(&session).bonus_clues_discovered,
         2,
         "two DiscoverAdditionalClues(1) applications should stack to 2"
     );
@@ -120,8 +112,7 @@ fn discover_additional_clues_accumulates_on_in_flight_test() {
 /// target and emits `CardsDrawn`; `count == 0` is a no-op.
 #[test]
 fn draw_cards_effect_draws_for_target() {
-    let session = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    let session = bare_board()
         .with_seat(seat(1).deck(["d1", "d2", "d3"]))
         .open_turn(INV)
         .session()
@@ -194,15 +185,14 @@ fn put_into_threat_area_outside_a_revelation_rejects() {
 /// *"Disengage from each enemy engaged with you"* is the controller's).
 #[test]
 fn disengage_leaves_an_enemy_engaged_with_another_investigator_engaged() {
-    let session = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    let session = bare_board()
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE))
         .with_seat(seat(2).at(HERE))
         .with_enemy(enemy(ENEMY.0).at(HERE).engaged_with(InvestigatorId(2)))
         .open_turn(INV)
         .session();
-    let mut bound = ctx(1);
+    let mut bound = ctx();
     bound.set_each(EachBinding::Enemy(ENEMY));
 
     let session = session.resolve_in(bound, &dsl::disengage(EnemyTarget::Each));

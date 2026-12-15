@@ -5,10 +5,7 @@ use crate::engine::PromptNature;
 /// 1's turn menu.
 fn turn_with_seats(seats: u32) -> TestSession {
     (1..=seats)
-        .fold(
-            GameStateBuilder::new().with_registries(TEST_REGISTRIES),
-            |builder, n| builder.with_seat(seat(n)),
-        )
+        .fold(bare_board(), |builder, n| builder.with_seat(seat(n)))
         .open_turn(INV)
         .session()
 }
@@ -162,9 +159,9 @@ fn choose_one_then_chosen_target_asks_twice_and_resolves_both_picks() {
     // then the chosen branch's `*::Chosen` target pick. The parent ChooseOne
     // pop leaves the branch's grounding to ask independently.
     let session = turn_with_seats(2);
-    let before1 = resources(&session, InvestigatorId(1));
+    let before1 = resources(&session, INV);
     let before2 = resources(&session, InvestigatorId(2));
-    let first = session.state().investigators[&InvestigatorId(1)].card_anchor();
+    let first = session.state().investigators[&INV].card_anchor();
     let second = session.state().investigators[&InvestigatorId(2)].card_anchor();
     let effect = dsl::choose_one([
         (
@@ -187,7 +184,7 @@ fn choose_one_then_chosen_target_asks_twice_and_resolves_both_picks() {
 
     let session = session.pick(second);
     assert_eq!(resources(&session, InvestigatorId(2)), before2 + 9);
-    assert_eq!(resources(&session, InvestigatorId(1)), before1);
+    assert_eq!(resources(&session, INV), before1);
     session.assert_at_turn_menu(INV);
 }
 

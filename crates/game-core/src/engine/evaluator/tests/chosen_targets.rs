@@ -5,16 +5,10 @@ const A: LocationId = LocationId(1);
 /// Location "B".
 const B: LocationId = LocationId(2);
 
-/// A board on [`TEST_REGISTRIES`], for a test to stage and then open
-/// investigator 1's turn on.
-fn board() -> GameStateBuilder {
-    GameStateBuilder::new().with_registries(TEST_REGISTRIES)
-}
-
 #[test]
 fn chosen_investigator_single_candidate_auto_binds() {
     // 1 investigator ⇒ auto-bind, no input.
-    let session = board().with_seat(seat(1)).open_turn(INV).session();
+    let session = bare_board().with_seat(seat(1)).open_turn(INV).session();
     let before = resources(&session, INV);
     let session = session.resolve(
         INV,
@@ -26,12 +20,12 @@ fn chosen_investigator_single_candidate_auto_binds() {
 
 #[test]
 fn chosen_investigator_two_candidates_asks_then_binds_the_pick() {
-    let session = board()
+    let session = bare_board()
         .with_seat(seat(1))
         .with_seat(seat(2))
         .open_turn(INV)
         .session();
-    let before1 = resources(&session, InvestigatorId(1));
+    let before1 = resources(&session, INV);
     let before2 = resources(&session, InvestigatorId(2));
     let second = session.state().investigators[&InvestigatorId(2)].card_anchor();
     // Two candidates ⇒ ask.
@@ -40,16 +34,12 @@ fn chosen_investigator_two_candidates_asks_then_binds_the_pick() {
         &dsl::gain_resources(InvestigatorTarget::chosen_anywhere(), 5),
     );
     assert_eq!(session.prompt().options.len(), 2);
-    assert_eq!(
-        resources(&session, InvestigatorId(1)),
-        before1,
-        "asking mutates nothing",
-    );
+    assert_eq!(resources(&session, INV), before1, "asking mutates nothing");
 
     // Picking the second investigator makes them the one who gains.
     let session = session.pick(second);
     assert_eq!(resources(&session, InvestigatorId(2)), before2 + 5);
-    assert_eq!(resources(&session, InvestigatorId(1)), before1);
+    assert_eq!(resources(&session, INV), before1);
     session.assert_at_turn_menu(INV);
 }
 
@@ -59,26 +49,26 @@ fn chosen_at_your_location_auto_binds_the_sole_co_located_investigator() {
     // controller's location. `LocationSet::Here` must offer only investigator 1 and
     // auto-bind it (1 candidate ⇒ no ask) — `Anywhere` would see 2 and
     // ask.
-    let session = board()
+    let session = bare_board()
         .with_seat(seat(1).at(A))
         .with_seat(seat(2).at(B))
         .with_location(location(A))
         .with_location(location(B))
         .open_turn(INV)
         .session();
-    let before1 = resources(&session, InvestigatorId(1));
+    let before1 = resources(&session, INV);
     let session = session.resolve(
         INV,
         &dsl::gain_resources(InvestigatorTarget::chosen_at_your_location(), 2),
     );
-    assert_eq!(resources(&session, InvestigatorId(1)), before1 + 2);
+    assert_eq!(resources(&session, INV), before1 + 2);
     // Single co-located candidate auto-binds: no prompt before the menu.
     session.assert_at_turn_menu(INV);
 }
 
 #[test]
 fn chosen_at_your_location_asks_when_two_are_co_located() {
-    let session = board()
+    let session = bare_board()
         .with_seat(seat(1).at(A))
         .with_seat(seat(2).at(A))
         .with_location(location(A))
@@ -92,7 +82,7 @@ fn chosen_at_your_location_asks_when_two_are_co_located() {
     assert_eq!(
         session.offered_targets(),
         [
-            Some(investigators[&InvestigatorId(1)].card_anchor()),
+            Some(investigators[&INV].card_anchor()),
             Some(investigators[&InvestigatorId(2)].card_anchor()),
         ],
         "two co-located investigators offered"
@@ -102,7 +92,7 @@ fn chosen_at_your_location_asks_when_two_are_co_located() {
 #[test]
 fn chosen_at_your_location_rejects_when_controller_between_locations() {
     // test_investigator defaults to current_location = None.
-    board()
+    bare_board()
         .with_seat(seat(1))
         .open_turn(INV)
         .session()
@@ -116,7 +106,7 @@ fn chosen_at_your_location_rejects_when_controller_between_locations() {
 
 #[test]
 fn deal_damage_to_chosen_enemy_at_your_location_auto_binds_and_damages() {
-    let session = board()
+    let session = bare_board()
         .with_seat(seat(1).at(A))
         .with_location(location(A))
         .with_location(location(B))
@@ -144,7 +134,7 @@ fn deal_damage_to_chosen_enemy_at_your_location_auto_binds_and_damages() {
 
 #[test]
 fn deal_damage_to_chosen_enemy_asks_when_two_are_co_located() {
-    let session = board()
+    let session = bare_board()
         .with_seat(seat(1).at(A))
         .with_location(location(A))
         .with_enemy(enemy(100).at(A))
@@ -168,7 +158,7 @@ fn deal_damage_to_chosen_enemy_asks_when_two_are_co_located() {
 /// Investigator 1 at [`A`] alongside a ready enemy (100) and an exhausted one
 /// (101), each with room to take damage, resting at their turn menu.
 fn turn_with_ready_and_exhausted_enemy_here() -> TestSession {
-    board()
+    bare_board()
         .with_seat(seat(1).at(A))
         .with_location(location(A))
         .with_enemy(enemy(100).health(3).at(A))
@@ -243,7 +233,7 @@ fn unfiltered_scope_offers_ready_and_exhausted_enemies_alike() {
 
 #[test]
 fn deal_damage_to_chosen_enemy_rejects_when_none_co_located() {
-    board()
+    bare_board()
         .with_seat(seat(1).at(A))
         .with_location(location(A))
         .open_turn(INV)
@@ -258,7 +248,7 @@ fn deal_damage_to_chosen_enemy_rejects_when_none_co_located() {
 
 #[test]
 fn heal_target_chosen_at_your_location_auto_binds() {
-    let session = board()
+    let session = bare_board()
         .with_seat(seat(1).at(A).harm(2, 0))
         .with_seat(seat(2).at(B))
         .with_location(location(A))
@@ -274,7 +264,7 @@ fn heal_target_chosen_at_your_location_auto_binds() {
             ),
         );
     assert_eq!(
-        session.state().investigators[&InvestigatorId(1)].damage(),
+        session.state().investigators[&INV].damage(),
         1,
         "sole co-located target healed"
     );
@@ -286,7 +276,7 @@ fn heal_target_chosen_asks_when_two_are_co_located() {
     // Both carry damage: RR "Target" makes an investigator with
     // nothing to heal an ineligible target, so an ask needs two
     // *eligible* candidates, not merely two co-located ones.
-    let session = board()
+    let session = bare_board()
         .with_seat(seat(1).at(A).harm(2, 0))
         .with_seat(seat(2).at(A).harm(2, 0))
         .with_location(location(A))
@@ -304,7 +294,7 @@ fn heal_target_chosen_asks_when_two_are_co_located() {
     assert_eq!(
         session.offered_targets(),
         [
-            Some(investigators[&InvestigatorId(1)].card_anchor()),
+            Some(investigators[&INV].card_anchor()),
             Some(investigators[&InvestigatorId(2)].card_anchor()),
         ],
         "two co-located heal targets offered"

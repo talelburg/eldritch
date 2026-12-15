@@ -3,8 +3,7 @@ use super::*;
 /// Investigator 1 seated, with the Mythos phase's encounter draw waiting on
 /// them: a prompt with no active investigator.
 fn at_encounter_draw() -> GameStateBuilder {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    bare_board()
         .with_seat(seat(1))
         .with_mythos_draw_remaining([INV])
 }
@@ -12,14 +11,11 @@ fn at_encounter_draw() -> GameStateBuilder {
 #[test]
 fn gain_resources_increments_target_wallet_and_emits_event() {
     let session = at_turn_menu(seat(1)).session();
-    let resources_before = session.state().investigators[&INV].resources;
+    let resources_before = resources(&session, INV);
 
     let session = session.resolve(INV, &dsl::gain_resources(InvestigatorTarget::You, 3));
 
-    assert_eq!(
-        session.state().investigators[&INV].resources,
-        resources_before + 3
-    );
+    assert_eq!(resources(&session, INV), resources_before + 3);
     assert_event!(
         session.events(),
         Event::ResourcesGained { investigator, amount: 3 } if *investigator == INV
@@ -34,16 +30,13 @@ fn gain_resources_zero_amount_is_a_silent_noop() {
     // skips target resolution, so an `Active` target with no
     // active investigator doesn't reject for amount=0.
     let session = at_encounter_draw().session();
-    let resources_before = session.state().investigators[&INV].resources;
+    let resources_before = resources(&session, INV);
     let events_before = session.events().len();
 
     let session = session.resolve(INV, &dsl::gain_resources(InvestigatorTarget::Active, 0));
 
     assert_eq!(session.rejection(), None);
-    assert_eq!(
-        session.state().investigators[&INV].resources,
-        resources_before
-    );
+    assert_eq!(resources(&session, INV), resources_before);
     assert!(session.events()[events_before..].is_empty());
     session.assert_at_encounter_draw();
 }

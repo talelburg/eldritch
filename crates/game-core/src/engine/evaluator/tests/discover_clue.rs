@@ -3,8 +3,7 @@ use crate::engine::enumerate::TurnAction;
 
 /// Investigator 1's open turn between locations, with a bag to draw from.
 fn turn_between_locations() -> TestSession {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    bare_board()
         .with_seat(seat(1)) // current_location = None
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
@@ -97,8 +96,7 @@ fn discover_clue_tested_location_resolves_to_in_flight_test_location() {
     let elsewhere = LocationId(30);
     let other = InvestigatorId(2);
 
-    let session = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    let session = bare_board()
         .with_location(location(tested).clues(2))
         .with_location(location(elsewhere))
         .with_seat(seat(1).at(tested))
@@ -129,14 +127,7 @@ fn tested_location_rejects_when_test_has_no_location_snapshot() {
     // In-flight test exists but tested_location is None: a plain skill
     // test started while between locations.
     let session = turn_between_locations().test_skill(INV, SkillKind::Willpower, 2);
-    assert_eq!(
-        session
-            .state()
-            .current_skill_test()
-            .unwrap()
-            .tested_location,
-        None
-    );
+    assert_eq!(test_in_flight(&session).tested_location, None);
 
     session
         .assert_rejects(|s| s.resolve(INV, &dsl::discover_clue(LocationTarget::TestedLocation, 1)));

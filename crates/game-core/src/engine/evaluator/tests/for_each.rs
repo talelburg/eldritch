@@ -14,9 +14,7 @@ fn three_at_here(order: [u32; 3], resigned: Option<u32>) -> TestSession {
     order
         .iter()
         .fold(
-            GameStateBuilder::new()
-                .with_registries(TEST_REGISTRIES)
-                .with_location(location(HERE)),
+            bare_board().with_location(location(HERE)),
             |builder, &id| {
                 let seat = seat(id).at(HERE);
                 let seat = if resigned == Some(id) {

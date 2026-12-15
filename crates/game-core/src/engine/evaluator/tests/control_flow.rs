@@ -2,21 +2,43 @@ use super::*;
 use crate::assert_event_sequence;
 use crate::engine::enumerate::TurnAction;
 
-/// The session resting at the commit window of a skill test of `kind`,
-/// started the way play starts it: Investigate, Fight, or a plain test. Every
-/// one snapshots the performer's location as the tested location.
-fn at_commit_window_of(kind: SkillTestKind) -> TestSession {
+/// The ways [`at_commit_window_of`] starts a skill test: the kinds of test
+/// these tests read, each started the way play starts it.
+#[derive(Clone, Copy)]
+enum Started {
+    /// The Investigate action.
+    Investigate,
+    /// The Fight action, against [`ENEMY`].
+    Fight,
+    /// A plain Willpower test.
+    Plain,
+}
+
+impl Started {
+    /// The kind of skill test this start makes.
+    fn kind(self) -> SkillTestKind {
+        match self {
+            Self::Investigate => SkillTestKind::Investigate,
+            Self::Fight => SkillTestKind::Fight,
+            Self::Plain => SkillTestKind::Plain,
+        }
+    }
+}
+
+/// The session resting at the commit window of a skill test started as
+/// `start` says. Every one snapshots the performer's location as the tested
+/// location.
+fn at_commit_window_of(start: Started) -> TestSession {
     let session = turn_at_two_clues();
-    let session = match kind {
-        SkillTestKind::Investigate => session.take(&TurnAction::Investigate { investigator: INV }),
-        SkillTestKind::Fight => session.take(&TurnAction::Fight {
+    let session = match start {
+        Started::Investigate => session.take(&TurnAction::Investigate { investigator: INV }),
+        Started::Fight => session.take(&TurnAction::Fight {
             investigator: INV,
             enemy: ENEMY,
         }),
-        SkillTestKind::Plain => session.test_skill(INV, SkillKind::Willpower, 2),
-        SkillTestKind::Evade => unreachable!("no test here starts an Evade test"),
+        Started::Plain => session.test_skill(INV, SkillKind::Willpower, 2),
     };
-    assert_eq!(session.state().current_skill_test().unwrap().kind, kind);
+    assert_eq!(test_in_flight(&session).kind, start.kind());
     session
 }
 
@@ -27,7 +49,7 @@ fn if_skill_test_kind_runs_then_branch_when_kind_matches() {
         dsl::discover_clue(LocationTarget::TestedLocation, 1),
     );
 
-    let session = at_commit_window_of(SkillTestKind::Investigate).resolve(INV, &effect);
+    let session = at_commit_window_of(Started::Investigate).resolve(INV, &effect);
 
     assert_eq!(session.state().locations[&HERE].clues, 1);
     assert_eq!(session.state().investigators[&INV].clues, 1);
@@ -35,7 +57,7 @@ fn if_skill_test_kind_runs_then_branch_when_kind_matches() {
 
 #[test]
 fn if_skill_test_kind_skips_then_branch_when_kind_differs() {
-    let session = at_commit_window_of(SkillTestKind::Plain);
+    let session = at_commit_window_of(Started::Plain);
     let before = session.events().len();
     let effect = dsl::if_(
         Condition::SkillTestKind(SkillTestKind::Investigate),
@@ -52,8 +74,8 @@ fn if_skill_test_kind_skips_then_branch_when_kind_differs() {
 
 #[test]
 fn if_skill_test_kind_runs_else_branch_when_present_and_kind_differs() {
-    let session = at_commit_window_of(SkillTestKind::Fight);
-    let resources_before = session.state().investigators[&INV].resources;
+    let session = at_commit_window_of(Started::Fight);
+    let resources_before = resources(&session, INV);
     let effect = dsl::if_else(
         Condition::SkillTestKind(SkillTestKind::Investigate),
         dsl::discover_clue(LocationTarget::TestedLocation, 1),
@@ -64,10 +86,7 @@ fn if_skill_test_kind_runs_else_branch_when_present_and_kind_differs() {
 
     // Else branch ran: location untouched, resources +2.
     assert_eq!(session.state().locations[&HERE].clues, 2);
-    assert_eq!(
-        session.state().investigators[&INV].resources,
-        resources_before + 2,
-    );
+    assert_eq!(resources(&session, INV), resources_before + 2,);
 }
 
 #[test]
@@ -96,7 +115,7 @@ fn seq_runs_effects_in_order_then_done() {
         Event::ResourcesGained { .. },
         Event::CluePlaced { .. },
     );
-    assert_eq!(session.state().investigators[&INV].resources, 7); // 5 default + 2
+    assert_eq!(resources(&session, INV), 7); // 5 default + 2
     assert_eq!(session.state().investigators[&INV].clues, 1);
 }
 

@@ -7,17 +7,17 @@ fn discover_clue_can_change_state_only_with_clues_present() {
     let discover = dsl::discover_clue(LocationTarget::YourLocation, 1);
 
     let with_clues = state_with_clues_at_location(2);
-    assert!(effect_can_change_state(&with_clues, &ctx(1), &discover));
+    assert!(effect_can_change_state(&with_clues, &ctx(), &discover));
 
     let no_clues = state_with_clues_at_location(0);
-    assert!(!effect_can_change_state(&no_clues, &ctx(1), &discover));
+    assert!(!effect_can_change_state(&no_clues, &ctx(), &discover));
 }
 
 #[test]
 fn discover_zero_count_cannot_change_state() {
     let discover = dsl::discover_clue(LocationTarget::YourLocation, 0);
     let with_clues = state_with_clues_at_location(2);
-    assert!(!effect_can_change_state(&with_clues, &ctx(1), &discover));
+    assert!(!effect_can_change_state(&with_clues, &ctx(), &discover));
 }
 
 #[test]
@@ -28,13 +28,13 @@ fn seq_can_change_state_iff_any_step_can() {
         dsl::discover_clue(LocationTarget::YourLocation, 1),
         dsl::discover_clue(LocationTarget::YourLocation, 1),
     ]);
-    assert!(!effect_can_change_state(&no_clues, &ctx(1), &inert));
+    assert!(!effect_can_change_state(&no_clues, &ctx(), &inert));
     // One step meaningful (gain resources, conservatively state-changing).
     let mixed = dsl::seq(vec![
         dsl::discover_clue(LocationTarget::YourLocation, 1),
         dsl::gain_resources(InvestigatorTarget::You, 1),
     ]);
-    assert!(effect_can_change_state(&no_clues, &ctx(1), &mixed));
+    assert!(effect_can_change_state(&no_clues, &ctx(), &mixed));
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn choose_one_can_change_state_iff_any_branch_can() {
             dsl::gain_resources(InvestigatorTarget::You, 1),
         ),
     ]);
-    assert!(effect_can_change_state(&no_clues, &ctx(1), &choice));
+    assert!(effect_can_change_state(&no_clues, &ctx(), &choice));
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn unknown_effects_are_conservatively_state_changing() {
     let no_clues = state_with_clues_at_location(0);
     assert!(effect_can_change_state(
         &no_clues,
-        &ctx(1),
+        &ctx(),
         &dsl::gain_resources(InvestigatorTarget::You, 1)
     ));
 }
@@ -77,9 +77,7 @@ fn state_with_harm(seeds: &[(u32, u8, u8, usize)]) -> GameState {
                 .deck((0..deck_len).map(|i| format!("9000{i}")))
         })
         .fold(
-            GameStateBuilder::new()
-                .with_registries(TEST_REGISTRIES)
-                .with_location(location(HERE)),
+            bare_board().with_location(location(HERE)),
             GameStateBuilder::with_seat,
         )
         .build()
@@ -92,19 +90,19 @@ fn heal_can_change_state_only_when_the_target_carries_that_harm() {
     let heal_damage = dsl::heal(HarmKind::Damage, InvestigatorTarget::You, 1);
     assert!(effect_can_change_state(
         &state_with_harm(&[(1, 2, 0, 0)]),
-        &ctx(1),
+        &ctx(),
         &heal_damage,
     ));
     assert!(!effect_can_change_state(
         &state_with_harm(&[(1, 0, 0, 0)]),
-        &ctx(1),
+        &ctx(),
         &heal_damage,
     ));
     // The kinds are independent: horror on the card doesn't make a damage
     // heal meaningful.
     assert!(!effect_can_change_state(
         &state_with_harm(&[(1, 0, 3, 0)]),
-        &ctx(1),
+        &ctx(),
         &heal_damage,
     ));
 }
@@ -113,7 +111,7 @@ fn heal_can_change_state_only_when_the_target_carries_that_harm() {
 fn heal_of_zero_cannot_change_state() {
     assert!(!effect_can_change_state(
         &state_with_harm(&[(1, 2, 2, 0)]),
-        &ctx(1),
+        &ctx(),
         &dsl::heal(HarmKind::Damage, InvestigatorTarget::You, 0),
     ));
 }
@@ -130,7 +128,7 @@ fn a_chosen_heal_target_scans_every_candidate_in_scope() {
     assert!(
         effect_can_change_state(
             &state_with_harm(&[(1, 0, 0, 0), (2, 2, 0, 0)]),
-            &ctx(1),
+            &ctx(),
             &heal_damage
         ),
         "a co-located damaged investigator keeps the heal live",
@@ -138,7 +136,7 @@ fn a_chosen_heal_target_scans_every_candidate_in_scope() {
     assert!(
         !effect_can_change_state(
             &state_with_harm(&[(1, 0, 0, 0), (2, 0, 0, 0)]),
-            &ctx(1),
+            &ctx(),
             &heal_damage
         ),
         "nobody at the location has damage ⇒ no eligible target ⇒ inert",
@@ -157,12 +155,12 @@ fn search_deck_is_inert_only_against_an_empty_deck() {
     );
     assert!(effect_can_change_state(
         &state_with_harm(&[(1, 0, 0, 4)]),
-        &ctx(1),
+        &ctx(),
         &search,
     ));
     assert!(!effect_can_change_state(
         &state_with_harm(&[(1, 0, 0, 0)]),
-        &ctx(1),
+        &ctx(),
         &search,
     ));
 }
@@ -170,12 +168,11 @@ fn search_deck_is_inert_only_against_an_empty_deck() {
 /// Investigator 1 on [`HERE`] with an enemy there, engaged with them or not.
 fn state_with_enemy(engaged: bool) -> GameState {
     let enemy = enemy(100).at(HERE);
-    let builder = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    let builder = bare_board()
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE));
     if engaged {
-        builder.with_enemy(enemy.engaged_with(InvestigatorId(1)))
+        builder.with_enemy(enemy.engaged_with(INV))
     } else {
         builder.with_enemy(enemy)
     }
@@ -189,12 +186,12 @@ fn a_fan_out_over_an_empty_set_cannot_change_state() {
     let disengage_each = dsl::for_each(EnemySet::EngagedWithYou, dsl::disengage(EnemyTarget::Each));
     assert!(effect_can_change_state(
         &state_with_enemy(true),
-        &ctx(1),
+        &ctx(),
         &disengage_each
     ));
     assert!(!effect_can_change_state(
         &state_with_enemy(false),
-        &ctx(1),
+        &ctx(),
         &disengage_each
     ));
 }
@@ -202,7 +199,7 @@ fn a_fan_out_over_an_empty_set_cannot_change_state() {
 #[test]
 fn disengaging_the_bound_enemy_changes_state_only_while_it_is_engaged() {
     let disengage = dsl::disengage(EnemyTarget::Each);
-    let mut bound = ctx(1);
+    let mut bound = ctx();
     bound.set_each(EachBinding::Enemy(EnemyId(100)));
     assert!(effect_can_change_state(
         &state_with_enemy(true),

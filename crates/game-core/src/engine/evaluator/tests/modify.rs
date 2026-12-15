@@ -26,19 +26,10 @@ fn during_test() -> TestSession {
         .test_skill(INV, SkillKind::Intellect, 2)
 }
 
-/// The id of the skill test in flight.
-fn test_in_flight(session: &TestSession) -> SkillTestId {
-    session
-        .state()
-        .current_skill_test()
-        .expect("a skill test is in flight")
-        .id
-}
-
 #[test]
 fn modify_with_this_skill_test_scope_records_a_row_stamped_with_the_test() {
     let session = during_test();
-    let test_id = test_in_flight(&session);
+    let test_id = test_in_flight(&session).id;
     let events_before = session.events().len();
 
     let session = session.resolve(
@@ -69,7 +60,7 @@ fn modify_with_this_skill_test_scope_records_a_row_stamped_with_the_test() {
         matches!(session.prompt().kind, InputKind::PickMultiple(_)),
         "the session is back at the commit window"
     );
-    assert_eq!(test_in_flight(&session), test_id, "of the same test");
+    assert_eq!(test_in_flight(&session).id, test_id, "of the same test");
 }
 
 /// Regression for #676: the scope says "for **this** skill test", so with no
