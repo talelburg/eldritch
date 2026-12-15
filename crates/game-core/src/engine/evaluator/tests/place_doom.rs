@@ -1,55 +1,46 @@
 use super::*;
 
-/// A two-agenda fixture with the given doom threshold on the current one.
-fn state_with_agenda(threshold: u8) -> GameState {
-    agenda_board(threshold).build()
+/// A two-agenda board with the given doom threshold on the current one, at
+/// investigator 1's turn menu.
+fn agenda_board(threshold: u8) -> GameStateBuilder {
+    at_turn_menu(seat(1)).with_agenda_deck([agenda("ag1", threshold), agenda("ag2", 9)])
 }
 
-/// [`state_with_agenda`], before it is built.
-fn agenda_board(threshold: u8) -> GameStateBuilder {
-    GameStateBuilder::new().with_agenda_deck([agenda("ag1", threshold), agenda("ag2", 9)])
+/// "Place `n` doom on the current agenda", which may advance it when
+/// `may_advance` says the card prints that it can.
+fn place(n: i8, may_advance: bool) -> Effect {
+    Effect::PlaceDoomOnCurrentAgenda {
+        count: IntExpr::Lit(n),
+        may_advance,
+    }
 }
 
 #[test]
 fn place_doom_on_current_agenda_below_threshold_only_places() {
-    let mut state = state_with_agenda(3);
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::PlaceDoomOnCurrentAgenda {
-            count: IntExpr::Lit(1),
-            may_advance: true,
-        },
-        EvalContext::for_controller(InvestigatorId(1)),
+    let session = agenda_board(3).session().resolve(INV, &place(1, true));
+
+    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(
+        session.state().agenda_index,
+        0,
+        "1 of 3 doom does not advance"
     );
-    assert_eq!(out, EngineOutcome::Done);
-    assert_eq!(state.agenda_doom, 1);
-    assert_eq!(state.agenda_index, 0, "1 of 3 doom does not advance");
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
 fn place_doom_on_current_agenda_advances_at_threshold() {
-    let mut state = state_with_agenda(1);
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::PlaceDoomOnCurrentAgenda {
-            count: IntExpr::Lit(1),
-            may_advance: true,
-        },
-        EvalContext::for_controller(InvestigatorId(1)),
-    );
-    assert_eq!(out, EngineOutcome::Done);
-    // The advance is deferred to an AdvanceReverse frame; drive it
-    // (the test registry serves no reverse for it ⇒ it drives straight through).
-    dispatch::drive(&mut cx, EngineOutcome::Done);
+    // The test registry serves no reverse for the agenda, so its advance
+    // drives straight through.
+    let session = agenda_board(1).session().resolve(INV, &place(1, true));
+
     assert_eq!(
-        state.agenda_index, 1,
+        session.state().agenda_index,
+        1,
         "Ancient Evils 01166: `This effect can cause the current agenda to advance`"
     );
-    assert_eq!(state.agenda_doom, 0, "doom reset on advance");
+    assert_eq!(session.state().agenda_doom, 0, "doom reset on advance");
+    session.assert_at_turn_menu(INV);
 }
 
 /// The `may_advance: false` half — Silver Twilight Acolyte 01102's bare
@@ -62,24 +53,15 @@ fn place_doom_on_current_agenda_advances_at_threshold() {
 /// So the doom lands and stays landed, even sitting on the threshold.
 #[test]
 fn place_doom_without_the_advance_clause_does_not_advance_at_threshold() {
-    let mut state = state_with_agenda(1);
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::PlaceDoomOnCurrentAgenda {
-            count: IntExpr::Lit(1),
-            may_advance: false,
-        },
-        EvalContext::for_controller(InvestigatorId(1)),
-    );
-    assert_eq!(out, EngineOutcome::Done);
-    dispatch::drive(&mut cx, EngineOutcome::Done);
+    let session = agenda_board(1).session().resolve(INV, &place(1, false));
+
     assert_eq!(
-        state.agenda_index, 0,
+        session.state().agenda_index,
+        0,
         "no printed advance clause ⇒ the threshold check waits for Mythos 1.3"
     );
-    assert_eq!(state.agenda_doom, 1, "the doom is placed, and stays");
+    assert_eq!(session.state().agenda_doom, 1, "the doom is placed, and stays");
+    session.assert_at_turn_menu(INV);
 }
 
 /// Offer of Power 01178's *"place 2 doom"* is one placement of two, so the
@@ -87,42 +69,32 @@ fn place_doom_without_the_advance_clause_does_not_advance_at_threshold() {
 /// an agenda the first already advanced past.
 #[test]
 fn place_doom_places_the_whole_count_before_checking_the_threshold() {
-    let mut state = state_with_agenda(2);
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::PlaceDoomOnCurrentAgenda {
-            count: IntExpr::Lit(2),
-            may_advance: true,
-        },
-        EvalContext::for_controller(InvestigatorId(1)),
+    let session = agenda_board(2).session().resolve(INV, &place(2, true));
+
+    assert_eq!(
+        session.state().agenda_index,
+        1,
+        "both doom landed, then it advanced"
     );
-    assert_eq!(out, EngineOutcome::Done);
-    dispatch::drive(&mut cx, EngineOutcome::Done);
-    assert_eq!(state.agenda_index, 1, "both doom landed, then it advanced");
-    assert_eq!(state.agenda_doom, 0);
+    assert_eq!(session.state().agenda_doom, 0);
 }
 
 /// A computed count is read at resolution, not at declaration — the reason
 /// the variant carries an [`IntExpr`] rather than a `u8`.
 #[test]
 fn place_doom_evaluates_a_computed_count() {
-    let mut state = state_with_agenda(9);
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let mut eval_ctx = EvalContext::for_controller(InvestigatorId(1));
+    let mut eval_ctx = EvalContext::for_controller(INV);
     eval_ctx.set_failed_by(3);
-    let out = run(
-        &mut cx,
+
+    let session = agenda_board(9).session().resolve_in(
+        eval_ctx,
         &Effect::PlaceDoomOnCurrentAgenda {
             count: IntExpr::Count(Quantity::SkillTestFailedBy),
             may_advance: true,
         },
-        eval_ctx,
     );
-    assert_eq!(out, EngineOutcome::Done);
-    assert_eq!(state.agenda_doom, 3);
+
+    assert_eq!(session.state().agenda_doom, 3);
 }
 
 /// The point of the variant over a card-local `Native` tag: it
@@ -131,67 +103,42 @@ fn place_doom_evaluates_a_computed_count() {
 /// branch; Blood on the Altar 02195 places 1 under an `If`-on-failure.
 #[test]
 fn place_doom_composes_as_a_sub_effect() {
-    let mut state = state_with_agenda(9);
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::Seq(vec![
-            Effect::PlaceDoomOnCurrentAgenda {
-                count: IntExpr::Lit(1),
-                may_advance: true,
-            },
-            Effect::PlaceDoomOnCurrentAgenda {
-                count: IntExpr::Lit(2),
-                may_advance: true,
-            },
-        ]),
-        EvalContext::for_controller(InvestigatorId(1)),
-    );
-    assert_eq!(out, EngineOutcome::Done);
-    dispatch::drive(&mut cx, EngineOutcome::Done);
-    assert_eq!(state.agenda_doom, 3);
+    let session = agenda_board(9)
+        .session()
+        .resolve(INV, &Effect::Seq(vec![place(1, true), place(2, true)]));
+
+    assert_eq!(session.state().agenda_doom, 3);
 }
 
 /// The `ChooseOne` and `If` halves of the nesting claim. `ChooseOne` with a
 /// single branch auto-resolves, so this needs no input round-trip.
 #[test]
 fn place_doom_nests_in_choose_one_and_if() {
-    let mut state = state_with_agenda(9);
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let ctx = EvalContext::for_controller(InvestigatorId(1));
-    let place = |n| Effect::PlaceDoomOnCurrentAgenda {
-        count: IntExpr::Lit(n),
-        may_advance: true,
-    };
-    assert_eq!(
-        run(
-            &mut cx,
-            &dsl::choose_one([("Place 1 doom", place(1))]),
-            ctx.clone()
-        ),
-        EngineOutcome::Done
-    );
-    assert_eq!(
-        run(
-            &mut cx,
-            &Effect::If {
-                // No `Condition::Always`; a tautology stands in.
-                condition: Condition::Compare {
-                    quantity: Quantity::CluesAtControllerLocation,
-                    op: CmpOp::Ge,
-                    value: 0,
-                },
-                then: Box::new(place(1)),
-                else_: None,
+    let session = agenda_board(9)
+        .session()
+        .resolve(INV, &dsl::choose_one([("Place 1 doom", place(1, true))]));
+    session.assert_at_turn_menu(INV);
+
+    let session = session.resolve(
+        INV,
+        &Effect::If {
+            // No `Condition::Always`; a tautology stands in.
+            condition: Condition::Compare {
+                quantity: Quantity::CluesAtControllerLocation,
+                op: CmpOp::Ge,
+                value: 0,
             },
-            ctx,
-        ),
-        EngineOutcome::Done
+            then: Box::new(place(1, true)),
+            else_: None,
+        },
     );
-    dispatch::drive(&mut cx, EngineOutcome::Done);
-    assert_eq!(state.agenda_doom, 2, "both nestings placed their doom");
+    session.assert_at_turn_menu(INV);
+
+    assert_eq!(
+        session.state().agenda_doom,
+        2,
+        "both nestings placed their doom"
+    );
 }
 
 /// A zero count is a full no-op, threshold check included: it must not
@@ -199,40 +146,31 @@ fn place_doom_nests_in_choose_one_and_if() {
 /// doom it never placed.
 #[test]
 fn place_doom_of_zero_does_not_run_the_threshold_check() {
-    let mut state = agenda_board(1).with_agenda_doom(1).build();
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::PlaceDoomOnCurrentAgenda {
-            count: IntExpr::Lit(0),
-            may_advance: true,
-        },
-        EvalContext::for_controller(InvestigatorId(1)),
-    );
-    assert_eq!(out, EngineOutcome::Done);
-    dispatch::drive(&mut cx, EngineOutcome::Done);
+    let session = agenda_board(1)
+        .with_agenda_doom(1)
+        .session()
+        .resolve(INV, &place(0, true));
+
     assert_eq!(
-        state.agenda_index, 0,
+        session.state().agenda_index,
+        0,
         "no placement ⇒ no check ⇒ no advance"
     );
-    assert_eq!(state.agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom, 1);
 }
 
 #[test]
 fn place_doom_without_an_agenda_deck_is_a_no_op() {
-    let mut state = GameStateBuilder::new().build();
-    assert!(state.agenda_deck.is_empty());
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::PlaceDoomOnCurrentAgenda {
-            count: IntExpr::Lit(1),
-            may_advance: true,
-        },
-        EvalContext::for_controller(InvestigatorId(1)),
+    let session = at_turn_menu(seat(1)).session();
+    assert!(session.state().agenda_deck.is_empty());
+
+    let session = session.resolve(INV, &place(1, true));
+
+    assert_eq!(
+        session.rejection(),
+        None,
+        "no agenda modeled ⇒ no rejection"
     );
-    assert_eq!(out, EngineOutcome::Done, "no agenda modeled ⇒ no rejection");
-    assert_eq!(state.agenda_doom, 0);
+    assert_eq!(session.state().agenda_doom, 0);
+    session.assert_at_turn_menu(INV);
 }
