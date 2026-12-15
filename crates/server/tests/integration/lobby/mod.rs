@@ -15,6 +15,7 @@ mod weakness;
 
 use std::net::SocketAddr;
 
+use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
@@ -81,15 +82,15 @@ pub(crate) fn member_names(view: &LobbyView) -> Vec<&str> {
 }
 
 /// Roland Banks 01001.
-pub(crate) const ROLAND: &str = "01001";
+pub(crate) const ROLAND: &str = roland_banks::CODE;
 /// Daisy Walker 01002.
-pub(crate) const DAISY: &str = "01002";
+pub(crate) const DAISY: &str = daisy_walker::CODE;
 /// "Skids" O'Toole 01003.
-const SKIDS: &str = "01003";
+const SKIDS: &str = skids_otoole::CODE;
 /// Agnes Baker 01004.
-pub(crate) const AGNES: &str = "01004";
+pub(crate) const AGNES: &str = agnes_baker::CODE;
 /// Wendy Adams 01005.
-const WENDY: &str = "01005";
+const WENDY: &str = wendy_adams::CODE;
 
 /// Tal's lobby, open on Tal's socket and on Sam's, which joined it. Both
 /// sockets have read every `Lobby` sent so far.

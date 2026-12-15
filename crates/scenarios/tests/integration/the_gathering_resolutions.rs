@@ -7,6 +7,10 @@
 //! (a controlled chaos bag, a minimal roster deck, seeded health/act state)
 //! are called out at their use sites.
 
+use cards::codes;
+use cards::impls::{
+    ancient_evils, emergency_cache, parlor, roland_banks, theyre_getting_out, what_have_you_done,
+};
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, PromptNature};
@@ -19,9 +23,8 @@ use game_core::test_support::{enemy, seat_roster, TestSession};
 use game_core::{assert_event, assert_no_event};
 use scenarios::the_gathering;
 
-const ROLAND: &str = "01001";
 /// The Parlor, which enters play only via act 2 (01109)'s reverse.
-const PARLOR: &str = "01115";
+const PARLOR: &str = parlor::CODE;
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The Gathering set up + solo Roland seated and past the mulligan, ready
@@ -37,8 +40,8 @@ fn seated_roland() -> GameState {
     // contents). Eight copies of a real neutral event so the opening hand
     // of 5 draws cleanly.
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(ROLAND),
-        deck: vec![CardCode::new("01088"); 8],
+        investigator: CardCode::new(roland_banks::CODE),
+        deck: vec![CardCode::new(emergency_cache::CODE); 8],
         random_basic_weaknesses: 0,
     }];
     let session = seat_roster(state, &roster, scenarios::TEST_REGISTRIES, None);
@@ -80,7 +83,7 @@ fn enemy_attack_defeats_roland_and_latches_no_resolution() {
     // prints 1 damage and 1 horror; the 1 damage ≥ his 1 remaining health →
     // lethal.
     state.place(
-        enemy(900).as_card("01160").engaged_with(INV),
+        enemy(900).as_card(codes::GHOUL_MINION).engaged_with(INV),
         scenarios::TEST_REGISTRIES,
     );
 
@@ -188,7 +191,9 @@ fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
     // (01166), whose Revelation only places 1 doom (threshold 3, so it can't
     // advance to a loss), keeping the Mythos deterministic and harmless.
     state.encounter_deck.clear();
-    state.encounter_deck.push_back(CardCode::new("01166"));
+    state
+        .encounter_deck
+        .push_back(CardCode::new(ancient_evils::CODE));
 
     let mut state = advance_to_the_terminal_act(state);
 
@@ -197,7 +202,7 @@ fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
         let priest = state
             .enemies
             .values_mut()
-            .find(|e| e.code.as_str() == "01116")
+            .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
             .expect("act 2's reverse spawned the real Ghoul Priest");
         priest.damage = priest.max_health - 1; // one hit from death
         priest.engaged_with = Some(INV);
@@ -302,7 +307,9 @@ fn interactive_ghoul_priest_defeat() -> TestSession {
         roland.clues = 5;
     }
     state.encounter_deck.clear();
-    state.encounter_deck.push_back(CardCode::new("01166"));
+    state
+        .encounter_deck
+        .push_back(CardCode::new(ancient_evils::CODE));
     let mut state = advance_to_the_terminal_act(state);
 
     state.interactive_acknowledge = true;
@@ -310,7 +317,7 @@ fn interactive_ghoul_priest_defeat() -> TestSession {
         let priest = state
             .enemies
             .values_mut()
-            .find(|e| e.code.as_str() == "01116")
+            .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
             .expect("act 2's reverse spawned the real Ghoul Priest");
         priest.damage = priest.max_health - 1;
         priest.engaged_with = Some(INV);
@@ -469,7 +476,7 @@ fn dooming_out_the_terminal_agenda_advances_it_and_its_reverse_reaches_r3() {
     state.agenda_index = 2;
     assert_eq!(
         state.agenda_deck[2].code.as_str(),
-        "01107",
+        theyre_getting_out::CODE,
         "agenda 3 is the terminal agenda"
     );
     state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
@@ -543,7 +550,7 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
     state.act_index = 2; // the card's Act 3 (zero-based cursor)
     assert_eq!(
         state.act_deck[2].code.as_str(),
-        "01110",
+        what_have_you_done::CODE,
         "act 3 is the terminal act"
     );
     state.agenda_index = 2;
@@ -675,7 +682,9 @@ fn walk_start() -> GameState {
         .clues = 5;
     state.encounter_deck.clear();
     for _ in 0..4 {
-        state.encounter_deck.push_back(CardCode::new("01166"));
+        state
+            .encounter_deck
+            .push_back(CardCode::new(ancient_evils::CODE));
     }
     state
 }

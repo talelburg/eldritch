@@ -20,9 +20,13 @@
 //!   two Tomes for it to choose between.
 //! - **Beat Cop 01018**, 2 health and 2 sanity, to share an attack with.
 
+use cards::impls::{
+    ancient_evils, beat_cop, cover_up, deduction, guts, magnifying_glass, medical_texts,
+    old_book_of_lore, overpower, perception, research_librarian, rise_of_the_ghouls, roland_banks,
+};
 use cards::TEST_REGISTRIES;
 use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{HarmAmount, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
@@ -46,19 +50,6 @@ const HERE: LocationId = LocationId(10);
 const TAL: AccountId = AccountId(1);
 /// The account holding [`INV2`].
 const SAM: AccountId = AccountId(2);
-
-const PERCEPTION: &str = "01090";
-const DEDUCTION: &str = "01039";
-const GUTS: &str = "01089";
-const OVERPOWER: &str = "01091";
-const COVER_UP: &str = "01007";
-const MAGNIFYING_GLASS: &str = "01030";
-const RESEARCH_LIBRARIAN: &str = "01032";
-const MEDICAL_TEXTS: &str = "01035";
-const OLD_BOOK_OF_LORE: &str = "01031";
-const BEAT_COP: &str = "01018";
-const ANCIENT_EVILS: &str = "01166";
-const RISE_OF_THE_GHOULS: &str = "01106";
 
 /// The live game at the prompt `session` rests at, with [`INV`] held by
 /// [`TAL`] and [`INV2`] by [`SAM`].
@@ -148,7 +139,6 @@ fn inv2s_turn() -> TestSession {
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE))
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, INV2])
         .open_turn(INV2)
         .session()
 }
@@ -181,19 +171,20 @@ fn searching_for_a_tome() -> TestSession {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand([RESEARCH_LIBRARIAN])
-                .deck([GUTS, MEDICAL_TEXTS, OVERPOWER, OLD_BOOK_OF_LORE])
+                .hand([research_librarian::CODE])
+                .deck([
+                    guts::CODE,
+                    medical_texts::CODE,
+                    overpower::CODE,
+                    old_book_of_lore::CODE,
+                ])
                 .resources(5),
         )
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, INV2])
         .open_turn(INV)
         .session()
-        .take(&TurnAction::PlayCard {
-            investigator: INV,
-            source: PlaySource::Hand(0),
-        });
-    let librarian = session.state().card(INV, RESEARCH_LIBRARIAN);
+        .play(INV, research_librarian::CODE);
+    let librarian = session.state().card(INV, research_librarian::CODE);
     session.pick(librarian)
 }
 
@@ -228,8 +219,7 @@ fn investigating() -> LiveGame {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).shroud(2).clues(3))
-        .with_seat(seat(1).at(HERE).hand([PERCEPTION, DEDUCTION]))
-        .with_seating([INV])
+        .with_seat(seat(1).at(HERE).hand([perception::CODE, deduction::CODE]))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_interactive_acknowledge(true)
@@ -307,11 +297,10 @@ fn mulliganing(deck: &[&str]) -> LiveGame {
             .with_seat(
                 seat(1)
                     .at(HERE)
-                    .hand([GUTS, OVERPOWER])
+                    .hand([guts::CODE, overpower::CODE])
                     .deck(deck.iter().copied()),
             )
-            .with_seat(seat(2).at(HERE).hand([GUTS]).deck([GUTS]))
-            .with_seating([INV, INV2])
+            .with_seat(seat(2).at(HERE).hand([guts::CODE]).deck([guts::CODE]))
             .with_mulligan_remaining([INV, INV2])
             .session(),
     )
@@ -319,7 +308,7 @@ fn mulliganing(deck: &[&str]) -> LiveGame {
 
 #[test]
 fn a_mulligan_is_headed_by_the_cards_it_redrew_hidden() {
-    let mut live = mulliganing(&[PERCEPTION, DEDUCTION]);
+    let mut live = mulliganing(&[perception::CODE, deduction::CODE]);
     let redraw = pick_several(&live, &[hand_card(INV, 0), hand_card(INV, 1)]);
 
     let applied = answer(&mut live, TAL, redraw);
@@ -336,7 +325,7 @@ fn a_mulligan_is_headed_by_the_cards_it_redrew_hidden() {
 
 #[test]
 fn an_empty_mulligan_is_headed_as_keeping_the_opening_hand() {
-    let mut live = mulliganing(&[PERCEPTION, DEDUCTION]);
+    let mut live = mulliganing(&[perception::CODE, deduction::CODE]);
 
     let applied = answer(
         &mut live,
@@ -361,7 +350,7 @@ fn an_empty_mulligan_is_headed_as_keeping_the_opening_hand() {
 /// when it prints the batch.
 #[test]
 fn another_accounts_header_for_a_one_card_mulligan_names_the_card_hidden() {
-    let mut live = mulliganing(&[PERCEPTION, DEDUCTION]);
+    let mut live = mulliganing(&[perception::CODE, deduction::CODE]);
     let redraw = pick_several(&live, &[hand_card(INV, 0)]);
 
     let applied = commit(&mut live, TAL, redraw).applied_for(SAM);
@@ -383,7 +372,7 @@ fn another_accounts_header_for_a_one_card_mulligan_names_the_card_hidden() {
 /// masks or names by who holds the investigator.
 #[test]
 fn a_weakness_set_aside_in_a_mulligan_arrives_in_the_mulligans_batch() {
-    let mut live = mulliganing(&[COVER_UP, PERCEPTION, DEDUCTION]);
+    let mut live = mulliganing(&[cover_up::CODE, perception::CODE, deduction::CODE]);
     let redraw = pick_several(&live, &[hand_card(INV, 0)]);
 
     let applied = commit(&mut live, TAL, redraw).applied_for(SAM);
@@ -399,7 +388,7 @@ fn a_weakness_set_aside_in_a_mulligan_arrives_in_the_mulligans_batch() {
     assert!(
         applied.events.contains(&Event::WeaknessSetAside {
             investigator: INV,
-            code: CardCode::new(COVER_UP),
+            code: CardCode::new(cover_up::CODE),
         }),
         "the batch sets Cover Up aside: {:?}",
         applied.events
@@ -414,9 +403,8 @@ fn a_hand_size_discard_is_headed_by_the_cards_it_discarded() {
         &GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_location(location(HERE))
-            .with_seat(seat(1).at(HERE).hand([GUTS; 9]))
-            .with_seat(seat(2).at(HERE).hand([GUTS; 9]))
-            .with_seating([INV, INV2])
+            .with_seat(seat(1).at(HERE).hand([guts::CODE; 9]))
+            .with_seat(seat(2).at(HERE).hand([guts::CODE; 9]))
             .with_phase(Phase::Upkeep)
             .with_phase_anchor(UpkeepPhaseFrame {
                 resume: UpkeepResume::Begins,
@@ -483,10 +471,10 @@ fn an_assigned_deal_is_headed_by_each_cards_share() {
         .with_location(location(HERE))
         .with_seat(
             seat(1)
-                .as_card("01001")
+                .as_card(roland_banks::CODE)
                 .at(HERE)
-                .in_play([BEAT_COP])
-                .deck([GUTS]),
+                .in_play([beat_cop::CODE])
+                .deck([guts::CODE]),
         )
         .with_seat(seat(2).at(HERE))
         .with_enemy(
@@ -500,7 +488,10 @@ fn an_assigned_deal_is_headed_by_each_cards_share() {
         .take(&TurnAction::Draw { investigator: INV });
     let mut live = live_at(&session);
     let state = session.state();
-    let cards = [state.investigator_card(INV), state.card(INV, BEAT_COP)];
+    let cards = [
+        state.investigator_card(INV),
+        state.card(INV, beat_cop::CODE),
+    ];
     let ids = options_at(&live, &cards);
 
     let shares = test_support::assign_by_id(&[(ids[0].0, 0, 1), (ids[1].0, 2, 0)]);
@@ -529,9 +520,8 @@ fn a_pass_is_headed_as_a_pass() {
         &GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_location(location(HERE).clues(1))
-            .with_seat(seat(1).at(HERE).hand([MAGNIFYING_GLASS]))
+            .with_seat(seat(1).at(HERE).hand([magnifying_glass::CODE]))
             .with_seat(seat(2).at(HERE))
-            .with_seating([INV, INV2])
             .open_turn(INV)
             .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
             .session(),
@@ -554,14 +544,13 @@ fn a_confirm_of_the_encounter_draw_is_headed_as_the_draw() {
             .with_location(location(HERE))
             .with_seat(seat(1).at(HERE))
             .with_seat(seat(2).at(HERE))
-            .with_seating([INV, INV2])
             .with_phase(Phase::Mythos)
             .with_phase_anchor(MythosPhaseFrame {
                 resume: MythosResume::AfterDraws,
             })
             .with_mythos_draw_remaining([INV, INV2])
-            .with_agenda_deck([RISE_OF_THE_GHOULS])
-            .with_encounter_deck([ANCIENT_EVILS, ANCIENT_EVILS])
+            .with_agenda_deck([rise_of_the_ghouls::CODE])
+            .with_encounter_deck([ancient_evils::CODE, ancient_evils::CODE])
             .session(),
     );
 

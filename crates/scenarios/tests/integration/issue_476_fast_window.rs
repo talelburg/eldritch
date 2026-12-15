@@ -7,6 +7,7 @@
 //! a SKIPPABLE `PickSingle` (not a `Done`-idle strand). Skipping reaches the
 //! open turn; picking the option plays the asset.
 
+use cards::impls::{magnifying_glass, roland_banks, rotting_remains};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget};
@@ -15,14 +16,13 @@ use game_core::test_support::{seat_roster, TestSession};
 use scenarios::the_gathering;
 
 const INV: InvestigatorId = InvestigatorId(1);
-const MAGNIFYING_GLASS: &str = "01030";
 
 /// Drive to the post-Mythos-draw fast window: Roland holds Magnifying Glass,
 /// fails the Rotting Remains willpower test (Cultist -1), and the
 /// `TurnPlayerWindow` fast window prompts. Returns the session there.
 fn to_fast_window() -> TestSession {
     let roster = vec![RosterEntry {
-        investigator: CardCode::new("01001"),
+        investigator: CardCode::new(roland_banks::CODE),
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -34,7 +34,7 @@ fn to_fast_window() -> TestSession {
     )
     .finish()
     .state;
-    state.encounter_deck = vec![CardCode::new("01163")].into();
+    state.encounter_deck = vec![CardCode::new(rotting_remains::CODE)].into();
     state.encounter_discard.clear();
     state.chaos_bag.tokens = vec![ChaosToken::Cultist];
     state
@@ -42,7 +42,7 @@ fn to_fast_window() -> TestSession {
         .get_mut(&INV)
         .unwrap()
         .hand
-        .push(CardCode::new(MAGNIFYING_GLASS));
+        .push(CardCode::new(magnifying_glass::CODE));
 
     // End the turn into round 2's Mythos draw, draw Rotting Remains, and
     // commit nothing to its willpower test. Failing it on the Cultist leaves
@@ -87,7 +87,7 @@ fn playing_the_fast_card_puts_magnifying_glass_in_play() {
         hand_index: session.state().investigators[&INV]
             .hand
             .iter()
-            .position(|c| *c == CardCode::new(MAGNIFYING_GLASS))
+            .position(|c| *c == CardCode::new(magnifying_glass::CODE))
             .and_then(|i| u8::try_from(i).ok())
             .expect("Magnifying Glass is in hand"),
     };
@@ -96,7 +96,7 @@ fn playing_the_fast_card_puts_magnifying_glass_in_play() {
         session.state().investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(MAGNIFYING_GLASS)),
+            .any(|c| c.code == CardCode::new(magnifying_glass::CODE)),
         "Magnifying Glass entered play after the fast-window pick"
     );
 }
