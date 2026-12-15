@@ -78,6 +78,7 @@
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 
+use crate::codes;
 use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Act 3, "What Have You Done?".
@@ -99,7 +100,7 @@ pub fn abilities() -> Vec<Ability> {
         dsl::forced_on_event(
             EventPattern::EnemyDefeated {
                 by_controller: false,
-                code: Some("01116".to_owned()),
+                code: Some(codes::GHOUL_PRIEST.to_owned()),
             },
             EventTiming::At,
             dsl::advance_current_act(),

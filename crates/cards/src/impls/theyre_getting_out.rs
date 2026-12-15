@@ -134,6 +134,7 @@ use game_core::event::TraumaKind;
 use game_core::state::{Enemy, EnemyId, GameState, LocationId, Status};
 
 use crate::generated::traits::GHOUL;
+use crate::codes;
 use crate::impls::{parlor, CardRecord};
 
 /// `ArkhamDB` code for Agenda 3, "They're Getting Out!".
@@ -157,10 +158,6 @@ const DEFEATED_WITH_TRAUMA: &str = "01107:defeated-with-trauma";
 /// Zero-based cursor for the card's *"Act 3"*. `act_index` counts from 0, so
 /// act 3 is index 2.
 const ACT_THREE_INDEX: usize = 2;
-
-/// The Hallway's printed code. It and the Parlor are the doom-counting
-/// locations; the Parlor is also the movement target.
-const HALLWAY: &str = "01112";
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
@@ -304,7 +301,7 @@ fn move_ghouls_toward_parlor(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOut
 /// check — RR p.24 checks doom in Mythos step 1.3. Placed through the
 /// engine's `place_doom_on_agenda`, so an empty agenda deck takes none.
 fn place_round_end_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    let counted: Vec<LocationId> = [HALLWAY, parlor::CODE]
+    let counted: Vec<LocationId> = [codes::HALLWAY, parlor::CODE]
         .iter()
         .filter_map(|c| evaluator::location_id_by_code(cx.state(), c))
         .collect();

@@ -79,6 +79,7 @@ use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::state::{GameState, Owner};
 
+use crate::codes;
 use crate::impls::{lita_chantler, parlor, CardRecord};
 
 /// `ArkhamDB` code for Act 2, "The Barrier".
@@ -123,10 +124,6 @@ const ROUND_END_ADVANCE: &str = "01109:round-end-advance";
 /// it can't see into, so the card supplies the affordability question itself.
 const CAN_ADVANCE: &str = "01109:can-advance";
 
-/// Printed codes the reverse touches.
-const GHOUL_PRIEST: &str = "01116";
-const HALLWAY: &str = "01112";
-
 /// 01109's two abilities:
 /// - the **front objective** — "When the round ends, investigators in the
 ///   Hallway may, as a group, spend the requisite number of clues to advance":
@@ -163,14 +160,14 @@ pub fn abilities() -> Vec<Ability> {
 /// threshold — the affordability half is the offer-side gate shared with the
 /// resolve-side `round_end_advance`.
 fn can_advance(state: &GameState, ctx: &EvalContext) -> bool {
-    let Some(hallway) = evaluator::location_id_by_code(state, HALLWAY) else {
+    let Some(hallway) = evaluator::location_id_by_code(state, codes::HALLWAY) else {
         return false;
     };
     let first_in_hallway = engine::active_investigators_at(state, hallway)
         .first()
         .copied();
     first_in_hallway == Some(ctx.controller)
-        && engine::round_end_advance_affordable(state, HALLWAY)
+        && engine::round_end_advance_affordable(state, codes::HALLWAY)
 }
 
 /// Front-objective native: the Hallway (01112) investigators spend the act's
@@ -181,7 +178,7 @@ fn can_advance(state: &GameState, ctx: &EvalContext) -> bool {
 /// share. Delegates to the engine's generic group-spend entry, passing the
 /// printed contributor location.
 fn advance_via_clue_spend(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    cx.round_end_advance(ctx.controller, HALLWAY)
+    cx.round_end_advance(ctx.controller, codes::HALLWAY)
 }
 
 /// Resolve the reverse **in printed order**: reveal the Parlor (01115), put the
@@ -212,7 +209,7 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
         .state()
         .set_aside_cards
         .iter()
-        .any(|c| c.as_str() == GHOUL_PRIEST)
+        .any(|c| c.as_str() == codes::GHOUL_PRIEST)
     {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Ghoul Priest (01116) is not set aside".into(),
@@ -228,7 +225,7 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
             reason: "01109 reverse: Lita Chantler (01117) is not set aside".into(),
         };
     }
-    if evaluator::location_id_by_code(cx.state(), HALLWAY).is_none() {
+    if evaluator::location_id_by_code(cx.state(), codes::HALLWAY).is_none() {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Hallway (01112) not in play".into(),
         };
@@ -243,5 +240,5 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     if !matches!(lita, EngineOutcome::Done) {
         return lita;
     }
-    cx.put_set_aside_card_into_play(GHOUL_PRIEST, Some(HALLWAY), Owner::EncounterDeck)
+    cx.put_set_aside_card_into_play(codes::GHOUL_PRIEST, Some(codes::HALLWAY), Owner::EncounterDeck)
 }

@@ -20,13 +20,10 @@ use game_core::action::RosterEntry;
 use game_core::state::CardCode;
 use serde::{Deserialize, Serialize};
 
+use crate::codes;
+
 /// The pack whose basic weaknesses make up the pool.
 const POOL_PACK: &str = "core";
-
-/// 01000 "Random Basic Weakness": the deckbuilder's placeholder for a drawn
-/// weakness, printed as a `"basicweakness"` treachery with quantity 15. It is
-/// not a card a player can be dealt, so the pool leaves it out by code.
-const RANDOM_BASIC_WEAKNESS_PLACEHOLDER: &str = "01000";
 
 /// The weakness pool: the codes a random basic weakness is drawn from, one
 /// entry per physical copy, so a title printed twice is twice as likely.
@@ -61,7 +58,9 @@ fn build_weakness_pool(corpus: &[CardMetadata]) -> Vec<CardCode> {
         .filter(|meta| {
             meta.weakness == Some(WeaknessKind::Basic)
                 && meta.pack_code == POOL_PACK
-                && meta.code != RANDOM_BASIC_WEAKNESS_PLACEHOLDER
+                // The placeholder is printed as a `"basicweakness"`
+                // treachery with quantity 15, but no player is dealt it.
+                && meta.code != codes::RANDOM_BASIC_WEAKNESS
         })
         .flat_map(|meta| {
             let (CardKind::Enemy { quantity, .. } | CardKind::Treachery { quantity, .. }) =
