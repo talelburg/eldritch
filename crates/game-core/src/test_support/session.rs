@@ -4,16 +4,17 @@
 use card_dsl::dsl::EventTiming;
 
 use crate::action::{Action, InputResponse, PlayerAction};
-use crate::engine::enumerate::TurnAction;
+use crate::engine::enumerate::{PlaySource, TurnAction};
 use crate::engine::{
     self, ApplyResult, Cx, EngineOutcome, InputKind, InputRequest, OptionId, OptionTarget,
     PromptNature, Registries, Responder, TimingEvent,
 };
 use crate::event::Event;
 use crate::state::{
-    Continuation, DamageSource, DealDamageFrame, DealDamageStep, EmitEventFrame, EmitStep,
-    FastWindowFrame, FastWindowKind, GameState, GameStateBuilder, InvestigatorId, PhaseStep,
-    SkillKind, TimingPointFrame, TimingPointWindowFrame,
+    AbilityAddress, AbilitySource, CardInstanceId, Continuation, DamageSource, DealDamageFrame,
+    DealDamageStep, EmitEventFrame, EmitStep, FastWindowFrame, FastWindowKind, GameState,
+    GameStateBuilder, InvestigatorId, PhaseStep, SkillKind, TimingPointFrame,
+    TimingPointWindowFrame,
 };
 use crate::test_support::deal::{self, Share};
 use crate::test_support::resolver::{
@@ -418,17 +419,133 @@ impl TestSession {
     ///
     /// Panics if the session is not at the turn menu, or `action` is not on it.
     pub fn take(self, action: &TurnAction) -> Self {
+        self.assert_at_turn_menu_for("take");
+        self.take_from_menu(action, "TestSession::take")
+    }
+
+    /// Step: `investigator` plays the first card in their hand with `code`,
+    /// left to right, taking the play from the turn menu, then rest. Copies in
+    /// hand are interchangeable, so two copies need no further naming. A play
+    /// from the top of the discard pile is taken with [`take`](Self::take).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the session is not at the turn menu (which is only ever the
+    /// active investigator's), if `code` is not in `investigator`'s hand, or
+    /// if the turn menu does not offer the play.
+    pub fn play(self, investigator: InvestigatorId, code: &str) -> Self {
+        self.assert_at_turn_menu_for("play");
+        let hand = &self
+            .state
+            .investigators
+            .get(&investigator)
+            .unwrap_or_else(|| panic!("TestSession::play: no investigator {investigator:?}"))
+            .hand;
+        let index = hand
+            .iter()
+            .position(|card| card.as_str() == code)
+            .unwrap_or_else(|| {
+                panic!(
+                    "TestSession::play: {code} is not in {investigator:?}'s hand; the hand is \
+                     {hand:?}"
+                )
+            });
+        let action = TurnAction::PlayCard {
+            investigator,
+            source: PlaySource::Hand(u8::try_from(index).expect("hand index fits u8")),
+        };
+        self.take_from_menu(&action, "TestSession::play")
+    }
+
+    /// Step: `activator` activates printed ability `n` (0-based, as
+    /// [`AbilityAddress::Printed`]) of the one card with `code` that any
+    /// investigator controls — in play, in a threat area, or as the
+    /// investigator card — taking the activation from the turn menu, then
+    /// rest. The activator may differ from the card's controller: a friend at
+    /// the same location activates a treachery in another investigator's
+    /// threat area.
+    ///
+    /// A granted ability, and one on a location, an enemy, the current act or
+    /// the current agenda, is taken with [`take`](Self::take).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the session is not at the turn menu (which is only ever the
+    /// active investigator's), if no investigator controls a card with `code`
+    /// or several do (name the copy with [`activate_on`](Self::activate_on)),
+    /// or if the turn menu does not offer the activation.
+    pub fn activate(self, activator: InvestigatorId, code: &str, n: u8) -> Self {
+        self.assert_at_turn_menu_for("activate");
+        let copies: Vec<CardInstanceId> = self
+            .state
+            .investigators
+            .values()
+            .flat_map(|investigator| {
+                investigator
+                    .cards_in_play
+                    .iter()
+                    .chain(&investigator.threat_area)
+                    .chain([&investigator.investigator_card])
+            })
+            .filter(|card| card.code.as_str() == code)
+            .map(|card| card.instance_id)
+            .collect();
+        let instance = match copies[..] {
+            [instance] => instance,
+            [] => panic!(
+                "TestSession::activate: no card {code} is in play, in a threat area or an \
+                 investigator card"
+            ),
+            _ => panic!(
+                "TestSession::activate: {} copies of {code} are on the table ({copies:?}); name \
+                 the copy with `activate_on`",
+                copies.len(),
+            ),
+        };
+        self.activate_from_menu(activator, instance, n, "TestSession::activate")
+    }
+
+    /// Step: `activator` activates printed ability `n` (0-based) of the card
+    /// `instance`, taking the activation from the turn menu, then rest — for a
+    /// table with two copies of the card, where
+    /// [`activate`](Self::activate) cannot tell them apart.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the session is not at the turn menu, or the turn menu does
+    /// not offer the activation.
+    pub fn activate_on(self, activator: InvestigatorId, instance: CardInstanceId, n: u8) -> Self {
+        self.assert_at_turn_menu_for("activate_on");
+        self.activate_from_menu(activator, instance, n, "TestSession::activate_on")
+    }
+
+    fn activate_from_menu(
+        self,
+        activator: InvestigatorId,
+        instance: CardInstanceId,
+        n: u8,
+        caller: &str,
+    ) -> Self {
+        let action = TurnAction::ActivateAbility {
+            investigator: activator,
+            source: AbilitySource::InPlay(instance),
+            address: AbilityAddress::Printed(n),
+        };
+        self.take_from_menu(&action, caller)
+    }
+
+    /// Panic unless the session rests at the turn menu, naming `step`.
+    fn assert_at_turn_menu_for(&self, step: &str) {
         assert!(
             self.at_turn_menu(),
-            "TestSession::take: the session is not at the turn menu; it rests at {:?}",
+            "TestSession::{step}: the session is not at the turn menu; it rests at {:?}",
             self.rest,
         );
-        let id = turn_action_option(
-            &self.state,
-            self.registries.cards,
-            action,
-            "TestSession::take",
-        );
+    }
+
+    /// Answer the turn menu with the option taking `action`, then rest.
+    fn take_from_menu(self, action: &TurnAction, caller: &str) -> Self {
+        let id = turn_action_option(&self.state, self.registries.cards, action, caller);
         self.respond(InputResponse::PickSingle(id))
     }
 
