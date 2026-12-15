@@ -153,8 +153,8 @@ mod tests {
             .with_registries(crate::TEST_REGISTRIES)
             .with_seat(test_support::seat(1).at(HERE))
             .with_location(loc)
+            .with_interactive_acknowledge(true)
             .build();
-        state.interactive_acknowledge = true;
         let ctx = EvalContext::for_controller(InvestigatorId(1));
         let (out, _) = test_support::run_native(&mut state, &crate::REGISTRY, dynamite_blast, &ctx);
         match out {

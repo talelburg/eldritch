@@ -24,14 +24,14 @@ const FORCED: LocationId = LocationId(1);
 fn enter(code: &str, interactive: bool) -> TestSession {
     let here = test_support::location(HERE).connections(vec![FORCED]);
     let forced = test_support::location(FORCED).as_card(code);
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
         .with_location(here)
         .with_location(forced)
         .open_turn(INV)
+        .with_interactive_acknowledge(interactive)
         .build();
-    state.interactive_acknowledge = interactive;
     TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::Move {
         investigator: INV,
         destination: FORCED,

@@ -143,10 +143,12 @@ fn connect_panics_on_a_location_that_is_not_in_play() {
 
 #[test]
 fn game_state_starting_location_defaults_to_none_and_roundtrips() {
-    let mut state = GameStateBuilder::new().build();
+    let state = GameStateBuilder::new().build();
     assert_eq!(state.starting_location, None, "default must be None");
 
-    state.starting_location = Some(LocationId(7));
+    let state = GameStateBuilder::new()
+        .with_starting_location(LocationId(7))
+        .build();
     let json = serde_json::to_string(&state).expect("serialize");
     let back: GameState = serde_json::from_str(&json).expect("deserialize");
     assert_eq!(back.starting_location, Some(LocationId(7)));

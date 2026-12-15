@@ -131,14 +131,14 @@ fn enemy_phase_end_moves_ghoul_before_the_upkeep_transition() {
 /// its cell.
 #[test]
 fn the_enemy_phase_end_move_is_in_the_at_cell() {
-    let mut state = board_from(
+    let state = board_from(
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .ending_enemy_phase()
-            .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).at(HALLWAY)),
+            .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).at(HALLWAY))
+            .with_interactive_acknowledge(true),
         seat(1).at(HALLWAY).deck(["01006"]),
     );
-    state.interactive_acknowledge = true;
 
     let session = TestSession::new(state, TEST_REGISTRIES);
     assert_eq!(session.offered_targets(), [Some(OptionTarget::Agenda)]);

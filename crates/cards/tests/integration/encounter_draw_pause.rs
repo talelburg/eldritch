@@ -56,7 +56,7 @@ const HERE: LocationId = LocationId(10);
 /// first, with `interactive_acknowledge` as given.
 fn mythos_draw(seats: Vec<Seat>, encounter: &[&str], interactive: bool) -> TestSession {
     let ids: Vec<InvestigatorId> = [INV, INV2].into_iter().take(seats.len()).collect();
-    let mut state = seats
+    let state = seats
         .into_iter()
         .fold(
             GameStateBuilder::new().with_registries(TEST_REGISTRIES),
@@ -71,8 +71,8 @@ fn mythos_draw(seats: Vec<Seat>, encounter: &[&str], interactive: bool) -> TestS
         .with_mythos_draw_remaining(ids)
         .with_agenda_deck([WHATS_GOING_ON])
         .with_encounter_deck(encounter.iter().copied())
+        .with_interactive_acknowledge(interactive)
         .build();
-    state.interactive_acknowledge = interactive;
     TestSession::new(state, TEST_REGISTRIES)
 }
 
@@ -157,15 +157,15 @@ fn rotting_remains_is_shown_before_ward_of_protection_is_offered() {
 
 #[test]
 fn the_card_drawn_to_the_flame_draws_is_shown_before_any_clue_is_discovered() {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).clues(3))
         .with_seat(seat(1).at(HERE).hand([DRAWN_TO_THE_FLAME]))
         .open_turn(INV)
         .with_agenda_deck([WHATS_GOING_ON])
         .with_encounter_deck([ANCIENT_EVILS])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     let paused = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::PlayCard {
         investigator: INV,
         source: PlaySource::Hand(0),
@@ -184,7 +184,7 @@ fn the_card_drawn_to_the_flame_draws_is_shown_before_any_clue_is_discovered() {
 /// next Mythos phase's doom advances it.
 #[test]
 fn the_ghoul_rise_of_the_ghouls_draws_is_shown_to_the_lead_before_it_spawns() {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE))
@@ -193,8 +193,8 @@ fn the_ghoul_rise_of_the_ghouls_draws_is_shown_to_the_lead_before_it_spawns() {
         .with_agenda_deck([RISE_OF_THE_GHOULS, THEYRE_GETTING_OUT])
         .with_agenda_doom(6)
         .with_encounter_deck([GHOUL_MINION])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     // Flip the agenda, then resolve its reverse.
     let paused = TestSession::new(state, TEST_REGISTRIES)
         .pick(OptionTarget::Agenda)
@@ -209,13 +209,13 @@ fn the_ghoul_rise_of_the_ghouls_draws_is_shown_to_the_lead_before_it_spawns() {
 
 #[test]
 fn a_weakness_drawn_from_a_player_deck_does_not_pause() {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE).deck([COVER_UP]))
         .open_turn(INV)
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     let session =
         TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::Draw { investigator: INV });
     session.assert_at_turn_menu(INV);

@@ -57,7 +57,7 @@ async fn a_whole_turn_is_driven_from_the_board_alone() {
         CardOwner::Investigator(InvestigatorId(1)),
     );
     inv.deck = vec![CardCode::new("01020"), CardCode::new("01021")];
-    let mut state = GameStateBuilder::default()
+    let state = GameStateBuilder::default()
         .with_investigator(inv)
         .with_round(1)
         .open_turn(INV)
@@ -69,10 +69,10 @@ async fn a_whole_turn_is_driven_from_the_board_alone() {
         // test, and so to the acknowledge pause — the second of the two
         // identical-on-the-wire `Confirm`s (ADR 0011).
         .with_encounter_deck([ROTTING_REMAINS])
+        // The cosmetic acknowledge pause is what the skill-test panel's Confirm
+        // renders on.
+        .with_interactive_acknowledge(true)
         .build();
-    // The cosmetic acknowledge pause is what the skill-test panel's Confirm
-    // renders on.
-    state.interactive_acknowledge = true;
 
     // Seed by spending the one action through the engine: what comes back is the
     // engine's own open-turn menu, so nothing about the anchors is reconstructed

@@ -31,12 +31,13 @@ use cards::{decks, REGISTRIES};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{self, EngineOutcome, OptionTarget};
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, Owner};
-use game_core::test_support::TestSession;
+use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner};
+use game_core::test_support::{location, TestSession};
 
 const ROLAND: &str = "01001";
 /// The Study 01111, the starting location.
 const STUDY: &str = "01111";
+const STUDY_ID: LocationId = LocationId(10);
 /// Four skills to fill out the deck: Guts 01089 and Unexpected Courage 01093,
 /// two each. With the dealt weakness that is five cards, so the opening hand
 /// draws every one of them, sets the weakness aside (setup step 8), and the
@@ -54,13 +55,12 @@ const BEARER: InvestigatorId = InvestigatorId(1);
 const SEEDS: u64 = 500;
 
 fn board(seed: u64) -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(REGISTRIES)
         .with_rng_seed(seed)
-        .build();
-    let study = state.add_location(cards::by_code(STUDY).expect("Study 01111 in corpus"));
-    state.starting_location = Some(study);
-    state
+        .with_location(location(STUDY_ID).as_card(STUDY).unrevealed())
+        .with_starting_location(STUDY_ID)
+        .build()
 }
 
 /// Roland seated under `seed` with one random basic weakness, the mulligan

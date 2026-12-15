@@ -126,13 +126,12 @@ fn registries() -> Registries {
 /// The scenario as setup leaves it, before seating: one revealed location, the
 /// marker act current, and one treachery in the encounter deck.
 fn setup() -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_location(location(HERE))
         .with_encounter_deck([TREACHERY])
         .with_act_deck([objective_act(ACT)])
-        .build();
-    state.starting_location = Some(HERE);
-    state
+        .with_starting_location(HERE)
+        .build()
 }
 
 /// One investigator with 8 filler cards: 5 for the opening hand, the rest for

@@ -117,8 +117,8 @@ mod tests {
         let mut state = GameStateBuilder::new()
             .with_registries(crate::TEST_REGISTRIES)
             .with_seat(seat(1).in_play(["01020"]))
+            .with_interactive_acknowledge(true)
             .build();
-        state.interactive_acknowledge = true;
         let ctx = EvalContext::for_controller(InvestigatorId(1));
         let (out, _) =
             test_support::run_native(&mut state, &crate::REGISTRY, crypt_chill_fail, &ctx);

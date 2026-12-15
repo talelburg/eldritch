@@ -22,8 +22,8 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, RevealedToken,
-    SkillKind, TokenResolution,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, RevealedToken, SkillKind,
+    TokenResolution,
 };
 use game_core::test_support::{self, seat, MockRegistry, Seat, TestSession, TEST_INV};
 use game_core::{assert_event, assert_no_event};
@@ -78,7 +78,7 @@ fn investigator(id: u32, in_play: &[&str]) -> Seat {
 
 /// `seats` at `HERE`, drawing only `token` (every scenario symbol `+0`), on
 /// `INV`'s open turn.
-fn board(token: ChaosToken, seats: impl IntoIterator<Item = Seat>) -> GameState {
+fn board(token: ChaosToken, seats: impl IntoIterator<Item = Seat>) -> GameStateBuilder {
     let mut builder = GameStateBuilder::new()
         .with_registries(registries())
         .with_location(test_support::location(HERE))
@@ -86,13 +86,13 @@ fn board(token: ChaosToken, seats: impl IntoIterator<Item = Seat>) -> GameState 
     for seat in seats {
         builder = builder.with_seat(seat);
     }
-    builder.open_turn(INV).build()
+    builder.open_turn(INV)
 }
 
-/// `INV`'s willpower test at `difficulty` on `state`, committing nothing, run
+/// `INV`'s willpower test at `difficulty` on `board`, committing nothing, run
 /// to the end.
-fn willpower_test(state: GameState, difficulty: i8) -> TestSession {
-    let session = TestSession::new(state, registries())
+fn willpower_test(board: GameStateBuilder, difficulty: i8) -> TestSession {
+    let session = TestSession::new(board.build(), registries())
         .test_skill(INV, SkillKind::Willpower, difficulty)
         .commit(&[]);
     session.assert_at_turn_menu(INV);
@@ -195,8 +195,9 @@ fn another_investigators_constant_does_not_substitute() {
 /// counts as. Read at the post-ST.6 acknowledge, where the frame is still open.
 #[test]
 fn the_frame_records_the_drawn_token_and_what_it_counts_as() {
-    let mut state = board(ChaosToken::Skull, [investigator(1, &[SKULL_AS_ELDER_SIGN])]);
-    state.interactive_acknowledge = true;
+    let state = board(ChaosToken::Skull, [investigator(1, &[SKULL_AS_ELDER_SIGN])])
+        .with_interactive_acknowledge(true)
+        .build();
     let session = TestSession::new(state, registries())
         .test_skill(INV, SkillKind::Willpower, 5)
         .commit(&[]);

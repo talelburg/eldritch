@@ -58,7 +58,7 @@ const STUDY_ID: LocationId = LocationId(1);
 /// invalidate the "the agenda never advances" premise above — and
 /// `encounter_deck` as the encounter deck.
 fn drawing(encounter_deck: &[&str]) -> TestSession {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(STUDY_ID).as_card(STUDY))
         .with_seat(seat(1).at(STUDY_ID))
@@ -70,8 +70,8 @@ fn drawing(encounter_deck: &[&str]) -> TestSession {
         .with_mythos_draw_remaining([INV])
         .with_agenda_deck([RISE_OF_THE_GHOULS])
         .with_encounter_deck(encounter_deck.iter().copied())
+        .with_starting_location(STUDY_ID)
         .build();
-    state.starting_location = Some(STUDY_ID);
     TestSession::new(state, TEST_REGISTRIES)
 }
 

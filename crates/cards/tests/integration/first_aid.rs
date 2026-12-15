@@ -362,8 +362,9 @@ fn a_dead_mode_is_not_offered() {
 /// damage mode and the horror mode is absent from the list.
 #[test]
 fn only_the_damage_mode_is_offered_with_no_horror_to_heal() {
-    let mut state = board_with_harm(3, 2, 0).build();
-    state.interactive_acknowledge = true;
+    let state = board_with_harm(3, 2, 0)
+        .with_interactive_acknowledge(true)
+        .build();
     let s = activate(TestSession::new(state, TEST_REGISTRIES));
     let options = &s.prompt().options;
     assert_eq!(
@@ -419,8 +420,9 @@ fn both_modes_are_offered_when_both_harms_are_present() {
 /// one-option prompt rather than auto-binding.
 #[test]
 fn the_offered_index_names_the_live_mode_not_the_printed_one() {
-    let mut state = board_with_harm(3, 0, 2).build();
-    state.interactive_acknowledge = true;
+    let state = board_with_harm(3, 0, 2)
+        .with_interactive_acknowledge(true)
+        .build();
     let s = activate(TestSession::new(state, TEST_REGISTRIES));
     let options = &s.prompt().options;
     assert_eq!(

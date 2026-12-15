@@ -163,10 +163,10 @@ fn another_investigators_defeat_of_the_ghoul_priest_advances_the_act() {
 #[test]
 fn the_objective_resolves_in_the_at_cell_of_the_defeat() {
     let priest = test_support::enemy(FOE).as_card("01116").damage(4);
-    let mut state = act3_state(seat(1).at(HERE).skill(SkillKind::Combat, 4), |b| {
+    let state = act3_state(seat(1).at(HERE).skill(SkillKind::Combat, 4), |b| {
         b.with_enemy(priest.engaged_with(INV))
+            .with_interactive_acknowledge(true)
     });
-    state.interactive_acknowledge = true;
 
     let advancing = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::Fight {

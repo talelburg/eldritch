@@ -167,13 +167,13 @@ fn commit_emits_then_resolves_through_advance() {
 #[test]
 fn interactive_acknowledge_pauses_for_confirm_then_resolves() {
     let inv = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
         .open_turn(inv)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
 
     let session = TestSession::new(state, TEST_REGISTRIES).test_skill(inv, SkillKind::Willpower, 2);
     assert!(

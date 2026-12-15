@@ -283,9 +283,9 @@ fn terminal_act() -> [StagedAct; 1] {
     [act(test_support::terminal_code(1), 1)]
 }
 
-/// Terminal-act state whose `AdvanceAct` latches a Won resolution, with a
+/// Terminal-act board whose `AdvanceAct` latches a Won resolution, with a
 /// Cover Up holding `cover_up_clues` in the threat area.
-fn resolving_state(cover_up_clues: u8) -> GameState {
+fn resolving_board(cover_up_clues: u8) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         // 1 clue meets the act's clue threshold.
@@ -297,13 +297,6 @@ fn resolving_state(cover_up_clues: u8) -> GameState {
         .open_turn(INV)
         .with_scenario_id(ScenarioId::new("unknown"))
         .with_act_deck(terminal_act())
-        .build()
-}
-
-/// `state` with the server-default interactive acknowledge on.
-fn interactive(mut state: GameState) -> GameState {
-    state.interactive_acknowledge = true;
-    state
 }
 
 /// Advance the terminal act and clear the acknowledge its **reverse** raises.
@@ -338,7 +331,7 @@ fn advance_terminal_act_interactively(state: GameState) -> TestSession {
 /// this is asserted as a sequence rather than as two independent presences.
 #[test]
 fn game_end_trauma_resolves_before_the_ending_finalizes() {
-    let session = TestSession::new(resolving_state(3), TEST_REGISTRIES)
+    let session = TestSession::new(resolving_board(3).build(), TEST_REGISTRIES)
         .take(&TurnAction::AdvanceAct { investigator: INV });
     assert_event_sequence!(
         session.events(),
@@ -353,7 +346,7 @@ fn game_end_trauma_resolves_before_the_ending_finalizes() {
 
 #[test]
 fn game_end_emits_no_trauma_when_cover_up_empty() {
-    let session = TestSession::new(resolving_state(0), TEST_REGISTRIES)
+    let session = TestSession::new(resolving_board(0).build(), TEST_REGISTRIES)
         .take(&TurnAction::AdvanceAct { investigator: INV });
     assert_event!(session.events(), Event::ScenarioResolved { .. });
     assert_no_event!(session.events(), Event::TraumaSuffered { .. });
@@ -367,7 +360,11 @@ fn game_end_emits_no_trauma_when_cover_up_empty() {
 /// has acknowledged and the trauma has landed.
 #[test]
 fn interactive_game_end_trauma_surfaces_an_acknowledge_before_resolving() {
-    let paused = advance_terminal_act_interactively(interactive(resolving_state(3)));
+    let paused = advance_terminal_act_interactively(
+        resolving_board(3)
+            .with_interactive_acknowledge(true)
+            .build(),
+    );
 
     // The game-end forced acknowledge surfaces, on the Cover Up.
     let cover_up = cover_up_of(paused.state(), INV);
@@ -417,7 +414,11 @@ fn interactive_game_end_trauma_surfaces_an_acknowledge_before_resolving() {
 /// resolves in one uninterrupted batch.
 #[test]
 fn interactive_game_end_with_a_clueless_cover_up_neither_prompts_nor_resolves_it() {
-    let session = advance_terminal_act_interactively(interactive(resolving_state(0)));
+    let session = advance_terminal_act_interactively(
+        resolving_board(0)
+            .with_interactive_acknowledge(true)
+            .build(),
+    );
 
     assert_no_event!(session.events(), Event::TraumaSuffered { .. });
     assert_event!(session.events(), Event::ScenarioResolved { .. });
@@ -440,18 +441,17 @@ fn interactive_game_end_with_a_clueless_cover_up_neither_prompts_nor_resolves_it
 fn two_simultaneous_game_end_forceds_both_resolve() {
     const INV2: InvestigatorId = InvestigatorId(2);
 
-    let state = interactive(
-        GameStateBuilder::new()
-            .with_registries(TEST_REGISTRIES)
-            // 1 clue meets the act's clue threshold.
-            .with_seat(seat(1).clues(1).threat_area([(COVER_UP, clues(3))]))
-            .with_seat(seat(2).threat_area([(COVER_UP, clues(2))]))
-            .with_seating([INV, INV2])
-            .open_turn(INV)
-            .with_scenario_id(ScenarioId::new("unknown"))
-            .with_act_deck(terminal_act())
-            .build(),
-    );
+    let state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        // 1 clue meets the act's clue threshold.
+        .with_seat(seat(1).clues(1).threat_area([(COVER_UP, clues(3))]))
+        .with_seat(seat(2).threat_area([(COVER_UP, clues(2))]))
+        .with_seating([INV, INV2])
+        .open_turn(INV)
+        .with_scenario_id(ScenarioId::new("unknown"))
+        .with_act_deck(terminal_act())
+        .with_interactive_acknowledge(true)
+        .build();
 
     let session = advance_terminal_act_interactively(state);
 

@@ -841,7 +841,7 @@ async fn a_card_modal_opened_during_a_test_renders_above_the_panel() {
 /// *"Revelation - Test \[willpower\] (3)."*, with Guts 01089 in hand.
 #[wasm_bindgen_test]
 async fn a_hand_card_in_the_dock_can_be_committed_while_the_panel_is_up() {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(
             seat(1)
@@ -854,8 +854,8 @@ async fn a_hand_card_in_the_dock_can_be_committed_while_the_panel_is_up() {
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(1)]))
         .with_encounter_deck([ROTTING_REMAINS])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     let seeded = test_support::TestSession::new(state, cards::TEST_REGISTRIES)
         .take(&TurnAction::Resource { investigator: INV })
         .finish();
