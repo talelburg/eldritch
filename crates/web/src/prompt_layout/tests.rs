@@ -38,10 +38,9 @@ fn seated() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(seat(ROLAND.0).as_card("01001"))
-        .with_seat(seat(WENDY.0).as_card("01005"))
         .with_seat(seat(DAISY.0).as_card("01002"))
         .with_seat(seat(AGNES.0).as_card("01004"))
-        .with_seating([ROLAND, DAISY, AGNES, WENDY])
+        .with_seat(seat(WENDY.0).as_card("01005"))
 }
 
 /// Tal, Sam, Alex and Jo, in the order they joined.

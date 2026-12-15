@@ -12,8 +12,8 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::EngineOutcome;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, SkillKind, UseKind,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, AnyKind, BoardLookup as _, Seat, TestSession,
@@ -70,13 +70,7 @@ fn investigating() -> TestSession {
         .hand([PERCEPTION, DEDUCTION])
         .in_play([(FLASHLIGHT, uses(UseKind::Supplies, 3))])
         .in_play([MAGNIFYING_GLASS]);
-    let session = board(roland, ChaosToken::Skull);
-    let source = AbilitySource::InPlay(session.state().in_play(INV, FLASHLIGHT));
-    session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source,
-        address: AbilityAddress::Printed(0),
-    })
+    board(roland, ChaosToken::Skull).activate(INV, FLASHLIGHT, 0)
 }
 
 /// Every card `state`'s Roland controls leaves play.

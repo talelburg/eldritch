@@ -60,9 +60,8 @@ pub(crate) fn table() -> GameStateBuilder {
         .with_registries(cards::TEST_REGISTRIES)
         .with_location(location(STUDY).as_card("01111"))
         .with_seat(seat(ROLAND.0).as_card("01001").at(STUDY).hand(ROLANDS_HAND))
-        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).hand(AGNESS_HAND))
         .with_seat(seat(DAISY.0).as_card("01002").at(STUDY).hand(DAISYS_HAND))
-        .with_seating([ROLAND, DAISY, AGNES])
+        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).hand(AGNESS_HAND))
 }
 
 /// The table's assignment: Tal holds Roland and Agnes, and Sam holds Daisy.

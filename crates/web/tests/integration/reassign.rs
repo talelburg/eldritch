@@ -66,7 +66,6 @@ async fn mount_with_offline(
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(seat(1).as_card("01005"))
         .with_seat(seat(2).as_card("01001"))
-        .with_seating([WENDY, ROLAND])
         .with_mulligan_remaining([WENDY, ROLAND])
         .build();
     // Settle through the engine, so the prompt is the one it actually builds.

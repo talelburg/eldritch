@@ -51,7 +51,6 @@ pub(crate) fn testing_with(id: SkillTestId, committed: &[(&str, InvestigatorId)]
         .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE))
         .with_seat(seat(2).as_card(DAISY_WALKER).at(HERE))
         .with_location(location(HERE))
-        .with_seating([ROLAND, DAISY])
         .open_turn(ROLAND)
         .build();
     let mut test =

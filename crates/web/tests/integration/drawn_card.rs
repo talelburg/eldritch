@@ -26,7 +26,6 @@ async fn the_drawer_sees_ancient_evils_and_resolves_it() {
         .with_registries(cards::TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(seat(1).as_card("01001").at(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
