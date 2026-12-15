@@ -37,6 +37,10 @@
 //! no row yet.
 
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
+use cards::impls::{
+    beat_cop, blinding_light, emergency_cache, first_aid, flashlight, machete, magnifying_glass,
+    parlor,
+};
 use cards::TEST_REGISTRY;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
@@ -53,25 +57,17 @@ use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _, Sea
 /// *"\[action\]\[action\]: gain 1 resource."*
 const TWO_ACTION_PROBE: &str = "_aoo_two_action";
 
-/// First Aid (01019), a Guardian asset with no Revelation. It is the one card in
-/// the deck, so the Draw row draws something real without the empty-deck
-/// horror, and its action ability is the activation with no designator.
-const FIRST_AID: &str = "01019";
-/// Emergency Cache (01088), a non-fast event costing 0.
-const EMERGENCY_CACHE: &str = "01088";
-/// Blinding Light (01066), a non-fast event whose `OnPlay` ability is a
-/// designated Evade.
-const BLINDING_LIGHT: &str = "01066";
-/// Magnifying Glass (01030), a fast asset.
-const MAGNIFYING_GLASS: &str = "01030";
-/// Machete (01020), whose action ability is a designated Fight.
-const MACHETE: &str = "01020";
-/// Flashlight (01087), whose action ability is a designated Investigate.
-const FLASHLIGHT: &str = "01087";
-/// Parlor (01115), whose action ability is a Resign.
-const PARLOR: &str = "01115";
-/// Beat Cop (01018), whose ability 1 is a zero-action ability.
-const BEAT_COP: &str = "01018";
+// First Aid (01019), a Guardian asset with no Revelation. It is the one card in
+// the deck, so the Draw row draws something real without the empty-deck
+// horror, and its action ability is the activation with no designator.
+// Emergency Cache (01088), a non-fast event costing 0.
+// Blinding Light (01066), a non-fast event whose `OnPlay` ability is a
+// designated Evade.
+// Magnifying Glass (01030), a fast asset.
+// Machete (01020), whose action ability is a designated Fight.
+// Flashlight (01087), whose action ability is a designated Investigate.
+// Parlor (01115), whose action ability is a Resign.
+// Beat Cop (01018), whose ability 1 is a zero-action ability.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(1);
@@ -113,7 +109,7 @@ fn board(seated: fn(Seat) -> Seat) -> GameState {
         .with_registries(REGISTRIES)
         .with_location(location(HERE).connections([THERE]))
         .with_location(location(THERE).connections([HERE]))
-        .with_seat(seated(seat(1).at(HERE).deck([FIRST_AID])))
+        .with_seat(seated(seat(1).at(HERE).deck([first_aid::CODE])))
         .with_enemy(enemy(BYSTANDER).at(HERE))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
@@ -255,7 +251,7 @@ fn play_rows() -> Vec<Row> {
         // Emergency Cache 01088: *"Gain 3 resources."* A non-fast event.
         Row {
             name: "Play (non-fast event)",
-            seated: |seat| seat.hand([EMERGENCY_CACHE]),
+            seated: |seat| seat.hand([emergency_cache::CODE]),
             setup: |_| {},
             take: PLAY_FROM_HAND,
             effect: |e| matches!(e, Event::ResourcesGained { amount: 3, .. }),
@@ -269,7 +265,7 @@ fn play_rows() -> Vec<Row> {
         // action of that type."* The attacker is the one enemy engaged to evade.
         Row {
             name: "Play (designated Evade event)",
-            seated: |seat| seat.hand([BLINDING_LIGHT]).resources(2),
+            seated: |seat| seat.hand([blinding_light::CODE]).resources(2),
             setup: |_| {},
             take: PLAY_FROM_HAND,
             effect: |e| matches!(e, Event::SkillTestStarted { .. }),
@@ -279,7 +275,7 @@ fn play_rows() -> Vec<Row> {
         // Magnifying Glass 01030: *"Fast."* Played without the Play action.
         Row {
             name: "Play (fast asset)",
-            seated: |seat| seat.hand([MAGNIFYING_GLASS]),
+            seated: |seat| seat.hand([magnifying_glass::CODE]),
             setup: |_| {},
             take: PLAY_FROM_HAND,
             effect: |e| matches!(e, Event::PlayCommenced { .. }),
@@ -299,12 +295,12 @@ fn activate_rows() -> Vec<Row> {
         Row {
             name: "Activate (no designator)",
             seated: |seat| {
-                seat.in_play([(FIRST_AID, uses(UseKind::Supplies, 3))])
+                seat.in_play([(first_aid::CODE, uses(UseKind::Supplies, 3))])
                     .harm(1, 0)
             },
             setup: |_| {},
             take: Take::Activate {
-                code: FIRST_AID,
+                code: first_aid::CODE,
                 index: 0,
             },
             effect: |e| matches!(e, Event::Healed { .. }),
@@ -316,12 +312,12 @@ fn activate_rows() -> Vec<Row> {
         // the attacker is the one enemy here to fight.
         Row {
             name: "Activate (designated Fight)",
-            seated: |seat| seat.in_play([MACHETE]),
+            seated: |seat| seat.in_play([machete::CODE]),
             setup: |state| {
                 state.enemies.remove(&BYSTANDER);
             },
             take: Take::Activate {
-                code: MACHETE,
+                code: machete::CODE,
                 index: 0,
             },
             effect: |e| matches!(e, Event::SkillTestStarted { .. }),
@@ -333,10 +329,10 @@ fn activate_rows() -> Vec<Row> {
         // action does.
         Row {
             name: "Activate (designated Investigate)",
-            seated: |seat| seat.in_play([(FLASHLIGHT, uses(UseKind::Supplies, 3))]),
+            seated: |seat| seat.in_play([(flashlight::CODE, uses(UseKind::Supplies, 3))]),
             setup: |_| {},
             take: Take::Activate {
-                code: FLASHLIGHT,
+                code: flashlight::CODE,
                 index: 0,
             },
             effect: |e| matches!(e, Event::SkillTestStarted { .. }),
@@ -351,7 +347,7 @@ fn activate_rows() -> Vec<Row> {
             setup: |state| {
                 state.locations.remove(&HERE);
                 state.place(
-                    location(HERE).as_card(PARLOR).connections([THERE]),
+                    location(HERE).as_card(parlor::CODE).connections([THERE]),
                     REGISTRIES,
                 );
             },
@@ -383,12 +379,12 @@ fn activate_rows() -> Vec<Row> {
         // one enemy here to choose.
         Row {
             name: "Activate (fast)",
-            seated: |seat| seat.in_play([BEAT_COP]),
+            seated: |seat| seat.in_play([beat_cop::CODE]),
             setup: |state| {
                 state.enemies.remove(&BYSTANDER);
             },
             take: Take::Activate {
-                code: BEAT_COP,
+                code: beat_cop::CODE,
                 index: 1,
             },
             effect: |e| matches!(e, Event::EnemyDamaged { enemy, .. } if *enemy == ATTACKER),

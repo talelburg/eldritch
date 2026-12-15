@@ -47,7 +47,8 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
-use cards::TEST_REGISTRIES;
+use cards::impls::{attic, grasping_hands, lita_chantler, parlor, the_barrier, what_have_you_done};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::assert_event;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::modified_value::{self, ModifiedQuantity, ReadContext};
@@ -59,14 +60,10 @@ use game_core::state::{
 };
 use game_core::test_support::{self, location, seat, TestSession};
 
-/// Lita Chantler — the set-aside `Ally` asset act 01109b puts into play.
-const LITA: &str = "01117";
-/// The Ghoul Priest — the set-aside enemy the same reverse spawns.
-const GHOUL_PRIEST: &str = "01116";
-/// The Hallway — where the Priest spawns.
-const HALLWAY: &str = "01112";
-/// The Parlor — where Lita is put into play.
-const PARLOR: &str = "01115";
+// Lita Chantler — the set-aside `Ally` asset act 01109b puts into play.
+// `codes::GHOUL_PRIEST`: The Ghoul Priest — the set-aside enemy the same reverse spawns.
+// `codes::HALLWAY`: The Hallway — where the Priest spawns.
+// `parlor::CODE`: The Parlor — where Lita is put into play.
 
 const HALLWAY_ID: LocationId = LocationId(1);
 const PARLOR_ID: LocationId = LocationId(2);
@@ -88,13 +85,15 @@ fn board() -> GameState {
 /// The [`board`]'s act-2 contents, on `staged`'s phase and moment.
 fn act_two_board(staged: GameStateBuilder) -> GameState {
     let mut state = staged
-        .with_seating([INV])
         .with_seat(seat(1).at(HALLWAY_ID))
-        .with_location(location(HALLWAY_ID).as_card(HALLWAY))
-        .with_location(location(PARLOR_ID).as_card(PARLOR).unrevealed())
-        .with_act_deck(["01109", "01110"])
+        .with_location(location(HALLWAY_ID).as_card(codes::HALLWAY))
+        .with_location(location(PARLOR_ID).as_card(parlor::CODE).unrevealed())
+        .with_act_deck([the_barrier::CODE, what_have_you_done::CODE])
         .build();
-    state.set_aside_cards = vec![CardCode::new(GHOUL_PRIEST), CardCode::new(LITA)];
+    state.set_aside_cards = vec![
+        CardCode::new(codes::GHOUL_PRIEST),
+        CardCode::new(lita_chantler::CODE),
+    ];
     state
 }
 
@@ -125,18 +124,18 @@ fn reverse(state: &mut GameState) -> (EngineOutcome, Vec<Event>) {
 fn a_set_aside_asset_enters_play_at_the_named_location() {
     let mut state = board();
     let (outcome, events) = with_cx(&mut state, |cx| {
-        cx.put_set_aside_card_into_play(LITA, Some(PARLOR), Owner::Scenario)
+        cx.put_set_aside_card_into_play(lita_chantler::CODE, Some(parlor::CODE), Owner::Scenario)
     });
 
     assert_eq!(outcome, EngineOutcome::Done, "the asset entered play");
     assert_eq!(
         state.set_aside_cards,
-        vec![CardCode::new(GHOUL_PRIEST)],
+        vec![CardCode::new(codes::GHOUL_PRIEST)],
         "Lita left the set-aside zone; the Priest is untouched",
     );
     let at_parlor = &state.locations[&PARLOR_ID].cards_at_location;
     assert_eq!(at_parlor.len(), 1, "one card at the Parlor");
-    assert_eq!(at_parlor[0].code.as_str(), LITA);
+    assert_eq!(at_parlor[0].code.as_str(), lita_chantler::CODE);
     assert_eq!(
         at_parlor[0].accumulated_damage, 0,
         "she enters play undamaged",
@@ -146,7 +145,7 @@ fn a_set_aside_asset_enters_play_at_the_named_location() {
     assert_event!(
         events,
         Event::CardPutIntoPlayAtLocation { location, code, instance_id: i }
-            if *location == PARLOR_ID && code.as_str() == LITA && *i == instance_id
+            if *location == PARLOR_ID && code.as_str() == lita_chantler::CODE && *i == instance_id
     );
 }
 
@@ -157,7 +156,7 @@ fn a_set_aside_asset_enters_play_at_the_named_location() {
 fn a_card_put_into_play_at_a_location_is_controlled_by_no_investigator() {
     let mut state = board();
     let (outcome, _) = with_cx(&mut state, |cx| {
-        cx.put_set_aside_card_into_play(LITA, Some(PARLOR), Owner::Scenario)
+        cx.put_set_aside_card_into_play(lita_chantler::CODE, Some(parlor::CODE), Owner::Scenario)
     });
     assert_eq!(outcome, EngineOutcome::Done);
 
@@ -169,7 +168,7 @@ fn a_card_put_into_play_at_a_location_is_controlled_by_no_investigator() {
         );
         assert!(
             !inv.controlled_card_instances()
-                .any(|c| c.code.as_str() == LITA),
+                .any(|c| c.code.as_str() == lita_chantler::CODE),
             "she is in no investigator's controlled instances",
         );
     }
@@ -181,7 +180,7 @@ fn a_card_put_into_play_at_a_location_is_controlled_by_no_investigator() {
 fn a_set_aside_asset_without_a_location_is_rejected() {
     let mut state = board();
     let (outcome, events) = with_cx(&mut state, |cx| {
-        cx.put_set_aside_card_into_play(LITA, None, Owner::Scenario)
+        cx.put_set_aside_card_into_play(lita_chantler::CODE, None, Owner::Scenario)
     });
 
     assert!(
@@ -189,7 +188,9 @@ fn a_set_aside_asset_without_a_location_is_rejected() {
         "an asset with no target location must reject, got {outcome:?}",
     );
     assert!(
-        state.set_aside_cards.contains(&CardCode::new(LITA)),
+        state
+            .set_aside_cards
+            .contains(&CardCode::new(lita_chantler::CODE)),
         "she stays set aside when the entry rejects",
     );
     assert!(events.is_empty(), "no event on reject, got {events:?}");
@@ -201,7 +202,7 @@ fn a_set_aside_asset_without_a_location_is_rejected() {
 fn a_set_aside_asset_named_at_a_location_not_in_play_is_rejected() {
     let mut state = board();
     let (outcome, _) = with_cx(&mut state, |cx| {
-        cx.put_set_aside_card_into_play(LITA, Some("01113"), Owner::Scenario)
+        cx.put_set_aside_card_into_play(lita_chantler::CODE, Some(attic::CODE), Owner::Scenario)
         // the Attic, still set aside
     });
 
@@ -210,7 +211,9 @@ fn a_set_aside_asset_named_at_a_location_not_in_play_is_rejected() {
         "a location that isn't in play must reject, got {outcome:?}",
     );
     assert!(
-        state.set_aside_cards.contains(&CardCode::new(LITA)),
+        state
+            .set_aside_cards
+            .contains(&CardCode::new(lita_chantler::CODE)),
         "she stays set aside when the entry rejects",
     );
     assert!(
@@ -237,12 +240,12 @@ fn an_uncontrolled_asset_cannot_soak_damage_for_a_colocated_investigator() {
             })
             .with_mythos_draw_remaining([INV])
             // Grasping Hands.
-            .with_encounter_deck(["01162"]),
+            .with_encounter_deck([grasping_hands::CODE]),
     );
     // Put her into play where the investigator is standing — the strongest
     // form of the claim: co-location is not control.
     let (outcome, _) = with_cx(&mut state, |cx| {
-        cx.put_set_aside_card_into_play(LITA, Some(HALLWAY), Owner::Scenario)
+        cx.put_set_aside_card_into_play(lita_chantler::CODE, Some(codes::HALLWAY), Owner::Scenario)
     });
     assert_eq!(outcome, EngineOutcome::Done);
 
@@ -277,7 +280,7 @@ fn an_uncontrolled_asset_cannot_soak_damage_for_a_colocated_investigator() {
 fn a_card_at_a_location_is_swept_by_the_modifier_query() {
     let mut state = board();
     let (outcome, _) = with_cx(&mut state, |cx| {
-        cx.put_set_aside_card_into_play(LITA, Some(HALLWAY), Owner::Scenario)
+        cx.put_set_aside_card_into_play(lita_chantler::CODE, Some(codes::HALLWAY), Owner::Scenario)
     });
     assert_eq!(outcome, EngineOutcome::Done);
 
@@ -325,7 +328,7 @@ fn the_reverse_resolves_in_printed_order() {
     assert!(state
         .enemies
         .values()
-        .any(|e| e.code.as_str() == GHOUL_PRIEST));
+        .any(|e| e.code.as_str() == codes::GHOUL_PRIEST));
 }
 
 /// The reverse states each set-aside card's owner rather than reading one off
@@ -340,7 +343,7 @@ fn the_reverse_spawns_the_ghoul_priest_owned_by_the_encounter_deck() {
     let priest = state
         .enemies
         .values()
-        .find(|e| e.code.as_str() == GHOUL_PRIEST)
+        .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
         .expect("the Ghoul Priest spawned");
     assert_eq!(priest.owner, Owner::EncounterDeck);
 }
@@ -362,7 +365,7 @@ fn the_reverse_puts_lita_into_play_in_the_parlor() {
     );
     let at_parlor = &state.locations[&PARLOR_ID].cards_at_location;
     assert_eq!(at_parlor.len(), 1, "one card at the Parlor");
-    assert_eq!(at_parlor[0].code.as_str(), LITA);
+    assert_eq!(at_parlor[0].code.as_str(), lita_chantler::CODE);
     assert_eq!(
         at_parlor[0].owner,
         Owner::Scenario,
@@ -375,7 +378,9 @@ fn the_reverse_puts_lita_into_play_in_the_parlor() {
 #[test]
 fn the_reverse_rejects_when_lita_is_not_set_aside() {
     let mut state = board();
-    state.set_aside_cards.retain(|c| c.as_str() != LITA);
+    state
+        .set_aside_cards
+        .retain(|c| c.as_str() != lita_chantler::CODE);
 
     let (outcome, events) = reverse(&mut state);
     assert!(
@@ -421,7 +426,9 @@ fn the_reverse_checks_its_preconditions_before_revealing() {
 #[test]
 fn the_reverse_rejects_when_the_priest_is_not_set_aside() {
     let mut state = board();
-    state.set_aside_cards.retain(|c| c.as_str() != GHOUL_PRIEST);
+    state
+        .set_aside_cards
+        .retain(|c| c.as_str() != codes::GHOUL_PRIEST);
 
     let (outcome, _) = reverse(&mut state);
     assert!(

@@ -8,9 +8,13 @@
 //! their test: the Parlor's Parley provokes no attack and costs no damage.
 
 use card_dsl::dsl::{self, Ability, ControlStatus, Cost, EventPattern, EventTiming, GrantTarget};
-use cards::TEST_REGISTRY;
+use cards::impls::{
+    backstab, cellar, dodge, fearless, flashlight, frozen_in_fear, guard_dog, knife, lita_chantler,
+    parlor, rotting_remains, shrivelling,
+};
+use cards::{codes, TEST_REGISTRY};
 use game_core::card_registry::CardRegistry;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Registries};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
@@ -19,45 +23,33 @@ use game_core::state::{
     Phase, SkillKind, UseKind,
 };
 use game_core::test_support::{
-    enemy, location, seat, uses, AnyKind, BoardLookup as _, Share, StagedLocation, TestSession,
+    enemy, location, seat, uses, AnyKind, Share, StagedLocation, TestSession,
 };
 
-/// Backstab 01051: *"**Fight.** This attack uses \[agility\] instead of
-/// \[combat\]. This attack deals +2 damage."*
-const BACKSTAB: &str = "01051";
-/// Shrivelling 01060: *"\[action\] Spend 1 charge: **Fight.** This attack uses
-/// \[willpower\] instead of \[combat\] and deals +1 damage."*
-const SHRIVELLING: &str = "01060";
-/// Fearless 01067: *"If this skill test is successful, heal 1 horror."*
-const FEARLESS: &str = "01067";
-/// Knife 01086, whose second ability is *"\[action\] Discard Knife: **Fight.**
-/// You get +2 \[combat\] for this attack. This attack deals +1 damage."*
-const KNIFE: &str = "01086";
-/// Flashlight 01087: *"\[action\] Spend 1 supply: **Investigate.** Your location
-/// gets -2 shroud for this investigation."*
-const FLASHLIGHT: &str = "01087";
-/// The location every test here is taken at.
-const CELLAR: &str = "01114";
-/// The Parlor 01115: *"While Lita Chantler is not controlled by a player, she
-/// gains: "\[action\]: **Parley.** Test \[intellect\] (4). If you succeed, take
-/// control of Lita Chantler.""*
-const PARLOR: &str = "01115";
-/// Lita Chantler 01117, whose own card doesn't print the Parley.
-const LITA: &str = "01117";
-/// The enemy attacked, with 2 health.
-const GHOUL_MINION: &str = "01160";
-/// Rotting Remains 01163: *"**Revelation** - Test \[willpower\] (3). For each
-/// point you fail by, take 1 horror."*
-const ROTTING_REMAINS: &str = "01163";
-/// Frozen in Fear 01164: *"**Forced** - At the end of your turn: Test
-/// \[willpower\] (3). If you succeed, discard Frozen in Fear."*
-const FROZEN_IN_FEAR: &str = "01164";
+// Backstab 01051: *"**Fight.** This attack uses \[agility\] instead of
+// \[combat\]. This attack deals +2 damage."*
+// Shrivelling 01060: *"\[action\] Spend 1 charge: **Fight.** This attack uses
+// \[willpower\] instead of \[combat\] and deals +1 damage."*
+// Fearless 01067: *"If this skill test is successful, heal 1 horror."*
+// Knife 01086, whose second ability is *"\[action\] Discard Knife: **Fight.**
+// You get +2 \[combat\] for this attack. This attack deals +1 damage."*
+// Flashlight 01087: *"\[action\] Spend 1 supply: **Investigate.** Your location
+// gets -2 shroud for this investigation."*
+// `cellar::CODE`: The location every test here is taken at.
+// `parlor::CODE`: The Parlor 01115: *"While Lita Chantler is not controlled by a player, she
+// gains: "\[action\]: **Parley.** Test \[intellect\] (4). If you succeed, take
+// control of Lita Chantler.""*
+// Lita Chantler 01117, whose own card doesn't print the Parley.
+// `codes::GHOUL_MINION`: The enemy attacked, with 2 health.
+// Rotting Remains 01163: *"**Revelation** - Test \[willpower\] (3). For each
+// point you fail by, take 1 horror."*
+// Frozen in Fear 01164: *"**Forced** - At the end of your turn: Test
+// \[willpower\] (3). If you succeed, discard Frozen in Fear."*
 
-/// Guard Dog 01021, who can be assigned damage in its controller's place.
-const GUARD_DOG: &str = "01021";
-/// Dodge 01023: *"Fast. Play when an enemy attacks an investigator at your
-/// location. Cancel that attack."*
-const DODGE: &str = "01023";
+// Guard Dog 01021, who can be assigned damage in its controller's place.
+// Dodge 01023: *"Fast. Play when an enemy attacks an investigator at your
+// location. Cancel that attack."*
+
 /// A location that grants [`RECIPIENT`] four abilities while no player controls
 /// it, each of which makes an `[intellect]` (4) test: an `[action]` one at
 /// [`ACTION`], a `[fast]` one that costs 1 damage at [`HARM_COST`], a `[fast]`
@@ -116,7 +108,7 @@ fn board_at(here: impl Into<StagedLocation<AnyKind>>) -> GameStateBuilder {
 
 /// The cellar, and a bag whose only token is a 0.
 fn board() -> GameStateBuilder {
-    board_at(location(HERE).as_card(CELLAR))
+    board_at(location(HERE).as_card(cellar::CODE))
 }
 
 /// `granter` with the card `recipient` in play there, under nobody's control:
@@ -153,24 +145,14 @@ fn armed() -> TestSession {
                 .skill(SkillKind::Willpower, 5)
                 .harm(0, 2)
                 .resources(3)
-                .hand([BACKSTAB, FEARLESS, FEARLESS])
-                .in_play([(SHRIVELLING, uses(UseKind::Charges, 4))])
-                .in_play([(FLASHLIGHT, uses(UseKind::Supplies, 3))])
-                .in_play([KNIFE]),
+                .hand([backstab::CODE, fearless::CODE, fearless::CODE])
+                .in_play([(shrivelling::CODE, uses(UseKind::Charges, 4))])
+                .in_play([(flashlight::CODE, uses(UseKind::Supplies, 3))])
+                .in_play([knife::CODE]),
         )
-        .with_enemy(enemy(ENEMY).as_card(GHOUL_MINION).engaged_with(INV))
+        .with_enemy(enemy(ENEMY).as_card(codes::GHOUL_MINION).engaged_with(INV))
         .open_turn(INV)
         .session()
-}
-
-/// Use printed ability `index` of the card `code` in play.
-fn use_ability(session: TestSession, code: &str, index: u8) -> TestSession {
-    let source = AbilitySource::InPlay(session.state().in_play(INV, code));
-    session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source,
-        address: AbilityAddress::Printed(index),
-    })
 }
 
 /// The codes the in-flight test names: its origin card, its granting card and
@@ -210,38 +192,36 @@ fn assert_names_granted(session: &TestSession, origin: &str, granter: &str) {
 fn rotting_remains_test_names_it_and_no_target() {
     let session = board()
         .with_seat(seat(1).at(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_encounter_deck([ROTTING_REMAINS])
+        .with_encounter_deck([rotting_remains::CODE])
         .session()
         .confirm();
 
-    assert_names(&session, Some(ROTTING_REMAINS), None);
+    assert_names(&session, Some(rotting_remains::CODE), None);
 }
 
 /// A forced ability's test names the card that printed it.
 #[test]
 fn frozen_in_fears_end_of_turn_test_names_it() {
     let session = board()
-        .with_seat(seat(1).at(HERE).threat_area([FROZEN_IN_FEAR]))
-        .with_seating([INV])
+        .with_seat(seat(1).at(HERE).threat_area([frozen_in_fear::CODE]))
         .open_turn(INV)
         .session()
         .take(&TurnAction::EndTurn);
 
-    assert_names(&session, Some(FROZEN_IN_FEAR), None);
+    assert_names(&session, Some(frozen_in_fear::CODE), None);
 }
 
 /// Shrivelling prints its own ability, so no card granted it.
 #[test]
 fn shrivellings_attack_names_it_and_the_enemy() {
-    let session = use_ability(armed(), SHRIVELLING, 0);
+    let session = armed().activate(INV, shrivelling::CODE, 0);
 
-    assert_names(&session, Some(SHRIVELLING), Some(GHOUL_MINION));
+    assert_names(&session, Some(shrivelling::CODE), Some(codes::GHOUL_MINION));
 }
 
 /// No card starts a basic action's test, so it names only what it is made
@@ -258,53 +238,52 @@ fn a_basic_fight_or_evade_names_only_the_enemy() {
             enemy: ENEMY,
         },
     ] {
-        assert_names(&armed().take(&action), None, Some(GHOUL_MINION));
+        assert_names(&armed().take(&action), None, Some(codes::GHOUL_MINION));
     }
 }
 
 #[test]
 fn flashlights_investigation_names_it_and_the_location() {
-    let session = use_ability(armed(), FLASHLIGHT, 0);
+    let session = armed().activate(INV, flashlight::CODE, 0);
 
-    assert_names(&session, Some(FLASHLIGHT), Some(CELLAR));
+    assert_names(&session, Some(flashlight::CODE), Some(cellar::CODE));
 }
 
 #[test]
 fn a_basic_investigation_names_only_the_location() {
     let session = armed().take(&TurnAction::Investigate { investigator: INV });
 
-    assert_names(&session, None, Some(CELLAR));
+    assert_names(&session, None, Some(cellar::CODE));
 }
 
 /// Knife's discard is a cost, so it has left play when its test starts.
 #[test]
 fn a_knife_discarded_to_attack_is_named() {
-    let session = use_ability(armed(), KNIFE, 1);
+    let session = armed().activate(INV, knife::CODE, 1);
 
     assert_eq!(
         session.state().investigators[&INV].discard,
-        [CardCode::new(KNIFE)],
+        [CardCode::new(knife::CODE)],
         "the Knife has left play"
     );
-    assert_names(&session, Some(KNIFE), Some(GHOUL_MINION));
+    assert_names(&session, Some(knife::CODE), Some(codes::GHOUL_MINION));
 }
 
 /// An event has no place in play, and its test names it all the same.
 #[test]
 fn backstab_played_from_hand_is_named() {
-    let session = armed().take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = armed().play(INV, backstab::CODE);
 
-    assert_names(&session, Some(BACKSTAB), Some(GHOUL_MINION));
+    assert_names(&session, Some(backstab::CODE), Some(codes::GHOUL_MINION));
 }
 
 /// Shrivelling's 2 damage defeats the Ghoul Minion, and two Fearless leave
 /// their results to order: the enemy is gone, and the test still names it.
 #[test]
 fn a_defeated_enemy_is_still_named_while_results_are_ordered() {
-    let session = use_ability(armed(), SHRIVELLING, 0).commit(&[FEARLESS, FEARLESS]);
+    let session = armed()
+        .activate(INV, shrivelling::CODE, 0)
+        .commit(&[fearless::CODE, fearless::CODE]);
 
     assert_eq!(
         session.prompt().prompt,
@@ -314,20 +293,23 @@ fn a_defeated_enemy_is_still_named_while_results_are_ordered() {
         !session.state().enemies.contains_key(&ENEMY),
         "the enemy has left play"
     );
-    assert_names(&session, Some(SHRIVELLING), Some(GHOUL_MINION));
+    assert_names(&session, Some(shrivelling::CODE), Some(codes::GHOUL_MINION));
 }
 
 /// The Parley is Lita's, who gains it, and the Parlor is named beside her as the
 /// card that prints it.
 #[test]
 fn litas_parley_names_her_and_the_parlor_that_grants_it() {
-    let session = board_at(granting_to(location(HERE).as_card(PARLOR), LITA))
-        .with_seat(seat(1).at(HERE))
-        .open_turn(INV)
-        .session()
-        .take(&use_granted(PARLOR, 1, 0));
+    let session = board_at(granting_to(
+        location(HERE).as_card(parlor::CODE),
+        lita_chantler::CODE,
+    ))
+    .with_seat(seat(1).at(HERE))
+    .open_turn(INV)
+    .session()
+    .take(&use_granted(parlor::CODE, 1, 0));
 
-    assert_names_granted(&session, LITA, PARLOR);
+    assert_names_granted(&session, lita_chantler::CODE, parlor::CODE);
 }
 
 /// [`RECIPIENT`] in play at [`GRANTER`], on the turn of an investigator who is
@@ -338,8 +320,8 @@ fn granted() -> TestSession {
             seat(1)
                 .at(HERE)
                 .resources(3)
-                .hand([DODGE, FEARLESS])
-                .in_play([GUARD_DOG]),
+                .hand([dodge::CODE, fearless::CODE])
+                .in_play([guard_dog::CODE]),
         )
         .with_enemy(enemy(ENEMY).attack_damage(1).engaged_with(INV))
         .open_turn(INV)
@@ -357,7 +339,7 @@ fn a_granted_ability_that_paused_for_an_attack_of_opportunity_names_its_granter(
     );
     let dodge = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(DODGE),
+        code: CardCode::new(dodge::CODE),
     };
     let session = session.pick(dodge);
 

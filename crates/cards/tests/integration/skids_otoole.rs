@@ -15,7 +15,11 @@
 //! investigator to lose one or more actions, that investigator has that many
 //! fewer standard actions to take that turn"*.
 
-use cards::TEST_REGISTRIES;
+use cards::impls::{
+    ancient_evils, beat_cop, emergency_cache, frozen_in_fear, holy_rosary, overpower, paranoia,
+    rise_of_the_ghouls, skids_otoole, unexpected_courage,
+};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, ActionsAvailable, EngineOutcome, OptionTarget};
 use game_core::event::Event;
@@ -29,20 +33,13 @@ use game_core::test_support::{
 
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-const SKIDS: &str = "01003";
-/// *"The first time you perform one of the following actions (move, fight, or
-/// evade) each round, it costs 1 additional action."*
-const FROZEN_IN_FEAR: &str = "01164";
-/// *"Place 1 doom on the current agenda."* The next round's encounter draw.
-const ANCIENT_EVILS: &str = "01166";
-const RISE_OF_THE_GHOULS: &str = "01106";
-/// Filler for Upkeep's draw.
-const EMERGENCY_CACHE: &str = "01088";
-/// Beat Cop (01018): its `[fast]` ability keeps the Enemy phase's player
-/// window standing.
-const BEAT_COP: &str = "01018";
-/// Ghoul Minion (01160), for Beat Cop to have a target.
-const GHOUL_MINION: &str = "01160";
+// `frozen_in_fear::CODE`: *"The first time you perform one of the following actions (move, fight, or
+// evade) each round, it costs 1 additional action."*
+// `ancient_evils::CODE`: *"Place 1 doom on the current agenda."* The next round's encounter draw.
+// `emergency_cache::CODE`: Filler for Upkeep's draw.
+// Beat Cop (01018): its `[fast]` ability keeps the Enemy phase's player
+// window standing.
+// Ghoul Minion (01160), for Beat Cop to have a target.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const OTHER: InvestigatorId = InvestigatorId(2);
@@ -51,7 +48,7 @@ const THERE: LocationId = LocationId(11);
 
 /// Skids seated from his printed card at `HERE`, with the stock 5 resources.
 fn skids() -> Seat<Printed> {
-    seat(1).as_card(SKIDS).at(HERE)
+    seat(1).as_card(skids_otoole::CODE).at(HERE)
 }
 
 /// `skids`'s open turn at `HERE`, which connects to `THERE`.
@@ -218,10 +215,14 @@ fn the_ability_is_refused_outside_his_turn() {
 /// would offer his if it could.
 #[test]
 fn the_ability_is_not_offered_in_the_enemy_phase() {
-    let paused = staged(skids().in_play([BEAT_COP]).deck([EMERGENCY_CACHE]))
-        .with_enemy(enemy(7).as_card(GHOUL_MINION).engaged_with(INV))
-        .session()
-        .take(&TurnAction::EndTurn);
+    let paused = staged(
+        skids()
+            .in_play([beat_cop::CODE])
+            .deck([emergency_cache::CODE]),
+    )
+    .with_enemy(enemy(7).as_card(codes::GHOUL_MINION).engaged_with(INV))
+    .session()
+    .take(&TurnAction::EndTurn);
     assert_eq!(paused.state().phase, Phase::Enemy);
     let card = paused.state().investigators[&INV].card_anchor();
     assert_eq!(
@@ -240,7 +241,7 @@ fn the_ability_is_not_offered_in_the_enemy_phase() {
 /// keep standing.
 #[test]
 fn the_ability_is_not_offered_once_his_turn_is_ending() {
-    let session = staged(skids().threat_area([FROZEN_IN_FEAR]))
+    let session = staged(skids().threat_area([frozen_in_fear::CODE]))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
         .take(&TurnAction::EndTurn);
@@ -287,7 +288,7 @@ fn losing_actions_takes_the_standard_ones_first() {
 fn an_action_costing_two_spends_the_additional_action_and_a_standard_one() {
     // His `[fast]` ability keeps the turn's player window open after each
     // action (step 2.2.1): pass it.
-    let session = staged(skids().threat_area([FROZEN_IN_FEAR]))
+    let session = staged(skids().threat_area([frozen_in_fear::CODE]))
         .session()
         .take(&RESOURCE)
         .skip()
@@ -319,9 +320,9 @@ fn an_action_costing_two_spends_the_additional_action_and_a_standard_one() {
 /// next turn, and his next turn is a new period for the once-per-turn limit.
 #[test]
 fn an_unused_additional_action_is_gone_at_the_end_of_his_turn() {
-    let session = staged(skids().deck([EMERGENCY_CACHE]))
-        .with_agenda_deck([RISE_OF_THE_GHOULS])
-        .with_encounter_deck([ANCIENT_EVILS])
+    let session = staged(skids().deck([emergency_cache::CODE]))
+        .with_agenda_deck([rise_of_the_ghouls::CODE])
+        .with_encounter_deck([ancient_evils::CODE])
         .session();
     let round = session.state().round;
     let buy = buy(session.state());
@@ -411,7 +412,7 @@ fn the_elder_sign_gains_nothing_when_the_test_fails() {
 /// applies those results in the order of his or her choice."* Returns the
 /// session at that prompt.
 fn ending_his_turn_frozen_in_fear_on_the_elder_sign() -> TestSession {
-    staged(skids().threat_area([FROZEN_IN_FEAR]))
+    staged(skids().threat_area([frozen_in_fear::CODE]))
         .with_chaos_bag(ChaosBag::new([ChaosToken::ElderSign]))
         .session()
         .take(&TurnAction::EndTurn)
@@ -424,7 +425,7 @@ fn ending_his_turn_frozen_in_fear_on_the_elder_sign() -> TestSession {
 fn the_elder_signs_result_is_offered_on_his_card_beside_frozen_in_fears() {
     let session = ending_his_turn_frozen_in_fear_on_the_elder_sign();
     let state = session.state();
-    let frozen = state.card(INV, FROZEN_IN_FEAR);
+    let frozen = state.card(INV, frozen_in_fear::CODE);
     let card = state.investigators[&INV].card_anchor();
     assert_eq!(
         session.offered_targets(),
@@ -442,14 +443,14 @@ fn both_orders_discard_frozen_in_fear_and_gain_two() {
         let first = if elder_sign_first {
             session.state().investigators[&INV].card_anchor()
         } else {
-            session.state().card(INV, FROZEN_IN_FEAR)
+            session.state().card(INV, frozen_in_fear::CODE)
         };
         let session = session.pick(first);
         assert!(
             !session.state().investigators[&INV]
                 .threat_area
                 .iter()
-                .any(|c| c.code.as_str() == FROZEN_IN_FEAR),
+                .any(|c| c.code.as_str() == frozen_in_fear::CODE),
             "Frozen in Fear is discarded (elder sign first: {elder_sign_first})",
         );
         assert_event!(
@@ -459,16 +460,13 @@ fn both_orders_discard_frozen_in_fear_and_gain_two() {
     }
 }
 
-/// Overpower 01091: *"Max 1 committed per skill test. If this test is
-/// successful, draw 1 card."*
-const OVERPOWER: &str = "01091";
-/// Paranoia 01097: *"**Revelation** - Discard all your resources."*
-const PARANOIA: &str = "01097";
-/// Holy Rosary 01059, deck filler under Paranoia.
-const HOLY_ROSARY: &str = "01059";
-/// Unexpected Courage 01093: *"Max 1 committed per skill test."* Two wild
-/// icons and no result of its own.
-const UNEXPECTED_COURAGE: &str = "01093";
+// Overpower 01091: *"Max 1 committed per skill test. If this test is
+// successful, draw 1 card."*
+// Paranoia 01097: *"**Revelation** - Discard all your resources."*
+// Holy Rosary 01059, deck filler under Paranoia.
+// Unexpected Courage 01093: *"Max 1 committed per skill test."* Two wild
+// icons and no result of its own.
+
 const ENEMY: EnemyId = EnemyId(5);
 
 /// Skids, with his stock 5 resources, fighting an enemy engaged with him with
@@ -481,11 +479,11 @@ const ENEMY: EnemyId = EnemyId(5);
 /// results in the order of his or her choice."* Returns the session at that
 /// prompt.
 fn fighting_on_the_elder_sign(committed: &[&str]) -> TestSession {
-    staged(
-        skids()
-            .hand(committed.iter().copied())
-            .deck([PARANOIA, HOLY_ROSARY, HOLY_ROSARY]),
-    )
+    staged(skids().hand(committed.iter().copied()).deck([
+        paranoia::CODE,
+        holy_rosary::CODE,
+        holy_rosary::CODE,
+    ]))
     .with_enemy(enemy(ENEMY).fight(3).health(3).at(HERE).engaged_with(INV))
     .with_chaos_bag(ChaosBag::new([ChaosToken::ElderSign]))
     .session()
@@ -504,7 +502,7 @@ fn fighting_on_the_elder_sign(committed: &[&str]) -> TestSession {
 /// committed card.
 #[test]
 fn overpower_and_the_elder_sign_are_offered_after_the_attacks_damage() {
-    let session = fighting_on_the_elder_sign(&[OVERPOWER]);
+    let session = fighting_on_the_elder_sign(&[overpower::CODE]);
     assert_eq!(session.state().enemies[&ENEMY].damage, 1);
     assert_eq!(resources(session.state()), 5, "nothing is applied yet");
     assert_eq!(
@@ -524,9 +522,10 @@ fn overpower_and_the_elder_sign_are_offered_after_the_attacks_damage() {
 /// apply with no further prompt: he ends at 2.
 #[test]
 fn drawing_paranoia_before_the_elder_sign_keeps_its_two_resources() {
-    let session = fighting_on_the_elder_sign(&[OVERPOWER]).pick(OptionTarget::CommittedCard {
-        index: CommittedIndex(0),
-    });
+    let session =
+        fighting_on_the_elder_sign(&[overpower::CODE]).pick(OptionTarget::CommittedCard {
+            index: CommittedIndex(0),
+        });
     // His 2 resources pay for his `[fast]` ability, so the turn's player window
     // after the Fight (step 2.2.1) offers it: pass.
     let session = session.skip();
@@ -543,7 +542,7 @@ fn drawing_paranoia_before_the_elder_sign_keeps_its_two_resources() {
 /// prompt, and Paranoia discards them all: he ends at 0.
 #[test]
 fn gaining_the_elder_signs_resources_before_drawing_paranoia_loses_them() {
-    let session = fighting_on_the_elder_sign(&[OVERPOWER]);
+    let session = fighting_on_the_elder_sign(&[overpower::CODE]);
     let card = session.state().investigators[&INV].card_anchor();
     let session = session.pick(card);
     session.assert_at_turn_menu(INV);
@@ -561,7 +560,7 @@ fn gaining_the_elder_signs_resources_before_drawing_paranoia_loses_them() {
 /// before the elder sign's 2 resources: he ends at 2.
 #[test]
 fn an_addition_behind_a_card_with_none_anchors_to_its_committed_place() {
-    let session = fighting_on_the_elder_sign(&[UNEXPECTED_COURAGE, OVERPOWER]);
+    let session = fighting_on_the_elder_sign(&[unexpected_courage::CODE, overpower::CODE]);
     let overpower = OptionTarget::CommittedCard {
         index: CommittedIndex(1),
     };

@@ -9,6 +9,7 @@
 //! > During your turn, you exhaust an enemy by evading it, then play Sneak
 //! > Attack. You do not play it during the enemy phase.
 
+use cards::impls::sneak_attack;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -17,7 +18,6 @@ use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, Loca
 use game_core::test_support::{enemy, location, seat, StagedEnemy, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-const SNEAK_ATTACK: &str = "01052";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const THERE: LocationId = LocationId(11);
@@ -35,7 +35,7 @@ fn board(enemies: impl IntoIterator<Item = StagedEnemy>) -> TestSession {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand([SNEAK_ATTACK])
+                .hand([sneak_attack::CODE])
                 .resources(2)
                 .actions(3),
         )
@@ -88,7 +88,7 @@ fn only_exhausted_enemies_at_your_location_are_offered_and_the_chosen_one_takes_
     assert_eq!(damage(&session, away), 0);
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.resources, 0, "cost 2 paid");
-    assert_eq!(inv.discard, vec![CardCode::new(SNEAK_ATTACK)]);
+    assert_eq!(inv.discard, vec![CardCode::new(sneak_attack::CODE)]);
 }
 
 #[test]

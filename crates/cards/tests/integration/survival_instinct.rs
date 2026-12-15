@@ -15,6 +15,7 @@
 //! `pick_nth`: the disengage choice first (0 = disengage, 1 = don't), then the
 //! move choice (0 = move, 1 = don't).
 
+use cards::impls::survival_instinct;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event_sequence;
 use game_core::engine::enumerate::TurnAction;
@@ -27,7 +28,6 @@ use game_core::test_support::{enemy, location, seat, TestSession};
 
 use crate::common::with_attic;
 
-const SURVIVAL_INSTINCT: &str = "01081";
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, left behind in the Study.
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -51,7 +51,7 @@ fn board(connections: &[LocationId], engaged: &[EnemyId], token: ChaosToken) -> 
         .with_location(location(HERE).connections(connections.iter().copied()))
         .with_location(location(HALLWAY))
         .with_location(location(CELLAR))
-        .with_seat(seat(1).at(HERE).actions(3).hand([SURVIVAL_INSTINCT]))
+        .with_seat(seat(1).at(HERE).actions(3).hand([survival_instinct::CODE]))
         .with_chaos_bag(ChaosBag::new([token]));
     for &id in engaged {
         builder = builder.with_enemy(enemy(id).evade(2).engaged_with(INV));
@@ -67,7 +67,7 @@ fn evade_committing(session: TestSession) -> TestSession {
             investigator: INV,
             enemy: GHOUL,
         })
-        .commit(&[SURVIVAL_INSTINCT])
+        .commit(&[survival_instinct::CODE])
 }
 
 /// Where investigator 1 stands.
@@ -221,7 +221,7 @@ fn a_failed_evasion_is_inert() {
 fn a_successful_test_other_than_an_evasion_is_inert() {
     let session = board(&[HALLWAY], &[RAT], ChaosToken::Numeric(0))
         .test_skill(INV, SkillKind::Agility, 2)
-        .commit(&[SURVIVAL_INSTINCT]);
+        .commit(&[survival_instinct::CODE]);
 
     session.assert_at_turn_menu(INV);
     assert_eq!(standing_at(&session), Some(HERE));
@@ -239,9 +239,8 @@ fn the_rat_left_behind_engages_whoever_stays_before_the_attics_horror() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(seat(1).at(HERE).actions(3).hand([SURVIVAL_INSTINCT]))
+        .with_seat(seat(1).at(HERE).actions(3).hand([survival_instinct::CODE]))
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, INV2])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_enemy(enemy(GHOUL).evade(2).engaged_with(INV))
         .with_enemy(enemy(RAT).evade(2).engaged_with(INV))
@@ -275,9 +274,8 @@ fn the_rat_left_beside_two_investigators_asks_the_lead_whom_it_engages() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(seat(1).at(HERE).actions(3).hand([SURVIVAL_INSTINCT]))
+        .with_seat(seat(1).at(HERE).actions(3).hand([survival_instinct::CODE]))
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, INV2])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_enemy(enemy(GHOUL).evade(2).engaged_with(INV))
         .with_enemy(enemy(RAT).evade(2).engaged_with(INV))

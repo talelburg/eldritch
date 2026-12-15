@@ -23,6 +23,7 @@
 //! soaker for that damage.
 
 use card_dsl::dsl::{IntExpr, Stat};
+use cards::impls::{grasping_hands, guard_dog};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event_count;
 use game_core::engine::EngineOutcome;
@@ -32,9 +33,6 @@ use game_core::state::{
     MythosPhaseFrame, MythosResume, Phase, RecordedModifier, SkillTestId, Status,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Share, TestSession};
-
-const GRASPING_HANDS: &str = "01162";
-const GUARD_DOG: &str = "01021";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(20);
@@ -59,13 +57,12 @@ fn board(damage: u8, soakers: &[&str]) -> GameState {
                 .in_play(soakers.iter().copied()),
         )
         .with_location(location(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_encounter_deck([GRASPING_HANDS])
+        .with_encounter_deck([grasping_hands::CODE])
         .build();
     state.chaos_bag.tokens = vec![ChaosToken::Numeric(-2)];
     // One row for the test this board is about to run, one for a different
@@ -130,8 +127,8 @@ fn a_row_expires_when_its_test_resolves_across_a_suspension() {
     // Same failed test, but the investigator survives and soaks the point onto
     // Guard Dog, so the test's resolution suspends for the assignment before
     // its teardown runs.
-    let state = board(0, &[GUARD_DOG]);
-    let dog = state.card(INV, GUARD_DOG);
+    let state = board(0, &[guard_dog::CODE]);
+    let dog = state.card(INV, guard_dog::CODE);
     let session = reveal(state).assign([(dog, Share::damage(1))]);
 
     // Play runs on out of the Mythos phase to the investigator's turn.

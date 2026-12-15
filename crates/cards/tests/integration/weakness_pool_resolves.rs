@@ -25,29 +25,39 @@
 //! Each card's own file pins what its effect does; this one pins that the
 //! pool deals nothing the draw path leaves stranded in hand.
 
+use cards::impls::{
+    amnesia, guts, haunted, hypochondria, mob_enforcer, paranoia, psychosis, roland_banks,
+    silver_twilight_acolyte, stubborn_detective, unexpected_courage,
+};
 use std::collections::BTreeSet;
 
-use cards::{decks, REGISTRIES};
+use cards::{codes, decks, REGISTRIES};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner};
 use game_core::test_support::{location, seat_roster, TestSession};
 
-const ROLAND: &str = "01001";
-/// The Study 01111, the starting location.
-const STUDY: &str = "01111";
+// `codes::STUDY`: The Study 01111, the starting location.
+
 const STUDY_ID: LocationId = LocationId(10);
 /// Four skills to fill out the deck: Guts 01089 and Unexpected Courage 01093,
 /// two each. With the dealt weakness that is five cards, so the opening hand
 /// draws every one of them, sets the weakness aside (setup step 8), and the
 /// mulligan's close shuffles it back as the deck's only card.
-const DECK: [&str; 4] = ["01089", "01089", "01093", "01093"];
+const DECK: [&str; 4] = [
+    guts::CODE,
+    guts::CODE,
+    unexpected_courage::CODE,
+    unexpected_courage::CODE,
+];
 
-const AMNESIA: &str = "01096";
-const PARANOIA: &str = "01097";
-const THREAT_AREA_WEAKNESSES: [&str; 3] = ["01098", "01099", "01100"];
-const ENEMY_WEAKNESSES: [&str; 3] = ["01101", "01102", "01103"];
+const THREAT_AREA_WEAKNESSES: [&str; 3] = [haunted::CODE, psychosis::CODE, hypochondria::CODE];
+const ENEMY_WEAKNESSES: [&str; 3] = [
+    mob_enforcer::CODE,
+    silver_twilight_acolyte::CODE,
+    stubborn_detective::CODE,
+];
 
 const BEARER: InvestigatorId = InvestigatorId(1);
 
@@ -58,7 +68,7 @@ fn board(seed: u64) -> GameState {
     GameStateBuilder::new()
         .with_registries(REGISTRIES)
         .with_rng_seed(seed)
-        .with_location(location(STUDY_ID).as_card(STUDY).unrevealed())
+        .with_location(location(STUDY_ID).as_card(codes::STUDY).unrevealed())
         .with_starting_location(STUDY_ID)
         .build()
 }
@@ -68,7 +78,7 @@ fn board(seed: u64) -> GameState {
 /// the session and the dealt code.
 fn seated(seed: u64) -> (TestSession, CardCode) {
     let roster = [RosterEntry {
-        investigator: CardCode::new(ROLAND),
+        investigator: CardCode::new(roland_banks::CODE),
         deck: DECK.iter().map(|c| CardCode::new(*c)).collect(),
         random_basic_weaknesses: 1,
     }];
@@ -90,7 +100,7 @@ fn draw(session: TestSession, dealt: &CardCode) -> TestSession {
     let session = session.take(&TurnAction::Draw {
         investigator: BEARER,
     });
-    if dealt.as_str() == AMNESIA {
+    if dealt.as_str() == amnesia::CODE {
         session.pick(OptionTarget::HandCard {
             investigator: BEARER,
             hand_index: 0,
@@ -110,7 +120,7 @@ fn assert_resolved(seed: u64, session: &TestSession, dealt: &CardCode) {
         !inv.hand.contains(dealt),
         "seed {seed}: {code} left the hand"
     );
-    if code == AMNESIA {
+    if code == amnesia::CODE {
         // Kept one of the four skills and discarded the other three, then
         // Amnesia itself.
         assert_eq!(inv.hand.len(), 1, "seed {seed}: Amnesia keeps one card");
@@ -120,7 +130,7 @@ fn assert_resolved(seed: u64, session: &TestSession, dealt: &CardCode) {
             "seed {seed}: three skills and Amnesia"
         );
         assert_eq!(inv.discard.last(), Some(dealt), "seed {seed}");
-    } else if code == PARANOIA {
+    } else if code == paranoia::CODE {
         assert_eq!(inv.discard, vec![dealt.clone()], "seed {seed}");
     } else if THREAT_AREA_WEAKNESSES.contains(&code) {
         let placed = inv

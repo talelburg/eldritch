@@ -34,37 +34,24 @@
 //! - **Magnifying Glass 01030:** "Fast.\nYou get +1 [intellect] while
 //!   investigating." No rulings.
 
-use cards::TEST_REGISTRIES;
+use cards::impls::{
+    beat_cop, daisy_walker, emergency_cache, leo_de_luca, magnifying_glass, old_book_of_lore,
+    roland_banks,
+};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, DeckIndex, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, PhaseStep, Status,
+    ChaosBag, ChaosToken, DeckIndex, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    PhaseStep, Status,
 };
 use game_core::test_support::{
     self, act, seat, AnyKind, BoardLookup as _, Printed, Seat, TestSession,
 };
 
-/// Roland Banks 01001.
-const ROLAND_BANKS: &str = "01001";
-/// Daisy Walker 01002.
-const DAISY_WALKER: &str = "01002";
-/// Beat Cop 01018.
-const BEAT_COP: &str = "01018";
-/// Leo De Luca 01048.
-const LEO_DE_LUCA: &str = "01048";
-/// Old Book of Lore 01031.
-const OLD_BOOK_OF_LORE: &str = "01031";
-/// Magnifying Glass 01030.
-const MAGNIFYING_GLASS: &str = "01030";
-/// Emergency Cache 01088, filler for a deck to search.
-const EMERGENCY_CACHE: &str = "01088";
-/// Ghoul Minion 01160.
-const GHOUL_MINION: &str = "01160";
-/// Hallway 01112.
-const HALLWAY_CODE: &str = "01112";
+// Emergency Cache 01088 is filler for a deck to search.
 
 const ROLAND: InvestigatorId = InvestigatorId(1);
 const DAISY: InvestigatorId = InvestigatorId(2);
@@ -73,17 +60,17 @@ const GHOUL: EnemyId = EnemyId(100);
 
 /// Roland Banks in the Hallway with nothing in hand or in play.
 fn roland() -> Seat<Printed> {
-    seat(1).as_card(ROLAND_BANKS).at(HALLWAY)
+    seat(1).as_card(roland_banks::CODE).at(HALLWAY)
 }
 
 /// Roland Banks in the Hallway with Beat Cop in play.
 fn roland_with_beat_cop() -> Seat<Printed> {
-    roland().in_play([BEAT_COP])
+    roland().in_play([beat_cop::CODE])
 }
 
 /// Daisy Walker in the Hallway with nothing in hand or in play.
 fn daisy() -> Seat<Printed> {
-    seat(2).as_card(DAISY_WALKER).at(HALLWAY)
+    seat(2).as_card(daisy_walker::CODE).at(HALLWAY)
 }
 
 /// `roland` and `daisy` seated `[ROLAND, DAISY]` in the Hallway, Daisy's turn
@@ -94,7 +81,9 @@ fn board(
     daisy: impl Into<Seat<AnyKind>>,
     ghoul_engaged: bool,
 ) -> GameStateBuilder {
-    let ghoul = test_support::enemy(GHOUL).as_card(GHOUL_MINION).at(HALLWAY);
+    let ghoul = test_support::enemy(GHOUL)
+        .as_card(codes::GHOUL_MINION)
+        .at(HALLWAY);
     let ghoul = if ghoul_engaged {
         ghoul.engaged_with(DAISY)
     } else {
@@ -102,10 +91,9 @@ fn board(
     };
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_location(test_support::location(HALLWAY).as_card(HALLWAY_CODE))
+        .with_location(test_support::location(HALLWAY).as_card(codes::HALLWAY))
         .with_seat(roland)
         .with_seat(daisy)
-        .with_seating([ROLAND, DAISY])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_enemy(ghoul)
         .open_turn(DAISY)
@@ -133,7 +121,7 @@ fn after_a_fight_roland_finishes_the_ghoul_with_beat_cop_before_daisys_next_acti
     assert_eq!(session.state().enemies[&GHOUL].damage, 1);
     assert_eq!(session.offered_to(), vec![Some(ROLAND)]);
 
-    let beat_cop = session.state().card(ROLAND, BEAT_COP);
+    let beat_cop = session.state().card(ROLAND, beat_cop::CODE);
     let session = session.pick_for(ROLAND, beat_cop);
     assert!(
         !session.state().enemies.contains_key(&GHOUL),
@@ -156,7 +144,7 @@ fn once_everyone_holding_a_play_passes_daisys_menu_is_back() {
 
 #[test]
 fn a_pass_leaves_the_others_open_and_a_play_asks_the_passer_again() {
-    let session = daisy_fights_the_ghoul(daisy().hand([MAGNIFYING_GLASS]).resources(5));
+    let session = daisy_fights_the_ghoul(daisy().hand([magnifying_glass::CODE]).resources(5));
     session.assert_at_player_window(PhaseStep::TurnPlayerWindow);
     let glass = OptionTarget::HandCard {
         investigator: DAISY,
@@ -174,7 +162,7 @@ fn a_pass_leaves_the_others_open_and_a_play_asks_the_passer_again() {
     assert!(session.state().investigators[&DAISY]
         .cards_in_play
         .iter()
-        .any(|card| card.code.as_str() == MAGNIFYING_GLASS));
+        .any(|card| card.code.as_str() == magnifying_glass::CODE));
     session.assert_at_player_window(PhaseStep::TurnPlayerWindow);
     assert_eq!(session.offered_to(), vec![Some(ROLAND)]);
 }
@@ -211,28 +199,22 @@ fn a_fast_play_or_a_zero_action_ability_from_the_menu_opens_no_window() {
     let session = board(
         roland_with_beat_cop(),
         daisy()
-            .hand([MAGNIFYING_GLASS])
+            .hand([magnifying_glass::CODE])
             .resources(5)
-            .in_play([BEAT_COP]),
+            .in_play([beat_cop::CODE]),
         false,
     )
     .session()
-    .take(&TurnAction::PlayCard {
-        investigator: DAISY,
-        source: PlaySource::Hand(0),
-    });
+    .play(DAISY, magnifying_glass::CODE);
     session.assert_at_turn_menu(DAISY);
     assert!(session.state().investigators[&DAISY]
         .cards_in_play
         .iter()
-        .any(|card| card.code.as_str() == MAGNIFYING_GLASS));
+        .any(|card| card.code.as_str() == magnifying_glass::CODE));
 
-    let beat_cop = session.state().in_play(DAISY, BEAT_COP);
-    let session = session.take(&TurnAction::ActivateAbility {
-        investigator: DAISY,
-        source: AbilitySource::InPlay(beat_cop),
-        address: AbilityAddress::Printed(1),
-    });
+    // Roland has a Beat Cop too, so Daisy's is named.
+    let beat_cop = session.state().in_play(DAISY, beat_cop::CODE);
+    let session = session.activate_on(DAISY, beat_cop, 1);
     session.assert_at_turn_menu(DAISY);
     assert_eq!(session.state().enemies[&GHOUL].damage, 1);
 }
@@ -241,7 +223,7 @@ fn a_fast_play_or_a_zero_action_ability_from_the_menu_opens_no_window() {
 fn an_action_paid_with_an_additional_action_opens_the_window() {
     let session = board(
         roland_with_beat_cop(),
-        daisy().in_play([LEO_DE_LUCA]),
+        daisy().in_play([leo_de_luca::CODE]),
         false,
     )
     .session()
@@ -265,25 +247,20 @@ fn an_action_paid_with_an_additional_action_opens_the_window() {
 fn an_action_ability_opens_the_window() {
     let session = board(
         roland_with_beat_cop(),
-        daisy().in_play([OLD_BOOK_OF_LORE]).deck([
-            EMERGENCY_CACHE,
-            EMERGENCY_CACHE,
-            EMERGENCY_CACHE,
+        daisy().in_play([old_book_of_lore::CODE]).deck([
+            emergency_cache::CODE,
+            emergency_cache::CODE,
+            emergency_cache::CODE,
         ]),
         false,
     )
     .session();
-    let book = session.state().in_play(DAISY, OLD_BOOK_OF_LORE);
     // No investigator is asked for: Roland has no deck, so the search could not
     // change his state (`glossary/Target.md`: "A card is not an eligible target
     // for an ability if the resolution of that ability's effect could not
     // change the target's state."), and Daisy is chosen alone.
     let session = session
-        .take(&TurnAction::ActivateAbility {
-            investigator: DAISY,
-            source: AbilitySource::InPlay(book),
-            address: AbilityAddress::Printed(0),
-        })
+        .activate(DAISY, old_book_of_lore::CODE, 0)
         .pick(OptionTarget::DeckCard {
             investigator: DAISY,
             index: DeckIndex(0),

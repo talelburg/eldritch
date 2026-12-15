@@ -43,6 +43,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{beat_cop, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
@@ -53,11 +54,10 @@ use game_core::state::{
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-const BEAT_COP: &str = "01018";
-/// Unexpected Courage 01093: *"Max 1 committed per skill test."*, two wild
-/// icons and no triggers — a card that is only ever *committed*, so what
-/// becomes of it at an abandoned teardown is unambiguous.
-const UNEXPECTED_COURAGE: &str = "01093";
+// Unexpected Courage 01093: *"Max 1 committed per skill test."*, two wild
+// icons and no triggers — a card that is only ever *committed*, so what
+// becomes of it at an abandoned teardown is unambiguous.
+
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
@@ -71,7 +71,7 @@ fn board_with_hand(hand: &[&str]) -> TestSession {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .in_play([BEAT_COP])
+                .in_play([beat_cop::CODE])
                 .hand(hand.iter().copied()),
         )
         .with_location(location(HERE))
@@ -101,7 +101,7 @@ fn attack_then_kill_the_target_on(
     action: &TurnAction,
     commit: &[&str],
 ) -> TestSession {
-    let cop = session.state().card(INV, BEAT_COP);
+    let cop = session.state().card(INV, beat_cop::CODE);
     let at_st2 = to_st2(session, action, commit);
     assert_eq!(
         (at_st2.offered_at(&cop), at_st2.prompt().options.len()),
@@ -214,12 +214,12 @@ fn abandoning_the_test_does_not_refund_the_action() {
 #[test]
 fn a_card_committed_to_the_abandoned_test_is_discarded_not_deleted() {
     let session = attack_then_kill_the_target_on(
-        board_with_hand(&[UNEXPECTED_COURAGE]),
+        board_with_hand(&[unexpected_courage::CODE]),
         &TurnAction::Fight {
             investigator: INV,
             enemy: ENEMY,
         },
-        &[UNEXPECTED_COURAGE],
+        &[unexpected_courage::CODE],
     );
     assert_abandoned(&session);
 
@@ -228,7 +228,10 @@ fn a_card_committed_to_the_abandoned_test_is_discarded_not_deleted() {
     assert_eq!(
         inv.discard,
         // Beat Cop paid its own discard as the ability's cost, and lands first.
-        vec![CardCode::new(BEAT_COP), CardCode::new(UNEXPECTED_COURAGE)],
+        vec![
+            CardCode::new(beat_cop::CODE),
+            CardCode::new(unexpected_courage::CODE)
+        ],
         "the abandoned teardown discards what the test held in limbo",
     );
     // `Zone::Hand` is the `from` the ST.8 teardown reports for a committed

@@ -14,7 +14,7 @@
 //! - **Ravenous Ghoul 01161** — *"<b>Prey</b> - Lowest remaining health."*, no
 //!   Spawn instruction. No rulings (`data/arkhamdb-faq/no-rulings.txt`).
 
-use cards::TEST_REGISTRIES;
+use cards::{codes, TEST_REGISTRIES};
 use game_core::event::Event;
 use game_core::state::{
     CardCode, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
@@ -22,8 +22,7 @@ use game_core::state::{
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
 
-/// Ravenous Ghoul — *"<b>Prey</b> - Lowest remaining health."*
-const RAVENOUS_GHOUL: &str = "01161";
+// Ravenous Ghoul — *"<b>Prey</b> - Lowest remaining health."*
 
 /// The first investigator, wounded so the Ghoul's prey would pick them.
 const LEAD: InvestigatorId = InvestigatorId(1);
@@ -38,13 +37,12 @@ fn a_drawn_enemy_without_a_spawn_instruction_engages_its_drawer_whatever_its_pre
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE).harm(2, 0))
         .with_seat(seat(2).at(HERE))
-        .with_seating([LEAD, DRAWER])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([DRAWER])
-        .with_encounter_deck([RAVENOUS_GHOUL])
+        .with_encounter_deck([codes::RAVENOUS_GHOUL])
         .build();
 
     // No engagement prompt for the lead: play runs on out of the Mythos phase
@@ -64,7 +62,7 @@ fn a_drawn_enemy_without_a_spawn_instruction_engages_its_drawer_whatever_its_pre
     assert_event_sequence!(
         session.events(),
         Event::EnemySpawned { code, engaged_with, .. }
-            if *code == CardCode::new(RAVENOUS_GHOUL) && *engaged_with == Some(DRAWER),
+            if *code == CardCode::new(codes::RAVENOUS_GHOUL) && *engaged_with == Some(DRAWER),
         Event::EnemyEngaged { investigator, .. } if *investigator == DRAWER,
     );
     assert_no_event!(

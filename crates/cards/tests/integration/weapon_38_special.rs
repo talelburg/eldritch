@@ -5,17 +5,15 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::roland_38_special;
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, UseKind,
 };
 use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-const SPECIAL: &str = "01006";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
@@ -30,7 +28,7 @@ fn board(loc_clues: u8) -> GameState {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .in_play([(SPECIAL, uses(UseKind::Ammo, 4))]),
+                .in_play([(roland_38_special::CODE, uses(UseKind::Ammo, 4))]),
         )
         .with_location(location(HERE).clues(loc_clues))
         // Co-located: a weapon Fight targets enemies at your location.
@@ -41,7 +39,7 @@ fn board(loc_clues: u8) -> GameState {
 }
 
 fn ammo(state: &GameState) -> u8 {
-    let weapon = state.in_play(INV, SPECIAL);
+    let weapon = state.in_play(INV, roland_38_special::CODE);
     state.investigators[&INV]
         .cards_in_play
         .iter()
@@ -52,13 +50,8 @@ fn ammo(state: &GameState) -> u8 {
 
 /// Fire the .38 Special's Fight ability, committing nothing.
 fn fire(state: GameState) -> TestSession {
-    let weapon = state.in_play(INV, SPECIAL);
     let session = TestSession::new(state, TEST_REGISTRIES)
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(weapon),
-            address: AbilityAddress::Printed(0),
-        })
+        .activate(INV, roland_38_special::CODE, 0)
         .commit(&[]);
     session.assert_at_turn_menu(INV);
     session
