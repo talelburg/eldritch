@@ -261,7 +261,7 @@ pub(crate) fn check_play_card(
     // rejected here; the play proceeds and discards occupiers to make room at
     // enter-play time. An occupier that cannot leave play stays fixed, so a
     // two-handed asset beside a Necronomicon 01009 that still has horror is
-    // refused here (`slots::unsatisfiable_slot`; `tests/cannot_leave_play.rs`).
+    // refused here (`slots::unsatisfiable_slot`; `tests/integration/cannot_leave_play.rs`).
     check_play_slot_satisfiable(state, cards, investigator, card_type, &code)?;
     // Timing gate — see play_card doc-comment "# Timing gate" section.
     let active_during_investigation = cursor::your_turn(state, investigator).is_ok();

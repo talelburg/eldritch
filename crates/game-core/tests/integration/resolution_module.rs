@@ -3,7 +3,7 @@
 //!
 //! These tests need a scenario module that stamps the state when its hook
 //! runs, so this file names its own registries: the test card registry
-//! beside that module (prior art: `tests/scenario_resolution.rs`).
+//! beside that module (prior art: `scenario_resolution.rs`).
 
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::{legal_actions, TurnAction};
