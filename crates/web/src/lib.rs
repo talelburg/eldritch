@@ -27,6 +27,7 @@ pub mod map;
 pub mod modified_stats;
 pub mod more_menu;
 pub mod names;
+pub mod option_home;
 pub mod pile;
 pub mod popover;
 pub mod prompt_layout;
@@ -69,3 +70,6 @@ pub mod version_mismatch;
 
 #[cfg(target_arch = "wasm32")]
 pub mod unresumable;
+
+#[cfg(test)]
+mod test_table;
