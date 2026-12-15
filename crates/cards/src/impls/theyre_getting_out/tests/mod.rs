@@ -7,6 +7,7 @@ use game_core::state::{
 use game_core::test_support::{self, Printed, StagedEnemy, StagedLocation};
 
 use super::*;
+use crate::impls::{attic, barricade, cellar};
 use crate::REGISTRY;
 
 mod ghoul_move;
@@ -23,7 +24,7 @@ const STUDY: LocationId = LocationId(6);
 
 /// Ghoul Minion 01160 (Humanoid. Monster. Ghoul.), not Elite, at `at`.
 fn ghoul(id: u32, at: LocationId) -> StagedEnemy<Printed> {
-    test_support::enemy(id).as_card("01160").at(at)
+    test_support::enemy(id).as_card(codes::GHOUL_MINION).at(at)
 }
 
 /// The Gathering's printed location `code` as `id`, connected to
@@ -41,7 +42,7 @@ fn gathering_location(
     if barricaded {
         // A seat cannot place a location attachment, so its id is named here.
         location.attachments([CardInPlay::enter_play(
-            CardCode::new("01038"),
+            CardCode::new(barricade::CODE),
             CardInstanceId(900 + id.0),
             Owner::Investigator(InvestigatorId(1)),
         )])
@@ -58,10 +59,10 @@ fn star_board_barricading(builder: GameStateBuilder, barricaded: &[LocationId]) 
         gathering_location(id, code, connections, barricaded.contains(&id))
     };
     builder
-        .with_location(loc(HALL, "01112", &[ATTIC, CELLAR, PARLOR]))
-        .with_location(loc(ATTIC, "01113", &[HALL]))
-        .with_location(loc(CELLAR, "01114", &[HALL]))
-        .with_location(loc(PARLOR, "01115", &[HALL]))
+        .with_location(loc(HALL, codes::HALLWAY, &[ATTIC, CELLAR, PARLOR]))
+        .with_location(loc(ATTIC, attic::CODE, &[HALL]))
+        .with_location(loc(CELLAR, cellar::CODE, &[HALL]))
+        .with_location(loc(PARLOR, parlor::CODE, &[HALL]))
         .build()
 }
 

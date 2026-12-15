@@ -407,6 +407,12 @@ mod tests {
     use card_dsl::card_data::Class;
 
     use super::*;
+    use crate::impls::{
+        abandoned_and_alone, agnes_baker, amnesia, cover_up, daisy_walker, daisys_tote_bag,
+        dark_memory, haunted, heirloom_of_hyperborea, hospital_debts, hypochondria, mob_enforcer,
+        on_the_lam, paranoia, psychosis, roland_38_special, roland_banks, silver_twilight_acolyte,
+        skids_otoole, stubborn_detective, the_necronomicon, wendy_adams, wendys_amulet,
+    };
 
     /// The pool's codes and their counts, sorted by code.
     fn counts() -> Vec<(String, usize)> {
@@ -429,14 +435,14 @@ mod tests {
     #[test]
     fn the_pool_is_the_core_sets_ten_basic_weaknesses() {
         let expected: Vec<(String, usize)> = [
-            ("01096", 2),
-            ("01097", 2),
-            ("01098", 1),
-            ("01099", 1),
-            ("01100", 1),
-            ("01101", 1),
-            ("01102", 1),
-            ("01103", 1),
+            (amnesia::CODE, 2),
+            (paranoia::CODE, 2),
+            (haunted::CODE, 1),
+            (psychosis::CODE, 1),
+            (hypochondria::CODE, 1),
+            (mob_enforcer::CODE, 1),
+            (silver_twilight_acolyte::CODE, 1),
+            (stubborn_detective::CODE, 1),
         ]
         .iter()
         .map(|(c, n)| ((*c).to_string(), *n))
@@ -445,11 +451,13 @@ mod tests {
         assert_eq!(weakness_pool().len(), 10);
     }
 
-    /// 01000 "Random Basic Weakness" is the deckbuilder's placeholder, not a
+    /// Random Basic Weakness is the deckbuilder's placeholder, not a
     /// card a player can be dealt.
     #[test]
     fn the_pool_excludes_the_random_basic_weakness_placeholder() {
-        assert!(!weakness_pool().iter().any(|c| c.as_str() == "01000"));
+        assert!(!weakness_pool()
+            .iter()
+            .any(|c| c.as_str() == codes::RANDOM_BASIC_WEAKNESS));
     }
 
     /// Every pool card is implemented, so seating never deals a card that
@@ -474,11 +482,11 @@ mod tests {
     /// `back_text`. TODO(#783): read them in the deckbuilding validator.
     fn allowed_classes(investigator: &str) -> [Class; 3] {
         match investigator {
-            "01001" => [Class::Guardian, Class::Seeker, Class::Neutral],
-            "01002" => [Class::Seeker, Class::Mystic, Class::Neutral],
-            "01003" => [Class::Rogue, Class::Guardian, Class::Neutral],
-            "01004" => [Class::Mystic, Class::Survivor, Class::Neutral],
-            "01005" => [Class::Survivor, Class::Rogue, Class::Neutral],
+            roland_banks::CODE => [Class::Guardian, Class::Seeker, Class::Neutral],
+            daisy_walker::CODE => [Class::Seeker, Class::Mystic, Class::Neutral],
+            skids_otoole::CODE => [Class::Rogue, Class::Guardian, Class::Neutral],
+            agnes_baker::CODE => [Class::Mystic, Class::Survivor, Class::Neutral],
+            wendy_adams::CODE => [Class::Survivor, Class::Rogue, Class::Neutral],
             other => panic!("no default deck expected for {other}"),
         }
     }
@@ -501,7 +509,16 @@ mod tests {
     #[test]
     fn there_is_one_default_deck_per_core_investigator_in_pool_order() {
         let investigators: Vec<&str> = DEFAULT_DECKS.iter().map(|d| d.investigator).collect();
-        assert_eq!(investigators, ["01001", "01002", "01003", "01004", "01005"]);
+        assert_eq!(
+            investigators,
+            [
+                roland_banks::CODE,
+                daisy_walker::CODE,
+                skids_otoole::CODE,
+                agnes_baker::CODE,
+                wendy_adams::CODE,
+            ]
+        );
     }
 
     /// Each deck's 30 counted cards meet its investigator's card back:
@@ -540,11 +557,23 @@ mod tests {
     #[test]
     fn each_default_deck_carries_its_printed_signatures_once() {
         let expected = [
-            ("01001", ["01006", "01007"]),
-            ("01002", ["01008", "01009"]),
-            ("01003", ["01010", "01011"]),
-            ("01004", ["01012", "01013"]),
-            ("01005", ["01014", "01015"]),
+            (
+                roland_banks::CODE,
+                [roland_38_special::CODE, cover_up::CODE],
+            ),
+            (
+                daisy_walker::CODE,
+                [daisys_tote_bag::CODE, the_necronomicon::CODE],
+            ),
+            (skids_otoole::CODE, [on_the_lam::CODE, hospital_debts::CODE]),
+            (
+                agnes_baker::CODE,
+                [heirloom_of_hyperborea::CODE, dark_memory::CODE],
+            ),
+            (
+                wendy_adams::CODE,
+                [wendys_amulet::CODE, abandoned_and_alone::CODE],
+            ),
         ];
         for (deck, (investigator, signatures)) in DEFAULT_DECKS.iter().zip(expected) {
             assert_eq!(deck.investigator, investigator);

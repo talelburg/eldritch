@@ -102,18 +102,21 @@ fn reverse(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 #[cfg(test)]
 mod tests {
+    use crate::codes;
+    use crate::impls::whats_going_on;
+
     #[test]
     fn is_ghoul_enemy_recognises_ghoul_enemies_only() {
         assert!(
-            super::is_ghoul_enemy("01160"),
+            super::is_ghoul_enemy(codes::GHOUL_MINION),
             "Ghoul Minion is a Ghoul enemy"
         );
         assert!(
-            super::is_ghoul_enemy("01116"),
+            super::is_ghoul_enemy(codes::GHOUL_PRIEST),
             "Ghoul Priest is a Ghoul enemy",
         );
         assert!(
-            !super::is_ghoul_enemy("01105"),
+            !super::is_ghoul_enemy(whats_going_on::CODE),
             "an agenda is not a Ghoul enemy",
         );
     }

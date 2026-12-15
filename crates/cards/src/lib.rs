@@ -207,7 +207,13 @@ mod tests {
     use game_core::state::Act;
 
     use super::*;
-    use crate::impls::CardRecord;
+    use crate::impls::{
+        automatic_45, deduction, holy_rosary, hyperawareness, machete, magnifying_glass,
+        physical_training, roland_banks, trapped, what_have_you_done, working_a_hunch, CardRecord,
+    };
+
+    /// A code no card has.
+    const UNKNOWN_CODE: &str = "99999";
 
     #[test]
     fn corpus_is_sorted_by_code() {
@@ -225,10 +231,10 @@ mod tests {
 
     #[test]
     fn by_code_finds_a_known_card() {
-        // 01030 is Magnifying Glass (the basic Seeker hand-slot tool
-        // from the original Core Set). Used here as a sanity-check
-        // that the generated corpus is non-empty and indexable.
-        let mag = by_code("01030").expect("Magnifying Glass should exist");
+        // Magnifying Glass, the basic Seeker hand-slot tool from the
+        // original Core Set. Used here as a sanity-check that the generated
+        // corpus is non-empty and indexable.
+        let mag = by_code(magnifying_glass::CODE).expect("Magnifying Glass should exist");
         assert_eq!(mag.name, "Magnifying Glass");
         assert_eq!(mag.class(), Some(Class::Seeker));
         assert_eq!(mag.card_type(), CardType::Asset);
@@ -236,53 +242,57 @@ mod tests {
 
     #[test]
     fn an_act_reads_its_clue_value_as_per_investigator_fixed_or_absent() {
-        // Trapped (01108) prints 2 per investigator, Finding A Way Inside
-        // (02122) a fixed 2 (`clues_fixed`), and What Have You Done? (01110)
-        // no clue value: it advances when the Ghoul Priest is defeated.
+        // Trapped prints 2 per investigator, Finding A Way Inside a fixed 2
+        // (`clues_fixed`), and What Have You Done? no clue value: it advances when the Ghoul Priest is defeated.
         let printed = |code| {
             Act::from_metadata(by_code(code).expect("act in corpus"))
                 .expect("an act card")
                 .printed_clues
         };
-        assert_eq!(printed("01108"), Some(ClueValue::PerInvestigator(2)));
-        assert_eq!(printed("02122"), Some(ClueValue::Fixed(2)));
-        assert_eq!(printed("01110"), None);
+        assert_eq!(printed(trapped::CODE), Some(ClueValue::PerInvestigator(2)));
+        assert_eq!(
+            printed(codes::FINDING_A_WAY_INSIDE),
+            Some(ClueValue::Fixed(2))
+        );
+        assert_eq!(printed(what_have_you_done::CODE), None);
     }
 
     #[test]
     fn by_code_returns_none_for_unknown() {
-        assert!(by_code("99999").is_none());
+        assert!(by_code(UNKNOWN_CODE).is_none());
     }
 
     #[test]
     fn implemented_cards_are_playable() {
-        // Working a Hunch (01037), Holy Rosary (01059), Magnifying Glass
-        // (01030), Hyperawareness (01034), Deduction (01039), Roland Banks
-        // (01001), .45 Automatic (01016), Physical Training (01017) and
-        // Machete (01020).
-        assert!(is_playable("01037"));
-        assert!(is_playable("01059"));
-        assert!(is_playable("01030"));
-        assert!(is_playable("01034"));
-        assert!(is_playable("01039"));
-        assert!(is_playable("01001"));
-        assert!(is_playable("01016"));
-        assert!(is_playable("01017"));
-        assert!(is_playable("01020"));
+        assert!(is_playable(working_a_hunch::CODE));
+        assert!(is_playable(holy_rosary::CODE));
+        assert!(is_playable(magnifying_glass::CODE));
+        assert!(is_playable(hyperawareness::CODE));
+        assert!(is_playable(deduction::CODE));
+        assert!(is_playable(roland_banks::CODE));
+        assert!(is_playable(automatic_45::CODE));
+        assert!(is_playable(physical_training::CODE));
+        assert!(is_playable(machete::CODE));
     }
 
     #[test]
     fn unimplemented_cards_are_not_playable() {
-        // Most of the corpus is unimplemented. Fire Axe (02032) is Dunwich
-        // content, so it stays a stable unimplemented canary as Core assets
-        // land.
-        assert!(!is_playable("02032")); // Fire Axe (Dunwich)
-        assert!(!is_playable("99999")); // unknown code
+        // Most of the corpus is unimplemented. Fire Axe is Dunwich content,
+        // so it stays a stable unimplemented canary as Core assets land.
+        assert!(!is_playable(codes::UNIMPLEMENTED_FIRE_AXE));
+        assert!(!is_playable(UNKNOWN_CODE));
     }
 
     #[test]
     fn abilities_for_returns_some_for_implemented() {
-        for code in ["01001", "01030", "01034", "01037", "01039", "01059"] {
+        for code in [
+            roland_banks::CODE,
+            magnifying_glass::CODE,
+            hyperawareness::CODE,
+            working_a_hunch::CODE,
+            deduction::CODE,
+            holy_rosary::CODE,
+        ] {
             let abilities =
                 abilities_for(code).unwrap_or_else(|| panic!("expected abilities for {code}"));
             assert!(
@@ -294,19 +304,19 @@ mod tests {
 
     #[test]
     fn abilities_for_returns_none_for_unimplemented() {
-        assert!(abilities_for("99999").is_none());
+        assert!(abilities_for(UNKNOWN_CODE).is_none());
     }
 
     /// The `REGISTRY` constant must dispatch lookups to this crate's
     /// `by_code` / `abilities_for` — the whole point of the bridge.
-    /// Holy Rosary (01059) is the canary because it has both metadata
+    /// Holy Rosary is the canary because it has both metadata
     /// (Mystic asset) and an ability implementation.
     #[test]
     fn registry_constant_resolves_known_card() {
         let reg = REGISTRY;
-        let code = CardCode::new("01059");
+        let code = CardCode::new(holy_rosary::CODE);
         let meta = (reg.metadata_for)(&code).expect("Holy Rosary should be in the corpus");
-        assert_eq!(meta.code, "01059");
+        assert_eq!(meta.code, holy_rosary::CODE);
         assert_eq!(meta.name, "Holy Rosary");
 
         let abilities = (reg.abilities_for)(&code).expect("Holy Rosary should be playable");
@@ -658,7 +668,7 @@ mod tests {
 
     #[test]
     fn an_unknown_code_or_tag_resolves_to_none_in_every_slot() {
-        let code = CardCode::new("99999");
+        let code = CardCode::new(UNKNOWN_CODE);
         assert!((REGISTRY.metadata_for)(&code).is_none());
         assert!((REGISTRY.abilities_for)(&code).is_none());
         assert!((REGISTRY.back_abilities_for)(&code).is_none());

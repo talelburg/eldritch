@@ -28,10 +28,7 @@ use game_core::assert_event;
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{
-    CardCode, DiscardPile, GameStateBuilder, InvestigatorId,
-    LocationId, Zone,
-};
+use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
 use game_core::test_support::{self, seat, MockRegistry, TestSession};
 use std::sync::LazyLock;
 

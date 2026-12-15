@@ -5,7 +5,7 @@ fn star_board_on_this_agenda(builder: GameStateBuilder) -> GameState {
     star_board_from(
         builder
             .with_registries(crate::TEST_REGISTRIES)
-            .with_agenda_deck(["01107"]),
+            .with_agenda_deck([CODE]),
     )
 }
 
@@ -18,7 +18,7 @@ fn doom_counts_ghouls_in_hallway_and_parlor_only() {
             .with_enemy(ghoul(3, ATTIC)) // no
             // Swarm of Rats 01159 (Creature.): traits, but not Ghoul. In the
             // Hallway, it doesn't count.
-            .with_enemy(test_support::enemy(4).as_card("01159").at(HALL)),
+            .with_enemy(test_support::enemy(4).as_card(codes::SWARM_OF_RATS).at(HALL)),
     );
     run_done(&mut state, place_round_end_doom);
     assert_eq!(state.agenda_doom, 2);
