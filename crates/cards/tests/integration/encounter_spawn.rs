@@ -42,6 +42,8 @@
 //!   location"* (<https://arkhamdb.com/card/01113>) — scopes that same entry.
 
 use card_dsl::card_data::CardType;
+use cards::codes;
+use cards::impls::attic;
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
 use game_core::state::{
@@ -51,10 +53,8 @@ use game_core::state::{
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
 
-/// Flesh-Eater — *"**Spawn** - Attic."*
-const FLESH_EATER: &str = "01118";
-/// The Attic — Flesh-Eater's spawn location, and where the board seats everyone.
-const ATTIC: &str = "01113";
+// Flesh-Eater — *"**Spawn** - Attic."*
+// The Attic — Flesh-Eater's spawn location, and where the board seats everyone.
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -71,16 +71,15 @@ fn drawing_flesh_eater(seated: &[InvestigatorId]) -> (TestSession, LocationId) {
         .fold(
             GameStateBuilder::new()
                 .with_registries(TEST_REGISTRIES)
-                .with_location(location(ATTIC_ID).as_card(ATTIC)),
+                .with_location(location(ATTIC_ID).as_card(attic::CODE)),
             |builder, id| builder.with_seat(seat(id.0).at(ATTIC_ID)),
         )
-        .with_seating(seated.iter().copied())
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_encounter_deck([FLESH_EATER])
+        .with_encounter_deck([codes::FLESH_EATER])
         .session();
     (session, ATTIC_ID)
 }
@@ -116,9 +115,9 @@ fn revealing_flesh_eater_spawns_at_the_attic_engaged_with_drawer() {
         session.events(),
         Event::CardRevealed { card_type, code, .. }
             if *card_type == CardType::Enemy
-                && *code == CardCode::new(FLESH_EATER),
+                && *code == CardCode::new(codes::FLESH_EATER),
         Event::EnemySpawned { code, location, engaged_with, .. }
-            if *code == CardCode::new(FLESH_EATER)
+            if *code == CardCode::new(codes::FLESH_EATER)
                 && *location == attic
                 && *engaged_with == Some(INV),
         Event::EnemyEngaged { investigator, .. }
@@ -141,13 +140,13 @@ fn revealing_flesh_eater_spawns_at_the_attic_engaged_with_drawer() {
     assert!(
         !state
             .encounter_discard
-            .contains(&CardCode::new(FLESH_EATER)),
+            .contains(&CardCode::new(codes::FLESH_EATER)),
         "spawned enemy must not appear in encounter_discard",
     );
 
     // Sanity: the Attic's code is what spawn_enemy looked up.
     let loc = state.locations.get(&attic).unwrap();
-    assert_eq!(loc.code, CardCode::new(ATTIC));
+    assert_eq!(loc.code, CardCode::new(attic::CODE));
 }
 
 #[test]

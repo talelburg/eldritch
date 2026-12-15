@@ -8,6 +8,7 @@
 //! `cards::TEST_REGISTRIES`.
 
 use card_dsl::dsl::HarmKind;
+use cards::impls::first_aid;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::{self, TurnAction};
@@ -19,7 +20,6 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, uses, BoardLookup as _, Seat, TestSession};
 
-const FIRST_AID: &str = "01019";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ELSEWHERE: LocationId = LocationId(11);
@@ -30,7 +30,7 @@ fn healer(supplies: u8, damage: u8, horror: u8) -> Seat {
     seat(1)
         .at(HERE)
         .harm(damage, horror)
-        .in_play([(FIRST_AID, uses(UseKind::Supplies, supplies))])
+        .in_play([(first_aid::CODE, uses(UseKind::Supplies, supplies))])
 }
 
 /// Board: First Aid in play with `supplies` supplies; the active investigator
@@ -51,14 +51,14 @@ fn board_with_harm(supplies: u8, damage: u8, horror: u8) -> GameStateBuilder {
 
 /// The seated First Aid's instance id.
 fn kit(state: &GameState) -> CardInstanceId {
-    state.in_play(INV, FIRST_AID)
+    state.in_play(INV, first_aid::CODE)
 }
 
 fn supplies(state: &GameState) -> Option<u8> {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == FIRST_AID)
+        .find(|c| c.code.as_str() == first_aid::CODE)
         .map(|c| c.uses.get(&UseKind::Supplies).copied().unwrap_or(0))
 }
 
@@ -72,8 +72,7 @@ fn activation(state: &GameState) -> TurnAction {
 }
 
 fn activate(session: TestSession) -> TestSession {
-    let activation = activation(session.state());
-    session.take(&activation)
+    session.activate(INV, first_aid::CODE, 0)
 }
 
 #[test]
@@ -156,7 +155,7 @@ fn spending_the_last_supply_discards_first_aid() {
     );
     assert_eq!(
         s.state().investigators[&INV].discard,
-        vec![CardCode::new(FIRST_AID)],
+        vec![CardCode::new(first_aid::CODE)],
     );
     let spent = s
         .events()
@@ -167,7 +166,7 @@ fn spending_the_last_supply_discards_first_aid() {
         .events()
         .iter()
         .position(
-            |e| matches!(e, Event::CardDiscarded { code, .. } if *code == CardCode::new(FIRST_AID)),
+            |e| matches!(e, Event::CardDiscarded { code, .. } if *code == CardCode::new(first_aid::CODE)),
         )
         .expect("CardDiscarded emitted");
     assert!(

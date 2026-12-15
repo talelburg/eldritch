@@ -7,6 +7,7 @@
 //! the interactive pause is then resumed by picking the acknowledge (the same
 //! way a host resumes an `AwaitingInput`).
 
+use cards::impls::{attic, cellar};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -52,7 +53,7 @@ fn assert_acknowledge_at_the_location(session: &TestSession) {
 
 #[test]
 fn attic_forced_acknowledges_before_horror_when_interactive() {
-    let paused = enter("01113", true); // the Attic — 1 horror
+    let paused = enter(attic::CODE, true); // the Attic — 1 horror
     assert_acknowledge_at_the_location(&paused);
     assert_eq!(
         paused.state().investigators[&INV].horror(),
@@ -72,7 +73,7 @@ fn attic_forced_acknowledges_before_horror_when_interactive() {
 
 #[test]
 fn attic_forced_resolves_synchronously_when_not_interactive() {
-    let session = enter("01113", false);
+    let session = enter(attic::CODE, false);
     // Flag off: no suspend, the Move comes straight back to the turn menu.
     session.assert_at_turn_menu(INV);
     assert_eq!(
@@ -84,7 +85,7 @@ fn attic_forced_resolves_synchronously_when_not_interactive() {
 
 #[test]
 fn cellar_forced_acknowledges_before_damage_when_interactive() {
-    let paused = enter("01114", true); // the Cellar — 1 damage
+    let paused = enter(cellar::CODE, true); // the Cellar — 1 damage
     assert_acknowledge_at_the_location(&paused);
     assert_eq!(
         paused.state().investigators[&INV].damage(),
@@ -103,7 +104,7 @@ fn cellar_forced_acknowledges_before_damage_when_interactive() {
 
 #[test]
 fn cellar_forced_resolves_synchronously_when_not_interactive() {
-    let session = enter("01114", false);
+    let session = enter(cellar::CODE, false);
     // Flag off: no suspend, the Move comes straight back to the turn menu.
     session.assert_at_turn_menu(INV);
     assert_eq!(

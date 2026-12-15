@@ -22,6 +22,7 @@
 //! use \[fast\] fast actions as many times as you want, as long as you can
 //! pay the cost; there is no limit."*).
 
+use cards::impls::hyperawareness;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::OptionTarget;
@@ -33,7 +34,6 @@ use game_core::state::{
 use game_core::test_support::{seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-const HYPERAWARENESS: &str = "01034";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The printed order of Hyperawareness's two `[fast]` abilities: both are
@@ -49,7 +49,7 @@ const AGILITY_ABILITY: usize = 1;
 fn with_hyperawareness(resources: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).resources(resources).in_play([HYPERAWARENESS]))
+        .with_seat(seat(1).resources(resources).in_play([hyperawareness::CODE]))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
@@ -58,7 +58,7 @@ fn with_hyperawareness(resources: u8) -> TestSession {
 /// The anchor of the seated Hyperawareness: both its abilities are offered on
 /// it.
 fn hyperawareness(state: &GameState) -> OptionTarget {
-    state.card(INV, HYPERAWARENESS)
+    state.card(INV, hyperawareness::CODE)
 }
 
 /// Run a `skill` test at `difficulty` from the turn menu, buying `ability`
@@ -232,7 +232,7 @@ fn activation_with_no_test_in_flight_is_rejected_and_buffs_nothing_later() {
     let resources_before = session.state().investigators[&INV].resources;
     let action = TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(session.state().in_play(INV, HYPERAWARENESS)),
+        source: AbilitySource::InPlay(session.state().in_play(INV, hyperawareness::CODE)),
         address: AbilityAddress::Printed(0),
     };
 
@@ -250,7 +250,7 @@ fn activation_with_no_test_in_flight_is_rejected_and_buffs_nothing_later() {
     let rejected = session.submit_off_menu(&action);
     let reason = rejected.expect_rejected();
     assert!(
-        reason.contains(HYPERAWARENESS) && reason.contains("cannot be initiated"),
+        reason.contains(hyperawareness::CODE) && reason.contains("cannot be initiated"),
         "the reason must name the card and the problem; got: {reason}",
     );
     assert_no_event!(rejected.events(), Event::AbilityActivated { .. });
@@ -280,7 +280,7 @@ fn activation_rejects_when_controller_lacks_a_resource() {
     let session = with_hyperawareness(0);
     let action = TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(session.state().in_play(INV, HYPERAWARENESS)),
+        source: AbilitySource::InPlay(session.state().in_play(INV, hyperawareness::CODE)),
         address: AbilityAddress::Printed(0),
     };
     let started = session.test_skill(INV, SkillKind::Intellect, 4);

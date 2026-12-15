@@ -20,18 +20,11 @@
 //! Leather Coat 01072 (health 2) soaks damage; Holy Rosary 01059 (sanity 2)
 //! could soak horror, which a direct deal must not offer it.
 
+use cards::impls::{holy_rosary, hypochondria, leather_coat, psychosis};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
-use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, GameStateBuilder, InvestigatorId, LocationId, Owner,
-    Status,
-};
+use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Owner, Status};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
-
-const HYPOCHONDRIA: &str = "01100";
-const PSYCHOSIS: &str = "01099";
-const HOLY_ROSARY: &str = "01059";
-const LEATHER_COAT: &str = "01072";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const NEIGHBOUR: InvestigatorId = InvestigatorId(2);
@@ -39,7 +32,7 @@ const HERE: LocationId = LocationId(1);
 
 /// The bearer at `HERE` with Hypochondria in their threat area.
 fn bearer() -> Seat {
-    seat(1).at(HERE).threat_area([HYPOCHONDRIA])
+    seat(1).at(HERE).threat_area([hypochondria::CODE])
 }
 
 /// `bearer`'s open turn at `HERE`.
@@ -59,12 +52,11 @@ fn drawn_from_the_deck_it_lands_in_the_drawers_threat_area() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_seat(
-            seat(1)
-                .at(HERE)
-                .actions(3)
-                .deck([HYPOCHONDRIA, HOLY_ROSARY, HOLY_ROSARY]),
-        )
+        .with_seat(seat(1).at(HERE).actions(3).deck([
+            hypochondria::CODE,
+            holy_rosary::CODE,
+            holy_rosary::CODE,
+        ]))
         .open_turn(INV)
         .session()
         .take(&TurnAction::Draw { investigator: INV });
@@ -73,7 +65,7 @@ fn drawn_from_the_deck_it_lands_in_the_drawers_threat_area() {
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == HYPOCHONDRIA)
+        .find(|c| c.code.as_str() == hypochondria::CODE)
         .expect("Hypochondria is in the threat area");
     assert_eq!(placed.owner, Owner::Investigator(INV));
 }
@@ -93,8 +85,9 @@ fn damage_on_the_investigator_deals_one_horror() {
 /// offered to the Rosary.
 #[test]
 fn damage_soaked_entirely_by_an_asset_still_fires_with_no_soak_prompt() {
-    let session = board(bearer().in_play([LEATHER_COAT, HOLY_ROSARY])).take_damage(INV, 1);
-    let coat = session.state().card(INV, LEATHER_COAT);
+    let session =
+        board(bearer().in_play([leather_coat::CODE, holy_rosary::CODE])).take_damage(INV, 1);
+    let coat = session.state().card(INV, leather_coat::CODE);
     let session = session.assign([(coat, Share::damage(1))]);
 
     session.assert_at_turn_menu(INV);
@@ -102,7 +95,7 @@ fn damage_soaked_entirely_by_an_asset_still_fires_with_no_soak_prompt() {
     let inv = &state.investigators[&INV];
     assert_eq!(inv.damage(), 0, "the damage went to the coat");
     assert_eq!(inv.horror(), 1, "the direct horror is on the investigator");
-    let rosary = state.in_play(INV, HOLY_ROSARY);
+    let rosary = state.in_play(INV, holy_rosary::CODE);
     let rosary = inv
         .cards_in_play
         .iter()
@@ -129,20 +122,15 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
         .with_seat(seat(2).at(HERE))
         .open_turn(NEIGHBOUR)
         .session();
-    let source = AbilitySource::InPlay(session.state().in_play(INV, HYPOCHONDRIA));
-    let session = session.take(&TurnAction::ActivateAbility {
-        investigator: NEIGHBOUR,
-        source,
-        // Revelation, Forced, then the discard.
-        address: AbilityAddress::Printed(2),
-    });
+    // Revelation, Forced, then the discard.
+    let session = session.activate(NEIGHBOUR, hypochondria::CODE, 2);
     session.assert_at_turn_menu(NEIGHBOUR);
     let state = session.state();
     assert_eq!(state.investigators[&NEIGHBOUR].actions_remaining, 1);
     assert!(state.investigators[&INV].threat_area.is_empty());
     assert_eq!(
         state.investigators[&INV].discard,
-        vec![CardCode::new(HYPOCHONDRIA)]
+        vec![CardCode::new(hypochondria::CODE)]
     );
 }
 
@@ -156,9 +144,12 @@ fn it_chains_with_psychosis_until_defeat() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_seat(seat(1).at(HERE).threat_area([PSYCHOSIS, HYPOCHONDRIA]))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .threat_area([psychosis::CODE, hypochondria::CODE]),
+        )
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, NEIGHBOUR])
         .open_turn(INV)
         .session()
         .take_horror(INV, 1);

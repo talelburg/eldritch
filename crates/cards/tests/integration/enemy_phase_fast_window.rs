@@ -43,6 +43,7 @@
 //! there. Step 3.3's does.
 
 use crate::common::attacker;
+use cards::impls::{beat_cop, emergency_cache};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget};
@@ -51,9 +52,8 @@ use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, Loca
 use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-/// Beat Cop (01018): Guardian Ally, `[fast]` *"Discard Beat Cop: Deal 1 damage
-/// to an enemy at your location."*
-const BEAT_COP: &str = "01018";
+// Beat Cop (01018): Guardian Ally, `[fast]` *"Discard Beat Cop: Deal 1 damage
+// to an enemy at your location."*
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -69,8 +69,12 @@ fn board(beat_cop: bool, enemy_health: u8) -> GameStateBuilder {
     let me = seat(1)
         .at(HERE)
         // Something for the round-ending cascade's Upkeep step-4.4 draw to take.
-        .deck(["01088"]);
-    let me = if beat_cop { me.in_play([BEAT_COP]) } else { me };
+        .deck([emergency_cache::CODE]);
+    let me = if beat_cop {
+        me.in_play([beat_cop::CODE])
+    } else {
+        me
+    };
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
@@ -91,7 +95,7 @@ fn end_turn(board: GameStateBuilder) -> TestSession {
 
 /// The anchor of the seated Beat Cop: its `[fast]` ability is offered on it.
 fn beat_cop(session: &TestSession) -> OptionTarget {
-    session.state().card(INV, BEAT_COP)
+    session.state().card(INV, beat_cop::CODE)
 }
 
 #[test]
@@ -181,7 +185,7 @@ fn taking_the_fast_play_resolves_before_the_attack() {
         inv.cards_in_play
     );
     assert!(
-        inv.discard.contains(&CardCode::new(BEAT_COP)),
+        inv.discard.contains(&CardCode::new(beat_cop::CODE)),
         "…and landed in the discard pile; discard = {:?}",
         inv.discard
     );

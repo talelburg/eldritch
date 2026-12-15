@@ -14,40 +14,36 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::codes;
+use cards::impls::{automatic_45, guard_dog, shrivelling, vicious_blow};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, SkillKind, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, Seat, Share, TestSession,
 };
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
-/// Ghoul Priest (01116): fight 4, health 5 per investigator, attack 2 / 2,
-/// *"Hunter. Retaliate."*
-const GHOUL_PRIEST: &str = "01116";
+// Ghoul Priest (01116): fight 4, health 5 per investigator, attack 2 / 2,
+// *"Hunter. Retaliate."*
 
-/// Shrivelling (01060): *"[action] Spend 1 charge: <b>Fight.</b> This attack
-/// uses [willpower] instead of [combat] and deals +1 damage. If a [skull],
-/// [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during
-/// this attack, take 1 horror."*
-const SHRIVELLING: &str = "01060";
+// Shrivelling (01060): *"[action] Spend 1 charge: <b>Fight.</b> This attack
+// uses [willpower] instead of [combat] and deals +1 damage. If a [skull],
+// [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during
+// this attack, take 1 horror."*
 
-/// .45 Automatic (01016): *"[action] Spend 1 ammo: <b>Fight.</b> You get +1
-/// [combat] for this attack. This attack deals +1 damage."*
-const AUTOMATIC: &str = "01016";
+// .45 Automatic (01016): *"[action] Spend 1 ammo: <b>Fight.</b> You get +1
+// [combat] for this attack. This attack deals +1 damage."*
 
-/// Vicious Blow (01025), one `[combat]` icon: *"If this skill test is
-/// successful during an attack, that attack deals +1 damage."*
-const VICIOUS_BLOW: &str = "01025";
+// Vicious Blow (01025), one `[combat]` icon: *"If this skill test is
+// successful during an attack, that attack deals +1 damage."*
 
-/// Guard Dog (01021), health 3: *"[reaction] When an enemy attack deals damage
-/// to Guard Dog: Deal 1 damage to the attacking enemy."*
-const GUARD_DOG: &str = "01021";
+// Guard Dog (01021), health 3: *"[reaction] When an enemy attack deals damage
+// to Guard Dog: Deal 1 damage to the attacking enemy."*
 
 /// The fighter.
 const AGNES: InvestigatorId = InvestigatorId(1);
@@ -75,7 +71,7 @@ fn hallway_on_turn(
     roland: Seat,
     engaged: Option<InvestigatorId>,
 ) -> GameStateBuilder {
-    let priest = enemy(PRIEST).as_card(GHOUL_PRIEST).at(HALLWAY);
+    let priest = enemy(PRIEST).as_card(codes::GHOUL_PRIEST).at(HALLWAY);
     let priest = match engaged {
         Some(investigator) => priest.engaged_with(investigator),
         None => priest,
@@ -85,7 +81,6 @@ fn hallway_on_turn(
         .with_location(location(HALLWAY))
         .with_seat(agnes)
         .with_seat(roland)
-        .with_seating([AGNES, ROLAND])
         .with_enemy(priest)
         .open_turn(active)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -109,14 +104,7 @@ fn attack_with(
     code: &str,
     commit: &[&str],
 ) -> TestSession {
-    let card = session.state().in_play(investigator, code);
-    session
-        .take(&TurnAction::ActivateAbility {
-            investigator,
-            source: AbilitySource::InPlay(card),
-            address: AbilityAddress::Printed(0),
-        })
-        .commit(commit)
+    session.activate(investigator, code, 0).commit(commit)
 }
 
 /// Case 1: a basic Fight fails against the Priest engaged with Roland. Roland
@@ -153,11 +141,11 @@ fn a_weapons_plus_one_damage_rides_on_the_redirect() {
     let agnes = seat(1)
         .at(HALLWAY)
         .skill(SkillKind::Willpower, 1)
-        .in_play([(SHRIVELLING, uses(UseKind::Charges, 4))]);
+        .in_play([(shrivelling::CODE, uses(UseKind::Charges, 4))]);
     let session = attack_with(
         hallway(agnes, seat(2).at(HALLWAY), Some(ROLAND)).session(),
         AGNES,
-        SHRIVELLING,
+        shrivelling::CODE,
         &[],
     );
 
@@ -186,13 +174,13 @@ fn a_committed_skills_success_bonus_never_reaches_the_redirect() {
     let roland = seat(2)
         .at(HALLWAY)
         .skill(SkillKind::Combat, 1)
-        .hand([VICIOUS_BLOW])
-        .in_play([(AUTOMATIC, uses(UseKind::Ammo, 4))]);
+        .hand([vicious_blow::CODE])
+        .in_play([(automatic_45::CODE, uses(UseKind::Ammo, 4))]);
     let session = attack_with(
         hallway_on_turn(ROLAND, seat(1).at(HALLWAY), roland, Some(AGNES)).session(),
         ROLAND,
-        AUTOMATIC,
-        &[VICIOUS_BLOW],
+        automatic_45::CODE,
+        &[vicious_blow::CODE],
     );
 
     session.assert_at_turn_menu(ROLAND);
@@ -220,9 +208,9 @@ fn a_committed_skills_success_bonus_never_reaches_the_redirect() {
 /// dealt the damage: the Priest takes nothing.
 #[test]
 fn the_teammate_soaks_the_redirect_and_guard_dog_stays_silent() {
-    let roland = seat(2).at(HALLWAY).in_play([GUARD_DOG]);
+    let roland = seat(2).at(HALLWAY).in_play([guard_dog::CODE]);
     let session = hallway(fighter(), roland, Some(ROLAND)).session();
-    let dog = session.state().in_play(ROLAND, GUARD_DOG);
+    let dog = session.state().in_play(ROLAND, guard_dog::CODE);
 
     let session = basic_fight(session);
 
@@ -239,7 +227,7 @@ fn the_teammate_soaks_the_redirect_and_guard_dog_stays_silent() {
     assert_eq!(
         session
             .state()
-            .card_in_play(ROLAND, GUARD_DOG)
+            .card_in_play(ROLAND, guard_dog::CODE)
             .accumulated_damage,
         1
     );

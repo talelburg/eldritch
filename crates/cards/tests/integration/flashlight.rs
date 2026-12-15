@@ -10,6 +10,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{flashlight, obscuring_fog};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -20,7 +21,6 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, uses, BoardLookup as _, StagedLocation, TestSession};
 
-const FLASHLIGHT: &str = "01087";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
@@ -49,7 +49,7 @@ fn board_at(location: StagedLocation, intellect: i8) -> GameStateBuilder {
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Intellect, intellect)
-                .in_play([(FLASHLIGHT, uses(UseKind::Supplies, 3))]),
+                .in_play([(flashlight::CODE, uses(UseKind::Supplies, 3))]),
         )
         .with_location(location)
         .open_turn(INV)
@@ -60,7 +60,7 @@ fn supplies(state: &GameState) -> Option<u8> {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == FLASHLIGHT)
+        .find(|c| c.code.as_str() == flashlight::CODE)
         .map(|c| c.uses.get(&UseKind::Supplies).copied().unwrap_or(0))
 }
 
@@ -68,7 +68,7 @@ fn supplies(state: &GameState) -> Option<u8> {
 fn activation(state: &GameState) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(state.in_play(INV, FLASHLIGHT)),
+        source: AbilitySource::InPlay(state.in_play(INV, flashlight::CODE)),
         address: AbilityAddress::Printed(0),
     }
 }
@@ -76,9 +76,10 @@ fn activation(state: &GameState) -> TurnAction {
 /// Activate the Flashlight and commit nothing to its investigation; the
 /// session comes back to the turn menu.
 fn activate(board: GameStateBuilder) -> TestSession {
-    let session = board.session();
-    let activation = activation(session.state());
-    let session = session.take(&activation).commit(&[]);
+    let session = board
+        .session()
+        .activate(INV, flashlight::CODE, 0)
+        .commit(&[]);
     session.assert_at_turn_menu(INV);
     session
 }
@@ -146,10 +147,9 @@ fn rejects_without_a_revealed_location_before_spending_a_supply() {
 
 // ---- composing with Obscuring Fog 01168 --------------------------
 
-/// Obscuring Fog 01168: *"Attached location gets +2 shroud."* Attaching
-/// it to the investigated location makes the shroud something two
-/// different cards contribute to.
-const FOG: &str = "01168";
+// Obscuring Fog 01168: *"Attached location gets +2 shroud."* Attaching
+// it to the investigated location makes the shroud something two
+// different cards contribute to.
 
 /// The instance id of the Obscuring Fog [`fogged_board`] attaches. A seat
 /// cannot place a location attachment, so the builder does not mint this one;
@@ -159,7 +159,7 @@ const FOG_ID: CardInstanceId = CardInstanceId(7);
 /// [`board`], with Obscuring Fog attached to the location.
 fn fogged_board(intellect: i8, shroud: u8) -> GameStateBuilder {
     let location = study(shroud, true).attachments([CardInPlay::enter_play(
-        CardCode::new(FOG),
+        CardCode::new(obscuring_fog::CODE),
         FOG_ID,
         Owner::EncounterDeck,
     )]);

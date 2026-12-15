@@ -7,16 +7,15 @@
 //! `PlayCard` to land the rosary in
 //! `cards_in_play` so the action log mirrors a real session.
 
+use cards::impls::holy_rosary;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
 };
 use game_core::test_support::{seat, TestSession};
 
-const HOLY_ROSARY: &str = "01059";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// A session where the controller has Holy Rosary in hand, at their open
@@ -27,7 +26,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 fn rosary_in_hand() -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand([HOLY_ROSARY]))
+        .with_seat(seat(1).hand([holy_rosary::CODE]))
         .open_turn(INV)
         // Single-token bag → token-modifier is always 0; the skill
         // test outcome is decided entirely by the base + constant
@@ -38,10 +37,7 @@ fn rosary_in_hand() -> TestSession {
 
 /// Play Holy Rosary out of hand; the turn goes on with it in play.
 fn rosary_in_play() -> TestSession {
-    let session = rosary_in_hand().take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = rosary_in_hand().play(INV, holy_rosary::CODE);
     session.assert_at_turn_menu(INV);
     session
 }
@@ -62,7 +58,7 @@ fn willpower_test_succeeds_at_difficulty_4_after_playing_holy_rosary() {
     let after_play = rosary_in_play();
     let in_play = &after_play.state().investigators[&INV].cards_in_play;
     assert_eq!(in_play.len(), 1);
-    assert_eq!(in_play[0].code, CardCode::new(HOLY_ROSARY));
+    assert_eq!(in_play[0].code, CardCode::new(holy_rosary::CODE));
 
     // Difficulty-4 willpower test — +1 from the rosary should carry it.
     let result = test_committing_nothing(after_play, SkillKind::Willpower, 4);

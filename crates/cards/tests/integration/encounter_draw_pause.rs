@@ -28,25 +28,21 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::codes;
+use cards::impls::{
+    ancient_evils, cover_up, drawn_to_the_flame, rise_of_the_ghouls, rotting_remains,
+    theyre_getting_out, ward_of_protection, whats_going_on,
+};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::state::{
     CardCode, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
-const ANCIENT_EVILS: &str = "01166";
-const GHOUL_MINION: &str = "01160";
-const ROTTING_REMAINS: &str = "01163";
-const WARD: &str = "01065";
-const DRAWN_TO_THE_FLAME: &str = "01064";
-const COVER_UP: &str = "01007";
-/// The Gathering's second agenda, whose reverse draws a Ghoul.
-const RISE_OF_THE_GHOULS: &str = "01106";
-const THEYRE_GETTING_OUT: &str = "01107";
-/// The Gathering's first agenda, where Ancient Evils' doom lands.
-const WHATS_GOING_ON: &str = "01105";
+// Rise of the Ghouls 01106: The Gathering's second agenda, whose reverse draws a Ghoul.
+// What's Going On?! 01105: The Gathering's first agenda, where Ancient Evils' doom lands.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -63,13 +59,12 @@ fn mythos_draw(seats: Vec<Seat>, encounter: &[&str], interactive: bool) -> TestS
             GameStateBuilder::with_seat,
         )
         .with_location(location(HERE))
-        .with_seating(ids.clone())
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining(ids)
-        .with_agenda_deck([WHATS_GOING_ON])
+        .with_agenda_deck([whats_going_on::CODE])
         .with_encounter_deck(encounter.iter().copied())
         .with_interactive_acknowledge(interactive)
         .build();
@@ -89,7 +84,7 @@ fn assert_paused_on(session: &TestSession, card: &str, drawer: InvestigatorId) {
 
 #[test]
 fn ancient_evils_places_its_doom_only_once_the_drawer_resolves_it() {
-    let paused = mythos_draw(vec![seat(1).at(HERE)], &[ANCIENT_EVILS], true).confirm();
+    let paused = mythos_draw(vec![seat(1).at(HERE)], &[ancient_evils::CODE], true).confirm();
     assert_paused_on(&paused, "Ancient Evils", INV);
     assert_eq!(paused.state().agenda_doom, 0);
     assert!(
@@ -104,14 +99,14 @@ fn ancient_evils_places_its_doom_only_once_the_drawer_resolves_it() {
 
 #[test]
 fn with_interactive_acknowledge_off_the_draw_resolves_straight_through() {
-    let session = mythos_draw(vec![seat(1).at(HERE)], &[ANCIENT_EVILS], false).confirm();
+    let session = mythos_draw(vec![seat(1).at(HERE)], &[ancient_evils::CODE], false).confirm();
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().agenda_doom, 1);
 }
 
 #[test]
 fn ghoul_minion_spawns_only_once_the_drawer_resolves_it() {
-    let paused = mythos_draw(vec![seat(1).at(HERE)], &[GHOUL_MINION], true).confirm();
+    let paused = mythos_draw(vec![seat(1).at(HERE)], &[codes::GHOUL_MINION], true).confirm();
     assert_paused_on(&paused, "Ghoul Minion", INV);
     assert!(paused.state().enemies.is_empty());
 
@@ -122,14 +117,14 @@ fn ghoul_minion_spawns_only_once_the_drawer_resolves_it() {
         .values()
         .map(|enemy| (enemy.code.as_str(), enemy.engaged_with))
         .collect();
-    assert_eq!(spawned, [(GHOUL_MINION, Some(INV))]);
+    assert_eq!(spawned, [(codes::GHOUL_MINION, Some(INV))]);
 }
 
 /// Each investigator answers for the card they drew, one pause per card.
 #[test]
 fn each_drawer_resolves_their_own_card() {
     let seats = vec![seat(1).at(HERE), seat(2).at(HERE)];
-    let first = mythos_draw(seats, &[ANCIENT_EVILS, GHOUL_MINION], true).confirm();
+    let first = mythos_draw(seats, &[ancient_evils::CODE, codes::GHOUL_MINION], true).confirm();
     assert_paused_on(&first, "Ancient Evils", INV);
 
     let second = first.pick(OptionTarget::DrawnEncounterCard).confirm();
@@ -140,10 +135,13 @@ fn each_drawer_resolves_their_own_card() {
 fn rotting_remains_is_shown_before_ward_of_protection_is_offered() {
     let ward = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(WARD),
+        code: CardCode::new(ward_of_protection::CODE),
     };
-    let seats = vec![seat(1).at(HERE).hand([WARD]).resources(5)];
-    let paused = mythos_draw(seats, &[ROTTING_REMAINS], true).confirm();
+    let seats = vec![seat(1)
+        .at(HERE)
+        .hand([ward_of_protection::CODE])
+        .resources(5)];
+    let paused = mythos_draw(seats, &[rotting_remains::CODE], true).confirm();
     assert_paused_on(&paused, "Rotting Remains", INV);
     assert_eq!(paused.offered_at(&ward), 0);
 
@@ -160,16 +158,13 @@ fn the_card_drawn_to_the_flame_draws_is_shown_before_any_clue_is_discovered() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).clues(3))
-        .with_seat(seat(1).at(HERE).hand([DRAWN_TO_THE_FLAME]))
+        .with_seat(seat(1).at(HERE).hand([drawn_to_the_flame::CODE]))
         .open_turn(INV)
-        .with_agenda_deck([WHATS_GOING_ON])
-        .with_encounter_deck([ANCIENT_EVILS])
+        .with_agenda_deck([whats_going_on::CODE])
+        .with_encounter_deck([ancient_evils::CODE])
         .with_interactive_acknowledge(true)
         .build();
-    let paused = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let paused = TestSession::new(state, TEST_REGISTRIES).play(INV, drawn_to_the_flame::CODE);
     assert_paused_on(&paused, "Ancient Evils", INV);
     assert_eq!(paused.state().agenda_doom, 0);
     assert_eq!(paused.state().investigators[&INV].clues, 0);
@@ -188,11 +183,10 @@ fn the_ghoul_rise_of_the_ghouls_draws_is_shown_to_the_lead_before_it_spawns() {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE))
-        .with_seating([INV])
         .ending_upkeep_phase()
-        .with_agenda_deck([RISE_OF_THE_GHOULS, THEYRE_GETTING_OUT])
+        .with_agenda_deck([rise_of_the_ghouls::CODE, theyre_getting_out::CODE])
         .with_agenda_doom(6)
-        .with_encounter_deck([GHOUL_MINION])
+        .with_encounter_deck([codes::GHOUL_MINION])
         .with_interactive_acknowledge(true)
         .build();
     // Flip the agenda, then resolve its reverse.
@@ -212,12 +206,12 @@ fn a_weakness_drawn_from_a_player_deck_does_not_pause() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(seat(1).at(HERE).deck([COVER_UP]))
+        .with_seat(seat(1).at(HERE).deck([cover_up::CODE]))
         .open_turn(INV)
         .with_interactive_acknowledge(true)
         .build();
     let session =
         TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::Draw { investigator: INV });
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().card_in_play(INV, COVER_UP).clues, 3);
+    assert_eq!(session.state().card_in_play(INV, cover_up::CODE).clues, 3);
 }

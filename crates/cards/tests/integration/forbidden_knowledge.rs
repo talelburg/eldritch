@@ -16,8 +16,9 @@
 //! [`Event::ResourcesGained`]; and since spending is a cost
 //! (`glossary/Uses.md`), not as [`Event::UsesSpent`] either.
 
+use cards::impls::{agnes_baker, forbidden_knowledge};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{self, PlaySource, TurnAction};
+use game_core::engine::enumerate::{self, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, DiscardPile, EnemyId, GameState, GameStateBuilder,
@@ -25,9 +26,6 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, uses, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
-
-const FORBIDDEN_KNOWLEDGE: &str = "01058";
-const AGNES: &str = "01004";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const ENEMY: EnemyId = EnemyId(100);
@@ -45,37 +43,34 @@ fn board(seat: Seat) -> TestSession {
 
 /// The seat holding Forbidden Knowledge with `secrets` secrets.
 fn holding(secrets: u8) -> Seat {
-    seat(1).in_play([(FORBIDDEN_KNOWLEDGE, uses(UseKind::Secrets, secrets))])
+    seat(1).in_play([(forbidden_knowledge::CODE, uses(UseKind::Secrets, secrets))])
 }
 
 fn activate(state: &GameState) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(state.in_play(INV, FORBIDDEN_KNOWLEDGE)),
+        source: AbilitySource::InPlay(state.in_play(INV, forbidden_knowledge::CODE)),
         address: AbilityAddress::Printed(0),
     }
 }
 
 fn use_it(session: TestSession) -> TestSession {
-    let action = activate(session.state());
-    session.take(&action)
+    session.activate(INV, forbidden_knowledge::CODE, 0)
 }
 
 fn secrets(session: &TestSession) -> Option<u8> {
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == FORBIDDEN_KNOWLEDGE)
+        .find(|c| c.code.as_str() == forbidden_knowledge::CODE)
         .map(|c| c.uses.get(&UseKind::Secrets).copied().unwrap_or(0))
 }
 
 /// *"Uses (4 secrets)."* Played from hand (cost 0), it enters with 4.
 #[test]
 fn played_from_hand_it_enters_with_four_secrets() {
-    let session = board(seat(1).hand([FORBIDDEN_KNOWLEDGE])).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session =
+        board(seat(1).hand([forbidden_knowledge::CODE])).play(INV, forbidden_knowledge::CODE);
     // Playing it is an action, and its own [fast] ability is now in play, so
     // the turn's player window (step 2.2.1) offers it: pass.
     let session = session.skip();
@@ -98,12 +93,12 @@ fn using_it_moves_one_secret_to_the_resource_pool_for_one_horror() {
         investigator
             .cards_in_play
             .iter()
-            .any(|c| c.code.as_str() == FORBIDDEN_KNOWLEDGE && c.exhausted),
+            .any(|c| c.code.as_str() == forbidden_knowledge::CODE && c.exhausted),
         "exhausted as a cost"
     );
     assert_eq!(secrets(&session), Some(3));
 
-    let fk = session.state().in_play(INV, FORBIDDEN_KNOWLEDGE);
+    let fk = session.state().in_play(INV, forbidden_knowledge::CODE);
     assert_event_sequence!(
         session.events(),
         Event::HorrorPlacedOnInvestigator {
@@ -134,7 +129,7 @@ fn moving_the_last_secret_discards_it() {
     assert_eq!(investigator.resources, 1);
     assert_eq!(
         investigator.discard,
-        vec![CardCode::new(FORBIDDEN_KNOWLEDGE)]
+        vec![CardCode::new(forbidden_knowledge::CODE)]
     );
     assert_event_sequence!(
         session.events(),
@@ -148,7 +143,7 @@ fn moving_the_last_secret_discards_it() {
             code,
             from: Zone::InPlay,
             to: DiscardPile::Investigator(INV),
-        } if code.as_str() == FORBIDDEN_KNOWLEDGE,
+        } if code.as_str() == forbidden_knowledge::CODE,
     );
 }
 
@@ -162,7 +157,13 @@ fn its_cost_horror_on_agnes_offers_her_reaction() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_seat(holding(4).as_card(AGNES).at(HERE).actions(3).resources(0))
+        .with_seat(
+            holding(4)
+                .as_card(agnes_baker::CODE)
+                .at(HERE)
+                .actions(3)
+                .resources(0),
+        )
         .with_enemy(enemy.engaged_with(INV))
         .open_turn(INV)
         .session();
