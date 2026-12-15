@@ -5,8 +5,7 @@ use super::*;
 use crate::action::InputResponse;
 use crate::engine::dispatch::coordinator;
 use crate::state::{
-    CardInPlay, GameStateBuilder, InFlightSkillTest, RecordedModifierKind, SkillKind, SkillTestId,
-    Status,
+    CardInPlay, GameStateBuilder, RecordedModifierKind, SkillKind, SkillTestId, Status,
 };
 use crate::test_support::{
     agenda, enemy, location, objective_act, seat, BoardLookup as _, TEST_REGISTRIES,

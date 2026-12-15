@@ -1,138 +1,135 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
+use crate::assert_event_sequence;
+use crate::engine::enumerate::TurnAction;
+use crate::state::{ChaosBag, ChaosToken};
+use crate::test_support::{TestSession, TEST_REGISTRIES};
 
-fn state_with_in_flight_kind(kind: SkillTestKind) -> GameState {
-    let mut state = state_with_clues_at_location(2);
-    // Park an in-flight test beneath the effect run, as `run` drives bounded.
-    state
-        .continuations
-        .push(Continuation::SkillTest(InFlightSkillTest {
-            tested_location: Some(HERE),
-            ..test_support::test_skill_test(
-                SkillTestId(0),
-                InvestigatorId(1),
-                SkillKind::Intellect,
-                kind,
-                2,
-            )
-        }));
-    state
+const INV: InvestigatorId = InvestigatorId(1);
+const ENEMY: EnemyId = EnemyId(100);
+
+/// Investigator 1's open turn at [`HERE`], which holds 2 clues, with an enemy
+/// engaged with them to fight and a bag that can be drawn from.
+fn turn_at_two_clues() -> TestSession {
+    GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE).clues(2))
+        .with_seat(seat(1).at(HERE))
+        .with_enemy(enemy(ENEMY.0).at(HERE).engaged_with(INV))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(INV)
+        .session()
+}
+
+/// The session resting at the commit window of a skill test of `kind`,
+/// started the way play starts it: Investigate, Fight, or a plain test. Every
+/// one snapshots the performer's location as the tested location.
+fn at_commit_window_of(kind: SkillTestKind) -> TestSession {
+    let session = turn_at_two_clues();
+    let session = match kind {
+        SkillTestKind::Investigate => session.take(&TurnAction::Investigate { investigator: INV }),
+        SkillTestKind::Fight => session.take(&TurnAction::Fight {
+            investigator: INV,
+            enemy: ENEMY,
+        }),
+        SkillTestKind::Plain => session.test_skill(INV, SkillKind::Willpower, 2),
+        SkillTestKind::Evade => unreachable!("no test here starts an Evade test"),
+    };
+    assert_eq!(session.state().current_skill_test().unwrap().kind, kind);
+    session
 }
 
 #[test]
 fn if_skill_test_kind_runs_then_branch_when_kind_matches() {
-    let mut state = state_with_in_flight_kind(SkillTestKind::Investigate);
-    let mut events = Vec::new();
     let effect = dsl::if_(
         Condition::SkillTestKind(SkillTestKind::Investigate),
         dsl::discover_clue(LocationTarget::TestedLocation, 1),
     );
 
-    let outcome = run(&mut Cx::for_test(&mut state, &mut events), &effect, ctx(1));
+    let session = at_commit_window_of(SkillTestKind::Investigate).resolve(INV, &effect);
 
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.locations[&HERE].clues, 1);
-    assert_eq!(state.investigators[&InvestigatorId(1)].clues, 1);
+    assert_eq!(session.state().locations[&HERE].clues, 1);
+    assert_eq!(session.state().investigators[&INV].clues, 1);
 }
 
 #[test]
 fn if_skill_test_kind_skips_then_branch_when_kind_differs() {
-    let mut state = state_with_in_flight_kind(SkillTestKind::Plain);
-    let mut events = Vec::new();
+    let session = at_commit_window_of(SkillTestKind::Plain);
+    let before = session.events().len();
     let effect = dsl::if_(
         Condition::SkillTestKind(SkillTestKind::Investigate),
         dsl::discover_clue(LocationTarget::TestedLocation, 1),
     );
 
-    let outcome = run(&mut Cx::for_test(&mut state, &mut events), &effect, ctx(1));
+    let session = session.resolve(INV, &effect);
 
-    assert_eq!(outcome, EngineOutcome::Done);
     // No-op: location clues unchanged, no events emitted.
-    assert_eq!(state.locations[&HERE].clues, 2);
-    assert_eq!(state.investigators[&InvestigatorId(1)].clues, 0);
-    assert!(events.is_empty());
+    assert_eq!(session.state().locations[&HERE].clues, 2);
+    assert_eq!(session.state().investigators[&INV].clues, 0);
+    assert_eq!(&session.events()[before..], &[]);
 }
 
 #[test]
 fn if_skill_test_kind_runs_else_branch_when_present_and_kind_differs() {
-    let mut state = state_with_in_flight_kind(SkillTestKind::Fight);
-    let mut events = Vec::new();
+    let session = at_commit_window_of(SkillTestKind::Fight);
+    let resources_before = session.state().investigators[&INV].resources;
     let effect = dsl::if_else(
         Condition::SkillTestKind(SkillTestKind::Investigate),
         dsl::discover_clue(LocationTarget::TestedLocation, 1),
         dsl::gain_resources(InvestigatorTarget::You, 2),
     );
-    let resources_before = state.investigators[&InvestigatorId(1)].resources;
 
-    let outcome = run(&mut Cx::for_test(&mut state, &mut events), &effect, ctx(1));
+    let session = session.resolve(INV, &effect);
 
-    assert_eq!(outcome, EngineOutcome::Done);
     // Else branch ran: location untouched, resources +2.
-    assert_eq!(state.locations[&HERE].clues, 2);
+    assert_eq!(session.state().locations[&HERE].clues, 2);
     assert_eq!(
-        state.investigators[&InvestigatorId(1)].resources,
+        session.state().investigators[&INV].resources,
         resources_before + 2,
     );
 }
 
 #[test]
 fn if_skill_test_kind_rejects_without_in_flight_test() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
-    let mut events = Vec::new();
     let effect = dsl::if_(
         Condition::SkillTestKind(SkillTestKind::Investigate),
         dsl::discover_clue(LocationTarget::TestedLocation, 1),
     );
 
-    let outcome = run(&mut Cx::for_test(&mut state, &mut events), &effect, ctx(1));
-
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
-    assert!(events.is_empty());
+    turn_at_two_clues().assert_rejects(|s| s.resolve(INV, &effect));
 }
 
 #[test]
 fn seq_runs_effects_in_order_then_done() {
-    let inv_id = InvestigatorId(1);
-    let mut state = state_with_clues_at_location(1);
-    let mut events = Vec::new();
-
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
+    let session = turn_at_two_clues().resolve(
+        INV,
         &dsl::seq([
             dsl::gain_resources(InvestigatorTarget::You, 2),
             dsl::discover_clue(LocationTarget::YourLocation, 1),
         ]),
-        ctx(1),
     );
 
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_event!(events, Event::ResourcesGained { .. });
-    assert_event!(events, Event::CluePlaced { .. });
-    assert_eq!(state.investigators[&inv_id].resources, 7); // 5 default + 2
-    assert_eq!(state.investigators[&inv_id].clues, 1);
+    session.assert_at_turn_menu(INV);
+    assert_event_sequence!(
+        session.events(),
+        Event::ResourcesGained { .. },
+        Event::CluePlaced { .. },
+    );
+    assert_eq!(session.state().investigators[&INV].resources, 7); // 5 default + 2
+    assert_eq!(session.state().investigators[&INV].clues, 1);
 }
 
+/// A `Seq` whose first step rejects rejects the whole effect: the step after
+/// it never lands. "Each investigator" outside a for-each names no one, so it
+/// rejects anywhere.
 #[test]
-fn seq_short_circuits_on_rejected() {
-    // First effect rejects (Active without active_investigator);
-    // second effect should not run.
-    let mut state = state_with_clues_at_location(1);
-    let mut events = Vec::new();
-
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::seq([
-            dsl::gain_resources(InvestigatorTarget::Active, 1), // rejects
-            dsl::discover_clue(LocationTarget::YourLocation, 1), // shouldn't run
-        ]),
-        ctx(1),
-    );
-
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
-    // Location's clues should still be 1 — the discover_clue
-    // never executed.
-    assert_eq!(state.locations[&HERE].clues, 1);
+fn seq_with_a_rejecting_step_rejects_with_nothing_applied() {
+    turn_at_two_clues().assert_rejects(|s| {
+        s.resolve(
+            INV,
+            &dsl::seq([
+                dsl::gain_resources(InvestigatorTarget::Each, 1), // rejects
+                dsl::discover_clue(LocationTarget::YourLocation, 1), // never lands
+            ]),
+        )
+    });
 }
