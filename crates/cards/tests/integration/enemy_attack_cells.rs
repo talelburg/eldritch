@@ -170,7 +170,7 @@ fn timeline(events: &[Event]) -> Vec<Option<u8>> {
         .collect()
 }
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.

@@ -153,7 +153,7 @@ fn resolved_before_first_gain(events: &[Event]) -> bool {
     }
 }
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()

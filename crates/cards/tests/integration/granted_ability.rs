@@ -20,7 +20,6 @@
 //! `docs/adr/0014-a-granted-ability-is-a-constant-effect-swept-off-the-board.md`
 //! has the argument.
 //!
-//! Own integration-test binary so it can build its own `MockRegistry`.
 //! The corpus peer — the Parlor 01115 granting Lita Chantler 01117 her Parley,
 //! end to end — is `lita_parley.rs`; these cases are the ones no printed card
 //! reaches (a granted grant, a grant conditioned on a "you" the recipient has
@@ -158,7 +157,7 @@ fn activation(instance: CardInstanceId, address: AbilityAddress) -> TurnAction {
 
 // ---- the sweep -------------------------------------------------------
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.

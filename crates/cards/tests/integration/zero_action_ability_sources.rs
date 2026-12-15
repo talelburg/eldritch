@@ -55,8 +55,6 @@
 //! in play are offered and resolve unchanged — is `fast_play.rs`, which
 //! runs against `cards::TEST_REGISTRIES`.
 //!
-//! Own integration-test binary so it can build its own `MockRegistry`.
-//!
 //! # The player window these tests use
 //!
 //! A skill test's ST.1 window, opened by the engine rather than seeded onto the
@@ -331,7 +329,7 @@ fn assert_out_of_reach(source: impl FnOnce(&GameState) -> AbilitySource, why: &s
 
 // ---- the sources a window reaches ---------------------------------------
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.

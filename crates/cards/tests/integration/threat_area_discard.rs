@@ -19,8 +19,6 @@
 //! (`Cost::DiscardSelf`). Each is activated by the *other* investigator at the
 //! bearer's location, so the pile that receives the card is decided by the
 //! owner, not by who activated it or whose threat area held it.
-//!
-//! Own integration-test binary so it can build its own `MockRegistry`.
 
 use card_dsl::card_data::{CardKind, CardMetadata, WeaknessKind};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
@@ -92,7 +90,7 @@ fn activate(probe: &str, index: u8) -> TestSession {
         .activate(NEIGHBOUR, probe, index)
 }
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()

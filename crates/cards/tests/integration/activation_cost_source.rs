@@ -9,10 +9,8 @@
 //! the later cost rejects and the apply boundary rolls the whole activation
 //! back.
 //!
-//! Own integration-test binary so it can build its own `MockRegistry`
-//! (no corpus card pairs a depleting `SpendUses` with a later `Exhaust`)
-//! without colliding with the real-corpus binaries. Prior art:
-//! `reject_rollback.rs`.
+//! It builds its own `MockRegistry`, because no corpus card pairs a depleting
+//! `SpendUses` with a later `Exhaust`. Prior art: `reject_rollback.rs`.
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Uses};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
@@ -84,7 +82,7 @@ fn board(in_play: [SeatCard; 2]) -> TestSession {
         .session()
 }
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()

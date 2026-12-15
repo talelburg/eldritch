@@ -15,8 +15,6 @@
 //! successfully dealt"*. No implemented card prevents harm, so a synthetic
 //! canceller models the primitive (Perseverance 04111's shape at its full
 //! extent) beside the real Psychosis.
-//!
-//! Own integration-test binary so it can build its own `MockRegistry`.
 
 use std::sync::LazyLock;
 
@@ -103,16 +101,11 @@ fn on_horror_taken(timing: EventTiming, effect: Effect) -> Ability {
     )
 }
 
-/// The binary's one mock, built once on first use.
+/// This module's probes over the card pool, built once on first use. The pool
+/// serves the real Psychosis.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
-            .with_card(
-                cards::by_code(psychosis::CODE)
-                    .expect("Psychosis in corpus")
-                    .clone(),
-            )
-            .with_abilities(psychosis::CODE, psychosis::abilities)
             .with_card(treachery(PREVENT))
             .with_abilities(PREVENT, || {
                 vec![on_horror_taken(EventTiming::When, Effect::Cancel)]
@@ -135,7 +128,7 @@ fn registries() -> Registries {
                 ]
             })
             .with_card(soaker())
-            .build(),
+            .over(&cards::TEST_REGISTRY),
         scenarios: &ScenarioRegistry::EMPTY,
     });
     *REGISTRIES

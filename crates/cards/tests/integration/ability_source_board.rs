@@ -23,7 +23,6 @@
 //! checking that the widening did not turn the forced act and agenda abilities
 //! The Gathering ships into activations, is `enumerate_actions.rs`.
 //!
-//! Own integration-test binary so it can build its own `MockRegistry`.
 //! **No corpus card can exercise this**: the act and agenda abilities the
 //! corpus prints — the resigns on Predator or Prey? 01121a and Time Is Running
 //! Short 01122 (*"\[action\]: **Resign.** You don't want to risk taking too long,
@@ -154,7 +153,7 @@ fn assert_offered_and_activatable(state: GameState, source: AbilitySource, why: 
     );
 }
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.

@@ -12,10 +12,9 @@
 //! Parlor's Resign missing from the menu is as much the defect as its being
 //! refused on submission.
 //!
-//! Own integration-test binary so it can build its own `MockRegistry`:
-//! no corpus card carries an activated ability on an investigator card, and the
-//! threat-area case is modelled as a primitive rather than through Haunted
-//! 01098 (ADR 0016). Prior art: `activation_cost_source.rs`.
+//! It builds its own `MockRegistry`: no corpus card carries an activated
+//! ability on an investigator card, and the threat-area case is modelled as a
+//! primitive rather than through Haunted 01098 (ADR 0016). Prior art: `activation_cost_source.rs`.
 
 use card_dsl::card_data::{CardKind, Class, SkillIcons};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
@@ -145,7 +144,7 @@ fn activation(source: AbilitySource, ability_index: u8) -> TurnAction {
     }
 }
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.

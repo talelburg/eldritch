@@ -2,10 +2,8 @@
 //! state and then rejects mid-resolution leaves state AND events
 //! byte-identical to the pre-action state.
 //!
-//! Own integration-test binary so it can build its own `MockRegistry` (a
-//! probe card whose `OnPlay` effect mutates then rejects) without colliding
-//! with `game-core`'s registry-free unit tests or the real-corpus
-//! `play_card.rs` binary.
+//! It builds its own `MockRegistry`, for a probe card whose `OnPlay` effect
+//! mutates then rejects.
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{self, InvestigatorTarget, ModifierScope, Stat};
@@ -45,7 +43,7 @@ fn probe_metadata() -> CardMetadata {
     }
 }
 
-/// The binary's one mock, built once on first use.
+/// This module's mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()

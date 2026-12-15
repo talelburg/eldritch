@@ -147,8 +147,8 @@ relocation existed to buy.
 
 ## One probe is transitional, and carries its terminal condition
 
-The surge probe, `_mpp_surge_treachery` in `crates/cards/tests/mythos_phase_probes.rs`,
-is scaffolding. The corpus has no Surge card because
+The surge probe, `_mpp_surge_treachery` in
+`crates/cards/tests/integration/mythos_phase_probes.rs`, is scaffolding. The corpus has no Surge card because
 `crates/card-data-pipeline/src/main.rs` emits `surge: false` for every card that
 can carry it, a stub its `TODO(#138)` names. The snapshot has 156 cards whose text
 carries Surge, including False Lead 01136 in the Core set. That parsing is
