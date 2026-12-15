@@ -7,7 +7,7 @@ use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
 use game_core::event::Event;
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::{ChaosToken, GameState, TokenResolution};
+use game_core::state::GameState;
 use leptos::prelude::*;
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
@@ -103,16 +103,6 @@ const SAVE_ERROR: &str = "Couldn't save, try again.";
 /// console.
 const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 
-/// The chaos token a reveal drew, with how it resolved — the pair
-/// `Event::ChaosTokenRevealed` carries, latched for the result panel.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RevealedToken {
-    /// The token drawn from the bag.
-    pub token: ChaosToken,
-    /// How that token resolved for this test.
-    pub resolution: TokenResolution,
-}
-
 /// Everything the UI renders. `game`/`outcome`/`last_rejection` come
 /// from `reduce`; `status` is driven by the transport, and by [`receive`] as a
 /// frame arrives.
@@ -178,29 +168,6 @@ pub struct ClientState {
     /// reassignment took them from this account lost a race, not a bug.
     pub last_submit: Option<InvestigatorId>,
     pub last_rejection: Option<String>,
-    /// The chaos token drawn by the most recent reveal, captured from
-    /// `Event::ChaosTokenRevealed` with how it resolved. Latched because a
-    /// symbol token whose ST.4 effect suspends for input puts the reveal in an
-    /// earlier batch than the outcome.
-    /// Cleared by a new test's `SkillTestStarted`, and rebuilt by `Hello`
-    /// from its log.
-    pub last_revealed_token: Option<RevealedToken>,
-    /// The most recent skill test's resolution — the `SkillTestSucceeded` or
-    /// `SkillTestFailed` event itself — held from the batch that determined it
-    /// until the batch that tears the test down. Latched for the same reason as
-    /// the token, and for a sharper case: a reaction on `SkillTestResolved`
-    /// suspends in the *same* batch as the outcome, so by the time the acknowledge
-    /// pause arrives the live batch is empty, and the skill-test panel's result
-    /// would have nothing to render from it. Lita Chantler 01117 fires from that condition's `when` cell, before
-    /// its resolve step logs the result, and Dr. Milan 01033 from its
-    /// `after` cell, after it; both cells are walked before `AcknowledgeOutcome`,
-    /// so either splits the batch. A prompt in the `when` cell therefore has no
-    /// result latched yet: the skill-test panel shows
-    /// [`provisional_verdict`](crate::skill_test_panel::provisional_verdict)
-    /// there instead.
-    /// Cleared by `SkillTestEnded` and by a new test's `SkillTestStarted`, and
-    /// rebuilt by `Hello` from its log.
-    pub last_skill_test_result: Option<Event>,
     /// The **event log**: setup's batch, then one batch per applied answer,
     /// oldest first. Replaced by `Hello`'s, then extended by each `Applied`.
     /// The event-log panel renders this.
@@ -629,14 +596,6 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.outcome = Some(outcome);
             state.prompt = prompt;
             state.last_rejection = None;
-            // The latches are rebuilt from the log rather than kept: they
-            // belong to the game the log records, which may have moved on
-            // while this client was away.
-            state.last_revealed_token = None;
-            state.last_skill_test_result = None;
-            for batch in &log {
-                latch_skill_test(state, &batch.events);
-            }
             state.log = log;
             state.log_epoch += 1;
         }
@@ -669,7 +628,6 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.outcome = Some(outcome);
             state.game = Some(*s);
             state.prompt = prompt;
-            latch_skill_test(state, &events);
             let header = BatchHeader::Answer { by, what };
             state.log.push(LogBatch { header, events });
         }
@@ -683,57 +641,6 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         ServerMessage::Rejected(refusal) => reduce_refusal(state, refusal),
         // Proof of life only, which the transport counts before reducing.
         ServerMessage::Pong => {}
-    }
-}
-
-/// Walk one batch's `events` in order, latching what the skill-test panel
-/// renders from. `Applied` walks its batch; `Hello` walks every batch of the
-/// log it installs, so a reconnect rebuilds the latches a client that saw
-/// every batch holds.
-///
-/// Order matters within a batch as much as across batches:
-/// `SkillTestStarted` clears the *previous* test's token and result, and a
-/// batch may legitimately carry the end of one test and the start of the
-/// next.
-///
-/// Why latch at all: a resolution can span several apply batches, so the
-/// batch holding the outcome need not be the one holding the reveal, nor the
-/// one the acknowledge pause arrives on. Two known splitters — an ST.4 effect
-/// that suspends for input, The Gathering's Tablet dealing damage with a soak
-/// target in play, and a reaction on `SkillTestResolved`, which fires in the
-/// same apply as the outcome and pushes the acknowledge into a batch of its
-/// own.
-fn latch_skill_test(state: &mut ClientState, events: &[Event]) {
-    for event in events {
-        match event {
-            Event::SkillTestStarted { .. } => {
-                // A new test invalidates the previous test's token and
-                // result. A test whose determination is already known draws
-                // no token at all (ST.3 and ST.4 do not happen), so without
-                // this the panel would name the *previous* test's token
-                // instead of the em dash.
-                state.last_revealed_token = None;
-                state.last_skill_test_result = None;
-            }
-            Event::ChaosTokenRevealed { token, resolution } => {
-                state.last_revealed_token = Some(RevealedToken {
-                    token: *token,
-                    resolution: *resolution,
-                });
-            }
-            Event::SkillTestSucceeded { .. } | Event::SkillTestFailed { .. } => {
-                state.last_skill_test_result = Some(event.clone());
-            }
-            // ST.8 teardown: the test is over, so its result stops being
-            // the one the panel would render. Without this the modal's
-            // other guard — an un-anchored `Confirm` (ADR 0011) — would be
-            // all that stands between a stale result and the next
-            // acknowledge-shaped pause.
-            Event::SkillTestEnded { .. } => {
-                state.last_skill_test_result = None;
-            }
-            _ => {}
-        }
     }
 }
 

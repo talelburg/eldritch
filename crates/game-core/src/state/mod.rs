@@ -43,8 +43,8 @@ pub use continuation::{
     PhaseStep, PlayFromHandFrame, PlayerDrawFrame, ResolutionCandidate, ResolvedTest,
     ScenarioEndDisposition, ScenarioEndFrame, ScenarioEndStep, SkillTestFollowUp,
     SkillTestPosition, SkillTestStep, SlotDiscardFrame, St7Result, SubstitutionPromptFrame,
-    TiedEngagement, TimingMode, TimingPointFrame, TimingPointWindowFrame, TimingSub,
-    TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume,
+    TestToken, TiedEngagement, TimingMode, TimingPointFrame, TimingPointWindowFrame, TimingSub,
+    TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume, Verdict,
 };
 pub use counter::Counter;
 // `define_id!` is used by the id submodules; kept crate-internal.

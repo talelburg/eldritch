@@ -39,7 +39,8 @@ use crate::state::{
     EffectOrigin, EncounterCardFrame, EnemyId, FastWindowKind, GameState, InFlightSkillTest,
     InvestigatorId, LastingEffect, LastingEffectKind, Lifetime, LocationId, PendingResults,
     RecordedModifier, ResolvedTest, RevealedToken, SkillKind, SkillSubstitution, SkillTestFollowUp,
-    SkillTestId, SkillTestStep, St7Result, Status, SubstitutionPromptFrame, TokenResolution, Zone,
+    SkillTestId, SkillTestStep, St7Result, Status, SubstitutionPromptFrame, TestToken,
+    TokenResolution, Verdict, Zone,
 };
 
 /// The one-shot modifier an initiator grants the test it starts: a weapon's
@@ -421,8 +422,8 @@ pub(in crate::engine) fn start_skill_test(
             continuation: SkillTestStep::PreCommitWindow,
             bonus_attack_damage: 0,
             bonus_clues_discovered: 0,
-            resolved: None,
-            revealed: None,
+            verdict: Verdict::Undetermined,
+            token: TestToken::NotDrawn,
             reveal_clause,
             discard_after: None,
         }));
@@ -863,8 +864,10 @@ pub(super) fn acknowledge_outcome(cx: &mut Cx) -> EngineOutcome {
 /// ability. [`ChaosTokenRevealed`](Event::ChaosTokenRevealed) names the token
 /// drawn with the counted token's resolution; the drawn token, the counted one
 /// and that resolution ride the timing event to the resolve step, which keeps
-/// them on [`revealed`](InFlightSkillTest::revealed). The skip above, and a
-/// cancelled token, leave it `None`. The outcome's result-conditional parts
+/// them on [`token`](InFlightSkillTest::token), pending until it reveals them.
+/// The skip above leaves no token, and a cancelled one stays pending until the
+/// redraw replaces it, so [`revealed`](InFlightSkillTest::revealed) is `None`
+/// for both. The outcome's result-conditional parts
 /// (Cultist 01104's `on_fail` horror) are not kept: the ST.7
 /// [`ApplyResults`](SkillTestStep::ApplyResults) step looks the outcome up
 /// again from the counted token and picks one part by the (by then known)
@@ -913,25 +916,30 @@ fn run_resolution(cx: &mut Cx, investigator: InvestigatorId) {
     };
     cx.events
         .push(Event::ChaosTokenRevealed { token, resolution });
+    let drawn = RevealedToken {
+        token,
+        counts_as,
+        resolution,
+    };
 
     // Pre-advance to DetermineOutcome BEFORE emitting, so the test resumes
     // there once the reveal's sequence has drained (ADR 0003) and never
     // re-draws the token. A `when`-cell redraw sets it back to `Resolving`.
-    cx.state
+    // The drawn token is pending until the resolve step reveals it: a client
+    // shows it while the `when` cell is open, and no engine read sees it.
+    let t = cx
+        .state
         .current_skill_test_mut()
-        .expect("run_resolution: the SkillTest frame must exist")
-        .continuation = SkillTestStep::DetermineOutcome;
+        .expect("run_resolution: the SkillTest frame must exist");
+    t.continuation = SkillTestStep::DetermineOutcome;
+    t.token = TestToken::Pending(drawn);
     // Queued in tail position: the driver's loop sees the coordinator on top
     // and yields to it.
     emit::queue_event(
         cx,
         &TimingEvent::ChaosTokenRevealed {
             investigator,
-            token: RevealedToken {
-                token,
-                counts_as,
-                resolution,
-            },
+            token: drawn,
         },
     );
 }
@@ -947,7 +955,7 @@ fn run_resolution(cx: &mut Cx, investigator: InvestigatorId) {
 ///
 /// In order: the token's contribution becomes a recorded row (or the
 /// automatic failure an `[auto_fail]` latches), the frame records the token
-/// as [`revealed`](InFlightSkillTest::revealed), the ST.4 immediate effect is
+/// as [`Revealed`](TestToken::Revealed), the ST.4 immediate effect is
 /// pushed, and the initiating card's reveal clause is pushed last so it
 /// resolves first. The chaos symbol effect is looked up again here from the
 /// counted token, off the board as the `when` cell left it. Nothing else is
@@ -969,7 +977,7 @@ pub(super) fn resolve_reveal(cx: &mut Cx, investigator: InvestigatorId, revealed
     cx.state
         .current_skill_test_mut()
         .expect("resolve_reveal: the SkillTest frame must exist")
-        .revealed = Some(revealed);
+        .token = TestToken::Revealed(revealed);
 
     // ST.4 push the outcome's immediate part (Tablet damage when Ghouls are
     // present; an `Effect::Deal` routes through the interactive soak and may
@@ -1027,7 +1035,7 @@ pub(in crate::engine) fn reveal_new_token(cx: &mut Cx) -> EngineOutcome {
         };
     };
     debug_assert!(
-        test.revealed.is_none(),
+        test.revealed().is_none(),
         "Effect::RevealChaosToken after the token resolved — a card revealing a new token \
          outside the reveal's `when` cell"
     );
@@ -1197,8 +1205,7 @@ fn resolved<'a>(cx: &'a Cx) -> &'a ResolvedTest {
     cx.state
         .current_skill_test()
         .expect("resolved: the SkillTest frame must persist")
-        .resolved
-        .as_deref()
+        .resolved()
         .expect("resolved: set at the DetermineOutcome step (ST.5–ST.6) for every later step")
 }
 
@@ -1329,7 +1336,8 @@ fn apply_follow_up_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutc
 /// RR ST.5–ST.6 — the [`DetermineOutcome`](SkillTestStep::DetermineOutcome)
 /// step. Sum the **modified skill value** (ST.5) and compare it against the
 /// difficulty (ST.6) — [`verdict`] — stashing the result on
-/// [`InFlightSkillTest::resolved`](crate::state::InFlightSkillTest::resolved),
+/// [`InFlightSkillTest::verdict`](crate::state::InFlightSkillTest::verdict) as
+/// [`Provisional`](Verdict::Provisional),
 /// then fire the general `SkillTestResolved` timing point for **every** test and
 /// both outcomes (the `{ Investigate, Success }` narrowing is Obscuring Fog 01168
 /// forced with Dr. Milan 01033 reaction; one `queue_event` so forced precedes
@@ -1362,7 +1370,7 @@ fn determine_outcome_step(cx: &mut Cx, investigator: InvestigatorId) {
         .state
         .current_skill_test_mut()
         .expect("determine_outcome_step: the SkillTest frame must persist");
-    t.resolved = Some(Box::new(provisional));
+    t.verdict = Verdict::Provisional(Box::new(provisional));
     t.continuation = SkillTestStep::AcknowledgeOutcome;
     let kind = t.kind;
     emit::queue_event(
@@ -1512,8 +1520,14 @@ pub(crate) fn outcome_of(resolved: &ResolvedTest) -> TestOutcome {
 ///   considered to be 0, overriding any modifiers"* holds on the re-total for the
 ///   same reason, <https://arkhamdb.com/card/01080>).
 ///
-/// `resolved` stays `Some` across the rewind, so the past-ST.6 guard on
-/// target-left-play abandonment does not reopen.
+/// The verdict it logs becomes [`Final`](Verdict::Final), and nothing writes
+/// over it after. A flipped one is written back as
+/// [`Provisional`](Verdict::Provisional), so it stays
+/// [`resolved`](InFlightSkillTest::resolved) across the rewind and the past-ST.6
+/// guard on target-left-play abandonment does not reopen.
+///
+/// `announced` is the outcome the condition was raised with: the provisional
+/// verdict, not the final one.
 pub(super) fn resolve_verdict(
     cx: &mut Cx,
     investigator: InvestigatorId,
@@ -1524,13 +1538,14 @@ pub(super) fn resolve_verdict(
         .state
         .current_skill_test_mut()
         .expect("resolve_verdict: the SkillTest frame must persist under its condition");
-    t.resolved = Some(Box::new(fresh.clone()));
     let skill = t.skill;
     if outcome_of(&fresh) != announced {
+        t.verdict = Verdict::Provisional(Box::new(fresh));
         t.continuation = SkillTestStep::DetermineOutcome;
         coordinator::void_remaining_sequence(cx);
         return EngineOutcome::Done;
     }
+    t.verdict = Verdict::Final(Box::new(fresh.clone()));
     if fresh.succeeded {
         cx.events.push(Event::SkillTestSucceeded {
             investigator,
@@ -1589,7 +1604,7 @@ fn collect_results_step(cx: &mut Cx, investigator: InvestigatorId, committed: &[
         } else {
             t.on_fail.is_some()
         };
-        (card, t.revealed)
+        (card, t.revealed())
     };
     let token = revealed.is_some_and(|revealed| {
         chaos_symbol_effect(cx, revealed.token, revealed.counts_as, investigator)
@@ -1721,7 +1736,7 @@ fn result_option(
             (label, target)
         }
         St7Result::Token => {
-            let token = test.revealed.map(|revealed| revealed.counts_as);
+            let token = test.revealed().map(|revealed| revealed.counts_as);
             let target = match token {
                 Some(ChaosToken::ElderSign) => state
                     .investigators
@@ -1737,7 +1752,7 @@ fn result_option(
         }
         St7Result::Addition { index } => {
             // Map the addition to the committed card that prints it.
-            let card = test.resolved.as_ref().and_then(|resolved| {
+            let card = test.resolved().and_then(|resolved| {
                 collect_result_contributions(
                     cards,
                     &test.committed,
@@ -1905,7 +1920,7 @@ fn apply_result(
             .state
             .current_skill_test()
             .expect("apply_result: the SkillTest frame must persist")
-            .revealed
+            .revealed()
             .and_then(|revealed| {
                 let (outcome, ctx) =
                     chaos_symbol_effect(cx, revealed.token, revealed.counts_as, investigator);
@@ -2200,7 +2215,7 @@ pub(super) fn advance(cx: &mut Cx) -> EngineOutcome {
                 in_flight.investigator,
                 in_flight.committed.clone(),
                 in_flight.difficulty_basis,
-                in_flight.resolved.is_some(),
+                in_flight.resolved().is_some(),
             )
         };
 
@@ -2298,7 +2313,7 @@ pub(super) fn advance(cx: &mut Cx) -> EngineOutcome {
                 debug_assert!(
                     cx.state
                         .current_skill_test()
-                        .is_some_and(|t| t.revealed.is_some())
+                        .is_some_and(|t| t.revealed().is_some())
                         || modified_value::test_determination(
                             cx.state,
                             ReadContext::from_state(cx.state)

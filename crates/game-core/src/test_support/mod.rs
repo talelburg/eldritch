@@ -294,8 +294,8 @@ pub use fixtures::{
     awaiting_confirm_input_for, awaiting_pick_single_input, awaiting_pick_single_with,
     awaiting_request, awaiting_skippable_commit_input, awaiting_skippable_pick_single_input,
     awaiting_skippable_pick_single_with, edit_skill_test, effect_contribution,
-    from_frames_unchecked, test_card_metadata, test_investigator, test_investigator_card,
-    test_skill_test,
+    from_frames_unchecked, resolved_test, test_card_metadata, test_investigator,
+    test_investigator_card, test_skill_test,
 };
 pub use lookup::{play_in_progress, BoardLookup};
 pub use mock_registry::MockRegistry;

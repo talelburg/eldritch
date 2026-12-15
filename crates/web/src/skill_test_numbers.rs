@@ -6,13 +6,11 @@
 //!
 //! The numbers and their compositions answer for the same moment. Until the
 //! result is logged both are the engine's read of the verdict as it stands.
-//! From then on the numbers are the logged result's, and the compositions those
-//! of the verdict stored on the test.
+//! From then on both are the final verdict's, stored on the test.
 
 use game_core::card_registry::CardRegistry;
 use game_core::engine;
-use game_core::event::Event;
-use game_core::state::{CardCode, DifficultyBasis};
+use game_core::state::{CardCode, DifficultyBasis, ResolvedTest};
 use leptos::prelude::*;
 
 use crate::composition::{self, Composition};
@@ -49,20 +47,23 @@ impl Numbers {
     }
 }
 
-/// The numbers the test was decided by, from the result the store holds.
-/// `None` while it holds none. Pure.
+/// The in-flight test's final verdict: the one logged as its success or
+/// failure. `None` until it is logged, and while no test is in flight. Pure.
+#[must_use]
+pub fn final_verdict(state: &ClientState) -> Option<&ResolvedTest> {
+    state
+        .game
+        .as_ref()?
+        .current_skill_test()?
+        .verdict
+        .final_verdict()
+}
+
+/// The numbers the test was decided by, from its [final verdict](final_verdict).
+/// `None` until it is logged. Pure.
 #[must_use]
 pub fn logged(state: &ClientState) -> Option<Numbers> {
-    match state.last_skill_test_result.as_ref()? {
-        Event::SkillTestSucceeded {
-            total, difficulty, ..
-        }
-        | Event::SkillTestFailed {
-            total, difficulty, ..
-        } => Some(Numbers::new(*total, *difficulty)),
-        // The store latches nothing else into this slot.
-        _ => None,
-    }
+    final_verdict(state).map(|resolved| Numbers::new(resolved.total, resolved.difficulty))
 }
 
 /// The in-flight test's numbers. `None` while no test is in flight. Pure.
@@ -108,13 +109,11 @@ pub struct Explanation {
 /// What the in-flight test's [`numbers`] are made of, `previewed` cards listed
 /// apart. Pure.
 ///
-/// Once the result is logged that is the verdict stored on the test, whatever
-/// the board reads by then. The [logged] result is what says so rather than the
-/// stored verdict being there: in Lucky! 01080's window one is stored that the
-/// play can still change.
+/// Once the result is logged that is the [final verdict](final_verdict), whatever
+/// the board reads by then. A provisional one is not used: in Lucky! 01080's
+/// window the play can still change it.
 ///
-/// `None` while no test is in flight, and for a logged result whose verdict the
-/// state doesn't hold, which the board could only contradict.
+/// `None` while no test is in flight.
 #[must_use]
 pub fn explanation(
     state: &ClientState,
@@ -123,8 +122,8 @@ pub fn explanation(
 ) -> Option<Explanation> {
     let game = state.game.as_ref()?;
     let test = game.current_skill_test()?;
-    let verdict = if logged(state).is_some() {
-        test.resolved.as_deref()?.clone()
+    let verdict = if let Some(logged) = test.verdict.final_verdict() {
+        logged.clone()
     } else {
         engine::verdict_as_it_stands(game, cards, previewed)?
     };

@@ -21,15 +21,15 @@ use std::collections::BTreeSet;
 use card_dsl::card_data::{CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey};
 use card_dsl::dsl::SkillTestKind;
 
-use crate::engine::modified_value::{Contribution, ContributionSource};
+use crate::engine::modified_value::{Contribution, ContributionSource, ModifierBreakdown};
 use crate::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, PickCount, Responder,
 };
 use crate::state::{
     CardCode, CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis,
     EffectOrigin, Enemy, EnemyId, GameState, InFlightSkillTest, Investigator, InvestigatorId,
-    Location, LocationId, Owner, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep, Skills,
-    Status,
+    Location, LocationId, Owner, ResolvedTest, SkillKind, SkillTestFollowUp, SkillTestId,
+    SkillTestStep, Skills, Status, TestToken, Verdict,
 };
 use crate::test_support;
 
@@ -244,10 +244,31 @@ pub fn test_skill_test(
         continuation: SkillTestStep::AwaitingCommit,
         bonus_attack_damage: 0,
         bonus_clues_discovered: 0,
-        resolved: None,
-        revealed: None,
+        verdict: Verdict::Undetermined,
+        token: TestToken::NotDrawn,
         reveal_clause: None,
         discard_after: None,
+    }
+}
+
+/// A verdict decided by the ST.6 comparison of `total` against `difficulty`,
+/// with no determination and nothing modifying either number. For staging a
+/// test's [`Verdict`] on a render-only state.
+#[must_use]
+pub fn resolved_test(total: i8, difficulty: i8) -> ResolvedTest {
+    let flat = |base: i8| ModifierBreakdown {
+        base: i32::from(base),
+        contributions: Vec::new(),
+        substitution: None,
+    };
+    ResolvedTest {
+        succeeded: total >= difficulty,
+        margin: total - difficulty,
+        determination: None,
+        total,
+        difficulty,
+        total_breakdown: flat(total),
+        difficulty_breakdown: flat(difficulty),
     }
 }
 

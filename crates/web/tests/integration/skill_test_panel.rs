@@ -33,7 +33,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlElement};
 
-use crate::common::skill_test::{acknowledge_pause, apply, started};
+use crate::common::skill_test::{acknowledge_pause, apply, deciding, revealing, started};
 use crate::common::{self, BoardHandle, Harness};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -124,17 +124,34 @@ fn succeeded(margin: i8) -> Event {
     }
 }
 
+/// Roland's Willpower test `id` past its result: a +1 token, succeeded by 2.
+/// Render-only.
+fn decided(id: u32) -> GameState {
+    deciding(
+        revealing(
+            testing(id),
+            ChaosToken::Numeric(1),
+            TokenResolution::Modifier(1),
+        ),
+        test_support::resolved_test(5, 3),
+    )
+}
+
 /// Drive `board` through test `id` (difficulty 3, +1 token, succeeded by 2)
 /// with `outcome` live in the final batch.
 async fn resolve_a_test(board: &BoardHandle, id: u32, outcome: EngineOutcome) {
-    let game = testing(id);
     apply(
         board,
-        &game,
+        &testing(id),
         vec![started(SkillKind::Willpower, 3)],
         test_support::awaiting_commit_input("Commit cards", &[]),
     );
-    apply(board, &game, vec![revealed(1), succeeded(2)], outcome);
+    apply(
+        board,
+        &decided(id),
+        vec![revealed(1), succeeded(2)],
+        outcome,
+    );
     task::tick().await;
 }
 
@@ -508,6 +525,7 @@ async fn names_a_token_revealed_in_an_earlier_batch() {
     );
     // The Tablet is revealed and its ST.4 damage suspends for the assign prompt:
     // no outcome yet.
+    let game = revealing(game, ChaosToken::Tablet, TokenResolution::Modifier(-2));
     apply(
         &board,
         &game,
@@ -520,7 +538,7 @@ async fn names_a_token_revealed_in_an_earlier_batch() {
     // The resumed test resolves. No reveal in this batch.
     apply(
         &board,
-        &game,
+        &deciding(game, test_support::resolved_test(1, 3)),
         vec![Event::SkillTestFailed {
             investigator: INV,
             skill: SkillKind::Willpower,
@@ -571,7 +589,12 @@ async fn shows_the_em_dash_when_no_token_was_drawn() {
         EngineOutcome::Done,
     );
     // The resolution, with no `ChaosTokenRevealed` before it.
-    apply(&board, &game, vec![succeeded(1)], acknowledge_pause());
+    apply(
+        &board,
+        &deciding(game, test_support::resolved_test(4, 3)),
+        vec![succeeded(1)],
+        acknowledge_pause(),
+    );
     task::tick().await;
 
     assert_eq!(
@@ -620,7 +643,7 @@ async fn after_the_confirm_the_result_is_still_shown_at_st7() {
     resolve_a_test(&board, 0, acknowledge_pause()).await;
     apply(
         &board,
-        &testing(0),
+        &decided(0),
         vec![],
         test_support::awaiting_pick_single_with(
             "Choose the next result to apply",

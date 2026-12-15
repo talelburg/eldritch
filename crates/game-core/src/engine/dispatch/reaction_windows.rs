@@ -27,7 +27,7 @@ use crate::event::{Event, LapseReason};
 use crate::state::{
     CandidateSource, Continuation, FastWindowFrame, FastWindowKind, GameState, InvestigatorId,
     InvestigatorTurnFrame, PhaseStep, PlayFromHandFrame, ResolutionCandidate, RoundPosition,
-    TimingMode, TimingPointWindowFrame,
+    TimingMode, TimingPointWindowFrame, Verdict,
 };
 
 /// Push a reaction window frame for `candidates` at `bucket`. The shared push
@@ -322,13 +322,21 @@ fn withdraw_lapsed_candidates(cx: &mut Cx) -> usize {
 /// step re-totals, and the client shows the player the stored verdict while
 /// they decide whether to play another. Written before every re-offer,
 /// so the window's own re-scan and the client read the same result.
+///
+/// It rewrites only a [`Provisional`](Verdict::Provisional) verdict, so a
+/// [`Final`](Verdict::Final) one stays what was logged whatever cell runs
+/// after the resolve step.
 fn refresh_provisional_verdict(cx: &mut Cx, event: &TimingEvent, bucket: EventTiming) {
     if bucket != EventTiming::When || !matches!(event, TimingEvent::SkillTestResolved { .. }) {
         return;
     }
     let fresh = skill_test::verdict(cx.state, cx.cards);
-    if let Some(test) = cx.state.current_skill_test_mut() {
-        test.resolved = Some(Box::new(fresh));
+    if let Some(Verdict::Provisional(stored)) = cx
+        .state
+        .current_skill_test_mut()
+        .map(|test| &mut test.verdict)
+    {
+        **stored = fresh;
     }
 }
 

@@ -1621,42 +1621,35 @@ pub struct InFlightSkillTest {
     pub bonus_clues_discovered: u8,
     /// The test's determination, set at the
     /// [`DetermineOutcome`](SkillTestStep::DetermineOutcome) step (RR ST.5–ST.6)
-    /// and read by every later step instead of threading `succeeded`/`failed_by`
-    /// through each cursor variant. Provisional until the `SkillTestResolved`
-    /// condition's resolve step re-totals and rewrites it, and kept
-    /// current while that condition's `when` cell is open, so a modifier played
-    /// there (Lucky! 01080) is reflected. It stays `Some` when a flipped verdict
-    /// rewinds the cursor to `DetermineOutcome`. `None` until the test resolves — so
-    /// `resolved.is_some()` is the structural witness for "the test is past
-    /// [`DetermineOutcome`](SkillTestStep::DetermineOutcome)". It is set at
-    /// `DetermineOutcome` rather than at `Resolving`, so the ST.5 sum sees the
-    /// board the ST.4 chaos-symbol effects left behind.
-    pub resolved: Option<Box<ResolvedTest>>,
-    /// The chaos token revealed at ST.3, the token it counts as, and its
+    /// and read by every later step, through [`resolved`](Self::resolved),
+    /// instead of threading `succeeded`/`failed_by` through each cursor variant.
+    /// It is set at `DetermineOutcome` rather than at `Resolving`, so the ST.5
+    /// sum sees the board the ST.4 chaos-symbol effects left behind.
+    ///
+    /// [`Provisional`](Verdict::Provisional) until the `SkillTestResolved`
+    /// condition's resolve step re-totals and logs it, and
+    /// [`Final`](Verdict::Final) from then on (`GLOSSARY.md`, **Provisional
+    /// verdict / final verdict**). See [`Verdict`] for what the distinction is
+    /// for.
+    pub verdict: Verdict,
+    /// The chaos token drawn at ST.3, the token it counts as, and its
     /// resolution, as the
     /// [`ChaosTokenRevealed`](crate::event::Event::ChaosTokenRevealed) event
     /// announced them — for a scenario symbol, the modifier evaluated once at
-    /// reveal. Set by the resolve step of the `ChaosTokenRevealed` condition,
-    /// whether or not the token has effects; `None` until then, while a
-    /// cancelled token is redrawn (Wendy Adams 01005), and for the whole test
-    /// when a determination known before ST.3 skips the draw.
+    /// reveal. [`Pending`](TestToken::Pending) from the draw until the
+    /// `ChaosTokenRevealed` condition's resolve step, and
+    /// [`Revealed`](TestToken::Revealed) from then on. A redraw (Wendy Adams
+    /// 01005) replaces a pending token. [`NotDrawn`](TestToken::NotDrawn) until
+    /// the draw, and for the whole test when a determination known before ST.3
+    /// skips it.
     ///
-    /// The counted token ([`counts_as`](RevealedToken::counts_as)) is
-    /// engine-read: it identifies the chaos symbol effect whose
-    /// result-conditional parts the
-    /// [`ApplyResults`](SkillTestStep::ApplyResults) step (RR ST.7)
-    /// looks up again — the investigator card's `[elder_sign]` ability, or the
-    /// scenario's symbol hook. Which token came out of the bag, and what it
-    /// counted as when it did, are fixed facts of this test, not snapshots of
-    /// a live value, so ADR 0005's ban on re-reading a stored value in place
-    /// of live state does not reach them; the parts they name are read live
-    /// at ST.7. The drawn token and the resolution are display only for the
-    /// client: the total computation reads the token's recorded row instead
-    /// (ADR 0007).
-    pub revealed: Option<RevealedToken>,
+    /// Engine code reads it through [`revealed`](Self::revealed), which sees
+    /// only a [`Revealed`](TestToken::Revealed) token. See [`TestToken`] for
+    /// why.
+    pub token: TestToken,
     /// The initiating card's *"If a \<symbol\> is revealed during this test"*
     /// clause (Shrivelling 01060), set when the test starts and fired at ST.3
-    /// against the token on [`revealed`](Self::revealed).
+    /// against the token [`revealed`](Self::revealed) returns.
     ///
     /// Carried rather than looked up again from [`source`](Self::source), as
     /// the elder sign's outcome is: an event's `OnPlay` starts its test with
@@ -1679,8 +1672,140 @@ pub struct InFlightSkillTest {
     pub discard_after: Option<CardInstanceId>,
 }
 
+impl InFlightSkillTest {
+    /// The test's verdict, provisional or final, or `None` before
+    /// [`DetermineOutcome`](SkillTestStep::DetermineOutcome) has run.
+    ///
+    /// `resolved().is_some()` is the structural witness for "the test is past
+    /// [`DetermineOutcome`](SkillTestStep::DetermineOutcome)". It stays
+    /// `Some` when a flipped verdict rewinds the cursor there.
+    #[must_use]
+    pub fn resolved(&self) -> Option<&ResolvedTest> {
+        match &self.verdict {
+            Verdict::Undetermined => None,
+            Verdict::Provisional(resolved) | Verdict::Final(resolved) => Some(resolved),
+        }
+    }
+
+    /// The chaos token this test revealed, or `None` while none has been, a
+    /// drawn token still [pending](TestToken::Pending) included.
+    ///
+    /// Every engine read of the token goes through here, so a token cancelled
+    /// in its `when` cell is invisible to all of them. Wendy Adams 01005's
+    /// ruling (<https://arkhamdb.com/card/01005>): *"treat it as if you've
+    /// never revealed that token, for purposes of effects that trigger if a
+    /// specific symbol is revealed"*.
+    #[must_use]
+    pub fn revealed(&self) -> Option<RevealedToken> {
+        match self.token {
+            TestToken::Revealed(revealed) => Some(revealed),
+            TestToken::NotDrawn | TestToken::Pending(_) => None,
+        }
+    }
+}
+
+/// The chaos token a skill test drew, and whether it has been revealed yet.
+///
+/// The token is drawn at ST.3 and then sits in the
+/// [`ChaosTokenRevealed`](crate::event::Event::ChaosTokenRevealed) condition's
+/// `when` cell, where Wendy Adams 01005 can cancel it: *"When you reveal a
+/// chaos token, choose and discard 1 card from your hand: Cancel that chaos
+/// token and return it to the bag. Reveal a new chaos token."* Only once that
+/// cell has closed is it revealed for the engine.
+///
+/// [`Pending`](Self::Pending) is a display record (ADR 0005, ADR 0007): the
+/// client shows the drawn token while the player decides whether to cancel it,
+/// and the engine never reads it. [`InFlightSkillTest::revealed`] is the only
+/// engine read, so a new reader can't see a pending token by forgetting to
+/// check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TestToken {
+    /// No token drawn yet, or none at all: a determination known before ST.3
+    /// skips the draw.
+    NotDrawn,
+    /// Drawn, with its `when` cell still to close. A redraw replaces it.
+    Pending(RevealedToken),
+    /// Revealed: the `ChaosTokenRevealed` condition's resolve step has run.
+    ///
+    /// The counted token ([`counts_as`](RevealedToken::counts_as)) is
+    /// engine-read: it identifies the chaos symbol effect whose
+    /// result-conditional parts the
+    /// [`ApplyResults`](SkillTestStep::ApplyResults) step (RR ST.7) looks up
+    /// again — the investigator card's `[elder_sign]` ability, or the
+    /// scenario's symbol hook. Which token came out of the bag, and what it
+    /// counted as when it did, are fixed facts of this test, not snapshots of a
+    /// live value, so ADR 0005's ban on re-reading a stored value in place of
+    /// live state does not reach them; the parts they name are read live at
+    /// ST.7. The drawn token and the resolution are display only for the
+    /// client: the total computation reads the token's recorded row instead
+    /// (ADR 0007).
+    Revealed(RevealedToken),
+}
+
+impl TestToken {
+    /// The token drawn, pending or revealed, as a client shows it. `None`
+    /// before the draw, and when none is drawn. Engine code reads
+    /// [`InFlightSkillTest::revealed`] instead.
+    #[must_use]
+    pub fn drawn(self) -> Option<RevealedToken> {
+        match self {
+            Self::NotDrawn => None,
+            Self::Pending(drawn) | Self::Revealed(drawn) => Some(drawn),
+        }
+    }
+}
+
+/// A skill test's verdict, and whether it can still change
+/// (`GLOSSARY.md`, **Provisional verdict / final verdict**).
+///
+/// Lucky! 01080 (*"Play when you would fail a skill test. Get +2 to your skill
+/// value for that test."*) is played in the `SkillTestResolved` condition's
+/// `when` cell, after the verdict is worked out at ST.6 and before it is
+/// logged. Until that cell closes the verdict is
+/// [`Provisional`](Self::Provisional), and a play there can flip it. The
+/// condition's resolve step logs it as the test's success or failure and makes
+/// it [`Final`](Self::Final).
+///
+/// The distinction is a display record (ADR 0005, ADR 0007): the client shows
+/// a provisional verdict as the one the player is deciding on, and a final one
+/// as the logged result. The engine reads either through
+/// [`InFlightSkillTest::resolved`]. Only the resolve step writes `Final`, and
+/// nothing writes over it, so the client's result never contradicts the
+/// logged one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Verdict {
+    /// Not worked out yet: the test is before ST.6.
+    Undetermined,
+    /// Worked out at ST.6, and still open to change in the
+    /// `SkillTestResolved` condition's `when` cell.
+    Provisional(Box<ResolvedTest>),
+    /// Logged as the test's success or failure. It does not change again.
+    Final(Box<ResolvedTest>),
+}
+
+impl Verdict {
+    /// The verdict while it can still change, the one a player deciding on
+    /// Lucky! 01080 sees. `None` once it is final, and before it is worked out.
+    #[must_use]
+    pub fn provisional(&self) -> Option<&ResolvedTest> {
+        match self {
+            Self::Provisional(resolved) => Some(resolved),
+            Self::Undetermined | Self::Final(_) => None,
+        }
+    }
+
+    /// The verdict logged as the test's success or failure. `None` until then.
+    #[must_use]
+    pub fn final_verdict(&self) -> Option<&ResolvedTest> {
+        match self {
+            Self::Final(resolved) => Some(resolved),
+            Self::Undetermined | Self::Provisional(_) => None,
+        }
+    }
+}
+
 /// The outcome of a skill test's chaos-token resolution (RR ST.6), stored on
-/// [`InFlightSkillTest::resolved`] once computed and read by every subsequent
+/// [`InFlightSkillTest::verdict`] once computed and read by every subsequent
 /// driver step.
 ///
 /// One source of truth, rather than routing the same fields through each
@@ -1795,8 +1920,8 @@ impl ResolvedTest {
 ///
 /// The test outcome (`succeeded`/`margin`/`determination`) is
 /// determined once at [`DetermineOutcome`](Self::DetermineOutcome) (ST.5–ST.6)
-/// and stored on [`InFlightSkillTest::resolved`]; every subsequent step reads it
-/// from there rather than carrying it in the cursor. `resolved.is_some()` is the
+/// and stored on [`InFlightSkillTest::verdict`]; every subsequent step reads it
+/// from there rather than carrying it in the cursor. `resolved().is_some()` is the
 /// witness for "the test is past `DetermineOutcome`."
 ///
 /// Variants:
@@ -1928,7 +2053,7 @@ pub enum SkillTestStep {
     /// (Obscuring Fog 01168 forced + Dr. Milan 01033 reaction) is the
     /// `{ Investigate, Success }` narrowing. Fires before any ST.7 consequence;
     /// an empty forced/reaction candidate set opens no window. Stores the
-    /// provisional outcome on [`InFlightSkillTest::resolved`]; pre-advances to
+    /// provisional outcome on [`InFlightSkillTest::verdict`]; pre-advances to
     /// [`AcknowledgeOutcome`](Self::AcknowledgeOutcome).
     ///
     /// **The condition's resolve step comes back here when the verdict
@@ -2142,10 +2267,10 @@ impl SkillTestPosition {
             | SkillTestStep::PreTokenWindow => Self::CommitCards,
             SkillTestStep::Resolving if open_window == Some(true) => Self::WindowBeforeToken,
             SkillTestStep::Resolving => Self::RevealToken,
-            // The token's `when` cell runs before its resolve step stores it
-            // on `revealed`; the symbol effects that resolve step pushes run
+            // The token's `when` cell runs before its resolve step reveals it
+            // on `token`; the symbol effects that resolve step pushes run
             // after.
-            SkillTestStep::DetermineOutcome if test.revealed.is_none() => Self::RevealToken,
+            SkillTestStep::DetermineOutcome if test.revealed().is_none() => Self::RevealToken,
             SkillTestStep::DetermineOutcome => Self::ResolveSymbol,
             SkillTestStep::AcknowledgeOutcome => Self::DetermineResult,
             SkillTestStep::ApplyResultModifiers

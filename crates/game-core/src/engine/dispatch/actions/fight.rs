@@ -290,7 +290,7 @@ fn attack_damage(
     let (source, resolved) = cx
         .state
         .current_skill_test()
-        .map_or((None, None), |t| (t.source, t.resolved.as_deref()));
+        .map_or((None, None), |t| (t.source, t.resolved()));
     let mut ctx = EvalContext::for_controller_with_optional_source(investigator, source);
     ctx.set_chosen_enemy(enemy_id);
     if let Some(resolved) = resolved {

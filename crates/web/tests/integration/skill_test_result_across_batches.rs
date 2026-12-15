@@ -385,7 +385,7 @@ fn a_client_connecting_at_the_acknowledge_pause_sees_what_one_that_saw_every_bat
     assert_eq!(skill_test_panel::summarize(&fresh), summary);
 }
 
-/// The latch is not a leak: once the test is torn down the result is gone, so a
+/// The result is not a leak: once the test is torn down the result is gone, so a
 /// later un-anchored `Confirm` cannot resurrect the last test's result.
 #[test]
 fn the_result_does_not_survive_the_end_of_its_own_test() {

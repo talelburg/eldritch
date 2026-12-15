@@ -249,25 +249,12 @@ fn a_verdict_still_open_to_change_is_not_the_one_explained() {
         .commit(&[])
         .edit_state(empty_the_play_area);
     let test = window.state().current_skill_test().expect("in flight");
-    assert!(test.resolved.is_some(), "{:?}", window.prompt());
+    assert!(test.resolved().is_some(), "{:?}", window.prompt());
 
     let client = client_of(&window);
     assert_eq!(
         lines(&explained(&client, &[]).total),
         ["Intellect 1", "Printed 3", "[skull] -2"]
-    );
-}
-
-/// A board read after the result could contradict it, so a result whose
-/// verdict the state doesn't hold has no explanation.
-#[test]
-fn a_result_with_no_stored_verdict_is_not_explained_by_the_board() {
-    let mut client = client_of(&investigating().commit(&[]));
-    client.game = Some(investigating().state().clone());
-    assert!(skill_test_numbers::logged(&client).is_some());
-    assert_eq!(
-        skill_test_numbers::explanation(&client, TEST_REGISTRIES.cards, &[]),
-        None
     );
 }
 
