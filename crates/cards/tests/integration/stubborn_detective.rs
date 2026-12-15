@@ -45,7 +45,7 @@ use game_core::test_support::{enemy, location, seat, Printed, Seat, StagedEnemy,
 
 use game_core::{assert_event, assert_no_event};
 
-// `emergency_cache::CODE`: Filler for the decks, so no draw runs a deck out.
+// Emergency Cache 01088: filler for the decks, so no draw runs a deck out.
 
 /// A location that grants Roland Banks a one-action activation, so a granted
 /// ability can be told from a printed one. A probe of the grant primitive, not

@@ -23,12 +23,12 @@ use game_core::test_support::{
 
 use crate::common;
 
-// `roland_banks::CODE`: 9 health, 5 sanity
-// `beat_cop::CODE`: 2 health, 2 sanity
-// `guard_dog::CODE`: 3 health, 1 sanity, retaliate reaction
-// `holy_rosary::CODE`: 2 sanity, no health
+// Roland Banks: 9 health, 5 sanity
+// Beat Cop: 2 health, 2 sanity
+// Guard Dog: 3 health, 1 sanity, retaliate reaction
+// Holy Rosary: 2 sanity, no health
 // Bulletproof Vest: 4 health, no sanity
-// `codes::GHOUL_PRIEST`: attacks for 2 damage and 2 horror; Retaliate
+// Ghoul Priest: attacks for 2 damage and 2 horror; Retaliate
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);

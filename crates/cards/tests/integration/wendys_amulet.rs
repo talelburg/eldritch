@@ -39,13 +39,13 @@ use game_core::state::{
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-// `emergency_cache::CODE`: Event. `Supply.` Gain 3 resources.
-// `dark_memory::CODE`: Event. `Spell.` Places 1 doom on the current agenda.
-// `barricade::CODE`: Event that stays in play, attached to the location.
-// `guts::CODE`: Deck filler, and a non-event discard card.
-// `look_what_i_found::CODE`: Fast event. *"Play after you fail a skill test by 2 or less while
-// investigating."* Two intellect icons, so it could be committed if a
-// discard-pile card could be.
+// Emergency Cache 01088: Event. `Supply.` Gain 3 resources.
+// Dark Memory 01013: Event. `Spell.` Places 1 doom on the current agenda.
+// Barricade 01038: an event that stays in play, attached to the location.
+// Guts 01089: deck filler, and a non-event discard card.
+// "Look what I found!" 01079: Fast event. *"Play after you fail a skill test
+// by 2 or less while investigating."* Two intellect icons, so it could be
+// committed if a discard-pile card could be.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);

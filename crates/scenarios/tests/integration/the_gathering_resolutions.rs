@@ -23,8 +23,6 @@ use game_core::test_support::{enemy, seat_roster, TestSession};
 use game_core::{assert_event, assert_no_event};
 use scenarios::the_gathering;
 
-/// The Parlor, which enters play only via act 2 (01109)'s reverse.
-const PARLOR: &str = parlor::CODE;
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The Gathering set up + solo Roland seated and past the mulligan, ready
@@ -430,11 +428,15 @@ fn act_3_advances_in_two_clicks_and_its_choice_follows_the_second() {
 fn the_terminal_agendas_ghoul_move_is_a_no_op_when_the_parlor_is_not_in_play() {
     let mut state = seated_roland();
     // Agenda 3 current while the act deck is still on act 1 — the reachable
-    // board state, and the one the Parlor is absent on.
+    // board state, and the one the Parlor is absent on: it enters play only
+    // via act 2 (01109)'s reverse.
     state.agenda_index = 2;
     assert_eq!(state.act_index, 0, "still act 1: act 2's reverse never ran");
     assert!(
-        !state.locations.values().any(|l| l.code.as_str() == PARLOR),
+        !state
+            .locations
+            .values()
+            .any(|l| l.code.as_str() == parlor::CODE),
         "the Parlor is not in play",
     );
     state.encounter_deck.clear();

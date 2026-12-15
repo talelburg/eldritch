@@ -31,11 +31,11 @@ use game_core::state::{
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
-// `flashlight::CODE`: Items: Flashlight (an `[intellect]` icon, so it can be committed to an
-// investigation) and Knife.
-// `guts::CODE`: Not an Item.
-// `obscuring_fog::CODE`: *"Attached location gets +2 shroud. **Forced** - After attached location is
-// successfully investigated: Discard Obscuring Fog."*
+// Items: Flashlight 01087 (an `[intellect]` icon, so it can be committed to
+// an investigation) and Knife.
+// Guts 01089: not an Item.
+// Obscuring Fog 01168: *"Attached location gets +2 shroud. **Forced** - After
+// attached location is successfully investigated: Discard Obscuring Fog."*
 
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.

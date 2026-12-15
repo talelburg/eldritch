@@ -20,10 +20,6 @@ use tower::ServiceExt as _;
 
 use crate::common;
 
-/// A real card with both corpus metadata and a hand-written `abilities()`
-/// impl — Dr. Milan Christopher 01033.
-const REAL_CARD: &str = dr_milan_christopher::CODE;
-
 #[test]
 fn the_production_registries_resolve_the_gathering_and_real_cards() {
     let scenario = server::REGISTRIES.scenarios;
@@ -34,7 +30,9 @@ fn the_production_registries_resolve_the_gathering_and_real_cards() {
     );
 
     let cards = server::REGISTRIES.cards;
-    let code = CardCode(REAL_CARD.into());
+    // A real card with both corpus metadata and a hand-written `abilities()`
+    // impl.
+    let code = CardCode(dr_milan_christopher::CODE.into());
     assert!(
         (cards.metadata_for)(&code).is_some(),
         "real card metadata must resolve from cards::REGISTRY"

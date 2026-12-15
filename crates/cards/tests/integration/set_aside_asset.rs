@@ -61,9 +61,9 @@ use game_core::state::{
 use game_core::test_support::{self, location, seat, TestSession};
 
 // Lita Chantler — the set-aside `Ally` asset act 01109b puts into play.
-// `codes::GHOUL_PRIEST`: The Ghoul Priest — the set-aside enemy the same reverse spawns.
-// `codes::HALLWAY`: The Hallway — where the Priest spawns.
-// `parlor::CODE`: The Parlor — where Lita is put into play.
+// The Ghoul Priest 01116 — the set-aside enemy the same reverse spawns.
+// The Hallway 01112 — where the Priest spawns.
+// The Parlor 01115 — where Lita is put into play.
 
 const HALLWAY_ID: LocationId = LocationId(1);
 const PARLOR_ID: LocationId = LocationId(2);

@@ -38,7 +38,7 @@ use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner};
 use game_core::test_support::{location, seat_roster, TestSession};
 
-// `codes::STUDY`: The Study 01111, the starting location.
+// The Study 01111, the starting location.
 
 const STUDY_ID: LocationId = LocationId(10);
 /// Four skills to fill out the deck: Guts 01089 and Unexpected Courage 01093,

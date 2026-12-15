@@ -35,7 +35,7 @@ use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 // Ghoul Priest (01116): *Humanoid. Monster. Ghoul. Elite.*
 // Ghoul Minion (01160): *Humanoid. Monster. Ghoul.*, not Elite.
-// `guts::CODE`: Deck filler, the card Pickpocketing draws.
+// Guts 01089: deck filler, the card Pickpocketing draws.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);

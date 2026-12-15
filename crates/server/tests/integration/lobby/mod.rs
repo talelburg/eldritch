@@ -15,7 +15,7 @@ mod weakness;
 
 use std::net::SocketAddr;
 
-use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
+use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
@@ -81,17 +81,6 @@ pub(crate) fn member_names(view: &LobbyView) -> Vec<&str> {
         .collect()
 }
 
-/// Roland Banks 01001.
-pub(crate) const ROLAND: &str = roland_banks::CODE;
-/// Daisy Walker 01002.
-pub(crate) const DAISY: &str = daisy_walker::CODE;
-/// "Skids" O'Toole 01003.
-const SKIDS: &str = skids_otoole::CODE;
-/// Agnes Baker 01004.
-pub(crate) const AGNES: &str = agnes_baker::CODE;
-/// Wendy Adams 01005.
-const WENDY: &str = wendy_adams::CODE;
-
 /// Tal's lobby, open on Tal's socket and on Sam's, which joined it. Both
 /// sockets have read every `Lobby` sent so far.
 pub(crate) struct TwoMembers {
@@ -136,9 +125,9 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, scenario_id: &str) ->
 /// Sam's Daisy, then Tal's Roland and Agnes, every `Lobby` read on both
 /// sockets: Daisy leads, since she was picked first. Returns the last view.
 pub(crate) async fn daisy_roland_agnes(members: &mut TwoMembers) -> LobbyView {
-    take_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, DAISY).await;
-    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, ROLAND).await;
-    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, AGNES).await
+    take_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, daisy_walker::CODE).await;
+    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, roland_banks::CODE).await;
+    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, agnes_baker::CODE).await
 }
 
 /// Tal and Sam's lobby of The Gathering, served `registries`.

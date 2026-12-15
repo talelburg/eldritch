@@ -19,8 +19,6 @@ use game_core::state::{
 use game_core::test_support::{location, seat};
 use scenarios::the_gathering;
 
-/// Guts 01089: two willpower icons. Its draw is on success, and the test fails.
-const GUTS: &str = guts::CODE;
 /// The investigator performing the test, one horror from defeat.
 const ROLAND: InvestigatorId = InvestigatorId(1);
 /// A helper at Roland's location.
@@ -38,7 +36,9 @@ fn a_helpers_card_goes_to_the_helpers_discard_when_the_performer_is_eliminated()
                 .at(HERE)
                 .skill(SkillKind::Willpower, 1)
                 .harm(0, 7)
-                .hand([GUTS]),
+                // Guts 01089: two willpower icons. Its draw is on success, and the
+                // test fails.
+                .hand([guts::CODE]),
         )
         .with_seat(seat(2).at(HERE).hand([unexpected_courage::CODE]))
         .with_location(location(HERE))
@@ -48,7 +48,7 @@ fn a_helpers_card_goes_to_the_helpers_discard_when_the_performer_is_eliminated()
         .session()
         .test_skill(ROLAND, SkillKind::Willpower, 5)
         .commit(&[unexpected_courage::CODE])
-        .commit(&[GUTS]);
+        .commit(&[guts::CODE]);
 
     let state = session.state();
     assert_eq!(state.investigators[&ROLAND].status, Status::Defeated);
@@ -59,7 +59,7 @@ fn a_helpers_card_goes_to_the_helpers_discard_when_the_performer_is_eliminated()
     );
     assert_eq!(
         state.investigators[&ROLAND].removed_from_game,
-        vec![CardCode::new(GUTS)],
+        vec![CardCode::new(guts::CODE)],
         "Roland's own committed card is removed from the game, and Daisy's is not",
     );
     assert!(!state.has_skill_test_in_flight());

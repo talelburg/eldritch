@@ -33,10 +33,11 @@ use game_core::test_support::{
 
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-// `frozen_in_fear::CODE`: *"The first time you perform one of the following actions (move, fight, or
-// evade) each round, it costs 1 additional action."*
-// `ancient_evils::CODE`: *"Place 1 doom on the current agenda."* The next round's encounter draw.
-// `emergency_cache::CODE`: Filler for Upkeep's draw.
+// Frozen in Fear 01164: *"The first time you perform one of the following
+// actions (move, fight, or evade) each round, it costs 1 additional action."*
+// Ancient Evils 01166: *"Place 1 doom on the current agenda."* The next
+// round's encounter draw.
+// Emergency Cache 01088: filler for Upkeep's draw.
 // Beat Cop (01018): its `[fast]` ability keeps the Enemy phase's player
 // window standing.
 // Ghoul Minion (01160), for Beat Cop to have a target.

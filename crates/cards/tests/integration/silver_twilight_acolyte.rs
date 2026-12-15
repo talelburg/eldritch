@@ -39,7 +39,7 @@ use game_core::state::{
 use game_core::test_support::{enemy, location, seat, Printed, StagedEnemy, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-// `emergency_cache::CODE`: Filler for the decks, so no draw runs a deck out.
+// Emergency Cache 01088: filler for the decks, so no draw runs a deck out.
 
 const HERE: LocationId = LocationId(10);
 const THERE: LocationId = LocationId(11);
@@ -131,7 +131,7 @@ fn the_acolyte_keeps_its_bearer_as_owner_through_its_attack() {
     assert_eq!(spawned_acolyte(&session).owner, Owner::Investigator(bearer));
 }
 
-// `whats_going_on::CODE`: What's Going On?! 01105, which prints a doom threshold of 3.
+// What's Going On?! 01105, the agenda, prints a doom threshold of 3.
 
 /// The Acolyte as a draw mints it, owned by investigator 1.
 fn staged_acolyte(id: EnemyId) -> StagedEnemy<Printed> {

@@ -189,8 +189,6 @@ fn cultist_on_fail_horror_follows_the_determination() {
     );
 }
 
-const GUARD_DOG: &str = guard_dog::CODE; // Ally, 3 health.
-
 #[test]
 fn tablet_immediate_damage_suspends_on_soak_without_redrawing() {
     // Tablet + ghoul deals immediate Damage(1) at ST.4. With Guard Dog (01021,
@@ -198,8 +196,9 @@ fn tablet_immediate_damage_suspends_on_soak_without_redrawing() {
     // the symbol effect suspends mid-ST.4. Resuming must finish the test from
     // DetermineOutcome WITHOUT re-drawing the chaos token. (Symbol damage is
     // effect-source, so no Guard Dog reaction window.)
-    let state = gathering_board(ChaosToken::Tablet, 1, &[GUARD_DOG]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    // Guard Dog: an Ally with 3 health.
+    let state = gathering_board(ChaosToken::Tablet, 1, &[guard_dog::CODE]);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
         .test_skill(INV, SkillKind::Willpower, 0)
@@ -228,7 +227,7 @@ fn a_symbols_harm_names_the_token() {
         (ChaosToken::Cultist, 99, "[cultist]: assign 1 horror"),
         (ChaosToken::Tablet, 0, "[tablet]: assign 1 damage"),
     ] {
-        let state = gathering_board(token, 1, &[BEAT_COP]);
+        let state = gathering_board(token, 1, &[beat_cop::CODE]);
         let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
             .test_skill(INV, SkillKind::Willpower, difficulty)
             .skip()
@@ -242,16 +241,16 @@ fn a_symbols_harm_names_the_token() {
 // ST.5 reads the board the ST.4 symbol effects left behind
 // ---------------------------------------------------------------------------
 
-const BEAT_COP: &str = beat_cop::CODE; // Ally, 2 health, "You get +1 [combat]."
+// Beat Cop: an Ally with 2 health, "You get +1 \[combat\]."
 
 /// The Gathering board for the Beat Cop trace: one Ghoul co-located with the
 /// investigator, a chaos bag holding only `[tablet]` (−2, and 1 damage while a
 /// Ghoul is at your location), and Beat Cop 01018 in play carrying
 /// `cop_damage` damage already.
 fn beat_cop_board(cop_damage: u8) -> GameState {
-    let mut state = gathering_board(ChaosToken::Tablet, 1, &[BEAT_COP]);
+    let mut state = gathering_board(ChaosToken::Tablet, 1, &[beat_cop::CODE]);
     // No seat entry carries damage on an ally: set it on the built state.
-    let cop = state.in_play(INV, BEAT_COP);
+    let cop = state.in_play(INV, beat_cop::CODE);
     state
         .investigators
         .get_mut(&INV)
@@ -269,7 +268,7 @@ fn beat_cop_board(cop_damage: u8) -> GameState {
 /// turn menu, with Beat Cop's instance id (read before the test: a discarded
 /// ally is gone after it).
 fn drive_combat_test_soaking_onto_the_ally(state: GameState) -> (TestSession, CardInstanceId) {
-    let cop = state.in_play(INV, BEAT_COP);
+    let cop = state.in_play(INV, beat_cop::CODE);
     // Beat Cop's own [fast] ability makes both RR p.26 player windows live
     // (ST.1→ST.2 and ST.2→ST.3); pass on each.
     let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
@@ -301,7 +300,7 @@ fn an_ally_killed_by_the_symbol_damage_does_not_contribute_at_st5() {
         inv.cards_in_play,
     );
     assert!(
-        inv.discard.contains(&CardCode::new(BEAT_COP)),
+        inv.discard.contains(&CardCode::new(beat_cop::CODE)),
         "the discarded Beat Cop is in the discard pile; discard: {:?}",
         inv.discard,
     );

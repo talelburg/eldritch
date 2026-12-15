@@ -49,7 +49,7 @@ use game_core::{assert_event, assert_no_event};
 // 1 card."*
 // Drawn to the Flame: *"Draw the top card of the encounter deck. Then,
 // discover 2 clues at your location."*
-// `guts::CODE`: Deck filler, for Heirloom's draw.
+// Guts 01089: deck filler, for Heirloom's draw.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);

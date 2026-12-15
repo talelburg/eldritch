@@ -5,7 +5,7 @@
 //! Start seats real investigators with their default decks.
 
 use cards::decks::WeaknessChoice;
-use cards::impls::silver_twilight_acolyte;
+use cards::impls::{agnes_baker, daisy_walker, roland_banks, silver_twilight_acolyte, wendy_adams};
 use game_core::action::RosterEntry;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
@@ -18,8 +18,7 @@ use sqlx::SqlitePool;
 
 use super::{
     daisy_roland_agnes, keep_opening_hand, move_in_seating, recv_hello, recv_lobby, recv_refusal,
-    set_lead, started_by_tal_and_sam, take, take_seen_by_both, tal_and_sam_at_the_gathering, AGNES,
-    DAISY, JO, ROLAND, WENDY,
+    set_lead, started_by_tal_and_sam, take, take_seen_by_both, tal_and_sam_at_the_gathering, JO,
 };
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
 
@@ -54,7 +53,7 @@ async fn stored_inputs(pool: &SqlitePool, game_id: &str) -> (Vec<RosterEntry>, i
 #[tokio::test]
 async fn only_the_creator_may_start() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
-    take_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, DAISY).await;
+    take_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, daisy_walker::CODE).await;
 
     common::send(&mut members.sam_ws, &ClientMessage::Start).await;
 
@@ -71,10 +70,10 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     daisy_roland_agnes(&mut members).await;
     // Daisy, Roland, Agnes becomes Roland, Daisy, Agnes, with Agnes leading.
-    move_in_seating(&mut members.tal_ws, DAISY, Direction::Later).await;
+    move_in_seating(&mut members.tal_ws, daisy_walker::CODE, Direction::Later).await;
     let _ = recv_lobby(&mut members.tal_ws).await;
     let _ = recv_lobby(&mut members.sam_ws).await;
-    set_lead(&mut members.tal_ws, AGNES).await;
+    set_lead(&mut members.tal_ws, agnes_baker::CODE).await;
     let _ = recv_lobby(&mut members.tal_ws).await;
     let _ = recv_lobby(&mut members.sam_ws).await;
 
@@ -117,11 +116,15 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
         .iter()
         .map(|entry| entry.investigator.as_str())
         .collect();
-    assert_eq!(investigators, [ROLAND, DAISY, AGNES], "the stored roster");
+    assert_eq!(
+        investigators,
+        [roland_banks::CODE, daisy_walker::CODE, agnes_baker::CODE],
+        "the stored roster"
+    );
     assert_eq!(lead, 2, "the stored lead indexes Agnes");
 
     // The roster is frozen.
-    take(&mut members.sam_ws, WENDY).await;
+    take(&mut members.sam_ws, wendy_adams::CODE).await;
     assert_eq!(
         recv_refusal(&mut members.sam_ws).await,
         LobbyRefusal::Started
@@ -131,11 +134,11 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
 #[tokio::test]
 async fn a_random_weakness_pick_is_stored_drawing_one_random_basic_weakness() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
-    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, ROLAND).await;
+    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, roland_banks::CODE).await;
     common::send(
         &mut members.tal_ws,
         &ClientMessage::SetWeakness {
-            investigator: CardCode::new(ROLAND),
+            investigator: CardCode::new(roland_banks::CODE),
             choice: WeaknessChoice::Random,
         },
     )
@@ -147,7 +150,7 @@ async fn a_random_weakness_pick_is_stored_drawing_one_random_basic_weakness() {
 
     let (roster, _) = stored_inputs(&members.pool, &members.game_id).await;
     assert_eq!(roster.len(), 1);
-    assert_eq!(roster[0].investigator.as_str(), ROLAND);
+    assert_eq!(roster[0].investigator.as_str(), roland_banks::CODE);
     assert_eq!(roster[0].random_basic_weaknesses, 1);
     assert!(
         !roster[0]
@@ -187,7 +190,7 @@ async fn a_start_the_engine_rejects_is_refused_and_the_lobby_is_unchanged() {
     common::send(
         &mut members.tal_ws,
         &ClientMessage::SetWeakness {
-            investigator: CardCode::new(ROLAND),
+            investigator: CardCode::new(roland_banks::CODE),
             choice: WeaknessChoice::Random,
         },
     )
@@ -219,7 +222,7 @@ async fn a_start_the_engine_rejects_is_refused_and_the_lobby_is_unchanged() {
     common::send(
         &mut members.tal_ws,
         &ClientMessage::GiveUp {
-            investigator: CardCode::new(AGNES),
+            investigator: CardCode::new(agnes_baker::CODE),
         },
     )
     .await;

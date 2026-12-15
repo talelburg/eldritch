@@ -35,12 +35,12 @@ use game_core::test_support::{
 // You get +2 \[combat\] for this attack. This attack deals +1 damage."*
 // Flashlight 01087: *"\[action\] Spend 1 supply: **Investigate.** Your location
 // gets -2 shroud for this investigation."*
-// `cellar::CODE`: The location every test here is taken at.
-// `parlor::CODE`: The Parlor 01115: *"While Lita Chantler is not controlled by a player, she
+// The Cellar 01114: the location every test here is taken at.
+// The Parlor 01115: *"While Lita Chantler is not controlled by a player, she
 // gains: "\[action\]: **Parley.** Test \[intellect\] (4). If you succeed, take
 // control of Lita Chantler.""*
 // Lita Chantler 01117, whose own card doesn't print the Parley.
-// `codes::GHOUL_MINION`: The enemy attacked, with 2 health.
+// Ghoul Minion 01160: the enemy attacked, with 2 health.
 // Rotting Remains 01163: *"**Revelation** - Test \[willpower\] (3). For each
 // point you fail by, take 1 horror."*
 // Frozen in Fear 01164: *"**Forced** - At the end of your turn: Test

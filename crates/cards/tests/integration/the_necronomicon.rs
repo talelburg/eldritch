@@ -56,12 +56,13 @@ use game_core::test_support::{
 };
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
-// `old_book_of_lore::CODE`: Item. Tome. — searches the top 3
-// `research_librarian::CODE`: searches the deck for a Tome asset
-// `guts::CODE`: a skill: filler that is neither weakness nor Tome
-// `daisy_walker::CODE`: [elder_sign] effect: +0. If you succeed, draw 1 card for each [[Tome]] you control.
-// `medical_texts::CODE`: Item. Tome.
-// `shrivelling::CODE`: its reveal clause lists [auto_fail], not [elder_sign]
+// Old Book of Lore 01031: Item. Tome. — searches the top 3
+// Research Librarian 01032: searches the deck for a Tome asset
+// Guts 01089: a skill: filler that is neither weakness nor Tome
+// Daisy Walker 01002: *"\[elder_sign\] effect: +0. If you succeed, draw 1 card
+// for each \[\[Tome\]\] you control."*
+// Medical Texts 01035: Item. Tome.
+// Shrivelling 01060: its reveal clause lists `[auto_fail]`, not `[elder_sign]`
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -312,10 +313,10 @@ fn fetched_by_old_book_of_lore_the_revelation_still_fires() {
 // choose and discard other assets under his or her control simultaneously
 // with the new asset entering the slot."*
 
-// `daisys_tote_bag::CODE`: two Tome-only hand slots
-// `magnifying_glass::CODE`: Item. Tool. — single Hand
-// `flashlight::CODE`: Item. Tool. — single Hand
-// `cover_up::CODE`: Task. — a weakness treachery, no slot symbol
+// Daisy's Tote Bag 01008: two Tome-only hand slots
+// Magnifying Glass 01030: Item. Tool. — single Hand
+// Flashlight 01087: Item. Tool. — single Hand
+// Cover Up 01007: Task. — a weakness treachery, no slot symbol
 
 /// Daisy draws `top` off her deck from the turn menu, with `in_play` already
 /// in her play area.

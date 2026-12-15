@@ -24,7 +24,7 @@ use game_core::event::Event;
 use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{location, seat};
 
-// `holy_rosary::CODE`: a real non-weakness asset, deck filler
+// Holy Rosary 01059: a real non-weakness asset, deck filler.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
