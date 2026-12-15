@@ -15,12 +15,13 @@ use std::sync::LazyLock;
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
     self, Ability, Cost, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
-    InvestigatorTarget, SkillTestKind,
+    InvestigatorTarget, LocationTarget, SkillTestKind,
 };
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
-    EngineOutcome, InputKind, OptionId, OptionTarget, PromptNature, Registries, Responder,
+    EngineOutcome, EvalContext, InputKind, OptionId, OptionTarget, PromptNature, Registries,
+    Responder,
 };
 use game_core::event::Event;
 use game_core::state::{
@@ -1085,6 +1086,99 @@ fn resolve_at_the_turn_menu_comes_back_to_the_menu() {
         .resolve(INV, &dsl::gain_resources(InvestigatorTarget::You, 2));
 
     assert_eq!(resources_of(&session, INV), 7);
+    session.assert_at_turn_menu(INV);
+}
+
+/// An effect with a choice among board entities rests at its prompt, and
+/// answering it with `pick` finishes the effect: the chosen enemy is damaged
+/// and the session is back at the turn menu.
+#[test]
+fn resolve_rests_at_the_effects_prompt_and_answering_it_finishes_the_effect() {
+    let session = board().open_turn(INV).session().resolve(
+        INV,
+        &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
+    );
+    assert_eq!(session.prompt().nature, PromptNature::Selection);
+    assert_eq!(session.offered_at(&OptionTarget::Enemy(FIRST)), 1);
+    assert_eq!(session.offered_at(&OptionTarget::Enemy(SECOND)), 1);
+
+    let session = session.pick(OptionTarget::Enemy(SECOND));
+
+    assert_eq!(session.state().enemies[&SECOND].damage, 1);
+    assert_eq!(session.state().enemies[&FIRST].damage, 0);
+    session.assert_at_turn_menu(INV);
+}
+
+/// An effect that writes and then rejects is rolled back whole: the resource
+/// its first step gained is gone, no event is added, the prompt still stands,
+/// and `expect_rejected` reads the reason. "Each investigator" outside a
+/// for-each has no one to name, so the second step rejects.
+#[test]
+fn resolve_of_a_rejecting_effect_rolls_back_state_and_events() {
+    let session = board().open_turn(INV).session();
+    let events_before = session.events().len();
+
+    let session = session.resolve(
+        INV,
+        &dsl::seq([
+            dsl::gain_resources(InvestigatorTarget::You, 1),
+            dsl::gain_resources(InvestigatorTarget::Each, 1),
+        ]),
+    );
+
+    assert!(!session.expect_rejected().is_empty());
+    assert_eq!(resources_of(&session, INV), 5);
+    assert_eq!(session.events().len(), events_before);
+    session.assert_at_turn_menu(INV);
+}
+
+/// Resolved at a resting commit window, the effect reads the test in flight
+/// and the session comes back to that window, the test still unresolved.
+#[test]
+fn resolve_at_a_commit_window_comes_back_to_the_window() {
+    let session = board()
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 2)
+        .resolve(INV, &dsl::gain_resources(InvestigatorTarget::You, 1));
+
+    assert_eq!(resources_of(&session, INV), 6);
+    assert_at_commit_window(&session);
+}
+
+/// A leaf that fires a timing point has it run before the step rests:
+/// discovering clues moves them from the location to the investigator, so the
+/// effect is not left half-resolved.
+#[test]
+fn resolve_runs_the_coordinator_a_leaf_fires() {
+    let session = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_location(test_support::location(HERE).clues(3))
+        .with_seat(seat(1).at(HERE))
+        .open_turn(INV)
+        .session()
+        .resolve(INV, &dsl::discover_clue(LocationTarget::YourLocation, 2));
+
+    assert_eq!(session.state().locations[&HERE].clues, 1);
+    assert_eq!(session.state().investigators[&INV].clues, 2);
+    session.assert_at_turn_menu(INV);
+}
+
+/// `resolve_in` resolves under the context it is given, so a source in it is
+/// visible to the effect: "discard this card" discards the copy the context
+/// names as its source.
+#[test]
+fn resolve_in_resolves_with_the_given_context() {
+    let session = board_with(&[FREE]).open_turn(INV).session();
+    let source = AbilitySource::InPlay(session.state().in_play(INV, FREE));
+
+    let session = session.resolve_in(
+        EvalContext::for_controller_with_source(INV, source),
+        &dsl::discard_self(),
+    );
+
+    let me = &session.state().investigators[&INV];
+    assert!(me.cards_in_play.is_empty(), "{:?}", me.cards_in_play);
+    assert_eq!(me.discard, vec![CardCode::new(FREE)]);
     session.assert_at_turn_menu(INV);
 }
 
