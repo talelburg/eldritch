@@ -15,9 +15,7 @@ use game_core::state::{
     CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
     LocationId, SkillKind, UseKind,
 };
-use game_core::test_support::{
-    enemy, location, seat, uses, AnyKind, BoardLookup as _, Seat, TestSession,
-};
+use game_core::test_support::{enemy, location, seat, uses, AnyKind, Seat, TestSession};
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::{AccountId, Assignment, LogPosition, ServerMessage};
 use web::composition::{Composition, Row};
