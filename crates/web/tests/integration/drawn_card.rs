@@ -22,7 +22,7 @@ const HERE: LocationId = LocationId(10);
 #[wasm_bindgen_test]
 async fn the_drawer_sees_ancient_evils_and_resolves_it() {
     common::inject_style();
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(seat(1).as_card("01001").at(HERE))

@@ -57,7 +57,7 @@ async fn a_whole_turn_is_driven_from_the_board_alone() {
         CardOwner::Investigator(InvestigatorId(1)),
     );
     inv.deck = vec![CardCode::new("01020"), CardCode::new("01021")];
-    let mut state = GameStateBuilder::default()
+    let state = GameStateBuilder::default()
         .with_investigator(inv)
         .with_round(1)
         .open_turn(INV)
