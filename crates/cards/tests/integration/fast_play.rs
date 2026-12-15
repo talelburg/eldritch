@@ -35,6 +35,9 @@
 //! metadata + abilities from the `cards` corpus, which `game-core` itself
 //! cannot reach by crate-dependency direction.
 
+use cards::impls::{
+    beat_cop, holy_rosary, hyperawareness, magnifying_glass, physical_training, working_a_hunch,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{InputKind, OptionTarget, Responder};
@@ -45,17 +48,13 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 
-/// Beat Cop 01018: *"You get +1 \[combat\]."* / *"\[fast\] Discard Beat Cop:
-/// Deal 1 damage to an enemy at your location."*
-const BEAT_COP: &str = "01018";
-/// Magnifying Glass 01030: *"Fast. You get +1 \[intellect\] while
-/// investigating."*
-const MAGNIFYING_GLASS: &str = "01030";
-/// Working a Hunch 01037: *"Fast. Play only during your turn. Discover 1 clue
-/// at your location."*
-const WORKING_A_HUNCH: &str = "01037";
-/// Holy Rosary 01059 — a non-Fast asset, cost 2.
-const HOLY_ROSARY: &str = "01059";
+// Beat Cop 01018: *"You get +1 \[combat\]."* / *"\[fast\] Discard Beat Cop:
+// Deal 1 damage to an enemy at your location."*
+// Magnifying Glass 01030: *"Fast. You get +1 \[intellect\] while
+// investigating."*
+// Working a Hunch 01037: *"Fast. Play only during your turn. Discover 1 clue
+// at your location."*
+// Holy Rosary 01059 — a non-Fast asset, cost 2.
 
 const A: InvestigatorId = InvestigatorId(1);
 const B: InvestigatorId = InvestigatorId(2);
@@ -96,7 +95,7 @@ fn a_turn_begins_window(b: Seat) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(study)
-        .with_seat(seat(1).hand([MAGNIFYING_GLASS]))
+        .with_seat(seat(1).hand([magnifying_glass::CODE]))
         .with_seat(b)
         .with_seating([A, B])
         .with_phase(Phase::Investigation)
@@ -139,7 +138,7 @@ fn fast_asset_playable_by_owner_during_permissive_window() {
     let window = mythos_after_draws_window(
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
-            .with_seat(seat(1).resources(5).hand([MAGNIFYING_GLASS]))
+            .with_seat(seat(1).resources(5).hand([magnifying_glass::CODE]))
             .with_seating([A]),
     )
     .session();
@@ -151,7 +150,7 @@ fn fast_asset_playable_by_owner_during_permissive_window() {
         a_after
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(MAGNIFYING_GLASS)),
+            .any(|c| c.code == CardCode::new(magnifying_glass::CODE)),
         "Magnifying Glass should be in play",
     );
 }
@@ -163,7 +162,7 @@ fn fast_asset_rejected_by_non_owner_even_with_permissive_window() {
     // non-owner attempting the Fast play remains illegal even while an
     // open window admits Fast plays. The window does not
     // offer it, so it goes straight to the handler, as a client can send it.
-    let window = a_turn_begins_window(seat(2).resources(5).hand([MAGNIFYING_GLASS]));
+    let window = a_turn_begins_window(seat(2).resources(5).hand([magnifying_glass::CODE]));
     assert_window_offers_as_glass(&window);
     let session = window.submit_off_menu(&TurnAction::PlayCard {
         investigator: B,
@@ -181,7 +180,7 @@ fn fast_asset_rejected_by_non_owner_even_with_permissive_window() {
 
 #[test]
 fn non_fast_asset_still_rejected_when_not_active_investigator() {
-    let window = a_turn_begins_window(seat(2).resources(5).hand([HOLY_ROSARY]));
+    let window = a_turn_begins_window(seat(2).resources(5).hand([holy_rosary::CODE]));
     assert_window_offers_as_glass(&window);
     let session = window.submit_off_menu(&TurnAction::PlayCard {
         investigator: B,
@@ -203,7 +202,7 @@ fn non_fast_asset_still_rejected_when_not_active_investigator() {
 fn fast_asset_still_playable_by_active_investigator_during_investigation() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).resources(5).hand([MAGNIFYING_GLASS]))
+        .with_seat(seat(1).resources(5).hand([magnifying_glass::CODE]))
         .open_turn(A)
         .session()
         .take(&TurnAction::PlayCard {
@@ -217,7 +216,7 @@ fn fast_asset_still_playable_by_active_investigator_during_investigation() {
         session.state().investigators[&A]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(MAGNIFYING_GLASS)),
+            .any(|c| c.code == CardCode::new(magnifying_glass::CODE)),
         "Magnifying Glass should be in play",
     );
 }
@@ -233,7 +232,7 @@ fn board_with_beat_cop(moment: fn(GameStateBuilder) -> GameStateBuilder) -> Game
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_seat(seat(1))
-            .with_seat(seat(2).at(HERE).in_play([BEAT_COP]))
+            .with_seat(seat(2).at(HERE).in_play([beat_cop::CODE]))
             .with_seating([A, B])
             .with_location(test_support::location(HERE))
             .with_enemy(enemy)
@@ -243,7 +242,7 @@ fn board_with_beat_cop(moment: fn(GameStateBuilder) -> GameStateBuilder) -> Game
 
 /// The anchor of B's Beat Cop.
 fn beat_cop(state: &GameState) -> OptionTarget {
-    state.card(B, BEAT_COP)
+    state.card(B, beat_cop::CODE)
 }
 
 /// Beat Cop's `[fast]` ability is index 1 (index 0 is its constant
@@ -251,7 +250,7 @@ fn beat_cop(state: &GameState) -> OptionTarget {
 fn beat_cop_fast(state: &GameState) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: B,
-        source: AbilitySource::InPlay(state.in_play(B, BEAT_COP)),
+        source: AbilitySource::InPlay(state.in_play(B, beat_cop::CODE)),
         address: AbilityAddress::Printed(1),
     }
 }
@@ -296,8 +295,8 @@ fn a_fast_play_clears_an_earlier_pass_in_the_window() {
     let window = mythos_after_draws_window(
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
-            .with_seat(seat(1).at(HERE).in_play([BEAT_COP]))
-            .with_seat(seat(2).at(HERE).in_play([BEAT_COP]))
+            .with_seat(seat(1).at(HERE).in_play([beat_cop::CODE]))
+            .with_seat(seat(2).at(HERE).in_play([beat_cop::CODE]))
             .with_seating([A, B])
             .with_location(test_support::location(HERE))
             .with_enemy(enemy)
@@ -352,7 +351,7 @@ fn fast_event_play_only_during_turn_rejected_outside_investigation() {
                 seat(1)
                     .resources(5)
                     .at(HERE)
-                    .hand([WORKING_A_HUNCH, MAGNIFYING_GLASS]),
+                    .hand([working_a_hunch::CODE, magnifying_glass::CODE]),
             )
             .with_location(location)
             .with_seating([A]),
@@ -373,8 +372,8 @@ fn fast_event_play_only_during_turn_rejected_outside_investigation() {
     assert_eq!(
         session.state().investigators[&A].hand,
         [
-            CardCode::new(WORKING_A_HUNCH),
-            CardCode::new(MAGNIFYING_GLASS)
+            CardCode::new(working_a_hunch::CODE),
+            CardCode::new(magnifying_glass::CODE)
         ],
         "card stays in hand on reject",
     );
@@ -388,7 +387,7 @@ fn fast_event_play_only_during_turn_rejected_for_non_owner() {
     // cannot play it — it is not inv 2's turn. The `play_only_during_turn`
     // gate requires the *active* investigator, so a non-owner is
     // rejected even in a permissive window.
-    let window = a_turn_begins_window(seat(2).resources(5).at(HERE).hand([WORKING_A_HUNCH]));
+    let window = a_turn_begins_window(seat(2).resources(5).at(HERE).hand([working_a_hunch::CODE]));
     assert_window_offers_as_glass(&window);
     let session = window.submit_off_menu(&TurnAction::PlayCard {
         investigator: B,
@@ -408,7 +407,7 @@ fn fast_asset_rejected_by_owner_outside_investigation_with_no_window() {
     let drawing = mythos_encounter_draw(
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
-            .with_seat(seat(1).resources(5).hand([MAGNIFYING_GLASS]))
+            .with_seat(seat(1).resources(5).hand([magnifying_glass::CODE]))
             .with_seating([A]),
     )
     .session();
@@ -517,9 +516,6 @@ fn corpus_zero_action_ability_is_offered_by_an_engine_opened_player_window() {
 /// exactly what a ST.1 player window is.
 #[test]
 fn corpus_zero_action_abilities_are_offered_once_per_ability_not_once_per_card() {
-    const HYPERAWARENESS: &str = "01034";
-    const PHYSICAL_TRAINING: &str = "01017";
-
     // Mythos, so the window is the only thing that can permit the activations
     // (investigator 1 is not acting in an Investigation turn).
     let opened = mythos_encounter_draw(
@@ -528,7 +524,7 @@ fn corpus_zero_action_abilities_are_offered_once_per_ability_not_once_per_card()
             .with_seat(
                 seat(1)
                     .resources(5)
-                    .in_play([HYPERAWARENESS, PHYSICAL_TRAINING]),
+                    .in_play([hyperawareness::CODE, physical_training::CODE]),
             )
             .with_seating([A])
             .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)])),
@@ -537,8 +533,8 @@ fn corpus_zero_action_abilities_are_offered_once_per_ability_not_once_per_card()
     .test_skill(A, SkillKind::Willpower, 4);
 
     // The skill test parks at its ST.1 player window.
-    let hyperawareness = opened.state().card(A, HYPERAWARENESS);
-    let physical_training = opened.state().card(A, PHYSICAL_TRAINING);
+    let hyperawareness = opened.state().card(A, hyperawareness::CODE);
+    let physical_training = opened.state().card(A, physical_training::CODE);
     assert_eq!(
         offered_anchors(&opened),
         vec![

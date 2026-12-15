@@ -7,6 +7,8 @@
 use card_dsl::card_data::{
     CardKind, HealthValue, Prey, PreyDirection, PreyMeasure, SkillKind, Spawn, SpawnLocation,
 };
+use cards::codes;
+use cards::impls::{attic, cellar, mob_enforcer, silver_twilight_acolyte, stubborn_detective};
 
 fn enemy(code: &str) -> CardKind {
     cards::by_code(code)
@@ -28,7 +30,7 @@ fn ghoul_priest_full_profile() {
         retaliate,
         prey,
         ..
-    } = enemy("01116")
+    } = enemy(codes::GHOUL_PRIEST)
     else {
         panic!("01116 is an enemy")
     };
@@ -53,7 +55,7 @@ fn ghoul_priest_carries_ghoul_and_elite_traits() {
     // (the enemy keeps no copy). "Elite" is modeled
     // as a trait, not a keyword — the Rules Reference has no standalone
     // Elite rule; card effects key off it as "non-Elite".
-    let meta = cards::by_code("01116").expect("Ghoul Priest in corpus");
+    let meta = cards::by_code(codes::GHOUL_PRIEST).expect("Ghoul Priest in corpus");
     assert!(
         meta.traits.iter().any(|t| t == "Ghoul"),
         "{:?}",
@@ -76,7 +78,7 @@ fn flesh_eater_spawns_at_attic() {
         health,
         spawn,
         ..
-    } = enemy("01118")
+    } = enemy(codes::FLESH_EATER)
     else {
         panic!("enemy")
     };
@@ -85,7 +87,7 @@ fn flesh_eater_spawns_at_attic() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific("01113".to_owned()),
+            location: SpawnLocation::Specific(attic::CODE.to_owned()),
         }),
     );
 }
@@ -99,7 +101,7 @@ fn icy_ghoul_spawns_at_cellar() {
         horror,
         spawn,
         ..
-    } = enemy("01119")
+    } = enemy(codes::ICY_GHOUL)
     else {
         panic!("enemy")
     };
@@ -107,7 +109,7 @@ fn icy_ghoul_spawns_at_cellar() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific("01114".to_owned()),
+            location: SpawnLocation::Specific(cellar::CODE.to_owned()),
         }),
     );
 }
@@ -125,7 +127,7 @@ fn ghoul_minion_is_plain() {
         prey,
         quantity,
         ..
-    } = enemy("01160")
+    } = enemy(codes::GHOUL_MINION)
     else {
         panic!("enemy")
     };
@@ -146,7 +148,7 @@ fn ravenous_ghoul_prey_lowest_remaining_health() {
         horror,
         prey,
         ..
-    } = enemy("01161")
+    } = enemy(codes::RAVENOUS_GHOUL)
     else {
         panic!("enemy")
     };
@@ -170,7 +172,7 @@ fn swarm_of_rats_is_a_hunter() {
         hunter,
         quantity,
         ..
-    } = enemy("01159")
+    } = enemy(codes::SWARM_OF_RATS)
     else {
         panic!("enemy")
     };
@@ -191,7 +193,11 @@ fn acolyte_carries_its_unmodelled_spawn_clause_not_a_missing_one() {
     // spawn instruction, it spawns engaged with the investigator who drew
     // it."). Wizard of the Order 01170 and Servant of Many Mouths 02224
     // print the same clause.
-    for code in ["01169", "01170", "02224"] {
+    for code in [
+        codes::ACOLYTE,
+        codes::WIZARD_OF_THE_ORDER,
+        codes::SERVANT_OF_MANY_MOUTHS,
+    ] {
         let CardKind::Enemy { spawn, .. } = enemy(code) else {
             panic!("{code} is an enemy")
         };
@@ -210,7 +216,7 @@ fn ghoul_minion_prints_no_spawn_line_and_carries_none() {
     // The other half of the unmodelled-clause distinction: Ghoul
     // Minion 01160's printed text bears no "Spawn" precursor, so `None` here
     // genuinely means "spawns engaged with the drawing investigator".
-    let meta = cards::by_code("01160").expect("Ghoul Minion in corpus");
+    let meta = cards::by_code(codes::GHOUL_MINION).expect("Ghoul Minion in corpus");
     assert!(
         !meta.text.as_deref().unwrap_or_default().contains("Spawn"),
         "fixture assumption: 01160 prints no Spawn line, got {:?}",
@@ -228,7 +234,11 @@ fn ghoul_minion_prints_no_spawn_line_and_carries_none() {
 /// guards the regeneration that carries `Prey::BearerOnly`.
 #[test]
 fn basic_weakness_enemies_hunt_their_bearer_only() {
-    for code in ["01101", "01102", "01103"] {
+    for code in [
+        mob_enforcer::CODE,
+        silver_twilight_acolyte::CODE,
+        stubborn_detective::CODE,
+    ] {
         let CardKind::Enemy { prey, hunter, .. } = enemy(code) else {
             panic!("{code} is an enemy")
         };

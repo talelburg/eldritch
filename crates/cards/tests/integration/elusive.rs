@@ -16,6 +16,7 @@
 //! > - You must move when you play Elusive, as it is not a 'may' effect, unless
 //! >   there is no legal place to move to or a rule effect forbids movement.
 
+use cards::impls::{barricade, beat_cop, elusive, magnifying_glass};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -30,7 +31,6 @@ use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 use crate::common::with_attic;
 
-const ELUSIVE: &str = "01050";
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, left behind at `HERE`.
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -44,12 +44,9 @@ const UNREVEALED: LocationId = LocationId(13);
 /// A revealed location with an enemy at it.
 const OCCUPIED: LocationId = LocationId(14);
 
-const BARRICADE: &str = "01038";
-/// Beat Cop (01018): its `[fast]` ability keeps the Enemy phase's player
-/// window standing.
-const BEAT_COP: &str = "01018";
-/// Magnifying Glass (01030): a Fast asset, so its owner's window offers it.
-const MAGNIFYING_GLASS: &str = "01030";
+// Beat Cop (01018): its `[fast]` ability keeps the Enemy phase's player
+// window standing.
+// Magnifying Glass (01030): a Fast asset, so its owner's window offers it.
 
 const PLAY: TurnAction = TurnAction::PlayCard {
     investigator: INV,
@@ -64,7 +61,13 @@ fn board(
 ) -> GameStateBuilder {
     let mut builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).hand([ELUSIVE]).resources(2).actions(3))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .hand([elusive::CODE])
+                .resources(2)
+                .actions(3),
+        )
         .with_location(location(HERE));
     for location in locations {
         builder = builder.with_location(location);
@@ -127,7 +130,7 @@ fn both_engaged_enemies_are_disengaged_and_stay_ready() {
     assert_eq!(inv.damage(), 0, "no attack of opportunity");
     assert_eq!(inv.actions_remaining, 3, "a Fast play spends no action");
     assert_eq!(inv.resources, 0, "cost 2 paid");
-    assert_eq!(inv.discard, vec![CardCode::new(ELUSIVE)]);
+    assert_eq!(inv.discard, vec![CardCode::new(elusive::CODE)]);
 }
 
 #[test]
@@ -189,7 +192,7 @@ fn with_no_destination_you_stay_and_the_disengaged_enemies_engage_you_again() {
     }
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(ELUSIVE)],
+        vec![CardCode::new(elusive::CODE)],
         "the card still resolved"
     );
 }
@@ -229,7 +232,7 @@ const ELUSIVE_IN_HAND: OptionTarget = OptionTarget::HandCard {
 fn not_playable_in_another_investigators_turn() {
     let other = InvestigatorId(2);
     let window = board([location(THERE)], [])
-        .with_seat(seat(2).at(HERE).hand([MAGNIFYING_GLASS]).resources(1))
+        .with_seat(seat(2).at(HERE).hand([magnifying_glass::CODE]).resources(1))
         .with_seating([INV, other])
         .with_phase(Phase::Investigation)
         .with_active_investigator(other)
@@ -259,9 +262,9 @@ fn not_playable_in_the_enemy_phase() {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand([ELUSIVE])
+                .hand([elusive::CODE])
                 .resources(2)
-                .in_play([BEAT_COP]),
+                .in_play([beat_cop::CODE]),
         )
         .with_location(location(HERE))
         .with_location(location(THERE))
@@ -285,7 +288,7 @@ fn the_move_fires_leave_and_enter_timing() {
     // location: Discard Barricade." The Attic 01113 as the lone destination:
     // "Forced - After you enter the Attic: Take 1 horror."
     let here = location(HERE).attachments([CardInPlay::enter_play(
-        CardCode::new(BARRICADE),
+        CardCode::new(barricade::CODE),
         CardInstanceId(900),
         Owner::Investigator(INV),
     )]);
@@ -296,7 +299,7 @@ fn the_move_fires_leave_and_enter_timing() {
     assert_eq!(location_of(&session), Some(attic));
     assert_event_sequence!(
         session.events(),
-        Event::CardDiscarded { code, .. } if code.as_str() == BARRICADE,
+        Event::CardDiscarded { code, .. } if code.as_str() == barricade::CODE,
         Event::InvestigatorMoved { to, .. } if *to == attic,
     );
     assert!(

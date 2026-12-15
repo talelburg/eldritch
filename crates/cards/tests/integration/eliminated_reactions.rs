@@ -10,6 +10,8 @@
 //!
 //! Integration test so it can run against `cards::TEST_REGISTRIES`.
 
+use cards::codes;
+use cards::impls::{emergency_cache, roland_banks, the_barrier};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, TimingEvent};
@@ -32,7 +34,7 @@ fn roland_defeats_an_enemy(status: Status) -> TestSession {
     let study = location(HERE).clues(1);
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).as_card("01001").at(HERE).status(status))
+        .with_seat(seat(1).as_card(roland_banks::CODE).at(HERE).status(status))
         .with_seat(seat(2).at(HERE))
         .with_location(study)
         .with_seating([SEAT_1, SEAT_2])
@@ -41,7 +43,7 @@ fn roland_defeats_an_enemy(status: Status) -> TestSession {
         .fire_at(TimingEvent::EnemyDefeated {
             enemy: EnemyId(100),
             by: Some(SEAT_1),
-            code: CardCode::new("01160"),
+            code: CardCode::new(codes::GHOUL_MINION),
         })
 }
 
@@ -81,11 +83,11 @@ fn barrier_table_with_seat_1_eliminated() -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).status(Status::Defeated))
         // A spare deck card so Upkeep step 4.4's draw has something to take.
-        .with_seat(seat(2).at(HALLWAY).clues(6).deck(["01088"]))
-        .with_location(location(HALLWAY).as_card("01112"))
+        .with_seat(seat(2).at(HALLWAY).clues(6).deck([emergency_cache::CODE]))
+        .with_location(location(HALLWAY).as_card(codes::HALLWAY))
         .with_seating([SEAT_1, SEAT_2])
         .open_turn(SEAT_2)
-        .with_act_deck(["01109"])
+        .with_act_deck([the_barrier::CODE])
         .session()
 }
 

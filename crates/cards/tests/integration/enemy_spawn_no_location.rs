@@ -12,6 +12,7 @@
 //! in play (i.e. while you're at the Study), place that enemy card into the
 //! encounter discard pile without any further effects."
 
+use cards::codes;
 use cards::TEST_REGISTRIES;
 use game_core::state::{
     CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
@@ -19,10 +20,8 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, TestSession};
 
-/// Flesh-Eater (01118) — Core enemy, "Spawn - Attic" (location 01113).
-const FLESH_EATER: &str = "01118";
-/// The Study (01111) — The Gathering's starting location.
-const STUDY: &str = "01111";
+// Flesh-Eater (01118) — Core enemy, "Spawn - Attic" (location 01113).
+// The Study (01111) — The Gathering's starting location.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(20);
@@ -33,7 +32,7 @@ fn drawing(top: &str) -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
-        .with_location(test_support::location(HERE).as_card(STUDY))
+        .with_location(test_support::location(HERE).as_card(codes::STUDY))
         .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
@@ -48,7 +47,7 @@ fn drawing(top: &str) -> GameState {
 fn enemy_with_offboard_spawn_location_is_discarded_not_rejected() {
     // Investigator at the Study; the Attic (Flesh-Eater's spawn location) is
     // NOT in play. Flesh-Eater on top of the encounter deck.
-    let session = TestSession::new(drawing(FLESH_EATER), TEST_REGISTRIES).confirm();
+    let session = TestSession::new(drawing(codes::FLESH_EATER), TEST_REGISTRIES).confirm();
 
     // An off-board spawn location must not reject the draw: play runs on out
     // of the Mythos phase to the turn.
@@ -61,7 +60,7 @@ fn enemy_with_offboard_spawn_location_is_discarded_not_rejected() {
         session
             .state()
             .encounter_discard
-            .contains(&CardCode::new(FLESH_EATER)),
+            .contains(&CardCode::new(codes::FLESH_EATER)),
         "the enemy card is placed in the encounter discard pile (RR p.24)",
     );
 }

@@ -13,6 +13,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::knife;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -23,7 +24,6 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 
-const KNIFE: &str = "01086";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
@@ -38,7 +38,7 @@ fn attack(index: u8) -> TestSession {
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Combat, 3)
-                .in_play([KNIFE]),
+                .in_play([knife::CODE]),
         )
         .with_location(test_support::location(HERE))
         .with_enemy(
@@ -50,7 +50,7 @@ fn attack(index: u8) -> TestSession {
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session();
-    let source = AbilitySource::InPlay(session.state().in_play(INV, KNIFE));
+    let source = AbilitySource::InPlay(session.state().in_play(INV, knife::CODE));
     let session = session
         .take(&TurnAction::ActivateAbility {
             investigator: INV,
@@ -75,7 +75,7 @@ fn the_plain_attack_gets_one_combat_and_keeps_knife() {
     assert!(inv
         .cards_in_play
         .iter()
-        .any(|c| c.code == CardCode::new(KNIFE)));
+        .any(|c| c.code == CardCode::new(knife::CODE)));
     assert!(inv.discard.is_empty());
 }
 
@@ -90,14 +90,14 @@ fn discarding_knife_gets_two_combat_and_one_extra_damage() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.actions_remaining, 2, "1 of 3 actions spent");
     assert!(inv.cards_in_play.is_empty());
-    assert_eq!(inv.discard, [CardCode::new(KNIFE)]);
+    assert_eq!(inv.discard, [CardCode::new(knife::CODE)]);
 }
 
 #[test]
 fn the_turn_menu_tells_knifes_two_fights_apart() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).in_play([KNIFE]))
+        .with_seat(seat(1).at(HERE).in_play([knife::CODE]))
         .with_location(test_support::location(HERE))
         .with_enemy(test_support::enemy(ENEMY).engaged_with(INV))
         .open_turn(INV)

@@ -11,6 +11,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::look_what_i_found;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -20,8 +21,6 @@ use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, TestSession};
-
-const LOOK_WHAT_I_FOUND: &str = "01079";
 
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.
@@ -40,7 +39,7 @@ fn board(intellect: i8, clues: u8) -> TestSession {
                 .at(HERE)
                 .skill(SkillKind::Intellect, intellect)
                 .resources(5)
-                .hand([LOOK_WHAT_I_FOUND]),
+                .hand([look_what_i_found::CODE]),
         )
         .with_location(study)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -51,7 +50,7 @@ fn board(intellect: i8, clues: u8) -> TestSession {
 fn in_hand() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(LOOK_WHAT_I_FOUND),
+        code: CardCode::new(look_what_i_found::CODE),
     }
 }
 
@@ -64,7 +63,7 @@ fn investigate(session: TestSession) -> TestSession {
 fn still_in_hand(session: &TestSession) -> bool {
     session.state().investigators[&INV]
         .hand
-        .contains(&CardCode::new(LOOK_WHAT_I_FOUND))
+        .contains(&CardCode::new(look_what_i_found::CODE))
 }
 
 #[test]
@@ -114,7 +113,12 @@ fn it_discovers_only_the_clues_the_location_has() {
 fn another_investigators_failure_does_not_offer_it() {
     let done = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).resources(5).hand([LOOK_WHAT_I_FOUND]))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .resources(5)
+                .hand([look_what_i_found::CODE]),
+        )
         .with_seat(seat(2).at(HERE).skill(SkillKind::Intellect, 2))
         .with_seating([INV, OTHER])
         .with_location(test_support::location(HERE).shroud(4).clues(3))

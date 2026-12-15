@@ -22,6 +22,7 @@
 //! The Forced experience clause is not modelled, so it is untested here.
 //! TODO(#1062): earn 2 fewer experience below 6 resources.
 
+use cards::impls::{dissonant_voices, hospital_debts};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::event::Event;
@@ -32,10 +33,8 @@ use game_core::state::{
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
 
-const HOSPITAL_DEBTS: &str = "01011";
-/// *"**Revelation** - Put Dissonant Voices into play in your threat area."*: an
-/// encounter card drawn with no choice to make.
-const DISSONANT_VOICES: &str = "01165";
+// Dissonant Voices 01165: *"**Revelation** - Put Dissonant Voices into play in your threat area."*: an
+// encounter card drawn with no choice to make.
 
 /// The bearer, standing in for "Skids".
 const SKIDS: InvestigatorId = InvestigatorId(1);
@@ -57,7 +56,7 @@ fn board(friend_at: LocationId, active: InvestigatorId) -> TestSession {
                 .at(HERE)
                 .actions(3)
                 .resources(5)
-                .threat_area([HOSPITAL_DEBTS]),
+                .threat_area([hospital_debts::CODE]),
         )
         .with_seat(seat(2).at(friend_at).actions(3).resources(5))
         .with_seating([SKIDS, FRIEND])
@@ -69,7 +68,7 @@ fn board(friend_at: LocationId, active: InvestigatorId) -> TestSession {
 fn trigger(state: &GameState, investigator: InvestigatorId) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator,
-        source: AbilitySource::InPlay(state.in_play(SKIDS, HOSPITAL_DEBTS)),
+        source: AbilitySource::InPlay(state.in_play(SKIDS, hospital_debts::CODE)),
         // Printed index 1: index 0 is the Revelation.
         address: AbilityAddress::Printed(1),
     }
@@ -86,7 +85,7 @@ fn paid(state: &GameState) -> u8 {
     state.investigators[&SKIDS]
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == HOSPITAL_DEBTS)
+        .find(|c| c.code.as_str() == hospital_debts::CODE)
         .expect("Hospital Debts is in Skids' threat area")
         .resources
 }
@@ -126,7 +125,7 @@ fn revelation_puts_it_into_the_drawers_threat_area() {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([SKIDS])
-        .with_encounter_deck([HOSPITAL_DEBTS])
+        .with_encounter_deck([hospital_debts::CODE])
         .session();
     drawing.assert_at_encounter_draw();
 
@@ -134,7 +133,7 @@ fn revelation_puts_it_into_the_drawers_threat_area() {
     // the next player window, which is where the session rests.
     let window = drawing.confirm();
     assert_eq!(
-        window.offered_at(&window.state().card(SKIDS, HOSPITAL_DEBTS)),
+        window.offered_at(&window.state().card(SKIDS, hospital_debts::CODE)),
         1,
         "the zero-action ability is offered in the window as soon as the card is in play"
     );
@@ -145,7 +144,7 @@ fn revelation_puts_it_into_the_drawers_threat_area() {
         !state
             .encounter_discard
             .iter()
-            .any(|c| c.as_str() == HOSPITAL_DEBTS),
+            .any(|c| c.as_str() == hospital_debts::CODE),
         "it stays in play rather than being discarded after its revelation"
     );
 }
@@ -169,7 +168,7 @@ fn triggering_it_moves_one_resource_from_your_pool_onto_it() {
         "a [fast] ability costs no action"
     );
 
-    let debts = state.in_play(SKIDS, HOSPITAL_DEBTS);
+    let debts = state.in_play(SKIDS, hospital_debts::CODE);
     assert_event_sequence!(
         session.events(),
         Event::ResourcesMovedToCard {
@@ -293,7 +292,7 @@ fn both_triggers_spent_in_one_phase_leave_none_in_the_next() {
 #[test]
 fn the_next_round_offers_it_again() {
     let spent = pay_in(pay_in(board(THERE, SKIDS), SKIDS), SKIDS).edit_state(|state| {
-        state.encounter_deck = [DISSONANT_VOICES, DISSONANT_VOICES]
+        state.encounter_deck = [dissonant_voices::CODE, dissonant_voices::CODE]
             .map(CardCode::new)
             .into();
     });
@@ -304,7 +303,7 @@ fn the_next_round_offers_it_again() {
     let window = session.confirm().confirm();
     assert_eq!(window.state().round, round + 1);
     assert_eq!(
-        window.offered_at(&window.state().card(SKIDS, HOSPITAL_DEBTS)),
+        window.offered_at(&window.state().card(SKIDS, hospital_debts::CODE)),
         1,
         "{:?}",
         window.prompt()

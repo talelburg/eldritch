@@ -10,6 +10,7 @@
 //! > their threat area may trigger the [action][action] to discard Haunted, as
 //! > per the FAQ [V1.0, section 2.1].
 
+use cards::impls::{haunted, holy_rosary};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -21,9 +22,7 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 
-const HAUNTED: &str = "01098";
-/// Holy Rosary 01059 — a non-weakness filler for the rest of the deck.
-const HOLY_ROSARY: &str = "01059";
+// Holy Rosary 01059 — a non-weakness filler for the rest of the deck.
 
 const BEARER: InvestigatorId = InvestigatorId(1);
 const NEIGHBOUR: InvestigatorId = InvestigatorId(2);
@@ -54,12 +53,11 @@ fn draw_haunted() -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_seat(
-            seat(1)
-                .at(HERE)
-                .actions(3)
-                .deck([HAUNTED, HOLY_ROSARY, HOLY_ROSARY]),
-        )
+        .with_seat(seat(1).at(HERE).actions(3).deck([
+            haunted::CODE,
+            holy_rosary::CODE,
+            holy_rosary::CODE,
+        ]))
         .open_turn(BEARER)
         .session()
         .take(&TurnAction::Draw {
@@ -73,7 +71,7 @@ fn haunted_in_play(turn: InvestigatorId) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_seat(seat(1).at(HERE).threat_area([HAUNTED]))
+        .with_seat(seat(1).at(HERE).threat_area([haunted::CODE]))
         .with_seat(seat(2).at(HERE))
         .open_turn(turn)
         .session()
@@ -86,11 +84,11 @@ fn drawn_from_the_deck_it_lands_in_the_drawers_threat_area() {
     let session = draw_haunted();
     session.assert_at_turn_menu(BEARER);
     let inv = &session.state().investigators[&BEARER];
-    assert!(!inv.hand.iter().any(|c| c.as_str() == HAUNTED));
+    assert!(!inv.hand.iter().any(|c| c.as_str() == haunted::CODE));
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == HAUNTED)
+        .find(|c| c.code.as_str() == haunted::CODE)
         .expect("Haunted is in the threat area");
     assert_eq!(placed.owner, Owner::Investigator(BEARER));
 }
@@ -121,7 +119,7 @@ fn a_neighbour_at_the_same_location_is_unaffected() {
 #[test]
 fn a_co_located_investigator_discards_it_with_two_actions() {
     let session = haunted_in_play(NEIGHBOUR);
-    let source = AbilitySource::InPlay(session.state().in_play(BEARER, HAUNTED));
+    let source = AbilitySource::InPlay(session.state().in_play(BEARER, haunted::CODE));
     let session = session.take(&TurnAction::ActivateAbility {
         investigator: NEIGHBOUR,
         source,
@@ -134,12 +132,12 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
     assert!(state.investigators[&BEARER].threat_area.is_empty());
     assert_eq!(
         state.investigators[&BEARER].discard,
-        vec![CardCode::new(HAUNTED)]
+        vec![CardCode::new(haunted::CODE)]
     );
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::ThreatArea, to: DiscardPile::Investigator(BEARER) }
-            if code.as_str() == HAUNTED
+            if code.as_str() == haunted::CODE
     );
     for kind in SKILLS {
         assert_eq!(skill(state, BEARER, kind), 3, "{kind:?}");

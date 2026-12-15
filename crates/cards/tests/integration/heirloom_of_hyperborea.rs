@@ -24,23 +24,20 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::dsl::EventTiming;
+use cards::impls::{
+    dark_memory, dodge, emergency_cache, guts, heirloom_of_hyperborea, scrying, whats_going_on,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 
-const HEIRLOOM: &str = "01012";
-/// Event. `Spell.`
-const DARK_MEMORY: &str = "01013";
-/// Asset. `Spell.`
-const SCRYING: &str = "01061";
-/// Event. `Supply.`, not a Spell.
-const EMERGENCY_CACHE: &str = "01088";
-/// Fast event. `Tactic.`, not a Spell, played from a reaction window.
-const DODGE: &str = "01023";
-/// Deck filler, the card Heirloom draws.
-const GUTS: &str = "01089";
+// Dark Memory 01013: an event. `Spell.`
+// Scrying 01061: an asset. `Spell.`
+// Emergency Cache 01088: an event. `Supply.`, not a Spell.
+// Dodge 01023: a fast event. `Tactic.`, not a Spell, played from a reaction window.
+// Guts 01089: deck filler, the card Heirloom draws.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -52,10 +49,10 @@ const ATTACKER: EnemyId = EnemyId(7);
 fn agnes(hand: &[&str]) -> Seat {
     seat(1)
         .at(HERE)
-        .in_play([HEIRLOOM])
+        .in_play([heirloom_of_hyperborea::CODE])
         .hand(hand.iter().copied())
         .resources(5)
-        .deck([GUTS])
+        .deck([guts::CODE])
 }
 
 /// `investigator`'s open turn at `HERE`, solo, with The Gathering's first
@@ -66,7 +63,7 @@ fn board(investigator: Seat) -> TestSession {
         .with_location(test_support::location(HERE))
         .with_seat(investigator)
         .open_turn(INV)
-        .with_agenda_deck(["01105"])
+        .with_agenda_deck([whats_going_on::CODE])
         .session()
 }
 
@@ -76,18 +73,18 @@ const PLAY_FIRST: TurnAction = TurnAction::PlayCard {
 };
 
 fn heirloom(session: &TestSession, holder: InvestigatorId) -> OptionTarget {
-    session.state().card(holder, HEIRLOOM)
+    session.state().card(holder, heirloom_of_hyperborea::CODE)
 }
 
 #[test]
 fn playing_a_spell_event_offers_the_draw_once_it_is_in_the_discard_pile() {
-    let s = board(agnes(&[DARK_MEMORY])).take(&PLAY_FIRST);
+    let s = board(agnes(&[dark_memory::CODE])).take(&PLAY_FIRST);
 
     // The window is open, and Dark Memory has resolved in full: its doom is on
     // the agenda and the card is in the discard pile.
     assert_eq!(s.offered_at(&heirloom(&s, INV)), 1, "Heirloom is offered");
     let inv = &s.state().investigators[&INV];
-    assert_eq!(inv.discard, vec![CardCode::new(DARK_MEMORY)]);
+    assert_eq!(inv.discard, vec![CardCode::new(dark_memory::CODE)]);
     assert_eq!(s.state().agenda_doom, 1);
     // *"After you play"*: the Spell is already resolved before either cell
     // opens, so the board is the same in both.
@@ -98,19 +95,21 @@ fn playing_a_spell_event_offers_the_draw_once_it_is_in_the_discard_pile() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(GUTS)],
+        vec![CardCode::new(guts::CODE)],
         "Heirloom drew 1 card",
     );
 }
 
 #[test]
 fn playing_a_spell_asset_offers_the_draw_once_it_is_in_play() {
-    let s = board(agnes(&[SCRYING])).take(&PLAY_FIRST);
+    let s = board(agnes(&[scrying::CODE])).take(&PLAY_FIRST);
 
     assert_eq!(s.offered_at(&heirloom(&s, INV)), 1, "Heirloom is offered");
     let in_play = &s.state().investigators[&INV].cards_in_play;
     assert!(
-        in_play.iter().any(|c| c.code == CardCode::new(SCRYING)),
+        in_play
+            .iter()
+            .any(|c| c.code == CardCode::new(scrying::CODE)),
         "Scrying is already in play when the window opens",
     );
 
@@ -119,19 +118,19 @@ fn playing_a_spell_asset_offers_the_draw_once_it_is_in_play() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(GUTS)],
+        vec![CardCode::new(guts::CODE)],
         "Heirloom drew 1 card",
     );
 }
 
 #[test]
 fn playing_a_card_that_is_not_a_spell_offers_nothing() {
-    let s = board(agnes(&[EMERGENCY_CACHE])).take(&PLAY_FIRST);
+    let s = board(agnes(&[emergency_cache::CODE])).take(&PLAY_FIRST);
 
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].discard,
-        vec![CardCode::new(EMERGENCY_CACHE)],
+        vec![CardCode::new(emergency_cache::CODE)],
         "the play itself completed",
     );
     assert!(
@@ -148,8 +147,13 @@ fn another_investigators_spell_offers_nothing() {
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_location(test_support::location(HERE))
-            .with_seat(seat(1).at(HERE).hand([SCRYING]).resources(5))
-            .with_seat(seat(2).at(HERE).in_play([HEIRLOOM]).deck([GUTS]))
+            .with_seat(seat(1).at(HERE).hand([scrying::CODE]).resources(5))
+            .with_seat(
+                seat(2)
+                    .at(HERE)
+                    .in_play([heirloom_of_hyperborea::CODE])
+                    .deck([guts::CODE]),
+            )
             .with_seating([INV, INV2])
             .open_turn(INV)
             .build(),
@@ -177,13 +181,13 @@ fn a_non_spell_played_from_a_reaction_window_offers_nothing() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_seat(agnes(&[DODGE]))
+        .with_seat(agnes(&[dodge::CODE]))
         .with_enemy(attacker.engaged_with(INV))
         .open_turn(INV)
         .build();
     let dodge = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(DODGE),
+        code: CardCode::new(dodge::CODE),
     };
 
     let s = TestSession::new(state, TEST_REGISTRIES)
@@ -193,7 +197,7 @@ fn a_non_spell_played_from_a_reaction_window_offers_nothing() {
     let inv = &s.state().investigators[&INV];
     assert_eq!(inv.damage(), 0, "the attack is still cancelled");
     assert_eq!(inv.horror(), 0, "the attack is still cancelled");
-    assert!(inv.discard.contains(&CardCode::new(DODGE)));
+    assert!(inv.discard.contains(&CardCode::new(dodge::CODE)));
     // The round ran on into the next Mythos without stopping for Heirloom.
     s.assert_at_encounter_draw();
 }

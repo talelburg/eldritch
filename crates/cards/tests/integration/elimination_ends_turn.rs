@@ -24,6 +24,7 @@
 //! it is listed in `data/arkhamdb-faq/no-rulings.txt`.
 
 use crate::common::attacker;
+use cards::impls::emergency_cache;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
@@ -33,8 +34,7 @@ use game_core::scenario::ScenarioEnding;
 use game_core::state::{Continuation, GameStateBuilder, InvestigatorId, LocationId, Phase, Status};
 use game_core::test_support::{self, seat, TestSession};
 
-/// Emergency Cache (01088): non-fast event → playing it provokes.
-const EMERGENCY_CACHE: &str = "01088";
+// Emergency Cache (01088): non-fast event → playing it provokes.
 
 const DYING: InvestigatorId = InvestigatorId(1);
 const SURVIVOR: InvestigatorId = InvestigatorId(2);
@@ -51,7 +51,7 @@ fn board(seating: &[InvestigatorId]) -> GameStateBuilder {
         .with_location(test_support::location(HERE))
         .with_location(test_support::location(ELSEWHERE))
         // 7 + 3 ≥ 8 = max_health
-        .with_seat(seat(1).at(HERE).hand([EMERGENCY_CACHE]).harm(7, 0));
+        .with_seat(seat(1).at(HERE).hand([emergency_cache::CODE]).harm(7, 0));
     let builder = if seating.contains(&SURVIVOR) {
         builder.with_seat(seat(2).at(ELSEWHERE))
     } else {

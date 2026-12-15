@@ -12,6 +12,9 @@
 //! a second copy of the card, you gain a further additional action."*
 
 use crate::common::attacker;
+use cards::impls::{
+    ancient_evils, beat_cop, emergency_cache, leo_de_luca, rise_of_the_ghouls, skids_otoole,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::{self, ActionsAvailable, EngineOutcome};
@@ -21,15 +24,9 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession};
 
-const LEO: &str = "01048";
-const SKIDS: &str = "01003";
-/// Guardian Ally, to fill the Ally slot ahead of Leo.
-const BEAT_COP: &str = "01018";
-/// *"Place 1 doom on the current agenda."* The next round's encounter draw.
-const ANCIENT_EVILS: &str = "01166";
-const RISE_OF_THE_GHOULS: &str = "01106";
-/// Filler for Upkeep's draw.
-const EMERGENCY_CACHE: &str = "01088";
+// Beat Cop 01018: a Guardian Ally, to fill the Ally slot ahead of Leo.
+// Ancient Evils 01166: *"Place 1 doom on the current agenda."* The next round's encounter draw.
+// Emergency Cache 01088: filler for Upkeep's draw.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const OTHER: InvestigatorId = InvestigatorId(2);
@@ -43,7 +40,7 @@ const PLAY: TurnAction = TurnAction::PlayCard {
 
 /// An investigator at `HERE` with Leo in play.
 fn with_leo() -> Seat {
-    seat(1).at(HERE).in_play([LEO])
+    seat(1).at(HERE).in_play([leo_de_luca::CODE])
 }
 
 /// `investigator`'s open turn at `HERE`.
@@ -77,7 +74,7 @@ fn leo_in_play(state: &GameState) -> bool {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|card| card.code.as_str() == LEO)
+        .any(|card| card.code.as_str() == leo_de_luca::CODE)
 }
 
 /// Run `NativeCx::lose_actions` for them, as Blinding Light 01066's *"lose 1
@@ -142,7 +139,13 @@ fn leos_action_is_unrestricted_and_used_before_a_standard_one() {
 /// and none of them asks which action pool pays for it.
 #[test]
 fn with_leo_and_skids_grant_an_investigator_has_five_actions() {
-    let session = staged(seat(1).as_card(SKIDS).at(HERE).in_play([LEO])).session();
+    let session = staged(
+        seat(1)
+            .as_card(skids_otoole::CODE)
+            .at(HERE)
+            .in_play([leo_de_luca::CODE]),
+    )
+    .session();
     let skids = session.state().investigators[&INV]
         .investigator_card
         .instance_id;
@@ -167,11 +170,17 @@ fn with_leo_and_skids_grant_an_investigator_has_five_actions() {
 /// nothing with him, and the three standard actions and Skids' grant are left.
 #[test]
 fn with_leo_and_skids_grant_leos_is_used_first_without_asking() {
-    let session = staged(seat(1).as_card(SKIDS).at(HERE).in_play([LEO])).session();
+    let session = staged(
+        seat(1)
+            .as_card(skids_otoole::CODE)
+            .at(HERE)
+            .in_play([leo_de_luca::CODE]),
+    )
+    .session();
     let skids = session.state().investigators[&INV]
         .investigator_card
         .instance_id;
-    let leo = session.state().card(INV, LEO);
+    let leo = session.state().card(INV, leo_de_luca::CODE);
     let session = session
         .take(&TurnAction::ActivateAbility {
             investigator: INV,
@@ -204,7 +213,7 @@ fn leo_defeated_after_the_first_action_costs_no_action() {
         // health.
         .with_enemy(attacker(100, 2, 0).engaged_with(INV))
         .session();
-    let leo = session.state().card(INV, LEO);
+    let leo = session.state().card(INV, leo_de_luca::CODE);
     let session = session.take(&RESOURCE).assign([(leo, Share::damage(2))]);
     assert!(!leo_in_play(session.state()), "the attack defeated Leo");
     assert_eq!(standard_actions(session.state()), 3);
@@ -216,7 +225,7 @@ fn leo_defeated_after_the_first_action_costs_no_action() {
 #[test]
 fn leo_defeated_before_any_action_takes_his_grant_with_him() {
     let session = staged(with_leo()).session();
-    let leo = session.state().card(INV, LEO);
+    let leo = session.state().card(INV, leo_de_luca::CODE);
     let session = session
         .take_damage(INV, 2)
         .assign([(leo, Share::damage(2))]);
@@ -229,8 +238,8 @@ fn leo_defeated_before_any_action_takes_his_grant_with_him() {
 /// defeated, the second played: five actions in the turn.
 #[test]
 fn a_second_leo_played_after_the_first_left_play_grants_a_further_action() {
-    let session = staged(with_leo().hand([LEO]).resources(6)).session();
-    let first = session.state().card(INV, LEO);
+    let session = staged(with_leo().hand([leo_de_luca::CODE]).resources(6)).session();
+    let first = session.state().card(INV, leo_de_luca::CODE);
     let session = session.take(&RESOURCE);
     assert_eq!(
         standard_actions(session.state()),
@@ -283,9 +292,9 @@ fn leo_grants_nothing_outside_his_controllers_turn() {
 /// Once per turn, every turn: used this turn, he grants again on the next.
 #[test]
 fn leo_grants_again_on_his_controllers_next_turn() {
-    let session = staged(with_leo().deck([EMERGENCY_CACHE]))
-        .with_agenda_deck([RISE_OF_THE_GHOULS])
-        .with_encounter_deck([ANCIENT_EVILS])
+    let session = staged(with_leo().deck([emergency_cache::CODE]))
+        .with_agenda_deck([rise_of_the_ghouls::CODE])
+        .with_encounter_deck([ancient_evils::CODE])
         .session();
     let session = session.take(&RESOURCE);
     assert_eq!(actions(session.state()), 3, "his action used this turn");
@@ -303,7 +312,7 @@ fn leo_grants_again_on_his_controllers_next_turn() {
 #[test]
 fn horror_soaks_onto_leo() {
     let session = staged(with_leo()).session();
-    let leo = session.state().card(INV, LEO);
+    let leo = session.state().card(INV, leo_de_luca::CODE);
     let session = session
         .take_horror(INV, 2)
         .assign([(leo, Share::horror(2))]);
@@ -319,8 +328,8 @@ fn leo_takes_the_ally_slot() {
     let session = staged(
         seat(1)
             .at(HERE)
-            .in_play([BEAT_COP])
-            .hand([LEO])
+            .in_play([beat_cop::CODE])
+            .hand([leo_de_luca::CODE])
             .resources(6),
     )
     .session()
@@ -332,8 +341,8 @@ fn leo_takes_the_ally_slot() {
             .iter()
             .map(|card| card.code.as_str())
             .collect::<Vec<_>>(),
-        vec![LEO],
+        vec![leo_de_luca::CODE],
         "Beat Cop was displaced"
     );
-    assert_eq!(inv.discard, vec![CardCode::new(BEAT_COP)]);
+    assert_eq!(inv.discard, vec![CardCode::new(beat_cop::CODE)]);
 }

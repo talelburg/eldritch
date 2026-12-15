@@ -50,6 +50,8 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::dsl::UsagePeriod;
+use cards::codes;
+use cards::impls::{beat_cop, emergency_cache, grasping_hands, lita_chantler, parlor};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -62,15 +64,11 @@ use game_core::state::{
 use game_core::test_support::{self, seat, Seat, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-/// Lita Chantler — the `Ally` the Parlor grants to.
-const LITA: &str = "01117";
-/// The Parlor — where she is put into play, and what grants the Parley.
-const PARLOR: &str = "01115";
-/// Beat Cop 01018 — a second `Ally`, for the slot cases. Costs 4.
-const BEAT_COP: &str = "01018";
-/// Grasping Hands 01162 — *"**Revelation** - Test \[agility\] (3). For each
-/// point you fail by, take 1 damage."* The soak-defeat exit's driver.
-const GRASPING_HANDS: &str = "01162";
+// Lita Chantler 01117 — the `Ally` the Parlor grants to.
+// The Parlor 01115 — where she is put into play, and what grants the Parley.
+// Beat Cop 01018 — a second `Ally`, for the slot cases. Costs 4.
+// Grasping Hands 01162 — *"**Revelation** - Test \[agility\] (3). For each
+// point you fail by, take 1 damage."* The soak-defeat exit's driver.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const PARLOR_ID: LocationId = LocationId(1);
@@ -85,7 +83,7 @@ const LITA_INST: CardInstanceId = CardInstanceId(50);
 /// where it appears, which is on Lita.
 fn parley_address() -> AbilityAddress {
     AbilityAddress::Granted {
-        granter: CardCode::new(PARLOR),
+        granter: CardCode::new(parlor::CODE),
         ability: 1,
         sub: 0,
     }
@@ -108,7 +106,11 @@ fn sharp() -> Seat {
 /// Lita as she is put into play at the Parlor: the scenario's, under nobody's
 /// control.
 fn lita_at_the_parlor() -> CardInPlay {
-    CardInPlay::enter_play(CardCode::new(LITA), LITA_INST, Owner::Scenario)
+    CardInPlay::enter_play(
+        CardCode::new(lita_chantler::CODE),
+        LITA_INST,
+        Owner::Scenario,
+    )
 }
 
 /// The board: [`sharp`] in the revealed Parlor, Lita in play *at* the Parlor
@@ -126,10 +128,10 @@ fn board_with(investigator: Seat, lita: CardInPlay, token: ChaosToken) -> GameSt
         .with_seat(investigator)
         .with_location(
             test_support::location(PARLOR_ID)
-                .as_card(PARLOR)
+                .as_card(parlor::CODE)
                 .cards_at_location([lita]),
         )
-        .with_location(test_support::location(HALLWAY_ID).as_card("01112"))
+        .with_location(test_support::location(HALLWAY_ID).as_card(codes::HALLWAY))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([token]))
 }
@@ -220,7 +222,7 @@ fn a_successful_parley_takes_control_of_lita() {
     assert_event!(
         result.events(),
         Event::ControlTaken { investigator, code, .. }
-            if *investigator == INV && code.as_str() == LITA
+            if *investigator == INV && code.as_str() == lita_chantler::CODE
     );
     assert!(
         result.state().locations[&PARLOR_ID]
@@ -234,7 +236,7 @@ fn a_successful_parley_takes_control_of_lita() {
         1,
         "she is the one card in the investigator's play area"
     );
-    assert_eq!(in_play[0].code.as_str(), LITA);
+    assert_eq!(in_play[0].code.as_str(), lita_chantler::CODE);
 }
 
 /// A failed Parley costs the action and nothing else: intellect 4 minus the
@@ -320,7 +322,7 @@ fn taking_control_preserves_her_instance() {
 fn after_a_parley_she_is_still_scenario_owned() {
     let result = parley_on(board(ChaosToken::Numeric(0)));
     let lita = &result.state().investigators[&INV].cards_in_play[0];
-    assert_eq!(lita.code.as_str(), LITA);
+    assert_eq!(lita.code.as_str(), lita_chantler::CODE);
     assert_eq!(lita.owner, Owner::Scenario);
 }
 
@@ -332,7 +334,7 @@ fn after_a_parley_she_is_still_scenario_owned() {
 #[test]
 fn taking_control_makes_room_in_the_ally_slot() {
     let result = parley_on(board_with(
-        sharp().at(PARLOR_ID).in_play([BEAT_COP]),
+        sharp().at(PARLOR_ID).in_play([beat_cop::CODE]),
         lita_at_the_parlor(),
         ChaosToken::Numeric(0),
     ));
@@ -343,9 +345,9 @@ fn taking_control_makes_room_in_the_ally_slot() {
         "the ally slot holds one ally, got {:?}",
         inv.cards_in_play,
     );
-    assert_eq!(inv.cards_in_play[0].code.as_str(), LITA);
+    assert_eq!(inv.cards_in_play[0].code.as_str(), lita_chantler::CODE);
     assert!(
-        inv.discard.contains(&CardCode::new(BEAT_COP)),
+        inv.discard.contains(&CardCode::new(beat_cop::CODE)),
         "Beat Cop is the investigator's own card, so it goes to their discard; got {:?}",
         inv.discard,
     );
@@ -368,11 +370,11 @@ fn lita_defeated_by_soaked_damage_is_removed_from_the_game() {
     // phase; nothing draws from it before then.
     let controlled = parley_on(
         board_with(
-            sharp().at(PARLOR_ID).deck(["01088"]),
+            sharp().at(PARLOR_ID).deck([emergency_cache::CODE]),
             lita,
             ChaosToken::Numeric(0),
         )
-        .with_encounter_deck([GRASPING_HANDS]),
+        .with_encounter_deck([grasping_hands::CODE]),
     );
     // The bag that let the Parley succeed now rigs the treachery: Agility 3
     // against Grasping Hands' printed 3, minus 2 — a failure by 2, so it
@@ -400,12 +402,13 @@ fn lita_defeated_by_soaked_damage_is_removed_from_the_game() {
         inv.cards_in_play,
     );
     assert!(
-        !inv.discard.contains(&CardCode::new(LITA)),
+        !inv.discard.contains(&CardCode::new(lita_chantler::CODE)),
         "she is not placed into any discard pile, got {:?}",
         inv.discard,
     );
     assert!(
-        r.removed_from_game.contains(&CardCode::new(LITA)),
+        r.removed_from_game
+            .contains(&CardCode::new(lita_chantler::CODE)),
         "the soak-defeat exit removes her from the game too, got {:?}",
         r.removed_from_game,
     );
@@ -438,12 +441,15 @@ fn eliminating_her_controller_removes_her_to_the_scenarios_pile() {
         inv.cards_in_play,
     );
     assert!(
-        !inv.removed_from_game.contains(&CardCode::new(LITA)),
+        !inv.removed_from_game
+            .contains(&CardCode::new(lita_chantler::CODE)),
         "she is not one of the eliminated investigator's own cards, got {:?}",
         inv.removed_from_game,
     );
     assert!(
-        state.removed_from_game.contains(&CardCode::new(LITA)),
+        state
+            .removed_from_game
+            .contains(&CardCode::new(lita_chantler::CODE)),
         "she is removed to the scenario's pile, got {:?}",
         state.removed_from_game,
     );
@@ -459,7 +465,7 @@ fn lita_leaving_play_while_controlled_is_removed_from_the_game() {
     // Beat Cop waits in hand, with the resources for it, through the Parley;
     // the Parley leaves an action to play it with.
     let controlled = parley_on(board_with(
-        sharp().at(PARLOR_ID).hand([BEAT_COP]).resources(5),
+        sharp().at(PARLOR_ID).hand([beat_cop::CODE]).resources(5),
         lita_at_the_parlor(),
         ChaosToken::Numeric(0),
     ));
@@ -468,7 +474,7 @@ fn lita_leaving_play_while_controlled_is_removed_from_the_game() {
         controlled.state().investigators[&INV]
             .hand
             .iter()
-            .position(|c| c.as_str() == BEAT_COP)
+            .position(|c| c.as_str() == beat_cop::CODE)
             .expect("Beat Cop is in hand"),
     )
     .expect("hand index fits u8");
@@ -481,7 +487,7 @@ fn lita_leaving_play_while_controlled_is_removed_from_the_game() {
 
     let inv = &result.state.investigators[&INV];
     assert!(
-        !inv.discard.contains(&CardCode::new(LITA)),
+        !inv.discard.contains(&CardCode::new(lita_chantler::CODE)),
         "she is not placed into any discard pile, got {:?}",
         inv.discard,
     );
@@ -489,7 +495,7 @@ fn lita_leaving_play_while_controlled_is_removed_from_the_game() {
         result
             .state
             .removed_from_game
-            .contains(&CardCode::new(LITA)),
+            .contains(&CardCode::new(lita_chantler::CODE)),
         "she is removed from the game, got {:?}",
         result.state.removed_from_game,
     );
@@ -498,6 +504,6 @@ fn lita_leaving_play_while_controlled_is_removed_from_the_game() {
         Event::CardRemovedFromGame {
             code,
             from: Zone::InPlay,
-        } if code.as_str() == LITA
+        } if code.as_str() == lita_chantler::CODE
     );
 }

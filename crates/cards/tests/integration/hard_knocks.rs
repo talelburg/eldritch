@@ -15,6 +15,7 @@
 //! into the next test). This file pins what differs: the two stats, and the
 //! unlimited repeat the ruling grants.
 
+use cards::impls::hard_knocks;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::OptionTarget;
@@ -24,7 +25,6 @@ use game_core::state::{
 };
 use game_core::test_support::{seat, BoardLookup as _, TestSession};
 
-const HARD_KNOCKS: &str = "01049";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The printed order of Hard Knocks' two `[fast]` abilities.
@@ -36,14 +36,14 @@ const AGILITY_ABILITY: usize = 1;
 fn with_hard_knocks(resources: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).resources(resources).in_play([HARD_KNOCKS]))
+        .with_seat(seat(1).resources(resources).in_play([hard_knocks::CODE]))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
 }
 
 fn hard_knocks(state: &GameState) -> OptionTarget {
-    state.card(INV, HARD_KNOCKS)
+    state.card(INV, hard_knocks::CODE)
 }
 
 /// Run a `skill` test at `difficulty`, buying `ability` `times` times at the

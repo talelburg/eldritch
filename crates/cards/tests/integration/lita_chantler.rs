@@ -58,6 +58,8 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::dsl::EventTiming;
+use cards::codes;
+use cards::impls::{dynamite_blast, lita_chantler, machete, silver_twilight_acolyte};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
@@ -71,16 +73,10 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 
-/// Lita Chantler.
-const LITA: &str = "01117";
-/// Machete — a designated **Fight** ability, for the ruling's inclusion half.
-const MACHETE: &str = "01020";
-/// Dynamite Blast — damage that is not an attack, for its exclusion half.
-const DYNAMITE: &str = "01024";
-/// Silver Twilight Acolyte — `Humanoid. Cultist. Silver Twilight.`
-const ACOLYTE: &str = "01102";
-/// Ghoul Minion — `Humanoid. Monster. Ghoul.`
-const GHOUL_MINION: &str = "01160";
+// Machete 01020 — a designated **Fight** ability, for the ruling's inclusion half.
+// Dynamite Blast 01024 — damage that is not an attack, for its exclusion half.
+// Silver Twilight Acolyte 01102 — `Humanoid. Cultist. Silver Twilight.`
+// Ghoul Minion 01160 — `Humanoid. Monster. Ghoul.`
 
 /// Lita's controller.
 const KEEPER: InvestigatorId = InvestigatorId(1);
@@ -99,7 +95,7 @@ const PARLOR_LITA: CardInstanceId = CardInstanceId(900);
 
 /// Lita, the scenario's card, as instance `id`.
 fn lita(id: CardInstanceId) -> CardInPlay {
-    CardInPlay::enter_play(CardCode::new(LITA), id, Owner::Scenario)
+    CardInPlay::enter_play(CardCode::new(lita_chantler::CODE), id, Owner::Scenario)
 }
 
 /// How the board is arranged for one case.
@@ -146,10 +142,10 @@ impl Board {
         // attacking for 1 damage and 1 horror. Engaged with the actor, so at
         // the actor's location — which every case puts where the enemies
         // stand.
-        let ghoul = test_support::enemy(GHOUL).as_card(GHOUL_MINION);
+        let ghoul = test_support::enemy(GHOUL).as_card(codes::GHOUL_MINION);
         // Silver Twilight Acolyte 01102: fight 2, health 3.
         let acolyte = test_support::enemy(NON_MONSTER)
-            .as_card(ACOLYTE)
+            .as_card(silver_twilight_acolyte::CODE)
             .at(self.enemies_at);
 
         // Lita is the scenario's card wherever she is. Uncontrolled, she is in
@@ -193,12 +189,12 @@ impl Board {
     /// the case asks.
     fn arm(&self, actor: Seat) -> Seat {
         let actor = if self.machete {
-            actor.in_play([MACHETE])
+            actor.in_play([machete::CODE])
         } else {
             actor
         };
         if self.dynamite {
-            actor.hand([DYNAMITE])
+            actor.hand([dynamite_blast::CODE])
         } else {
             actor
         }
@@ -271,7 +267,7 @@ fn while_uncontrolled_the_combat_bonus_does_not_apply() {
 /// The anchor of the controlled Lita: her granted reaction is offered on
 /// her.
 fn lita_anchor(state: &GameState) -> OptionTarget {
-    state.card(KEEPER, LITA)
+    state.card(KEEPER, lita_chantler::CODE)
 }
 
 /// `actor` fights `enemy` committing nothing: the session rests at Lita's
@@ -403,7 +399,7 @@ fn a_designated_fight_ability_gets_the_bonus() {
         ..Board::new()
     }
     .build();
-    let machete = state.in_play(KEEPER, MACHETE);
+    let machete = state.in_play(KEEPER, machete::CODE);
     let lita = lita_anchor(&state);
     let result = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::ActivateAbility {

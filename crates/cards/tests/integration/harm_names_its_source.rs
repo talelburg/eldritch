@@ -5,6 +5,11 @@
 //! An attack's prompt is in `soak_distribution.rs`, and a chaos token's in
 //! `crates/scenarios/tests/integration/the_gathering_symbols.rs`.
 
+use cards::impls::{
+    ancient_evils, attic, automatic_45, beat_cop, cellar, dynamite_blast, emergency_cache,
+    forbidden_knowledge, grasping_hands, medical_texts, rotting_remains, shrivelling,
+    ward_of_protection, whats_going_on,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{OptionTarget, Responder};
@@ -16,7 +21,7 @@ use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, CardSetup, Seat, TestSession,
 };
 
-const BEAT_COP: &str = "01018"; // 2 health, 2 sanity
+// Beat Cop 01018: 2 health, 2 sanity.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const TEAMMATE: InvestigatorId = InvestigatorId(2);
@@ -26,7 +31,7 @@ const NEXT_DOOR: LocationId = LocationId(20);
 
 /// Investigator `n` at `HERE`, controlling Beat Cop.
 fn guarded(n: u32) -> Seat {
-    seat(n).at(HERE).in_play([BEAT_COP])
+    seat(n).at(HERE).in_play([beat_cop::CODE])
 }
 
 /// Attic 01113: *"**Forced** - After you enter the Attic: Take 1 horror."*
@@ -34,8 +39,8 @@ fn guarded(n: u32) -> Seat {
 #[test]
 fn a_locations_forced_harm_names_the_location() {
     for (code, asked) in [
-        ("01113", "Attic: assign 1 horror"),
-        ("01114", "Cellar: assign 1 damage"),
+        (attic::CODE, "Attic: assign 1 horror"),
+        (cellar::CODE, "Cellar: assign 1 damage"),
     ] {
         let session = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
@@ -91,7 +96,7 @@ fn drawn(treachery: &str, hand: &[&str]) -> TestSession {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_agenda_deck(["01105"])
+        .with_agenda_deck([whats_going_on::CODE])
         .with_encounter_deck([treachery])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(-2)]))
         .session()
@@ -104,10 +109,13 @@ fn drawn(treachery: &str, hand: &[&str]) -> TestSession {
 #[test]
 fn a_costs_harm_names_the_card_whose_ability_it_pays_for() {
     let seat = seat(1).at(HERE).in_play([
-        (BEAT_COP, CardSetup::default()),
-        ("01058", uses(UseKind::Secrets, 4)),
+        (beat_cop::CODE, CardSetup::default()),
+        (forbidden_knowledge::CODE, uses(UseKind::Secrets, 4)),
     ]);
-    let session = activate(turn([seat], ChaosToken::Numeric(0)), "01058");
+    let session = activate(
+        turn([seat], ChaosToken::Numeric(0)),
+        forbidden_knowledge::CODE,
+    );
     assert_eq!(
         session.prompt().prompt,
         "Forbidden Knowledge: assign 1 horror"
@@ -119,7 +127,7 @@ fn a_costs_harm_names_the_card_whose_ability_it_pays_for() {
 /// location."* The teammate didn't play it, and it isn't on the board.
 #[test]
 fn a_played_event_is_named_to_the_teammate_it_harms() {
-    let player = seat(1).at(HERE).hand(["01024"]).resources(5);
+    let player = seat(1).at(HERE).hand([dynamite_blast::CODE]).resources(5);
     let session = turn([player, guarded(2)], ChaosToken::Numeric(0)).take(&TurnAction::PlayCard {
         investigator: INV,
         source: PlaySource::Hand(0),
@@ -133,10 +141,12 @@ fn a_played_event_is_named_to_the_teammate_it_harms() {
 /// 1 horror."* The horror is Ward's, not the cancelled Ancient Evils 01166's.
 #[test]
 fn a_cancelling_event_is_named_rather_than_the_treachery_it_cancels() {
-    let session = drawn("01166", &["01065"]).pick(OptionTarget::HandCardByCode {
-        investigator: INV,
-        code: CardCode::new("01065"),
-    });
+    let session = drawn(ancient_evils::CODE, &[ward_of_protection::CODE]).pick(
+        OptionTarget::HandCardByCode {
+            investigator: INV,
+            code: CardCode::new(ward_of_protection::CODE),
+        },
+    );
     assert_eq!(
         session.prompt().prompt,
         "Ward of Protection: assign 1 horror"
@@ -151,10 +161,10 @@ fn an_agendas_reverse_names_the_agenda() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         // A card for Upkeep's draw, so no empty-deck horror comes first.
-        .with_seat(guarded(1).deck(["01088"]))
+        .with_seat(guarded(1).deck([emergency_cache::CODE]))
         .with_location(location(HERE))
         .open_turn(INV)
-        .with_agenda_deck(["01105"])
+        .with_agenda_deck([whats_going_on::CODE])
         .with_agenda_doom(2)
         .session()
         .take(&TurnAction::EndTurn)
@@ -172,8 +182,8 @@ fn an_agendas_reverse_names_the_agenda() {
 #[test]
 fn a_failed_tests_harm_names_the_treachery_that_started_it() {
     for (treachery, asked) in [
-        ("01162", "Grasping Hands: assign 2 damage"),
-        ("01163", "Rotting Remains: assign 2 horror"),
+        (grasping_hands::CODE, "Grasping Hands: assign 2 damage"),
+        (rotting_remains::CODE, "Rotting Remains: assign 2 horror"),
     ] {
         let session = drawn(treachery, &[]).commit(&[]);
         assert_eq!(session.prompt().prompt, asked);
@@ -188,10 +198,10 @@ fn a_failed_tests_harm_to_another_investigator_names_its_card() {
     let reader = seat(1)
         .at(HERE)
         .skill(SkillKind::Intellect, 1)
-        .in_play(["01035"]);
+        .in_play([medical_texts::CODE]);
     let session = turn([reader, guarded(2)], ChaosToken::Numeric(0));
     let teammate = session.state().investigator_card(TEAMMATE);
-    let session = activate(session, "01035")
+    let session = activate(session, medical_texts::CODE)
         .pick(teammate)
         .skip()
         .commit(&[])
@@ -207,10 +217,10 @@ fn a_failed_tests_harm_to_another_investigator_names_its_card() {
 #[test]
 fn a_cards_clause_on_a_revealed_symbol_names_the_card() {
     let caster = seat(1).at(HERE).in_play([
-        (BEAT_COP, CardSetup::default()),
-        ("01060", uses(UseKind::Charges, 4)),
+        (beat_cop::CODE, CardSetup::default()),
+        (shrivelling::CODE, uses(UseKind::Charges, 4)),
     ]);
-    let session = activate(turn([caster], ChaosToken::Cultist), "01060");
+    let session = activate(turn([caster], ChaosToken::Cultist), shrivelling::CODE);
     let session = session.skip().commit(&[]).skip();
     assert_eq!(session.prompt().prompt, "Shrivelling: assign 1 horror");
 }
@@ -225,7 +235,7 @@ fn an_empty_decks_horror_names_the_empty_deck() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(guarded(1).discard(["01088"]))
+        .with_seat(guarded(1).discard([emergency_cache::CODE]))
         .open_turn(INV)
         .session()
         .take(&TurnAction::Draw { investigator: INV });
@@ -246,7 +256,7 @@ fn a_failed_attacks_damage_names_the_attacker() {
             .with_seat(
                 seat(1)
                     .at(HERE)
-                    .in_play([("01016", uses(UseKind::Ammo, 4))]),
+                    .in_play([(automatic_45::CODE, uses(UseKind::Ammo, 4))]),
             )
             .with_seat(guarded(2))
             .with_enemy(enemy(ENEMY).fight(9).engaged_with(TEAMMATE))
@@ -258,7 +268,7 @@ fn a_failed_attacks_damage_names_the_attacker() {
         investigator: INV,
         enemy: ENEMY,
     });
-    let armed = activate(board(), "01016");
+    let armed = activate(board(), automatic_45::CODE);
     for (session, asked) in [
         (
             basic,
