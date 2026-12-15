@@ -13,7 +13,9 @@ use card_dsl::dsl::{EventPattern, EventTiming};
 
 use super::*;
 use crate::assert_event_sequence;
-use crate::test_support::StagedEnemy;
+use crate::engine::Registries;
+use crate::scenario::ScenarioRegistry;
+use crate::test_support::{StagedEnemy, TestSession};
 
 /// `[reaction]` after its controller defeats an enemy: gain 1 resource.
 const AFTER_DEFEAT_REACTION: &str = "_eb_after_defeat_reaction";
@@ -26,6 +28,7 @@ const AFTER_DISCOVERY_FORCED: &str = "_eb_after_discovery_forced";
 /// in the one that drew it.
 const DEFEATING_WEAKNESS: &str = "_eb_defeating_weakness";
 
+const INV: InvestigatorId = InvestigatorId(1);
 const ENEMY: EnemyId = EnemyId(100);
 
 /// The registry the probes resolve against, with `TEST_INV` composed in for the
@@ -102,12 +105,16 @@ fn frail_enemy(id: EnemyId) -> StagedEnemy {
     enemy(id).health(1).at(HERE)
 }
 
-/// Investigator 1 at [`HERE`], which holds 2 clues, with `in_play` in play and
-/// `deck` as their deck, beside one frail enemy.
-fn board(in_play: &[&str], deck: &[&str]) -> GameState {
+/// Investigator 1's open turn at [`HERE`], which holds 2 clues, with
+/// `in_play` in play and `deck` as their deck, beside one frail enemy, driven
+/// against the probe registry.
+fn board(in_play: &[&str], deck: &[&str]) -> TestSession {
     let here = location(HERE).clues(2);
     GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+        .with_registries(Registries {
+            cards: &PROBES,
+            scenarios: &ScenarioRegistry::EMPTY,
+        })
         .with_location(here)
         .with_seat(
             seat(1)
@@ -116,45 +123,33 @@ fn board(in_play: &[&str], deck: &[&str]) -> GameState {
                 .deck(deck.iter().copied()),
         )
         .with_enemy(frail_enemy(ENEMY))
-        .build()
+        .open_turn(INV)
+        .session()
 }
 
-/// Run `effect` for investigator 1 against the probe registry.
-fn run_with_probes(
-    state: &mut GameState,
-    events: &mut Vec<Event>,
-    effect: &Effect,
-) -> EngineOutcome {
-    let mut cx = Cx::for_test(state, events);
-    cx.cards = &PROBES;
-    run(&mut cx, effect, ctx(1))
-}
-
-fn resources(state: &GameState) -> u8 {
-    state.investigators[&InvestigatorId(1)].resources
+fn resources(session: &TestSession) -> u8 {
+    session.state().investigators[&INV].resources
 }
 
 /// The `Effects.md` example's shape: the effect defeats an enemy and then gains
 /// resources, and the after-defeat reaction waits for the gain.
 #[test]
 fn an_effect_resolves_in_full_before_an_after_reaction_to_its_defeat_is_offered() {
-    let mut state = board(&[AFTER_DEFEAT_REACTION], &[]);
-    let before = resources(&state);
-    let mut events = Vec::new();
+    let session = board(&[AFTER_DEFEAT_REACTION], &[]);
+    let before = resources(&session);
 
-    let outcome = run_with_probes(
-        &mut state,
-        &mut events,
+    let session = session.resolve(
+        INV,
         &dsl::seq([
             defeat_the_enemy_here(),
             dsl::gain_resources(InvestigatorTarget::You, 2),
         ]),
     );
 
-    assert_eq!(offered_count(&outcome), 1, "the reaction is offered");
-    assert_event!(events, Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY);
+    assert_eq!(session.prompt().options.len(), 1, "the reaction is offered");
+    assert_event!(session.events(), Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY);
     assert_eq!(
-        resources(&state),
+        resources(&session),
         before + 2,
         "both aspects resolved before the reaction is offered"
     );
@@ -164,13 +159,11 @@ fn an_effect_resolves_in_full_before_an_after_reaction_to_its_defeat_is_offered(
 /// step made waits through the choice and the step after it.
 #[test]
 fn a_seq_suspended_on_a_choice_resumes_with_the_earlier_defeat_still_held() {
-    let mut state = board(&[AFTER_DEFEAT_REACTION], &[]);
-    let before = resources(&state);
-    let mut events = Vec::new();
+    let session = board(&[AFTER_DEFEAT_REACTION], &[]);
+    let before = resources(&session);
 
-    let outcome = run_with_probes(
-        &mut state,
-        &mut events,
+    let session = session.resolve(
+        INV,
         &dsl::seq([
             defeat_the_enemy_here(),
             dsl::choose_one([
@@ -186,35 +179,28 @@ fn a_seq_suspended_on_a_choice_resumes_with_the_earlier_defeat_still_held() {
             dsl::discover_clue(LocationTarget::YourLocation, 1),
         ]),
     );
-    assert_eq!(offered_count(&outcome), 2, "the choice comes first");
-    assert_suspended_leaf(&state);
-    let EngineOutcome::AwaitingInput { request, .. } = &outcome else {
-        unreachable!("offered_count saw AwaitingInput");
-    };
     assert_eq!(
-        request
-            .options
-            .iter()
-            .map(|o| o.label.as_str())
-            .collect::<Vec<_>>(),
+        session.offered_labels(),
         ["Gain 1 resource", "Gain 2 resources"],
-        "the prompt is the choice alone: the reaction to the defeat is not offered"
+        "the choice comes first, alone: the reaction to the defeat is not offered"
     );
-    assert_event!(events, Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY);
-    assert_eq!(resources(&state), before, "no branch has resolved yet");
+    assert_event!(session.events(), Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY);
+    assert_eq!(resources(&session), before, "no branch has resolved yet");
 
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    cx.cards = &PROBES;
-    let outcome = resume_pick_with_cx(&mut cx, 1);
+    let session = session.pick_nth(1);
 
     assert_eq!(
-        offered_count(&outcome),
+        session.prompt().options.len(),
         1,
         "then the reaction to the defeat"
     );
-    assert_eq!(resources(&state), before + 2, "the picked branch resolved");
     assert_eq!(
-        state.investigators[&InvestigatorId(1)].clues,
+        resources(&session),
+        before + 2,
+        "the picked branch resolved"
+    );
+    assert_eq!(
+        session.state().investigators[&INV].clues,
         1,
         "the step after the choice resolved"
     );
@@ -225,21 +211,17 @@ fn a_seq_suspended_on_a_choice_resumes_with_the_earlier_defeat_still_held() {
 /// done.
 #[test]
 fn two_conditions_one_effect_raises_open_in_the_order_they_occurred() {
-    let mut state = board(&[AFTER_DEFEAT_FORCED, AFTER_DISCOVERY_FORCED], &[]);
-    let mut events = Vec::new();
-
-    let outcome = run_with_probes(
-        &mut state,
-        &mut events,
+    let session = board(&[AFTER_DEFEAT_FORCED, AFTER_DISCOVERY_FORCED], &[]).resolve(
+        INV,
         &dsl::seq([
             defeat_the_enemy_here(),
             dsl::discover_clue(LocationTarget::YourLocation, 1),
         ]),
     );
 
-    assert_eq!(outcome, EngineOutcome::Done);
+    session.assert_at_turn_menu(INV);
     assert_event_sequence!(
-        events,
+        session.events(),
         Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY,
         Event::CluePlaced { count: 1, .. },
         Event::ResourcesGained { amount: 1, .. },
@@ -252,21 +234,17 @@ fn two_conditions_one_effect_raises_open_in_the_order_they_occurred() {
 /// before the after cell of that defeat.
 #[test]
 fn a_nested_effects_after_condition_waits_for_the_outer_effect_to_finish() {
-    let mut state = board(&[AFTER_DEFEAT_FORCED], &[DEFEATING_WEAKNESS]);
-    let mut events = Vec::new();
-
-    let outcome = run_with_probes(
-        &mut state,
-        &mut events,
+    let session = board(&[AFTER_DEFEAT_FORCED], &[DEFEATING_WEAKNESS]).resolve(
+        INV,
         &dsl::seq([
             dsl::draw_cards(InvestigatorTarget::You, 1u8),
             dsl::gain_resources(InvestigatorTarget::You, 2),
         ]),
     );
 
-    assert_eq!(outcome, EngineOutcome::Done);
+    session.assert_at_turn_menu(INV);
     assert_event_sequence!(
-        events,
+        session.events(),
         Event::CardRevealed { code, .. } if code.as_str() == DEFEATING_WEAKNESS,
         Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY,
         Event::ResourcesGained { amount: 2, .. },

@@ -121,7 +121,10 @@ fn discover_clue_tested_location_resolves_to_in_flight_test_location() {
         .open_turn(INV)
         .session()
         .take(&TurnAction::Investigate { investigator: INV })
-        .resolve(other, &dsl::discover_clue(LocationTarget::TestedLocation, 1));
+        .resolve(
+            other,
+            &dsl::discover_clue(LocationTarget::TestedLocation, 1),
+        );
 
     assert_eq!(session.state().locations[&tested].clues, 1);
     assert_eq!(session.state().locations[&elsewhere].clues, 0);
@@ -131,9 +134,8 @@ fn discover_clue_tested_location_resolves_to_in_flight_test_location() {
 #[test]
 fn tested_location_rejects_without_in_flight_test() {
     // No in-flight skill test → TestedLocation can't resolve.
-    turn_with_clues_here(1).assert_rejects(|s| {
-        s.resolve(INV, &dsl::discover_clue(LocationTarget::TestedLocation, 1))
-    });
+    turn_with_clues_here(1)
+        .assert_rejects(|s| s.resolve(INV, &dsl::discover_clue(LocationTarget::TestedLocation, 1)));
 }
 
 #[test]
@@ -142,11 +144,14 @@ fn tested_location_rejects_when_test_has_no_location_snapshot() {
     // test started while between locations.
     let session = turn_between_locations().test_skill(INV, SkillKind::Willpower, 2);
     assert_eq!(
-        session.state().current_skill_test().unwrap().tested_location,
+        session
+            .state()
+            .current_skill_test()
+            .unwrap()
+            .tested_location,
         None
     );
 
-    session.assert_rejects(|s| {
-        s.resolve(INV, &dsl::discover_clue(LocationTarget::TestedLocation, 1))
-    });
+    session
+        .assert_rejects(|s| s.resolve(INV, &dsl::discover_clue(LocationTarget::TestedLocation, 1)));
 }
