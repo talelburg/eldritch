@@ -307,3 +307,11 @@ _Avoid_: "Portrait" or "mini card"; the mini card is a physical product we have 
 **Card back**:
 The generic player or encounter back that every single-sided card shares.
 _Avoid_: Using it for a double-sided card's other side, which is that card's back side (see **Side in effect**, above).
+
+**Anchor / Home**:
+An option's **anchor** is the game entity the engine ties it to: a location, an enemy, a card, an investigator's pool or pile, or nothing. Its **home** is where the client draws it for the account that may pick it: on the anchor's own card on the map or a dock panel, in a modal, on the skill-test panel, or on the prompt strip. Every option has exactly one home. An option with no anchor homes on the strip, unless a modal is carrying it.
+_Avoid_: "Target" for the anchor in prose (it is the field's name, not the concept), and "surface" for the home (a surface holds many homes).
+
+**Signpost**:
+A closed tab's glow or "needs you" mark, saying a control's home is behind it: the glow for an option to pick in that investigator's panel, "needs you" for their strip and their panel alike.
+_Avoid_: "Badge" or "mark", which the tab uses for ★, ▶ and offline.

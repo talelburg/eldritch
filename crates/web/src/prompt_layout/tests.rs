@@ -1,78 +1,16 @@
-use std::collections::BTreeSet;
-
 use game_core::engine::{ChoiceOption, InputRequest, OptionId};
 use game_core::scenario::ScenarioEnding;
-use game_core::state::{
-    CardCode, DeckIndex, GameState, GameStateBuilder, MythosPhaseFrame, MythosResume, Phase,
-};
-use game_core::test_support::{self, seat, TestSession};
-use protocol::lobby::Member;
+use game_core::state::{CardCode, DeckIndex};
 use protocol::{Assignment, ServerMessage};
 
 use crate::card_image::CardBack;
 use crate::choice_row::RowCards;
 use crate::drawn_card::DrawnCard;
+use crate::test_table::{
+    daisy_drew_ancient_evils, seen_by, watching, AGNES, ALEX, DAISY, JO, ROLAND, SAM, TAL, WENDY,
+};
 
 use super::*;
-
-// The table: Tal holds Roland Banks, the lead, and Agnes Baker. Sam holds
-// Daisy Walker, Jo holds Wendy Adams, and Alex is a viewer. The ids differ
-// from the seating order, so a test can tell the two apart.
-const ROLAND: InvestigatorId = InvestigatorId(1);
-const WENDY: InvestigatorId = InvestigatorId(2);
-const DAISY: InvestigatorId = InvestigatorId(3);
-const AGNES: InvestigatorId = InvestigatorId(4);
-
-const TAL: AccountId = AccountId(1);
-const SAM: AccountId = AccountId(2);
-const ALEX: AccountId = AccountId(3);
-const JO: AccountId = AccountId(4);
-
-/// The four investigators, seated Roland, Daisy, Agnes, Wendy.
-fn table() -> GameState {
-    seated().build()
-}
-
-/// [`table`], still to be built.
-fn seated() -> GameStateBuilder {
-    GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
-        .with_seat(seat(ROLAND.0).as_card("01001"))
-        .with_seat(seat(DAISY.0).as_card("01002"))
-        .with_seat(seat(AGNES.0).as_card("01004"))
-        .with_seat(seat(WENDY.0).as_card("01005"))
-}
-
-/// Tal, Sam, Alex and Jo, in the order they joined.
-fn members() -> Vec<Member> {
-    [(TAL, "Tal"), (SAM, "Sam"), (ALEX, "Alex"), (JO, "Jo")]
-        .into_iter()
-        .map(|(account, name)| Member {
-            account,
-            display_name: name.to_owned(),
-        })
-        .collect()
-}
-
-/// Who holds whom at [`table`].
-fn assigned() -> Assignment {
-    Assignment::from_iter([(ROLAND, TAL), (AGNES, TAL), (DAISY, SAM), (WENDY, JO)])
-}
-
-/// The client of `you` at [`table`], Tal's game, with `request` live and
-/// every member online.
-fn seen_by(you: AccountId, request: InputRequest) -> ClientState {
-    ClientState {
-        game: Some(table()),
-        outcome: Some(test_support::awaiting_request(request)),
-        you: Some(you),
-        creator: Some(TAL),
-        assigned: assigned(),
-        members: members(),
-        online: BTreeSet::from([TAL, SAM, ALEX, JO]),
-        ..ClientState::default()
-    }
-}
 
 /// `state` once `account`'s last connection has gone: the `Presence` every
 /// other client is sent.
@@ -632,30 +570,6 @@ fn every_other_account_gets_the_searched_area_as_a_row_on_the_searchers_tab() {
 fn a_prompt_choosing_no_card_places_no_card_choice() {
     for you in [TAL, SAM, ALEX] {
         assert_eq!(layout_of(&seen_by(you, daisys_horror())).card_choice, None);
-    }
-}
-
-/// Daisy has drawn Ancient Evils 01166 in the Mythos phase, and the game waits
-/// for Sam to resolve it.
-fn daisy_drew_ancient_evils() -> TestSession {
-    let state = seated()
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([DAISY, AGNES])
-        .with_agenda_deck(["01105"])
-        .with_encounter_deck(["01166"])
-        .with_interactive_acknowledge(true)
-        .build();
-    TestSession::new(state, cards::TEST_REGISTRIES).confirm()
-}
-
-/// The client of `you` at the prompt `session` rests at.
-fn watching(you: AccountId, session: &TestSession) -> ClientState {
-    ClientState {
-        game: Some(session.state().clone()),
-        ..seen_by(you, session.prompt().clone())
     }
 }
 

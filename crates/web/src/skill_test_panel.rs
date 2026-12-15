@@ -434,6 +434,12 @@ fn committed_cards(state: &ClientState) -> Vec<CommittedTile> {
         .collect()
 }
 
+/// True iff the panel is on screen: a test is in flight. Pure.
+#[must_use]
+pub fn is_shown(state: &ClientState) -> bool {
+    test_in_flight(state).is_some()
+}
+
 /// The identity of the test in flight, which the panel's drag is keyed on.
 fn test_in_flight(state: &ClientState) -> Option<SkillTestId> {
     Some(state.game.as_ref()?.current_skill_test()?.id)

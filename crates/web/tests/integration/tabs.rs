@@ -383,9 +383,10 @@ async fn the_waiting_strip_hides_while_tal_reads_daisys_tab() {
 }
 
 /// The lead picks who takes the next turn, and each choice is anchored to that
-/// investigator's card. Only the open tab's card is on screen, so every tab
-/// whose investigator card carries an option glows as the card does, and the
-/// lead sees the choices without opening each tab.
+/// investigator's card. Only the open tab's card is on screen, so every closed
+/// tab whose panel holds an option glows, and the lead sees the choices
+/// without opening each tab. Roland's tab is open, so his card's glow is on
+/// screen and his tab doesn't glow.
 #[wasm_bindgen_test]
 async fn a_tab_glows_while_its_investigator_card_carries_an_option() {
     let game = table().build();
@@ -404,6 +405,6 @@ async fn a_tab_glows_while_its_investigator_card_carries_an_option() {
 
     assert_eq!(
         lobby::texts(&handle, ".inv-tab.actionable .tab-name"),
-        vec!["Roland Banks", "Agnes Baker"]
+        vec!["Agnes Baker"]
     );
 }
