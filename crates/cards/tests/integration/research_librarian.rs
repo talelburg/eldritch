@@ -10,31 +10,26 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{guts, knife, medical_texts, old_book_of_lore, research_librarian};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{CardCode, DeckIndex, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat, BoardLookup as _, TestSession};
 
-const LIBRARIAN: &str = "01032";
-const OLD_BOOK: &str = "01031"; // Item. Tome. asset
-const MEDICAL_TEXTS: &str = "01035"; // Item. Tome. asset
-const KNIFE: &str = "01086"; // Item. Weapon. Melee. asset, so not a Tome
-const GUTS: &str = "01089"; // a skill — not a Tome asset (filler)
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
 /// Board: the active investigator's turn at `HERE`, with Research Librarian
-/// in hand (index 0) and `deck` as their deck.
+/// in hand and `deck` as their deck.
 fn board(deck: &[&str]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand([LIBRARIAN])
+                .hand([research_librarian::CODE])
                 .deck(deck.iter().copied()),
         )
         .with_location(location(HERE))
@@ -42,24 +37,18 @@ fn board(deck: &[&str]) -> TestSession {
         .session()
 }
 
-fn play(session: TestSession) -> TestSession {
-    session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    })
-}
-
 /// Research Librarian as its own reaction window offers it: the in-play
 /// instance it entered play as.
 fn librarian(session: &TestSession) -> OptionTarget {
-    session.state().card(INV, LIBRARIAN)
+    session.state().card(INV, research_librarian::CODE)
 }
 
 #[test]
 fn entering_play_tutors_the_only_tome_asset() {
     // Deck has exactly one Tome asset (Old Book), an asset that is not a Tome
     // and a skill.
-    let s = play(board(&[OLD_BOOK, KNIFE, GUTS]));
+    let s = board(&[old_book_of_lore::CODE, knife::CODE, guts::CODE])
+        .play(INV, research_librarian::CODE);
     // Research Librarian entered play → its EnteredPlay reaction window opened.
     assert!(s.prompt().skippable, "EnteredPlay reaction window opens");
 
@@ -70,11 +59,11 @@ fn entering_play_tutors_the_only_tome_asset() {
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.hand.contains(&CardCode::new(OLD_BOOK)),
+        inv.hand.contains(&CardCode::new(old_book_of_lore::CODE)),
         "the Tome asset was added to hand",
     );
     assert!(
-        !inv.deck.contains(&CardCode::new(OLD_BOOK)),
+        !inv.deck.contains(&CardCode::new(old_book_of_lore::CODE)),
         "and removed from the deck",
     );
     assert_event!(s.events(), Event::CardSearchedToHand { .. });
@@ -88,12 +77,12 @@ fn entering_play_tutors_the_only_tome_asset() {
 /// no window offers it. Research Librarian still enters play normally.
 #[test]
 fn an_empty_deck_does_not_open_the_tutor_reaction() {
-    let s = play(board(&[]));
+    let s = board(&[]).play(INV, research_librarian::CODE);
     assert!(
         s.state().investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(LIBRARIAN)),
+            .any(|c| c.code == CardCode::new(research_librarian::CODE)),
         "Research Librarian still enters play — only its reaction is barred",
     );
     // No reaction offered for a search that cannot change the game state.
@@ -105,7 +94,7 @@ fn an_empty_deck_does_not_open_the_tutor_reaction() {
 /// offered and simply finds nothing (the gate's conservative reading).
 #[test]
 fn a_tomeless_but_non_empty_deck_still_offers_the_reaction() {
-    let s = play(board(&[GUTS, GUTS]));
+    let s = board(&[guts::CODE, guts::CODE]).play(INV, research_librarian::CODE);
     assert!(
         s.prompt().skippable,
         "EnteredPlay reaction window opens even with no eligible Tome",
@@ -116,7 +105,7 @@ fn a_tomeless_but_non_empty_deck_still_offers_the_reaction() {
     assert!(
         !s.state().investigators[&INV]
             .hand
-            .contains(&CardCode::new(GUTS)),
+            .contains(&CardCode::new(guts::CODE)),
         "no Tome to find, so nothing was tutored",
     );
     assert_event!(s.events(), Event::DeckShuffled { .. });
@@ -126,7 +115,8 @@ fn a_tomeless_but_non_empty_deck_still_offers_the_reaction() {
 fn two_tome_assets_prompt_a_choice_then_tutor_the_pick() {
     // Two eligible Tome assets (Old Book at eligible index 0, Medical Texts at
     // index 1, deck order preserved) + non-Tome filler between them.
-    let s = play(board(&[OLD_BOOK, GUTS, MEDICAL_TEXTS]));
+    let s = board(&[old_book_of_lore::CODE, guts::CODE, medical_texts::CODE])
+        .play(INV, research_librarian::CODE);
     assert!(s.prompt().skippable, "EnteredPlay reaction window opens");
 
     // Fire the reaction → SearchDeck sees 2 eligible Tomes ⇒ suspends for a
@@ -150,19 +140,19 @@ fn two_tome_assets_prompt_a_choice_then_tutor_the_pick() {
 
     // Pick the second eligible Tome (Medical Texts). On Done, resume_choice
     // re-drives the still-open reaction window so it closes (Task 4).
-    let card = s.state().deck_card(INV, MEDICAL_TEXTS);
+    let card = s.state().deck_card(INV, medical_texts::CODE);
     let s = s.pick(card);
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.hand.contains(&CardCode::new(MEDICAL_TEXTS)),
+        inv.hand.contains(&CardCode::new(medical_texts::CODE)),
         "the picked Tome was added to hand",
     );
     assert!(
-        !inv.deck.contains(&CardCode::new(MEDICAL_TEXTS)),
+        !inv.deck.contains(&CardCode::new(medical_texts::CODE)),
         "and removed from the deck",
     );
     assert!(
-        inv.deck.contains(&CardCode::new(OLD_BOOK)),
+        inv.deck.contains(&CardCode::new(old_book_of_lore::CODE)),
         "the unpicked Tome stays in the deck",
     );
     assert_event!(s.events(), Event::DeckShuffled { .. });

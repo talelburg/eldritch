@@ -14,6 +14,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{opportunist, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
 use game_core::state::{
@@ -21,10 +22,6 @@ use game_core::state::{
 };
 use game_core::test_support::{seat, TestSession};
 use game_core::{assert_event, assert_no_event};
-
-const OPPORTUNIST: &str = "01053";
-/// Unexpected Courage 01093: 2 wild icons, no ability.
-const UNEXPECTED_COURAGE: &str = "01093";
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -63,29 +60,32 @@ fn in_discard(session: &TestSession, code: &str) -> bool {
 #[test]
 fn succeeding_by_exactly_3_returns_opportunist_to_hand() {
     // Willpower 4 + 1 wild vs 2: succeeds by 3.
-    let session = commit_to_willpower_test(4, &[OPPORTUNIST]);
+    let session = commit_to_willpower_test(4, &[opportunist::CODE]);
     assert!(
-        in_hand(&session, OPPORTUNIST),
+        in_hand(&session, opportunist::CODE),
         "Opportunist is back in hand"
     );
-    assert!(!in_discard(&session, OPPORTUNIST), "and not discarded");
+    assert!(
+        !in_discard(&session, opportunist::CODE),
+        "and not discarded"
+    );
     assert_event!(
         session.events(),
-        Event::CommittedCardReturnedToHand { investigator: INV, code } if code.as_str() == OPPORTUNIST
+        Event::CommittedCardReturnedToHand { investigator: INV, code } if code.as_str() == opportunist::CODE
     );
     assert_no_event!(
         session.events(),
-        Event::CardDiscarded { code, .. } if code.as_str() == OPPORTUNIST
+        Event::CardDiscarded { code, .. } if code.as_str() == opportunist::CODE
     );
 }
 
 #[test]
 fn succeeding_by_exactly_2_discards_opportunist() {
     // Willpower 3 + 1 wild vs 2: succeeds by 2.
-    let session = commit_to_willpower_test(3, &[OPPORTUNIST]);
-    assert!(!in_hand(&session, OPPORTUNIST));
+    let session = commit_to_willpower_test(3, &[opportunist::CODE]);
+    assert!(!in_hand(&session, opportunist::CODE));
     assert!(
-        in_discard(&session, OPPORTUNIST),
+        in_discard(&session, opportunist::CODE),
         "Opportunist is discarded"
     );
     assert_event!(
@@ -94,7 +94,7 @@ fn succeeding_by_exactly_2_discards_opportunist() {
             code,
             from: Zone::Hand,
             to: DiscardPile::Investigator(INV),
-        } if code.as_str() == OPPORTUNIST
+        } if code.as_str() == opportunist::CODE
     );
     assert_no_event!(session.events(), Event::CommittedCardReturnedToHand { .. });
 }
@@ -102,10 +102,10 @@ fn succeeding_by_exactly_2_discards_opportunist() {
 #[test]
 fn failing_discards_opportunist() {
     // Willpower 0 + 1 wild vs 2: fails by 1.
-    let session = commit_to_willpower_test(0, &[OPPORTUNIST]);
-    assert!(!in_hand(&session, OPPORTUNIST));
+    let session = commit_to_willpower_test(0, &[opportunist::CODE]);
+    assert!(!in_hand(&session, opportunist::CODE));
     assert!(
-        in_discard(&session, OPPORTUNIST),
+        in_discard(&session, opportunist::CODE),
         "Opportunist is discarded"
     );
     assert_no_event!(session.events(), Event::CommittedCardReturnedToHand { .. });
@@ -116,14 +116,14 @@ fn failing_discards_opportunist() {
 #[test]
 fn only_opportunist_returns_when_committed_with_another_card() {
     // Willpower 2 + 1 wild + 2 wild vs 2: succeeds by 3.
-    let session = commit_to_willpower_test(2, &[OPPORTUNIST, UNEXPECTED_COURAGE]);
+    let session = commit_to_willpower_test(2, &[opportunist::CODE, unexpected_courage::CODE]);
     assert!(
-        in_hand(&session, OPPORTUNIST),
+        in_hand(&session, opportunist::CODE),
         "Opportunist is back in hand"
     );
     assert!(
-        in_discard(&session, UNEXPECTED_COURAGE),
+        in_discard(&session, unexpected_courage::CODE),
         "Unexpected Courage is discarded",
     );
-    assert!(!in_hand(&session, UNEXPECTED_COURAGE));
+    assert!(!in_hand(&session, unexpected_courage::CODE));
 }

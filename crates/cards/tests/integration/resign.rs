@@ -34,6 +34,7 @@
 //! (the steps themselves) and `game-core/tests/action_designator_aoo.rs` (the
 //! designator's attack-of-opportunity exemption).
 
+use cards::impls::{holy_rosary, machete, parlor};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::{self, TurnAction};
@@ -45,14 +46,6 @@ use game_core::state::{
     InvestigatorId, LocationId, Status,
 };
 use game_core::test_support::{enemy, location, seat};
-
-/// The Parlor.
-const PARLOR_CODE: &str = "01115";
-/// Machete 01020 — an ordinary asset, standing in for "the cards he or she
-/// controls in play".
-const MACHETE: &str = "01020";
-/// Holy Rosary 01059 — an ordinary card in hand.
-const ROSARY: &str = "01059";
 
 const RESIGNER: InvestigatorId = InvestigatorId(1);
 const SURVIVOR: InvestigatorId = InvestigatorId(2);
@@ -75,19 +68,18 @@ fn board(solo: bool) -> GameStateBuilder {
                 .at(PARLOR)
                 .clues(2)
                 .resources(3)
-                .hand([ROSARY])
-                .in_play([MACHETE]),
+                .hand([holy_rosary::CODE])
+                .in_play([machete::CODE]),
         )
-        .with_location(location(PARLOR).as_card(PARLOR_CODE).clues(1))
+        .with_location(location(PARLOR).as_card(parlor::CODE).clues(1))
         .open_turn(RESIGNER);
 
     if solo {
-        builder.with_seating([RESIGNER])
+        builder
     } else {
         builder
             .with_seat(seat(SURVIVOR.0).at(HALLWAY))
             .with_location(location(HALLWAY))
-            .with_seating([RESIGNER, SURVIVOR])
     }
 }
 
@@ -194,7 +186,7 @@ fn the_resigners_cards_are_removed_from_the_game() {
         .map(CardCode::as_str)
         .collect();
     assert!(
-        removed.contains(&MACHETE) && removed.contains(&ROSARY),
+        removed.contains(&machete::CODE) && removed.contains(&holy_rosary::CODE),
         "both cards are removed from the game; removed was {removed:?}",
     );
     assert_eq!(

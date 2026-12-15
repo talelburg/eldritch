@@ -8,6 +8,7 @@
 //! this way with the same triggering condition is playable in the same window
 //! is not modelled (the impl's `# Module gap`), so nothing here tests it.
 
+use cards::impls::{leather_coat, rabbits_foot};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
 use game_core::state::{
@@ -15,9 +16,6 @@ use game_core::state::{
 };
 use game_core::test_support::{seat, BoardLookup as _, TestSession};
 
-const RABBITS_FOOT: &str = "01075";
-/// The card on top of the deck, for the draw to find.
-const LEATHER_COAT: &str = "01072";
 const INV: InvestigatorId = InvestigatorId(1);
 const OTHER: InvestigatorId = InvestigatorId(2);
 
@@ -29,8 +27,8 @@ fn board() -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
-                .deck([LEATHER_COAT, LEATHER_COAT])
-                .in_play([RABBITS_FOOT]),
+                .deck([leather_coat::CODE, leather_coat::CODE])
+                .in_play([rabbits_foot::CODE]),
         )
         .with_seat(seat(2))
         .open_turn(INV)
@@ -39,11 +37,11 @@ fn board() -> TestSession {
 }
 
 fn foot(session: &TestSession) -> OptionTarget {
-    session.state().card(INV, RABBITS_FOOT)
+    session.state().card(INV, rabbits_foot::CODE)
 }
 
 fn foot_exhausted(session: &TestSession) -> bool {
-    let id = session.state().in_play(INV, RABBITS_FOOT);
+    let id = session.state().in_play(INV, rabbits_foot::CODE);
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
@@ -70,7 +68,7 @@ fn after_you_fail_a_test_exhausting_the_foot_draws_a_card() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(LEATHER_COAT)],
+        vec![CardCode::new(leather_coat::CODE)],
         "drew the top card",
     );
     assert!(foot_exhausted(&session), "exhausting it is the cost");
@@ -99,7 +97,7 @@ fn an_exhausted_foot_is_not_offered() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(LEATHER_COAT)],
+        vec![CardCode::new(leather_coat::CODE)],
         "only the first draw",
     );
 }

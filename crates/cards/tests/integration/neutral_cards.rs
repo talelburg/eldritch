@@ -11,8 +11,8 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{emergency_cache, guts, manual_dexterity, overpower};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
@@ -20,25 +20,18 @@ use game_core::state::{
 use game_core::test_support::{seat, Seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-const EMERGENCY_CACHE: &str = "01088";
-const GUTS: &str = "01089";
-const OVERPOWER: &str = "01091";
-const MANUAL_DEXTERITY: &str = "01092";
 const INV: InvestigatorId = InvestigatorId(1);
 
 #[test]
 fn emergency_cache_play_gains_three_resources() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand([EMERGENCY_CACHE]))
+        .with_seat(seat(1).hand([emergency_cache::CODE]))
         .open_turn(INV)
         .session();
     let before = session.state().investigators[&INV].resources;
 
-    let session = session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = session.play(INV, emergency_cache::CODE);
 
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::ResourcesGained { amount: 3, .. });
@@ -89,32 +82,32 @@ fn assert_draws_nothing_on_failure(skill: SkillKind, code: &str) {
 
 #[test]
 fn guts_draws_a_card_on_a_successful_test() {
-    assert_draws_one_on_success(SkillKind::Willpower, GUTS);
+    assert_draws_one_on_success(SkillKind::Willpower, guts::CODE);
 }
 
 #[test]
 fn guts_draws_nothing_on_a_failed_test() {
-    assert_draws_nothing_on_failure(SkillKind::Willpower, GUTS);
+    assert_draws_nothing_on_failure(SkillKind::Willpower, guts::CODE);
 }
 
 #[test]
 fn overpower_draws_a_card_on_a_successful_test() {
-    assert_draws_one_on_success(SkillKind::Combat, OVERPOWER);
+    assert_draws_one_on_success(SkillKind::Combat, overpower::CODE);
 }
 
 #[test]
 fn overpower_draws_nothing_on_a_failed_test() {
-    assert_draws_nothing_on_failure(SkillKind::Combat, OVERPOWER);
+    assert_draws_nothing_on_failure(SkillKind::Combat, overpower::CODE);
 }
 
 #[test]
 fn manual_dexterity_draws_a_card_on_a_successful_test() {
-    assert_draws_one_on_success(SkillKind::Agility, MANUAL_DEXTERITY);
+    assert_draws_one_on_success(SkillKind::Agility, manual_dexterity::CODE);
 }
 
 #[test]
 fn manual_dexterity_draws_nothing_on_a_failed_test() {
-    assert_draws_nothing_on_failure(SkillKind::Agility, MANUAL_DEXTERITY);
+    assert_draws_nothing_on_failure(SkillKind::Agility, manual_dexterity::CODE);
 }
 
 /// Regression for #636: a card-effect draw obeys the empty-deck rule like the
@@ -124,10 +117,10 @@ fn manual_dexterity_draws_nothing_on_a_failed_test() {
 /// the card, and upon completion of the entire draw takes one horror."
 #[test]
 fn guts_on_an_empty_deck_reshuffles_the_discard_and_takes_one_horror() {
-    let empty_deck = seat(1).hand([GUTS]).discard(["spare-1", "spare-2"]);
+    let empty_deck = seat(1).hand([guts::CODE]).discard(["spare-1", "spare-2"]);
 
     let board = board(empty_deck, ChaosToken::Numeric(0));
-    let r = perform_and_commit(board, SkillKind::Willpower, GUTS).finish();
+    let r = perform_and_commit(board, SkillKind::Willpower, guts::CODE).finish();
     assert_event!(r.events, Event::DeckShuffled { .. });
     assert_event!(r.events, Event::CardsDrawn { count: 1, .. });
     assert_event!(
@@ -137,7 +130,7 @@ fn guts_on_an_empty_deck_reshuffles_the_discard_and_takes_one_horror() {
     let inv = &r.state.investigators[&INV];
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(GUTS)],
+        vec![CardCode::new(guts::CODE)],
         "the two discarded cards shuffled back into the deck; only the \
          just-resolved Guts remains in the discard",
     );

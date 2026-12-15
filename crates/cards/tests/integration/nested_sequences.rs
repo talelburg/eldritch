@@ -57,24 +57,15 @@
 //! `enemy_attack_cells.rs` (the enemy-attack condition), `clue_discovery_cells.rs`
 //! (clue discovery).
 
+use cards::impls::{automatic_45, guard_dog, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event_sequence;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
     CardCode, CardInstanceId, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Share, StagedEnemy};
-
-/// Roland Banks (01001) — the example's investigator, and the source of the
-/// nested sequence that hangs off the Goat Spawn's defeat.
-const ROLAND: &str = "01001";
-/// Guard Dog (01021): Ally, health 3 / sanity 1, the retaliate the example runs on.
-const GUARD_DOG: &str = "01021";
-/// .45 Automatic (01016): the Hand asset whose play provokes the attack of
-/// opportunity, and which enters play last of all.
-const AUTOMATIC_45: &str = "01016";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -117,27 +108,24 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .as_card(ROLAND) // 9 health / 5 sanity
+                .as_card(roland_banks::CODE) // 9 health / 5 sanity
                 .resources(5) // the .45 costs 4
-                .hand([AUTOMATIC_45])
+                .hand([automatic_45::CODE])
                 // Roland's own card in play is how the reaction scan reaches
                 // his investigator ability (the `roland_banks.rs` fixture's
                 // convention).
-                .in_play([GUARD_DOG, ROLAND]),
+                .in_play([guard_dog::CODE, roland_banks::CODE]),
         )
         .with_enemy(goat_spawn().engaged_with(INV))
         .open_turn(INV)
         .session();
-    let dog = session.state().in_play(INV, GUARD_DOG);
-    let roland_card = session.state().in_play(INV, ROLAND);
+    let dog = session.state().in_play(INV, guard_dog::CODE);
+    let roland_card = session.state().in_play(INV, roland_banks::CODE);
 
     // ── "Roland wishes to play a .45 Automatic, which provokes an attack of
     //    opportunity from the Goat Spawn, dealing 1 damage to Roland. Roland
     //    assigns this damage to his Guard Dog" ────────────────────────────────
-    let session = session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = session.play(INV, automatic_45::CODE);
     let session = session.assign([(OptionTarget::CardInstance(dog), Share::damage(1))]);
     let state = session.state();
 
@@ -159,7 +147,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         "the Goat Spawn is untouched"
     );
     assert!(
-        !has_in_play(state, AUTOMATIC_45),
+        !has_in_play(state, automatic_45::CODE),
         "\"Before resolving the playing of Roland's .45 Automatic\""
     );
 
@@ -197,7 +185,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         "Roland's reaction has not resolved yet either"
     );
     assert!(
-        !has_in_play(state, AUTOMATIC_45),
+        !has_in_play(state, automatic_45::CODE),
         "and the original action is still parked beneath all of it"
     );
 
@@ -227,7 +215,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
     );
     // …and only then did the action that started everything complete.
     assert!(
-        has_in_play(state, AUTOMATIC_45),
+        has_in_play(state, automatic_45::CODE),
         "\"Finally […] Roland is able to put his .45 Automatic into play\""
     );
 

@@ -11,6 +11,10 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{
+    beat_cop, cover_up, emergency_cache, guts, magnifying_glass, manual_dexterity,
+    old_book_of_lore, overpower, unexpected_courage,
+};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -22,23 +26,21 @@ use game_core::state::{
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
-const OLD_BOOK: &str = "01031";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ELSEWHERE: LocationId = LocationId(11);
 /// A second investigator, for a search of someone else's deck.
 const ROLAND: InvestigatorId = InvestigatorId(2);
-const BEAT_COP: &str = "01018";
-const MAGNIFYING_GLASS: &str = "01030";
-const EMERGENCY_CACHE: &str = "01088";
 
 /// Investigator 1 at `HERE` with Old Book of Lore in play and a known 4-card
 /// deck (top 3 distinct, plus a 4th below the searched region).
 fn reader() -> Seat {
-    seat(1)
-        .at(HERE)
-        .in_play([OLD_BOOK])
-        .deck(["90001", "90002", "90003", "90004"])
+    seat(1).at(HERE).in_play([old_book_of_lore::CODE]).deck([
+        guts::CODE,
+        overpower::CODE,
+        manual_dexterity::CODE,
+        unexpected_courage::CODE,
+    ])
 }
 
 /// `investigator`'s turn, alone at `HERE`.
@@ -64,18 +66,18 @@ fn reader_with_roland_at(at: LocationId) -> TestSession {
         .with_location(location(HERE))
         .with_location(location(ELSEWHERE))
         .with_seat(reader())
-        .with_seat(
-            seat(2)
-                .at(at)
-                .deck([BEAT_COP, MAGNIFYING_GLASS, EMERGENCY_CACHE, "90004"]),
-        )
-        .with_seating([INV, ROLAND])
+        .with_seat(seat(2).at(at).deck([
+            beat_cop::CODE,
+            magnifying_glass::CODE,
+            emergency_cache::CODE,
+            unexpected_courage::CODE,
+        ]))
         .open_turn(INV)
         .session()
 }
 
 fn book(session: &TestSession) -> CardInstanceId {
-    session.state().in_play(INV, OLD_BOOK)
+    session.state().in_play(INV, old_book_of_lore::CODE)
 }
 
 fn activate_book(book: CardInstanceId) -> TurnAction {
@@ -92,7 +94,7 @@ fn action_searches_top_three_into_hand_then_shuffles() {
     // ⇒ the card pick suspends.
     let session = board(reader());
     let book = book(&session);
-    let s = session.take(&activate_book(book));
+    let s = session.activate(INV, old_book_of_lore::CODE, 0);
     assert_eq!(
         s.offered_targets(),
         [0, 1, 2].map(|i| Some(OptionTarget::DeckCard {
@@ -117,17 +119,17 @@ fn action_searches_top_three_into_hand_then_shuffles() {
         "exhaust cost paid before the effect",
     );
 
-    // Pick the second card of the top 3 ("90002").
-    let card = s.state().deck_card(INV, "90002");
+    // Pick the second card of the top 3 (Overpower).
+    let card = s.state().deck_card(INV, overpower::CODE);
     let s = s.pick(card);
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.hand.contains(&CardCode::new("90002")),
+        inv.hand.contains(&CardCode::new(overpower::CODE)),
         "picked card moved to hand",
     );
     assert!(
-        !inv.deck.contains(&CardCode::new("90002")),
+        !inv.deck.contains(&CardCode::new(overpower::CODE)),
         "picked card removed from deck",
     );
     assert_eq!(inv.deck.len(), 3, "one card left the deck");
@@ -142,7 +144,7 @@ fn action_searches_top_three_into_hand_then_shuffles() {
 /// activation is rejected: the book stays ready and the action is not spent.
 #[test]
 fn an_empty_deck_cannot_be_searched() {
-    let session = board(seat(1).at(HERE).in_play([OLD_BOOK]));
+    let session = board(seat(1).at(HERE).in_play([old_book_of_lore::CODE]));
     let book = book(&session);
     let actions_before = session.state().investigators[&INV].actions_remaining;
 
@@ -182,28 +184,26 @@ fn an_empty_deck_cannot_be_searched() {
 /// hand.
 #[test]
 fn a_weakness_found_resolves_as_if_drawn() {
-    const COVER_UP: &str = "01007";
-    let session = board(
-        seat(1)
-            .at(HERE)
-            .in_play([OLD_BOOK])
-            .deck([COVER_UP, "90002", "90003", "90004"]),
-    );
-    let book = book(&session);
-    let s = session.take(&activate_book(book));
-    let card = s.state().deck_card(INV, COVER_UP);
+    let session = board(seat(1).at(HERE).in_play([old_book_of_lore::CODE]).deck([
+        cover_up::CODE,
+        overpower::CODE,
+        manual_dexterity::CODE,
+        unexpected_courage::CODE,
+    ]));
+    let s = session.activate(INV, old_book_of_lore::CODE, 0);
+    let card = s.state().deck_card(INV, cover_up::CODE);
     let s = s.pick(card);
 
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
     assert!(
-        !inv.hand.contains(&CardCode::new(COVER_UP)),
+        !inv.hand.contains(&CardCode::new(cover_up::CODE)),
         "a found weakness does not stay in hand",
     );
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code == CardCode::new(COVER_UP))
+        .find(|c| c.code == CardCode::new(cover_up::CODE))
         .expect("Cover Up resolved its Revelation into the threat area");
     assert_eq!(placed.clues, 3);
 }
@@ -218,9 +218,10 @@ fn a_weakness_found_resolves_as_if_drawn() {
 #[test]
 fn a_search_of_another_investigators_deck_is_answered_by_that_investigator() {
     let session = reader_beside_roland();
-    let book = book(&session);
     let roland_card = session.state().investigator_card(ROLAND);
-    let s = session.take(&activate_book(book)).pick(roland_card);
+    let s = session
+        .activate(INV, old_book_of_lore::CODE, 0)
+        .pick(roland_card);
     assert_eq!(
         s.prompt().responder,
         Responder::Investigator(ROLAND),
@@ -237,13 +238,13 @@ fn a_search_of_another_investigators_deck_is_answered_by_that_investigator() {
         "Roland's top 3 are searched",
     );
 
-    let card = s.state().deck_card(ROLAND, MAGNIFYING_GLASS);
+    let card = s.state().deck_card(ROLAND, magnifying_glass::CODE);
 
     let s = s.pick(card);
     s.assert_at_turn_menu(INV);
     let roland = &s.state().investigators[&ROLAND];
     assert!(
-        roland.hand.contains(&CardCode::new(MAGNIFYING_GLASS)),
+        roland.hand.contains(&CardCode::new(magnifying_glass::CODE)),
         "Roland drew the card he picked",
     );
     assert_eq!(roland.deck.len(), 3, "one card left Roland's deck");
@@ -259,8 +260,7 @@ fn a_search_of_another_investigators_deck_is_answered_by_that_investigator() {
 #[test]
 fn an_investigator_at_another_location_is_not_offered() {
     let session = reader_with_roland_at(ELSEWHERE);
-    let book = book(&session);
-    let s = session.take(&activate_book(book));
+    let s = session.activate(INV, old_book_of_lore::CODE, 0);
     assert_eq!(
         s.prompt().target,
         Some(OptionTarget::SearchedTopOfDeck {
@@ -274,8 +274,9 @@ fn an_investigator_at_another_location_is_not_offered() {
 #[test]
 fn a_search_of_the_readers_own_deck_is_answered_by_the_reader() {
     let session = reader_beside_roland();
-    let book = book(&session);
     let reader_card = session.state().investigator_card(INV);
-    let s = session.take(&activate_book(book)).pick(reader_card);
+    let s = session
+        .activate(INV, old_book_of_lore::CODE, 0)
+        .pick(reader_card);
     assert_eq!(s.prompt().responder, Responder::Investigator(INV));
 }

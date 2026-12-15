@@ -16,21 +16,14 @@
 //! Holy Rosary 01059 (sanity 2) soaks horror; Leather Coat 01072 (health 2)
 //! could soak damage, which a direct deal must not offer it.
 
+use cards::impls::{agnes_baker, holy_rosary, leather_coat, psychosis};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
-use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
-    Owner,
-};
+use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Owner};
 use game_core::test_support::{
     enemy, location, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession,
 };
-
-const PSYCHOSIS: &str = "01099";
-const AGNES: &str = "01004";
-const HOLY_ROSARY: &str = "01059";
-const LEATHER_COAT: &str = "01072";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const NEIGHBOUR: InvestigatorId = InvestigatorId(2);
@@ -39,7 +32,7 @@ const HERE: LocationId = LocationId(1);
 
 /// The bearer at `HERE` with Psychosis in their threat area.
 fn bearer() -> Seat {
-    seat(1).at(HERE).threat_area([PSYCHOSIS])
+    seat(1).at(HERE).threat_area([psychosis::CODE])
 }
 
 /// `bearer`'s open turn at `HERE`.
@@ -62,12 +55,11 @@ fn drawn_from_the_deck_it_lands_in_the_drawers_threat_area() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(
-            seat(1)
-                .at(HERE)
-                .actions(3)
-                .deck([PSYCHOSIS, HOLY_ROSARY, HOLY_ROSARY]),
-        )
+        .with_seat(seat(1).at(HERE).actions(3).deck([
+            psychosis::CODE,
+            holy_rosary::CODE,
+            holy_rosary::CODE,
+        ]))
         .open_turn(INV)
         .session()
         .take(&TurnAction::Draw { investigator: INV });
@@ -76,10 +68,10 @@ fn drawn_from_the_deck_it_lands_in_the_drawers_threat_area() {
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == PSYCHOSIS)
+        .find(|c| c.code.as_str() == psychosis::CODE)
         .expect("Psychosis is in the threat area");
     assert_eq!(placed.owner, Owner::Investigator(INV));
-    assert!(!inv.hand.iter().any(|c| c.as_str() == PSYCHOSIS));
+    assert!(!inv.hand.iter().any(|c| c.as_str() == psychosis::CODE));
 }
 
 /// *"After you take 1 or more horror: Take 1 direct damage."*
@@ -100,8 +92,9 @@ fn horror_on_the_investigator_deals_one_damage() {
 /// re-assigned elsewhere."*
 #[test]
 fn horror_soaked_entirely_by_an_asset_still_fires_with_no_soak_prompt() {
-    let session = board(bearer().in_play([HOLY_ROSARY, LEATHER_COAT])).take_horror(INV, 1);
-    let rosary = session.state().card(INV, HOLY_ROSARY);
+    let session =
+        board(bearer().in_play([holy_rosary::CODE, leather_coat::CODE])).take_horror(INV, 1);
+    let rosary = session.state().card(INV, holy_rosary::CODE);
     let session = session.assign([(rosary, Share::horror(1))]);
 
     // No prompt for the direct damage: straight back to the menu.
@@ -110,7 +103,7 @@ fn horror_soaked_entirely_by_an_asset_still_fires_with_no_soak_prompt() {
     let inv = &state.investigators[&INV];
     assert_eq!(inv.horror(), 0, "the horror went to the Rosary");
     assert_eq!(inv.damage(), 1, "the direct damage is on the investigator");
-    let coat = state.in_play(INV, LEATHER_COAT);
+    let coat = state.in_play(INV, leather_coat::CODE);
     let coat = inv
         .cards_in_play
         .iter()
@@ -124,7 +117,7 @@ fn horror_soaked_entirely_by_an_asset_still_fires_with_no_soak_prompt() {
 /// keeps Upkeep's draw off an empty deck, whose horror would fire it.
 #[test]
 fn a_deal_with_no_horror_does_not_fire() {
-    let session = staged(bearer().deck([HOLY_ROSARY]))
+    let session = staged(bearer().deck([holy_rosary::CODE]))
         .with_enemy(
             enemy(ENEMY)
                 .health(3)
@@ -172,20 +165,15 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
         .with_seat(seat(2).at(HERE))
         .open_turn(NEIGHBOUR)
         .session();
-    let source = AbilitySource::InPlay(session.state().in_play(INV, PSYCHOSIS));
-    let session = session.take(&TurnAction::ActivateAbility {
-        investigator: NEIGHBOUR,
-        source,
-        // Revelation, Forced, then the discard.
-        address: AbilityAddress::Printed(2),
-    });
+    // Revelation, Forced, then the discard.
+    let session = session.activate(NEIGHBOUR, psychosis::CODE, 2);
     session.assert_at_turn_menu(NEIGHBOUR);
     let state = session.state();
     assert_eq!(state.investigators[&NEIGHBOUR].actions_remaining, 1);
     assert!(state.investigators[&INV].threat_area.is_empty());
     assert_eq!(
         state.investigators[&INV].discard,
-        vec![CardCode::new(PSYCHOSIS)]
+        vec![CardCode::new(psychosis::CODE)]
     );
 }
 
@@ -196,7 +184,10 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
 /// vendored source rules on this pair; it is the order the nesting gives.
 #[test]
 fn agnes_reaction_resolves_before_the_forced_damage() {
-    let agnes = seat(1).as_card(AGNES).at(HERE).threat_area([PSYCHOSIS]);
+    let agnes = seat(1)
+        .as_card(agnes_baker::CODE)
+        .at(HERE)
+        .threat_area([psychosis::CODE]);
     let session = staged(agnes)
         .with_enemy(
             enemy(ENEMY)

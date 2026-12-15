@@ -7,6 +7,10 @@
 //! mechanism are unit-tested in game-core; here we prove the
 //! *card effects* resolve end-to-end against real corpus metadata.
 
+use cards::impls::{
+    ancient_evils, crypt_chill, grasping_hands, holy_rosary, magnifying_glass, rise_of_the_ghouls,
+    rotting_remains, whats_going_on,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
@@ -16,11 +20,6 @@ use game_core::state::{
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_event_count};
-
-/// Holy Rosary 01059 — a real corpus asset.
-const HOLY_ROSARY: &str = "01059";
-/// Magnifying Glass 01030 — a second real corpus asset.
-const MAGNIFYING_GLASS: &str = "01030";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(20);
@@ -33,7 +32,6 @@ fn drawing_board(investigator: Seat, treachery: &str, token: ChaosToken) -> Game
         .with_registries(TEST_REGISTRIES)
         .with_seat(investigator)
         .with_location(location(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
@@ -71,7 +69,8 @@ fn reveal_committing_nothing(session: TestSession) -> TestSession {
 #[test]
 fn grasping_hands_deals_one_damage_per_point_failed_then_discards() {
     // Agility 3 + Numeric(-2) = 1 vs difficulty 3 → fail by 2 → 2 damage.
-    let session = reveal_committing_nothing(board_with("01162", ChaosToken::Numeric(-2)));
+    let session =
+        reveal_committing_nothing(board_with(grasping_hands::CODE, ChaosToken::Numeric(-2)));
     let state = session.state();
     assert_eq!(
         state.investigators[&INV].damage(),
@@ -79,7 +78,9 @@ fn grasping_hands_deals_one_damage_per_point_failed_then_discards() {
         "1 damage per point failed (failed by 2)",
     );
     assert!(
-        state.encounter_discard.contains(&CardCode::new("01162")),
+        state
+            .encounter_discard
+            .contains(&CardCode::new(grasping_hands::CODE)),
         "the treachery discards after its suspended Revelation resolves",
     );
     assert!(!state.has_skill_test_in_flight());
@@ -91,7 +92,8 @@ fn grasping_hands_deals_one_damage_per_point_failed_then_discards() {
 #[test]
 fn grasping_hands_fail_by_two_is_single_deal_of_two_damage() {
     // Agility 3 + Numeric(-2) = 1 vs difficulty 3 → fail by 2.
-    let session = reveal_committing_nothing(board_with("01162", ChaosToken::Numeric(-2)));
+    let session =
+        reveal_committing_nothing(board_with(grasping_hands::CODE, ChaosToken::Numeric(-2)));
     assert_eq!(session.state().investigators[&INV].damage(), 2);
     // Exactly one DamagePlacedOnInvestigator event, with amount == 2.
     assert_event_count!(
@@ -111,7 +113,8 @@ fn grasping_hands_fail_by_two_is_single_deal_of_two_damage() {
 #[test]
 fn rotting_remains_fail_by_two_is_single_deal_of_two_horror() {
     // Willpower 3 + Numeric(-2) = 1 vs difficulty 3 → fail by 2.
-    let session = reveal_committing_nothing(board_with("01163", ChaosToken::Numeric(-2)));
+    let session =
+        reveal_committing_nothing(board_with(rotting_remains::CODE, ChaosToken::Numeric(-2)));
     assert_eq!(session.state().investigators[&INV].horror(), 2);
     // Exactly one HorrorPlacedOnInvestigator event, with amount == 2.
     assert_event_count!(
@@ -131,10 +134,11 @@ fn rotting_remains_fail_by_two_is_single_deal_of_two_horror() {
 /// the deck it was drawn from.
 #[test]
 fn rotting_remains_is_discarded_to_the_encounter_discard_with_an_event() {
-    let session = reveal_committing_nothing(board_with("01163", ChaosToken::Numeric(0)));
+    let session =
+        reveal_committing_nothing(board_with(rotting_remains::CODE, ChaosToken::Numeric(0)));
     assert_eq!(
         session.state().encounter_discard,
-        vec![CardCode::new("01163")]
+        vec![CardCode::new(rotting_remains::CODE)]
     );
     assert_event_count!(
         session.events(),
@@ -143,7 +147,7 @@ fn rotting_remains_is_discarded_to_the_encounter_discard_with_an_event() {
             code,
             from: Zone::EncounterDeck,
             to: DiscardPile::Encounter,
-        } if code.as_str() == "01163"
+        } if code.as_str() == rotting_remains::CODE
     );
 }
 
@@ -158,8 +162,8 @@ fn crypt_chill_passed_with_willpower_4_does_nothing() {
             .skill(SkillKind::Intellect, 0)
             .skill(SkillKind::Combat, 0)
             .skill(SkillKind::Agility, 0)
-            .in_play([MAGNIFYING_GLASS]),
-        "01167",
+            .in_play([magnifying_glass::CODE]),
+        crypt_chill::CODE,
         ChaosToken::Numeric(0),
         &[],
     ));
@@ -169,7 +173,7 @@ fn crypt_chill_passed_with_willpower_4_does_nothing() {
     assert_eq!(inv.damage(), 0);
     assert_eq!(
         session.state().encounter_discard,
-        vec![CardCode::new("01167")]
+        vec![CardCode::new(crypt_chill::CODE)]
     );
 }
 
@@ -177,7 +181,7 @@ fn crypt_chill_passed_with_willpower_4_does_nothing() {
 fn crypt_chill_with_no_asset_takes_two_damage_then_discards() {
     // Willpower 3 + Numeric(0) = 3 vs difficulty 4 → fail; no asset in
     // play → take 2 damage instead.
-    let session = reveal_committing_nothing(board_with("01167", ChaosToken::Numeric(0)));
+    let session = reveal_committing_nothing(board_with(crypt_chill::CODE, ChaosToken::Numeric(0)));
     assert_eq!(
         session.state().investigators[&INV].damage(),
         2,
@@ -186,7 +190,7 @@ fn crypt_chill_with_no_asset_takes_two_damage_then_discards() {
     assert!(session
         .state()
         .encounter_discard
-        .contains(&CardCode::new("01167")));
+        .contains(&CardCode::new(crypt_chill::CODE)));
 }
 
 #[test]
@@ -195,8 +199,8 @@ fn crypt_chill_with_an_asset_discards_the_asset_not_damage() {
     // +1-willpower buff, so the failure branch reliably runs. A real corpus
     // asset (Holy Rosary 01059) is in play.
     let session = reveal_committing_nothing(board_seating(
-        seat(1).at(HERE).in_play([HOLY_ROSARY]),
-        "01167",
+        seat(1).at(HERE).in_play([holy_rosary::CODE]),
+        crypt_chill::CODE,
         ChaosToken::AutoFail,
         &[],
     ));
@@ -206,12 +210,12 @@ fn crypt_chill_with_an_asset_discards_the_asset_not_damage() {
         inv.cards_in_play.is_empty(),
         "the asset was discarded out of play",
     );
-    assert!(inv.discard.contains(&CardCode::new(HOLY_ROSARY)));
+    assert!(inv.discard.contains(&CardCode::new(holy_rosary::CODE)));
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from, to: DiscardPile::Investigator(investigator) }
             if *investigator == INV
-                && *code == CardCode::new(HOLY_ROSARY)
+                && *code == CardCode::new(holy_rosary::CODE)
                 && *from == Zone::InPlay
     );
 }
@@ -220,8 +224,10 @@ fn crypt_chill_with_an_asset_discards_the_asset_not_damage() {
 /// Crypt Chill to draw and an `AutoFail` token forcing the failure.
 fn crypt_chill_with_two_assets() -> TestSession {
     board_seating(
-        seat(1).at(HERE).in_play([HOLY_ROSARY, MAGNIFYING_GLASS]),
-        "01167",
+        seat(1)
+            .at(HERE)
+            .in_play([holy_rosary::CODE, magnifying_glass::CODE]),
+        crypt_chill::CODE,
         ChaosToken::AutoFail,
         &[],
     )
@@ -232,8 +238,8 @@ fn crypt_chill_with_two_assets() -> TestSession {
 #[test]
 fn crypt_chill_discard_options_are_labelled_with_card_names() {
     let s = crypt_chill_with_two_assets().confirm().commit(&[]);
-    let rosary = s.state().in_play(INV, HOLY_ROSARY);
-    let glass = s.state().in_play(INV, MAGNIFYING_GLASS);
+    let rosary = s.state().in_play(INV, holy_rosary::CODE);
+    let glass = s.state().in_play(INV, magnifying_glass::CODE);
     let labels: Vec<_> = s
         .prompt()
         .options
@@ -254,7 +260,7 @@ fn crypt_chill_with_two_assets_suspends_and_discards_the_chosen_one() {
     // Two controlled assets ⇒ the fail branch suspends for the controller's
     // choice. AutoFail forces the failure.
     let session = crypt_chill_with_two_assets();
-    let glass = session.state().card(INV, MAGNIFYING_GLASS);
+    let glass = session.state().card(INV, magnifying_glass::CODE);
 
     // Commit nothing at the test window, then pick the second asset
     // (Magnifying Glass) at the discard choice, by the instance it anchors to.
@@ -270,7 +276,7 @@ fn crypt_chill_with_two_assets_suspends_and_discards_the_chosen_one() {
     );
     // The chosen asset (Magnifying Glass) is gone; the other stays in play.
     assert!(
-        inv.discard.contains(&CardCode::new(MAGNIFYING_GLASS)),
+        inv.discard.contains(&CardCode::new(magnifying_glass::CODE)),
         "the chosen asset was discarded",
     );
     assert_eq!(
@@ -280,7 +286,7 @@ fn crypt_chill_with_two_assets_suspends_and_discards_the_chosen_one() {
     );
     assert_eq!(
         inv.cards_in_play[0].code,
-        CardCode::new(HOLY_ROSARY),
+        CardCode::new(holy_rosary::CODE),
         "the unchosen Holy Rosary stays",
     );
 }
@@ -291,9 +297,9 @@ fn ancient_evils_places_doom_on_the_current_agenda_then_discards() {
     // staged after Mythos step 1.2's doom, so the Revelation's is the only one.
     let drawing = board_seating(
         seat(1).at(HERE),
-        "01166",
+        ancient_evils::CODE,
         ChaosToken::Numeric(0),
-        &["01105"],
+        &[whats_going_on::CODE],
     );
     let doom_before = drawing.state().agenda_doom;
 
@@ -307,7 +313,7 @@ fn ancient_evils_places_doom_on_the_current_agenda_then_discards() {
     assert!(session
         .state()
         .encounter_discard
-        .contains(&CardCode::new("01166")));
+        .contains(&CardCode::new(ancient_evils::CODE)));
 }
 
 /// *"This effect can cause the current agenda to advance."* With 2 doom on
@@ -316,12 +322,16 @@ fn ancient_evils_places_doom_on_the_current_agenda_then_discards() {
 /// lead investigator takes 2 horror"*.
 #[test]
 fn ancient_evils_can_advance_the_agenda() {
-    let session = drawing_board(seat(1).at(HERE), "01166", ChaosToken::Numeric(0))
-        .with_agenda_deck(["01105", "01106"])
-        .with_agenda_doom(2)
-        .session()
-        .confirm()
-        .pick_nth(1);
+    let session = drawing_board(
+        seat(1).at(HERE),
+        ancient_evils::CODE,
+        ChaosToken::Numeric(0),
+    )
+    .with_agenda_deck([whats_going_on::CODE, rise_of_the_ghouls::CODE])
+    .with_agenda_doom(2)
+    .session()
+    .confirm()
+    .pick_nth(1);
 
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::AgendaAdvanced { from: 0 });
