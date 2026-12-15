@@ -72,8 +72,7 @@ fn activation(state: &GameState) -> TurnAction {
 }
 
 fn activate(session: TestSession) -> TestSession {
-    let activation = activation(session.state());
-    session.take(&activation)
+    session.activate(INV, first_aid::CODE, 0)
 }
 
 #[test]

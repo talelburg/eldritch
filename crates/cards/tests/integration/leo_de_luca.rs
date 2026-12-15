@@ -16,12 +16,9 @@ use cards::impls::{
     ancient_evils, beat_cop, emergency_cache, leo_de_luca, rise_of_the_ghouls, skids_otoole,
 };
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{self, PlaySource, TurnAction};
+use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, ActionsAvailable, EngineOutcome};
-use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, Phase,
-};
+use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession};
 
 // Beat Cop 01018: a Guardian Ally, to fill the Ally slot ahead of Leo.
@@ -33,10 +30,6 @@ const OTHER: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 
 const RESOURCE: TurnAction = TurnAction::Resource { investigator: INV };
-const PLAY: TurnAction = TurnAction::PlayCard {
-    investigator: INV,
-    source: PlaySource::Hand(0),
-};
 
 /// An investigator at `HERE` with Leo in play.
 fn with_leo() -> Seat {
@@ -145,15 +138,8 @@ fn with_leo_and_skids_grant_an_investigator_has_five_actions() {
             .at(HERE)
             .in_play([leo_de_luca::CODE]),
     )
-    .session();
-    let skids = session.state().investigators[&INV]
-        .investigator_card
-        .instance_id;
-    let session = session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(skids),
-        address: AbilityAddress::Printed(0),
-    });
+    .session()
+    .activate(INV, skids_otoole::CODE, 0);
     assert_eq!(actions(session.state()), 5);
 
     let mut session = session;
@@ -177,17 +163,8 @@ fn with_leo_and_skids_grant_leos_is_used_first_without_asking() {
             .in_play([leo_de_luca::CODE]),
     )
     .session();
-    let skids = session.state().investigators[&INV]
-        .investigator_card
-        .instance_id;
     let leo = session.state().card(INV, leo_de_luca::CODE);
-    let session = session
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(skids),
-            address: AbilityAddress::Printed(0),
-        })
-        .take(&RESOURCE);
+    let session = session.activate(INV, skids_otoole::CODE, 0).take(&RESOURCE);
     session.assert_at_turn_menu(INV);
     assert_eq!(standard_actions(session.state()), 3);
 
@@ -253,7 +230,7 @@ fn a_second_leo_played_after_the_first_left_play_grants_a_further_action() {
     assert!(!leo_in_play(session.state()));
     assert_eq!(actions(session.state()), 3);
 
-    let session = session.take(&PLAY);
+    let session = session.play(INV, leo_de_luca::CODE);
     assert!(leo_in_play(session.state()), "the second Leo entered play");
     assert_eq!(standard_actions(session.state()), 2);
     assert_eq!(actions(session.state()), 3, "two standard and his");
@@ -333,7 +310,7 @@ fn leo_takes_the_ally_slot() {
             .resources(6),
     )
     .session()
-    .take(&PLAY);
+    .play(INV, leo_de_luca::CODE);
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert_eq!(

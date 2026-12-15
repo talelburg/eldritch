@@ -10,7 +10,6 @@
 use cards::impls::holy_rosary;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
@@ -38,10 +37,7 @@ fn rosary_in_hand() -> TestSession {
 
 /// Play Holy Rosary out of hand; the turn goes on with it in play.
 fn rosary_in_play() -> TestSession {
-    let session = rosary_in_hand().take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = rosary_in_hand().play(INV, holy_rosary::CODE);
     session.assert_at_turn_menu(INV);
     session
 }

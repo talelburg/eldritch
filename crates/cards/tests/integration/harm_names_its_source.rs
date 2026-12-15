@@ -11,11 +11,11 @@ use cards::impls::{
     ward_of_protection, whats_going_on,
 };
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, SkillKind, UseKind,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    MythosPhaseFrame, MythosResume, Phase, SkillKind, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, CardSetup, Seat, TestSession,
@@ -73,16 +73,6 @@ fn turn(seats: impl IntoIterator<Item = Seat>, token: ChaosToken) -> TestSession
         .session()
 }
 
-/// Investigator 1 uses the first printed ability of their in-play `code`.
-fn activate(session: TestSession, code: &str) -> TestSession {
-    let source = AbilitySource::InPlay(session.state().in_play(INV, code));
-    session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source,
-        address: AbilityAddress::Printed(0),
-    })
-}
-
 /// Investigator 1, guarded and holding `hand`, has drawn `treachery` from the
 /// encounter deck in the Mythos phase. The chaos bag holds only a -2.
 fn drawn(treachery: &str, hand: &[&str]) -> TestSession {
@@ -111,10 +101,7 @@ fn a_costs_harm_names_the_card_whose_ability_it_pays_for() {
         (beat_cop::CODE, CardSetup::default()),
         (forbidden_knowledge::CODE, uses(UseKind::Secrets, 4)),
     ]);
-    let session = activate(
-        turn([seat], ChaosToken::Numeric(0)),
-        forbidden_knowledge::CODE,
-    );
+    let session = turn([seat], ChaosToken::Numeric(0)).activate(INV, forbidden_knowledge::CODE, 0);
     assert_eq!(
         session.prompt().prompt,
         "Forbidden Knowledge: assign 1 horror"
@@ -127,10 +114,8 @@ fn a_costs_harm_names_the_card_whose_ability_it_pays_for() {
 #[test]
 fn a_played_event_is_named_to_the_teammate_it_harms() {
     let player = seat(1).at(HERE).hand([dynamite_blast::CODE]).resources(5);
-    let session = turn([player, guarded(2)], ChaosToken::Numeric(0)).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session =
+        turn([player, guarded(2)], ChaosToken::Numeric(0)).play(INV, dynamite_blast::CODE);
     let prompt = session.prompt();
     assert_eq!(prompt.responder, Responder::Investigator(TEAMMATE));
     assert_eq!(prompt.prompt, "Dynamite Blast: assign 3 damage");
@@ -200,7 +185,8 @@ fn a_failed_tests_harm_to_another_investigator_names_its_card() {
         .in_play([medical_texts::CODE]);
     let session = turn([reader, guarded(2)], ChaosToken::Numeric(0));
     let teammate = session.state().investigator_card(TEAMMATE);
-    let session = activate(session, medical_texts::CODE)
+    let session = session
+        .activate(INV, medical_texts::CODE, 0)
         .pick(teammate)
         .skip()
         .commit(&[])
@@ -219,7 +205,7 @@ fn a_cards_clause_on_a_revealed_symbol_names_the_card() {
         (beat_cop::CODE, CardSetup::default()),
         (shrivelling::CODE, uses(UseKind::Charges, 4)),
     ]);
-    let session = activate(turn([caster], ChaosToken::Cultist), shrivelling::CODE);
+    let session = turn([caster], ChaosToken::Cultist).activate(INV, shrivelling::CODE, 0);
     let session = session.skip().commit(&[]).skip();
     assert_eq!(session.prompt().prompt, "Shrivelling: assign 1 horror");
 }
@@ -267,7 +253,7 @@ fn a_failed_attacks_damage_names_the_attacker() {
         investigator: INV,
         enemy: ENEMY,
     });
-    let armed = activate(board(), automatic_45::CODE);
+    let armed = board().activate(INV, automatic_45::CODE, 0);
     for (session, asked) in [
         (
             basic,

@@ -62,14 +62,13 @@ use cards::codes;
 use cards::impls::{dynamite_blast, lita_chantler, machete, silver_twilight_acolyte};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::modified_value::{self, ModifiedQuantity, ReadContext};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken,
-    EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, ModifierTarget, Owner,
-    SkillKind,
+    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, ModifierTarget, Owner, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 
@@ -398,14 +397,9 @@ fn a_designated_fight_ability_gets_the_bonus() {
         ..Board::new()
     }
     .build();
-    let machete = state.in_play(KEEPER, machete::CODE);
     let lita = lita_anchor(&state);
     let result = TestSession::new(state, TEST_REGISTRIES)
-        .take(&TurnAction::ActivateAbility {
-            investigator: KEEPER,
-            source: AbilitySource::InPlay(machete),
-            address: AbilityAddress::Printed(0),
-        })
+        .activate(KEEPER, machete::CODE, 0)
         // Two enemies stand at the Parlor, so a weapon Fight asks which
         // (a Fight's candidates are every co-located enemy).
         .pick(OptionTarget::Enemy(GHOUL))
@@ -441,10 +435,7 @@ fn a_non_attack_damage_effect_gets_nothing() {
     // him. He takes all five himself. Nothing else is asked: no reaction
     // window opens.
     let result = TestSession::new(state, TEST_REGISTRIES)
-        .take(&TurnAction::PlayCard {
-            investigator: KEEPER,
-            source: PlaySource::Hand(0),
-        })
+        .play(KEEPER, dynamite_blast::CODE)
         .assign([(keeper.clone(), Share::both(1, 1))])
         .assign([(keeper, Share::damage(3))]);
     result.assert_at_turn_menu(KEEPER);

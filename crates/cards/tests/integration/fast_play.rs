@@ -203,10 +203,7 @@ fn fast_asset_still_playable_by_active_investigator_during_investigation() {
         .with_seat(seat(1).resources(5).hand([magnifying_glass::CODE]))
         .open_turn(A)
         .session()
-        .take(&TurnAction::PlayCard {
-            investigator: A,
-            source: PlaySource::Hand(0),
-        });
+        .play(A, magnifying_glass::CODE);
     // Magnifying Glass plays normally for the active investigator during their
     // Investigation turn, and the turn goes on.
     session.assert_at_turn_menu(A);

@@ -18,7 +18,7 @@
 
 use cards::impls::{agnes_baker, forbidden_knowledge};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{self, PlaySource, TurnAction};
+use game_core::engine::enumerate::{self, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, DiscardPile, EnemyId, GameState, GameStateBuilder,
@@ -55,8 +55,7 @@ fn activate(state: &GameState) -> TurnAction {
 }
 
 fn use_it(session: TestSession) -> TestSession {
-    let action = activate(session.state());
-    session.take(&action)
+    session.activate(INV, forbidden_knowledge::CODE, 0)
 }
 
 fn secrets(session: &TestSession) -> Option<u8> {
@@ -70,10 +69,8 @@ fn secrets(session: &TestSession) -> Option<u8> {
 /// *"Uses (4 secrets)."* Played from hand (cost 0), it enters with 4.
 #[test]
 fn played_from_hand_it_enters_with_four_secrets() {
-    let session = board(seat(1).hand([forbidden_knowledge::CODE])).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session =
+        board(seat(1).hand([forbidden_knowledge::CODE])).play(INV, forbidden_knowledge::CODE);
     // Playing it is an action, and its own [fast] ability is now in play, so
     // the turn's player window (step 2.2.1) offers it: pass.
     let session = session.skip();

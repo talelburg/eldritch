@@ -21,8 +21,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, SkillKind, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, Seat, Share, TestSession,
@@ -105,14 +104,7 @@ fn attack_with(
     code: &str,
     commit: &[&str],
 ) -> TestSession {
-    let card = session.state().in_play(investigator, code);
-    session
-        .take(&TurnAction::ActivateAbility {
-            investigator,
-            source: AbilitySource::InPlay(card),
-            address: AbilityAddress::Printed(0),
-        })
-        .commit(commit)
+    session.activate(investigator, code, 0).commit(commit)
 }
 
 /// Case 1: a basic Fight fails against the Priest engaged with Roland. Roland

@@ -16,11 +16,10 @@
 use cards::impls::knife;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 
@@ -49,14 +48,8 @@ fn attack(index: u8) -> TestSession {
         )
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .session();
-    let source = AbilitySource::InPlay(session.state().in_play(INV, knife::CODE));
-    let session = session
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source,
-            address: AbilityAddress::Printed(index),
-        })
+        .session()
+        .activate(INV, knife::CODE, index)
         .commit(&[]);
     session.assert_at_turn_menu(INV);
     session

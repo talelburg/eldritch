@@ -11,7 +11,6 @@
 
 use cards::impls::leather_coat;
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
@@ -38,14 +37,6 @@ fn board(hand: &[&str], coat_in_play: bool) -> TestSession {
         .session()
 }
 
-/// Play the first card in hand from the turn menu.
-fn play_first(session: TestSession) -> TestSession {
-    session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    })
-}
-
 /// The seated coat's anchor, for soaking onto it.
 fn coat(session: &TestSession) -> OptionTarget {
     session.state().card(INV, leather_coat::CODE)
@@ -53,7 +44,7 @@ fn coat(session: &TestSession) -> OptionTarget {
 
 #[test]
 fn a_second_leather_coat_displaces_the_first_from_the_body_slot() {
-    let session = play_first(board(&[leather_coat::CODE], true));
+    let session = board(&[leather_coat::CODE], true).play(INV, leather_coat::CODE);
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];

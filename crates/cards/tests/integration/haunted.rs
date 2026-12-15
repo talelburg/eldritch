@@ -17,10 +17,10 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::modified_value::{self, ModifiedQuantity, ReadContext};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, ModifierTarget, Owner, SkillKind, Zone,
+    CardCode, DiscardPile, GameState, GameStateBuilder, InvestigatorId, LocationId, ModifierTarget,
+    Owner, SkillKind, Zone,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{self, seat, TestSession};
 
 // Holy Rosary 01059 — a non-weakness filler for the rest of the deck.
 
@@ -119,13 +119,8 @@ fn a_neighbour_at_the_same_location_is_unaffected() {
 #[test]
 fn a_co_located_investigator_discards_it_with_two_actions() {
     let session = haunted_in_play(NEIGHBOUR);
-    let source = AbilitySource::InPlay(session.state().in_play(BEARER, haunted::CODE));
-    let session = session.take(&TurnAction::ActivateAbility {
-        investigator: NEIGHBOUR,
-        source,
-        // Revelation, then the four skill constants, then the discard.
-        address: AbilityAddress::Printed(5),
-    });
+    // Revelation, then the four skill constants, then the discard.
+    let session = session.activate(NEIGHBOUR, haunted::CODE, 5);
     session.assert_at_turn_menu(NEIGHBOUR);
     let state = session.state();
     assert_eq!(state.investigators[&NEIGHBOUR].actions_remaining, 1);

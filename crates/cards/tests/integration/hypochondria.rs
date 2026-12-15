@@ -23,10 +23,7 @@
 use cards::impls::{holy_rosary, hypochondria, leather_coat, psychosis};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
-use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, GameStateBuilder, InvestigatorId, LocationId, Owner,
-    Status,
-};
+use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Owner, Status};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -125,13 +122,8 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
         .with_seat(seat(2).at(HERE))
         .open_turn(NEIGHBOUR)
         .session();
-    let source = AbilitySource::InPlay(session.state().in_play(INV, hypochondria::CODE));
-    let session = session.take(&TurnAction::ActivateAbility {
-        investigator: NEIGHBOUR,
-        source,
-        // Revelation, Forced, then the discard.
-        address: AbilityAddress::Printed(2),
-    });
+    // Revelation, Forced, then the discard.
+    let session = session.activate(NEIGHBOUR, hypochondria::CODE, 2);
     session.assert_at_turn_menu(NEIGHBOUR);
     let state = session.state();
     assert_eq!(state.investigators[&NEIGHBOUR].actions_remaining, 1);

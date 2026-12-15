@@ -75,8 +75,8 @@ fn trigger(state: &GameState, investigator: InvestigatorId) -> TurnAction {
 
 /// Take the trigger off `investigator`'s turn menu.
 fn pay_in(session: TestSession, investigator: InvestigatorId) -> TestSession {
-    let action = trigger(session.state(), investigator);
-    session.take(&action)
+    // Printed index 1: index 0 is the Revelation.
+    session.activate(investigator, hospital_debts::CODE, 1)
 }
 
 /// Resources sitting on Hospital Debts.

@@ -28,7 +28,7 @@ use cards::impls::{
     dark_memory, dodge, emergency_cache, guts, heirloom_of_hyperborea, scrying, whats_going_on,
 };
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
@@ -67,18 +67,13 @@ fn board(investigator: Seat) -> TestSession {
         .session()
 }
 
-const PLAY_FIRST: TurnAction = TurnAction::PlayCard {
-    investigator: INV,
-    source: PlaySource::Hand(0),
-};
-
 fn heirloom(session: &TestSession, holder: InvestigatorId) -> OptionTarget {
     session.state().card(holder, heirloom_of_hyperborea::CODE)
 }
 
 #[test]
 fn playing_a_spell_event_offers_the_draw_once_it_is_in_the_discard_pile() {
-    let s = board(agnes(&[dark_memory::CODE])).take(&PLAY_FIRST);
+    let s = board(agnes(&[dark_memory::CODE])).play(INV, dark_memory::CODE);
 
     // The window is open, and Dark Memory has resolved in full: its doom is on
     // the agenda and the card is in the discard pile.
@@ -102,7 +97,7 @@ fn playing_a_spell_event_offers_the_draw_once_it_is_in_the_discard_pile() {
 
 #[test]
 fn playing_a_spell_asset_offers_the_draw_once_it_is_in_play() {
-    let s = board(agnes(&[scrying::CODE])).take(&PLAY_FIRST);
+    let s = board(agnes(&[scrying::CODE])).play(INV, scrying::CODE);
 
     assert_eq!(s.offered_at(&heirloom(&s, INV)), 1, "Heirloom is offered");
     let in_play = &s.state().investigators[&INV].cards_in_play;
@@ -125,7 +120,7 @@ fn playing_a_spell_asset_offers_the_draw_once_it_is_in_play() {
 
 #[test]
 fn playing_a_card_that_is_not_a_spell_offers_nothing() {
-    let s = board(agnes(&[emergency_cache::CODE])).take(&PLAY_FIRST);
+    let s = board(agnes(&[emergency_cache::CODE])).play(INV, emergency_cache::CODE);
 
     s.assert_at_turn_menu(INV);
     assert_eq!(
@@ -158,7 +153,7 @@ fn another_investigators_spell_offers_nothing() {
             .build(),
         TEST_REGISTRIES,
     )
-    .take(&PLAY_FIRST);
+    .play(INV, scrying::CODE);
 
     s.assert_at_turn_menu(INV);
     assert!(

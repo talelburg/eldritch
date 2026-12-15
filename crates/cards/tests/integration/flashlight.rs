@@ -76,9 +76,10 @@ fn activation(state: &GameState) -> TurnAction {
 /// Activate the Flashlight and commit nothing to its investigation; the
 /// session comes back to the turn menu.
 fn activate(board: GameStateBuilder) -> TestSession {
-    let session = board.session();
-    let activation = activation(session.state());
-    let session = session.take(&activation).commit(&[]);
+    let session = board
+        .session()
+        .activate(INV, flashlight::CODE, 0)
+        .commit(&[]);
     session.assert_at_turn_menu(INV);
     session
 }

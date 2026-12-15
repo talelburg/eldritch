@@ -34,7 +34,7 @@ use cards::impls::{
     theyre_getting_out, ward_of_protection, whats_going_on,
 };
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::state::{
     CardCode, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
@@ -164,10 +164,7 @@ fn the_card_drawn_to_the_flame_draws_is_shown_before_any_clue_is_discovered() {
         .with_encounter_deck([ancient_evils::CODE])
         .with_interactive_acknowledge(true)
         .build();
-    let paused = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let paused = TestSession::new(state, TEST_REGISTRIES).play(INV, drawn_to_the_flame::CODE);
     assert_paused_on(&paused, "Ancient Evils", INV);
     assert_eq!(paused.state().agenda_doom, 0);
     assert_eq!(paused.state().investigators[&INV].clues, 0);
