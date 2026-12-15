@@ -17,7 +17,9 @@ use game_core::engine::InputKind;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
 };
-use game_core::test_support::{self, act, agenda, TestSession, TEST_INV, TEST_REGISTRIES};
+use game_core::test_support::{
+    self, act, agenda, roster_entry, TestSession, TEST_INV, TEST_REGISTRIES,
+};
 
 /// Per-file code prefix. Nothing here is looked up in the registry — the
 /// hand-size discard path only moves cards between hand and discard — so the
@@ -61,13 +63,12 @@ fn setup() -> GameState {
 /// A one-investigator roster holding 6 cards: `seat_and_open` draws 5 for the
 /// opening hand, leaving 1 for the step-4.4 upkeep draw.
 fn roster() -> Vec<RosterEntry> {
-    vec![RosterEntry {
-        investigator: CardCode::new(TEST_INV),
-        deck: (0..6u32)
+    vec![roster_entry(
+        TEST_INV,
+        (0..6u32)
             .map(|i| CardCode::new(format!("{PREFIX}deck_{i}")))
             .collect(),
-        random_basic_weaknesses: 0,
-    }]
+    )]
 }
 
 const INV: InvestigatorId = InvestigatorId(1);

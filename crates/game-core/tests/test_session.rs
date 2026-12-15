@@ -277,7 +277,7 @@ fn here() -> GameStateBuilder {
 
 /// Activating the first ability of the seated card `code`, as an action the
 /// off-menu tests submit.
-fn activate(state: &GameState, code: &str) -> TurnAction {
+fn activate_action(state: &GameState, code: &str) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
         source: AbilitySource::InPlay(state.in_play(INV, code)),
@@ -285,8 +285,8 @@ fn activate(state: &GameState, code: &str) -> TurnAction {
     }
 }
 
-fn resources(session: &TestSession) -> u8 {
-    session.state().investigators[&INV].resources
+fn resources_of(session: &TestSession, investigator: InvestigatorId) -> u8 {
+    session.state().investigators[&investigator].resources
 }
 
 // ---- settling ----------------------------------------------------------
@@ -610,7 +610,7 @@ fn submit_off_menu_reaches_the_handler_and_its_rejection_reads_back() {
         .expect("seated")
         .actions_remaining = 0;
 
-    let action = activate(&state, DECIDE);
+    let action = activate_action(&state, DECIDE);
     let session = TestSession::new(state, registries()).submit_off_menu(&action);
 
     assert!(
@@ -618,7 +618,7 @@ fn submit_off_menu_reaches_the_handler_and_its_rejection_reads_back() {
         "the handler names the missing action: {}",
         session.expect_rejected(),
     );
-    assert_eq!(resources(&session), 5);
+    assert_eq!(resources_of(&session, INV), 5);
     assert_eq!(
         session.prompt().target,
         Some(OptionTarget::TurnControl(INV))
@@ -637,7 +637,7 @@ fn take_applies_a_turn_action_and_returns_to_the_turn_menu() {
         .take(&TurnAction::Resource { investigator: INV })
         .take(&TurnAction::Resource { investigator: INV });
 
-    assert_eq!(resources(&session), 7);
+    assert_eq!(resources_of(&session, INV), 7);
     assert_eq!(
         session.prompt().target,
         Some(OptionTarget::TurnControl(INV))
@@ -732,20 +732,16 @@ fn play_away_from_the_turn_menu_panics() {
 
 const FRIEND: InvestigatorId = InvestigatorId(2);
 
-fn resources_of(session: &TestSession, investigator: InvestigatorId) -> u8 {
-    session.state().investigators[&investigator].resources
-}
-
 /// `activate` takes the printed ability its 0-based index names: the second
 /// of two abilities gains 2 resources, not 1.
 #[test]
 fn activate_takes_the_printed_ability_named_by_index() {
     let session = board_with(&[TWO_FREE]).open_turn(INV).session();
-    let before = resources(&session);
+    let before = resources_of(&session, INV);
 
     let session = session.activate(INV, TWO_FREE, 1);
 
-    assert_eq!(resources(&session), before + 2);
+    assert_eq!(resources_of(&session, INV), before + 2);
     session.assert_at_turn_menu(INV);
 }
 
@@ -785,11 +781,11 @@ fn activate_finds_the_investigator_card() {
         .with_seat(seat(1).as_card(INVESTIGATOR).at(HERE))
         .open_turn(INV)
         .session();
-    let before = resources(&session);
+    let before = resources_of(&session, INV);
 
     let session = session.activate(INV, INVESTIGATOR, 0);
 
-    assert_eq!(resources(&session), before + 1);
+    assert_eq!(resources_of(&session, INV), before + 1);
 }
 
 /// `activate` of a code no investigator controls fails at the step.
@@ -929,7 +925,7 @@ fn pick_nth_answers_a_decision_by_position() {
 
     let session = session.pick_nth(1);
 
-    assert_eq!(resources(&session), 7, "the second branch gains 2");
+    assert_eq!(resources_of(&session, INV), 7, "the second branch gains 2");
 }
 
 /// `pick_nth` on a Selection panics and sends the author to `pick`.
@@ -961,7 +957,7 @@ fn pick_nth_at_chooses_among_abilities_printed_on_one_card() {
 
     let session = session.pick_nth_at(card, 1);
 
-    assert_eq!(resources(&session), 7, "the second ability gains 2");
+    assert_eq!(resources_of(&session, INV), 7, "the second ability gains 2");
 }
 
 /// With a lone option at the anchor, `pick` names it, and `pick_nth_at` sends
@@ -1066,7 +1062,7 @@ fn skip_passes_a_fast_window_and_pick_plays_from_it() {
     assert_eq!(session.prompt().responder, Responder::Several);
     let free = session.state().card(INV, FREE);
     let session = session.pick(free);
-    assert_eq!(resources(&session), 6);
+    assert_eq!(resources_of(&session, INV), 6);
     assert!(session.prompt().skippable, "the window re-opens");
 
     let session = session.skip();
@@ -1093,7 +1089,7 @@ fn a_rejected_step_reads_back_and_leaves_the_prompt_standing() {
             }));
 
     assert!(!session.expect_rejected().is_empty());
-    assert_eq!(resources(&session), 5);
+    assert_eq!(resources_of(&session, INV), 5);
     assert_eq!(
         session.prompt().target,
         Some(OptionTarget::TurnControl(INV))
@@ -1131,7 +1127,7 @@ fn apply_takes_a_raw_action() {
             response: InputResponse::PickSingle(OptionId(1)),
         }));
 
-    assert_eq!(resources(&session), 7);
+    assert_eq!(resources_of(&session, INV), 7);
     assert_eq!(
         session.prompt().target,
         Some(OptionTarget::TurnControl(INV))
@@ -1172,7 +1168,7 @@ fn rejection_reads_the_reason_or_none() {
 #[test]
 fn assert_rejects_returns_the_reason_of_a_step_that_moved_nothing() {
     let state = board().open_turn(INV).build();
-    let action = activate(&state, DECIDE);
+    let action = activate_action(&state, DECIDE);
     let mut state = state;
     state
         .investigators

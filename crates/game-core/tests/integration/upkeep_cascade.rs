@@ -16,7 +16,9 @@ use game_core::state::{
     CardCode, CardInPlay, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId,
     LocationId, Owner, Phase,
 };
-use game_core::test_support::{self, act, agenda, TestSession, TEST_INV, TEST_REGISTRIES};
+use game_core::test_support::{
+    self, act, agenda, roster_entry, TestSession, TEST_INV, TEST_REGISTRIES,
+};
 
 /// Per-file code prefix. None of these codes is looked up — the deck, the
 /// hand and the readied asset are opaque tokens to every step the cascade runs —
@@ -62,11 +64,7 @@ fn setup() -> GameState {
 /// A one-investigator roster holding 6 cards: `seat_and_open` draws 5 for the
 /// opening hand, leaving 1 in the deck for the Upkeep step-4.4 draw.
 fn roster() -> Vec<RosterEntry> {
-    vec![RosterEntry {
-        investigator: CardCode::new(TEST_INV),
-        deck: (0..6u32).map(deck_code).collect(),
-        random_basic_weaknesses: 0,
-    }]
+    vec![roster_entry(TEST_INV, (0..6u32).map(deck_code).collect())]
 }
 
 const INV: InvestigatorId = InvestigatorId(1);

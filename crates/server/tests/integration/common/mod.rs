@@ -18,7 +18,7 @@ use game_core::action::RosterEntry;
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::{CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder};
+use game_core::state::{ChaosBag, ChaosToken, GameState, GameStateBuilder};
 use game_core::test_support;
 use protocol::lobby::Start;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, ServerMessage};
@@ -78,11 +78,7 @@ pub(crate) const REGISTRIES: Registries = Registries {
 
 /// A one-investigator roster using the synthetic `TEST_INV` code.
 pub(crate) fn roster() -> Vec<RosterEntry> {
-    vec![RosterEntry {
-        investigator: CardCode::new(test_support::TEST_INV),
-        deck: vec![],
-        random_basic_weaknesses: 0,
-    }]
+    vec![test_support::roster_entry(test_support::TEST_INV, vec![])]
 }
 
 /// The assignment in which `account` holds every investigator `roster` seats.

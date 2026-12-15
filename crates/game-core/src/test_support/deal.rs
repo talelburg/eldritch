@@ -6,7 +6,7 @@ use card_dsl::dsl::HarmKind;
 use crate::action::{AssignedShare, InputResponse};
 use crate::engine::{HarmAmount, InputKind, InputRequest, OptionId, OptionTarget};
 use crate::state::{Continuation, DealDamageFrame, DealDamageStep, InvestigatorId};
-use crate::test_support::resolver;
+use crate::test_support::options;
 
 /// Assert that `frame` is a deal of `damage` + `horror` to
 /// `investigator`, none of it assigned yet.
@@ -105,7 +105,7 @@ pub(super) fn assign_response(
     };
     let mut assigned = Vec::with_capacity(shares.len());
     for (i, (card, Share(amount))) in shares.iter().enumerate() {
-        let Some(option) = resolver::options_at(request, card).next() else {
+        let Some(option) = options::options_at(request, card).next() else {
             panic!(
                 "TestSession::assign: {card:?} is not offered any of the deal; the prompt offers \
                  {:?}",

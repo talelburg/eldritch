@@ -26,9 +26,11 @@ use game_core::scenario::{
     ResolutionId, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
 };
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
 };
-use game_core::test_support::{self, act, agenda, MockRegistry, TestSession, TEST_INV};
+use game_core::test_support::{
+    self, act, agenda, roster_entry, MockRegistry, TestSession, TEST_INV,
+};
 
 /// Per-binary code prefix (ADR 0016: probe cards are test-local).
 const PREFIX: &str = "_sr_";
@@ -122,11 +124,7 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
 }
 
 fn roster() -> Vec<RosterEntry> {
-    vec![RosterEntry {
-        investigator: CardCode::new(TEST_INV),
-        deck: vec![],
-        random_basic_weaknesses: 0,
-    }]
+    vec![roster_entry(TEST_INV, vec![])]
 }
 
 const INV: InvestigatorId = InvestigatorId(1);

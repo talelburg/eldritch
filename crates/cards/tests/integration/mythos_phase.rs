@@ -109,9 +109,9 @@ fn board(encounter: &[&str]) -> GameState {
 }
 
 /// Seat `investigators` on `state` with empty decks, keeping every opening
-/// hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which leaves the session at step 2.2: the sole
-/// investigator's turn menu, or with more seated the lead's choice of who goes
-/// first.
+/// hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which
+/// leaves the session at step 2.2: the sole investigator's turn menu, or with
+/// more seated the lead's choice of who goes first.
 fn seat_keeping_hands(state: GameState, investigators: &[&str]) -> TestSession {
     let roster: Vec<RosterEntry> = investigators
         .iter()

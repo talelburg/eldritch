@@ -56,10 +56,10 @@ pub const CARD: CardRecord =
     CardRecord::new(CODE, abilities).effects(&[(BOARD_BUILD, board_build)]);
 
 /// The set-aside rooms this reverse puts into play after the Hallway
-/// ([`codes::HALLWAY`]), in printed order: *"Put into play the set-aside Hallway, Cellar, Attic, and
-/// Parlor."* The order is cosmetic: each room's connections are wired from
-/// the scenario's layout as it enters, and a connection is made by whichever
-/// of its two endpoints enters second.
+/// ([`codes::HALLWAY`]), in printed order: *"Put into play the set-aside
+/// Hallway, Cellar, Attic, and Parlor."* The order is cosmetic: each room's
+/// connections are wired from the scenario's layout as it enters, and a
+/// connection is made by whichever of its two endpoints enters second.
 const OTHER_ROOMS: [&str; 3] = [cellar::CODE, attic::CODE, parlor::CODE];
 
 /// Native-effect tag for this act's reverse board build.

@@ -384,8 +384,8 @@ impl GameStateBuilder {
     /// staged; opt in when a test wants to resume the encounter-draw loop
     /// directly via `ResolveInput(Confirm)` without driving the full Mythos
     /// cascade. The queue must list the investigators in player order (the
-    /// seating, from the lead) so the loop advances correctly. Stages a [`Continuation::EncounterDraw`] frame at
-    /// [`build`](Self::build).
+    /// seating, from the lead) so the loop advances correctly. Stages a
+    /// [`Continuation::EncounterDraw`] frame at [`build`](Self::build).
     pub fn with_mythos_draw_remaining(
         mut self,
         remaining: impl IntoIterator<Item = InvestigatorId>,
@@ -911,7 +911,9 @@ mod setter_tests {
     }
 
     /// With the interactive acknowledge on, an investigation pauses at the
-    /// skill test's result for the tester to confirm.
+    /// skill test's result for the tester to confirm, and confirming it
+    /// resolves the test to teardown (the dispatch-level `Confirm` routing,
+    /// end to end through `apply`).
     #[test]
     fn with_interactive_acknowledge_pauses_at_the_skill_test_result() {
         let session = GameStateBuilder::new()
@@ -925,6 +927,14 @@ mod setter_tests {
             .take(&TurnAction::Investigate { investigator: INV })
             .commit(&[]);
 
-        assert_eq!(session.prompt().kind, InputKind::Confirm);
+        assert_eq!(
+            session.prompt().kind,
+            InputKind::Confirm,
+            "the acknowledge pause is up"
+        );
+        let session = session.confirm();
+
+        session.assert_at_turn_menu(INV);
+        crate::assert_event!(session.events(), crate::event::Event::SkillTestEnded { .. });
     }
 }

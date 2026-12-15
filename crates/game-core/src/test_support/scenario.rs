@@ -2,7 +2,7 @@
 
 use crate::action::RosterEntry;
 use crate::engine::{self, EngineOutcome, Registries};
-use crate::state::GameState;
+use crate::state::{CardCode, GameState};
 use crate::test_support::TestSession;
 
 /// Seat `roster` on `setup` and keep every opening hand: a seated start.
@@ -44,12 +44,23 @@ pub fn seat_roster(
     session
 }
 
+/// A roster entry seating `investigator` with `deck` and no random basic
+/// weaknesses, the shape most rosters a test hands [`seat_roster`] or
+/// [`seat_and_open`](engine::seat_and_open) take.
+pub fn roster_entry(investigator: impl Into<CardCode>, deck: Vec<CardCode>) -> RosterEntry {
+    RosterEntry {
+        investigator: investigator.into(),
+        deck,
+        random_basic_weaknesses: 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::action::RosterEntry;
     use crate::engine::Responder;
     use crate::state::{GameStateBuilder, InvestigatorId, LocationId};
-    use crate::test_support::{self, location, seat_roster, TEST_REGISTRIES};
+    use crate::test_support::{self, location, roster_entry, seat_roster, TEST_REGISTRIES};
 
     const HERE: LocationId = LocationId(10);
 
@@ -61,11 +72,7 @@ mod tests {
             .build();
         let roster: Vec<RosterEntry> = [test_support::test_inv(1), test_support::test_inv(2)]
             .into_iter()
-            .map(|investigator| RosterEntry {
-                investigator,
-                deck: vec![],
-                random_basic_weaknesses: 0,
-            })
+            .map(|investigator| roster_entry(investigator, vec![]))
             .collect();
 
         let session = seat_roster(setup, &roster, TEST_REGISTRIES, Some(1));

@@ -17,7 +17,7 @@ use crate::state::{
     TimingPointWindowFrame,
 };
 use crate::test_support::deal::{self, Share};
-use crate::test_support::resolver::{
+use crate::test_support::options::{
     self, card_codes, hand_options_of, is_turn_menu, options_at, resolve_commit_codes,
     sole_option_at, turn_action_option,
 };
@@ -1112,8 +1112,9 @@ impl TestSession {
         }
     }
 
-    /// Run `step` and assert the engine rejects it with nothing moved: the state is byte-identical to before and the session
-    /// still rests at the prompt it rested at. Returns the reason.
+    /// Run `step` and assert the engine rejects it with nothing moved: the
+    /// state is byte-identical to before and the session still rests at the
+    /// prompt it rested at. Returns the reason.
     ///
     /// The reader for a handler's own rejection — usually
     /// `assert_rejects(|s| s.submit_off_menu(&action))`, for an action the
@@ -1172,9 +1173,9 @@ impl TestSession {
     }
 
     /// Answer the current prompt with `response`, named for the investigator
-    /// the prompt says answers it (`resolver::answer`), then rest.
+    /// the prompt says answers it (`options::answer`), then rest.
     fn respond(self, response: InputResponse) -> Self {
-        let action = resolver::answer(self.prompt(), response);
+        let action = options::answer(self.prompt(), response);
         self.apply(action)
     }
 }

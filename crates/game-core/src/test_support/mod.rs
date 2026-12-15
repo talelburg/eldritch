@@ -32,7 +32,7 @@ mod fixtures;
 mod lookup;
 mod mock_registry;
 mod native;
-mod resolver;
+mod options;
 mod scenario;
 mod seat;
 mod session;
@@ -300,7 +300,7 @@ pub use fixtures::{
 pub use lookup::{play_in_progress, BoardLookup};
 pub use mock_registry::MockRegistry;
 pub use native::run_native;
-pub use scenario::seat_roster;
+pub use scenario::{roster_entry, seat_roster};
 pub use seat::{clues, damage, doom, exhausted, horror, seat, uses, CardSetup, Seat, SeatCard};
 pub use session::TestSession;
 pub use stage::{enemy, location, AnyKind, Place, Printed, StagedEnemy, StagedLocation, Stock};
