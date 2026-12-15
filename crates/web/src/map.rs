@@ -10,7 +10,7 @@ use card_dsl::card_data::{CardKind, CardMetadata};
 use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{ChoiceOption, HarmAmount, OptionTarget};
-use game_core::state::{CardCode, CardInPlay, GameState, Location, LocationId};
+use game_core::state::{CardCode, CardInPlay, Enemy, GameState, Location, LocationId};
 use leptos::attr::Attribute;
 use leptos::prelude::*;
 
@@ -355,16 +355,28 @@ fn location_popover(
     }
 }
 
-/// Whether any option is anchored to a card in `loc`'s rail — the predicate the
-/// node's `has-menu` lift reads. Pure.
-fn rail_has_options(loc: &Location, pending: &[ChoiceOption]) -> bool {
-    loc.cards_at_location
+/// The enemies at `loc` engaged with nobody: the ones its rail draws. An
+/// engaged enemy is drawn in its investigator's panel instead.
+fn unengaged_enemies<'a>(game: &'a GameState, loc: &Location) -> impl Iterator<Item = &'a Enemy> {
+    let at = loc.id;
+    game.enemies
+        .values()
+        .filter(move |e| e.current_location == Some(at) && e.engaged_with.is_none())
+}
+
+/// Whether any option is anchored to a marker in `loc`'s rail — a card at the
+/// location, an attachment, or an unengaged enemy — the predicate the node's
+/// `has-menu` lift reads. Pure.
+fn rail_has_options(game: &GameState, loc: &Location, pending: &[ChoiceOption]) -> bool {
+    let cards = loc
+        .cards_at_location
         .iter()
         .chain(loc.attachments.iter())
-        .any(|c| {
-            !interaction::options_for(pending, &OptionTarget::CardInstance(c.instance_id))
-                .is_empty()
-        })
+        .map(|c| OptionTarget::CardInstance(c.instance_id));
+    let enemies = unengaged_enemies(game, loc).map(|e| OptionTarget::Enemy(e.id));
+    cards
+        .chain(enemies)
+        .any(|anchor| !interaction::options_for(pending, &anchor).is_empty())
 }
 
 /// The map panel: one absolutely-positioned container node per in-play
@@ -450,10 +462,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                     }
                 })
                 .collect();
-            let enemies: Vec<_> = game
-                .enemies
-                .values()
-                .filter(|e| e.current_location == Some(loc.id) && e.engaged_with.is_none())
+            let enemies: Vec<_> = unengaged_enemies(game, loc)
                 .map(|e| {
                     // Its damage is a badge on the marker, its exhaustion a
                     // turn of the marker; the text token says both in words.
@@ -462,14 +471,26 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                         {e.exhausted.then(|| view! { <span>" (exhausted)"</span> })}
                     };
                     let badge = Badge::new(BadgeKind::Damage, e.damage);
-                    let marker_hover = Hover::new();
+                    // The marker is the only surface drawing an unengaged
+                    // enemy, so the options anchored to it (Fight and Engage
+                    // on an evaded one) open here, as a rail card's do.
+                    let menu_opts = interaction::options_for(&pending, &OptionTarget::Enemy(e.id));
+                    let actionable = !menu_opts.is_empty();
+                    let open = RwSignal::new(None::<(i32, i32)>);
+                    let marker_hover = Hover::beside_menu(open);
                     view! {
                         <div
                             class="rail-marker enemy-token"
+                            class:actionable=actionable
                             class:rail-marker--exhausted={e.exhausted}
                             {..hover_inside(marker_hover, hover)}
                         >
                             {marker_with_popover(&e.code, None, badge, token, None, marker_hover)}
+                            {
+                                // wasm-only, as on `card_token`.
+                                #[cfg(target_arch = "wasm32")]
+                                actionable.then(|| interaction::menu_layer(menu_opts, open))
+                            }
                         </div>
                     }
                 })
@@ -517,7 +538,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
             // renders inside whichever band the node sits in.
             let node_class = if actionable {
                 format!("{base} actionable has-menu")
-            } else if rail_has_options(loc, &pending) {
+            } else if rail_has_options(game, loc, &pending) {
                 format!("{base} has-menu")
             } else {
                 base.to_string()
@@ -610,8 +631,10 @@ pub fn location_map(game: &GameState) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use game_core::engine::OptionId;
-    use game_core::state::{CardInstanceId, Owner as CardOwner};
-    use game_core::test_support::{location, TEST_REGISTRIES};
+    use game_core::state::{
+        CardInstanceId, EnemyId, GameStateBuilder, InvestigatorId, Owner as CardOwner,
+    };
+    use game_core::test_support::{enemy, location, test_investigator, TEST_REGISTRIES};
 
     use super::*;
 
@@ -681,17 +704,16 @@ mod tests {
     #[test]
     fn a_rail_card_anchored_option_is_seen_by_the_node() {
         let lita = CardInstanceId(60);
-        let parlor = location(5)
-            .name("Parlor")
-            .cards_at_location([CardInPlay::enter_play(
-                CardCode::new("01117"),
-                lita,
-                CardOwner::Scenario,
-            )])
-            .mint(TEST_REGISTRIES);
+        let game =
+            GameStateBuilder::new()
+                .with_location(location(5).name("Parlor").cards_at_location([
+                    CardInPlay::enter_play(CardCode::new("01117"), lita, CardOwner::Scenario),
+                ]))
+                .build();
+        let parlor = &game.locations[&LocationId(5)];
         let anchored =
             vec![ChoiceOption::new(OptionId(0), "Parley").at(OptionTarget::CardInstance(lita))];
-        assert!(rail_has_options(&parlor, &anchored));
+        assert!(rail_has_options(&game, parlor, &anchored));
         // An option anchored to the location itself is the node's own, not the
         // rail's, and an option anchored to a different instance is nobody's.
         let elsewhere = vec![
@@ -699,7 +721,46 @@ mod tests {
             ChoiceOption::new(OptionId(1), "Activate")
                 .at(OptionTarget::CardInstance(CardInstanceId(61))),
         ];
-        assert!(!rail_has_options(&parlor, &elsewhere));
+        assert!(!rail_has_options(&game, parlor, &elsewhere));
+    }
+
+    /// An evaded Ghoul sits unengaged on the Study's rail, and the engine
+    /// anchors Fight and Engage to it, so the node lifts for its marker's
+    /// menu. Once engaged it is drawn in the investigator's panel, not the
+    /// rail, so the same option no longer lifts the node; nor does an option
+    /// on an enemy somewhere else.
+    #[test]
+    fn an_unengaged_enemy_anchored_option_is_seen_by_the_node() {
+        let study = || location(1).name("Study");
+        let fight =
+            vec![ChoiceOption::new(OptionId(0), "Fight").at(OptionTarget::Enemy(EnemyId(100)))];
+
+        let evaded = GameStateBuilder::new()
+            .with_location(study())
+            .with_location(location(2).name("Hallway"))
+            .with_enemy(enemy(100).at(LocationId(1)).exhausted())
+            .build();
+        assert!(rail_has_options(
+            &evaded,
+            &evaded.locations[&LocationId(1)],
+            &fight
+        ));
+        assert!(!rail_has_options(
+            &evaded,
+            &evaded.locations[&LocationId(2)],
+            &fight
+        ));
+
+        let engaged = GameStateBuilder::new()
+            .with_location(study())
+            .with_investigator_at(test_investigator(1), LocationId(1))
+            .with_enemy(enemy(100).engaged_with(InvestigatorId(1)))
+            .build();
+        assert!(!rail_has_options(
+            &engaged,
+            &engaged.locations[&LocationId(1)],
+            &fight
+        ));
     }
 
     /// A revealed location's clues are a badge on its card image; none is a
@@ -722,17 +783,21 @@ mod tests {
     #[test]
     fn an_attachment_anchored_option_is_seen_too() {
         let fog = CardInstanceId(61);
-        let parlor = location(5)
-            .name("Parlor")
-            .attachments([CardInPlay::enter_play(
-                CardCode::new("01168"),
-                fog,
-                CardOwner::EncounterDeck,
-            )])
-            .mint(TEST_REGISTRIES);
+        let game = GameStateBuilder::new()
+            .with_location(
+                location(5)
+                    .name("Parlor")
+                    .attachments([CardInPlay::enter_play(
+                        CardCode::new("01168"),
+                        fog,
+                        CardOwner::EncounterDeck,
+                    )]),
+            )
+            .build();
+        let parlor = &game.locations[&LocationId(5)];
         let anchored =
             vec![ChoiceOption::new(OptionId(0), "Discard").at(OptionTarget::CardInstance(fog))];
-        assert!(rail_has_options(&parlor, &anchored));
-        assert!(!rail_has_options(&parlor, &[]));
+        assert!(rail_has_options(&game, parlor, &anchored));
+        assert!(!rail_has_options(&game, parlor, &[]));
     }
 }

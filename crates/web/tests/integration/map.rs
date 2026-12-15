@@ -6,7 +6,7 @@
 
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
-use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, enemy, location};
 use leptos::prelude::Update as _;
 use leptos::task;
@@ -315,6 +315,15 @@ async fn unengaged_enemy_renders_inside_its_location_node() {
         "unengaged enemy must render inside its location node; Study node = {:?}",
         node_text(&root, "Study"),
     );
+    // No option is anchored to it, so its marker is inert: no glow, and no
+    // hit-layer advertising a click that does nothing.
+    let marker = common::one(&common::study_node(&root), ".enemy-token");
+    assert!(
+        !marker.class_name().contains("actionable"),
+        "got {:?}",
+        marker.class_name()
+    );
+    assert!(common::absent(&marker, ".menu-hit"));
 }
 
 /// Mount the board on a `Hello` carrying `state` + `outcome`, with the
@@ -439,6 +448,76 @@ async fn actionable_location_glows_opens_menu_and_submits() {
         } => assert_eq!(response, InputResponse::PickSingle(OptionId(0))),
         other => panic!("expected ResolveInput, got {other:?}"),
     }
+}
+
+/// The Study game with a Ghoul Minion 01160, id 100, exhausted and unengaged
+/// at the Study, where investigator 1 stands: what an evaded Ghoul leaves on
+/// the map.
+fn study_game_with_an_evaded_ghoul() -> GameState {
+    let mut inv = test_support::test_investigator(1);
+    inv.current_location = Some(LocationId(10));
+    GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(location(10).as_card("01111"))
+        .with_investigator(inv)
+        .with_active_investigator(InvestigatorId(1))
+        .with_enemy(enemy(100).as_card("01160").at(LocationId(10)).exhausted())
+        .build()
+}
+
+/// An evaded Ghoul sits unengaged on the map's rail, and the engine offers
+/// Fight and Engage anchored to it (`enumerate.rs`: *"a co-located unengaged
+/// enemy is both a Fight and an Engage target"*). Its marker is the only
+/// surface that draws it, so the marker carries the menu, and its node lifts
+/// so the menu isn't overpainted by the nodes drawn after it.
+#[wasm_bindgen_test]
+async fn an_unengaged_enemys_marker_opens_its_menu_and_submits() {
+    let ghoul = OptionTarget::Enemy(EnemyId(100));
+    let outcome = test_support::awaiting_pick_single_with(
+        "Choose an action",
+        vec![
+            ChoiceOption::new(OptionId(0), "Fight Ghoul Minion").at(ghoul.clone()),
+            ChoiceOption::new(OptionId(1), "Engage Ghoul Minion").at(ghoul),
+        ],
+    );
+    let mut board = common::mount_game(study_game_with_an_evaded_ghoul(), outcome).await;
+    let root = board.root.clone();
+    let study = common::study_node(&root);
+    let marker = common::one(&study, ".enemy-token");
+    assert!(
+        marker.class_name().contains("actionable"),
+        "the Ghoul's marker is actionable, got {:?}",
+        marker.class_name(),
+    );
+    assert!(
+        node_class(&root, "Study")
+            .split_whitespace()
+            .any(|c| c == "has-menu"),
+        "the node holding the marker lifts, got {:?}",
+        node_class(&root, "Study"),
+    );
+
+    common::one(&marker, ".menu-hit")
+        .dyn_into::<HtmlElement>()
+        .expect("HtmlElement")
+        .click();
+    task::tick().await;
+    let items: Vec<HtmlElement> = common::all(&map_in(&root), ".context-menu .menu-item")
+        .into_iter()
+        .map(|n| n.dyn_into::<HtmlElement>().expect("HtmlElement"))
+        .collect();
+    let labels: Vec<String> = items
+        .iter()
+        .map(|i| i.text_content().unwrap_or_default())
+        .collect();
+    assert_eq!(labels, ["Fight Ghoul Minion", "Engage Ghoul Minion"]);
+
+    items[1].click();
+    task::tick().await;
+    assert_eq!(
+        common::submitted(&mut board),
+        InputResponse::PickSingle(OptionId(1))
+    );
 }
 
 #[wasm_bindgen_test]
