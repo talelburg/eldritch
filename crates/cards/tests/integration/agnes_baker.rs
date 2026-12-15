@@ -18,6 +18,9 @@
 //! *"**Forced** - After you take 1 or more horror: Take 1 direct damage."*
 
 use crate::common::{self, attacker};
+use cards::impls::{
+    abandoned_and_alone, agnes_baker, emergency_cache, guard_dog, guts, holy_rosary, psychosis,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -31,14 +34,6 @@ use game_core::test_support::{
 };
 use game_core::{assert_event, assert_no_event};
 
-const AGNES: &str = "01004";
-const HOLY_ROSARY: &str = "01059";
-const GUARD_DOG: &str = "01021";
-const ABANDONED_AND_ALONE: &str = "01015";
-const PSYCHOSIS: &str = "01099";
-/// Deck and discard filler.
-const GUTS: &str = "01089";
-
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.
 const OTHER: InvestigatorId = InvestigatorId(2);
@@ -51,7 +46,7 @@ const THERE: LocationId = LocationId(11);
 
 /// Agnes seated from her printed card at `HERE`.
 fn agnes() -> Seat<Printed> {
-    seat(1).as_card(AGNES).at(HERE)
+    seat(1).as_card(agnes_baker::CODE).at(HERE)
 }
 
 /// `agnes`'s turn at `HERE`, with a second location, `THERE`, and no enemy.
@@ -109,9 +104,9 @@ fn her_reaction_to_abandoned_and_alone_waits_for_the_revelation_and_precedes_psy
     let session = staged(
         agnes()
             .actions(3)
-            .threat_area([PSYCHOSIS])
-            .discard([GUTS])
-            .deck([ABANDONED_AND_ALONE, GUTS]),
+            .threat_area([psychosis::CODE])
+            .discard([guts::CODE])
+            .deck([abandoned_and_alone::CODE, guts::CODE]),
     )
     .with_enemy(attacker(ENEMY, 0, 1).health(3).at(HERE))
     .session()
@@ -142,8 +137,8 @@ fn her_reaction_to_abandoned_and_alone_waits_for_the_revelation_and_precedes_psy
 /// *"You cannot use Agnes' ability if you assign horror to an asset."*
 #[test]
 fn horror_fully_soaked_by_holy_rosary_does_not_offer_her_reaction() {
-    let session = board(agnes().in_play([HOLY_ROSARY])).take_horror(INV, 1);
-    let rosary = session.state().card(INV, HOLY_ROSARY);
+    let session = board(agnes().in_play([holy_rosary::CODE])).take_horror(INV, 1);
+    let rosary = session.state().card(INV, holy_rosary::CODE);
     let session = session.assign([(rosary, Share::horror(1))]);
 
     session.assert_at_turn_menu(INV);
@@ -154,8 +149,8 @@ fn horror_fully_soaked_by_holy_rosary_does_not_offer_her_reaction() {
 /// Horror split between Agnes and the Rosary still places 1 on her.
 #[test]
 fn horror_partly_soaked_still_offers_her_reaction() {
-    let session = board(agnes().in_play([HOLY_ROSARY])).take_horror(INV, 2);
-    let rosary = session.state().card(INV, HOLY_ROSARY);
+    let session = board(agnes().in_play([holy_rosary::CODE])).take_horror(INV, 2);
+    let rosary = session.state().card(INV, holy_rosary::CODE);
     let me = agnes_card(&session);
     let session = session.assign([(rosary, Share::horror(1)), (me, Share::horror(1))]);
 
@@ -187,7 +182,8 @@ fn no_enemy_at_her_location_means_no_offer() {
 fn once_per_phase_refuses_a_second_fire_but_allows_a_later_phase_of_the_round() {
     // A deck to draw from at Upkeep, so the deck-out horror does not place a
     // fourth horror there.
-    let session = board(agnes().deck(["01088", "01088"])).take_horror(INV, 1);
+    let session =
+        board(agnes().deck([emergency_cache::CODE, emergency_cache::CODE])).take_horror(INV, 1);
     let card = agnes_card(&session);
     let session = session.pick(card.clone());
     assert_eq!(enemy_damage(&session), 1);
@@ -221,12 +217,12 @@ fn once_per_phase_refuses_a_second_fire_but_allows_a_later_phase_of_the_round() 
 /// the frame holds nothing, while the attack's deal is still in progress.
 #[test]
 fn a_deal_holds_its_assignment_until_the_placement_and_nothing_after_it() {
-    let session = staged(agnes().in_play([GUARD_DOG]))
+    let session = staged(agnes().in_play([guard_dog::CODE]))
         .with_enemy(attacker(ENEMY, 1, 1).health(3).engaged_with(INV))
         .session()
         .take(&TurnAction::EndTurn);
-    let dog = session.state().card(INV, GUARD_DOG);
-    let dogs_id = session.state().in_play(INV, GUARD_DOG);
+    let dog = session.state().card(INV, guard_dog::CODE);
+    let dogs_id = session.state().in_play(INV, guard_dog::CODE);
     let me = agnes_card(&session);
     let session = session.assign([
         (dog.clone(), Share::damage(1)),
@@ -280,7 +276,6 @@ fn elder_sign_adds_one_per_horror_on_her() {
 fn once_per_phase_refuses_a_second_fire_in_another_investigators_turn() {
     let session = staged(agnes())
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, OTHER])
         .with_enemy(attacker(ENEMY, 0, 1).health(3).engaged_with(INV))
         .session()
         .take_horror(INV, 1);

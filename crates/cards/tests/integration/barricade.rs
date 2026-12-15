@@ -12,9 +12,15 @@
 //! movement is step 3.2) — the same entry `dodge.rs` uses.
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
+//!
+//! The enemies: Ghoul Priest 01116 (Humanoid. Monster. Ghoul. Elite., Hunter),
+//! Ghoul Minion 01160 (Humanoid. Monster. Ghoul., non-Elite) and Swarm of Rats
+//! 01159 (Creature., non-Elite, Hunter).
 
+use cards::codes;
+use cards::impls::barricade;
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
     CardCode, CardInPlay, CardInstanceId, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId,
@@ -25,10 +31,6 @@ use game_core::test_support::{
 };
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-const BARRICADE: &str = "01038";
-const GHOUL_PRIEST: &str = "01116"; // Humanoid. Monster. Ghoul. Elite. + Hunter
-const GHOUL_MINION: &str = "01160"; // Humanoid. Monster. Ghoul. (non-Elite)
-const SWARM_OF_RATS: &str = "01159"; // Creature. (non-Elite) + Hunter
 const INV: InvestigatorId = InvestigatorId(1);
 const A: LocationId = LocationId(1);
 const B: LocationId = LocationId(2);
@@ -59,7 +61,7 @@ fn ghoul(code: &str, at: LocationId) -> StagedEnemy<Printed> {
 /// `location` with a Barricade attached, played by `INV`, under instance `id`.
 fn barricaded(location: StagedLocation, id: CardInstanceId) -> StagedLocation {
     location.attachments([CardInPlay::enter_play(
-        CardCode::new(BARRICADE),
+        CardCode::new(barricade::CODE),
         id,
         Owner::Investigator(INV),
     )])
@@ -74,14 +76,11 @@ fn linked(id: LocationId, connections: &[LocationId]) -> StagedLocation {
 fn play_barricade() -> TestSession {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(A).hand([BARRICADE]))
+        .with_seat(seat(1).at(A).hand([barricade::CODE]))
         .with_location(test_support::location(A))
         .open_turn(INV)
         .session()
-        .take(&TurnAction::PlayCard {
-            investigator: INV,
-            source: PlaySource::Hand(0),
-        });
+        .play(INV, barricade::CODE);
     session.assert_at_turn_menu(INV);
     session
 }
@@ -101,7 +100,7 @@ fn playing_barricade_attaches_one_card_and_does_not_discard_the_event() {
         r.state.locations[&A]
             .attachments
             .iter()
-            .filter(|c| c.code == CardCode::new(BARRICADE))
+            .filter(|c| c.code == CardCode::new(barricade::CODE))
             .count(),
         1,
         "attached once",
@@ -122,7 +121,7 @@ fn a_played_barricade_is_owned_by_its_player() {
     let barricade = r.state.locations[&A]
         .attachments
         .iter()
-        .find(|c| c.code == CardCode::new(BARRICADE))
+        .find(|c| c.code == CardCode::new(barricade::CODE))
         .expect("Barricade attached");
     assert_eq!(barricade.owner, Owner::Investigator(INV));
 }
@@ -177,7 +176,7 @@ fn non_elite_hunter_cannot_enter_the_barricaded_location() {
 
 #[test]
 fn elite_hunter_enters_the_barricaded_location() {
-    let r = hunter_at_a_moving_toward_b(ghoul(GHOUL_PRIEST, A)).take(&TurnAction::EndTurn);
+    let r = hunter_at_a_moving_toward_b(ghoul(codes::GHOUL_PRIEST, A)).take(&TurnAction::EndTurn);
     assert_phase_reached_enemy(&r);
     assert_eq!(
         r.state().enemies[&GHOUL].current_location,
@@ -206,7 +205,11 @@ fn engaged_ghoul(code: &str) -> StagedEnemy<Printed> {
 /// attack of opportunity)."
 #[test]
 fn engaged_non_elite_enemy_disengages_and_stays_behind_at_a_barricade() {
-    let r = take(engaged_map_with_barricade_at_b(GHOUL_MINION), &MOVE_TO_B).finish();
+    let r = take(
+        engaged_map_with_barricade_at_b(codes::GHOUL_MINION),
+        &MOVE_TO_B,
+    )
+    .finish();
     assert_eq!(
         r.state.investigators[&INV].current_location,
         Some(B),
@@ -226,7 +229,11 @@ fn engaged_non_elite_enemy_disengages_and_stays_behind_at_a_barricade() {
 /// parenthetical), which in turn precedes the investigator's move.
 #[test]
 fn the_attack_of_opportunity_resolves_before_the_disengage() {
-    let r = take(engaged_map_with_barricade_at_b(GHOUL_MINION), &MOVE_TO_B).finish();
+    let r = take(
+        engaged_map_with_barricade_at_b(codes::GHOUL_MINION),
+        &MOVE_TO_B,
+    )
+    .finish();
     assert_event_sequence!(
         r.events,
         Event::DamagePlacedOnInvestigator { .. },
@@ -239,7 +246,11 @@ fn the_attack_of_opportunity_resolves_before_the_disengage() {
 /// Barricade names non-Elite only, so an Elite enemy is dragged along as before.
 #[test]
 fn engaged_elite_enemy_is_dragged_into_the_barricaded_location() {
-    let r = take(engaged_map_with_barricade_at_b(GHOUL_PRIEST), &MOVE_TO_B).finish();
+    let r = take(
+        engaged_map_with_barricade_at_b(codes::GHOUL_PRIEST),
+        &MOVE_TO_B,
+    )
+    .finish();
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(B), "Elite enemy followed");
     assert_eq!(enemy.engaged_with, Some(INV), "still engaged");
@@ -253,7 +264,7 @@ fn engaged_non_elite_enemy_follows_when_the_destination_is_unbarricaded() {
         A,
         linked(A, &[B]),
         linked(B, &[A]),
-        Some(engaged_ghoul(GHOUL_MINION)),
+        Some(engaged_ghoul(codes::GHOUL_MINION)),
     );
     let r = take(unbarricaded, &MOVE_TO_B).finish();
     let enemy = &r.state.enemies[&GHOUL];
@@ -271,7 +282,7 @@ fn leaving_the_barricaded_location_discards_barricade() {
     assert!(
         r.state.investigators[&INV]
             .discard
-            .contains(&CardCode::new(BARRICADE)),
+            .contains(&CardCode::new(barricade::CODE)),
         "to the owner's player discard",
     );
 }
@@ -294,7 +305,7 @@ fn barricade_discards_before_the_departure_lands() {
     assert_event!(
         r.events,
         Event::CardDiscarded { code, from: Zone::LocationAttachment, to: DiscardPile::Investigator(INV) }
-            if code.as_str() == BARRICADE
+            if code.as_str() == barricade::CODE
     );
     assert!(
         r.state.locations[&A].attachments.is_empty(),
@@ -315,7 +326,7 @@ fn barricade_discards_before_the_departure_lands() {
 /// investigator"*).
 #[test]
 fn an_engaged_enemy_still_follows_the_move_that_discards_barricade() {
-    let enemy = engaged_ghoul(GHOUL_MINION);
+    let enemy = engaged_ghoul(codes::GHOUL_MINION);
     let r = take(map_leaving_barricaded_a(Some(enemy)), &MOVE_TO_B).finish();
     assert_event_sequence!(
         r.events,
@@ -338,7 +349,7 @@ fn an_engaged_enemy_still_follows_the_move_that_discards_barricade() {
 /// this is the case that proves the discard does not disturb it.
 #[test]
 fn an_engaged_enemy_still_disengages_on_the_move_that_discards_barricade() {
-    let enemy = engaged_ghoul(GHOUL_MINION);
+    let enemy = engaged_ghoul(codes::GHOUL_MINION);
     let both_barricaded = map_leaving_barricaded_a_with(
         Some(enemy),
         barricaded(linked(B, &[A]), CardInstanceId(ATT_INST.0 + 1)),
@@ -400,7 +411,9 @@ const INV2: InvestigatorId = InvestigatorId(2);
 /// mover every scenario below shares, since it is the non-Elite case the
 /// barricade actually stops.
 fn hunter_at(at: LocationId) -> StagedEnemy<Printed> {
-    test_support::enemy(RATS).as_card(SWARM_OF_RATS).at(at)
+    test_support::enemy(RATS)
+        .as_card(codes::SWARM_OF_RATS)
+        .at(at)
 }
 
 /// Assemble a board out of locations (each an id and its connections) /
@@ -425,17 +438,10 @@ fn board(
             builder = builder.with_location(loc);
         }
     }
-    let mut seating = Vec::new();
-    for (i, inv) in investigators.into_iter().enumerate() {
-        seating.push(InvestigatorId(
-            u32::try_from(i + 1).expect("seat count fits u32"),
-        ));
+    for inv in investigators {
         builder = builder.with_seat(inv);
     }
-    builder
-        .with_seating(seating.clone())
-        .open_turn(seating[0])
-        .session()
+    builder.open_turn(InvestigatorId(1)).session()
 }
 
 /// Take `EndTurn` once per investigator in player order, which cascades the
@@ -680,7 +686,7 @@ fn another_investigator_leaving_discards_barricade_to_the_player_who_played_it()
     assert!(r.state.locations[&A].attachments.is_empty(), "discarded");
     assert_eq!(
         r.state.investigators[&INV].discard,
-        vec![CardCode::new(BARRICADE)],
+        vec![CardCode::new(barricade::CODE)],
         "in the discard of the player who played it",
     );
     assert!(
@@ -690,7 +696,7 @@ fn another_investigator_leaving_discards_barricade_to_the_player_who_played_it()
     assert_event!(
         r.events,
         Event::CardDiscarded { code, from: Zone::LocationAttachment, to: DiscardPile::Investigator(INV) }
-            if code.as_str() == BARRICADE
+            if code.as_str() == barricade::CODE
     );
 }
 
@@ -720,7 +726,7 @@ fn two_at_a_with_barricade_at_b(enemy: StagedEnemy<Printed>) -> TestSession {
 /// the move lands.
 #[test]
 fn a_stranded_enemy_engages_the_investigator_who_stayed_at_the_origin() {
-    let session = two_at_a_with_barricade_at_b(engaged_ghoul(GHOUL_MINION));
+    let session = two_at_a_with_barricade_at_b(engaged_ghoul(codes::GHOUL_MINION));
     let r = take(session, &MOVE_TO_B).finish();
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(A), "enemy stayed behind");
@@ -750,7 +756,7 @@ fn a_stranded_enemy_beside_two_left_at_the_origin_is_the_leads_to_assign() {
     let session = board(
         &[(A, &[B]), (B, &[A])],
         vec![seat(1).at(A), seat(2).at(A), seat(3).at(A)],
-        engaged_ghoul(GHOUL_MINION),
+        engaged_ghoul(codes::GHOUL_MINION),
         &[B],
     )
     .edit_state(|state| {
@@ -783,7 +789,11 @@ fn a_stranded_enemy_beside_two_left_at_the_origin_is_the_leads_to_assign() {
 /// re-engages the investigator who just moved away.
 #[test]
 fn a_stranded_enemy_with_nobody_left_at_the_origin_stays_unengaged() {
-    let r = take(engaged_map_with_barricade_at_b(GHOUL_MINION), &MOVE_TO_B).finish();
+    let r = take(
+        engaged_map_with_barricade_at_b(codes::GHOUL_MINION),
+        &MOVE_TO_B,
+    )
+    .finish();
     assert_eq!(r.state.enemies[&GHOUL].engaged_with, None);
     assert_no_event!(r.events, Event::EnemyEngaged { .. });
 }
@@ -793,7 +803,7 @@ fn a_stranded_enemy_with_nobody_left_at_the_origin_stays_unengaged() {
 /// unengaged beside the investigator who stayed.
 #[test]
 fn an_exhausted_stranded_enemy_does_not_engage_the_investigator_who_stayed() {
-    let session = two_at_a_with_barricade_at_b(engaged_ghoul(GHOUL_MINION).exhausted());
+    let session = two_at_a_with_barricade_at_b(engaged_ghoul(codes::GHOUL_MINION).exhausted());
     let r = take(session, &MOVE_TO_B).finish();
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(A), "enemy stayed behind");

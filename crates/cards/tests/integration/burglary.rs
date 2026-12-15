@@ -16,19 +16,15 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{burglary, deduction, dr_milan_christopher};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind,
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-const BURGLARY: &str = "01045";
-const DR_MILAN: &str = "01033";
-const DEDUCTION: &str = "01039";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
@@ -38,7 +34,7 @@ fn burglar(intellect: i8) -> Seat {
     seat(1)
         .at(HERE)
         .skill(SkillKind::Intellect, intellect)
-        .in_play([BURGLARY])
+        .in_play([burglary::CODE])
         .resources(0)
         .actions(3)
 }
@@ -57,19 +53,9 @@ fn board(investigator: Seat, clues: u8) -> TestSession {
         .session()
 }
 
-/// Burglary's `[action]` ability.
-fn activation(state: &GameState) -> TurnAction {
-    TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(state.in_play(INV, BURGLARY)),
-        address: AbilityAddress::Printed(0),
-    }
-}
-
 /// Activate Burglary off the menu and commit `commits` to its investigation.
 fn burgle(session: TestSession, commits: &[&str]) -> TestSession {
-    let activation = activation(session.state());
-    session.take(&activation).commit(commits)
+    session.activate(INV, burglary::CODE, 0).commit(commits)
 }
 
 fn resources(state: &GameState) -> u8 {
@@ -108,7 +94,7 @@ fn failure_gains_nothing() {
 
 #[test]
 fn usable_at_a_location_with_no_clues() {
-    // `take` picks the activation off the turn menu, so this also proves it is
+    // `activate` takes the activation off the turn menu, so this also proves it is
     // offered at a clueless location.
     let session = burgle(board(burglar(3), 0), &[]);
     session.assert_at_turn_menu(INV);
@@ -123,7 +109,7 @@ fn burglary_exhausts_and_costs_an_action() {
     let burglary = session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == BURGLARY)
+        .find(|c| c.code.as_str() == burglary::CODE)
         .expect("Burglary stays in play");
     assert!(burglary.exhausted, "Burglary exhausts");
 }
@@ -133,8 +119,8 @@ fn a_successfully_investigate_reaction_still_fires() {
     // Dr. Milan Christopher 01033: "You get +1 [intellect]. [reaction] After
     // you successfully investigate: Gain 1 resource." Intellect 1 + 1 = 2 vs
     // shroud 2: success.
-    let session = board(burglar(1).in_play([DR_MILAN]), 2);
-    let dr_milan = session.state().card(INV, DR_MILAN);
+    let session = board(burglar(1).in_play([dr_milan_christopher::CODE]), 2);
+    let dr_milan = session.state().card(INV, dr_milan_christopher::CODE);
     let window = burgle(session, &[]);
     assert_eq!(
         window.offered_at(&dr_milan),
@@ -161,7 +147,10 @@ fn deduction_does_not_stack_with_burglary() {
     // Deduction 01039 ([intellect] icon): "If this skill test is successful
     // while investigating a location, discover 1 additional clue at that
     // location." Its ruling: it does not stack with Burglary.
-    let session = burgle(board(burglar(2).hand([DEDUCTION]), 2), &[DEDUCTION]);
+    let session = burgle(
+        board(burglar(2).hand([deduction::CODE]), 2),
+        &[deduction::CODE],
+    );
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::SkillTestSucceeded { .. });
     assert_eq!(resources(session.state()), 3);

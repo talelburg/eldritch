@@ -31,7 +31,10 @@
 //! controller.
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
+//!
+//! The Parlor 01115 is where Lita is put into play, and what grants the Parley.
 
+use cards::impls::{crypt_chill, emergency_cache, lita_chantler, parlor};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::TurnAction;
@@ -41,13 +44,6 @@ use game_core::state::{
     GameState, GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
-
-/// Crypt Chill.
-const CRYPT_CHILL: &str = "01167";
-/// Lita Chantler.
-const LITA: &str = "01117";
-/// The Parlor — where Lita is put into play, and what grants the Parley.
-const PARLOR: &str = "01115";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const PARLOR_ID: LocationId = LocationId(1);
@@ -67,15 +63,15 @@ fn parlor_with_lita() -> (GameState, CardInstanceId) {
             seat(1)
                 .at(PARLOR_ID)
                 .skill(SkillKind::Intellect, 5)
-                .deck(["01088"]),
+                .deck([emergency_cache::CODE]),
         )
         // A seat cannot place a card at a location, so Lita's id is named
         // here.
         .with_location(
             test_support::location(PARLOR_ID)
-                .as_card(PARLOR)
+                .as_card(parlor::CODE)
                 .cards_at_location([CardInPlay::enter_play(
-                    CardCode::new(LITA),
+                    CardCode::new(lita_chantler::CODE),
                     LITA_ID,
                     Owner::Scenario,
                 )]),
@@ -84,7 +80,7 @@ fn parlor_with_lita() -> (GameState, CardInstanceId) {
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         // Crypt Chill waits on top of the encounter deck for the next Mythos
         // phase; nothing draws from it before then.
-        .with_encounter_deck([CRYPT_CHILL])
+        .with_encounter_deck([crypt_chill::CODE])
         .build();
     (state, LITA_ID)
 }
@@ -95,7 +91,7 @@ fn parley(state: GameState, lita: CardInstanceId) -> TestSession {
         investigator: INV,
         source: AbilitySource::InPlay(lita),
         address: AbilityAddress::Granted {
-            granter: CardCode::new(PARLOR),
+            granter: CardCode::new(parlor::CODE),
             ability: 1,
             sub: 0,
         },
@@ -128,7 +124,7 @@ fn crypt_chill_removes_a_parleyed_lita_from_the_game() {
     let (state, lita) = parlor_with_lita();
     let controlled = parley(state, lita);
     assert_eq!(
-        controlled.state().in_play(INV, LITA),
+        controlled.state().in_play(INV, lita_chantler::CODE),
         lita,
         "the Parley put Lita under the investigator's control",
     );
@@ -146,17 +142,21 @@ fn crypt_chill_removes_a_parleyed_lita_from_the_game() {
     );
     assert_eq!(inv.damage(), 0, "an asset was discarded, so no damage");
     assert!(
-        !inv.discard.contains(&CardCode::new(LITA)),
+        !inv.discard.contains(&CardCode::new(lita_chantler::CODE)),
         "she is not placed into the investigator's discard, got {:?}",
         inv.discard,
     );
     assert!(
-        !state.encounter_discard.contains(&CardCode::new(LITA)),
+        !state
+            .encounter_discard
+            .contains(&CardCode::new(lita_chantler::CODE)),
         "nor into the encounter discard, got {:?}",
         state.encounter_discard,
     );
     assert!(
-        state.removed_from_game.contains(&CardCode::new(LITA)),
+        state
+            .removed_from_game
+            .contains(&CardCode::new(lita_chantler::CODE)),
         "she is removed from the game, got {:?}",
         state.removed_from_game,
     );
@@ -165,6 +165,6 @@ fn crypt_chill_removes_a_parleyed_lita_from_the_game() {
         Event::CardRemovedFromGame {
             code,
             from: Zone::InPlay,
-        } if code.as_str() == LITA
+        } if code.as_str() == lita_chantler::CODE
     );
 }

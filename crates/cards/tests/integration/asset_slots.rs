@@ -3,21 +3,18 @@
 //!
 //! Mirrors the `play_card.rs` harness: the real registries, named, and a
 //! one-investigator mid-investigation state.
+//!
+//! Beat Cop 01018 and Guard Dog 01021 are Guardian Allies; Machete 01020, Knife
+//! 01086 and Flashlight 01087 each take a single Hand slot.
 
+use cards::impls::{beat_cop, flashlight, guard_dog, knife, machete};
 use cards::TEST_REGISTRIES;
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
-
-const BEAT_COP: &str = "01018"; // Guardian Ally
-const GUARD_DOG: &str = "01021"; // Guardian Ally
-const MACHETE: &str = "01020"; // single Hand
-const KNIFE: &str = "01086"; // single Hand
-const FLASHLIGHT: &str = "01087"; // single Hand
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -39,25 +36,19 @@ fn play_state(hand: &[&str]) -> TestSession {
         .session()
 }
 
-/// Play the first card in hand from the turn menu.
-fn play(session: TestSession) -> TestSession {
-    session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    })
-}
-
 /// Machete, Knife and Flashlight in hand; the first two played to fill both
 /// Hand slots, then Flashlight played into the full slots, which suspends on
 /// the make-room choice between the two.
 fn third_hand_asset_make_room() -> TestSession {
-    let session = play(play(play_state(&[MACHETE, KNIFE, FLASHLIGHT]))); // Hand 2/2
+    let session = play_state(&[machete::CODE, knife::CODE, flashlight::CODE])
+        .play(INV, machete::CODE)
+        .play(INV, knife::CODE); // Hand 2/2
     assert_eq!(session.state().investigators[&INV].cards_in_play.len(), 2);
-    let machete = session.state().in_play(INV, MACHETE);
-    let knife = session.state().in_play(INV, KNIFE);
+    let machete = session.state().in_play(INV, machete::CODE);
+    let knife = session.state().in_play(INV, knife::CODE);
 
     // Flashlight (index 0) — Hand full, 2 candidates → suspend for a choice.
-    let session = play(session);
+    let session = session.play(INV, flashlight::CODE);
     assert_eq!(
         (
             session.offered_at(&OptionTarget::CardInstance(machete)),
@@ -72,20 +63,20 @@ fn third_hand_asset_make_room() -> TestSession {
 
 #[test]
 fn playing_a_second_ally_auto_discards_the_first() {
-    let session = play_state(&[BEAT_COP, GUARD_DOG]);
+    let session = play_state(&[beat_cop::CODE, guard_dog::CODE]);
 
     // Beat Cop enters (Ally slot now full).
-    let session = play(session);
+    let session = session.play(INV, beat_cop::CODE);
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().investigators[&INV].cards_in_play.len(), 1);
     assert_eq!(
         session.state().investigators[&INV].cards_in_play[0].code,
-        CardCode::new(BEAT_COP)
+        CardCode::new(beat_cop::CODE)
     );
 
     // Guard Dog (the only card left in hand, index 0) — Ally slot full, single
     // candidate (Beat Cop) → auto-discard Beat Cop, Guard Dog enters.
-    let session = play(session);
+    let session = session.play(INV, guard_dog::CODE);
     session.assert_at_turn_menu(INV);
     let r2 = session.finish();
     let id = INV;
@@ -96,10 +87,10 @@ fn playing_a_second_ally_auto_discards_the_first() {
         "only one Ally remains in play: {:?}",
         inv.cards_in_play
     );
-    assert_eq!(inv.cards_in_play[0].code, CardCode::new(GUARD_DOG));
+    assert_eq!(inv.cards_in_play[0].code, CardCode::new(guard_dog::CODE));
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(BEAT_COP)],
+        vec![CardCode::new(beat_cop::CODE)],
         "the displaced Ally went to discard"
     );
 
@@ -108,7 +99,7 @@ fn playing_a_second_ally_auto_discards_the_first() {
     assert_event!(
         r2.events,
         Event::CardDiscarded { code, from: Zone::InPlay, to: DiscardPile::Investigator(investigator) }
-            if *investigator == id && code.as_str() == BEAT_COP
+            if *investigator == id && code.as_str() == beat_cop::CODE
     );
 
     // Ordering: PlayCommenced (announcement) fires before CardDiscarded (make-room).
@@ -119,7 +110,9 @@ fn playing_a_second_ally_auto_discards_the_first() {
     let played_pos = r2
         .events
         .iter()
-        .position(|e| matches!(e, Event::PlayCommenced { code, .. } if code.as_str() == GUARD_DOG))
+        .position(
+            |e| matches!(e, Event::PlayCommenced { code, .. } if code.as_str() == guard_dog::CODE),
+        )
         .expect("PlayCommenced Guard Dog not found");
     let discard_pos = r2
         .events
@@ -128,7 +121,7 @@ fn playing_a_second_ally_auto_discards_the_first() {
             matches!(
                 e,
                 Event::CardDiscarded { code, from: Zone::InPlay, .. }
-                    if code.as_str() == BEAT_COP
+                    if code.as_str() == beat_cop::CODE
             )
         })
         .expect("CardDiscarded Beat Cop not found");
@@ -146,17 +139,17 @@ fn third_hand_asset_prompts_to_choose_which_to_discard() {
 
     // Discard Machete (played first) to make room, by the instance its
     // option anchors to.
-    let machete = session.state().in_play(INV, MACHETE);
+    let machete = session.state().in_play(INV, machete::CODE);
     let session = session.pick(OptionTarget::CardInstance(machete));
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     let codes: Vec<&str> = inv.cards_in_play.iter().map(|c| c.code.as_str()).collect();
     assert_eq!(
         codes,
-        vec![KNIFE, FLASHLIGHT],
+        vec![knife::CODE, flashlight::CODE],
         "Machete discarded, Knife + Flashlight in play"
     );
-    assert_eq!(inv.discard, vec![CardCode::new(MACHETE)]);
+    assert_eq!(inv.discard, vec![CardCode::new(machete::CODE)]);
 }
 
 #[test]
@@ -184,7 +177,7 @@ fn out_of_range_make_room_pick_is_rejected_and_keeps_the_prompt() {
     assert!(inv.discard.is_empty());
     assert_eq!(
         test_support::play_in_progress(session.state()).map(|(_, c)| c.clone()),
-        Some(CardCode::new(FLASHLIGHT)),
+        Some(CardCode::new(flashlight::CODE)),
         "the mid-play asset rides the make-room prompt",
     );
 }

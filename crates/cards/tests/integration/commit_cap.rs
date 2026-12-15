@@ -6,13 +6,13 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::guts;
 use cards::TEST_REGISTRIES;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
 };
 use game_core::test_support::{seat, TestSession};
 
-const GUTS: &str = "01089";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// Investigator's turn, holding `copies` copies of Guts, with a deterministic
@@ -23,7 +23,7 @@ fn at_commit_window(copies: usize) -> TestSession {
         // A card for Guts' success draw to land on. Without it the draw hits
         // an empty deck, which applies the deck-out horror —
         // irrelevant noise for a test about the commit cap.
-        .with_seat(seat(1).hand(vec![GUTS; copies]).deck(["spare-1"]))
+        .with_seat(seat(1).hand(vec![guts::CODE; copies]).deck(["spare-1"]))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session()
@@ -33,7 +33,7 @@ fn at_commit_window(copies: usize) -> TestSession {
 /// Committing two copies of a `Max 1 committed` card to one test is rejected.
 #[test]
 fn committing_over_the_cap_is_rejected() {
-    let session = at_commit_window(2).commit(&[GUTS, GUTS]);
+    let session = at_commit_window(2).commit(&[guts::CODE, guts::CODE]);
     // Two copies of Guts (Max 1 committed) must be rejected.
     session.expect_rejected();
     // Validate-first: the in-flight test is untouched, still awaiting commit.
@@ -43,13 +43,13 @@ fn committing_over_the_cap_is_rejected() {
 /// Committing a single copy is within the cap and resolves normally.
 #[test]
 fn committing_at_the_cap_is_allowed() {
-    let session = at_commit_window(1).commit(&[GUTS]);
+    let session = at_commit_window(1).commit(&[guts::CODE]);
     session.assert_at_turn_menu(INV);
     assert!(!session.state().has_skill_test_in_flight());
     assert!(
         session.state().investigators[&INV]
             .discard
-            .contains(&CardCode::new(GUTS)),
+            .contains(&CardCode::new(guts::CODE)),
         "the committed Guts resolved and was discarded",
     );
 }
