@@ -34,11 +34,11 @@ fn the_production_registries_resolve_the_gathering_and_real_cards() {
     // impl.
     let code = CardCode(dr_milan_christopher::CODE.into());
     assert!(
-        (cards.metadata_for)(&code).is_some(),
+        cards.metadata_for(&code).is_some(),
         "real card metadata must resolve from cards::REGISTRY"
     );
     assert!(
-        (cards.abilities_for)(&code).is_some(),
+        cards.abilities_for(&code).is_some(),
         "real card abilities must resolve from cards::REGISTRY"
     );
 }

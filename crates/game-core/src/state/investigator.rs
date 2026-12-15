@@ -236,7 +236,7 @@ impl Investigator {
     /// must know beforehand whether they would panic.
     #[must_use]
     pub fn capacity(&self, cards: &CardRegistry) -> Option<Capacity> {
-        match (cards.metadata_for)(&self.investigator_card.code)?.kind {
+        match cards.metadata_for(&self.investigator_card.code)?.kind {
             CardKind::Investigator { health, sanity, .. } => Some(Capacity { health, sanity }),
             _ => None,
         }

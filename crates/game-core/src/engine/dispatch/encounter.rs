@@ -245,7 +245,9 @@ pub(super) fn push_revelation(
     code: &CardCode,
     owner: Owner,
 ) {
-    let revelation_effects: Vec<Effect> = (cx.cards.abilities_for)(code)
+    let revelation_effects: Vec<Effect> = cx
+        .cards
+        .abilities_for(code)
         .unwrap_or_default()
         .into_iter()
         .filter(|a| a.trigger == Trigger::Revelation)
@@ -776,7 +778,7 @@ fn draw_encounter_card_into_frame(cx: &mut Cx, investigator: InvestigatorId) -> 
         );
     };
 
-    let Some(metadata) = (reg.metadata_for)(&code) else {
+    let Some(metadata) = reg.metadata_for(&code) else {
         return EngineOutcome::Rejected {
             reason: format!("DrawEncounterCard: unknown card code: {code:?}").into(),
         };
@@ -929,14 +931,16 @@ pub(super) fn dispose_encounter_card_if_top(cx: &mut Cx) -> EngineOutcome {
                 // drawn, and it is still placed in the encounter discard
                 // pile."*
                 let placed_itself = revelation_resolved
-                    && (cx.cards.abilities_for)(&card)
+                    && cx
+                        .cards
+                        .abilities_for(&card)
                         .is_some_and(|abilities| treachery_is_persistent(&abilities));
                 if !placed_itself {
                     board::discard_drawn_card(cx, card, owner, drawn_from(owner));
                 }
             }
             EncounterDisposition::Spawn { investigator } => {
-                let Some(metadata) = (cx.cards.metadata_for)(&card) else {
+                let Some(metadata) = cx.cards.metadata_for(&card) else {
                     return EngineOutcome::Rejected {
                         reason: format!("encounter enemy disposal: no metadata for card {card:?}")
                             .into(),

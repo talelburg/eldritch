@@ -23,7 +23,7 @@ fn act_advances_at_round_end(state: &GameState, reg: &CardRegistry) -> bool {
     let Some(act) = state.act_deck.get(state.act_index) else {
         return false;
     };
-    let Some(abilities) = (reg.abilities_for)(&act.code) else {
+    let Some(abilities) = reg.abilities_for(&act.code) else {
         return false;
     };
     abilities.iter().any(|a| {

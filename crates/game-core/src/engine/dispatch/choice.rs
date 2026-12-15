@@ -403,7 +403,9 @@ pub(crate) fn enemy_name(state: &GameState, id: EnemyId) -> String {
 /// Falls back to the bare code when the registry lacks the code, so a gap
 /// degrades readably rather than crashing a live game.
 pub(crate) fn card_name(cards: &CardRegistry, code: &CardCode) -> String {
-    (cards.metadata_for)(code).map_or_else(|| code.0.clone(), |m| m.name.clone())
+    cards
+        .metadata_for(code)
+        .map_or_else(|| code.0.clone(), |m| m.name.clone())
 }
 
 /// What an effect is named after in prompt text: a card by its name, and a chaos

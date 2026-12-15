@@ -174,7 +174,9 @@ fn discard_if_printed(
     code: &CardCode,
     kind: UseKind,
 ) -> bool {
-    let discards_when_empty = (cx.cards.metadata_for)(code)
+    let discards_when_empty = cx
+        .cards
+        .metadata_for(code)
         .and_then(|m| match m.kind {
             CardKind::Asset { uses, .. } => uses,
             _ => None,

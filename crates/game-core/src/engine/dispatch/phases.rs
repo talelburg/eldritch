@@ -39,7 +39,7 @@ fn unplayable_roster_cards(reg: &CardRegistry, roster: &[RosterEntry]) -> Option
         .iter()
         .flat_map(|entry| iter::once(&entry.investigator).chain(&entry.deck))
     {
-        if !(reg.is_playable)(code) && !unplayable.contains(&code.as_str()) {
+        if !reg.is_playable(code) && !unplayable.contains(&code.as_str()) {
             unplayable.push(code.as_str());
         }
     }
@@ -60,7 +60,7 @@ fn weakness_pool_shortfall(reg: &CardRegistry, roster: &[RosterEntry]) -> Option
         .iter()
         .map(|entry| usize::from(entry.random_basic_weaknesses))
         .sum();
-    let available = (reg.weakness_pool)().len();
+    let available = reg.weakness_pool().len();
     (requested > available).then(|| {
         format!(
             "the roster asks for {requested} random basic weaknesses, \
@@ -85,7 +85,7 @@ fn weakness_pool_shortfall(reg: &CardRegistry, roster: &[RosterEntry]) -> Option
 /// The caller has already refused a roster asking for more than the pool
 /// holds ([`weakness_pool_shortfall`]).
 fn draw_random_basic_weaknesses(cx: &mut Cx, roster: &[RosterEntry]) -> Vec<Vec<CardCode>> {
-    let mut pool: Vec<CardCode> = (cx.cards.weakness_pool)().to_vec();
+    let mut pool: Vec<CardCode> = cx.cards.weakness_pool().to_vec();
     roster
         .iter()
         .map(|entry| {
@@ -157,7 +157,7 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
     let mut resolved: Vec<(Skills, String, Vec<CardCode>, CardCode)> =
         Vec::with_capacity(roster.len());
     for entry in roster {
-        let Some(meta) = (reg.metadata_for)(&entry.investigator) else {
+        let Some(meta) = reg.metadata_for(&entry.investigator) else {
             return EngineOutcome::Rejected {
                 reason: format!("unknown investigator code {}", entry.investigator).into(),
             };

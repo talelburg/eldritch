@@ -85,7 +85,7 @@ fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
             dsl::gain_resources(InvestigatorTarget::You, 1),
         )]);
     }
-    (TEST_REGISTRY.abilities_for)(code)
+    TEST_REGISTRY.abilities_for(code)
 }
 
 /// [`cards::TEST_REGISTRY`] with this file's probe composed in.

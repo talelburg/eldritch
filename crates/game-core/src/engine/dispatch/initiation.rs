@@ -299,7 +299,8 @@ pub(super) fn check_play(
         code,
         kind,
         || {
-            let card_type = (reg.metadata_for)(code)
+            let card_type = reg
+                .metadata_for(code)
                 .map(CardMetadata::card_type)
                 .ok_or(Refusal::SideNotInEffect)?;
             if card_type != CardType::Event {
@@ -308,7 +309,8 @@ pub(super) fn check_play(
             // The first refusal when no `OnPlay` effect passes; `NoStateChange`
             // when the event has none at all, since nothing would resolve.
             let mut refusal = None;
-            let playable = (reg.abilities_for)(code)
+            let playable = reg
+                .abilities_for(code)
                 .unwrap_or_default()
                 .iter()
                 .filter(|ability| matches!(ability.trigger, Trigger::OnPlay))
@@ -386,7 +388,7 @@ fn play_not_banned(
     if !applies(Check::PlayBan, kind) {
         return Ok(());
     }
-    match (reg.metadata_for)(code).map(CardMetadata::card_type) {
+    match reg.metadata_for(code).map(CardMetadata::card_type) {
         Some(card_type) if evaluator::play_is_prohibited(state, reg, controller, card_type) => {
             Err(Refusal::PlayBanned {
                 investigator: controller,
@@ -580,7 +582,7 @@ fn play_cost_payable(
     inv: &Investigator,
     code: &CardCode,
 ) -> Result<(), Cow<'static, str>> {
-    let Some(meta) = (reg.metadata_for)(code) else {
+    let Some(meta) = reg.metadata_for(code) else {
         return Ok(());
     };
     let cost = payable_play_cost(meta.play_cost(), code)?;

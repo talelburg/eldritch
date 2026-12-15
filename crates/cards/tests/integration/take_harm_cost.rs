@@ -57,7 +57,7 @@ fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
             vec![take_one_horror],
             dsl::gain_resources(InvestigatorTarget::You, 1),
         )]),
-        _ => (TEST_REGISTRY.abilities_for)(code),
+        _ => TEST_REGISTRY.abilities_for(code),
     }
 }
 

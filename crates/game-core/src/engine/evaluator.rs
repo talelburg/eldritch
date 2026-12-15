@@ -1402,7 +1402,7 @@ fn step_choose_investigator(
 /// the exits it called after that work are parked beneath it as the native's
 /// tail (ADR 0020).
 fn step_native(cx: &mut Cx, tag: &str, eval_ctx: &EvalContext, node: &Effect) -> EngineOutcome {
-    let Some(f) = (cx.cards.native_effect_for)(tag) else {
+    let Some(f) = cx.cards.native_effect_for(tag) else {
         return EngineOutcome::Rejected {
             reason: format!("Native effect {tag:?}: no handler registered").into(),
         };
@@ -1801,7 +1801,8 @@ pub(crate) fn eval_condition(
             })
         }
         Condition::Native { tag } => {
-            let predicate = (reg.native_condition_for)(tag)
+            let predicate = reg
+                .native_condition_for(tag)
                 .ok_or_else(|| format!("Native condition {tag:?}: no predicate registered"))?;
             Ok(predicate(state, eval_ctx))
         }

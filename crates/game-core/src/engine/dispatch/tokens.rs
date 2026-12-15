@@ -62,7 +62,7 @@ pub(in crate::engine) fn move_horror(
     let has_sanity = match placement {
         Placement::InvestigatorCard(_) => true,
         _ => matches!(
-            (cx.cards.metadata_for)(&dest.code).map(|meta| &meta.kind),
+            cx.cards.metadata_for(&dest.code).map(|meta| &meta.kind),
             Some(CardKind::Asset {
                 sanity: Some(_),
                 ..

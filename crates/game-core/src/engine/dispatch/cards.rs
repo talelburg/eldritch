@@ -40,7 +40,9 @@ pub(super) const INITIAL_HAND_SIZE: u8 = 5;
 /// Where a card goes when it leaves play is its owner's question, not this
 /// one's.
 pub(super) fn is_weakness_code(cards: &CardRegistry, code: &CardCode) -> bool {
-    (cards.metadata_for)(code).is_some_and(CardMetadata::is_weakness)
+    cards
+        .metadata_for(code)
+        .is_some_and(CardMetadata::is_weakness)
 }
 
 /// Replace weaknesses currently in `investigator`'s hand per Rules Reference
@@ -169,7 +171,7 @@ fn weakness_resolution(
     cards: &CardRegistry,
     code: &CardCode,
 ) -> Option<(WeaknessResolution, CardType)> {
-    let meta = (cards.metadata_for)(code)?;
+    let meta = cards.metadata_for(code)?;
     if !meta.is_weakness() {
         return None;
     }
@@ -177,7 +179,8 @@ fn weakness_resolution(
     let resolution = match card_type {
         CardType::Treachery | CardType::Enemy => WeaknessResolution::EncounterCard,
         CardType::Asset
-            if (cards.abilities_for)(code)
+            if cards
+                .abilities_for(code)
                 .unwrap_or_default()
                 .iter()
                 .any(|a| a.trigger == Trigger::Revelation) =>
@@ -633,7 +636,9 @@ pub(crate) fn grant_resources(cx: &mut Cx, investigator: InvestigatorId, amount:
 ///
 /// Caller guarantees `investigator` exists in `state.investigators`.
 pub(super) fn pay_play_cost(cx: &mut Cx, investigator: InvestigatorId, code: &CardCode) {
-    let cost = (cx.cards.metadata_for)(code)
+    let cost = cx
+        .cards
+        .metadata_for(code)
         .and_then(CardMetadata::play_cost)
         .and_then(|c| u8::try_from(c).ok())
         .unwrap_or(0);
@@ -1015,7 +1020,7 @@ pub(super) fn resolve_play_target(
     registry: &CardRegistry,
     code: &CardCode,
 ) -> Result<(PlayDestination, Vec<Ability>, bool, CardType), EngineOutcome> {
-    let Some(metadata) = (registry.metadata_for)(code) else {
+    let Some(metadata) = registry.metadata_for(code) else {
         return Err(EngineOutcome::Rejected {
             reason: format!("PlayCard: unknown card code {code}").into(),
         });
@@ -1034,7 +1039,7 @@ pub(super) fn resolve_play_target(
             });
         }
     };
-    let Some(abilities) = (registry.abilities_for)(code) else {
+    let Some(abilities) = registry.abilities_for(code) else {
         return Err(EngineOutcome::Rejected {
             reason: format!(
                 "PlayCard: card {code} has no effect implementation; the deck-import \

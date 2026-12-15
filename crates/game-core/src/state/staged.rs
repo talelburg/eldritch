@@ -95,7 +95,8 @@ pub(crate) fn printed_metadata(
              `.with_registries(..)` on the builder"
         )
     });
-    (cards.metadata_for)(code)
+    cards
+        .metadata_for(code)
         .unwrap_or_else(|| panic!("{stager}({code}): the registry has no card {code}"))
 }
 

@@ -180,7 +180,7 @@ fn find_set_aside(
     else {
         return Err(format!("{caller}: {code} is not set aside").into());
     };
-    let Some(metadata) = (cx.cards.metadata_for)(&CardCode::new(code)) else {
+    let Some(metadata) = cx.cards.metadata_for(&CardCode::new(code)) else {
         return Err(format!("{caller}: no metadata for {code}").into());
     };
     Ok((pos, metadata))

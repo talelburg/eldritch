@@ -262,7 +262,7 @@ pub fn scenario_row_view(game: &GameState) -> impl IntoView {
 fn victory_total(cards: &CardRegistry, codes: &[CardCode]) -> u32 {
     codes
         .iter()
-        .filter_map(|code| (cards.metadata_for)(code))
+        .filter_map(|code| cards.metadata_for(code))
         .filter_map(|meta| match &meta.kind {
             CardKind::Enemy { victory, .. }
             | CardKind::Location { victory, .. }

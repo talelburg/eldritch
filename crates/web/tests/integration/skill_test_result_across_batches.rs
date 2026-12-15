@@ -112,7 +112,7 @@ fn probe_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
     if code.as_str() == PROBE_MONSTER {
         Some(&PROBE_MONSTER_METADATA)
     } else {
-        (cards::TEST_REGISTRY.metadata_for)(code)
+        cards::TEST_REGISTRY.metadata_for(code)
     }
 }
 

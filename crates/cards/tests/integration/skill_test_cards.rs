@@ -86,7 +86,7 @@ fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
                 dsl::forced_on_event(EventPattern::EndOfTurn, EventTiming::At, test()),
             ],
         ))]),
-        _ => (TEST_REGISTRY.abilities_for)(code),
+        _ => TEST_REGISTRY.abilities_for(code),
     }
 }
 

@@ -342,7 +342,7 @@ fn finalize_scenario_end(cx: &mut Cx) {
         .values()
         .filter(|loc| loc.revealed && loc.clues == 0)
         .filter_map(|loc| {
-            let meta = (card_reg.metadata_for)(&loc.code)?;
+            let meta = card_reg.metadata_for(&loc.code)?;
             match meta.kind {
                 CardKind::Location {
                     victory: Some(v), ..

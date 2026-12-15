@@ -162,6 +162,58 @@ impl CardRegistry {
         is_playable: |_| true,
         weakness_pool: || &[],
     };
+
+    /// The printed metadata for `code`, or `None` for an unknown code.
+    /// Calls the `metadata_for` slot.
+    #[must_use]
+    pub fn metadata_for(&self, code: &CardCode) -> Option<&'static CardMetadata> {
+        (self.metadata_for)(code)
+    }
+
+    /// The hand-implemented abilities printed on `code`'s front, or `None`
+    /// for an unimplemented (or unknown) card. Calls the `abilities_for` slot.
+    #[must_use]
+    pub fn abilities_for(&self, code: &CardCode) -> Option<Vec<Ability>> {
+        (self.abilities_for)(code)
+    }
+
+    /// The abilities printed on `code`'s reverse side, or `None` for a card
+    /// with none implemented. Calls the `back_abilities_for` slot, whose doc
+    /// says why engine code reads it only through `abilities_in_effect`.
+    #[must_use]
+    pub fn back_abilities_for(&self, code: &CardCode) -> Option<Vec<Ability>> {
+        (self.back_abilities_for)(code)
+    }
+
+    /// The card-local Rust effect registered under an
+    /// [`Effect::Native`](card_dsl::dsl::Effect::Native) tag, or `None` for
+    /// an unregistered tag. Calls the `native_effect_for` slot.
+    #[must_use]
+    pub fn native_effect_for(&self, tag: &str) -> Option<NativeEffectFn> {
+        (self.native_effect_for)(tag)
+    }
+
+    /// The card-local predicate registered under a
+    /// [`Condition::Native`](card_dsl::dsl::Condition::Native) tag, or `None`
+    /// for an unregistered tag. Calls the `native_condition_for` slot.
+    #[must_use]
+    pub fn native_condition_for(&self, tag: &str) -> Option<NativeConditionFn> {
+        (self.native_condition_for)(tag)
+    }
+
+    /// Whether `code` has an implementation and may be taken into a scenario.
+    /// Calls the `is_playable` slot.
+    #[must_use]
+    pub fn is_playable(&self, code: &CardCode) -> bool {
+        (self.is_playable)(code)
+    }
+
+    /// The weakness pool random basic weaknesses are drawn from, one entry
+    /// per physical copy. Calls the `weakness_pool` slot.
+    #[must_use]
+    pub fn weakness_pool(&self) -> &'static [CardCode] {
+        (self.weakness_pool)()
+    }
 }
 
 impl Default for CardRegistry {
@@ -182,7 +234,9 @@ impl Default for CardRegistry {
 /// search then finds nothing rather than panicking.
 #[must_use]
 pub fn card_matches(cards: &CardRegistry, code: &CardCode, filter: &CardFilter) -> bool {
-    (cards.metadata_for)(code).is_some_and(|meta| filter.matches(meta))
+    cards
+        .metadata_for(code)
+        .is_some_and(|meta| filter.matches(meta))
 }
 
 #[cfg(test)]
@@ -260,7 +314,7 @@ mod tests {
     fn metadata_lookup_returns_known_card() {
         let reg = fake_registry();
         let code = CardCode::new("TEST1");
-        let meta = (reg.metadata_for)(&code).expect("known code should resolve");
+        let meta = reg.metadata_for(&code).expect("known code should resolve");
         assert_eq!(meta.code, "TEST1");
         assert_eq!(meta.card_type(), CardType::Asset);
     }
@@ -269,14 +323,14 @@ mod tests {
     fn metadata_lookup_returns_none_for_unknown_code() {
         let reg = fake_registry();
         let code = CardCode::new("99999");
-        assert!((reg.metadata_for)(&code).is_none());
+        assert!(reg.metadata_for(&code).is_none());
     }
 
     #[test]
     fn abilities_lookup_returns_known_card() {
         let reg = fake_registry();
         let code = CardCode::new("TEST1");
-        let abilities = (reg.abilities_for)(&code).expect("known code should resolve");
+        let abilities = reg.abilities_for(&code).expect("known code should resolve");
         assert_eq!(abilities.len(), 1);
     }
 
@@ -284,6 +338,6 @@ mod tests {
     fn abilities_lookup_returns_none_for_unknown_code() {
         let reg = fake_registry();
         let code = CardCode::new("99999");
-        assert!((reg.abilities_for)(&code).is_none());
+        assert!(reg.abilities_for(&code).is_none());
     }
 }

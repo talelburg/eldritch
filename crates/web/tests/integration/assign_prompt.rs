@@ -60,7 +60,9 @@ fn attack(
     cards: &[(&str, HarmAmount)],
 ) -> EngineOutcome {
     let named = |code: &str| {
-        let card = (cards::TEST_REGISTRY.metadata_for)(&code.into()).expect("a corpus card");
+        let card = cards::TEST_REGISTRY
+            .metadata_for(&code.into())
+            .expect("a corpus card");
         card.name.clone()
     };
     let assets = cards

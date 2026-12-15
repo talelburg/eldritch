@@ -33,7 +33,7 @@ fn abilities_knowing_the_agenda(code: &CardCode) -> Option<Vec<Ability>> {
             dsl::native("test:set-doom"),
         )]);
     }
-    (TEST_REGISTRY.abilities_for)(code)
+    TEST_REGISTRY.abilities_for(code)
 }
 
 fn native_set_doom(tag: &str) -> Option<NativeEffectFn> {

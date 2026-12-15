@@ -309,7 +309,7 @@ pub fn live_state_chips(inst: &CardInPlay, kind: &CardKind) -> Vec<String> {
 )]
 #[component]
 pub fn Card(code: CardCode, #[prop(optional)] in_play: Option<CardInPlay>) -> impl IntoView {
-    let Some(meta) = (registry::use_cards().metadata_for)(&code) else {
+    let Some(meta) = registry::use_cards().metadata_for(&code) else {
         return view! {
             <div class="card card--unknown">
                 <span class="card-name">{code.to_string()}</span>
@@ -456,7 +456,7 @@ fn icon_views(icons: SkillIcons) -> Vec<AnyView> {
 /// A code the registry can't resolve is a `card--unknown` tile showing the
 /// raw code, as the full card is.
 pub(crate) fn card_tile(code: &CardCode, in_play: Option<&CardInPlay>) -> AnyView {
-    let Some(meta) = (registry::use_cards().metadata_for)(code) else {
+    let Some(meta) = registry::use_cards().metadata_for(code) else {
         return view! {
             <div class="tile card--unknown">
                 <div class="tile-head"><span class="tile-name">{code.to_string()}</span></div>
@@ -861,7 +861,7 @@ pub(crate) fn name_and_text_src(
     code: &CardCode,
     face: Face,
 ) -> (String, Option<String>) {
-    let meta = (cards.metadata_for)(code);
+    let meta = cards.metadata_for(code);
     let (name_src, text_src) = match face {
         Face::Front => (
             meta.map(|m| m.name.clone()),

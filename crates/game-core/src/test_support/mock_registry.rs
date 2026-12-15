@@ -43,7 +43,7 @@ static TABLES: OnceLock<MockRegistry> = OnceLock::new();
 ///         ))]
 ///     })
 ///     .build();
-/// # assert!((cards.abilities_for)(&"_doc_probe".into()).is_some());
+/// # assert!(cards.abilities_for(&"_doc_probe".into()).is_some());
 /// ```
 ///
 /// A card's metadata rides [`with_card`](MockRegistry::with_card), which takes a

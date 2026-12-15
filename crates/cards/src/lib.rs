@@ -315,11 +315,15 @@ mod tests {
     fn registry_constant_resolves_known_card() {
         let reg = REGISTRY;
         let code = CardCode::new(holy_rosary::CODE);
-        let meta = (reg.metadata_for)(&code).expect("Holy Rosary should be in the corpus");
+        let meta = reg
+            .metadata_for(&code)
+            .expect("Holy Rosary should be in the corpus");
         assert_eq!(meta.code, holy_rosary::CODE);
         assert_eq!(meta.name, "Holy Rosary");
 
-        let abilities = (reg.abilities_for)(&code).expect("Holy Rosary should be playable");
+        let abilities = reg
+            .abilities_for(&code)
+            .expect("Holy Rosary should be playable");
         assert!(!abilities.is_empty());
     }
 
@@ -355,8 +359,8 @@ mod tests {
     /// Whether `tag` resolves through `REGISTRY`'s slot for `kind`.
     fn resolves(kind: NativeKind, tag: &str) -> bool {
         match kind {
-            NativeKind::Effect => (REGISTRY.native_effect_for)(tag).is_some(),
-            NativeKind::Condition => (REGISTRY.native_condition_for)(tag).is_some(),
+            NativeKind::Effect => REGISTRY.native_effect_for(tag).is_some(),
+            NativeKind::Condition => REGISTRY.native_condition_for(tag).is_some(),
         }
     }
 
@@ -669,9 +673,9 @@ mod tests {
     #[test]
     fn an_unknown_code_or_tag_resolves_to_none_in_every_slot() {
         let code = CardCode::new(UNKNOWN_CODE);
-        assert!((REGISTRY.metadata_for)(&code).is_none());
-        assert!((REGISTRY.abilities_for)(&code).is_none());
-        assert!((REGISTRY.back_abilities_for)(&code).is_none());
+        assert!(REGISTRY.metadata_for(&code).is_none());
+        assert!(REGISTRY.abilities_for(&code).is_none());
+        assert!(REGISTRY.back_abilities_for(&code).is_none());
         for kind in [NativeKind::Effect, NativeKind::Condition] {
             assert!(
                 !resolves(kind, "99999:unknown"),

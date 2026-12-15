@@ -110,8 +110,9 @@ fn with_cx(
 /// 01109's reverse, as the registry resolves it for the forced dispatch.
 fn reverse(state: &mut GameState) -> (EngineOutcome, Vec<Event>) {
     let reg = TEST_REGISTRIES.cards;
-    let native =
-        (reg.native_effect_for)("01109:reverse").expect("01109:reverse is registered by 01109");
+    let native = reg
+        .native_effect_for("01109:reverse")
+        .expect("01109:reverse is registered by 01109");
     test_support::run_native(state, reg, native, &EvalContext::for_controller(INV))
 }
 

@@ -73,7 +73,7 @@ fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
             )],
         ))]);
     }
-    (TEST_REGISTRY.abilities_for)(code)
+    TEST_REGISTRY.abilities_for(code)
 }
 
 /// [`cards::TEST_REGISTRY`] with this file's probe granter composed in.
@@ -338,7 +338,8 @@ fn skills_health_sanity_and_traits_read_unchanged_while_blanked() {
     assert_eq!(read(ModifiedQuantity::MaxSanity), 5);
     let card = &state.investigators[&INV].investigator_card.code;
     assert_eq!(
-        (CARDS.metadata_for)(card)
+        CARDS
+            .metadata_for(card)
             .expect("Roland in the corpus")
             .traits,
         vec!["Agency".to_owned(), "Detective".to_owned()]

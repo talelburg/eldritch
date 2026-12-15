@@ -193,7 +193,8 @@ fn shortfall(reg: &CardRegistry, grants: &[SlotGrant], assets: &[CardCode]) -> S
 /// The slot multiset `code` needs to enter play, read from `cards`. Empty
 /// when the code is unknown, or it is a non-asset / slot-less asset.
 pub(super) fn card_slot_need(cards: &CardRegistry, code: &CardCode) -> SlotCounts {
-    (cards.metadata_for)(code)
+    cards
+        .metadata_for(code)
         .map(|meta| count_slots(meta.slots()))
         .unwrap_or_default()
 }

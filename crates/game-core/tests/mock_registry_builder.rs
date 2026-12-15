@@ -93,7 +93,9 @@ fn registry() -> &'static card_registry::CardRegistry {
 
 #[test]
 fn registered_card_metadata_resolves() {
-    let meta = (registry().metadata_for)(&CardCode::new(PROBE)).expect("probe is registered");
+    let meta = registry()
+        .metadata_for(&CardCode::new(PROBE))
+        .expect("probe is registered");
     assert_eq!(meta.code, PROBE);
     assert_eq!(meta.name, format!("Probe {PROBE}"));
 }
@@ -101,9 +103,9 @@ fn registered_card_metadata_resolves() {
 #[test]
 fn unregistered_code_resolves_to_nothing() {
     let unknown = CardCode::new("_mrb_unknown");
-    assert!((registry().metadata_for)(&unknown).is_none());
-    assert!((registry().abilities_for)(&unknown).is_none());
-    assert!((registry().back_abilities_for)(&unknown).is_none());
+    assert!(registry().metadata_for(&unknown).is_none());
+    assert!(registry().abilities_for(&unknown).is_none());
+    assert!(registry().back_abilities_for(&unknown).is_none());
 }
 
 /// The builder composes `metadata_for_test_inv`, so a binary that uses
@@ -111,7 +113,8 @@ fn unregistered_code_resolves_to_nothing() {
 /// `TEST_INV` itself.
 #[test]
 fn build_composes_the_test_investigator_lookup() {
-    let meta = (registry().metadata_for)(&CardCode::new(TEST_INV))
+    let meta = registry()
+        .metadata_for(&CardCode::new(TEST_INV))
         .expect("TEST_INV is composed in by build");
     assert_eq!(meta.code, TEST_INV);
 }
@@ -120,7 +123,8 @@ fn build_composes_the_test_investigator_lookup() {
 /// `terminal_code` card gets its reverse served.
 #[test]
 fn build_composes_the_terminal_card_abilities() {
-    let abilities = (registry().abilities_for)(&test_support::terminal_code(3))
+    let abilities = registry()
+        .abilities_for(&test_support::terminal_code(3))
         .expect("terminal cards are composed in");
     assert_eq!(abilities.len(), 2, "act-advanced and agenda-advanced");
 }
@@ -129,29 +133,31 @@ fn build_composes_the_terminal_card_abilities() {
 fn front_and_back_abilities_are_separate_slots() {
     let probe = CardCode::new(PROBE);
     let back = CardCode::new(BACK);
-    assert_eq!((registry().abilities_for)(&probe).map(|a| a.len()), Some(1));
+    assert_eq!(registry().abilities_for(&probe).map(|a| a.len()), Some(1));
     assert!(
-        (registry().back_abilities_for)(&probe).is_none(),
+        registry().back_abilities_for(&probe).is_none(),
         "a front-only probe must not leak into the reverse slot"
     );
     assert_eq!(
-        (registry().back_abilities_for)(&back).map(|a| a.len()),
+        registry().back_abilities_for(&back).map(|a| a.len()),
         Some(1)
     );
     assert!(
-        (registry().abilities_for)(&back).is_none(),
+        registry().abilities_for(&back).is_none(),
         "a reverse-only probe must not leak into the front slot"
     );
 }
 
 #[test]
 fn native_tags_dispatch_per_slot() {
-    let served = (registry().native_effect_for)(EFFECT_TAG).expect("the tag is registered");
+    let served = registry()
+        .native_effect_for(EFFECT_TAG)
+        .expect("the tag is registered");
     assert!(
         ptr::fn_addr_eq(served, probe_effect as NativeEffectFn),
         "the registered effect itself comes back, not merely some effect"
     );
-    assert!((registry().native_condition_for)(EFFECT_TAG).is_none());
-    assert!((registry().native_condition_for)(CONDITION_TAG).is_some());
-    assert!((registry().native_effect_for)("_mrb:missing").is_none());
+    assert!(registry().native_condition_for(EFFECT_TAG).is_none());
+    assert!(registry().native_condition_for(CONDITION_TAG).is_some());
+    assert!(registry().native_effect_for("_mrb:missing").is_none());
 }

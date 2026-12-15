@@ -188,7 +188,7 @@ fn reaches(
 /// other metadata fallbacks — excluded only when it is known to be a player
 /// card.
 fn is_encounter_card(cards: &CardRegistry, card: &BoardCard<'_>) -> bool {
-    let meta = (cards.metadata_for)(card.code());
+    let meta = cards.metadata_for(card.code());
     debug_assert!(
         meta.is_some(),
         "reachability: the card registry has no metadata for threat-area card {:?}",
