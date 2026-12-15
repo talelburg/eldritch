@@ -11,13 +11,13 @@
 //! lose 1 action from your total pool of actions for the turn. If you then play
 //! a second copy of the card, you gain a further additional action."*
 
-use crate::common::attacker;
+use crate::common::{attacker, lose};
 use cards::impls::{
     ancient_evils, beat_cop, emergency_cache, leo_de_luca, rise_of_the_ghouls, skids_otoole,
 };
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{self, ActionsAvailable, EngineOutcome};
+use game_core::engine::{self, ActionsAvailable};
 use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession};
 
@@ -68,23 +68,6 @@ fn leo_in_play(state: &GameState) -> bool {
         .cards_in_play
         .iter()
         .any(|card| card.code.as_str() == leo_de_luca::CODE)
-}
-
-/// Run `NativeCx::lose_actions` for them, as Blinding Light 01066's *"lose 1
-/// action this turn"* does.
-fn lose(session: TestSession, count: u8) -> TestSession {
-    session.edit_state(|state| {
-        let (outcome, _) = test_support::run_native(
-            state,
-            TEST_REGISTRIES.cards,
-            |cx, _| {
-                cx.lose_actions(INV, count);
-                EngineOutcome::Done
-            },
-            &engine::EvalContext::for_controller(INV),
-        );
-        assert!(matches!(outcome, EngineOutcome::Done));
-    })
 }
 
 /// *"You may take an additional action during your turn."* Four actions, and
@@ -244,11 +227,11 @@ fn a_second_leo_played_after_the_first_left_play_grants_a_further_action() {
 /// actions remaining, those are then lost"*.
 #[test]
 fn losing_actions_takes_the_standard_ones_before_leos() {
-    let session = lose(staged(with_leo()).session(), 3);
+    let session = lose(staged(with_leo()).session(), INV, 3);
     assert_eq!(standard_actions(session.state()), 0);
     assert_eq!(actions(session.state()), 1, "Leo's is left");
 
-    let session = lose(session, 1);
+    let session = lose(session, INV, 1);
     assert_eq!(actions(session.state()), 0);
 }
 

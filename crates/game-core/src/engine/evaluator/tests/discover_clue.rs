@@ -1,29 +1,30 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
+use crate::engine::enumerate::TurnAction;
+
+/// Investigator 1's open turn between locations, with a bag to draw from.
+fn turn_between_locations() -> TestSession {
+    bare_board()
+        .with_seat(seat(1)) // current_location = None
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(INV)
+        .session()
+}
 
 #[test]
 fn discover_clue_moves_one_clue_from_location_to_controller() {
-    let inv_id = InvestigatorId(1);
-    let loc_id = HERE;
-    let mut state = state_with_clues_at_location(3);
-    let mut events = Vec::new();
+    let session =
+        turn_with_clues_here(3).resolve(INV, &dsl::discover_clue(LocationTarget::YourLocation, 1));
 
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::YourLocation, 1),
-        ctx(1),
-    );
-
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.locations[&loc_id].clues, 2);
-    assert_eq!(state.investigators[&inv_id].clues, 1);
+    session.assert_at_turn_menu(INV);
+    assert_eq!(session.state().locations[&HERE].clues, 2);
+    assert_eq!(session.state().investigators[&INV].clues, 1);
     assert_event!(
-        events,
-        Event::CluePlaced { investigator, count: 1 } if *investigator == inv_id
+        session.events(),
+        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
     );
     assert_event!(
-        events,
-        Event::LocationCluesChanged { location, new_count: 2 } if *location == loc_id
+        session.events(),
+        Event::LocationCluesChanged { location, new_count: 2 } if *location == HERE
     );
 }
 
@@ -32,45 +33,30 @@ fn discover_clue_with_no_interrupt_discovers_normally() {
     // The game-core test registry serves no abilities for the board → the
     // interrupt scan finds nothing → discovery proceeds unchanged. This pins
     // the seam's "fall through" path.
-    let inv_id = InvestigatorId(1);
-    let loc_id = HERE;
-    let mut state = state_with_clues_at_location(3);
-    let mut events = Vec::new();
+    let session =
+        turn_with_clues_here(3).resolve(INV, &dsl::discover_clue(LocationTarget::YourLocation, 1));
 
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::YourLocation, 1),
-        ctx(1),
-    );
-
-    assert_eq!(outcome, EngineOutcome::Done);
+    session.assert_at_turn_menu(INV);
     assert!(
-        state.open_windows().is_empty(),
+        session.state().open_windows().is_empty(),
         "no before-discover window opens without an interrupt"
     );
-    assert_eq!(state.locations[&loc_id].clues, 2);
-    assert_eq!(state.investigators[&inv_id].clues, 1);
+    assert_eq!(session.state().locations[&HERE].clues, 2);
+    assert_eq!(session.state().investigators[&INV].clues, 1);
 }
 
 #[test]
 fn discover_clue_caps_at_location_clue_count() {
     // Card asks for 3 clues but the location only has 1 — take
     // what's there, no error.
-    let loc_id = HERE;
-    let mut state = state_with_clues_at_location(1);
-    let mut events = Vec::new();
+    let session =
+        turn_with_clues_here(1).resolve(INV, &dsl::discover_clue(LocationTarget::YourLocation, 3));
 
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::YourLocation, 3),
-        ctx(1),
-    );
-
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.locations[&loc_id].clues, 0);
-    assert_eq!(state.investigators[&InvestigatorId(1)].clues, 1);
+    session.assert_at_turn_menu(INV);
+    assert_eq!(session.state().locations[&HERE].clues, 0);
+    assert_eq!(session.state().investigators[&INV].clues, 1);
     assert_event!(
-        events,
+        session.events(),
         Event::CluePlaced {
             investigator: _,
             count: 1
@@ -82,127 +68,67 @@ fn discover_clue_caps_at_location_clue_count() {
 fn discover_clue_on_empty_location_is_a_silent_noop() {
     // Per the rulebook: a discover-clue effect against an empty
     // location is a no-op, not a rejection.
-    let loc_id = HERE;
-    let mut state = state_with_clues_at_location(0);
-    let mut events = Vec::new();
+    let session =
+        turn_with_clues_here(0).resolve(INV, &dsl::discover_clue(LocationTarget::YourLocation, 1));
 
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::YourLocation, 1),
-        ctx(1),
-    );
-
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.locations[&loc_id].clues, 0);
-    assert_eq!(state.investigators[&InvestigatorId(1)].clues, 0);
-    assert_no_event!(events, Event::CluePlaced { .. });
+    session.assert_at_turn_menu(INV);
+    assert_eq!(session.state().locations[&HERE].clues, 0);
+    assert_eq!(session.state().investigators[&INV].clues, 0);
+    assert_no_event!(session.events(), Event::CluePlaced { .. });
 }
 
 #[test]
 fn discover_clue_rejects_when_controller_is_between_locations() {
     // "You" has no current_location — LocationTarget::
     // YourLocation can't resolve.
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1)) // current_location = None
-        .build();
-    let mut events = Vec::new();
-
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::YourLocation, 1),
-        ctx(1),
-    );
-
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
-    assert!(events.is_empty());
+    turn_between_locations()
+        .assert_rejects(|s| s.resolve(INV, &dsl::discover_clue(LocationTarget::YourLocation, 1)));
 }
 
 #[test]
 fn discover_clue_tested_location_resolves_to_in_flight_test_location() {
-    // LocationTarget::TestedLocation reads
-    // GameState::in_flight_skill_test.tested_location, regardless
-    // of where the controller currently is. Set the controller's
-    // current_location to a *different* location and confirm the
-    // discover lands at the tested location.
+    // LocationTarget::TestedLocation reads the in-flight test's
+    // tested_location, regardless of where the controller currently is.
+    // Investigator 1 investigates `tested`; investigator 2, standing
+    // *elsewhere*, resolves the discover, and it lands at the tested
+    // location.
     let tested = LocationId(20);
     let elsewhere = LocationId(30);
-    let tested_loc = location(tested).clues(2);
-    let elsewhere_loc = location(elsewhere);
+    let other = InvestigatorId(2);
 
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_location(tested_loc)
-        .with_location(elsewhere_loc)
-        .with_seat(seat(1).at(elsewhere))
-        .build();
-    state
-        .continuations
-        .push(Continuation::SkillTest(InFlightSkillTest {
-            tested_location: Some(tested),
-            ..test_support::test_skill_test(
-                SkillTestId(0),
-                InvestigatorId(1),
-                SkillKind::Intellect,
-                SkillTestKind::Investigate,
-                2,
-            )
-        }));
-    let mut events = Vec::new();
+    let session = bare_board()
+        .with_location(location(tested).clues(2))
+        .with_location(location(elsewhere))
+        .with_seat(seat(1).at(tested))
+        .with_seat(seat(2).at(elsewhere))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::Investigate { investigator: INV })
+        .resolve(
+            other,
+            &dsl::discover_clue(LocationTarget::TestedLocation, 1),
+        );
 
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::TestedLocation, 1),
-        ctx(1),
-    );
-
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.locations[&tested].clues, 1);
-    assert_eq!(state.locations[&elsewhere].clues, 0);
-    assert_eq!(state.investigators[&InvestigatorId(1)].clues, 1);
+    assert_eq!(session.state().locations[&tested].clues, 1);
+    assert_eq!(session.state().locations[&elsewhere].clues, 0);
+    assert_eq!(session.state().investigators[&other].clues, 1);
 }
 
 #[test]
 fn tested_location_rejects_without_in_flight_test() {
     // No in-flight skill test → TestedLocation can't resolve.
-    let mut state = state_with_clues_at_location(1);
-    let mut events = Vec::new();
-
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::TestedLocation, 1),
-        ctx(1),
-    );
-
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
-    assert!(events.is_empty());
+    turn_with_clues_here(1)
+        .assert_rejects(|s| s.resolve(INV, &dsl::discover_clue(LocationTarget::TestedLocation, 1)));
 }
 
 #[test]
 fn tested_location_rejects_when_test_has_no_location_snapshot() {
-    // In-flight test exists but tested_location is None (e.g.
-    // a bare plain skill test invoked while between locations).
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
-    state
-        .continuations
-        .push(Continuation::SkillTest(test_support::test_skill_test(
-            SkillTestId(0),
-            InvestigatorId(1),
-            SkillKind::Willpower,
-            SkillTestKind::Plain,
-            2,
-        )));
-    let mut events = Vec::new();
+    // In-flight test exists but tested_location is None: a plain skill
+    // test started while between locations.
+    let session = turn_between_locations().test_skill(INV, SkillKind::Willpower, 2);
+    assert_eq!(test_in_flight(&session).tested_location, None);
 
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::discover_clue(LocationTarget::TestedLocation, 1),
-        ctx(1),
-    );
-
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
-    assert!(events.is_empty());
+    session
+        .assert_rejects(|s| s.resolve(INV, &dsl::discover_clue(LocationTarget::TestedLocation, 1)));
 }

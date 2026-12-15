@@ -11,13 +11,13 @@
 //! Abandoned and Alone 01015) are tested from their printed cards in
 //! `crates/cards/tests`. What stays here is the ordering of several
 //! weaknesses drawn by one draw, which no core card can stage: none draws more
-//! than one card at once. So two synthetic one-shot weakness treacheries and a
-//! synthetic "draw 2" event model the primitive (ADR 0016). Its own test
+//! than one card at once. So two synthetic one-shot weakness treacheries model
+//! the primitive (ADR 0016), drawn by resolving a "draw 2" effect. Its own test
 //! binary: the mock registry is built once per process.
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, WeaknessKind};
+use card_dsl::card_data::{CardKind, CardMetadata, WeaknessKind};
 use card_dsl::dsl::{self, InvestigatorTarget};
 use game_core::assert_event_sequence;
 use game_core::engine::Registries;
@@ -30,8 +30,6 @@ use game_core::test_support::{self, seat, MockRegistry, Seat, TestSession};
 const ONE_SHOT_A: &str = "TEST-DWR-ONE-SHOT-A";
 /// A second, gaining 2, so the two Revelations' order shows.
 const ONE_SHOT_B: &str = "TEST-DWR-ONE-SHOT-B";
-/// A 0-cost event: *"Draw 2 cards."*
-const DRAW_TWO: &str = "TEST-DWR-DRAW-TWO";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -67,19 +65,6 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(weakness_treachery(ONE_SHOT_A))
             .with_card(weakness_treachery(ONE_SHOT_B))
-            .with_card(metadata(
-                DRAW_TWO,
-                None,
-                CardKind::Event {
-                    class: Class::Neutral,
-                    cost: Some(0),
-                    xp: None,
-                    skill_icons: SkillIcons::default(),
-                    is_fast: false,
-                    deck_limit: 2,
-                    play_only_during_turn: false,
-                },
-            ))
             .with_abilities(ONE_SHOT_A, || {
                 vec![dsl::revelation(dsl::gain_resources(
                     InvestigatorTarget::You,
@@ -91,9 +76,6 @@ fn registries() -> Registries {
                     InvestigatorTarget::You,
                     2,
                 ))]
-            })
-            .with_abilities(DRAW_TWO, || {
-                vec![dsl::on_play(dsl::draw_cards(InvestigatorTarget::You, 2_u8))]
             })
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,
@@ -120,8 +102,8 @@ fn board(investigator: Seat) -> TestSession {
 /// (in an order of your choosing)."*
 #[test]
 fn two_drawn_weaknesses_resolve_in_draw_order() {
-    let session =
-        board(seat(1).hand([DRAW_TWO]).deck([ONE_SHOT_A, ONE_SHOT_B])).play(INV, DRAW_TWO);
+    let session = board(seat(1).deck([ONE_SHOT_A, ONE_SHOT_B]))
+        .resolve(INV, &dsl::draw_cards(InvestigatorTarget::You, 2_u8));
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];

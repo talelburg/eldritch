@@ -1,8 +1,9 @@
 //! Shared helpers for the card integration tests.
 
-use cards::impls::attic;
+use card_dsl::dsl;
+use cards::impls::{attic, blinding_light};
 use cards::TEST_REGISTRIES;
-use game_core::state::{Assignment, DealDamageFrame, EnemyId, LocationId};
+use game_core::state::{Assignment, DealDamageFrame, EnemyId, InvestigatorId, LocationId};
 use game_core::test_support::{enemy, location, StagedEnemy, TestSession};
 
 // The Attic 01113: *"**Forced** - After you enter the Attic: Take 1 horror."*
@@ -53,4 +54,12 @@ pub(crate) fn assigned(session: &TestSession) -> Assignment {
         .continuations
         .topmost_of::<DealDamageFrame>();
     deal.expect("a deal is in progress").assignment.clone()
+}
+
+/// `investigator` loses `n` actions this turn, as `n` separate Blinding Light
+/// 01066 losses (*"… lose 1 action this turn."*): its own native, resolved
+/// through the session `n` times.
+pub(crate) fn lose(session: TestSession, investigator: InvestigatorId, n: u8) -> TestSession {
+    let loss = dsl::native(blinding_light::LOSE_ACTION);
+    (0..n).fold(session, |session, _| session.resolve(investigator, &loss))
 }

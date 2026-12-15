@@ -38,9 +38,6 @@ use game_core::{assert_event, assert_event_sequence, assert_no_event};
 /// discard 1 card from your hand: mark that many.` The mark names the bound
 /// discovery count, so it shows the binding survived the cost's choice.
 const REACTION: &str = "_hd_reaction";
-/// `[fast] Discover 2 clues at your location.` Drives a real discovery for
-/// [`REACTION`] to hear.
-const DISCOVER_TWO: &str = "_hd_discover_two";
 /// `[fast] Choose and discard 1 card from your hand: Gain 1 resource.`
 const FAST_GAIN: &str = "_hd_fast_gain";
 /// `[fast] Choose and discard 1 card from your hand: Discover 1 clue at your
@@ -97,13 +94,6 @@ fn registries() -> Registries {
                 .with_costs(vec![Cost::DiscardCardFromHand])]
             })
             .with_native_effect("_hd:mark_count", mark_count)
-            .with_abilities(DISCOVER_TWO, || {
-                vec![dsl::activated(
-                    0,
-                    vec![],
-                    dsl::discover_clue(LocationTarget::YourLocation, 2),
-                )]
-            })
             .with_abilities(FAST_GAIN, || {
                 vec![dsl::activated(
                     0,
@@ -165,6 +155,12 @@ fn activation(session: &TestSession, code: &str) -> TurnAction {
     }
 }
 
+/// Discover 2 clues at your location: a real discovery for [`REACTION`] to
+/// hear.
+fn discover_two() -> Effect {
+    dsl::discover_clue(LocationTarget::YourLocation, 2)
+}
+
 fn hand_card(hand_index: u8) -> OptionTarget {
     OptionTarget::HandCard {
         investigator: INV,
@@ -180,10 +176,10 @@ fn hand(session: &TestSession) -> Vec<CardCode> {
 
 #[test]
 fn paying_the_cost_discards_the_chosen_card_then_resolves_the_effect_with_its_binding() {
-    let session = session(&[REACTION, DISCOVER_TWO], &[CARD_A, WEAKNESS, CARD_B]);
+    let session = session(&[REACTION], &[CARD_A, WEAKNESS, CARD_B]);
     let reaction = session.state().card(INV, REACTION);
 
-    let at_cost = session.activate(INV, DISCOVER_TWO, 0).pick(reaction);
+    let at_cost = session.resolve(INV, &discover_two()).pick(reaction);
     // The choice offers the non-weakness cards only.
     assert_eq!(at_cost.offered_at(&hand_card(0)), 1);
     assert_eq!(
@@ -220,11 +216,11 @@ fn paying_the_cost_discards_the_chosen_card_then_resolves_the_effect_with_its_bi
     paid.assert_at_turn_menu(INV);
 }
 
-/// The discovery `DISCOVER_TWO` drives, taken with `hand` in hand: the reaction
+/// The discovery [`discover_two`] drives, taken with `hand` in hand: the reaction
 /// is not offered, so the discovery resolves straight back to the turn menu.
 fn reaction_is_not_offered_holding(hand: &[&str]) {
-    let session = session(&[REACTION, DISCOVER_TWO], hand);
-    let after = session.activate(INV, DISCOVER_TWO, 0);
+    let session = session(&[REACTION], hand);
+    let after = session.resolve(INV, &discover_two());
 
     after.assert_at_turn_menu(INV);
     assert_eq!(
@@ -250,10 +246,10 @@ fn the_reaction_is_not_offered_with_an_empty_hand() {
 /// candidate is taken with no prompt.
 #[test]
 fn a_lone_non_weakness_card_is_discarded_with_no_prompt() {
-    let session = session(&[REACTION, DISCOVER_TWO], &[WEAKNESS, CARD_A]);
+    let session = session(&[REACTION], &[WEAKNESS, CARD_A]);
     let reaction = session.state().card(INV, REACTION);
 
-    let paid = session.activate(INV, DISCOVER_TWO, 0).pick(reaction);
+    let paid = session.resolve(INV, &discover_two()).pick(reaction);
 
     assert_event_sequence!(
         paid.events(),

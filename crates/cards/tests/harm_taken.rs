@@ -36,9 +36,9 @@ use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, Share,
 /// A threat-area treachery whose `when`-cell reaction to horror the controller
 /// would take cancels the deal.
 const PREVENT: &str = "_ht_prevent";
-/// A threat-area treachery with `[action]: Take 1 direct horror.` and two
-/// markers: +4 resources after horror is placed on the controller's
-/// investigator, +8 after the controller takes horror.
+/// A threat-area treachery with two markers: +4 resources after horror is
+/// placed on the controller's investigator, +8 after the controller takes
+/// horror.
 const DIRECT: &str = "_ht_direct";
 /// An asset with 2 sanity and no abilities, which a non-direct deal would
 /// offer the horror to.
@@ -120,11 +120,6 @@ fn registries() -> Registries {
             .with_card(treachery(DIRECT))
             .with_abilities(DIRECT, || {
                 vec![
-                    dsl::activated(
-                        1,
-                        vec![],
-                        dsl::deal_direct_horror(InvestigatorTarget::You, IntExpr::Lit(1)),
-                    ),
                     dsl::reaction_on_event(
                         EventPattern::HarmPlaced {
                             kind: HarmKind::Horror,
@@ -182,7 +177,10 @@ fn timeline(events: &[Event]) -> Vec<Option<u8>> {
 #[test]
 fn a_direct_deal_offers_no_soak_and_still_walks_both_conditions() {
     let session = board(&[DIRECT]);
-    let session = session.activate(INV, DIRECT, 0);
+    let session = session.resolve(
+        INV,
+        &dsl::deal_direct_horror(InvestigatorTarget::You, IntExpr::Lit(1)),
+    );
     // The first prompt is the placement's reaction, on the probe: no assign
     // prompt came before it.
     let card = session.state().card(INV, DIRECT);

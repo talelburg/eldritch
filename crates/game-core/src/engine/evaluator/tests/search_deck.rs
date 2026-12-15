@@ -1,66 +1,60 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
+
+/// "Search the top 3 cards of your deck", with no filter.
+fn search_top_three() -> Effect {
+    dsl::search_deck(InvestigatorTarget::You, SearchScope::Top(3), None)
+}
+
+/// The option anchored to the card at `index` in investigator 1's deck.
+fn deck_card(index: u8) -> OptionTarget {
+    OptionTarget::DeckCard {
+        investigator: INV,
+        index: DeckIndex(index),
+    }
+}
 
 #[test]
 fn search_deck_top_n_auto_takes_single_eligible() {
     // One card in the deck top; no filter ⇒ sole eligible ⇒ auto-take.
-    let id = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).deck(["90001"]))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::search_deck(InvestigatorTarget::You, SearchScope::Top(3), None),
-        ctx(1),
-    );
-    assert_eq!(outcome, EngineOutcome::Done);
-    let inv = &state.investigators[&id];
+    let session = at_turn_menu(seat(1).deck(["90001"]))
+        .session()
+        .resolve(INV, &search_top_three());
+
+    let inv = &session.state().investigators[&INV];
     assert!(inv.hand.contains(&CardCode::new("90001")));
     assert!(inv.deck.is_empty());
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
 fn search_deck_with_no_eligible_cards_is_find_nothing_not_reject() {
-    // Empty deck: 0 eligible ⇒ find nothing, still Done (RR p.18 — a search
-    // may legally find nothing; it is NOT a rejection).
-    let id = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
+    // Empty deck: 0 eligible ⇒ find nothing, still resolves (RR p.18 — a
+    // search may legally find nothing; it is NOT a rejection).
     // A seat's deck is empty unless set.
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::search_deck(InvestigatorTarget::You, SearchScope::Top(3), None),
-        ctx(1),
-    );
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert!(state.investigators[&id].hand.is_empty());
+    let session = at_turn_menu(seat(1))
+        .session()
+        .resolve(INV, &search_top_three());
+
+    assert_eq!(session.rejection(), None);
+    assert!(session.state().investigators[&INV].hand.is_empty());
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
 fn search_deck_top_n_suspends_on_two_eligible_then_takes_pick() {
-    let id = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).deck(["90001", "90002", "90003"]))
-        .build();
-    let mut events = Vec::new();
-    let effect = dsl::search_deck(InvestigatorTarget::You, SearchScope::Top(3), None);
-    let outcome = run(&mut Cx::for_test(&mut state, &mut events), &effect, ctx(1));
-    assert!(matches!(outcome, EngineOutcome::AwaitingInput { .. }));
-    let _ = &effect;
+    let session = at_turn_menu(seat(1).deck(["90001", "90002", "90003"]))
+        .session()
+        .resolve(INV, &search_top_three());
+    assert_eq!(session.offered_at(&deck_card(1)), 1);
 
-    // Resume picking option 1 (the second eligible, "90002").
-    let outcome = resume_pick(&mut state, &mut events, 1);
-    assert_eq!(outcome, EngineOutcome::Done);
-    let inv = &state.investigators[&id];
+    // Pick the second eligible, "90002".
+    let session = session.pick(deck_card(1));
+
+    let inv = &session.state().investigators[&INV];
     assert!(inv.hand.contains(&CardCode::new("90002")));
     assert!(!inv.deck.contains(&CardCode::new("90002")));
     assert_eq!(inv.deck.len(), 2);
+    session.assert_at_turn_menu(INV);
 }
 
 /// Each searched card is anchored by its position in the deck and labelled
@@ -69,39 +63,20 @@ fn search_deck_top_n_suspends_on_two_eligible_then_takes_pick() {
 /// no card that isn't there.
 #[test]
 fn search_deck_options_are_anchored_to_deck_positions_in_the_searched_area() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).deck([test_support::TEST_ASSET, test_support::TEST_TREACHERY]))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::search_deck(InvestigatorTarget::You, SearchScope::Top(3), None),
-        ctx(1),
-    );
-    let EngineOutcome::AwaitingInput { request, .. } = outcome else {
-        panic!("two eligible cards suspend for a pick, got {outcome:?}");
-    };
-    let deck_card = |index| OptionTarget::DeckCard {
-        investigator: InvestigatorId(1),
-        index: DeckIndex(index),
-    };
-    let offered: Vec<_> = request
-        .options
-        .iter()
-        .map(|o| (o.label.as_str(), o.target.clone()))
-        .collect();
+    let session =
+        at_turn_menu(seat(1).deck([test_support::TEST_ASSET, test_support::TEST_TREACHERY]))
+            .session()
+            .resolve(INV, &search_top_three());
+
+    assert_eq!(session.offered_labels(), ["Test Asset", "Test Treachery"]);
     assert_eq!(
-        offered,
-        [
-            ("Test Asset", Some(deck_card(0))),
-            ("Test Treachery", Some(deck_card(1))),
-        ],
+        session.offered_targets(),
+        [Some(deck_card(0)), Some(deck_card(1))]
     );
     assert_eq!(
-        request.target,
+        session.prompt().target,
         Some(OptionTarget::SearchedTopOfDeck {
-            investigator: InvestigatorId(1),
+            investigator: INV,
             count: 2,
         }),
     );
@@ -110,21 +85,13 @@ fn search_deck_options_are_anchored_to_deck_positions_in_the_searched_area() {
 /// A whole-deck search names the whole deck as its area.
 #[test]
 fn an_entire_deck_search_is_anchored_to_the_whole_deck() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).deck([test_support::TEST_ASSET, test_support::TEST_TREACHERY]))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::search_deck(InvestigatorTarget::You, SearchScope::EntireDeck, None),
-        ctx(1),
-    );
-    let EngineOutcome::AwaitingInput { request, .. } = outcome else {
-        panic!("two eligible cards suspend for a pick, got {outcome:?}");
-    };
-    assert_eq!(
-        request.target,
-        Some(OptionTarget::PlayerDeck(InvestigatorId(1)))
-    );
+    let session =
+        at_turn_menu(seat(1).deck([test_support::TEST_ASSET, test_support::TEST_TREACHERY]))
+            .session()
+            .resolve(
+                INV,
+                &dsl::search_deck(InvestigatorTarget::You, SearchScope::EntireDeck, None),
+            );
+
+    assert_eq!(session.prompt().target, Some(OptionTarget::PlayerDeck(INV)));
 }

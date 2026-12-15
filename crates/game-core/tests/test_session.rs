@@ -14,11 +14,12 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
-    self, Ability, Cost, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
-    InvestigatorTarget, SkillTestKind,
+    self, Ability, Cost, Effect, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
+    InvestigatorTarget, LocationTarget, SkillTestKind,
 };
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
+use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{
     EngineOutcome, InputKind, OptionId, OptionTarget, PromptNature, Registries, Responder,
 };
@@ -34,17 +35,11 @@ use game_core::test_support::{
 };
 use game_core::{assert_event, assert_event_count};
 
-/// `[action]: Deal 1 damage to an enemy at your location.` — a choice among
-/// board entities, so a Selection whose options anchor to the enemies.
-const SELECT: &str = "_ts_select";
 /// `[action]: Choose one — gain 1 resource, or gain 2 resources.` — two
 /// alternatives printed on one card, so a Decision.
 const DECIDE: &str = "_ts_decide";
 /// `[free]: Gain 1 resource.` — a 0-action ability, which a Fast window offers.
 const FREE: &str = "_ts_free";
-/// `[action]: Heal 1 damage from an investigator at your location.` — a choice
-/// among investigators, whose options anchor to each investigator's card.
-const HEAL: &str = "_ts_heal";
 /// `[free]: Gain 1 resource.` and `[free]: Gain 2 resources.` — two abilities
 /// printed on one card, which a Fast window offers on the same anchor.
 const TWO_FREE: &str = "_ts_two_free";
@@ -141,13 +136,6 @@ fn registries() -> Registries {
         cards: with_play_and_activate_probes(MockRegistry::new())
             .with_card(asset(SOAKER, Some(2), Some(2)))
             .with_card(asset(PADDING, Some(1), None))
-            .with_abilities(SELECT, || -> Vec<Ability> {
-                vec![dsl::activated(
-                    1,
-                    vec![],
-                    dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
-                )]
-            })
             .with_abilities(DECIDE, || -> Vec<Ability> {
                 vec![dsl::activated(
                     1,
@@ -162,13 +150,6 @@ fn registries() -> Registries {
                             dsl::gain_resources(InvestigatorTarget::You, 2),
                         ),
                     ]),
-                )]
-            })
-            .with_abilities(HEAL, || -> Vec<Ability> {
-                vec![dsl::activated(
-                    1,
-                    vec![],
-                    dsl::heal_damage(InvestigatorTarget::chosen_at_your_location(), 1),
                 )]
             })
             .with_abilities(FREE, || -> Vec<Ability> {
@@ -238,10 +219,16 @@ fn gain_one_as_an_action() -> Vec<Ability> {
     )]
 }
 
-/// One investigator at `HERE` with the two action probes in play, two
-/// unengaged enemies at `HERE`, and a chaos bag of `Numeric(0)`.
+/// One investigator at `HERE` with the Decision probe in play, two unengaged
+/// enemies at `HERE`, and a chaos bag of `Numeric(0)`.
 fn board() -> GameStateBuilder {
-    board_with(&[SELECT, DECIDE])
+    board_with(&[DECIDE])
+}
+
+/// Deal 1 damage to an enemy at your location: a choice among board entities,
+/// so a Selection whose options anchor to the enemies.
+fn select() -> Effect {
+    dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1)
 }
 
 /// The turn-begins Fast window, open over the Investigation phase as the
@@ -656,7 +643,7 @@ fn take_away_from_the_turn_menu_panics() {
     let _ = board()
         .open_turn(INV)
         .session()
-        .activate(INV, SELECT, 0)
+        .resolve(INV, &select())
         .take(&TurnAction::Resource { investigator: INV });
 }
 
@@ -848,7 +835,7 @@ fn activate_away_from_the_turn_menu_panics() {
         .open_turn(INV)
         .session()
         .activate(INV, DECIDE, 0)
-        .activate(INV, SELECT, 0);
+        .activate(INV, DECIDE, 0);
 }
 
 // ---- pick ----------------------------------------------------------------
@@ -858,7 +845,7 @@ fn activate_away_from_the_turn_menu_panics() {
 /// damages it and not the first.
 #[test]
 fn pick_chooses_the_anchored_option_whatever_its_position() {
-    let session = board().open_turn(INV).session().activate(INV, SELECT, 0);
+    let session = board().open_turn(INV).session().resolve(INV, &select());
     let prompt = session.prompt();
     assert_eq!(prompt.nature, PromptNature::Selection);
     assert_eq!(
@@ -887,7 +874,7 @@ fn pick_of_an_unoffered_target_panics() {
     let _ = board()
         .open_turn(INV)
         .session()
-        .activate(INV, SELECT, 0)
+        .resolve(INV, &select())
         .pick(OptionTarget::Enemy(EnemyId(99)));
 }
 
@@ -898,12 +885,15 @@ fn pick_of_an_unoffered_target_panics() {
 fn pick_chooses_an_investigator_by_their_card() {
     let board = GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).at(HERE).harm(1, 0).in_play([HEAL]))
+        .with_seat(seat(1).at(HERE).harm(1, 0))
         .with_seat(seat(2).at(HERE).harm(1, 0))
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .session();
-    let session = board.activate(INV, HEAL, 0);
+    let session = board.resolve(
+        INV,
+        &dsl::heal_damage(InvestigatorTarget::chosen_at_your_location(), 1),
+    );
     let theirs = session.state().investigators[&InvestigatorId(2)].card_anchor();
 
     let session = session.pick(theirs);
@@ -935,7 +925,7 @@ fn pick_nth_on_a_selection_panics() {
     let _ = board()
         .open_turn(INV)
         .session()
-        .activate(INV, SELECT, 0)
+        .resolve(INV, &select())
         .pick_nth(1);
 }
 
@@ -1073,6 +1063,113 @@ fn skip_passes_a_fast_window_and_pick_plays_from_it() {
     );
 }
 
+// ---- resolve and resolve_in --------------------------------------------------
+
+/// `resolve` runs an effect at the turn menu with the investigator as "you",
+/// and the session comes back to the menu once it finishes.
+#[test]
+fn resolve_at_the_turn_menu_comes_back_to_the_menu() {
+    let session = board()
+        .open_turn(INV)
+        .session()
+        .resolve(INV, &dsl::gain_resources(InvestigatorTarget::You, 2));
+
+    assert_eq!(resources_of(&session, INV), 7);
+    session.assert_at_turn_menu(INV);
+}
+
+/// An effect with a choice among board entities rests at its prompt, and
+/// answering it with `pick` finishes the effect: the chosen enemy is damaged
+/// and the session is back at the turn menu.
+#[test]
+fn resolve_rests_at_the_effects_prompt_and_answering_it_finishes_the_effect() {
+    let session = board().open_turn(INV).session().resolve(INV, &select());
+    assert_eq!(session.prompt().nature, PromptNature::Selection);
+    assert_eq!(session.offered_at(&OptionTarget::Enemy(FIRST)), 1);
+    assert_eq!(session.offered_at(&OptionTarget::Enemy(SECOND)), 1);
+
+    let session = session.pick(OptionTarget::Enemy(SECOND));
+
+    assert_eq!(session.state().enemies[&SECOND].damage, 1);
+    assert_eq!(session.state().enemies[&FIRST].damage, 0);
+    session.assert_at_turn_menu(INV);
+}
+
+/// An effect that writes and then rejects is rolled back whole: the state is
+/// byte-identical to before (the resource its first step gained is gone), no
+/// event is added, the prompt still stands, and `expect_rejected` reads the
+/// reason. "Each investigator" outside a for-each has no one to name, so the
+/// second step rejects.
+#[test]
+fn resolve_of_a_rejecting_effect_rolls_back_state_and_events() {
+    let session = board().open_turn(INV).session();
+    let events_before = session.events().to_vec();
+
+    let reason = session.assert_rejects(|s| {
+        let s = s.resolve(
+            INV,
+            &dsl::seq([
+                dsl::gain_resources(InvestigatorTarget::You, 1),
+                dsl::gain_resources(InvestigatorTarget::Each, 1),
+            ]),
+        );
+        assert_eq!(s.events(), events_before, "no event is added");
+        s
+    });
+
+    assert!(!reason.is_empty());
+}
+
+/// Resolved at a resting commit window, the effect reads the test in flight
+/// and the session comes back to that window, the test still unresolved.
+#[test]
+fn resolve_at_a_commit_window_comes_back_to_the_window() {
+    let session = board()
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 2)
+        .resolve(INV, &dsl::gain_resources(InvestigatorTarget::You, 1));
+
+    assert_eq!(resources_of(&session, INV), 6);
+    assert_at_commit_window(&session);
+}
+
+/// A leaf that fires a timing point has it run before the step rests:
+/// discovering clues moves them from the location to the investigator, so the
+/// effect is not left half-resolved.
+#[test]
+fn resolve_runs_the_coordinator_a_leaf_fires() {
+    let session = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_location(test_support::location(HERE).clues(3))
+        .with_seat(seat(1).at(HERE))
+        .open_turn(INV)
+        .session()
+        .resolve(INV, &dsl::discover_clue(LocationTarget::YourLocation, 2));
+
+    assert_eq!(session.state().locations[&HERE].clues, 1);
+    assert_eq!(session.state().investigators[&INV].clues, 2);
+    session.assert_at_turn_menu(INV);
+}
+
+/// `resolve_in` resolves under the context it is given, so a source in it is
+/// visible to the effect: "discard this card" discards the copy the context
+/// names as its source.
+#[test]
+fn resolve_in_resolves_with_the_given_context() {
+    let session = board_with(&[FREE]).open_turn(INV).session();
+    let source = AbilitySource::InPlay(session.state().in_play(INV, FREE));
+
+    let session = session.resolve_in(
+        EvalContext::for_controller_with_source(INV, source),
+        &dsl::discard_self(),
+    );
+
+    let me = &session.state().investigators[&INV];
+    assert!(me.cards_in_play.is_empty(), "{:?}", me.cards_in_play);
+    assert_eq!(me.discard, vec![CardCode::new(FREE)]);
+    session.assert_at_turn_menu(INV);
+}
+
 // ---- apply and rejection -------------------------------------------------
 
 /// A step the engine rejects leaves the session where it was: the reason reads
@@ -1142,7 +1239,7 @@ fn finish_at_an_unanswered_prompt_panics() {
     let _ = board()
         .open_turn(INV)
         .session()
-        .activate(INV, SELECT, 0)
+        .resolve(INV, &select())
         .finish();
 }
 

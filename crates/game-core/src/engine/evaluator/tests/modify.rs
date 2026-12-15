@@ -1,57 +1,50 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
+use crate::engine::InputKind;
 
 #[test]
 fn modify_with_while_in_play_scope_under_non_constant_trigger_rejects() {
     // WhileInPlay belongs under Trigger::Constant; reaching the
     // evaluator with this combination means the card author
     // wired the ability wrong. Reject loudly.
-    let mut state = GameStateBuilder::new().build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
+    let session = at_turn_menu(seat(1)).session().resolve(
+        INV,
         &dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay),
-        ctx(1),
     );
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
+
+    session.expect_rejected();
+    session.assert_at_turn_menu(INV);
 }
 
-/// One investigator, with the test identified by `test_id` in flight —
-/// what a `ThisSkillTest` modifier needs in order to have an identity to
-/// be stamped with.
-fn state_during_test(test_id: SkillTestId) -> GameState {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
-    state
-        .continuations
-        .push(Continuation::SkillTest(test_support::test_skill_test(
-            test_id,
-            InvestigatorId(1),
-            SkillKind::Intellect,
-            SkillTestKind::Plain,
-            2,
-        )));
-    state
+/// Investigator 1 in an Intellect test they started from their turn menu,
+/// with a bag of one `0` to draw from, resting at its commit window — what a
+/// `ThisSkillTest` modifier needs in order to have an identity to be stamped
+/// with.
+fn during_test() -> TestSession {
+    at_turn_menu(seat(1))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .session()
+        .test_skill(INV, SkillKind::Intellect, 2)
 }
 
 #[test]
 fn modify_with_this_skill_test_scope_records_a_row_stamped_with_the_test() {
-    let id = InvestigatorId(1);
-    let test_id = SkillTestId(4);
-    let mut state = state_during_test(test_id);
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
+    let session = during_test();
+    let test_id = test_in_flight(&session).id;
+    let events_before = session.events().len();
+
+    let session = session.resolve(
+        INV,
         &dsl::modify(Stat::Intellect, 1, ModifierScope::ThisSkillTest),
-        ctx(1),
     );
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert!(events.is_empty(), "recording doesn't emit an event");
-    assert_eq!(state.recorded_modifiers.len(), 1);
-    let m = &state.recorded_modifiers[0];
-    assert_eq!(m.investigator, id);
+
+    assert!(
+        session.events()[events_before..].is_empty(),
+        "recording doesn't emit an event"
+    );
+    let recorded = &session.state().recorded_modifiers;
+    assert_eq!(recorded.len(), 1);
+    let m = &recorded[0];
+    assert_eq!(m.investigator, INV);
     assert_eq!(
         m.kind,
         RecordedModifierKind::Delta {
@@ -63,6 +56,11 @@ fn modify_with_this_skill_test_scope_records_a_row_stamped_with_the_test() {
     assert_eq!(m.lifetime, Lifetime::SkillTest(test_id));
     assert_eq!(m.source, None, "no source on a bare for_controller ctx");
     assert_eq!(m.origin, None, "nor anything to name the row after");
+    assert!(
+        matches!(session.prompt().kind, InputKind::PickMultiple(_)),
+        "the session is back at the commit window"
+    );
+    assert_eq!(test_in_flight(&session).id, test_id, "of the same test");
 }
 
 /// Regression for #676: the scope says "for **this** skill test", so with no
@@ -70,37 +68,36 @@ fn modify_with_this_skill_test_scope_records_a_row_stamped_with_the_test() {
 /// rather than banked onto whatever test comes next.
 #[test]
 fn modify_with_this_skill_test_scope_rejects_outside_a_test() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
+    let session = at_turn_menu(seat(1)).session();
+    let events_before = session.events().len();
+
+    let session = session.resolve(
+        INV,
         &dsl::modify(Stat::Intellect, 1, ModifierScope::ThisSkillTest),
-        ctx(1),
+    );
+
+    let reason = session.expect_rejected();
+    assert!(
+        reason.contains("no skill test in flight"),
+        "expected a rejection naming the missing test, got {reason:?}",
     );
     assert!(
-        matches!(&outcome, EngineOutcome::Rejected { reason }
-            if reason.contains("no skill test in flight")),
-        "expected a rejection naming the missing test, got {outcome:?}",
+        session.state().recorded_modifiers.is_empty(),
+        "nothing recorded"
     );
-    assert!(state.recorded_modifiers.is_empty(), "nothing recorded");
-    assert!(events.is_empty());
+    assert_eq!(session.events().len(), events_before);
 }
 
 #[test]
 fn modify_records_source_when_ctx_has_one() {
-    let id = InvestigatorId(1);
+    // A source no board card has: the row records whatever the context
+    // names.
     let src = CardInstanceId(42);
-    let mut state = state_during_test(SkillTestId(0));
-    let mut events = Vec::new();
-    let ctx_with_src = EvalContext::for_controller_with_source(id, AbilitySource::InPlay(src));
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
+
+    let session = during_test().resolve_in(
+        EvalContext::for_controller_with_source(INV, AbilitySource::InPlay(src)),
         &dsl::modify(Stat::Combat, 2, ModifierScope::ThisSkillTest),
-        ctx_with_src,
     );
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.recorded_modifiers[0].source, Some(src));
+
+    assert_eq!(session.state().recorded_modifiers[0].source, Some(src));
 }

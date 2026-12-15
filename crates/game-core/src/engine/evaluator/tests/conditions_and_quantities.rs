@@ -3,7 +3,6 @@ use crate::test_support::TEST_REGISTRY;
 
 #[test]
 fn location_has_clues_condition_tracks_clue_count() {
-    let inv_id = InvestigatorId(1);
     let has_clues = Condition::Compare {
         quantity: Quantity::CluesAtControllerLocation,
         op: CmpOp::Gt,
@@ -14,7 +13,7 @@ fn location_has_clues_condition_tracks_clue_count() {
         eval_condition(
             &state_with_clues_at_location(1),
             &TEST_REGISTRY,
-            &EvalContext::for_controller(inv_id),
+            &ctx(),
             &has_clues
         ),
         Ok(true)
@@ -23,7 +22,7 @@ fn location_has_clues_condition_tracks_clue_count() {
         eval_condition(
             &state_with_clues_at_location(0),
             &TEST_REGISTRY,
-            &EvalContext::for_controller(inv_id),
+            &ctx(),
             &has_clues
         ),
         Ok(false)
@@ -33,8 +32,8 @@ fn location_has_clues_condition_tracks_clue_count() {
 #[test]
 fn eval_quantity_reads_clues_engaged_and_margin() {
     // clues at location
-    let (state, inv) = state_with_cards_in_play(&[]);
-    let ctx = EvalContext::for_controller(inv);
+    let state = state_with_cards_in_play(&[]);
+    let ctx = ctx();
     assert_eq!(
         eval_quantity(
             &state_with_clues_at_location(2),
@@ -54,7 +53,7 @@ fn eval_quantity_reads_clues_engaged_and_margin() {
         0
     );
     // failure margin from the ctx binding
-    let mut ctx2 = EvalContext::for_controller(inv);
+    let mut ctx2 = super::ctx();
     ctx2.set_failed_by(3);
     let failed_by = |ctx| eval_quantity(&state, &TEST_REGISTRY, ctx, &Quantity::SkillTestFailedBy);
     assert_eq!(failed_by(&ctx2), 3);
@@ -63,8 +62,7 @@ fn eval_quantity_reads_clues_engaged_and_margin() {
 
 #[test]
 fn eval_count_and_compare_over_clues() {
-    let (_s, inv) = state_with_cards_in_play(&[]);
-    let ctx = EvalContext::for_controller(inv);
+    let ctx = ctx();
     // Count
     assert_eq!(
         eval_int_expr(

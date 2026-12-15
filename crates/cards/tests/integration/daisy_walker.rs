@@ -26,6 +26,7 @@
 //! into play in your threat area, with 3 horror on it. …`; and Guts 01089,
 //! `[willpower][willpower]`, *"If this test is successful, draw 1 card."*
 
+use crate::common::lose;
 use card_dsl::dsl::{AdditionalActionRestriction, CardFilter};
 use cards::impls::{
     daisy_walker, emergency_cache, flashlight, guts, knife, leo_de_luca, medical_texts,
@@ -33,7 +34,7 @@ use cards::impls::{
 };
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{self, ActionsAvailable, EngineOutcome, OptionTarget};
+use game_core::engine::{self, ActionsAvailable, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, CommittedIndex, DeckIndex, GameState, GameStateBuilder,
@@ -105,23 +106,6 @@ fn available(state: &GameState) -> ActionsAvailable {
 /// The actions she can still take this turn: standard plus additional.
 fn actions(state: &GameState) -> u8 {
     available(state).total()
-}
-
-/// Run `NativeCx::lose_actions` for her, as Blinding Light 01066's *"lose 1
-/// action this turn"* does.
-fn lose(session: TestSession, count: u8) -> TestSession {
-    session.edit_state(|state| {
-        let (outcome, _) = test_support::run_native(
-            state,
-            TEST_REGISTRIES.cards,
-            |cx, _| {
-                cx.lose_actions(INV, count);
-                EngineOutcome::Done
-            },
-            &engine::EvalContext::for_controller(INV),
-        );
-        assert!(matches!(outcome, EngineOutcome::Done));
-    })
 }
 
 /// The turn menu's count includes her additional action, Tome or not: three
@@ -259,7 +243,7 @@ fn without_a_tome_she_has_three_actions_to_take() {
 /// still paid by her additional action.
 #[test]
 fn losing_two_actions_leaves_one_standard_and_hers() {
-    let session = lose(board(daisy().in_play([old_book_of_lore::CODE])), 2);
+    let session = lose(board(daisy().in_play([old_book_of_lore::CODE])), INV, 2);
     assert_eq!(standard_actions(session.state()), 1);
     assert_eq!(actions(session.state()), 2);
 

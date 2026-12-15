@@ -60,21 +60,9 @@ use game_core::state::{
 use game_core::test_support::{location, seat, BoardLookup as _, MockRegistry, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
-/// Mock asset: `[fast] Spend 1 resource: this skill test automatically
-/// fails.` Rex-Murphy-shaped, minus the elder-sign trigger and the draw.
-const AUTO_FAIL: &str = "MOCK-AF";
-
 /// Mock asset: `[fast] Spend 1 resource: this skill test is automatically
 /// successful.` Stroke-of-Luck-shaped, minus the exile and the parenthetical.
 const AUTO_SUCCEED: &str = "MOCK-AS";
-
-/// Mock asset latching **both** determinations in one activation, failure
-/// first. Exists to reach the precedence rule from one player input.
-const FAIL_THEN_SUCCEED: &str = "MOCK-AFS";
-
-/// The same pair in the other order. Precedence is resolved at read time, so
-/// the two must agree; a write-time suppression would not make them.
-const SUCCEED_THEN_FAIL: &str = "MOCK-ASF";
 
 /// Mock **event** card: `[fast]` *"this test is automatically successful"*,
 /// played from hand at the running test's player window. Stroke of Luck
@@ -169,38 +157,11 @@ fn registries() -> Registries {
         // which would otherwise not know the fixture investigator's card.
         cards: MockRegistry::new()
             .with_card(play_auto_succeed_metadata())
-            .with_abilities(AUTO_FAIL, || {
-                vec![dsl::activated(
-                    0,
-                    vec![Cost::Resources(1)],
-                    dsl::auto_resolve(Determination::AutomaticFailure),
-                )]
-            })
             .with_abilities(AUTO_SUCCEED, || {
                 vec![dsl::activated(
                     0,
                     vec![Cost::Resources(1)],
                     dsl::auto_resolve(Determination::AutomaticSuccess),
-                )]
-            })
-            .with_abilities(FAIL_THEN_SUCCEED, || {
-                vec![dsl::activated(
-                    0,
-                    vec![Cost::Resources(1)],
-                    dsl::seq([
-                        dsl::auto_resolve(Determination::AutomaticFailure),
-                        dsl::auto_resolve(Determination::AutomaticSuccess),
-                    ]),
-                )]
-            })
-            .with_abilities(SUCCEED_THEN_FAIL, || {
-                vec![dsl::activated(
-                    0,
-                    vec![Cost::Resources(1)],
-                    dsl::seq([
-                        dsl::auto_resolve(Determination::AutomaticSuccess),
-                        dsl::auto_resolve(Determination::AutomaticFailure),
-                    ]),
                 )]
             })
             .with_abilities(PLAY_AUTO_SUCCEED, || {
@@ -336,14 +297,25 @@ fn test_activating(state: GameState, card: CardInstanceId, difficulty: i8) -> Te
 }
 
 /// Run a willpower test against `difficulty` on a board with nothing to play
-/// or commit: no player window opens, and the test resolves through an empty
-/// commit back to the turn menu.
-fn test_with_nothing_to_play(state: GameState, difficulty: i8) -> TestSession {
-    let session = TestSession::new(state, registries())
-        .test_skill(INV, SkillKind::Willpower, difficulty)
-        .commit(&[]);
+/// or commit, resolving each of `effects` in turn at its commit window (before
+/// ST.3) and committing nothing. With no effects no player window opens, and
+/// the test resolves straight through. Either way it resolves back to the turn
+/// menu.
+fn test_resolving(state: GameState, effects: &[Effect], difficulty: i8) -> TestSession {
+    let session = effects.iter().fold(
+        TestSession::new(state, registries()).test_skill(INV, SkillKind::Willpower, difficulty),
+        |session, effect| session.resolve(INV, effect),
+    );
+    let session = session.commit(&[]);
     session.assert_at_turn_menu(INV);
     session
+}
+
+/// The board the auto-resolve tests that latch by effect run on: nothing in
+/// play or in hand, and a single-`Numeric(0)` chaos bag.
+fn empty_board() -> GameState {
+    let (state, _) = board_with(&[], &[], ChaosBag::new([ChaosToken::Numeric(0)]));
+    state
 }
 
 /// *"the investigator's total skill value for that test is considered 0"* —
@@ -351,8 +323,12 @@ fn test_with_nothing_to_play(state: GameState, difficulty: i8) -> TestSession {
 /// 3**, which an "if you fail by 2 or more" clause on the same test reads.
 #[test]
 fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
-    let (state, id, card) = board(AUTO_FAIL);
-    let session = test_activating(state, card, 3);
+    let state = empty_board();
+    let session = test_resolving(
+        state,
+        &[dsl::auto_resolve(Determination::AutomaticFailure)],
+        3,
+    );
 
     assert_event!(
         session.events(),
@@ -363,7 +339,7 @@ fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
             total: 0,
             difficulty: 3,
             by: 3,
-        } if *investigator == id
+        } if *investigator == INV
     );
     assert_no_event!(session.events(), Event::SkillTestSucceeded { .. });
 }
@@ -394,8 +370,15 @@ fn a_card_latched_automatic_success_passes_a_test_it_would_have_lost() {
 /// Automatic failure beats automatic success. Latched failure-first.
 #[test]
 fn automatic_failure_beats_automatic_success_latched_failure_first() {
-    let (state, _, card) = board(FAIL_THEN_SUCCEED);
-    let session = test_activating(state, card, 3);
+    let state = empty_board();
+    let session = test_resolving(
+        state,
+        &[dsl::seq([
+            dsl::auto_resolve(Determination::AutomaticFailure),
+            dsl::auto_resolve(Determination::AutomaticSuccess),
+        ])],
+        3,
+    );
 
     assert_event!(
         session.events(),
@@ -414,8 +397,15 @@ fn automatic_failure_beats_automatic_success_latched_failure_first() {
 /// suppression would pass the test above and fail this one.
 #[test]
 fn automatic_failure_beats_automatic_success_latched_success_first() {
-    let (state, _, card) = board(SUCCEED_THEN_FAIL);
-    let session = test_activating(state, card, 3);
+    let state = empty_board();
+    let session = test_resolving(
+        state,
+        &[dsl::seq([
+            dsl::auto_resolve(Determination::AutomaticSuccess),
+            dsl::auto_resolve(Determination::AutomaticFailure),
+        ])],
+        3,
+    );
 
     assert_event!(
         session.events(),
@@ -436,8 +426,8 @@ fn automatic_failure_beats_automatic_success_latched_success_first() {
 /// The engine enumerates no legal latch windows: the moment comes from the
 /// declaring card's own trigger. Here that is `OnPlay` — a `[fast]` event
 /// played from hand at the running test's player window, Stroke of Luck
-/// 02271's shape — rather than the `Activated` trigger every other test in
-/// this file uses. The snapshot's latch range is wider still: Delusory Evils
+/// 02271's shape — rather than the `Activated` trigger the in-play cards in
+/// this file use. The snapshot's latch range is wider still: Delusory Evils
 /// 52065 reacts at ST.6.
 #[test]
 fn a_determination_can_be_latched_from_a_play_trigger() {
@@ -588,7 +578,7 @@ fn the_latch_event_names_the_determination_and_its_source() {
 #[test]
 fn the_auto_fail_token_latches_no_second_event() {
     let (state, _) = board_with(&[], &[], ChaosBag::new([ChaosToken::AutoFail]));
-    let session = test_with_nothing_to_play(state, 3);
+    let session = test_resolving(state, &[], 3);
 
     assert_event!(
         session.events(),
@@ -648,7 +638,7 @@ fn a_skipped_draw_pushes_no_chaos_symbol_effects() {
 #[test]
 fn the_symbol_effects_still_run_when_nothing_is_latched() {
     let (state, _) = board_with(&[], &[], ChaosBag::new([ChaosToken::Skull]));
-    let session = test_with_nothing_to_play(state, 9);
+    let session = test_resolving(state, &[], 9);
 
     assert_event!(
         session.events(),
@@ -671,7 +661,7 @@ fn the_symbol_effects_still_run_when_nothing_is_latched() {
 #[test]
 fn a_determination_from_the_revealed_token_skips_nothing() {
     let (state, _) = board_with(&[], &[], ChaosBag::new([ChaosToken::AutoFail]));
-    let session = test_with_nothing_to_play(state, 3);
+    let session = test_resolving(state, &[], 3);
 
     assert_event!(
         session.events(),

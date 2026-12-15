@@ -1,213 +1,170 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
 
 /// Location "A".
 const A: LocationId = LocationId(1);
 /// Location "B".
 const B: LocationId = LocationId(2);
 
-/// Assert a rejected effect left none of its frames behind as a prompt. Its
-/// base marker may remain: a unit test has no `apply` to roll the stack back.
-#[track_caller]
-fn assert_no_effect_frame_left(state: &GameState) {
-    assert!(
-        !state
-            .continuations
-            .iter()
-            .any(|c| matches!(c, Continuation::Effect(_))),
-        "a rejected effect leaves no effect frame on the stack: {:?}",
-        state.continuations,
-    );
-}
-
 #[test]
 fn chosen_investigator_single_candidate_auto_binds() {
     // 1 investigator ⇒ auto-bind, no input.
-    let id = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
-    let before = state.investigators[&id].resources;
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
+    let session = bare_board().with_seat(seat(1)).open_turn(INV).session();
+    let before = resources(&session, INV);
+    let session = session.resolve(
+        INV,
         &dsl::gain_resources(InvestigatorTarget::chosen_anywhere(), 2),
-        ctx(1),
     );
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.investigators[&id].resources, before + 2);
-    assert!(state.continuations.is_empty());
+    assert_eq!(resources(&session, INV), before + 2);
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
-fn chosen_investigator_two_candidates_suspends_then_binds_the_pick() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+fn chosen_investigator_two_candidates_asks_then_binds_the_pick() {
+    let session = bare_board()
         .with_seat(seat(1))
         .with_seat(seat(2))
-        .build();
-    let before1 = state.investigators[&InvestigatorId(1)].resources;
-    let before2 = state.investigators[&InvestigatorId(2)].resources;
-    let mut events = Vec::new();
-    // Two candidates ⇒ suspend.
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
+        .open_turn(INV)
+        .session();
+    let before1 = resources(&session, INV);
+    let before2 = resources(&session, InvestigatorId(2));
+    let second = session.state().investigators[&InvestigatorId(2)].card_anchor();
+    // Two candidates ⇒ ask.
+    let session = session.resolve(
+        INV,
         &dsl::gain_resources(InvestigatorTarget::chosen_anywhere(), 5),
-        ctx(1),
     );
-    assert!(matches!(outcome, EngineOutcome::AwaitingInput { .. }));
-    assert_eq!(
-        state.investigators[&InvestigatorId(1)].resources,
-        before1,
-        "suspend mutates nothing",
-    );
+    assert_eq!(session.prompt().options.len(), 2);
+    assert_eq!(resources(&session, INV), before1, "asking mutates nothing");
 
-    // Resume with pick = option 1 → the second investigator (BTreeMap
-    // sorted order) gains.
-    let outcome = resume_pick(&mut state, &mut events, 1);
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(
-        state.investigators[&InvestigatorId(2)].resources,
-        before2 + 5
-    );
-    assert_eq!(state.investigators[&InvestigatorId(1)].resources, before1);
+    // Picking the second investigator makes them the one who gains.
+    let session = session.pick(second);
+    assert_eq!(resources(&session, InvestigatorId(2)), before2 + 5);
+    assert_eq!(resources(&session, INV), before1);
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
 fn chosen_at_your_location_auto_binds_the_sole_co_located_investigator() {
     // Investigator 1 (controller) and 2 are in play; only 1 is at the
     // controller's location. `LocationSet::Here` must offer only investigator 1 and
-    // auto-bind it (1 candidate ⇒ no suspend) — `Anywhere` would see 2 and
-    // suspend.
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    // auto-bind it (1 candidate ⇒ no ask) — `Anywhere` would see 2 and
+    // ask.
+    let session = bare_board()
         .with_seat(seat(1).at(A))
         .with_seat(seat(2).at(B))
         .with_location(location(A))
         .with_location(location(B))
-        .build();
-    let before1 = state.investigators[&InvestigatorId(1)].resources;
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
+        .open_turn(INV)
+        .session();
+    let before1 = resources(&session, INV);
+    let session = session.resolve(
+        INV,
         &dsl::gain_resources(InvestigatorTarget::chosen_at_your_location(), 2),
-        ctx(1),
     );
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(
-        state.investigators[&InvestigatorId(1)].resources,
-        before1 + 2
-    );
-    assert!(
-        state.continuations.is_empty(),
-        "single co-located candidate auto-binds"
-    );
+    assert_eq!(resources(&session, INV), before1 + 2);
+    // Single co-located candidate auto-binds: no prompt before the menu.
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
-fn chosen_at_your_location_suspends_when_two_are_co_located() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+fn chosen_at_your_location_asks_when_two_are_co_located() {
+    let session = bare_board()
         .with_seat(seat(1).at(A))
         .with_seat(seat(2).at(A))
         .with_location(location(A))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::gain_resources(InvestigatorTarget::chosen_at_your_location(), 1),
-        ctx(1),
-    );
-    assert!(matches!(outcome, EngineOutcome::AwaitingInput { .. }));
+        .open_turn(INV)
+        .session()
+        .resolve(
+            INV,
+            &dsl::gain_resources(InvestigatorTarget::chosen_at_your_location(), 1),
+        );
+    let investigators = &session.state().investigators;
     assert_eq!(
-        offered_count(&outcome),
-        2,
+        session.offered_targets(),
+        [
+            Some(investigators[&INV].card_anchor()),
+            Some(investigators[&InvestigatorId(2)].card_anchor()),
+        ],
         "two co-located investigators offered"
     );
-    assert_suspended_leaf(&state);
 }
 
 #[test]
 fn chosen_at_your_location_rejects_when_controller_between_locations() {
     // test_investigator defaults to current_location = None.
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    bare_board()
         .with_seat(seat(1))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::gain_resources(InvestigatorTarget::chosen_at_your_location(), 1),
-        ctx(1),
-    );
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
-    assert_no_effect_frame_left(&state);
+        .open_turn(INV)
+        .session()
+        .assert_rejects(|s| {
+            s.resolve(
+                INV,
+                &dsl::gain_resources(InvestigatorTarget::chosen_at_your_location(), 1),
+            )
+        });
 }
 
 #[test]
 fn deal_damage_to_chosen_enemy_at_your_location_auto_binds_and_damages() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    let session = bare_board()
         .with_seat(seat(1).at(A))
         .with_location(location(A))
         .with_location(location(B))
         .with_enemy(enemy(100).health(3).at(A))
         .with_enemy(enemy(101).health(3).at(B))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
-        ctx(1),
-    );
-    assert_eq!(outcome, EngineOutcome::Done);
+        .open_turn(INV)
+        .session()
+        .resolve(
+            INV,
+            &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
+        );
     assert_eq!(
-        state.enemies[&EnemyId(100)].damage,
+        session.state().enemies[&EnemyId(100)].damage,
         1,
         "co-located enemy damaged"
     );
     assert_eq!(
-        state.enemies[&EnemyId(101)].damage,
+        session.state().enemies[&EnemyId(101)].damage,
         0,
         "faraway enemy untouched"
     );
-    assert!(
-        state.continuations.is_empty(),
-        "sole co-located candidate auto-binds"
-    );
+    // Sole co-located candidate auto-binds: no prompt before the menu.
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
-fn deal_damage_to_chosen_enemy_suspends_when_two_are_co_located() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+fn deal_damage_to_chosen_enemy_asks_when_two_are_co_located() {
+    let session = bare_board()
         .with_seat(seat(1).at(A))
         .with_location(location(A))
         .with_enemy(enemy(100).at(A))
         .with_enemy(enemy(101).at(A))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
-        ctx(1),
+        .open_turn(INV)
+        .session()
+        .resolve(
+            INV,
+            &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
+        );
+    assert_eq!(
+        session.offered_targets(),
+        [
+            Some(OptionTarget::Enemy(EnemyId(100))),
+            Some(OptionTarget::Enemy(EnemyId(101))),
+        ],
+        "two co-located enemies offered"
     );
-    assert!(matches!(outcome, EngineOutcome::AwaitingInput { .. }));
-    assert_eq!(offered_count(&outcome), 2, "two co-located enemies offered");
-    assert_suspended_leaf(&state);
 }
 
-/// A state with investigator 1 at [`A`] alongside a ready enemy (100) and an
-/// exhausted one (101), each with room to take damage.
-fn state_with_ready_and_exhausted_enemy_here() -> GameState {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+/// Investigator 1 at [`A`] alongside a ready enemy (100) and an exhausted one
+/// (101), each with room to take damage, resting at their turn menu.
+fn turn_with_ready_and_exhausted_enemy_here() -> TestSession {
+    bare_board()
         .with_seat(seat(1).at(A))
         .with_location(location(A))
         .with_enemy(enemy(100).health(3).at(A))
         .with_enemy(enemy(101).health(3).at(A).exhausted())
-        .build()
+        .open_turn(INV)
+        .session()
 }
 
 /// "Deal 1 damage to an enemy at your location", narrowed by `exhausted`.
@@ -226,25 +183,17 @@ fn damage_chosen_enemy_here_with(exhausted: Option<bool>) -> Effect {
 
 #[test]
 fn exhausted_scope_offers_only_the_exhausted_enemy() {
-    let mut state = state_with_ready_and_exhausted_enemy_here();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &damage_chosen_enemy_here_with(Some(true)),
-        ctx(1),
-    );
+    let session = turn_with_ready_and_exhausted_enemy_here()
+        .resolve(INV, &damage_chosen_enemy_here_with(Some(true)));
+    // The sole exhausted enemy auto-binds; the ready one is not a candidate.
+    session.assert_at_turn_menu(INV);
     assert_eq!(
-        outcome,
-        EngineOutcome::Done,
-        "the sole exhausted enemy auto-binds; the ready one is not a candidate"
-    );
-    assert_eq!(
-        state.enemies[&EnemyId(101)].damage,
+        session.state().enemies[&EnemyId(101)].damage,
         1,
         "exhausted enemy hit"
     );
     assert_eq!(
-        state.enemies[&EnemyId(100)].damage,
+        session.state().enemies[&EnemyId(100)].damage,
         0,
         "ready enemy untouched"
     );
@@ -252,21 +201,17 @@ fn exhausted_scope_offers_only_the_exhausted_enemy() {
 
 #[test]
 fn ready_scope_offers_only_the_ready_enemy() {
-    let mut state = state_with_ready_and_exhausted_enemy_here();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &damage_chosen_enemy_here_with(Some(false)),
-        ctx(1),
+    let session = turn_with_ready_and_exhausted_enemy_here()
+        .resolve(INV, &damage_chosen_enemy_here_with(Some(false)));
+    // The sole ready enemy auto-binds; the exhausted one is not a candidate.
+    session.assert_at_turn_menu(INV);
+    assert_eq!(
+        session.state().enemies[&EnemyId(100)].damage,
+        1,
+        "ready enemy hit"
     );
     assert_eq!(
-        outcome,
-        EngineOutcome::Done,
-        "the sole ready enemy auto-binds; the exhausted one is not a candidate"
-    );
-    assert_eq!(state.enemies[&EnemyId(100)].damage, 1, "ready enemy hit");
-    assert_eq!(
-        state.enemies[&EnemyId(101)].damage,
+        session.state().enemies[&EnemyId(101)].damage,
         0,
         "exhausted enemy untouched"
     );
@@ -274,102 +219,84 @@ fn ready_scope_offers_only_the_ready_enemy() {
 
 #[test]
 fn unfiltered_scope_offers_ready_and_exhausted_enemies_alike() {
-    let mut state = state_with_ready_and_exhausted_enemy_here();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &damage_chosen_enemy_here_with(None),
-        ctx(1),
+    let session = turn_with_ready_and_exhausted_enemy_here()
+        .resolve(INV, &damage_chosen_enemy_here_with(None));
+    assert_eq!(
+        session.offered_targets(),
+        [
+            Some(OptionTarget::Enemy(EnemyId(100))),
+            Some(OptionTarget::Enemy(EnemyId(101))),
+        ],
+        "both enemies offered"
     );
-    assert_eq!(offered_count(&outcome), 2, "both enemies offered");
-    assert_suspended_leaf(&state);
 }
 
 #[test]
 fn deal_damage_to_chosen_enemy_rejects_when_none_co_located() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
+    bare_board()
         .with_seat(seat(1).at(A))
         .with_location(location(A))
-        .build();
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
-        ctx(1),
-    );
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
-    assert_no_effect_frame_left(&state);
+        .open_turn(INV)
+        .session()
+        .assert_rejects(|s| {
+            s.resolve(
+                INV,
+                &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
+            )
+        });
 }
 
 #[test]
 fn heal_target_chosen_at_your_location_auto_binds() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(A))
+    let session = bare_board()
+        .with_seat(seat(1).at(A).harm(2, 0))
         .with_seat(seat(2).at(B))
         .with_location(location(A))
         .with_location(location(B))
-        .build();
-    state
-        .investigators
-        .get_mut(&InvestigatorId(1))
-        .unwrap()
-        .investigator_card
-        .accumulated_damage = 2;
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::heal(
-            HarmKind::Damage,
-            InvestigatorTarget::chosen_at_your_location(),
-            1,
-        ),
-        ctx(1),
-    );
-    assert_eq!(outcome, EngineOutcome::Done);
+        .open_turn(INV)
+        .session()
+        .resolve(
+            INV,
+            &dsl::heal(
+                HarmKind::Damage,
+                InvestigatorTarget::chosen_at_your_location(),
+                1,
+            ),
+        );
     assert_eq!(
-        state.investigators[&InvestigatorId(1)].damage(),
+        session.state().investigators[&INV].damage(),
         1,
         "sole co-located target healed"
     );
-    assert!(state.continuations.is_empty());
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
-fn heal_target_chosen_suspends_when_two_are_co_located() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(A))
-        .with_seat(seat(2).at(A))
-        .with_location(location(A))
-        .build();
+fn heal_target_chosen_asks_when_two_are_co_located() {
     // Both carry damage: RR "Target" makes an investigator with
-    // nothing to heal an ineligible target, so a suspend needs two
+    // nothing to heal an ineligible target, so an ask needs two
     // *eligible* candidates, not merely two co-located ones.
-    for id in [InvestigatorId(1), InvestigatorId(2)] {
-        state
-            .investigators
-            .get_mut(&id)
-            .unwrap()
-            .investigator_card
-            .accumulated_damage = 2;
-    }
-    let mut events = Vec::new();
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::heal(
-            HarmKind::Damage,
-            InvestigatorTarget::chosen_at_your_location(),
-            1,
-        ),
-        ctx(1),
-    );
-    assert!(matches!(outcome, EngineOutcome::AwaitingInput { .. }));
+    let session = bare_board()
+        .with_seat(seat(1).at(A).harm(2, 0))
+        .with_seat(seat(2).at(A).harm(2, 0))
+        .with_location(location(A))
+        .open_turn(INV)
+        .session()
+        .resolve(
+            INV,
+            &dsl::heal(
+                HarmKind::Damage,
+                InvestigatorTarget::chosen_at_your_location(),
+                1,
+            ),
+        );
+    let investigators = &session.state().investigators;
     assert_eq!(
-        offered_count(&outcome),
-        2,
+        session.offered_targets(),
+        [
+            Some(investigators[&INV].card_anchor()),
+            Some(investigators[&InvestigatorId(2)].card_anchor()),
+        ],
         "two co-located heal targets offered"
     );
-    assert_suspended_leaf(&state);
 }

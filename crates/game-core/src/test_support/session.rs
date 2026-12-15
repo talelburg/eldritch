@@ -1,10 +1,11 @@
 //! The step-wise [`TestSession`] driver: settle a built state, then apply
 //! one step at a time, each resting where the engine first stops.
 
-use card_dsl::dsl::EventTiming;
+use card_dsl::dsl::{Effect, EventTiming};
 
 use crate::action::{Action, InputResponse, PlayerAction};
 use crate::engine::enumerate::{PlaySource, TurnAction};
+use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::{
     self, ApplyResult, Cx, EngineOutcome, InputKind, InputRequest, OptionId, OptionTarget,
     PromptNature, Registries, Responder, TimingEvent,
@@ -265,6 +266,33 @@ impl TestSession {
                 false,
             );
             engine::drive(cx, outcome)
+        })
+    }
+
+    /// Step: resolve `effect` with `investigator` as its controller ("you")
+    /// and nothing else bound, the way a card's effect resolves — through the
+    /// real drive loop, on top of wherever the session rests. See
+    /// [`resolve_in`](Self::resolve_in) for where it rests, and for an effect
+    /// that needs a binding or a source.
+    pub fn resolve(self, investigator: InvestigatorId, effect: &Effect) -> Self {
+        self.resolve_in(EvalContext::for_controller(investigator), effect)
+    }
+
+    /// Step: resolve `effect` under `eval_ctx` — its controller plus any
+    /// binding (a skill test, a discovery, a choice) or ability source the
+    /// effect reads — on top of wherever the session rests.
+    ///
+    /// The effect runs through the real drive loop, so the engine's guarantees
+    /// hold: a choice is asked before anything is written, the timing points
+    /// its leaves fire run their coordinators, and a rejection rolls the
+    /// state and events back. The session rests at the first prompt the
+    /// effect opens; once the effect finishes, the frame it was resolved above
+    /// is exposed again — the turn menu, a commit window, a Fast window — and
+    /// the session rests there.
+    pub fn resolve_in(self, eval_ctx: EvalContext, effect: &Effect) -> Self {
+        self.framework_step(|cx| {
+            evaluator::push_effect(cx, effect, eval_ctx);
+            engine::drive(cx, EngineOutcome::Done)
         })
     }
 
