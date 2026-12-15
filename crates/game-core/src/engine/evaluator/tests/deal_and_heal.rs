@@ -77,7 +77,9 @@ fn deal_amount_can_be_a_count_of_failure_margin() {
     let mut eval_ctx = EvalContext::for_controller(INV);
     eval_ctx.set_failed_by(2);
 
-    let session = at_turn_menu(seat(1)).session().resolve_in(eval_ctx, &effect);
+    let session = at_turn_menu(seat(1))
+        .session()
+        .resolve_in(eval_ctx, &effect);
 
     assert_eq!(session.state().investigators[&INV].damage(), 2);
     // Deal evaluates the IntExpr once and applies the result in a single hit;

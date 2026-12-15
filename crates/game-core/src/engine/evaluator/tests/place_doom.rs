@@ -60,7 +60,11 @@ fn place_doom_without_the_advance_clause_does_not_advance_at_threshold() {
         0,
         "no printed advance clause ⇒ the threshold check waits for Mythos 1.3"
     );
-    assert_eq!(session.state().agenda_doom, 1, "the doom is placed, and stays");
+    assert_eq!(
+        session.state().agenda_doom,
+        1,
+        "the doom is placed, and stays"
+    );
     session.assert_at_turn_menu(INV);
 }
 

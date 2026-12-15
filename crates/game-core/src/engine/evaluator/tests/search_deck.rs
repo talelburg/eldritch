@@ -63,11 +63,10 @@ fn search_deck_top_n_suspends_on_two_eligible_then_takes_pick() {
 /// no card that isn't there.
 #[test]
 fn search_deck_options_are_anchored_to_deck_positions_in_the_searched_area() {
-    let session = at_turn_menu(
-        seat(1).deck([test_support::TEST_ASSET, test_support::TEST_TREACHERY]),
-    )
-    .session()
-    .resolve(INV, &search_top_three());
+    let session =
+        at_turn_menu(seat(1).deck([test_support::TEST_ASSET, test_support::TEST_TREACHERY]))
+            .session()
+            .resolve(INV, &search_top_three());
 
     assert_eq!(session.offered_labels(), ["Test Asset", "Test Treachery"]);
     assert_eq!(
@@ -86,17 +85,13 @@ fn search_deck_options_are_anchored_to_deck_positions_in_the_searched_area() {
 /// A whole-deck search names the whole deck as its area.
 #[test]
 fn an_entire_deck_search_is_anchored_to_the_whole_deck() {
-    let session = at_turn_menu(
-        seat(1).deck([test_support::TEST_ASSET, test_support::TEST_TREACHERY]),
-    )
-    .session()
-    .resolve(
-        INV,
-        &dsl::search_deck(InvestigatorTarget::You, SearchScope::EntireDeck, None),
-    );
+    let session =
+        at_turn_menu(seat(1).deck([test_support::TEST_ASSET, test_support::TEST_TREACHERY]))
+            .session()
+            .resolve(
+                INV,
+                &dsl::search_deck(InvestigatorTarget::You, SearchScope::EntireDeck, None),
+            );
 
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::PlayerDeck(INV))
-    );
+    assert_eq!(session.prompt().target, Some(OptionTarget::PlayerDeck(INV)));
 }
