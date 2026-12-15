@@ -95,7 +95,7 @@ prints 1 and 1. A test that needs other numbers on a printed card uses a probe.
 
 **Probe cards are test-local.** A degenerate code that isolates one mechanism has
 one reader, and belongs in that reader's file. `crates/cards/tests/` already does
-this at scale and correctly: its probe binaries build a `MockRegistry` of
+this at scale and correctly: its probe modules build a `MockRegistry` of
 hand-written probes — `timing_cells.rs` (`_tc_when` / `_tc_at` / `_tc_after`),
 `clue_discovery_cells.rs`, `enemy_attack_cells.rs`, `ability_source_*.rs`
 (`SRCCTL01`…), `zero_action_ability_sources.rs` — and never touch the corpus. Each
@@ -166,7 +166,7 @@ point of the probe.
 ## Considered options
 
 **Real cards everywhere.** The strongest form of the realism argument, and it
-fails on the probe binaries in `crates/cards/tests/`: no printed card fires one
+fails on the probe modules in `crates/cards/tests/`: no printed card fires one
 timing cell in isolation, so `timing_cells.rs` would lose the property it exists
 to pin. It also cannot be followed at the kernel, where `#[non_exhaustive]` and
 crate direction make primitive builders the only way to build a state.
@@ -236,4 +236,4 @@ compile rather than because of `default-features = false`.
 
 ---
 
-*Folded: #868, #878, #1038, #1234, #1244.*
+*Folded: #868, #878, #1038, #1234, #1244, #1536.*

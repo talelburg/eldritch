@@ -32,7 +32,7 @@
 //! probe models that primitive and impersonates no printed card (ADR 0016).
 //!
 //! The Parley exemption, which no implemented card prints, is
-//! `crates/game-core/tests/action_designator_aoo.rs`. TODO(#1059): a designated
+//! `crates/game-core/tests/integration/action_designator_aoo.rs`. TODO(#1059): a designated
 //! Move ability is refused before it is taken (`engine::designator`), so it has
 //! no row yet.
 
@@ -53,8 +53,9 @@ use game_core::state::{
     AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
     InvestigatorId, LocationId, Status, UseKind,
 };
-use game_core::test_support::MockRegistry;
-use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{
+    enemy, location, seat, uses, BoardLookup as _, MockRegistry, Seat, TestSession,
+};
 
 /// A probe whose only property is an activated ability costing two actions:
 /// *"\[action\]\[action\]: gain 1 resource."*

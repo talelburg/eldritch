@@ -62,7 +62,7 @@ fn a_mock_over_the_corpus_serves_a_real_card_and_a_probe() {
 }
 
 #[test]
-#[should_panic(expected = "`01059`")]
+#[should_panic(expected = "`01059`")] // `holy_rosary::CODE`; `should_panic` takes only a literal.
 fn a_mock_over_the_corpus_cannot_re_register_a_real_card() {
     let _ = MockRegistry::new()
         .with_abilities(holy_rosary::CODE, Vec::new)

@@ -43,8 +43,9 @@ use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind,
 };
-use game_core::test_support::MockRegistry;
-use game_core::test_support::{enemy, location, seat, Printed, Seat, StagedEnemy, TestSession};
+use game_core::test_support::{
+    enemy, location, seat, MockRegistry, Printed, Seat, StagedEnemy, TestSession,
+};
 
 use game_core::{assert_event, assert_no_event};
 

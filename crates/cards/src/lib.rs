@@ -312,7 +312,7 @@ mod tests {
         effects.chain(conditions).collect()
     }
 
-    /// Whether `tag` resolves through `REGISTRY`'s slot for `kind`.
+    /// Whether `tag` resolves through `REGISTRY`'s lookup for `kind`.
     fn resolves(kind: NativeKind, tag: &str) -> bool {
         match kind {
             NativeKind::Effect => REGISTRY.native_effect_for(tag).is_some(),
@@ -634,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_code_or_tag_resolves_to_none_in_every_slot() {
+    fn an_unknown_code_or_tag_resolves_to_none_in_every_lookup() {
         let code = CardCode::new(UNKNOWN_CODE);
         assert!(REGISTRY.metadata_for(&code).is_none());
         assert!(REGISTRY.abilities_for(&code).is_none());

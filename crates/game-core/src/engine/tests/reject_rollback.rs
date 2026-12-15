@@ -40,7 +40,7 @@ fn guard_ladder_reject_leaves_state_byte_identical() {
     // `rejected_actions_do_not_mutate_state` above). The mid-resolution
     // rollback path — where a handler mutates *then* rejects — is
     // covered by `rejected_resolve_input_rewinds_to_pause_state_not_pre_action`
-    // and the integration test in `crates/cards/tests/reject_rollback.rs`.
+    // and the integration test in `crates/cards/tests/integration/reject_rollback.rs`.
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Investigation)

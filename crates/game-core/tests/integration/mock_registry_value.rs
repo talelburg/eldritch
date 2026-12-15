@@ -1,4 +1,4 @@
-//! [`MockRegistry::build`]: a mock card registry as a value a test names,
+//! [`MockRegistry::build`]: a mock card registry as a value a test names.
 //! Everything the fixtures resolve comes from the built value.
 //!
 //! The probe card below is local to this file, per ADR 0016.

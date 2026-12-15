@@ -24,9 +24,8 @@ use game_core::state::{
     EnemyId, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner,
     Phase, SkillKind, UseKind,
 };
-use game_core::test_support::MockRegistry;
 use game_core::test_support::{
-    enemy, location, seat, uses, AnyKind, Share, StagedLocation, TestSession,
+    enemy, location, seat, uses, AnyKind, MockRegistry, Share, StagedLocation, TestSession,
 };
 
 // Backstab 01051: *"**Fight.** This attack uses \[agility\] instead of

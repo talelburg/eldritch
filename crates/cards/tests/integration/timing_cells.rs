@@ -44,7 +44,7 @@
 //! `SkillTest` frame, and the condition's own resolve step re-totals the test
 //! and logs the verdict — so all three of its cells are walked here. The
 //! caller-owned `when`-cell *reject* is covered on a caller-owned condition
-//! (`PhaseEnded { Upkeep }`, in `game-core/tests/timing_resolve_step.rs`).
+//! (`PhaseEnded { Upkeep }`, in `game-core/tests/integration/timing_resolve_step.rs`).
 
 use card_dsl::dsl::{
     self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget, TestOutcome,
@@ -281,7 +281,7 @@ fn each_cell_is_scanned_fresh() {
 /// the sequence is the whole of `glossary/Nested_Sequences.md`'s walk.
 ///
 /// The caller-owned reject is covered on `PhaseEnded { Upkeep }`, in
-/// `game-core/tests/timing_resolve_step.rs`.
+/// `game-core/tests/integration/timing_resolve_step.rs`.
 #[test]
 fn every_cell_resolves_in_order_when_at_after() {
     let session = succeed_with(&[AFTER, WHEN, AT]);

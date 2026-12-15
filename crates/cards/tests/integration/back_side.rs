@@ -60,6 +60,6 @@ fn location_01115_carries_its_barrier_reverse() {
     assert!(
         reg.back_abilities_for(&CardCode::new(parlor::CODE))
             .is_some(),
-        "and the back is implemented — it is the one card that reads this registry slot",
+        "and the back is implemented — it is the one card that reads this registry lookup",
     );
 }

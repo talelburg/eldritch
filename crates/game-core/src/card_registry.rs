@@ -26,10 +26,10 @@
 //! - **A test owns its registry as a value.** A lookup reads the layer it is
 //!   called on, so any number of registries coexist in one process.
 //!   `MockRegistry` builds a fresh layer per test, over game-core's test
-//!   registry or over the real corpus, and the layer is the whole mock. When
-//!   the registry was a bundle of `fn` pointers, a pointer could not capture
-//!   its table, so a mock's tables lived in one process-wide slot: one mock
-//!   per process, and a test binary per mock.
+//!   registry or over the real corpus, and the layer is the whole mock. The
+//!   lookups are data rather than `fn` pointers because a `fn` pointer
+//!   cannot capture a table: a lookup that is a pointer can only reach a
+//!   process-wide one, which a second mock would overwrite.
 //! - **The production registry stays a `const`.** A layer is `&'static`
 //!   slices, `fn` pointers and enums, so it is [`Copy`], `Sync` and
 //!   const-constructible. `cards::REGISTRY` is a `const` the host names, and

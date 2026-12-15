@@ -31,7 +31,7 @@
 //! Lives in `crates/cards/tests/` because every assertion needs the real corpus:
 //! the Parlor's metadata and its `abilities()`, resolved through
 //! `cards::REGISTRY`. The engine-side peers are `elimination.rs`'s unit tests
-//! (the steps themselves) and `game-core/tests/action_designator_aoo.rs` (the
+//! (the steps themselves) and `game-core/tests/integration/action_designator_aoo.rs` (the
 //! designator's attack-of-opportunity exemption).
 
 use cards::impls::{holy_rosary, machete, parlor};

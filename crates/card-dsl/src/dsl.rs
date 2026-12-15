@@ -1882,7 +1882,7 @@ impl Ability {
 }
 
 /// Which registry namespace a native tag resolves in. The two are separate
-/// slots of `game_core::card_registry::CardRegistry`, so a tag registered in
+/// lookups on `game_core::card_registry::CardRegistry`, so a tag registered in
 /// the wrong one is never found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NativeKind {
