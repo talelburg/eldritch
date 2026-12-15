@@ -5,12 +5,14 @@ use crate::engine::{self, EngineOutcome, Registries};
 use crate::state::GameState;
 use crate::test_support::TestSession;
 
-/// Seat `roster` on `setup` through [`seat_and_open`](engine::seat_and_open),
-/// keep every investigator's opening hand at the mulligan, and return the
-/// session resting where the engine rests after it: the sole investigator's
-/// turn menu, the lead's choice of who takes the first turn, or a framework
-/// player window when a Fast play or free ability is eligible there. The
-/// stager answers nothing past the mulligans.
+/// Seat `roster` on `setup` and keep every opening hand: a seated start.
+///
+/// Seats through [`seat_and_open`](engine::seat_and_open), keeps every
+/// investigator's hand at the mulligan, and returns the session resting where
+/// the engine rests after it: the sole investigator's turn menu, the lead's
+/// choice of who takes the first turn, or a framework player window when a
+/// Fast play or free ability is eligible there. The stager answers nothing
+/// past the mulligans.
 ///
 /// `lead` is the lead's index in `roster`, the first seat when `None`.
 /// `setup` is any setup state, a scenario module's `setup()` or a
