@@ -72,9 +72,9 @@ fn registries() -> Registries {
     *REGISTRIES
 }
 
+/// A willpower-3 investigator at `HERE` (holding two clues), drawing only
 /// `token`, on their open turn, with the post-ST.6 acknowledge on so the test
 /// pauses there.
-/// `token`, on their open turn, with the post-ST.6 acknowledge on so the test pauses there.
 fn board(token: ChaosToken) -> GameState {
     GameStateBuilder::new()
         .with_registries(registries())
