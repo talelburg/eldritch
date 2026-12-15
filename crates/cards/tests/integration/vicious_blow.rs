@@ -5,6 +5,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::vicious_blow;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -14,7 +15,6 @@ use game_core::state::{
 };
 use game_core::test_support::{enemy, location, seat, TestSession};
 
-const VICIOUS_BLOW: &str = "01025";
 const INV: InvestigatorId = InvestigatorId(1);
 const ENEMY: EnemyId = EnemyId(100);
 const HERE: LocationId = LocationId(10);
@@ -26,7 +26,7 @@ const HERE: LocationId = LocationId(10);
 fn fight_committing(commit: &[&str]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).hand([VICIOUS_BLOW]))
+        .with_seat(seat(1).at(HERE).hand([vicious_blow::CODE]))
         .with_location(location(HERE))
         // Co-located: Fight is location-gated.
         .with_enemy(enemy(ENEMY).fight(2).health(10).engaged_with(INV))
@@ -43,7 +43,7 @@ fn fight_committing(commit: &[&str]) -> TestSession {
 /// Committing Vicious Blow to a successful Fight deals `1 base + 1 = 2`.
 #[test]
 fn committing_vicious_blow_adds_one_attack_damage() {
-    let session = fight_committing(&[VICIOUS_BLOW]);
+    let session = fight_committing(&[vicious_blow::CODE]);
 
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::EnemyDamaged { amount: 2, .. });

@@ -13,20 +13,18 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{switchblade, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind,
 };
-use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{enemy, location, seat, Seat, TestSession};
 
-const SWITCHBLADE: &str = "01044";
-/// Unexpected Courage 01093: *"Max 1 committed per skill test."*, 2 wild
-/// icons, no ability.
-const UNEXPECTED_COURAGE: &str = "01093";
+// Unexpected Courage 01093: *"Max 1 committed per skill test."*, 2 wild
+// icons, no ability.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const ENEMY: EnemyId = EnemyId(100);
@@ -50,20 +48,13 @@ fn board(seat: Seat) -> TestSession {
 fn armed(combat: i8) -> Seat {
     seat(1)
         .skill(SkillKind::Combat, combat)
-        .in_play([SWITCHBLADE])
+        .in_play([switchblade::CODE])
 }
 
 /// Activate Switchblade's Fight against the lone engaged enemy, committing
 /// `commit`, back to the turn menu.
 fn attack(session: TestSession, commit: &[&str]) -> TestSession {
-    let source = AbilitySource::InPlay(session.state().in_play(INV, SWITCHBLADE));
-    let session = session
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source,
-            address: AbilityAddress::Printed(0),
-        })
-        .commit(commit);
+    let session = session.activate(INV, switchblade::CODE, 0).commit(commit);
     session.assert_at_turn_menu(INV);
     session
 }
@@ -74,18 +65,15 @@ fn damage(session: &TestSession) -> u8 {
 
 #[test]
 fn switchblade_plays_without_an_action() {
-    let session = board(seat(1).resources(5).hand([SWITCHBLADE]));
+    let session = board(seat(1).resources(5).hand([switchblade::CODE]));
     let actions_before = session.state().investigators[&INV].actions_remaining;
-    let session = session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = session.play(INV, switchblade::CODE);
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert!(
         inv.cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(SWITCHBLADE)),
+            .any(|c| c.code == CardCode::new(switchblade::CODE)),
         "Switchblade is in play",
     );
     assert_eq!(
@@ -128,8 +116,8 @@ fn succeeding_by_3_deals_one_extra_damage() {
 #[test]
 fn a_card_committed_after_activation_counts_towards_the_margin() {
     let session = attack(
-        board(armed(3).hand([UNEXPECTED_COURAGE])),
-        &[UNEXPECTED_COURAGE],
+        board(armed(3).hand([unexpected_courage::CODE])),
+        &[unexpected_courage::CODE],
     );
     assert_event!(session.events(), Event::EnemyDamaged { amount: 2, .. });
     assert_eq!(damage(&session), 2);

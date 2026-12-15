@@ -37,29 +37,31 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::card_data::CardType;
+use cards::impls::{
+    cover_up, daisy_walker, daisys_tote_bag, flashlight, guts, magnifying_glass, medical_texts,
+    old_book_of_lore, research_librarian, shrivelling, the_necronomicon,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::board::NotLeft;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DiscardPile, EliminationCause,
-    EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind,
-    TokenResolution, UseKind, Zone,
+    CardCode, ChaosBag, ChaosToken, DiscardPile, EliminationCause, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, TokenResolution, UseKind, Zone,
 };
 use game_core::test_support::{
     self, enemy, horror, location, seat, uses, AnyKind, BoardLookup as _, Seat, TestSession,
 };
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
-const NECRONOMICON: &str = "01009";
-const OLD_BOOK: &str = "01031"; // Item. Tome. — searches the top 3
-const LIBRARIAN: &str = "01032"; // searches the deck for a Tome asset
-const GUTS: &str = "01089"; // a skill: filler that is neither weakness nor Tome
-const DAISY: &str = "01002"; // [elder_sign] effect: +0. If you succeed, draw 1 card for each [[Tome]] you control.
-const MEDICAL_TEXTS: &str = "01035"; // Item. Tome.
-const SHRIVELLING: &str = "01060"; // its reveal clause lists [auto_fail], not [elder_sign]
+// `old_book_of_lore::CODE`: Item. Tome. — searches the top 3
+// `research_librarian::CODE`: searches the deck for a Tome asset
+// `guts::CODE`: a skill: filler that is neither weakness nor Tome
+// `daisy_walker::CODE`: [elder_sign] effect: +0. If you succeed, draw 1 card for each [[Tome]] you control.
+// `medical_texts::CODE`: Item. Tome.
+// `shrivelling::CODE`: its reveal clause lists [auto_fail], not [elder_sign]
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -81,13 +83,15 @@ fn board(investigator: impl Into<Seat<AnyKind>>) -> TestSession {
 fn assert_entered_with_three_horror(session: &TestSession) {
     let inv = &session.state().investigators[&INV];
     assert!(
-        !inv.hand.iter().any(|c| c.as_str() == NECRONOMICON),
+        !inv.hand
+            .iter()
+            .any(|c| c.as_str() == the_necronomicon::CODE),
         "a Revelation that puts the card into play skips the hand",
     );
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == NECRONOMICON)
+        .find(|c| c.code.as_str() == the_necronomicon::CODE)
         .expect("The Necronomicon enters its bearer's threat area");
     assert_eq!(
         placed.accumulated_horror, 3,
@@ -96,7 +100,7 @@ fn assert_entered_with_three_horror(session: &TestSession) {
     assert_eq!(placed.owner, Owner::Investigator(INV));
     assert_event!(
         session.events(),
-        Event::CardEnteredThreatArea { code, .. } if code.as_str() == NECRONOMICON
+        Event::CardEnteredThreatArea { code, .. } if code.as_str() == the_necronomicon::CODE
     );
     // The horror is placed, not dealt: no harm event fires, and the
     // investigator takes none.
@@ -125,7 +129,13 @@ fn assert_resolved_after_the_shuffle(session: &TestSession) {
 
 #[test]
 fn drawing_it_puts_it_into_the_threat_area_with_three_horror() {
-    let session = board(seat(1).at(HERE).actions(3).deck([NECRONOMICON, GUTS, GUTS]))
+    let session =
+        board(
+            seat(1)
+                .at(HERE)
+                .actions(3)
+                .deck([the_necronomicon::CODE, guts::CODE, guts::CODE]),
+        )
         .take(&TurnAction::Draw { investigator: INV });
 
     session.assert_at_turn_menu(INV);
@@ -134,7 +144,7 @@ fn drawing_it_puts_it_into_the_threat_area_with_three_horror() {
     assert_event!(
         session.events(),
         Event::CardRevealed { code, card_type: CardType::Asset, .. }
-            if code.as_str() == NECRONOMICON
+            if code.as_str() == the_necronomicon::CODE
     );
 }
 
@@ -143,25 +153,21 @@ fn drawing_it_puts_it_into_the_threat_area_with_three_horror() {
 /// it resolves after the search has shuffled the deck.
 #[test]
 fn fetched_by_research_librarian_the_revelation_still_fires() {
-    let session = board(
-        seat(1)
-            .at(HERE)
-            .hand([LIBRARIAN])
-            .deck([GUTS, NECRONOMICON, GUTS]),
-    )
-    .take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = board(seat(1).at(HERE).hand([research_librarian::CODE]).deck([
+        guts::CODE,
+        the_necronomicon::CODE,
+        guts::CODE,
+    ]))
+    .play(INV, research_librarian::CODE);
     // The Librarian's EnteredPlay reaction: fire it. One eligible Tome, so
     // the search auto-takes it.
-    let librarian = session.state().card(INV, LIBRARIAN);
+    let librarian = session.state().card(INV, research_librarian::CODE);
     let session = session.pick(librarian);
 
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::CardSearchedToHand { code, .. } if code.as_str() == NECRONOMICON
+        Event::CardSearchedToHand { code, .. } if code.as_str() == the_necronomicon::CODE
     );
     assert_entered_with_three_horror(&session);
     assert_resolved_after_the_shuffle(&session);
@@ -177,10 +183,10 @@ fn daisy_drawing_the_elder_sign(in_threat_area: &[&str]) -> GameStateBuilder {
         .with_location(location(HERE))
         .with_seat(
             seat(1)
-                .as_card(DAISY)
+                .as_card(daisy_walker::CODE)
                 .at(HERE)
-                .deck([GUTS, GUTS, GUTS, GUTS])
-                .in_play([OLD_BOOK, MEDICAL_TEXTS])
+                .deck([guts::CODE, guts::CODE, guts::CODE, guts::CODE])
+                .in_play([old_book_of_lore::CODE, medical_texts::CODE])
                 .threat_area(in_threat_area.iter().map(|&code| (code, horror(3)))),
         )
 }
@@ -203,7 +209,7 @@ fn willpower_test(state: GameStateBuilder) -> TestSession {
 /// the test, and her elder-sign ability never initiates, so she draws nothing.
 #[test]
 fn the_elder_sign_daisy_reveals_is_an_automatic_failure() {
-    let session = willpower_test(daisy_drawing_the_elder_sign(&[NECRONOMICON]));
+    let session = willpower_test(daisy_drawing_the_elder_sign(&[the_necronomicon::CODE]));
     assert_event!(
         session.events(),
         Event::ChaosTokenRevealed {
@@ -249,21 +255,16 @@ fn a_reveal_clause_keyed_on_auto_fail_fires_on_her_elder_sign() {
         .with_location(location(HERE))
         .with_seat(
             seat(1)
-                .as_card(DAISY)
+                .as_card(daisy_walker::CODE)
                 .at(HERE)
-                .in_play([(SHRIVELLING, uses(UseKind::Charges, 4))])
-                .threat_area([(NECRONOMICON, horror(3))]),
+                .in_play([(shrivelling::CODE, uses(UseKind::Charges, 4))])
+                .threat_area([(the_necronomicon::CODE, horror(3))]),
         )
         .with_enemy(enemy(ENEMY).fight(3).health(3).engaged_with(INV))
         .open_turn(INV)
         .build();
-    let shrivelling = state.in_play(INV, SHRIVELLING);
     let session = TestSession::new(state, TEST_REGISTRIES)
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(shrivelling),
-            address: AbilityAddress::Printed(0),
-        })
+        .activate(INV, shrivelling::CODE, 0)
         .commit(&[]);
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::SkillTestFailed { .. });
@@ -279,27 +280,21 @@ fn a_reveal_clause_keyed_on_auto_fail_fires_on_her_elder_sign() {
 /// card, draws it"*) fetching it fires the Revelation too.
 #[test]
 fn fetched_by_old_book_of_lore_the_revelation_still_fires() {
-    let session =
-        board(
-            seat(1)
-                .at(HERE)
-                .in_play([OLD_BOOK])
-                .deck([NECRONOMICON, GUTS, GUTS, GUTS]),
-        );
-    let book = session.state().in_play(INV, OLD_BOOK);
+    let session = board(seat(1).at(HERE).in_play([old_book_of_lore::CODE]).deck([
+        the_necronomicon::CODE,
+        guts::CODE,
+        guts::CODE,
+        guts::CODE,
+    ]));
     // Three eligible cards in the top 3: the pick suspends.
-    let session = session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(book),
-        address: AbilityAddress::Printed(0),
-    });
-    let necronomicon = session.state().deck_card(INV, NECRONOMICON);
+    let session = session.activate(INV, old_book_of_lore::CODE, 0);
+    let necronomicon = session.state().deck_card(INV, the_necronomicon::CODE);
     let session = session.pick(necronomicon);
 
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::CardSearchedToHand { code, .. } if code.as_str() == NECRONOMICON
+        Event::CardSearchedToHand { code, .. } if code.as_str() == the_necronomicon::CODE
     );
     assert_entered_with_three_horror(&session);
     assert_resolved_after_the_shuffle(&session);
@@ -317,21 +312,21 @@ fn fetched_by_old_book_of_lore_the_revelation_still_fires() {
 // choose and discard other assets under his or her control simultaneously
 // with the new asset entering the slot."*
 
-const TOTE_BAG: &str = "01008"; // two Tome-only hand slots
-const MAGNIFYING_GLASS: &str = "01030"; // Item. Tool. — single Hand
-const FLASHLIGHT: &str = "01087"; // Item. Tool. — single Hand
-const COVER_UP: &str = "01007"; // Task. — a weakness treachery, no slot symbol
+// `daisys_tote_bag::CODE`: two Tome-only hand slots
+// `magnifying_glass::CODE`: Item. Tool. — single Hand
+// `flashlight::CODE`: Item. Tool. — single Hand
+// `cover_up::CODE`: Task. — a weakness treachery, no slot symbol
 
 /// Daisy draws `top` off her deck from the turn menu, with `in_play` already
 /// in her play area.
 fn daisy_draws(top: &str, in_play: &[&str]) -> TestSession {
     board(
         seat(1)
-            .as_card(DAISY)
+            .as_card(daisy_walker::CODE)
             .at(HERE)
             .actions(3)
             .in_play(in_play.iter().copied())
-            .deck([top, GUTS, GUTS]),
+            .deck([top, guts::CODE, guts::CODE]),
     )
     .take(&TurnAction::Draw { investigator: INV })
 }
@@ -346,9 +341,12 @@ fn codes_in_play(session: &TestSession) -> Vec<&str> {
 
 #[test]
 fn entering_over_the_hand_limit_asks_which_hand_asset_to_discard() {
-    let session = daisy_draws(NECRONOMICON, &[MAGNIFYING_GLASS, FLASHLIGHT]);
-    let glass = session.state().in_play(INV, MAGNIFYING_GLASS);
-    let flashlight = session.state().in_play(INV, FLASHLIGHT);
+    let session = daisy_draws(
+        the_necronomicon::CODE,
+        &[magnifying_glass::CODE, flashlight::CODE],
+    );
+    let glass = session.state().in_play(INV, magnifying_glass::CODE);
+    let flashlight = session.state().in_play(INV, flashlight::CODE);
     assert_eq!(
         (
             session.offered_at(&OptionTarget::CardInstance(glass)),
@@ -367,10 +365,10 @@ fn entering_over_the_hand_limit_asks_which_hand_asset_to_discard() {
 
     session.assert_at_turn_menu(INV);
     assert_entered_with_three_horror(&session);
-    assert_eq!(codes_in_play(&session), vec![FLASHLIGHT]);
+    assert_eq!(codes_in_play(&session), vec![flashlight::CODE]);
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(MAGNIFYING_GLASS)],
+        vec![CardCode::new(magnifying_glass::CODE)],
     );
 }
 
@@ -381,20 +379,17 @@ fn entering_over_the_hand_limit_asks_which_hand_asset_to_discard() {
 fn fetched_over_the_hand_limit_it_makes_room_after_the_search() {
     let session = board(
         seat(1)
-            .as_card(DAISY)
+            .as_card(daisy_walker::CODE)
             .at(HERE)
             .resources(5)
-            .in_play([MAGNIFYING_GLASS, FLASHLIGHT])
-            .hand([LIBRARIAN])
-            .deck([GUTS, NECRONOMICON, GUTS]),
+            .in_play([magnifying_glass::CODE, flashlight::CODE])
+            .hand([research_librarian::CODE])
+            .deck([guts::CODE, the_necronomicon::CODE, guts::CODE]),
     )
-    .take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
-    let librarian = session.state().card(INV, LIBRARIAN);
+    .play(INV, research_librarian::CODE);
+    let librarian = session.state().card(INV, research_librarian::CODE);
     let session = session.pick(librarian);
-    let flashlight = session.state().in_play(INV, FLASHLIGHT);
+    let flashlight = session.state().in_play(INV, flashlight::CODE);
     assert_eq!(
         session.offered_at(&OptionTarget::CardInstance(flashlight)),
         1,
@@ -407,16 +402,19 @@ fn fetched_over_the_hand_limit_it_makes_room_after_the_search() {
     session.assert_at_turn_menu(INV);
     assert_entered_with_three_horror(&session);
     assert_resolved_after_the_shuffle(&session);
-    assert_eq!(codes_in_play(&session), vec![MAGNIFYING_GLASS, LIBRARIAN]);
+    assert_eq!(
+        codes_in_play(&session),
+        vec![magnifying_glass::CODE, research_librarian::CODE]
+    );
 }
 
 #[test]
 fn a_free_hand_slot_takes_it_without_a_prompt() {
-    let session = daisy_draws(NECRONOMICON, &[MAGNIFYING_GLASS]);
+    let session = daisy_draws(the_necronomicon::CODE, &[magnifying_glass::CODE]);
 
     session.assert_at_turn_menu(INV);
     assert_entered_with_three_horror(&session);
-    assert_eq!(codes_in_play(&session), vec![MAGNIFYING_GLASS]);
+    assert_eq!(codes_in_play(&session), vec![magnifying_glass::CODE]);
     assert!(session.state().investigators[&INV].discard.is_empty());
 }
 
@@ -425,13 +423,24 @@ fn a_free_hand_slot_takes_it_without_a_prompt() {
 /// fits there with both default hand slots full.
 #[test]
 fn a_free_tote_bag_slot_takes_it_without_a_prompt() {
-    let session = daisy_draws(NECRONOMICON, &[TOTE_BAG, MAGNIFYING_GLASS, FLASHLIGHT]);
+    let session = daisy_draws(
+        the_necronomicon::CODE,
+        &[
+            daisys_tote_bag::CODE,
+            magnifying_glass::CODE,
+            flashlight::CODE,
+        ],
+    );
 
     session.assert_at_turn_menu(INV);
     assert_entered_with_three_horror(&session);
     assert_eq!(
         codes_in_play(&session),
-        vec![TOTE_BAG, MAGNIFYING_GLASS, FLASHLIGHT]
+        vec![
+            daisys_tote_bag::CODE,
+            magnifying_glass::CODE,
+            flashlight::CODE
+        ]
     );
     assert!(session.state().investigators[&INV].discard.is_empty());
 }
@@ -441,17 +450,20 @@ fn a_free_tote_bag_slot_takes_it_without_a_prompt() {
 /// Cover Up into play in your threat area, with 3 clues on it."*
 #[test]
 fn a_slotless_threat_area_card_never_prompts() {
-    let session = daisy_draws(COVER_UP, &[MAGNIFYING_GLASS, FLASHLIGHT]);
+    let session = daisy_draws(cover_up::CODE, &[magnifying_glass::CODE, flashlight::CODE]);
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     let cover_up = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == COVER_UP)
+        .find(|c| c.code.as_str() == cover_up::CODE)
         .expect("Cover Up enters the threat area");
     assert_eq!(cover_up.clues, 3);
-    assert_eq!(codes_in_play(&session), vec![MAGNIFYING_GLASS, FLASHLIGHT]);
+    assert_eq!(
+        codes_in_play(&session),
+        vec![magnifying_glass::CODE, flashlight::CODE]
+    );
     assert!(inv.discard.is_empty());
 }
 
@@ -464,7 +476,7 @@ fn a_slotless_threat_area_card_never_prompts() {
 /// events.
 fn discard_the_necronomicon(session: &TestSession) -> (Result<(), NotLeft>, GameState, Vec<Event>) {
     let mut state = session.state().clone();
-    let necronomicon = state.in_play(INV, NECRONOMICON);
+    let necronomicon = state.in_play(INV, the_necronomicon::CODE);
     let mut left = Err(NotLeft::NotInPlay);
     let (outcome, events) = test_support::run_native(
         &mut state,
@@ -483,9 +495,9 @@ fn discard_the_necronomicon(session: &TestSession) -> (Result<(), NotLeft>, Game
 fn discarding_it_while_it_has_horror_is_refused() {
     let session = board(
         seat(1)
-            .as_card(DAISY)
+            .as_card(daisy_walker::CODE)
             .at(HERE)
-            .threat_area([(NECRONOMICON, horror(1))]),
+            .threat_area([(the_necronomicon::CODE, horror(1))]),
     );
 
     let (left, state, events) = discard_the_necronomicon(&session);
@@ -497,7 +509,7 @@ fn discarding_it_while_it_has_horror_is_refused() {
     let held = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == NECRONOMICON)
+        .find(|c| c.code.as_str() == the_necronomicon::CODE)
         .expect("it stays in the threat area");
     assert_eq!(held.accumulated_horror, 1, "with its horror still on it");
 }
@@ -505,14 +517,19 @@ fn discarding_it_while_it_has_horror_is_refused() {
 /// The prohibition lasts only *"while it has 1 or more horror on it"*.
 #[test]
 fn with_no_horror_on_it_it_can_be_discarded() {
-    let session = board(seat(1).as_card(DAISY).at(HERE).threat_area([NECRONOMICON]));
+    let session = board(
+        seat(1)
+            .as_card(daisy_walker::CODE)
+            .at(HERE)
+            .threat_area([the_necronomicon::CODE]),
+    );
 
     let (left, state, _) = discard_the_necronomicon(&session);
 
     assert_eq!(left, Ok(()));
     let inv = &state.investigators[&INV];
     assert!(inv.threat_area.is_empty());
-    assert_eq!(inv.discard, vec![CardCode::new(NECRONOMICON)]);
+    assert_eq!(inv.discard, vec![CardCode::new(the_necronomicon::CODE)]);
 }
 
 /// Daisy's 5 damage defeats her (health 5). Elimination removes The
@@ -523,23 +540,24 @@ fn with_no_horror_on_it_it_can_be_discarded() {
 fn eliminating_daisy_removes_it_while_it_has_horror() {
     let session = board(
         seat(1)
-            .as_card(DAISY)
+            .as_card(daisy_walker::CODE)
             .at(HERE)
-            .threat_area([(NECRONOMICON, horror(3))]),
+            .threat_area([(the_necronomicon::CODE, horror(3))]),
     )
     .take_damage(INV, 5);
 
     let inv = &session.state().investigators[&INV];
     assert!(inv.threat_area.is_empty(), "it left her threat area");
     assert!(
-        inv.removed_from_game.contains(&CardCode::new(NECRONOMICON)),
+        inv.removed_from_game
+            .contains(&CardCode::new(the_necronomicon::CODE)),
         "removed from the game, to her pile: {:?}",
         inv.removed_from_game
     );
     assert_event!(
         session.events(),
         Event::CardRemovedFromGame { code, from: Zone::ThreatArea }
-            if code.as_str() == NECRONOMICON
+            if code.as_str() == the_necronomicon::CODE
     );
 }
 
@@ -549,18 +567,13 @@ fn eliminating_daisy_removes_it_while_it_has_horror() {
 /// the Revelation, the cannot-leave-play constant and the token substitution),
 /// and check the engine took it.
 fn move_one_horror(session: TestSession) -> TestSession {
-    let action = TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(session.state().in_play(INV, NECRONOMICON)),
-        address: AbilityAddress::Printed(3),
-    };
-    let session = session.take(&action);
+    let session = session.activate(INV, the_necronomicon::CODE, 3);
     assert_eq!(session.rejection(), None, "activating The Necronomicon");
     session
 }
 
 fn horror_on_the_necronomicon(state: &GameState) -> u8 {
-    let necronomicon = state.in_play(INV, NECRONOMICON);
+    let necronomicon = state.in_play(INV, the_necronomicon::CODE);
     state.investigators[&INV]
         .threat_area
         .iter()
@@ -580,11 +593,11 @@ fn horror_on_the_necronomicon(state: &GameState) -> u8 {
 fn its_action_moves_one_horror_to_daisy() {
     let session = board(
         seat(1)
-            .as_card(DAISY)
+            .as_card(daisy_walker::CODE)
             .at(HERE)
-            .threat_area([(NECRONOMICON, horror(3))]),
+            .threat_area([(the_necronomicon::CODE, horror(3))]),
     );
-    let necronomicon = session.state().in_play(INV, NECRONOMICON);
+    let necronomicon = session.state().in_play(INV, the_necronomicon::CODE);
     let daisy = session.state().investigators[&INV]
         .investigator_card
         .instance_id;
@@ -614,9 +627,9 @@ fn its_action_moves_one_horror_to_daisy() {
 fn the_third_use_discards_it() {
     let session = board(
         seat(1)
-            .as_card(DAISY)
+            .as_card(daisy_walker::CODE)
             .at(HERE)
-            .threat_area([(NECRONOMICON, horror(3))]),
+            .threat_area([(the_necronomicon::CODE, horror(3))]),
     );
 
     let session = move_one_horror(move_one_horror(session));
@@ -628,12 +641,12 @@ fn the_third_use_discards_it() {
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert!(inv.threat_area.is_empty(), "it left her threat area");
-    assert_eq!(inv.discard, vec![CardCode::new(NECRONOMICON)]);
+    assert_eq!(inv.discard, vec![CardCode::new(the_necronomicon::CODE)]);
     assert_eq!(inv.horror(), 3, "all three horror moved to Daisy");
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::ThreatArea, to: DiscardPile::Investigator(INV) }
-            if code.as_str() == NECRONOMICON
+            if code.as_str() == the_necronomicon::CODE
     );
     assert_eq!(
         inv.actions_remaining, 1,
@@ -649,10 +662,10 @@ fn the_third_use_discards_it() {
 fn a_move_that_reaches_her_sanity_defeats_her() {
     let session = board(
         seat(1)
-            .as_card(DAISY)
+            .as_card(daisy_walker::CODE)
             .at(HERE)
             .harm(0, 8)
-            .threat_area([(NECRONOMICON, horror(3))]),
+            .threat_area([(the_necronomicon::CODE, horror(3))]),
     );
 
     let session = move_one_horror(session);
@@ -691,14 +704,13 @@ fn a_move_that_defeats_daisy_beside_two_others_leaves_her_enemy_to_the_lead() {
         .with_location(location(HERE))
         .with_seat(
             seat(1)
-                .as_card(DAISY)
+                .as_card(daisy_walker::CODE)
                 .at(HERE)
                 .harm(0, 8)
-                .threat_area([(NECRONOMICON, horror(3))]),
+                .threat_area([(the_necronomicon::CODE, horror(3))]),
         )
         .with_seat(seat(2).at(HERE))
         .with_seat(seat(3).at(HERE))
-        .with_seating([INV, agnes, roland])
         // A harmless attack of opportunity, so the move is what defeats her.
         .with_enemy(
             enemy(ENEMY)
@@ -728,7 +740,7 @@ fn a_move_that_defeats_daisy_beside_two_others_leaves_her_enemy_to_the_lead() {
     assert!(
         session.state().investigators[&INV]
             .removed_from_game
-            .contains(&CardCode::new(NECRONOMICON)),
+            .contains(&CardCode::new(the_necronomicon::CODE)),
         "elimination removed it from the game, so nothing was discarded",
     );
     assert_no_event!(session.events(), Event::CardDiscarded { .. });

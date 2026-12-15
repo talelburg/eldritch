@@ -24,31 +24,20 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::card_data::UseKind;
+use cards::impls::{
+    ancient_evils, crypt_chill, emergency_cache, guts, obscuring_fog, overpower, perception,
+    rotting_remains, scrying,
+};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, PromptNature, Responder};
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, DeckIndex, GameStateBuilder,
-    InvestigatorId, LocationId, Status,
+    CardCode, CardInstanceId, DeckIndex, GameStateBuilder, InvestigatorId, LocationId, Status,
 };
 use game_core::test_support::{location, seat, uses, BoardLookup as _, Seat, TestSession};
 
-const SCRYING: &str = "01061";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ELSEWHERE: LocationId = LocationId(11);
-
-/// Player cards for the deck, by name so a prompt's labels read as names.
-const EMERGENCY_CACHE: &str = "01088";
-const GUTS: &str = "01089";
-const PERCEPTION: &str = "01090";
-const OVERPOWER: &str = "01091";
-
-/// Encounter cards for the encounter deck.
-const ANCIENT_EVILS: &str = "01166";
-const CRYPT_CHILL: &str = "01167";
-const OBSCURING_FOG: &str = "01168";
-const ROTTING_REMAINS: &str = "01163";
 
 /// The deck decision's branches, in printed order.
 const INVESTIGATOR_DECK: usize = 0;
@@ -59,7 +48,7 @@ const ENCOUNTER_DECK: usize = 1;
 fn seer(deck: &[&str]) -> Seat {
     seat(1)
         .at(HERE)
-        .in_play([(SCRYING, uses(UseKind::Charges, 3))])
+        .in_play([(scrying::CODE, uses(UseKind::Charges, 3))])
         .deck(deck.iter().copied())
 }
 
@@ -76,15 +65,7 @@ fn board(investigator: Seat, encounter: &[&str]) -> TestSession {
 }
 
 fn scrying(session: &TestSession) -> CardInstanceId {
-    session.state().in_play(INV, SCRYING)
-}
-
-fn activate(scrying: CardInstanceId) -> TurnAction {
-    TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(scrying),
-        address: AbilityAddress::Printed(0),
-    }
+    session.state().in_play(INV, scrying::CODE)
 }
 
 /// The card `index` cards below the top of `investigator`'s deck: what a
@@ -111,11 +92,19 @@ fn codes(deck: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<CardCode> {
 
 #[test]
 fn reordering_your_deck_puts_the_chosen_order_on_top() {
-    let session = board(seer(&[EMERGENCY_CACHE, GUTS, PERCEPTION, OVERPOWER]), &[]);
+    let session = board(
+        seer(&[
+            emergency_cache::CODE,
+            guts::CODE,
+            perception::CODE,
+            overpower::CODE,
+        ]),
+        &[],
+    );
     let scrying = scrying(&session);
     let actions_before = session.state().investigators[&INV].actions_remaining;
 
-    let s = session.take(&activate(scrying));
+    let s = session.activate(INV, scrying::CODE, 0);
     assert_eq!(
         s.state().investigators[&INV].actions_remaining,
         actions_before - 1,
@@ -178,7 +167,12 @@ fn reordering_your_deck_puts_the_chosen_order_on_top() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].deck,
-        codes([PERCEPTION, EMERGENCY_CACHE, GUTS, OVERPOWER]),
+        codes([
+            perception::CODE,
+            emergency_cache::CODE,
+            guts::CODE,
+            overpower::CODE
+        ]),
         "the chosen order is on top; the card below the top 3 is untouched",
     );
 }
@@ -186,12 +180,18 @@ fn reordering_your_deck_puts_the_chosen_order_on_top() {
 #[test]
 fn reordering_the_encounter_deck_works_the_same() {
     let session = board(
-        seer(&[EMERGENCY_CACHE]),
-        &[ANCIENT_EVILS, CRYPT_CHILL, OBSCURING_FOG, ROTTING_REMAINS],
+        seer(&[emergency_cache::CODE]),
+        &[
+            ancient_evils::CODE,
+            crypt_chill::CODE,
+            obscuring_fog::CODE,
+            rotting_remains::CODE,
+        ],
     );
-    let scrying = scrying(&session);
 
-    let s = session.take(&activate(scrying)).pick_nth(ENCOUNTER_DECK);
+    let s = session
+        .activate(INV, scrying::CODE, 0)
+        .pick_nth(ENCOUNTER_DECK);
     assert_eq!(
         s.offered_labels(),
         ["Ancient Evils", "Crypt Chill", "Obscuring Fog"]
@@ -214,21 +214,27 @@ fn reordering_the_encounter_deck_works_the_same() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().encounter_deck.iter().cloned().collect::<Vec<_>>(),
-        codes([CRYPT_CHILL, OBSCURING_FOG, ANCIENT_EVILS, ROTTING_REMAINS]),
+        codes([
+            crypt_chill::CODE,
+            obscuring_fog::CODE,
+            ancient_evils::CODE,
+            rotting_remains::CODE
+        ]),
     );
     assert_eq!(
         s.state().investigators[&INV].deck,
-        codes([EMERGENCY_CACHE]),
+        codes([emergency_cache::CODE]),
         "your own deck is untouched",
     );
 }
 
 #[test]
 fn a_deck_of_two_cards_takes_one_pick() {
-    let session = board(seer(&[GUTS, PERCEPTION]), &[]);
-    let scrying = scrying(&session);
+    let session = board(seer(&[guts::CODE, perception::CODE]), &[]);
 
-    let s = session.take(&activate(scrying)).pick_nth(INVESTIGATOR_DECK);
+    let s = session
+        .activate(INV, scrying::CODE, 0)
+        .pick_nth(INVESTIGATOR_DECK);
     assert_eq!(s.offered_labels(), ["Guts", "Perception"]);
     assert_eq!(
         s.prompt().target,
@@ -243,7 +249,7 @@ fn a_deck_of_two_cards_takes_one_pick() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].deck,
-        codes([PERCEPTION, GUTS])
+        codes([perception::CODE, guts::CODE])
     );
 }
 
@@ -258,7 +264,6 @@ fn board_with(seer: Seat, other: Seat) -> TestSession {
         .with_location(location(ELSEWHERE))
         .with_seat(seer)
         .with_seat(other)
-        .with_seating([INV, ROLAND])
         .open_turn(INV)
         .session()
 }
@@ -270,12 +275,15 @@ fn board_with(seer: Seat, other: Seat) -> TestSession {
 #[test]
 fn the_investigator_deck_branch_asks_which_investigator() {
     let session = board_with(
-        seer(&[EMERGENCY_CACHE, GUTS, PERCEPTION]),
-        seat(2).at(ELSEWHERE).deck([OVERPOWER, GUTS, PERCEPTION]),
+        seer(&[emergency_cache::CODE, guts::CODE, perception::CODE]),
+        seat(2)
+            .at(ELSEWHERE)
+            .deck([overpower::CODE, guts::CODE, perception::CODE]),
     );
-    let scrying = scrying(&session);
 
-    let s = session.take(&activate(scrying)).pick_nth(INVESTIGATOR_DECK);
+    let s = session
+        .activate(INV, scrying::CODE, 0)
+        .pick_nth(INVESTIGATOR_DECK);
 
     assert_eq!(s.prompt().prompt, "Choose an investigator");
     assert_eq!(s.prompt().nature, PromptNature::Selection);
@@ -293,14 +301,18 @@ fn the_investigator_deck_branch_asks_which_investigator() {
 #[test]
 fn reordering_another_investigators_deck_leaves_yours_untouched() {
     let session = board_with(
-        seer(&[EMERGENCY_CACHE, GUTS, PERCEPTION]),
-        seat(2)
-            .at(HERE)
-            .deck([OVERPOWER, GUTS, PERCEPTION, EMERGENCY_CACHE]),
+        seer(&[emergency_cache::CODE, guts::CODE, perception::CODE]),
+        seat(2).at(HERE).deck([
+            overpower::CODE,
+            guts::CODE,
+            perception::CODE,
+            emergency_cache::CODE,
+        ]),
     );
-    let scrying = scrying(&session);
 
-    let s = session.take(&activate(scrying)).pick_nth(INVESTIGATOR_DECK);
+    let s = session
+        .activate(INV, scrying::CODE, 0)
+        .pick_nth(INVESTIGATOR_DECK);
     let roland = s.state().investigator_card(ROLAND);
     let s = s.pick(roland);
     assert_eq!(
@@ -329,12 +341,17 @@ fn reordering_another_investigators_deck_leaves_yours_untouched() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&ROLAND].deck,
-        codes([PERCEPTION, OVERPOWER, GUTS, EMERGENCY_CACHE]),
+        codes([
+            perception::CODE,
+            overpower::CODE,
+            guts::CODE,
+            emergency_cache::CODE
+        ]),
         "Roland's top 3 are in the picked order",
     );
     assert_eq!(
         s.state().investigators[&INV].deck,
-        codes([EMERGENCY_CACHE, GUTS, PERCEPTION]),
+        codes([emergency_cache::CODE, guts::CODE, perception::CODE]),
         "the seer's own deck is untouched",
     );
 }
@@ -343,12 +360,15 @@ fn reordering_another_investigators_deck_leaves_yours_untouched() {
 #[test]
 fn picking_yourself_reorders_your_own_deck() {
     let session = board_with(
-        seer(&[EMERGENCY_CACHE, GUTS, PERCEPTION]),
-        seat(2).at(HERE).deck([OVERPOWER, GUTS, PERCEPTION]),
+        seer(&[emergency_cache::CODE, guts::CODE, perception::CODE]),
+        seat(2)
+            .at(HERE)
+            .deck([overpower::CODE, guts::CODE, perception::CODE]),
     );
-    let scrying = scrying(&session);
 
-    let s = session.take(&activate(scrying)).pick_nth(INVESTIGATOR_DECK);
+    let s = session
+        .activate(INV, scrying::CODE, 0)
+        .pick_nth(INVESTIGATOR_DECK);
     let seer = s.state().investigator_card(INV);
     let s = s.pick(seer);
     assert_eq!(
@@ -363,11 +383,11 @@ fn picking_yourself_reorders_your_own_deck() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].deck,
-        codes([GUTS, PERCEPTION, EMERGENCY_CACHE]),
+        codes([guts::CODE, perception::CODE, emergency_cache::CODE]),
     );
     assert_eq!(
         s.state().investigators[&ROLAND].deck,
-        codes([OVERPOWER, GUTS, PERCEPTION]),
+        codes([overpower::CODE, guts::CODE, perception::CODE]),
         "Roland's deck is untouched",
     );
 }
@@ -379,15 +399,16 @@ fn picking_yourself_reorders_your_own_deck() {
 #[test]
 fn an_eliminated_investigator_is_not_offered() {
     let session = board_with(
-        seer(&[EMERGENCY_CACHE, GUTS, PERCEPTION]),
+        seer(&[emergency_cache::CODE, guts::CODE, perception::CODE]),
         seat(2)
             .at(HERE)
-            .deck([OVERPOWER, GUTS, PERCEPTION])
+            .deck([overpower::CODE, guts::CODE, perception::CODE])
             .status(Status::Defeated),
     );
-    let scrying = scrying(&session);
 
-    let s = session.take(&activate(scrying)).pick_nth(INVESTIGATOR_DECK);
+    let s = session
+        .activate(INV, scrying::CODE, 0)
+        .pick_nth(INVESTIGATOR_DECK);
 
     assert_eq!(
         s.offered_labels(),
@@ -397,13 +418,15 @@ fn an_eliminated_investigator_is_not_offered() {
 
 #[test]
 fn a_deck_of_one_card_takes_no_pick() {
-    let session = board(seer(&[GUTS]), &[]);
+    let session = board(seer(&[guts::CODE]), &[]);
     let scrying = scrying(&session);
 
-    let s = session.take(&activate(scrying)).pick_nth(INVESTIGATOR_DECK);
+    let s = session
+        .activate(INV, scrying::CODE, 0)
+        .pick_nth(INVESTIGATOR_DECK);
 
     s.assert_at_turn_menu(INV);
-    assert_eq!(s.state().investigators[&INV].deck, codes([GUTS]));
+    assert_eq!(s.state().investigators[&INV].deck, codes([guts::CODE]));
     let card = s.state().investigators[&INV]
         .cards_in_play
         .iter()

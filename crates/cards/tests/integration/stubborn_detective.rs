@@ -28,6 +28,7 @@
 //! / \[`elder_sign`\] effect: +1 for each clue on your location."*
 
 use card_dsl::dsl::{self, Ability, GrantTarget, InvestigatorTarget, SkillTestKind};
+use cards::impls::{emergency_cache, roland_banks, stubborn_detective};
 use cards::TEST_REGISTRY;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::{self, TurnAction};
@@ -44,10 +45,8 @@ use game_core::test_support::{enemy, location, seat, Printed, Seat, StagedEnemy,
 
 use game_core::{assert_event, assert_no_event};
 
-const STUBBORN_DETECTIVE: &str = "01103";
-const ROLAND: &str = "01001";
-/// Filler for the decks, so no draw runs a deck out.
-const FILLER: &str = "01088";
+// `emergency_cache::CODE`: Filler for the decks, so no draw runs a deck out.
+
 /// A location that grants Roland Banks a one-action activation, so a granted
 /// ability can be told from a printed one. A probe of the grant primitive, not
 /// a printed card (ADR 0016).
@@ -65,7 +64,7 @@ const GHOUL: EnemyId = EnemyId(60);
 fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
     if code.as_str() == GRANTS_ROLAND {
         return Some(vec![dsl::constant(dsl::grant(
-            GrantTarget::Card(ROLAND.to_owned()),
+            GrantTarget::Card(roland_banks::CODE.to_owned()),
             None,
             vec![dsl::activated(
                 1,
@@ -93,7 +92,7 @@ const REGISTRIES: Registries = Registries {
 /// by accident: the constant reads where he is, not whether he is ready.
 fn the_detective(at: LocationId, bearer: InvestigatorId) -> StagedEnemy<Printed> {
     enemy(DETECTIVE)
-        .as_card(STUBBORN_DETECTIVE)
+        .as_card(stubborn_detective::CODE)
         .owner(Owner::Investigator(bearer))
         .at(at)
 }
@@ -115,7 +114,7 @@ fn two_rooms(token: ChaosToken) -> GameStateBuilder {
 /// Roland at HERE, engaged with the ghoul, Stubborn Detective at `detective_at`.
 fn roland_engaged_with_a_ghoul(detective_at: LocationId) -> GameState {
     two_rooms(ChaosToken::Numeric(0))
-        .with_seat(seat(INV.0).as_card(ROLAND).at(HERE))
+        .with_seat(seat(INV.0).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(a_ghoul().engaged_with(INV))
         .with_enemy(the_detective(detective_at, INV).exhausted())
         .open_turn(INV)
@@ -193,7 +192,7 @@ fn rolands_reaction_is_offered_with_the_detective_elsewhere() {
 fn rolands_elder_sign_contributes_nothing_with_the_detective_at_his_location() {
     let session = elder_sign_test(
         two_rooms(ChaosToken::ElderSign)
-            .with_seat(seat(INV.0).as_card(ROLAND).at(HERE))
+            .with_seat(seat(INV.0).as_card(roland_banks::CODE).at(HERE))
             .with_enemy(the_detective(HERE, INV).exhausted())
             .open_turn(INV)
             .session(),
@@ -208,7 +207,7 @@ fn rolands_elder_sign_contributes_nothing_with_the_detective_at_his_location() {
 /// Roland at HERE with the Detective, and `there_enemy` waiting at THERE.
 fn roland_beside_the_detective(token: ChaosToken, there_enemy: Option<StagedEnemy>) -> TestSession {
     let mut builder = two_rooms(token)
-        .with_seat(seat(INV.0).as_card(ROLAND).at(HERE))
+        .with_seat(seat(INV.0).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(the_detective(HERE, INV).exhausted());
     if let Some(enemy) = there_enemy {
         builder = builder.with_enemy(enemy.at(THERE));
@@ -265,9 +264,8 @@ fn once_roland_moves_away_his_elder_sign_works_again() {
 #[test]
 fn a_second_investigator_at_his_location_is_blanked_too() {
     let state = two_rooms(ChaosToken::Numeric(0))
-        .with_seat(seat(INV.0).at(THERE).deck([FILLER]))
-        .with_seat(seat(OTHER.0).as_card(ROLAND).at(HERE))
-        .with_seating([INV, OTHER])
+        .with_seat(seat(INV.0).at(THERE).deck([emergency_cache::CODE]))
+        .with_seat(seat(OTHER.0).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(a_ghoul().engaged_with(OTHER))
         .with_enemy(the_detective(HERE, INV).exhausted())
         .open_turn(OTHER)
@@ -291,7 +289,7 @@ fn a_granted_ability_on_a_blanked_investigator_still_works() {
     let session = GameStateBuilder::new()
         .with_registries(REGISTRIES)
         .with_location(location(HERE).code(GRANTS_ROLAND).connections([THERE]))
-        .with_seat(seat(INV.0).as_card(ROLAND).at(HERE))
+        .with_seat(seat(INV.0).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(the_detective(HERE, INV).exhausted())
         .open_turn(INV)
         .session();
@@ -354,7 +352,7 @@ fn skills_health_sanity_and_traits_read_unchanged_while_blanked() {
 #[test]
 fn rolands_reaction_is_offered_after_he_defeats_the_detective() {
     let state = two_rooms(ChaosToken::Numeric(0))
-        .with_seat(seat(INV.0).as_card(ROLAND).at(HERE))
+        .with_seat(seat(INV.0).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(the_detective(HERE, INV).damage(1).engaged_with(INV))
         .open_turn(INV)
         .build();
@@ -384,7 +382,11 @@ fn drawn_by_its_bearer_it_spawns_engaged_with_them() {
     let session = GameStateBuilder::new()
         .with_registries(REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(seat(INV.0).at(HERE).deck([STUBBORN_DETECTIVE, FILLER]))
+        .with_seat(
+            seat(INV.0)
+                .at(HERE)
+                .deck([stubborn_detective::CODE, emergency_cache::CODE]),
+        )
         .open_turn(INV)
         .session()
         .take(&TurnAction::Draw { investigator: INV });
@@ -394,7 +396,7 @@ fn drawn_by_its_bearer_it_spawns_engaged_with_them() {
         .state()
         .enemies
         .values()
-        .filter(|e| e.code.as_str() == STUBBORN_DETECTIVE);
+        .filter(|e| e.code.as_str() == stubborn_detective::CODE);
     let detective = found.next().expect("Stubborn Detective is in play");
     assert!(found.next().is_none(), "one Stubborn Detective");
     assert_eq!(detective.current_location, Some(HERE));
@@ -412,9 +414,16 @@ fn hunting(bearer: Seat, other: Seat) -> TestSession {
         .with_location(location(THERE).connections([HERE, C]))
         .with_location(location(C).connections([THERE, D]))
         .with_location(location(D).connections([C]))
-        .with_seat(bearer.at(D).deck([FILLER, FILLER]))
-        .with_seat(other.at(THERE).deck([FILLER, FILLER]))
-        .with_seating([INV, OTHER])
+        .with_seat(
+            bearer
+                .at(D)
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
+        )
+        .with_seat(
+            other
+                .at(THERE)
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
+        )
         .with_enemy(the_detective(THERE, INV))
         .turns_taken([INV])
         .open_turn(OTHER)

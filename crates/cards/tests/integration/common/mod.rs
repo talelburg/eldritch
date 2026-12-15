@@ -1,11 +1,11 @@
 //! Shared helpers for the card integration tests.
 
+use cards::impls::attic;
 use cards::TEST_REGISTRIES;
 use game_core::state::{Assignment, DealDamageFrame, EnemyId, LocationId};
 use game_core::test_support::{enemy, location, StagedEnemy, TestSession};
 
-/// The Attic 01113: *"**Forced** - After you enter the Attic: Take 1 horror."*
-const ATTIC: &str = "01113";
+// The Attic 01113: *"**Forced** - After you enter the Attic: Take 1 horror."*
 
 /// Put the Attic 01113 into play on `session`'s board, revealed and connected
 /// both ways to each of `connected_to`, and return the session with the id it
@@ -19,7 +19,7 @@ pub(crate) fn with_attic(
         let id = state.location_ids.mint();
         state.place(
             location(id)
-                .as_card(ATTIC)
+                .as_card(attic::CODE)
                 .connections(connected_to.to_vec()),
             TEST_REGISTRIES,
         );

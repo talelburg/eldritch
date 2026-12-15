@@ -13,6 +13,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::machete;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -24,7 +25,6 @@ use game_core::state::{
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
 
-const MACHETE: &str = "01020";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
@@ -46,7 +46,7 @@ fn board_with(engaged: u32, unengaged: u32) -> GameStateBuilder {
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Combat, 4)
-                .in_play([MACHETE]),
+                .in_play([machete::CODE]),
         )
         .with_location(location(HERE))
         .open_turn(INV)
@@ -67,7 +67,7 @@ fn board_with(engaged: u32, unengaged: u32) -> GameStateBuilder {
 fn machete_fight(state: &GameState) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(state.in_play(INV, MACHETE)),
+        source: AbilitySource::InPlay(state.in_play(INV, machete::CODE)),
         address: AbilityAddress::Printed(0),
     }
 }

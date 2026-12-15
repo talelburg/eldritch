@@ -17,6 +17,7 @@
 //! refuses.
 
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
+use cards::impls::holy_rosary;
 use cards::TEST_REGISTRY;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::{self, TurnAction};
@@ -34,11 +35,10 @@ use game_core::{assert_event, assert_event_sequence, assert_no_event};
 const FAST_PROBE: &str = "_take_harm_fast";
 /// *"\[action\] Take 1 horror: gain 1 resource."* Refused at validation.
 const ACTION_PROBE: &str = "_take_harm_action";
-/// Holy Rosary 01059: sanity 2, no health. The sanity-bearing soaker.
-const HOLY_ROSARY: &str = "01059";
+
+// Holy Rosary 01059: sanity 2, no health. The sanity-bearing soaker.
 
 const INV: InvestigatorId = InvestigatorId(1);
-const INV2: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(101);
 
 fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
@@ -93,11 +93,11 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
                 .at(HERE)
                 .actions(3)
                 .resources(0)
-                .in_play([FAST_PROBE, HOLY_ROSARY]),
+                .in_play([FAST_PROBE, holy_rosary::CODE]),
         )
         .open_turn(INV)
         .build();
-    let rosary = state.in_play(INV, HOLY_ROSARY);
+    let rosary = state.in_play(INV, holy_rosary::CODE);
     let action = activate(&state, FAST_PROBE);
     let session = TestSession::new(state, REGISTRIES).take(&action);
 
@@ -175,7 +175,6 @@ fn a_lethal_harm_cost_eliminates_the_payer_and_the_effect_does_not_resolve() {
                 .in_play([FAST_PROBE]),
         )
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, INV2])
         .open_turn(INV)
         .build();
     let probe = state.in_play(INV, FAST_PROBE);
@@ -214,11 +213,11 @@ fn a_harm_cost_soaked_by_an_asset_is_still_paid() {
                 .at(HERE)
                 .actions(3)
                 .resources(0)
-                .in_play([FAST_PROBE, HOLY_ROSARY]),
+                .in_play([FAST_PROBE, holy_rosary::CODE]),
         )
         .open_turn(INV)
         .build();
-    let rosary = state.in_play(INV, HOLY_ROSARY);
+    let rosary = state.in_play(INV, holy_rosary::CODE);
     let action = activate(&state, FAST_PROBE);
     let session = TestSession::new(state, REGISTRIES)
         .take(&action)

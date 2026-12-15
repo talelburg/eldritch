@@ -11,12 +11,10 @@
 //! your location."*, with an enemy beside it, keeps each window standing so a
 //! test can see which one is open.
 
+use cards::impls::beat_cop;
 use cards::TEST_REGISTRIES;
 use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId, LocationId, PhaseStep};
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
-
-/// Beat Cop 01018.
-const BEAT_COP: &str = "01018";
 
 const A: InvestigatorId = InvestigatorId(1);
 const B: InvestigatorId = InvestigatorId(2);
@@ -29,9 +27,8 @@ fn investigation_begins() -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_seat(seat(1).at(HERE))
-        .with_seat(seat(2).at(HERE).in_play([BEAT_COP]))
-        .with_seating([A, B])
+        .with_seat(seat(A.0).at(HERE))
+        .with_seat(seat(B.0).at(HERE).in_play([beat_cop::CODE]))
         .with_enemy(test_support::enemy(GHOUL).health(3).at(HERE))
         .beginning_investigation_phase()
         .session()
@@ -41,7 +38,10 @@ fn investigation_begins() -> TestSession {
 fn the_post_2_1_window_comes_before_the_first_choice() {
     let session = investigation_begins();
     session.assert_at_player_window(PhaseStep::InvestigationBegins);
-    assert_eq!(session.offered_at(&session.state().card(B, BEAT_COP)), 1);
+    assert_eq!(
+        session.offered_at(&session.state().card(B, beat_cop::CODE)),
+        1
+    );
     assert_eq!(session.state().active_investigator, None);
 
     session.skip().choose_turn(B).skip().assert_at_turn_menu(B);
@@ -51,7 +51,10 @@ fn the_post_2_1_window_comes_before_the_first_choice() {
 fn the_post_2_2_window_opens_after_the_chosen_turn_begins() {
     let session = investigation_begins().skip().choose_turn(B);
     session.assert_at_player_window(PhaseStep::TurnPlayerWindow);
-    assert_eq!(session.offered_at(&session.state().card(B, BEAT_COP)), 1);
+    assert_eq!(
+        session.offered_at(&session.state().card(B, beat_cop::CODE)),
+        1
+    );
     assert_eq!(session.state().active_investigator, Some(B));
 
     session.skip().assert_at_turn_menu(B);
