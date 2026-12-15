@@ -422,8 +422,9 @@ impl GameStateBuilder {
         self
     }
 
-    /// Add the investigator `seat` describes, minting instance ids for the
-    /// cards it places. Minting continues past every id already staged on the
+    /// Add the investigator `seat` describes and seat them in the next seat
+    /// (see [`with_investigator`](GameStateBuilder::with_investigator)),
+    /// minting instance ids for the cards it places. Minting continues past every id already staged on the
     /// builder and every [`in_play_as`](Seat::in_play_as) id, and
     /// [`build`](GameStateBuilder::build) seeds the state's counter past them
     /// all. A card staged *after* this seat, with a hand-picked id a seat
@@ -488,21 +489,5 @@ impl GameStateBuilder {
             }
         }
         self.with_investigator(investigator)
-    }
-
-    /// Seat `first` then `second`, with `second` the lead, so player order
-    /// runs `second`, `first`: the table a test needs to tell the lead from
-    /// the first seat.
-    pub fn with_two_seats_led_by_the_second(
-        self,
-        first: impl Into<Seat<AnyKind>>,
-        second: impl Into<Seat<AnyKind>>,
-    ) -> Self {
-        let (first, second) = (first.into(), second.into());
-        let order = [first.investigator.id, second.investigator.id];
-        self.with_seat(first)
-            .with_seat(second)
-            .with_seating(order)
-            .with_lead(order[1])
     }
 }

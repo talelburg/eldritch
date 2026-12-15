@@ -351,7 +351,6 @@ fn lead_alone() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(seat(1).deck(["filler-card"]))
-        .with_seating([INV])
 }
 
 /// End the Enemy phase for real — step 3.4, staged with
@@ -959,7 +958,6 @@ fn upkeep_phase_end_forced_resolves_before_the_round_end() {
             .with_registries(registries())
             .with_seat(seat(1).at(HERE))
             .with_location(location(HERE))
-            .with_seating([INV])
             .ending_upkeep_phase(),
         Some(UPKEEP_END_ACT),
         Some(ROUND_END_AGENDA),

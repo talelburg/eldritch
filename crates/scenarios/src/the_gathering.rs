@@ -26,6 +26,7 @@
 
 use card_dsl::card_data::CardKind;
 use card_dsl::dsl::{self, IntExpr, InvestigatorTarget, TokenOutcome};
+use cards::codes;
 use cards::generated::traits::GHOUL;
 use cards::impls::{
     ancient_evils, attic, cellar, crypt_chill, dissonant_voices, frozen_in_fear, grasping_hands,
@@ -52,13 +53,13 @@ use game_core::state::{Act, Agenda, CardCode, ChaosBag, ChaosToken, GameState, G
 const ENCOUNTER_DECK_CODES: &[&str] = &[
     // The Gathering (own set) — encounter enemies only (Ghoul Priest +
     // Lita are set aside).
-    "01118", // Flesh-Eater
-    "01119", // Icy Ghoul
+    codes::FLESH_EATER,
+    codes::ICY_GHOUL,
     // Rats
-    "01159", // Swarm of Rats
+    codes::SWARM_OF_RATS,
     // Ghouls
-    "01160", // Ghoul Minion
-    "01161", // Ravenous Ghoul
+    codes::GHOUL_MINION,
+    codes::RAVENOUS_GHOUL,
     grasping_hands::CODE,
     // Striking Fear
     rotting_remains::CODE,
@@ -84,10 +85,6 @@ fn encounter_quantity(code: &str) -> u8 {
 
 /// String id used to look this module up in [`crate::REGISTRY`].
 pub const ID: &str = "the-gathering";
-
-/// The Hallway (01112). It has no card module yet, so its code is named here
-/// rather than taken from one.
-const HALLWAY: &str = "01112";
 
 /// The verified Standard-difficulty Night of the Zealot chaos bag (16
 /// tokens). Source: `data/campaign-guides/SOURCE.md` (campaign guide
@@ -185,9 +182,9 @@ fn resolve_symbol(token: ChaosToken, cx: &SymbolCtx) -> TokenOutcome {
 /// Study"*, and the act's reverse removes it from the game when the rest
 /// of the house arrives.
 pub const LAYOUT: LocationLayout = &[
-    (HALLWAY, attic::CODE),
-    (HALLWAY, cellar::CODE),
-    (HALLWAY, parlor::CODE),
+    (codes::HALLWAY, attic::CODE),
+    (codes::HALLWAY, cellar::CODE),
+    (codes::HALLWAY, parlor::CODE),
 ];
 
 /// Build The Gathering's initial [`GameState`], with no investigators seated.
@@ -214,7 +211,7 @@ pub fn setup() -> GameState {
     // the engine; stats (shroud/clues) come from the metadata. The Study
     // starts in play (isolated — Act 1 is "trapped in the Study").
     let meta = |code: &str| cards::by_code(code).expect("Gathering card in corpus");
-    let study = state.add_location(meta("01111"));
+    let study = state.add_location(meta(codes::STUDY));
     state.starting_location = Some(study);
 
     // Set aside by code only, in one zone: the Hallway hub +
@@ -226,11 +223,11 @@ pub fn setup() -> GameState {
     // then Lita Chantler (01117), whom the same reverse puts into play in the
     // Parlor under no investigator's control.
     for code in [
-        HALLWAY,
+        codes::HALLWAY,
         attic::CODE,
         cellar::CODE,
         parlor::CODE,
-        "01116",
+        codes::GHOUL_PRIEST,
         lita_chantler::CODE,
     ] {
         state.add_set_aside_card(meta(code));
@@ -345,7 +342,7 @@ mod tests {
         // In play: only the Study (Act-1 board).
         assert_eq!(s.locations.len(), 1);
         let study = &s.locations[&s.starting_location.unwrap()];
-        assert_eq!(study.code, CardCode("01111".into()));
+        assert_eq!(study.code, CardCode(codes::STUDY.into()));
         assert!(study.connections.is_empty(), "Study is isolated");
         // Set aside: the four rooms, the Ghoul Priest and Lita Chantler,
         // codes only. No LocationId is minted for a room until it enters play,
@@ -355,7 +352,14 @@ mod tests {
                 .iter()
                 .map(|c| c.as_str().to_owned())
                 .collect::<Vec<_>>(),
-            ["01112", "01113", "01114", "01115", "01116", "01117"],
+            [
+                codes::HALLWAY,
+                attic::CODE,
+                cellar::CODE,
+                parlor::CODE,
+                codes::GHOUL_PRIEST,
+                lita_chantler::CODE
+            ],
         );
         assert_eq!(
             s.location_ids.peek(),
@@ -373,10 +377,16 @@ mod tests {
         // rest of the house arrives.
         assert_eq!(
             LAYOUT,
-            [("01112", "01113"), ("01112", "01114"), ("01112", "01115")],
+            [
+                (codes::HALLWAY, attic::CODE),
+                (codes::HALLWAY, cellar::CODE),
+                (codes::HALLWAY, parlor::CODE)
+            ],
         );
         assert!(
-            !LAYOUT.iter().any(|(a, b)| *a == "01111" || *b == "01111"),
+            !LAYOUT
+                .iter()
+                .any(|(a, b)| *a == codes::STUDY || *b == codes::STUDY),
             "the Study connects to nothing",
         );
     }
@@ -384,7 +394,7 @@ mod tests {
     #[test]
     fn act_three_advances_on_objective_not_clues() {
         let s = setup();
-        assert_eq!(s.act_deck[2].code.as_str(), "01110");
+        assert_eq!(s.act_deck[2].code.as_str(), what_have_you_done::CODE);
         assert_eq!(
             s.act_deck[2].printed_clues, None,
             "01110 advances on Ghoul-Priest-defeat, not clues"
@@ -400,7 +410,10 @@ mod tests {
     fn setup_seeds_act_and_agenda_decks_ending_in_their_terminal_cards() {
         let s = setup();
         let act_codes: Vec<_> = s.act_deck.iter().map(|a| a.code.as_str()).collect();
-        assert_eq!(act_codes, ["01108", "01109", "01110"]);
+        assert_eq!(
+            act_codes,
+            [trapped::CODE, the_barrier::CODE, what_have_you_done::CODE]
+        );
         assert_eq!(
             s.act_deck[0].printed_clues,
             Some(ClueValue::PerInvestigator(2))
@@ -415,7 +428,14 @@ mod tests {
         // in `cards::what_have_you_done`.
 
         let agenda_codes: Vec<_> = s.agenda_deck.iter().map(|a| a.code.as_str()).collect();
-        assert_eq!(agenda_codes, ["01105", "01106", "01107"]);
+        assert_eq!(
+            agenda_codes,
+            [
+                whats_going_on::CODE,
+                rise_of_the_ghouls::CODE,
+                theyre_getting_out::CODE
+            ]
+        );
         assert_eq!(
             s.agenda_deck
                 .iter()
@@ -467,18 +487,18 @@ mod tests {
             *counts.entry(code.as_str()).or_default() += 1;
         }
         let expected = [
-            ("01118", 1usize),
-            ("01119", 1), // The Gathering enemies (Flesh-Eater, Icy Ghoul)
-            ("01159", 3), // Rats
-            ("01160", 3),
-            ("01161", 1),
-            ("01162", 3), // Ghouls
-            ("01163", 3),
-            ("01164", 2),
-            ("01165", 2), // Striking Fear
-            ("01166", 3), // Ancient Evils
-            ("01167", 2),
-            ("01168", 2), // Chilling Cold
+            (codes::FLESH_EATER, 1usize),
+            (codes::ICY_GHOUL, 1), // The Gathering enemies (Flesh-Eater, Icy Ghoul)
+            (codes::SWARM_OF_RATS, 3), // Rats
+            (codes::GHOUL_MINION, 3),
+            (codes::RAVENOUS_GHOUL, 1),
+            (grasping_hands::CODE, 3), // Ghouls
+            (rotting_remains::CODE, 3),
+            (frozen_in_fear::CODE, 2),
+            (dissonant_voices::CODE, 2), // Striking Fear
+            (ancient_evils::CODE, 3),    // Ancient Evils
+            (crypt_chill::CODE, 2),
+            (obscuring_fog::CODE, 2), // Chilling Cold
         ];
         let mut total = 0;
         for (code, qty) in expected {
@@ -496,11 +516,15 @@ mod tests {
         );
         // Set-aside cards are NOT shuffled into the encounter deck.
         assert!(
-            !state.encounter_deck.contains(&CardCode("01116".into())),
+            !state
+                .encounter_deck
+                .contains(&CardCode(codes::GHOUL_PRIEST.into())),
             "Ghoul Priest (01116) is set aside",
         );
         assert!(
-            !state.encounter_deck.contains(&CardCode("01117".into())),
+            !state
+                .encounter_deck
+                .contains(&CardCode(lita_chantler::CODE.into())),
             "Lita Chantler (01117) is set aside",
         );
     }

@@ -16,9 +16,9 @@
 //! # let registries = test_support::TEST_REGISTRIES;
 //!
 //! let state = GameStateBuilder::new()
+//!     // Seated in the order added: investigator 1 leads.
 //!     .with_investigator(test_support::test_investigator(1))
 //!     .with_investigator(test_support::test_investigator(2))
-//!     .with_seating([InvestigatorId(1), InvestigatorId(2)])
 //!     .with_location(location(10))
 //!     // Investigation phase, investigator 1 active, their turn menu up.
 //!     .open_turn(InvestigatorId(1))
@@ -94,6 +94,8 @@ pub struct GameStateBuilder {
     hand_size_discard_pending: Option<HandSizeDiscard>,
     open_windows: Vec<Continuation>,
     phase_anchor: Option<Continuation>,
+    starting_location: Option<LocationId>,
+    interactive_acknowledge: bool,
     /// Who has taken a turn this Investigation phase
     /// ([`turns_taken`](Self::turns_taken)). Kept apart from `phase_anchor`
     /// and written onto it in `build`, so it composes with
@@ -144,6 +146,8 @@ impl GameStateBuilder {
             hand_size_discard_pending: None,
             open_windows: Vec::new(),
             phase_anchor: None,
+            starting_location: None,
+            interactive_acknowledge: false,
             turns_taken: Vec::new(),
             investigator_turn: None,
             engagements: Vec::new(),
@@ -153,18 +157,30 @@ impl GameStateBuilder {
         }
     }
 
-    /// Add an investigator to the state. Replaces any existing entry
-    /// with the same id.
+    /// Add an investigator to the state and seat them: each investigator
+    /// added takes the next seat, so the seating is the order they were added
+    /// and the first seat leads unless [`with_lead`](Self::with_lead) names
+    /// another. Replaces any existing entry with the same id, keeping their
+    /// seat.
     pub fn with_investigator(mut self, investigator: Investigator) -> Self {
+        self.seat(investigator.id);
         self.investigators.insert(investigator.id, investigator);
         self
+    }
+
+    /// Append `id` to the seating unless already seated.
+    fn seat(&mut self, id: InvestigatorId) {
+        if !self.seating.contains(&id) {
+            self.seating.push(id);
+        }
     }
 
     /// Add an investigator placed at `location`. Sets the investigator's
     /// `current_location` to `Some(location)` then inserts; equivalent to
     /// the pre-existing two-step `let mut inv = …; inv.current_location =
     /// Some(loc); .with_investigator(inv)` shape. Replaces any existing
-    /// investigator entry with the same id, like [`with_investigator`].
+    /// investigator entry with the same id, and seats them, like
+    /// [`with_investigator`].
     /// The named location itself must still be added separately via
     /// [`with_location`] (this helper does not insert one — a test stages
     /// the location with its own shroud / connections / clues).
@@ -188,13 +204,12 @@ impl GameStateBuilder {
     /// [`with_investigator`]: Self::with_investigator
     /// [`with_location`]: Self::with_location
     pub fn with_investigator_at(
-        mut self,
+        self,
         mut investigator: Investigator,
         location: LocationId,
     ) -> Self {
         investigator.current_location = Some(location);
-        self.investigators.insert(investigator.id, investigator);
-        self
+        self.with_investigator(investigator)
     }
 
     /// Stage `location`, replacing any staged with the same id. The test-only
@@ -243,6 +258,23 @@ impl GameStateBuilder {
     /// [`GameState::agenda_index`]. Defaults to 0, the deck's first agenda.
     pub fn with_current_agenda(mut self, index: usize) -> Self {
         self.agenda_index = index;
+        self
+    }
+
+    /// Name the location `seat_and_open` places the roster at,
+    /// [`GameState::starting_location`]. Defaults to none, which leaves a
+    /// roster seated unplaced.
+    pub fn with_starting_location(mut self, id: LocationId) -> Self {
+        self.starting_location = Some(id);
+        self
+    }
+
+    /// Turn the interactive acknowledge on or off,
+    /// [`GameState::interactive_acknowledge`]: with it on, the engine pauses
+    /// at a skill test's result, a lone forced ability and a drawn encounter
+    /// card for the player to confirm. Defaults to off.
+    pub fn with_interactive_acknowledge(mut self, on: bool) -> Self {
+        self.interactive_acknowledge = on;
         self
     }
 
@@ -311,15 +343,6 @@ impl GameStateBuilder {
         self
     }
 
-    /// Set the seating, [`GameState::seating`]. Unless
-    /// [`with_lead`](Self::with_lead) names another, its first entry is the
-    /// lead, so player order is the seating as given. Left unset,
-    /// [`open_turn`](Self::open_turn) seats its investigator alone.
-    pub fn with_seating(mut self, order: impl IntoIterator<Item = InvestigatorId>) -> Self {
-        self.seating = order.into_iter().collect();
-        self
-    }
-
     /// Set the lead investigator, [`GameState::lead`], so player order starts
     /// at `id` rather than at the seating's first entry.
     pub fn with_lead(mut self, id: InvestigatorId) -> Self {
@@ -345,9 +368,8 @@ impl GameStateBuilder {
     /// tests don't accidentally exercise Mulligan paths; opt in when a test
     /// wants to resume the mulligan loop directly via `ResolveInput` without
     /// going through scenario setup (via `seat_and_open`). The queue must list
-    /// the investigators in player order (the seating set via
-    /// [`with_seating`](Self::with_seating), from the lead) so the loop advances
-    /// correctly. Stages a [`Continuation::Mulligan`] frame at
+    /// the investigators in player order (the seating, from the lead) so the
+    /// loop advances correctly. Stages a [`Continuation::Mulligan`] frame at
     /// [`build`](Self::build).
     pub fn with_mulligan_remaining(
         mut self,
@@ -362,9 +384,8 @@ impl GameStateBuilder {
     /// staged; opt in when a test wants to resume the encounter-draw loop
     /// directly via `ResolveInput(Confirm)` without driving the full Mythos
     /// cascade. The queue must list the investigators in player order (the
-    /// seating set via [`with_seating`](Self::with_seating), from the lead) so
-    /// the loop advances correctly. Stages a [`Continuation::EncounterDraw`] frame at
-    /// [`build`](Self::build).
+    /// seating, from the lead) so the loop advances correctly. Stages a
+    /// [`Continuation::EncounterDraw`] frame at [`build`](Self::build).
     pub fn with_mythos_draw_remaining(
         mut self,
         remaining: impl IntoIterator<Item = InvestigatorId>,
@@ -433,8 +454,7 @@ impl GameStateBuilder {
     /// Sets the Investigation phase, makes `investigator` active, stages the
     /// Investigation phase anchor at turn-begins and the open turn above it.
     /// The round stands at step 2.2.1 ([`RoundPosition::TakeAction`]).
-    /// A seating already set is kept; with none set, it defaults to
-    /// `[investigator]`.
+    /// The seating is kept as it stands.
     ///
     /// It records nothing about whether anyone has taken a turn this phase,
     /// `investigator` included: stage that with
@@ -443,9 +463,6 @@ impl GameStateBuilder {
     /// test that opens a later seat's turn and expects the phase to end stages
     /// the seats that went before.
     pub fn open_turn(mut self, investigator: InvestigatorId) -> Self {
-        if self.seating.is_empty() {
-            self.seating = vec![investigator];
-        }
         self.phase = Phase::Investigation;
         self.round_position = Some(RoundPosition::TakeAction);
         self.active_investigator = Some(investigator);
@@ -712,7 +729,7 @@ impl GameStateBuilder {
             investigators: self.investigators,
             locations,
             set_aside_cards: Vec::new(),
-            starting_location: None,
+            starting_location: self.starting_location,
             enemies,
             chaos_bag: self.chaos_bag,
             token_modifiers: self.token_modifiers,
@@ -741,7 +758,7 @@ impl GameStateBuilder {
             ending: None,
             victory_display: Vec::new(),
             removed_from_game: Vec::new(),
-            interactive_acknowledge: false,
+            interactive_acknowledge: self.interactive_acknowledge,
         }
     }
 }
@@ -857,5 +874,67 @@ mod with_open_window_tests {
                 ..
             })
         ));
+    }
+}
+
+#[cfg(test)]
+mod setter_tests {
+    use super::*;
+    use crate::action::RosterEntry;
+    use crate::engine::enumerate::TurnAction;
+    use crate::engine::{seat_and_open, InputKind};
+    use crate::state::{CardCode, ChaosToken, InvestigatorId, LocationId};
+    use crate::test_support::{location, seat, TEST_INV, TEST_REGISTRIES};
+
+    const HERE: LocationId = LocationId(10);
+    const INV: InvestigatorId = InvestigatorId(1);
+
+    /// `seat_and_open` places the roster at the starting location the builder
+    /// named.
+    #[test]
+    fn with_starting_location_is_where_seat_and_open_places_the_roster() {
+        let setup = GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .with_location(location(HERE))
+            .with_starting_location(HERE)
+            .build();
+        let roster = [RosterEntry {
+            investigator: CardCode::new(TEST_INV),
+            deck: vec![],
+            random_basic_weaknesses: 0,
+        }];
+
+        let opened = seat_and_open(setup, &roster, 0, TEST_REGISTRIES).state;
+
+        let seated = opened.investigators.values().next().expect("one seat");
+        assert_eq!(seated.current_location, Some(HERE));
+    }
+
+    /// With the interactive acknowledge on, an investigation pauses at the
+    /// skill test's result for the tester to confirm, and confirming it
+    /// resolves the test to teardown (the dispatch-level `Confirm` routing,
+    /// end to end through `apply`).
+    #[test]
+    fn with_interactive_acknowledge_pauses_at_the_skill_test_result() {
+        let session = GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .with_location(location(HERE))
+            .with_seat(seat(1).at(HERE))
+            .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+            .open_turn(INV)
+            .with_interactive_acknowledge(true)
+            .session()
+            .take(&TurnAction::Investigate { investigator: INV })
+            .commit(&[]);
+
+        assert_eq!(
+            session.prompt().kind,
+            InputKind::Confirm,
+            "the acknowledge pause is up"
+        );
+        let session = session.confirm();
+
+        session.assert_at_turn_menu(INV);
+        crate::assert_event!(session.events(), crate::event::Event::SkillTestEnded { .. });
     }
 }

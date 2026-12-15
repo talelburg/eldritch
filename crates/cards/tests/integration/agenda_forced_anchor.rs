@@ -11,6 +11,7 @@
 //! too; the second test below pins that, because an
 //! un-anchored option is silently rendered in the banner instead.
 
+use cards::impls::{emergency_cache, whats_going_on};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, PromptNature};
@@ -25,19 +26,18 @@ const LEAD: InvestigatorId = InvestigatorId(1);
 fn state_on_agenda_01105() -> GameState {
     // A filler deck card so Upkeep step 4.4's draw doesn't deal empty-deck
     // horror.
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).deck(["01088"]))
+        .with_seat(seat(1).deck([emergency_cache::CODE]))
         .open_turn(LEAD)
         // The current agenda must be in the deck for the scan to reach
         // 01105's ability at all; the candidate it mints names
         // `AbilitySource::Agenda`, and that is what the ack anchors to. It
         // prints a doom threshold of 3.
-        .with_agenda_deck(["01105"])
+        .with_agenda_deck([whats_going_on::CODE])
         .with_agenda_doom(2)
-        .build();
-    state.interactive_acknowledge = true;
-    state
+        .with_interactive_acknowledge(true)
+        .build()
 }
 
 /// Advance 01105 for real and acknowledge its flip, so the session

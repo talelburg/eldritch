@@ -26,8 +26,12 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
-use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use cards::impls::{
+    agnes_baker, ancient_evils, cover_up, drawn_to_the_flame, frozen_in_fear, guts,
+    heirloom_of_hyperborea, ward_of_protection, whats_going_on,
+};
+use cards::{codes, TEST_REGISTRIES};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
@@ -39,22 +43,13 @@ use game_core::test_support::{
 };
 use game_core::{assert_event, assert_no_event};
 
-const WARD: &str = "01065";
-/// Agnes Baker: *"\[reaction\] After 1 or more horror is placed on Agnes Baker:
-/// Deal 1 damage to an enemy at your location. (Limit once per phase.)"*
-const AGNES: &str = "01004";
-/// Heirloom of Hyperborea: *"\[reaction\] After you play a [[Spell]] card: Draw
-/// 1 card."*
-const HEIRLOOM: &str = "01012";
-/// Drawn to the Flame: *"Draw the top card of the encounter deck. Then,
-/// discover 2 clues at your location."*
-const DRAWN_TO_THE_FLAME: &str = "01064";
-const ANCIENT_EVILS: &str = "01166";
-const FROZEN_IN_FEAR: &str = "01164";
-const SWARM_OF_RATS: &str = "01159";
-const COVER_UP: &str = "01007";
-/// Deck filler, for Heirloom's draw.
-const GUTS: &str = "01089";
+// Agnes Baker: *"\[reaction\] After 1 or more horror is placed on Agnes Baker:
+// Deal 1 damage to an enemy at your location. (Limit once per phase.)"*
+// Heirloom of Hyperborea: *"\[reaction\] After you play a [[Spell]] card: Draw
+// 1 card."*
+// Drawn to the Flame: *"Draw the top card of the encounter deck. Then,
+// discover 2 clues at your location."*
+// Guts 01089: deck filler, for Heirloom's draw.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -65,9 +60,9 @@ const ENEMY: EnemyId = EnemyId(100);
 fn warded(n: u32) -> Seat {
     seat(n)
         .at(HERE)
-        .hand([WARD])
+        .hand([ward_of_protection::CODE])
         .resources(5)
-        .deck([GUTS, GUTS])
+        .deck([guts::CODE, guts::CODE])
 }
 
 /// `seats` at `HERE` at Mythos step 1.4, drawing in seat order, with
@@ -89,14 +84,13 @@ fn mythos_draw_with(
             GameStateBuilder::with_seat,
         )
         .with_location(location(HERE))
-        .with_seating(ids.clone())
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining(ids);
     edit(builder)
-        .with_agenda_deck(["01105"])
+        .with_agenda_deck([whats_going_on::CODE])
         .with_encounter_deck(encounter.iter().copied())
         .session()
 }
@@ -108,13 +102,13 @@ fn mythos_draw(seats: Vec<impl Into<Seat<AnyKind>>>, encounter: &[&str]) -> Test
 fn ward(investigator: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator,
-        code: CardCode::new(WARD),
+        code: CardCode::new(ward_of_protection::CODE),
     }
 }
 
 #[test]
 fn drawing_a_treachery_offers_ward_which_cancels_its_revelation_then_deals_1_horror() {
-    let drawn = mythos_draw(vec![warded(1)], &[ANCIENT_EVILS]).confirm();
+    let drawn = mythos_draw(vec![warded(1)], &[ancient_evils::CODE]).confirm();
     assert_eq!(drawn.offered_at(&ward(INV)), 1, "Ward is offered");
     assert_eq!(drawn.state().agenda_doom, 0, "the revelation waits on it");
 
@@ -124,27 +118,34 @@ fn drawing_a_treachery_offers_ward_which_cancels_its_revelation_then_deals_1_hor
     assert_eq!(state.agenda_doom, 0, "the revelation was cancelled");
     assert_eq!(
         state.encounter_discard,
-        vec![CardCode::new(ANCIENT_EVILS)],
+        vec![CardCode::new(ancient_evils::CODE)],
         "the cancelled treachery is still discarded",
     );
     let inv = &state.investigators[&INV];
     assert_eq!(inv.horror(), 1, "then, take 1 horror");
     assert_eq!(inv.resources, 4, "Ward costs 1");
-    assert_eq!(inv.discard, vec![CardCode::new(WARD)]);
+    assert_eq!(inv.discard, vec![CardCode::new(ward_of_protection::CODE)]);
 }
 
 #[test]
 fn declining_ward_lets_the_revelation_resolve() {
-    let s = mythos_draw(vec![warded(1)], &[ANCIENT_EVILS])
+    let s = mythos_draw(vec![warded(1)], &[ancient_evils::CODE])
         .confirm()
         .skip();
 
     s.assert_at_turn_menu(INV);
     let state = s.state();
     assert_eq!(state.agenda_doom, 1, "Ancient Evils placed its doom");
-    assert_eq!(state.encounter_discard, vec![CardCode::new(ANCIENT_EVILS)]);
+    assert_eq!(
+        state.encounter_discard,
+        vec![CardCode::new(ancient_evils::CODE)]
+    );
     let inv = &state.investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(WARD)], "Ward stays in hand");
+    assert_eq!(
+        inv.hand,
+        vec![CardCode::new(ward_of_protection::CODE)],
+        "Ward stays in hand"
+    );
     assert_eq!(inv.horror(), 0);
 }
 
@@ -152,7 +153,7 @@ fn declining_ward_lets_the_revelation_resolve() {
 /// discarded like a one-shot one rather than left in no zone.
 #[test]
 fn a_cancelled_persistent_treachery_is_discarded_not_put_into_play() {
-    let s = mythos_draw(vec![warded(1)], &[FROZEN_IN_FEAR])
+    let s = mythos_draw(vec![warded(1)], &[frozen_in_fear::CODE])
         .confirm()
         .pick(ward(INV));
 
@@ -162,19 +163,22 @@ fn a_cancelled_persistent_treachery_is_discarded_not_put_into_play() {
         state.investigators[&INV].threat_area.is_empty(),
         "Frozen in Fear is not in the threat area",
     );
-    assert_eq!(state.encounter_discard, vec![CardCode::new(FROZEN_IN_FEAR)]);
+    assert_eq!(
+        state.encounter_discard,
+        vec![CardCode::new(frozen_in_fear::CODE)]
+    );
     assert_no_event!(s.events(), Event::CardEnteredThreatArea { .. });
 }
 
 /// *"…a non-weakness **treachery** card"*: an enemy is not one.
 #[test]
 fn drawing_an_enemy_does_not_offer_ward() {
-    let s = mythos_draw(vec![warded(1)], &[SWARM_OF_RATS]).confirm();
+    let s = mythos_draw(vec![warded(1)], &[codes::SWARM_OF_RATS]).confirm();
 
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(WARD)],
+        vec![CardCode::new(ward_of_protection::CODE)],
         "Ward was never played",
     );
     assert_eq!(s.state().enemies.len(), 1, "the enemy spawned");
@@ -190,16 +194,22 @@ fn drawing_a_weakness_treachery_does_not_offer_ward() {
     let s = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(warded(1).actions(3).deck([COVER_UP, GUTS]))
+        .with_seat(warded(1).actions(3).deck([cover_up::CODE, guts::CODE]))
         .open_turn(INV)
         .session()
         .take(&TurnAction::Draw { investigator: INV });
 
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(WARD)], "Ward was never played");
+    assert_eq!(
+        inv.hand,
+        vec![CardCode::new(ward_of_protection::CODE)],
+        "Ward was never played"
+    );
     assert!(
-        inv.threat_area.iter().any(|c| c.code.as_str() == COVER_UP),
+        inv.threat_area
+            .iter()
+            .any(|c| c.code.as_str() == cover_up::CODE),
         "its Revelation resolved",
     );
 }
@@ -208,8 +218,8 @@ fn drawing_a_weakness_treachery_does_not_offer_ward() {
 #[test]
 fn another_investigators_draw_does_not_offer_ward() {
     let s = mythos_draw(
-        vec![seat(1).at(HERE).deck([GUTS]), warded(2)],
-        &[ANCIENT_EVILS, ANCIENT_EVILS],
+        vec![seat(1).at(HERE).deck([guts::CODE]), warded(2)],
+        &[ancient_evils::CODE, ancient_evils::CODE],
     )
     .confirm();
 
@@ -219,7 +229,7 @@ fn another_investigators_draw_does_not_offer_ward() {
     assert_eq!(s.state().agenda_doom, 1);
     assert_eq!(
         s.state().investigators[&INV2].hand,
-        vec![CardCode::new(WARD)]
+        vec![CardCode::new(ward_of_protection::CODE)]
     );
 }
 
@@ -228,12 +238,12 @@ fn another_investigators_draw_does_not_offer_ward() {
 #[test]
 fn agnes_reaction_is_offered_for_wards_horror() {
     let agnes = seat(1)
-        .as_card(AGNES)
+        .as_card(agnes_baker::CODE)
         .at(HERE)
-        .hand([WARD])
+        .hand([ward_of_protection::CODE])
         .resources(5)
-        .deck([GUTS]);
-    let s = mythos_draw_with(vec![agnes], &[ANCIENT_EVILS], |builder| {
+        .deck([guts::CODE]);
+    let s = mythos_draw_with(vec![agnes], &[ancient_evils::CODE], |builder| {
         // 3 health, so Agnes's 1 damage does not defeat it.
         builder.with_enemy(enemy(ENEMY).health(3).engaged_with(INV))
     })
@@ -249,7 +259,10 @@ fn agnes_reaction_is_offered_for_wards_horror() {
     assert_eq!(state.enemies[&ENEMY].damage, 1, "Agnes dealt 1 damage");
     assert_eq!(state.investigators[&INV].horror(), 1);
     assert_eq!(state.agenda_doom, 0, "the revelation stays cancelled");
-    assert_eq!(state.encounter_discard, vec![CardCode::new(ANCIENT_EVILS)]);
+    assert_eq!(
+        state.encounter_discard,
+        vec![CardCode::new(ancient_evils::CODE)]
+    );
 }
 
 /// Ward is a Spell played from a reaction window, and that play path announces
@@ -257,21 +270,24 @@ fn agnes_reaction_is_offered_for_wards_horror() {
 /// full — its horror taken and the card in the discard pile.
 #[test]
 fn heirloom_is_offered_after_ward_resolves() {
-    let s = mythos_draw(vec![warded(1).in_play([HEIRLOOM])], &[ANCIENT_EVILS])
-        .confirm()
-        .pick(ward(INV));
+    let s = mythos_draw(
+        vec![warded(1).in_play([heirloom_of_hyperborea::CODE])],
+        &[ancient_evils::CODE],
+    )
+    .confirm()
+    .pick(ward(INV));
 
-    let heirloom = s.state().card(INV, HEIRLOOM);
+    let heirloom = s.state().card(INV, heirloom_of_hyperborea::CODE);
     assert_eq!(s.offered_at(&heirloom), 1, "Heirloom is offered");
     let inv = &s.state().investigators[&INV];
     assert_eq!(inv.horror(), 1, "Ward's horror is already taken");
-    assert_eq!(inv.discard, vec![CardCode::new(WARD)]);
+    assert_eq!(inv.discard, vec![CardCode::new(ward_of_protection::CODE)]);
 
     let s = s.pick(heirloom);
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(GUTS)],
+        vec![CardCode::new(guts::CODE)],
         "Heirloom drew 1 card",
     );
     assert_eq!(s.state().agenda_doom, 0, "the revelation stays cancelled");
@@ -287,24 +303,24 @@ fn ward_cancels_the_treachery_drawn_by_drawn_to_the_flame() {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand([DRAWN_TO_THE_FLAME, WARD])
+                .hand([drawn_to_the_flame::CODE, ward_of_protection::CODE])
                 .resources(5),
         )
         .open_turn(INV)
-        .with_agenda_deck(["01105"])
-        .with_encounter_deck([ANCIENT_EVILS])
+        .with_agenda_deck([whats_going_on::CODE])
+        .with_encounter_deck([ancient_evils::CODE])
         .session()
-        .take(&TurnAction::PlayCard {
-            investigator: INV,
-            source: PlaySource::Hand(0),
-        });
+        .play(INV, drawn_to_the_flame::CODE);
     assert_eq!(drawn.offered_at(&ward(INV)), 1, "Ward is offered");
     let s = drawn.pick(ward(INV));
 
     s.assert_at_turn_menu(INV);
     let state = s.state();
     assert_eq!(state.agenda_doom, 0, "the revelation was cancelled");
-    assert_eq!(state.encounter_discard, vec![CardCode::new(ANCIENT_EVILS)]);
+    assert_eq!(
+        state.encounter_discard,
+        vec![CardCode::new(ancient_evils::CODE)]
+    );
     let inv = &state.investigators[&INV];
     assert_eq!(inv.horror(), 1);
     assert_eq!(inv.clues, 2, "Drawn to the Flame still discovers 2 clues");

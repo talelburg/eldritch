@@ -75,7 +75,6 @@ fn defeat_with_no_turn_frame_at_all_is_a_no_op() {
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
         .with_seat(test_support::seat(1))
-        .with_seating([dead])
         .build();
     let mut events = Vec::new();
 

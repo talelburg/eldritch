@@ -19,6 +19,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{flashlight, guts, knife, obscuring_fog, scavenging};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -30,16 +31,11 @@ use game_core::state::{
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
-const SCAVENGING: &str = "01073";
-/// Items: Flashlight (an `[intellect]` icon, so it can be committed to an
-/// investigation) and Knife.
-const FLASHLIGHT: &str = "01087";
-const KNIFE: &str = "01086";
-/// Not an Item.
-const GUTS: &str = "01089";
-/// *"Attached location gets +2 shroud. **Forced** - After attached location is
-/// successfully investigated: Discard Obscuring Fog."*
-const OBSCURING_FOG: &str = "01168";
+// Items: Flashlight 01087 (an `[intellect]` icon, so it can be committed to
+// an investigation) and Knife.
+// Guts 01089: not an Item.
+// Obscuring Fog 01168: *"Attached location gets +2 shroud. **Forced** - After
+// attached location is successfully investigated: Discard Obscuring Fog."*
 
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.
@@ -53,7 +49,7 @@ fn scavenger(intellect: i8, discard: &[&str]) -> Seat {
     seat(1)
         .at(HERE)
         .skill(SkillKind::Intellect, intellect)
-        .in_play([SCAVENGING])
+        .in_play([scavenging::CODE])
         .discard(discard.iter().copied())
 }
 
@@ -86,7 +82,7 @@ fn codes(cards: &[&str]) -> Vec<CardCode> {
 }
 
 fn exhausted(session: &TestSession) -> bool {
-    let scavenging = session.state().in_play(INV, SCAVENGING);
+    let scavenging = session.state().in_play(INV, scavenging::CODE);
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
@@ -98,8 +94,8 @@ fn exhausted(session: &TestSession) -> bool {
 #[test]
 fn succeeding_by_two_offers_scavenging_and_takes_the_chosen_item_to_hand() {
     // Intellect 4 against shroud 2: succeeded by 2.
-    let session = board(scavenger(4, &[FLASHLIGHT, GUTS, KNIFE]));
-    let scavenging = session.state().card(INV, SCAVENGING);
+    let session = board(scavenger(4, &[flashlight::CODE, guts::CODE, knife::CODE]));
+    let scavenging = session.state().card(INV, scavenging::CODE);
 
     let window = investigate(session, &[]);
     assert_eq!(window.offered_at(&scavenging), 1, "{:?}", window.prompt());
@@ -126,23 +122,26 @@ fn succeeding_by_two_offers_scavenging_and_takes_the_chosen_item_to_hand() {
     let done = choice.pick(discarded(2));
     done.assert_at_turn_menu(INV);
     let inv = &done.state().investigators[&INV];
-    assert!(inv.hand.contains(&CardCode::new(KNIFE)), "Knife to hand");
-    assert_eq!(inv.discard, codes(&[FLASHLIGHT, GUTS]));
+    assert!(
+        inv.hand.contains(&CardCode::new(knife::CODE)),
+        "Knife to hand"
+    );
+    assert_eq!(inv.discard, codes(&[flashlight::CODE, guts::CODE]));
     assert_event!(
         done.events(),
         Event::CardAddedToHandFromDiscard { investigator, code }
-            if *investigator == INV && code.as_str() == KNIFE
+            if *investigator == INV && code.as_str() == knife::CODE
     );
 }
 
 #[test]
 fn succeeding_by_one_does_not_offer_scavenging() {
     // Intellect 3 against shroud 2: succeeded by 1.
-    let done = investigate(board(scavenger(3, &[FLASHLIGHT])), &[]);
+    let done = investigate(board(scavenger(3, &[flashlight::CODE])), &[]);
     done.assert_at_turn_menu(INV);
     assert_eq!(
         done.state().investigators[&INV].discard,
-        codes(&[FLASHLIGHT])
+        codes(&[flashlight::CODE])
     );
 }
 
@@ -150,22 +149,22 @@ fn succeeding_by_one_does_not_offer_scavenging() {
 /// that is not an investigation, succeeded by 2, does not offer it.
 #[test]
 fn a_test_that_is_not_an_investigation_does_not_offer_scavenging() {
-    let done = board(scavenger(4, &[FLASHLIGHT]))
+    let done = board(scavenger(4, &[flashlight::CODE]))
         .test_skill(INV, SkillKind::Intellect, 2)
         .commit(&[]);
     done.assert_at_turn_menu(INV);
     assert_event!(done.events(), Event::SkillTestSucceeded { margin: 2, .. });
     assert_eq!(
         done.state().investigators[&INV].discard,
-        codes(&[FLASHLIGHT])
+        codes(&[flashlight::CODE])
     );
 }
 
 #[test]
 fn scavenging_is_not_offered_with_no_item_in_the_discard_pile() {
-    let done = investigate(board(scavenger(4, &[GUTS])), &[]);
+    let done = investigate(board(scavenger(4, &[guts::CODE])), &[]);
     done.assert_at_turn_menu(INV);
-    let scavenging = done.state().in_play(INV, SCAVENGING);
+    let scavenging = done.state().in_play(INV, scavenging::CODE);
     assert!(!exhausted(&done), "{scavenging:?} was never used");
 }
 
@@ -175,17 +174,21 @@ fn an_item_committed_to_the_same_investigation_cannot_be_fetched() {
     // succeeded by 2. The committed Flashlight is still in limbo at ST.6, so
     // the only Item in the discard pile is the Knife, which is taken without a
     // choice.
-    let session = board(scavenger(3, &[KNIFE]).hand([FLASHLIGHT]));
-    let scavenging = session.state().card(INV, SCAVENGING);
+    let session = board(scavenger(3, &[knife::CODE]).hand([flashlight::CODE]));
+    let scavenging = session.state().card(INV, scavenging::CODE);
 
-    let window = investigate(session, &[FLASHLIGHT]);
+    let window = investigate(session, &[flashlight::CODE]);
     let done = window.pick(scavenging);
     done.assert_at_turn_menu(INV);
     let inv = &done.state().investigators[&INV];
-    assert_eq!(inv.hand, codes(&[KNIFE]), "the Knife, not the Flashlight");
+    assert_eq!(
+        inv.hand,
+        codes(&[knife::CODE]),
+        "the Knife, not the Flashlight"
+    );
     assert_eq!(
         inv.discard,
-        codes(&[FLASHLIGHT]),
+        codes(&[flashlight::CODE]),
         "the committed Flashlight is discarded at ST.8, after Scavenging resolved",
     );
 }
@@ -194,12 +197,12 @@ fn an_item_committed_to_the_same_investigation_cannot_be_fetched() {
 fn only_a_committed_item_leaves_scavenging_unoffered() {
     // The committed Flashlight is the only Item, and it isn't in the discard
     // pile yet when the after cell opens.
-    let session = board(scavenger(3, &[GUTS]).hand([FLASHLIGHT]));
-    let done = investigate(session, &[FLASHLIGHT]);
+    let session = board(scavenger(3, &[guts::CODE]).hand([flashlight::CODE]));
+    let done = investigate(session, &[flashlight::CODE]);
     done.assert_at_turn_menu(INV);
     assert_eq!(
         done.state().investigators[&INV].discard,
-        codes(&[GUTS, FLASHLIGHT])
+        codes(&[guts::CODE, flashlight::CODE])
     );
 }
 
@@ -210,9 +213,8 @@ fn only_a_committed_item_leaves_scavenging_unoffered() {
 fn another_investigators_success_does_not_offer_scavenging() {
     let done = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(scavenger(3, &[FLASHLIGHT]))
+        .with_seat(scavenger(3, &[flashlight::CODE]))
         .with_seat(seat(2).at(HERE).skill(SkillKind::Intellect, 4))
-        .with_seating([INV, OTHER])
         .with_location(location(HERE).clues(1))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(OTHER)
@@ -226,7 +228,7 @@ fn another_investigators_success_does_not_offer_scavenging() {
     assert_event!(done.events(), Event::SkillTestSucceeded { margin: 2, .. });
     assert_eq!(
         done.state().investigators[&INV].discard,
-        codes(&[FLASHLIGHT])
+        codes(&[flashlight::CODE])
     );
 }
 
@@ -237,9 +239,9 @@ fn another_investigators_success_does_not_offer_scavenging() {
 fn scavenging_is_offered_after_obscuring_fogs_forced_discard() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(scavenger(6, &[FLASHLIGHT]))
+        .with_seat(scavenger(6, &[flashlight::CODE]))
         .with_location(location(HERE).clues(1).attachments([CardInPlay::enter_play(
-            CardCode::new(OBSCURING_FOG),
+            CardCode::new(obscuring_fog::CODE),
             // A seat cannot attach a card to a location, so its id is named
             // here; seated cards are minted past it.
             CardInstanceId(2),
@@ -248,10 +250,13 @@ fn scavenging_is_offered_after_obscuring_fogs_forced_discard() {
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session();
-    let scavenging = session.state().card(INV, SCAVENGING);
+    let scavenging = session.state().card(INV, scavenging::CODE);
 
     let window = investigate(session, &[]);
     assert_eq!(window.offered_at(&scavenging), 1, "{:?}", window.prompt());
     assert!(window.state().locations[&HERE].attachments.is_empty());
-    assert_eq!(window.state().encounter_discard, codes(&[OBSCURING_FOG]));
+    assert_eq!(
+        window.state().encounter_discard,
+        codes(&[obscuring_fog::CODE])
+    );
 }

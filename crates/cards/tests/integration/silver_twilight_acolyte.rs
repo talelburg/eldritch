@@ -26,22 +26,21 @@
 //! defeated and placed on the encounter discard pile (or on its owner's discard
 //! pile if it is a weakness)."* Printed health 3, fight 2.
 
-use cards::TEST_REGISTRIES;
+use cards::impls::{
+    emergency_cache, machete, rise_of_the_ghouls, silver_twilight_acolyte, whats_going_on,
+};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DiscardPile, Enemy, EnemyId,
-    GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, Zone,
+    CardCode, ChaosBag, ChaosToken, DiscardPile, Enemy, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId, Owner, SkillKind, Zone,
 };
-use game_core::test_support::{
-    enemy, location, seat, BoardLookup as _, Printed, StagedEnemy, TestSession,
-};
+use game_core::test_support::{enemy, location, seat, Printed, StagedEnemy, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-const ACOLYTE: &str = "01102";
-const MACHETE: &str = "01020";
-/// Filler for the decks, so no draw runs a deck out.
-const FILLER: &str = "01088";
+// Emergency Cache 01088: filler for the decks, so no draw runs a deck out.
+
 const HERE: LocationId = LocationId(10);
 const THERE: LocationId = LocationId(11);
 
@@ -51,7 +50,7 @@ fn spawned_acolyte(session: &TestSession) -> &Enemy {
         .state()
         .enemies
         .values()
-        .filter(|e| e.code.as_str() == ACOLYTE);
+        .filter(|e| e.code.as_str() == silver_twilight_acolyte::CODE);
     let acolyte = acolytes.next().expect("the Acolyte is in play");
     assert!(acolytes.next().is_none(), "one Acolyte");
     acolyte
@@ -77,7 +76,12 @@ fn drawn_by_the_draw_action_it_spawns_engaged_with_its_bearer() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(seat(1).at(HERE).actions(3).deck([ACOLYTE, FILLER]))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .actions(3)
+                .deck([silver_twilight_acolyte::CODE, emergency_cache::CODE]),
+        )
         .open_turn(bearer)
         .session();
     let session = draw_the_acolyte(session, bearer);
@@ -87,7 +91,7 @@ fn drawn_by_the_draw_action_it_spawns_engaged_with_its_bearer() {
         !session.state().investigators[&bearer]
             .hand
             .iter()
-            .any(|c| c.as_str() == ACOLYTE),
+            .any(|c| c.as_str() == silver_twilight_acolyte::CODE),
         "it does not sit in hand"
     );
     let acolyte = spawned_acolyte(&session);
@@ -105,9 +109,13 @@ fn the_acolyte_keeps_its_bearer_as_owner_through_its_attack() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(seat(1).at(HERE).deck([ACOLYTE, FILLER, FILLER]))
+        .with_seat(seat(1).at(HERE).deck([
+            silver_twilight_acolyte::CODE,
+            emergency_cache::CODE,
+            emergency_cache::CODE,
+        ]))
         .open_turn(bearer)
-        .with_agenda_deck(["01105"])
+        .with_agenda_deck([whats_going_on::CODE])
         .session();
 
     let session = draw_the_acolyte(session, bearer).take(&TurnAction::EndTurn);
@@ -123,13 +131,12 @@ fn the_acolyte_keeps_its_bearer_as_owner_through_its_attack() {
     assert_eq!(spawned_acolyte(&session).owner, Owner::Investigator(bearer));
 }
 
-/// What's Going On?! 01105, which prints a doom threshold of 3.
-const WHATS_GOING_ON: &str = "01105";
+// What's Going On?! 01105, the agenda, prints a doom threshold of 3.
 
 /// The Acolyte as a draw mints it, owned by investigator 1.
 fn staged_acolyte(id: EnemyId) -> StagedEnemy<Printed> {
     enemy(id)
-        .as_card(ACOLYTE)
+        .as_card(silver_twilight_acolyte::CODE)
         .owner(Owner::Investigator(InvestigatorId(1)))
 }
 
@@ -147,7 +154,7 @@ fn its_doom_reaching_the_threshold_does_not_advance_the_agenda() {
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE))
         .with_enemy(staged_acolyte(EnemyId(50)).engaged_with(bearer))
-        .with_agenda_deck([WHATS_GOING_ON, "01106"])
+        .with_agenda_deck([whats_going_on::CODE, rise_of_the_ghouls::CODE])
         .with_agenda_doom(2)
         .open_turn(bearer)
         .session()
@@ -172,8 +179,8 @@ fn another_enemys_attack_places_no_doom() {
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE))
         .with_enemy(staged_acolyte(EnemyId(50)).at(HERE).exhausted())
-        .with_enemy(enemy(51).as_card("01160").engaged_with(bearer))
-        .with_agenda_deck([WHATS_GOING_ON])
+        .with_enemy(enemy(51).as_card(codes::GHOUL_MINION).engaged_with(bearer))
+        .with_agenda_deck([whats_going_on::CODE])
         .open_turn(bearer)
         .session()
         .take(&TurnAction::Resource {
@@ -201,9 +208,8 @@ fn an_attack_that_defeats_its_bearer_still_places_doom() {
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE).harm(7, 0))
         .with_seat(seat(2).at(HERE))
-        .with_seating([bearer, other])
         .with_enemy(staged_acolyte(EnemyId(50)).engaged_with(bearer))
-        .with_agenda_deck([WHATS_GOING_ON])
+        .with_agenda_deck([whats_going_on::CODE])
         .open_turn(bearer)
         .session()
         .take(&TurnAction::Resource {
@@ -247,15 +253,14 @@ fn defeated_in_a_two_investigator_game_it_goes_to_its_bearers_discard() {
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Combat, 8)
-                .deck([ACOLYTE, FILLER]),
+                .deck([silver_twilight_acolyte::CODE, emergency_cache::CODE]),
         )
         .with_seat(
             seat(2)
                 .at(THERE)
                 .skill(SkillKind::Combat, 8)
-                .in_play([MACHETE]),
+                .in_play([machete::CODE]),
         )
-        .with_seating([bearer, fighter])
         .open_turn(bearer)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session();
@@ -271,14 +276,8 @@ fn defeated_in_a_two_investigator_game_it_goes_to_its_bearers_discard() {
     session.assert_at_turn_menu(fighter);
     assert_eq!(spawned_acolyte(&session).damage, 1, "the bearer's hit");
 
-    let machete_fight = |session: TestSession| {
-        let fight = TurnAction::ActivateAbility {
-            investigator: fighter,
-            source: AbilitySource::InPlay(session.state().in_play(fighter, MACHETE)),
-            address: AbilityAddress::Printed(0),
-        };
-        session.take(&fight).commit(&[])
-    };
+    let machete_fight =
+        |session: TestSession| session.activate(fighter, machete::CODE, 0).commit(&[]);
     let session = session.take(&TurnAction::Move {
         investigator: fighter,
         destination: HERE,
@@ -296,7 +295,7 @@ fn defeated_in_a_two_investigator_game_it_goes_to_its_bearers_discard() {
     assert!(!state.enemies.contains_key(&acolyte));
     assert_eq!(
         state.investigators[&bearer].discard,
-        vec![CardCode::new(ACOLYTE)],
+        vec![CardCode::new(silver_twilight_acolyte::CODE)],
         "its bearer's discard pile"
     );
     assert!(state.investigators[&fighter].discard.is_empty());
@@ -308,7 +307,7 @@ fn defeated_in_a_two_investigator_game_it_goes_to_its_bearers_discard() {
             code,
             from: Zone::Enemy,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == ACOLYTE && *to == bearer,
+        } if code.as_str() == silver_twilight_acolyte::CODE && *to == bearer,
     );
 }
 
@@ -331,14 +330,16 @@ fn readied_beside_only_the_other_investigator_it_engages_no_one() {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).connections([THERE]))
         .with_location(location(THERE).connections([HERE]))
+        .with_seat(seat(1).at(HERE).skill(SkillKind::Agility, 8).deck([
+            silver_twilight_acolyte::CODE,
+            emergency_cache::CODE,
+            emergency_cache::CODE,
+        ]))
         .with_seat(
-            seat(1)
+            seat(2)
                 .at(HERE)
-                .skill(SkillKind::Agility, 8)
-                .deck([ACOLYTE, FILLER, FILLER]),
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
         )
-        .with_seat(seat(2).at(HERE).deck([FILLER, FILLER]))
-        .with_seating([bearer, other])
         .open_turn(bearer)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session();
@@ -401,12 +402,19 @@ fn in_the_enemy_phase_it_hunts_its_bearer_past_the_investigator_beside_it() {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).connections([THERE]))
         .with_location(location(THERE).connections([HERE]))
-        .with_seat(seat(1).at(THERE).deck([FILLER, FILLER]))
-        .with_seat(seat(2).at(HERE).deck([FILLER, FILLER]))
-        .with_seating([bearer, other])
+        .with_seat(
+            seat(1)
+                .at(THERE)
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
+        )
+        .with_seat(
+            seat(2)
+                .at(HERE)
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
+        )
         .with_enemy(
             enemy(acolyte)
-                .as_card(ACOLYTE)
+                .as_card(silver_twilight_acolyte::CODE)
                 .owner(Owner::Investigator(bearer))
                 .at(HERE),
         )

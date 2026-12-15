@@ -33,20 +33,16 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{
+    dissonant_voices, drawn_to_the_flame, grasping_hands, psychosis, rotting_remains,
+};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
     ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, Status,
 };
 use game_core::test_support::{self, seat, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
-
-const DRAWN_TO_THE_FLAME: &str = "01064";
-const DISSONANT_VOICES: &str = "01165";
-const GRASPING_HANDS: &str = "01162";
-const ROTTING_REMAINS: &str = "01163";
-const PSYCHOSIS: &str = "01099";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(1);
@@ -59,7 +55,7 @@ fn board(investigator: Seat, clues: u8, deck: &[&str], discard: &[&str]) -> Test
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(here)
-        .with_seat(investigator.at(HERE).hand([DRAWN_TO_THE_FLAME]))
+        .with_seat(investigator.at(HERE).hand([drawn_to_the_flame::CODE]))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::AutoFail]))
         .with_encounter_deck(deck.iter().copied())
@@ -68,10 +64,7 @@ fn board(investigator: Seat, clues: u8, deck: &[&str], discard: &[&str]) -> Test
 }
 
 fn play(session: TestSession) -> TestSession {
-    session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    })
+    session.play(INV, drawn_to_the_flame::CODE)
 }
 
 fn position(events: &[Event], pred: impl Fn(&Event) -> bool) -> usize {
@@ -83,17 +76,17 @@ fn position(events: &[Event], pred: impl Fn(&Event) -> bool) -> usize {
 
 #[test]
 fn the_drawn_card_resolves_before_two_clues_are_discovered() {
-    let session = play(board(seat(1), 3, &[DISSONANT_VOICES], &[]));
+    let session = play(board(seat(1), 3, &[dissonant_voices::CODE], &[]));
 
     session.assert_at_turn_menu(INV);
     let events = session.events();
     let revealed = position(events, |e| {
         matches!(e, Event::CardRevealed { investigator, code, .. }
-            if *investigator == INV && code.as_str() == DISSONANT_VOICES)
+            if *investigator == INV && code.as_str() == dissonant_voices::CODE)
     });
     let revelation = position(
         events,
-        |e| matches!(e, Event::CardEnteredThreatArea { code, .. } if code.as_str() == DISSONANT_VOICES),
+        |e| matches!(e, Event::CardEnteredThreatArea { code, .. } if code.as_str() == dissonant_voices::CODE),
     );
     let discovered = position(
         events,
@@ -114,7 +107,7 @@ fn the_drawn_card_resolves_before_two_clues_are_discovered() {
 /// play still completes.
 #[test]
 fn with_no_clues_at_the_location_the_play_discovers_nothing() {
-    let session = play(board(seat(1), 0, &[DISSONANT_VOICES], &[]));
+    let session = play(board(seat(1), 0, &[dissonant_voices::CODE], &[]));
 
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::CardRevealed { .. });
@@ -130,7 +123,7 @@ fn an_empty_encounter_deck_is_reshuffled_from_the_discard() {
         seat(1),
         3,
         &[],
-        &[DISSONANT_VOICES, DISSONANT_VOICES],
+        &[dissonant_voices::CODE, dissonant_voices::CODE],
     ));
 
     session.assert_at_turn_menu(INV);
@@ -163,7 +156,7 @@ fn with_no_encounter_card_anywhere_the_discovery_still_happens() {
 #[test]
 fn a_drawn_card_that_eliminates_the_drawer_discovers_nothing() {
     // Agility 3 vs 3 on an auto-fail: fail by 3, 3 damage on top of 6 of 8.
-    let session = play(board(seat(1).harm(6, 0), 3, &[GRASPING_HANDS], &[])).commit(&[]);
+    let session = play(board(seat(1).harm(6, 0), 3, &[grasping_hands::CODE], &[])).commit(&[]);
 
     assert!(
         session.rejection().is_none(),
@@ -190,9 +183,9 @@ fn a_drawn_card_that_eliminates_the_drawer_discovers_nothing() {
 #[test]
 fn psychosis_reacts_to_a_drawn_tests_horror_before_two_clues_are_discovered() {
     let session = play(board(
-        seat(1).threat_area([PSYCHOSIS]),
+        seat(1).threat_area([psychosis::CODE]),
         3,
-        &[ROTTING_REMAINS],
+        &[rotting_remains::CODE],
         &[],
     ))
     .commit(&[]);

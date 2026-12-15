@@ -184,7 +184,7 @@ mod tests {
     use crate::scenario::{ResolutionId, ScenarioEnding};
     use crate::state::{
         AdvanceDeck, AdvanceStep, AdvanceTrigger, CardCode, Continuation, GameState,
-        GameStateBuilder, InvestigatorId,
+        GameStateBuilder,
     };
     use crate::test_support::{
         self, act, agenda, objective_act, StagedAgenda, TestSession, TEST_REGISTRIES,
@@ -203,10 +203,9 @@ mod tests {
         // A seated lead, who acknowledges the advance.
         let mut state = GameStateBuilder::new()
             .with_seat(test_support::seat(1))
-            .with_seating([InvestigatorId(1)])
             .with_agenda_deck(deck)
+            .with_interactive_acknowledge(interactive)
             .build();
-        state.interactive_acknowledge = interactive;
         // An AdvanceReverse frame as advance_agenda would push it (leaving = a1).
         // Agenda advances are always Forced.
         state.continuations.push(AdvanceReverseFrame {
@@ -225,10 +224,9 @@ mod tests {
         // A seated lead, who acknowledges the advance.
         let mut state = GameStateBuilder::new()
             .with_seat(test_support::seat(1))
-            .with_seating([InvestigatorId(1)])
             .with_act_deck([act("_c1", 1), act("_c2", 2)])
+            .with_interactive_acknowledge(interactive)
             .build();
-        state.interactive_acknowledge = interactive;
         state.continuations.push(AdvanceReverseFrame {
             deck: AdvanceDeck::Act,
             from: 0,
@@ -321,14 +319,13 @@ mod tests {
         let mut state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1))
-            .with_seating([InvestigatorId(1)])
             // One act, and it is the one advancing — so it is the terminal
             // one. The frame is pushed as 01110's forced advance would push
             // it: the real trigger (the Ghoul Priest's defeat) is scenario
             // content this crate cannot reach.
             .with_act_deck([objective_act(test_support::terminal_code(1))])
+            .with_interactive_acknowledge(true)
             .build();
-        state.interactive_acknowledge = true;
         state.continuations.push(AdvanceReverseFrame {
             deck: AdvanceDeck::Act,
             from: 0,

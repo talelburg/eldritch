@@ -213,7 +213,6 @@ fn board(one: Seat, two: Seat, study: StagedLocation, hallway: StagedLocation) -
         .with_seat(two.at(STUDY))
         .with_location(study)
         .with_location(hallway)
-        .with_seating([ONE, TWO])
 }
 
 /// [`board`] with nothing seated or printed.

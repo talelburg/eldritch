@@ -31,6 +31,7 @@
 //! no `AoO` carve-out — Guard Dog retaliates against `AoO` attacks.
 
 use crate::common::attacker;
+use cards::impls::{dodge, guard_dog};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -38,12 +39,6 @@ use game_core::event::Event;
 use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
-
-/// Dodge (01023): Neutral Tactic, Fast, before-attack cancel reaction.
-const DODGE: &str = "01023";
-
-/// Guard Dog (01021): Guardian Ally, health 3 / sanity 1, damage-retaliate.
-const GUARD_DOG: &str = "01021";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -60,7 +55,7 @@ const MOVE_TO_HALLWAY: TurnAction = TurnAction::Move {
 fn dodge_in_hand(investigator: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator,
-        code: CardCode::new(DODGE),
+        code: CardCode::new(dodge::CODE),
     }
 }
 
@@ -105,7 +100,7 @@ fn move_board(investigator: Seat, attacker_health: u8) -> TestSession {
 fn dodge_cancels_attack_of_opportunity_no_damage_move_completes_attacker_not_exhausted() {
     // Step 1: take the Move — AoO fires; Dodge is in hand so the
     // BeforeEnemyAttack cancel window opens and suspends.
-    let session = move_board(seat(1).hand([DODGE]), 3).take(&MOVE_TO_HALLWAY);
+    let session = move_board(seat(1).hand([dodge::CODE]), 3).take(&MOVE_TO_HALLWAY);
     let state = session.state();
 
     assert!(
@@ -124,7 +119,7 @@ fn dodge_cancels_attack_of_opportunity_no_damage_move_completes_attacker_not_exh
     assert!(
         state.investigators[&INV]
             .hand
-            .contains(&CardCode::new(DODGE)),
+            .contains(&CardCode::new(dodge::CODE)),
         "Dodge is still in hand before the window is resolved"
     );
 
@@ -179,13 +174,13 @@ fn dodge_cancels_attack_of_opportunity_no_damage_move_completes_attacker_not_exh
     assert!(
         !state.investigators[&INV]
             .hand
-            .contains(&CardCode::new(DODGE)),
+            .contains(&CardCode::new(dodge::CODE)),
         "Dodge left hand after being played"
     );
     assert!(
         state.investigators[&INV]
             .discard
-            .contains(&CardCode::new(DODGE)),
+            .contains(&CardCode::new(dodge::CODE)),
         "Dodge is in the discard pile after being played"
     );
 
@@ -212,7 +207,7 @@ fn dodge_cancels_attack_of_opportunity_no_damage_move_completes_attacker_not_exh
 #[test]
 fn skipping_before_attack_window_lets_aoo_land_and_move_still_completes() {
     // Step 1: Move → AoO → BeforeEnemyAttack window.
-    let session = move_board(seat(1).hand([DODGE]), 5).take(&MOVE_TO_HALLWAY);
+    let session = move_board(seat(1).hand([dodge::CODE]), 5).take(&MOVE_TO_HALLWAY);
     assert!(session.prompt().skippable, "{:?}", session.prompt());
 
     // Step 2: skip the cancel window → AoO lands → move completes.
@@ -267,8 +262,8 @@ fn guard_dog_retaliates_against_aoo_and_move_completes() {
     // Guard Dog in play, no Dodge in hand — so no before-attack cancel window.
     // Attacker deals 2 damage; Guard Dog (health 3) survives (2 < 3) and
     // retaliates. Max health 5 ensures the attacker survives the 1 retaliate.
-    let session = move_board(seat(1).in_play([GUARD_DOG]), 5);
-    let dog_id = session.state().in_play(INV, GUARD_DOG);
+    let session = move_board(seat(1).in_play([guard_dog::CODE]), 5);
+    let dog_id = session.state().in_play(INV, guard_dog::CODE);
     let dog = OptionTarget::CardInstance(dog_id);
 
     // Step 1: Move → AoO → assign prompt (Guard Dog has capacity).

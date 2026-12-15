@@ -65,7 +65,6 @@ fn rolands_test(interactive: bool) -> TestSession {
         )
         .with_seat(seat(2).at(HERE).hand([FEARLESS]).harm(0, 1))
         .with_location(location(HERE))
-        .with_seating([ROLAND, DAISY])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(ROLAND)
         .session()

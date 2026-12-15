@@ -12,6 +12,7 @@
 //! `cards::TEST_REGISTRIES`; `game-core`'s in-crate tests can't reach the
 //! corpus and would see `metadata_for == None`, contributing zero icons.
 
+use cards::impls::{overpower, perception, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::engine::{InputKind, OptionTarget};
 use game_core::event::Event;
@@ -21,12 +22,9 @@ use game_core::state::{
 use game_core::test_support::{seat, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
-const PERCEPTION: &str = "01090";
-const UNEXPECTED_COURAGE: &str = "01093";
-/// Overpower — `01091`, two combat icons and no wild. Used as the
-/// "no appropriate icon for this test" control: the commit window does not
-/// offer it to an intellect test.
-const OVERPOWER: &str = "01091";
+// Overpower — `01091`, two combat icons and no wild. Used as the
+// "no appropriate icon for this test" control: the commit window does not
+// offer it to an intellect test.
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -59,7 +57,7 @@ fn commit_from(hand: &[&str], commit: &[&str]) -> TestSession {
 #[test]
 fn empty_commit_against_difficulty_5_intellect_fails() {
     // Base 3 + 0 (token) + 0 (no commits) < 5 — fails by 2.
-    let session = commit_from(&[PERCEPTION, UNEXPECTED_COURAGE], &[]);
+    let session = commit_from(&[perception::CODE, unexpected_courage::CODE], &[]);
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
@@ -74,7 +72,10 @@ fn empty_commit_against_difficulty_5_intellect_fails() {
 fn committing_perception_contributes_two_intellect_icons() {
     // Base 3 + 0 (token) + 2 (Perception's intellect icons) = 5,
     // meets difficulty 5 → success with margin 0.
-    let session = commit_from(&[PERCEPTION, UNEXPECTED_COURAGE], &[PERCEPTION]);
+    let session = commit_from(
+        &[perception::CODE, unexpected_courage::CODE],
+        &[perception::CODE],
+    );
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
@@ -86,13 +87,16 @@ fn committing_perception_contributes_two_intellect_icons() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(UNEXPECTED_COURAGE), CardCode::new("spare-1")],
+        vec![
+            CardCode::new(unexpected_courage::CODE),
+            CardCode::new("spare-1")
+        ],
     );
-    assert_eq!(inv.discard, vec![CardCode::new(PERCEPTION)]);
+    assert_eq!(inv.discard, vec![CardCode::new(perception::CODE)]);
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && *code == CardCode::new(PERCEPTION)
+            if *investigator == INV && *code == CardCode::new(perception::CODE)
     );
 }
 
@@ -100,7 +104,10 @@ fn committing_perception_contributes_two_intellect_icons() {
 fn committing_unexpected_courage_contributes_two_wild_icons() {
     // Wild icons count toward whichever skill the test is against.
     // Base 3 + 0 + 2 (UC's two wild) = 5 → success.
-    let session = commit_from(&[PERCEPTION, UNEXPECTED_COURAGE], &[UNEXPECTED_COURAGE]);
+    let session = commit_from(
+        &[perception::CODE, unexpected_courage::CODE],
+        &[unexpected_courage::CODE],
+    );
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
@@ -108,7 +115,7 @@ fn committing_unexpected_courage_contributes_two_wild_icons() {
             if *investigator == INV
     );
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.discard, vec![CardCode::new(UNEXPECTED_COURAGE)]);
+    assert_eq!(inv.discard, vec![CardCode::new(unexpected_courage::CODE)]);
 }
 
 #[test]
@@ -119,8 +126,8 @@ fn committing_two_cards_sums_both_contributions_and_discards_both() {
     // Base 3 + 0 + 2 (Perception intellect) + 2 (UC wild) = 7 vs
     // difficulty 5 → success with margin 2.
     let session = commit_from(
-        &[PERCEPTION, UNEXPECTED_COURAGE],
-        &[PERCEPTION, UNEXPECTED_COURAGE],
+        &[perception::CODE, unexpected_courage::CODE],
+        &[perception::CODE, unexpected_courage::CODE],
     );
     session.assert_at_turn_menu(INV);
     assert_event!(
@@ -139,7 +146,10 @@ fn committing_two_cards_sums_both_contributions_and_discards_both() {
     // committed (the same order the ST.7 result modifiers apply in).
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(PERCEPTION), CardCode::new(UNEXPECTED_COURAGE),],
+        vec![
+            CardCode::new(perception::CODE),
+            CardCode::new(unexpected_courage::CODE),
+        ],
     );
     assert_event_count!(session.events(), 2, Event::CardDiscarded { .. });
 }
@@ -154,7 +164,7 @@ fn overpower_is_not_offered_to_an_intellect_test() {
     // cards one at a time, so Perception beside it is offered and Overpower
     // is not. The icon *arithmetic* is covered by
     // `committing_perception_contributes_two_intellect_icons`.
-    let session = test_with_hand(&[PERCEPTION, OVERPOWER]);
+    let session = test_with_hand(&[perception::CODE, overpower::CODE]);
     let in_hand = |hand_index| OptionTarget::HandCard {
         investigator: INV,
         hand_index,
@@ -168,7 +178,7 @@ fn awaiting_input_emits_between_started_and_revealed_for_real_card_state() {
     // Sanity check that the pause point lands in the right spot when
     // the registry is the real one and the hand has real cards. Starting the
     // test rests at the commit window; the chaos token hasn't been drawn yet.
-    let paused = test_with_hand(&[PERCEPTION]);
+    let paused = test_with_hand(&[perception::CODE]);
     assert!(matches!(paused.prompt().kind, InputKind::PickMultiple(_)));
     assert_event!(
         paused.events(),

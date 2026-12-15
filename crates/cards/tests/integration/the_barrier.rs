@@ -40,7 +40,11 @@
 //!
 //! Integration test so it can run against `cards::TEST_REGISTRIES`.
 
-use cards::TEST_REGISTRIES;
+use cards::impls::{
+    agnes_baker, attic, daisy_walker, emergency_cache, lita_chantler, parlor, roland_banks,
+    the_barrier, what_have_you_done,
+};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget, Responder};
 use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId};
@@ -54,36 +58,39 @@ const AGNES: InvestigatorId = SEAT_2;
 const HALLWAY: LocationId = LocationId(1);
 const PARLOR: LocationId = LocationId(2);
 const ATTIC: LocationId = LocationId(3);
-const GHOUL_PRIEST: &str = "01116";
-const LITA: &str = "01117";
 
 /// The Barrier current with What Have You Done? (01110) behind it, the
 /// Hallway and the Attic in play with the Parlor unrevealed beside them, and
 /// the Ghoul Priest and Lita Chantler set aside for the reverse. Each seat gets
-/// a spare deck card for Upkeep 4.4's draw. `lead` holds the lead; `last` has
-/// the round's last turn open, every other seat having taken theirs, so ending
-/// it runs on to the round end, where the act's objective is offered.
+/// a spare deck card for Upkeep 4.4's draw. The seats are `seat(1)` to
+/// `seat(n)`, seated in that order. `lead` holds the lead; `last` has the
+/// round's last turn open, every other seat having taken theirs, so ending it
+/// runs on to the round end, where the act's objective is offered.
 fn barrier_table(
     seats: Vec<Seat<AnyKind>>,
-    seating: &[InvestigatorId],
     lead: InvestigatorId,
     last: InvestigatorId,
 ) -> TestSession {
+    let seated: Vec<InvestigatorId> = (1..=seats.len())
+        .map(|n| InvestigatorId(u32::try_from(n).expect("a seat number fits u32")))
+        .collect();
     let mut builder = GameStateBuilder::new().with_registries(TEST_REGISTRIES);
     for s in seats {
-        builder = builder.with_seat(s.deck(["01088"]));
+        builder = builder.with_seat(s.deck([emergency_cache::CODE]));
     }
     let mut state: GameState = builder
-        .with_location(location(HALLWAY).as_card("01112"))
-        .with_location(location(PARLOR).as_card("01115").unrevealed())
-        .with_location(location(ATTIC).as_card("01113"))
-        .with_seating(seating.iter().copied())
+        .with_location(location(HALLWAY).as_card(codes::HALLWAY))
+        .with_location(location(PARLOR).as_card(parlor::CODE).unrevealed())
+        .with_location(location(ATTIC).as_card(attic::CODE))
         .with_lead(lead)
-        .turns_taken(seating.iter().copied().filter(|id| *id != last))
+        .turns_taken(seated.into_iter().filter(|id| *id != last))
         .open_turn(last)
-        .with_act_deck(["01109", "01110"])
+        .with_act_deck([the_barrier::CODE, what_have_you_done::CODE])
         .build();
-    state.set_aside_cards = vec![CardCode::new(GHOUL_PRIEST), CardCode::new(LITA)];
+    state.set_aside_cards = vec![
+        CardCode::new(codes::GHOUL_PRIEST),
+        CardCode::new(lita_chantler::CODE),
+    ];
     TestSession::new(state, TEST_REGISTRIES)
 }
 
@@ -120,10 +127,17 @@ fn with_the_lead_outside_the_hallway_the_hallway_investigator_is_offered_it() {
     // the round's last.
     let window = barrier_table(
         vec![
-            seat(1).as_card("01002").at(ATTIC).clues(1).into(),
-            seat(2).as_card("01001").at(HALLWAY).clues(6).into(),
+            seat(1)
+                .as_card(daisy_walker::CODE)
+                .at(ATTIC)
+                .clues(1)
+                .into(),
+            seat(2)
+                .as_card(roland_banks::CODE)
+                .at(HALLWAY)
+                .clues(6)
+                .into(),
         ],
-        &[SEAT_1, SEAT_2],
         SEAT_1,
         SEAT_2,
     )
@@ -147,11 +161,18 @@ fn the_first_hallway_investigator_in_player_order_is_offered_it_and_covers_the_r
     // threshold is 3 per investigator for three: 9.
     let window = barrier_table(
         vec![
-            seat(1).as_card("01001").at(HALLWAY).clues(5).into(),
+            seat(1)
+                .as_card(roland_banks::CODE)
+                .at(HALLWAY)
+                .clues(5)
+                .into(),
             seat(2).at(ATTIC).into(),
-            seat(3).as_card("01002").at(HALLWAY).clues(5).into(),
+            seat(3)
+                .as_card(daisy_walker::CODE)
+                .at(HALLWAY)
+                .clues(5)
+                .into(),
         ],
-        &[SEAT_1, SEAT_2, SEAT_3],
         SEAT_2,
         SEAT_1,
     )
@@ -182,10 +203,17 @@ fn with_the_lead_in_the_hallway_the_lead_is_offered_it() {
     // first in seating but second in player order.
     let window = barrier_table(
         vec![
-            seat(1).as_card("01002").at(HALLWAY).clues(3).into(),
-            seat(2).as_card("01001").at(HALLWAY).clues(3).into(),
+            seat(1)
+                .as_card(daisy_walker::CODE)
+                .at(HALLWAY)
+                .clues(3)
+                .into(),
+            seat(2)
+                .as_card(roland_banks::CODE)
+                .at(HALLWAY)
+                .clues(3)
+                .into(),
         ],
-        &[SEAT_1, SEAT_2],
         SEAT_2,
         SEAT_1,
     )
@@ -201,10 +229,13 @@ fn with_the_lead_in_the_hallway_the_lead_is_offered_it() {
 fn two_tied_in_the_hallway_led_by(lead: InvestigatorId) -> TestSession {
     barrier_table(
         vec![
-            seat(1).as_card("01002").at(HALLWAY).clues(6).into(),
-            seat(2).as_card("01004").at(HALLWAY).into(),
+            seat(1)
+                .as_card(daisy_walker::CODE)
+                .at(HALLWAY)
+                .clues(6)
+                .into(),
+            seat(2).as_card(agnes_baker::CODE).at(HALLWAY).into(),
         ],
-        &[DAISY, AGNES],
         lead,
         if lead == DAISY { AGNES } else { DAISY },
     )
@@ -231,14 +262,14 @@ fn the_reverse_resolves_before_the_engagement_is_asked() {
         state.locations[&PARLOR]
             .cards_at_location
             .iter()
-            .any(|card| card.code.as_str() == LITA),
+            .any(|card| card.code.as_str() == lita_chantler::CODE),
         "Lita Chantler is in the Parlor: {:?}",
         state.locations[&PARLOR].cards_at_location,
     );
     let priest = state
         .enemies
         .values()
-        .find(|e| e.code.as_str() == GHOUL_PRIEST)
+        .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
         .expect("the Ghoul Priest is in play");
     assert_eq!(priest.current_location, Some(HALLWAY));
     assert_eq!(
@@ -280,7 +311,7 @@ fn the_answer_engages_the_chosen_investigator_and_the_act_advances() {
     let priest = state
         .enemies
         .values()
-        .find(|e| e.code.as_str() == GHOUL_PRIEST)
+        .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
         .expect("the Ghoul Priest is in play");
     assert_eq!(priest.engaged_with, Some(AGNES));
     assert_eq!(state.act_index, 1, "The Barrier advanced to act 3");

@@ -25,6 +25,7 @@
 //! clue …" A fast event → `AoO`-exempt.
 
 use crate::common::attacker;
+use cards::impls::{emergency_cache, guard_dog, machete, working_a_hunch};
 use cards::TEST_REGISTRIES;
 use game_core::assert_no_event;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
@@ -35,19 +36,11 @@ use game_core::test_support::{
     self, location, seat, BoardLookup as _, Seat, Share, StagedEnemy, TestSession,
 };
 
-/// Emergency Cache (01088): non-fast event, `OnPlay` gain 3 resources → provokes.
-const EMERGENCY_CACHE: &str = "01088";
-/// Guard Dog (01021): Guardian Ally, health 3 / sanity 1, damage-retaliate soak.
-const GUARD_DOG: &str = "01021";
-/// Working a Hunch (01037): Fast event, `OnPlay` discover 1 clue → `AoO`-exempt.
-const WORKING_A_HUNCH: &str = "01037";
-/// Machete (01020): non-fast Guardian weapon asset → playing it provokes.
-const MACHETE: &str = "01020";
-
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
 
-/// Play the first card in hand.
+/// The play of the first card in hand, sent off the menu by the rejection
+/// tests; a play the menu offers goes through `TestSession::play`.
 const PLAY_FIRST: TurnAction = TurnAction::PlayCard {
     investigator: INV,
     source: PlaySource::Hand(0),
@@ -75,7 +68,7 @@ fn board(investigator: Seat, clues: u8, attacker: Option<StagedEnemy>) -> TestSe
 
 /// The accumulated damage on the seated Guard Dog.
 fn dog_damage(session: &TestSession) -> u8 {
-    let dog = session.state().in_play(INV, GUARD_DOG);
+    let dog = session.state().in_play(INV, guard_dog::CODE);
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
@@ -97,16 +90,18 @@ fn playing_a_non_fast_event_while_engaged_provokes_an_aoo() {
     let session = board(
         seat(1)
             .at(HERE)
-            .hand([EMERGENCY_CACHE])
-            .in_play([GUARD_DOG]),
+            .hand([emergency_cache::CODE])
+            .in_play([guard_dog::CODE]),
         0,
         Some(attacker(7, 2, 0).health(5)),
     );
-    let dog = session.state().card(INV, GUARD_DOG);
+    let dog = session.state().card(INV, guard_dog::CODE);
     let resources_before = session.state().investigators[&INV].resources;
 
     // The AoO's damage asks where it goes: assign both points to Guard Dog.
-    let session = session.take(&PLAY_FIRST).assign([(dog, Share::damage(2))]);
+    let session = session
+        .play(INV, emergency_cache::CODE)
+        .assign([(dog, Share::damage(2))]);
     let state = session.state();
 
     assert_ne!(
@@ -144,10 +139,10 @@ fn playing_a_non_fast_event_while_engaged_provokes_an_aoo() {
 /// resolved effect together.
 #[test]
 fn playing_a_non_fast_event_spends_one_action() {
-    let session = board(holding(EMERGENCY_CACHE), 0, None);
+    let session = board(holding(emergency_cache::CODE), 0, None);
     let resources_before = session.state().investigators[&INV].resources;
 
-    let session = session.take(&PLAY_FIRST);
+    let session = session.play(INV, emergency_cache::CODE);
     session.assert_at_turn_menu(INV);
     let state = session.state();
 
@@ -165,7 +160,7 @@ fn playing_a_non_fast_event_spends_one_action() {
 /// Playing a non-fast card with no actions left is rejected (validate-first).
 #[test]
 fn playing_a_non_fast_card_with_no_actions_is_rejected() {
-    let session = board(holding(EMERGENCY_CACHE).actions(0), 0, None);
+    let session = board(holding(emergency_cache::CODE).actions(0), 0, None);
 
     // 0 actions remaining → PlayCard not offered; send it off the menu to prove
     // the handler itself refuses it.
@@ -184,7 +179,7 @@ fn playing_a_non_fast_card_with_no_actions_is_rejected() {
     assert!(
         result.state().investigators[&INV]
             .hand
-            .contains(&CardCode::new(EMERGENCY_CACHE)),
+            .contains(&CardCode::new(emergency_cache::CODE)),
         "the rejected play left the card in hand"
     );
 }
@@ -198,11 +193,11 @@ fn playing_a_non_fast_card_with_no_actions_is_rejected() {
 #[test]
 fn playing_a_fast_event_while_engaged_provokes_no_aoo_and_spends_no_action() {
     let session = board(
-        holding(WORKING_A_HUNCH).in_play([GUARD_DOG]),
+        holding(working_a_hunch::CODE).in_play([guard_dog::CODE]),
         1,
         Some(attacker(7, 2, 0).health(5)),
     )
-    .take(&PLAY_FIRST);
+    .play(INV, working_a_hunch::CODE);
 
     // A fast event provokes no AoO: the play resolves and returns to the
     // open-turn menu. The *no-AoO* proof is the Guard Dog damage assertion
@@ -235,11 +230,11 @@ fn aoo_that_defeats_the_player_suppresses_the_event_effect() {
     // Lethal AoO, no soaker / no Dodge → the actor is defeated before the
     // "gain 3 resources" effect can resolve.
     let result = board(
-        holding(EMERGENCY_CACHE),
+        holding(emergency_cache::CODE),
         0,
         Some(attacker(7, 50, 0).health(5)),
     )
-    .take(&PLAY_FIRST)
+    .play(INV, emergency_cache::CODE)
     .finish();
     let state = result.state;
 
@@ -257,14 +252,14 @@ fn aoo_that_defeats_the_player_suppresses_the_event_effect() {
     assert!(
         !state.investigators[&INV]
             .discard
-            .contains(&CardCode::new(EMERGENCY_CACHE)),
+            .contains(&CardCode::new(emergency_cache::CODE)),
         "the mid-play event must not land in the drained discard pile of an \
          eliminated investigator"
     );
     assert!(
         state.investigators[&INV]
             .removed_from_game
-            .contains(&CardCode::new(EMERGENCY_CACHE)),
+            .contains(&CardCode::new(emergency_cache::CODE)),
         "the mid-play event was removed from the game with its owner (RR p.10 step 1)"
     );
     assert!(
@@ -282,18 +277,18 @@ fn aoo_that_defeats_the_player_suppresses_the_event_effect() {
 #[test]
 fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
     let session = board(
-        holding(MACHETE).in_play([GUARD_DOG]),
+        holding(machete::CODE).in_play([guard_dog::CODE]),
         0,
         Some(attacker(7, 2, 0).health(5)),
     );
-    let dog = session.state().card(INV, GUARD_DOG);
+    let dog = session.state().card(INV, guard_dog::CODE);
 
     // Step 1: play Machete → AoO soaks onto Guard Dog → soak window; Machete is
     // mid-play — it left hand when the play commenced and enters play only once
     // the play completes. The AoO's damage asks where it goes: assign both
     // points to Guard Dog.
     let session = session
-        .take(&PLAY_FIRST)
+        .play(INV, machete::CODE)
         .assign([(dog.clone(), Share::damage(2))]);
     let state = session.state();
     assert_eq!(
@@ -303,12 +298,12 @@ fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
     assert!(
         !state.investigators[&INV]
             .hand
-            .contains(&CardCode::new(MACHETE)),
+            .contains(&CardCode::new(machete::CODE)),
         "the asset left hand when the play commenced (RR Appendix I step 3)"
     );
     assert_eq!(
         test_support::play_in_progress(state).map(|(_, c)| c.clone()),
-        Some(CardCode::new(MACHETE)),
+        Some(CardCode::new(machete::CODE)),
         "the asset rides its frame while the AoO window is open — no hand index \
          to go stale (#565)",
     );
@@ -321,13 +316,13 @@ fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
         state.investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(MACHETE)),
+            .any(|c| c.code == CardCode::new(machete::CODE)),
         "Machete entered play after the AoO soak window closed"
     );
     assert!(
         !state.investigators[&INV]
             .hand
-            .contains(&CardCode::new(MACHETE)),
+            .contains(&CardCode::new(machete::CODE)),
         "Machete left hand once it entered play"
     );
 }
@@ -340,10 +335,14 @@ fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
 #[test]
 fn aoo_that_defeats_the_player_mid_asset_play_leaves_no_asset_in_play() {
     // Lethal AoO, no soaker / no Dodge → defeated before Machete enters play.
-    let state = board(holding(MACHETE), 0, Some(attacker(7, 50, 0).health(5)))
-        .take(&PLAY_FIRST)
-        .finish()
-        .state;
+    let state = board(
+        holding(machete::CODE),
+        0,
+        Some(attacker(7, 50, 0).health(5)),
+    )
+    .play(INV, machete::CODE)
+    .finish()
+    .state;
 
     assert_ne!(
         state.investigators[&INV].status,
@@ -354,19 +353,19 @@ fn aoo_that_defeats_the_player_mid_asset_play_leaves_no_asset_in_play() {
         !state.investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(MACHETE)),
+            .any(|c| c.code == CardCode::new(machete::CODE)),
         "Machete never entered play — the defeat suppressed the enter-play step"
     );
     assert!(
         !state.investigators[&INV]
             .hand
-            .contains(&CardCode::new(MACHETE)),
+            .contains(&CardCode::new(machete::CODE)),
         "the asset had already left hand when the play commenced"
     );
     assert!(
         state.investigators[&INV]
             .removed_from_game
-            .contains(&CardCode::new(MACHETE)),
+            .contains(&CardCode::new(machete::CODE)),
         "elimination swept the un-entered asset off its frame and out of the game"
     );
     assert!(

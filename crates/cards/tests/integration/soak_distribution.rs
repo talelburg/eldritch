@@ -9,7 +9,8 @@
 //! it would take to defeat the card."* and *"All damage/horror that cannot be
 //! assigned to an asset must be assigned to the investigator."*
 
-use cards::TEST_REGISTRIES;
+use cards::impls::{beat_cop, guard_dog, holy_rosary, roland_banks};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::action::InputResponse;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{HarmAmount, InputKind, OptionId, OptionTarget};
@@ -22,12 +23,12 @@ use game_core::test_support::{
 
 use crate::common;
 
-const ROLAND: &str = "01001"; // 9 health, 5 sanity
-const BEAT_COP: &str = "01018"; // 2 health, 2 sanity
-const GUARD_DOG: &str = "01021"; // 3 health, 1 sanity, retaliate reaction
-const HOLY_ROSARY: &str = "01059"; // 2 sanity, no health
-const VEST: &str = "01094"; // Bulletproof Vest: 4 health, no sanity
-const GHOUL_PRIEST: &str = "01116"; // attacks for 2 damage and 2 horror; Retaliate
+// Roland Banks: 9 health, 5 sanity
+// Beat Cop: 2 health, 2 sanity
+// Guard Dog: 3 health, 1 sanity, retaliate reaction
+// Holy Rosary: 2 sanity, no health
+// Bulletproof Vest: 4 health, no sanity
+// Ghoul Priest: attacks for 2 damage and 2 horror; Retaliate
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -41,13 +42,13 @@ fn with_priest<C: Into<SeatCard>>(in_play: impl IntoIterator<Item = C>) -> GameS
         .with_location(location(HERE))
         .with_seat(
             seat(1)
-                .as_card(ROLAND)
+                .as_card(roland_banks::CODE)
                 .at(HERE)
                 .in_play(in_play)
                 // Cards to draw, so no empty-deck horror joins the attack's.
-                .deck([GUARD_DOG; 5]),
+                .deck([guard_dog::CODE; 5]),
         )
-        .with_enemy(enemy(PRIEST).as_card(GHOUL_PRIEST).engaged_with(INV))
+        .with_enemy(enemy(PRIEST).as_card(codes::GHOUL_PRIEST).engaged_with(INV))
         .with_chaos_bag(ChaosBag::new([ChaosToken::AutoFail]))
         .open_turn(INV)
 }
@@ -101,8 +102,8 @@ fn assert_asks(
 /// investigator, each with what it can take.
 #[test]
 fn an_attack_asks_for_its_whole_deal_in_one_prompt() {
-    let session = attacked(&[BEAT_COP]);
-    let cop = session.state().card(INV, BEAT_COP);
+    let session = attacked(&[beat_cop::CODE]);
+    let cop = session.state().card(INV, beat_cop::CODE);
 
     assert_eq!(
         session.prompt().prompt,
@@ -126,12 +127,12 @@ fn an_attack_asks_for_its_whole_deal_in_one_prompt() {
 /// is dealt. The investigator can take all that is asked.
 #[test]
 fn an_assets_limit_is_what_would_still_defeat_it() {
-    let damaged = (BEAT_COP, test_support::damage(1));
-    let session = with_priest([damaged, (GUARD_DOG, CardSetup::default())])
+    let damaged = (beat_cop::CODE, test_support::damage(1));
+    let session = with_priest([damaged, (guard_dog::CODE, CardSetup::default())])
         .session()
         .take(&TurnAction::Draw { investigator: INV });
-    let cop = session.state().card(INV, BEAT_COP);
-    let dog = session.state().card(INV, GUARD_DOG);
+    let cop = session.state().card(INV, beat_cop::CODE);
+    let dog = session.state().card(INV, guard_dog::CODE);
 
     assert_asks(
         &session,
@@ -152,8 +153,8 @@ fn an_assets_limit_is_what_would_still_defeat_it() {
 /// some of it can only be the investigator's.
 #[test]
 fn more_damage_than_the_assets_can_take_is_all_asked_for() {
-    let session = dealt(&[BEAT_COP], 5);
-    let cop = session.state().card(INV, BEAT_COP);
+    let session = dealt(&[beat_cop::CODE], 5);
+    let cop = session.state().card(INV, beat_cop::CODE);
 
     assert_asks(
         &session,
@@ -179,8 +180,8 @@ fn more_damage_than_the_assets_can_take_is_all_asked_for() {
 /// deal.
 #[test]
 fn horror_no_asset_can_take_is_assigned_before_the_prompt() {
-    let session = attacked(&[VEST]);
-    let vest = session.state().card(INV, VEST);
+    let session = attacked(&[codes::BULLETPROOF_VEST]);
+    let vest = session.state().card(INV, codes::BULLETPROOF_VEST);
 
     assert_eq!(
         session.prompt().prompt,
@@ -212,8 +213,8 @@ fn horror_no_asset_can_take_is_assigned_before_the_prompt() {
 /// horror is, and lands together with the horror then assigned.
 #[test]
 fn damage_no_asset_can_take_is_assigned_before_the_prompt() {
-    let session = attacked(&[HOLY_ROSARY]);
-    let rosary = session.state().card(INV, HOLY_ROSARY);
+    let session = attacked(&[holy_rosary::CODE]);
+    let rosary = session.state().card(INV, holy_rosary::CODE);
 
     assert_asks(
         &session,
@@ -244,7 +245,7 @@ fn damage_no_asset_can_take_is_assigned_before_the_prompt() {
 /// With nothing to decide there is no prompt: no asset can take any of it.
 #[test]
 fn a_deal_no_asset_can_take_is_not_asked_about() {
-    let session = dealt(&[HOLY_ROSARY], 2);
+    let session = dealt(&[holy_rosary::CODE], 2);
     session.assert_at_turn_menu(INV);
     assert_eq!(own_harm(&session), (2, 0));
 }
@@ -253,14 +254,16 @@ fn a_deal_no_asset_can_take_is_not_asked_about() {
 /// and by Retaliate, as by an attack of opportunity.
 #[test]
 fn every_kind_of_attack_names_its_enemy() {
-    let session = with_priest([VEST]).session().take(&TurnAction::EndTurn);
+    let session = with_priest([codes::BULLETPROOF_VEST])
+        .session()
+        .take(&TurnAction::EndTurn);
     assert_eq!(
         session.prompt().prompt,
         "Ghoul Priest attacks: assign 2 damage and 2 horror",
         "the Enemy phase"
     );
 
-    let session = with_priest([VEST])
+    let session = with_priest([codes::BULLETPROOF_VEST])
         .session()
         .take(&TurnAction::Fight {
             investigator: INV,
@@ -278,10 +281,10 @@ fn every_kind_of_attack_names_its_enemy() {
 /// says only what there is to assign, and leaves out the kind there is none of.
 #[test]
 fn a_deal_with_no_origin_gives_only_its_amount() {
-    let damage = dealt(&[BEAT_COP], 2);
+    let damage = dealt(&[beat_cop::CODE], 2);
     assert_eq!(damage.prompt().prompt, "Assign 2 damage");
 
-    let horror = with_priest([BEAT_COP]).session().take_horror(INV, 1);
+    let horror = with_priest([beat_cop::CODE]).session().take_horror(INV, 1);
     assert_eq!(horror.prompt().prompt, "Assign 1 horror");
 }
 
@@ -289,10 +292,14 @@ fn a_deal_with_no_origin_gives_only_its_amount() {
 /// assignment and the placement, where all of it lands *"simultaneously"*.
 #[test]
 fn a_split_assignment_lands_all_at_once() {
-    let session = attacked(&[GUARD_DOG]);
-    let dog = session.state().card(INV, GUARD_DOG);
+    let session = attacked(&[guard_dog::CODE]);
+    let dog = session.state().card(INV, guard_dog::CODE);
     let me = session.state().investigator_card(INV);
-    let dog_damage = |s: &TestSession| s.state().card_in_play(INV, GUARD_DOG).accumulated_damage;
+    let dog_damage = |s: &TestSession| {
+        s.state()
+            .card_in_play(INV, guard_dog::CODE)
+            .accumulated_damage
+    };
 
     let session = session.assign([(dog.clone(), Share::damage(1)), (me, Share::both(1, 2))]);
 
@@ -312,8 +319,8 @@ fn a_split_assignment_lands_all_at_once() {
 /// met by a share of horror alone.
 #[test]
 fn a_share_of_horror_alone_damages_nothing() {
-    let session = attacked(&[GUARD_DOG]);
-    let dog = session.state().card(INV, GUARD_DOG);
+    let session = attacked(&[guard_dog::CODE]);
+    let dog = session.state().card(INV, guard_dog::CODE);
     let me = session.state().investigator_card(INV);
 
     let session = session.assign([(dog, Share::horror(1)), (me, Share::both(2, 1))]);
@@ -326,7 +333,7 @@ fn a_share_of_horror_alone_damages_nothing() {
 /// The investigator may take all of it, whatever their assets could.
 #[test]
 fn the_investigator_may_take_the_whole_deal() {
-    let session = attacked(&[GUARD_DOG]);
+    let session = attacked(&[guard_dog::CODE]);
     let me = session.state().investigator_card(INV);
 
     let session = session.assign([(me, Share::both(2, 2))]);
@@ -392,7 +399,7 @@ fn a_wrong_assignment_is_refused_and_the_deal_still_waits() {
         ),
     ];
     for (what, response, expected) in wrong {
-        let session = dealt(&[VEST], 5);
+        let session = dealt(&[codes::BULLETPROOF_VEST], 5);
         assert_eq!(
             session.prompt().kind,
             InputKind::Assign(HarmAmount::new(5, 0))
@@ -406,8 +413,8 @@ fn a_wrong_assignment_is_refused_and_the_deal_still_waits() {
 /// again.
 #[test]
 fn a_refused_assignment_can_be_corrected() {
-    let session = attacked(&[VEST]);
-    let vest = session.state().card(INV, VEST);
+    let session = attacked(&[codes::BULLETPROOF_VEST]);
+    let vest = session.state().card(INV, codes::BULLETPROOF_VEST);
 
     let session = session.answer_as(INV, InputResponse::Assign { shares: vec![] });
     session.expect_rejected();

@@ -16,6 +16,7 @@
 //! the real Cover Up 01007 self-places into the threat area with 3 clues: a
 //! synthetic card with no `Trigger::Revelation` would push nothing and never
 //! reach the cede (ADR 0016).
+use cards::impls::{cover_up, holy_rosary};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -23,8 +24,7 @@ use game_core::event::Event;
 use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{location, seat};
 
-const COVER_UP: &str = "01007";
-const HOLY_ROSARY: &str = "01059"; // a real non-weakness asset, deck filler
+// Holy Rosary 01059: a real non-weakness asset, deck filler.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -41,7 +41,11 @@ fn upkeep_draw_of_cover_up_does_not_panic_and_cedes_to_the_drive_loop() {
     // resolves the Revelation, and 4.5/4.6 run on re-exposure.
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).deck([COVER_UP, HOLY_ROSARY, HOLY_ROSARY]))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .deck([cover_up::CODE, holy_rosary::CODE, holy_rosary::CODE]),
+        )
         .with_location(location(HERE))
         .open_turn(INV)
         .session()
@@ -49,13 +53,13 @@ fn upkeep_draw_of_cover_up_does_not_panic_and_cedes_to_the_drive_loop() {
 
     let inv = &session.state().investigators[&INV];
     assert!(
-        !inv.hand.iter().any(|c| c.as_str() == COVER_UP),
+        !inv.hand.iter().any(|c| c.as_str() == cover_up::CODE),
         "Cover Up must not stay in hand — it is revealed on the Upkeep 4.4 draw",
     );
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == COVER_UP)
+        .find(|c| c.code.as_str() == cover_up::CODE)
         .expect("Cover Up should be in the threat area after the Upkeep draw resolves");
     assert_eq!(
         placed.clues, 3,
@@ -63,7 +67,7 @@ fn upkeep_draw_of_cover_up_does_not_panic_and_cedes_to_the_drive_loop() {
     );
     assert_event!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == COVER_UP
+        Event::CardRevealed { code, .. } if code.as_str() == cover_up::CODE
     );
 
     // Upkeep completed, so the EndTurn cascade was not rejected: it advanced

@@ -11,6 +11,7 @@
 //! horror comes from the scenario module, which `cards::TEST_REGISTRIES` does
 //! not carry.
 
+use cards::impls::{guts, unexpected_courage};
 use game_core::scenario::ScenarioId;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind, Status,
@@ -18,9 +19,6 @@ use game_core::state::{
 use game_core::test_support::{location, seat};
 use scenarios::the_gathering;
 
-const UNEXPECTED_COURAGE: &str = "01093";
-/// Guts 01089: two willpower icons. Its draw is on success, and the test fails.
-const GUTS: &str = "01089";
 /// The investigator performing the test, one horror from defeat.
 const ROLAND: InvestigatorId = InvestigatorId(1);
 /// A helper at Roland's location.
@@ -38,29 +36,30 @@ fn a_helpers_card_goes_to_the_helpers_discard_when_the_performer_is_eliminated()
                 .at(HERE)
                 .skill(SkillKind::Willpower, 1)
                 .harm(0, 7)
-                .hand([GUTS]),
+                // Guts 01089: two willpower icons. Its draw is on success, and the
+                // test fails.
+                .hand([guts::CODE]),
         )
-        .with_seat(seat(2).at(HERE).hand([UNEXPECTED_COURAGE]))
+        .with_seat(seat(2).at(HERE).hand([unexpected_courage::CODE]))
         .with_location(location(HERE))
-        .with_seating([ROLAND, DAISY])
         .with_scenario_id(ScenarioId::new(the_gathering::ID))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Cultist]))
         .open_turn(ROLAND)
         .session()
         .test_skill(ROLAND, SkillKind::Willpower, 5)
-        .commit(&[UNEXPECTED_COURAGE])
-        .commit(&[GUTS]);
+        .commit(&[unexpected_courage::CODE])
+        .commit(&[guts::CODE]);
 
     let state = session.state();
     assert_eq!(state.investigators[&ROLAND].status, Status::Defeated);
     assert_eq!(
         state.investigators[&DAISY].discard,
-        vec![CardCode::new(UNEXPECTED_COURAGE)],
+        vec![CardCode::new(unexpected_courage::CODE)],
         "Daisy's committed card is discarded to her pile",
     );
     assert_eq!(
         state.investigators[&ROLAND].removed_from_game,
-        vec![CardCode::new(GUTS)],
+        vec![CardCode::new(guts::CODE)],
         "Roland's own committed card is removed from the game, and Daisy's is not",
     );
     assert!(!state.has_skill_test_in_flight());

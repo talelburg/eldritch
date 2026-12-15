@@ -17,17 +17,16 @@
 //! the four scenario symbols initiate no chaos symbol effect of their own: any
 //! horror taken is Shrivelling's.
 
+use cards::impls::shrivelling;
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, UseKind,
 };
 use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
-const SHRIVELLING: &str = "01060";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
@@ -45,7 +44,7 @@ fn board(token: ChaosToken) -> GameState {
                 .at(HERE)
                 .skill(SkillKind::Willpower, 5)
                 .skill(SkillKind::Combat, 1)
-                .in_play([(SHRIVELLING, uses(UseKind::Charges, 4))]),
+                .in_play([(shrivelling::CODE, uses(UseKind::Charges, 4))]),
         )
         .with_location(location(HERE))
         .with_enemy(enemy(ENEMY).fight(3).health(3).engaged_with(INV))
@@ -55,7 +54,7 @@ fn board(token: ChaosToken) -> GameState {
 }
 
 fn charges(state: &GameState) -> u8 {
-    let card = state.in_play(INV, SHRIVELLING);
+    let card = state.in_play(INV, shrivelling::CODE);
     state.investigators[&INV]
         .cards_in_play
         .iter()
@@ -68,13 +67,8 @@ fn charges(state: &GameState) -> u8 {
 /// menu.
 fn attack(token: ChaosToken) -> TestSession {
     let state = board(token);
-    let card = state.in_play(INV, SHRIVELLING);
     let session = TestSession::new(state, TEST_REGISTRIES)
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(card),
-            address: AbilityAddress::Printed(0),
-        })
+        .activate(INV, shrivelling::CODE, 0)
         .commit(&[]);
     session.assert_at_turn_menu(INV);
     session
@@ -171,14 +165,11 @@ fn any_other_token_deals_no_horror() {
 fn it_enters_play_with_four_charges() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).hand([SHRIVELLING]).resources(3))
+        .with_seat(seat(1).at(HERE).hand([shrivelling::CODE]).resources(3))
         .with_location(location(HERE))
         .open_turn(INV)
         .build();
-    let session = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = TestSession::new(state, TEST_REGISTRIES).play(INV, shrivelling::CODE);
     session.assert_at_turn_menu(INV);
     assert_eq!(charges(session.state()), 4);
 }

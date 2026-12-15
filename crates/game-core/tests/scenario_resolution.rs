@@ -26,9 +26,11 @@ use game_core::scenario::{
     ResolutionId, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
 };
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
 };
-use game_core::test_support::{self, act, agenda, MockRegistry, TestSession, TEST_INV};
+use game_core::test_support::{
+    self, act, agenda, roster_entry, MockRegistry, TestSession, TEST_INV,
+};
 
 /// Per-binary code prefix (ADR 0016: probe cards are test-local).
 const PREFIX: &str = "_sr_";
@@ -87,7 +89,7 @@ fn registries() -> Registries {
 /// encounter card, and two-card act and agenda decks whose **last** card is the
 /// synthetic terminal card (ADR 0013) — act → R1, agenda → R2.
 fn setup() -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_scenario_id(ScenarioId::new(SCENARIO_ID))
@@ -100,11 +102,10 @@ fn setup() -> GameState {
             act(format!("{PREFIX}act_1"), 2),
             act(test_support::terminal_code(1), 2),
         ])
-        .build();
-    // `seat_and_open` places roster investigators at `starting_location` and
-    // reveals it; point it at the already-revealed location above.
-    state.starting_location = Some(LocationId(10));
-    state
+        // `seat_and_open` places roster investigators here and reveals it;
+        // point it at the already-revealed location above.
+        .with_starting_location(LocationId(10))
+        .build()
 }
 
 /// No-op: these tests assert on the ending being latched and the event emitted,
@@ -123,11 +124,7 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
 }
 
 fn roster() -> Vec<RosterEntry> {
-    vec![RosterEntry {
-        investigator: CardCode::new(TEST_INV),
-        deck: vec![],
-        random_basic_weaknesses: 0,
-    }]
+    vec![roster_entry(TEST_INV, vec![])]
 }
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -136,11 +133,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// window it opens closed keeping the whole hand: Investigation, round 1, at
 /// `INV`'s turn menu. Neither test asserts on the events the close emits.
 fn opened() -> TestSession {
-    let session = TestSession::new(
-        game_core::engine::seat_and_open(setup(), &roster(), 0, registries()).state,
-        registries(),
-    )
-    .choose_from_hand(&[]);
+    let session = test_support::seat_roster(setup(), &roster(), registries(), None);
     assert_eq!(session.state().phase, Phase::Investigation);
     session
 }

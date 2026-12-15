@@ -20,7 +20,6 @@ use std::sync::LazyLock;
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, WeaknessKind};
 use card_dsl::dsl::{self, InvestigatorTarget};
 use game_core::assert_event_sequence;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
@@ -121,12 +120,8 @@ fn board(investigator: Seat) -> TestSession {
 /// (in an order of your choosing)."*
 #[test]
 fn two_drawn_weaknesses_resolve_in_draw_order() {
-    let session = board(seat(1).hand([DRAW_TWO]).deck([ONE_SHOT_A, ONE_SHOT_B])).take(
-        &TurnAction::PlayCard {
-            investigator: INV,
-            source: PlaySource::Hand(0),
-        },
-    );
+    let session =
+        board(seat(1).hand([DRAW_TWO]).deck([ONE_SHOT_A, ONE_SHOT_B])).play(INV, DRAW_TWO);
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];

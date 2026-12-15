@@ -1,25 +1,25 @@
-//! The step-wise [`TestSession`] driver: settle a built state, then
-//! apply one step at a time and drain to the next rest through the one drain
-//! loop in [`resolver`](crate::test_support::resolver).
+//! The step-wise [`TestSession`] driver: settle a built state, then apply
+//! one step at a time, each resting where the engine first stops.
 
 use card_dsl::dsl::EventTiming;
 
 use crate::action::{Action, InputResponse, PlayerAction};
-use crate::engine::enumerate::TurnAction;
+use crate::engine::enumerate::{PlaySource, TurnAction};
 use crate::engine::{
     self, ApplyResult, Cx, EngineOutcome, InputKind, InputRequest, OptionId, OptionTarget,
     PromptNature, Registries, Responder, TimingEvent,
 };
 use crate::event::Event;
 use crate::state::{
-    Continuation, DamageSource, DealDamageFrame, DealDamageStep, EmitEventFrame, EmitStep,
-    FastWindowFrame, FastWindowKind, GameState, GameStateBuilder, InvestigatorId, PhaseStep,
-    SkillKind, TimingPointFrame, TimingPointWindowFrame,
+    AbilityAddress, AbilitySource, CardInstanceId, Continuation, DamageSource, DealDamageFrame,
+    DealDamageStep, EmitEventFrame, EmitStep, FastWindowFrame, FastWindowKind, GameState,
+    GameStateBuilder, InvestigatorId, PhaseStep, SkillKind, TimingPointFrame,
+    TimingPointWindowFrame,
 };
 use crate::test_support::deal::{self, Share};
-use crate::test_support::resolver::{
-    self, card_codes, drain_with_applier, hand_options_of, is_turn_menu, options_at,
-    resolve_commit_codes, sole_option_at, turn_action_option, ChoiceResolver, ScriptedResolver,
+use crate::test_support::options::{
+    self, card_codes, hand_options_of, is_turn_menu, options_at, resolve_commit_codes,
+    sole_option_at, turn_action_option,
 };
 
 /// Step-wise test driver: drive the real engine one step at a time, reading the
@@ -38,18 +38,12 @@ use crate::test_support::resolver::{
 ///   staged mulligan, encounter draw or hand-size discard) shows its prompt,
 ///   built from the frame. A fixture that settles on a frame that is not a
 ///   prompt is a stack the engine never rests at, and construction panics.
-/// - **Every step applies once, then drains to the next rest.** The steps are
-///   the methods whose doc starts "Step:", and each says where it applies.
-///   The drain answers prompts through the session's
-///   reply policy and stops at the turn menu, at `Done` (the game is over), at
-///   `Rejected`, or at the first prompt the policy has no answer for — which is
-///   where the next step picks up.
-/// - **The reply policy is a script by default**, set before the step it
-///   answers through [`resolve_choices`](Self::resolve_choices). Its answers
-///   are consumed in order across steps; once it runs out, the session stops
-///   at every prompt. [`answer_with`](Self::answer_with) installs a
-///   [`ChoiceResolver`] instead, which answers every prompt until the policy
-///   is changed again.
+/// - **Every step applies once and rests.** The steps are the methods whose
+///   doc starts "Step:", and each says where it applies. The session rests
+///   where the engine first stops: at the turn menu, at `Done` (the game is
+///   over), at `Rejected`, or at the first prompt the step opens — which is
+///   where the next step picks up. Nothing answers a prompt on the test's
+///   behalf, so each prompt is its own named step.
 /// - **Readers** — [`prompt`](Self::prompt),
 ///   [`expect_rejected`](Self::expect_rejected), [`rejection`](Self::rejection),
 ///   [`state`](Self::state), [`events`](Self::events),
@@ -96,49 +90,16 @@ use crate::test_support::resolver::{
 pub struct TestSession {
     state: GameState,
     /// Where the session rests: the outcome of the last step (or of settling).
-    /// A rejected step rests at the last prompt it reached — the one whose
-    /// scripted reply the engine rejected — or, if its first apply was
-    /// rejected, where it already rested.
+    /// A rejected step rests where it already rested.
     rest: EngineOutcome,
     /// The last step's own outcome and events, rejection included.
     last_outcome: EngineOutcome,
     last_events: Vec<Event>,
     /// Every event since construction, settling included.
     events: Vec<Event>,
-    policy: Policy,
     /// The registries every step's `apply` runs against, fixed at
     /// construction.
     registries: Registries,
-}
-
-/// How the drain answers the prompts a step opens.
-enum Policy {
-    /// The default: answers consumed in order, stopping at the first prompt
-    /// once they run out.
-    Script(ScriptedResolver),
-    /// A resolver installed by [`TestSession::answer_with`], which answers
-    /// every prompt.
-    Resolver(Box<dyn ChoiceResolver>),
-}
-
-impl Policy {
-    /// The answer to `request`, or `None` to stop the drain there.
-    fn answer(&mut self, request: &InputRequest, state: &GameState) -> Option<InputResponse> {
-        match self {
-            Self::Script(script) => (script.remaining() > 0).then(|| script.next(request, state)),
-            Self::Resolver(resolver) => Some(resolver.next(request, state)),
-        }
-    }
-}
-
-// By hand: a boxed resolver has no `Debug`.
-impl std::fmt::Debug for Policy {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Script(script) => f.debug_tuple("Script").field(script).finish(),
-            Self::Resolver(_) => f.write_str("Resolver(..)"),
-        }
-    }
 }
 
 impl GameStateBuilder {
@@ -203,53 +164,11 @@ impl TestSession {
             last_outcome: outcome,
             last_events: events.clone(),
             events,
-            policy: Policy::Script(ScriptedResolver::new()),
             registries,
         }
     }
 
-    /// Extend the reply policy: the closure appends answers to the session's
-    /// script, which the drain consumes in order across this and later steps.
-    /// Call it **before** the step whose prompts it answers. After
-    /// [`answer_with`](Self::answer_with), it puts a script back in the
-    /// resolver's place, starting from the closure's answers.
-    ///
-    /// ```
-    /// # use game_core::state::GameStateBuilder;
-    /// # use game_core::test_support::TEST_REGISTRIES;
-    /// let _session = GameStateBuilder::new()
-    ///     .with_registries(TEST_REGISTRIES)
-    ///     .session()
-    ///     .resolve_choices(|c| {
-    ///         c.commit_cards(&[]);
-    ///         c.skip();
-    ///     });
-    /// ```
-    pub fn resolve_choices(mut self, f: impl FnOnce(&mut ScriptedResolver)) -> Self {
-        if let Policy::Resolver(_) = self.policy {
-            self.policy = Policy::Script(ScriptedResolver::new());
-        }
-        let Policy::Script(script) = &mut self.policy else {
-            unreachable!("a script was just installed");
-        };
-        f(script);
-        self
-    }
-
-    /// Replace the reply policy with `resolver`, which answers every prompt
-    /// the following steps open, until the policy is changed again — by
-    /// another `answer_with`, or by [`resolve_choices`](Self::resolve_choices),
-    /// which puts a script back. With a resolver installed the drain stops only
-    /// at the turn menu, at `Done` or at `Rejected`.
-    ///
-    /// For a flow that needs a stateful reply rule; where the answers are
-    /// known in advance, prefer the explicit steps or a script.
-    pub fn answer_with(mut self, resolver: impl ChoiceResolver + 'static) -> Self {
-        self.policy = Policy::Resolver(Box::new(resolver));
-        self
-    }
-
-    /// Step: apply a raw `action`, then drain. The escape hatch for engine
+    /// Step: apply a raw `action`, then rest. The escape hatch for engine
     /// records and hand-built responses; prefer the named steps.
     pub fn apply(self, action: Action) -> Self {
         let registries = self.registries;
@@ -257,7 +176,7 @@ impl TestSession {
     }
 
     /// Step: fire the timing point `event` from where the session rests, the
-    /// way the engine fires it in play, then drain.
+    /// way the engine fires it in play, then rest.
     ///
     /// The event's coordinator is pushed on top of the resting stack and driven
     /// through the production `apply` scaffolding, so a rejection restores the
@@ -313,7 +232,7 @@ impl TestSession {
     }
 
     /// Step: deal `amount` damage to `investigator` outside any attack, the
-    /// way a card effect does, then drain. A soak-bearing asset is offered the
+    /// way a card effect does, then rest. A soak-bearing asset is offered the
     /// soak, so the session may rest at the assign prompt. Lethal damage
     /// defeats them and runs `glossary/Elimination.md` to its end — including
     /// the scenario ending once no investigator is left.
@@ -334,7 +253,7 @@ impl TestSession {
     /// Step: deal `amount` horror to `investigator` outside any attack — the
     /// horror twin of [`take_damage`](Self::take_damage), with the same soak
     /// offer, the same two conditions announced (so a reaction to the
-    /// placement opens its window), and the same drain.
+    /// placement opens its window), and the same rest.
     pub fn take_horror(self, investigator: InvestigatorId, amount: u8) -> Self {
         self.framework_step(|cx| {
             let outcome = engine::deal_harm(
@@ -367,9 +286,9 @@ impl TestSession {
 
     /// Step: `investigator` starts a plain skill test of `skill` against
     /// `difficulty` on top of wherever the session rests, through the
-    /// production `apply` scaffolding, then drain. Like every step it stops at
-    /// the first prompt the reply policy has no answer for — here the test's
-    /// commit window, which [`commit`](Self::commit) answers.
+    /// production `apply` scaffolding, then rest. Like every step it stops at
+    /// the first prompt it opens — here the test's commit window, which
+    /// [`commit`](Self::commit) answers.
     ///
     /// When the test completes, the frame it was started above is exposed
     /// again: from the turn menu the session comes back to the menu.
@@ -387,9 +306,9 @@ impl TestSession {
 
     /// Step: answer a skill test's commit window by committing the cards
     /// `codes` from the hand of the investigator it asks (a helper, or the
-    /// performer), then drain. Each code is matched to the first hand card
-    /// with that code not already claimed, left to right — the translation
-    /// [`ScriptedResolver::commit_cards`] makes. `commit(&[])` commits nothing.
+    /// performer), then rest. Each code is matched to the first hand card
+    /// with that code not already claimed, left to right, so two copies are
+    /// named by repeating the code. `commit(&[])` commits nothing.
     ///
     /// # Panics
     ///
@@ -418,7 +337,7 @@ impl TestSession {
 
     /// Step: answer a mulligan or a hand-size discard — the hand prompts that
     /// are not a skill test's commit window — by choosing the cards `codes`
-    /// from the prompted investigator's hand, then drain. A mulligan redraws
+    /// from the prompted investigator's hand, then rest. A mulligan redraws
     /// the chosen cards, a hand-size discard discards them, and
     /// `choose_from_hand(&[])` chooses none (keep the hand). Codes translate to
     /// hand cards as [`commit`](Self::commit)'s do: each matches the first hand
@@ -458,14 +377,14 @@ impl TestSession {
     }
 
     /// Apply one framework entry point `dispatch` through the production
-    /// `apply` scaffolding, then drive on and drain.
+    /// `apply` scaffolding, then rest.
     fn framework_step(self, dispatch: impl FnOnce(&mut Cx) -> EngineOutcome) -> Self {
         let registries = self.registries;
         self.advance(|state| engine::apply_via(state, registries, dispatch))
     }
 
-    /// The one step body: apply `first` to the resting state, then drain its
-    /// prompts through the reply policy to the next rest.
+    /// The one step body: apply `first` to the resting state once, and rest
+    /// where it stops. A rejected step keeps the rest it had.
     fn advance(self, first: impl FnOnce(GameState) -> ApplyResult) -> Self {
         let Self {
             state,
@@ -473,67 +392,165 @@ impl TestSession {
             last_outcome: _,
             last_events: _,
             mut events,
-            mut policy,
             registries,
         } = self;
-        // The last prompt the step reached. A reply the engine rejects restores
-        // the state to that prompt, so the session rests there rather than where
-        // the step started.
-        let mut reached: Option<EngineOutcome> = None;
-        let mut note = |result: ApplyResult| {
-            if matches!(result.outcome, EngineOutcome::AwaitingInput { .. }) {
-                reached = Some(result.outcome.clone());
-            }
-            result
-        };
-        let first = note(first(state));
-        let result = drain_with_applier(
-            first,
-            |request, state| policy.answer(request, state),
-            |state, action| note(engine::apply(state, action, registries)),
-        );
         let ApplyResult {
             state,
             events: step_events,
             outcome,
-        } = result;
+        } = first(state);
         events.extend(step_events.iter().cloned());
         Self {
             state,
             rest: match outcome {
-                EngineOutcome::Rejected { .. } => reached.unwrap_or(rest),
+                EngineOutcome::Rejected { .. } => rest,
                 _ => outcome.clone(),
             },
             last_outcome: outcome,
             last_events: step_events,
             events,
-            policy,
             registries,
         }
     }
 
-    /// Step: take the open-turn action `action` from the turn menu, then drain.
+    /// Step: take the open-turn action `action` from the turn menu, then rest.
     ///
     /// # Panics
     ///
     /// Panics if the session is not at the turn menu, or `action` is not on it.
     pub fn take(self, action: &TurnAction) -> Self {
+        self.assert_at_turn_menu_for("take");
+        self.take_from_menu(action, "TestSession::take")
+    }
+
+    /// Step: `investigator` plays the first card in their hand with `code`,
+    /// left to right, taking the play from the turn menu, then rest. Copies in
+    /// hand are interchangeable, so two copies need no further naming. A play
+    /// from the top of the discard pile is taken with [`take`](Self::take).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the session is not at the turn menu (which is only ever the
+    /// active investigator's), if `code` is not in `investigator`'s hand, or
+    /// if the turn menu does not offer the play.
+    pub fn play(self, investigator: InvestigatorId, code: &str) -> Self {
+        self.assert_at_turn_menu_for("play");
+        let hand = &self
+            .state
+            .investigators
+            .get(&investigator)
+            .unwrap_or_else(|| panic!("TestSession::play: no investigator {investigator:?}"))
+            .hand;
+        let index = hand
+            .iter()
+            .position(|card| card.as_str() == code)
+            .unwrap_or_else(|| {
+                panic!(
+                    "TestSession::play: {code} is not in {investigator:?}'s hand; the hand is \
+                     {hand:?}"
+                )
+            });
+        let action = TurnAction::PlayCard {
+            investigator,
+            source: PlaySource::Hand(u8::try_from(index).expect("hand index fits u8")),
+        };
+        self.take_from_menu(&action, "TestSession::play")
+    }
+
+    /// Step: `activator` activates printed ability `n` (0-based, as
+    /// [`AbilityAddress::Printed`]) of the one card with `code` that any
+    /// investigator controls — in play, in a threat area, or as the
+    /// investigator card — taking the activation from the turn menu, then
+    /// rest. The activator may differ from the card's controller: a friend at
+    /// the same location activates a treachery in another investigator's
+    /// threat area.
+    ///
+    /// A granted ability, and one on a location, an enemy, the current act or
+    /// the current agenda, is taken with [`take`](Self::take).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the session is not at the turn menu (which is only ever the
+    /// active investigator's), if no investigator controls a card with `code`
+    /// or several do (name the copy with [`activate_on`](Self::activate_on)),
+    /// or if the turn menu does not offer the activation.
+    pub fn activate(self, activator: InvestigatorId, code: &str, n: u8) -> Self {
+        self.assert_at_turn_menu_for("activate");
+        let copies: Vec<CardInstanceId> = self
+            .state
+            .investigators
+            .values()
+            .flat_map(|investigator| {
+                investigator
+                    .cards_in_play
+                    .iter()
+                    .chain(&investigator.threat_area)
+                    .chain([&investigator.investigator_card])
+            })
+            .filter(|card| card.code.as_str() == code)
+            .map(|card| card.instance_id)
+            .collect();
+        let instance = match copies[..] {
+            [instance] => instance,
+            [] => panic!(
+                "TestSession::activate: no card {code} is in play, in a threat area or an \
+                 investigator card"
+            ),
+            _ => panic!(
+                "TestSession::activate: {} copies of {code} are on the table ({copies:?}); name \
+                 the copy with `activate_on`",
+                copies.len(),
+            ),
+        };
+        self.activate_from_menu(activator, instance, n, "TestSession::activate")
+    }
+
+    /// Step: `activator` activates printed ability `n` (0-based) of the card
+    /// `instance`, taking the activation from the turn menu, then rest — for a
+    /// table with two copies of the card, where
+    /// [`activate`](Self::activate) cannot tell them apart.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the session is not at the turn menu, or the turn menu does
+    /// not offer the activation.
+    pub fn activate_on(self, activator: InvestigatorId, instance: CardInstanceId, n: u8) -> Self {
+        self.assert_at_turn_menu_for("activate_on");
+        self.activate_from_menu(activator, instance, n, "TestSession::activate_on")
+    }
+
+    fn activate_from_menu(
+        self,
+        activator: InvestigatorId,
+        instance: CardInstanceId,
+        n: u8,
+        caller: &str,
+    ) -> Self {
+        let action = TurnAction::ActivateAbility {
+            investigator: activator,
+            source: AbilitySource::InPlay(instance),
+            address: AbilityAddress::Printed(n),
+        };
+        self.take_from_menu(&action, caller)
+    }
+
+    /// Panic unless the session rests at the turn menu, naming `step`.
+    fn assert_at_turn_menu_for(&self, step: &str) {
         assert!(
             self.at_turn_menu(),
-            "TestSession::take: the session is not at the turn menu; it rests at {:?}",
+            "TestSession::{step}: the session is not at the turn menu; it rests at {:?}",
             self.rest,
         );
-        let id = turn_action_option(
-            &self.state,
-            self.registries.cards,
-            action,
-            "TestSession::take",
-        );
+    }
+
+    /// Answer the turn menu with the option taking `action`, then rest.
+    fn take_from_menu(self, action: &TurnAction, caller: &str) -> Self {
+        let id = turn_action_option(&self.state, self.registries.cards, action, caller);
         self.respond(InputResponse::PickSingle(id))
     }
 
     /// Step: dispatch `action` straight to its handler, **bypassing the turn
-    /// menu**, through the production `apply` scaffolding, then drain.
+    /// menu**, through the production `apply` scaffolding, then rest.
     ///
     /// [`take`](Self::take) picks the action off the menu and panics if the
     /// menu does not offer it, so it cannot reach a handler with an action the
@@ -557,7 +574,7 @@ impl TestSession {
     }
 
     /// Step: choose the option of the current prompt anchored to `target`,
-    /// whatever its position, then drain.
+    /// whatever its position, then rest.
     ///
     /// # Panics
     ///
@@ -573,7 +590,7 @@ impl TestSession {
         self.respond(InputResponse::PickSingle(id))
     }
 
-    /// Step: choose the un-anchored option labelled `label`, then drain. For
+    /// Step: choose the un-anchored option labelled `label`, then rest. For
     /// an option with no board entity to pick it by: the ST.7 result order
     /// prompt's scenario-token result (the Cultist's horror), or a card result
     /// whose card is in limbo (Rotting Remains 01163's Revelation). An anchored
@@ -606,7 +623,7 @@ impl TestSession {
     }
 
     /// Step: answer the lead's choice of who takes the next Investigation turn
-    /// by naming `investigator`, then drain. Picks the option on their
+    /// by naming `investigator`, then rest. Picks the option on their
     /// investigator card, so the lead answers, as [`pick`](Self::pick) does.
     ///
     /// # Panics
@@ -629,7 +646,7 @@ impl TestSession {
     }
 
     /// Step: assign the whole deal of damage and horror the session rests at,
-    /// naming each card by its anchor and its [`Share`], then drain:
+    /// naming each card by its anchor and its [`Share`], then rest:
     /// `assign([(cop, Share::damage(1)), (me, Share::damage(1))])`. The order
     /// the cards are named in means nothing.
     ///
@@ -669,7 +686,7 @@ impl TestSession {
     }
 
     /// Step: choose the `n`th option (0-based) of the current prompt, then
-    /// drain. Only for a [`Decision`](PromptNature::Decision), whose options are
+    /// rest. Only for a [`Decision`](PromptNature::Decision), whose options are
     /// alternatives printed on one card, so printed order is the meaning
     /// (ADR 0015).
     ///
@@ -700,7 +717,7 @@ impl TestSession {
     }
 
     /// Step: choose the `n`th (0-based) of the current prompt's options
-    /// anchored to `target`, in the order the prompt offers them, then drain.
+    /// anchored to `target`, in the order the prompt offers them, then rest.
     ///
     /// For several options sharing one anchor, which [`pick`](Self::pick)
     /// cannot tell apart:
@@ -748,7 +765,7 @@ impl TestSession {
     }
 
     /// Step: choose the option anchored to `target` that is offered to
-    /// `investigator`, then drain. For a window several answer (a reaction
+    /// `investigator`, then rest. For a window several answer (a reaction
     /// window, a framework Fast window), where one ability can be offered to
     /// several investigators on one anchor and each option names whose it is
     /// ([`ChoiceOption::investigator`](crate::engine::ChoiceOption::investigator)).
@@ -781,7 +798,7 @@ impl TestSession {
     }
 
     /// Step: answer the current prompt with [`InputResponse::Confirm`], then
-    /// drain.
+    /// rest.
     ///
     /// # Panics
     ///
@@ -791,15 +808,14 @@ impl TestSession {
         self.respond(InputResponse::Confirm)
     }
 
-    /// Step: answer the current prompt with [`InputResponse::Skip`], then drain.
+    /// Step: answer the current prompt with [`InputResponse::Skip`], then rest.
     ///
     /// In a window [several answer](Responder::Several), each investigator
     /// passes separately (ADR 0019), so this passes for every investigator
     /// holding an option, in turn, and the window closes. The passes are
-    /// applied back to back and drained once, after the last: the window
-    /// re-asks between them, and the reply policy must not answer that re-ask
-    /// with a reply queued for a later prompt. To pass for one investigator,
-    /// use [`skip_for`](Self::skip_for).
+    /// applied back to back as one step, and the session rests after the last:
+    /// the window re-asks between them, and that re-ask is not a rest. To pass
+    /// for one investigator, use [`skip_for`](Self::skip_for).
     ///
     /// # Panics
     ///
@@ -839,7 +855,7 @@ impl TestSession {
         })
     }
 
-    /// Step: pass for `investigator` alone, then drain. In a window several
+    /// Step: pass for `investigator` alone, then rest. In a window several
     /// answer, the others keep their options; elsewhere it is a pass named for
     /// `investigator`.
     ///
@@ -852,7 +868,7 @@ impl TestSession {
     }
 
     /// Step: answer the current prompt with `response`, naming `investigator`
-    /// as the one answering, then drain. For a test of who may answer (ADR
+    /// as the one answering, then rest. For a test of who may answer (ADR
     /// 0019); every other step names the investigator the prompt asks.
     pub fn answer_as(self, investigator: InvestigatorId, response: InputResponse) -> Self {
         self.apply(Action::Player(PlayerAction::ResolveInput {
@@ -875,10 +891,8 @@ impl TestSession {
         }
     }
 
-    /// The reason the last step was rejected. A step rejected on its first
-    /// apply leaves the state and the prompt as they were; one whose scripted
-    /// reply is rejected partway through its drain rests at the prompt that
-    /// reply answered, with the state as of that prompt.
+    /// The reason the last step was rejected. A rejected step leaves the
+    /// prompt as it was.
     ///
     /// # Panics
     ///
@@ -1098,9 +1112,9 @@ impl TestSession {
         }
     }
 
-    /// Run `step` and assert the engine rejects it on its first apply with
-    /// nothing moved: the state is byte-identical to before and the session
-    /// still rests at the prompt it rested at. Returns the reason.
+    /// Run `step` and assert the engine rejects it with nothing moved: the
+    /// state is byte-identical to before and the session still rests at the
+    /// prompt it rested at. Returns the reason.
     ///
     /// The reader for a handler's own rejection — usually
     /// `assert_rejects(|s| s.submit_off_menu(&action))`, for an action the
@@ -1129,7 +1143,7 @@ impl TestSession {
     }
 
     /// End the session, returning the last step's [`ApplyResult`]: the current
-    /// state, the events of that step and its drain, and its outcome — the shape
+    /// state, the events of that step, and its outcome — the shape
     /// a one-shot test asserts on.
     ///
     /// # Panics
@@ -1159,9 +1173,9 @@ impl TestSession {
     }
 
     /// Answer the current prompt with `response`, named for the investigator
-    /// the prompt says answers it (`resolver::answer`), then drain.
+    /// the prompt says answers it (`options::answer`), then rest.
     fn respond(self, response: InputResponse) -> Self {
-        let action = resolver::answer(self.prompt(), response);
+        let action = options::answer(self.prompt(), response);
         self.apply(action)
     }
 }
@@ -1182,13 +1196,8 @@ mod tests {
             .with_investigator(test_support::test_investigator(1))
             .with_investigator(test_support::test_investigator(2))
             .with_location(location(10))
-            .with_seating([id, InvestigatorId(2)])
             .open_turn(id)
             .session()
-            .resolve_choices(|c| {
-                // Stale script: the engine reaches the next menu without prompting.
-                c.confirm();
-            })
             .take(&TurnAction::EndTurn)
             .finish();
         assert!(!matches!(result.outcome, EngineOutcome::Rejected { .. }));

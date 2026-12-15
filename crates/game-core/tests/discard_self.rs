@@ -142,7 +142,8 @@ fn board(seated: Seat) -> GameStateBuilder {
         .open_turn(INV)
 }
 
-/// The activation of the one ability on the in-play card `code`.
+/// The activation of the one ability on the in-play card `code`, as
+/// [`refused`] submits it off the menu.
 fn activation(state: &GameState, code: &str) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
@@ -154,8 +155,7 @@ fn activation(state: &GameState, code: &str) -> TurnAction {
 /// Take the activation of `code`'s ability from the menu; it resolves back
 /// to the turn menu.
 fn activate(state: GameState, code: &str) -> TestSession {
-    let action = activation(&state, code);
-    let session = TestSession::new(state, registries()).take(&action);
+    let session = TestSession::new(state, registries()).activate(INV, code, 0);
     session.assert_at_turn_menu(INV);
     session
 }

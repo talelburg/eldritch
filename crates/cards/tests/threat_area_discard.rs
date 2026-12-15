@@ -25,15 +25,11 @@
 use card_dsl::card_data::{CardKind, CardMetadata, WeaknessKind};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
 use game_core::assert_event;
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, GameStateBuilder, InvestigatorId,
-    LocationId, Zone,
-};
-use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
+use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
+use game_core::test_support::{self, seat, MockRegistry, TestSession};
 use std::sync::LazyLock;
 
 /// Synthetic encounter treachery that sits in a threat area and can be
@@ -86,19 +82,14 @@ fn probe_card(code: &str, weakness: bool) -> CardMetadata {
 /// threat area (owned as its printed card says), and the neighbour's turn
 /// open; the neighbour activates its ability at `index`.
 fn activate(probe: &str, index: u8) -> TestSession {
-    let session = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(seat(1).at(HERE).threat_area([probe]))
         .with_seat(seat(2).at(HERE))
         .with_location(test_support::location(HERE))
         .open_turn(NEIGHBOUR)
-        .session();
-    let source = AbilitySource::InPlay(session.state().in_play(BEARER, probe));
-    session.take(&TurnAction::ActivateAbility {
-        investigator: NEIGHBOUR,
-        source,
-        address: AbilityAddress::Printed(index),
-    })
+        .session()
+        .activate(NEIGHBOUR, probe, index)
 }
 
 /// The binary's one mock, built once on first use.

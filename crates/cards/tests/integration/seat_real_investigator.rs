@@ -6,17 +6,16 @@
 //! `"skill_agility": 2`, `"health": 9`, `"sanity": 5`. A Roland seated by
 //! writing his code onto `test_investigator` would keep its 3/3/3/3 skills.
 
+use cards::impls::roland_banks;
 use cards::TEST_REGISTRIES;
 use game_core::state::{GameStateBuilder, InvestigatorId, Skills};
 use game_core::test_support::seat;
-
-const ROLAND: &str = "01001";
 
 #[test]
 fn a_seated_roland_has_his_printed_skills_name_and_capacity() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).as_card(ROLAND))
+        .with_seat(seat(1).as_card(roland_banks::CODE))
         .build();
     let roland = &state.investigators[&InvestigatorId(1)];
     assert_eq!(

@@ -140,20 +140,19 @@ fn board(lita_in_play: bool) -> GameState {
         keeper
     };
 
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(PROBE_REGISTRIES)
         .with_seat(keeper)
         .with_seat(seat(2).at(PARLOR))
         .with_location(location(PARLOR).name("Parlor"))
         .with_enemy(enemy(GHOUL).as_card(PROBE_MONSTER).engaged_with(OTHER))
-        .with_seating([KEEPER, OTHER])
         .open_turn(OTHER)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .build();
-    // The server's default, and the only setting under which the panel's
-    // acknowledge state exists at all: without it the acknowledge pause never surfaces.
-    state.interactive_acknowledge = true;
-    state
+        // The server's default, and the only setting under which the panel's
+        // acknowledge state exists at all: without it the acknowledge pause
+        // never surfaces.
+        .with_interactive_acknowledge(true)
+        .build()
 }
 
 /// What one pause looked like to the client.
@@ -190,15 +189,14 @@ fn investigate_with_milan() -> Vec<Pause> {
 
 /// [`investigate_with_milan`]'s drive, stopped at `until`.
 fn investigate_with_milan_until(until: Until) -> Driven {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(PROBE_REGISTRIES)
         .with_seat(seat(1).at(PARLOR).in_play([MILAN]))
         .with_location(location(PARLOR).name("Parlor").shroud(2).clues(3))
-        .with_seating([KEEPER])
         .open_turn(KEEPER)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     drive(
         state,
         &TurnAction::Investigate {

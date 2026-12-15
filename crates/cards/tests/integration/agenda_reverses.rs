@@ -7,6 +7,8 @@
 //! phase's step-1.4 encounter draw, which is where the assertions read the
 //! reverse's effect.
 
+use cards::codes;
+use cards::impls::{emergency_cache, rise_of_the_ghouls, theyre_getting_out, whats_going_on};
 use cards::TEST_REGISTRIES;
 use game_core::engine::PromptNature;
 use game_core::event::Event;
@@ -22,7 +24,11 @@ const HERE: LocationId = LocationId(20);
 /// What's Going On?! (01105), doom 3, then Rise of the Ghouls (01106), doom
 /// 7, then They're Getting Out! (01107), doom 10 — The Gathering's agenda
 /// deck (`data/arkhamdb-snapshot/pack/core/core_encounter.json`).
-const AGENDAS: [(&str, u8); 3] = [("01105", 3), ("01106", 7), ("01107", 10)];
+const AGENDAS: [(&str, u8); 3] = [
+    (whats_going_on::CODE, 3),
+    (rise_of_the_ghouls::CODE, 7),
+    (theyre_getting_out::CODE, 10),
+];
 
 /// The lead seated as `lead` at the Study, at the end of the Upkeep phase —
 /// after step 4.4's draw, so no card is drawn into hand — with agenda
@@ -33,7 +39,6 @@ fn ending_the_round_on(index: usize, lead: Seat, encounter_deck: &[&str]) -> Gam
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
         .with_seat(lead.at(HERE))
-        .with_seating([LEAD])
         .ending_upkeep_phase()
         .with_agenda_deck(AGENDAS.map(|(code, _)| code))
         .with_current_agenda(index)
@@ -97,7 +102,7 @@ fn agenda_01105_reverse_choice_random_discard_each() {
     // Seed a single known card into the lead's hand so the random discard is
     // deterministic (only one card to pick): Emergency Cache, any hand-legal
     // card.
-    let state = ending_the_round_on(0, seat(1).hand(["01088"]), &[]);
+    let state = ending_the_round_on(0, seat(1).hand([emergency_cache::CODE]), &[]);
 
     let session = TestSession::new(state, TEST_REGISTRIES).pick_nth(0);
     session.assert_at_encounter_draw();
@@ -105,7 +110,7 @@ fn agenda_01105_reverse_choice_random_discard_each() {
     assert!(lead_inv.hand.is_empty(), "the one hand card was discarded");
     assert_eq!(
         lead_inv.discard,
-        vec![CardCode::new("01088")],
+        vec![CardCode::new(emergency_cache::CODE)],
         "the discarded card landed in the discard pile",
     );
     assert_eq!(lead_inv.horror(), 0, "no horror branch");
@@ -127,9 +132,9 @@ fn agenda_01106_reverse_digs_until_a_ghoul_and_the_lead_draws_it() {
             1,
             seat(1),
             &[
-                "01135", // treachery (non-Ghoul)
-                "01136", // treachery (non-Ghoul)
-                "01160", // Ghoul Minion
+                codes::HUNTING_SHADOW, // treachery (non-Ghoul)
+                codes::FALSE_LEAD,     // treachery (non-Ghoul)
+                codes::GHOUL_MINION,   // Ghoul Minion
             ],
         ),
         TEST_REGISTRIES,
@@ -143,7 +148,7 @@ fn agenda_01106_reverse_digs_until_a_ghoul_and_the_lead_draws_it() {
     let ghoul = state
         .enemies
         .values()
-        .find(|e| e.code.as_str() == "01160")
+        .find(|e| e.code.as_str() == codes::GHOUL_MINION)
         .expect("the dug-up Ghoul enemy (01160) spawned");
     assert_eq!(
         ghoul.current_location,
@@ -154,8 +159,12 @@ fn agenda_01106_reverse_digs_until_a_ghoul_and_the_lead_draws_it() {
         .enemies
         .contains_key(&EnemyId(state.enemy_ids.peek() - 1)));
     // The Ghoul left both deck and discard (it was drawn into play).
-    assert!(!state.encounter_deck.contains(&CardCode::new("01160")));
-    assert!(!state.encounter_discard.contains(&CardCode::new("01160")));
+    assert!(!state
+        .encounter_deck
+        .contains(&CardCode::new(codes::GHOUL_MINION)));
+    assert!(!state
+        .encounter_discard
+        .contains(&CardCode::new(codes::GHOUL_MINION)));
     // Both non-Ghoul cards remain somewhere (deck if the Ghoul was above
     // them, discard if they were dug through).
     assert_eq!(
@@ -197,8 +206,8 @@ fn agenda_01106_reverse_discards_non_ghoul_cards() {
             1,
             seat(1),
             &[
-                "01135", // treachery, no Ghoul
-                "01136", // treachery, no Ghoul
+                codes::HUNTING_SHADOW, // treachery, no Ghoul
+                codes::FALSE_LEAD,     // treachery, no Ghoul
             ],
         ),
         TEST_REGISTRIES,
@@ -210,7 +219,10 @@ fn agenda_01106_reverse_discards_non_ghoul_cards() {
     discarded.sort_unstable();
     assert_eq!(
         discarded,
-        vec![CardCode::new("01135"), CardCode::new("01136")],
+        vec![
+            CardCode::new(codes::HUNTING_SHADOW),
+            CardCode::new(codes::FALSE_LEAD)
+        ],
         "both non-Ghoul cards are discarded",
     );
     assert_eq!(

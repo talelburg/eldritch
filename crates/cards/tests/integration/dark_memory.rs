@@ -17,23 +17,21 @@
 //! >   exceeding the max number of cards in hand, nor for card effects that make
 //! >   you 'choose and discard'. You can, however, discard it at random, or if an
 //! >   effect makes you discard your whole hand.
+//!
+//! Beat Cop 01018 is an ally with 2 sanity.
 
+use cards::impls::{
+    beat_cop, dark_memory, emergency_cache, flashlight, frozen_in_fear, guts, knife,
+    manual_dexterity, overpower, perception, rise_of_the_ghouls, unexpected_courage,
+    whats_going_on,
+};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget, PickCount};
 use game_core::event::Event;
 use game_core::state::{CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId};
 use game_core::test_support::{seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
-
-/// `ArkhamDB` code for Dark Memory.
-const DARK_MEMORY: &str = "01013";
-
-/// Beat Cop 01018, an ally with 2 sanity.
-const BEAT_COP: &str = "01018";
-
-/// `ArkhamDB` code for Frozen in Fear.
-const FROZEN_IN_FEAR: &str = "01164";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -46,35 +44,28 @@ fn turn_holding(hand: &[&str]) -> TestSession {
         .with_seat(seat(1).hand(hand.iter().copied()))
         .with_seat(seat(2))
         .with_seat(seat(3))
-        .with_seating([INV, INV2, INV3])
         .open_turn(INV)
         .session()
 }
 
 /// The Gathering's agendas, What's Going On?! 01105 (threshold 3) first.
-const AGENDAS: [&str; 2] = ["01105", "01106"];
+const AGENDAS: [&str; 2] = [whats_going_on::CODE, rise_of_the_ghouls::CODE];
 
 /// Investigator 1's open turn, solo, holding only Dark Memory with the 2
 /// resources it costs, and 01105 current with `doom` on it.
 fn turn_to_play_it(doom: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand([DARK_MEMORY]).resources(2))
-        .with_seating([INV])
+        .with_seat(seat(1).hand([dark_memory::CODE]).resources(2))
         .open_turn(INV)
         .with_agenda_deck(AGENDAS)
         .with_agenda_doom(doom)
         .session()
 }
 
-const PLAY_IT: TurnAction = TurnAction::PlayCard {
-    investigator: INV,
-    source: PlaySource::Hand(0),
-};
-
 #[test]
 fn playing_dark_memory_places_one_doom_on_the_current_agenda() {
-    let session = turn_to_play_it(0).take(&PLAY_IT);
+    let session = turn_to_play_it(0).play(INV, dark_memory::CODE);
 
     session.assert_at_turn_menu(INV);
     let state = session.state();
@@ -83,7 +74,7 @@ fn playing_dark_memory_places_one_doom_on_the_current_agenda() {
     let inv = &state.investigators[&INV];
     assert_eq!(inv.resources, 0, "it costs 2");
     assert!(inv.hand.is_empty());
-    assert_eq!(inv.discard, vec![CardCode::new(DARK_MEMORY)]);
+    assert_eq!(inv.discard, vec![CardCode::new(dark_memory::CODE)]);
 }
 
 #[test]
@@ -92,7 +83,7 @@ fn playing_dark_memory_can_advance_the_agenda() {
     // cause the current agenda to advance" advances it now, not at Mythos 1.3.
     // 01105's reverse is the lead investigator's choice; branch 1 is "the lead
     // investigator takes 2 horror".
-    let session = turn_to_play_it(2).take(&PLAY_IT).pick_nth(1);
+    let session = turn_to_play_it(2).play(INV, dark_memory::CODE).pick_nth(1);
 
     assert_event!(session.events(), Event::AgendaAdvanced { from: 0 });
     let state = session.state();
@@ -102,7 +93,7 @@ fn playing_dark_memory_can_advance_the_agenda() {
 
 #[test]
 fn holding_dark_memory_at_the_end_of_your_turn_deals_two_horror() {
-    let session = turn_holding(&[DARK_MEMORY])
+    let session = turn_holding(&[dark_memory::CODE])
         .take(&TurnAction::EndTurn)
         .choose_turn(INV2);
 
@@ -111,7 +102,7 @@ fn holding_dark_memory_at_the_end_of_your_turn_deals_two_horror() {
     assert_eq!(inv.horror(), 2, "the forced ability takes 2 horror");
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(DARK_MEMORY)],
+        vec![CardCode::new(dark_memory::CODE)],
         "revealing it does not discard it: it stays in hand",
     );
     assert_event!(
@@ -127,28 +118,30 @@ fn holding_dark_memory_at_the_end_of_your_turn_deals_two_horror() {
 fn dark_memorys_horror_can_be_assigned_to_an_ally() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand([DARK_MEMORY]).in_play([BEAT_COP]))
+        .with_seat(seat(1).hand([dark_memory::CODE]).in_play([beat_cop::CODE]))
         .with_seat(seat(2))
-        .with_seating([INV, INV2])
         .open_turn(INV)
         .session()
         .take(&TurnAction::EndTurn);
 
     let me = session.state().investigators[&INV].card_anchor();
-    let beat_cop = session.state().card(INV, BEAT_COP);
+    let beat_cop = session.state().card(INV, beat_cop::CODE);
     let session = session.assign([(me, Share::horror(1)), (beat_cop, Share::horror(1))]);
 
     session.assert_at_turn_menu(INV2);
     let state = session.state();
     assert_eq!(state.investigators[&INV].horror(), 1);
-    assert_eq!(state.card_in_play(INV, BEAT_COP).accumulated_horror, 1);
+    assert_eq!(
+        state.card_in_play(INV, beat_cop::CODE).accumulated_horror,
+        1
+    );
 }
 
 #[test]
 fn dark_memory_does_not_fire_at_the_end_of_another_investigators_turn() {
     // "at the end of **your** turn": investigator 2's turn ending reaches
     // nobody's hand but investigator 2's.
-    let session = turn_holding(&[DARK_MEMORY])
+    let session = turn_holding(&[dark_memory::CODE])
         .take(&TurnAction::EndTurn)
         .choose_turn(INV2)
         .take(&TurnAction::EndTurn);
@@ -171,25 +164,24 @@ fn dark_memory_beside_another_end_of_turn_forced_ability_fires_in_place() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
-                .hand([DARK_MEMORY])
-                .threat_area([FROZEN_IN_FEAR])
+                .hand([dark_memory::CODE])
+                .threat_area([frozen_in_fear::CODE])
                 .resources(2),
         )
         .with_seat(seat(2))
-        .with_seating([INV, INV2])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session()
         .take(&TurnAction::EndTurn)
         .pick(OptionTarget::HandCardByCode {
             investigator: INV,
-            code: CardCode::new(DARK_MEMORY),
+            code: CardCode::new(dark_memory::CODE),
         });
 
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.horror(), 2);
     assert_eq!(inv.resources, 2, "Dark Memory was not played");
-    assert_eq!(inv.hand, vec![CardCode::new(DARK_MEMORY)]);
+    assert_eq!(inv.hand, vec![CardCode::new(dark_memory::CODE)]);
     assert_eq!(session.state().agenda_doom, 0);
     assert_no_event!(session.events(), Event::PlayCommenced { .. });
 
@@ -208,7 +200,14 @@ fn dark_memory_beside_another_end_of_turn_forced_ability_fires_in_place() {
 
 /// The neutral Core events and skills 01086–01093, none a weakness.
 const FILLER: [&str; 8] = [
-    "01086", "01087", "01088", "01089", "01090", "01091", "01092", "01093",
+    knife::CODE,
+    flashlight::CODE,
+    emergency_cache::CODE,
+    guts::CODE,
+    perception::CODE,
+    overpower::CODE,
+    manual_dexterity::CODE,
+    unexpected_courage::CODE,
 ];
 
 /// Step 4.5's hand-size check, solo, investigator 1 holding `hand`.
@@ -216,14 +215,13 @@ fn ending_upkeep_holding(hand: &[&str]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).hand(hand.iter().copied()))
-        .with_seating([INV])
         .ending_upkeep_phase()
         .session()
 }
 
 /// The eight filler cards plus Dark Memory: nine cards, one over the cap.
 fn filler_and_dark_memory() -> Vec<&'static str> {
-    FILLER.iter().copied().chain([DARK_MEMORY]).collect()
+    FILLER.iter().copied().chain([dark_memory::CODE]).collect()
 }
 
 /// `INV`'s hand card at `hand_index`.
@@ -249,13 +247,13 @@ fn the_hand_size_discard_does_not_offer_dark_memory() {
 
 #[test]
 fn the_hand_size_discard_takes_a_non_weakness_and_keeps_dark_memory() {
-    let session = ending_upkeep_holding(&filler_and_dark_memory()).choose_from_hand(&["01086"]);
+    let session = ending_upkeep_holding(&filler_and_dark_memory()).choose_from_hand(&[knife::CODE]);
 
     session.assert_at_encounter_draw();
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.hand.len(), 8);
-    assert!(inv.hand.contains(&CardCode::new(DARK_MEMORY)));
-    assert_eq!(inv.discard, vec![CardCode::new("01086")]);
+    assert!(inv.hand.contains(&CardCode::new(dark_memory::CODE)));
+    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
 }
 
 #[test]
@@ -265,7 +263,7 @@ fn an_overflow_of_weaknesses_is_not_discarded_and_the_hand_stays_over_the_limit(
     // hand. … If you draw 2 weaknesses, you cannot discard either one, and must
     // resolve both of them." Nine weaknesses and nothing else: no discard is
     // asked for, and step 4.5 ends over the cap.
-    let session = ending_upkeep_holding(&[DARK_MEMORY; 9]);
+    let session = ending_upkeep_holding(&[dark_memory::CODE; 9]);
 
     session.assert_at_encounter_draw();
     assert_no_event!(session.events(), Event::CardDiscarded { .. });
@@ -276,8 +274,8 @@ fn an_overflow_of_weaknesses_is_not_discarded_and_the_hand_stays_over_the_limit(
 fn an_overflow_partly_of_weaknesses_discards_only_the_non_weaknesses() {
     // Ten cards, two over the cap, but only one is not a weakness: the discard
     // takes exactly that one and the hand stays at nine.
-    let mut hand = vec![DARK_MEMORY; 9];
-    hand.push("01086");
+    let mut hand = vec![dark_memory::CODE; 9];
+    hand.push(knife::CODE);
     let session = ending_upkeep_holding(&hand);
     assert_eq!(
         session.prompt().prompt,
@@ -293,9 +291,9 @@ fn an_overflow_partly_of_weaknesses_discards_only_the_non_weaknesses() {
     );
     assert_eq!(session.prompt().options.len(), 1, "only 01086 is offered");
 
-    let session = session.choose_from_hand(&["01086"]);
+    let session = session.choose_from_hand(&[knife::CODE]);
     session.assert_at_encounter_draw();
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(DARK_MEMORY); 9]);
-    assert_eq!(inv.discard, vec![CardCode::new("01086")]);
+    assert_eq!(inv.hand, vec![CardCode::new(dark_memory::CODE); 9]);
+    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
 }

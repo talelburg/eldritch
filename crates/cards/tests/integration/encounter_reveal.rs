@@ -32,6 +32,8 @@
 //!   stock location, which is the impersonation ADR 0016 forbids.
 
 use card_dsl::card_data::CardType;
+use cards::codes;
+use cards::impls::{ancient_evils, rise_of_the_ghouls};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::event::Event;
@@ -40,12 +42,9 @@ use game_core::state::{
 };
 use game_core::test_support::{location, seat, TestSession};
 
-/// Ancient Evils — *"**Revelation** - Place 1 doom on the current agenda."*
-const ANCIENT_EVILS: &str = "01166";
-/// Rise of the Ghouls — the board's sole agenda.
-const RISE_OF_THE_GHOULS: &str = "01106";
-/// The Study — the board's sole location.
-const STUDY: &str = "01111";
+// Ancient Evils — *"**Revelation** - Place 1 doom on the current agenda."*
+// Rise of the Ghouls — the board's sole agenda.
+// The Study — the board's sole location.
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -58,26 +57,25 @@ const STUDY_ID: LocationId = LocationId(1);
 /// invalidate the "the agenda never advances" premise above — and
 /// `encounter_deck` as the encounter deck.
 fn drawing(encounter_deck: &[&str]) -> TestSession {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_location(location(STUDY_ID).as_card(STUDY))
+        .with_location(location(STUDY_ID).as_card(codes::STUDY))
         .with_seat(seat(1).at(STUDY_ID))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_agenda_deck([RISE_OF_THE_GHOULS])
+        .with_agenda_deck([rise_of_the_ghouls::CODE])
         .with_encounter_deck(encounter_deck.iter().copied())
+        .with_starting_location(STUDY_ID)
         .build();
-    state.starting_location = Some(STUDY_ID);
     TestSession::new(state, TEST_REGISTRIES)
 }
 
 #[test]
 fn revealing_ancient_evils_runs_revelation_and_discards() {
-    let draw = drawing(&[ANCIENT_EVILS]);
+    let draw = drawing(&[ancient_evils::CODE]);
     let pre_doom = draw.state().agenda_doom;
     let pre_deck_len = draw.state().encounter_deck.len();
     assert!(pre_deck_len >= 1, "fixture must seed at least one card");
@@ -92,7 +90,7 @@ fn revealing_ancient_evils_runs_revelation_and_discards() {
         session.events(),
         Event::CardRevealed { investigator, code, card_type }
             if *investigator == INV
-                && *code == CardCode::new(ANCIENT_EVILS)
+                && *code == CardCode::new(ancient_evils::CODE)
                 && *card_type == CardType::Treachery
     );
 
@@ -116,7 +114,7 @@ fn revealing_ancient_evils_runs_revelation_and_discards() {
     assert!(
         state
             .encounter_discard
-            .contains(&CardCode::new(ANCIENT_EVILS)),
+            .contains(&CardCode::new(ancient_evils::CODE)),
         "Ancient Evils should be in discard after Revelation resolves",
     );
 }

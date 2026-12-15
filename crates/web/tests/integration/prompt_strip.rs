@@ -547,7 +547,6 @@ fn two_and_three_seated() -> GameState {
     GameStateBuilder::new()
         .with_seat(seat(2))
         .with_seat(seat(3))
-        .with_seating([TWO, THREE])
         .build()
 }
 

@@ -11,7 +11,6 @@ use card_dsl::card_data::{CardKind, Class, SkillIcons};
 use card_dsl::dsl::{
     self, EventPattern, EventTiming, ModifierScope, Stat, TestOutcome, TestedLocationScope,
 };
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::modified_value::Contribution;
 use game_core::engine::{self, Registries};
 use game_core::scenario::ScenarioRegistry;
@@ -73,6 +72,11 @@ const ENEMY: EnemyId = EnemyId(100);
 
 /// `investigator`'s open turn, engaged with an enemy.
 fn session(investigator: Seat) -> TestSession {
+    board(investigator).session()
+}
+
+/// [`session`]'s board, unopened.
+fn board(investigator: Seat) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(investigator.at(HERE))
@@ -80,7 +84,6 @@ fn session(investigator: Seat) -> TestSession {
         .with_enemy(enemy(ENEMY).engaged_with(INV))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
-        .session()
 }
 
 /// What `session`'s test total is made of besides the base.
@@ -94,10 +97,7 @@ fn contributions(session: &TestSession) -> Vec<Contribution> {
 /// A played event is never in play, so it is named by its code alone.
 #[test]
 fn an_ordinary_play_names_the_event() {
-    let session = session(seat(INV.0).hand([ATTACK])).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = session(seat(INV.0).hand([ATTACK])).play(INV, ATTACK);
     assert_eq!(
         contributions(&session),
         [effect_contribution(ATTACK, None, 1)]
@@ -107,12 +107,13 @@ fn an_ordinary_play_names_the_event() {
 #[test]
 fn a_forced_ability_names_the_card_it_is_on() {
     // Intellect 3 + 0 against 6 fails, and the +2 leaves it failing.
-    let session = session(seat(INV.0).threat_area([BOOST]));
+    let session = board(seat(INV.0).threat_area([BOOST]))
+        .with_interactive_acknowledge(true)
+        .session();
     let boost = session.state().in_play(INV, BOOST);
     let card = session.state().card(INV, BOOST);
     let session = session
         .test_skill(INV, SkillKind::Intellect, 6)
-        .edit_state(|state| state.interactive_acknowledge = true)
         .commit(&[])
         .pick(card);
     assert_eq!(

@@ -10,6 +10,7 @@
 //! actions as many times as you want, as long as you can pay the cost; there
 //! is no limit."*
 
+use cards::impls::dig_deep;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::OptionTarget;
@@ -19,7 +20,6 @@ use game_core::state::{
 };
 use game_core::test_support::{seat, BoardLookup as _, TestSession};
 
-const DIG_DEEP: &str = "01077";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The printed order of Dig Deep's two abilities, both offered on the card.
@@ -31,14 +31,14 @@ const AGILITY_ABILITY: usize = 1;
 fn with_dig_deep(resources: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).resources(resources).in_play([DIG_DEEP]))
+        .with_seat(seat(1).resources(resources).in_play([dig_deep::CODE]))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
 }
 
 fn dig_deep(state: &GameState) -> OptionTarget {
-    state.card(INV, DIG_DEEP)
+    state.card(INV, dig_deep::CODE)
 }
 
 /// Run a `skill` test at `difficulty`, buying each of `abilities` in turn at

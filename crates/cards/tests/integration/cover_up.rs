@@ -5,6 +5,7 @@
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::dsl::EventTiming;
+use cards::impls::{cover_up, deduction};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{EngineOutcome, OptionTarget};
@@ -19,21 +20,21 @@ use game_core::test_support::{
 };
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
-const COVER_UP: &str = "01007";
-const DEDUCTION: &str = "01039";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
 /// Investigator 1 at the Study, holding a Cover Up with `held` clues in their
 /// threat area.
 fn holding_cover_up(held: u8) -> Seat {
-    seat(1).at(HERE).threat_area([(COVER_UP, clues(held))])
+    seat(1)
+        .at(HERE)
+        .threat_area([(cover_up::CODE, clues(held))])
 }
 
 /// The anchor of the Cover Up in `holder`'s threat area: its reaction and its
 /// forced ability are offered on the card.
 fn cover_up_of(state: &GameState, holder: InvestigatorId) -> OptionTarget {
-    state.card(holder, COVER_UP)
+    state.card(holder, cover_up::CODE)
 }
 
 /// Clues remaining on the Cover Up in `INV`'s threat area.
@@ -41,7 +42,7 @@ fn cover_up_clues(state: &GameState) -> u8 {
     state.investigators[&INV]
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == COVER_UP)
+        .find(|c| c.code.as_str() == cover_up::CODE)
         .expect("Cover Up is in the threat area")
         .clues
 }
@@ -55,13 +56,12 @@ fn revelation_puts_cover_up_in_threat_area_with_three_clues() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
         .with_location(test_support::location(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_encounter_deck([COVER_UP])
+        .with_encounter_deck([cover_up::CODE])
         .session();
     drawing.assert_at_encounter_draw();
 
@@ -74,7 +74,7 @@ fn revelation_puts_cover_up_in_threat_area_with_three_clues() {
     let placed: Vec<_> = state.investigators[&INV]
         .threat_area
         .iter()
-        .filter(|c| c.code.as_str() == COVER_UP)
+        .filter(|c| c.code.as_str() == cover_up::CODE)
         .collect();
     assert_eq!(placed.len(), 1, "exactly one Cover Up in the threat area");
     assert_eq!(placed[0].clues, 3, "enters with 3 clues");
@@ -82,7 +82,7 @@ fn revelation_puts_cover_up_in_threat_area_with_three_clues() {
         !state
             .encounter_discard
             .iter()
-            .any(|c| c.as_str() == COVER_UP),
+            .any(|c| c.as_str() == cover_up::CODE),
         "persistent treachery is not auto-discarded after its Revelation"
     );
 }
@@ -143,7 +143,7 @@ fn skip_discovers_normally() {
 /// + a +0 token vs the default shroud 2 → the Investigate always succeeds.
 fn investigate_board_with_deduction(location_clues: u8, held_clues: u8) -> GameStateBuilder {
     investigate_board(
-        holding_cover_up(held_clues).hand([DEDUCTION]),
+        holding_cover_up(held_clues).hand([deduction::CODE]),
         location_clues,
     )
 }
@@ -154,7 +154,7 @@ fn investigate_with_deduction_and_play_cover_up(board: GameStateBuilder) -> Test
     let offered = board
         .session()
         .take(&TurnAction::Investigate { investigator: INV })
-        .commit(&[DEDUCTION]);
+        .commit(&[deduction::CODE]);
     let cover_up = cover_up_of(offered.state(), INV);
     offered.pick(cover_up)
 }
@@ -283,27 +283,20 @@ fn terminal_act() -> [StagedAct; 1] {
     [act(test_support::terminal_code(1), 1)]
 }
 
-/// Terminal-act state whose `AdvanceAct` latches a Won resolution, with a
+/// Terminal-act board whose `AdvanceAct` latches a Won resolution, with a
 /// Cover Up holding `cover_up_clues` in the threat area.
-fn resolving_state(cover_up_clues: u8) -> GameState {
+fn resolving_board(cover_up_clues: u8) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         // 1 clue meets the act's clue threshold.
         .with_seat(
             seat(1)
                 .clues(1)
-                .threat_area([(COVER_UP, clues(cover_up_clues))]),
+                .threat_area([(cover_up::CODE, clues(cover_up_clues))]),
         )
         .open_turn(INV)
         .with_scenario_id(ScenarioId::new("unknown"))
         .with_act_deck(terminal_act())
-        .build()
-}
-
-/// `state` with the server-default interactive acknowledge on.
-fn interactive(mut state: GameState) -> GameState {
-    state.interactive_acknowledge = true;
-    state
 }
 
 /// Advance the terminal act and clear the acknowledge its **reverse** raises.
@@ -338,7 +331,7 @@ fn advance_terminal_act_interactively(state: GameState) -> TestSession {
 /// this is asserted as a sequence rather than as two independent presences.
 #[test]
 fn game_end_trauma_resolves_before_the_ending_finalizes() {
-    let session = TestSession::new(resolving_state(3), TEST_REGISTRIES)
+    let session = TestSession::new(resolving_board(3).build(), TEST_REGISTRIES)
         .take(&TurnAction::AdvanceAct { investigator: INV });
     assert_event_sequence!(
         session.events(),
@@ -353,7 +346,7 @@ fn game_end_trauma_resolves_before_the_ending_finalizes() {
 
 #[test]
 fn game_end_emits_no_trauma_when_cover_up_empty() {
-    let session = TestSession::new(resolving_state(0), TEST_REGISTRIES)
+    let session = TestSession::new(resolving_board(0).build(), TEST_REGISTRIES)
         .take(&TurnAction::AdvanceAct { investigator: INV });
     assert_event!(session.events(), Event::ScenarioResolved { .. });
     assert_no_event!(session.events(), Event::TraumaSuffered { .. });
@@ -367,7 +360,11 @@ fn game_end_emits_no_trauma_when_cover_up_empty() {
 /// has acknowledged and the trauma has landed.
 #[test]
 fn interactive_game_end_trauma_surfaces_an_acknowledge_before_resolving() {
-    let paused = advance_terminal_act_interactively(interactive(resolving_state(3)));
+    let paused = advance_terminal_act_interactively(
+        resolving_board(3)
+            .with_interactive_acknowledge(true)
+            .build(),
+    );
 
     // The game-end forced acknowledge surfaces, on the Cover Up.
     let cover_up = cover_up_of(paused.state(), INV);
@@ -417,7 +414,11 @@ fn interactive_game_end_trauma_surfaces_an_acknowledge_before_resolving() {
 /// resolves in one uninterrupted batch.
 #[test]
 fn interactive_game_end_with_a_clueless_cover_up_neither_prompts_nor_resolves_it() {
-    let session = advance_terminal_act_interactively(interactive(resolving_state(0)));
+    let session = advance_terminal_act_interactively(
+        resolving_board(0)
+            .with_interactive_acknowledge(true)
+            .build(),
+    );
 
     assert_no_event!(session.events(), Event::TraumaSuffered { .. });
     assert_event!(session.events(), Event::ScenarioResolved { .. });
@@ -440,18 +441,16 @@ fn interactive_game_end_with_a_clueless_cover_up_neither_prompts_nor_resolves_it
 fn two_simultaneous_game_end_forceds_both_resolve() {
     const INV2: InvestigatorId = InvestigatorId(2);
 
-    let state = interactive(
-        GameStateBuilder::new()
-            .with_registries(TEST_REGISTRIES)
-            // 1 clue meets the act's clue threshold.
-            .with_seat(seat(1).clues(1).threat_area([(COVER_UP, clues(3))]))
-            .with_seat(seat(2).threat_area([(COVER_UP, clues(2))]))
-            .with_seating([INV, INV2])
-            .open_turn(INV)
-            .with_scenario_id(ScenarioId::new("unknown"))
-            .with_act_deck(terminal_act())
-            .build(),
-    );
+    let state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        // 1 clue meets the act's clue threshold.
+        .with_seat(seat(1).clues(1).threat_area([(cover_up::CODE, clues(3))]))
+        .with_seat(seat(2).threat_area([(cover_up::CODE, clues(2))]))
+        .open_turn(INV)
+        .with_scenario_id(ScenarioId::new("unknown"))
+        .with_act_deck(terminal_act())
+        .with_interactive_acknowledge(true)
+        .build();
 
     let session = advance_terminal_act_interactively(state);
 
@@ -507,7 +506,6 @@ fn colocated_investigate_board(other: Seat) -> GameStateBuilder {
         .with_seat(holding_cover_up(3))
         .with_seat(other.at(HERE))
         .with_location(location)
-        .with_seating([INV, OTHER])
         .open_turn(OTHER)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_rng_seed(1)
@@ -557,7 +555,6 @@ fn game_end_trauma_goes_to_the_investigator_holding_cover_up() {
         // 1 clue meets the act's clue threshold.
         .with_seat(seat(2).at(HERE).clues(1))
         .with_location(test_support::location(HERE))
-        .with_seating([INV, OTHER])
         .open_turn(OTHER)
         .with_scenario_id(ScenarioId::new("unknown"))
         .with_act_deck(terminal_act())

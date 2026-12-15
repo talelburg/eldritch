@@ -23,6 +23,7 @@
 //! *"Discarding an enemy is not the same as defeating it, so reactions to an
 //! enemy being defeated (e.g. Roland Banks, Evidence!) do not trigger."*
 
+use cards::impls::{emergency_cache, mob_enforcer, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::event::Event;
@@ -32,13 +33,6 @@ use game_core::state::{
 };
 use game_core::test_support::{enemy, location, seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
-
-const MOB_ENFORCER: &str = "01101";
-/// Roland Banks 01001: *"\[reaction\] After you defeat an enemy: Discover 1 clue
-/// at your location. (Limit once per round.)"*
-const ROLAND: &str = "01001";
-/// Filler for the decks, so no draw runs a deck out.
-const FILLER: &str = "01088";
 
 const BEARER: InvestigatorId = InvestigatorId(1);
 const OTHER: InvestigatorId = InvestigatorId(2);
@@ -54,7 +48,7 @@ fn the_enforcer(session: &TestSession) -> &Enemy {
         .state()
         .enemies
         .values()
-        .filter(|e| e.code.as_str() == MOB_ENFORCER);
+        .filter(|e| e.code.as_str() == mob_enforcer::CODE);
     let enforcer = found.next().expect("Mob Enforcer is in play");
     assert!(found.next().is_none(), "one Mob Enforcer");
     enforcer
@@ -70,8 +64,8 @@ fn drawn_by_its_bearer(resources: u8) -> TestSession {
             seat(BEARER.0)
                 .at(A)
                 .resources(resources)
-                .in_play([ROLAND])
-                .deck([MOB_ENFORCER, FILLER]),
+                .in_play([roland_banks::CODE])
+                .deck([mob_enforcer::CODE, emergency_cache::CODE]),
         )
         .open_turn(BEARER)
         .session()
@@ -112,9 +106,16 @@ fn drawn_in_upkeep_it_spawns_engaged_with_its_bearer() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(A))
-        .with_seat(seat(OTHER.0).at(A).deck([FILLER, FILLER]))
-        .with_seat(seat(BEARER.0).at(A).deck([MOB_ENFORCER, FILLER]))
-        .with_seating([OTHER, BEARER])
+        .with_seat(
+            seat(OTHER.0)
+                .at(A)
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
+        )
+        .with_seat(
+            seat(BEARER.0)
+                .at(A)
+                .deck([mob_enforcer::CODE, emergency_cache::CODE]),
+        )
         .ending_enemy_phase()
         .session();
 
@@ -126,7 +127,7 @@ fn drawn_in_upkeep_it_spawns_engaged_with_its_bearer() {
     assert_event!(
         session.events(),
         Event::EnemySpawned { code, engaged_with, .. }
-            if code.as_str() == MOB_ENFORCER && *engaged_with == Some(BEARER)
+            if code.as_str() == mob_enforcer::CODE && *engaged_with == Some(BEARER)
     );
 }
 
@@ -153,7 +154,7 @@ fn the_parley_spends_4_resources_and_discards_it_to_its_bearers_discard() {
     );
     assert_eq!(
         state.investigators[&BEARER].discard,
-        vec![CardCode::new(MOB_ENFORCER)],
+        vec![CardCode::new(mob_enforcer::CODE)],
         "its bearer's discard pile"
     );
     assert!(state.encounter_discard.is_empty());
@@ -163,7 +164,7 @@ fn the_parley_spends_4_resources_and_discards_it_to_its_bearers_discard() {
             code,
             from: Zone::Enemy,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == MOB_ENFORCER && *to == BEARER
+        } if code.as_str() == mob_enforcer::CODE && *to == BEARER
     );
     assert_no_event!(session.events(), Event::EnemyDefeated { .. });
     assert_no_event!(session.events(), Event::EnemyDisengaged { .. });
@@ -223,12 +224,19 @@ fn two_seats(
         .with_location(location(B).connections([A, C]))
         .with_location(location(C).connections([B, D]))
         .with_location(location(D).connections([C]))
-        .with_seat(seat(BEARER.0).at(bearer_at).deck([FILLER, FILLER]))
-        .with_seat(seat(OTHER.0).at(other_at).deck([FILLER, FILLER]))
-        .with_seating([BEARER, OTHER])
+        .with_seat(
+            seat(BEARER.0)
+                .at(bearer_at)
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
+        )
+        .with_seat(
+            seat(OTHER.0)
+                .at(other_at)
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
+        )
         .with_enemy(
             enemy(ENFORCER)
-                .as_card(MOB_ENFORCER)
+                .as_card(mob_enforcer::CODE)
                 .owner(Owner::Investigator(BEARER))
                 .at(enforcer_at),
         )

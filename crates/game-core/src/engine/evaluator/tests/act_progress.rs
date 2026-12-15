@@ -4,7 +4,6 @@ use crate::test_support::TEST_REGISTRIES;
 #[test]
 fn advance_current_act_non_terminal_bumps_cursor() {
     let mut state = GameStateBuilder::new()
-        .with_seating([InvestigatorId(1)])
         .with_act_deck([objective_act("a1"), objective_act("a2")])
         .build();
     let mut events = Vec::new();
@@ -31,7 +30,6 @@ fn advance_current_act_on_a_terminal_act_lets_its_reverse_end_the_scenario() {
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1))
-        .with_seating([InvestigatorId(1)])
         .with_act_deck([objective_act(test_support::terminal_code(1))])
         .build();
     let mut events = Vec::new();

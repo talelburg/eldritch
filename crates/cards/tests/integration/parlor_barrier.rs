@@ -51,6 +51,8 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::codes;
+use cards::impls::{barricade, parlor};
 use cards::TEST_REGISTRIES;
 use game_core::engine;
 use game_core::engine::enumerate::{self, TurnAction};
@@ -59,13 +61,6 @@ use game_core::state::{
     Owner,
 };
 use game_core::test_support::{enemy, location, seat, Printed, StagedLocation, TestSession};
-
-/// The Parlor.
-const PARLOR_CODE: &str = "01115";
-/// Barricade 01038 — the enemy-side block, for the contrast case.
-const BARRICADE: &str = "01038";
-/// Ghoul Minion 01160 — Humanoid. Monster. Ghoul., non-Elite.
-const GHOUL_MINION: &str = "01160";
 
 const INV: InvestigatorId = InvestigatorId(1);
 /// The Hallway — where act 1 leaves the investigators.
@@ -80,7 +75,9 @@ const ATT_INST: CardInstanceId = CardInstanceId(900);
 /// The Parlor as the board actually holds it: the printed card (so the
 /// registry resolves its front and back), `revealed` set by the caller.
 fn parlor(revealed: bool) -> StagedLocation<Printed> {
-    let parlor = location(PARLOR).as_card(PARLOR_CODE).connections([HALLWAY]);
+    let parlor = location(PARLOR)
+        .as_card(parlor::CODE)
+        .connections([HALLWAY]);
     if revealed {
         parlor
     } else {
@@ -256,7 +253,7 @@ fn the_reveal_alone_flips_the_answer() {
 fn an_enemy_can_enter_the_unrevealed_parlor() {
     let state = board(false);
     let ghoul = enemy(1)
-        .as_card(GHOUL_MINION)
+        .as_card(codes::GHOUL_MINION)
         .at(HALLWAY)
         .mint(TEST_REGISTRIES, 1);
 
@@ -279,14 +276,14 @@ fn a_barricaded_location_blocks_a_non_elite_enemy_and_not_an_investigator() {
     let state = board_with_attic(
         true,
         [CardInPlay::enter_play(
-            CardCode::new(BARRICADE),
+            CardCode::new(barricade::CODE),
             ATT_INST,
             Owner::Investigator(INV),
         )],
     );
 
     let ghoul = enemy(1)
-        .as_card(GHOUL_MINION)
+        .as_card(codes::GHOUL_MINION)
         .at(HALLWAY)
         .mint(TEST_REGISTRIES, 1);
 

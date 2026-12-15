@@ -21,6 +21,7 @@
 //! Runs against `cards::TEST_REGISTRIES`, since game-core's own registries
 //! hold none of these cards.
 
+use cards::impls::{fearless, guts, hyperawareness, lucky};
 use cards::TEST_REGISTRIES;
 use game_core::engine::{InputKind, Responder};
 use game_core::state::{
@@ -28,11 +29,6 @@ use game_core::state::{
     SkillTestPosition,
 };
 use game_core::test_support::{location, seat, TestSession};
-
-const HYPERAWARENESS: &str = "01034";
-const FEARLESS: &str = "01067";
-const GUTS: &str = "01089";
-const LUCKY: &str = "01080";
 
 /// The investigator performing the test.
 const ROLAND: InvestigatorId = InvestigatorId(1);
@@ -51,17 +47,16 @@ fn board(interactive: bool) -> TestSession {
                 .at(HERE)
                 .skill(SkillKind::Willpower, 3)
                 .resources(5)
-                .in_play([HYPERAWARENESS])
-                .hand([GUTS])
+                .in_play([hyperawareness::CODE])
+                .hand([guts::CODE])
                 .deck(["spare-1"]),
         )
-        .with_seat(seat(2).at(HERE).hand([FEARLESS]).harm(0, 1))
+        .with_seat(seat(2).at(HERE).hand([fearless::CODE]).harm(0, 1))
         .with_location(location(HERE))
-        .with_seating([ROLAND, DAISY])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(ROLAND)
+        .with_interactive_acknowledge(interactive)
         .session()
-        .edit_state(|state| state.interactive_acknowledge = interactive)
 }
 
 /// Roland's Willpower test against 3, resting at the window after ST.1.
@@ -73,8 +68,8 @@ fn rolands_test(interactive: bool) -> TestSession {
 fn past_the_commits(interactive: bool) -> TestSession {
     rolands_test(interactive)
         .skip()
-        .commit(&[FEARLESS])
-        .commit(&[GUTS])
+        .commit(&[fearless::CODE])
+        .commit(&[guts::CODE])
 }
 
 fn position(session: &TestSession) -> Option<SkillTestPosition> {
@@ -107,7 +102,7 @@ fn a_helpers_commit_is_st2() {
 
 #[test]
 fn the_performers_commit_is_st2() {
-    let session = rolands_test(false).skip().commit(&[FEARLESS]);
+    let session = rolands_test(false).skip().commit(&[fearless::CODE]);
     assert_eq!(session.prompt().responder, Responder::Investigator(ROLAND));
     assert_eq!(position(&session), Some(SkillTestPosition::CommitCards));
     assert_eq!(SkillTestPosition::CommitCards.step(), 2);
@@ -159,7 +154,7 @@ fn luckys_when_cell_is_st6() {
             seat(1)
                 .skill(SkillKind::Willpower, 3)
                 .resources(5)
-                .hand([LUCKY]),
+                .hand([lucky::CODE]),
         )
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(ROLAND)

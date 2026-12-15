@@ -8,6 +8,8 @@
 
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::EventTiming;
+use cards::codes;
+use cards::impls::{stubborn_detective, the_barrier, what_have_you_done};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -37,7 +39,7 @@ fn act3_state(
             .with_location(test_support::location(HERE))
             .with_seat(investigator)
             .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-            .with_act_deck(["01110"]),
+            .with_act_deck([what_have_you_done::CODE]),
     )
     .open_turn(INV)
     .build()
@@ -71,7 +73,7 @@ fn defeat(code: &str, damage: u8) -> TestSession {
 /// prompt its reverse suspends on.
 fn defeat_the_ghoul_priest() -> TestSession {
     // The Ghoul Priest: fight 4, 5 health per investigator.
-    defeat("01116", 4)
+    defeat(codes::GHOUL_PRIEST, 4)
 }
 
 /// Regression for #775: the printed reverse offers both resolution points,
@@ -128,16 +130,15 @@ fn another_investigators_defeat_of_the_ghoul_priest_advances_the_act() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_two_seats_led_by_the_second(
-            seat(1).at(HERE).skill(SkillKind::Combat, 4),
-            seat(2).at(HERE),
-        )
+        .with_seat(seat(1).at(HERE).skill(SkillKind::Combat, 4))
+        .with_seat(seat(2).at(HERE))
+        .with_lead(LEAD)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .with_act_deck(["01110"])
+        .with_act_deck([what_have_you_done::CODE])
         // 5 health per investigator, so 10 here: one short of it.
         .with_enemy(
             test_support::enemy(FOE)
-                .as_card("01116")
+                .as_card(codes::GHOUL_PRIEST)
                 .damage(9)
                 .engaged_with(INV),
         )
@@ -162,11 +163,13 @@ fn another_investigators_defeat_of_the_ghoul_priest_advances_the_act() {
 /// it. `interactive_acknowledge` stops the session at the act's advance.
 #[test]
 fn the_objective_resolves_in_the_at_cell_of_the_defeat() {
-    let priest = test_support::enemy(FOE).as_card("01116").damage(4);
-    let mut state = act3_state(seat(1).at(HERE).skill(SkillKind::Combat, 4), |b| {
+    let priest = test_support::enemy(FOE)
+        .as_card(codes::GHOUL_PRIEST)
+        .damage(4);
+    let state = act3_state(seat(1).at(HERE).skill(SkillKind::Combat, 4), |b| {
         b.with_enemy(priest.engaged_with(INV))
+            .with_interactive_acknowledge(true)
     });
-    state.interactive_acknowledge = true;
 
     let advancing = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::Fight {
@@ -185,7 +188,7 @@ fn the_objective_resolves_in_the_at_cell_of_the_defeat() {
 fn defeating_other_enemy_does_not_advance_act_3() {
     // Some other enemy, not the Ghoul Priest.
     // The Stubborn Detective: fight 3, health 2.
-    let session = defeat("01103", 1);
+    let session = defeat(stubborn_detective::CODE, 1);
     session.assert_at_turn_menu(INV);
     assert!(
         session.state().ending.is_none(),
@@ -227,7 +230,9 @@ fn advance_act_action_rejected_for_act_3_objective() {
 #[test]
 fn advance_act_rejected_for_round_end_advance_act() {
     // 9 clues: plenty — reject must be the objective, not affordability.
-    let state = act3_state(seat(1).at(HERE).clues(9), |b| b.with_act_deck(["01109"]));
+    let state = act3_state(seat(1).at(HERE).clues(9), |b| {
+        b.with_act_deck([the_barrier::CODE])
+    });
 
     // The menu does not offer it; submitted off the menu, the handler itself
     // must reject it.
@@ -250,7 +255,7 @@ fn a_fixed_clue_act_asks_its_printed_value_of_two_investigators() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1))
         .with_seat(seat(2))
-        .with_act_deck(["02122"])
+        .with_act_deck([codes::FINDING_A_WAY_INSIDE])
         .build();
     assert_eq!(
         state.act_deck[state.act_index].clues_to_advance(&state),

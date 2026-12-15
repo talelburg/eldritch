@@ -31,6 +31,8 @@
 //! `docs/adr/0009-damage-is-assigned-then-placed.md`.
 
 use crate::common::attacker;
+use cards::codes;
+use cards::impls::{flashlight, guard_dog};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -41,14 +43,12 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Share, StagedEnemy, TestSession};
 
-/// Guard Dog (01021): Guardian Ally, health 3 / sanity 1, with the
-/// damage-retaliate reaction.
-const GUARD_DOG: &str = "01021";
+// Guard Dog (01021): Guardian Ally, health 3 / sanity 1, with the
+// damage-retaliate reaction.
 
-/// Bulletproof Vest (01094): Body-slot asset, health 4 / no sanity, no
-/// reaction. A damage soaker that legally co-exists with Guard Dog (Body
-/// vs Ally slot) and never reacts — used for the self-binding case.
-const BULLETPROOF_VEST: &str = "01094";
+// Bulletproof Vest (01094): Body-slot asset, health 4 / no sanity, no
+// reaction. A damage soaker that legally co-exists with Guard Dog (Body
+// vs Ally slot) and never reacts — used for the self-binding case.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -68,7 +68,7 @@ fn soak_state(assets: &[&str], damage: u8, enemies: Vec<StagedEnemy>) -> GameSta
         // through otherwise draws from an empty deck, whose penalty is 1
         // horror — which offers Guard Dog's 1 printed sanity the soak,
         // in the middle of a test measuring what the *attack* did to it.
-        .deck(["01087"; 5]);
+        .deck([flashlight::CODE; 5]);
     enemies
         .into_iter()
         .fold(
@@ -86,7 +86,7 @@ fn soak_state(assets: &[&str], damage: u8, enemies: Vec<StagedEnemy>) -> GameSta
 /// survived left on it. A seat enters its cards undamaged, so this is a
 /// built-state edit.
 fn preload_guard_dog(state: &mut GameState, damage: u8) {
-    let dog = state.in_play(INV, GUARD_DOG);
+    let dog = state.in_play(INV, guard_dog::CODE);
     state
         .investigators
         .get_mut(&INV)
@@ -124,8 +124,8 @@ fn enemy_attack_soaks_onto_guard_dog_then_retaliate_damages_attacker() {
     let inv_id = INV;
     // Attack deals 2 damage; Guard Dog (health 3) soaks all of it, the
     // investigator takes none.
-    let state = soak_state(&[GUARD_DOG], 0, vec![attacker(7, 2, 0).health(3)]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    let state = soak_state(&[guard_dog::CODE], 0, vec![attacker(7, 2, 0).health(3)]);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     // Distribute the attack: assign both points onto Guard Dog.
     let session = TestSession::new(state, TEST_REGISTRIES)
@@ -200,8 +200,8 @@ fn guard_dog_retaliates_on_a_lethal_assignment_then_is_defeated() {
     let inv_id = INV;
     // Attack deals 3 damage = Guard Dog's printed health → the assignment is
     // lethal, and the dog is defeated once it is placed.
-    let state = soak_state(&[GUARD_DOG], 0, vec![attacker(7, 3, 0).health(3)]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    let state = soak_state(&[guard_dog::CODE], 0, vec![attacker(7, 3, 0).health(3)]);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
@@ -241,7 +241,7 @@ fn guard_dog_retaliates_on_a_lethal_assignment_then_is_defeated() {
         session.events().iter().any(|e| matches!(
             e,
             Event::CardDiscarded { code, from, to }
-                if *code == CardCode::new(GUARD_DOG)
+                if *code == CardCode::new(guard_dog::CODE)
                     && *from == Zone::InPlay
                     && *to == DiscardPile::Investigator(InvestigatorId(1))
         )),
@@ -256,7 +256,7 @@ fn guard_dog_retaliates_on_a_lethal_assignment_then_is_defeated() {
         .position(|e| matches!(e, Event::EnemyDamaged { enemy, .. } if *enemy == enemy_id));
     let discard_at = session.events().iter().position(|e| {
         matches!(e, Event::CardDiscarded { code, from, .. }
-            if *code == CardCode::new(GUARD_DOG) && *from == Zone::InPlay)
+            if *code == CardCode::new(guard_dog::CODE) && *from == Zone::InPlay)
     });
     assert!(
         retaliate_at < discard_at,
@@ -283,8 +283,8 @@ fn an_attacker_defeated_by_the_retaliate_mid_attack_has_nothing_to_exhaust() {
     // The attacker has 1 health, so Guard Dog's 1 retaliate damage defeats it
     // in the `when` cell of its own attack's damage. Enemy phase, so it *would*
     // have exhausted had it survived (unlike the AoO/Retaliate cases).
-    let state = soak_state(&[GUARD_DOG], 0, vec![attacker(7, 2, 0).health(1)]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    let state = soak_state(&[guard_dog::CODE], 0, vec![attacker(7, 2, 0).health(1)]);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
@@ -328,8 +328,8 @@ fn guard_dog_defeated_on_overflow_is_discarded_from_play() {
     // survived); a fresh 2-damage attack pushes it to 4 >= 3 → defeated.
     let enemy_id = EnemyId(7);
     let inv_id = INV;
-    let mut state = soak_state(&[GUARD_DOG], 0, vec![attacker(7, 2, 0).health(3)]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    let mut state = soak_state(&[guard_dog::CODE], 0, vec![attacker(7, 2, 0).health(3)]);
+    let dog = state.in_play(INV, guard_dog::CODE);
     // Survived a prior attack: 2 already accumulated (under health 3).
     preload_guard_dog(&mut state, 2);
 
@@ -356,7 +356,7 @@ fn guard_dog_defeated_on_overflow_is_discarded_from_play() {
         session.events().iter().any(|e| matches!(
             e,
             Event::CardDiscarded { code, from, to }
-                if *code == CardCode::new(GUARD_DOG)
+                if *code == CardCode::new(guard_dog::CODE)
                     && *from == Zone::InPlay
                     && *to == DiscardPile::Investigator(InvestigatorId(1))
         )),
@@ -394,12 +394,12 @@ fn only_guard_dogs_reaction_is_offered_not_another_controlled_soaker() {
     let enemy_id = EnemyId(7);
     let inv_id = INV;
     let state = soak_state(
-        &[GUARD_DOG, BULLETPROOF_VEST],
+        &[guard_dog::CODE, codes::BULLETPROOF_VEST],
         0,
         vec![attacker(7, 2, 0).health(3)],
     );
-    let dog = state.in_play(INV, GUARD_DOG);
-    let vest = state.in_play(INV, BULLETPROOF_VEST);
+    let dog = state.in_play(INV, guard_dog::CODE);
+    let vest = state.in_play(INV, codes::BULLETPROOF_VEST);
 
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)
@@ -481,11 +481,11 @@ fn two_attackers_suspend_on_first_soak_then_resume_second_attacker() {
     // resolving the reaction, the loop resumes and the second attacker
     // attacks too. Both end exhausted.
     let state = soak_state(
-        &[GUARD_DOG],
+        &[guard_dog::CODE],
         0,
         vec![attacker(7, 1, 0).health(3), attacker(8, 1, 0).health(3)],
     );
-    let dog = state.in_play(INV, GUARD_DOG);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     // Two engaged attackers → the enemy phase first asks the player which
     // attacks next. Pick the first attacker (EnemyId 7).
@@ -630,11 +630,11 @@ fn move_attack_of_opportunity_guard_dog_retaliates_and_move_completes() {
         .with_registries(TEST_REGISTRIES)
         .with_location(study)
         .with_location(hallway)
-        .with_seat(seat(1).at(from).in_play([GUARD_DOG]))
+        .with_seat(seat(1).at(from).in_play([guard_dog::CODE]))
         .open_turn(inv_id)
         .with_enemy(attacker.engaged_with(inv_id))
         .build();
-    let dog = state.in_play(INV, GUARD_DOG);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     // Step 1: take the Move — AoO runs; Guard Dog has no cancel reaction
     // so the before-attack window is skipped; damage soaks onto Guard Dog;
@@ -749,8 +749,8 @@ fn an_asset_soaks_first_then_the_investigator_card_takes_the_remainder() {
     // assigned to the investigator — landing on the investigator card's
     // `accumulated_damage`. The investigator has 8 health, so 2 < 8 →
     // the investigator survives.
-    let state = soak_state(&[GUARD_DOG], 0, vec![attacker(7, 5, 0).health(3)]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    let state = soak_state(&[guard_dog::CODE], 0, vec![attacker(7, 5, 0).health(3)]);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     // Fill Guard Dog to capacity (3), and put the rest on the investigator.
     let me = state.investigator_card(INV);
@@ -777,7 +777,7 @@ fn an_asset_soaks_first_then_the_investigator_card_takes_the_remainder() {
         session.events().iter().any(|e| matches!(
             e,
             Event::CardDiscarded { code, from, to }
-                if *code == CardCode::new(GUARD_DOG)
+                if *code == CardCode::new(guard_dog::CODE)
                     && *from == Zone::InPlay
                     && *to == DiscardPile::Investigator(InvestigatorId(1))
         )),
@@ -822,8 +822,8 @@ fn investigator_card_overflow_eliminates_the_investigator() {
     // soaks 3 (defeated), the remaining 1 lands on the investigator card →
     // 8 >= 8 → the investigator is eliminated (Defeated), not the card
     // discarded to a pile.
-    let state = soak_state(&[GUARD_DOG], 7, vec![attacker(7, 4, 0).health(3)]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    let state = soak_state(&[guard_dog::CODE], 7, vec![attacker(7, 4, 0).health(3)]);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     let me = state.investigator_card(INV);
     let session = TestSession::new(state, TEST_REGISTRIES)
@@ -889,8 +889,8 @@ fn co_overflowing_asset_is_removed_from_game_not_discarded_when_investigator_eli
     // remaining 3 land on the investigator card (→ 8 >= 8, eliminated). The
     // investigator is eliminated in step 2, draining cards_in_play to
     // removed_from_game before the asset sweep runs.
-    let mut state = soak_state(&[GUARD_DOG], 5, vec![attacker(7, 4, 0).health(3)]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    let mut state = soak_state(&[guard_dog::CODE], 5, vec![attacker(7, 4, 0).health(3)]);
+    let dog = state.in_play(INV, guard_dog::CODE);
     preload_guard_dog(&mut state, 2);
 
     let me = state.investigator_card(INV);
@@ -915,14 +915,14 @@ fn co_overflowing_asset_is_removed_from_game_not_discarded_when_investigator_eli
     assert!(
         state.investigators[&inv_id]
             .removed_from_game
-            .contains(&CardCode::new(GUARD_DOG)),
+            .contains(&CardCode::new(guard_dog::CODE)),
         "co-overflowing Guard Dog removed from game by elimination: {:?}",
         state.investigators[&inv_id].removed_from_game
     );
     assert!(
         !state.investigators[&inv_id]
             .discard
-            .contains(&CardCode::new(GUARD_DOG)),
+            .contains(&CardCode::new(guard_dog::CODE)),
         "co-overflowing Guard Dog is NOT in the discard pile"
     );
     // Crucially: NO asset-defeat CardDiscarded for the Guard Dog. The asset
@@ -931,7 +931,7 @@ fn co_overflowing_asset_is_removed_from_game_not_discarded_when_investigator_eli
         !session.events().iter().any(|e| matches!(
             e,
             Event::CardDiscarded { code, from, .. }
-                if *code == CardCode::new(GUARD_DOG) && *from == Zone::InPlay
+                if *code == CardCode::new(guard_dog::CODE) && *from == Zone::InPlay
         )),
         "no asset-defeat discard for the co-overflowing Guard Dog: {:?}",
         session.events()

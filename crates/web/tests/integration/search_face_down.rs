@@ -11,8 +11,7 @@
 //! prompt is the engine's own, reached through a test session.
 #![cfg(target_arch = "wasm32")]
 
-use game_core::engine::enumerate::{PlaySource, TurnAction};
-use game_core::state::{AbilityAddress, AbilitySource, GameStateBuilder, LocationId};
+use game_core::state::{GameStateBuilder, LocationId};
 use game_core::test_support::{location, seat, BoardLookup as _, TestSession};
 use wasm_bindgen_test::*;
 
@@ -56,7 +55,6 @@ fn table(rolands_hand: &[&str]) -> GameStateBuilder {
                 .hand(rolands_hand.iter().copied())
                 .resources(5),
         )
-        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).deck([GUTS]))
         .with_seat(
             seat(DAISY.0)
                 .as_card("01002")
@@ -64,7 +62,7 @@ fn table(rolands_hand: &[&str]) -> GameStateBuilder {
                 .deck([GUTS])
                 .in_play([OLD_BOOK_OF_LORE]),
         )
-        .with_seating([ROLAND, DAISY, AGNES])
+        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).deck([GUTS]))
 }
 
 /// Daisy reads Old Book of Lore 01031 and chooses Roland: *"Choose an
@@ -73,15 +71,8 @@ fn table(rolands_hand: &[&str]) -> GameStateBuilder {
 /// pick among his top 3.
 fn daisy_has_roland_search() -> TestSession {
     let session = table(&[]).open_turn(DAISY).session();
-    let book = session.state().in_play(DAISY, OLD_BOOK_OF_LORE);
     let roland = session.state().investigator_card(ROLAND);
-    session
-        .take(&TurnAction::ActivateAbility {
-            investigator: DAISY,
-            source: AbilitySource::InPlay(book),
-            address: AbilityAddress::Printed(0),
-        })
-        .pick(roland)
+    session.activate(DAISY, OLD_BOOK_OF_LORE, 0).pick(roland)
 }
 
 /// Roland plays Research Librarian 01032: *"Search your deck for a \[\[Tome\]\]
@@ -91,10 +82,7 @@ fn roland_plays_research_librarian() -> TestSession {
     let session = table(&[RESEARCH_LIBRARIAN])
         .open_turn(ROLAND)
         .session()
-        .take(&TurnAction::PlayCard {
-            investigator: ROLAND,
-            source: PlaySource::Hand(0),
-        });
+        .play(ROLAND, RESEARCH_LIBRARIAN);
     let librarian = session.state().card(ROLAND, RESEARCH_LIBRARIAN);
     session.pick(librarian)
 }

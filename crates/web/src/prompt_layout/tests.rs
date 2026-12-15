@@ -38,10 +38,9 @@ fn seated() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(seat(ROLAND.0).as_card("01001"))
-        .with_seat(seat(WENDY.0).as_card("01005"))
         .with_seat(seat(DAISY.0).as_card("01002"))
         .with_seat(seat(AGNES.0).as_card("01004"))
-        .with_seating([ROLAND, DAISY, AGNES, WENDY])
+        .with_seat(seat(WENDY.0).as_card("01005"))
 }
 
 /// Tal, Sam, Alex and Jo, in the order they joined.
@@ -639,7 +638,7 @@ fn a_prompt_choosing_no_card_places_no_card_choice() {
 /// Daisy has drawn Ancient Evils 01166 in the Mythos phase, and the game waits
 /// for Sam to resolve it.
 fn daisy_drew_ancient_evils() -> TestSession {
-    let mut state = seated()
+    let state = seated()
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
@@ -647,8 +646,8 @@ fn daisy_drew_ancient_evils() -> TestSession {
         .with_mythos_draw_remaining([DAISY, AGNES])
         .with_agenda_deck(["01105"])
         .with_encounter_deck(["01166"])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
     TestSession::new(state, cards::TEST_REGISTRIES).confirm()
 }
 

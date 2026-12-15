@@ -7,8 +7,7 @@ fn star_board_with_investigator_in_hallway(
 ) -> GameState {
     let mut builder = GameStateBuilder::new()
         .with_registries(crate::TEST_REGISTRIES)
-        .with_seat(test_support::seat(1).at(HALL))
-        .with_seating([InvestigatorId(1)]);
+        .with_seat(test_support::seat(1).at(HALL));
     for enemy in enemies {
         builder = builder.with_enemy(enemy);
     }
@@ -35,9 +34,9 @@ fn no_parlor_in_play_moves_nothing_and_does_not_reject() {
     // The star map without its Parlor.
     let mut state = GameStateBuilder::new()
         .with_registries(crate::TEST_REGISTRIES)
-        .with_location(gathering_location(HALL, "01112", &[ATTIC, CELLAR], false))
-        .with_location(gathering_location(ATTIC, "01113", &[HALL], false))
-        .with_location(gathering_location(CELLAR, "01114", &[HALL], false))
+        .with_location(gathering_location(HALL, codes::HALLWAY, &[ATTIC, CELLAR], false))
+        .with_location(gathering_location(ATTIC, attic::CODE, &[HALL], false))
+        .with_location(gathering_location(CELLAR, cellar::CODE, &[HALL], false))
         .with_enemy(ghoul(1, ATTIC))
         .build();
     let events = run_done(&mut state, move_ghouls_toward_parlor);
@@ -90,11 +89,11 @@ fn detour_board(ghoul: StagedEnemy<Printed>, barricaded: &[LocationId]) -> GameS
     };
     GameStateBuilder::new()
         .with_registries(crate::TEST_REGISTRIES)
-        .with_location(loc(HALL, "01112", &[ATTIC, PARLOR]))
-        .with_location(loc(ATTIC, "01113", &[HALL, STUDY]))
-        .with_location(loc(CELLAR, "01114", &[STUDY, PARLOR]))
-        .with_location(loc(PARLOR, "01115", &[HALL, CELLAR]))
-        .with_location(loc(STUDY, "01111", &[ATTIC, CELLAR]))
+        .with_location(loc(HALL, codes::HALLWAY, &[ATTIC, PARLOR]))
+        .with_location(loc(ATTIC, attic::CODE, &[HALL, STUDY]))
+        .with_location(loc(CELLAR, cellar::CODE, &[STUDY, PARLOR]))
+        .with_location(loc(PARLOR, parlor::CODE, &[HALL, CELLAR]))
+        .with_location(loc(STUDY, codes::STUDY, &[ATTIC, CELLAR]))
         .with_enemy(ghoul)
         .build()
 }
@@ -202,7 +201,7 @@ fn engaged_ghoul_and_ghoul_at_parlor_do_not_move() {
 #[test]
 fn non_ghoul_does_not_move() {
     // Swarm of Rats 01159 (Creature.): traits, but not Ghoul.
-    let mut state = star_board_with(test_support::enemy(1).as_card("01159").at(ATTIC), &[]);
+    let mut state = star_board_with(test_support::enemy(1).as_card(codes::SWARM_OF_RATS).at(ATTIC), &[]);
     run_done(&mut state, move_ghouls_toward_parlor);
     assert_eq!(state.enemies[&EnemyId(1)].current_location, Some(ATTIC));
 }

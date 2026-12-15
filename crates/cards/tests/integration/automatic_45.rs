@@ -10,17 +10,14 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::automatic_45;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, SkillKind, UseKind,
 };
 use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _};
-
-const AUTOMATIC: &str = "01016";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const ENEMY: EnemyId = EnemyId(100);
@@ -36,21 +33,14 @@ fn the_attack_spends_one_ammo_and_gets_plus_one_combat_and_damage() {
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Combat, 3)
-                .in_play([(AUTOMATIC, uses(UseKind::Ammo, 4))]),
+                .in_play([(automatic_45::CODE, uses(UseKind::Ammo, 4))]),
         )
         .with_location(location(HERE))
         .with_enemy(enemy(ENEMY).fight(3).health(5).engaged_with(INV))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session();
-    let source = AbilitySource::InPlay(session.state().in_play(INV, AUTOMATIC));
-    let session = session
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source,
-            address: AbilityAddress::Printed(0),
-        })
-        .commit(&[]);
+    let session = session.activate(INV, automatic_45::CODE, 0).commit(&[]);
     session.assert_at_turn_menu(INV);
 
     assert_event!(
@@ -58,7 +48,7 @@ fn the_attack_spends_one_ammo_and_gets_plus_one_combat_and_damage() {
         Event::SkillTestSucceeded { margin: 1, .. }
     );
     assert_eq!(session.state().enemy(ENEMY).damage, 2);
-    let weapon = session.state().card_in_play(INV, AUTOMATIC);
+    let weapon = session.state().card_in_play(INV, automatic_45::CODE);
     assert_eq!(
         weapon.uses.get(&UseKind::Ammo),
         Some(&3),

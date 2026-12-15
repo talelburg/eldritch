@@ -39,6 +39,10 @@
 //! location." — how the blank is observed, as in `stubborn_detective.rs`.
 //! **Daisy Walker (01002):** health 5; the Detective's bearer here.
 
+use cards::impls::{
+    cover_up, daisy_walker, dissonant_voices, emergency_cache, grasping_hands, roland_banks,
+    stubborn_detective, survival_instinct,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, InputKind, OptionTarget};
@@ -51,10 +55,6 @@ use game_core::state::{
 use game_core::test_support::{self, clues, seat, Seat, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
-const GRASPING_HANDS: &str = "01162";
-const SURVIVAL_INSTINCT: &str = "01081";
-const COVER_UP: &str = "01007";
-const DISSONANT_VOICES: &str = "01165";
 /// Threat-area cards with an owner and no weakness flag: they model the
 /// primitive — a card's owner, read on its own — rather than a printed card
 /// (ADR 0016), so the routing under test cannot be the weakness flag's.
@@ -90,6 +90,11 @@ fn hurt_with_threat(damage: u8, threat: &[(&str, u8)]) -> Seat {
 /// has drawn already) keeps the game running and holds a spare deck card for
 /// Upkeep step 4.4's draw.
 fn drawing_grasping_hands(investigator: Seat, survivor: bool) -> GameState {
+    grasping_hands_board(investigator, survivor).build()
+}
+
+/// The board [`drawing_grasping_hands`] builds, for a test that stages more on it.
+fn grasping_hands_board(investigator: Seat, survivor: bool) -> GameStateBuilder {
     let builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
@@ -97,10 +102,9 @@ fn drawing_grasping_hands(investigator: Seat, survivor: bool) -> GameState {
     let builder = if survivor {
         builder
             .with_location(test_support::location(ELSEWHERE))
-            .with_seat(seat(2).at(ELSEWHERE).deck(["01088"]))
-            .with_seating([INV, SURVIVOR])
+            .with_seat(seat(2).at(ELSEWHERE).deck([emergency_cache::CODE]))
     } else {
-        builder.with_seating([INV])
+        builder
     };
     builder
         .with_phase(Phase::Mythos)
@@ -109,8 +113,7 @@ fn drawing_grasping_hands(investigator: Seat, survivor: bool) -> GameState {
         })
         .with_mythos_draw_remaining([INV])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(-2)]))
-        .with_encounter_deck([GRASPING_HANDS])
-        .build()
+        .with_encounter_deck([grasping_hands::CODE])
 }
 
 /// Draw the top encounter card for investigator 1, committing `commit` at the
@@ -134,8 +137,8 @@ fn tester_eliminated_mid_test_abandons_the_test_without_panicking() {
     // fail by 1 → 1 damage. 7/8 damage → lethal → elimination drains the hand while the
     // SkillTest frame is still live at ApplyResults / the teardown discard.
     let r = revealed(
-        drawing_grasping_hands(hurt(7, &[SURVIVAL_INSTINCT]), false),
-        &[SURVIVAL_INSTINCT],
+        drawing_grasping_hands(hurt(7, &[survival_instinct::CODE]), false),
+        &[survival_instinct::CODE],
     );
 
     assert_eq!(r.outcome, EngineOutcome::Done, "test abandoned cleanly");
@@ -160,7 +163,7 @@ fn tester_eliminated_mid_test_abandons_the_test_without_panicking() {
     assert!(
         inv.removed_from_game
             .iter()
-            .any(|c| c.as_str() == SURVIVAL_INSTINCT),
+            .any(|c| c.as_str() == survival_instinct::CODE),
         "committed card removed from game; removed = {:?}",
         inv.removed_from_game
     );
@@ -178,14 +181,16 @@ fn surviving_tester_still_discards_committed_cards() {
     // Control: same board, no preloaded damage → 1 damage is survivable → the
     // normal teardown runs and the committed card goes to the discard.
     let r = revealed(
-        drawing_grasping_hands(hurt(0, &[SURVIVAL_INSTINCT]), false),
-        &[SURVIVAL_INSTINCT],
+        drawing_grasping_hands(hurt(0, &[survival_instinct::CODE]), false),
+        &[survival_instinct::CODE],
     );
 
     let inv = &r.state.investigators[&INV];
     assert_eq!(inv.status, Status::Active, "1 damage is not lethal at 0/8");
     assert!(
-        inv.discard.iter().any(|c| c.as_str() == SURVIVAL_INSTINCT),
+        inv.discard
+            .iter()
+            .any(|c| c.as_str() == survival_instinct::CODE),
         "surviving tester discards committed cards; discard = {:?}",
         inv.discard
     );
@@ -198,7 +203,7 @@ fn elimination_removes_a_player_owned_weakness_from_the_game() {
     // discard pile step 1 just removed from the game — so "the appropriate
     // discard pile" no longer exists and the card is removed.
     let r = revealed(
-        drawing_grasping_hands(hurt_with_threat(7, &[(COVER_UP, 3)]), false),
+        drawing_grasping_hands(hurt_with_threat(7, &[(cover_up::CODE, 3)]), false),
         &[],
     );
 
@@ -206,7 +211,9 @@ fn elimination_removes_a_player_owned_weakness_from_the_game() {
     assert_eq!(inv.status, Status::Defeated);
     assert!(inv.threat_area.is_empty(), "threat area drained");
     assert!(
-        inv.removed_from_game.iter().any(|c| c.as_str() == COVER_UP),
+        inv.removed_from_game
+            .iter()
+            .any(|c| c.as_str() == cover_up::CODE),
         "player-owned weakness removed from game; removed = {:?}",
         inv.removed_from_game
     );
@@ -214,7 +221,7 @@ fn elimination_removes_a_player_owned_weakness_from_the_game() {
         !r.state
             .encounter_discard
             .iter()
-            .any(|c| c.as_str() == COVER_UP),
+            .any(|c| c.as_str() == cover_up::CODE),
         "a player-owned weakness must NOT go to the encounter discard"
     );
 }
@@ -224,7 +231,7 @@ fn elimination_discards_an_encounter_treachery_to_the_encounter_discard() {
     // RR p.10 step 4: Dissonant Voices is owned by the encounter deck, so the
     // investigator's elimination must not remove it from the game.
     let r = revealed(
-        drawing_grasping_hands(hurt_with_threat(7, &[(DISSONANT_VOICES, 0)]), false),
+        drawing_grasping_hands(hurt_with_threat(7, &[(dissonant_voices::CODE, 0)]), false),
         &[],
     );
 
@@ -235,26 +242,26 @@ fn elimination_discards_an_encounter_treachery_to_the_encounter_discard() {
         r.state
             .encounter_discard
             .iter()
-            .any(|c| c.as_str() == DISSONANT_VOICES),
+            .any(|c| c.as_str() == dissonant_voices::CODE),
         "encounter treachery goes to the encounter discard; discard = {:?}",
         r.state.encounter_discard
     );
     assert!(
         !inv.removed_from_game
             .iter()
-            .any(|c| c.as_str() == DISSONANT_VOICES),
+            .any(|c| c.as_str() == dissonant_voices::CODE),
         "an encounter card must NOT be removed from the game by an \
          investigator's elimination"
     );
     assert_event!(r.events, Event::CardDiscarded { code, from: Zone::ThreatArea, to: DiscardPile::Encounter }
-        if code.as_str() == DISSONANT_VOICES);
+        if code.as_str() == dissonant_voices::CODE);
 }
 
 #[test]
 fn elimination_routes_a_mixed_threat_area_both_ways() {
     let r = revealed(
         drawing_grasping_hands(
-            hurt_with_threat(7, &[(COVER_UP, 3), (DISSONANT_VOICES, 0)]),
+            hurt_with_threat(7, &[(cover_up::CODE, 3), (dissonant_voices::CODE, 0)]),
             false,
         ),
         &[],
@@ -262,12 +269,15 @@ fn elimination_routes_a_mixed_threat_area_both_ways() {
 
     let inv = &r.state.investigators[&INV];
     assert!(inv.threat_area.is_empty(), "threat area fully drained");
-    assert!(inv.removed_from_game.iter().any(|c| c.as_str() == COVER_UP));
+    assert!(inv
+        .removed_from_game
+        .iter()
+        .any(|c| c.as_str() == cover_up::CODE));
     assert!(r
         .state
         .encounter_discard
         .iter()
-        .any(|c| c.as_str() == DISSONANT_VOICES));
+        .any(|c| c.as_str() == dissonant_voices::CODE));
 }
 
 /// Regression for #638: an eliminated investigator's weakness fires its "when
@@ -297,7 +307,7 @@ fn eliminated_investigator_fires_cover_ups_game_end_trauma() {
     // firing it — a silent drop with no reject to show for it. This test and
     // the multiplayer one below catch it.
     let r = revealed(
-        drawing_grasping_hands(hurt_with_threat(7, &[(COVER_UP, 3)]), false),
+        drawing_grasping_hands(hurt_with_threat(7, &[(cover_up::CODE, 3)]), false),
         &[],
     );
 
@@ -316,7 +326,10 @@ fn eliminated_investigator_fires_cover_ups_game_end_trauma() {
     // Step 0's tail — "Then, remove those weaknesses from the game" — still runs.
     let inv = &r.state.investigators[&INV];
     assert!(inv.threat_area.is_empty(), "threat area drained");
-    assert!(inv.removed_from_game.iter().any(|c| c.as_str() == COVER_UP));
+    assert!(inv
+        .removed_from_game
+        .iter()
+        .any(|c| c.as_str() == cover_up::CODE));
 }
 
 /// Regression for #638: in multiplayer, the eliminated investigator's Cover Up
@@ -328,7 +341,7 @@ fn cover_ups_trauma_fires_on_elimination_while_the_scenario_continues() {
     // from Elimination step 0. RR p.10: "For the purpose of resolving weakness
     // cards, the game has ended for the eliminated investigator."
     let r = revealed(
-        drawing_grasping_hands(hurt_with_threat(7, &[(COVER_UP, 3)]), true),
+        drawing_grasping_hands(hurt_with_threat(7, &[(cover_up::CODE, 3)]), true),
         &[],
     );
 
@@ -355,7 +368,7 @@ fn eliminated_investigator_with_a_clueless_cover_up_suffers_no_trauma() {
     // collects nothing. The control that keeps the test above honest about
     // *why* the trauma landed.
     let r = revealed(
-        drawing_grasping_hands(hurt_with_threat(7, &[(COVER_UP, 0)]), false),
+        drawing_grasping_hands(hurt_with_threat(7, &[(cover_up::CODE, 0)]), false),
         &[],
     );
 
@@ -375,8 +388,9 @@ fn interactive_elimination_with_a_clueless_cover_up_raises_no_acknowledge() {
     // declaration as the game's end, so the initiation gate must hold there
     // too: with no clues the Forced does not initiate, and the acknowledge
     // `interactive_acknowledge` would otherwise raise never appears.
-    let mut state = drawing_grasping_hands(hurt_with_threat(7, &[(COVER_UP, 0)]), false);
-    state.interactive_acknowledge = true;
+    let state = grasping_hands_board(hurt_with_threat(7, &[(cover_up::CODE, 0)]), false)
+        .with_interactive_acknowledge(true)
+        .build();
 
     // Two unrelated prompts on the way: `interactive_acknowledge` also pauses
     // on the drawn card, before its revelation, and on the skill-test result,
@@ -419,7 +433,7 @@ fn eliminated_investigator_fires_no_further_round_end_forced() {
     // step 4 already discarded it. The survivor keeps the game running, so the
     // round really ends: their turn is the round's last.
     let eliminated = reveal_committing(
-        drawing_grasping_hands(hurt_with_threat(7, &[(DISSONANT_VOICES, 0)]), true),
+        drawing_grasping_hands(hurt_with_threat(7, &[(dissonant_voices::CODE, 0)]), true),
         &[],
     );
     assert_eq!(
@@ -483,10 +497,10 @@ fn the_elimination_interleaving_replays_bit_for_bit() {
     let run = || {
         reveal_committing(
             drawing_grasping_hands(
-                hurt(7, &[SURVIVAL_INSTINCT]).threat_area([(COVER_UP, clues(3))]),
+                hurt(7, &[survival_instinct::CODE]).threat_area([(cover_up::CODE, clues(3))]),
                 false,
             ),
-            &[SURVIVAL_INSTINCT],
+            &[survival_instinct::CODE],
         )
     };
     let first = run();
@@ -618,9 +632,6 @@ fn elimination_step_one_emits_one_removal_event_per_card_in_play() {
 // control that is in play remains in play, but if that card leaves play it is
 // removed from the game."*
 
-const STUBBORN_DETECTIVE: &str = "01103";
-const ROLAND: &str = "01001";
-const DAISY: &str = "01002";
 const DETECTIVE: EnemyId = EnemyId(50);
 /// The Detective's bearer, eliminated by his attack of opportunity.
 const BEARER: InvestigatorId = InvestigatorId(1);
@@ -637,16 +648,15 @@ fn daisy_eliminated_beside_her_detective(token: ChaosToken, detective_damage: u8
         .with_location(test_support::location(HERE).clues(2))
         .with_seat(
             seat(BEARER.0)
-                .as_card(DAISY)
+                .as_card(daisy_walker::CODE)
                 .at(HERE)
                 .harm(4, 0)
                 .deck(["filler1"]),
         )
-        .with_seat(seat(ROLAND_ID.0).as_card(ROLAND).at(HERE))
-        .with_seating([BEARER, ROLAND_ID])
+        .with_seat(seat(ROLAND_ID.0).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(
             test_support::enemy(DETECTIVE)
-                .as_card(STUBBORN_DETECTIVE)
+                .as_card(stubborn_detective::CODE)
                 .owner(Owner::Investigator(BEARER))
                 .at(HERE)
                 .damage(detective_damage)
@@ -707,7 +717,7 @@ fn an_eliminated_bearers_enemy_weakness_is_removed_from_the_game_when_defeated()
         daisy
             .removed_from_game
             .iter()
-            .any(|c| c.as_str() == STUBBORN_DETECTIVE),
+            .any(|c| c.as_str() == stubborn_detective::CODE),
         "removed = {:?}",
         daisy.removed_from_game
     );
@@ -716,10 +726,10 @@ fn an_eliminated_bearers_enemy_weakness_is_removed_from_the_game_when_defeated()
         session.events(),
         1,
         Event::CardRemovedFromGame { code, from: Zone::Enemy }
-            if code.as_str() == STUBBORN_DETECTIVE
+            if code.as_str() == stubborn_detective::CODE
     );
     assert_no_event!(
         session.events(),
-        Event::CardDiscarded { code, .. } if code.as_str() == STUBBORN_DETECTIVE
+        Event::CardDiscarded { code, .. } if code.as_str() == stubborn_detective::CODE
     );
 }

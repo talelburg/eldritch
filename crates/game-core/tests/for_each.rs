@@ -70,7 +70,6 @@ fn an_investigator_eliminated_partway_through_the_walk_is_skipped() {
         .with_seat(seat(1))
         .with_seat(seat(2))
         .with_seat(seat(3))
-        .with_seating([FIRST, SECOND, THIRD])
         .ending_enemy_phase()
         .with_act_deck([act(ACT, 99)])
         .build();
@@ -114,7 +113,6 @@ fn investigators_walk_in_player_order_from_the_lead() {
         .with_seat(seat(1))
         .with_seat(seat(2))
         .with_seat(seat(3))
-        .with_seating([FIRST, SECOND, THIRD])
         .with_lead(SECOND)
         .ending_enemy_phase()
         .with_act_deck([act(ACT, 99)])

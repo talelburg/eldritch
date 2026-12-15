@@ -38,7 +38,7 @@ use card_dsl::card_data::{CardKind, CardMetadata, CardType};
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{self, PromptNature, Registries};
+use game_core::engine::{PromptNature, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
@@ -111,18 +111,17 @@ fn choice_revelation() -> Vec<Ability> {
 
 /// The board every test starts from: one probe location, set as the starting
 /// location, and a +0 chaos bag. No investigators — callers supply the roster
-/// to [`seat_and_open`](engine::seat_and_open). No act or agenda deck: nothing
+/// to [`seat_and_open`](game_core::engine::seat_and_open). No act or agenda deck: nothing
 /// here discovers a clue or places doom.
 fn board() -> GameState {
     let location = test_support::location(HERE).code(PROBE_LOCATION);
 
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(registries())
         .with_location(location)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .build();
-    state.starting_location = Some(HERE);
-    state
+        .with_starting_location(HERE)
+        .build()
 }
 
 /// Seed the encounter deck in draw order (top of deck = index 0), replacing
@@ -149,11 +148,7 @@ fn at_mythos_draw(seats: usize) -> TestSession {
             random_basic_weaknesses: 0,
         })
         .collect();
-    let session = TestSession::new(
-        engine::seat_and_open(board(), &roster, 0, registries()).state,
-        registries(),
-    );
-    let session = (0..seats).fold(session, |s, _| s.choose_from_hand(&[]));
+    let session = test_support::seat_roster(board(), &roster, registries(), None);
     let in_seat_order = (1..).map(InvestigatorId).take(seats);
     in_seat_order
         .enumerate()

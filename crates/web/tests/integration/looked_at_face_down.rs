@@ -15,8 +15,7 @@
 //! is. Each prompt is the engine's own, reached through a test session.
 #![cfg(target_arch = "wasm32")]
 
-use game_core::engine::enumerate::TurnAction;
-use game_core::state::{AbilityAddress, AbilitySource, GameStateBuilder, LocationId, UseKind};
+use game_core::state::{GameStateBuilder, LocationId, UseKind};
 use game_core::test_support::{location, seat, uses, BoardLookup as _, TestSession};
 use wasm_bindgen_test::*;
 
@@ -47,7 +46,6 @@ fn daisys_turn() -> TestSession {
             PERCEPTION,
             EMERGENCY_CACHE,
         ]))
-        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).deck([GUTS]))
         .with_seat(
             seat(DAISY.0)
                 .as_card("01002")
@@ -55,7 +53,7 @@ fn daisys_turn() -> TestSession {
                 .deck([GUTS])
                 .in_play([(SCRYING, uses(UseKind::Charges, 3))]),
         )
-        .with_seating([ROLAND, DAISY, AGNES])
+        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).deck([GUTS]))
         .with_encounter_deck(["01166", "01167", "01168"])
         .open_turn(DAISY)
         .session()
@@ -63,15 +61,7 @@ fn daisys_turn() -> TestSession {
 
 /// Daisy activates Scrying and picks a deck branch.
 fn daisy_scries(branch: usize) -> TestSession {
-    let session = daisys_turn();
-    let scrying = session.state().in_play(DAISY, SCRYING);
-    session
-        .take(&TurnAction::ActivateAbility {
-            investigator: DAISY,
-            source: AbilitySource::InPlay(scrying),
-            address: AbilityAddress::Printed(0),
-        })
-        .pick_nth(branch)
+    daisys_turn().activate(DAISY, SCRYING, 0).pick_nth(branch)
 }
 
 /// Daisy scries Roland's deck: the session rests at her first pick among his

@@ -14,6 +14,7 @@
 //! direction.
 
 use card_dsl::dsl::UsagePeriod;
+use cards::impls::roland_banks;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
@@ -23,9 +24,6 @@ use game_core::state::{
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};
-
-/// `ArkhamDB` code for original-Core Roland Banks.
-const ROLAND: &str = "01001";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const ENEMY: EnemyId = EnemyId(100);
@@ -50,7 +48,7 @@ fn roland_at_location_with_enemy(location_clues: u8, round: u32) -> GameState {
                 .at(HERE)
                 // Roland's printed combat.
                 .skill(SkillKind::Combat, 4)
-                .in_play([ROLAND]),
+                .in_play([roland_banks::CODE]),
         )
         // Co-located: Fight is location-gated.
         .with_enemy(enemy(ENEMY).fight(1).health(1).engaged_with(INV))
@@ -62,7 +60,7 @@ fn roland_at_location_with_enemy(location_clues: u8, round: u32) -> GameState {
 
 /// Roland's investigator card, in play.
 fn roland_card(state: &GameState) -> &CardInPlay {
-    let id = state.in_play(INV, ROLAND);
+    let id = state.in_play(INV, roland_banks::CODE);
     state.investigators[&INV]
         .cards_in_play
         .iter()
@@ -72,7 +70,7 @@ fn roland_card(state: &GameState) -> &CardInPlay {
 
 /// `state` with Roland's reaction already fired in round 0.
 fn fired_in_round_0(mut state: GameState) -> GameState {
-    let id = state.in_play(INV, ROLAND);
+    let id = state.in_play(INV, roland_banks::CODE);
     state
         .investigators
         .get_mut(&INV)
@@ -101,7 +99,7 @@ fn fight(state: GameState) -> TestSession {
 /// [`fight`], then fire Roland's reaction from its window.
 fn fight_and_react(state: GameState) -> TestSession {
     let session = fight(state);
-    let roland = session.state().card(INV, ROLAND);
+    let roland = session.state().card(INV, roland_banks::CODE);
     session.pick(roland)
 }
 
@@ -202,7 +200,7 @@ fn skipping_the_reaction_window_does_not_bump_the_counter() {
     // round.
     let at_window = fight(roland_at_location_with_enemy(2, 0));
     // The window opened, offering Roland's reaction.
-    let roland = at_window.state().card(INV, ROLAND);
+    let roland = at_window.state().card(INV, roland_banks::CODE);
     assert_eq!(at_window.offered_at(&roland), 1);
     let session = at_window.skip();
 

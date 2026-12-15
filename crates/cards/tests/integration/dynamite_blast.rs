@@ -13,9 +13,9 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{dynamite_blast, guard_dog, hypochondria, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event_sequence;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
@@ -23,9 +23,6 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 
-const DYNAMITE: &str = "01024";
-/// Hypochondria 01100, in the threat area of the first investigator blasted.
-const HYPOCHONDRIA: &str = "01100";
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
@@ -34,10 +31,7 @@ const ENEMY_A: EnemyId = EnemyId(100);
 const ENEMY_B: EnemyId = EnemyId(101);
 
 fn play(state: GameState) -> TestSession {
-    TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    })
+    TestSession::new(state, TEST_REGISTRIES).play(INV, dynamite_blast::CODE)
 }
 
 /// Two connected locations. The controller (Dynamite in hand) and a 3-health
@@ -58,7 +52,7 @@ fn board() -> GameState {
 
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).hand([DYNAMITE]))
+        .with_seat(seat(1).at(HERE).hand([dynamite_blast::CODE]))
         .with_seat(seat(2).at(HALLWAY))
         .with_location(loc_a)
         .with_location(loc_b)
@@ -100,7 +94,7 @@ fn blasts_only_the_chosen_location_then_discards_the_event() {
     );
     assert_eq!(
         test_support::play_in_progress(s.state()).map(|(_, c)| c.clone()),
-        Some(CardCode::new(DYNAMITE)),
+        Some(CardCode::new(dynamite_blast::CODE)),
         "the event is mid-play, held by its frame",
     );
 
@@ -133,7 +127,7 @@ fn blasts_only_the_chosen_location_then_discards_the_event() {
     // Discard-on-completion (RR Appendix I step 4): the event is now discarded.
     assert_eq!(
         s.state().investigators[&INV].discard,
-        vec![CardCode::new(DYNAMITE)],
+        vec![CardCode::new(dynamite_blast::CODE)],
         "event discarded when its effect completed",
     );
     assert!(
@@ -151,7 +145,7 @@ fn auto_targets_and_discards_when_your_location_is_the_only_candidate() {
 
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).hand([DYNAMITE]))
+        .with_seat(seat(1).at(HERE).hand([dynamite_blast::CODE]))
         .with_location(loc_a)
         .with_enemy(enemy_a)
         .open_turn(INV)
@@ -170,7 +164,7 @@ fn auto_targets_and_discards_when_your_location_is_the_only_candidate() {
     );
     assert_eq!(
         s.state().investigators[&INV].discard,
-        vec![CardCode::new(DYNAMITE)],
+        vec![CardCode::new(dynamite_blast::CODE)],
         "event discarded",
     );
 }
@@ -181,7 +175,7 @@ fn blast_is_rejected_when_the_controller_has_no_location() {
     // one to choose, so the empty candidate list rejects the blast.
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand([DYNAMITE]))
+        .with_seat(seat(1).hand([dynamite_blast::CODE]))
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .build();
@@ -197,14 +191,11 @@ fn blast_is_rejected_when_the_controller_has_no_location() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(DYNAMITE)],
+        vec![CardCode::new(dynamite_blast::CODE)],
         "event back in hand",
     );
     assert!(s.state().investigators[&INV].discard.is_empty());
 }
-
-/// Guard Dog 01021: health 3, sanity 1. The health-bearing soaker.
-const GUARD_DOG: &str = "01021";
 
 /// The blast's investigator damage is dealt the way an enemy attack's is: a
 /// health-bearing asset is offered the soak, rather than absorbing the damage
@@ -213,11 +204,16 @@ const GUARD_DOG: &str = "01021";
 fn blasted_investigator_is_offered_the_soak() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).hand([DYNAMITE]).in_play([GUARD_DOG]))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .hand([dynamite_blast::CODE])
+                .in_play([guard_dog::CODE]),
+        )
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .build();
-    let dog = state.in_play(INV, GUARD_DOG);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     let s = play(state);
     let dog_target = OptionTarget::CardInstance(dog);
@@ -250,12 +246,12 @@ fn blasted_investigator_is_offered_the_soak() {
 fn two_blasted_investigators_are_dealt_one_at_a_time_in_ascending_order() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).hand([DYNAMITE]))
-        .with_seat(seat(2).at(HERE).in_play([GUARD_DOG]))
+        .with_seat(seat(1).at(HERE).hand([dynamite_blast::CODE]))
+        .with_seat(seat(2).at(HERE).in_play([guard_dog::CODE]))
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .build();
-    let dog = OptionTarget::CardInstance(state.in_play(INV2, GUARD_DOG));
+    let dog = OptionTarget::CardInstance(state.in_play(INV2, guard_dog::CODE));
 
     let s = play(state);
     assert_eq!(s.offered_at(&dog), 1, "investigator 2's assign prompt");
@@ -281,9 +277,6 @@ fn two_blasted_investigators_are_dealt_one_at_a_time_in_ascending_order() {
     assert_eq!(taken, vec![INV, INV2]);
 }
 
-/// Roland Banks 01001, seated as the controller.
-const ROLAND: &str = "01001";
-
 /// A regression guard: the blast's damage to every enemy at the location lands
 /// before Roland's *"After you defeat an enemy"* reaction is offered.
 /// `glossary/Effects.md`: *"All aspects of an effect have timing priority over
@@ -299,7 +292,12 @@ fn both_blasted_enemies_take_their_damage_before_rolands_reaction_is_offered() {
     let enemy_b = test_support::enemy(ENEMY_B).at(HERE).health(3);
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).as_card(ROLAND).at(HERE).hand([DYNAMITE]))
+        .with_seat(
+            seat(1)
+                .as_card(roland_banks::CODE)
+                .at(HERE)
+                .hand([dynamite_blast::CODE]),
+        )
         .with_location(cellar)
         .with_enemy(enemy_a)
         .with_enemy(enemy_b)
@@ -330,11 +328,10 @@ fn both_deals_land_before_hypochondrias_direct_horror() {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand([DYNAMITE])
-                .threat_area([HYPOCHONDRIA]),
+                .hand([dynamite_blast::CODE])
+                .threat_area([hypochondria::CODE]),
         )
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, INV2])
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .build();

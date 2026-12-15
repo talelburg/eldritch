@@ -77,7 +77,6 @@ fn round_ends_holding(codes: &[&str]) -> TestSession {
         .with_registries(registries())
         .with_location(test_support::location(LOCATION).clues(LOCATION_CLUES))
         .with_seat(seat(1).at(LOCATION).threat_area(codes.iter().copied()))
-        .with_seating([INV])
         .with_round(1)
         .ending_upkeep_phase()
         .session()

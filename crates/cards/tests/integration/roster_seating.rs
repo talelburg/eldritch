@@ -7,6 +7,8 @@
 //! production `cards::REGISTRY` instead, since `TEST_REGISTRIES` accepts every
 //! code.
 
+use cards::codes;
+use cards::impls::{agnes_baker, emergency_cache, holy_rosary, magnifying_glass, roland_banks};
 use std::sync::LazyLock;
 
 use card_dsl::card_data::CardMetadata;
@@ -19,9 +21,12 @@ use game_core::test_support::{self, MockRegistry, TEST_INV};
 
 #[test]
 fn seats_roland_with_corpus_stats_and_payload_deck() {
-    let deck = vec![CardCode::new("01030"), CardCode::new("01030")];
+    let deck = vec![
+        CardCode::new(magnifying_glass::CODE),
+        CardCode::new(magnifying_glass::CODE),
+    ];
     let roster = vec![RosterEntry {
-        investigator: CardCode::new("01001"),
+        investigator: CardCode::new(roland_banks::CODE),
         deck: deck.clone(),
         random_basic_weaknesses: 0,
     }];
@@ -64,9 +69,12 @@ fn seats_roland_with_corpus_stats_and_payload_deck() {
 /// Combat 2, Agility 3; health 6, sanity 8.
 #[test]
 fn seats_agnes_with_corpus_stats_and_payload_deck() {
-    let deck = vec![CardCode::new("01059"), CardCode::new("01088")];
+    let deck = vec![
+        CardCode::new(holy_rosary::CODE),
+        CardCode::new(emergency_cache::CODE),
+    ];
     let roster = vec![RosterEntry {
-        investigator: CardCode::new("01004"),
+        investigator: CardCode::new(agnes_baker::CODE),
         deck: deck.clone(),
         random_basic_weaknesses: 0,
     }];
@@ -87,7 +95,7 @@ fn seats_agnes_with_corpus_stats_and_payload_deck() {
         .get(&InvestigatorId(1))
         .expect("Agnes seated at id 1");
     assert_eq!(inv.name, "Agnes Baker");
-    assert_eq!(inv.investigator_card.code, CardCode::new("01004"));
+    assert_eq!(inv.investigator_card.code, CardCode::new(agnes_baker::CODE));
     assert_eq!(
         inv.skills,
         Skills {
@@ -106,7 +114,7 @@ fn seats_agnes_with_corpus_stats_and_payload_deck() {
 fn rejects_non_investigator_code() {
     // 01030 (Magnifying Glass) is an Asset, not an investigator.
     let roster = vec![RosterEntry {
-        investigator: CardCode::new("01030"),
+        investigator: CardCode::new(magnifying_glass::CODE),
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -122,7 +130,7 @@ fn rejects_non_investigator_code() {
 #[test]
 fn seated_investigator_carries_its_card_code() {
     let roster = vec![RosterEntry {
-        investigator: CardCode::new("01001"),
+        investigator: CardCode::new(roland_banks::CODE),
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -135,24 +143,26 @@ fn seated_investigator_carries_its_card_code() {
         .investigators
         .get(&InvestigatorId(1))
         .expect("Roland seated at id 1");
-    assert_eq!(inv.investigator_card.code, CardCode::new("01001"));
+    assert_eq!(
+        inv.investigator_card.code,
+        CardCode::new(roland_banks::CODE)
+    );
 }
-
-/// Shotgun 01029 and Hot Streak 01057: core-set cards with no implementation.
-const SHOTGUN: &str = "01029";
-const HOT_STREAK: &str = "01057";
 
 /// Seat Roland 01001 with `deck` under [`REGISTRIES`], asserting the
 /// seating is refused with state unchanged, and return the reason.
 fn refused_reason(deck: &[&str]) -> String {
-    for code in [SHOTGUN, HOT_STREAK] {
+    for code in [
+        codes::UNIMPLEMENTED_SHOTGUN,
+        codes::UNIMPLEMENTED_HOT_STREAK,
+    ] {
         assert!(
             !cards::is_playable(code),
             "{code} is implemented now; pick another unimplemented card"
         );
     }
     let roster = vec![RosterEntry {
-        investigator: CardCode::new("01001"),
+        investigator: CardCode::new(roland_banks::CODE),
         deck: deck.iter().map(|c| CardCode::new(*c)).collect(),
         random_basic_weaknesses: 0,
     }];
@@ -174,29 +184,46 @@ fn refused_reason(deck: &[&str]) -> String {
 
 #[test]
 fn refuses_a_deck_with_an_unimplemented_card_and_names_it() {
-    let reason = refused_reason(&["01030", SHOTGUN]);
-    assert!(reason.contains(SHOTGUN), "reason names {SHOTGUN}: {reason}");
+    let reason = refused_reason(&[magnifying_glass::CODE, codes::UNIMPLEMENTED_SHOTGUN]);
+    assert!(
+        reason.contains(codes::UNIMPLEMENTED_SHOTGUN),
+        "reason names {}: {reason}",
+        codes::UNIMPLEMENTED_SHOTGUN
+    );
 }
 
 #[test]
 fn refuses_a_deck_with_two_unimplemented_cards_and_names_both() {
-    let reason = refused_reason(&[SHOTGUN, "01030", HOT_STREAK, SHOTGUN]);
-    assert!(reason.contains(SHOTGUN), "reason names {SHOTGUN}: {reason}");
+    let reason = refused_reason(&[
+        codes::UNIMPLEMENTED_SHOTGUN,
+        magnifying_glass::CODE,
+        codes::UNIMPLEMENTED_HOT_STREAK,
+        codes::UNIMPLEMENTED_SHOTGUN,
+    ]);
     assert!(
-        reason.contains(HOT_STREAK),
-        "reason names {HOT_STREAK}: {reason}"
+        reason.contains(codes::UNIMPLEMENTED_SHOTGUN),
+        "reason names {}: {reason}",
+        codes::UNIMPLEMENTED_SHOTGUN
+    );
+    assert!(
+        reason.contains(codes::UNIMPLEMENTED_HOT_STREAK),
+        "reason names {}: {reason}",
+        codes::UNIMPLEMENTED_HOT_STREAK
     );
     assert_eq!(
-        reason.matches(SHOTGUN).count(),
+        reason.matches(codes::UNIMPLEMENTED_SHOTGUN).count(),
         1,
         "a repeated code is named once: {reason}"
     );
 }
 
+/// A code that is deliberately no card.
+const UNKNOWN_CODE: &str = "99999";
+
 #[test]
 fn rejects_unknown_code() {
     let roster = vec![RosterEntry {
-        investigator: CardCode::new("99999"),
+        investigator: CardCode::new(UNKNOWN_CODE),
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -291,11 +318,18 @@ fn rejects_two_printings_of_the_same_investigator() {
 /// investigator is a printed one: Roland Banks 01001.
 #[test]
 fn reports_a_repeated_investigator_before_an_unimplemented_card() {
-    assert!(!cards::is_playable(SHOTGUN), "{SHOTGUN} is implemented now");
-    let roster = roster_of(&[("01001", &[SHOTGUN]), ("01001", &[])]);
+    assert!(
+        !cards::is_playable(codes::UNIMPLEMENTED_SHOTGUN),
+        "{} is implemented now",
+        codes::UNIMPLEMENTED_SHOTGUN
+    );
+    let roster = roster_of(&[
+        (roland_banks::CODE, &[codes::UNIMPLEMENTED_SHOTGUN]),
+        (roland_banks::CODE, &[]),
+    ]);
     let reason = refused_roster(&roster, REGISTRIES);
     assert!(
-        reason.contains("01001") && !reason.contains(SHOTGUN),
+        reason.contains(roland_banks::CODE) && !reason.contains(codes::UNIMPLEMENTED_SHOTGUN),
         "reason names the repeat, not the card: {reason}"
     );
 }

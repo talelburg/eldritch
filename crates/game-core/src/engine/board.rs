@@ -674,7 +674,6 @@ mod tests {
         const SECOND: InvestigatorId = InvestigatorId(2);
         let state = board_builder()
             .with_seat(seat(SECOND.0))
-            .with_seating([ROLAND, SECOND])
             .with_active_investigator(SECOND)
             .with_act_deck([act("_act", 2)])
             .with_agenda_deck([agenda("_agenda", 3)])

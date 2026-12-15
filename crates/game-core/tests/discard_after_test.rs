@@ -22,16 +22,15 @@ use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot};
 use card_dsl::dsl::{
     self, Ability, ChaosSymbol, CmpOp, Condition, Quantity, Restriction, RevealClause,
 };
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DifficultyBasis, EnemyId,
-    GameState, GameStateBuilder, InvestigatorId, LocationId, SkillKind, Zone,
+    CardCode, ChaosBag, ChaosToken, DifficultyBasis, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, SkillKind, Zone,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
+use game_core::test_support::{self, seat, MockRegistry, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 /// Mock weapon: *"\[action\]: Fight. If a \[skull\] is revealed during this
@@ -172,14 +171,8 @@ fn attack(weapon: &str, token: ChaosToken) -> TestSession {
 
 /// Fight with `weapon`, committing nothing.
 fn commit_to_attack(weapon: &str, token: ChaosToken) -> TestSession {
-    let state = board(weapon, token);
-    let card = state.in_play(INV, weapon);
-    TestSession::new(state, registries())
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(card),
-            address: AbilityAddress::Printed(0),
-        })
+    TestSession::new(board(weapon, token), registries())
+        .activate(INV, weapon, 0)
         .commit(&[])
 }
 

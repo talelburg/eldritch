@@ -45,20 +45,17 @@
 //! none of them can legally occupy, and the purest instance of the impersonation
 //! ADR 0016 forbids.
 
+use cards::codes;
+use cards::impls::{cover_up, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::action::RosterEntry;
 use game_core::engine::{self, EngineOutcome};
 use game_core::event::Event;
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, Phase};
-use game_core::test_support::{seat, TestSession};
+use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
+use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-/// Cover Up — the real Core Set weakness this file sets aside.
-const COVER_UP: &str = "01007";
-/// Roland Banks — the seated investigator, and Cover Up's named owner.
-const ROLAND: &str = "01001";
-/// The Study — the starting location.
-const STUDY: &str = "01111";
+const STUDY_ID: LocationId = LocationId(10);
 
 /// The opaque non-weakness filler. Not a card, and self-evidently so: the
 /// underscore prefix cannot collide with an `ArkhamDB` code, and `ohw` scopes it
@@ -74,18 +71,17 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// The board the `seat_and_open` tests start from: the Study in play as the
 /// starting location and no investigators — callers supply the roster.
 fn board() -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .build();
-    let study = state.add_location(cards::by_code(STUDY).expect("Study 01111 in corpus"));
-    state.starting_location = Some(study);
-    state
+        .with_location(location(STUDY_ID).as_card(codes::STUDY).unrevealed())
+        .with_starting_location(STUDY_ID)
+        .build()
 }
 
 /// Roland, seated with `deck` through the roster.
 fn roland_with(deck: Vec<CardCode>) -> Vec<RosterEntry> {
     vec![RosterEntry {
-        investigator: CardCode::new(ROLAND),
+        investigator: CardCode::new(roland_banks::CODE),
         deck,
         random_basic_weaknesses: 0,
     }]
@@ -108,7 +104,7 @@ fn roland_with(deck: Vec<CardCode>) -> Vec<RosterEntry> {
 #[test]
 fn opening_hand_weakness_set_aside_and_returned_to_deck() {
     let deck = vec![
-        CardCode::new(COVER_UP), // weakness
+        CardCode::new(cover_up::CODE), // weakness
         filler(1),
         filler(2),
         filler(3),
@@ -126,19 +122,19 @@ fn opening_hand_weakness_set_aside_and_returned_to_deck() {
     // The opening-hand weakness-set-aside events fire during seat_and_open.
     assert_event!(
         r1.events,
-        Event::WeaknessSetAside { investigator: INV, code } if code.as_str() == COVER_UP
+        Event::WeaknessSetAside { investigator: INV, code } if code.as_str() == cover_up::CODE
     );
 
     // Hand has no weakness after the initial replace.
     let inv = &r1.state.investigators[&INV];
     assert!(
-        !inv.hand.iter().any(|c| c.as_str() == COVER_UP),
+        !inv.hand.iter().any(|c| c.as_str() == cover_up::CODE),
         "weakness must NOT be in hand after initial draw; hand = {:?}",
         inv.hand,
     );
     // Weakness is in setaside, waiting for drain.
     assert!(
-        inv.setaside.iter().any(|c| c.as_str() == COVER_UP),
+        inv.setaside.iter().any(|c| c.as_str() == cover_up::CODE),
         "weakness must be in setaside before mulligan drains; setaside = {:?}",
         inv.setaside,
     );
@@ -153,7 +149,7 @@ fn opening_hand_weakness_set_aside_and_returned_to_deck() {
 
     // Hand has no weakness after drain.
     assert!(
-        !inv2.hand.iter().any(|c| c.as_str() == COVER_UP),
+        !inv2.hand.iter().any(|c| c.as_str() == cover_up::CODE),
         "weakness must NOT be in hand after mulligan + drain; hand = {:?}",
         inv2.hand,
     );
@@ -167,7 +163,7 @@ fn opening_hand_weakness_set_aside_and_returned_to_deck() {
 
     // Weakness is now in the deck (shuffled back per RR step 8).
     assert!(
-        inv2.deck.iter().any(|c| c.as_str() == COVER_UP),
+        inv2.deck.iter().any(|c| c.as_str() == cover_up::CODE),
         "weakness must be in deck after drain; deck = {:?}",
         inv2.deck,
     );
@@ -197,9 +193,8 @@ fn mulligan_redraw_weakness_is_set_aside() {
         .with_rng_seed(42)
         // Hand: one non-weakness card to mulligan. Deck: only the weakness —
         // guarantees the mulligan redraw draws it.
-        .with_seat(seat(1).hand([filler(1)]).deck([COVER_UP]))
+        .with_seat(seat(1).hand([filler(1)]).deck([cover_up::CODE]))
         .with_phase(Phase::Investigation)
-        .with_seating([INV])
         .with_mulligan_remaining([INV])
         .session();
 
@@ -219,14 +214,14 @@ fn mulligan_redraw_weakness_is_set_aside() {
     // WeaknessSetAside fired for the weakness drawn during the mulligan redraw.
     assert_event!(
         session.events(),
-        Event::WeaknessSetAside { investigator: INV, code } if code.as_str() == COVER_UP
+        Event::WeaknessSetAside { investigator: INV, code } if code.as_str() == cover_up::CODE
     );
 
     let inv = &session.state().investigators[&INV];
 
     // Hand has no weakness.
     assert!(
-        !inv.hand.iter().any(|c| c.as_str() == COVER_UP),
+        !inv.hand.iter().any(|c| c.as_str() == cover_up::CODE),
         "weakness must NOT be in hand after mulligan; hand = {:?}",
         inv.hand,
     );
@@ -251,7 +246,7 @@ fn mulligan_redraw_weakness_is_set_aside() {
 
     // Weakness is back in deck.
     assert!(
-        inv.deck.iter().any(|c| c.as_str() == COVER_UP),
+        inv.deck.iter().any(|c| c.as_str() == cover_up::CODE),
         "weakness must be in deck after drain; deck = {:?}",
         inv.deck,
     );

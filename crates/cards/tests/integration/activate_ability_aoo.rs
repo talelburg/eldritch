@@ -34,37 +34,26 @@
 //! a `Seq`-wrapped Fight, and the **Parley** / **Resign** abilities that have no
 //! effect of their own — have no corpus card to exercise them and are covered by
 //! `crates/game-core/tests/action_designator_aoo.rs`.
+//!
+//! **Beat Cop (01018):** a Guardian Ally; ability 1 is `[fast] Discard Beat
+//! Cop: Deal 1 damage to an enemy at your location`, fast, so it never
+//! provokes. **Guard Dog (01021):** a Guardian Ally, health 3 / sanity 1, the
+//! damage-retaliate soak. **Dodge (01023):** a Neutral Tactic, Fast, the
+//! before-attack cancel reaction.
 
 use crate::common::attacker;
+use cards::impls::{beat_cop, dodge, first_aid, flashlight, guard_dog, machete};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, PromptNature};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInPlay, ChaosBag, ChaosToken, EnemyId,
-    GameStateBuilder, InvestigatorId, LocationId, Status, UseKind,
+    CardCode, CardInPlay, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId, Status, UseKind,
 };
 use game_core::test_support::{
     self, seat, uses, BoardLookup as _, Seat, Share, StagedEnemy, TestSession,
 };
 use game_core::{assert_event, assert_no_event};
-
-/// First Aid (01019): Guardian Item, `[action] Spend 1 supply: Heal …`. A
-/// non-fight action ability → provokes an `AoO`.
-const FIRST_AID: &str = "01019";
-/// Machete (01020): Guardian weapon, `[action]: Fight …`. `AoO`-exempt.
-const MACHETE: &str = "01020";
-/// Guard Dog (01021): Guardian Ally, health 3 / sanity 1, damage-retaliate soak.
-const GUARD_DOG: &str = "01021";
-/// Flashlight (01087): neutral Tool, `[action] Spend 1 supply: **Investigate.**`
-/// **Investigate** is a bold action designator, but not one on the
-/// attack-of-opportunity exempt list — so it provokes.
-const FLASHLIGHT: &str = "01087";
-/// Beat Cop (01018): Guardian Ally; ability 1 is `[fast] Discard Beat Cop: Deal
-/// 1 damage to an enemy at your location` — fast, so never provokes.
-const BEAT_COP: &str = "01018";
-/// Dodge (01023): Neutral Tactic, Fast, before-attack cancel reaction.
-const DODGE: &str = "01023";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -81,17 +70,6 @@ fn engaged_session(investigator: Seat, attacker: StagedEnemy) -> TestSession {
         .with_enemy(attacker.engaged_with(INV))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
-}
-
-/// Activate printed ability `index` of the card `code` the investigator has in
-/// play.
-fn activate(session: TestSession, code: &str, index: u8) -> TestSession {
-    let source = AbilitySource::InPlay(session.state().in_play(INV, code));
-    session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source,
-        address: AbilityAddress::Printed(index),
-    })
 }
 
 /// The card `code` the investigator has in play.
@@ -122,18 +100,20 @@ fn activating_a_non_fight_ability_while_engaged_provokes_an_aoo() {
     let session = engaged_session(
         seat(1)
             .at(HERE)
-            .in_play([GUARD_DOG])
-            .in_play([(FIRST_AID, uses(UseKind::Supplies, 3))])
+            .in_play([guard_dog::CODE])
+            .in_play([(first_aid::CODE, uses(UseKind::Supplies, 3))])
             .harm(1, 0),
         attacker(ATTACKER, 2, 0).health(5),
     );
-    let dog = session.state().card(INV, GUARD_DOG);
+    let dog = session.state().card(INV, guard_dog::CODE);
 
     // Activate First Aid (ability 0). Action-cost, non-fight → provokes an AoO
     // after the supply cost is paid and before the heal effect resolves.
     // The AoO provokes an assign prompt (Guard Dog has capacity):
     // assign both AoO damage points onto Guard Dog to reproduce the soak.
-    let session = activate(session, FIRST_AID, 0).assign([(dog, Share::damage(2))]);
+    let session = session
+        .activate(INV, first_aid::CODE, 0)
+        .assign([(dog, Share::damage(2))]);
     let state = session.state();
 
     assert!(
@@ -141,7 +121,7 @@ fn activating_a_non_fight_ability_while_engaged_provokes_an_aoo() {
         "the AoO's damage window must suspend the activation: {:?}",
         session.prompt()
     );
-    let dog_in_play = card_in_play(&session, GUARD_DOG);
+    let dog_in_play = card_in_play(&session, guard_dog::CODE);
     // The AoO's damage is *assigned* to Guard Dog and not yet placed: the open
     // window is Guard Dog's own `when` cell, which the Rules Reference puts
     // between assigning and placing. What this test is about is that the AoO
@@ -157,7 +137,7 @@ fn activating_a_non_fight_ability_while_engaged_provokes_an_aoo() {
          is the seeded harm that makes First Aid activatable at all"
     );
     // First Aid spent its supply (the cost paid before the AoO).
-    let kit_in_play = card_in_play(&session, FIRST_AID);
+    let kit_in_play = card_in_play(&session, first_aid::CODE);
     assert_eq!(
         kit_in_play.uses.get(&UseKind::Supplies).copied(),
         Some(2),
@@ -177,19 +157,16 @@ fn activating_a_non_fight_ability_while_engaged_provokes_an_aoo() {
 #[test]
 fn activating_a_fight_ability_while_engaged_provokes_no_aoo() {
     // The Fight starts a Combat skill test, which draws from the bag.
-    let session = activate(
-        engaged_session(
-            seat(1).at(HERE).in_play([GUARD_DOG, MACHETE]),
-            attacker(ATTACKER, 2, 0).health(5),
-        ),
-        MACHETE,
-        0,
-    );
+    let session = engaged_session(
+        seat(1).at(HERE).in_play([guard_dog::CODE, machete::CODE]),
+        attacker(ATTACKER, 2, 0).health(5),
+    )
+    .activate(INV, machete::CODE, 0);
     let state = session.state();
 
     // Guard Dog soaked nothing; the investigator took no AoO damage.
     assert_eq!(
-        card_in_play(&session, GUARD_DOG).accumulated_damage,
+        card_in_play(&session, guard_dog::CODE).accumulated_damage,
         0,
         "no AoO soaked onto Guard Dog"
     );
@@ -215,14 +192,11 @@ fn activating_a_fight_ability_while_engaged_provokes_no_aoo() {
 fn activating_a_fast_ability_while_engaged_provokes_no_aoo() {
     // Beat Cop ability 1 is the `[fast]` deal-1-damage (ability 0 is its
     // constant +1 combat).
-    let session = activate(
-        engaged_session(
-            seat(1).at(HERE).in_play([BEAT_COP]),
-            attacker(ATTACKER, 2, 0).health(5),
-        ),
-        BEAT_COP,
-        1,
-    );
+    let session = engaged_session(
+        seat(1).at(HERE).in_play([beat_cop::CODE]),
+        attacker(ATTACKER, 2, 0).health(5),
+    )
+    .activate(INV, beat_cop::CODE, 1);
     session.assert_at_turn_menu(INV);
 
     // No AoO fired: outcome-independent proof. An AoO would deal the attacker's
@@ -262,16 +236,13 @@ fn activating_a_fast_ability_while_engaged_provokes_no_aoo() {
 fn activating_an_investigate_designated_ability_while_engaged_provokes_an_aoo() {
     // The bag is only so the investigation has something to draw from once
     // the AoO has resolved and the parked effect runs.
-    let session = activate(
-        engaged_session(
-            seat(1)
-                .at(HERE)
-                .in_play([(FLASHLIGHT, uses(UseKind::Supplies, 3))]),
-            attacker(ATTACKER, 2, 0).health(5),
-        ),
-        FLASHLIGHT,
-        0,
-    );
+    let session = engaged_session(
+        seat(1)
+            .at(HERE)
+            .in_play([(flashlight::CODE, uses(UseKind::Supplies, 3))]),
+        attacker(ATTACKER, 2, 0).health(5),
+    )
+    .activate(INV, flashlight::CODE, 0);
 
     // No soaker is in play, so the AoO's 2 damage lands on the investigator
     // directly — before the investigation the ability parked behind it.
@@ -284,7 +255,7 @@ fn activating_an_investigate_designated_ability_while_engaged_provokes_an_aoo() 
     // The supply was spent first: an AoO is made "immediately after all costs of
     // initiating the action that provoked the attack have been paid".
     assert_eq!(
-        card_in_play(&session, FLASHLIGHT)
+        card_in_play(&session, flashlight::CODE)
             .uses
             .get(&UseKind::Supplies)
             .copied(),
@@ -311,18 +282,20 @@ fn dodge_cancels_the_activations_aoo_then_the_ability_effect_resumes() {
         seat(1)
             .at(HERE)
             .harm(2, 2)
-            .hand([DODGE])
-            .in_play([(FIRST_AID, uses(UseKind::Supplies, 3))]),
+            .hand([dodge::CODE])
+            .in_play([(first_aid::CODE, uses(UseKind::Supplies, 3))]),
         attacker(ATTACKER, 2, 0).health(5),
     );
 
     // Activate First Aid → AoO → Dodge is in hand, so the BeforeEnemyAttack
     // cancel window opens.
     // Play Dodge (the single candidate) → cancel the AoO.
-    let session = activate(session, FIRST_AID, 0).pick(OptionTarget::HandCardByCode {
-        investigator: INV,
-        code: CardCode::new(DODGE),
-    });
+    let session = session
+        .activate(INV, first_aid::CODE, 0)
+        .pick(OptionTarget::HandCardByCode {
+            investigator: INV,
+            code: CardCode::new(dodge::CODE),
+        });
 
     // The AoO was cancelled — no damage — and the activation resumed into First
     // Aid's heal choice (the effect ran after the window closed).
@@ -365,17 +338,14 @@ fn dodge_cancels_the_activations_aoo_then_the_ability_effect_resumes() {
 fn aoo_that_defeats_the_actor_suppresses_the_ability_effect() {
     // A lethal AoO and no soaker / no Dodge → the actor is defeated before the
     // heal effect can resume.
-    let session = activate(
-        engaged_session(
-            seat(1)
-                .at(HERE)
-                .harm(2, 0)
-                .in_play([(FIRST_AID, uses(UseKind::Supplies, 3))]),
-            attacker(ATTACKER, 50, 0).health(5),
-        ),
-        FIRST_AID,
-        0,
-    );
+    let session = engaged_session(
+        seat(1)
+            .at(HERE)
+            .harm(2, 0)
+            .in_play([(first_aid::CODE, uses(UseKind::Supplies, 3))]),
+        attacker(ATTACKER, 50, 0).health(5),
+    )
+    .activate(INV, first_aid::CODE, 0);
 
     // The heal effect was suppressed by the post-AoO re-validation gate: outcome-
     // independent proof. Had First Aid's heal run, a `Healed` event would have

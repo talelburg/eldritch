@@ -2,6 +2,7 @@
 //! that names it can seat a plain [`test_support::test_investigator`], while
 //! every real card and the synthetic terminal acts/agendas still resolve.
 
+use cards::impls::{roland_banks, rotting_remains};
 use cards::{TEST_REGISTRIES, TEST_REGISTRY};
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -26,13 +27,12 @@ fn test_investigator_takes_harm_under_the_real_registry() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
         .with_location(location(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_encounter_deck(["01163"])
+        .with_encounter_deck([rotting_remains::CODE])
         .build();
     // Rotting Remains 01163: willpower 3 + (-2) = 1 vs difficulty 3 → fail by 2
     // → 2 horror.
@@ -61,7 +61,7 @@ fn test_investigator_takes_harm_under_the_real_registry() {
 fn a_real_investigator_keeps_its_corpus_capacity() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).as_card("01001"))
+        .with_seat(seat(1).as_card(roland_banks::CODE))
         .build();
     let roland = &state.investigators[&INV];
     // Roland Banks 01001 prints 9 health / 5 sanity
@@ -97,7 +97,7 @@ fn a_terminal_act_still_ends_the_scenario() {
 fn a_real_investigator_is_seated_from_the_corpus() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).as_card("01001"))
+        .with_seat(seat(1).as_card(roland_banks::CODE))
         .build();
     let roland = &state.investigators[&INV];
     // Roland Banks 01001 prints willpower 3, intellect 3, combat 4, agility 2
@@ -127,5 +127,5 @@ fn the_synthetic_test_investigator_resolves_next_to_the_corpus() {
 fn the_synthetic_terminal_cards_and_real_abilities_are_both_served() {
     assert!((TEST_REGISTRY.abilities_for)(&terminal_code(1)).is_some());
     // Roland Banks 01001's ability is implemented in `impls/roland_banks.rs`.
-    assert!((TEST_REGISTRY.abilities_for)(&CardCode::new("01001")).is_some());
+    assert!((TEST_REGISTRY.abilities_for)(&CardCode::new(roland_banks::CODE)).is_some());
 }

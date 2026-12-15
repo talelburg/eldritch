@@ -6,10 +6,7 @@
 //! real corpus, and a click goes back through the in-process server.
 #![cfg(target_arch = "wasm32")]
 
-use game_core::engine::enumerate::{PlaySource, TurnAction};
-use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, GameStateBuilder, InvestigatorId, LocationId, UseKind,
-};
+use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, UseKind};
 use game_core::test_support::{
     self, location, seat, uses, BoardLookup as _, Printed, Seat, TestSession,
 };
@@ -59,16 +56,6 @@ fn turn(investigator: Seat<Printed>) -> TestSession {
     table(investigator).open_turn(INV).session()
 }
 
-/// Activate printed ability `ability` of `code`, in play.
-fn activate(session: TestSession, code: &str, ability: u8) -> TestSession {
-    let source = AbilitySource::InPlay(session.state().in_play(INV, code));
-    session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source,
-        address: AbilityAddress::Printed(ability),
-    })
-}
-
 /// Mount the board on the prompt `session` rests at, as the account holding
 /// every investigator.
 async fn mount(session: TestSession) -> Harness {
@@ -90,7 +77,7 @@ async fn old_book_of_lore_shows_the_top_three_with_draw_and_draws_the_one_clicke
     let session = turn(
         roland(&[BEAT_COP, MAGNIFYING_GLASS, EMERGENCY_CACHE, GUTS]).in_play([OLD_BOOK_OF_LORE]),
     );
-    let mut h = mount(activate(session, OLD_BOOK_OF_LORE, 0)).await;
+    let mut h = mount(session.activate(INV, OLD_BOOK_OF_LORE, 0)).await;
 
     assert_eq!(
         shown_names(&h),
@@ -137,7 +124,7 @@ async fn the_modal_shows_each_card_as_its_card_image_with_its_verb() {
     let session = turn(
         roland(&[BEAT_COP, MAGNIFYING_GLASS, EMERGENCY_CACHE, GUTS]).in_play([OLD_BOOK_OF_LORE]),
     );
-    let h = mount(activate(session, OLD_BOOK_OF_LORE, 0)).await;
+    let h = mount(session.activate(INV, OLD_BOOK_OF_LORE, 0)).await;
 
     assert_eq!(
         common::image_alts(
@@ -168,7 +155,7 @@ async fn a_modal_card_whose_image_fails_shows_the_whole_card() {
     let session = turn(
         roland(&[BEAT_COP, MAGNIFYING_GLASS, EMERGENCY_CACHE, GUTS]).in_play([OLD_BOOK_OF_LORE]),
     );
-    let h = mount(activate(session, OLD_BOOK_OF_LORE, 0)).await;
+    let h = mount(session.activate(INV, OLD_BOOK_OF_LORE, 0)).await;
     let cop = common::named(
         &h.board.root,
         ".card-modal > .card-modal-row > .card-modal-card",
@@ -194,7 +181,7 @@ async fn the_card_modal_has_no_close_control_and_its_backdrop_does_not_dismiss_i
     let session = turn(
         roland(&[BEAT_COP, MAGNIFYING_GLASS, EMERGENCY_CACHE, GUTS]).in_play([OLD_BOOK_OF_LORE]),
     );
-    let mut h = mount(activate(session, OLD_BOOK_OF_LORE, 0)).await;
+    let mut h = mount(session.activate(INV, OLD_BOOK_OF_LORE, 0)).await;
 
     assert_eq!(
         common::count(&h.board.root, ".card-modal button"),
@@ -227,7 +214,7 @@ async fn arcane_initiate_with_one_spell_shows_all_three_with_draw_on_the_spell()
     let session =
         turn(roland(&[GUTS, SHRIVELLING, PERCEPTION, EMERGENCY_CACHE]).in_play([ARCANE_INITIATE]))
             .edit_state(|state| state.interactive_acknowledge = true);
-    let h = mount(activate(session, ARCANE_INITIATE, 1)).await;
+    let h = mount(session.activate(INV, ARCANE_INITIATE, 1)).await;
 
     assert_eq!(
         shown_names(&h),
@@ -250,10 +237,7 @@ async fn research_librarian_shows_the_tomes_and_collapses_the_rest() {
             .hand([RESEARCH_LIBRARIAN])
             .resources(5),
     )
-    .take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    .play(INV, RESEARCH_LIBRARIAN);
     let librarian = session.state().card(INV, RESEARCH_LIBRARIAN);
     let h = mount(session.pick(librarian)).await;
 
@@ -313,7 +297,12 @@ async fn scrying_a_deck_places_each_card_next_and_shows_those_placed() {
         roland(&[GUTS, PERCEPTION, EMERGENCY_CACHE, BEAT_COP])
             .in_play([(SCRYING, uses(UseKind::Charges, 3))]),
     );
-    let mut h = mount(activate(session, SCRYING, 0).pick_nth(INVESTIGATOR_DECK)).await;
+    let mut h = mount(
+        session
+            .activate(INV, SCRYING, 0)
+            .pick_nth(INVESTIGATOR_DECK),
+    )
+    .await;
 
     assert_eq!(
         common::offered(&h.board.root),
@@ -367,7 +356,7 @@ async fn scrying_the_encounter_deck_shows_encounter_cards_by_name_and_text() {
         .with_encounter_deck([ANCIENT_EVILS, CRYPT_CHILL, OBSCURING_FOG, ROTTING_REMAINS])
         .open_turn(INV)
         .session();
-    let mut h = mount(activate(session, SCRYING, 0).pick_nth(ENCOUNTER_DECK)).await;
+    let mut h = mount(session.activate(INV, SCRYING, 0).pick_nth(ENCOUNTER_DECK)).await;
 
     assert_eq!(
         shown_names(&h),

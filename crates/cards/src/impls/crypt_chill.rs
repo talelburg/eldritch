@@ -107,6 +107,8 @@ mod tests {
     use game_core::state::{CardCode, GameStateBuilder};
     use game_core::test_support::{self, seat};
 
+    use crate::impls::machete;
+
     use super::*;
 
     #[test]
@@ -116,9 +118,9 @@ mod tests {
         // a one-option pick rather than auto-discarding silently.
         let mut state = GameStateBuilder::new()
             .with_registries(crate::TEST_REGISTRIES)
-            .with_seat(seat(1).in_play(["01020"]))
+            .with_seat(seat(1).in_play([machete::CODE]))
+            .with_interactive_acknowledge(true)
             .build();
-        state.interactive_acknowledge = true;
         let ctx = EvalContext::for_controller(InvestigatorId(1));
         let (out, _) =
             test_support::run_native(&mut state, &crate::REGISTRY, crypt_chill_fail, &ctx);
@@ -140,7 +142,7 @@ mod tests {
         // case local to this card.
         let mut state = GameStateBuilder::new()
             .with_registries(crate::TEST_REGISTRIES)
-            .with_seat(seat(1).in_play(["01020"]))
+            .with_seat(seat(1).in_play([machete::CODE]))
             .build();
         let ctx = EvalContext::for_controller(InvestigatorId(1));
         let (out, _) =
@@ -153,7 +155,7 @@ mod tests {
         assert!(inv.cards_in_play.is_empty(), "the asset was discarded");
         assert_eq!(
             inv.discard,
-            vec![CardCode::new("01020")],
+            vec![CardCode::new(machete::CODE)],
             "asset moved to discard"
         );
     }

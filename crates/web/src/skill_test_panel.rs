@@ -1072,8 +1072,7 @@ mod tests {
     fn a_helpers_selection_previews_the_card_in_the_helpers_own_hand() {
         let board = here()
             .with_seat(seat(1).as_card(ROLAND_BANKS).at(HERE).hand([DEDUCTION]))
-            .with_seat(seat(2).as_card(WENDY_ADAMS).at(HERE).hand([PERCEPTION]))
-            .with_seating([ROLAND, WENDY]);
+            .with_seat(seat(2).as_card(WENDY_ADAMS).at(HERE).hand([PERCEPTION]));
         let mut state = test_on(board, SkillKind::Intellect, 3, 0);
         state.you = Some(AccountId(1));
         state.assigned = Assignment::all_to(AccountId(1), [WENDY]);

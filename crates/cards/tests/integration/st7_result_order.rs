@@ -11,6 +11,7 @@
 //! `scenarios` crate's `st7_result_order.rs`.
 
 use card_dsl::dsl::HarmKind;
+use cards::impls::{fearless, perception};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
@@ -21,12 +22,10 @@ use game_core::state::{
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event_count, assert_event_sequence};
 
-/// Perception 01090: *"Max 1 committed per skill test. If this test is
-/// successful, draw 1 card."*
-const PERCEPTION: &str = "01090";
-/// Fearless 01067: *"If this skill test is successful, heal 1 horror."* It
-/// prints no commit limit, so two copies can be committed to one test.
-const FEARLESS: &str = "01067";
+// Perception 01090: *"Max 1 committed per skill test. If this test is
+// successful, draw 1 card."*
+// Fearless 01067: *"If this skill test is successful, heal 1 horror."* It
+// prints no commit limit, so two copies can be committed to one test.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -41,7 +40,7 @@ fn a_single_addition_applies_after_the_clue_without_asking() {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand([PERCEPTION])
+                .hand([perception::CODE])
                 .deck(["spare-1", "spare-2"]),
         )
         .with_location(location(HERE).shroud(2).clues(1))
@@ -49,7 +48,7 @@ fn a_single_addition_applies_after_the_clue_without_asking() {
         .open_turn(INV)
         .session()
         .take(&TurnAction::Investigate { investigator: INV })
-        .commit(&[PERCEPTION]);
+        .commit(&[perception::CODE]);
 
     session.assert_at_turn_menu(INV);
     assert_event_sequence!(
@@ -67,12 +66,12 @@ fn a_single_addition_applies_after_the_clue_without_asking() {
 fn two_fearless_committed() -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand([FEARLESS, FEARLESS]).harm(0, 2))
+        .with_seat(seat(1).hand([fearless::CODE, fearless::CODE]).harm(0, 2))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session()
         .test_skill(INV, SkillKind::Willpower, 1)
-        .commit(&[FEARLESS, FEARLESS])
+        .commit(&[fearless::CODE, fearless::CODE])
 }
 
 /// Each copy is its own option, anchored to its position in the committed

@@ -10,30 +10,27 @@
 //! for a printed card. They live here, the one binary that reads them.
 
 use game_core::scenario::ScenarioRegistry;
-use std::cell::Cell;
-use std::rc::Rc;
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
-    self, Ability, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
+    self, Ability, Cost, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
     InvestigatorTarget, SkillTestKind,
 };
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
-    EngineOutcome, InputKind, InputRequest, OptionId, OptionTarget, PromptNature, Registries,
-    Responder,
+    EngineOutcome, InputKind, OptionId, OptionTarget, PromptNature, Registries, Responder,
 };
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, FastWindowKind,
-    GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume, InvestigatorId,
-    LocationId, Phase, PhaseStep, SkillKind, SkillTestId, SkillTestStep, SubstitutionPromptFrame,
-    UpkeepPhaseFrame, UpkeepResume,
+    AbilityAddress, AbilitySource, CardCode, CardInstanceId, ChaosBag, ChaosToken, EnemyId,
+    FastWindowKind, GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume,
+    InvestigatorId, LocationId, Phase, PhaseStep, SkillKind, SkillTestId, SkillTestStep,
+    SubstitutionPromptFrame, UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{
-    self, enemy, seat, BoardLookup as _, ChoiceResolver, MockRegistry, Share, TestSession,
+    self, enemy, seat, BoardLookup as _, MockRegistry, Share, TestSession,
 };
 use game_core::{assert_event, assert_event_count};
 
@@ -55,6 +52,17 @@ const TWO_FREE: &str = "_ts_two_free";
 const SOAKER: &str = "_ts_soaker";
 /// An asset with 1 health and no sanity, which can take damage only.
 const PADDING: &str = "_ts_padding";
+/// An asset costing 0 with no text, which can be played from hand.
+const PLAYABLE: &str = "_ts_playable";
+/// `[action] Exhaust: Gain 1 resource.` — an in-play ability whose cost marks
+/// the copy it was activated on.
+const EXHAUSTER: &str = "_ts_exhauster";
+/// An encounter treachery printed `[action]: Gain 1 resource.` — an ability in
+/// a threat area, which an investigator at the same location can activate.
+const THREAT: &str = "_ts_threat";
+/// An investigator printed `[action]: Gain 1 resource.` — an ability on the
+/// investigator card itself.
+const INVESTIGATOR: &str = "_ts_investigator";
 /// `[reaction] When the round ends: Gain 1 resource.`
 const WHEN_REACTION: &str = "_ts_when_reaction";
 /// `Forced - At the end of the round: Gain 1 resource.`, printed twice, so the
@@ -73,8 +81,8 @@ const HERE: LocationId = LocationId(10);
 const FIRST: EnemyId = EnemyId(7);
 const SECOND: EnemyId = EnemyId(8);
 
-/// An asset with `health` and `sanity` and no other text.
-fn soaker(code: &str, health: u8, sanity: Option<u8>) -> CardMetadata {
+/// An asset costing 0 with `health` and `sanity` and no other text.
+fn asset(code: &str, health: Option<u8>, sanity: Option<u8>) -> CardMetadata {
     CardMetadata {
         code: code.to_owned(),
         name: code.to_owned(),
@@ -89,7 +97,7 @@ fn soaker(code: &str, health: u8, sanity: Option<u8>) -> CardMetadata {
             cost: Some(0),
             xp: None,
             slots: vec![],
-            health: Some(health),
+            health,
             sanity,
             skill_icons: SkillIcons::default(),
             is_fast: false,
@@ -100,11 +108,39 @@ fn soaker(code: &str, health: u8, sanity: Option<u8>) -> CardMetadata {
     }
 }
 
+/// `registry` with the probes `play`, `activate` and `activate_on` find by
+/// code: a playable asset, an exhausting in-play ability, a threat-area
+/// treachery and an investigator card.
+fn with_play_and_activate_probes(registry: MockRegistry) -> MockRegistry {
+    registry
+        .with_card(asset(PLAYABLE, None, None))
+        .with_abilities(PLAYABLE, Vec::new)
+        .with_abilities(EXHAUSTER, || -> Vec<Ability> {
+            vec![dsl::activated(
+                1,
+                vec![Cost::Exhaust],
+                dsl::gain_resources(InvestigatorTarget::You, 1),
+            )]
+        })
+        .with_card(test_support::test_card_metadata(
+            THREAT,
+            THREAT,
+            CardKind::Treachery {
+                surge: false,
+                peril: false,
+                quantity: 1,
+            },
+        ))
+        .with_abilities(THREAT, gain_one_as_an_action)
+        .with_card(test_support::test_investigator_card(INVESTIGATOR))
+        .with_abilities(INVESTIGATOR, gain_one_as_an_action)
+}
+
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        cards: MockRegistry::new()
-            .with_card(soaker(SOAKER, 2, Some(2)))
-            .with_card(soaker(PADDING, 1, None))
+        cards: with_play_and_activate_probes(MockRegistry::new())
+            .with_card(asset(SOAKER, Some(2), Some(2)))
+            .with_card(asset(PADDING, Some(1), None))
             .with_abilities(SELECT, || -> Vec<Ability> {
                 vec![dsl::activated(
                     1,
@@ -193,6 +229,15 @@ fn registries() -> Registries {
     *REGISTRIES
 }
 
+/// `[action]: Gain 1 resource.`
+fn gain_one_as_an_action() -> Vec<Ability> {
+    vec![dsl::activated(
+        1,
+        vec![],
+        dsl::gain_resources(InvestigatorTarget::You, 1),
+    )]
+}
+
 /// One investigator at `HERE` with the two action probes in play, two
 /// unengaged enemies at `HERE`, and a chaos bag of `Numeric(0)`.
 fn board() -> GameStateBuilder {
@@ -211,23 +256,28 @@ fn turn_begins_window_with(code: &str) -> GameStateBuilder {
     board_with(&[code])
         .with_phase(Phase::Investigation)
         .with_active_investigator(INV)
-        .with_seating([INV])
         .with_phase_anchor(InvestigationPhaseFrame::at(InvestigationResume::TurnBegins))
         .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
 }
 
 fn board_with(in_play: &[&str]) -> GameStateBuilder {
+    here().with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
+}
+
+/// `HERE` with its two unengaged enemies and a chaos bag of `Numeric(0)`, and
+/// nobody seated yet.
+fn here() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
         .with_location(test_support::location(HERE))
         .with_enemy(enemy(FIRST).at(HERE))
         .with_enemy(enemy(SECOND).at(HERE))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
 }
 
-/// Activate the first ability of the seated card `code`.
-fn activate(state: &GameState, code: &str) -> TurnAction {
+/// Activating the first ability of the seated card `code`, as an action the
+/// off-menu tests submit.
+fn activate_action(state: &GameState, code: &str) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
         source: AbilitySource::InPlay(state.in_play(INV, code)),
@@ -235,14 +285,8 @@ fn activate(state: &GameState, code: &str) -> TurnAction {
     }
 }
 
-/// Step: take the activation of `code`'s first ability from the turn menu.
-fn activating(session: TestSession, code: &str) -> TestSession {
-    let action = activate(session.state(), code);
-    session.take(&action)
-}
-
-fn resources(session: &TestSession) -> u8 {
-    session.state().investigators[&INV].resources
+fn resources_of(session: &TestSession, investigator: InvestigatorId) -> u8 {
+    session.state().investigators[&investigator].resources
 }
 
 // ---- settling ----------------------------------------------------------
@@ -337,7 +381,6 @@ fn settling_a_staged_mulligan_shows_its_prompt() {
         .with_registries(registries())
         .with_seat(seat(1).at(HERE).hand(["_ts_kept_out"]).deck(["_ts_drawn"]))
         .with_location(test_support::location(HERE))
-        .with_seating([INV])
         .with_mulligan_remaining([INV])
         .session();
     assert!(matches!(session.prompt().kind, InputKind::PickMultiple(_)));
@@ -365,7 +408,6 @@ fn choose_from_hand_names_duplicate_copies_by_repeating_the_code() {
                 .deck([drawn, drawn]),
         )
         .with_location(test_support::location(HERE))
-        .with_seating([INV])
         .with_mulligan_remaining([INV])
         .session()
         .choose_from_hand(&[twin, twin]);
@@ -387,10 +429,7 @@ fn choose_from_hand_at_another_prompt_panics() {
 /// anchored to the encounter deck.
 #[test]
 fn settling_a_staged_encounter_draw_shows_its_prompt() {
-    let session = board()
-        .with_seating([INV])
-        .with_mythos_draw_remaining([INV])
-        .session();
+    let session = board().with_mythos_draw_remaining([INV]).session();
     let prompt = session.prompt();
     assert_eq!(prompt.kind, InputKind::Confirm);
     assert_eq!(prompt.target, Some(OptionTarget::EncounterDeck));
@@ -404,7 +443,6 @@ fn settling_a_staged_hand_size_discard_shows_its_prompt() {
         .with_registries(registries())
         .with_seat(seat(1).at(HERE).hand(["_ts_filler"; 9]))
         .with_location(test_support::location(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Upkeep)
         .with_phase_anchor(UpkeepPhaseFrame {
             resume: UpkeepResume::Begins,
@@ -462,6 +500,54 @@ fn commit_by_code_commits_that_card() {
     assert_eq!(me.discard, vec![CardCode::new(committed)]);
 }
 
+/// `commit` names two copies of one card by repeating its code, as
+/// `choose_from_hand` does: both copies are committed and the card between
+/// them stays.
+#[test]
+fn commit_names_duplicate_copies_by_repeating_the_code() {
+    let (twin, kept) = ("_ts_twin", "_ts_kept");
+    let session = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(1).at(HERE).hand([twin, kept, twin]))
+        .with_location(test_support::location(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 2)
+        .commit(&[twin, twin]);
+
+    assert_event!(session.events(), Event::SkillTestEnded { .. });
+    let me = &session.state().investigators[&INV];
+    assert_eq!(me.hand, vec![CardCode::new(kept)]);
+    assert_eq!(me.discard, [twin, twin].map(CardCode::new));
+}
+
+/// `commit` panics when a code is not in the committer's hand, rather than
+/// commit something else.
+#[test]
+#[should_panic(expected = "not found in")]
+fn commit_of_a_code_not_in_hand_panics() {
+    let _ = board()
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 2)
+        .commit(&["_ts_missing"]);
+}
+
+/// `commit` panics when the card is in hand but the window does not offer it:
+/// the soak asset has no skill icons, so the window offers only the card beside
+/// it.
+#[test]
+#[should_panic(expected = "is not offered")]
+fn commit_of_a_card_the_window_does_not_offer_panics() {
+    let _ = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(1).at(HERE).hand(["_ts_kept", SOAKER]))
+        .with_location(test_support::location(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 2)
+        .commit(&[SOAKER]);
+}
+
 /// A skill test started from the turn menu exposes the turn again when it
 /// resolves: the session comes back to the menu.
 #[test]
@@ -494,11 +580,7 @@ fn commit_at_the_turn_menu_panics() {
 #[test]
 #[should_panic(expected = "not at a skill test's commit window")]
 fn commit_at_another_pick_multiple_panics() {
-    let _ = board()
-        .with_seating([INV])
-        .with_mulligan_remaining([INV])
-        .session()
-        .commit(&[]);
+    let _ = board().with_mulligan_remaining([INV]).session().commit(&[]);
 }
 
 /// `choose_from_hand` answers a `PickMultiple` that is not a commit window: at
@@ -528,7 +610,7 @@ fn submit_off_menu_reaches_the_handler_and_its_rejection_reads_back() {
         .expect("seated")
         .actions_remaining = 0;
 
-    let action = activate(&state, DECIDE);
+    let action = activate_action(&state, DECIDE);
     let session = TestSession::new(state, registries()).submit_off_menu(&action);
 
     assert!(
@@ -536,77 +618,16 @@ fn submit_off_menu_reaches_the_handler_and_its_rejection_reads_back() {
         "the handler names the missing action: {}",
         session.expect_rejected(),
     );
-    assert_eq!(resources(&session), 5);
+    assert_eq!(resources_of(&session, INV), 5);
     assert_eq!(
         session.prompt().target,
         Some(OptionTarget::TurnControl(INV))
     );
-}
-
-// ---- answer_with -------------------------------------------------------------
-
-/// A reply policy that answers every prompt: commits nothing, confirms, and
-/// declines everything else. Counts the prompts it answered.
-#[derive(Default)]
-struct CommitNothing {
-    answered: Rc<Cell<usize>>,
-}
-
-impl ChoiceResolver for CommitNothing {
-    fn next(&mut self, request: &InputRequest, _state: &GameState) -> InputResponse {
-        self.answered.set(self.answered.get() + 1);
-        match request.kind {
-            InputKind::PickMultiple(_) => InputResponse::PickMultiple { selected: vec![] },
-            InputKind::Confirm => InputResponse::Confirm,
-            _ => InputResponse::Skip,
-        }
-    }
-}
-
-/// A resolver installed with `answer_with` answers every prompt a step opens,
-/// so the step drains to rest — and it stays installed for the steps after.
-#[test]
-fn answer_with_drives_each_step_to_rest_and_stays_installed() {
-    let policy = CommitNothing::default();
-    let answered = Rc::clone(&policy.answered);
-    let session = board()
-        .open_turn(INV)
-        .session()
-        .answer_with(policy)
-        .test_skill(INV, SkillKind::Willpower, 2);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-    assert_eq!(answered.get(), 1, "the commit window was answered");
-
-    let session = session.test_skill(INV, SkillKind::Agility, 2);
-
-    assert_event_count!(session.events(), 2, Event::SkillTestEnded { .. });
-    assert_eq!(answered.get(), 2);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-}
-
-/// `resolve_choices` after `answer_with` puts the script back: with nothing
-/// scripted, the next step stops at the first prompt again.
-#[test]
-fn resolve_choices_after_answer_with_restores_the_script() {
-    let session = board()
-        .open_turn(INV)
-        .session()
-        .answer_with(CommitNothing::default())
-        .resolve_choices(|_| {})
-        .test_skill(INV, SkillKind::Willpower, 2);
-
-    assert_at_commit_window(&session);
 }
 
 // ---- take ----------------------------------------------------------------
 
-/// `take` applies a turn action and drains back to the turn menu; `events`
+/// `take` applies a turn action and rests back at the turn menu; `events`
 /// accumulates across steps while `finish` reports the last step alone.
 #[test]
 fn take_applies_a_turn_action_and_returns_to_the_turn_menu() {
@@ -616,7 +637,7 @@ fn take_applies_a_turn_action_and_returns_to_the_turn_menu() {
         .take(&TurnAction::Resource { investigator: INV })
         .take(&TurnAction::Resource { investigator: INV });
 
-    assert_eq!(resources(&session), 7);
+    assert_eq!(resources_of(&session, INV), 7);
     assert_eq!(
         session.prompt().target,
         Some(OptionTarget::TurnControl(INV))
@@ -632,8 +653,202 @@ fn take_applies_a_turn_action_and_returns_to_the_turn_menu() {
 #[test]
 #[should_panic(expected = "not at the turn menu")]
 fn take_away_from_the_turn_menu_panics() {
-    let _ = activating(board().open_turn(INV).session(), SELECT)
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, SELECT, 0)
         .take(&TurnAction::Resource { investigator: INV });
+}
+
+// ---- play ----------------------------------------------------------------
+
+/// `play` plays the named card wherever it sits in the hand, and rests back at
+/// the turn menu.
+#[test]
+fn play_plays_the_named_card_whatever_its_hand_position() {
+    let session = here()
+        .with_seat(seat(1).at(HERE).hand([PADDING, PLAYABLE]))
+        .open_turn(INV)
+        .session()
+        .play(INV, PLAYABLE);
+
+    let investigator = &session.state().investigators[&INV];
+    assert_eq!(investigator.hand, [CardCode::new(PADDING)]);
+    let _ = session.state().in_play(INV, PLAYABLE);
+    session.assert_at_turn_menu(INV);
+}
+
+/// With two copies in hand, `play` plays the first, left to right: the card
+/// between them is left at the front.
+#[test]
+fn play_of_two_copies_plays_the_first() {
+    let session = here()
+        .with_seat(seat(1).at(HERE).hand([PLAYABLE, PADDING, PLAYABLE]))
+        .open_turn(INV)
+        .session()
+        .play(INV, PLAYABLE);
+
+    assert_eq!(
+        session.state().investigators[&INV].hand,
+        [CardCode::new(PADDING), CardCode::new(PLAYABLE)],
+    );
+}
+
+/// `play` of a card not in the hand fails at the step, naming the hand.
+#[test]
+#[should_panic(expected = "is not in InvestigatorId(1)'s hand")]
+fn play_of_a_card_not_in_hand_panics() {
+    let _ = here()
+        .with_seat(seat(1).at(HERE).hand([PADDING]))
+        .open_turn(INV)
+        .session()
+        .play(INV, PLAYABLE);
+}
+
+/// `play` of a card the turn menu does not offer fails at the step: a card
+/// with no implementation is never offered.
+#[test]
+#[should_panic(expected = "TestSession::play: PlayCard")]
+fn play_of_a_card_the_turn_menu_does_not_offer_panics() {
+    let _ = here()
+        .with_seat(seat(1).at(HERE).hand([PADDING]))
+        .open_turn(INV)
+        .session()
+        .play(INV, PADDING);
+}
+
+/// `play` refuses to run anywhere but the turn menu.
+#[test]
+#[should_panic(expected = "TestSession::play: the session is not at the turn menu")]
+fn play_away_from_the_turn_menu_panics() {
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, DECIDE, 0)
+        .play(INV, PLAYABLE);
+}
+
+// ---- activate and activate_on ----------------------------------------------
+
+const FRIEND: InvestigatorId = InvestigatorId(2);
+
+/// `activate` takes the printed ability its 0-based index names: the second
+/// of two abilities gains 2 resources, not 1.
+#[test]
+fn activate_takes_the_printed_ability_named_by_index() {
+    let session = board_with(&[TWO_FREE]).open_turn(INV).session();
+    let before = resources_of(&session, INV);
+
+    let session = session.activate(INV, TWO_FREE, 1);
+
+    assert_eq!(resources_of(&session, INV), before + 2);
+    session.assert_at_turn_menu(INV);
+}
+
+/// `activate` rests at the first prompt the ability opens, for the next step
+/// to answer.
+#[test]
+fn activate_rests_at_the_prompt_the_ability_opens() {
+    let session = board().open_turn(INV).session().activate(INV, DECIDE, 0);
+
+    assert_eq!(session.prompt().nature, PromptNature::Decision);
+    let session = session.pick_nth(1);
+    session.assert_at_turn_menu(INV);
+}
+
+/// `activate` finds a card in another investigator's threat area: the friend,
+/// active and at the same location, activates the treachery and gains the
+/// resource.
+#[test]
+fn activate_finds_a_card_in_another_investigators_threat_area() {
+    let session = here()
+        .with_seat(seat(1).at(HERE).threat_area([THREAT]))
+        .with_seat(seat(2).at(HERE))
+        .open_turn(FRIEND)
+        .session();
+    let before = resources_of(&session, FRIEND);
+
+    let session = session.activate(FRIEND, THREAT, 0);
+
+    assert_eq!(resources_of(&session, FRIEND), before + 1);
+    assert_eq!(session.state().investigators[&INV].threat_area.len(), 1);
+}
+
+/// `activate` finds the investigator card itself.
+#[test]
+fn activate_finds_the_investigator_card() {
+    let session = here()
+        .with_seat(seat(1).as_card(INVESTIGATOR).at(HERE))
+        .open_turn(INV)
+        .session();
+    let before = resources_of(&session, INV);
+
+    let session = session.activate(INV, INVESTIGATOR, 0);
+
+    assert_eq!(resources_of(&session, INV), before + 1);
+}
+
+/// `activate` of a code no investigator controls fails at the step.
+#[test]
+#[should_panic(expected = "no card _ts_exhauster")]
+fn activate_of_a_card_nobody_controls_panics() {
+    let _ = board().open_turn(INV).session().activate(INV, EXHAUSTER, 0);
+}
+
+/// `activate` of a code with two copies on the table is ambiguous, and says
+/// how to name one.
+#[test]
+#[should_panic(expected = "activate_on")]
+fn activate_of_two_copies_panics() {
+    let _ = here()
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .in_play_as(CardInstanceId(100), EXHAUSTER)
+                .in_play_as(CardInstanceId(101), EXHAUSTER),
+        )
+        .open_turn(INV)
+        .session()
+        .activate(INV, EXHAUSTER, 0);
+}
+
+/// `activate_on` activates the named copy: its exhaust cost is paid on that
+/// copy alone.
+#[test]
+fn activate_on_activates_the_named_copy() {
+    let (first, second) = (CardInstanceId(100), CardInstanceId(101));
+    let session = here()
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .in_play_as(first, EXHAUSTER)
+                .in_play_as(second, EXHAUSTER),
+        )
+        .open_turn(INV)
+        .session()
+        .activate_on(INV, second, 0);
+
+    let exhausted = |id| {
+        session.state().investigators[&INV]
+            .cards_in_play
+            .iter()
+            .find(|card| card.instance_id == id)
+            .expect("seated")
+            .exhausted
+    };
+    assert!(exhausted(second), "the named copy paid the cost");
+    assert!(!exhausted(first), "the other copy is untouched");
+}
+
+/// `activate` refuses to run anywhere but the turn menu.
+#[test]
+#[should_panic(expected = "TestSession::activate: the session is not at the turn menu")]
+fn activate_away_from_the_turn_menu_panics() {
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, DECIDE, 0)
+        .activate(INV, SELECT, 0);
 }
 
 // ---- pick ----------------------------------------------------------------
@@ -643,7 +858,7 @@ fn take_away_from_the_turn_menu_panics() {
 /// damages it and not the first.
 #[test]
 fn pick_chooses_the_anchored_option_whatever_its_position() {
-    let session = activating(board().open_turn(INV).session(), SELECT);
+    let session = board().open_turn(INV).session().activate(INV, SELECT, 0);
     let prompt = session.prompt();
     assert_eq!(prompt.nature, PromptNature::Selection);
     assert_eq!(
@@ -669,8 +884,11 @@ fn pick_chooses_the_anchored_option_whatever_its_position() {
 #[test]
 #[should_panic(expected = "no option anchored to")]
 fn pick_of_an_unoffered_target_panics() {
-    let _ =
-        activating(board().open_turn(INV).session(), SELECT).pick(OptionTarget::Enemy(EnemyId(99)));
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, SELECT, 0)
+        .pick(OptionTarget::Enemy(EnemyId(99)));
 }
 
 /// An option choosing an investigator anchors to that investigator's card, so
@@ -685,7 +903,7 @@ fn pick_chooses_an_investigator_by_their_card() {
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .session();
-    let session = activating(board, HEAL);
+    let session = board.activate(INV, HEAL, 0);
     let theirs = session.state().investigators[&InvestigatorId(2)].card_anchor();
 
     let session = session.pick(theirs);
@@ -702,19 +920,23 @@ fn pick_chooses_an_investigator_by_their_card() {
 /// `pick_nth` answers a Decision by printed position.
 #[test]
 fn pick_nth_answers_a_decision_by_position() {
-    let session = activating(board().open_turn(INV).session(), DECIDE);
+    let session = board().open_turn(INV).session().activate(INV, DECIDE, 0);
     assert_eq!(session.prompt().nature, PromptNature::Decision);
 
     let session = session.pick_nth(1);
 
-    assert_eq!(resources(&session), 7, "the second branch gains 2");
+    assert_eq!(resources_of(&session, INV), 7, "the second branch gains 2");
 }
 
 /// `pick_nth` on a Selection panics and sends the author to `pick`.
 #[test]
 #[should_panic(expected = "pick by target")]
 fn pick_nth_on_a_selection_panics() {
-    let _ = activating(board().open_turn(INV).session(), SELECT).pick_nth(1);
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, SELECT, 0)
+        .pick_nth(1);
 }
 
 // ---- pick_nth_at -----------------------------------------------------------
@@ -735,7 +957,7 @@ fn pick_nth_at_chooses_among_abilities_printed_on_one_card() {
 
     let session = session.pick_nth_at(card, 1);
 
-    assert_eq!(resources(&session), 7, "the second ability gains 2");
+    assert_eq!(resources_of(&session, INV), 7, "the second ability gains 2");
 }
 
 /// With a lone option at the anchor, `pick` names it, and `pick_nth_at` sends
@@ -789,7 +1011,6 @@ fn assert_at_turn_menu_of_another_investigator_panics() {
 #[test]
 fn assert_at_encounter_draw_passes_at_the_encounter_draw() {
     board()
-        .with_seating([INV])
         .with_mythos_draw_remaining([INV])
         .session()
         .assert_at_encounter_draw();
@@ -807,17 +1028,16 @@ fn assert_at_encounter_draw_at_the_turn_menu_panics() {
 
 /// `confirm` acknowledges a pause: with the interactive acknowledge on, an
 /// investigation stops at the skill-test result's `Confirm`, and confirming it
-/// returns to the turn menu. The commit window before it is answered by the
-/// reply policy set ahead of the step.
+/// returns to the turn menu. The commit window before it is its own step.
 #[test]
 fn confirm_acknowledges_a_pause() {
-    let mut state = board().open_turn(INV).build();
-    state.interactive_acknowledge = true;
+    let state = board()
+        .open_turn(INV)
+        .with_interactive_acknowledge(true)
+        .build();
     let session = TestSession::new(state, registries())
-        .resolve_choices(|c| {
-            c.commit_cards(&[]);
-        })
-        .take(&TurnAction::Investigate { investigator: INV });
+        .take(&TurnAction::Investigate { investigator: INV })
+        .commit(&[]);
     assert_eq!(session.prompt().kind, InputKind::Confirm);
     assert_eq!(
         session.prompt().responder,
@@ -842,7 +1062,7 @@ fn skip_passes_a_fast_window_and_pick_plays_from_it() {
     assert_eq!(session.prompt().responder, Responder::Several);
     let free = session.state().card(INV, FREE);
     let session = session.pick(free);
-    assert_eq!(resources(&session), 6);
+    assert_eq!(resources_of(&session, INV), 6);
     assert!(session.prompt().skippable, "the window re-opens");
 
     let session = session.skip();
@@ -869,33 +1089,7 @@ fn a_rejected_step_reads_back_and_leaves_the_prompt_standing() {
             }));
 
     assert!(!session.expect_rejected().is_empty());
-    assert_eq!(resources(&session), 5);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-}
-
-/// A scripted reply the engine rejects partway through a step's drain leaves
-/// the session at the prompt that reply answered, not where the step started:
-/// the activation's action is already spent, so the prompt and the state agree
-/// on standing at the choice, and the next step answers it.
-#[test]
-fn a_rejected_reply_in_the_drain_rests_at_the_prompt_it_answered() {
-    let session = activating(
-        board().open_turn(INV).session().resolve_choices(|c| {
-            c.pick_single(OptionId(99));
-        }),
-        DECIDE,
-    );
-
-    assert!(!session.expect_rejected().is_empty());
-    assert_eq!(session.prompt().nature, PromptNature::Decision);
-    assert_eq!(session.state().investigators[&INV].actions_remaining, 2);
-
-    let session = session.pick_nth(1);
-
-    assert_eq!(resources(&session), 7);
+    assert_eq!(resources_of(&session, INV), 5);
     assert_eq!(
         session.prompt().target,
         Some(OptionTarget::TurnControl(INV))
@@ -921,54 +1115,19 @@ fn expect_rejected_on_an_accepted_step_panics() {
     let _ = session.expect_rejected();
 }
 
-/// `apply` takes a raw action and drains like any other step.
+/// `apply` takes a raw action and rests like any other step.
 #[test]
 fn apply_takes_a_raw_action() {
-    let session = activating(board().open_turn(INV).session(), DECIDE).apply(Action::Player(
-        PlayerAction::ResolveInput {
+    let session = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, DECIDE, 0)
+        .apply(Action::Player(PlayerAction::ResolveInput {
             investigator: INV,
             response: InputResponse::PickSingle(OptionId(1)),
-        },
-    ));
+        }));
 
-    assert_eq!(resources(&session), 7);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-}
-
-/// The reply policy set before a step answers the prompts that step opens, so
-/// the step drains past them to the next rest.
-#[test]
-fn the_reply_policy_set_before_a_step_answers_its_prompts() {
-    let session = activating(
-        board().open_turn(INV).session().resolve_choices(|c| {
-            c.pick_single(OptionId(1));
-        }),
-        DECIDE,
-    );
-
-    assert_eq!(resources(&session), 7);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-}
-
-/// A scripted `pick` answers by anchor, like the session step: the second
-/// enemy is damaged whatever its position.
-#[test]
-fn a_scripted_pick_answers_by_anchor() {
-    let session = activating(
-        board().open_turn(INV).session().resolve_choices(|c| {
-            c.pick(OptionTarget::Enemy(SECOND));
-        }),
-        SELECT,
-    );
-
-    assert_eq!(session.state().enemies[&SECOND].damage, 1);
-    assert_eq!(session.state().enemies[&FIRST].damage, 0);
+    assert_eq!(resources_of(&session, INV), 7);
     assert_eq!(
         session.prompt().target,
         Some(OptionTarget::TurnControl(INV))
@@ -976,11 +1135,15 @@ fn a_scripted_pick_answers_by_anchor() {
 }
 
 /// `finish` refuses a session parked at a prompt nobody answered: the one-shot
-/// shape's script ran short.
+/// shape is missing a step.
 #[test]
 #[should_panic(expected = "unanswered prompt")]
 fn finish_at_an_unanswered_prompt_panics() {
-    let _ = activating(board().open_turn(INV).session(), SELECT).finish();
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, SELECT, 0)
+        .finish();
 }
 
 /// `rejection` reads a rejected step's reason, and `None` after an accepted one.
@@ -1005,7 +1168,7 @@ fn rejection_reads_the_reason_or_none() {
 #[test]
 fn assert_rejects_returns_the_reason_of_a_step_that_moved_nothing() {
     let state = board().open_turn(INV).build();
-    let action = activate(&state, DECIDE);
+    let action = activate_action(&state, DECIDE);
     let mut state = state;
     state
         .investigators
@@ -1030,22 +1193,6 @@ fn assert_rejects_on_an_accepted_step_panics() {
         .open_turn(INV)
         .session()
         .assert_rejects(|s| s.take(&TurnAction::Resource { investigator: INV }));
-}
-
-/// A reply rejected partway through a step's drain is not a step that moved
-/// nothing — the activation's action is already spent — so `assert_rejects`
-/// panics on it.
-#[test]
-#[should_panic(expected = "must leave state byte-identical")]
-fn assert_rejects_on_a_rejection_after_the_state_moved_panics() {
-    let _ = board().open_turn(INV).session().assert_rejects(|s| {
-        activating(
-            s.resolve_choices(|c| {
-                c.pick_single(OptionId(99));
-            }),
-            DECIDE,
-        )
-    });
 }
 
 // ---- assigning a deal --------------------------------------------------
@@ -1224,7 +1371,7 @@ fn assign_naming_an_empty_share_panics() {
 /// The session at the first prompt the end of the round opens, with the cards
 /// `in_play` and `interactive_acknowledge` as given.
 fn round_end(in_play: &[&str], interactive: bool) -> TestSession {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(registries())
         // A card for Upkeep's draw, so no empty-deck horror lands first.
         .with_seat(
@@ -1235,8 +1382,8 @@ fn round_end(in_play: &[&str], interactive: bool) -> TestSession {
         )
         .with_location(test_support::location(HERE))
         .open_turn(INV)
+        .with_interactive_acknowledge(interactive)
         .build();
-    state.interactive_acknowledge = interactive;
     TestSession::new(state, registries()).take(&TurnAction::EndTurn)
 }
 
@@ -1303,4 +1450,74 @@ fn timing_cell_between_cells_is_none() {
     let soaker = session.state().card(INV, SOAKER);
     assert_eq!(session.offered_at(&soaker), 1);
     assert_eq!(session.timing_cell(), None);
+}
+
+// ---- seating ---------------------------------------------------------------
+
+/// Seats seat themselves in the order they were added, and the first seat
+/// leads.
+#[test]
+fn seating_follows_the_order_seats_were_added() {
+    let state = here()
+        .with_seat(seat(2).at(HERE))
+        .with_seat(seat(1).at(HERE))
+        .build();
+
+    assert_eq!(state.seating, [FRIEND, INV]);
+    assert_eq!(state.lead, Some(FRIEND));
+}
+
+/// `with_investigator_at` seats its investigator like any other add.
+#[test]
+fn an_investigator_added_at_a_location_takes_the_next_seat() {
+    let state = here()
+        .with_seat(seat(1).at(HERE))
+        .with_investigator_at(test_support::test_investigator(2), HERE)
+        .build();
+
+    assert_eq!(state.seating, [INV, FRIEND]);
+}
+
+/// Adding an investigator already seated replaces them in place rather than
+/// seating them twice.
+#[test]
+fn re_adding_a_seated_investigator_keeps_their_seat() {
+    let state = here()
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .with_seat(seat(1).at(HERE).resources(3))
+        .build();
+
+    assert_eq!(state.seating, [INV, FRIEND]);
+    assert_eq!(state.investigators[&INV].resources, 3);
+}
+
+/// `with_lead` names a lead other than the first seat and leaves the seating
+/// as added.
+#[test]
+fn with_lead_overrides_the_first_seat() {
+    let state = here()
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .with_lead(FRIEND)
+        .build();
+
+    assert_eq!(state.seating, [INV, FRIEND]);
+    assert_eq!(state.lead, Some(FRIEND));
+}
+
+/// `open_turn` keeps the full seating: ending the first seat's turn hands the
+/// next turn to the second seat rather than ending the phase.
+#[test]
+fn open_turn_keeps_the_full_seating() {
+    let session = here()
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .open_turn(INV)
+        .session();
+    assert_eq!(session.state().seating, [INV, FRIEND]);
+
+    let session = session.take(&TurnAction::EndTurn);
+
+    session.assert_at_turn_menu(FRIEND);
 }

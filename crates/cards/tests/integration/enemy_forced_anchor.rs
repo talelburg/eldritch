@@ -21,6 +21,7 @@
 //! turn engaged with the Acolyte, the Enemy phase deals its attack, and the
 //! `after` cell the card prints then offers the acknowledge.
 
+use cards::impls::{silver_twilight_acolyte, whats_going_on};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -33,22 +34,22 @@ const ATTACKER: EnemyId = EnemyId(7);
 
 #[test]
 fn enemy_01102_forced_ack_anchors_to_the_attacking_enemy() {
-    let mut state = GameStateBuilder::new()
+    let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
         .with_seat(seat(1).at(HERE))
         .with_enemy(
             test_support::enemy(ATTACKER)
-                .as_card("01102")
+                .as_card(silver_twilight_acolyte::CODE)
                 .engaged_with(LEAD),
         )
         .open_turn(LEAD)
         // The card places doom on the current agenda, so one must be current
         // for the effect to have the potential to change the game state (RR
         // p.2 initiation).
-        .with_agenda_deck(["01105"])
+        .with_agenda_deck([whats_going_on::CODE])
+        .with_interactive_acknowledge(true)
         .build();
-    state.interactive_acknowledge = true;
 
     // Ending the turn runs into the Enemy phase, where the Acolyte attacks.
     let session = TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::EndTurn);

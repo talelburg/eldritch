@@ -18,6 +18,9 @@ use server::session::{ApplyError, GameSession, SessionError, UnresumableReason};
 
 use crate::common::{self, TEST_SCENARIO_ID};
 
+/// A code that is no card, so no registry resolves it.
+const UNKNOWN_CODE: &str = "99999";
+
 /// Regression test for the load bug: a game with zero logged actions, whose
 /// setup ends `AwaitingInput` at the mulligan, must load as `AwaitingInput`,
 /// not `Done`.
@@ -125,7 +128,7 @@ fn set_up_rejects_bad_roster() {
     // Use an obviously-unknown investigator code; the synthetic registry
     // resolves nothing for it, so seating rejects.
     let bad_roster = vec![RosterEntry {
-        investigator: CardCode::new("99999"),
+        investigator: CardCode::new(UNKNOWN_CODE),
         deck: vec![],
         random_basic_weaknesses: 0,
     }];

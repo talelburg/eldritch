@@ -56,7 +56,6 @@ const ACT_TWO: &str = "SRCACT02";
 const AGENDA: &str = "SRCAGD01";
 
 const MINE: InvestigatorId = InvestigatorId(1);
-const NEIGHBOUR: InvestigatorId = InvestigatorId(2);
 
 const HERE: LocationId = LocationId(1);
 const THERE: LocationId = LocationId(2);
@@ -123,7 +122,6 @@ fn table(mine: Seat) -> GameStateBuilder {
         .with_seat(seat(2).at(THERE))
         .with_location(test_support::location(HERE))
         .with_location(test_support::location(THERE))
-        .with_seating([MINE, NEIGHBOUR])
         .open_turn(MINE)
 }
 

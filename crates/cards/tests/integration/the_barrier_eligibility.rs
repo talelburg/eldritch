@@ -5,7 +5,8 @@
 //! Exercises the predicate through the real `cards::REGISTRY` — the same
 //! `native_condition_for("01109:can-advance")` lookup the reaction scan
 //! performs through the initiation gate (`trigger_scan::collect_reactions`).
-use cards::TEST_REGISTRIES;
+use cards::impls::the_barrier;
+use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::evaluator::EvalContext;
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat};
@@ -19,10 +20,9 @@ fn board(clues: u8) -> GameState {
     // The Barrier's contributor location is the Hallway (01112).
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_location(location(HALLWAY).as_card("01112"))
+        .with_location(location(HALLWAY).as_card(codes::HALLWAY))
         .with_seat(seat(1).at(HALLWAY).clues(clues))
-        .with_seating([INV])
-        .with_act_deck(["01109"])
+        .with_act_deck([the_barrier::CODE])
         .build()
 }
 

@@ -23,10 +23,9 @@ const LEAD: InvestigatorId = InvestigatorId(2);
 fn lead_on_the_second_seat() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_two_seats_led_by_the_second(
-            seat(1).deck([test_support::TEST_ASSET]),
-            seat(2).deck([test_support::TEST_ASSET]),
-        )
+        .with_seat(seat(1).deck([test_support::TEST_ASSET]))
+        .with_seat(seat(2).deck([test_support::TEST_ASSET]))
+        .with_lead(LEAD)
 }
 
 /// Settle `board`, with the two treacheries on the encounter deck.

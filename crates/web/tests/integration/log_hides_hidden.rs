@@ -19,12 +19,12 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{EngineOutcome, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DeckIndex, DiscardIndex,
-    GameStateBuilder, InvestigatorId, LocationId, UseKind,
+    CardCode, ChaosBag, ChaosToken, DeckIndex, DiscardIndex, GameStateBuilder, InvestigatorId,
+    LocationId, UseKind,
 };
 use game_core::test_support::{
     self, location, seat, uses, BoardLookup as _, SeatCard, TestSession,
@@ -97,7 +97,6 @@ fn table(rolands_hand: &[&str]) -> GameStateBuilder {
                 .hand(rolands_hand.iter().copied())
                 .resources(5),
         )
-        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).deck(AGNESS_DECK))
         .with_seat(
             seat(DAISY.0)
                 .as_card("01002")
@@ -108,7 +107,7 @@ fn table(rolands_hand: &[&str]) -> GameStateBuilder {
                     SeatCard::from((SCRYING, uses(UseKind::Charges, 3))),
                 ]),
         )
-        .with_seating([ROLAND, DAISY, AGNES])
+        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).deck(AGNESS_DECK))
         .with_encounter_deck([ANCIENT_EVILS, CRYPT_CHILL, OBSCURING_FOG])
 }
 
@@ -124,15 +123,8 @@ fn daisy_has_roland_search() -> TestSession {
 /// `searcher`'s pick among their top 3.
 fn daisy_has_search(searcher: InvestigatorId) -> TestSession {
     let session = table(&[]).open_turn(DAISY).session();
-    let book = session.state().in_play(DAISY, OLD_BOOK_OF_LORE);
     let chosen = session.state().investigator_card(searcher);
-    session
-        .take(&TurnAction::ActivateAbility {
-            investigator: DAISY,
-            source: AbilitySource::InPlay(book),
-            address: AbilityAddress::Printed(0),
-        })
-        .pick(chosen)
+    session.activate(DAISY, OLD_BOOK_OF_LORE, 0).pick(chosen)
 }
 
 /// Roland plays Research Librarian 01032: *"Search your deck for a \[\[Tome\]\]
@@ -142,10 +134,7 @@ fn roland_plays_research_librarian() -> TestSession {
     let session = table(&[RESEARCH_LIBRARIAN])
         .open_turn(ROLAND)
         .session()
-        .take(&TurnAction::PlayCard {
-            investigator: ROLAND,
-            source: PlaySource::Hand(0),
-        });
+        .play(ROLAND, RESEARCH_LIBRARIAN);
     let librarian = session.state().card(ROLAND, RESEARCH_LIBRARIAN);
     session.pick(librarian)
 }
@@ -167,9 +156,8 @@ fn roland_scavenges() -> TestSession {
                 .in_play([SCAVENGING])
                 .discard([FLASHLIGHT, GUTS, KNIFE]),
         )
-        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY))
         .with_seat(seat(DAISY.0).as_card("01002").at(STUDY))
-        .with_seating([ROLAND, DAISY, AGNES])
+        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY))
         .open_turn(ROLAND)
         .session();
     let scavenging = session.state().card(ROLAND, SCAVENGING);
@@ -187,14 +175,10 @@ fn roland_scavenges() -> TestSession {
 /// deck first, the encounter deck second), and the session rests at the next
 /// prompt.
 fn daisy_scries(branch: usize) -> TestSession {
-    let session = table(&[]).open_turn(DAISY).session();
-    let scrying = session.state().in_play(DAISY, SCRYING);
-    session
-        .take(&TurnAction::ActivateAbility {
-            investigator: DAISY,
-            source: AbilitySource::InPlay(scrying),
-            address: AbilityAddress::Printed(0),
-        })
+    table(&[])
+        .open_turn(DAISY)
+        .session()
+        .activate(DAISY, SCRYING, 0)
         .pick_nth(branch)
 }
 
@@ -219,7 +203,6 @@ fn daisy_mulligans() -> TestSession {
         .with_registries(cards::TEST_REGISTRIES)
         .with_location(location(STUDY).as_card("01111"))
         .with_seat(seat(ROLAND.0).as_card("01001").at(STUDY).deck([GUTS]))
-        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).deck([GUTS]))
         .with_seat(
             seat(DAISY.0)
                 .as_card("01002")
@@ -227,7 +210,7 @@ fn daisy_mulligans() -> TestSession {
                 .hand([GUTS, PERCEPTION, EMERGENCY_CACHE])
                 .deck([MEDICAL_TEXTS, BEAT_COP, OLD_BOOK_OF_LORE]),
         )
-        .with_seating([ROLAND, DAISY, AGNES])
+        .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).deck([GUTS]))
         .with_mulligan_remaining([DAISY, ROLAND, AGNES])
         .build();
     TestSession::new(state, cards::TEST_REGISTRIES)

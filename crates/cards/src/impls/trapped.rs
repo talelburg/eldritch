@@ -45,6 +45,7 @@ use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::Status;
 
+use crate::codes;
 use crate::impls::{attic, cellar, parlor, CardRecord};
 
 /// `ArkhamDB` code for Act 1, "Trapped".
@@ -54,17 +55,11 @@ pub const CODE: &str = "01108";
 pub const CARD: CardRecord =
     CardRecord::new(CODE, abilities).effects(&[(BOARD_BUILD, board_build)]);
 
-/// The Study (01111), removed from the game by this reverse.
-const STUDY: &str = "01111";
-
-/// The Hallway (01112), where this reverse places each investigator.
-const HALLWAY: &str = "01112";
-
-/// The set-aside rooms this reverse puts into play after the [`HALLWAY`], in
-/// printed order: *"Put into play the set-aside Hallway, Cellar, Attic, and
-/// Parlor."* The order is cosmetic: each room's connections are wired from
-/// the scenario's layout as it enters, and a connection is made by whichever
-/// of its two endpoints enters second.
+/// The set-aside rooms this reverse puts into play after the Hallway
+/// ([`codes::HALLWAY`]), in printed order: *"Put into play the set-aside
+/// Hallway, Cellar, Attic, and Parlor."* The order is cosmetic: each room's
+/// connections are wired from the scenario's layout as it enters, and a
+/// connection is made by whichever of its two endpoints enters second.
 const OTHER_ROOMS: [&str; 3] = [cellar::CODE, attic::CODE, parlor::CODE];
 
 /// Native-effect tag for this act's reverse board build.
@@ -88,7 +83,7 @@ pub fn abilities() -> Vec<Ability> {
 /// here is about precise reasons, not state safety.
 fn board_build(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     // Validate-first: all four rooms set aside, and 01111 in play.
-    for code in [HALLWAY].into_iter().chain(OTHER_ROOMS) {
+    for code in [codes::HALLWAY].into_iter().chain(OTHER_ROOMS) {
         if !cx
             .state()
             .set_aside_cards
@@ -100,15 +95,15 @@ fn board_build(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
             };
         }
     }
-    let Some(study) = evaluator::location_id_by_code(cx.state(), STUDY) else {
+    let Some(study) = evaluator::location_id_by_code(cx.state(), codes::STUDY) else {
         return EngineOutcome::Rejected {
-            reason: format!("01108 board-build: no in-play Study ({STUDY})").into(),
+            reason: format!("01108 board-build: no in-play Study ({})", codes::STUDY).into(),
         };
     };
     // Put the set-aside rooms into play; each mints its id and wires its
     // printed connections to the rooms already there. The Hallway's id is
     // kept: it is where every investigator is placed.
-    let dest = match cx.put_set_aside_location_into_play(HALLWAY) {
+    let dest = match cx.put_set_aside_location_into_play(codes::HALLWAY) {
         Ok(id) => id,
         Err(reason) => return EngineOutcome::Rejected { reason },
     };

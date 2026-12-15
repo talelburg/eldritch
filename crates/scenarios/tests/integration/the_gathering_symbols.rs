@@ -2,6 +2,8 @@
 //! real card registry (Ghoul metadata) + the scenario module, both named by
 //! `scenarios::TEST_REGISTRIES`.
 
+use cards::codes;
+use cards::impls::{attic, beat_cop, cellar, guard_dog};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, OptionTarget};
 use game_core::event::Event;
@@ -32,7 +34,11 @@ fn gathering_board(token: ChaosToken, ghouls: u8, in_play: &[&str]) -> GameState
     for i in 0..ghouls {
         // Ghoul Minion 01160 (Humanoid. Monster. Ghoul.): its printed traits
         // drive ghoul_count.
-        builder = builder.with_enemy(enemy(u32::from(i) + 1).as_card("01160").at(HERE));
+        builder = builder.with_enemy(
+            enemy(u32::from(i) + 1)
+                .as_card(codes::GHOUL_MINION)
+                .at(HERE),
+        );
     }
     builder.open_turn(INV).build()
 }
@@ -183,8 +189,6 @@ fn cultist_on_fail_horror_follows_the_determination() {
     );
 }
 
-const GUARD_DOG: &str = "01021"; // Ally, 3 health.
-
 #[test]
 fn tablet_immediate_damage_suspends_on_soak_without_redrawing() {
     // Tablet + ghoul deals immediate Damage(1) at ST.4. With Guard Dog (01021,
@@ -192,8 +196,9 @@ fn tablet_immediate_damage_suspends_on_soak_without_redrawing() {
     // the symbol effect suspends mid-ST.4. Resuming must finish the test from
     // DetermineOutcome WITHOUT re-drawing the chaos token. (Symbol damage is
     // effect-source, so no Guard Dog reaction window.)
-    let state = gathering_board(ChaosToken::Tablet, 1, &[GUARD_DOG]);
-    let dog = state.in_play(INV, GUARD_DOG);
+    // Guard Dog: an Ally with 3 health.
+    let state = gathering_board(ChaosToken::Tablet, 1, &[guard_dog::CODE]);
+    let dog = state.in_play(INV, guard_dog::CODE);
 
     let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
         .test_skill(INV, SkillKind::Willpower, 0)
@@ -222,7 +227,7 @@ fn a_symbols_harm_names_the_token() {
         (ChaosToken::Cultist, 99, "[cultist]: assign 1 horror"),
         (ChaosToken::Tablet, 0, "[tablet]: assign 1 damage"),
     ] {
-        let state = gathering_board(token, 1, &[BEAT_COP]);
+        let state = gathering_board(token, 1, &[beat_cop::CODE]);
         let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
             .test_skill(INV, SkillKind::Willpower, difficulty)
             .skip()
@@ -236,16 +241,16 @@ fn a_symbols_harm_names_the_token() {
 // ST.5 reads the board the ST.4 symbol effects left behind
 // ---------------------------------------------------------------------------
 
-const BEAT_COP: &str = "01018"; // Ally, 2 health, "You get +1 [combat]."
+// Beat Cop: an Ally with 2 health, "You get +1 \[combat\]."
 
 /// The Gathering board for the Beat Cop trace: one Ghoul co-located with the
 /// investigator, a chaos bag holding only `[tablet]` (−2, and 1 damage while a
 /// Ghoul is at your location), and Beat Cop 01018 in play carrying
 /// `cop_damage` damage already.
 fn beat_cop_board(cop_damage: u8) -> GameState {
-    let mut state = gathering_board(ChaosToken::Tablet, 1, &[BEAT_COP]);
+    let mut state = gathering_board(ChaosToken::Tablet, 1, &[beat_cop::CODE]);
     // No seat entry carries damage on an ally: set it on the built state.
-    let cop = state.in_play(INV, BEAT_COP);
+    let cop = state.in_play(INV, beat_cop::CODE);
     state
         .investigators
         .get_mut(&INV)
@@ -263,7 +268,7 @@ fn beat_cop_board(cop_damage: u8) -> GameState {
 /// turn menu, with Beat Cop's instance id (read before the test: a discarded
 /// ally is gone after it).
 fn drive_combat_test_soaking_onto_the_ally(state: GameState) -> (TestSession, CardInstanceId) {
-    let cop = state.in_play(INV, BEAT_COP);
+    let cop = state.in_play(INV, beat_cop::CODE);
     // Beat Cop's own [fast] ability makes both RR p.26 player windows live
     // (ST.1→ST.2 and ST.2→ST.3); pass on each.
     let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
@@ -295,7 +300,7 @@ fn an_ally_killed_by_the_symbol_damage_does_not_contribute_at_st5() {
         inv.cards_in_play,
     );
     assert!(
-        inv.discard.contains(&CardCode::new(BEAT_COP)),
+        inv.discard.contains(&CardCode::new(beat_cop::CODE)),
         "the discarded Beat Cop is in the discard pile; discard: {:?}",
         inv.discard,
     );
@@ -373,7 +378,7 @@ fn resolvable_state(locations: impl IntoIterator<Item = StagedLocation<Printed>>
 /// A terminal-act Gathering state with the Attic 01113 revealed/cleared or
 /// not, so a single `AdvanceAct` latches Won and triggers the victory scan.
 fn resolvable_state_with_attic(revealed: bool, clues: u8) -> GameState {
-    let attic = location(1).as_card("01113").clues(clues);
+    let attic = location(1).as_card(attic::CODE).clues(clues);
     resolvable_state([if revealed { attic } else { attic.unrevealed() }])
 }
 
@@ -391,13 +396,15 @@ fn advance_to_resolution(state: GameState) -> ApplyResult {
 fn cleared_revealed_victory_location_enters_victory_display() {
     let r = advance_to_resolution(resolvable_state_with_attic(true, 0));
     assert!(
-        r.state.victory_display.contains(&CardCode::new("01113")),
+        r.state
+            .victory_display
+            .contains(&CardCode::new(attic::CODE)),
         "Attic (01113) should be in victory_display; got: {:?}",
         r.state.victory_display
     );
     assert_event!(
         r.events,
-        Event::EnteredVictoryDisplay { code, victory: 1 } if code.as_str() == "01113"
+        Event::EnteredVictoryDisplay { code, victory: 1 } if code.as_str() == attic::CODE
     );
 }
 
@@ -420,16 +427,20 @@ fn unrevealed_or_clued_victory_location_is_not_placed() {
 #[test]
 fn two_cleared_victory_locations_both_enter_display() {
     let r = advance_to_resolution(resolvable_state([
-        location(1).as_card("01113"),
-        location(2).as_card("01114"),
+        location(1).as_card(attic::CODE),
+        location(2).as_card(cellar::CODE),
     ]));
     assert!(
-        r.state.victory_display.contains(&CardCode::new("01113")),
+        r.state
+            .victory_display
+            .contains(&CardCode::new(attic::CODE)),
         "Attic (01113) should be in victory_display; got: {:?}",
         r.state.victory_display
     );
     assert!(
-        r.state.victory_display.contains(&CardCode::new("01114")),
+        r.state
+            .victory_display
+            .contains(&CardCode::new(cellar::CODE)),
         "Cellar (01114) should be in victory_display; got: {:?}",
         r.state.victory_display
     );

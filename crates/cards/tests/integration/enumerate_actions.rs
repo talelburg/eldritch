@@ -6,6 +6,7 @@
 //! `cards::TEST_REGISTRIES` and live here rather than in `game-core`'s
 //! registry-less unit tests.
 
+use cards::impls::{flashlight, frozen_in_fear, holy_rosary, trapped, whats_going_on};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::state::{
@@ -14,8 +15,8 @@ use game_core::state::{
 };
 use game_core::test_support::{self, act, seat, uses, BoardLookup as _, Seat, TestSession};
 
-const HOLY_ROSARY: &str = "01059"; // Mystic asset, cost 2, constant +1 willpower.
-const FLASHLIGHT: &str = "01087"; // Asset with an activated ability (uses: Supplies).
+// Holy Rosary 01059: Mystic asset, cost 2, constant +1 willpower.
+// Flashlight 01087: an asset with an activated ability (uses: Supplies).
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const HALL: LocationId = LocationId(11);
@@ -30,8 +31,8 @@ fn me() -> Seat {
 /// [`me`] with Holy Rosary in hand and a ready Flashlight in play with 3
 /// Supplies uses — its `ability_index: 0` activated ability is usable.
 fn me_with_rosary_and_flashlight() -> Seat {
-    me().hand([HOLY_ROSARY])
-        .in_play([(FLASHLIGHT, uses(UseKind::Supplies, 3))])
+    me().hand([holy_rosary::CODE])
+        .in_play([(flashlight::CODE, uses(UseKind::Supplies, 3))])
 }
 
 /// `investigator`'s open turn at the Study, with a +0 bag.
@@ -46,7 +47,7 @@ fn study_board(investigator: Seat) -> GameStateBuilder {
 
 #[test]
 fn play_card_offered_for_a_playable_hand_card() {
-    let state = study_board(me().hand([HOLY_ROSARY])).build();
+    let state = study_board(me().hand([holy_rosary::CODE])).build();
     assert!(
         enumerate::legal_actions(&state, TEST_REGISTRIES.cards).contains(&TurnAction::PlayCard {
             investigator: INV,
@@ -57,12 +58,12 @@ fn play_card_offered_for_a_playable_hand_card() {
 
 #[test]
 fn activate_offered_for_an_in_play_activated_ability() {
-    let state = study_board(me().in_play([(FLASHLIGHT, uses(UseKind::Supplies, 3))])).build();
+    let state = study_board(me().in_play([(flashlight::CODE, uses(UseKind::Supplies, 3))])).build();
     assert!(
         enumerate::legal_actions(&state, TEST_REGISTRIES.cards).contains(
             &TurnAction::ActivateAbility {
                 investigator: INV,
-                source: AbilitySource::InPlay(state.in_play(INV, FLASHLIGHT)),
+                source: AbilitySource::InPlay(state.in_play(INV, flashlight::CODE)),
                 address: AbilityAddress::Printed(0),
             }
         )
@@ -155,9 +156,7 @@ fn full_enumeration_covers_every_action_category_and_all_apply() {
     assert_each_applies(&state, &actions);
 }
 
-/// The Gathering's real act 1 and agenda 1, current on the board.
-const TRAPPED: &str = "01108";
-const WHATS_GOING_ON: &str = "01105";
+// Trapped 01108 and What's Going On?! 01105: The Gathering's real act 1 and agenda 1, current on the board.
 
 /// The act/agenda bullet's real-corpus half: widening which sources an
 /// investigator can reach must not turn a **Forced** ability into an
@@ -175,8 +174,8 @@ const WHATS_GOING_ON: &str = "01105";
 #[test]
 fn the_corpus_act_and_agenda_are_reachable_but_offer_no_activation() {
     let state = study_board(me())
-        .with_act_deck([TRAPPED])
-        .with_agenda_deck([WHATS_GOING_ON])
+        .with_act_deck([trapped::CODE])
+        .with_agenda_deck([whats_going_on::CODE])
         .build();
 
     let menu = enumerate::legal_actions(&state, TEST_REGISTRIES.cards);
@@ -378,7 +377,10 @@ fn the_menu_offers_every_basic_action_the_engine_accepts_on_the_apply_sweep_boar
 #[test]
 fn the_menu_offers_every_basic_action_the_engine_accepts_under_frozen_in_fear() {
     for (actions_remaining, surcharged_affordable) in [(1, false), (2, true)] {
-        let state = crowded_board(me().actions(actions_remaining).threat_area(["01164"]));
+        let state = crowded_board(
+            me().actions(actions_remaining)
+                .threat_area([frozen_in_fear::CODE]),
+        );
         let accepted = assert_menu_offers_every_accepted_basic_action(&state, INV);
         let surcharged = accepted.iter().any(|a| {
             matches!(

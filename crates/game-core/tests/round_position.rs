@@ -25,7 +25,9 @@ use game_core::state::{
     CardCode, CardInPlay, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
     PhaseStep, RoundPosition,
 };
-use game_core::test_support::{location, objective_act, MockRegistry, TestSession, TEST_INV};
+use game_core::test_support::{
+    location, objective_act, roster_entry, MockRegistry, TestSession, TEST_INV,
+};
 
 /// `[free]: Gain 1 resource.` — a 0-action ability, so every player window has
 /// something to offer and parks rather than closing unseen.
@@ -126,25 +128,23 @@ fn registries() -> Registries {
 /// The scenario as setup leaves it, before seating: one revealed location, the
 /// marker act current, and one treachery in the encounter deck.
 fn setup() -> GameState {
-    let mut state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_location(location(HERE))
         .with_encounter_deck([TREACHERY])
         .with_act_deck([objective_act(ACT)])
-        .build();
-    state.starting_location = Some(HERE);
-    state
+        .with_starting_location(HERE)
+        .build()
 }
 
 /// One investigator with 8 filler cards: 5 for the opening hand, the rest for
 /// the step-4.4 draw.
 fn roster() -> Vec<RosterEntry> {
-    vec![RosterEntry {
-        investigator: CardCode::new(TEST_INV),
-        deck: (0..8)
+    vec![roster_entry(
+        TEST_INV,
+        (0..8)
             .map(|i| CardCode::new(format!("_rp_filler_{i}")))
             .collect(),
-        random_basic_weaknesses: 0,
-    }]
+    )]
 }
 
 /// Seat the roster through `seat_and_open`, put the free-ability probe into

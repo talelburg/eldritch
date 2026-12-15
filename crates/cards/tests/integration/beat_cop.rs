@@ -9,6 +9,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::beat_cop;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
@@ -19,7 +20,6 @@ use game_core::state::{
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-const BEAT_COP: &str = "01018";
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.
 const OTHER: InvestigatorId = InvestigatorId(2);
@@ -31,7 +31,7 @@ const ENEMY: EnemyId = EnemyId(100);
 fn board(enemy_present: bool) -> TestSession {
     let mut builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).in_play([BEAT_COP]))
+        .with_seat(seat(1).at(HERE).in_play([beat_cop::CODE]))
         .with_location(test_support::location(HERE))
         .open_turn(INV);
     if enemy_present {
@@ -45,7 +45,7 @@ fn board(enemy_present: bool) -> TestSession {
 fn activate_ability(session: &TestSession) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(session.state().in_play(INV, BEAT_COP)),
+        source: AbilitySource::InPlay(session.state().in_play(INV, beat_cop::CODE)),
         address: AbilityAddress::Printed(1),
     }
 }
@@ -74,7 +74,7 @@ fn discards_self_and_deals_one_damage_to_the_co_located_enemy() {
     );
     assert_eq!(
         state.investigators[&INV].discard,
-        vec![CardCode::new(BEAT_COP)],
+        vec![CardCode::new(beat_cop::CODE)],
     );
 }
 
@@ -103,9 +103,8 @@ fn only_its_controller_gets_the_combat() {
     let combat_test = |investigator| {
         let session = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
-            .with_seat(seat(1).at(HERE).in_play([BEAT_COP]))
+            .with_seat(seat(1).at(HERE).in_play([beat_cop::CODE]))
             .with_seat(seat(2).at(HERE))
-            .with_seating([INV, OTHER])
             .with_location(test_support::location(HERE))
             .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
             .open_turn(investigator)

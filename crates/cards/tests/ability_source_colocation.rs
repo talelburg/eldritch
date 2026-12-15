@@ -126,7 +126,6 @@ fn board() -> GameState {
         .with_location(there)
         .with_enemy(nearby_cultist)
         .with_enemy(distant_cultist)
-        .with_seating([MINE, NEIGHBOUR, STRANGER])
         .open_turn(MINE)
         .build()
 }

@@ -19,30 +19,22 @@
 //! Runs against `cards::TEST_REGISTRIES`, whose scenario registry is empty, so
 //! the scenario symbols modify a test by `+0` and initiate nothing.
 
+use cards::impls::{amnesia, baseball_bat, emergency_cache, guts, wendy_adams, wendys_amulet};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId,
-    GameStateBuilder, InvestigatorId, LocationId, SkillKind, Zone,
+    CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, Zone,
 };
-use game_core::test_support::{
-    enemy, location, seat, AnyKind, BoardLookup as _, Printed, Seat, TestSession,
-};
+use game_core::test_support::{enemy, location, seat, AnyKind, Printed, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-const WENDY: &str = "01005";
-const WENDYS_AMULET: &str = "01014";
-const BASEBALL_BAT: &str = "01074";
-/// Emergency Cache 01088, *"Gain 3 resources."*: a plain non-weakness card to
-/// pay the reaction's cost with.
-const EMERGENCY_CACHE: &str = "01088";
-/// Guts 01089, `[willpower][willpower]`: *"Max 1 committed per skill test. If
-/// this test is successful, draw 1 card."*
-const GUTS: &str = "01089";
-/// Amnesia 01096, a basic weakness the reaction's cost may not choose.
-const AMNESIA: &str = "01096";
+// Emergency Cache 01088, *"Gain 3 resources."*: a plain non-weakness card to
+// pay the reaction's cost with.
+// Guts 01089, `[willpower][willpower]`: *"Max 1 committed per skill test. If
+// this test is successful, draw 1 card."*
+// Amnesia 01096, a basic weakness the reaction's cost may not choose.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -54,7 +46,7 @@ const FIRST_THEN_SECOND: u64 = 0;
 
 /// Wendy, seated from her printed card (Willpower 4, Combat 1), at `HERE`.
 fn wendy() -> Seat<Printed> {
-    seat(1).as_card(WENDY).at(HERE)
+    seat(1).as_card(wendy_adams::CODE).at(HERE)
 }
 
 /// `wendy`'s open turn at `HERE`, drawing from `bag` under
@@ -110,7 +102,7 @@ fn hand_card(hand_index: u8) -> OptionTarget {
 #[test]
 fn the_redraw_can_draw_the_same_token() {
     let session = willpower_test(
-        wendy().hand([EMERGENCY_CACHE]),
+        wendy().hand([emergency_cache::CODE]),
         [ChaosToken::AutoFail],
         4,
         &[],
@@ -128,7 +120,7 @@ fn the_redraw_can_draw_the_same_token() {
             ..
         },
         Event::CardDiscarded { code, from: Zone::Hand, .. }
-            if *code == CardCode::new(EMERGENCY_CACHE),
+            if *code == CardCode::new(emergency_cache::CODE),
         Event::ChaosTokenRevealed {
             token: ChaosToken::AutoFail,
             ..
@@ -145,7 +137,7 @@ fn the_redraw_can_draw_the_same_token() {
 #[test]
 fn the_reaction_discards_the_chosen_card_cancels_the_token_and_reveals_a_new_one() {
     let session = willpower_test(
-        wendy().hand([EMERGENCY_CACHE, GUTS]),
+        wendy().hand([emergency_cache::CODE, guts::CODE]),
         [ChaosToken::AutoFail, ChaosToken::Numeric(0)],
         4,
         &[],
@@ -166,7 +158,7 @@ fn the_reaction_discards_the_chosen_card_cancels_the_token_and_reveals_a_new_one
             ..
         },
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(INV) }
-            if *code == CardCode::new(GUTS),
+            if *code == CardCode::new(guts::CODE),
         Event::ChaosTokenRevealed {
             token: ChaosToken::Numeric(0),
             ..
@@ -175,8 +167,8 @@ fn the_reaction_discards_the_chosen_card_cancels_the_token_and_reveals_a_new_one
     );
     assert_no_event!(session.events(), Event::SkillTestFailed { .. });
     let wendy = &session.state().investigators[&INV];
-    assert_eq!(wendy.hand, vec![CardCode::new(EMERGENCY_CACHE)]);
-    assert_eq!(wendy.discard, vec![CardCode::new(GUTS)]);
+    assert_eq!(wendy.hand, vec![CardCode::new(emergency_cache::CODE)]);
+    assert_eq!(wendy.discard, vec![CardCode::new(guts::CODE)]);
 }
 
 /// The Bat's ruling, through Wendy's: a cancelled `[skull]` is treated as never
@@ -186,18 +178,15 @@ fn the_reaction_discards_the_chosen_card_cancels_the_token_and_reveals_a_new_one
 #[test]
 fn a_cancelled_skull_does_not_discard_baseball_bat() {
     let state = board(
-        wendy().hand([EMERGENCY_CACHE]).in_play([BASEBALL_BAT]),
+        wendy()
+            .hand([emergency_cache::CODE])
+            .in_play([baseball_bat::CODE]),
         [ChaosToken::Skull, ChaosToken::Numeric(0)],
     )
     .with_enemy(enemy(ENEMY).fight(3).health(3).engaged_with(INV))
     .build();
-    let bat = state.in_play(INV, BASEBALL_BAT);
     let session = TestSession::new(state, TEST_REGISTRIES)
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(bat),
-            address: AbilityAddress::Printed(0),
-        })
+        .activate(INV, baseball_bat::CODE, 0)
         .commit(&[]);
     // A lone discardable card is paid with no prompt.
     let reaction = wendys_card(&session);
@@ -218,12 +207,12 @@ fn a_cancelled_skull_does_not_discard_baseball_bat() {
     );
     assert_no_event!(
         session.events(),
-        Event::CardDiscarded { code, .. } if *code == CardCode::new(BASEBALL_BAT)
+        Event::CardDiscarded { code, .. } if *code == CardCode::new(baseball_bat::CODE)
     );
     assert!(session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|c| c.code == CardCode::new(BASEBALL_BAT)));
+        .any(|c| c.code == CardCode::new(baseball_bat::CODE)));
 }
 
 /// Dark Memory 01013's ruling (<https://arkhamdb.com/card/01013>): *"You cannot
@@ -233,13 +222,18 @@ fn a_cancelled_skull_does_not_discard_baseball_bat() {
 /// and the test resolves its `[auto_fail]` untouched.
 #[test]
 fn no_reaction_is_offered_with_a_hand_of_only_weaknesses() {
-    let session = willpower_test(wendy().hand([AMNESIA]), [ChaosToken::AutoFail], 4, &[]);
+    let session = willpower_test(
+        wendy().hand([amnesia::CODE]),
+        [ChaosToken::AutoFail],
+        4,
+        &[],
+    );
 
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::SkillTestFailed { .. });
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(AMNESIA)]
+        vec![CardCode::new(amnesia::CODE)]
     );
 }
 
@@ -248,7 +242,11 @@ fn no_reaction_is_offered_with_a_hand_of_only_weaknesses() {
 #[test]
 fn the_reaction_is_offered_again_in_the_next_test_of_the_turn() {
     let session = willpower_test(
-        wendy().hand([EMERGENCY_CACHE, EMERGENCY_CACHE, EMERGENCY_CACHE]),
+        wendy().hand([
+            emergency_cache::CODE,
+            emergency_cache::CODE,
+            emergency_cache::CODE,
+        ]),
         [ChaosToken::Numeric(0)],
         4,
         &[],
@@ -285,12 +283,12 @@ fn without_the_amulet_the_elder_sign_is_plus_zero() {
 fn with_the_amulet_in_play_the_elder_sign_automatically_succeeds() {
     let session = willpower_test(
         wendy()
-            .hand([GUTS])
-            .deck([EMERGENCY_CACHE])
-            .in_play([WENDYS_AMULET]),
+            .hand([guts::CODE])
+            .deck([emergency_cache::CODE])
+            .in_play([wendys_amulet::CODE]),
         [ChaosToken::ElderSign],
         9,
-        &[GUTS],
+        &[guts::CODE],
     );
 
     session.assert_at_turn_menu(INV);
@@ -298,7 +296,7 @@ fn with_the_amulet_in_play_the_elder_sign_automatically_succeeds() {
     assert_no_event!(session.events(), Event::SkillTestFailed { .. });
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(EMERGENCY_CACHE)],
+        vec![CardCode::new(emergency_cache::CODE)],
         "Guts drew a card on the success"
     );
 }
@@ -308,7 +306,9 @@ fn with_the_amulet_in_play_the_elder_sign_automatically_succeeds() {
 #[test]
 fn a_cancelled_elder_sign_does_not_automatically_succeed() {
     let session = willpower_test(
-        wendy().hand([EMERGENCY_CACHE]).in_play([WENDYS_AMULET]),
+        wendy()
+            .hand([emergency_cache::CODE])
+            .in_play([wendys_amulet::CODE]),
         [ChaosToken::ElderSign, ChaosToken::Numeric(0)],
         9,
         &[],

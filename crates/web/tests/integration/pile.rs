@@ -185,14 +185,13 @@ async fn every_investigators_tab_shows_their_discard_pile_to_every_account() {
             .with_registries(cards::TEST_REGISTRIES)
             .with_location(location(STUDY).as_card("01111"))
             .with_seat(seat(ROLAND.0).as_card("01001").at(STUDY))
-            .with_seat(seat(AGNES.0).as_card("01004").at(STUDY))
             .with_seat(
                 seat(DAISY.0)
                     .as_card("01002")
                     .at(STUDY)
                     .discard([KNIFE, EMERGENCY_CACHE]),
             )
-            .with_seating([ROLAND, DAISY, AGNES])
+            .with_seat(seat(AGNES.0).as_card("01004").at(STUDY))
     };
     for you in [YOU, ALEX] {
         let handle = tabs::mount_table(you, game(), EngineOutcome::Done).await;

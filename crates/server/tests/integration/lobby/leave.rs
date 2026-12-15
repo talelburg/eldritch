@@ -3,12 +3,13 @@
 //! with [`CLOSE_NO_LONGER_A_MEMBER`], and takes the game off their "Your
 //! games" listing. Neither is a ban: opening the link again rejoins.
 
+use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use protocol::lobby::LobbyRefusal;
 use protocol::{AccountId, ClientMessage, CLOSE_NO_LONGER_A_MEMBER};
 
 use super::{
     assert_still_open, daisy_roland_agnes, lead, listed_for, member_names, recv_lobby,
-    recv_refusal, seating, tal_and_sam, TwoMembers, AGNES, DAISY, ROLAND,
+    recv_refusal, seating, tal_and_sam, TwoMembers,
 };
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
 
@@ -32,10 +33,17 @@ async fn assert_sam_is_gone(mut members: TwoMembers, mut sam_second: Client) {
     assert_eq!(member_names(&view), [TEST_ACCOUNT]);
     assert_eq!(
         seating(&view),
-        [(ROLAND, members.tal), (AGNES, members.tal)],
+        [
+            (roland_banks::CODE, members.tal),
+            (agnes_baker::CODE, members.tal)
+        ],
         "Sam's Daisy is free"
     );
-    assert_eq!(lead(&view), Some(ROLAND), "Daisy's lead passes on");
+    assert_eq!(
+        lead(&view),
+        Some(roland_banks::CODE),
+        "Daisy's lead passes on"
+    );
 
     common::assert_closed_with(&mut members.sam_ws, CLOSE_NO_LONGER_A_MEMBER).await;
     common::assert_closed_with(&mut sam_second, CLOSE_NO_LONGER_A_MEMBER).await;
@@ -58,7 +66,7 @@ async fn assert_sam_is_gone(mut members: TwoMembers, mut sam_second: Client) {
         !view
             .picks
             .iter()
-            .any(|pick| pick.investigator.as_str() == DAISY),
+            .any(|pick| pick.investigator.as_str() == daisy_walker::CODE),
         "rejoining doesn't bring Sam's pick back"
     );
     let (_, view, _) = recv_lobby(&mut members.tal_ws).await;
@@ -145,11 +153,11 @@ async fn a_members_remove_and_the_creators_leave_are_refused_and_change_nothing(
     assert_eq!(
         seating(&view),
         [
-            (DAISY, members.sam),
-            (ROLAND, members.tal),
-            (AGNES, members.tal)
+            (daisy_walker::CODE, members.sam),
+            (roland_banks::CODE, members.tal),
+            (agnes_baker::CODE, members.tal)
         ]
     );
-    assert_eq!(lead(&view), Some(DAISY));
+    assert_eq!(lead(&view), Some(daisy_walker::CODE));
     assert!(listed_for(members.addr, &members.game_id, OTHER_ACCOUNT).await);
 }

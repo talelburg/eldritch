@@ -19,7 +19,8 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
-use cards::TEST_REGISTRIES;
+use cards::impls::{guts, pickpocketing, stray_cat};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
@@ -32,14 +33,9 @@ use game_core::test_support::{
 };
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-const STRAY_CAT: &str = "01076";
-const PICKPOCKETING: &str = "01046";
-/// Ghoul Priest (01116): *Humanoid. Monster. Ghoul. Elite.*
-const GHOUL_PRIEST: &str = "01116";
-/// Ghoul Minion (01160): *Humanoid. Monster. Ghoul.*, not Elite.
-const GHOUL_MINION: &str = "01160";
-/// Deck filler, the card Pickpocketing draws.
-const GUTS: &str = "01089";
+// Ghoul Priest (01116): *Humanoid. Monster. Ghoul. Elite.*
+// Ghoul Minion (01160): *Humanoid. Monster. Ghoul.*, not Elite.
+// Guts 01089: deck filler, the card Pickpocketing draws.
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -49,7 +45,7 @@ const PRIEST: EnemyId = EnemyId(101);
 
 /// Investigator 1 at `HERE` with Stray Cat in play.
 fn survivor() -> Seat {
-    seat(1).at(HERE).in_play([STRAY_CAT])
+    seat(1).at(HERE).in_play([stray_cat::CODE])
 }
 
 /// `seat`'s board on investigator 1's open turn, with `enemies` placed
@@ -70,7 +66,7 @@ fn board(seat: Seat, enemies: Vec<StagedEnemy<Printed>>) -> TestSession {
 fn activate(session: &TestSession) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(session.state().in_play(INV, STRAY_CAT)),
+        source: AbilitySource::InPlay(session.state().in_play(INV, stray_cat::CODE)),
         address: AbilityAddress::Printed(0),
     }
 }
@@ -79,7 +75,7 @@ fn activate(session: &TestSession) -> TurnAction {
 fn it_evades_an_unengaged_non_elite_enemy_at_your_location() {
     let s = board(
         survivor(),
-        vec![enemy(MINION).as_card(GHOUL_MINION).at(HERE)],
+        vec![enemy(MINION).as_card(codes::GHOUL_MINION).at(HERE)],
     );
     let action = activate(&s);
     let actions_before = s.state().investigators[&INV].actions_remaining;
@@ -108,7 +104,7 @@ fn it_evades_an_unengaged_non_elite_enemy_at_your_location() {
     );
     assert_eq!(
         s.state().investigators[&INV].discard,
-        [CardCode::new(STRAY_CAT)],
+        [CardCode::new(stray_cat::CODE)],
         "Stray Cat paid its own discard",
     );
 }
@@ -117,7 +113,7 @@ fn it_evades_an_unengaged_non_elite_enemy_at_your_location() {
 fn no_skill_test_is_made_for_the_evasion() {
     let s = board(
         survivor(),
-        vec![enemy(MINION).as_card(GHOUL_MINION).at(HERE)],
+        vec![enemy(MINION).as_card(codes::GHOUL_MINION).at(HERE)],
     );
     let action = activate(&s);
     let s = s.take(&action);
@@ -135,7 +131,7 @@ fn it_evades_an_enemy_engaged_with_you_and_breaks_the_engagement() {
         .with_seat(survivor())
         .with_enemy(
             enemy(MINION)
-                .as_card(GHOUL_MINION)
+                .as_card(codes::GHOUL_MINION)
                 .at(HERE)
                 .engaged_with(INV),
         )
@@ -159,7 +155,7 @@ fn it_evades_an_enemy_engaged_with_you_and_breaks_the_engagement() {
 fn it_cannot_target_an_elite_enemy() {
     let s = board(
         survivor(),
-        vec![enemy(PRIEST).as_card(GHOUL_PRIEST).at(HERE)],
+        vec![enemy(PRIEST).as_card(codes::GHOUL_PRIEST).at(HERE)],
     );
     let action = activate(&s);
     assert!(
@@ -176,8 +172,8 @@ fn beside_an_elite_enemy_the_non_elite_one_is_the_only_target() {
     let s = board(
         survivor(),
         vec![
-            enemy(MINION).as_card(GHOUL_MINION).at(HERE),
-            enemy(PRIEST).as_card(GHOUL_PRIEST).at(HERE),
+            enemy(MINION).as_card(codes::GHOUL_MINION).at(HERE),
+            enemy(PRIEST).as_card(codes::GHOUL_PRIEST).at(HERE),
         ],
     );
     let action = activate(&s);
@@ -196,7 +192,7 @@ fn beside_an_elite_enemy_the_non_elite_one_is_the_only_target() {
 fn an_enemy_at_another_location_is_not_a_target() {
     let s = board(
         survivor(),
-        vec![enemy(MINION).as_card(GHOUL_MINION).at(ELSEWHERE)],
+        vec![enemy(MINION).as_card(codes::GHOUL_MINION).at(ELSEWHERE)],
     );
     let action = activate(&s);
     assert!(!enumerate::legal_actions(s.state(), TEST_REGISTRIES.cards).contains(&action));
@@ -208,8 +204,8 @@ fn two_non_elite_enemies_ask_which_to_evade() {
     let s = board(
         survivor(),
         vec![
-            enemy(MINION).as_card(GHOUL_MINION).at(HERE),
-            enemy(SECOND).as_card(GHOUL_MINION).at(HERE),
+            enemy(MINION).as_card(codes::GHOUL_MINION).at(HERE),
+            enemy(SECOND).as_card(codes::GHOUL_MINION).at(HERE),
         ],
     );
     let action = activate(&s);
@@ -223,15 +219,18 @@ fn two_non_elite_enemies_ask_which_to_evade() {
 #[test]
 fn pickpocketing_reacts_to_the_automatic_evasion() {
     let s = board(
-        survivor().in_play([PICKPOCKETING]).deck([GUTS]),
-        vec![enemy(MINION).as_card(GHOUL_MINION).at(HERE)],
+        survivor().in_play([pickpocketing::CODE]).deck([guts::CODE]),
+        vec![enemy(MINION).as_card(codes::GHOUL_MINION).at(HERE)],
     );
     let action = activate(&s);
     let s = s.take(&action);
 
-    let pickpocketing = s.state().card(INV, PICKPOCKETING);
+    let pickpocketing = s.state().card(INV, pickpocketing::CODE);
     assert_eq!(s.offered_at(&pickpocketing), 1, "offered after the evasion");
     let s = s.pick(pickpocketing);
     s.assert_at_turn_menu(INV);
-    assert_eq!(s.state().investigators[&INV].hand, [CardCode::new(GUTS)]);
+    assert_eq!(
+        s.state().investigators[&INV].hand,
+        [CardCode::new(guts::CODE)]
+    );
 }

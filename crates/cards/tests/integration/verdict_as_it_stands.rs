@@ -9,6 +9,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{haunted, hyperawareness, lucky, magnifying_glass, perception};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{verdict_as_it_stands, OptionTarget};
@@ -18,26 +19,21 @@ use game_core::state::{
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
-/// Magnifying Glass 01030: *"You get +1 \[intellect\] while investigating."*
-const MAGNIFYING_GLASS: &str = "01030";
-/// Haunted 01098: *"You get -1 to each of your skills."*
-const HAUNTED: &str = "01098";
-/// Perception 01090: two intellect icons.
-const PERCEPTION: &str = "01090";
+// Magnifying Glass 01030: *"You get +1 \[intellect\] while investigating."*
+// Haunted 01098: *"You get -1 to each of your skills."*
+// Perception 01090: two intellect icons.
 
-/// Hyperawareness 01034: *"\[fast\] Spend 1 resource: You get +1 \[intellect\]
-/// for this skill test."*
-const HYPERAWARENESS: &str = "01034";
+// Hyperawareness 01034: *"\[fast\] Spend 1 resource: You get +1 \[intellect\]
+// for this skill test."*
+
 /// The printed order of Hyperawareness's intellect ability, the first of two.
 const INTELLECT_ABILITY: usize = 0;
-/// Lucky! 01080: *"Fast. Play when you would fail a skill test. Get +2 to your
-/// skill value for that test."*
-const LUCKY: &str = "01080";
+
+// Lucky! 01080: *"Fast. Play when you would fail a skill test. Get +2 to your
+// skill value for that test."*
 
 /// The investigator performing the test.
 const ROLAND: InvestigatorId = InvestigatorId(1);
-/// A helper at Roland's location.
-const DAISY: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 
 /// `roland`'s open turn at a shroud-3 location, with a lone `token` in the bag.
@@ -71,7 +67,13 @@ const INVESTIGATE: TurnAction = TurnAction::Investigate {
 /// investigating: a bare Intellect test against 3 reads the plain 3.
 #[test]
 fn magnifying_glass_counts_from_the_start_of_an_investigation_and_not_in_a_bare_test() {
-    let session = || board(seat(1).in_play([MAGNIFYING_GLASS]), ChaosToken::Numeric(0)).session();
+    let session = || {
+        board(
+            seat(1).in_play([magnifying_glass::CODE]),
+            ChaosToken::Numeric(0),
+        )
+        .session()
+    };
 
     assert_eq!(read(&session().take(&INVESTIGATE)), (4, 3));
     assert_eq!(
@@ -85,24 +87,23 @@ fn magnifying_glass_counts_from_the_start_of_an_investigation_and_not_in_a_bare_
 #[test]
 fn a_helpers_commit_raises_the_total_by_its_icons() {
     let session = board(seat(1), ChaosToken::Numeric(0))
-        .with_seat(seat(2).at(HERE).hand([PERCEPTION]))
-        .with_seating([ROLAND, DAISY])
+        .with_seat(seat(2).at(HERE).hand([perception::CODE]))
         .session()
         .test_skill(ROLAND, SkillKind::Intellect, 3);
     assert_eq!(read(&session), (3, 3), "Daisy is still choosing");
 
-    assert_eq!(read(&session.commit(&[PERCEPTION])), (5, 3));
+    assert_eq!(read(&session.commit(&[perception::CODE])), (5, 3));
 }
 
 #[test]
 fn hyperawareness_raises_the_total_by_one_for_each_payment() {
     let session = board(
-        seat(1).resources(2).in_play([HYPERAWARENESS]),
+        seat(1).resources(2).in_play([hyperawareness::CODE]),
         ChaosToken::Numeric(0),
     )
     .session()
     .test_skill(ROLAND, SkillKind::Intellect, 3);
-    let card = session.state().card(ROLAND, HYPERAWARENESS);
+    let card = session.state().card(ROLAND, hyperawareness::CODE);
     assert_eq!(read(&session), (3, 3));
 
     let session = session.pick_nth_at(card.clone(), INTELLECT_ABILITY);
@@ -114,7 +115,7 @@ fn hyperawareness_raises_the_total_by_one_for_each_payment() {
 /// Roland's Intellect test against 6, driven to Lucky!'s window with `copies`
 /// of it in hand and `token` revealed.
 fn at_luckys_window(copies: usize, token: ChaosToken) -> TestSession {
-    board(seat(1).resources(5).hand(vec![LUCKY; copies]), token)
+    board(seat(1).resources(5).hand(vec![lucky::CODE; copies]), token)
         .session()
         .test_skill(ROLAND, SkillKind::Intellect, 6)
         .commit(&[])
@@ -123,7 +124,7 @@ fn at_luckys_window(copies: usize, token: ChaosToken) -> TestSession {
 fn lucky() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: ROLAND,
-        code: CardCode::new(LUCKY),
+        code: CardCode::new(lucky::CODE),
     }
 }
 
@@ -180,18 +181,18 @@ fn a_previewed_card_counts_as_it_would_once_committed() {
     let session = board(
         seat(1)
             .resources(1)
-            .hand([PERCEPTION])
-            .in_play([HYPERAWARENESS]),
+            .hand([perception::CODE])
+            .in_play([hyperawareness::CODE]),
         ChaosToken::Numeric(0),
     )
     .session()
     .test_skill(ROLAND, SkillKind::Intellect, 3)
     .skip();
     assert_eq!(read(&session), (3, 3), "nothing committed");
-    assert_eq!(previewing(&session, &[PERCEPTION]), (5, 3));
+    assert_eq!(previewing(&session, &[perception::CODE]), (5, 3));
     assert_eq!(read(&session), (3, 3), "a preview commits nothing");
 
-    assert_eq!(read(&session.commit(&[PERCEPTION])), (5, 3));
+    assert_eq!(read(&session.commit(&[perception::CODE])), (5, 3));
 }
 
 /// Intellect 1 under two Haunted is -1, read as 0, and Perception's two icons
@@ -203,16 +204,16 @@ fn a_previewed_cards_icons_join_before_the_clamp_at_zero() {
         seat(1)
             .skill(SkillKind::Intellect, 1)
             .resources(1)
-            .hand([PERCEPTION])
-            .in_play([HYPERAWARENESS])
-            .threat_area([HAUNTED, HAUNTED]),
+            .hand([perception::CODE])
+            .in_play([hyperawareness::CODE])
+            .threat_area([haunted::CODE, haunted::CODE]),
         ChaosToken::Numeric(0),
     )
     .session()
     .test_skill(ROLAND, SkillKind::Intellect, 3)
     .skip();
     assert_eq!(read(&session), (0, 3));
-    assert_eq!(previewing(&session, &[PERCEPTION]), (1, 3));
+    assert_eq!(previewing(&session, &[perception::CODE]), (1, 3));
 
-    assert_eq!(read(&session.commit(&[PERCEPTION])), (1, 3));
+    assert_eq!(read(&session.commit(&[perception::CODE])), (1, 3));
 }

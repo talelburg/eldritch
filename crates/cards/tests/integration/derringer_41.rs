@@ -10,17 +10,15 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::derringer_41;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, UseKind,
 };
 use game_core::test_support::{self, seat, uses, BoardLookup as _, Seat, StagedEnemy, TestSession};
-
-const DERRINGER: &str = "01047";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const ENEMY: EnemyId = EnemyId(100);
@@ -48,26 +46,19 @@ fn board(seat: Seat) -> TestSession {
 fn armed(combat: i8) -> Seat {
     seat(1)
         .skill(SkillKind::Combat, combat)
-        .in_play([(DERRINGER, uses(UseKind::Ammo, 3))])
+        .in_play([(derringer_41::CODE, uses(UseKind::Ammo, 3))])
 }
 
 /// Activate the Derringer's Fight against the lone engaged enemy, committing
 /// nothing, back to the turn menu.
 fn fire(session: TestSession) -> TestSession {
-    let source = AbilitySource::InPlay(session.state().in_play(INV, DERRINGER));
-    let session = session
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source,
-            address: AbilityAddress::Printed(0),
-        })
-        .commit(&[]);
+    let session = session.activate(INV, derringer_41::CODE, 0).commit(&[]);
     session.assert_at_turn_menu(INV);
     session
 }
 
 fn ammo(state: &GameState) -> u8 {
-    let weapon = state.in_play(INV, DERRINGER);
+    let weapon = state.in_play(INV, derringer_41::CODE);
     state.investigators[&INV]
         .cards_in_play
         .iter()
@@ -83,10 +74,8 @@ fn damage(session: &TestSession) -> u8 {
 /// Played from hand, it enters with the 3 ammo its corpus row prints.
 #[test]
 fn enters_play_with_three_ammo() {
-    let session = board(seat(1).resources(3).hand([DERRINGER])).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session =
+        board(seat(1).resources(3).hand([derringer_41::CODE])).play(INV, derringer_41::CODE);
     session.assert_at_turn_menu(INV);
     assert_eq!(ammo(session.state()), 3);
 }

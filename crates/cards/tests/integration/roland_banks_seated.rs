@@ -11,6 +11,7 @@
 //! Integration test so it can run against `cards::TEST_REGISTRIES`.
 
 use card_dsl::dsl::UsagePeriod;
+use cards::impls::{emergency_cache, guard_dog, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -23,11 +24,6 @@ use game_core::test_support::{enemy, location, seat, BoardLookup as _, Share, Te
 use game_core::{assert_event, assert_no_event};
 
 use crate::common::attacker;
-
-const ROLAND: &str = "01001";
-/// *"\[reaction\] When an enemy attack deals damage to Guard Dog: Deal 1 damage to
-/// the attacking enemy."*
-const GUARD_DOG: &str = "01021";
 
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.
@@ -43,7 +39,7 @@ const HERE: LocationId = LocationId(10);
 fn seated_roland_with_enemy() -> GameState {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).as_card(ROLAND).at(HERE))
+        .with_seat(seat(1).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(enemy(ENEMY).fight(1).health(1).engaged_with(INV))
         .with_location(location(HERE).clues(2))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -149,11 +145,11 @@ fn a_defeat_in_a_later_phase_of_the_same_round_is_not_offered() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
-                .as_card(ROLAND)
+                .as_card(roland_banks::CODE)
                 .at(HERE)
-                .in_play([GUARD_DOG])
+                .in_play([guard_dog::CODE])
                 // A card to draw at Upkeep.
-                .deck(["01088", "01088"]),
+                .deck([emergency_cache::CODE, emergency_cache::CODE]),
         )
         .with_enemy(enemy(ENEMY).fight(1).health(1).engaged_with(INV))
         .with_enemy(attacker(ATTACKER, 1, 0).health(1).engaged_with(INV))
@@ -163,7 +159,7 @@ fn a_defeat_in_a_later_phase_of_the_same_round_is_not_offered() {
         .build();
     let round = state.round;
     let rolands_card = state.investigators[&INV].card_anchor();
-    let dog = state.card(INV, GUARD_DOG);
+    let dog = state.card(INV, guard_dog::CODE);
 
     let session = fight(state).pick(rolands_card);
     session.assert_at_turn_menu(INV);
@@ -192,9 +188,8 @@ fn a_defeat_in_a_later_phase_of_the_same_round_is_not_offered() {
 fn another_investigators_defeat_does_not_offer_his_reaction() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).as_card(ROLAND).at(HERE))
+        .with_seat(seat(1).as_card(roland_banks::CODE).at(HERE))
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, OTHER])
         .with_enemy(enemy(ENEMY).fight(1).health(1).engaged_with(OTHER))
         .with_location(location(HERE).clues(2))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))

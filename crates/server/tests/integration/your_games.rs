@@ -4,6 +4,7 @@
 use std::net::SocketAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::Phase;
@@ -18,7 +19,7 @@ use scenarios::the_gathering::ID as GATHERING;
 use sqlx::SqlitePool;
 
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
-use crate::lobby::{self, AGNES, DAISY, ROLAND};
+use crate::lobby::{self};
 
 /// `GET /games` at `addr` with `cookie`, if there is one.
 async fn get_games(addr: SocketAddr, cookie: Option<&str>) -> reqwest::Response {
@@ -55,8 +56,8 @@ fn investigators(entry: &GameEntry) -> Vec<(&str, Option<AccountId>, bool)> {
 async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_member_of() {
     let before = now_millis();
     let mut members = lobby::tal_and_sam().await;
-    lobby::take_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, DAISY).await;
-    lobby::take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, ROLAND).await;
+    lobby::take_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, daisy_walker::CODE).await;
+    lobby::take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, roland_banks::CODE).await;
     let after = now_millis();
     // A second lobby of Tal's, whose link Sam never opens.
     let tal_only = lobby::create_lobby(members.addr, TEST_ACCOUNT).await;
@@ -73,8 +74,8 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_mem
     assert_eq!(
         investigators(entry),
         [
-            (DAISY, Some(members.sam), true),
-            (ROLAND, Some(members.tal), false)
+            (daisy_walker::CODE, Some(members.sam), true),
+            (roland_banks::CODE, Some(members.tal), false)
         ],
         "the picks in seating order, Daisy leading as the first picked"
     );
@@ -156,16 +157,19 @@ async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
     assert_eq!(
         investigators(entry),
         [
-            (DAISY, Some(members.sam), true),
-            (ROLAND, Some(members.tal), false),
-            (AGNES, Some(members.tal), false)
+            (daisy_walker::CODE, Some(members.sam), true),
+            (roland_banks::CODE, Some(members.tal), false),
+            (agnes_baker::CODE, Some(members.tal), false)
         ],
         "the seated investigators in seating order, Daisy leading"
     );
     assert_eq!(entry.name(members.tal), Some(TEST_ACCOUNT));
     assert_eq!(entry.name(members.sam), Some(OTHER_ACCOUNT));
     let sams = summary(entry);
-    assert_eq!(waited(sams), [(DAISY, Some(members.sam), true)]);
+    assert_eq!(
+        waited(sams),
+        [(daisy_walker::CODE, Some(members.sam), true)]
+    );
     assert!(sams.needs_you(), "the mulligan asks Sam's Daisy");
     assert_eq!((sams.round, sams.phase), (1, Phase::Investigation));
     assert!(
@@ -196,7 +200,10 @@ async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
         panic!("Sam is a member of one game: {listing:?}");
     };
     let sams = summary(entry);
-    assert_eq!(waited(sams), [(ROLAND, Some(members.tal), false)]);
+    assert_eq!(
+        waited(sams),
+        [(roland_banks::CODE, Some(members.tal), false)]
+    );
     assert!(!sams.needs_you(), "the mulligan now asks Tal's Roland");
     assert_eq!(sams.waiting_for(), [members.tal]);
     assert!(

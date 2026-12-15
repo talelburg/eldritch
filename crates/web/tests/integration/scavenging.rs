@@ -51,9 +51,8 @@ fn table() -> TestSession {
                 .in_play([SCAVENGING])
                 .discard(ROLANDS_DISCARD),
         )
-        .with_seat(seat(AGNES.0).as_card("01004").at(HERE))
         .with_seat(seat(DAISY.0).as_card("01002").at(HERE))
-        .with_seating([ROLAND, DAISY, AGNES])
+        .with_seat(seat(AGNES.0).as_card("01004").at(HERE))
         .open_turn(ROLAND)
         .session()
 }

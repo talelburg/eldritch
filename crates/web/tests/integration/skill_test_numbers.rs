@@ -12,12 +12,10 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::EngineOutcome;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, SkillKind, UseKind,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, UseKind,
 };
-use game_core::test_support::{
-    enemy, location, seat, uses, AnyKind, BoardLookup as _, Seat, TestSession,
-};
+use game_core::test_support::{enemy, location, seat, uses, AnyKind, Seat, TestSession};
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::{AccountId, Assignment, LogPosition, ServerMessage};
 use web::composition::{Composition, Row};
@@ -55,11 +53,9 @@ fn board(roland: impl Into<Seat<AnyKind>>, token: ChaosToken) -> TestSession {
         .with_location(location(HERE).shroud(3).clues(2))
         .with_chaos_bag(ChaosBag::new([token]))
         .open_turn(INV)
+        .with_interactive_acknowledge(true)
         .session()
-        .edit_state(|state| {
-            state.interactive_acknowledge = true;
-            state.token_modifiers.skull = -2;
-        })
+        .edit_state(|state| state.token_modifiers.skull = -2)
 }
 
 /// Roland with a Flashlight and a Magnifying Glass, investigating with the
@@ -72,13 +68,7 @@ fn investigating() -> TestSession {
         .hand([PERCEPTION, DEDUCTION])
         .in_play([(FLASHLIGHT, uses(UseKind::Supplies, 3))])
         .in_play([MAGNIFYING_GLASS]);
-    let session = board(roland, ChaosToken::Skull);
-    let source = AbilitySource::InPlay(session.state().in_play(INV, FLASHLIGHT));
-    session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source,
-        address: AbilityAddress::Printed(0),
-    })
+    board(roland, ChaosToken::Skull).activate(INV, FLASHLIGHT, 0)
 }
 
 /// Every card `state`'s Roland controls leaves play.

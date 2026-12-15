@@ -574,7 +574,6 @@ mod tests {
                     .threat_area([test_support::TEST_ASSET, test_support::TEST_TREACHERY]),
             )
             .with_seat(seat(2).at(STUDY))
-            .with_seating(vec![InvestigatorId(1), InvestigatorId(2)])
             .open_turn(turn)
             .build()
     }

@@ -10,22 +10,18 @@
 //! Driven against the real corpus (`cards::TEST_REGISTRIES`) so the icons under
 //! test are the ones the pipeline actually compiled, not fabricated fixtures,
 //! mirroring `commit_cap.rs`.
+//!
+//! The icons: Overpower 01091 has two \[combat\] icons and no wild; Unexpected
+//! Courage 01093 two \[wild\]; Perception 01090 two \[intellect\]; Emergency
+//! Cache 01088 is an Event with no printed skill icons at all.
 
+use cards::impls::{emergency_cache, overpower, perception, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::engine::{InputKind, OptionTarget, PickCount};
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
 };
 use game_core::test_support::{seat, TestSession};
-
-/// Overpower — two [combat] icons, no wild.
-const OVERPOWER: &str = "01091";
-/// Unexpected Courage — two [wild] icons.
-const UNEXPECTED_COURAGE: &str = "01093";
-/// Perception — two [intellect] icons.
-const PERCEPTION: &str = "01090";
-/// Emergency Cache — an Event with no printed skill icons at all.
-const EMERGENCY_CACHE: &str = "01088";
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -79,7 +75,7 @@ fn assert_committed(session: &TestSession, card: &str) {
 /// are not appropriate and it prints no wild.
 #[test]
 fn the_commit_window_offers_only_cards_with_an_appropriate_icon() {
-    let session = at_commit_window(&[PERCEPTION, OVERPOWER], SkillKind::Intellect);
+    let session = at_commit_window(&[perception::CODE, overpower::CODE], SkillKind::Intellect);
     let request = session.prompt();
     assert_eq!(
         request.options.len(),
@@ -114,7 +110,7 @@ fn a_card_with_no_icons_is_never_offered() {
         SkillKind::Combat,
         SkillKind::Agility,
     ] {
-        let session = at_commit_window(&[EMERGENCY_CACHE], skill);
+        let session = at_commit_window(&[emergency_cache::CODE], skill);
         assert_eq!(
             session.offered_at(&hand_card(0)),
             0,
@@ -126,8 +122,8 @@ fn a_card_with_no_icons_is_never_offered() {
 /// A matching icon is appropriate: Overpower to a [combat] test commits.
 #[test]
 fn matching_icon_card_commits() {
-    let session = commit_to(&[OVERPOWER], SkillKind::Combat, &[OVERPOWER]);
-    assert_committed(&session, OVERPOWER);
+    let session = commit_to(&[overpower::CODE], SkillKind::Combat, &[overpower::CODE]);
+    assert_committed(&session, overpower::CODE);
 }
 
 /// A wild icon is appropriate for every skill (glossary, *Wild Skill Icons*:
@@ -140,7 +136,11 @@ fn wild_icon_card_commits_to_any_skill() {
         SkillKind::Combat,
         SkillKind::Agility,
     ] {
-        let session = commit_to(&[UNEXPECTED_COURAGE], skill, &[UNEXPECTED_COURAGE]);
-        assert_committed(&session, UNEXPECTED_COURAGE);
+        let session = commit_to(
+            &[unexpected_courage::CODE],
+            skill,
+            &[unexpected_courage::CODE],
+        );
+        assert_committed(&session, unexpected_courage::CODE);
     }
 }

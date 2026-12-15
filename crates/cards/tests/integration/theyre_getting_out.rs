@@ -21,7 +21,11 @@
 //! after she has.
 
 use card_dsl::dsl::EventTiming;
-use cards::TEST_REGISTRIES;
+use cards::impls::{
+    agnes_baker, attic, cellar, cover_up, daisy_walker, emergency_cache, obscuring_fog, parlor,
+    roland_38_special, roland_banks, the_barrier, theyre_getting_out, trapped, what_have_you_done,
+};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::action::InputResponse;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionId, OptionTarget, Responder};
@@ -42,8 +46,7 @@ const PARLOR: LocationId = LocationId(5);
 const GHOUL: EnemyId = EnemyId(1);
 const SECOND_GHOUL: EnemyId = EnemyId(2);
 
-/// Ghoul Minion 01160 (Humanoid. Monster. Ghoul.), not Elite.
-const GHOUL_MINION: &str = "01160";
+// Ghoul Minion 01160 (Humanoid. Monster. Ghoul.), not Elite.
 
 /// The agenda board — 01107 current, a Hallway and a Parlor, `investigator`
 /// seated alone — on top of `builder`, which names the moment.
@@ -60,14 +63,17 @@ fn board_with_hallway_to(
 ) -> GameState {
     builder
         .with_seat(investigator)
-        .with_seating([INV])
         .with_location(
             location(HALLWAY)
-                .as_card("01112")
+                .as_card(codes::HALLWAY)
                 .connections(hallway_connections),
         )
-        .with_location(location(PARLOR).as_card("01115").connections([HALLWAY]))
-        .with_agenda_deck(["01107"])
+        .with_location(
+            location(PARLOR)
+                .as_card(parlor::CODE)
+                .connections([HALLWAY]),
+        )
+        .with_agenda_deck([theyre_getting_out::CODE])
         .build()
 }
 
@@ -89,8 +95,8 @@ fn enemy_phase_end_moves_ghoul_before_the_upkeep_transition() {
             GameStateBuilder::new()
                 .with_registries(TEST_REGISTRIES)
                 .ending_enemy_phase()
-                .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).at(HALLWAY)),
-            seat(1).at(HALLWAY).deck(["01006"]),
+                .with_enemy(enemy(GHOUL).as_card(codes::GHOUL_MINION).at(HALLWAY)),
+            seat(1).at(HALLWAY).deck([roland_38_special::CODE]),
         ),
         TEST_REGISTRIES,
     );
@@ -131,14 +137,14 @@ fn enemy_phase_end_moves_ghoul_before_the_upkeep_transition() {
 /// its cell.
 #[test]
 fn the_enemy_phase_end_move_is_in_the_at_cell() {
-    let mut state = board_from(
+    let state = board_from(
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .ending_enemy_phase()
-            .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).at(HALLWAY)),
-        seat(1).at(HALLWAY).deck(["01006"]),
+            .with_enemy(enemy(GHOUL).as_card(codes::GHOUL_MINION).at(HALLWAY))
+            .with_interactive_acknowledge(true),
+        seat(1).at(HALLWAY).deck([roland_38_special::CODE]),
     );
-    state.interactive_acknowledge = true;
 
     let session = TestSession::new(state, TEST_REGISTRIES);
     assert_eq!(session.offered_targets(), [Some(OptionTarget::Agenda)]);
@@ -168,14 +174,14 @@ fn ghoul_moved_into_the_investigator_engages_then_attacks_next_enemy_phase() {
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .ending_enemy_phase()
-            .with_location(location(ATTIC).as_card("01113").connections([HALLWAY]))
+            .with_location(location(ATTIC).as_card(attic::CODE).connections([HALLWAY]))
             // Attic, one step from the Hallway.
-            .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).at(ATTIC))
+            .with_enemy(enemy(GHOUL).as_card(codes::GHOUL_MINION).at(ATTIC))
             // The next Mythos phase draws an encounter card. Obscuring Fog
             // 01168 — *"Revelation - Attach to your location. Limit 1 per
             // location."* — leaves the attack this test is about alone.
-            .with_encounter_deck(["01168"]),
-        seat(1).at(HALLWAY).deck(["01088"]),
+            .with_encounter_deck([obscuring_fog::CODE]),
+        seat(1).at(HALLWAY).deck([emergency_cache::CODE]),
         [PARLOR, ATTIC],
     );
     assert!(
@@ -240,8 +246,8 @@ fn round_end_places_doom_per_ghoul_in_hallway_or_parlor() {
             GameStateBuilder::new()
                 .with_registries(TEST_REGISTRIES)
                 .ending_upkeep_phase()
-                .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).at(HALLWAY))
-                .with_enemy(enemy(SECOND_GHOUL).as_card(GHOUL_MINION).at(PARLOR)),
+                .with_enemy(enemy(GHOUL).as_card(codes::GHOUL_MINION).at(HALLWAY))
+                .with_enemy(enemy(SECOND_GHOUL).as_card(codes::GHOUL_MINION).at(PARLOR)),
             seat(1),
         ),
         TEST_REGISTRIES,
@@ -275,9 +281,9 @@ fn round_end_act_when_window_opens_before_agenda_at_doom() {
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .ending_upkeep_phase()
-            .with_enemy(enemy(GHOUL).as_card(GHOUL_MINION).at(HALLWAY))
-            .with_enemy(enemy(SECOND_GHOUL).as_card(GHOUL_MINION).at(PARLOR))
-            .with_act_deck(["01109"]),
+            .with_enemy(enemy(GHOUL).as_card(codes::GHOUL_MINION).at(HALLWAY))
+            .with_enemy(enemy(SECOND_GHOUL).as_card(codes::GHOUL_MINION).at(PARLOR))
+            .with_act_deck([the_barrier::CODE]),
         seat(1).at(HALLWAY).clues(3),
     );
 
@@ -324,20 +330,18 @@ fn table_at_act(n: u32, act_index: usize) -> GameState {
 
 /// [`table_at_act`], seating `seats` (numbered 1 up, in that order) as given.
 fn table_of_seats_at_act(seats: Vec<impl Into<Seat<AnyKind>>>, act_index: usize) -> GameState {
-    let n = u32::try_from(seats.len()).expect("a handful of seats");
     // A card each for Upkeep 4.4 to draw. 01107 prints a doom threshold of 10.
     seats
         .into_iter()
-        .map(|s| Into::<Seat<AnyKind>>::into(s).deck(["01088"]))
+        .map(|s| Into::<Seat<AnyKind>>::into(s).deck([emergency_cache::CODE]))
         .fold(
             GameStateBuilder::new().with_registries(TEST_REGISTRIES),
             GameStateBuilder::with_seat,
         )
-        .with_seating((1..=n).map(InvestigatorId))
         .open_turn(INV)
-        .with_act_deck(["01108", "01109", "01110"])
+        .with_act_deck([trapped::CODE, the_barrier::CODE, what_have_you_done::CODE])
         .with_current_act(act_index)
-        .with_agenda_deck(["01107"])
+        .with_agenda_deck([theyre_getting_out::CODE])
         .with_agenda_doom(9)
         .build()
 }
@@ -462,7 +466,9 @@ fn agenda_01107_reverse_at_act_3_defeats_the_unresigned_in_player_order() {
 /// included, resolves before the physical trauma.
 #[test]
 fn agenda_01107_reverse_at_act_3_resolves_the_whole_elimination_before_the_trauma() {
-    let roland = seat(1).as_card("01001").threat_area([("01007", clues(3))]);
+    let roland = seat(1)
+        .as_card(roland_banks::CODE)
+        .threat_area([(cover_up::CODE, clues(3))]);
     let session = advance_01107(table_of_seats_at_act(vec![roland], 2));
     let events = session.events();
 
@@ -473,7 +479,7 @@ fn agenda_01107_reverse_at_act_3_resolves_the_whole_elimination_before_the_traum
             kind: TraumaKind::Mental,
             amount: 1
         },
-        Event::CardRemovedFromGame { code, .. } if code.as_str() == "01007",
+        Event::CardRemovedFromGame { code, .. } if code.as_str() == cover_up::CODE,
         Event::AllInvestigatorsEliminated,
         Event::TraumaSuffered {
             investigator: INV,
@@ -514,22 +520,38 @@ fn daisy_and_agnes_in_the_hallway_as_ghouls_arrive_from(origins: &[LocationId]) 
     let mut builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .ending_enemy_phase()
-        .with_seat(seat(1).as_card("01002").at(HALLWAY).deck(["01088"]))
-        .with_seat(seat(2).as_card("01004").at(HALLWAY).deck(["01088"]))
-        .with_seating([DAISY, AGNES])
-        .with_lead(DAISY)
+        .with_seat(
+            seat(1)
+                .as_card(daisy_walker::CODE)
+                .at(HALLWAY)
+                .deck([emergency_cache::CODE]),
+        )
+        .with_seat(
+            seat(2)
+                .as_card(agnes_baker::CODE)
+                .at(HALLWAY)
+                .deck([emergency_cache::CODE]),
+        )
         .with_location(
             location(HALLWAY)
-                .as_card("01112")
+                .as_card(codes::HALLWAY)
                 .connections([PARLOR, ATTIC, CELLAR]),
         )
-        .with_location(location(PARLOR).as_card("01115").connections([HALLWAY]))
-        .with_location(location(ATTIC).as_card("01113").connections([HALLWAY]))
-        .with_location(location(CELLAR).as_card("01114").connections([HALLWAY]))
-        .with_agenda_deck(["01107"])
-        .with_encounter_deck(["01168", "01168"]);
+        .with_location(
+            location(PARLOR)
+                .as_card(parlor::CODE)
+                .connections([HALLWAY]),
+        )
+        .with_location(location(ATTIC).as_card(attic::CODE).connections([HALLWAY]))
+        .with_location(
+            location(CELLAR)
+                .as_card(cellar::CODE)
+                .connections([HALLWAY]),
+        )
+        .with_agenda_deck([theyre_getting_out::CODE])
+        .with_encounter_deck([obscuring_fog::CODE, obscuring_fog::CODE]);
     for (id, origin) in [GHOUL, SECOND_GHOUL].into_iter().zip(origins) {
-        builder = builder.with_enemy(enemy(id).as_card(GHOUL_MINION).at(*origin));
+        builder = builder.with_enemy(enemy(id).as_card(codes::GHOUL_MINION).at(*origin));
     }
     TestSession::new(builder.build(), TEST_REGISTRIES)
 }

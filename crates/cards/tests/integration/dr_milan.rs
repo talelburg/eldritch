@@ -4,6 +4,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{dr_milan_christopher, obscuring_fog};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -15,9 +16,6 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, BoardLookup as _, StagedLocation, TestSession};
 
-const DR_MILAN: &str = "01033";
-/// Obscuring Fog.
-const OBSCURING_FOG: &str = "01168";
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.
 const OTHER: InvestigatorId = InvestigatorId(2);
@@ -39,7 +37,7 @@ fn board(intellect: i8, study: impl FnOnce(StagedLocation) -> StagedLocation) ->
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Intellect, intellect)
-                .in_play([DR_MILAN]),
+                .in_play([dr_milan_christopher::CODE]),
         )
         .with_location(loc)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -50,7 +48,7 @@ fn board(intellect: i8, study: impl FnOnce(StagedLocation) -> StagedLocation) ->
 /// Investigate and commit nothing; the session rests at the after-investigate
 /// reaction window, which offers Dr. Milan.
 fn investigate_to_dr_milans_window(session: TestSession) -> (TestSession, OptionTarget) {
-    let dr_milan = session.state().card(INV, DR_MILAN);
+    let dr_milan = session.state().card(INV, dr_milan_christopher::CODE);
     let window = session
         .take(&TurnAction::Investigate { investigator: INV })
         .commit(&[]);
@@ -109,7 +107,7 @@ fn obscuring_fog_forced_discard_precedes_dr_milan_reaction_window() {
     // Dr. Milan's +1 = 5 ≥ 4 → success with a Numeric(0) draw.
     let session = board(4, |loc| {
         loc.attachments([CardInPlay::enter_play(
-            CardCode::new(OBSCURING_FOG),
+            CardCode::new(obscuring_fog::CODE),
             FOG_ID,
             Owner::EncounterDeck,
         )])
@@ -129,7 +127,7 @@ fn obscuring_fog_forced_discard_precedes_dr_milan_reaction_window() {
         window
             .state()
             .encounter_discard
-            .contains(&CardCode::new(OBSCURING_FOG)),
+            .contains(&CardCode::new(obscuring_fog::CODE)),
         "Obscuring Fog discarded to the encounter discard before the reaction",
     );
 
@@ -157,9 +155,8 @@ fn a_successful_test_that_is_not_an_investigation_does_not_offer_his_reaction() 
 fn another_investigates(intellect: i8) -> TestSession {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).in_play([DR_MILAN]))
+        .with_seat(seat(1).at(HERE).in_play([dr_milan_christopher::CODE]))
         .with_seat(seat(2).at(HERE).skill(SkillKind::Intellect, intellect))
-        .with_seating([INV, OTHER])
         .with_location(test_support::location(HERE).clues(1))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(OTHER)

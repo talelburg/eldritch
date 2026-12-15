@@ -74,7 +74,6 @@ fn daisy_and_roland_seated() -> GameState {
     GameStateBuilder::new()
         .with_investigator(daisy)
         .with_investigator(roland)
-        .with_seating([InvestigatorId(1), InvestigatorId(2)])
         .with_lead(InvestigatorId(1))
         .build()
 }

@@ -20,8 +20,9 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use cards::impls::{blinding_light, guts, pickpocketing};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
@@ -30,13 +31,6 @@ use game_core::state::{
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence};
-
-const PICKPOCKETING: &str = "01046";
-/// Event. *"Evade. This evasion attempt uses \[willpower\] instead of
-/// \[agility\]."*
-const BLINDING_LIGHT: &str = "01066";
-/// Deck filler, the card Pickpocketing draws.
-const GUTS: &str = "01089";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -49,12 +43,12 @@ const RAT: EnemyId = EnemyId(101);
 fn rogue(id: u32) -> Seat {
     seat(id)
         .at(HERE)
-        .in_play([PICKPOCKETING])
+        .in_play([pickpocketing::CODE])
         .skill(SkillKind::Agility, 4)
         .skill(SkillKind::Willpower, 4)
         .actions(3)
         .resources(5)
-        .deck([GUTS, GUTS])
+        .deck([guts::CODE, guts::CODE])
 }
 
 /// `seats`' board, on investigator 1's open turn, with each of `engaged`
@@ -84,14 +78,14 @@ fn evade(session: TestSession, enemy: EnemyId) -> TestSession {
 }
 
 fn pickpocketing(session: &TestSession, holder: InvestigatorId) -> OptionTarget {
-    session.state().card(holder, PICKPOCKETING)
+    session.state().card(holder, pickpocketing::CODE)
 }
 
 fn exhausted(session: &TestSession, holder: InvestigatorId) -> bool {
     session.state().investigators[&holder]
         .cards_in_play
         .iter()
-        .find(|c| c.code == CardCode::new(PICKPOCKETING))
+        .find(|c| c.code == CardCode::new(pickpocketing::CODE))
         .expect("Pickpocketing is in play")
         .exhausted
 }
@@ -118,7 +112,7 @@ fn a_successful_evade_offers_it_and_using_it_exhausts_it_and_draws_1() {
     let s = s.pick(target);
     s.assert_at_turn_menu(INV);
     assert!(exhausted(&s, INV), "the cost exhausted Pickpocketing");
-    assert_eq!(hand(&s, INV), [CardCode::new(GUTS)], "drew 1 card");
+    assert_eq!(hand(&s, INV), [CardCode::new(guts::CODE)], "drew 1 card");
     assert_event_sequence!(
         s.events(),
         Event::EnemyEvaded { enemy, investigator } if *enemy == GHOUL && *investigator == INV,
@@ -152,7 +146,11 @@ fn an_exhausted_pickpocketing_is_not_offered() {
 
     s.assert_at_turn_menu(INV);
     assert_eq!(s.state().enemies[&RAT].engaged_with, None, "the rat evaded");
-    assert_eq!(hand(&s, INV), [CardCode::new(GUTS)], "only the first draw");
+    assert_eq!(
+        hand(&s, INV),
+        [CardCode::new(guts::CODE)],
+        "only the first draw"
+    );
 }
 
 #[test]
@@ -170,21 +168,18 @@ fn a_failed_evade_offers_nothing() {
 #[test]
 fn a_designated_evade_triggers_it_too() {
     let s = board(
-        vec![rogue(1).hand([BLINDING_LIGHT])],
+        vec![rogue(1).hand([blinding_light::CODE])],
         &[GHOUL],
         ChaosToken::Numeric(0),
     )
-    .take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    })
+    .play(INV, blinding_light::CODE)
     .commit(&[]);
 
     assert_eq!(s.offered_at(&pickpocketing(&s, INV)), 1, "offered");
     let target = pickpocketing(&s, INV);
     let s = s.pick(target);
     s.assert_at_turn_menu(INV);
-    assert_eq!(hand(&s, INV), [CardCode::new(GUTS)]);
+    assert_eq!(hand(&s, INV), [CardCode::new(guts::CODE)]);
     // Blinding Light's "If you succeed, deal 1 damage to the enemy just
     // evaded" still lands.
     assert_eq!(s.state().enemies[&GHOUL].damage, 1);

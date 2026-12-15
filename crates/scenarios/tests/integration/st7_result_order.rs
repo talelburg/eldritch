@@ -13,6 +13,7 @@
 //! horror comes from the scenario module, which `cards::TEST_REGISTRIES` does
 //! not carry.
 
+use cards::impls::rotting_remains;
 use game_core::action::InputResponse;
 use game_core::assert_event_sequence;
 use game_core::engine::{InputKind, OptionId, PromptNature, Responder};
@@ -27,7 +28,6 @@ use scenarios::the_gathering;
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(20);
-const ROTTING_REMAINS: &str = "01163";
 
 /// The card result's option: Rotting Remains is in limbo while its Revelation
 /// resolves, so the option has no board entity and is picked by label.
@@ -45,13 +45,12 @@ fn drawing_rotting_remains(token: ChaosToken) -> TestSession {
         .with_registries(scenarios::TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE).skill(SkillKind::Willpower, 2))
         .with_location(location(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_encounter_deck([ROTTING_REMAINS])
+        .with_encounter_deck([rotting_remains::CODE])
         .with_scenario_id(ScenarioId::new(the_gathering::ID))
         .with_chaos_bag(ChaosBag::new([token]))
         .build();
@@ -147,6 +146,6 @@ fn a_token_with_no_result_leaves_the_card_result_alone_with_no_prompt() {
         Event::SkillTestFailed { investigator, by: 2, .. } if *investigator == INV,
         Event::HorrorPlacedOnInvestigator { investigator, amount: 2 } if *investigator == INV,
         Event::SkillTestEnded { investigator } if *investigator == INV,
-        Event::CardDiscarded { code, .. } if code.as_str() == ROTTING_REMAINS,
+        Event::CardDiscarded { code, .. } if code.as_str() == rotting_remains::CODE,
     );
 }
