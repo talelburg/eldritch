@@ -4,24 +4,6 @@
 //! The states are built by hand at [the table](crate::test_table): Tal holds
 //! Roland and Agnes, Sam holds Daisy, and everyone stands in the Study.
 
-use card_dsl::card_data::SkillKind;
-use card_dsl::dsl::SkillTestKind;
-use game_core::engine::{
-    ChoiceOption, HarmAmount, InputRequest, OptionId, OptionTarget, PickCount, Responder,
-};
-use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, CommittedCard, CommittedIndex, Continuation, DeckIndex,
-    DiscardIndex, EnemyId, GameState, GameStateBuilder, LocationId, Owner, SkillTestId, Verdict,
-};
-use game_core::test_support::{self, enemy, location};
-
-use crate::prompt_layout::{OpenTab, TabPick};
-use crate::store::ClientState;
-use crate::test_table::{
-    daisy_drew_ancient_evils, seated_in_the_study, seen_at, watching, AGNES, DAISY, ROLAND, SAM,
-    STUDY, TAL,
-};
-
 use super::*;
 
 /// A Ghoul Minion 01160.
@@ -43,12 +25,16 @@ fn reached_with(state: &ClientState, open_tab: OpenTab) -> Vec<(Control, Home)> 
     assert!(!controls.is_empty(), "the account answers no control");
     controls
         .into_iter()
-        .map(|control| {
-            let home = control
-                .home
-                .unwrap_or_else(|| panic!("{control:?} has no home"));
-            assert_ne!(control.reach, Reach::Hidden, "{control:?} is hidden");
-            (control.control, home)
+        .map(|control| match control {
+            ControlHome::At {
+                control,
+                home,
+                reach,
+            } => {
+                assert_ne!(reach, Reach::Hidden, "{control:?} is hidden");
+                (control, home)
+            }
+            ControlHome::Nowhere(control) => panic!("{control:?} has no home"),
         })
         .collect()
 }
@@ -67,11 +53,6 @@ fn the_board() -> GameStateBuilder {
     seated_in_the_study()
         .with_location(location(HALLWAY).as_card("01112"))
         .with_enemy(enemy(GHOUL).as_card("01160").engaged_with(DAISY))
-}
-
-/// A prompt asking Roland to pick one of `options`.
-fn rolands_pick(prompt: &str, options: Vec<ChoiceOption>) -> InputRequest {
-    InputRequest::pick_single(prompt, options).answered_by(Responder::Investigator(ROLAND))
 }
 
 /// Roland's open-turn menu offering `options`.
@@ -103,9 +84,9 @@ fn a_fight_on_a_teammates_engaged_enemy_is_signposted_by_their_closed_tab() {
     assert_eq!(open_tab.investigator(), Some(ROLAND));
     assert_eq!(
         controls(&state, open_tab),
-        [ControlHome {
+        [ControlHome::At {
             control: Control::Option(OptionId(0)),
-            home: Some(Home::Panel(DAISY)),
+            home: Home::Panel(DAISY),
             reach: Reach::Signposted,
         }]
     );
@@ -281,22 +262,42 @@ fn the_card_modal_carries_its_cards_and_the_strip_the_pass() {
 }
 
 /// The encounter deck's cards and a discard pile's home in the card modal
-/// too.
+/// too, which is up for each choice among them.
 #[test]
 fn every_card_outside_play_homes_in_the_card_modal() {
-    for anchor in [
-        OptionTarget::EncounterDeckCard {
-            index: DeckIndex(0),
-        },
-        OptionTarget::DiscardCard {
-            investigator: ROLAND,
-            index: DiscardIndex(0),
-        },
-    ] {
+    let look = rolands_pick(
+        "Look at the encounter deck",
+        vec![
+            ChoiceOption::new(OptionId(0), "Place next").at(OptionTarget::EncounterDeckCard {
+                index: DeckIndex(0),
+            }),
+        ],
+    )
+    .at(OptionTarget::LookedAtTopOfEncounterDeck { count: 1 });
+    let game = seated_in_the_study().with_encounter_deck(["01166"]).build();
+    let take = rolands_pick(
+        "Take a card from your discard pile",
+        vec![
+            ChoiceOption::new(OptionId(0), "Take").at(OptionTarget::DiscardCard {
+                investigator: ROLAND,
+                index: DiscardIndex(0),
+            }),
+        ],
+    )
+    .at(OptionTarget::DiscardPile(ROLAND));
+    let mut discarded = seated_in_the_study().build();
+    discarded
+        .investigators
+        .get_mut(&ROLAND)
+        .expect("Roland")
+        .discard
+        .push(CardCode::new("01020"));
+
+    for (game, request) in [(game, look), (discarded, take)] {
+        let state = seen_at(TAL, game, request);
         assert_eq!(
-            home_of(the_board().build(), anchor.clone()),
-            Some(Home::CardModal),
-            "{anchor:?}"
+            reached(&state),
+            [(Control::Option(OptionId(0)), Home::CardModal)]
         );
     }
 }
@@ -506,7 +507,7 @@ fn in_a_window_two_answer_each_homes_on_their_own_strip() {
     assert_eq!(
         controls(&state, OpenTab::default().settle(&state))
             .iter()
-            .map(|control| control.reach)
+            .map(|control| control.reach())
             .collect::<Vec<_>>(),
         [
             Reach::Drawn,

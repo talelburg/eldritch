@@ -634,7 +634,7 @@ mod tests {
     use game_core::state::{
         CardInstanceId, EnemyId, GameStateBuilder, InvestigatorId, Owner as CardOwner,
     };
-    use game_core::test_support::{enemy, location, test_investigator, TEST_REGISTRIES};
+    use game_core::test_support::{enemy, location, seat, BoardLookup as _, TEST_REGISTRIES};
 
     use super::*;
 
@@ -731,36 +731,26 @@ mod tests {
     /// on an enemy somewhere else.
     #[test]
     fn an_unengaged_enemy_anchored_option_is_seen_by_the_node() {
-        let study = || location(1).name("Study");
-        let fight =
-            vec![ChoiceOption::new(OptionId(0), "Fight").at(OptionTarget::Enemy(EnemyId(100)))];
+        const STUDY: LocationId = LocationId(1);
+        const HALLWAY: LocationId = LocationId(2);
+        const GHOUL: EnemyId = EnemyId(100);
+        let study = || location(STUDY).name("Study");
+        let fight = vec![ChoiceOption::new(OptionId(0), "Fight").at(OptionTarget::Enemy(GHOUL))];
 
         let evaded = GameStateBuilder::new()
             .with_location(study())
-            .with_location(location(2).name("Hallway"))
-            .with_enemy(enemy(100).at(LocationId(1)).exhausted())
+            .with_location(location(HALLWAY).name("Hallway"))
+            .with_enemy(enemy(GHOUL).at(STUDY).exhausted())
             .build();
-        assert!(rail_has_options(
-            &evaded,
-            &evaded.locations[&LocationId(1)],
-            &fight
-        ));
-        assert!(!rail_has_options(
-            &evaded,
-            &evaded.locations[&LocationId(2)],
-            &fight
-        ));
+        assert!(rail_has_options(&evaded, evaded.location(STUDY), &fight));
+        assert!(!rail_has_options(&evaded, evaded.location(HALLWAY), &fight));
 
         let engaged = GameStateBuilder::new()
             .with_location(study())
-            .with_investigator_at(test_investigator(1), LocationId(1))
-            .with_enemy(enemy(100).engaged_with(InvestigatorId(1)))
+            .with_seat(seat(1).at(STUDY))
+            .with_enemy(enemy(GHOUL).engaged_with(InvestigatorId(1)))
             .build();
-        assert!(!rail_has_options(
-            &engaged,
-            &engaged.locations[&LocationId(1)],
-            &fight
-        ));
+        assert!(!rail_has_options(&engaged, engaged.location(STUDY), &fight));
     }
 
     /// A revealed location's clues are a badge on its card image; none is a

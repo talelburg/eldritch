@@ -313,5 +313,5 @@ An option's **anchor** is the game entity the engine ties it to: a location, an 
 _Avoid_: "Target" for the anchor in prose (it is the field's name, not the concept), and "surface" for the home (a surface holds many homes).
 
 **Signpost**:
-A closed tab's glow or "needs you" mark, saying a control's home is behind it: the glow for an option to pick in that investigator's panel, "needs you" for their strip.
+A closed tab's glow or "needs you" mark, saying a control's home is behind it: the glow for an option to pick in that investigator's panel, "needs you" for their strip and their panel alike.
 _Avoid_: "Badge" or "mark", which the tab uses for ★, ▶ and offline.

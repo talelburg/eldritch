@@ -1,7 +1,5 @@
-use game_core::engine::{OptionId, OptionTarget};
-use game_core::state::CommittedIndex;
-
-use crate::test_table::{seen_by, AGNES, ALEX, DAISY, ROLAND, SAM, TAL};
+//! What a strip carries of the live prompt: [`investigator_strip`] and
+//! [`strip_contents`].
 
 use super::*;
 
@@ -14,7 +12,7 @@ fn rolands_strip(request: InputRequest) -> Option<StripContents> {
 /// What `investigator`'s strip carries of `request` on `you`'s client, the
 /// board providing a `MultiSelect`.
 fn strip_of(
-    you: protocol::AccountId,
+    you: AccountId,
     request: InputRequest,
     investigator: InvestigatorId,
 ) -> Option<StripContents> {
@@ -24,11 +22,6 @@ fn strip_of(
 /// The labels of the options `contents` carries a button for.
 fn labels(contents: &StripContents) -> Vec<&str> {
     contents.options.iter().map(|o| o.label.as_str()).collect()
-}
-
-/// A prompt asking Roland to pick one of `options`.
-fn rolands_pick(prompt: &str, options: Vec<ChoiceOption>) -> InputRequest {
-    InputRequest::pick_single(prompt, options).answered_by(Responder::Investigator(ROLAND))
 }
 
 #[test]

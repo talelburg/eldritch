@@ -7,7 +7,7 @@
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::state::{EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId};
-use game_core::test_support::{self, enemy, location};
+use game_core::test_support::{self, enemy, location, seat};
 use leptos::prelude::Update as _;
 use leptos::task;
 use protocol::ClientMessage;
@@ -332,17 +332,22 @@ async fn mount_interactive(state: GameState, outcome: EngineOutcome) -> BoardHan
     common::mount_board(common::hello(state, outcome), &test_support::TEST_REGISTRY).await
 }
 
-/// A one-location game — the Study 01111, id 10 — with investigator 1
-/// standing on it.
-fn study_game() -> GameState {
-    let mut inv = test_support::test_investigator(1);
-    inv.current_location = Some(LocationId(10));
+/// The Study 01111, where [`study_table`] stands investigator 1.
+const STUDY: LocationId = LocationId(10);
+
+/// A one-location game — the [`STUDY`] — with investigator 1 standing on it,
+/// on their turn, still to be built.
+fn study_table() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
-        .with_location(location(10).as_card("01111"))
-        .with_investigator(inv)
-        .with_active_investigator(InvestigatorId(1))
-        .build()
+        .with_location(location(STUDY).as_card("01111"))
+        .with_seat(seat(1).at(STUDY))
+        .open_turn(InvestigatorId(1))
+}
+
+/// [`study_table`], built.
+fn study_game() -> GameState {
+    study_table().build()
 }
 
 /// The `class` attribute of the map node under `root` named `loc_name`.
@@ -363,8 +368,7 @@ fn node_class(root: &Element, loc_name: &str) -> String {
 async fn a_locations_popover_closes_while_its_menu_is_open() {
     let outcome = test_support::awaiting_pick_single_with(
         "Choose an action",
-        vec![ChoiceOption::new(OptionId(0), "Investigate")
-            .at(OptionTarget::Location(LocationId(10)))],
+        vec![ChoiceOption::new(OptionId(0), "Investigate").at(OptionTarget::Location(STUDY))],
     );
     let root = mount_interactive(study_game(), outcome).await.into_root();
     let node = map_in(&root)
@@ -409,8 +413,7 @@ async fn a_locations_popover_closes_while_its_menu_is_open() {
 async fn actionable_location_glows_opens_menu_and_submits() {
     let outcome = test_support::awaiting_pick_single_with(
         "Choose an action",
-        vec![ChoiceOption::new(OptionId(0), "Investigate")
-            .at(OptionTarget::Location(LocationId(10)))],
+        vec![ChoiceOption::new(OptionId(0), "Investigate").at(OptionTarget::Location(STUDY))],
     );
     let mut board = mount_interactive(study_game(), outcome).await;
     let root = board.root.clone();
@@ -454,14 +457,8 @@ async fn actionable_location_glows_opens_menu_and_submits() {
 /// at the Study, where investigator 1 stands: what an evaded Ghoul leaves on
 /// the map.
 fn study_game_with_an_evaded_ghoul() -> GameState {
-    let mut inv = test_support::test_investigator(1);
-    inv.current_location = Some(LocationId(10));
-    GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
-        .with_location(location(10).as_card("01111"))
-        .with_investigator(inv)
-        .with_active_investigator(InvestigatorId(1))
-        .with_enemy(enemy(100).as_card("01160").at(LocationId(10)).exhausted())
+    study_table()
+        .with_enemy(enemy(100).as_card("01160").at(STUDY).exhausted())
         .build()
 }
 

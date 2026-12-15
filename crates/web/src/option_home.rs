@@ -84,13 +84,30 @@ pub enum Reach {
 
 /// A control of the live prompt, with its home and whether it is reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ControlHome {
-    /// The control.
-    pub control: Control,
-    /// Where it is drawn, or `None` when it is drawn nowhere.
-    pub home: Option<Home>,
-    /// Whether the account answering can reach it. `Hidden` with no home.
-    pub reach: Reach,
+pub enum ControlHome {
+    /// Drawn at `home`, which the account answering reaches as `reach`.
+    At {
+        /// The control.
+        control: Control,
+        /// Where it is drawn.
+        home: Home,
+        /// Whether the account answering can reach it.
+        reach: Reach,
+    },
+    /// Drawn nowhere, so hidden.
+    Nowhere(Control),
+}
+
+impl ControlHome {
+    /// Whether the account answering can reach it: `Hidden` when it has no
+    /// home.
+    #[must_use]
+    pub fn reach(self) -> Reach {
+        match self {
+            ControlHome::At { reach, .. } => reach,
+            ControlHome::Nowhere(_) => Reach::Hidden,
+        }
+    }
 }
 
 /// Where `option` of the live prompt is drawn, for the account answering:
@@ -166,20 +183,27 @@ fn strip_home(state: &ClientState, investigator: Option<InvestigatorId>) -> Opti
     let Some(EngineOutcome::AwaitingInput { request, .. }) = &state.outcome else {
         return None;
     };
-    let strip = match request.responder {
-        Responder::Investigator(id) | Responder::Lead(id) => Some(id),
-        Responder::Several => investigator.or_else(|| first_holder(state, request)),
-    };
-    strip.map(Home::Strip)
+    // Only a window several answer offers an option to one of them; the
+    // first asked is the one the store answers for when an answer names no
+    // one.
+    investigator
+        .filter(|_| request.responder == Responder::Several)
+        .or_else(|| asked(state, request).first().copied())
+        .map(Home::Strip)
 }
 
-/// The first investigator holding an option of `request` that this account
-/// holds: the one the store answers for when an answer names no one.
-fn first_holder(state: &ClientState, request: &InputRequest) -> Option<InvestigatorId> {
-    request
-        .holders()
-        .into_iter()
-        .find(|holder| state.holds(*holder))
+/// This account's investigators that `request` asks, in prompt order: its
+/// one responder, or in a window several answer, every holder of an option
+/// this account holds.
+fn asked(state: &ClientState, request: &InputRequest) -> Vec<InvestigatorId> {
+    match request.responder {
+        Responder::Investigator(id) | Responder::Lead(id) => vec![id],
+        Responder::Several => request
+            .holders()
+            .into_iter()
+            .filter(|holder| state.holds(*holder))
+            .collect(),
+    }
 }
 
 /// Every control of the live prompt this account may answer, with its home
@@ -204,50 +228,44 @@ pub fn controls(state: &ClientState, open_tab: OpenTab) -> Vec<ControlHome> {
         .iter()
         .map(|option| (Control::Option(option.id), home(option, state)))
         .collect();
-    let confirm = match (request.kind, &request.target) {
+    match (request.kind, &request.target) {
         (InputKind::Confirm, None) if skill_test_panel::acknowledge_is_live(state) => {
-            Some(Some(Home::SkillTestPanel))
+            homes.push((Control::Confirm, Some(Home::SkillTestPanel)));
         }
         (InputKind::PickMultiple(_) | InputKind::Assign(_), _) | (InputKind::Confirm, None) => {
-            Some(first_strip)
+            homes.push((Control::Confirm, first_strip));
         }
-        (InputKind::Confirm, Some(OptionTarget::EncounterDeck)) => Some(Some(Home::ScenarioRow)),
+        (InputKind::Confirm, Some(OptionTarget::EncounterDeck)) => {
+            homes.push((Control::Confirm, Some(Home::ScenarioRow)));
+        }
         // No other surface draws a Confirm's button.
-        (InputKind::Confirm, Some(_)) => Some(None),
-        (InputKind::PickSingle, _) => None,
-    };
-    homes.extend(confirm.map(|home| (Control::Confirm, home)));
+        (InputKind::Confirm, Some(_)) => homes.push((Control::Confirm, None)),
+        // A single pick has no Confirm.
+        (InputKind::PickSingle, _) => {}
+    }
     if request.skippable {
-        let passes = match request.responder {
-            Responder::Investigator(id) | Responder::Lead(id) => vec![id],
-            Responder::Several => request
-                .holders()
-                .into_iter()
-                .filter(|holder| state.holds(*holder))
-                .collect(),
-        };
         homes.extend(
-            passes
+            asked(state, &request)
                 .into_iter()
                 .map(|id| (Control::Pass(id), Some(Home::Strip(id)))),
         );
     }
     homes
         .into_iter()
-        .map(|(control, home)| ControlHome {
-            control,
-            home,
-            reach: reach(state, &placed, home),
+        .map(|(control, home)| match home {
+            Some(home) => ControlHome::At {
+                control,
+                home,
+                reach: reach(state, &placed, home),
+            },
+            None => ControlHome::Nowhere(control),
         })
         .collect()
 }
 
 /// Whether the account answering can reach `home`, with the prompt `placed`.
-fn reach(state: &ClientState, placed: &PromptLayout, home: Option<Home>) -> Reach {
+fn reach(state: &ClientState, placed: &PromptLayout, home: Home) -> Reach {
     let drawn_if = |mounted: bool| if mounted { Reach::Drawn } else { Reach::Hidden };
-    let Some(home) = home else {
-        return Reach::Hidden;
-    };
     match home {
         Home::Panel(investigator) if placed.open_investigator == Some(investigator) => Reach::Drawn,
         Home::Panel(investigator) => {
@@ -377,8 +395,9 @@ pub fn investigator_strip(
 /// What one strip carries of `request`, the live prompt as this account may
 /// answer it.
 ///
-/// `None` when it has nothing to say and nothing to offer. `multi_select` is whether the board provides the `MultiSelect` a
-/// `PickMultiple`'s Confirm submits.
+/// `None` when it has nothing to say and nothing to offer. `multi_select` is
+/// whether the board provides the `MultiSelect` a `PickMultiple`'s Confirm
+/// submits.
 #[must_use]
 pub fn strip_contents(
     state: &ClientState,
@@ -463,6 +482,3 @@ pub fn strip_contents(
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod home_tests;

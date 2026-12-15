@@ -4,6 +4,9 @@
 //! Tal holds Roland Banks, the lead, and Agnes Baker. Sam holds Daisy Walker,
 //! Jo holds Wendy Adams, and Alex is a viewer. The ids differ from the seating
 //! order, so a test can tell the two apart.
+//!
+//! `tests/integration/tabs.rs` keeps its own copy of the members and the
+//! assignment: an integration test can't reach a `cfg(test)` module.
 
 use std::collections::BTreeSet;
 

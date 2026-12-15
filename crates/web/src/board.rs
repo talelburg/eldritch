@@ -130,9 +130,7 @@ fn Dock() -> impl IntoView {
         store.with(|s| prompt_layout::layout(s, open_tab))
     });
     let open = Memo::new(move |_| placed.with(|p| p.open_investigator));
-    let tabs = Memo::new(move |_| {
-        placed.with(|p| store.with(|s| s.game.as_ref().map(|game| tabs_shown(s, game, p))))
-    });
+    let tabs = Memo::new(move |_| placed.with(|p| store.with(|s| tabs_shown(s, p))));
     let panel = move |investigator: InvestigatorId| {
         let shown = Memo::new(move |_| {
             placed.with(|p| store.with(|s| panel_shown(s, cards, p, investigator)))
@@ -165,10 +163,11 @@ struct TabShown {
     open: bool,
 }
 
-/// What the tabs over the dock show of `game`, from `placed`'s tabs, on the
-/// client `s`.
-fn tabs_shown(s: &ClientState, game: &GameState, placed: &PromptLayout) -> Vec<TabShown> {
-    placed
+/// What the tabs over the dock show, from `placed`'s tabs, on the client `s`:
+/// `None` before it has a game.
+fn tabs_shown(s: &ClientState, placed: &PromptLayout) -> Option<Vec<TabShown>> {
+    let game = s.game.as_ref()?;
+    let shown = placed
         .tabs
         .iter()
         .map(|&tab| {
@@ -182,7 +181,8 @@ fn tabs_shown(s: &ClientState, game: &GameState, placed: &PromptLayout) -> Vec<T
                 open: placed.open_investigator == Some(investigator),
             }
         })
-        .collect()
+        .collect();
+    Some(shown)
 }
 
 /// The tabs over the dock: see [`Dock`].
