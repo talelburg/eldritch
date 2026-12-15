@@ -216,7 +216,6 @@ fn board_seating(mine: Seat) -> GameState {
         .with_enemy(nearby.engaged_with(MINE))
         .with_enemy(distant)
         .with_active_investigator(MINE)
-        .with_seating([MINE, NEIGHBOUR, STRANGER])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_act_deck([act(ACT, 99)])
         .with_agenda_deck([agenda(AGENDA, 99)])
