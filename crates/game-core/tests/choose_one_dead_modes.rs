@@ -27,7 +27,7 @@ use game_core::{assert_event, assert_no_event};
 
 /// A synthetic in-play card with no text of its own: the source the modal
 /// heal resolves under, so its prompt has a card to anchor to.
-const SOURCE: &str = "MOCK-664";
+const SOURCE: &str = "_dm_source";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -66,9 +66,9 @@ fn board(damage: u8, horror: u8) -> GameState {
         .build()
 }
 
-/// Resolve the modal heal at the turn menu with the in-play [`SOURCE`] as its
-/// source, resting at its test's commit window.
-fn resolve(state: GameState) -> TestSession {
+/// Open a session on `state` and resolve the modal heal at the turn menu with
+/// the in-play [`SOURCE`] as its source, resting at its test's commit window.
+fn start_modal_heal(state: GameState) -> TestSession {
     let source = AbilitySource::InPlay(state.in_play(INV, SOURCE));
     TestSession::new(state, TEST_REGISTRIES).resolve_in(
         EvalContext::for_controller_with_source(INV, source),
@@ -78,7 +78,7 @@ fn resolve(state: GameState) -> TestSession {
 
 /// Resolve the modal heal and commit nothing to its test.
 fn resolve_through_the_test(state: GameState) -> ApplyResult {
-    resolve(state).commit(&[]).finish()
+    start_modal_heal(state).commit(&[]).finish()
 }
 
 /// The control: with damage to heal the modal `on_success` has a live mode, so
@@ -133,7 +133,7 @@ fn a_modal_on_success_keeps_its_source_cards_anchor_across_the_test() {
     // Both modes live, so the ChooseOne suspends instead of auto-resolving.
     let state = board(2, 2);
     let card = state.in_play(INV, SOURCE);
-    let session = resolve(state).commit(&[]);
+    let session = start_modal_heal(state).commit(&[]);
     // The session rests at the `on_success` ChooseOne.
     let request = session.prompt();
     assert_eq!(

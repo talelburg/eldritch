@@ -296,33 +296,26 @@ fn test_activating(state: GameState, card: CardInstanceId, difficulty: i8) -> Te
     )
 }
 
-/// Run a willpower test against `difficulty` on a board with nothing to play,
-/// resolving `effect` at its commit window (before ST.3) and committing
-/// nothing. The test resolves back to the turn menu.
-fn test_resolving(state: GameState, effect: &Effect, difficulty: i8) -> TestSession {
-    let session = TestSession::new(state, registries())
-        .test_skill(INV, SkillKind::Willpower, difficulty)
-        .resolve(INV, effect)
-        .commit(&[]);
-    session.assert_at_turn_menu(INV);
-    session
-}
-
-/// The board every [`test_resolving`] test runs on: nothing in play or in
-/// hand, and a single-`Numeric(0)` chaos bag.
-fn empty_board() -> (GameState, InvestigatorId) {
-    board_with(&[], &[], ChaosBag::new([ChaosToken::Numeric(0)]))
-}
-
 /// Run a willpower test against `difficulty` on a board with nothing to play
-/// or commit: no player window opens, and the test resolves through an empty
-/// commit back to the turn menu.
-fn test_with_nothing_to_play(state: GameState, difficulty: i8) -> TestSession {
-    let session = TestSession::new(state, registries())
-        .test_skill(INV, SkillKind::Willpower, difficulty)
-        .commit(&[]);
+/// or commit, resolving each of `effects` in turn at its commit window (before
+/// ST.3) and committing nothing. With no effects no player window opens, and
+/// the test resolves straight through. Either way it resolves back to the turn
+/// menu.
+fn test_resolving(state: GameState, effects: &[Effect], difficulty: i8) -> TestSession {
+    let session = effects.iter().fold(
+        TestSession::new(state, registries()).test_skill(INV, SkillKind::Willpower, difficulty),
+        |session, effect| session.resolve(INV, effect),
+    );
+    let session = session.commit(&[]);
     session.assert_at_turn_menu(INV);
     session
+}
+
+/// The board the auto-resolve tests that latch by effect run on: nothing in
+/// play or in hand, and a single-`Numeric(0)` chaos bag.
+fn empty_board() -> GameState {
+    let (state, _) = board_with(&[], &[], ChaosBag::new([ChaosToken::Numeric(0)]));
+    state
 }
 
 /// *"the investigator's total skill value for that test is considered 0"* —
@@ -330,10 +323,10 @@ fn test_with_nothing_to_play(state: GameState, difficulty: i8) -> TestSession {
 /// 3**, which an "if you fail by 2 or more" clause on the same test reads.
 #[test]
 fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
-    let (state, id) = empty_board();
+    let state = empty_board();
     let session = test_resolving(
         state,
-        &dsl::auto_resolve(Determination::AutomaticFailure),
+        &[dsl::auto_resolve(Determination::AutomaticFailure)],
         3,
     );
 
@@ -346,7 +339,7 @@ fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
             total: 0,
             difficulty: 3,
             by: 3,
-        } if *investigator == id
+        } if *investigator == INV
     );
     assert_no_event!(session.events(), Event::SkillTestSucceeded { .. });
 }
@@ -377,13 +370,13 @@ fn a_card_latched_automatic_success_passes_a_test_it_would_have_lost() {
 /// Automatic failure beats automatic success. Latched failure-first.
 #[test]
 fn automatic_failure_beats_automatic_success_latched_failure_first() {
-    let (state, _) = empty_board();
+    let state = empty_board();
     let session = test_resolving(
         state,
-        &dsl::seq([
+        &[dsl::seq([
             dsl::auto_resolve(Determination::AutomaticFailure),
             dsl::auto_resolve(Determination::AutomaticSuccess),
-        ]),
+        ])],
         3,
     );
 
@@ -404,13 +397,13 @@ fn automatic_failure_beats_automatic_success_latched_failure_first() {
 /// suppression would pass the test above and fail this one.
 #[test]
 fn automatic_failure_beats_automatic_success_latched_success_first() {
-    let (state, _) = empty_board();
+    let state = empty_board();
     let session = test_resolving(
         state,
-        &dsl::seq([
+        &[dsl::seq([
             dsl::auto_resolve(Determination::AutomaticSuccess),
             dsl::auto_resolve(Determination::AutomaticFailure),
-        ]),
+        ])],
         3,
     );
 
@@ -585,7 +578,7 @@ fn the_latch_event_names_the_determination_and_its_source() {
 #[test]
 fn the_auto_fail_token_latches_no_second_event() {
     let (state, _) = board_with(&[], &[], ChaosBag::new([ChaosToken::AutoFail]));
-    let session = test_with_nothing_to_play(state, 3);
+    let session = test_resolving(state, &[], 3);
 
     assert_event!(
         session.events(),
@@ -645,7 +638,7 @@ fn a_skipped_draw_pushes_no_chaos_symbol_effects() {
 #[test]
 fn the_symbol_effects_still_run_when_nothing_is_latched() {
     let (state, _) = board_with(&[], &[], ChaosBag::new([ChaosToken::Skull]));
-    let session = test_with_nothing_to_play(state, 9);
+    let session = test_resolving(state, &[], 9);
 
     assert_event!(
         session.events(),
@@ -668,7 +661,7 @@ fn the_symbol_effects_still_run_when_nothing_is_latched() {
 #[test]
 fn a_determination_from_the_revealed_token_skips_nothing() {
     let (state, _) = board_with(&[], &[], ChaosBag::new([ChaosToken::AutoFail]));
-    let session = test_with_nothing_to_play(state, 3);
+    let session = test_resolving(state, &[], 3);
 
     assert_event!(
         session.events(),
