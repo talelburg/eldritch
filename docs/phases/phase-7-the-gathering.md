@@ -315,7 +315,7 @@ shipped card pairs those two in that order and because `reject_incompatible_cost
 doesn't know about uses-depletion. Costs now re-resolve the source by its
 `CardInstanceId` through a single `require_source_in_play` gate, and a source that has
 left play produces a rejection rather than silently addressing whichever card slid into
-the vacated slot — verified by a mock-registry test (`crates/game-core/tests/discard_self.rs`)
+the vacated slot — verified by a mock-registry test (`crates/game-core/tests/integration/discard_self.rs`)
 that, before the fix, exhausted the *neighbour*. It was hand-rolled when written and
 installs through the shared `MockRegistry` builder since #875. Ordered first because every remaining ticket under #695 adds
 a source with no position in any collection (a location, an enemy, the act, the
@@ -876,7 +876,7 @@ window above the `SkillTest`, then the `SkillTest`, then a forced run beneath �
 driver distinguishes "above" from "below". Reaction/forced windows resume via
 `PickSingle(OptionId)`. The `when → at → after` axis is a `Continuation::EmitEvent`/
 `TimingPoint` coordinator that re-scans each cell fresh (the per-cell re-scan,
-`tests/round_end_rescan.rs`). **Every** triggering condition walks that sequence
+`tests/integration/round_end_rescan.rs`). **Every** triggering condition walks that sequence
 (#702 ✅ shipped, PR #712), not just the round end — a cell is populated iff the
 per-cell scan finds something in it, so there is no per-condition table of which
 cells a condition supports. The condition's own resolution is step 2 of the walk

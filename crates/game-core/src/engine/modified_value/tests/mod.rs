@@ -22,7 +22,7 @@ mod sweep;
 
 /// The probe codes' abilities, a small hardcoded set keeping these tests
 /// isolated from the cards crate — a query takes its registry by argument.
-/// Named to match `tests/modified_value.rs`'s mocks, which cover the same
+/// Named to match `tests/integration/modified_value.rs`'s mocks, which cover the same
 /// sweep from the integration side. [`mock_registry`] layers them over the
 /// unit-test registry, so a `TEST_INV` seat's printed capacity reads.
 fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
