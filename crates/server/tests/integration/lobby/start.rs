@@ -5,6 +5,7 @@
 //! Start seats real investigators with their default decks.
 
 use cards::decks::WeaknessChoice;
+use cards::impls::silver_twilight_acolyte;
 use game_core::action::RosterEntry;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
@@ -149,7 +150,9 @@ async fn a_random_weakness_pick_is_stored_drawing_one_random_basic_weakness() {
     assert_eq!(roster[0].investigator.as_str(), ROLAND);
     assert_eq!(roster[0].random_basic_weaknesses, 1);
     assert!(
-        !roster[0].deck.contains(&CardCode::new("01102")),
+        !roster[0]
+            .deck
+            .contains(&CardCode::new(silver_twilight_acolyte::CODE)),
         "his default deck's fixed weakness, Silver Twilight Acolyte 01102, is left out"
     );
 }

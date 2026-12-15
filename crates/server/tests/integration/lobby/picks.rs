@@ -1,6 +1,7 @@
 //! Taking and giving up picks: every member sees each change live, and a
 //! refused command is answered to its sender alone.
 
+use cards::impls::automatic_45;
 use game_core::state::CardCode;
 use protocol::lobby::LobbyRefusal;
 use protocol::ClientMessage;
@@ -94,11 +95,11 @@ async fn a_take_of_an_investigator_with_no_default_deck_is_refused() {
     let TwoMembers { mut sam_ws, .. } = tal_and_sam().await;
 
     // .45 Automatic: a card, but no investigator with a default deck.
-    take(&mut sam_ws, "01016").await;
+    take(&mut sam_ws, automatic_45::CODE).await;
     assert_eq!(
         recv_refusal(&mut sam_ws).await,
         LobbyRefusal::NotInPool {
-            investigator: CardCode::new("01016"),
+            investigator: CardCode::new(automatic_45::CODE),
         }
     );
 }
