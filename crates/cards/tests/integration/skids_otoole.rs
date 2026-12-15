@@ -15,20 +15,21 @@
 //! investigator to lose one or more actions, that investigator has that many
 //! fewer standard actions to take that turn"*.
 
+use crate::common::lose;
 use cards::impls::{
     ancient_evils, beat_cop, emergency_cache, frozen_in_fear, holy_rosary, overpower, paranoia,
     rise_of_the_ghouls, skids_otoole, unexpected_courage,
 };
 use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{self, ActionsAvailable, EngineOutcome, OptionTarget};
+use game_core::engine::{self, ActionsAvailable, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
     AbilityAddress, AbilitySource, ChaosBag, ChaosToken, CommittedIndex, EnemyId, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Phase,
 };
 use game_core::test_support::{
-    self, enemy, location, seat, AnyKind, BoardLookup as _, Printed, Seat, TestSession,
+    enemy, location, seat, AnyKind, BoardLookup as _, Printed, Seat, TestSession,
 };
 
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
@@ -93,23 +94,6 @@ fn resources(state: &GameState) -> u8 {
 
 fn menu(session: &TestSession) -> Vec<TurnAction> {
     enumerate::legal_actions(session.state(), TEST_REGISTRIES.cards)
-}
-
-/// Run `NativeCx::lose_actions` for him, as Blinding Light 01066's *"lose 1
-/// action this turn"* does.
-fn lose(session: TestSession, count: u8) -> TestSession {
-    session.edit_state(|state| {
-        let (outcome, _) = test_support::run_native(
-            state,
-            TEST_REGISTRIES.cards,
-            |cx, _| {
-                cx.lose_actions(INV, count);
-                EngineOutcome::Done
-            },
-            &engine::EvalContext::for_controller(INV),
-        );
-        assert!(matches!(outcome, EngineOutcome::Done));
-    })
 }
 
 /// *"spend 2 resources: You may take an additional action this turn."* A
@@ -267,7 +251,7 @@ fn the_ability_is_not_offered_once_his_turn_is_ending() {
 fn losing_actions_takes_the_standard_ones_first() {
     let session = staged(skids()).session();
     let buy = buy(session.state());
-    let session = lose(session.take(&buy), 1);
+    let session = lose(session.take(&buy), INV, 1);
     assert_eq!(actions(session.state()), 3);
     assert_eq!(
         standard_actions(session.state()),
@@ -275,11 +259,11 @@ fn losing_actions_takes_the_standard_ones_first() {
         "a standard action lost"
     );
 
-    let session = lose(session, 2);
+    let session = lose(session, INV, 2);
     assert_eq!(actions(session.state()), 1, "the additional action is left");
     assert_eq!(standard_actions(session.state()), 0);
 
-    let session = lose(session, 1);
+    let session = lose(session, INV, 1);
     assert_eq!(actions(session.state()), 0);
 }
 

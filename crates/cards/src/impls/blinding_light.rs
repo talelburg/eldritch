@@ -43,7 +43,10 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
 /// *"If you succeed, deal 1 damage to the enemy just evaded."*
 const DAMAGE_EVADED: &str = "01066:damage-evaded";
 /// *"… lose 1 action this turn."*
-const LOSE_ACTION: &str = "01066:lose-action";
+///
+/// Public so a test can lose an action the way the card does, by resolving
+/// `dsl::native(LOSE_ACTION)`; the native fn itself stays private.
+pub const LOSE_ACTION: &str = "01066:lose-action";
 
 /// On play, an Evade testing `[willpower]` in place of `[agility]`: 1 damage
 /// to the evaded enemy on success, and 1 action lost if a non-elder-sign symbol
