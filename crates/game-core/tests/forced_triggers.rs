@@ -150,7 +150,7 @@ fn never(_: &GameState, _: &EvalContext) -> bool {
 
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV` rides `build`'s composed `metadata_for_test_inv`, so capacity
+        // `TEST_INV` rides `build`'s base, `TEST_REGISTRY`, so capacity
         // reads (`max_health()` / `max_sanity()`) work under this registry.
         cards: MockRegistry::new()
             .with_abilities(HORROR_ATTIC, || {

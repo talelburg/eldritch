@@ -334,7 +334,7 @@ fn assert_out_of_reach(source: impl FnOnce(&GameState) -> AbilitySource, why: &s
 /// The binary's one mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV`'s metadata rides `build`'s composed `metadata_for_test_inv`.
+        // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.
         cards: MockRegistry::new()
             .with_abilities(HALL, probe_abilities)
             .with_abilities(CULTIST, probe_abilities)

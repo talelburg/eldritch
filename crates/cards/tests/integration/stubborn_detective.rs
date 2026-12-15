@@ -27,7 +27,9 @@
 //! defeat an enemy: Discover 1 clue at your location. (Limit once per round.)
 //! / \[`elder_sign`\] effect: +1 for each clue on your location."*
 
-use card_dsl::dsl::{self, Ability, GrantTarget, InvestigatorTarget, SkillTestKind};
+use std::sync::LazyLock;
+
+use card_dsl::dsl::{self, GrantTarget, InvestigatorTarget, SkillTestKind};
 use cards::impls::{emergency_cache, roland_banks, stubborn_detective};
 use cards::TEST_REGISTRY;
 use game_core::card_registry::CardRegistry;
@@ -41,6 +43,7 @@ use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind,
 };
+use game_core::test_support::MockRegistry;
 use game_core::test_support::{enemy, location, seat, Printed, Seat, StagedEnemy, TestSession};
 
 use game_core::{assert_event, assert_no_event};
@@ -61,31 +64,32 @@ const D: LocationId = LocationId(4);
 const DETECTIVE: EnemyId = EnemyId(50);
 const GHOUL: EnemyId = EnemyId(60);
 
-fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    if code.as_str() == GRANTS_ROLAND {
-        return Some(vec![dsl::constant(dsl::grant(
-            GrantTarget::Card(roland_banks::CODE.to_owned()),
-            None,
-            vec![dsl::activated(
-                1,
-                Vec::new(),
-                dsl::gain_resources(InvestigatorTarget::You, 1),
-            )],
-        ))]);
-    }
-    TEST_REGISTRY.abilities_for(code)
+/// [`cards::TEST_REGISTRY`] with this file's probe granter layered over it.
+fn cards() -> &'static CardRegistry {
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        MockRegistry::new()
+            .with_abilities(GRANTS_ROLAND, || {
+                vec![dsl::constant(dsl::grant(
+                    GrantTarget::Card(roland_banks::CODE.to_owned()),
+                    None,
+                    vec![dsl::activated(
+                        1,
+                        Vec::new(),
+                        dsl::gain_resources(InvestigatorTarget::You, 1),
+                    )],
+                ))]
+            })
+            .over(&TEST_REGISTRY)
+    });
+    *CARDS
 }
 
-/// [`cards::TEST_REGISTRY`] with this file's probe granter composed in.
-const CARDS: CardRegistry = CardRegistry {
-    abilities_for,
-    ..TEST_REGISTRY
-};
-
-const REGISTRIES: Registries = Registries {
-    cards: &CARDS,
-    scenarios: &ScenarioRegistry::EMPTY,
-};
+fn registries() -> Registries {
+    Registries {
+        cards: cards(),
+        scenarios: &ScenarioRegistry::EMPTY,
+    }
+}
 
 /// The printed Stubborn Detective at `at`, owned by `bearer`, ready. A test
 /// that only needs his constant stages him exhausted, so nothing engages him
@@ -105,7 +109,7 @@ fn a_ghoul() -> StagedEnemy {
 /// HERE and THERE, connected, two clues on each; a chaos bag of `token`.
 fn two_rooms(token: ChaosToken) -> GameStateBuilder {
     GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE).clues(2).connections([THERE]))
         .with_location(location(THERE).clues(2).connections([HERE]))
         .with_chaos_bag(ChaosBag::new([token]))
@@ -155,7 +159,7 @@ fn elder_sign_test(session: TestSession) -> TestSession {
 #[test]
 fn rolands_reaction_is_not_offered_with_the_detective_at_his_location() {
     let session = fight(
-        TestSession::new(roland_engaged_with_a_ghoul(HERE), REGISTRIES),
+        TestSession::new(roland_engaged_with_a_ghoul(HERE), registries()),
         INV,
         GHOUL,
     );
@@ -173,7 +177,7 @@ fn rolands_reaction_is_not_offered_with_the_detective_at_his_location() {
 #[test]
 fn rolands_reaction_is_offered_with_the_detective_elsewhere() {
     let at_window = fight(
-        TestSession::new(roland_engaged_with_a_ghoul(THERE), REGISTRIES),
+        TestSession::new(roland_engaged_with_a_ghoul(THERE), registries()),
         INV,
         GHOUL,
     );
@@ -271,7 +275,7 @@ fn a_second_investigator_at_his_location_is_blanked_too() {
         .open_turn(OTHER)
         .build();
 
-    let session = fight(TestSession::new(state, REGISTRIES), OTHER, GHOUL);
+    let session = fight(TestSession::new(state, registries()), OTHER, GHOUL);
 
     assert_event!(
         session.events(),
@@ -287,7 +291,7 @@ fn a_second_investigator_at_his_location_is_blanked_too() {
 #[test]
 fn a_granted_ability_on_a_blanked_investigator_still_works() {
     let session = GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE).code(GRANTS_ROLAND).connections([THERE]))
         .with_seat(seat(INV.0).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(the_detective(HERE, INV).exhausted())
@@ -306,7 +310,7 @@ fn a_granted_ability_on_a_blanked_investigator_still_works() {
             sub: 0,
         },
     };
-    assert!(enumerate::legal_actions(session.state(), &CARDS).contains(&activation));
+    assert!(enumerate::legal_actions(session.state(), cards()).contains(&activation));
     let before = session.state().investigators[&INV].resources;
 
     let session = session.take(&activation);
@@ -324,7 +328,7 @@ fn skills_health_sanity_and_traits_read_unchanged_while_blanked() {
     let read = |quantity| {
         modified_value(
             &state,
-            &CARDS,
+            cards(),
             ModifierTarget::Investigator(INV),
             quantity,
             ReadContext::DuringTest(SkillTestKind::Plain),
@@ -338,7 +342,7 @@ fn skills_health_sanity_and_traits_read_unchanged_while_blanked() {
     assert_eq!(read(ModifiedQuantity::MaxSanity), 5);
     let card = &state.investigators[&INV].investigator_card.code;
     assert_eq!(
-        CARDS
+        cards()
             .metadata_for(card)
             .expect("Roland in the corpus")
             .traits,
@@ -358,7 +362,7 @@ fn rolands_reaction_is_offered_after_he_defeats_the_detective() {
         .open_turn(INV)
         .build();
 
-    let at_window = fight(TestSession::new(state, REGISTRIES), INV, DETECTIVE);
+    let at_window = fight(TestSession::new(state, registries()), INV, DETECTIVE);
     assert_event!(
         at_window.events(),
         Event::EnemyDefeated { enemy, .. } if *enemy == DETECTIVE
@@ -381,7 +385,7 @@ fn rolands_reaction_is_offered_after_he_defeats_the_detective() {
 #[test]
 fn drawn_by_its_bearer_it_spawns_engaged_with_them() {
     let session = GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE))
         .with_seat(
             seat(INV.0)
@@ -410,7 +414,7 @@ fn drawn_by_its_bearer_it_spawns_engaged_with_them() {
 /// has the round's last turn open, the bearer having taken theirs.
 fn hunting(bearer: Seat, other: Seat) -> TestSession {
     GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE).connections([THERE]))
         .with_location(location(THERE).connections([HERE, C]))
         .with_location(location(C).connections([THERE, D]))

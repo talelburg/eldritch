@@ -108,7 +108,7 @@ fn trauma(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV` rides `build`'s composed `metadata_for_test_inv`, so
+        // `TEST_INV` rides `build`'s base, `TEST_REGISTRY`, so
         // `max_health()` resolves for the fixture investigator.
         cards: MockRegistry::new()
             .with_card(metadata(WEAKNESS, true))

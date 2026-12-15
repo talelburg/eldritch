@@ -1,29 +1,31 @@
+use std::sync::LazyLock;
+
 use super::*;
 use card_dsl::dsl::{EventPattern, EventTiming};
 
 use crate::engine::enumerate::TurnAction;
 use crate::engine::Registries;
 use crate::scenario::ScenarioRegistry;
+use crate::test_support::MockRegistry;
 
 /// `[reaction]` when its controller would discover clues: gain 1 resource. It
 /// exists only to open a `when` window on a discovery; no test takes it.
 const WHEN_DISCOVERY_REACTION: &str = "_le_when_discovery_reaction";
 
 /// The test registry, plus [`WHEN_DISCOVERY_REACTION`].
-const PROBES: CardRegistry = CardRegistry {
-    metadata_for: test_support::metadata_for_test_inv,
-    abilities_for: probe_abilities_for,
-    ..CardRegistry::EMPTY
-};
-
-fn probe_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    (code.as_str() == WHEN_DISCOVERY_REACTION).then(|| {
-        vec![dsl::reaction_on_event(
-            EventPattern::DiscoverClues,
-            EventTiming::When,
-            dsl::gain_resources(InvestigatorTarget::You, 1),
-        )]
-    })
+fn probes() -> &'static CardRegistry {
+    static PROBES: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        MockRegistry::new()
+            .with_abilities(WHEN_DISCOVERY_REACTION, || {
+                vec![dsl::reaction_on_event(
+                    EventPattern::DiscoverClues,
+                    EventTiming::When,
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .build()
+    });
+    *PROBES
 }
 
 /// `Effect::Cancel` cancels the condition whose `when` cell is open: resolved
@@ -39,7 +41,7 @@ fn probe_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
 fn cancel_effect_cancels_the_condition_in_its_when_cell() {
     let session = GameStateBuilder::new()
         .with_registries(Registries {
-            cards: &PROBES,
+            cards: probes(),
             scenarios: &ScenarioRegistry::EMPTY,
         })
         .with_location(location(HERE).clues(2))

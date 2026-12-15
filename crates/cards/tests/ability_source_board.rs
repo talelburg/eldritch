@@ -157,7 +157,7 @@ fn assert_offered_and_activatable(state: GameState, source: AbilitySource, why: 
 /// The binary's one mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV`'s metadata rides `build`'s composed `metadata_for_test_inv`.
+        // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.
         cards: MockRegistry::new()
             .with_abilities(ACT_ONE, probe_abilities)
             .with_abilities(ACT_TWO, probe_abilities)

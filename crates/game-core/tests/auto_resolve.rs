@@ -152,7 +152,7 @@ fn mock_module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
 
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV` rides `build`'s composed `metadata_for_test_inv`: the symbol
+        // `TEST_INV` rides `build`'s base, `TEST_REGISTRY`: the symbol
         // token's damage reads the tester's `max_health()` through the registry,
         // which would otherwise not know the fixture investigator's card.
         cards: MockRegistry::new()

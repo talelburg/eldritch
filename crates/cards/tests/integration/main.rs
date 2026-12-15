@@ -1,10 +1,8 @@
 //! The cards crate's integration tests, built as one test binary.
 //!
 //! Each file in this directory is a module of the binary, and `common` holds
-//! the helpers they share. A test that builds a `MockRegistry` stays a
-//! top-level file under `tests/` instead, its own binary: the mock's tables
-//! live in one process-wide `OnceLock`, so a second mock in the same process
-//! panics.
+//! the helpers they share. A `MockRegistry` is a value a test builds, so a test
+//! that builds one can be a module here too.
 
 mod abandoned_and_alone;
 mod act_advancement;
@@ -86,6 +84,7 @@ mod magnifying_glass;
 mod medical_texts;
 mod mind_over_matter;
 mod mob_enforcer;
+mod mock_over_corpus;
 mod mythos_phase;
 mod nested_sequences;
 mod neutral_cards;

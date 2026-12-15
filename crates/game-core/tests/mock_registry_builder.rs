@@ -1,9 +1,5 @@
-//! [`MockRegistry`] — the shared builder for a test binary's mock card
-//! registry. Composition of the standard lookups and per-slot dispatch.
-//!
-//! An integration binary rather than an in-crate `#[cfg(test)]` module because
-//! a process builds one mock ([`MockRegistry::build`] panics on a second), and
-//! this binary's is the one under test.
+//! [`MockRegistry`] — the builder for a test's mock card registry: layering
+//! over a base, the shadow check, and per-lookup dispatch.
 //!
 //! The probe cards below are local to this file, per ADR 0016 — the builder
 //! ships no named ones.
@@ -13,7 +9,7 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
-use game_core::card_registry::{self, NativeEffectFn};
+use game_core::card_registry::{CardRegistry, NativeEffectFn, Playability};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::{CardCode, GameState};
@@ -78,8 +74,8 @@ fn probe_condition(_state: &GameState, _ctx: &EvalContext) -> bool {
 }
 
 /// The binary's one mock, built once on first use.
-fn registry() -> &'static card_registry::CardRegistry {
-    static CARDS: LazyLock<&'static card_registry::CardRegistry> = LazyLock::new(|| {
+fn registry() -> &'static CardRegistry {
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
         MockRegistry::new()
             .with_card(probe_metadata(PROBE))
             .with_abilities(PROBE, front_ability)
@@ -108,7 +104,7 @@ fn unregistered_code_resolves_to_nothing() {
     assert!(registry().back_abilities_for(&unknown).is_none());
 }
 
-/// The builder composes `metadata_for_test_inv`, so a binary that uses
+/// `build` layers over `TEST_REGISTRY`, so a test that uses
 /// `test_investigator` gets capacity lookups served without registering
 /// `TEST_INV` itself.
 #[test]
@@ -119,7 +115,7 @@ fn build_composes_the_test_investigator_lookup() {
     assert_eq!(meta.code, TEST_INV);
 }
 
-/// And it composes `abilities_for_terminal`, so an act/agenda deck ending in a
+/// And `TEST_REGISTRY` holds the terminal records, so an act/agenda deck ending in a
 /// `terminal_code` card gets its reverse served.
 #[test]
 fn build_composes_the_terminal_card_abilities() {
@@ -160,4 +156,109 @@ fn native_tags_dispatch_per_slot() {
     assert!(registry().native_condition_for(EFFECT_TAG).is_none());
     assert!(registry().native_condition_for(CONDITION_TAG).is_some());
     assert!(registry().native_effect_for("_mrb:missing").is_none());
+}
+
+/// A mock layered over another serves its own probe and falls through to the
+/// base's.
+#[test]
+fn a_mock_over_a_base_serves_both_layers() {
+    let layered = MockRegistry::new()
+        .with_card(probe_metadata("_mrb_upper"))
+        .over(registry());
+    assert!(layered.metadata_for(&CardCode::new("_mrb_upper")).is_some());
+    assert!(layered.metadata_for(&CardCode::new(PROBE)).is_some());
+    assert!(layered.abilities_for(&CardCode::new(PROBE)).is_some());
+    assert!(layered.native_effect_for(EFFECT_TAG).is_some());
+}
+
+#[test]
+#[should_panic(expected = "`TEST_INV`")]
+fn re_registering_metadata_the_base_serves_panics_naming_the_code() {
+    let _ = MockRegistry::new()
+        .with_card(test_support::test_investigator_card(TEST_INV))
+        .build();
+}
+
+#[test]
+#[should_panic(expected = "`TEST_ASSET`")]
+fn re_registering_a_record_the_base_has_panics_naming_the_code() {
+    let _ = MockRegistry::new()
+        .with_abilities(test_support::TEST_ASSET, front_ability)
+        .build();
+}
+
+#[test]
+#[should_panic(expected = "`_mrb:effect`")]
+fn re_registering_a_native_tag_the_base_serves_panics_naming_the_tag() {
+    let _ = MockRegistry::new()
+        .with_native_effect(EFFECT_TAG, probe_effect)
+        .over(registry());
+}
+
+/// The base holds `TEST_INV`'s metadata but no record, so a probe may give the
+/// test investigator abilities.
+#[test]
+fn abilities_for_the_test_investigator_are_allowed() {
+    let cards = MockRegistry::new()
+        .with_abilities(TEST_INV, front_ability)
+        .build();
+    assert_eq!(
+        cards
+            .abilities_for(&CardCode::new(TEST_INV))
+            .map(|a| a.len()),
+        Some(1)
+    );
+    assert!(cards.metadata_for(&CardCode::new(TEST_INV)).is_some());
+}
+
+#[test]
+fn a_has_record_registry_refuses_a_code_with_no_record() {
+    let cards = MockRegistry::new()
+        .with_abilities(PROBE, front_ability)
+        .with_playability(Playability::HasRecord)
+        .over(&CardRegistry::EMPTY);
+    assert!(cards.is_playable(&CardCode::new(PROBE)));
+    assert!(!cards.is_playable(&CardCode::new("_mrb_unrecorded")));
+}
+
+/// `HasRecord` counts a record in any layer, the base's included.
+#[test]
+fn a_has_record_registry_accepts_a_code_its_base_has_a_record_for() {
+    let cards = MockRegistry::new()
+        .with_playability(Playability::HasRecord)
+        .build();
+    assert!(cards.is_playable(&test_support::terminal_code(1)));
+}
+
+#[test]
+fn an_any_code_registry_accepts_a_code_with_no_record() {
+    assert!(MockRegistry::new()
+        .with_playability(Playability::AnyCode)
+        .build()
+        .is_playable(&CardCode::new("_mrb_unrecorded")));
+    assert!(
+        registry().is_playable(&CardCode::new("_mrb_unrecorded")),
+        "a mock accepts every code unless told otherwise"
+    );
+}
+
+fn two_weaknesses() -> &'static [CardCode] {
+    static POOL: LazyLock<Vec<CardCode>> =
+        LazyLock::new(|| vec![CardCode::new("_mrb_weak_a"), CardCode::new("_mrb_weak_b")]);
+    &POOL
+}
+
+#[test]
+fn a_weakness_pool_set_through_the_builder_is_served() {
+    let cards = MockRegistry::new()
+        .with_weakness_pool(two_weaknesses)
+        .build();
+    assert_eq!(
+        cards.weakness_pool(),
+        [CardCode::new("_mrb_weak_a"), CardCode::new("_mrb_weak_b")]
+    );
+    assert!(
+        registry().weakness_pool().is_empty(),
+        "the default is empty"
+    );
 }

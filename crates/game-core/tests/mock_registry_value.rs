@@ -68,9 +68,27 @@ fn a_built_mock_composes_the_standard_test_investigator() {
     );
 }
 
+/// A mock is a value, not a process-wide slot: two built in one process each
+/// serve their own probe and not the other's.
 #[test]
-#[should_panic(expected = "already built")]
-fn a_second_mock_in_one_process_panics() {
-    let _ = registries();
-    let _ = MockRegistry::new().build();
+fn two_mocks_in_one_process_each_serve_their_own_probe() {
+    let first = registries().cards;
+    let second = MockRegistry::new()
+        .with_card(CardMetadata {
+            code: "_mrv_other".to_owned(),
+            name: "Other Probe".to_owned(),
+            ..first
+                .metadata_for(&PROBE_INV.into())
+                .expect("the first mock serves its probe")
+                .clone()
+        })
+        .build();
+    assert!(first.metadata_for(&"_mrv_other".into()).is_none());
+    assert!(second.metadata_for(&PROBE_INV.into()).is_none());
+    assert_eq!(
+        second
+            .metadata_for(&"_mrv_other".into())
+            .map(|meta| meta.name.as_str()),
+        Some("Other Probe")
+    );
 }

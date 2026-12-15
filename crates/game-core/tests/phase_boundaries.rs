@@ -123,7 +123,7 @@ fn boundary_markers() -> Vec<Ability> {
 
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV` rides `build`'s composed `metadata_for_test_inv`.
+        // `TEST_INV` rides `build`'s base, `TEST_REGISTRY`.
         cards: MockRegistry::new()
             .with_card(blank_treachery_metadata())
             .with_abilities(ACT, boundary_markers)

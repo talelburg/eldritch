@@ -13,7 +13,7 @@ use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{CardCode, GameState, GameStateBuilder};
-use game_core::test_support::location;
+use game_core::test_support::{location, MockRegistry};
 use leptos::prelude::document;
 use leptos::{mount, task};
 use wasm_bindgen::JsCast as _;
@@ -29,40 +29,35 @@ use crate::common;
 /// digit nothing else on the node prints. It stands in for no printed card.
 const HIDDEN_ROOM: &str = "_lc_hidden_room";
 
-static HIDDEN_ROOM_METADATA: LazyLock<CardMetadata> = LazyLock::new(|| CardMetadata {
-    code: HIDDEN_ROOM.to_owned(),
-    name: "Hidden Room".to_owned(),
-    traits: vec![],
-    text: Some("<b>Forced</b> - After you enter this location: Take 1 horror.".to_owned()),
-    back_name: None,
-    back_text: None,
-    pack_code: "_mock".to_owned(),
-    weakness: None,
-    kind: CardKind::Location {
-        shroud: 7,
-        printed_clues: ClueValue::Fixed(2),
-        victory: Some(1),
-    },
-});
-
-fn probe_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-    if code.as_str() == HIDDEN_ROOM {
-        Some(&HIDDEN_ROOM_METADATA)
-    } else {
-        cards::TEST_REGISTRY.metadata_for(code)
+fn hidden_room_metadata() -> CardMetadata {
+    CardMetadata {
+        code: HIDDEN_ROOM.to_owned(),
+        name: "Hidden Room".to_owned(),
+        traits: vec![],
+        text: Some("<b>Forced</b> - After you enter this location: Take 1 horror.".to_owned()),
+        back_name: None,
+        back_text: None,
+        pack_code: "_mock".to_owned(),
+        weakness: None,
+        kind: CardKind::Location {
+            shroud: 7,
+            printed_clues: ClueValue::Fixed(2),
+            victory: Some(1),
+        },
     }
 }
 
-/// The real corpus with [`HIDDEN_ROOM`] composed in.
-static PROBE_REGISTRY: CardRegistry = CardRegistry {
-    metadata_for: probe_metadata_for,
-    ..cards::TEST_REGISTRY
-};
+/// The real corpus with [`HIDDEN_ROOM`] layered over it.
+static PROBE_REGISTRY: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+    MockRegistry::new()
+        .with_card(hidden_room_metadata())
+        .over(&cards::TEST_REGISTRY)
+});
 
-static PROBE_REGISTRIES: Registries = Registries {
-    cards: &PROBE_REGISTRY,
+static PROBE_REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
+    cards: *PROBE_REGISTRY,
     scenarios: &ScenarioRegistry::EMPTY,
-};
+});
 
 /// The last-mounted map node whose `data-loc` equals `name`.
 fn node(name: &str) -> Element {
@@ -141,10 +136,10 @@ async fn unrevealed_location_withholds_metadata() {
     // 7, with 9 clues on it; unrevealed must withhold all of it (hidden info),
     // on the card face and in its popover alike.
     let game = GameStateBuilder::new()
-        .with_registries(PROBE_REGISTRIES)
+        .with_registries(*PROBE_REGISTRIES)
         .with_location(location(3).as_card(HIDDEN_ROOM).unrevealed().clues(9))
         .build();
-    let node = mount_node(game, &PROBE_REGISTRY, "Hidden Room").await;
+    let node = mount_node(game, *PROBE_REGISTRY, "Hidden Room").await;
 
     let popover = common::hovered_popover(&node).await;
     assert!(

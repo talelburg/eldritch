@@ -153,78 +153,9 @@ cards! {
     working_a_hunch,
 }
 
-/// One card's whole registration: its code, the abilities on each side, and the
-/// native fns its abilities name by tag.
-///
-/// Each card module exports one as `CARD`, listed once in [`ALL`]; every lookup
-/// below is a search over it.
-///
-/// The two native namespaces stay separate because the engine resolves them
-/// through separate [`CardRegistry`](game_core::card_registry::CardRegistry)
-/// slots — an effect mutates, a condition only reads — so a tag listed in the
-/// wrong slice is never found. Build one with
-/// [`CardRecord::new`] and chain only the setters the card needs.
-#[derive(Debug, Clone, Copy)]
-pub struct CardRecord {
-    /// The card's `ArkhamDB` code.
-    pub code: &'static str,
-    /// The abilities printed on the card's front.
-    pub abilities: fn() -> Vec<Ability>,
-    /// The abilities printed on its reverse, for a card that has any.
-    pub back_abilities: Option<fn() -> Vec<Ability>>,
-    /// [`Effect::Native`](card_dsl::dsl::Effect::Native) tags and their fns.
-    pub native_effects: &'static [(&'static str, NativeEffectFn)],
-    /// [`Condition::Native`](card_dsl::dsl::Condition::Native) tags and their
-    /// predicates.
-    pub native_conditions: &'static [(&'static str, NativeConditionFn)],
-}
-
-impl CardRecord {
-    /// A card with front abilities and nothing else registered.
-    #[must_use]
-    pub const fn new(code: &'static str, abilities: fn() -> Vec<Ability>) -> Self {
-        Self {
-            code,
-            abilities,
-            back_abilities: None,
-            native_effects: &[],
-            native_conditions: &[],
-        }
-    }
-
-    /// Register the abilities printed on the card's reverse.
-    #[must_use]
-    pub const fn back(mut self, back_abilities: fn() -> Vec<Ability>) -> Self {
-        self.back_abilities = Some(back_abilities);
-        self
-    }
-
-    /// Register the card's native effects.
-    #[must_use]
-    pub const fn effects(mut self, effects: &'static [(&'static str, NativeEffectFn)]) -> Self {
-        self.native_effects = effects;
-        self
-    }
-
-    /// Register the card's native conditions: every read-only predicate the
-    /// card names by tag, whether a [`Condition::Native`] inside an effect or
-    /// an ability's [`eligibility`](Ability::eligibility).
-    ///
-    /// Before registering one, check the DSL can't say it — see
-    /// [`Condition::Native`] for its consumers and the promotion that retires
-    /// the compound, target-referencing ones (TODO(#609): promote them to
-    /// declarative vocab).
-    ///
-    /// [`Condition::Native`]: card_dsl::dsl::Condition::Native
-    #[must_use]
-    pub const fn conditions(
-        mut self,
-        conditions: &'static [(&'static str, NativeConditionFn)],
-    ) -> Self {
-        self.native_conditions = conditions;
-        self
-    }
-}
+/// One card's whole registration, defined in `game-core` so a registry layer
+/// can hold it; re-exported here because every card module names it.
+pub use game_core::card_registry::CardRecord;
 
 /// The record registered for `code`.
 pub(crate) fn record(code: &str) -> Option<&'static CardRecord> {
@@ -235,7 +166,7 @@ pub(crate) fn record(code: &str) -> Option<&'static CardRecord> {
 /// unimplemented cards.
 #[must_use]
 pub fn abilities_for(code: &str) -> Option<Vec<Ability>> {
-    record(code).map(|record| (record.abilities)())
+    record(code)?.abilities.map(|front| front())
 }
 
 /// Look up the abilities printed on a card's **reverse side** by code. Returns

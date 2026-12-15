@@ -161,7 +161,7 @@ fn activation(instance: CardInstanceId, address: AbilityAddress) -> TurnAction {
 /// The binary's one mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV`'s metadata rides `build`'s composed `metadata_for_test_inv`.
+        // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.
         cards: MockRegistry::new()
             .with_abilities(GRANTER, granter_abilities)
             .with_abilities(NEEDS_YOU, needs_you_abilities)

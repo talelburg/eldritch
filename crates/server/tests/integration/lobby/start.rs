@@ -4,13 +4,16 @@
 //! These lobbies are of The Gathering, served the production registries, so
 //! Start seats real investigators with their default decks.
 
+use std::sync::LazyLock;
+
 use cards::decks::WeaknessChoice;
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, silver_twilight_acolyte, wendy_adams};
 use game_core::action::RosterEntry;
-use game_core::card_registry::CardRegistry;
+use game_core::card_registry::{CardRegistry, Playability};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::CardCode;
+use game_core::test_support::MockRegistry;
 use protocol::lobby::{Direction, LobbyRefusal, Member};
 use protocol::{AccountId, Assignment, ClientMessage, GameId, Refusal, ServerMessage};
 use server::session::GameSession;
@@ -22,18 +25,20 @@ use super::{
 };
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
 
-/// The production card registry, but with an empty weakness pool, so the
-/// engine refuses to seat any pick whose weakness is random.
-const NO_WEAKNESS_POOL: CardRegistry = CardRegistry {
-    weakness_pool: || &[],
-    ..cards::REGISTRY
-};
-
-/// The production registries, but with [`NO_WEAKNESS_POOL`].
-const NO_RANDOM_WEAKNESS: Registries = Registries {
-    cards: &NO_WEAKNESS_POOL,
-    ..server::REGISTRIES
-};
+/// The production registries, but with an empty weakness pool, so the engine
+/// refuses to seat any pick whose weakness is random. The card registry keeps
+/// production's playable gate.
+fn no_random_weakness() -> Registries {
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        MockRegistry::new()
+            .with_playability(Playability::HasRecord)
+            .over(&cards::REGISTRY)
+    });
+    Registries {
+        cards: *CARDS,
+        ..server::REGISTRIES
+    }
+}
 
 /// The roster and lead index stored as the creation inputs of the game
 /// `game_id`.
@@ -185,7 +190,7 @@ async fn after_start_sam_answers_for_daisy_and_is_refused_for_roland() {
 
 #[tokio::test]
 async fn a_start_the_engine_rejects_is_refused_and_the_lobby_is_unchanged() {
-    let mut members = tal_and_sam_at_the_gathering(NO_RANDOM_WEAKNESS).await;
+    let mut members = tal_and_sam_at_the_gathering(no_random_weakness()).await;
     daisy_roland_agnes(&mut members).await;
     common::send(
         &mut members.tal_ws,
@@ -209,7 +214,7 @@ async fn a_start_the_engine_rejects_is_refused_and_the_lobby_is_unchanged() {
     assert!(
         GameSession::load(
             members.pool.clone(),
-            NO_RANDOM_WEAKNESS,
+            no_random_weakness(),
             &GameId::new(&members.game_id)
         )
         .await

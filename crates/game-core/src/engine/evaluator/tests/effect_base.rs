@@ -3,10 +3,10 @@
 //! timing priority over all "after..." triggering conditions that might arise
 //! as a consequence of that effect."*
 //!
-//! The probe cards are test-local (`_eb_*`), served by [`PROBES`]: each fires
+//! The probe cards are test-local (`_eb_*`), served by [`probes`]: each fires
 //! one cell of one condition, so the event log shows where that cell opened.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, Class, SkillIcons, WeaknessKind};
 use card_dsl::dsl::{EventPattern, EventTiming};
@@ -15,7 +15,7 @@ use super::*;
 use crate::assert_event_sequence;
 use crate::engine::Registries;
 use crate::scenario::ScenarioRegistry;
-use crate::test_support::StagedEnemy;
+use crate::test_support::{MockRegistry, StagedEnemy};
 
 /// `[reaction]` after its controller defeats an enemy: gain 1 resource.
 const AFTER_DEFEAT_REACTION: &str = "_eb_after_defeat_reaction";
@@ -28,67 +28,68 @@ const AFTER_DISCOVERY_FORCED: &str = "_eb_after_discovery_forced";
 /// in the one that drew it.
 const DEFEATING_WEAKNESS: &str = "_eb_defeating_weakness";
 
-/// The registry the probes resolve against, with `TEST_INV` composed in for the
-/// capacity reads that dealing damage makes.
-const PROBES: CardRegistry = CardRegistry {
-    metadata_for: probe_metadata_for,
-    abilities_for: probe_abilities_for,
-    ..CardRegistry::EMPTY
-};
-
-fn probe_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-    static WEAKNESS: OnceLock<CardMetadata> = OnceLock::new();
-    if code.as_str() != DEFEATING_WEAKNESS {
-        return test_support::metadata_for_test_inv(code);
-    }
-    Some(WEAKNESS.get_or_init(|| CardMetadata {
-        code: DEFEATING_WEAKNESS.to_owned(),
-        name: "Defeating Weakness".to_owned(),
-        traits: vec![],
-        text: None,
-        back_name: None,
-        back_text: None,
-        pack_code: "_test".to_owned(),
-        weakness: Some(WeaknessKind::Other),
-        kind: CardKind::Asset {
-            class: Class::Neutral,
-            cost: None,
-            xp: None,
-            slots: vec![],
-            health: None,
-            sanity: None,
-            skill_icons: SkillIcons::default(),
-            is_fast: false,
-            deck_limit: 1,
-            uses: None,
-            play_only_during_turn: false,
-        },
-    }))
+/// The registry the probes resolve against, over game-core's test registry for
+/// the `TEST_INV` capacity reads that dealing damage makes.
+fn probes() -> &'static CardRegistry {
+    static PROBES: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        MockRegistry::new()
+            .with_card(CardMetadata {
+                code: DEFEATING_WEAKNESS.to_owned(),
+                name: "Defeating Weakness".to_owned(),
+                traits: vec![],
+                text: None,
+                back_name: None,
+                back_text: None,
+                pack_code: "_test".to_owned(),
+                weakness: Some(WeaknessKind::Other),
+                kind: CardKind::Asset {
+                    class: Class::Neutral,
+                    cost: None,
+                    xp: None,
+                    slots: vec![],
+                    health: None,
+                    sanity: None,
+                    skill_icons: SkillIcons::default(),
+                    is_fast: false,
+                    deck_limit: 1,
+                    uses: None,
+                    play_only_during_turn: false,
+                },
+            })
+            .with_abilities(AFTER_DEFEAT_REACTION, || {
+                vec![dsl::reaction_on_event(
+                    you_defeat_an_enemy(),
+                    EventTiming::After,
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .with_abilities(AFTER_DEFEAT_FORCED, || {
+                vec![dsl::forced_on_event(
+                    you_defeat_an_enemy(),
+                    EventTiming::After,
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .with_abilities(AFTER_DISCOVERY_FORCED, || {
+                vec![dsl::forced_on_event(
+                    EventPattern::DiscoverClues,
+                    EventTiming::After,
+                    dsl::gain_resources(InvestigatorTarget::You, 3),
+                )]
+            })
+            .with_abilities(DEFEATING_WEAKNESS, || {
+                vec![dsl::revelation(defeat_the_enemy_here())]
+            })
+            .build()
+    });
+    *PROBES
 }
 
-fn probe_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    let you_defeat_an_enemy = EventPattern::EnemyDefeated {
+/// "After you defeat an enemy".
+fn you_defeat_an_enemy() -> EventPattern {
+    EventPattern::EnemyDefeated {
         by_controller: true,
         code: None,
-    };
-    match code.as_str() {
-        AFTER_DEFEAT_REACTION => Some(vec![dsl::reaction_on_event(
-            you_defeat_an_enemy,
-            EventTiming::After,
-            dsl::gain_resources(InvestigatorTarget::You, 1),
-        )]),
-        AFTER_DEFEAT_FORCED => Some(vec![dsl::forced_on_event(
-            you_defeat_an_enemy,
-            EventTiming::After,
-            dsl::gain_resources(InvestigatorTarget::You, 1),
-        )]),
-        AFTER_DISCOVERY_FORCED => Some(vec![dsl::forced_on_event(
-            EventPattern::DiscoverClues,
-            EventTiming::After,
-            dsl::gain_resources(InvestigatorTarget::You, 3),
-        )]),
-        DEFEATING_WEAKNESS => Some(vec![dsl::revelation(defeat_the_enemy_here())]),
-        _ => None,
     }
 }
 
@@ -109,7 +110,7 @@ fn board(in_play: &[&str], deck: &[&str]) -> TestSession {
     let here = location(HERE).clues(2);
     GameStateBuilder::new()
         .with_registries(Registries {
-            cards: &PROBES,
+            cards: probes(),
             scenarios: &ScenarioRegistry::EMPTY,
         })
         .with_location(here)

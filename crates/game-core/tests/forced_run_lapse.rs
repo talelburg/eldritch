@@ -14,7 +14,9 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, EventPattern, EventTiming, InvestigatorTarget, LocationTarget};
+use card_dsl::dsl::{
+    self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget, LocationTarget,
+};
 use game_core::engine::Registries;
 use game_core::event::{Event, LapseReason};
 use game_core::scenario::ScenarioRegistry;
@@ -39,32 +41,32 @@ const LOCATION: LocationId = LocationId(1);
 /// The clues on [`LOCATION`] at the end of the round.
 const LOCATION_CLUES: u8 = 2;
 
+/// A forced ability that resolves `effect` at the end of the round.
+fn at_round_end(effect: Effect) -> Vec<Ability> {
+    vec![dsl::forced_on_event(
+        EventPattern::RoundEnded,
+        EventTiming::At,
+        effect,
+    )]
+}
+
 fn registries() -> Registries {
-    static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| {
-        let at_round_end = |effect| {
-            vec![dsl::forced_on_event(
-                EventPattern::RoundEnded,
-                EventTiming::At,
-                effect,
-            )]
-        };
-        Registries {
-            cards: MockRegistry::new()
-                .with_abilities(EMPTIES, move || {
-                    at_round_end(dsl::discover_clue(
-                        LocationTarget::YourLocation,
-                        LOCATION_CLUES,
-                    ))
-                })
-                .with_abilities(DISCOVERS, move || {
-                    at_round_end(dsl::discover_clue(LocationTarget::YourLocation, 1))
-                })
-                .with_abilities(GAINS, move || {
-                    at_round_end(dsl::gain_resources(InvestigatorTarget::You, 2))
-                })
-                .build(),
-            scenarios: &ScenarioRegistry::EMPTY,
-        }
+    static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
+        cards: MockRegistry::new()
+            .with_abilities(EMPTIES, || {
+                at_round_end(dsl::discover_clue(
+                    LocationTarget::YourLocation,
+                    LOCATION_CLUES,
+                ))
+            })
+            .with_abilities(DISCOVERS, || {
+                at_round_end(dsl::discover_clue(LocationTarget::YourLocation, 1))
+            })
+            .with_abilities(GAINS, || {
+                at_round_end(dsl::gain_resources(InvestigatorTarget::You, 2))
+            })
+            .build(),
+        scenarios: &ScenarioRegistry::EMPTY,
     });
     *REGISTRIES
 }

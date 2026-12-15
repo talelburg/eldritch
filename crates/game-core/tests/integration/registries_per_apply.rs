@@ -6,13 +6,13 @@
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::action::{Action, InputResponse, PlayerAction};
-use game_core::card_registry::{CardRegistry, NativeEffectFn};
+use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, NativeCx, OptionId, Registries};
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId};
-use game_core::test_support::{agenda, seat, TEST_REGISTRY};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
+use game_core::test_support::{agenda, seat, MockRegistry, TEST_REGISTRY};
 
 const INV: InvestigatorId = InvestigatorId(1);
 const AGENDA: &str = "TEST-AGENDA";
@@ -23,29 +23,23 @@ fn set_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
 }
 
 /// The agenda's abilities: forced, at the end of the enemy phase, place 7 doom.
-fn abilities_knowing_the_agenda(code: &CardCode) -> Option<Vec<Ability>> {
-    if code.as_str() == AGENDA {
-        return Some(vec![dsl::forced_on_event(
-            EventPattern::PhaseEnded {
-                phase: dsl::Phase::Enemy,
-            },
-            EventTiming::After,
-            dsl::native("test:set-doom"),
-        )]);
-    }
-    TEST_REGISTRY.abilities_for(code)
-}
-
-fn native_set_doom(tag: &str) -> Option<NativeEffectFn> {
-    (tag == "test:set-doom").then_some(set_doom as NativeEffectFn)
+fn agenda_abilities() -> Vec<Ability> {
+    vec![dsl::forced_on_event(
+        EventPattern::PhaseEnded {
+            phase: dsl::Phase::Enemy,
+        },
+        EventTiming::After,
+        dsl::native("test:set-doom"),
+    )]
 }
 
 /// game-core's test registry, plus an agenda with a forced doom ability.
-const KNOWS_THE_AGENDA: CardRegistry = CardRegistry {
-    abilities_for: abilities_knowing_the_agenda,
-    native_effect_for: native_set_doom,
-    ..TEST_REGISTRY
-};
+fn knows_the_agenda() -> &'static CardRegistry {
+    MockRegistry::new()
+        .with_abilities(AGENDA, agenda_abilities)
+        .with_native_effect("test:set-doom", set_doom)
+        .build()
+}
 
 fn registries(cards: &'static CardRegistry) -> Registries {
     Registries {
@@ -87,7 +81,7 @@ fn end_turn(state: GameState, regs: Registries) -> GameState {
 
 #[test]
 fn the_same_action_under_two_registries_gives_two_outcomes() {
-    let with_ability = end_turn(state(), registries(&KNOWS_THE_AGENDA));
+    let with_ability = end_turn(state(), registries(knows_the_agenda()));
     let without = end_turn(state(), registries(&TEST_REGISTRY));
     assert_eq!(
         with_ability.agenda_doom,

@@ -173,7 +173,7 @@ fn timeline(events: &[Event]) -> Vec<Option<u8>> {
 /// The binary's one mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV`'s metadata rides `build`'s composed `metadata_for_test_inv`.
+        // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.
         cards: MockRegistry::new()
             .with_abilities(WHEN, || vec![on_attack(EventTiming::When, 4)])
             .with_abilities(AT, || vec![on_attack(EventTiming::At, 1)])

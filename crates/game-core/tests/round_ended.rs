@@ -28,7 +28,7 @@ fn set_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
 
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `TEST_INV` rides `build`'s composed `metadata_for_test_inv`, so capacity
+        // `TEST_INV` rides `build`'s base, `TEST_REGISTRY`, so capacity
         // reads work under this registry.
         cards: MockRegistry::new()
             .with_abilities(AGENDA, || {

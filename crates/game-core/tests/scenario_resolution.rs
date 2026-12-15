@@ -64,7 +64,7 @@ fn treachery_metadata() -> CardMetadata {
 
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        // `build` composes `abilities_for_terminal`, which serves the reverses of
+        // `build`'s base, `TEST_REGISTRY`, serves the reverses of
         // the terminal act/agenda cards `setup` seeds — without them a terminal
         // advance would reach no ending (ADR 0013).
         cards: MockRegistry::new()

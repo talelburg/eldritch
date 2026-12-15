@@ -13,10 +13,11 @@ use cards::impls::{
 };
 use cards::{decks, REGISTRIES};
 use game_core::action::RosterEntry;
-use game_core::card_registry::CardRegistry;
+use game_core::card_registry::Playability;
 use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId};
+use game_core::test_support::MockRegistry;
 
 /// A ten-card deck of implemented core cards: Magnifying Glass 01030 ×2,
 /// Emergency Cache 01088 ×2, Guts 01089 ×2, Unexpected Courage 01093 ×2 and
@@ -148,19 +149,18 @@ fn two_seats_drawing_two_each_never_draw_more_copies_than_the_pool_holds() {
 /// setup shuffle alone leaves it.
 #[test]
 fn a_count_of_zero_seats_exactly_as_with_no_pool() {
-    const NO_POOL: CardRegistry = CardRegistry {
-        weakness_pool: || &[],
-        ..cards::REGISTRY
-    };
-    const NO_POOL_REGISTRIES: Registries = Registries {
-        cards: &NO_POOL,
+    let no_pool = MockRegistry::new()
+        .with_playability(Playability::HasRecord)
+        .over(&cards::REGISTRY);
+    let no_pool_registries = Registries {
+        cards: no_pool,
         scenarios: &ScenarioRegistry::EMPTY,
     };
     let roster = [entry(roland_banks::CODE, 0), entry(daisy_walker::CODE, 0)];
 
     let with_pool = seat(3, &roster);
     let without_pool =
-        engine::seat_and_open(setup(3, NO_POOL_REGISTRIES), &roster, 0, NO_POOL_REGISTRIES);
+        engine::seat_and_open(setup(3, no_pool_registries), &roster, 0, no_pool_registries);
 
     assert_eq!(with_pool.state, without_pool.state);
     assert_eq!(with_pool.events, without_pool.events);

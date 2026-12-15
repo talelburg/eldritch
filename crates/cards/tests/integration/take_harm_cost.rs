@@ -16,7 +16,9 @@
 //! [`ACTION_PROBE`] is the same cost on an `[action]` ability, which the engine
 //! refuses.
 
-use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
+use std::sync::LazyLock;
+
+use card_dsl::dsl::{self, Cost, InvestigatorTarget};
 use cards::impls::holy_rosary;
 use cards::TEST_REGISTRY;
 use game_core::card_registry::CardRegistry;
@@ -25,9 +27,10 @@ use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume, CardCode, Continuation,
-    GameState, GameStateBuilder, InvestigatorId, LocationId, Status,
+    AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume, Continuation, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, Status,
 };
+use game_core::test_support::MockRegistry;
 use game_core::test_support::{self, location, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
@@ -41,36 +44,37 @@ const ACTION_PROBE: &str = "_take_harm_action";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
 
-fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    let take_one_horror = Cost::TakeHarm {
-        damage: 0,
-        horror: 1,
-    };
-    match code.as_str() {
-        FAST_PROBE => Some(vec![dsl::activated(
-            0,
-            vec![Cost::Exhaust, take_one_horror],
-            dsl::gain_resources(InvestigatorTarget::You, 1),
-        )]),
-        ACTION_PROBE => Some(vec![dsl::activated(
-            1,
-            vec![take_one_horror],
-            dsl::gain_resources(InvestigatorTarget::You, 1),
-        )]),
-        _ => TEST_REGISTRY.abilities_for(code),
+/// "Take 1 horror", as a cost.
+const TAKE_ONE_HORROR: Cost = Cost::TakeHarm {
+    damage: 0,
+    horror: 1,
+};
+
+/// [`cards::TEST_REGISTRY`] with this file's probes layered over it.
+fn registries() -> Registries {
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        MockRegistry::new()
+            .with_abilities(FAST_PROBE, || {
+                vec![dsl::activated(
+                    0,
+                    vec![Cost::Exhaust, TAKE_ONE_HORROR],
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .with_abilities(ACTION_PROBE, || {
+                vec![dsl::activated(
+                    1,
+                    vec![TAKE_ONE_HORROR],
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .over(&TEST_REGISTRY)
+    });
+    Registries {
+        cards: *CARDS,
+        scenarios: &ScenarioRegistry::EMPTY,
     }
 }
-
-/// [`cards::TEST_REGISTRY`] with this file's probe composed in.
-const CARDS: CardRegistry = CardRegistry {
-    abilities_for,
-    ..TEST_REGISTRY
-};
-
-const REGISTRIES: Registries = Registries {
-    cards: &CARDS,
-    scenarios: &ScenarioRegistry::EMPTY,
-};
 
 fn activate(state: &GameState, probe: &str) -> TurnAction {
     TurnAction::ActivateAbility {
@@ -86,7 +90,7 @@ fn activate(state: &GameState, probe: &str) -> TurnAction {
 #[test]
 fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
     let state = GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE))
         .with_seat(
             seat(1)
@@ -99,7 +103,7 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
         .build();
     let rosary = state.in_play(INV, holy_rosary::CODE);
     let action = activate(&state, FAST_PROBE);
-    let session = TestSession::new(state, REGISTRIES).take(&action);
+    let session = TestSession::new(state, registries()).take(&action);
 
     // Paused at the assign prompt: the other costs are paid, the ability is
     // announced, and nothing of the horror or the effect has landed yet.
@@ -164,7 +168,7 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
 #[test]
 fn a_lethal_harm_cost_eliminates_the_payer_and_the_effect_does_not_resolve() {
     let state = GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE))
         .with_seat(
             seat(1)
@@ -179,7 +183,7 @@ fn a_lethal_harm_cost_eliminates_the_payer_and_the_effect_does_not_resolve() {
         .build();
     let probe = state.in_play(INV, FAST_PROBE);
     let action = activate(&state, FAST_PROBE);
-    let session = TestSession::new(state, REGISTRIES).take(&action);
+    let session = TestSession::new(state, registries()).take(&action);
 
     // The cost was paid — the probe exhausted and the ability activated — and
     // the horror it cost eliminated the payer before the effect could resolve.
@@ -206,7 +210,7 @@ fn a_lethal_harm_cost_eliminates_the_payer_and_the_effect_does_not_resolve() {
 #[test]
 fn a_harm_cost_soaked_by_an_asset_is_still_paid() {
     let state = GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE))
         .with_seat(
             seat(1)
@@ -219,7 +223,7 @@ fn a_harm_cost_soaked_by_an_asset_is_still_paid() {
         .build();
     let rosary = state.in_play(INV, holy_rosary::CODE);
     let action = activate(&state, FAST_PROBE);
-    let session = TestSession::new(state, REGISTRIES)
+    let session = TestSession::new(state, registries())
         .take(&action)
         .assign([(OptionTarget::CardInstance(rosary), Share::horror(1))]);
 
@@ -248,7 +252,7 @@ fn a_harm_cost_soaked_by_an_asset_is_still_paid() {
 #[test]
 fn a_harm_cost_on_an_action_ability_is_refused_by_name() {
     let state = GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE).actions(3).in_play([ACTION_PROBE]))
         .open_turn(INV)
@@ -256,10 +260,11 @@ fn a_harm_cost_on_an_action_ability_is_refused_by_name() {
     let action = activate(&state, ACTION_PROBE);
 
     assert!(
-        !enumerate::legal_actions(&state, REGISTRIES.cards).contains(&action),
+        !enumerate::legal_actions(&state, registries().cards).contains(&action),
         "a refused activation must not be offered"
     );
-    let reason = TestSession::new(state, REGISTRIES).assert_rejects(|s| s.submit_off_menu(&action));
+    let reason =
+        TestSession::new(state, registries()).assert_rejects(|s| s.submit_off_menu(&action));
     assert!(
         reason.contains("TakeHarm") && reason.contains("[action]"),
         "the reason should name the cost and the ability shape it refuses, got: {reason}",
