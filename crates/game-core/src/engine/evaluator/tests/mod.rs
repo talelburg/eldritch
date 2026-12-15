@@ -157,3 +157,15 @@ fn state_with_cards_in_play(codes: &[&str]) -> (GameState, InvestigatorId) {
         .build();
     (state, id)
 }
+
+/// The investigator the session-driven tests resolve effects as.
+const INV: InvestigatorId = InvestigatorId(1);
+
+/// [`INV`], seated as `seat` says, at their turn menu: the rest a
+/// session-driven test resolves an effect from.
+fn at_turn_menu(seat: test_support::Seat) -> GameStateBuilder {
+    GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat)
+        .open_turn(INV)
+}

@@ -1,58 +1,31 @@
 use super::*;
 use crate::test_support::TEST_REGISTRIES;
 
-#[test]
-fn gain_resources_increments_target_wallet_and_emits_event() {
-    let id = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
+/// Investigator 1 seated, with the Mythos phase's encounter draw waiting on
+/// them: a prompt with no active investigator.
+fn at_encounter_draw() -> GameStateBuilder {
+    GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1))
-        .build();
-    let resources_before = state.investigators[&id].resources;
-    let mut events = Vec::new();
-
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::gain_resources(InvestigatorTarget::You, 3),
-        ctx(1),
-    );
-
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.investigators[&id].resources, resources_before + 3);
-    assert_event!(
-        events,
-        Event::ResourcesGained { investigator, amount: 3 } if *investigator == id
-    );
+        .with_mythos_draw_remaining([INV])
 }
 
-/// `push_effect` + the real `drive` runs an effect to completion: the root
-/// frame is pushed, the global loop steps it, the effect applies, the frame
-/// pops.
 #[test]
-fn push_effect_then_drive_runs_to_completion() {
-    let id = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
-    let resources_before = state.investigators[&id].resources;
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
+fn gain_resources_increments_target_wallet_and_emits_event() {
+    let session = at_turn_menu(seat(1)).session();
+    let resources_before = session.state().investigators[&INV].resources;
 
-    push_effect(
-        &mut cx,
-        &dsl::gain_resources(InvestigatorTarget::You, 3),
-        ctx(1),
-    );
-    assert!(
-        matches!(cx.state.continuations.top(), Some(Continuation::Effect(_))),
-        "the effect root frame is pushed for the loop",
-    );
+    let session = session.resolve(INV, &dsl::gain_resources(InvestigatorTarget::You, 3));
 
-    let out = dispatch::drive(&mut cx, EngineOutcome::Done);
-    assert_eq!(out, EngineOutcome::Done);
-    assert_eq!(state.investigators[&id].resources, resources_before + 3);
-    assert!(state.continuations.is_empty(), "effect frame popped");
+    assert_eq!(
+        session.state().investigators[&INV].resources,
+        resources_before + 3
+    );
+    assert_event!(
+        session.events(),
+        Event::ResourcesGained { investigator, amount: 3 } if *investigator == INV
+    );
+    session.assert_at_turn_menu(INV);
 }
 
 #[test]
@@ -61,40 +34,29 @@ fn gain_resources_zero_amount_is_a_silent_noop() {
     // a zero-amount gain isn't a state change. Crucially, it also
     // skips target resolution, so an `Active` target with no
     // active investigator doesn't reject for amount=0.
-    let id = InvestigatorId(1);
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
-    let resources_before = state.investigators[&id].resources;
-    let mut events = Vec::new();
+    let session = at_encounter_draw().session();
+    let resources_before = session.state().investigators[&INV].resources;
+    let events_before = session.events().len();
 
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::gain_resources(InvestigatorTarget::Active, 0),
-        ctx(1),
+    let session = session.resolve(INV, &dsl::gain_resources(InvestigatorTarget::Active, 0));
+
+    assert_eq!(session.rejection(), None);
+    assert_eq!(
+        session.state().investigators[&INV].resources,
+        resources_before
     );
-
-    assert_eq!(outcome, EngineOutcome::Done);
-    assert_eq!(state.investigators[&id].resources, resources_before);
-    assert!(events.is_empty());
+    assert!(session.events()[events_before..].is_empty());
+    session.assert_at_encounter_draw();
 }
 
 #[test]
 fn gain_resources_active_target_rejects_without_active_investigator() {
-    // No active investigator (default phase is Mythos), so
+    // No active investigator during the Mythos phase's encounter draw, so
     // InvestigatorTarget::Active should fail to resolve.
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .build();
-    let mut events = Vec::new();
+    let session = at_encounter_draw()
+        .session()
+        .resolve(INV, &dsl::gain_resources(InvestigatorTarget::Active, 1));
 
-    let outcome = run(
-        &mut Cx::for_test(&mut state, &mut events),
-        &dsl::gain_resources(InvestigatorTarget::Active, 1),
-        ctx(1),
-    );
-
-    assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
+    session.expect_rejected();
+    session.assert_at_encounter_draw();
 }

@@ -1,24 +1,17 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
 
 #[test]
 fn advance_current_act_non_terminal_bumps_cursor() {
-    let mut state = GameStateBuilder::new()
+    // The test registry serves no reverse for the act, so its advance drives
+    // straight through.
+    let session = at_turn_menu(seat(1))
         .with_act_deck([objective_act("a1"), objective_act("a2")])
-        .build();
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::AdvanceCurrentAct,
-        EvalContext::for_controller(InvestigatorId(1)),
-    );
-    assert_eq!(out, EngineOutcome::Done);
-    // The advance is deferred to an AdvanceReverse frame; drive it
-    // (the test registry serves no reverse for it ⇒ it drives straight through).
-    dispatch::drive(&mut cx, EngineOutcome::Done);
-    assert_eq!(state.act_index, 1);
-    assert!(state.ending.is_none());
+        .session()
+        .resolve(INV, &Effect::AdvanceCurrentAct);
+
+    assert_eq!(session.state().act_index, 1);
+    assert!(session.state().ending.is_none());
+    session.assert_at_turn_menu(INV);
 }
 
 /// `AdvanceCurrentAct` on a **terminal** act (01110's shape) advances it
@@ -27,23 +20,18 @@ fn advance_current_act_non_terminal_bumps_cursor() {
 /// (ADR 0013).
 #[test]
 fn advance_current_act_on_a_terminal_act_lets_its_reverse_end_the_scenario() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
+    let session = at_turn_menu(seat(1))
         .with_act_deck([objective_act(test_support::terminal_code(1))])
-        .build();
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::AdvanceCurrentAct,
-        EvalContext::for_controller(InvestigatorId(1)),
-    );
-    assert_eq!(out, EngineOutcome::Done);
-    dispatch::drive(&mut cx, EngineOutcome::Done);
-    assert_eq!(state.act_index, 0, "terminal act does not move the cursor");
+        .session()
+        .resolve(INV, &Effect::AdvanceCurrentAct);
+
     assert_eq!(
-        state.ending,
+        session.state().act_index,
+        0,
+        "terminal act does not move the cursor"
+    );
+    assert_eq!(
+        session.state().ending,
         Some(ScenarioEnding::Resolution(ResolutionId::new(1)))
     );
 }
@@ -54,34 +42,32 @@ fn advance_current_act_on_a_terminal_act_lets_its_reverse_end_the_scenario() {
 /// care which card ran it.
 #[test]
 fn reach_resolution_latches_the_printed_resolution_point() {
-    let mut state = GameStateBuilder::new().build();
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let out = run(
-        &mut cx,
-        &Effect::ReachResolution(3),
-        EvalContext::for_controller(InvestigatorId(1)),
-    );
-    assert_eq!(out, EngineOutcome::Done);
+    let result = at_turn_menu(seat(1))
+        .session()
+        .resolve(INV, &Effect::ReachResolution(3))
+        .finish();
+
+    let ending = ScenarioEnding::Resolution(ResolutionId::new(3));
+    assert_eq!(result.state.ending, Some(ending));
     assert_eq!(
-        state.ending,
-        Some(ScenarioEnding::Resolution(ResolutionId::new(3)))
+        result.events,
+        [Event::ScenarioResolved { ending }],
+        "the latch emits nothing itself: the only event is the ending's own",
     );
-    assert!(events.is_empty(), "the latch emits nothing itself");
+    assert_eq!(result.outcome, EngineOutcome::Done, "the game is over");
 }
 
 /// It latches through `end_scenario`, so a resolution point already reached
 /// this scenario stands (ADR 0004's first-writer-wins).
 #[test]
 fn reach_resolution_does_not_overwrite_an_ending_already_latched() {
-    let mut state = GameStateBuilder::new().build();
-    let mut events = Vec::new();
-    let mut cx = Cx::for_test(&mut state, &mut events);
-    let ctx = EvalContext::for_controller(InvestigatorId(1));
-    run(&mut cx, &Effect::ReachResolution(1), ctx.clone());
-    run(&mut cx, &Effect::ReachResolution(2), ctx);
+    let session = at_turn_menu(seat(1)).session().resolve(
+        INV,
+        &Effect::Seq(vec![Effect::ReachResolution(1), Effect::ReachResolution(2)]),
+    );
+
     assert_eq!(
-        state.ending,
+        session.state().ending,
         Some(ScenarioEnding::Resolution(ResolutionId::new(1)))
     );
 }
