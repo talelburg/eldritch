@@ -10,8 +10,6 @@
 //! for a printed card. They live here, the one binary that reads them.
 
 use game_core::scenario::ScenarioRegistry;
-use std::cell::Cell;
-use std::rc::Rc;
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
@@ -22,8 +20,7 @@ use card_dsl::dsl::{
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
-    EngineOutcome, InputKind, InputRequest, OptionId, OptionTarget, PromptNature, Registries,
-    Responder,
+    EngineOutcome, InputKind, OptionId, OptionTarget, PromptNature, Registries, Responder,
 };
 use game_core::event::Event;
 use game_core::state::{
@@ -33,7 +30,7 @@ use game_core::state::{
     UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{
-    self, enemy, seat, BoardLookup as _, ChoiceResolver, MockRegistry, Share, TestSession,
+    self, enemy, seat, BoardLookup as _, MockRegistry, Share, TestSession,
 };
 use game_core::{assert_event, assert_event_count};
 
@@ -462,6 +459,54 @@ fn commit_by_code_commits_that_card() {
     assert_eq!(me.discard, vec![CardCode::new(committed)]);
 }
 
+/// `commit` names two copies of one card by repeating its code, as
+/// `choose_from_hand` does: both copies are committed and the card between
+/// them stays.
+#[test]
+fn commit_names_duplicate_copies_by_repeating_the_code() {
+    let (twin, kept) = ("_ts_twin", "_ts_kept");
+    let session = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(1).at(HERE).hand([twin, kept, twin]))
+        .with_location(test_support::location(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 2)
+        .commit(&[twin, twin]);
+
+    assert_event!(session.events(), Event::SkillTestEnded { .. });
+    let me = &session.state().investigators[&INV];
+    assert_eq!(me.hand, vec![CardCode::new(kept)]);
+    assert_eq!(me.discard, [twin, twin].map(CardCode::new));
+}
+
+/// `commit` panics when a code is not in the committer's hand, rather than
+/// commit something else.
+#[test]
+#[should_panic(expected = "not found in")]
+fn commit_of_a_code_not_in_hand_panics() {
+    let _ = board()
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 2)
+        .commit(&["_ts_missing"]);
+}
+
+/// `commit` panics when the card is in hand but the window does not offer it:
+/// the soak asset has no skill icons, so the window offers only the card beside
+/// it.
+#[test]
+#[should_panic(expected = "is not offered")]
+fn commit_of_a_card_the_window_does_not_offer_panics() {
+    let _ = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(1).at(HERE).hand(["_ts_kept", SOAKER]))
+        .with_location(test_support::location(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .session()
+        .test_skill(INV, SkillKind::Willpower, 2)
+        .commit(&[SOAKER]);
+}
+
 /// A skill test started from the turn menu exposes the turn again when it
 /// resolves: the session comes back to the menu.
 #[test]
@@ -543,70 +588,9 @@ fn submit_off_menu_reaches_the_handler_and_its_rejection_reads_back() {
     );
 }
 
-// ---- answer_with -------------------------------------------------------------
-
-/// A reply policy that answers every prompt: commits nothing, confirms, and
-/// declines everything else. Counts the prompts it answered.
-#[derive(Default)]
-struct CommitNothing {
-    answered: Rc<Cell<usize>>,
-}
-
-impl ChoiceResolver for CommitNothing {
-    fn next(&mut self, request: &InputRequest, _state: &GameState) -> InputResponse {
-        self.answered.set(self.answered.get() + 1);
-        match request.kind {
-            InputKind::PickMultiple(_) => InputResponse::PickMultiple { selected: vec![] },
-            InputKind::Confirm => InputResponse::Confirm,
-            _ => InputResponse::Skip,
-        }
-    }
-}
-
-/// A resolver installed with `answer_with` answers every prompt a step opens,
-/// so the step drains to rest — and it stays installed for the steps after.
-#[test]
-fn answer_with_drives_each_step_to_rest_and_stays_installed() {
-    let policy = CommitNothing::default();
-    let answered = Rc::clone(&policy.answered);
-    let session = board()
-        .open_turn(INV)
-        .session()
-        .answer_with(policy)
-        .test_skill(INV, SkillKind::Willpower, 2);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-    assert_eq!(answered.get(), 1, "the commit window was answered");
-
-    let session = session.test_skill(INV, SkillKind::Agility, 2);
-
-    assert_event_count!(session.events(), 2, Event::SkillTestEnded { .. });
-    assert_eq!(answered.get(), 2);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-}
-
-/// `resolve_choices` after `answer_with` puts the script back: with nothing
-/// scripted, the next step stops at the first prompt again.
-#[test]
-fn resolve_choices_after_answer_with_restores_the_script() {
-    let session = board()
-        .open_turn(INV)
-        .session()
-        .answer_with(CommitNothing::default())
-        .resolve_choices(|_| {})
-        .test_skill(INV, SkillKind::Willpower, 2);
-
-    assert_at_commit_window(&session);
-}
-
 // ---- take ----------------------------------------------------------------
 
-/// `take` applies a turn action and drains back to the turn menu; `events`
+/// `take` applies a turn action and rests back at the turn menu; `events`
 /// accumulates across steps while `finish` reports the last step alone.
 #[test]
 fn take_applies_a_turn_action_and_returns_to_the_turn_menu() {
@@ -807,17 +791,14 @@ fn assert_at_encounter_draw_at_the_turn_menu_panics() {
 
 /// `confirm` acknowledges a pause: with the interactive acknowledge on, an
 /// investigation stops at the skill-test result's `Confirm`, and confirming it
-/// returns to the turn menu. The commit window before it is answered by the
-/// reply policy set ahead of the step.
+/// returns to the turn menu. The commit window before it is its own step.
 #[test]
 fn confirm_acknowledges_a_pause() {
     let mut state = board().open_turn(INV).build();
     state.interactive_acknowledge = true;
     let session = TestSession::new(state, registries())
-        .resolve_choices(|c| {
-            c.commit_cards(&[]);
-        })
-        .take(&TurnAction::Investigate { investigator: INV });
+        .take(&TurnAction::Investigate { investigator: INV })
+        .commit(&[]);
     assert_eq!(session.prompt().kind, InputKind::Confirm);
     assert_eq!(
         session.prompt().responder,
@@ -876,32 +857,6 @@ fn a_rejected_step_reads_back_and_leaves_the_prompt_standing() {
     );
 }
 
-/// A scripted reply the engine rejects partway through a step's drain leaves
-/// the session at the prompt that reply answered, not where the step started:
-/// the activation's action is already spent, so the prompt and the state agree
-/// on standing at the choice, and the next step answers it.
-#[test]
-fn a_rejected_reply_in_the_drain_rests_at_the_prompt_it_answered() {
-    let session = activating(
-        board().open_turn(INV).session().resolve_choices(|c| {
-            c.pick_single(OptionId(99));
-        }),
-        DECIDE,
-    );
-
-    assert!(!session.expect_rejected().is_empty());
-    assert_eq!(session.prompt().nature, PromptNature::Decision);
-    assert_eq!(session.state().investigators[&INV].actions_remaining, 2);
-
-    let session = session.pick_nth(1);
-
-    assert_eq!(resources(&session), 7);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-}
-
 /// `confirm` and `skip` answer a prompt, so at the turn menu they panic rather
 /// than be read as a turn action.
 #[test]
@@ -921,7 +876,7 @@ fn expect_rejected_on_an_accepted_step_panics() {
     let _ = session.expect_rejected();
 }
 
-/// `apply` takes a raw action and drains like any other step.
+/// `apply` takes a raw action and rests like any other step.
 #[test]
 fn apply_takes_a_raw_action() {
     let session = activating(board().open_turn(INV).session(), DECIDE).apply(Action::Player(
@@ -938,45 +893,8 @@ fn apply_takes_a_raw_action() {
     );
 }
 
-/// The reply policy set before a step answers the prompts that step opens, so
-/// the step drains past them to the next rest.
-#[test]
-fn the_reply_policy_set_before_a_step_answers_its_prompts() {
-    let session = activating(
-        board().open_turn(INV).session().resolve_choices(|c| {
-            c.pick_single(OptionId(1));
-        }),
-        DECIDE,
-    );
-
-    assert_eq!(resources(&session), 7);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-}
-
-/// A scripted `pick` answers by anchor, like the session step: the second
-/// enemy is damaged whatever its position.
-#[test]
-fn a_scripted_pick_answers_by_anchor() {
-    let session = activating(
-        board().open_turn(INV).session().resolve_choices(|c| {
-            c.pick(OptionTarget::Enemy(SECOND));
-        }),
-        SELECT,
-    );
-
-    assert_eq!(session.state().enemies[&SECOND].damage, 1);
-    assert_eq!(session.state().enemies[&FIRST].damage, 0);
-    assert_eq!(
-        session.prompt().target,
-        Some(OptionTarget::TurnControl(INV))
-    );
-}
-
 /// `finish` refuses a session parked at a prompt nobody answered: the one-shot
-/// shape's script ran short.
+/// shape is missing a step.
 #[test]
 #[should_panic(expected = "unanswered prompt")]
 fn finish_at_an_unanswered_prompt_panics() {
@@ -1030,22 +948,6 @@ fn assert_rejects_on_an_accepted_step_panics() {
         .open_turn(INV)
         .session()
         .assert_rejects(|s| s.take(&TurnAction::Resource { investigator: INV }));
-}
-
-/// A reply rejected partway through a step's drain is not a step that moved
-/// nothing — the activation's action is already spent — so `assert_rejects`
-/// panics on it.
-#[test]
-#[should_panic(expected = "must leave state byte-identical")]
-fn assert_rejects_on_a_rejection_after_the_state_moved_panics() {
-    let _ = board().open_turn(INV).session().assert_rejects(|s| {
-        activating(
-            s.resolve_choices(|c| {
-                c.pick_single(OptionId(99));
-            }),
-            DECIDE,
-        )
-    });
 }
 
 // ---- assigning a deal --------------------------------------------------

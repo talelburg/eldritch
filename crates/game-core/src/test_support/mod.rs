@@ -299,7 +299,6 @@ pub use fixtures::{
 pub use lookup::{play_in_progress, BoardLookup};
 pub use mock_registry::MockRegistry;
 pub use native::run_native;
-pub use resolver::{ChoiceResolver, ScriptedResolver};
 pub use seat::{clues, damage, doom, exhausted, horror, seat, uses, CardSetup, Seat, SeatCard};
 pub use session::TestSession;
 pub use stage::{enemy, location, AnyKind, Place, Printed, StagedEnemy, StagedLocation, Stock};
