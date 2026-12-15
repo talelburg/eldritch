@@ -7,9 +7,7 @@ fn state_with_agenda(threshold: u8) -> GameState {
 
 /// [`state_with_agenda`], before it is built.
 fn agenda_board(threshold: u8) -> GameStateBuilder {
-    GameStateBuilder::new()
-        .with_seating([InvestigatorId(1)])
-        .with_agenda_deck([agenda("ag1", threshold), agenda("ag2", 9)])
+    GameStateBuilder::new().with_agenda_deck([agenda("ag1", threshold), agenda("ag2", 9)])
 }
 
 #[test]
@@ -223,9 +221,7 @@ fn place_doom_of_zero_does_not_run_the_threshold_check() {
 
 #[test]
 fn place_doom_without_an_agenda_deck_is_a_no_op() {
-    let mut state = GameStateBuilder::new()
-        .with_seating([InvestigatorId(1)])
-        .build();
+    let mut state = GameStateBuilder::new().build();
     assert!(state.agenda_deck.is_empty());
     let mut events = Vec::new();
     let mut cx = Cx::for_test(&mut state, &mut events);

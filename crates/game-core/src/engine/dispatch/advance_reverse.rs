@@ -184,7 +184,7 @@ mod tests {
     use crate::scenario::{ResolutionId, ScenarioEnding};
     use crate::state::{
         AdvanceDeck, AdvanceStep, AdvanceTrigger, CardCode, Continuation, GameState,
-        GameStateBuilder, InvestigatorId,
+        GameStateBuilder,
     };
     use crate::test_support::{
         self, act, agenda, objective_act, StagedAgenda, TestSession, TEST_REGISTRIES,
@@ -203,7 +203,6 @@ mod tests {
         // A seated lead, who acknowledges the advance.
         let mut state = GameStateBuilder::new()
             .with_seat(test_support::seat(1))
-            .with_seating([InvestigatorId(1)])
             .with_agenda_deck(deck)
             .with_interactive_acknowledge(interactive)
             .build();
@@ -225,7 +224,6 @@ mod tests {
         // A seated lead, who acknowledges the advance.
         let mut state = GameStateBuilder::new()
             .with_seat(test_support::seat(1))
-            .with_seating([InvestigatorId(1)])
             .with_act_deck([act("_c1", 1), act("_c2", 2)])
             .with_interactive_acknowledge(interactive)
             .build();
@@ -321,7 +319,6 @@ mod tests {
         let mut state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1))
-            .with_seating([InvestigatorId(1)])
             // One act, and it is the one advancing — so it is the terminal
             // one. The frame is pushed as 01110's forced advance would push
             // it: the real trigger (the Ghoul Priest's defeat) is scenario

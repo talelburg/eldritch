@@ -27,7 +27,9 @@ const THIRD_SEAT: InvestigatorId = InvestigatorId(3);
 fn two_seats_led_by_the_second() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_two_seats_led_by_the_second(seat(1), seat(2))
+        .with_seat(seat(1))
+        .with_seat(seat(2))
+        .with_lead(SECOND_SEAT)
 }
 
 /// Three seats `[1, 2, 3]`, seat 1 the lead, built from `seats`.
@@ -38,7 +40,6 @@ fn three_seats(seats: [Seat; 3]) -> GameStateBuilder {
         .with_seat(one)
         .with_seat(two)
         .with_seat(three)
-        .with_seating([FIRST_SEAT, SECOND_SEAT, THIRD_SEAT])
 }
 
 /// The investigators the current prompt offers, by their investigator card.
@@ -136,7 +137,6 @@ fn a_solo_game_never_sees_the_choice() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1))
-        .with_seating([FIRST_SEAT])
         .beginning_investigation_phase()
         .session();
     session.assert_at_turn_menu(FIRST_SEAT);
@@ -177,7 +177,6 @@ fn choose_turn_panics_off_a_turn_choice() {
     let _ = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1))
-        .with_seating([FIRST_SEAT])
         .beginning_investigation_phase()
         .session()
         .choose_turn(FIRST_SEAT);

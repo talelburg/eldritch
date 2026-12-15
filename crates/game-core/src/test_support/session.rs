@@ -1195,7 +1195,6 @@ mod tests {
             .with_investigator(test_support::test_investigator(1))
             .with_investigator(test_support::test_investigator(2))
             .with_location(location(10))
-            .with_seating([id, InvestigatorId(2)])
             .open_turn(id)
             .session()
             .take(&TurnAction::EndTurn)

@@ -179,7 +179,7 @@ fn board() -> GameStateBuilder {
 /// player order is `[OTHER, INV]` and the first seat is not the lead. No turn
 /// is open.
 fn led_by_other(me: Seat, other: Seat) -> GameStateBuilder {
-    board().with_two_seats_led_by_the_second(me, other)
+    board().with_seat(me).with_seat(other).with_lead(OTHER)
 }
 
 /// The instance id staged cards take, where a frame must name one.

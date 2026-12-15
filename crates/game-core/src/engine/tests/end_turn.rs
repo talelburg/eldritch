@@ -23,7 +23,6 @@ fn end_turn_drains_actions_and_emits_turn_ended() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1))
         .with_seat(seat(2))
-        .with_seating([INV, inv2])
         .open_turn(INV)
         .session()
         .take(&TurnAction::EndTurn);

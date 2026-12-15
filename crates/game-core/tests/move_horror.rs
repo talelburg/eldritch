@@ -19,14 +19,13 @@ use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
     self, EventPattern, EventTiming, HarmKind, HarmPlacedScope, InvestigatorTarget,
 };
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, MoveHorrorError, NativeCx, OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, DiscardPile, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Zone,
+    CardCode, CardInstanceId, DiscardPile, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    Zone,
 };
 use game_core::test_support::{
     self, horror, seat, test_investigator_card, AnyKind, BoardLookup as _, MockRegistry, Seat,
@@ -188,11 +187,7 @@ fn horror_moved_to_the_watcher_offers_no_reaction() {
     let vessel = state.in_play(INV, VESSEL);
     let watcher = investigator_card(&state);
 
-    let session = TestSession::new(state, registries()).take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(vessel),
-        address: AbilityAddress::Printed(0),
-    });
+    let session = TestSession::new(state, registries()).activate(INV, VESSEL, 0);
 
     assert_eq!(session.rejection(), None);
     session.assert_at_turn_menu(INV);

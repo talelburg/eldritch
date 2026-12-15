@@ -64,7 +64,6 @@ fn round_ended_fires_agenda_forced_ability() {
         .with_registries(registries())
         .with_seat(seat(1).at(HERE))
         .with_location(location(HERE))
-        .with_seating([INV])
         .ending_upkeep_phase()
         .with_agenda_deck([agenda(AGENDA, 10)])
         .build();

@@ -155,7 +155,9 @@ fn session(in_play: &[&str], hand: &[&str]) -> TestSession {
         .session()
 }
 
-fn activate(session: &TestSession, code: &str) -> TurnAction {
+/// Activating the printed ability of `code`, as an action the off-menu tests
+/// submit and check the menu leaves out.
+fn activation(session: &TestSession, code: &str) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
         source: AbilitySource::InPlay(session.state().in_play(INV, code)),
@@ -179,10 +181,9 @@ fn hand(session: &TestSession) -> Vec<CardCode> {
 #[test]
 fn paying_the_cost_discards_the_chosen_card_then_resolves_the_effect_with_its_binding() {
     let session = session(&[REACTION, DISCOVER_TWO], &[CARD_A, WEAKNESS, CARD_B]);
-    let action = activate(&session, DISCOVER_TWO);
     let reaction = session.state().card(INV, REACTION);
 
-    let at_cost = session.take(&action).pick(reaction);
+    let at_cost = session.activate(INV, DISCOVER_TWO, 0).pick(reaction);
     // The choice offers the non-weakness cards only.
     assert_eq!(at_cost.offered_at(&hand_card(0)), 1);
     assert_eq!(
@@ -223,9 +224,7 @@ fn paying_the_cost_discards_the_chosen_card_then_resolves_the_effect_with_its_bi
 /// is not offered, so the discovery resolves straight back to the turn menu.
 fn reaction_is_not_offered_holding(hand: &[&str]) {
     let session = session(&[REACTION, DISCOVER_TWO], hand);
-    let action = activate(&session, DISCOVER_TWO);
-
-    let after = session.take(&action);
+    let after = session.activate(INV, DISCOVER_TWO, 0);
 
     after.assert_at_turn_menu(INV);
     assert_eq!(
@@ -252,10 +251,9 @@ fn the_reaction_is_not_offered_with_an_empty_hand() {
 #[test]
 fn a_lone_non_weakness_card_is_discarded_with_no_prompt() {
     let session = session(&[REACTION, DISCOVER_TWO], &[WEAKNESS, CARD_A]);
-    let action = activate(&session, DISCOVER_TWO);
     let reaction = session.state().card(INV, REACTION);
 
-    let paid = session.take(&action).pick(reaction);
+    let paid = session.activate(INV, DISCOVER_TWO, 0).pick(reaction);
 
     assert_event_sequence!(
         paid.events(),
@@ -271,10 +269,9 @@ fn a_lone_non_weakness_card_is_discarded_with_no_prompt() {
 #[test]
 fn a_fast_ability_with_the_cost_discards_the_chosen_card_then_resolves() {
     let session = session(&[FAST_GAIN], &[CARD_A, CARD_B]);
-    let action = activate(&session, FAST_GAIN);
     let resources = session.state().investigators[&INV].resources;
 
-    let at_cost = session.take(&action);
+    let at_cost = session.activate(INV, FAST_GAIN, 0);
     assert_eq!(at_cost.offered_at(&hand_card(0)), 1);
     assert_eq!(at_cost.offered_at(&hand_card(1)), 1);
     assert_no_event!(at_cost.events(), Event::ResourcesGained { .. });
@@ -295,7 +292,7 @@ fn a_fast_ability_with_the_cost_discards_the_chosen_card_then_resolves() {
 fn a_fast_ability_with_the_cost_is_not_offered_without_a_non_weakness_card() {
     for hand in [&[WEAKNESS][..], &[]] {
         let session = session(&[FAST_GAIN], hand);
-        let action = activate(&session, FAST_GAIN);
+        let action = activation(&session, FAST_GAIN);
         assert!(
             !enumerate::legal_actions(session.state(), registries().cards).contains(&action),
             "not offered holding {hand:?}",
@@ -312,10 +309,12 @@ fn a_fast_ability_with_the_cost_is_not_offered_without_a_non_weakness_card() {
 #[test]
 fn the_discard_stays_made_when_the_effect_is_cancelled() {
     let session = session(&[FAST_DISCOVERY, CANCEL_DISCOVERY], &[CARD_A, CARD_B]);
-    let action = activate(&session, FAST_DISCOVERY);
     let interrupt = session.state().card(INV, CANCEL_DISCOVERY);
 
-    let cancelled = session.take(&action).pick(hand_card(1)).pick(interrupt);
+    let cancelled = session
+        .activate(INV, FAST_DISCOVERY, 0)
+        .pick(hand_card(1))
+        .pick(interrupt);
 
     assert_eq!(
         cancelled.state().investigators[&INV].clues,
@@ -341,7 +340,7 @@ fn the_discard_stays_made_when_the_effect_is_cancelled() {
 #[test]
 fn an_action_ability_with_the_cost_is_refused() {
     let session = session(&[ACTION_GAIN], &[CARD_A]);
-    let action = activate(&session, ACTION_GAIN);
+    let action = activation(&session, ACTION_GAIN);
     assert!(!enumerate::legal_actions(session.state(), registries().cards).contains(&action));
 
     let reason = session.assert_rejects(|s| s.submit_off_menu(&action));

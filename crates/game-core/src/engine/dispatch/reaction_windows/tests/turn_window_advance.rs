@@ -21,7 +21,6 @@ fn two_seats(first_clues: u8, second_clues: u8) -> GameStateBuilder {
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(FIRST.0).clues(first_clues))
         .with_seat(test_support::seat(SECOND.0).clues(second_clues))
-        .with_seating([FIRST, SECOND])
         .open_turn(FIRST)
         .with_act_deck([
             test_support::act("_test_act_1", 2),

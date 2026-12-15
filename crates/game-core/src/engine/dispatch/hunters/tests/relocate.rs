@@ -28,16 +28,12 @@ fn connected(board: GameStateBuilder) -> GameState {
 
 /// [`two_rooms`] with investigator 1 alone.
 fn two_room_board() -> GameState {
-    connected(two_rooms().with_seating([InvestigatorId(1)]))
+    connected(two_rooms())
 }
 
 /// [`two_room_board`] with the enemy exhausted (evaded).
 fn two_room_board_with_exhausted_enemy() -> GameState {
-    connected(
-        two_rooms()
-            .with_enemy(enemy(1).at(LocationId(1)).exhausted())
-            .with_seating([InvestigatorId(1)]),
-    )
+    connected(two_rooms().with_enemy(enemy(1).at(LocationId(1)).exhausted()))
 }
 
 /// `glossary/Enemy_Engagement.md`: a ready unengaged enemy immediately
@@ -119,8 +115,7 @@ fn relocate_enemy_keeps_an_existing_engagement() {
     let mut state = connected(
         two_rooms()
             .with_seat(test_support::seat(2).at(LocationId(1)))
-            .with_enemy(enemy(1).engaged_with(other))
-            .with_seating([InvestigatorId(1), other]),
+            .with_enemy(enemy(1).engaged_with(other)),
     );
     let mut events = Vec::new();
 

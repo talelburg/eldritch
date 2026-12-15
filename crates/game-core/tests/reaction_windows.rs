@@ -318,8 +318,7 @@ fn by_controller_filter_excludes_unrelated_investigators() {
             seat(2).at(HERE).in_play([ROLAND_REACTION]),
         ],
         3,
-    )
-    .with_seating([INV, OTHER]);
+    );
 
     let session = fight_through_commit_window(board);
 
@@ -340,8 +339,7 @@ fn unqualified_pattern_matches_any_defeat() {
             seat(2).at(HERE).in_play([BYSTANDER_REACTION]),
         ],
         0,
-    )
-    .with_seating([INV, OTHER]);
+    );
 
     let paused = fight_through_commit_window(board);
     let byst_resources_before = paused.state().investigators[&OTHER].resources;
@@ -570,8 +568,7 @@ fn pending_triggers_order_active_investigator_first_then_seating() {
             seat(2).at(HERE).in_play([BYSTANDER_REACTION]),
         ],
         0,
-    )
-    .with_seating([INV, OTHER]);
+    );
 
     let paused = fight_through_commit_window(board);
     // Each reaction is offered on the card in its controller's play area, so
@@ -716,7 +713,6 @@ fn investigate_with_a_bystander(bystander_card: &str) -> GameStateBuilder {
         .with_location(test_support::location(HERE).clues(1))
         .with_location(test_support::location(ELSEWHERE))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .with_seating([INV, OTHER])
         .open_turn(INV)
 }
 

@@ -49,7 +49,6 @@ fn hunter_moves_one_step_toward_investigator_two_hops_away_no_engage() {
         .with_location(b)
         .with_location(c)
         .with_seat(test_support::seat(1).at(C))
-        .with_seating([InvestigatorId(1)])
         .with_enemy(ghoul)
         .build();
     let mut events = Vec::new();
@@ -73,7 +72,6 @@ fn hunter_engages_when_it_moves_into_investigators_location() {
         .with_location(a)
         .with_location(b)
         .with_seat(test_support::seat(1).at(B))
-        .with_seating([InvestigatorId(1)])
         .with_enemy(h)
         .build();
     let mut events = Vec::new();
@@ -97,7 +95,6 @@ fn hunter_with_no_path_does_not_move() {
         .with_location(a)
         .with_location(island)
         .with_seat(test_support::seat(1).at(A))
-        .with_seating([InvestigatorId(1)])
         .with_enemy(h)
         .build();
     let mut events = Vec::new();
@@ -117,7 +114,6 @@ fn exhausted_hunter_is_skipped() {
         .with_location(a)
         .with_location(b)
         .with_seat(test_support::seat(1).at(B))
-        .with_seating([InvestigatorId(1)])
         .with_enemy(h)
         .build();
     let mut events = Vec::new();
@@ -137,7 +133,6 @@ fn non_hunter_enemy_does_not_move() {
         .with_location(a)
         .with_location(b)
         .with_seat(test_support::seat(1).at(B))
-        .with_seating([InvestigatorId(1)])
         .with_enemy(e)
         .build();
     let mut events = Vec::new();
@@ -159,7 +154,6 @@ fn hunter_already_co_located_does_not_move_but_engages() {
         .with_location(a)
         .with_location(b)
         .with_seat(test_support::seat(1).at(A))
-        .with_seating([InvestigatorId(1)])
         .with_enemy(h)
         .build();
     let mut events = Vec::new();
@@ -212,7 +206,6 @@ fn hunt(enemy: StagedEnemy, bearer_at: LocationId, other_at: LocationId) -> Game
         .with_location(d)
         .with_seat(test_support::seat(BEARER.0).at(bearer_at))
         .with_seat(test_support::seat(OTHER.0).at(other_at))
-        .with_seating([BEARER, OTHER])
         .with_enemy(enemy)
         .build();
     let mut events = Vec::new();
@@ -243,9 +236,8 @@ fn bearer_only_hunter_arriving_engages_its_bearer_not_the_lead() {
         .with_location(b)
         .with_location(c)
         .with_location(d)
-        .with_seat(test_support::seat(BEARER.0).at(C))
         .with_seat(test_support::seat(OTHER.0).at(C))
-        .with_seating([OTHER, BEARER])
+        .with_seat(test_support::seat(BEARER.0).at(C))
         .with_enemy(bearer_only_hunter(B))
         .build();
     let mut events = Vec::new();
@@ -267,7 +259,6 @@ fn bearer_only_hunter_ignores_everyone_else() {
         .with_location(c)
         .with_location(d)
         .with_seat(test_support::seat(OTHER.0).at(C))
-        .with_seating([OTHER])
         .with_enemy(bearer_only_hunter(B))
         .build();
     let mut events = Vec::new();

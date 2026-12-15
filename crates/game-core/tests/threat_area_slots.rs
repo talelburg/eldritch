@@ -18,7 +18,6 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot};
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{OptionTarget, Registries};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
@@ -89,10 +88,7 @@ fn torch_into_full_hands() -> TestSession {
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .session();
-    session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    })
+    session.play(INV, TORCH)
 }
 
 #[test]

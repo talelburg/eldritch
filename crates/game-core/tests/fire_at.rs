@@ -118,7 +118,6 @@ fn session_holding(codes: &[&str]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(holding(codes))
-        .with_seating([INV])
         .session()
 }
 
@@ -272,7 +271,6 @@ fn acting(act_code: &str, held: &[&str], builder: GameStateBuilder) -> TestSessi
     let state = builder
         .with_registries(registries())
         .with_seat(holding(held))
-        .with_seating([INV])
         .with_act_deck([objective_act(act_code)])
         .build();
     TestSession::new(state, registries())

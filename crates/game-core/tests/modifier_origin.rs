@@ -11,7 +11,6 @@ use card_dsl::card_data::{CardKind, Class, SkillIcons};
 use card_dsl::dsl::{
     self, EventPattern, EventTiming, ModifierScope, Stat, TestOutcome, TestedLocationScope,
 };
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::modified_value::Contribution;
 use game_core::engine::{self, Registries};
 use game_core::scenario::ScenarioRegistry;
@@ -98,10 +97,7 @@ fn contributions(session: &TestSession) -> Vec<Contribution> {
 /// A played event is never in play, so it is named by its code alone.
 #[test]
 fn an_ordinary_play_names_the_event() {
-    let session = session(seat(INV.0).hand([ATTACK])).take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    });
+    let session = session(seat(INV.0).hand([ATTACK])).play(INV, ATTACK);
     assert_eq!(
         contributions(&session),
         [effect_contribution(ATTACK, None, 1)]

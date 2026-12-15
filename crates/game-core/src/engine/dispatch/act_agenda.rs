@@ -413,11 +413,9 @@ mod doom_agenda_tests {
     fn terminal_agenda_advances_and_its_reverse_latches_the_ending() {
         // The synthetic terminal card's reverse comes from the registry, and a
         // forced on-advance ability binds the lead — so both are needed.
-        let inv = InvestigatorId(1);
         let mut state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1))
-            .with_seating([inv])
             .with_agenda_deck([agenda(test_support::terminal_code(3), 2)])
             .with_agenda_doom(2)
             .build();
@@ -485,7 +483,6 @@ mod advance_act_tests {
             .with_registries(TEST_REGISTRIES)
             .with_location(hall)
             .with_seat(test_support::seat(1).at(LocationId(1)))
-            .with_seating([InvestigatorId(1)])
             .with_act_deck([act("_act", 3)])
             .build();
 
@@ -516,7 +513,6 @@ mod advance_act_tests {
             .with_registries(TEST_REGISTRIES)
             .with_location(hall)
             .with_seat(test_support::seat(1).at(LocationId(1)).clues(5))
-            .with_seating([InvestigatorId(1)])
             .with_act_deck([objective_act("_objective_act")])
             .build();
         assert!(
@@ -673,7 +669,6 @@ mod advance_act_tests {
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1).clues(1))
             .with_seat(test_support::seat(2).clues(2))
-            .with_seating([acting, other])
             .open_turn(acting)
             // Two acts so the first is non-terminal and its advance bumps the
             // cursor to 1 (a lone act would be terminal, and would need a

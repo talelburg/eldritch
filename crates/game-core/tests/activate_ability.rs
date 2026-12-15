@@ -206,11 +206,11 @@ fn fast_resource_loop_activates_and_resolves_effect() {
     // Pay 1 resource, gain 1 resource: net zero, but proves the full
     // cost-then-effect ordering and that a `[fast]` ability costs no
     // action.
-    let (state, id, instance_id) = state_with_in_play(FAST_RESOURCE_LOOP);
+    let (state, id, _) = state_with_in_play(FAST_RESOURCE_LOOP);
     let actions_before = state.investigators[&id].actions_remaining;
 
     let result = TestSession::new(state, registries())
-        .take(&activate(id, instance_id, 0))
+        .activate(id, FAST_RESOURCE_LOOP, 0)
         .finish();
     let inv = &result.state.investigators[&id];
     assert_eq!(

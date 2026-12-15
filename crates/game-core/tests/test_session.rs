@@ -256,7 +256,6 @@ fn turn_begins_window_with(code: &str) -> GameStateBuilder {
     board_with(&[code])
         .with_phase(Phase::Investigation)
         .with_active_investigator(INV)
-        .with_seating([INV])
         .with_phase_anchor(InvestigationPhaseFrame::at(InvestigationResume::TurnBegins))
         .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
 }
@@ -276,19 +275,14 @@ fn here() -> GameStateBuilder {
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
 }
 
-/// Activate the first ability of the seated card `code`.
+/// Activating the first ability of the seated card `code`, as an action the
+/// off-menu tests submit.
 fn activate(state: &GameState, code: &str) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
         source: AbilitySource::InPlay(state.in_play(INV, code)),
         address: AbilityAddress::Printed(0),
     }
-}
-
-/// Step: take the activation of `code`'s first ability from the turn menu.
-fn activating(session: TestSession, code: &str) -> TestSession {
-    let action = activate(session.state(), code);
-    session.take(&action)
 }
 
 fn resources(session: &TestSession) -> u8 {
@@ -387,7 +381,6 @@ fn settling_a_staged_mulligan_shows_its_prompt() {
         .with_registries(registries())
         .with_seat(seat(1).at(HERE).hand(["_ts_kept_out"]).deck(["_ts_drawn"]))
         .with_location(test_support::location(HERE))
-        .with_seating([INV])
         .with_mulligan_remaining([INV])
         .session();
     assert!(matches!(session.prompt().kind, InputKind::PickMultiple(_)));
@@ -415,7 +408,6 @@ fn choose_from_hand_names_duplicate_copies_by_repeating_the_code() {
                 .deck([drawn, drawn]),
         )
         .with_location(test_support::location(HERE))
-        .with_seating([INV])
         .with_mulligan_remaining([INV])
         .session()
         .choose_from_hand(&[twin, twin]);
@@ -437,10 +429,7 @@ fn choose_from_hand_at_another_prompt_panics() {
 /// anchored to the encounter deck.
 #[test]
 fn settling_a_staged_encounter_draw_shows_its_prompt() {
-    let session = board()
-        .with_seating([INV])
-        .with_mythos_draw_remaining([INV])
-        .session();
+    let session = board().with_mythos_draw_remaining([INV]).session();
     let prompt = session.prompt();
     assert_eq!(prompt.kind, InputKind::Confirm);
     assert_eq!(prompt.target, Some(OptionTarget::EncounterDeck));
@@ -454,7 +443,6 @@ fn settling_a_staged_hand_size_discard_shows_its_prompt() {
         .with_registries(registries())
         .with_seat(seat(1).at(HERE).hand(["_ts_filler"; 9]))
         .with_location(test_support::location(HERE))
-        .with_seating([INV])
         .with_phase(Phase::Upkeep)
         .with_phase_anchor(UpkeepPhaseFrame {
             resume: UpkeepResume::Begins,
@@ -592,11 +580,7 @@ fn commit_at_the_turn_menu_panics() {
 #[test]
 #[should_panic(expected = "not at a skill test's commit window")]
 fn commit_at_another_pick_multiple_panics() {
-    let _ = board()
-        .with_seating([INV])
-        .with_mulligan_remaining([INV])
-        .session()
-        .commit(&[]);
+    let _ = board().with_mulligan_remaining([INV]).session().commit(&[]);
 }
 
 /// `choose_from_hand` answers a `PickMultiple` that is not a commit window: at
@@ -669,7 +653,10 @@ fn take_applies_a_turn_action_and_returns_to_the_turn_menu() {
 #[test]
 #[should_panic(expected = "not at the turn menu")]
 fn take_away_from_the_turn_menu_panics() {
-    let _ = activating(board().open_turn(INV).session(), SELECT)
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, SELECT, 0)
         .take(&TurnAction::Resource { investigator: INV });
 }
 
@@ -734,7 +721,11 @@ fn play_of_a_card_the_turn_menu_does_not_offer_panics() {
 #[test]
 #[should_panic(expected = "TestSession::play: the session is not at the turn menu")]
 fn play_away_from_the_turn_menu_panics() {
-    let _ = activating(board().open_turn(INV).session(), DECIDE).play(INV, PLAYABLE);
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, DECIDE, 0)
+        .play(INV, PLAYABLE);
 }
 
 // ---- activate and activate_on ----------------------------------------------
@@ -857,7 +848,11 @@ fn activate_on_activates_the_named_copy() {
 #[test]
 #[should_panic(expected = "TestSession::activate: the session is not at the turn menu")]
 fn activate_away_from_the_turn_menu_panics() {
-    let _ = activating(board().open_turn(INV).session(), DECIDE).activate(INV, SELECT, 0);
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, DECIDE, 0)
+        .activate(INV, SELECT, 0);
 }
 
 // ---- pick ----------------------------------------------------------------
@@ -867,7 +862,7 @@ fn activate_away_from_the_turn_menu_panics() {
 /// damages it and not the first.
 #[test]
 fn pick_chooses_the_anchored_option_whatever_its_position() {
-    let session = activating(board().open_turn(INV).session(), SELECT);
+    let session = board().open_turn(INV).session().activate(INV, SELECT, 0);
     let prompt = session.prompt();
     assert_eq!(prompt.nature, PromptNature::Selection);
     assert_eq!(
@@ -893,8 +888,11 @@ fn pick_chooses_the_anchored_option_whatever_its_position() {
 #[test]
 #[should_panic(expected = "no option anchored to")]
 fn pick_of_an_unoffered_target_panics() {
-    let _ =
-        activating(board().open_turn(INV).session(), SELECT).pick(OptionTarget::Enemy(EnemyId(99)));
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, SELECT, 0)
+        .pick(OptionTarget::Enemy(EnemyId(99)));
 }
 
 /// An option choosing an investigator anchors to that investigator's card, so
@@ -909,7 +907,7 @@ fn pick_chooses_an_investigator_by_their_card() {
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .session();
-    let session = activating(board, HEAL);
+    let session = board.activate(INV, HEAL, 0);
     let theirs = session.state().investigators[&InvestigatorId(2)].card_anchor();
 
     let session = session.pick(theirs);
@@ -926,7 +924,7 @@ fn pick_chooses_an_investigator_by_their_card() {
 /// `pick_nth` answers a Decision by printed position.
 #[test]
 fn pick_nth_answers_a_decision_by_position() {
-    let session = activating(board().open_turn(INV).session(), DECIDE);
+    let session = board().open_turn(INV).session().activate(INV, DECIDE, 0);
     assert_eq!(session.prompt().nature, PromptNature::Decision);
 
     let session = session.pick_nth(1);
@@ -938,7 +936,11 @@ fn pick_nth_answers_a_decision_by_position() {
 #[test]
 #[should_panic(expected = "pick by target")]
 fn pick_nth_on_a_selection_panics() {
-    let _ = activating(board().open_turn(INV).session(), SELECT).pick_nth(1);
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, SELECT, 0)
+        .pick_nth(1);
 }
 
 // ---- pick_nth_at -----------------------------------------------------------
@@ -1013,7 +1015,6 @@ fn assert_at_turn_menu_of_another_investigator_panics() {
 #[test]
 fn assert_at_encounter_draw_passes_at_the_encounter_draw() {
     board()
-        .with_seating([INV])
         .with_mythos_draw_remaining([INV])
         .session()
         .assert_at_encounter_draw();
@@ -1121,12 +1122,14 @@ fn expect_rejected_on_an_accepted_step_panics() {
 /// `apply` takes a raw action and rests like any other step.
 #[test]
 fn apply_takes_a_raw_action() {
-    let session = activating(board().open_turn(INV).session(), DECIDE).apply(Action::Player(
-        PlayerAction::ResolveInput {
+    let session = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, DECIDE, 0)
+        .apply(Action::Player(PlayerAction::ResolveInput {
             investigator: INV,
             response: InputResponse::PickSingle(OptionId(1)),
-        },
-    ));
+        }));
 
     assert_eq!(resources(&session), 7);
     assert_eq!(
@@ -1140,7 +1143,11 @@ fn apply_takes_a_raw_action() {
 #[test]
 #[should_panic(expected = "unanswered prompt")]
 fn finish_at_an_unanswered_prompt_panics() {
-    let _ = activating(board().open_turn(INV).session(), SELECT).finish();
+    let _ = board()
+        .open_turn(INV)
+        .session()
+        .activate(INV, SELECT, 0)
+        .finish();
 }
 
 /// `rejection` reads a rejected step's reason, and `None` after an accepted one.

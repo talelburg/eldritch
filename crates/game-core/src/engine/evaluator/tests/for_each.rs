@@ -10,13 +10,14 @@ use super::*;
 /// Investigators 1, 2 and 3 seated in `order`, all at [`HERE`]. The lead is
 /// the first of `order`, so player order is `order`.
 fn three_at_here(order: [u32; 3]) -> GameState {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_location(location(HERE))
-        .with_seat(seat(1).at(HERE))
-        .with_seat(seat(2).at(HERE))
-        .with_seat(seat(3).at(HERE))
-        .with_seating(order.map(InvestigatorId))
+    order
+        .iter()
+        .fold(
+            GameStateBuilder::new()
+                .with_registries(TEST_REGISTRIES)
+                .with_location(location(HERE)),
+            |builder, &id| builder.with_seat(seat(id).at(HERE)),
+        )
         .build()
 }
 

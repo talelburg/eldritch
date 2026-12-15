@@ -85,7 +85,6 @@ fn round_end_window() -> TestSession {
         // `TESTX` is a code the registry doesn't know, so the encounter deck
         // owns it.
         .with_seat(seat(1).threat_area([TEST_X]))
-        .with_seating([InvestigatorId(1)])
         .with_act_deck([objective_act(TEST_ACT)])
         .build();
     TestSession::new(state, registries())
