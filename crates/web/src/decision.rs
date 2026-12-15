@@ -231,19 +231,19 @@ pub fn DecisionView() -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use card_dsl::card_data::SkillKind;
+    use card_dsl::dsl::SkillTestKind;
     use cards::{REGISTRY, TEST_REGISTRIES};
     use game_core::engine::{EngineOutcome, InputRequest, OptionId, Responder};
-    use game_core::event::{Event, SuccessReason};
     use game_core::state::{
         AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode, CardInPlay, CardInstanceId,
         ChaosToken, Continuation, GameStateBuilder, InvestigatorId, Owner as CardOwner,
-        TokenResolution, UseKind,
+        RevealedToken, SkillTestId, TestToken, TokenResolution, UseKind, Verdict,
     };
     use game_core::test_support::{self, location};
 
     use super::*;
     use crate::skill_test_panel;
-    use crate::store::{ConnStatus, RevealedToken};
+    use crate::store::ConnStatus;
 
     const FIRST_AID: &str = "01019";
     const AGENDA_1: &str = "01105";
@@ -459,21 +459,24 @@ mod tests {
             "a decision is a PickSingle, so the panel's acknowledge state stands down",
         );
 
-        let mut ack = ClientState {
-            last_revealed_token: Some(RevealedToken {
-                token: ChaosToken::Numeric(0),
-                resolution: TokenResolution::Modifier(0),
-            }),
-            last_skill_test_result: Some(Event::SkillTestSucceeded {
-                investigator: InvestigatorId(1),
-                skill: SkillKind::Willpower,
-                reason: SuccessReason::Total,
-                total: 3,
-                difficulty: 3,
-                margin: 0,
-            }),
-            ..awaiting(None, InputRequest::confirm("Acknowledge"))
-        };
+        let mut test = test_support::test_skill_test(
+            SkillTestId(0),
+            InvestigatorId(1),
+            SkillKind::Willpower,
+            SkillTestKind::Plain,
+            3,
+        );
+        test.token = TestToken::Revealed(RevealedToken {
+            token: ChaosToken::Numeric(0),
+            counts_as: ChaosToken::Numeric(0),
+            resolution: TokenResolution::Modifier(0),
+        });
+        test.verdict = Verdict::Final(Box::new(test_support::resolved_test(3, 3)));
+        let mut game = GameStateBuilder::new()
+            .with_investigator(test_support::test_investigator(1))
+            .build();
+        game.continuations = test_support::from_frames_unchecked([Continuation::SkillTest(test)]);
+        let mut ack = awaiting(Some(game), InputRequest::confirm("Acknowledge"));
         ack.status = ConnStatus::Connected;
         assert!(skill_test_panel::acknowledge_is_live(&ack));
         assert!(

@@ -24,7 +24,7 @@ use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
     ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
-use game_core::test_support::{self, seat, MockRegistry, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
 /// When you would fail: +2 to the tested skill.
@@ -35,6 +35,9 @@ const DRAG: &str = "MOCK-RD-DRAG";
 const WATCH_FAIL: &str = "MOCK-RD-WATCH-FAIL";
 /// Marks the `after` cell of a success (21).
 const WATCH_SUCCESS: &str = "MOCK-RD-WATCH-SUCCESS";
+/// When you would fail, a reaction: +2 to the tested skill. A player's choice,
+/// so the session pauses in the `when` cell with it on offer.
+const BOOST_REACTION: &str = "MOCK-RD-BOOST-REACTION";
 /// Marks the `when` cell of a success (20).
 const WHEN_SUCCESS: &str = "MOCK-RD-WHEN-SUCCESS";
 
@@ -67,6 +70,13 @@ fn registries() -> Registries {
             .with_abilities(BOOST, || {
                 vec![forced(
                     TestOutcome::Failure,
+                    EventTiming::When,
+                    dsl::modify(Stat::TestedSkill, 2, ModifierScope::ThisSkillTest),
+                )]
+            })
+            .with_abilities(BOOST_REACTION, || {
+                vec![dsl::reaction_on_event(
+                    resolved(TestOutcome::Failure),
                     EventTiming::When,
                     dsl::modify(Stat::TestedSkill, 2, ModifierScope::ThisSkillTest),
                 )]
@@ -193,4 +203,57 @@ fn a_bonus_that_leaves_the_verdict_standing_logs_the_retotalled_margin() {
         Event::SkillTestFailed { investigator, by: 1, .. } if *investigator == INV
     );
     assert!(marked(&session, FAIL_AT) && marked(&session, FAIL_AFTER));
+}
+
+/// While a `when`-fail reaction is on offer the verdict is provisional: the
+/// failure the player is deciding on. Used, the reaction flips the verdict, and
+/// the one logged is final.
+#[test]
+fn a_verdict_is_provisional_in_the_when_cell_and_final_once_logged() {
+    // Intellect 3 + 0 against 4 fails by 1; the +2 makes it 5, a success by 1.
+    let state = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(INV.0).at(HERE).in_play([BOOST_REACTION]))
+        .with_location(test_support::location(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .with_interactive_acknowledge(true)
+        .open_turn(INV)
+        .build();
+    let boost = state.card(INV, BOOST_REACTION);
+    let session = TestSession::new(state, registries())
+        .test_skill(INV, SkillKind::Intellect, 4)
+        .commit(&[]);
+
+    let verdict = &session
+        .state()
+        .current_skill_test()
+        .expect("the when cell holds the test frame open")
+        .verdict;
+    let provisional = verdict
+        .provisional()
+        .expect("a verdict worked out, not yet logged");
+    assert_eq!(provisional.failed_by(), Some(1));
+    assert!(verdict.final_verdict().is_none());
+    assert_no_event!(session.events(), Event::SkillTestFailed { .. });
+
+    let session = session.pick(boost);
+    let verdict = &session
+        .state()
+        .current_skill_test()
+        .expect("the acknowledge pause holds the test frame open")
+        .verdict;
+    let logged = verdict
+        .final_verdict()
+        .expect("the logged verdict is final");
+    assert_eq!(logged.succeeded_by(), Some(1));
+    assert!(verdict.provisional().is_none());
+    assert_event!(
+        session.events(),
+        Event::SkillTestSucceeded {
+            margin: 1,
+            total: 5,
+            difficulty: 4,
+            ..
+        }
+    );
 }

@@ -11,8 +11,9 @@ use card_dsl::dsl::SkillTestKind;
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CommittedCard, CommittedIndex, Continuation, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, SkillTestId,
+    CardCode, ChaosToken, CommittedCard, CommittedIndex, Continuation, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, ResolvedTest, RevealedToken, SkillKind, SkillTestId, TestToken,
+    TokenResolution, Verdict,
 };
 use game_core::test_support::{self, location, seat};
 use leptos::prelude::*;
@@ -88,6 +89,32 @@ pub(crate) fn naming_granted(mut game: GameState, origin: &str, granting: &str) 
     game
 }
 
+/// `game`, its in-flight test having revealed `token`, counting as itself and
+/// resolved as `resolution`. Render-only.
+pub(crate) fn revealing(
+    mut game: GameState,
+    token: ChaosToken,
+    resolution: TokenResolution,
+) -> GameState {
+    test_support::edit_skill_test(&mut game, |test| {
+        test.token = TestToken::Revealed(RevealedToken {
+            token,
+            counts_as: token,
+            resolution,
+        });
+    });
+    game
+}
+
+/// `game`, its in-flight test's verdict logged as `verdict`: what the frame
+/// holds from the result until ST.8. Render-only.
+pub(crate) fn deciding(mut game: GameState, verdict: ResolvedTest) -> GameState {
+    test_support::edit_skill_test(&mut game, |test| {
+        test.verdict = Verdict::Final(Box::new(verdict));
+    });
+    game
+}
+
 /// ST.7's result-order pick on a success, asked of Roland: Rotting Remains'
 /// own result (its Revelation is in limbo, so un-anchored), then each
 /// committed card's addition, anchored to its place in the committed list.
@@ -112,8 +139,7 @@ pub(crate) fn acknowledge_pause() -> EngineOutcome {
     test_support::awaiting_confirm_input("Acknowledge the skill-test result.")
 }
 
-/// Roland's `skill` test against `difficulty` starting: the event that clears
-/// the previous test's latches.
+/// Roland's `skill` test against `difficulty` starting, as its batch logs it.
 pub(crate) fn started(skill: SkillKind, difficulty: i8) -> Event {
     Event::SkillTestStarted {
         investigator: ROLAND,

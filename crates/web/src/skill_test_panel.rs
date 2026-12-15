@@ -8,14 +8,14 @@
 //! Above the header it pictures the cards the test is about: the one it comes
 //! from, and the enemy or location it is made against ([`pictures`]).
 //!
-//! The pictures, the header and the committed cards read the in-flight test off
-//! the game state every client holds.
-//! The token and the result render from the two things the store latches:
-//! [`last_skill_test_result`](crate::store::ClientState::last_skill_test_result)
-//! and [`last_revealed_token`](crate::store::ClientState::last_revealed_token).
+//! Everything it shows reads the in-flight test off the game state every client
+//! holds: the token line its [`token`](game_core::state::InFlightSkillTest::token),
+//! and the result its [`verdict`](game_core::state::InFlightSkillTest::verdict)
+//! once that is final.
 //!
-//! It reads no live event batch: the two are routinely determined in
-//! different applies from each other and from the pause the result renders on.
+//! It reads no live event batch: the token and the result are routinely
+//! determined in different applies from each other and from the pause the
+//! result renders on, and the frame carries both across them.
 //! At that pause the panel carries **its own** Confirm, the acknowledge pause's
 //! only one.
 
@@ -41,7 +41,7 @@ use crate::names;
 use crate::registry;
 use crate::skill_test_ladder::{self, StepLadder};
 use crate::skill_test_numbers::{self, Explanation, NumberHovers, NumberPopovers, Numbers};
-use crate::store::{self, ClientState, RevealedToken};
+use crate::store::{self, ClientState};
 
 /// The data the panel's result part renders.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,24 +81,23 @@ pub enum DrawnToken {
     },
 }
 
-/// Build a [`SkillTestSummary`] from the store's latched skill-test state, or
-/// `None` if no resolution is being held. Pure — no DOM, unit-tested on native.
+/// Build a [`SkillTestSummary`] from the in-flight test's final verdict, or
+/// `None` until it is logged. Pure — no DOM, unit-tested on native.
 ///
-/// The numbers are the outcome event's own, the two ST.6 compared.
+/// The numbers are the ones ST.6 compared, as the outcome event logs them.
 ///
-/// **The result is a latch, not read off the live batch.** A resolution can
+/// **The result is read off the test, not the live batch.** A resolution can
 /// span several apply batches, and the batch carrying the outcome is not
 /// reliably the one the panel renders on: a reaction on `SkillTestResolved` —
 /// Dr. Milan Christopher 01033 — fires in the same apply as the outcome, so the
-/// acknowledge pause arrives on an *empty* batch.
-/// [`crate::store::reduce`] owns holding it across those boundaries and
-/// releasing it at `SkillTestEnded`.
+/// acknowledge pause arrives on an *empty* batch. The test's frame holds the
+/// verdict until ST.8 tears it down.
 #[must_use]
 pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
-    let result = state.last_skill_test_result.as_ref()?;
+    let verdict = skill_test_numbers::final_verdict(state)?;
     Some(SkillTestSummary {
-        numbers: skill_test_numbers::logged(state)?,
-        outcome: capitalized(&names::outcome_words(result)?),
+        numbers: Numbers::new(verdict.total, verdict.difficulty),
+        outcome: capitalized(&names::verdict_words(verdict)),
     })
 }
 
@@ -111,16 +110,14 @@ pub fn summarize(state: &ClientState) -> Option<SkillTestSummary> {
 /// token and return it to the bag. Reveal a new chaos token."*) is on the line,
 /// and not yet in the [`header`]'s total. A redraw replaces it.
 ///
-/// It reads the store's latch, not the live batch: an ST.4 effect that suspends
+/// It reads the test's frame, not the live batch: an ST.4 effect that suspends
 /// for input strands the reveal in an earlier batch than the result.
 #[must_use]
 pub fn token_line(state: &ClientState) -> Option<TokenLine> {
-    test_in_flight(state)?;
-    match state.last_revealed_token {
-        Some(RevealedToken { token, resolution }) => {
-            Some(TokenLine::Drawn(drawn_token(token, resolution)))
-        }
-        None => skill_test_numbers::logged(state).map(|_| TokenLine::NoneDrawn),
+    let test = state.game.as_ref()?.current_skill_test()?;
+    match test.token.drawn() {
+        Some(drawn) => Some(TokenLine::Drawn(drawn_token(drawn.token, drawn.resolution))),
+        None => test.verdict.final_verdict().map(|_| TokenLine::NoneDrawn),
     }
 }
 
@@ -307,8 +304,8 @@ pub fn carries_control(state: &ClientState) -> bool {
 /// before the verdict is logged: `"Failing by 2"`, `"Succeeding by 1"`,
 /// `"Succeeding by 4 (auto-success)"`.
 ///
-/// `None` once the store holds the logged result, and while no verdict has been
-/// worked out yet.
+/// `None` once the verdict is final, and while no verdict has been worked out
+/// yet.
 ///
 /// The `SkillTestSucceeded`/`SkillTestFailed` line is logged at
 /// `SkillTestResolved`'s resolve step, *after* its `when` cell, because Lucky!
@@ -318,15 +315,12 @@ pub fn carries_control(state: &ClientState) -> bool {
 /// engine keeps current while that cell is open. Pure.
 #[must_use]
 pub fn provisional_verdict(state: &ClientState) -> Option<String> {
-    if state.last_skill_test_result.is_some() {
-        return None;
-    }
     let resolved = state
         .game
         .as_ref()?
         .current_skill_test()?
-        .resolved
-        .as_ref()?;
+        .verdict
+        .provisional()?;
     Some(match (resolved.determination, resolved.succeeded) {
         (Some(Determination::AutomaticFailure), _) => format!("Failing{}", names::AUTO_FAIL_NOTE),
         (Some(Determination::AutomaticSuccess), _) => {
@@ -733,60 +727,64 @@ fn ResultBox(
 mod tests {
     use card_dsl::dsl::SkillTestKind;
     use game_core::engine::{ChoiceOption, OptionId};
-    use game_core::event::{Event, FailureReason, SuccessReason};
     use game_core::state::{
-        CommittedCard, Continuation, GameStateBuilder, InvestigatorId, LocationId,
+        CommittedCard, Continuation, GameStateBuilder, InFlightSkillTest, InvestigatorId,
+        LocationId, ResolvedTest, RevealedToken, TestToken, Verdict,
     };
     use game_core::test_support::{self, location, seat};
     use protocol::{AccountId, Assignment};
 
     use super::*;
 
-    /// A store with a test in flight, holding what the panel's token line and
-    /// result render from: the token drawn (or none) and the resolution. They
-    /// arrive in different batches often enough that the panel never sees them
-    /// together except here.
-    fn holding(token: Option<RevealedToken>, result: Option<Event>) -> ClientState {
-        ClientState {
-            last_revealed_token: token,
-            last_skill_test_result: result,
-            ..roland_testing(SkillKind::Willpower, 3)
-        }
+    /// A store with a test in flight, its frame holding what the panel's token
+    /// line and result render from: the token revealed (or none) and the final
+    /// verdict (or none yet).
+    fn holding(token: Option<RevealedToken>, result: Option<ResolvedTest>) -> ClientState {
+        let mut state = roland_testing(SkillKind::Willpower, 3);
+        stage(&mut state, |test| {
+            test.token = token.map_or(TestToken::NotDrawn, TestToken::Revealed);
+            test.verdict = result.map_or(Verdict::Undetermined, |result| {
+                Verdict::Final(Box::new(result))
+            });
+        });
+        state
     }
 
-    /// The store's latch for a numeric token of `modifier`.
-    fn latched(modifier: i8) -> RevealedToken {
+    /// Change the test in flight on `state`'s game with `edit`.
+    fn stage(state: &mut ClientState, edit: impl FnOnce(&mut InFlightSkillTest)) {
+        test_support::edit_skill_test(state.game.as_mut().expect("a game"), edit);
+    }
+
+    /// `token` revealed, counting as itself, resolved as `resolution`.
+    fn revealed(token: ChaosToken, resolution: TokenResolution) -> RevealedToken {
         RevealedToken {
-            token: ChaosToken::Numeric(modifier),
-            resolution: TokenResolution::Modifier(modifier),
+            token,
+            counts_as: token,
+            resolution,
         }
     }
 
-    fn succeeded(total: i8, difficulty: i8) -> Event {
-        Event::SkillTestSucceeded {
-            investigator: ROLAND,
-            skill: SkillKind::Willpower,
-            reason: SuccessReason::Total,
-            total,
-            difficulty,
-            margin: total - difficulty,
-        }
+    /// A numeric token of `modifier`, revealed.
+    fn numeric(modifier: i8) -> RevealedToken {
+        revealed(
+            ChaosToken::Numeric(modifier),
+            TokenResolution::Modifier(modifier),
+        )
     }
 
-    fn failed(total: i8, difficulty: i8) -> Event {
-        Event::SkillTestFailed {
-            investigator: ROLAND,
-            skill: SkillKind::Combat,
-            reason: FailureReason::Total,
-            total,
-            difficulty,
-            by: difficulty - total,
-        }
+    fn succeeded(total: i8, difficulty: i8) -> ResolvedTest {
+        assert!(total >= difficulty, "{total} vs {difficulty} is no success");
+        test_support::resolved_test(total, difficulty)
+    }
+
+    fn failed(total: i8, difficulty: i8) -> ResolvedTest {
+        assert!(total < difficulty, "{total} vs {difficulty} is no failure");
+        test_support::resolved_test(total, difficulty)
     }
 
     #[test]
     fn summarizes_a_success() {
-        let s = summarize(&holding(Some(latched(1)), Some(succeeded(5, 3))))
+        let s = summarize(&holding(Some(numeric(1)), Some(succeeded(5, 3))))
             .expect("a success summary");
         assert_eq!(s.numbers, Numbers::new(5, 3));
         assert_eq!(s.outcome, "Succeeded by 2");
@@ -799,17 +797,10 @@ mod tests {
     #[test]
     fn summarizes_an_automatic_success_by_the_numbers_compared() {
         let s = summarize(&holding(
-            Some(RevealedToken {
-                token: ChaosToken::ElderSign,
-                resolution: TokenResolution::ElderSign,
-            }),
-            Some(Event::SkillTestSucceeded {
-                investigator: WENDY,
-                skill: SkillKind::Willpower,
-                reason: SuccessReason::AutoSuccess,
-                total: 4,
-                difficulty: 0,
-                margin: 4,
+            Some(revealed(ChaosToken::ElderSign, TokenResolution::ElderSign)),
+            Some(ResolvedTest {
+                determination: Some(Determination::AutomaticSuccess),
+                ..test_support::resolved_test(4, 0)
             }),
         ))
         .expect("a success summary");
@@ -820,7 +811,7 @@ mod tests {
     #[test]
     fn summarizes_a_failure() {
         let s =
-            summarize(&holding(Some(latched(-1)), Some(failed(2, 4)))).expect("a failure summary");
+            summarize(&holding(Some(numeric(-1)), Some(failed(2, 4)))).expect("a failure summary");
         assert_eq!(s.numbers, Numbers::new(2, 4));
         assert_eq!(s.outcome, "Failed by 2");
     }
@@ -828,17 +819,10 @@ mod tests {
     #[test]
     fn summarizes_an_autofail() {
         let s = summarize(&holding(
-            Some(RevealedToken {
-                token: ChaosToken::AutoFail,
-                resolution: TokenResolution::AutoFail,
-            }),
-            Some(Event::SkillTestFailed {
-                investigator: ROLAND,
-                skill: SkillKind::Agility,
-                reason: FailureReason::AutoFail,
-                total: 0,
-                difficulty: 3,
-                by: 3,
+            Some(revealed(ChaosToken::AutoFail, TokenResolution::AutoFail)),
+            Some(ResolvedTest {
+                determination: Some(Determination::AutomaticFailure),
+                ..test_support::resolved_test(0, 3)
             }),
         ))
         .expect("an autofail summary");
@@ -848,15 +832,15 @@ mod tests {
 
     #[test]
     fn no_summary_without_a_held_resolution() {
-        assert!(summarize(&holding(Some(latched(1)), None)).is_none());
+        assert!(summarize(&holding(Some(numeric(1)), None)).is_none());
     }
 
     /// Regression for #853: at this seam, the resolution came in a batch of its own —
     /// the one Lita's reaction window suspended on — and the panel renders it all
-    /// the same, because it reads the latch rather than the live batch.
+    /// the same, because it reads the test frame rather than the live batch.
     #[test]
     fn summarizes_a_resolution_determined_in_an_earlier_batch() {
-        let state = holding(Some(latched(0)), Some(succeeded(3, 3)));
+        let state = holding(Some(numeric(0)), Some(succeeded(3, 3)));
         let s = summarize(&state).expect("a success summary");
         assert_eq!(s.numbers, Numbers::new(3, 3));
         assert_eq!(s.outcome, "Succeeded by 0");
@@ -873,13 +857,12 @@ mod tests {
     #[test]
     fn the_token_line_shows_from_the_reveal_until_the_test_ends() {
         let drawn = Some(TokenLine::Drawn(DrawnToken::Numeric(1)));
-        assert_eq!(token_line(&holding(Some(latched(1)), None)), drawn);
+        assert_eq!(token_line(&holding(Some(numeric(1)), None)), drawn);
 
-        let mut state = holding(Some(latched(1)), Some(succeeded(5, 3)));
+        let mut state = holding(Some(numeric(1)), Some(succeeded(5, 3)));
         assert_eq!(token_line(&state), drawn, "and stays with the result");
 
-        // The store keeps the token until the next test starts.
-        state.last_skill_test_result = None;
+        // ST.8 takes the frame, and the token with it.
         state.game = Some(GameStateBuilder::new().build());
         assert_eq!(token_line(&state), None, "the test is over");
     }
@@ -900,7 +883,7 @@ mod tests {
                 'o',
             ),
         ] {
-            let line = token_line(&holding(Some(RevealedToken { token, resolution }), None));
+            let line = token_line(&holding(Some(revealed(token, resolution)), None));
             let Some(TokenLine::Drawn(DrawnToken::Symbol {
                 glyph,
                 resolution: shown,
@@ -1113,8 +1096,7 @@ mod tests {
     /// willpower 3 vs 3: until the test ends, the result's numbers stand.
     #[test]
     fn once_the_result_is_logged_the_numbers_freeze_on_it() {
-        let mut state = roland_testing(SkillKind::Willpower, 3);
-        state.last_skill_test_result = Some(succeeded(5, 2));
+        let state = holding(None, Some(succeeded(5, 2)));
         assert_eq!(
             header(&state, CARDS, &[]),
             Some(TestLine::new(
@@ -1165,7 +1147,9 @@ mod tests {
             test_support::awaiting_confirm_input("Acknowledge the skill-test result."),
             holds_roland,
         );
-        state.last_skill_test_result = Some(succeeded(4, 3));
+        stage(&mut state, |test| {
+            test.verdict = Verdict::Final(Box::new(succeeded(4, 3)));
+        });
         state
     }
 

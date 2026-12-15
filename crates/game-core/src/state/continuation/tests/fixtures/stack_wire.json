@@ -159,8 +159,8 @@
       },
       "bonus_attack_damage": 0,
       "bonus_clues_discovered": 0,
-      "resolved": null,
-      "revealed": null,
+      "verdict": "Undetermined",
+      "token": "NotDrawn",
       "reveal_clause": null,
       "discard_after": null
     }

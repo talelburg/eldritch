@@ -33,7 +33,7 @@ use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
     ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind, TokenResolution,
+    RevealedToken, SkillKind, TokenResolution,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession, TEST_INV};
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
@@ -301,4 +301,45 @@ fn a_determination_before_the_reveal_opens_no_when_cell() {
     session.assert_at_turn_menu(INV);
     assert_no_event!(session.events(), Event::ChaosTokenRevealed { .. });
     assert_event!(session.events(), Event::SkillTestSucceeded { .. });
+}
+
+/// The drawn token is on the frame while its `when` cell is open, for a client
+/// to show, and still invisible to every engine read: [`revealed`] answers
+/// `None` for it, per Wendy's ruling. The redraw replaces it, and once its own
+/// cell has closed the new token is the one revealed.
+///
+/// [`revealed`]: game_core::state::InFlightSkillTest::revealed
+#[test]
+fn a_drawn_token_is_shown_but_not_revealed_until_its_when_cell_closes() {
+    let mut state = board(
+        &[CANCEL_AND_REDRAW],
+        [ChaosToken::ElderSign, ChaosToken::Numeric(0)],
+        FIRST_THEN_SECOND,
+    );
+    state.interactive_acknowledge = true;
+    let session = willpower_test(state, 5);
+
+    let test = session
+        .state()
+        .current_skill_test()
+        .expect("the reveal's when cell holds the test frame open");
+    assert_eq!(
+        test.token.drawn().map(|drawn| drawn.token),
+        Some(ChaosToken::ElderSign),
+        "the drawn token is shown while the player decides whether to cancel it"
+    );
+    assert_eq!(test.revealed(), None, "and no engine read sees it");
+
+    let session = pick_cancel_and_redraw(session);
+    let test = session
+        .state()
+        .current_skill_test()
+        .expect("the acknowledge pause holds the test frame open");
+    let redrawn = RevealedToken {
+        token: ChaosToken::Numeric(0),
+        counts_as: ChaosToken::Numeric(0),
+        resolution: TokenResolution::Modifier(0),
+    };
+    assert_eq!(test.token.drawn(), Some(redrawn), "the redraw replaced it");
+    assert_eq!(test.revealed(), Some(redrawn));
 }

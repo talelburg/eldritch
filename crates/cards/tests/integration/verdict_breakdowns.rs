@@ -23,8 +23,8 @@ use game_core::engine::modified_value::{
 };
 use game_core::engine::{self, OptionTarget};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EffectOrigin, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, ResolvedTest, SkillKind, UseKind,
+    CardCode, ChaosBag, ChaosToken, EffectOrigin, EnemyId, GameStateBuilder, InFlightSkillTest,
+    InvestigatorId, LocationId, ResolvedTest, SkillKind, UseKind,
 };
 use game_core::test_support::{
     effect_contribution, enemy, horror, location, seat, uses, AnyKind, BoardLookup as _, Seat,
@@ -78,7 +78,7 @@ fn board(performer: impl Into<Seat<AnyKind>>, token: ChaosToken) -> GameStateBui
 fn commit_to_the_pause(session: TestSession, codes: &[&str]) -> TestSession {
     let session = session.commit(codes);
     let test = session.state().current_skill_test().expect("a paused test");
-    assert!(test.resolved.is_some(), "{:?}", session.prompt());
+    assert!(test.resolved().is_some(), "{:?}", session.prompt());
     session
 }
 
@@ -483,7 +483,7 @@ fn at_the_acknowledge_pause_the_stored_verdict_carries_its_breakdowns() {
     let stored = session
         .state()
         .current_skill_test()
-        .and_then(|test| test.resolved.as_deref())
+        .and_then(InFlightSkillTest::resolved)
         .expect("the result is stored");
     assert_eq!(
         stored.total_breakdown,

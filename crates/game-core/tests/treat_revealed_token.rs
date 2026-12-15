@@ -205,7 +205,7 @@ fn the_frame_records_the_drawn_token_and_what_it_counts_as() {
         .state()
         .current_skill_test()
         .expect("the acknowledge pause holds the test frame open")
-        .revealed;
+        .revealed();
     assert_eq!(
         revealed,
         Some(RevealedToken {

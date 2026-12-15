@@ -9,10 +9,11 @@
 //! test against 3, with Daisy Walker beside him.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::dsl::Determination;
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::state::{
-    ChaosToken, GameState, InvestigatorId, SkillKind, SkillTestId, TokenResolution,
+    ChaosToken, GameState, InvestigatorId, ResolvedTest, SkillKind, SkillTestId, TokenResolution,
 };
 use game_core::test_support;
 use leptos::prelude::*;
@@ -100,9 +101,20 @@ async fn at_the_commit(game: &GameState) -> BoardHandle {
 /// Take `board` from its commit to the acknowledge pause of `game`'s test, an
 /// automatic failure by 3.
 async fn resolve(board: &BoardHandle, game: &GameState) {
+    let decided = skill_test::deciding(
+        skill_test::revealing(
+            game.clone(),
+            ChaosToken::AutoFail,
+            TokenResolution::AutoFail,
+        ),
+        ResolvedTest {
+            determination: Some(Determination::AutomaticFailure),
+            ..test_support::resolved_test(0, 3)
+        },
+    );
     skill_test::apply(
         board,
-        game,
+        &decided,
         vec![
             Event::ChaosTokenRevealed {
                 token: ChaosToken::AutoFail,
@@ -405,7 +417,14 @@ async fn a_finished_panel_with_both_rows_of_pictures_ends_above_the_dock() {
             margin: 10,
         },
     ];
-    skill_test::apply(&board, &game, result, skill_test::acknowledge_pause());
+    let decided = skill_test::deciding(
+        skill_test::revealing(game, ChaosToken::ElderSign, TokenResolution::ElderSign),
+        ResolvedTest {
+            determination: Some(Determination::AutomaticSuccess),
+            ..test_support::resolved_test(10, 0)
+        },
+    );
+    skill_test::apply(&board, &decided, result, skill_test::acknowledge_pause());
     board.store.update(|s| {
         s.account = Some(SignedIn {
             account_id: common::YOU,

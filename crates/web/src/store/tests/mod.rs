@@ -13,7 +13,6 @@ mod answer;
 mod conn_status;
 mod create_answer;
 mod delete_answer;
-mod latch_skill_test;
 mod log_header;
 mod log_line;
 mod other;

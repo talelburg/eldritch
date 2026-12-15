@@ -511,7 +511,7 @@ pub enum ModifierTarget {
 /// live *until* something checks it, and the ST.6 check is where it is set.
 /// The engine matches that shape without a pinning step of its own — the
 /// ST.6 read stores its verdict on
-/// [`InFlightSkillTest::resolved`](InFlightSkillTest::resolved), and every
+/// [`InFlightSkillTest::verdict`](InFlightSkillTest::verdict), and every
 /// later step reads the verdict rather than re-comparing.
 ///
 /// # When the basis names an entity that has left play

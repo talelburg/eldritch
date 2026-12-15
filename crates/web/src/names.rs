@@ -6,11 +6,11 @@
 //! UI display only — never used for engine input.
 
 use card_dsl::card_data::SkillKind;
-use card_dsl::dsl::{AdditionalActionRestriction, CardFilter};
+use card_dsl::dsl::{AdditionalActionRestriction, CardFilter, Determination};
 use game_core::card_registry::CardRegistry;
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::ScenarioId;
-use game_core::state::CardCode;
+use game_core::state::{CardCode, ResolvedTest};
 
 /// Printed card name for `code` in `cards`, or the raw code when `cards` has
 /// no metadata for it (an unimplemented-stub card).
@@ -36,28 +36,48 @@ pub const AUTO_SUCCESS_NOTE: &str = " (auto-success)";
 /// What marks an automatic failure, wherever the client words an outcome.
 pub const AUTO_FAIL_NOTE: &str = " (auto-fail)";
 
-/// How a test ended, in the words the event log's line and the panel's result
-/// share: *"succeeded by 1"*, *"failed by 2 (auto-fail)"*. `None` for an event
-/// that isn't a test's outcome. Pure.
+/// How a test ended, in the words the event log's line says it: *"succeeded by
+/// 1"*, *"failed by 2 (auto-fail)"*. `None` for an event that isn't a test's
+/// outcome. Pure.
 #[must_use]
 pub fn outcome_words(event: &Event) -> Option<String> {
     match event {
-        Event::SkillTestSucceeded { reason, margin, .. } => {
-            let note = match reason {
-                SuccessReason::AutoSuccess => AUTO_SUCCESS_NOTE,
-                SuccessReason::Total => "",
-            };
-            Some(format!("succeeded by {margin}{note}"))
-        }
+        Event::SkillTestSucceeded { reason, margin, .. } => Some(succeeded_words(
+            *margin,
+            matches!(reason, SuccessReason::AutoSuccess),
+        )),
         Event::SkillTestFailed { reason, by, .. } => {
-            let note = match reason {
-                FailureReason::AutoFail => AUTO_FAIL_NOTE,
-                FailureReason::Total => "",
-            };
-            Some(format!("failed by {by}{note}"))
+            Some(failed_words(*by, matches!(reason, FailureReason::AutoFail)))
         }
         _ => None,
     }
+}
+
+/// How a test ended, from the final verdict stored on it, in the words its
+/// logged event says it in ([`outcome_words`]). The panel's result part shows
+/// it. Pure.
+#[must_use]
+pub fn verdict_words(verdict: &ResolvedTest) -> String {
+    match verdict.failed_by() {
+        None => succeeded_words(
+            verdict.margin,
+            verdict.determination == Some(Determination::AutomaticSuccess),
+        ),
+        Some(by) => failed_words(
+            by,
+            verdict.determination == Some(Determination::AutomaticFailure),
+        ),
+    }
+}
+
+fn succeeded_words(margin: impl std::fmt::Display, automatic: bool) -> String {
+    let note = if automatic { AUTO_SUCCESS_NOTE } else { "" };
+    format!("succeeded by {margin}{note}")
+}
+
+fn failed_words(by: impl std::fmt::Display, automatic: bool) -> String {
+    let note = if automatic { AUTO_FAIL_NOTE } else { "" };
+    format!("failed by {by}{note}")
 }
 
 /// What a restricted additional action may be used on, in the client's words.

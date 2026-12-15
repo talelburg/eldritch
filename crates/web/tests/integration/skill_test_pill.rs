@@ -15,14 +15,13 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::EngineOutcome;
-use game_core::event::{Event, SuccessReason};
-use game_core::state::SkillKind;
+use game_core::test_support;
 use leptos::prelude::*;
 use leptos::task;
 use wasm_bindgen_test::*;
 
 use crate::common::skill_test::{
-    acknowledge_pause, fearless_and_guts_committed, result_order_pick, ROLAND,
+    acknowledge_pause, deciding, fearless_and_guts_committed, result_order_pick,
 };
 use crate::common::{self, BoardHandle};
 
@@ -43,17 +42,11 @@ fn is_collapsed(board: &BoardHandle) -> bool {
         && common::absent(&board.root, ".skill-test-panel .committed-card")
 }
 
-/// Roland's test resolved, succeeding by 1: what the store holds at the
+/// Roland's test resolved, succeeding by 1: what its frame holds at the
 /// acknowledge pause.
 fn resolved(s: &mut web::store::ClientState) {
-    s.last_skill_test_result = Some(Event::SkillTestSucceeded {
-        investigator: ROLAND,
-        skill: SkillKind::Willpower,
-        reason: SuccessReason::Total,
-        total: 4,
-        difficulty: 3,
-        margin: 1,
-    });
+    let game = s.game.take().expect("a game");
+    s.game = Some(deciding(game, test_support::resolved_test(4, 3)));
 }
 
 #[wasm_bindgen_test]

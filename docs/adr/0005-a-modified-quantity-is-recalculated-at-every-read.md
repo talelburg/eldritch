@@ -60,7 +60,7 @@ Difficulty stops being a field. `InFlightSkillTest.difficulty`, `InFlightSkillTe
 
 ## Consequences
 
-`resolved` is set at `DetermineOutcome` rather than at `Resolving`, so the documented invariant on `InFlightSkillTest::resolved` — "the outcome is known iff the test is past the commit window" — shifts by one driver step, and the ST.5 sum now runs after any player input a soak window collected. That is the point, and it is also the risk: anything that reads a total between ST.3 and ST.6 reads it before it exists.
+The verdict is set at `DetermineOutcome` rather than at `Resolving`, so the documented invariant on `InFlightSkillTest::verdict` — "the outcome is known iff the test is past the commit window" — shifts by one driver step, and the ST.5 sum now runs after any player input a soak window collected. That is the point, and it is also the risk: anything that reads a total between ST.3 and ST.6 reads it before it exists.
 
 The query returns a breakdown — base plus attributed contributions — rather than a bare `i8`. This is what recovers the one real advantage a registered table had (it can answer "why is my combat 5?"), and it lets engine tests assert on the composition rather than only the total.
 

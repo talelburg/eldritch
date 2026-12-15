@@ -36,7 +36,8 @@ use crate::engine::enumerate::PlaySource;
 use crate::engine::{abilities_in_effect, ability_source};
 use crate::state::{
     self, AbilityAddress, AbilitySource, Assignment, CandidateSource, CardCode, CardInstanceId,
-    DamageSource, GameState, InvestigatorId, LocationId, ResolutionCandidate, Status,
+    DamageSource, GameState, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate,
+    Status,
 };
 
 /// One card the walk visits: where its abilities are, its code, and the
@@ -728,7 +729,7 @@ fn scope_matches(
             // direction, so a stored result a re-total has flipped the other
             // way matches no margin bound at all.
             let margin_ok = margin.is_none_or(|bound| {
-                test.and_then(|test| test.resolved.as_deref())
+                test.and_then(InFlightSkillTest::resolved)
                     .and_then(|resolved| match outcome {
                         TestOutcome::Success => resolved.succeeded_by(),
                         TestOutcome::Failure => resolved.failed_by(),

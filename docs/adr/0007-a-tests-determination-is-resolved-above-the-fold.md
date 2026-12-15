@@ -35,7 +35,7 @@ Finally, the revealed token's own contribution is a recorded row, as ADR 0005 sp
 
 ## Consequences
 
-`InFlightSkillTest::token_resolution` goes away. Its sole reader was the total computation, which moves into the fold; a revealed token's result-conditional effects are looked up again at ST.7 from the token the frame records, the `ChaosTokenRevealed` event already carries the token for display, and "was this test auto-resolved" is the determination query's answer rather than a field's absence.
+`InFlightSkillTest::token_resolution` goes away. Its sole reader was the total computation, which moves into the fold; a revealed token's result-conditional effects are looked up again at ST.7 from the token the frame records, the client displays the token from that same record, and "was this test auto-resolved" is the determination query's answer rather than a field's absence.
 
 `FailureReason` keeps its two variants and gains no rules meaning. `AutoFail`'s doc-comment does not say a *chaos token* forced the total to 0, since a card can produce the same reason with no token drawn, but the distinction stays display attribution: no Core + Dunwich card keys off a failure being automatic rather than ordinary, and the web client's `" (auto-fail)"` note reads correctly for either cause. `SuccessReason` is its counterpart on a success, display attribution too (`" (auto-success)"`). Both say that the test was decided automatically. *Which card* decided it reaches the client through the event emitted when a determination is latched.
 
