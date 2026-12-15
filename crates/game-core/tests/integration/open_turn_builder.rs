@@ -36,19 +36,6 @@ fn an_open_turn_resumes_at_the_turn_menu_after_an_action() {
     assert_eq!(session.state().active_investigator, Some(MINE));
 }
 
-/// With no seating set, `open_turn` seats the investigator alone.
-#[test]
-fn open_turn_defaults_the_seating_to_the_investigator() {
-    let state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE))
-        .with_location(test_support::location(HERE))
-        .open_turn(MINE)
-        .build();
-
-    assert_eq!(state.seating, vec![MINE]);
-}
-
 /// A seating set before `open_turn` stands: ending the first investigator's
 /// turn hands the turn to the second, whose menu comes up next.
 #[test]

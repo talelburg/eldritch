@@ -1448,3 +1448,73 @@ fn timing_cell_between_cells_is_none() {
     assert_eq!(session.offered_at(&soaker), 1);
     assert_eq!(session.timing_cell(), None);
 }
+
+// ---- seating ---------------------------------------------------------------
+
+/// Seats seat themselves in the order they were added, and the first seat
+/// leads.
+#[test]
+fn seating_follows_the_order_seats_were_added() {
+    let state = here()
+        .with_seat(seat(2).at(HERE))
+        .with_seat(seat(1).at(HERE))
+        .build();
+
+    assert_eq!(state.seating, [FRIEND, INV]);
+    assert_eq!(state.lead, Some(FRIEND));
+}
+
+/// `with_investigator_at` seats its investigator like any other add.
+#[test]
+fn an_investigator_added_at_a_location_takes_the_next_seat() {
+    let state = here()
+        .with_seat(seat(1).at(HERE))
+        .with_investigator_at(test_support::test_investigator(2), HERE)
+        .build();
+
+    assert_eq!(state.seating, [INV, FRIEND]);
+}
+
+/// Adding an investigator already seated replaces them in place rather than
+/// seating them twice.
+#[test]
+fn re_adding_a_seated_investigator_keeps_their_seat() {
+    let state = here()
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .with_seat(seat(1).at(HERE).resources(3))
+        .build();
+
+    assert_eq!(state.seating, [INV, FRIEND]);
+    assert_eq!(state.investigators[&INV].resources, 3);
+}
+
+/// `with_lead` names a lead other than the first seat and leaves the seating
+/// as added.
+#[test]
+fn with_lead_overrides_the_first_seat() {
+    let state = here()
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .with_lead(FRIEND)
+        .build();
+
+    assert_eq!(state.seating, [INV, FRIEND]);
+    assert_eq!(state.lead, Some(FRIEND));
+}
+
+/// `open_turn` keeps the full seating: ending the first seat's turn hands the
+/// next turn to the second seat rather than ending the phase.
+#[test]
+fn open_turn_keeps_the_full_seating() {
+    let session = here()
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .open_turn(INV)
+        .session();
+    assert_eq!(session.state().seating, [INV, FRIEND]);
+
+    let session = session.take(&TurnAction::EndTurn);
+
+    session.assert_at_turn_menu(FRIEND);
+}

@@ -422,8 +422,9 @@ impl GameStateBuilder {
         self
     }
 
-    /// Add the investigator `seat` describes, minting instance ids for the
-    /// cards it places. Minting continues past every id already staged on the
+    /// Add the investigator `seat` describes and seat them in the next seat
+    /// (see [`with_investigator`](GameStateBuilder::with_investigator)),
+    /// minting instance ids for the cards it places. Minting continues past every id already staged on the
     /// builder and every [`in_play_as`](Seat::in_play_as) id, and
     /// [`build`](GameStateBuilder::build) seeds the state's counter past them
     /// all. A card staged *after* this seat, with a hand-picked id a seat

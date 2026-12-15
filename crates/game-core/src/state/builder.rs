@@ -16,9 +16,9 @@
 //! # let registries = test_support::TEST_REGISTRIES;
 //!
 //! let state = GameStateBuilder::new()
+//!     // Seated in the order added: investigator 1 leads.
 //!     .with_investigator(test_support::test_investigator(1))
 //!     .with_investigator(test_support::test_investigator(2))
-//!     .with_seating([InvestigatorId(1), InvestigatorId(2)])
 //!     .with_location(location(10))
 //!     // Investigation phase, investigator 1 active, their turn menu up.
 //!     .open_turn(InvestigatorId(1))
@@ -157,18 +157,30 @@ impl GameStateBuilder {
         }
     }
 
-    /// Add an investigator to the state. Replaces any existing entry
-    /// with the same id.
+    /// Add an investigator to the state and seat them: each investigator
+    /// added takes the next seat, so the seating is the order they were added
+    /// and the first seat leads unless [`with_lead`](Self::with_lead) names
+    /// another. Replaces any existing entry with the same id, keeping their
+    /// seat.
     pub fn with_investigator(mut self, investigator: Investigator) -> Self {
+        self.seat(investigator.id);
         self.investigators.insert(investigator.id, investigator);
         self
+    }
+
+    /// Append `id` to the seating unless already seated.
+    fn seat(&mut self, id: InvestigatorId) {
+        if !self.seating.contains(&id) {
+            self.seating.push(id);
+        }
     }
 
     /// Add an investigator placed at `location`. Sets the investigator's
     /// `current_location` to `Some(location)` then inserts; equivalent to
     /// the pre-existing two-step `let mut inv = …; inv.current_location =
     /// Some(loc); .with_investigator(inv)` shape. Replaces any existing
-    /// investigator entry with the same id, like [`with_investigator`].
+    /// investigator entry with the same id, and seats them, like
+    /// [`with_investigator`].
     /// The named location itself must still be added separately via
     /// [`with_location`] (this helper does not insert one — a test stages
     /// the location with its own shroud / connections / clues).
@@ -192,13 +204,12 @@ impl GameStateBuilder {
     /// [`with_investigator`]: Self::with_investigator
     /// [`with_location`]: Self::with_location
     pub fn with_investigator_at(
-        mut self,
+        self,
         mut investigator: Investigator,
         location: LocationId,
     ) -> Self {
         investigator.current_location = Some(location);
-        self.investigators.insert(investigator.id, investigator);
-        self
+        self.with_investigator(investigator)
     }
 
     /// Stage `location`, replacing any staged with the same id. The test-only
@@ -332,10 +343,11 @@ impl GameStateBuilder {
         self
     }
 
-    /// Set the seating, [`GameState::seating`]. Unless
-    /// [`with_lead`](Self::with_lead) names another, its first entry is the
-    /// lead, so player order is the seating as given. Left unset,
-    /// [`open_turn`](Self::open_turn) seats its investigator alone.
+    /// Set the seating, [`GameState::seating`], replacing the order the
+    /// investigators were added in. Unless [`with_lead`](Self::with_lead)
+    /// names another, its first entry is the lead, so player order is the
+    /// seating as given. An investigator added afterwards takes the next seat
+    /// unless already seated.
     pub fn with_seating(mut self, order: impl IntoIterator<Item = InvestigatorId>) -> Self {
         self.seating = order.into_iter().collect();
         self
@@ -366,9 +378,8 @@ impl GameStateBuilder {
     /// tests don't accidentally exercise Mulligan paths; opt in when a test
     /// wants to resume the mulligan loop directly via `ResolveInput` without
     /// going through scenario setup (via `seat_and_open`). The queue must list
-    /// the investigators in player order (the seating set via
-    /// [`with_seating`](Self::with_seating), from the lead) so the loop advances
-    /// correctly. Stages a [`Continuation::Mulligan`] frame at
+    /// the investigators in player order (the seating, from the lead) so the
+    /// loop advances correctly. Stages a [`Continuation::Mulligan`] frame at
     /// [`build`](Self::build).
     pub fn with_mulligan_remaining(
         mut self,
@@ -383,8 +394,7 @@ impl GameStateBuilder {
     /// staged; opt in when a test wants to resume the encounter-draw loop
     /// directly via `ResolveInput(Confirm)` without driving the full Mythos
     /// cascade. The queue must list the investigators in player order (the
-    /// seating set via [`with_seating`](Self::with_seating), from the lead) so
-    /// the loop advances correctly. Stages a [`Continuation::EncounterDraw`] frame at
+    /// seating, from the lead) so the loop advances correctly. Stages a [`Continuation::EncounterDraw`] frame at
     /// [`build`](Self::build).
     pub fn with_mythos_draw_remaining(
         mut self,
@@ -454,8 +464,7 @@ impl GameStateBuilder {
     /// Sets the Investigation phase, makes `investigator` active, stages the
     /// Investigation phase anchor at turn-begins and the open turn above it.
     /// The round stands at step 2.2.1 ([`RoundPosition::TakeAction`]).
-    /// A seating already set is kept; with none set, it defaults to
-    /// `[investigator]`.
+    /// The seating is kept as it stands.
     ///
     /// It records nothing about whether anyone has taken a turn this phase,
     /// `investigator` included: stage that with
@@ -464,9 +473,6 @@ impl GameStateBuilder {
     /// test that opens a later seat's turn and expects the phase to end stages
     /// the seats that went before.
     pub fn open_turn(mut self, investigator: InvestigatorId) -> Self {
-        if self.seating.is_empty() {
-            self.seating = vec![investigator];
-        }
         self.phase = Phase::Investigation;
         self.round_position = Some(RoundPosition::TakeAction);
         self.active_investigator = Some(investigator);
