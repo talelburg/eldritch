@@ -6,6 +6,8 @@
 
 use std::collections::BTreeSet;
 
+use cards::codes;
+use cards::impls::{attic, barricade, cellar, lita_chantler, obscuring_fog, parlor, roland_banks};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, OptionTarget};
@@ -24,7 +26,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// mulligan, leaving him at his first turn menu.
 fn setup_and_seat() -> GameState {
     let roster = vec![RosterEntry {
-        investigator: CardCode::new("01001"),
+        investigator: CardCode::new(roland_banks::CODE),
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -68,7 +70,7 @@ fn assert_parlor_revealed_with_lita(state: &GameState) {
     let parlor = state
         .locations
         .values()
-        .find(|l| l.code.as_str() == "01115")
+        .find(|l| l.code.as_str() == parlor::CODE)
         .expect("Parlor (01115) in play");
     assert!(parlor.revealed, "act 2's reverse reveals the Parlor");
     assert_eq!(
@@ -77,7 +79,7 @@ fn assert_parlor_revealed_with_lita(state: &GameState) {
             .iter()
             .map(|c| c.code.as_str())
             .collect::<Vec<_>>(),
-        ["01117"],
+        [lita_chantler::CODE],
         "Lita is put into play in the Parlor, under nobody's control",
     );
 }
@@ -113,7 +115,7 @@ fn drives_act_1_then_act_2_via_round_end_window() {
     // while the Attic and Cellar off the same Hallway stay reachable. Without
     // the barrier an investigator could walk in from round 1 and skip act 2's
     // gate entirely, which is exactly what this act-2 advance is.
-    let parlor_id = location_id(state, "01115");
+    let parlor_id = location_id(state, parlor::CODE);
     assert!(
         !state.locations[&parlor_id].revealed,
         "the Parlor enters play unrevealed",
@@ -126,7 +128,7 @@ fn drives_act_1_then_act_2_via_round_end_window() {
         }),
         "the Parlor's barrier is up before act 2 advances; offered {offered:?}",
     );
-    for code in ["01113", "01114"] {
+    for code in [attic::CODE, cellar::CODE] {
         let id = location_id(state, code);
         assert!(
             offered.contains(&TurnAction::Move {
@@ -188,12 +190,12 @@ fn drives_act_1_then_act_2_via_round_end_window() {
     let priest = r
         .enemies
         .values()
-        .find(|e| e.code.as_str() == "01116")
+        .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
         .expect("Ghoul Priest (01116) spawned");
     let hallway_id = r
         .locations
         .values()
-        .find(|l| l.code.as_str() == "01112")
+        .find(|l| l.code.as_str() == codes::HALLWAY)
         .unwrap()
         .id;
     assert_eq!(
@@ -210,7 +212,7 @@ fn drives_act_1_then_act_2_via_round_end_window() {
         engine::investigator_can_enter_location(
             r,
             scenarios::TEST_REGISTRIES.cards,
-            location_id(r, "01115")
+            location_id(r, parlor::CODE)
         ),
         "the reveal lifts the barrier",
     );
@@ -250,7 +252,7 @@ fn move_into(code: &str) -> TestSession {
 /// Attic 01113: *"**Forced** - After you enter the Attic: Take 1 horror."*
 #[test]
 fn attic_forced_enter_deals_one_horror() {
-    let session = move_into("01113");
+    let session = move_into(attic::CODE);
     session.assert_at_turn_menu(INV);
     let investigator = &session.state().investigators[&INV];
     assert_eq!(
@@ -268,7 +270,7 @@ fn attic_forced_enter_deals_one_horror() {
 /// Cellar 01114: *"**Forced** - After you enter the Cellar: Take 1 damage."*
 #[test]
 fn cellar_forced_enter_deals_one_damage() {
-    let session = move_into("01114");
+    let session = move_into(cellar::CODE);
     session.assert_at_turn_menu(INV);
     let investigator = &session.state().investigators[&INV];
     assert_eq!(
@@ -314,14 +316,14 @@ fn advancing_act_1_rebuilds_the_board() {
         .collect();
     assert_eq!(
         codes,
-        ["01112", "01113", "01114", "01115"]
+        [codes::HALLWAY, attic::CODE, cellar::CODE, parlor::CODE]
             .into_iter()
             .map(String::from)
             .collect()
     );
     assert_eq!(
         set_aside_codes(&result.state),
-        ["01116", "01117"],
+        [codes::GHOUL_PRIEST, lita_chantler::CODE],
         "the Ghoul Priest (Act 2 spawns it) and Lita Chantler (#772) are still \
          set aside",
     );
@@ -338,8 +340,8 @@ fn advancing_act_1_rebuilds_the_board() {
             .unwrap_or_else(|| panic!("{code} in play"))
             .id
     };
-    let hallway_id = id_of("01112");
-    let mut spokes = ["01113", "01114", "01115"].map(id_of);
+    let hallway_id = id_of(codes::HALLWAY);
+    let mut spokes = [attic::CODE, cellar::CODE, parlor::CODE].map(id_of);
     spokes.sort_unstable();
     let mut hall_conns = result.state.locations[&hallway_id].connections.clone();
     hall_conns.sort_unstable();
@@ -392,12 +394,12 @@ fn removing_the_study_discards_its_attachments_by_owner() {
     let barricade = state.card_instance_ids.mint();
     let attachments = &mut state.locations.get_mut(&study).unwrap().attachments;
     attachments.push(CardInPlay::enter_play(
-        CardCode::new("01168"),
+        CardCode::new(obscuring_fog::CODE),
         fog,
         Owner::EncounterDeck,
     ));
     attachments.push(CardInPlay::enter_play(
-        CardCode::new("01038"),
+        CardCode::new(barricade::CODE),
         barricade,
         Owner::Investigator(inv),
     ));
@@ -408,14 +410,17 @@ fn removing_the_study_discards_its_attachments_by_owner() {
     let result = session.finish();
 
     assert!(!result.state.locations.contains_key(&study), "Study gone");
-    assert_eq!(result.state.encounter_discard, vec![CardCode::new("01168")]);
+    assert_eq!(
+        result.state.encounter_discard,
+        vec![CardCode::new(obscuring_fog::CODE)]
+    );
     assert_eq!(
         result.state.investigators[&inv].discard,
-        vec![CardCode::new("01038")],
+        vec![CardCode::new(barricade::CODE)],
     );
     assert_eq!(
         result.state.removed_from_game,
-        vec![CardCode::new("01111")],
+        vec![CardCode::new(codes::STUDY)],
         "the Study itself is removed from the game",
     );
     let leaving: Vec<&Event> = result
@@ -432,16 +437,16 @@ fn removing_the_study_discards_its_attachments_by_owner() {
         leaving,
         [
             &Event::CardRemovedFromGame {
-                code: CardCode::new("01111"),
+                code: CardCode::new(codes::STUDY),
                 from: Zone::Location,
             },
             &Event::CardDiscarded {
-                code: CardCode::new("01168"),
+                code: CardCode::new(obscuring_fog::CODE),
                 from: Zone::LocationAttachment,
                 to: DiscardPile::Encounter,
             },
             &Event::CardDiscarded {
-                code: CardCode::new("01038"),
+                code: CardCode::new(barricade::CODE),
                 from: Zone::LocationAttachment,
                 to: DiscardPile::Investigator(inv),
             },

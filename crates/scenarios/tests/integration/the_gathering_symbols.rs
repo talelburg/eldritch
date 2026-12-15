@@ -2,6 +2,8 @@
 //! real card registry (Ghoul metadata) + the scenario module, both named by
 //! `scenarios::TEST_REGISTRIES`.
 
+use cards::codes;
+use cards::impls::{attic, beat_cop, cellar, guard_dog};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, OptionTarget};
 use game_core::event::Event;
@@ -32,7 +34,11 @@ fn gathering_board(token: ChaosToken, ghouls: u8, in_play: &[&str]) -> GameState
     for i in 0..ghouls {
         // Ghoul Minion 01160 (Humanoid. Monster. Ghoul.): its printed traits
         // drive ghoul_count.
-        builder = builder.with_enemy(enemy(u32::from(i) + 1).as_card("01160").at(HERE));
+        builder = builder.with_enemy(
+            enemy(u32::from(i) + 1)
+                .as_card(codes::GHOUL_MINION)
+                .at(HERE),
+        );
     }
     builder.open_turn(INV).build()
 }
@@ -183,7 +189,7 @@ fn cultist_on_fail_horror_follows_the_determination() {
     );
 }
 
-const GUARD_DOG: &str = "01021"; // Ally, 3 health.
+const GUARD_DOG: &str = guard_dog::CODE; // Ally, 3 health.
 
 #[test]
 fn tablet_immediate_damage_suspends_on_soak_without_redrawing() {
@@ -236,7 +242,7 @@ fn a_symbols_harm_names_the_token() {
 // ST.5 reads the board the ST.4 symbol effects left behind
 // ---------------------------------------------------------------------------
 
-const BEAT_COP: &str = "01018"; // Ally, 2 health, "You get +1 [combat]."
+const BEAT_COP: &str = beat_cop::CODE; // Ally, 2 health, "You get +1 [combat]."
 
 /// The Gathering board for the Beat Cop trace: one Ghoul co-located with the
 /// investigator, a chaos bag holding only `[tablet]` (−2, and 1 damage while a
@@ -373,7 +379,7 @@ fn resolvable_state(locations: impl IntoIterator<Item = StagedLocation<Printed>>
 /// A terminal-act Gathering state with the Attic 01113 revealed/cleared or
 /// not, so a single `AdvanceAct` latches Won and triggers the victory scan.
 fn resolvable_state_with_attic(revealed: bool, clues: u8) -> GameState {
-    let attic = location(1).as_card("01113").clues(clues);
+    let attic = location(1).as_card(attic::CODE).clues(clues);
     resolvable_state([if revealed { attic } else { attic.unrevealed() }])
 }
 
@@ -391,13 +397,15 @@ fn advance_to_resolution(state: GameState) -> ApplyResult {
 fn cleared_revealed_victory_location_enters_victory_display() {
     let r = advance_to_resolution(resolvable_state_with_attic(true, 0));
     assert!(
-        r.state.victory_display.contains(&CardCode::new("01113")),
+        r.state
+            .victory_display
+            .contains(&CardCode::new(attic::CODE)),
         "Attic (01113) should be in victory_display; got: {:?}",
         r.state.victory_display
     );
     assert_event!(
         r.events,
-        Event::EnteredVictoryDisplay { code, victory: 1 } if code.as_str() == "01113"
+        Event::EnteredVictoryDisplay { code, victory: 1 } if code.as_str() == attic::CODE
     );
 }
 
@@ -420,16 +428,20 @@ fn unrevealed_or_clued_victory_location_is_not_placed() {
 #[test]
 fn two_cleared_victory_locations_both_enter_display() {
     let r = advance_to_resolution(resolvable_state([
-        location(1).as_card("01113"),
-        location(2).as_card("01114"),
+        location(1).as_card(attic::CODE),
+        location(2).as_card(cellar::CODE),
     ]));
     assert!(
-        r.state.victory_display.contains(&CardCode::new("01113")),
+        r.state
+            .victory_display
+            .contains(&CardCode::new(attic::CODE)),
         "Attic (01113) should be in victory_display; got: {:?}",
         r.state.victory_display
     );
     assert!(
-        r.state.victory_display.contains(&CardCode::new("01114")),
+        r.state
+            .victory_display
+            .contains(&CardCode::new(cellar::CODE)),
         "Cellar (01114) should be in victory_display; got: {:?}",
         r.state.victory_display
     );

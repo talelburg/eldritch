@@ -342,7 +342,7 @@ mod tests {
         // In play: only the Study (Act-1 board).
         assert_eq!(s.locations.len(), 1);
         let study = &s.locations[&s.starting_location.unwrap()];
-        assert_eq!(study.code, CardCode("01111".into()));
+        assert_eq!(study.code, CardCode(codes::STUDY.into()));
         assert!(study.connections.is_empty(), "Study is isolated");
         // Set aside: the four rooms, the Ghoul Priest and Lita Chantler,
         // codes only. No LocationId is minted for a room until it enters play,
@@ -352,7 +352,14 @@ mod tests {
                 .iter()
                 .map(|c| c.as_str().to_owned())
                 .collect::<Vec<_>>(),
-            ["01112", "01113", "01114", "01115", "01116", "01117"],
+            [
+                codes::HALLWAY,
+                attic::CODE,
+                cellar::CODE,
+                parlor::CODE,
+                codes::GHOUL_PRIEST,
+                lita_chantler::CODE
+            ],
         );
         assert_eq!(
             s.location_ids.peek(),
@@ -370,10 +377,16 @@ mod tests {
         // rest of the house arrives.
         assert_eq!(
             LAYOUT,
-            [("01112", "01113"), ("01112", "01114"), ("01112", "01115")],
+            [
+                (codes::HALLWAY, attic::CODE),
+                (codes::HALLWAY, cellar::CODE),
+                (codes::HALLWAY, parlor::CODE)
+            ],
         );
         assert!(
-            !LAYOUT.iter().any(|(a, b)| *a == "01111" || *b == "01111"),
+            !LAYOUT
+                .iter()
+                .any(|(a, b)| *a == codes::STUDY || *b == codes::STUDY),
             "the Study connects to nothing",
         );
     }
@@ -381,7 +394,7 @@ mod tests {
     #[test]
     fn act_three_advances_on_objective_not_clues() {
         let s = setup();
-        assert_eq!(s.act_deck[2].code.as_str(), "01110");
+        assert_eq!(s.act_deck[2].code.as_str(), what_have_you_done::CODE);
         assert_eq!(
             s.act_deck[2].printed_clues, None,
             "01110 advances on Ghoul-Priest-defeat, not clues"
@@ -397,7 +410,10 @@ mod tests {
     fn setup_seeds_act_and_agenda_decks_ending_in_their_terminal_cards() {
         let s = setup();
         let act_codes: Vec<_> = s.act_deck.iter().map(|a| a.code.as_str()).collect();
-        assert_eq!(act_codes, ["01108", "01109", "01110"]);
+        assert_eq!(
+            act_codes,
+            [trapped::CODE, the_barrier::CODE, what_have_you_done::CODE]
+        );
         assert_eq!(
             s.act_deck[0].printed_clues,
             Some(ClueValue::PerInvestigator(2))
@@ -412,7 +428,14 @@ mod tests {
         // in `cards::what_have_you_done`.
 
         let agenda_codes: Vec<_> = s.agenda_deck.iter().map(|a| a.code.as_str()).collect();
-        assert_eq!(agenda_codes, ["01105", "01106", "01107"]);
+        assert_eq!(
+            agenda_codes,
+            [
+                whats_going_on::CODE,
+                rise_of_the_ghouls::CODE,
+                theyre_getting_out::CODE
+            ]
+        );
         assert_eq!(
             s.agenda_deck
                 .iter()
@@ -464,18 +487,18 @@ mod tests {
             *counts.entry(code.as_str()).or_default() += 1;
         }
         let expected = [
-            ("01118", 1usize),
-            ("01119", 1), // The Gathering enemies (Flesh-Eater, Icy Ghoul)
-            ("01159", 3), // Rats
-            ("01160", 3),
-            ("01161", 1),
-            ("01162", 3), // Ghouls
-            ("01163", 3),
-            ("01164", 2),
-            ("01165", 2), // Striking Fear
-            ("01166", 3), // Ancient Evils
-            ("01167", 2),
-            ("01168", 2), // Chilling Cold
+            (codes::FLESH_EATER, 1usize),
+            (codes::ICY_GHOUL, 1), // The Gathering enemies (Flesh-Eater, Icy Ghoul)
+            (codes::SWARM_OF_RATS, 3), // Rats
+            (codes::GHOUL_MINION, 3),
+            (codes::RAVENOUS_GHOUL, 1),
+            (grasping_hands::CODE, 3), // Ghouls
+            (rotting_remains::CODE, 3),
+            (frozen_in_fear::CODE, 2),
+            (dissonant_voices::CODE, 2), // Striking Fear
+            (ancient_evils::CODE, 3),    // Ancient Evils
+            (crypt_chill::CODE, 2),
+            (obscuring_fog::CODE, 2), // Chilling Cold
         ];
         let mut total = 0;
         for (code, qty) in expected {
@@ -493,11 +516,15 @@ mod tests {
         );
         // Set-aside cards are NOT shuffled into the encounter deck.
         assert!(
-            !state.encounter_deck.contains(&CardCode("01116".into())),
+            !state
+                .encounter_deck
+                .contains(&CardCode(codes::GHOUL_PRIEST.into())),
             "Ghoul Priest (01116) is set aside",
         );
         assert!(
-            !state.encounter_deck.contains(&CardCode("01117".into())),
+            !state
+                .encounter_deck
+                .contains(&CardCode(lita_chantler::CODE.into())),
             "Lita Chantler (01117) is set aside",
         );
     }

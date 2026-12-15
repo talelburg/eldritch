@@ -2,6 +2,7 @@
 //! real corpus with the synthetic test cards, and this crate's scenario
 //! modules. This file installs nothing.
 
+use cards::impls::roland_banks;
 use game_core::scenario::ScenarioId;
 use game_core::state::{GameStateBuilder, InvestigatorId};
 use game_core::test_support::{seat, TEST_INV};
@@ -17,7 +18,7 @@ fn the_shipped_scenario_modules_are_served() {
 fn real_and_synthetic_investigators_are_seated_side_by_side() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).as_card("01001"))
+        .with_seat(seat(1).as_card(roland_banks::CODE))
         .with_seat(seat(2).as_card(TEST_INV))
         .build();
     assert_eq!(state.investigators[&InvestigatorId(1)].name, "Roland Banks");
