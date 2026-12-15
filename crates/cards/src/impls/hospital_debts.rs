@@ -43,12 +43,11 @@
 //! …"* — will follow Cover Up 01007's elimination path when it lands.
 
 use card_dsl::dsl::{self, Ability, UsageLimit, UsagePeriod};
+use game_core::card_registry::CardRecord;
 use game_core::engine::board::MoveResourcesError;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::GameState;
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Hospital Debts.
 pub const CODE: &str = "01011";

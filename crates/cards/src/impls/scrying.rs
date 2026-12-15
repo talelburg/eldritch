@@ -48,20 +48,17 @@
 
 use card_dsl::card_data::UseKind;
 use card_dsl::dsl::{self, Ability, Cost, LocationSet};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{Answerer, Deck, DeckIndex, GameState};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Scrying (original-Core printing).
 pub const CODE: &str = "01061";
 
 /// This card's registration, listed in [`ALL`](super::ALL).
-pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[
-    (PLACE_FIRST, place_first),
-    (PLACE_SECOND, place_second),
-]);
+pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
+    .effects(&[(PLACE_FIRST, place_first), (PLACE_SECOND, place_second)]);
 
 /// Native tag: pick the card that goes on top.
 const PLACE_FIRST: &str = "01061:place-first";

@@ -17,8 +17,7 @@
 //! again at the next player window for as long as a resource is left.
 
 use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01077";

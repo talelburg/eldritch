@@ -21,8 +21,7 @@
 //! [`Quantity::SkillTestSucceededBy`]: card_dsl::dsl::Quantity::SkillTestSucceededBy
 
 use card_dsl::dsl::{self, Ability, IntExpr};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Switchblade (original-Core printing).
 pub const CODE: &str = "01044";

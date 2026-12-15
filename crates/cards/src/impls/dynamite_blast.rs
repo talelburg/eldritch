@@ -34,11 +34,10 @@
 //! plays get their own frames rather than sharing one slot.
 
 use card_dsl::dsl::{self, Ability};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{EnemyId, GameState, InvestigatorId, LocationId};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Dynamite Blast (original-Core printing).
 pub const CODE: &str = "01024";

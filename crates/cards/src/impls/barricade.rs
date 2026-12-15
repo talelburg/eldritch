@@ -27,9 +27,9 @@
 //! condition, so its `when` cell runs before the departure lands.
 
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, Restriction};
+use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::ELITE;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01038";

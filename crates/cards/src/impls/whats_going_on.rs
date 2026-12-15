@@ -52,10 +52,9 @@
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, InvestigatorTarget, InvestigatorTargetSet,
 };
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Agenda 1, "What's Going On?!".
 pub const CODE: &str = "01105";

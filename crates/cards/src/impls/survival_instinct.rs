@@ -56,11 +56,10 @@
 //! [`Trigger::OnSkillTestResolution`]: card_dsl::dsl::Trigger::OnSkillTestResolution
 
 use card_dsl::dsl::{self, Ability, Condition, EnemySet, EnemyTarget, SkillTestKind, TestOutcome};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{GameState, LocationId};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01081";

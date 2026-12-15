@@ -31,11 +31,10 @@
 //! discards the other. TODO(#1133): settle which of the two is kept.
 
 use card_dsl::dsl::{self, Ability};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{GameState, InvestigatorId};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Amnesia.
 pub const CODE: &str = "01096";

@@ -159,12 +159,13 @@ mod tests {
     use std::path::Path;
 
     use card_dsl::dsl::{ActionDesignator, Effect, NativeKind, Trigger};
+    use game_core::card_registry::CardRecord;
     use game_core::state::{Act, CardCode};
 
     use super::*;
     use crate::impls::{
         automatic_45, deduction, holy_rosary, hyperawareness, machete, magnifying_glass,
-        physical_training, roland_banks, trapped, what_have_you_done, working_a_hunch, CardRecord,
+        physical_training, roland_banks, trapped, what_have_you_done, working_a_hunch,
     };
 
     /// A code no card has.

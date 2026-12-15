@@ -29,9 +29,9 @@
 use card_dsl::dsl::{
     self, Ability, CardFilter, Choose, Cost, EnemyScope, EnemyTarget, LocationSet,
 };
+use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::ELITE;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Stray Cat.
 pub const CODE: &str = "01076";

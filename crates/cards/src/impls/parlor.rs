@@ -101,8 +101,9 @@
 
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::{self, Ability, ActionDesignator, ControlStatus, GrantTarget, Restriction};
+use game_core::card_registry::CardRecord;
 
-use crate::impls::{lita_chantler, CardRecord};
+use crate::impls::lita_chantler;
 
 /// `ArkhamDB` code for the Parlor.
 pub const CODE: &str = "01115";

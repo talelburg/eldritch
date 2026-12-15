@@ -59,8 +59,7 @@
 //! [`InFlightSkillTest::bonus_clues_discovered`]: game_core::state::InFlightSkillTest::bonus_clues_discovered
 
 use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, TestOutcome};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01039";

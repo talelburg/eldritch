@@ -28,8 +28,7 @@
 //! that 01102 uses.
 
 use card_dsl::dsl::{self, Ability};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Ancient Evils.
 pub const CODE: &str = "01166";

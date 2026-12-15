@@ -33,7 +33,7 @@
 //! greppable.
 
 use card_dsl::dsl::Ability;
-use game_core::card_registry::{NativeConditionFn, NativeEffectFn};
+use game_core::card_registry::{CardRecord, NativeConditionFn, NativeEffectFn};
 
 /// Declares every card module, and builds [`ALL`] and `MODULES` from the same
 /// list, so a module name is written once.
@@ -152,10 +152,6 @@ cards! {
     whats_going_on,
     working_a_hunch,
 }
-
-/// One card's whole registration, defined in `game-core` so a registry layer
-/// can hold it; re-exported here because every card module names it.
-pub use game_core::card_registry::CardRecord;
 
 /// The record registered for `code`.
 pub(crate) fn record(code: &str) -> Option<&'static CardRecord> {

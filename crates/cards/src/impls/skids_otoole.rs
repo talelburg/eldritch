@@ -42,10 +42,9 @@
 use card_dsl::dsl::{
     self, Ability, Cost, IntExpr, InvestigatorTarget, TokenOutcome, UsageLimit, UsagePeriod,
 };
+use game_core::card_registry::CardRecord;
 use game_core::engine::{self, evaluator::EvalContext};
 use game_core::state::GameState;
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01003";

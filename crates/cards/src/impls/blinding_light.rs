@@ -27,11 +27,10 @@
 
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::{self, Ability, ChaosSymbol, RevealClause};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::SkillTestFollowUp;
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Blinding Light.
 pub const CODE: &str = "01066";

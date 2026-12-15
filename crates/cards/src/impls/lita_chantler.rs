@@ -138,11 +138,11 @@ use card_dsl::dsl::{
     self, Ability, ControlStatus, EventPattern, EventTiming, GrantTarget, ModifierAudience,
     ModifierScope, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
 };
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::state::{GameState, InvestigatorId, LocationId, SkillTestFollowUp};
 
 use crate::generated::traits::MONSTER;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Lita Chantler.
 pub const CODE: &str = "01117";
@@ -230,8 +230,8 @@ mod tests {
     use card_dsl::dsl::SkillTestKind;
     use game_core::engine::evaluator::EvalContext;
     use game_core::state::{
-        AbilitySource, Continuation, EnemyId, GameState, GameStateBuilder,
-        InvestigatorId, LocationId, SkillTestFollowUp, SkillTestId,
+        AbilitySource, Continuation, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+        LocationId, SkillTestFollowUp, SkillTestId,
     };
     use game_core::test_support::{self, seat, BoardLookup as _};
 

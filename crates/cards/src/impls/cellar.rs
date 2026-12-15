@@ -19,8 +19,7 @@
 //! location."* (<https://arkhamdb.com/card/01114>).
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the Cellar.
 pub const CODE: &str = "01114";
