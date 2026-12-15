@@ -25,7 +25,7 @@
 use std::sync::LazyLock;
 
 use card_dsl::dsl::{
-    self, ChaosSymbol, Cost, Determination, Effect, EventPattern, EventTiming, IntExpr,
+    self, ChaosSymbol, Determination, Effect, EventPattern, EventTiming, IntExpr,
     InvestigatorTarget, RevealClause, TokenOutcome, UsageLimit, UsagePeriod,
 };
 use game_core::engine::{OptionTarget, Registries};
@@ -46,10 +46,6 @@ const CANCEL_AND_REDRAW: &str = "MOCK-CANCEL-REDRAW";
 /// Mock asset: *"\[reaction\] When you reveal a chaos token: Cancel that chaos
 /// token."* — a malformed card, cancelling with nothing revealing a new token.
 const CANCEL_ONLY: &str = "MOCK-CANCEL-ONLY";
-
-/// Mock asset: *"\[fast\]: This skill test automatically succeeds."* — a
-/// determination latched before step 3.
-const AUTO_SUCCEED: &str = "MOCK-AUTO-SUCCEED";
 
 /// Mock asset: *"\[action\]: Fight. If a \[skull\] symbol is revealed during
 /// this attack, gain 3 resources."* — a reveal clause with an observable
@@ -93,13 +89,6 @@ fn registries() -> Registries {
                     EventPattern::ChaosTokenRevealed,
                     EventTiming::When,
                     Effect::Cancel,
-                )]
-            })
-            .with_abilities(AUTO_SUCCEED, || {
-                vec![dsl::activated(
-                    0,
-                    vec![Cost::Resources(1)],
-                    dsl::auto_resolve(Determination::AutomaticSuccess),
                 )]
             })
             .with_abilities(SKULL_CLAUSE_FIGHT, || {
@@ -282,21 +271,14 @@ fn a_cancel_without_a_redraw_is_a_debug_assertion() {
 
 /// A result known before step 3 skips the reveal, so no token is announced and
 /// no `when` cell opens for the reaction: the test runs straight back to the
-/// turn menu once its player windows are declined.
+/// turn menu.
 #[test]
 fn a_determination_before_the_reveal_opens_no_when_cell() {
-    let state = board(
-        &[CANCEL_AND_REDRAW, AUTO_SUCCEED],
-        [ChaosToken::Numeric(0)],
-        0,
-    );
-    let auto_succeed = state.card(INV, AUTO_SUCCEED);
+    let state = board(&[CANCEL_AND_REDRAW], [ChaosToken::Numeric(0)], 0);
     let session = TestSession::new(state, registries())
         .test_skill(INV, SkillKind::Willpower, 9)
-        .pick(auto_succeed)
-        .skip()
-        .commit(&[])
-        .skip();
+        .resolve(INV, &dsl::auto_resolve(Determination::AutomaticSuccess))
+        .commit(&[]);
 
     session.assert_at_turn_menu(INV);
     assert_no_event!(session.events(), Event::ChaosTokenRevealed { .. });
