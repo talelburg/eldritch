@@ -108,32 +108,39 @@ fn asset(code: &str, health: Option<u8>, sanity: Option<u8>) -> CardMetadata {
     }
 }
 
+/// `registry` with the probes `play`, `activate` and `activate_on` find by
+/// code: a playable asset, an exhausting in-play ability, a threat-area
+/// treachery and an investigator card.
+fn with_play_and_activate_probes(registry: MockRegistry) -> MockRegistry {
+    registry
+        .with_card(asset(PLAYABLE, None, None))
+        .with_abilities(PLAYABLE, Vec::new)
+        .with_abilities(EXHAUSTER, || -> Vec<Ability> {
+            vec![dsl::activated(
+                1,
+                vec![Cost::Exhaust],
+                dsl::gain_resources(InvestigatorTarget::You, 1),
+            )]
+        })
+        .with_card(test_support::test_card_metadata(
+            THREAT,
+            THREAT,
+            CardKind::Treachery {
+                surge: false,
+                peril: false,
+                quantity: 1,
+            },
+        ))
+        .with_abilities(THREAT, gain_one_as_an_action)
+        .with_card(test_support::test_investigator_card(INVESTIGATOR))
+        .with_abilities(INVESTIGATOR, gain_one_as_an_action)
+}
+
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-        cards: MockRegistry::new()
+        cards: with_play_and_activate_probes(MockRegistry::new())
             .with_card(asset(SOAKER, Some(2), Some(2)))
             .with_card(asset(PADDING, Some(1), None))
-            .with_card(asset(PLAYABLE, None, None))
-            .with_abilities(PLAYABLE, Vec::new)
-            .with_abilities(EXHAUSTER, || -> Vec<Ability> {
-                vec![dsl::activated(
-                    1,
-                    vec![Cost::Exhaust],
-                    dsl::gain_resources(InvestigatorTarget::You, 1),
-                )]
-            })
-            .with_card(test_support::test_card_metadata(
-                THREAT,
-                THREAT,
-                CardKind::Treachery {
-                    surge: false,
-                    peril: false,
-                    quantity: 1,
-                },
-            ))
-            .with_abilities(THREAT, gain_one_as_an_action)
-            .with_card(test_support::test_investigator_card(INVESTIGATOR))
-            .with_abilities(INVESTIGATOR, gain_one_as_an_action)
             .with_abilities(SELECT, || -> Vec<Ability> {
                 vec![dsl::activated(
                     1,
