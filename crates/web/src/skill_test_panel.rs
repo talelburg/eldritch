@@ -773,10 +773,12 @@ mod tests {
     }
 
     fn succeeded(total: i8, difficulty: i8) -> ResolvedTest {
+        assert!(total >= difficulty, "{total} vs {difficulty} is no success");
         test_support::resolved_test(total, difficulty)
     }
 
     fn failed(total: i8, difficulty: i8) -> ResolvedTest {
+        assert!(total < difficulty, "{total} vs {difficulty} is no failure");
         test_support::resolved_test(total, difficulty)
     }
 

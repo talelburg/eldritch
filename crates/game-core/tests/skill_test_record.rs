@@ -2,11 +2,10 @@
 //! token with its resolution (`InFlightSkillTest::revealed`), and the ST.5
 //! total the ST.6 comparison used (`ResolvedTest::total`).
 //!
-//! The web client shows both off the frame
-//! (`crates/web/src/skill_test_panel.rs`), as the reveal's event and the
-//! outcome's, logged with the recorded total, announce them. They are records
-//! only: the engine never reads either back to compute a value (ADR 0005, ADR
-//! 0007).
+//! The web client reads both off the frame
+//! (`crates/web/src/skill_test_panel.rs`). Their values are the ones the
+//! reveal's event and the outcome's logged event carry. They are records only:
+//! the engine never reads either back to compute a value (ADR 0005, ADR 0007).
 //!
 //! The frame is torn down at ST.8, so each test runs with
 //! `interactive_acknowledge` on. That pauses the session at the post-ST.6

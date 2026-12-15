@@ -35,10 +35,9 @@ const DRAG: &str = "MOCK-RD-DRAG";
 const WATCH_FAIL: &str = "MOCK-RD-WATCH-FAIL";
 /// Marks the `after` cell of a success (21).
 const WATCH_SUCCESS: &str = "MOCK-RD-WATCH-SUCCESS";
-/// Lucky! 01080 without its card type: a reaction, played when you would fail,
-/// giving +2 to the tested skill. A player's choice, so the session pauses in
-/// the `when` cell.
-const LUCKY: &str = "MOCK-RD-LUCKY";
+/// When you would fail, a reaction: +2 to the tested skill. A player's choice,
+/// so the session pauses in the `when` cell with it on offer.
+const BOOST_REACTION: &str = "MOCK-RD-BOOST-REACTION";
 /// Marks the `when` cell of a success (20).
 const WHEN_SUCCESS: &str = "MOCK-RD-WHEN-SUCCESS";
 
@@ -75,7 +74,7 @@ fn registries() -> Registries {
                     dsl::modify(Stat::TestedSkill, 2, ModifierScope::ThisSkillTest),
                 )]
             })
-            .with_abilities(LUCKY, || {
+            .with_abilities(BOOST_REACTION, || {
                 vec![dsl::reaction_on_event(
                     resolved(TestOutcome::Failure),
                     EventTiming::When,
@@ -206,20 +205,21 @@ fn a_bonus_that_leaves_the_verdict_standing_logs_the_retotalled_margin() {
     assert!(marked(&session, FAIL_AT) && marked(&session, FAIL_AFTER));
 }
 
-/// In Lucky!'s window the verdict is provisional: the failure the player is
-/// deciding on. Played, it flips the verdict, and the one logged is final.
+/// While a `when`-fail reaction is on offer the verdict is provisional: the
+/// failure the player is deciding on. Used, the reaction flips the verdict, and
+/// the one logged is final.
 #[test]
 fn a_verdict_is_provisional_in_the_when_cell_and_final_once_logged() {
     // Intellect 3 + 0 against 4 fails by 1; the +2 makes it 5, a success by 1.
     let state = GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(INV.0).at(HERE).in_play([LUCKY]))
+        .with_seat(seat(INV.0).at(HERE).in_play([BOOST_REACTION]))
         .with_location(test_support::location(HERE))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_interactive_acknowledge(true)
         .open_turn(INV)
         .build();
-    let lucky = state.card(INV, LUCKY);
+    let boost = state.card(INV, BOOST_REACTION);
     let session = TestSession::new(state, registries())
         .test_skill(INV, SkillKind::Intellect, 4)
         .commit(&[]);
@@ -236,7 +236,7 @@ fn a_verdict_is_provisional_in_the_when_cell_and_final_once_logged() {
     assert!(verdict.final_verdict().is_none());
     assert_no_event!(session.events(), Event::SkillTestFailed { .. });
 
-    let session = session.pick(lucky);
+    let session = session.pick(boost);
     let verdict = &session
         .state()
         .current_skill_test()
