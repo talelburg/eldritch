@@ -1073,6 +1073,21 @@ fn skip_passes_a_fast_window_and_pick_plays_from_it() {
     );
 }
 
+// ---- resolve and resolve_in --------------------------------------------------
+
+/// `resolve` runs an effect at the turn menu with the investigator as "you",
+/// and the session comes back to the menu once it finishes.
+#[test]
+fn resolve_at_the_turn_menu_comes_back_to_the_menu() {
+    let session = board()
+        .open_turn(INV)
+        .session()
+        .resolve(INV, &dsl::gain_resources(InvestigatorTarget::You, 2));
+
+    assert_eq!(resources_of(&session, INV), 7);
+    session.assert_at_turn_menu(INV);
+}
+
 // ---- apply and rejection -------------------------------------------------
 
 /// A step the engine rejects leaves the session where it was: the reason reads
