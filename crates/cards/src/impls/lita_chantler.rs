@@ -235,6 +235,7 @@ mod tests {
     };
     use game_core::test_support::{self, seat, BoardLookup as _};
 
+    use crate::codes;
     use crate::impls;
 
     /// Board for the predicate: Lita's controller and the attacker each at a
@@ -261,8 +262,8 @@ mod tests {
             .with_seat(other)
             .with_location(test_support::location(HERE))
             .with_location(test_support::location(ELSEWHERE))
-            .with_enemy(test_support::enemy(1).as_card("01160"))
-            .with_enemy(test_support::enemy(2).as_card("01102"))
+            .with_enemy(test_support::enemy(1).as_card(codes::GHOUL_MINION))
+            .with_enemy(test_support::enemy(2).as_card(impls::silver_twilight_acolyte::CODE))
             .build();
 
         if with_fight {

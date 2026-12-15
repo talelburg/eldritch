@@ -25,18 +25,14 @@ use card_dsl::dsl::{
     self, Ability, Effect, EventPattern, EventTiming, HarmKind, HarmPlacedScope, HarmTakenScope,
     IntExpr, InvestigatorTarget,
 };
+use cards::impls::psychosis;
 use game_core::assert_no_event;
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{
-    AbilityAddress, AbilitySource, GameStateBuilder, InvestigatorId, LocationId,
-};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, Share, TestSession};
 
-/// Psychosis 01099, printed: the real card's abilities and metadata.
-const PSYCHOSIS: &str = "01099";
 /// A threat-area treachery whose `when`-cell reaction to horror the controller
 /// would take cancels the deal.
 const PREVENT: &str = "_ht_prevent";
@@ -112,11 +108,11 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_card(
-                cards::by_code(PSYCHOSIS)
+                cards::by_code(psychosis::CODE)
                     .expect("Psychosis in corpus")
                     .clone(),
             )
-            .with_abilities(PSYCHOSIS, cards::impls::psychosis::abilities)
+            .with_abilities(psychosis::CODE, psychosis::abilities)
             .with_card(treachery(PREVENT))
             .with_abilities(PREVENT, || {
                 vec![on_horror_taken(EventTiming::When, Effect::Cancel)]
@@ -186,12 +182,7 @@ fn timeline(events: &[Event]) -> Vec<Option<u8>> {
 #[test]
 fn a_direct_deal_offers_no_soak_and_still_walks_both_conditions() {
     let session = board(&[DIRECT]);
-    let source = AbilitySource::InPlay(session.state().in_play(INV, DIRECT));
-    let session = session.take(&TurnAction::ActivateAbility {
-        investigator: INV,
-        source,
-        address: AbilityAddress::Printed(0),
-    });
+    let session = session.activate(INV, DIRECT, 0);
     // The first prompt is the placement's reaction, on the probe: no assign
     // prompt came before it.
     let card = session.state().card(INV, DIRECT);
@@ -223,7 +214,7 @@ fn a_direct_deal_offers_no_soak_and_still_walks_both_conditions() {
 /// *"After you take 1 or more horror"* does not fire.
 #[test]
 fn prevented_horror_does_not_fire_psychosis() {
-    let session = board(&[PSYCHOSIS, PREVENT]).take_horror(INV, 1);
+    let session = board(&[psychosis::CODE, PREVENT]).take_horror(INV, 1);
     // Assigned to the investigator card, then cancelled in the window.
     let me = session.state().investigators[&INV].card_anchor();
     let session = session.assign([(me, Share::horror(1))]);

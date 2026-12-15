@@ -27,7 +27,6 @@ fn two_investigators() -> GameState {
         .with_registries(crate::TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
         .with_seat(test_support::seat(2))
-        .with_seating([InvestigatorId(1), InvestigatorId(2)])
         .build()
 }
 

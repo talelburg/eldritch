@@ -16,12 +16,9 @@
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Uses};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
-use game_core::engine::enumerate::TurnAction;
 use game_core::engine::Registries;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{
-    AbilityAddress, AbilitySource, GameStateBuilder, InvestigatorId, LocationId, UseKind,
-};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, UseKind};
 use game_core::test_support::{
     self, seat, uses, BoardLookup as _, MockRegistry, SeatCard, TestSession,
 };
@@ -87,15 +84,6 @@ fn board(in_play: [SeatCard; 2]) -> TestSession {
         .session()
 }
 
-/// The depleter's ability, activated from `session`'s board.
-fn activate_depleter(session: &TestSession) -> TurnAction {
-    TurnAction::ActivateAbility {
-        investigator: INV,
-        source: AbilitySource::InPlay(session.state().in_play(INV, DEPLETER)),
-        address: AbilityAddress::Printed(0),
-    }
-}
-
 /// The binary's one mock, built once on first use.
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
@@ -126,8 +114,7 @@ fn cost_after_the_source_leaves_play_rejects_rather_than_hitting_another_card() 
     ]);
     let before = session.state().clone();
 
-    let activate = activate_depleter(&session);
-    let session = session.take(&activate);
+    let session = session.activate(INV, DEPLETER, 0);
 
     // Exhaust after the source self-discarded must reject.
     session.expect_rejected();
@@ -159,8 +146,7 @@ fn costs_land_on_the_source_when_it_is_not_first_in_play() {
     let bystander_id = session.state().in_play(INV, BYSTANDER);
     let depleter_id = session.state().in_play(INV, DEPLETER);
 
-    let activate = activate_depleter(&session);
-    let session = session.take(&activate);
+    let session = session.activate(INV, DEPLETER, 0);
 
     // The activation resolves and play is back at the turn menu.
     session.assert_at_turn_menu(INV);
