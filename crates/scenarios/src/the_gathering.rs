@@ -26,6 +26,7 @@
 
 use card_dsl::card_data::CardKind;
 use card_dsl::dsl::{self, IntExpr, InvestigatorTarget, TokenOutcome};
+use cards::codes;
 use cards::generated::traits::GHOUL;
 use cards::impls::{
     ancient_evils, attic, cellar, crypt_chill, dissonant_voices, frozen_in_fear, grasping_hands,
@@ -52,13 +53,13 @@ use game_core::state::{Act, Agenda, CardCode, ChaosBag, ChaosToken, GameState, G
 const ENCOUNTER_DECK_CODES: &[&str] = &[
     // The Gathering (own set) — encounter enemies only (Ghoul Priest +
     // Lita are set aside).
-    "01118", // Flesh-Eater
-    "01119", // Icy Ghoul
+    codes::FLESH_EATER,
+    codes::ICY_GHOUL,
     // Rats
-    "01159", // Swarm of Rats
+    codes::SWARM_OF_RATS,
     // Ghouls
-    "01160", // Ghoul Minion
-    "01161", // Ravenous Ghoul
+    codes::GHOUL_MINION,
+    codes::RAVENOUS_GHOUL,
     grasping_hands::CODE,
     // Striking Fear
     rotting_remains::CODE,
@@ -84,10 +85,6 @@ fn encounter_quantity(code: &str) -> u8 {
 
 /// String id used to look this module up in [`crate::REGISTRY`].
 pub const ID: &str = "the-gathering";
-
-/// The Hallway (01112). It has no card module yet, so its code is named here
-/// rather than taken from one.
-const HALLWAY: &str = "01112";
 
 /// The verified Standard-difficulty Night of the Zealot chaos bag (16
 /// tokens). Source: `data/campaign-guides/SOURCE.md` (campaign guide
@@ -185,9 +182,9 @@ fn resolve_symbol(token: ChaosToken, cx: &SymbolCtx) -> TokenOutcome {
 /// Study"*, and the act's reverse removes it from the game when the rest
 /// of the house arrives.
 pub const LAYOUT: LocationLayout = &[
-    (HALLWAY, attic::CODE),
-    (HALLWAY, cellar::CODE),
-    (HALLWAY, parlor::CODE),
+    (codes::HALLWAY, attic::CODE),
+    (codes::HALLWAY, cellar::CODE),
+    (codes::HALLWAY, parlor::CODE),
 ];
 
 /// Build The Gathering's initial [`GameState`], with no investigators seated.
@@ -214,7 +211,7 @@ pub fn setup() -> GameState {
     // the engine; stats (shroud/clues) come from the metadata. The Study
     // starts in play (isolated — Act 1 is "trapped in the Study").
     let meta = |code: &str| cards::by_code(code).expect("Gathering card in corpus");
-    let study = state.add_location(meta("01111"));
+    let study = state.add_location(meta(codes::STUDY));
     state.starting_location = Some(study);
 
     // Set aside by code only, in one zone: the Hallway hub +
@@ -226,11 +223,11 @@ pub fn setup() -> GameState {
     // then Lita Chantler (01117), whom the same reverse puts into play in the
     // Parlor under no investigator's control.
     for code in [
-        HALLWAY,
+        codes::HALLWAY,
         attic::CODE,
         cellar::CODE,
         parlor::CODE,
-        "01116",
+        codes::GHOUL_PRIEST,
         lita_chantler::CODE,
     ] {
         state.add_set_aside_card(meta(code));

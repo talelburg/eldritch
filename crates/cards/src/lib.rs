@@ -40,6 +40,7 @@ use game_core::engine::Registries;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::CardCode;
 
+pub mod codes;
 pub mod decks;
 pub mod generated;
 pub mod impls;
