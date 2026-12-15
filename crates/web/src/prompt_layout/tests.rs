@@ -1,14 +1,13 @@
 use game_core::engine::{ChoiceOption, InputRequest, OptionId};
 use game_core::scenario::ScenarioEnding;
-use game_core::state::{CardCode, DeckIndex, MythosPhaseFrame, MythosResume, Phase};
-use game_core::test_support::TestSession;
+use game_core::state::{CardCode, DeckIndex};
 use protocol::{Assignment, ServerMessage};
 
 use crate::card_image::CardBack;
 use crate::choice_row::RowCards;
 use crate::drawn_card::DrawnCard;
 use crate::test_table::{
-    seated, seen_by, watching, AGNES, ALEX, DAISY, JO, ROLAND, SAM, TAL, WENDY,
+    daisy_drew_ancient_evils, seen_by, watching, AGNES, ALEX, DAISY, JO, ROLAND, SAM, TAL, WENDY,
 };
 
 use super::*;
@@ -572,22 +571,6 @@ fn a_prompt_choosing_no_card_places_no_card_choice() {
     for you in [TAL, SAM, ALEX] {
         assert_eq!(layout_of(&seen_by(you, daisys_horror())).card_choice, None);
     }
-}
-
-/// Daisy has drawn Ancient Evils 01166 in the Mythos phase, and the game waits
-/// for Sam to resolve it.
-fn daisy_drew_ancient_evils() -> TestSession {
-    let state = seated()
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([DAISY, AGNES])
-        .with_agenda_deck(["01105"])
-        .with_encounter_deck(["01166"])
-        .with_interactive_acknowledge(true)
-        .build();
-    TestSession::new(state, cards::TEST_REGISTRIES).confirm()
 }
 
 #[test]

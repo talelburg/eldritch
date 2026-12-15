@@ -28,7 +28,7 @@ use crate::modified_stats::{self, ModifiedStats};
 use crate::pile::Pile;
 use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout, Tab};
 use crate::store::{self, ClientState};
-use crate::{decision, interaction, map, registry, scenario_row};
+use crate::{decision, interaction, map, option_home, registry, scenario_row};
 
 /// Read-only board. Always renders a status line (connection status +
 /// last rejection); renders the map and the dock when a game is present, else
@@ -112,8 +112,8 @@ fn board_menu() -> impl IntoView {
 /// its marks (tinted when this account holds them, ▶ for whose turn it is, ★
 /// for the lead, a spinner while another account answers for them, "needs
 /// you" while the prompt asks one of yours whose tab isn't open, "offline"
-/// while the account holding them is, and the card's glow while an option is
-/// anchored to their investigator card), and
+/// while the account holding them is, and a glow while it is closed and an
+/// option you may pick homes in their panel), and
 /// below them the open tab's investigator. A tab click opens it.
 ///
 /// The panel is keyed by the open investigator: another tab opens on a panel
@@ -131,12 +131,7 @@ fn Dock() -> impl IntoView {
     });
     let open = Memo::new(move |_| placed.with(|p| p.open_investigator));
     let tabs = Memo::new(move |_| {
-        placed.with(|p| {
-            store.with(|s| {
-                let pending = interaction::pending_options(s);
-                s.game.as_ref().map(|game| tabs_shown(game, p, &pending))
-            })
-        })
+        placed.with(|p| store.with(|s| s.game.as_ref().map(|game| tabs_shown(s, game, p))))
     });
     let panel = move |investigator: InvestigatorId| {
         let shown = Memo::new(move |_| {
@@ -160,8 +155,9 @@ struct TabShown {
     tab: Tab,
     /// The investigator's name.
     name: String,
-    /// An option is anchored to their investigator card, so the tab glows.
-    carries_option: bool,
+    /// Their tab is closed and an option this account may pick homes in their
+    /// panel, so the tab glows ([`option_home::tab_glows`]).
+    glows: bool,
     /// The prompt asks them, they are this account's, and their tab isn't
     /// open.
     needs_you: bool,
@@ -169,9 +165,9 @@ struct TabShown {
     open: bool,
 }
 
-/// What the tabs over the dock show, from `placed`'s tabs, with `pending`
-/// the live prompt's options this account may pick.
-fn tabs_shown(game: &GameState, placed: &PromptLayout, pending: &[ChoiceOption]) -> Vec<TabShown> {
+/// What the tabs over the dock show of `game`, from `placed`'s tabs, on the
+/// client `s`.
+fn tabs_shown(s: &ClientState, game: &GameState, placed: &PromptLayout) -> Vec<TabShown> {
     placed
         .tabs
         .iter()
@@ -181,9 +177,7 @@ fn tabs_shown(game: &GameState, placed: &PromptLayout, pending: &[ChoiceOption])
             TabShown {
                 tab,
                 name: inv.map(|inv| inv.name.clone()).unwrap_or_default(),
-                carries_option: inv.is_some_and(|inv| {
-                    !interaction::options_for(pending, &inv.card_anchor()).is_empty()
-                }),
+                glows: option_home::tab_glows(s, placed, investigator),
                 needs_you: placed.needs_you(investigator),
                 open: placed.open_investigator == Some(investigator),
             }
@@ -199,7 +193,7 @@ fn tabs_view(tabs: Vec<TabShown>) -> impl IntoView {
             let TabShown {
                 tab,
                 name,
-                carries_option,
+                glows,
                 needs_you,
                 open,
             } = shown;
@@ -216,7 +210,7 @@ fn tabs_view(tabs: Vec<TabShown>) -> impl IntoView {
                     class="inv-tab"
                     class:held=tab.held
                     class:needs-you=needs_you
-                    class:actionable=carries_option
+                    class:actionable=glows
                     class:open=open
                     class:offline=tab.offline
                     on:click=move |_| {
