@@ -1,16 +1,6 @@
 use super::*;
 use crate::test_support::TEST_REGISTRIES;
 
-const INV: InvestigatorId = InvestigatorId(1);
-
-/// Investigator 1 seated, at their turn menu.
-fn at_turn_menu() -> GameStateBuilder {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
-        .open_turn(INV)
-}
-
 /// Investigator 1 seated, with the Mythos phase's encounter draw waiting on
 /// them: a prompt with no active investigator.
 fn at_encounter_draw() -> GameStateBuilder {
@@ -22,7 +12,7 @@ fn at_encounter_draw() -> GameStateBuilder {
 
 #[test]
 fn gain_resources_increments_target_wallet_and_emits_event() {
-    let session = at_turn_menu().session();
+    let session = at_turn_menu(seat(1)).session();
     let resources_before = session.state().investigators[&INV].resources;
 
     let session = session.resolve(INV, &dsl::gain_resources(InvestigatorTarget::You, 3));
