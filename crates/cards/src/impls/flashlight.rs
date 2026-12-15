@@ -29,8 +29,7 @@
 
 use card_dsl::card_data::UseKind;
 use card_dsl::dsl::{self, Ability, Cost};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Flashlight (original-Core printing).
 pub const CODE: &str = "01087";

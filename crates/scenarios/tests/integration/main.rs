@@ -1,9 +1,8 @@
 //! The scenarios crate's integration tests, built as one test binary.
 //!
 //! Each file in this directory is a module of the binary. A test that needs a
-//! `MockRegistry` would be a top-level file under `tests/` instead, its own
-//! binary: the mock's tables live in one process-wide `OnceLock`, so a second
-//! mock in the same process panics.
+//! probe card builds a `MockRegistry` inside the test, as a value, so it is a
+//! module here like any other.
 
 mod act_clues_per_investigator;
 mod helper_commits;

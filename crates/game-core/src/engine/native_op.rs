@@ -204,7 +204,7 @@ impl NativeOp {
             }
             Self::ReshuffleEncounterDiscard => encounter::reshuffle_encounter_discard(cx),
             Self::ResolveEncounterCard { investigator, code } => {
-                let Some(metadata) = (cx.cards.metadata_for)(&code) else {
+                let Some(metadata) = cx.cards.metadata_for(&code) else {
                     return EngineOutcome::Rejected {
                         reason: format!("resolve_encounter_card: unknown card {code:?}").into(),
                     };

@@ -18,8 +18,7 @@
 //! [`DealDamageToEnemy`]: card_dsl::dsl::Effect::DealDamageToEnemy
 
 use card_dsl::dsl::{self, Ability, Choose, EnemyScope, EnemyTarget, LocationSet};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01052";

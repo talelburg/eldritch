@@ -393,7 +393,7 @@ fn file(cx: &mut Cx, code: CardCode, owner: Owner, from: Zone, exit: Exit) {
         exit
     };
     if let (Exit::Discard, Owner::Investigator(id)) = (&exit, owner) {
-        if (cx.cards.metadata_for)(&code).map(CardMetadata::card_type) == Some(CardType::Event)
+        if cx.cards.metadata_for(&code).map(CardMetadata::card_type) == Some(CardType::Event)
             && redirect_event_to_bottom_of_deck(cx, id, &code)
         {
             return;

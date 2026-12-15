@@ -21,8 +21,7 @@
 
 use card_dsl::card_data::UseKind;
 use card_dsl::dsl::{self, Ability, CmpOp, Condition, Cost, IntExpr, Quantity};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Roland's .38 Special.
 pub const CODE: &str = "01006";

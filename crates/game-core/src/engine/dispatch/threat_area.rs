@@ -32,7 +32,7 @@ use crate::state::{
 /// (`glossary/Ownership_and_Control.md`).
 pub(super) fn new_in_play_instance(cx: &mut Cx, code: CardCode, owner: Owner) -> CardInPlay {
     let instance_id = cx.state.card_instance_ids.mint();
-    let uses = (cx.cards.metadata_for)(&code).and_then(|m| match &m.kind {
+    let uses = cx.cards.metadata_for(&code).and_then(|m| match &m.kind {
         CardKind::Asset { uses, .. } => *uses,
         _ => None,
     });

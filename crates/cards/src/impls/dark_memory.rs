@@ -30,8 +30,7 @@
 //! discard refuses any weakness.
 
 use card_dsl::dsl::{self, Ability, AbilityZone, EventPattern, EventTiming, InvestigatorTarget};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Dark Memory.
 pub const CODE: &str = "01013";

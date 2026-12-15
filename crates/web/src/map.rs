@@ -549,7 +549,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
             // or an unknown code yields none).
             let meta = loc
                 .revealed
-                .then(|| (cards.metadata_for)(&loc.code))
+                .then(|| cards.metadata_for(&loc.code))
                 .flatten();
             let popover_name = loc.name.clone();
             let revealed = loc.revealed;

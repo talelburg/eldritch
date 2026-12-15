@@ -257,7 +257,7 @@ fn defeat_overflowed_assets(cx: &mut Cx, investigator: InvestigatorId) {
 /// reached its printed health or sanity. `false` for a card whose metadata
 /// can't be resolved, a non-asset, and a stat the asset does not print.
 pub(super) fn asset_overflowed(reg: &CardRegistry, card: &CardInPlay) -> bool {
-    let Some(meta) = (reg.metadata_for)(&card.code) else {
+    let Some(meta) = reg.metadata_for(&card.code) else {
         return false;
     };
     let CardKind::Asset { health, sanity, .. } = meta.kind else {
@@ -524,7 +524,7 @@ fn build_soakers(
     inv.cards_in_play
         .iter()
         .filter_map(|card| {
-            let meta = (reg.metadata_for)(&card.code)?;
+            let meta = reg.metadata_for(&card.code)?;
             let CardKind::Asset { health, sanity, .. } = meta.kind else {
                 return None;
             };

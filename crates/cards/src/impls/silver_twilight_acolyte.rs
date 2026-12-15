@@ -51,8 +51,7 @@
 //! this ability sits in is never walked.
 
 use card_dsl::dsl::{self, Ability, AttackerScope, EventPattern, EventTiming, TargetScope};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Silver Twilight Acolyte.
 pub const CODE: &str = "01102";

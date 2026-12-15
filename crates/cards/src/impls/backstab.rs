@@ -19,8 +19,7 @@
 
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::{self, Ability};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01051";

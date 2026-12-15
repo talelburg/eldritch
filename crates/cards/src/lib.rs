@@ -33,12 +33,11 @@ use std::sync::OnceLock;
 
 use card_dsl::card_data::CardMetadata;
 use card_dsl::dsl::Ability;
-use game_core::card_registry::{CardRegistry, NativeConditionFn, NativeEffectFn};
+use game_core::card_registry::{CardRegistry, MetadataSource, Playability};
 #[cfg(feature = "test-support")]
 use game_core::engine::Registries;
 #[cfg(feature = "test-support")]
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::CardCode;
 
 pub mod codes;
 pub mod decks;
@@ -93,79 +92,45 @@ pub fn is_playable(code: &str) -> bool {
     impls::record(code).is_some()
 }
 
-/// Adapter from [`CardCode`] to [`by_code`].
-fn registry_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-    by_code(code.as_str())
-}
-
-/// Adapter from [`CardCode`] to [`abilities_for`].
-fn registry_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    abilities_for(code.as_str())
-}
-
-/// Adapter from [`CardCode`] to [`impls::back_abilities_for`] — the abilities
-/// printed on a card's **reverse side**. See
-/// [`game_core::card_registry::CardRegistry::back_abilities_for`] for when the
-/// engine reads this side rather than the front.
-fn registry_back_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    impls::back_abilities_for(code.as_str())
-}
-
-/// Adapter from a native-effect tag to its card-local handler.
-fn registry_native_effect_for(tag: &str) -> Option<NativeEffectFn> {
-    impls::native_effect_for(tag)
-}
-
-/// Adapter from a [`Condition::Native`](card_dsl::dsl::Condition::Native) tag to
-/// its card-local predicate.
-fn registry_native_condition_for(tag: &str) -> Option<NativeConditionFn> {
-    impls::native_condition_for(tag)
-}
-
-/// Adapter from [`CardCode`] to [`is_playable`].
-fn registry_is_playable(code: &CardCode) -> bool {
-    is_playable(code.as_str())
-}
-
 /// Ready-made [`CardRegistry`] backed by this crate's corpus and
-/// implementations. The host passes it to every [`game_core::engine::apply`]
-/// inside a [`Registries`].
-pub const REGISTRY: CardRegistry = CardRegistry {
-    metadata_for: registry_metadata_for,
-    abilities_for: registry_abilities_for,
-    back_abilities_for: registry_back_abilities_for,
-    native_effect_for: registry_native_effect_for,
-    native_condition_for: registry_native_condition_for,
-    is_playable: registry_is_playable,
-    weakness_pool: decks::weakness_pool,
-};
-
-/// [`REGISTRY`] with game-core's synthetic test cards composed in.
+/// implementations.
 ///
-/// The investigator [`TEST_INV`](game_core::test_support::TEST_INV) is in
-/// `metadata_for`, and the terminal acts/agendas
-/// ([`terminal_code`](game_core::test_support::terminal_code)) are in
-/// `abilities_for`. Every real card is served unchanged, so a test seats a
-/// plain [`test_investigator`](game_core::test_support::test_investigator)
+/// It holds the records of [`impls::ALL`] and the corpus metadata ([`all`]),
+/// with the [`HasRecord`](Playability::HasRecord) playability policy
+/// (the same rule as [`is_playable`]) and the real weakness pool
+/// ([`decks::weakness_pool`]). The host passes it to every
+/// [`game_core::engine::apply`] inside a [`Registries`].
+pub const REGISTRY: CardRegistry = CardRegistry::EMPTY
+    .with_records(impls::ALL)
+    .with_metadata(MetadataSource::Lazy(all))
+    .with_playability(Playability::HasRecord)
+    .with_weakness_pool(decks::weakness_pool);
+
+/// game-core's test layer
+/// ([`TEST_REGISTRY`](game_core::test_support::TEST_REGISTRY)) over
+/// [`REGISTRY`].
+///
+/// The investigator [`TEST_INV`](game_core::test_support::TEST_INV), the
+/// cardtype test cards and the terminal acts/agendas
+/// ([`terminal_code`](game_core::test_support::terminal_code)) are served from
+/// the test layer, and every real card from the corpus unchanged, so a test
+/// seats a plain [`test_investigator`](game_core::test_support::test_investigator)
 /// next to the corpus without borrowing a real investigator's code.
 ///
-/// Its playable check and weakness pool are [`CardRegistry::EMPTY`]'s: it
-/// accepts every code, so a test deck may hold synthetic probe cards, and its
-/// weakness pool is empty. A test of the playable gate or of the random basic
-/// weakness draw names [`REGISTRY`], through [`REGISTRIES`].
+/// It accepts every code ([`AnyCode`](Playability::AnyCode)), so a test deck
+/// may hold synthetic probe cards, and its weakness pool is empty. A test of
+/// the playable gate or of the random basic weakness draw names [`REGISTRY`],
+/// through [`REGISTRIES`].
 ///
-/// The value a real-card test names. Pair it with a scenario registry in
+/// The value a real-card test names, and the base a test's
+/// [`MockRegistry`](game_core::test_support::MockRegistry) layers over to put
+/// probe cards beside the corpus. Pair it with a scenario registry in
 /// [`TEST_REGISTRIES`], or in `scenarios`' pairing for a scenario test.
 #[cfg(feature = "test-support")]
-pub const TEST_REGISTRY: CardRegistry = CardRegistry {
-    metadata_for: test_registry_metadata_for,
-    abilities_for: test_registry_abilities_for,
-    is_playable: CardRegistry::EMPTY.is_playable,
-    weakness_pool: CardRegistry::EMPTY.weakness_pool,
-    // `back_abilities_for` and the native slots stay the real ones: the
-    // terminal cards have no reverse side and no natives to compose in.
-    ..REGISTRY
-};
+pub const TEST_REGISTRY: CardRegistry = game_core::test_support::TEST_REGISTRY
+    .over(&REGISTRY)
+    .with_playability(Playability::AnyCode)
+    .with_weakness_pool(|| &[]);
 
 /// [`TEST_REGISTRY`] with no scenario modules: the registries a card test runs
 /// against, since no card test needs a scenario module.
@@ -186,16 +151,6 @@ pub const REGISTRIES: Registries = Registries {
     scenarios: &ScenarioRegistry::EMPTY,
 };
 
-#[cfg(feature = "test-support")]
-fn test_registry_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-    game_core::test_support::metadata_for_test_inv(code).or_else(|| registry_metadata_for(code))
-}
-
-#[cfg(feature = "test-support")]
-fn test_registry_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    game_core::test_support::abilities_for_terminal(code).or_else(|| registry_abilities_for(code))
-}
-
 #[cfg(test)]
 mod tests {
     use card_dsl::card_data::{CardType, Class, ClueValue};
@@ -204,12 +159,13 @@ mod tests {
     use std::path::Path;
 
     use card_dsl::dsl::{ActionDesignator, Effect, NativeKind, Trigger};
-    use game_core::state::Act;
+    use game_core::card_registry::CardRecord;
+    use game_core::state::{Act, CardCode};
 
     use super::*;
     use crate::impls::{
         automatic_45, deduction, holy_rosary, hyperawareness, machete, magnifying_glass,
-        physical_training, roland_banks, trapped, what_have_you_done, working_a_hunch, CardRecord,
+        physical_training, roland_banks, trapped, what_have_you_done, working_a_hunch,
     };
 
     /// A code no card has.
@@ -315,11 +271,15 @@ mod tests {
     fn registry_constant_resolves_known_card() {
         let reg = REGISTRY;
         let code = CardCode::new(holy_rosary::CODE);
-        let meta = (reg.metadata_for)(&code).expect("Holy Rosary should be in the corpus");
+        let meta = reg
+            .metadata_for(&code)
+            .expect("Holy Rosary should be in the corpus");
         assert_eq!(meta.code, holy_rosary::CODE);
         assert_eq!(meta.name, "Holy Rosary");
 
-        let abilities = (reg.abilities_for)(&code).expect("Holy Rosary should be playable");
+        let abilities = reg
+            .abilities_for(&code)
+            .expect("Holy Rosary should be playable");
         assert!(!abilities.is_empty());
     }
 
@@ -332,7 +292,7 @@ mod tests {
 
     /// Every ability on both sides of `record`.
     fn record_abilities(record: &CardRecord) -> Vec<Ability> {
-        let mut abilities = (record.abilities)();
+        let mut abilities = record.front_abilities();
         if let Some(back) = record.back_abilities {
             abilities.extend(back());
         }
@@ -352,11 +312,11 @@ mod tests {
         effects.chain(conditions).collect()
     }
 
-    /// Whether `tag` resolves through `REGISTRY`'s slot for `kind`.
+    /// Whether `tag` resolves through `REGISTRY`'s lookup for `kind`.
     fn resolves(kind: NativeKind, tag: &str) -> bool {
         match kind {
-            NativeKind::Effect => (REGISTRY.native_effect_for)(tag).is_some(),
-            NativeKind::Condition => (REGISTRY.native_condition_for)(tag).is_some(),
+            NativeKind::Effect => REGISTRY.native_effect_for(tag).is_some(),
+            NativeKind::Condition => REGISTRY.native_condition_for(tag).is_some(),
         }
     }
 
@@ -528,7 +488,7 @@ mod tests {
     /// distinguisher, so the front text is the one checked.
     fn ability_lists(record: &CardRecord) -> Vec<AbilityList> {
         let meta = by_code(record.code).expect("every implemented card has metadata");
-        let mut sides = vec![("front", (record.abilities)(), meta.text.as_deref())];
+        let mut sides = vec![("front", record.front_abilities(), meta.text.as_deref())];
         if let Some(back) = record.back_abilities {
             sides.push(("back", back(), meta.back_text.as_deref()));
         }
@@ -612,7 +572,7 @@ mod tests {
     /// one is removed, and when both are.
     #[test]
     fn knifes_fights_collide_without_two_distinct_distinguishers() {
-        let pristine = (impls::knife::CARD.abilities)();
+        let pristine = impls::knife::CARD.front_abilities();
         assert_eq!(label_collisions(&pristine), []);
 
         let mut knife = pristine.clone();
@@ -667,11 +627,11 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_code_or_tag_resolves_to_none_in_every_slot() {
+    fn an_unknown_code_or_tag_resolves_to_none_in_every_lookup() {
         let code = CardCode::new(UNKNOWN_CODE);
-        assert!((REGISTRY.metadata_for)(&code).is_none());
-        assert!((REGISTRY.abilities_for)(&code).is_none());
-        assert!((REGISTRY.back_abilities_for)(&code).is_none());
+        assert!(REGISTRY.metadata_for(&code).is_none());
+        assert!(REGISTRY.abilities_for(&code).is_none());
+        assert!(REGISTRY.back_abilities_for(&code).is_none());
         for kind in [NativeKind::Effect, NativeKind::Condition] {
             assert!(
                 !resolves(kind, "99999:unknown"),

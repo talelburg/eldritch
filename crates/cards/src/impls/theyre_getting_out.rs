@@ -128,14 +128,15 @@
 //! A player's choice on a tie is not modelled; The Gathering's map has no tie.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTargetSet, Phase};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
 use game_core::state::{Enemy, EnemyId, GameState, LocationId, Status};
 
-use crate::generated::traits::GHOUL;
 use crate::codes;
-use crate::impls::{parlor, CardRecord};
+use crate::generated::traits::GHOUL;
+use crate::impls::parlor;
 
 /// `ArkhamDB` code for Agenda 3, "They're Getting Out!".
 pub const CODE: &str = "01107";

@@ -1,0 +1,258 @@
+//! Regression for #696: attacks of opportunity are exempted by the ability's
+//! **bold action designator**, not by the shape of its effect.
+//!
+//! `glossary/Attack_of_Opportunity.md`, verbatim:
+//!
+//! > Each time an investigator is engaged with one or more ready enemies and
+//! > takes an action other than to **fight**, to **evade**, or to activate a
+//! > **parley** or **resign** ability, each of those enemies makes an attack of
+//! > opportunity against the investigator, in the order of the investigator's
+//! > choosing. Each attack deals that enemy's damage and horror to the
+//! > investigator.
+//!
+//! The exemption is four designators. Reading it off the effect root instead
+//! gets two shapes wrong: a Fight buried inside a larger effect tree would
+//! provoke, and **Parley** / **Resign** have no effect of their own to match,
+//! so the Parlor 01115's *"\[action\] **Resign.**"* would provoke.
+//!
+//! The designator *performs* the action and no `Effect::Fight` exists to be
+//! matched, so the effect-root reading is not merely wrong but
+//! unrepresentable. What remains testable — and what these tests fix — is that
+//! the exemption is the **designator's** doing and not the residual effect's:
+//! [`SATCHEL`] prints the *same residual effect* twice, once under a **Fight**
+//! designator and once under none, and only the designated one is exempt.
+//!
+//! **No corpus card can exercise any of these shapes:** no shipped weapon
+//! prints a residual beside its designated Fight, and the Parley cards (the
+//! Midnight Masks cultists 01138-01140, Mob Enforcer 01101) have no ability
+//! implementations. The synthetic cards stand in for them, printing the
+//! designator each does and a residual effect chosen only so the *initiation*
+//! gate has something to see; what is asserted is the attack of opportunity,
+//! never the effect. Prior art: `ability_source_colocation.rs`, which stands in
+//! for the same cards.
+//!
+//! The real-corpus half — Machete 01020 (**Fight**, exempt), Flashlight 01087
+//! (**Investigate**, not exempt), First Aid 01019 (no designator, not exempt) —
+//! is `crates/cards/tests/integration/activate_ability_aoo.rs`, and the attack-of-opportunity
+//! table over every way of taking an action is `crates/cards/tests/integration/taking_an_action.rs`.
+
+use std::sync::LazyLock;
+
+use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::dsl::{self, Ability, ActionDesignator, Effect, InvestigatorTarget};
+use game_core::assert_event;
+use game_core::engine::enumerate::TurnAction;
+use game_core::engine::Registries;
+use game_core::event::Event;
+use game_core::scenario::ScenarioRegistry;
+use game_core::state::{
+    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId,
+};
+use game_core::test_support::{enemy, location, seat, BoardLookup as _, MockRegistry, TestSession};
+
+/// Synthetic **asset** printing the same residual effect twice — once under a
+/// **Fight** designator, once under none. The pair is the control: only the
+/// designator can account for a difference between them.
+const SATCHEL: &str = "DESIGN_ASSET";
+/// Synthetic **location**, standing in for the Parlor 01115: *"\[action\]
+/// **Resign.** 'This is too much for me!' You run out the front door, fleeing
+/// in panic."*
+const PARLOR: &str = "DESIGN_LOC";
+/// Synthetic **enemy**, standing in for Mob Enforcer 01101: *"\[action\] Spend 4
+/// resources: **Parley.** Discard Mob Enforcer."*
+const ENFORCER: &str = "DESIGN_ENEMY";
+
+const MINE: InvestigatorId = InvestigatorId(1);
+const HERE: LocationId = LocationId(1);
+const ATTACKER: EnemyId = EnemyId(1);
+
+/// A designated **Fight** carrying a residual effect beside the bold word.
+const DESIGNATED_FIGHT: u8 = 0;
+/// The same residual effect with **no** designator — the control that fixes
+/// what is doing the work.
+const UNDESIGNATED: u8 = 1;
+/// The sole ability on the location / on the enemy.
+const ONLY: u8 = 0;
+
+/// The residual effect both satchel abilities print beside (or instead of) a
+/// bold word — a plain resource gain, chosen only because it always has the
+/// potential to change the game state, so the initiation gate never
+/// short-circuits either ability.
+fn residual() -> Effect {
+    dsl::seq(vec![dsl::gain_resources(InvestigatorTarget::Active, 1)])
+}
+
+fn satchel_abilities() -> Vec<Ability> {
+    vec![
+        dsl::activated_as(dsl::fight(0u8, 0u8), 1, vec![], residual()),
+        dsl::activated(1, vec![], residual()),
+    ]
+}
+
+/// The Parlor's Resign, in its real shape: the designator performs the
+/// elimination and nothing is printed beside it.
+fn parlor_abilities() -> Vec<Ability> {
+    vec![dsl::activated_as(
+        ActionDesignator::Resign,
+        1,
+        vec![],
+        dsl::seq(vec![]),
+    )]
+}
+
+/// Mob Enforcer's Parley, with the same stand-in effect (its printed effect
+/// discards the enemy, which is beside the point here).
+fn enforcer_abilities() -> Vec<Ability> {
+    vec![dsl::activated_as(
+        ActionDesignator::Parley,
+        1,
+        vec![],
+        dsl::gain_resources(InvestigatorTarget::Active, 1),
+    )]
+}
+
+fn satchel_metadata() -> CardMetadata {
+    CardMetadata {
+        code: SATCHEL.to_string(),
+        name: "Satchel".to_string(),
+        text: None,
+        traits: vec![],
+        back_name: None,
+        back_text: None,
+        pack_code: "test".to_string(),
+        weakness: None,
+        kind: CardKind::Asset {
+            class: Class::Neutral,
+            cost: Some(0),
+            xp: None,
+            slots: vec![],
+            health: None,
+            sanity: None,
+            skill_icons: SkillIcons::default(),
+            is_fast: false,
+            deck_limit: 1,
+            uses: None,
+            play_only_during_turn: false,
+        },
+    }
+}
+
+fn registries() -> Registries {
+    static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
+        cards: MockRegistry::new()
+            .with_card(satchel_metadata())
+            .with_abilities(SATCHEL, satchel_abilities)
+            .with_abilities(PARLOR, parlor_abilities)
+            .with_abilities(ENFORCER, enforcer_abilities)
+            .build(),
+        scenarios: &ScenarioRegistry::EMPTY,
+    });
+    *REGISTRIES
+}
+
+/// One location printing the Parlor's card, the acting investigator standing on
+/// it with the satchel in play, and one **ready** enemy engaged with them
+/// dealing 1 damage. A single attacker keeps the attack-of-opportunity loop
+/// synchronous — no order pick — and no soaker is in play, so the damage lands
+/// on the investigator directly and `damage()` is the whole assertion.
+///
+/// The `Numeric(0)` chaos bag is there only so the designated Fight has a bag
+/// to draw from once it performs — the assertion is taken before the test
+/// resolves either way.
+fn board() -> GameState {
+    GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(1).at(HERE).in_play([SATCHEL]))
+        .with_location(location(HERE).code(PARLOR))
+        .with_enemy(
+            enemy(ATTACKER)
+                .code(ENFORCER)
+                .attack_damage(1)
+                .attack_horror(0)
+                .engaged_with(MINE),
+        )
+        .open_turn(MINE)
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .build()
+}
+
+/// The satchel in play: the source of both its abilities.
+fn satchel(state: &GameState) -> AbilitySource {
+    AbilitySource::InPlay(state.in_play(MINE, SATCHEL))
+}
+
+fn activation(source: AbilitySource, ability_index: u8) -> TurnAction {
+    TurnAction::ActivateAbility {
+        investigator: MINE,
+        source,
+        address: AbilityAddress::Printed(ability_index),
+    }
+}
+
+/// Activate the ability at `ability_index` on the source `source` names on the
+/// board, and assert the activation was not rejected, returning the damage the
+/// acting investigator is carrying afterwards. An attack of opportunity is
+/// dealt after the costs and before the effect, so a non-zero reading is the
+/// attack and nothing else: this board deals the investigator no other damage.
+fn damage_after_activating(
+    source: impl FnOnce(&GameState) -> AbilitySource,
+    ability_index: u8,
+) -> u8 {
+    let state = board();
+    let action = activation(source(&state), ability_index);
+    // `take` panics unless the menu offers the activation; the
+    // `AbilityActivated` event proves the handler did not reject it.
+    let session = TestSession::new(state, registries()).take(&action);
+    assert_event!(session.events(), Event::AbilityActivated { investigator, .. } if *investigator == MINE);
+    session.state().investigators[&MINE].damage()
+}
+
+/// An ability printing **Fight** is exempt, whatever residual effect it prints
+/// beside the bold word.
+#[test]
+fn a_designated_fight_is_exempt_whatever_it_prints_beside_the_bold_word() {
+    assert_eq!(
+        damage_after_activating(satchel, DESIGNATED_FIGHT),
+        0,
+        "a **Fight** ability provokes no attack of opportunity, whatever its \
+         residual effect is",
+    );
+}
+
+/// The control that fixes what is doing the work: the *same* residual effect
+/// with no printed designator is an ordinary activate action and provokes. So
+/// the exemption above is the designator's doing and nothing else's.
+#[test]
+fn the_same_residual_effect_without_the_designator_provokes() {
+    assert_eq!(
+        damage_after_activating(satchel, UNDESIGNATED),
+        1,
+        "an undesignated action-cost ability provokes",
+    );
+}
+
+/// The Parlor 01115's *"\[action\] **Resign.**"*, activated while engaged with a
+/// ready enemy, provokes nothing. **Resign** prints nothing beside the bold
+/// word, so no effect-root match could exempt it — and a location's abilities
+/// are reachable, which is what puts the question on the board.
+#[test]
+fn a_resign_ability_on_a_location_provokes_nothing() {
+    assert_eq!(
+        damage_after_activating(|_| AbilitySource::Location(HERE), ONLY),
+        0,
+        "**Resign** is on the exempt list",
+    );
+}
+
+/// A **Parley** ability, printed where the corpus prints them — on an enemy at
+/// your location (Mob Enforcer 01101, the Midnight Masks cultists). Parleying
+/// with the very enemy that would make the attack provokes nothing.
+#[test]
+fn a_parley_ability_on_an_enemy_provokes_nothing() {
+    assert_eq!(
+        damage_after_activating(|_| AbilitySource::Enemy(ATTACKER), ONLY),
+        0,
+        "**Parley** is on the exempt list",
+    );
+}

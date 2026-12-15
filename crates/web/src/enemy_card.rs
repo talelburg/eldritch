@@ -58,7 +58,7 @@ pub fn enemy_keyword_chips(enemy: &Enemy) -> Vec<String> {
 /// via the registry. Red-bordered (`card--enemy`), with the `card--exhausted`
 /// dim the asset cards use. Display-only: what [`EnemyCard`]'s popover shows.
 fn enemy_face(enemy: &Enemy) -> impl IntoView {
-    let meta = (registry::use_cards().metadata_for)(&enemy.code);
+    let meta = registry::use_cards().metadata_for(&enemy.code);
     let traits = match meta {
         Some(m) if !m.traits.is_empty() => format!("{}.", m.traits.join(". ")),
         _ => String::new(),

@@ -77,9 +77,9 @@
 //! Resolution 1"* or *"— Resolution 2"* off `GameState.ending`.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use game_core::card_registry::CardRecord;
 
 use crate::codes;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Act 3, "What Have You Done?".
 pub const CODE: &str = "01110";

@@ -41,12 +41,13 @@
 //! rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::Status;
 
 use crate::codes;
-use crate::impls::{attic, cellar, parlor, CardRecord};
+use crate::impls::{attic, cellar, parlor};
 
 /// `ArkhamDB` code for Act 1, "Trapped".
 pub const CODE: &str = "01108";

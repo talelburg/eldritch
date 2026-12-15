@@ -129,7 +129,8 @@ pub(crate) fn docked(handle: &BoardHandle) -> String {
 
 /// The printed name of `code`.
 fn card_name(code: &str) -> String {
-    (cards::TEST_REGISTRY.metadata_for)(&CardCode::new(code))
+    cards::TEST_REGISTRY
+        .metadata_for(&CardCode::new(code))
         .expect("a corpus card")
         .name
         .clone()

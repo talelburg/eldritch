@@ -28,10 +28,9 @@
 //! deck between scenarios once scenarios are sequenced.
 
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Abandoned and Alone.
 pub const CODE: &str = "01015";

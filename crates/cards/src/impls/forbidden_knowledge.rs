@@ -21,10 +21,9 @@
 
 use card_dsl::card_data::UseKind;
 use card_dsl::dsl::{self, Ability, Cost};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, MoveUsesError, NativeCx};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Forbidden Knowledge (original-Core printing).
 pub const CODE: &str = "01058";

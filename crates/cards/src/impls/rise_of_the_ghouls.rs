@@ -51,12 +51,12 @@
 
 use card_dsl::card_data::CardType;
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::Zone;
 
 use crate::generated::traits::GHOUL;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Agenda 2, "Rise of the Ghouls".
 pub const CODE: &str = "01106";

@@ -123,12 +123,11 @@ pub(crate) fn location_abilities(
     id: LocationId,
 ) -> Option<Vec<Ability>> {
     let location = state.locations.get(&id)?;
-    let lookup = if location.revealed {
-        reg.abilities_for
+    if location.revealed {
+        reg.abilities_for(&location.code)
     } else {
-        reg.back_abilities_for
-    };
-    lookup(&location.code)
+        reg.back_abilities_for(&location.code)
+    }
 }
 
 /// [`location_abilities`] with the "nothing to scan" cases folded into the
@@ -185,7 +184,7 @@ pub(crate) fn for_candidate_source(
 ) -> Option<Vec<(AbilityAddress, Ability)>> {
     match source.ability() {
         Some(source) => for_source(state, reg, source, code),
-        None => Some(addressed_as_printed((reg.abilities_for)(code)?)),
+        None => Some(addressed_as_printed(reg.abilities_for(code)?)),
     }
 }
 
@@ -370,7 +369,7 @@ fn printed_in_effect(
     if let AbilitySource::Location(id) = source {
         return location_abilities(state, reg, id);
     }
-    let printed = (reg.abilities_for)(code)?;
+    let printed = reg.abilities_for(code)?;
     // `Some(empty)` rather than `None`: the card still implements something,
     // it is only blanked, so a caller rejecting on `None` would give the wrong
     // reason ("unimplemented card").
@@ -412,7 +411,7 @@ fn text_box_blanked(state: &GameState, reg: &CardRegistry, source: AbilitySource
     };
     board::walk_active(state).iter().any(|blanker| {
         blanker.placement.location(state) == Some(here)
-            && (reg.abilities_for)(blanker.code()).is_some_and(|abilities| {
+            && reg.abilities_for(blanker.code()).is_some_and(|abilities| {
                 abilities.iter().any(|ability| {
                     ability.trigger == Trigger::Constant
                         && ability.effect

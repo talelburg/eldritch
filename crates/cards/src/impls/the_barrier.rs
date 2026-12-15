@@ -75,12 +75,13 @@
 //! it, with the Parlor revealed and Lita in it.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::state::{GameState, Owner};
 
 use crate::codes;
-use crate::impls::{lita_chantler, parlor, CardRecord};
+use crate::impls::{lita_chantler, parlor};
 
 /// `ArkhamDB` code for Act 2, "The Barrier".
 pub const CODE: &str = "01109";
@@ -240,5 +241,9 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     if !matches!(lita, EngineOutcome::Done) {
         return lita;
     }
-    cx.put_set_aside_card_into_play(codes::GHOUL_PRIEST, Some(codes::HALLWAY), Owner::EncounterDeck)
+    cx.put_set_aside_card_into_play(
+        codes::GHOUL_PRIEST,
+        Some(codes::HALLWAY),
+        Owner::EncounterDeck,
+    )
 }

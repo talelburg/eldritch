@@ -236,7 +236,7 @@ impl Investigator {
     /// must know beforehand whether they would panic.
     #[must_use]
     pub fn capacity(&self, cards: &CardRegistry) -> Option<Capacity> {
-        match (cards.metadata_for)(&self.investigator_card.code)?.kind {
+        match cards.metadata_for(&self.investigator_card.code)?.kind {
             CardKind::Investigator { health, sanity, .. } => Some(Capacity { health, sanity }),
             _ => None,
         }
@@ -631,22 +631,21 @@ mod investigator_card_tests {
 
 #[cfg(test)]
 mod capacity_tests {
-    use std::sync::OnceLock;
+    use std::sync::LazyLock;
 
-    use card_dsl::card_data::{CardMetadata, Class};
+    use card_dsl::card_data::Class;
 
     use super::*;
-    use crate::test_support;
+    use crate::test_support::{self, MockRegistry};
 
     /// An investigator printing health and sanity that differ, so a swap
     /// between the two fields shows. Every synthetic test investigator is 8/8.
     const LOPSIDED_INV: &str = "_TEST_LOPSIDED_INV";
 
-    fn lopsided_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-        static M: OnceLock<CardMetadata> = OnceLock::new();
-        (code.as_str() == LOPSIDED_INV).then(|| {
-            M.get_or_init(|| {
-                test_support::test_card_metadata(
+    fn lopsided_registry() -> &'static CardRegistry {
+        static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+            MockRegistry::new()
+                .with_card(test_support::test_card_metadata(
                     LOPSIDED_INV,
                     LOPSIDED_INV,
                     CardKind::Investigator {
@@ -660,22 +659,18 @@ mod capacity_tests {
                         health: 7,
                         sanity: 5,
                     },
-                )
-            })
-        })
+                ))
+                .over(&CardRegistry::EMPTY)
+        });
+        *CARDS
     }
-
-    const LOPSIDED_REGISTRY: CardRegistry = CardRegistry {
-        metadata_for: lopsided_metadata_for,
-        ..CardRegistry::EMPTY
-    };
 
     #[test]
     fn an_investigator_card_reads_its_printed_health_and_sanity() {
         let mut inv = test_support::test_investigator(1);
         inv.investigator_card.code = CardCode::new(LOPSIDED_INV);
         assert_eq!(
-            inv.capacity(&LOPSIDED_REGISTRY),
+            inv.capacity(lopsided_registry()),
             Some(Capacity {
                 health: 7,
                 sanity: 5

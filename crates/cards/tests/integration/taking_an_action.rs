@@ -32,11 +32,13 @@
 //! probe models that primitive and impersonates no printed card (ADR 0016).
 //!
 //! The Parley exemption, which no implemented card prints, is
-//! `crates/game-core/tests/action_designator_aoo.rs`. TODO(#1059): a designated
+//! `crates/game-core/tests/integration/action_designator_aoo.rs`. TODO(#1059): a designated
 //! Move ability is refused before it is taken (`engine::designator`), so it has
 //! no row yet.
 
-use card_dsl::dsl::{self, Ability, InvestigatorTarget};
+use std::sync::LazyLock;
+
+use card_dsl::dsl::{self, InvestigatorTarget};
 use cards::impls::{
     beat_cop, blinding_light, emergency_cache, first_aid, flashlight, machete, magnifying_glass,
     parlor,
@@ -48,10 +50,12 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Status, UseKind,
+    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Status, UseKind,
 };
-use game_core::test_support::{enemy, location, seat, uses, BoardLookup as _, Seat, TestSession};
+use game_core::test_support::{
+    enemy, location, seat, uses, BoardLookup as _, MockRegistry, Seat, TestSession,
+};
 
 /// A probe whose only property is an activated ability costing two actions:
 /// *"\[action\]\[action\]: gain 1 resource."*
@@ -77,27 +81,28 @@ const ATTACKER: EnemyId = EnemyId(7);
 /// Ready, at [`HERE`], engaged with nobody: the Engage row's target.
 const BYSTANDER: EnemyId = EnemyId(8);
 
-fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    if code.as_str() == TWO_ACTION_PROBE {
-        return Some(vec![dsl::activated(
-            2,
-            Vec::new(),
-            dsl::gain_resources(InvestigatorTarget::You, 1),
-        )]);
-    }
-    (TEST_REGISTRY.abilities_for)(code)
+/// [`cards::TEST_REGISTRY`] with this file's probe layered over it.
+fn cards() -> &'static CardRegistry {
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        MockRegistry::new()
+            .with_abilities(TWO_ACTION_PROBE, || {
+                vec![dsl::activated(
+                    2,
+                    Vec::new(),
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .over(&TEST_REGISTRY)
+    });
+    *CARDS
 }
 
-/// [`cards::TEST_REGISTRY`] with this file's probe composed in.
-const CARDS: CardRegistry = CardRegistry {
-    abilities_for,
-    ..TEST_REGISTRY
-};
-
-const REGISTRIES: Registries = Registries {
-    cards: &CARDS,
-    scenarios: &ScenarioRegistry::EMPTY,
-};
+fn registries() -> Registries {
+    Registries {
+        cards: cards(),
+        scenarios: &ScenarioRegistry::EMPTY,
+    }
+}
 
 /// [`INV`] at [`HERE`] (connected to [`THERE`]) with 3 actions and First Aid
 /// in deck, seated as `seated` makes them, [`ATTACKER`] engaged with them, and
@@ -106,7 +111,7 @@ const REGISTRIES: Registries = Registries {
 /// survive any fight.
 fn board(seated: fn(Seat) -> Seat) -> GameState {
     GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(location(HERE).connections([THERE]))
         .with_location(location(THERE).connections([HERE]))
         .with_seat(seated(seat(1).at(HERE).deck([first_aid::CODE])))
@@ -348,7 +353,7 @@ fn activate_rows() -> Vec<Row> {
                 state.locations.remove(&HERE);
                 state.place(
                     location(HERE).as_card(parlor::CODE).connections([THERE]),
-                    REGISTRIES,
+                    registries(),
                 );
             },
             take: Take::Action(TurnAction::ActivateAbility {
@@ -415,7 +420,7 @@ fn a_ready_engaged_enemy_attacks_every_action_but_the_exempt_ones() {
         let mut state = board(row.seated);
         (row.setup)(&mut state);
         let action = row.take.on(&state);
-        let session = TestSession::new(state, REGISTRIES).take(&action);
+        let session = TestSession::new(state, registries()).take(&action);
         let events = session.events();
 
         let effect = position(events, row.name, "effect", row.effect);
@@ -498,7 +503,7 @@ fn a_basic_action_is_refused_for_an_investigator_who_is_not_active_or_out_of_act
     for (case, state) in cases {
         for row in basic_action_rows() {
             let action = row.take.on(&state);
-            let session = TestSession::new(state.clone(), REGISTRIES).submit_off_menu(&action);
+            let session = TestSession::new(state.clone(), registries()).submit_off_menu(&action);
             assert!(
                 !session.expect_rejected().is_empty(),
                 "{} for an investigator {case}: refused without a reason",

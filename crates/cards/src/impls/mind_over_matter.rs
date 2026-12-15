@@ -17,11 +17,10 @@
 
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::{self, Ability};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::SkillSubstitution;
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01036";

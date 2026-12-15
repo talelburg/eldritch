@@ -7,7 +7,9 @@
 //! into `cards::TEST_REGISTRY`, for the granted abilities that pause before
 //! their test: the Parlor's Parley provokes no attack and costs no damage.
 
-use card_dsl::dsl::{self, Ability, ControlStatus, Cost, EventPattern, EventTiming, GrantTarget};
+use std::sync::LazyLock;
+
+use card_dsl::dsl::{self, ControlStatus, Cost, Effect, EventPattern, EventTiming, GrantTarget};
 use cards::impls::{
     backstab, cellar, dodge, fearless, flashlight, frozen_in_fear, guard_dog, knife, lita_chantler,
     parlor, rotting_remains, shrivelling,
@@ -23,7 +25,7 @@ use game_core::state::{
     Phase, SkillKind, UseKind,
 };
 use game_core::test_support::{
-    enemy, location, seat, uses, AnyKind, Share, StagedLocation, TestSession,
+    enemy, location, seat, uses, AnyKind, MockRegistry, Share, StagedLocation, TestSession,
 };
 
 // Backstab 01051: *"**Fight.** This attack uses \[agility\] instead of
@@ -69,39 +71,43 @@ const ENEMY: EnemyId = EnemyId(100);
 /// the builder doesn't mint its id.
 const RECIPIENT_INST: CardInstanceId = CardInstanceId(50);
 
-fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    let test = || dsl::skill_test(SkillKind::Intellect, 4, None, None);
-    let one_damage = Cost::TakeHarm {
-        damage: 1,
-        horror: 0,
-    };
-    match code.as_str() {
-        GRANTER => Some(vec![dsl::constant(dsl::grant(
-            GrantTarget::Card(RECIPIENT.to_owned()),
-            Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
-            vec![
-                dsl::activated(1, vec![], test()),
-                dsl::activated(0, vec![one_damage], test()),
-                dsl::activated(0, vec![Cost::DiscardCardFromHand], test()),
-                dsl::forced_on_event(EventPattern::EndOfTurn, EventTiming::At, test()),
-            ],
-        ))]),
-        _ => (TEST_REGISTRY.abilities_for)(code),
-    }
+/// An Intellect (4) test.
+fn test() -> Effect {
+    dsl::skill_test(SkillKind::Intellect, 4, None, None)
 }
 
-const REGISTRIES: Registries = Registries {
-    cards: &CardRegistry {
-        abilities_for,
-        ..TEST_REGISTRY
-    },
-    scenarios: &ScenarioRegistry::EMPTY,
-};
+/// [`cards::TEST_REGISTRY`] with this file's granter layered over it.
+fn registries() -> Registries {
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        MockRegistry::new()
+            .with_abilities(GRANTER, || {
+                let one_damage = Cost::TakeHarm {
+                    damage: 1,
+                    horror: 0,
+                };
+                vec![dsl::constant(dsl::grant(
+                    GrantTarget::Card(RECIPIENT.to_owned()),
+                    Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
+                    vec![
+                        dsl::activated(1, vec![], test()),
+                        dsl::activated(0, vec![one_damage], test()),
+                        dsl::activated(0, vec![Cost::DiscardCardFromHand], test()),
+                        dsl::forced_on_event(EventPattern::EndOfTurn, EventTiming::At, test()),
+                    ],
+                ))]
+            })
+            .over(&TEST_REGISTRY)
+    });
+    Registries {
+        cards: *CARDS,
+        scenarios: &ScenarioRegistry::EMPTY,
+    }
+}
 
 /// `here`, and a bag whose only token is a 0.
 fn board_at(here: impl Into<StagedLocation<AnyKind>>) -> GameStateBuilder {
     GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_location(here)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
 }

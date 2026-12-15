@@ -21,8 +21,7 @@
 
 use card_dsl::card_data::UseKind;
 use card_dsl::dsl::{self, Ability, Cost, IntExpr};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the .41 Derringer (original-Core printing).
 pub const CODE: &str = "01047";

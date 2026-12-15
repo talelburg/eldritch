@@ -19,9 +19,9 @@
 
 use card_dsl::card_data::{CardType, Slot};
 use card_dsl::dsl::{self, Ability, CardFilter};
+use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::TOME;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01008";

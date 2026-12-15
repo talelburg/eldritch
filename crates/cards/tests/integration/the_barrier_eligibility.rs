@@ -29,7 +29,8 @@ fn board(clues: u8) -> GameState {
 #[test]
 fn barrier_advance_eligibility_gates_on_hallway_affordability() {
     let reg = TEST_REGISTRIES.cards;
-    let pred = (reg.native_condition_for)("01109:can-advance")
+    let pred = reg
+        .native_condition_for("01109:can-advance")
         .expect("01109:can-advance is registered by The Barrier");
     let ctx = EvalContext::for_controller(INV);
 

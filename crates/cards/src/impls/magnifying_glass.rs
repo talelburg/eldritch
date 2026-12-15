@@ -25,8 +25,7 @@
 //! the contribution to the Investigate action's intellect test.
 
 use card_dsl::dsl::{self, Ability, ModifierScope, SkillTestKind, Stat};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01030";

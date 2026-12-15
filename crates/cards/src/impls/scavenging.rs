@@ -36,12 +36,12 @@ use card_dsl::dsl::{
     self, Ability, Cost, EventPattern, EventTiming, MarginScope, SkillTestKind, TestOutcome,
     TestedLocationScope,
 };
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{Answerer, CardCode, DiscardIndex, GameState, InvestigatorId};
 
 use crate::generated::traits::ITEM;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Scavenging (original-Core printing).
 pub const CODE: &str = "01073";

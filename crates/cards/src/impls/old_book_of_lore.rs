@@ -15,8 +15,7 @@
 //! completion. In solo with one investigator the target auto-binds.
 
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget, SearchScope};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01031";

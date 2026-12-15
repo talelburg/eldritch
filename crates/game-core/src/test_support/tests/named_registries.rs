@@ -3,7 +3,7 @@
 //! named registry, not to [`TEST_REGISTRY`](crate::test_support::TEST_REGISTRY),
 //! the one most of this binary's tests name.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Skills};
 
@@ -12,16 +12,18 @@ use crate::engine::enumerate::TurnAction;
 use crate::engine::Registries;
 use crate::event::Event;
 use crate::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use crate::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, Owner};
-use crate::test_support::{act, seat, terminal_code, TestSession, TEST_REGISTRIES, TEST_REGISTRY};
+use crate::state::{GameState, GameStateBuilder, InvestigatorId, Owner};
+use crate::test_support::{
+    act, seat, terminal_code, MockRegistry, TestSession, TEST_REGISTRIES, TEST_REGISTRY,
+};
 
 const INV: InvestigatorId = InvestigatorId(1);
 
-/// A synthetic investigator card only [`PROBES`] knows, printed with skills
+/// A synthetic investigator card only [`probes`] knows, printed with skills
 /// the stock `test_investigator` does not have.
 const PROBE_INV: &str = "_NAMED_PROBE_INV";
 
-/// A synthetic asset only [`PROBES`] knows: a player card, so in a threat area
+/// A synthetic asset only [`probes`] knows: a player card, so in a threat area
 /// its bearer owns it, where an unknown code would belong to the encounter
 /// deck.
 const PROBE_ASSET: &str = "_NAMED_PROBE_ASSET";
@@ -47,12 +49,11 @@ fn probe(code: &str, name: &str, kind: CardKind) -> CardMetadata {
     }
 }
 
-fn probe_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-    static INVESTIGATOR: OnceLock<CardMetadata> = OnceLock::new();
-    static ASSET: OnceLock<CardMetadata> = OnceLock::new();
-    match code.as_str() {
-        PROBE_INV => Some(INVESTIGATOR.get_or_init(|| {
-            probe(
+/// The probes, over a registry that knows nothing else.
+fn probes() -> &'static CardRegistry {
+    static PROBES: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        MockRegistry::new()
+            .with_card(probe(
                 PROBE_INV,
                 "Named Probe",
                 CardKind::Investigator {
@@ -61,10 +62,8 @@ fn probe_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
                     health: 8,
                     sanity: 8,
                 },
-            )
-        })),
-        PROBE_ASSET => Some(ASSET.get_or_init(|| {
-            probe(
+            ))
+            .with_card(probe(
                 PROBE_ASSET,
                 "Named Probe Asset",
                 CardKind::Asset {
@@ -80,21 +79,19 @@ fn probe_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
                     uses: None,
                     play_only_during_turn: false,
                 },
-            )
-        })),
-        _ => None,
-    }
+            ))
+            .over(&CardRegistry::EMPTY)
+    });
+    *PROBES
 }
 
-const PROBES: CardRegistry = CardRegistry {
-    metadata_for: probe_metadata_for,
-    ..CardRegistry::EMPTY
-};
-
-const NAMED: Registries = Registries {
-    cards: &PROBES,
-    scenarios: &ScenarioRegistry::EMPTY,
-};
+/// [`probes`] with no scenario modules.
+fn named() -> Registries {
+    Registries {
+        cards: probes(),
+        scenarios: &ScenarioRegistry::EMPTY,
+    }
+}
 
 /// The scenario id only [`STAMP_SCENARIOS`] knows.
 const STAMP: &str = "_named_stamp";
@@ -168,7 +165,7 @@ fn a_session_on_a_hand_built_state_ends_the_scenario_through_the_named_module() 
 #[test]
 fn as_card_reads_the_printed_investigator_from_the_named_registries() {
     let state = GameStateBuilder::new()
-        .with_registries(NAMED)
+        .with_registries(named())
         .with_seat(seat(1).as_card(PROBE_INV))
         .build();
     let investigator = &state.investigators[&INV];
@@ -180,7 +177,7 @@ fn as_card_reads_the_printed_investigator_from_the_named_registries() {
 #[test]
 fn a_threat_area_card_is_owned_as_the_named_registries_print_it() {
     let state = GameStateBuilder::new()
-        .with_registries(NAMED)
+        .with_registries(named())
         .with_seat(seat(1).threat_area([PROBE_ASSET]))
         .build();
     assert_eq!(

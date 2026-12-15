@@ -15,7 +15,9 @@ use game_core::state::{CardCode, ResolvedTest};
 /// Printed card name for `code` in `cards`, or the raw code when `cards` has
 /// no metadata for it (an unimplemented-stub card).
 pub fn card_name(cards: &CardRegistry, code: &CardCode) -> String {
-    (cards.metadata_for)(code).map_or_else(|| code.to_string(), |m| m.name.clone())
+    cards
+        .metadata_for(code)
+        .map_or_else(|| code.to_string(), |m| m.name.clone())
 }
 
 /// A skill's name, capitalised to head a line: *"Combat 5: printed 4, Beat Cop

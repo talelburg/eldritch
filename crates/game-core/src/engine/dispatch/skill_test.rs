@@ -2563,7 +2563,7 @@ fn commit_candidates(
 /// ([`commit_candidates`]) and the resume check ([`check_commit_limits`]) both
 /// take it from here, so the two can't disagree.
 fn remaining_allowance(state: &GameState, cards: &CardRegistry, code: &CardCode) -> Option<u8> {
-    let meta = (cards.metadata_for)(code)?;
+    let meta = cards.metadata_for(code)?;
     let CardKind::Skill {
         commit_limit: Some(limit),
         ..
@@ -2574,7 +2574,11 @@ fn remaining_allowance(state: &GameState, cards: &CardRegistry, code: &CardCode)
     let committed = state.current_skill_test().map_or(0, |test| {
         test.committed
             .iter()
-            .filter(|card| (cards.metadata_for)(&card.code).is_some_and(|m| m.name == meta.name))
+            .filter(|card| {
+                cards
+                    .metadata_for(&card.code)
+                    .is_some_and(|m| m.name == meta.name)
+            })
             .count()
     });
     Some(limit.saturating_sub(u8::try_from(committed).unwrap_or(u8::MAX)))
@@ -2595,7 +2599,7 @@ fn remaining_allowance(state: &GameState, cards: &CardRegistry, code: &CardCode)
 /// [`check_commit_limits`] and `push_icons`: engine-only tests run
 /// against a registry that knows no real cards.
 fn may_commit(cards: &CardRegistry, code: &CardCode, by: CommitBy, skill: SkillKind) -> bool {
-    let Some(meta) = (cards.metadata_for)(code) else {
+    let Some(meta) = cards.metadata_for(code) else {
         return true;
     };
     // Opportunist 01053: *"Commit only to a skill test you are performing."*
@@ -2625,7 +2629,7 @@ fn check_commit_limits(
     let mut picked: BTreeMap<&str, (&CardCode, u8)> = BTreeMap::new();
     for &i in &indices {
         let code = &hand[usize::from(i)];
-        let Some(meta) = (cards.metadata_for)(code) else {
+        let Some(meta) = cards.metadata_for(code) else {
             continue;
         };
         picked.entry(meta.name.as_str()).or_insert((code, 0)).1 += 1;
@@ -2752,7 +2756,7 @@ fn push_icons<'a>(
     source: impl Fn(CardCode) -> ContributionSource,
 ) {
     for code in counted {
-        let Some(meta) = (cards.metadata_for)(code) else {
+        let Some(meta) = cards.metadata_for(code) else {
             continue;
         };
         let icons = meta.skill_icons();
@@ -2864,7 +2868,7 @@ fn collect_result_contributions(
         // already indexes by `u8`.
         let index =
             CommittedIndex(u8::try_from(index).expect("committed cards are hand-indexed by u8"));
-        let Some(abilities) = (cards.abilities_for)(code) else {
+        let Some(abilities) = cards.abilities_for(code) else {
             continue;
         };
         for ability in abilities {

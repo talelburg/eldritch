@@ -32,8 +32,7 @@
 //! two apart; a card that can is the point to revisit.
 
 use card_dsl::dsl::{self, Ability, ActionDesignator, EnemySet, EnemyTarget};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Cunning Distraction.
 pub const CODE: &str = "01078";

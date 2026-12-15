@@ -25,8 +25,7 @@
 
 use card_dsl::card_data::CardType;
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, Restriction};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Dissonant Voices.
 pub const CODE: &str = "01165";

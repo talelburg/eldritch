@@ -21,8 +21,7 @@
 //! [`TurnAction::ActivateAbility`]: game_core::engine::enumerate::TurnAction::ActivateAbility
 
 use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Physical Training (original-Core printing).
 pub const CODE: &str = "01017";

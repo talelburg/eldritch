@@ -193,7 +193,8 @@ fn shortfall(reg: &CardRegistry, grants: &[SlotGrant], assets: &[CardCode]) -> S
 /// The slot multiset `code` needs to enter play, read from `cards`. Empty
 /// when the code is unknown, or it is a non-asset / slot-less asset.
 pub(super) fn card_slot_need(cards: &CardRegistry, code: &CardCode) -> SlotCounts {
-    (cards.metadata_for)(code)
+    cards
+        .metadata_for(code)
         .map(|meta| count_slots(meta.slots()))
         .unwrap_or_default()
 }
@@ -482,6 +483,7 @@ mod tests {
     use card_dsl::card_data::{CardKind, CardMetadata, CardType, Class, SkillIcons};
 
     use super::*;
+    use crate::test_support::MockRegistry;
 
     /// A synthetic trait the restricted-pool probes filter on.
     const PROBE_TRAIT: &str = "_SlotProbe";
@@ -522,23 +524,18 @@ mod tests {
         }
     }
 
-    fn probe_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-        static PROBES: LazyLock<Vec<CardMetadata>> = LazyLock::new(|| {
-            vec![
-                asset(HAND, &[Slot::Hand], &[]),
-                asset(TWO_HANDED, &[Slot::Hand, Slot::Hand], &[]),
-                asset(ALLY, &[Slot::Ally], &[]),
-                asset(TWO_ALLY, &[Slot::Ally, Slot::Ally], &[]),
-                asset(TRAITED_HAND, &[Slot::Hand], &[PROBE_TRAIT]),
-            ]
+    fn probes() -> &'static CardRegistry {
+        static PROBES: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+            MockRegistry::new()
+                .with_card(asset(HAND, &[Slot::Hand], &[]))
+                .with_card(asset(TWO_HANDED, &[Slot::Hand, Slot::Hand], &[]))
+                .with_card(asset(ALLY, &[Slot::Ally], &[]))
+                .with_card(asset(TWO_ALLY, &[Slot::Ally, Slot::Ally], &[]))
+                .with_card(asset(TRAITED_HAND, &[Slot::Hand], &[PROBE_TRAIT]))
+                .over(&CardRegistry::EMPTY)
         });
-        PROBES.iter().find(|meta| meta.code == code.as_str())
+        *PROBES
     }
-
-    const PROBES: CardRegistry = CardRegistry {
-        metadata_for: probe_metadata_for,
-        ..CardRegistry::EMPTY
-    };
 
     fn codes(codes: &[&str]) -> Vec<CardCode> {
         codes.iter().copied().map(CardCode::new).collect()
@@ -581,31 +578,31 @@ mod tests {
     #[test]
     fn no_shortfall_when_room_exists() {
         // Ally cap 1, one Ally → fits.
-        assert!(shortfall(&PROBES, &[], &codes(&[ALLY])).is_empty());
+        assert!(shortfall(probes(), &[], &codes(&[ALLY])).is_empty());
         // Hand cap 2, two single-Hand assets → fits.
-        assert!(shortfall(&PROBES, &[], &codes(&[HAND, HAND])).is_empty());
+        assert!(shortfall(probes(), &[], &codes(&[HAND, HAND])).is_empty());
     }
 
     #[test]
     fn shortfall_one_when_cap_one_slot_full() {
-        let short = shortfall(&PROBES, &[], &codes(&[ALLY, ALLY]));
+        let short = shortfall(probes(), &[], &codes(&[ALLY, ALLY]));
         assert_eq!(short.get(&Slot::Ally), Some(&1));
     }
 
     #[test]
     fn shortfall_for_two_handed_over_full_hands() {
-        let short = shortfall(&PROBES, &[], &codes(&[HAND, HAND, TWO_HANDED]));
+        let short = shortfall(probes(), &[], &codes(&[HAND, HAND, TWO_HANDED]));
         assert_eq!(short.get(&Slot::Hand), Some(&2));
-        let short = shortfall(&PROBES, &[], &codes(&[HAND, HAND, HAND]));
+        let short = shortfall(probes(), &[], &codes(&[HAND, HAND, HAND]));
         assert_eq!(short.get(&Slot::Hand), Some(&1));
     }
 
     #[test]
     fn a_lone_need_over_capacity_is_short() {
         // need Hand:2 == cap 2 on its own → satisfiable.
-        assert!(shortfall(&PROBES, &[], &codes(&[TWO_HANDED])).is_empty());
+        assert!(shortfall(probes(), &[], &codes(&[TWO_HANDED])).is_empty());
         // need Ally:2 > cap 1 on its own → unsatisfiable.
-        let short = shortfall(&PROBES, &[], &codes(&[TWO_ALLY]));
+        let short = shortfall(probes(), &[], &codes(&[TWO_ALLY]));
         assert_eq!(short.get(&Slot::Ally), Some(&1));
     }
 
@@ -614,25 +611,25 @@ mod tests {
         let grants = [hand_grant(2, Some(probe_only()))];
         // Two traited hands in the restricted pool, two plain in the defaults.
         let assets = codes(&[HAND, HAND, TRAITED_HAND, TRAITED_HAND]);
-        assert!(shortfall(&PROBES, &grants, &assets).is_empty());
+        assert!(shortfall(probes(), &grants, &assets).is_empty());
         // A third traited hand spills into the general pool, which is full.
         let assets = codes(&[HAND, HAND, TRAITED_HAND, TRAITED_HAND, TRAITED_HAND]);
-        let short = shortfall(&PROBES, &grants, &assets);
+        let short = shortfall(probes(), &grants, &assets);
         assert_eq!(short.get(&Slot::Hand), Some(&1));
     }
 
     #[test]
     fn a_restricted_pool_refuses_what_it_does_not_admit() {
         let grants = [hand_grant(2, Some(probe_only()))];
-        let short = shortfall(&PROBES, &grants, &codes(&[HAND, HAND, HAND]));
+        let short = shortfall(probes(), &grants, &codes(&[HAND, HAND, HAND]));
         assert_eq!(short.get(&Slot::Hand), Some(&1));
     }
 
     #[test]
     fn an_unrestricted_grant_widens_the_general_pool() {
         let grants = [hand_grant(1, None)];
-        assert!(shortfall(&PROBES, &grants, &codes(&[HAND, HAND, HAND])).is_empty());
-        let short = shortfall(&PROBES, &grants, &codes(&[HAND, HAND, TWO_HANDED]));
+        assert!(shortfall(probes(), &grants, &codes(&[HAND, HAND, HAND])).is_empty());
+        let short = shortfall(probes(), &grants, &codes(&[HAND, HAND, TWO_HANDED]));
         assert_eq!(short.get(&Slot::Hand), Some(&1));
     }
 
@@ -641,8 +638,8 @@ mod tests {
         let grants = [hand_grant(1, Some(probe_only()))];
         let mut pools = SlotPools::of(Slot::Hand, &grants);
         // One unit to the restricted pool, two to the general pool.
-        assert_eq!(pools.place(&PROBES, &CardCode::new(TRAITED_HAND), 3), 0);
+        assert_eq!(pools.place(probes(), &CardCode::new(TRAITED_HAND), 3), 0);
         // Everything is full: a plain hand overflows.
-        assert_eq!(pools.place(&PROBES, &CardCode::new(HAND), 1), 1);
+        assert_eq!(pools.place(probes(), &CardCode::new(HAND), 1), 1);
     }
 }

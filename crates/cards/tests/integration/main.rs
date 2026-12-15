@@ -1,14 +1,17 @@
 //! The cards crate's integration tests, built as one test binary.
 //!
 //! Each file in this directory is a module of the binary, and `common` holds
-//! the helpers they share. A test that builds a `MockRegistry` stays a
-//! top-level file under `tests/` instead, its own binary: the mock's tables
-//! live in one process-wide `OnceLock`, so a second mock in the same process
-//! panics.
+//! the helpers they share. A `MockRegistry` is a value a test builds, so a test
+//! that builds one can be a module here too.
 
 mod abandoned_and_alone;
+mod ability_source_board;
+mod ability_source_colocation;
+mod ability_source_control;
 mod act_advancement;
 mod activate_ability_aoo;
+mod activation_cost_source;
+mod advance_act_interactive_reverse;
 mod agenda_forced_anchor;
 mod agenda_reverses;
 mod agnes_baker;
@@ -24,6 +27,7 @@ mod baseball_bat;
 mod beat_cop;
 mod blinding_light;
 mod burglary;
+mod clue_discovery_cells;
 mod commit_cap;
 mod commit_icon_requirement;
 mod committed_cards_limbo;
@@ -33,6 +37,7 @@ mod crypt_chill;
 mod cunning_distraction;
 mod daisy_walker;
 mod daisys_tote_bag;
+mod damage_dealt_cells;
 mod dark_memory;
 mod deckout_harm;
 mod deduction;
@@ -51,6 +56,7 @@ mod encounter_draw_pause;
 mod encounter_reveal;
 mod encounter_spawn;
 mod enemies;
+mod enemy_attack_cells;
 mod enemy_defeat_disposal;
 mod enemy_forced_anchor;
 mod enemy_phase_fast_window;
@@ -65,9 +71,11 @@ mod first_aid;
 mod flashlight;
 mod forbidden_knowledge;
 mod forced_acknowledge;
+mod granted_ability;
 mod guard_dog_soak;
 mod hard_knocks;
 mod harm_names_its_source;
+mod harm_taken;
 mod haunted;
 mod heirloom_of_hyperborea;
 mod helper_commits;
@@ -86,7 +94,9 @@ mod magnifying_glass;
 mod medical_texts;
 mod mind_over_matter;
 mod mob_enforcer;
+mod mock_over_corpus;
 mod mythos_phase;
+mod mythos_phase_probes;
 mod nested_sequences;
 mod neutral_cards;
 mod non_attack_soak;
@@ -108,6 +118,7 @@ mod rabbits_foot;
 mod random_basic_weakness;
 mod real_registry_test_cards;
 mod registry_smoke;
+mod reject_rollback;
 mod research_librarian;
 mod resign;
 mod retaliate_windows;
@@ -142,6 +153,8 @@ mod the_barrier;
 mod the_barrier_eligibility;
 mod the_necronomicon;
 mod theyre_getting_out;
+mod threat_area_discard;
+mod timing_cells;
 mod turn_choice_windows;
 mod turn_player_window;
 mod upkeep_draw_revelation;
@@ -155,3 +168,4 @@ mod weapon_machete;
 mod wendy_adams;
 mod wendys_amulet;
 mod window_revalidation;
+mod zero_action_ability_sources;

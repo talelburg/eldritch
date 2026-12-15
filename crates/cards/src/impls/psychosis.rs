@@ -32,8 +32,7 @@
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, HarmKind, HarmTakenScope, IntExpr, InvestigatorTarget,
 };
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Psychosis.
 pub const CODE: &str = "01099";

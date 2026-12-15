@@ -12,7 +12,9 @@ use game_core::state::CardCode;
 #[test]
 fn agenda_01105_carries_its_reverse() {
     let reg = TEST_REGISTRIES.cards;
-    let m = (reg.metadata_for)(&CardCode::new(whats_going_on::CODE)).expect("01105 metadata");
+    let m = reg
+        .metadata_for(&CardCode::new(whats_going_on::CODE))
+        .expect("01105 metadata");
     assert_eq!(m.back_name.as_deref(), Some("A Lapse in Time"));
     assert!(
         m.back_text
@@ -30,7 +32,9 @@ fn agenda_01105_carries_its_reverse() {
 #[test]
 fn single_sided_card_has_no_reverse() {
     let reg = TEST_REGISTRIES.cards;
-    let m = (reg.metadata_for)(&CardCode::new(machete::CODE)).expect("01020 metadata");
+    let m = reg
+        .metadata_for(&CardCode::new(machete::CODE))
+        .expect("01020 metadata");
     assert_eq!(m.back_name, None);
     assert_eq!(m.back_text, None);
 }
@@ -42,7 +46,9 @@ fn single_sided_card_has_no_reverse() {
 #[test]
 fn location_01115_carries_its_barrier_reverse() {
     let reg = TEST_REGISTRIES.cards;
-    let m = (reg.metadata_for)(&CardCode::new(parlor::CODE)).expect("01115 metadata");
+    let m = reg
+        .metadata_for(&CardCode::new(parlor::CODE))
+        .expect("01115 metadata");
     assert_eq!(
         m.back_text.as_deref(),
         Some(
@@ -52,7 +58,8 @@ fn location_01115_carries_its_barrier_reverse() {
         "the barrier text, verbatim from data/arkhamdb-snapshot/pack/core/core_encounter.json",
     );
     assert!(
-        (reg.back_abilities_for)(&CardCode::new(parlor::CODE)).is_some(),
-        "and the back is implemented — it is the one card that reads this registry slot",
+        reg.back_abilities_for(&CardCode::new(parlor::CODE))
+            .is_some(),
+        "and the back is implemented — it is the one card that reads this registry lookup",
     );
 }

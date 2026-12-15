@@ -125,7 +125,9 @@ fn the_synthetic_test_investigator_resolves_next_to_the_corpus() {
 
 #[test]
 fn the_synthetic_terminal_cards_and_real_abilities_are_both_served() {
-    assert!((TEST_REGISTRY.abilities_for)(&terminal_code(1)).is_some());
+    assert!(TEST_REGISTRY.abilities_for(&terminal_code(1)).is_some());
     // Roland Banks 01001's ability is implemented in `impls/roland_banks.rs`.
-    assert!((TEST_REGISTRY.abilities_for)(&CardCode::new(roland_banks::CODE)).is_some());
+    assert!(TEST_REGISTRY
+        .abilities_for(&CardCode::new(roland_banks::CODE))
+        .is_some());
 }

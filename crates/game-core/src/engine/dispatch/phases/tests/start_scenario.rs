@@ -23,7 +23,7 @@ fn round_end_clears_round_lifetime_lasting_effects() {
     // Appendix II step 4.6: "until the end of the round" lasting effects
     // expire as the round ends — in upkeep_round_end, before `RoundEnded` is
     // emitted, not at the next Mythos step. That they expire ahead of the
-    // round-end abilities is `tests/round_lifetime.rs`'s.
+    // round-end abilities is `tests/integration/round_lifetime.rs`'s.
     let id = InvestigatorId(1);
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)

@@ -49,8 +49,9 @@ use card_dsl::dsl::{
     self, Ability, ControlStatus, Cost, Determination, EventPattern, EventTiming, IntExpr,
     TokenOutcome, UsageLimit, UsagePeriod,
 };
+use game_core::card_registry::CardRecord;
 
-use crate::impls::{wendys_amulet, CardRecord};
+use crate::impls::wendys_amulet;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01005";

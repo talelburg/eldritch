@@ -38,11 +38,10 @@
 //! the Drinks 02081 (Surge).
 
 use card_dsl::dsl::{self, Ability, LocationTarget};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::{GameState, Status};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01064";

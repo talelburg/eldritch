@@ -8,7 +8,7 @@ use crate::test_support::{BoardLookup as _, TEST_REGISTRIES};
 // `submit_off_menu` and assert it rejects — the handler's defensive
 // validation. The
 // registry-backed activation flow lives in
-// crates/game-core/tests/activate_ability.rs.
+// crates/game-core/tests/integration/activate_ability.rs.
 const ASSET: &str = "01059";
 
 fn activate(source: CardInstanceId) -> TurnAction {

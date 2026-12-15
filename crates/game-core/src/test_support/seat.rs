@@ -365,7 +365,7 @@ fn owner(
     investigator: InvestigatorId,
 ) -> Owner {
     let player_card = || {
-        (named(cards).metadata_for)(code).is_some_and(|meta| {
+        named(cards).metadata_for(code).is_some_and(|meta| {
             meta.is_weakness()
                 || matches!(
                     meta.card_type(),
@@ -397,7 +397,8 @@ fn named(cards: Option<&CardRegistry>) -> &CardRegistry {
 
 /// Seat the printed investigator `code` on `investigator`, from `cards`.
 fn print(cards: &CardRegistry, investigator: &mut Investigator, code: CardCode) {
-    let meta = (cards.metadata_for)(&code)
+    let meta = cards
+        .metadata_for(&code)
         .unwrap_or_else(|| panic!("seat.as_card: the registry has no card {code}"));
     let CardKind::Investigator { skills, .. } = meta.kind else {
         panic!("seat.as_card: {code} is not an investigator card");

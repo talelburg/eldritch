@@ -89,10 +89,10 @@ fn location_carries_restriction(
     let Some(location) = state.locations.get(&loc) else {
         return false;
     };
-    location
-        .attachments
-        .iter()
-        .any(|att| (reg.abilities_for)(&att.code).is_some_and(|abilities| carries(&abilities)))
+    location.attachments.iter().any(|att| {
+        reg.abilities_for(&att.code)
+            .is_some_and(|abilities| carries(&abilities))
+    })
 }
 
 /// Whether `enemy` may move into `loc`.

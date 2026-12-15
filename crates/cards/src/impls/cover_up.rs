@@ -42,12 +42,11 @@
 //! nothing, and interactive play would prompt the player to resolve it.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{board, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
 use game_core::state::GameState;
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for Cover Up.
 pub const CODE: &str = "01007";

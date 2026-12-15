@@ -991,7 +991,7 @@ fn play_fast_event(
     let card = cards::commence_play(cx, controller, source);
 
     // Look up the matched OnEvent ability's effect from the registry.
-    let abilities = (cx.cards.abilities_for)(&candidate.code).unwrap_or_else(|| {
+    let abilities = cx.cards.abilities_for(&candidate.code).unwrap_or_else(|| {
         unreachable!(
             "play_fast_event: registry lost abilities for {:?} between scan and play",
             candidate.code,

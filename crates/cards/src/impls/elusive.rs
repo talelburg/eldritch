@@ -45,12 +45,10 @@
 //! All rulings: <https://arkhamdb.com/card/01050>.
 
 use card_dsl::dsl::{self, Ability, EnemySet, EnemyTarget};
-use game_core::card_registry::CardRegistry;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{GameState, InvestigatorId, LocationId};
-
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01050";

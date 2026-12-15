@@ -55,10 +55,10 @@ use game_core::engine::{EngineOutcome, InputKind, OptionId, Registries};
 use game_core::event::{Event, SuccessReason};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind,
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind,
 };
-use game_core::test_support::{self, enemy, location, seat, TestSession};
+use game_core::test_support::{self, enemy, location, seat, MockRegistry, TestSession};
 use protocol::event_log::{Answered, LogBatch};
 use protocol::live::LiveGame;
 use protocol::logged_answer::LoggedResponse;
@@ -82,51 +82,46 @@ const GHOUL: EnemyId = EnemyId(100);
 /// for no printed card.
 const PROBE_MONSTER: &str = "_strab_monster";
 
-static PROBE_MONSTER_METADATA: LazyLock<CardMetadata> = LazyLock::new(|| CardMetadata {
-    code: PROBE_MONSTER.to_owned(),
-    name: "Probe Monster".to_owned(),
-    traits: vec!["Monster".to_owned()],
-    text: None,
-    back_name: None,
-    back_text: None,
-    pack_code: "_mock".to_owned(),
-    weakness: None,
-    kind: CardKind::Enemy {
-        fight: 3,
-        evade: 2,
-        damage: 1,
-        horror: 0,
-        health: Some(HealthValue::Fixed(9)),
-        victory: None,
-        spawn: None,
-        surge: false,
-        peril: false,
-        hunter: false,
-        retaliate: false,
-        prey: Prey::Default,
-        quantity: 1,
-    },
-});
-
-fn probe_metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-    if code.as_str() == PROBE_MONSTER {
-        Some(&PROBE_MONSTER_METADATA)
-    } else {
-        (cards::TEST_REGISTRY.metadata_for)(code)
+fn probe_monster_metadata() -> CardMetadata {
+    CardMetadata {
+        code: PROBE_MONSTER.to_owned(),
+        name: "Probe Monster".to_owned(),
+        traits: vec!["Monster".to_owned()],
+        text: None,
+        back_name: None,
+        back_text: None,
+        pack_code: "_mock".to_owned(),
+        weakness: None,
+        kind: CardKind::Enemy {
+            fight: 3,
+            evade: 2,
+            damage: 1,
+            horror: 0,
+            health: Some(HealthValue::Fixed(9)),
+            victory: None,
+            spawn: None,
+            surge: false,
+            peril: false,
+            hunter: false,
+            retaliate: false,
+            prey: Prey::Default,
+            quantity: 1,
+        },
     }
 }
 
-/// `cards::TEST_REGISTRY` with [`PROBE_MONSTER`] composed in.
-static PROBE_REGISTRY: CardRegistry = CardRegistry {
-    metadata_for: probe_metadata_for,
-    ..cards::TEST_REGISTRY
-};
+/// `cards::TEST_REGISTRY` with [`PROBE_MONSTER`] layered over it.
+static PROBE_REGISTRY: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+    MockRegistry::new()
+        .with_card(probe_monster_metadata())
+        .over(&cards::TEST_REGISTRY)
+});
 
 /// The registries every board here runs against.
-static PROBE_REGISTRIES: Registries = Registries {
-    cards: &PROBE_REGISTRY,
+static PROBE_REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
+    cards: *PROBE_REGISTRY,
     scenarios: &ScenarioRegistry::EMPTY,
-};
+});
 
 /// The board, differing in one bit: whether Lita is in the keeper's play area,
 /// and so whether her reaction window opens between the result and the
@@ -141,7 +136,7 @@ fn board(lita_in_play: bool) -> GameState {
     };
 
     GameStateBuilder::new()
-        .with_registries(PROBE_REGISTRIES)
+        .with_registries(*PROBE_REGISTRIES)
         .with_seat(keeper)
         .with_seat(seat(2).at(PARLOR))
         .with_location(location(PARLOR).name("Parlor"))
@@ -190,7 +185,7 @@ fn investigate_with_milan() -> Vec<Pause> {
 /// [`investigate_with_milan`]'s drive, stopped at `until`.
 fn investigate_with_milan_until(until: Until) -> Driven {
     let state = GameStateBuilder::new()
-        .with_registries(PROBE_REGISTRIES)
+        .with_registries(*PROBE_REGISTRIES)
         .with_seat(seat(1).at(PARLOR).in_play([MILAN]))
         .with_location(location(PARLOR).name("Parlor").shroud(2).clues(3))
         .open_turn(KEEPER)
@@ -235,7 +230,7 @@ fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
         .iter()
         .position(|a| a == action)
         .expect("the action is legal on this board");
-    let seeded = TestSession::new(state, PROBE_REGISTRIES);
+    let seeded = TestSession::new(state, *PROBE_REGISTRIES);
     let player = PLAYER;
     // A staged board emitted no setup events; the server still sends setup's
     // batch.
@@ -247,7 +242,7 @@ fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
         LogPosition::default(),
         Assignment::all_to(player, seeded.state().investigators.keys().copied()),
         player,
-        PROBE_REGISTRIES,
+        *PROBE_REGISTRIES,
     );
     let mut response =
         InputResponse::PickSingle(OptionId(u32::try_from(idx).expect("action index fits u32")));

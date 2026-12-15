@@ -154,8 +154,9 @@ pub(crate) fn play_source_available<'a>(
             let permitted =
                 abilities_in_effect::discard_play_permission(state, cards, investigator)
                     == Some(permission);
-            let event =
-                (cards.metadata_for)(card).is_some_and(|meta| meta.card_type() == CardType::Event);
+            let event = cards
+                .metadata_for(card)
+                .is_some_and(|meta| meta.card_type() == CardType::Event);
             (permitted && event).then_some(card)
         }
     }
@@ -260,7 +261,7 @@ pub(crate) fn check_play_card(
     // rejected here; the play proceeds and discards occupiers to make room at
     // enter-play time. An occupier that cannot leave play stays fixed, so a
     // two-handed asset beside a Necronomicon 01009 that still has horror is
-    // refused here (`slots::unsatisfiable_slot`; `tests/cannot_leave_play.rs`).
+    // refused here (`slots::unsatisfiable_slot`; `tests/integration/cannot_leave_play.rs`).
     check_play_slot_satisfiable(state, cards, investigator, card_type, &code)?;
     // Timing gate — see play_card doc-comment "# Timing gate" section.
     let active_during_investigation = cursor::your_turn(state, investigator).is_ok();
@@ -283,8 +284,9 @@ pub(crate) fn check_play_card(
     // `EndOfTurn` forced/reaction run has resolved (`phases.rs`), so a Fast
     // play made from inside that run still sees itself as the active
     // investigator and passes this gate.
-    let only_during_turn =
-        (cards.metadata_for)(&code).is_some_and(CardMetadata::play_only_during_turn);
+    let only_during_turn = cards
+        .metadata_for(&code)
+        .is_some_and(CardMetadata::play_only_during_turn);
     // Non-asset/non-event card types are filtered out by
     // `resolve_play_target` above, so `card_type` here is always one of
     // `Asset` or `Event`. The non-Fast arm collapses both into the

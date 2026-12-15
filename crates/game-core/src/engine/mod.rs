@@ -78,8 +78,9 @@ use crate::state::{CardCode, Continuation, GameState, ScenarioEndFrame, Scenario
 /// The host hands them in; the engine carries them on its `Cx` for the length
 /// of the apply, looking the scenario module up once from `state.scenario_id`.
 ///
-/// `Copy`: both halves are shared references to fn-pointer bundles, and
-/// `'static` so a value can be stored on a builder or a host's state.
+/// `Copy`: both halves are shared references — the card registry a data
+/// layer, the scenario registry a fn-pointer bundle — and `'static` so a value
+/// can be stored on a builder or a host's state.
 #[derive(Debug, Clone, Copy)]
 pub struct Registries {
     /// The card registry: metadata, abilities, natives.
@@ -342,7 +343,7 @@ fn finalize_scenario_end(cx: &mut Cx) {
         .values()
         .filter(|loc| loc.revealed && loc.clues == 0)
         .filter_map(|loc| {
-            let meta = (card_reg.metadata_for)(&loc.code)?;
+            let meta = card_reg.metadata_for(&loc.code)?;
             match meta.kind {
                 CardKind::Location {
                     victory: Some(v), ..

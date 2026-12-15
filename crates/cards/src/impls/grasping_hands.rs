@@ -9,8 +9,7 @@
 
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::{self, Ability, IntExpr, InvestigatorTarget, Quantity};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Grasping Hands.
 pub const CODE: &str = "01162";

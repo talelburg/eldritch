@@ -60,8 +60,7 @@
 
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::{self, Ability, ActionClass, EventPattern, EventTiming, Restriction};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Frozen in Fear.
 pub const CODE: &str = "01164";

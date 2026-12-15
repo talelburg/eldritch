@@ -37,7 +37,7 @@ fn board(blanker_at: LocationId, in_play: &[&str]) -> GameState {
 }
 
 fn elder_sign_modifier(state: &GameState) -> Option<IntExpr> {
-    elder_sign_outcome(state, &mock_registry(), ID).map(|outcome| outcome.modifier)
+    elder_sign_outcome(state, mock_registry(), ID).map(|outcome| outcome.modifier)
 }
 
 #[test]

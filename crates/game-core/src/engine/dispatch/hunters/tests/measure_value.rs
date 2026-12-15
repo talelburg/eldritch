@@ -1,39 +1,44 @@
+use std::sync::LazyLock;
+
 use card_dsl::card_data::SkillKind;
-use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
+use card_dsl::dsl::{self, ModifierScope, Stat};
 
 use super::*;
 use crate::card_registry::CardRegistry;
-use crate::state::{CardCode, GameStateBuilder};
-use crate::test_support::{self, TEST_REGISTRIES};
+use crate::state::GameStateBuilder;
+use crate::test_support::{self, MockRegistry, TEST_REGISTRIES};
 
-fn fake_abilities(code: &CardCode) -> Option<Vec<Ability>> {
-    match code.as_str() {
-        "combat+1" => Some(vec![dsl::constant(dsl::modify(
-            Stat::Combat,
-            1,
-            ModifierScope::WhileInPlay,
-        ))]),
-        "combat-5" => Some(vec![dsl::constant(dsl::modify(
-            Stat::Combat,
-            -5,
-            ModifierScope::WhileInPlay,
-        ))]),
-        "maxhealth+2" => Some(vec![dsl::constant(dsl::modify(
-            Stat::MaxHealth,
-            2,
-            ModifierScope::WhileInPlay,
-        ))]),
-        _ => None,
-    }
+fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
+    registry
+        .with_abilities("combat+1", || {
+            vec![dsl::constant(dsl::modify(
+                Stat::Combat,
+                1,
+                ModifierScope::WhileInPlay,
+            ))]
+        })
+        .with_abilities("combat-5", || {
+            vec![dsl::constant(dsl::modify(
+                Stat::Combat,
+                -5,
+                ModifierScope::WhileInPlay,
+            ))]
+        })
+        .with_abilities("maxhealth+2", || {
+            vec![dsl::constant(dsl::modify(
+                Stat::MaxHealth,
+                2,
+                ModifierScope::WhileInPlay,
+            ))]
+        })
 }
 
 /// The unit-test registry (for `TEST_INV`'s printed capacity), with the
 /// modifier probes' abilities.
-fn fake_registry() -> CardRegistry {
-    CardRegistry {
-        abilities_for: fake_abilities,
-        ..test_support::TEST_REGISTRY
-    }
+fn fake_registry() -> &'static CardRegistry {
+    static CARDS: LazyLock<&'static CardRegistry> =
+        LazyLock::new(|| with_probe_abilities(MockRegistry::new()).build());
+    *CARDS
 }
 
 /// Build a state holding investigator 1 (the modifier lookup reads
@@ -73,7 +78,7 @@ fn folds_constant_skill_modifier() {
     let inv = &state.investigators[&InvestigatorId(1)];
     let reg = fake_registry();
     assert_eq!(
-        measure_value(&state, &reg, inv, PreyMeasure::Skill(SkillKind::Combat)),
+        measure_value(&state, reg, inv, PreyMeasure::Skill(SkillKind::Combat)),
         4
     );
 }
@@ -85,7 +90,7 @@ fn folds_max_health_modifier_into_remaining_health() {
     let inv = &state.investigators[&InvestigatorId(1)];
     let reg = fake_registry();
     assert_eq!(
-        measure_value(&state, &reg, inv, PreyMeasure::RemainingHealth),
+        measure_value(&state, reg, inv, PreyMeasure::RemainingHealth),
         9
     );
 }
@@ -97,7 +102,7 @@ fn clamps_at_zero() {
     let inv = &state.investigators[&InvestigatorId(1)];
     let reg = fake_registry();
     assert_eq!(
-        measure_value(&state, &reg, inv, PreyMeasure::Skill(SkillKind::Combat)),
+        measure_value(&state, reg, inv, PreyMeasure::Skill(SkillKind::Combat)),
         0
     );
 }

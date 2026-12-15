@@ -23,8 +23,7 @@
 //! fire on.
 
 use card_dsl::dsl::{self, Ability, ActionDesignator, Cost};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Mob Enforcer.
 pub const CODE: &str = "01101";

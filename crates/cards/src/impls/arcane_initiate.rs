@@ -32,11 +32,11 @@
 use card_dsl::dsl::{
     self, Ability, CardFilter, Cost, EventPattern, EventTiming, InvestigatorTarget, SearchScope,
 };
+use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 
 use crate::generated::traits::SPELL;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01063";

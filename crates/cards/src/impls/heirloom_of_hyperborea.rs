@@ -17,9 +17,9 @@
 //! ability.
 
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, InvestigatorTarget};
+use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::SPELL;
-use crate::impls::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: &str = "01012";

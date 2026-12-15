@@ -40,7 +40,7 @@ fn a_breakdown_with_no_contributions_is_its_base() {
     let (state, id) = state_with_cards_in_play(&[]);
     let breakdown = modified_value(
         &state,
-        &mock_registry(),
+        mock_registry(),
         ModifierTarget::Investigator(id),
         ModifiedQuantity::Skill(SkillKind::Willpower),
         ReadContext::DuringTest(SkillTestKind::Plain),
@@ -57,7 +57,7 @@ fn a_breakdown_attributes_each_contribution_to_its_source() {
     let (state, id) = state_with_cards_in_play(&["willpower-plus-1", "willpower-minus-1"]);
     let breakdown = modified_value(
         &state,
-        &mock_registry(),
+        mock_registry(),
         ModifierTarget::Investigator(id),
         ModifiedQuantity::Skill(SkillKind::Willpower),
         ReadContext::DuringTest(SkillTestKind::Plain),
@@ -100,7 +100,7 @@ fn an_elder_sign_modifier_evaluates_its_expression() {
         .with_investigator(inv)
         .with_location(loc)
         .build();
-    let expr = elder_sign_outcome(&state, &mock_registry(), InvestigatorId(1))
+    let expr = elder_sign_outcome(&state, mock_registry(), InvestigatorId(1))
         .map(|outcome| outcome.modifier)
         .expect("the investigator card carries an elder-sign ability");
     let ctx = EvalContext::for_controller(InvestigatorId(1));
@@ -113,7 +113,7 @@ fn an_elder_sign_modifier_evaluates_its_expression() {
     plain.investigator_card.code = CardCode::new("no-elder-sign");
     let state = GameStateBuilder::new().with_investigator(plain).build();
     assert_eq!(
-        elder_sign_outcome(&state, &mock_registry(), InvestigatorId(2))
+        elder_sign_outcome(&state, mock_registry(), InvestigatorId(2))
             .map(|outcome| outcome.modifier),
         None
     );

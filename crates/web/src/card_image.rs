@@ -229,7 +229,7 @@ impl CardImage {
     #[must_use]
     pub fn front(code: &CardCode) -> Self {
         let cards = registry::use_cards();
-        Self::of(cards, (cards.metadata_for)(code), code, Side::Front)
+        Self::of(cards, cards.metadata_for(code), code, Side::Front)
     }
 
     /// `code`'s back side, or `None` for a single-sided card, which shows a
@@ -239,7 +239,7 @@ impl CardImage {
     #[must_use]
     pub fn back(code: &CardCode) -> Option<Self> {
         let cards = registry::use_cards();
-        let meta = (cards.metadata_for)(code);
+        let meta = cards.metadata_for(code);
         let side = match meta {
             Some(meta) => image_side(meta.card_type(), Side::Back)?,
             None => Side::Back,

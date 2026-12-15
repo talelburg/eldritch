@@ -33,7 +33,7 @@
 //! rather than its effect root. The shapes only a designator can distinguish —
 //! a `Seq`-wrapped Fight, and the **Parley** / **Resign** abilities that have no
 //! effect of their own — have no corpus card to exercise them and are covered by
-//! `crates/game-core/tests/action_designator_aoo.rs`.
+//! `crates/game-core/tests/integration/action_designator_aoo.rs`.
 //!
 //! **Beat Cop (01018):** a Guardian Ally; ability 1 is `[fast] Discard Beat
 //! Cop: Deal 1 damage to an enemy at your location`, fast, so it never

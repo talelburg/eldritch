@@ -24,8 +24,7 @@
 //! an option once it is open.
 
 use card_dsl::dsl::{self, Ability, Cost, EventPattern, EventTiming, InvestigatorTarget};
-
-use crate::impls::CardRecord;
+use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Pickpocketing (original-Core printing).
 pub const CODE: &str = "01046";

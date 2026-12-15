@@ -6,7 +6,7 @@
 //!
 //! None of them stands in for a printed card.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, Class, SkillIcons};
 use card_dsl::dsl::{
@@ -15,11 +15,11 @@ use card_dsl::dsl::{
 };
 
 use super::*;
-use crate::card_registry::NativeConditionFn;
+
 use crate::state::{
     AbilityAddress, CardInPlay, CardInstanceId, GameStateBuilder, LocationId, Owner,
 };
-use crate::test_support::{self, location, TEST_REGISTRIES};
+use crate::test_support::{self, location, MockRegistry, TEST_REGISTRIES};
 
 /// The card carrying every ability primitive under test, one per printed index.
 const PRIMITIVES: &str = "_gate_primitives";
@@ -110,54 +110,52 @@ const REACTION_HARM_COST: u8 = 20;
 /// One past the last printed index: an address nothing resolves to.
 const NOT_PRINTED: u8 = 21;
 
-fn abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
-    match code.as_str() {
-        PRIMITIVES => Some(vec![
-            reaction(live()),
-            reaction(inert()),
-            reaction(live()).with_eligibility(dsl::native_condition(OPEN_TAG)),
-            reaction(live()).with_eligibility(dsl::native_condition(SHUT_TAG)),
-            reaction(live()).with_eligibility(dsl::native_condition(UNREGISTERED_TAG)),
-            reaction(live()).with_usage_limit(once_per_round()),
-            exhaust_cost(reaction(live())),
-            forced(live()),
-            forced(inert()),
-            forced(live()).with_eligibility(dsl::native_condition(SHUT_TAG)),
-            forced(live()).with_usage_limit(once_per_round()),
-            exhaust_cost(forced(live())),
-            dsl::activated(0, vec![], live()),
-            dsl::activated(0, vec![], inert()),
-            dsl::activated(0, vec![], live()).with_eligibility(dsl::native_condition(SHUT_TAG)),
-            dsl::activated(0, vec![], live()).with_usage_limit(once_per_round()),
-            dsl::activated(0, vec![Cost::Exhaust], live()),
-            dsl::activated_as(dsl::evade(), 1, vec![], inert()),
-            dsl::activated_as(ActionDesignator::Parley, 1, vec![], inert()),
-            reaction(live()).with_eligibility(clues_here()),
-            reaction(live()).with_costs(vec![Cost::TakeHarm {
-                damage: 1,
-                horror: 0,
-            }]),
-        ]),
-        COSTED_EVENT => Some(vec![reaction(live())]),
-        PLAYED_LIVE => Some(vec![dsl::on_play(live())]),
-        PLAYED_INERT => Some(vec![dsl::on_play(inert())]),
-        PLAYED_SHUT_TAG => Some(vec![
-            dsl::on_play(live()).with_eligibility(dsl::native_condition(SHUT_TAG))
-        ]),
-        EVENT_BAN => Some(vec![dsl::constant(dsl::restrict(Restriction::CannotPlay(
-            CardType::Event,
-        )))]),
-        _ => None,
-    }
+fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
+    registry
+        .with_abilities(PRIMITIVES, || {
+            vec![
+                reaction(live()),
+                reaction(inert()),
+                reaction(live()).with_eligibility(dsl::native_condition(OPEN_TAG)),
+                reaction(live()).with_eligibility(dsl::native_condition(SHUT_TAG)),
+                reaction(live()).with_eligibility(dsl::native_condition(UNREGISTERED_TAG)),
+                reaction(live()).with_usage_limit(once_per_round()),
+                exhaust_cost(reaction(live())),
+                forced(live()),
+                forced(inert()),
+                forced(live()).with_eligibility(dsl::native_condition(SHUT_TAG)),
+                forced(live()).with_usage_limit(once_per_round()),
+                exhaust_cost(forced(live())),
+                dsl::activated(0, vec![], live()),
+                dsl::activated(0, vec![], inert()),
+                dsl::activated(0, vec![], live()).with_eligibility(dsl::native_condition(SHUT_TAG)),
+                dsl::activated(0, vec![], live()).with_usage_limit(once_per_round()),
+                dsl::activated(0, vec![Cost::Exhaust], live()),
+                dsl::activated_as(dsl::evade(), 1, vec![], inert()),
+                dsl::activated_as(ActionDesignator::Parley, 1, vec![], inert()),
+                reaction(live()).with_eligibility(clues_here()),
+                reaction(live()).with_costs(vec![Cost::TakeHarm {
+                    damage: 1,
+                    horror: 0,
+                }]),
+            ]
+        })
+        .with_abilities(COSTED_EVENT, || vec![reaction(live())])
+        .with_abilities(PLAYED_LIVE, || vec![dsl::on_play(live())])
+        .with_abilities(PLAYED_INERT, || vec![dsl::on_play(inert())])
+        .with_abilities(PLAYED_SHUT_TAG, || {
+            vec![dsl::on_play(live()).with_eligibility(dsl::native_condition(SHUT_TAG))]
+        })
+        .with_abilities(EVENT_BAN, || {
+            vec![dsl::constant(dsl::restrict(Restriction::CannotPlay(
+                CardType::Event,
+            )))]
+        })
 }
 
-/// Event metadata for `code` at printed `cost`, built once into `cell`.
-fn event_metadata(
-    cell: &'static OnceLock<CardMetadata>,
-    code: &str,
-    cost: i8,
-) -> &'static CardMetadata {
-    cell.get_or_init(|| CardMetadata {
+/// Event metadata for `code` at printed `cost`.
+fn event_metadata(code: &str, cost: i8) -> CardMetadata {
+    CardMetadata {
         code: code.to_owned(),
         name: code.to_owned(),
         traits: vec![],
@@ -175,20 +173,6 @@ fn event_metadata(
             deck_limit: 2,
             play_only_during_turn: false,
         },
-    })
-}
-
-fn metadata_for(code: &CardCode) -> Option<&'static CardMetadata> {
-    static COSTED: OnceLock<CardMetadata> = OnceLock::new();
-    static LIVE: OnceLock<CardMetadata> = OnceLock::new();
-    static INERT: OnceLock<CardMetadata> = OnceLock::new();
-    static SHUT: OnceLock<CardMetadata> = OnceLock::new();
-    match code.as_str() {
-        COSTED_EVENT => Some(event_metadata(&COSTED, COSTED_EVENT, EVENT_COST)),
-        PLAYED_LIVE => Some(event_metadata(&LIVE, PLAYED_LIVE, EVENT_COST)),
-        PLAYED_INERT => Some(event_metadata(&INERT, PLAYED_INERT, 0)),
-        PLAYED_SHUT_TAG => Some(event_metadata(&SHUT, PLAYED_SHUT_TAG, 0)),
-        _ => None,
     }
 }
 
@@ -200,21 +184,19 @@ fn never(_: &GameState, _: &EvalContext) -> bool {
     false
 }
 
-fn condition_for(tag: &str) -> Option<NativeConditionFn> {
-    match tag {
-        OPEN_TAG => Some(always),
-        SHUT_TAG => Some(never),
-        _ => None,
-    }
-}
-
-fn registry() -> CardRegistry {
-    CardRegistry {
-        metadata_for,
-        abilities_for,
-        native_condition_for: condition_for,
-        ..CardRegistry::EMPTY
-    }
+/// The fixtures, over a registry that knows nothing else.
+fn registry() -> &'static CardRegistry {
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        with_probe_abilities(MockRegistry::new())
+            .with_card(event_metadata(COSTED_EVENT, EVENT_COST))
+            .with_card(event_metadata(PLAYED_LIVE, EVENT_COST))
+            .with_card(event_metadata(PLAYED_INERT, 0))
+            .with_card(event_metadata(PLAYED_SHUT_TAG, 0))
+            .with_native_condition(OPEN_TAG, always)
+            .with_native_condition(SHUT_TAG, never)
+            .over(&CardRegistry::EMPTY)
+    });
+    *CARDS
 }
 
 /// The controller at a clueless location, with `PRIMITIVES` in play and
@@ -258,13 +240,13 @@ fn gate(
     candidate: &ResolutionCandidate,
     kind: InitiationKind,
 ) -> Result<(), Refusal> {
-    check(state, &registry(), candidate, kind)
+    check(state, registry(), candidate, kind)
 }
 
 /// The gate asked as a Play of `code` from hand, with no ability address — the
 /// play validator's question.
 fn play(state: &GameState, code: &str) -> Result<(), Refusal> {
-    check_play(state, &registry(), CONTROLLER, &CardCode::new(code))
+    check_play(state, registry(), CONTROLLER, &CardCode::new(code))
 }
 
 // ---- potential to change the game state ---------------------------------
