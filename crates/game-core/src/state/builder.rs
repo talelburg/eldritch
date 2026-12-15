@@ -343,16 +343,6 @@ impl GameStateBuilder {
         self
     }
 
-    /// Set the seating, [`GameState::seating`], replacing the order the
-    /// investigators were added in. Unless [`with_lead`](Self::with_lead)
-    /// names another, its first entry is the lead, so player order is the
-    /// seating as given. An investigator added afterwards takes the next seat
-    /// unless already seated.
-    pub fn with_seating(mut self, order: impl IntoIterator<Item = InvestigatorId>) -> Self {
-        self.seating = order.into_iter().collect();
-        self
-    }
-
     /// Set the lead investigator, [`GameState::lead`], so player order starts
     /// at `id` rather than at the seating's first entry.
     pub fn with_lead(mut self, id: InvestigatorId) -> Self {

@@ -490,20 +490,4 @@ impl GameStateBuilder {
         }
         self.with_investigator(investigator)
     }
-
-    /// Seat `first` then `second`, with `second` the lead, so player order
-    /// runs `second`, `first`: the table a test needs to tell the lead from
-    /// the first seat.
-    pub fn with_two_seats_led_by_the_second(
-        self,
-        first: impl Into<Seat<AnyKind>>,
-        second: impl Into<Seat<AnyKind>>,
-    ) -> Self {
-        let (first, second) = (first.into(), second.into());
-        let order = [first.investigator.id, second.investigator.id];
-        self.with_seat(first)
-            .with_seat(second)
-            .with_seating(order)
-            .with_lead(order[1])
-    }
 }
