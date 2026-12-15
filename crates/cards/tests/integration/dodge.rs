@@ -12,6 +12,9 @@
 //! [`apply`]: game_core::engine::apply
 
 use crate::common::attacker;
+use cards::impls::{
+    dissonant_voices, dodge, emergency_cache, silver_twilight_acolyte, whats_going_on,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -22,15 +25,12 @@ use game_core::state::{
 use game_core::test_support::{self, seat, AnyKind, Seat, StagedEnemy, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-/// Dodge (01023): Neutral Tactic, Fast, the before-attack cancel reaction.
-const DODGE: &str = "01023";
-
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
 const HALLWAY: LocationId = LocationId(102);
 const ATTACKER: EnemyId = EnemyId(7);
 
-/// Investigator 1 at the Study with `DODGE` in hand.
+/// Investigator 1 at the Study with Dodge in hand.
 fn holding_dodge() -> Seat {
     // A spare deck card so the round-ending cascade's upkeep step-4.4 draw has
     // something to draw. Without it, the empty deck reshuffles the discard —
@@ -38,7 +38,10 @@ fn holding_dodge() -> Seat {
     // (RR Appendix I step 4, flushed at completion rather than at the apply
     // boundary), the reshuffle would draw Dodge straight back into hand,
     // obscuring the "Dodge went to discard" assertion.
-    seat(1).at(HERE).hand([DODGE]).deck(["01088"])
+    seat(1)
+        .at(HERE)
+        .hand([dodge::CODE])
+        .deck([emergency_cache::CODE])
 }
 
 /// `investigator`'s turn, engaged by `attacker` at the Study. `EndTurn`
@@ -55,6 +58,12 @@ fn dodge_board(investigator: Seat, attacker: impl Into<StagedEnemy<AnyKind>>) ->
         .open_turn(INV)
 }
 
+/// The `dodge_board` with the attacker replaced by the printed Silver Twilight
+/// Acolyte and an agenda, 01105, for it to place doom on. It prints 1 damage
+/// and 0 horror (`data/arkhamdb-snapshot/pack/core/core.json`), so the
+/// both-tracks-cancelled claim is `ready_attacker`'s to prove: this enemy
+/// prints no horror to cancel.
+///
 /// Silver Twilight Acolyte (01102), verbatim from the pinned snapshot:
 ///
 /// ```text
@@ -63,19 +72,12 @@ fn dodge_board(investigator: Seat, attacker: impl Into<StagedEnemy<AnyKind>>) ->
 /// Forced - After Silver Twilight Acolyte attacks: Place 1 doom on the current
 ///   agenda.
 /// ```
-const ACOLYTE: &str = "01102";
-
-/// The `dodge_board` with the attacker replaced by the printed Silver Twilight
-/// Acolyte and an agenda, 01105, for it to place doom on. It prints 1 damage
-/// and 0 horror (`data/arkhamdb-snapshot/pack/core/core.json`), so the
-/// both-tracks-cancelled claim is `ready_attacker`'s to prove: this enemy
-/// prints no horror to cancel.
 fn acolyte_session() -> TestSession {
     dodge_board(
         holding_dodge(),
-        test_support::enemy(ATTACKER).as_card(ACOLYTE),
+        test_support::enemy(ATTACKER).as_card(silver_twilight_acolyte::CODE),
     )
-    .with_agenda_deck(["01105"])
+    .with_agenda_deck([whats_going_on::CODE])
     .session()
 }
 
@@ -83,7 +85,7 @@ fn acolyte_session() -> TestSession {
 fn dodge_in_hand_of(holder: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: holder,
-        code: CardCode::new(DODGE),
+        code: CardCode::new(dodge::CODE),
     }
 }
 
@@ -174,9 +176,12 @@ fn dodge_cancels_enemy_phase_attack_no_damage_attacker_exhausts() {
         Event::EnemyExhausted { enemy } if *enemy == ATTACKER
     );
     // Dodge left hand and went to discard (a played event).
-    assert!(!inv.hand.contains(&CardCode::new(DODGE)), "Dodge left hand");
     assert!(
-        inv.discard.contains(&CardCode::new(DODGE)),
+        !inv.hand.contains(&CardCode::new(dodge::CODE)),
+        "Dodge left hand"
+    );
+    assert!(
+        inv.discard.contains(&CardCode::new(dodge::CODE)),
         "Dodge is in the discard pile after being played"
     );
 }
@@ -201,11 +206,17 @@ fn declining_the_before_attack_window_lets_the_attack_land() {
     );
     // Dodge was never played: still in hand, nothing in discard.
     assert!(
-        inv.hand.contains(&CardCode::new(DODGE)),
+        inv.hand.contains(&CardCode::new(dodge::CODE)),
         "Dodge stays in hand when the window is declined"
     );
 }
 
+/// Regression for #917: at the offer, a Fast event is still *played* —
+/// `glossary/Fast.md`: *"A fast card does not cost an action to be played and
+/// is not played using the "Play" action."* — so Dissonant Voices' ban on
+/// playing events keeps Dodge out of the before-attack window, and the attack
+/// lands.
+///
 /// Dissonant Voices (01165), verbatim from the pinned snapshot
 /// (`data/arkhamdb-snapshot/pack/core/core_encounter.json`; no rulings —
 /// `data/arkhamdb-faq/no-rulings.txt`):
@@ -215,17 +226,10 @@ fn declining_the_before_attack_window_lets_the_attack_land() {
 /// You cannot play assets or events.
 /// Forced - At the end of the round: Discard Dissonant Voices.
 /// ```
-const DISSONANT_VOICES: &str = "01165";
-
-/// Regression for #917: at the offer, a Fast event is still *played* —
-/// `glossary/Fast.md`: *"A fast card does not cost an action to be played and
-/// is not played using the "Play" action."* — so Dissonant Voices' ban on
-/// playing events keeps Dodge out of the before-attack window, and the attack
-/// lands.
 #[test]
 fn dissonant_voices_keeps_dodge_out_of_the_attack_window() {
     let session = dodge_board(
-        holding_dodge().threat_area([DISSONANT_VOICES]),
+        holding_dodge().threat_area([dissonant_voices::CODE]),
         attacker(ATTACKER, 2, 1),
     )
     .session()
@@ -239,7 +243,7 @@ fn dissonant_voices_keeps_dodge_out_of_the_attack_window() {
     assert!(
         session.state().investigators[&INV]
             .hand
-            .contains(&CardCode::new(DODGE)),
+            .contains(&CardCode::new(dodge::CODE)),
         "Dodge was never offered, so it stays in hand",
     );
 }
@@ -268,8 +272,11 @@ fn dodge_lapses_when_dissonant_voices_arrives_before_the_pick() {
     let refused = offered_dodge
         .edit_state(|state| {
             let id = state.card_instance_ids.mint();
-            let voices =
-                CardInPlay::enter_play(CardCode::new(DISSONANT_VOICES), id, Owner::EncounterDeck);
+            let voices = CardInPlay::enter_play(
+                CardCode::new(dissonant_voices::CODE),
+                id,
+                Owner::EncounterDeck,
+            );
             state
                 .investigators
                 .get_mut(&INV)
@@ -286,7 +293,7 @@ fn dodge_lapses_when_dissonant_voices_arrives_before_the_pick() {
     assert!(
         refused.state().investigators[&INV]
             .hand
-            .contains(&CardCode::new(DODGE)),
+            .contains(&CardCode::new(dodge::CODE)),
         "the refused pick left Dodge in hand",
     );
 
@@ -295,7 +302,7 @@ fn dodge_lapses_when_dissonant_voices_arrives_before_the_pick() {
     assert_event!(
         events,
         Event::ReactionOptionLapsed { investigator, code, reason: LapseReason::PlayBanned }
-            if *investigator == INV && code.as_str() == DODGE
+            if *investigator == INV && code.as_str() == dodge::CODE
     );
     assert_no_event!(events, Event::PlayCommenced { .. });
     assert_event!(
@@ -321,8 +328,7 @@ fn dodge_lapses_as_out_of_scope_once_its_holder_leaves_the_attacked_location() {
         .with_location(test_support::location(HERE))
         .with_location(test_support::location(HALLWAY))
         .with_seat(seat(1).at(HERE))
-        .with_seat(seat(2).at(HERE).hand([DODGE]))
-        .with_seating([attacked, dodger])
+        .with_seat(seat(2).at(HERE).hand([dodge::CODE]))
         .with_enemy(attacker(ATTACKER, 2, 1).engaged_with(attacked))
         .open_turn(attacked)
         .session()
@@ -350,7 +356,7 @@ fn dodge_lapses_as_out_of_scope_once_its_holder_leaves_the_attacked_location() {
     assert_event!(
         resurfaced.events(),
         Event::ReactionOptionLapsed { investigator, code, reason: LapseReason::OutOfScope }
-            if *investigator == dodger && code.as_str() == DODGE
+            if *investigator == dodger && code.as_str() == dodge::CODE
     );
     assert_no_event!(resurfaced.events(), Event::PlayCommenced { .. });
 }

@@ -17,19 +17,16 @@
 //! for the board: an enemy at your location engaged with no one.
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
+//!
+//! Guts 01089 is the deck filler, the card Pickpocketing draws.
 
+use cards::impls::{cunning_distraction, frozen_in_fear, guts, pickpocketing};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Zone};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, StagedEnemy, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
-
-const CUNNING_DISTRACTION: &str = "01078";
-const PICKPOCKETING: &str = "01046";
-const FROZEN_IN_FEAR: &str = "01164";
-/// Deck filler, the card Pickpocketing draws.
-const GUTS: &str = "01089";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -65,7 +62,7 @@ fn board(first: Seat, include: &[EnemyId]) -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
         .with_location(test_support::location(ELSEWHERE))
-        .with_seat(first.hand([CUNNING_DISTRACTION]))
+        .with_seat(first.hand([cunning_distraction::CODE]))
         .with_seat(survivor(2));
     for &id in include {
         builder = match id {
@@ -104,7 +101,7 @@ fn it_evades_and_exhausts_every_enemy_at_your_location_engaged_or_not() {
     assert_event_count!(s.events(), 3, Event::EnemyEvaded { .. });
     assert_event!(
         s.events(),
-        Event::CardDiscarded { from: Zone::Hand, code, .. } if *code == CardCode::new(CUNNING_DISTRACTION)
+        Event::CardDiscarded { from: Zone::Hand, code, .. } if *code == CardCode::new(cunning_distraction::CODE)
     );
 }
 
@@ -138,7 +135,7 @@ fn as_an_evade_it_provokes_no_attack_of_opportunity() {
 /// action and 1 more.
 #[test]
 fn under_frozen_in_fear_the_play_is_surcharged_as_an_evade_action() {
-    let s = board(survivor(1).threat_area([FROZEN_IN_FEAR]), &[ENGAGED]).take(&play());
+    let s = board(survivor(1).threat_area([frozen_in_fear::CODE]), &[ENGAGED]).take(&play());
 
     s.assert_at_turn_menu(INV);
     assert_event!(s.events(), Event::EnemyEvaded { .. });
@@ -169,12 +166,14 @@ fn with_no_enemy_at_your_location_it_cannot_be_played() {
 #[test]
 fn pickpocketing_reacts_once_every_enemy_is_evaded() {
     let s = board(
-        survivor(1).in_play([PICKPOCKETING]).deck([GUTS]),
+        survivor(1)
+            .in_play([pickpocketing::CODE])
+            .deck([guts::CODE]),
         &[ENGAGED, UNENGAGED],
     )
     .take(&play());
 
-    let pickpocketing = s.state().card(INV, PICKPOCKETING);
+    let pickpocketing = s.state().card(INV, pickpocketing::CODE);
     assert_eq!(
         s.offered_at(&pickpocketing),
         1,
@@ -185,5 +184,8 @@ fn pickpocketing_reacts_once_every_enemy_is_evaded() {
 
     let s = s.pick(pickpocketing);
     s.assert_at_turn_menu(INV);
-    assert_eq!(s.state().investigators[&INV].hand, [CardCode::new(GUTS)]);
+    assert_eq!(
+        s.state().investigators[&INV].hand,
+        [CardCode::new(guts::CODE)]
+    );
 }

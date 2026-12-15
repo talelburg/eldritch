@@ -15,7 +15,13 @@
 //! Lives at `crates/cards/tests/` because it needs the real corpus: the
 //! divergence only reproduces with cards whose printed icons and Fast play
 //! gates come from `cards::REGISTRY`.
+//!
+//! Working a Hunch 01037: "Fast. Play only during your turn. / Discover 1 clue
+//! at your location." Two intellect icons; costs 2 resources. Deduction 01039:
+//! "If this skill test is successful while investigating a location, discover 1
+//! additional clue at that location." One intellect icon.
 
+use cards::impls::{deduction, working_a_hunch};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -25,13 +31,6 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_event_count};
-
-/// Working a Hunch — `01037`. "Fast. Play only during your turn. / Discover 1
-/// clue at your location." Two intellect icons; costs 2 resources.
-const WORKING_A_HUNCH: &str = "01037";
-/// Deduction — `01039`. "If this skill test is successful while investigating a
-/// location, discover 1 additional clue at that location." One intellect icon.
-const DEDUCTION: &str = "01039";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(20);
@@ -118,9 +117,9 @@ fn a_fast_play_in_the_st2_window_does_not_move_the_committed_card() {
     // window. A commit bound by hand index would point past the end of the
     // one-card hand at ST.5.
     let r = investigate_playing(
-        board(&[WORKING_A_HUNCH, DEDUCTION], 2),
-        &[DEDUCTION],
-        WORKING_A_HUNCH,
+        board(&[working_a_hunch::CODE, deduction::CODE], 2),
+        &[deduction::CODE],
+        working_a_hunch::CODE,
     );
 
     // ST.5 counted Deduction's single intellect icon: base intellect 3 + 1 = 4
@@ -137,14 +136,14 @@ fn a_fast_play_in_the_st2_window_does_not_move_the_committed_card() {
     let inv = &r.state().investigators[&INV];
     assert!(inv.hand.is_empty(), "hand = {:?}", inv.hand);
     assert!(
-        inv.discard.contains(&CardCode::new(DEDUCTION)),
+        inv.discard.contains(&CardCode::new(deduction::CODE)),
         "committed Deduction discarded at ST.8; discard = {:?}",
         inv.discard,
     );
     assert_event!(
         r.events(),
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && code.as_str() == DEDUCTION
+            if *investigator == INV && code.as_str() == deduction::CODE
     );
 
     // Three clues off the location: 1 for Working a Hunch's OnPlay, 1 for the
@@ -161,10 +160,10 @@ fn the_st2_window_does_not_offer_a_committed_card_as_a_play() {
     // the other copy: at ST.2 the committed one left the hand for the test (RR
     // glossary, "Limbo"), so it is not available to be played.
     let window = investigate_to_st2_window(
-        board(&[WORKING_A_HUNCH, WORKING_A_HUNCH], 4),
-        &[WORKING_A_HUNCH],
+        board(&[working_a_hunch::CODE, working_a_hunch::CODE], 4),
+        &[working_a_hunch::CODE],
     );
-    let uncommitted = hand_card(&window, WORKING_A_HUNCH);
+    let uncommitted = hand_card(&window, working_a_hunch::CODE);
     assert_eq!(
         (
             window.offered_at(&uncommitted),
@@ -193,19 +192,25 @@ fn only_the_committed_copy_of_a_duplicated_card_is_discarded() {
     // not the one the commit named. Exactly one copy reaches the discard pile at
     // ST.8; the other stays in hand.
     let r = investigate_playing(
-        board(&[WORKING_A_HUNCH, DEDUCTION, DEDUCTION], 2),
-        &[DEDUCTION],
-        WORKING_A_HUNCH,
+        board(
+            &[working_a_hunch::CODE, deduction::CODE, deduction::CODE],
+            2,
+        ),
+        &[deduction::CODE],
+        working_a_hunch::CODE,
     );
     let inv = &r.state().investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(DEDUCTION)],
+        vec![CardCode::new(deduction::CODE)],
         "one copy retained"
     );
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(WORKING_A_HUNCH), CardCode::new(DEDUCTION)],
+        vec![
+            CardCode::new(working_a_hunch::CODE),
+            CardCode::new(deduction::CODE)
+        ],
         "the played event, then the one committed copy",
     );
     // One for the played event, one for the committed copy — not two Deductions.
@@ -218,18 +223,21 @@ fn committing_both_copies_of_a_card_discards_both_after_a_hand_shift() {
     // window, which shifts the hand under both committed copies. The ST.8
     // removal must still find and discard both.
     let r = investigate_playing(
-        board(&[WORKING_A_HUNCH, DEDUCTION, DEDUCTION], 2),
-        &[DEDUCTION, DEDUCTION],
-        WORKING_A_HUNCH,
+        board(
+            &[working_a_hunch::CODE, deduction::CODE, deduction::CODE],
+            2,
+        ),
+        &[deduction::CODE, deduction::CODE],
+        working_a_hunch::CODE,
     );
     let inv = &r.state().investigators[&INV];
     assert!(inv.hand.is_empty(), "hand = {:?}", inv.hand);
     assert_eq!(
         inv.discard,
         vec![
-            CardCode::new(WORKING_A_HUNCH),
-            CardCode::new(DEDUCTION),
-            CardCode::new(DEDUCTION),
+            CardCode::new(working_a_hunch::CODE),
+            CardCode::new(deduction::CODE),
+            CardCode::new(deduction::CODE),
         ],
     );
 }

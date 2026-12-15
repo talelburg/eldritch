@@ -6,20 +6,21 @@
 //!
 //! Mirrors `asset_slots.rs`: the real registries and a one-investigator open
 //! turn with plenty of resources and actions.
+//!
+//! The cards: the Tote Bag 01008 is slot-less and grants the slots; The
+//! Necronomicon 01009 is a Tome, a single Hand and a weakness; Old Book of Lore
+//! 01031 and Medical Texts 01035 are Tomes, a single Hand each; Magnifying Glass
+//! 01030 and Flashlight 01087 are Tools and Knife 01086 a Weapon, a single Hand
+//! each.
 
+use cards::impls::{
+    daisys_tote_bag, flashlight, knife, magnifying_glass, medical_texts, old_book_of_lore,
+    the_necronomicon,
+};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, horror, seat, BoardLookup as _, Seat, TestSession};
-
-const TOTE_BAG: &str = "01008"; // slot-less; the grant
-const NECRONOMICON: &str = "01009"; // Tome, single Hand, a weakness
-const OLD_BOOK_OF_LORE: &str = "01031"; // Tome, single Hand
-const MEDICAL_TEXTS: &str = "01035"; // Tome, single Hand
-const MAGNIFYING_GLASS: &str = "01030"; // Tool, single Hand
-const KNIFE: &str = "01086"; // Weapon, single Hand
-const FLASHLIGHT: &str = "01087"; // Tool, single Hand
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -35,14 +36,6 @@ fn session_with(seat: Seat) -> TestSession {
         .session()
 }
 
-/// Play the first card in hand from the turn menu.
-fn play(session: TestSession) -> TestSession {
-    session.take(&TurnAction::PlayCard {
-        investigator: INV,
-        source: PlaySource::Hand(0),
-    })
-}
-
 fn codes_in_play(session: &TestSession) -> Vec<&str> {
     session.state().investigators[&INV]
         .cards_in_play
@@ -53,25 +46,30 @@ fn codes_in_play(session: &TestSession) -> Vec<&str> {
 
 #[test]
 fn four_hand_tomes_fit_with_the_tote_bag_in_play_and_a_fifth_does_not() {
-    let mut session = session_with(seat(1).in_play([TOTE_BAG]).hand([
-        OLD_BOOK_OF_LORE,
-        OLD_BOOK_OF_LORE,
-        MEDICAL_TEXTS,
-        MEDICAL_TEXTS,
-        MEDICAL_TEXTS,
+    let mut session = session_with(seat(1).in_play([daisys_tote_bag::CODE]).hand([
+        old_book_of_lore::CODE,
+        old_book_of_lore::CODE,
+        medical_texts::CODE,
+        medical_texts::CODE,
+        medical_texts::CODE,
     ]));
-    for _ in 0..4 {
-        session = play(session);
+    for tome in [
+        old_book_of_lore::CODE,
+        old_book_of_lore::CODE,
+        medical_texts::CODE,
+        medical_texts::CODE,
+    ] {
+        session = session.play(INV, tome);
         session.assert_at_turn_menu(INV);
     }
     assert_eq!(
         codes_in_play(&session),
         vec![
-            TOTE_BAG,
-            OLD_BOOK_OF_LORE,
-            OLD_BOOK_OF_LORE,
-            MEDICAL_TEXTS,
-            MEDICAL_TEXTS
+            daisys_tote_bag::CODE,
+            old_book_of_lore::CODE,
+            old_book_of_lore::CODE,
+            medical_texts::CODE,
+            medical_texts::CODE
         ],
         "two default hand slots plus the Tote Bag's two hold four Tomes"
     );
@@ -80,10 +78,10 @@ fn four_hand_tomes_fit_with_the_tote_bag_in_play_and_a_fifth_does_not() {
     let tomes: Vec<_> = session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .filter(|c| c.code.as_str() != TOTE_BAG)
+        .filter(|c| c.code.as_str() != daisys_tote_bag::CODE)
         .map(|c| Some(OptionTarget::CardInstance(c.instance_id)))
         .collect();
-    let session = play(session);
+    let session = session.play(INV, medical_texts::CODE);
     assert_eq!(
         session.offered_targets(),
         tomes,
@@ -95,14 +93,14 @@ fn four_hand_tomes_fit_with_the_tote_bag_in_play_and_a_fifth_does_not() {
 fn a_third_non_tome_hand_asset_forces_make_room_despite_the_tote_bag() {
     let session = session_with(
         seat(1)
-            .in_play([TOTE_BAG, KNIFE, FLASHLIGHT])
-            .hand([MAGNIFYING_GLASS]),
+            .in_play([daisys_tote_bag::CODE, knife::CODE, flashlight::CODE])
+            .hand([magnifying_glass::CODE]),
     );
-    let knife = session.state().in_play(INV, KNIFE);
-    let flashlight = session.state().in_play(INV, FLASHLIGHT);
-    let tote_bag = session.state().in_play(INV, TOTE_BAG);
+    let knife = session.state().in_play(INV, knife::CODE);
+    let flashlight = session.state().in_play(INV, flashlight::CODE);
+    let tote_bag = session.state().in_play(INV, daisys_tote_bag::CODE);
 
-    let session = play(session);
+    let session = session.play(INV, magnifying_glass::CODE);
     assert_eq!(
         (
             session.offered_at(&OptionTarget::CardInstance(knife)),
@@ -119,11 +117,15 @@ fn a_third_non_tome_hand_asset_forces_make_room_despite_the_tote_bag() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         codes_in_play(&session),
-        vec![TOTE_BAG, FLASHLIGHT, MAGNIFYING_GLASS]
+        vec![
+            daisys_tote_bag::CODE,
+            flashlight::CODE,
+            magnifying_glass::CODE
+        ]
     );
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(KNIFE)]
+        vec![CardCode::new(knife::CODE)]
     );
 }
 
@@ -134,15 +136,21 @@ fn a_third_non_tome_hand_asset_forces_make_room_despite_the_tote_bag() {
 fn a_non_tome_never_occupies_a_tote_bag_slot() {
     let session = session_with(
         seat(1)
-            .in_play([TOTE_BAG, OLD_BOOK_OF_LORE, MEDICAL_TEXTS, KNIFE, FLASHLIGHT])
-            .hand([MAGNIFYING_GLASS]),
+            .in_play([
+                daisys_tote_bag::CODE,
+                old_book_of_lore::CODE,
+                medical_texts::CODE,
+                knife::CODE,
+                flashlight::CODE,
+            ])
+            .hand([magnifying_glass::CODE]),
     );
-    let old_book = session.state().in_play(INV, OLD_BOOK_OF_LORE);
-    let medical_texts = session.state().in_play(INV, MEDICAL_TEXTS);
-    let knife = session.state().in_play(INV, KNIFE);
-    let flashlight = session.state().in_play(INV, FLASHLIGHT);
+    let old_book = session.state().in_play(INV, old_book_of_lore::CODE);
+    let medical_texts = session.state().in_play(INV, medical_texts::CODE);
+    let knife = session.state().in_play(INV, knife::CODE);
+    let flashlight = session.state().in_play(INV, flashlight::CODE);
 
-    let session = play(session);
+    let session = session.play(INV, magnifying_glass::CODE);
     assert_eq!(
         (
             session.offered_at(&OptionTarget::CardInstance(old_book)),
@@ -163,24 +171,24 @@ fn a_non_tome_never_occupies_a_tote_bag_slot() {
 fn the_necronomicon_in_the_threat_area_counts_against_hand_capacity() {
     let session = session_with(
         seat(1)
-            .in_play([KNIFE])
-            .threat_area([NECRONOMICON])
-            .hand([FLASHLIGHT]),
+            .in_play([knife::CODE])
+            .threat_area([the_necronomicon::CODE])
+            .hand([flashlight::CODE]),
     );
-    let knife = session.state().in_play(INV, KNIFE);
+    let knife = session.state().in_play(INV, knife::CODE);
 
-    let session = play(session);
+    let session = session.play(INV, flashlight::CODE);
     let session = session.pick(OptionTarget::CardInstance(knife));
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
-    assert_eq!(codes_in_play(&session), vec![FLASHLIGHT]);
-    assert_eq!(inv.discard, vec![CardCode::new(KNIFE)]);
+    assert_eq!(codes_in_play(&session), vec![flashlight::CODE]);
+    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
     assert_eq!(
         inv.threat_area
             .iter()
             .map(|c| c.code.as_str())
             .collect::<Vec<_>>(),
-        vec![NECRONOMICON]
+        vec![the_necronomicon::CODE]
     );
 }
 
@@ -199,15 +207,15 @@ fn the_necronomicon_in_the_threat_area_counts_against_hand_capacity() {
 fn make_room_never_offers_the_necronomicon_while_it_has_horror() {
     let session = session_with(
         seat(1)
-            .in_play([KNIFE, FLASHLIGHT])
-            .threat_area([(NECRONOMICON, horror(3))])
-            .hand([MAGNIFYING_GLASS]),
+            .in_play([knife::CODE, flashlight::CODE])
+            .threat_area([(the_necronomicon::CODE, horror(3))])
+            .hand([magnifying_glass::CODE]),
     );
-    let knife = session.state().in_play(INV, KNIFE);
-    let flashlight = session.state().in_play(INV, FLASHLIGHT);
-    let necronomicon = session.state().in_play(INV, NECRONOMICON);
+    let knife = session.state().in_play(INV, knife::CODE);
+    let flashlight = session.state().in_play(INV, flashlight::CODE);
+    let necronomicon = session.state().in_play(INV, the_necronomicon::CODE);
 
-    let session = play(session);
+    let session = session.play(INV, magnifying_glass::CODE);
     assert_eq!(
         (
             session.offered_at(&OptionTarget::CardInstance(knife)),

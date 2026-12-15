@@ -15,7 +15,12 @@
 //! investigator gains 1 resource."* With `glossary/In_Player_Order.md`: *"the
 //! lead investigator performs his or her part of the sequence first, followed
 //! by the other players in clockwise order."*
+//!
+//! Cover Up 01007: *"Revelation - Put Cover Up into play in your threat area,
+//! with 3 clues on it."* A persistent treachery weakness. Holy Rosary 01059:
+//! sanity 2, no health, the sanity-bearing soaker.
 
+use cards::impls::{cover_up, holy_rosary};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -25,12 +30,6 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
-
-/// Cover Up 01007: *"Revelation - Put Cover Up into play in your threat area,
-/// with 3 clues on it."* A persistent treachery weakness.
-const COVER_UP: &str = "01007";
-/// Holy Rosary 01059: sanity 2, no health. The sanity-bearing soaker.
-const HOLY_ROSARY: &str = "01059";
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -46,7 +45,7 @@ fn draw_from_empty_deck(discard: &[&'static str]) -> TestSession {
             seat(1)
                 .at(HERE)
                 .actions(3)
-                .in_play([HOLY_ROSARY])
+                .in_play([holy_rosary::CODE])
                 .discard(discard.iter().copied()),
         )
         .open_turn(INV)
@@ -56,8 +55,8 @@ fn draw_from_empty_deck(discard: &[&'static str]) -> TestSession {
 
 #[test]
 fn deck_out_horror_offers_the_soak_to_a_sanity_bearing_asset() {
-    let session = draw_from_empty_deck(&[HOLY_ROSARY]);
-    let rosary = session.state().in_play(INV, HOLY_ROSARY);
+    let session = draw_from_empty_deck(&[holy_rosary::CODE]);
+    let rosary = session.state().in_play(INV, holy_rosary::CODE);
 
     // The draw stops at the assign prompt instead of auto-soaking.
     let me = session.state().investigators[&INV].card_anchor();
@@ -81,7 +80,7 @@ fn deck_out_horror_offers_the_soak_to_a_sanity_bearing_asset() {
 fn deck_out_horror_lands_before_the_drawn_weakness_revelation_resolves() {
     // Cover Up is the only card to shuffle back, so the draw from the empty
     // deck pulls it. Rosary in play, so answer the soak on the investigator.
-    let session = draw_from_empty_deck(&[COVER_UP]);
+    let session = draw_from_empty_deck(&[cover_up::CODE]);
     let me = session.state().investigators[&INV].card_anchor();
     let session = session.assign([(me, Share::horror(1))]);
 
@@ -93,7 +92,7 @@ fn deck_out_horror_lands_before_the_drawn_weakness_revelation_resolves() {
             investigator: INV,
             amount: 1
         },
-        Event::CardEnteredThreatArea { code, .. } if code.as_str() == COVER_UP,
+        Event::CardEnteredThreatArea { code, .. } if code.as_str() == cover_up::CODE,
     );
 }
 
@@ -105,9 +104,8 @@ fn upkeep_resolves_each_investigators_draw_completely_in_player_order() {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_seat(seat(1).at(HERE).discard([COVER_UP]))
-        .with_seat(seat(2).at(HERE).discard([COVER_UP]))
-        .with_seating([INV, INV2])
+        .with_seat(seat(1).at(HERE).discard([cover_up::CODE]))
+        .with_seat(seat(2).at(HERE).discard([cover_up::CODE]))
         .with_phase(Phase::Upkeep)
         .with_phase_anchor(UpkeepPhaseFrame {
             resume: UpkeepResume::Begins,
@@ -162,18 +160,17 @@ fn upkeep_deck_out_soak_prompt_holds_the_next_investigators_draw() {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .in_play([HOLY_ROSARY])
-                .discard([HOLY_ROSARY]),
+                .in_play([holy_rosary::CODE])
+                .discard([holy_rosary::CODE]),
         )
-        .with_seat(seat(2).at(HERE).deck([HOLY_ROSARY]))
-        .with_seating([INV, INV2])
+        .with_seat(seat(2).at(HERE).deck([holy_rosary::CODE]))
         .with_phase(Phase::Upkeep)
         .with_phase_anchor(UpkeepPhaseFrame {
             resume: UpkeepResume::Begins,
         })
         .session();
 
-    let rosary = session.state().in_play(INV, HOLY_ROSARY);
+    let rosary = session.state().in_play(INV, holy_rosary::CODE);
     assert_eq!(session.offered_at(&OptionTarget::CardInstance(rosary)), 1);
     // Investigator 2 waits for investigator 1's draw to complete.
     assert_no_event!(

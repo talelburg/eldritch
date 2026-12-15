@@ -10,8 +10,8 @@
 //! > Backstab makes you test your Agility skill instead of your Combat skill
 //! > against the enemy's Fight value (not its Evade value).
 
+use cards::impls::backstab;
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
@@ -20,15 +20,9 @@ use game_core::state::{
 use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 
-const BACKSTAB: &str = "01051";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
-
-const PLAY: TurnAction = TurnAction::PlayCard {
-    investigator: INV,
-    source: PlaySource::Hand(0),
-};
 
 /// Backstab in hand with the resources to play it, the investigator at
 /// agility `agility` and combat **1** with 3 actions, engaged with a fight-3,
@@ -46,7 +40,7 @@ fn board(agility: i8) -> GameState {
                 .at(HERE)
                 .skill(SkillKind::Agility, agility)
                 .skill(SkillKind::Combat, 1)
-                .hand([BACKSTAB])
+                .hand([backstab::CODE])
                 .resources(3)
                 .actions(3),
         )
@@ -61,7 +55,7 @@ fn board(agility: i8) -> GameState {
 /// back to the turn menu.
 fn play(agility: i8) -> TestSession {
     let session = TestSession::new(board(agility), TEST_REGISTRIES)
-        .take(&PLAY)
+        .play(INV, backstab::CODE)
         .commit(&[]);
     session.assert_at_turn_menu(INV);
     session
@@ -96,7 +90,7 @@ fn the_attack_tests_agility_against_fight_and_deals_two_extra_damage() {
     assert_no_event!(session.events(), Event::DamagePlacedOnInvestigator { .. });
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(BACKSTAB)]
+        vec![CardCode::new(backstab::CODE)]
     );
 }
 

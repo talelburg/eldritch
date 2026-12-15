@@ -15,7 +15,11 @@
 //! Runs against `cards::TEST_REGISTRIES`, whose scenario registry is empty, so
 //! the four scenario symbols initiate no chaos symbol effect of their own: any
 //! action lost is Blinding Light's.
+//!
+//! Frozen in Fear 01164: *"The first time you perform one of the following
+//! actions (move, fight, or evade) each round, it costs 1 additional action."*
 
+use cards::impls::{blinding_light, frozen_in_fear};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -27,10 +31,6 @@ use game_core::state::{
 use game_core::test_support::{self, seat, Seat, StagedEnemy, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-const BLINDING_LIGHT: &str = "01066";
-/// Frozen in Fear — *"The first time you perform one of the following actions
-/// (move, fight, or evade) each round, it costs 1 additional action."*
-const FROZEN_IN_FEAR: &str = "01164";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
@@ -55,7 +55,7 @@ fn caster() -> Seat {
         .at(HERE)
         .skill(SkillKind::Willpower, 5)
         .skill(SkillKind::Agility, 1)
-        .hand([BLINDING_LIGHT])
+        .hand([blinding_light::CODE])
         .resources(2)
         .actions(3)
 }
@@ -114,7 +114,7 @@ fn playing_it_evades_testing_willpower() {
     assert_eq!(actions(session.state()), 2);
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(BLINDING_LIGHT)]
+        vec![CardCode::new(blinding_light::CODE)]
     );
 }
 
@@ -225,7 +225,7 @@ fn the_lost_action_saturates_at_zero() {
 #[test]
 fn under_frozen_in_fear_the_play_is_surcharged_as_an_evade_action() {
     let session = staged(
-        caster().threat_area([FROZEN_IN_FEAR]),
+        caster().threat_area([frozen_in_fear::CODE]),
         ChaosToken::Numeric(0),
         &[ENEMY],
     )

@@ -9,6 +9,7 @@
 //! The commit-time icon and the discovery-count bonus are both driven
 //! end-to-end with the real card and real registry.
 
+use cards::impls::deduction;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::ApplyResult;
@@ -19,7 +20,6 @@ use game_core::state::{
 use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
-const DEDUCTION: &str = "01039";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
@@ -31,7 +31,7 @@ fn board_with_deduction(initial_clues: u8, shroud: u8) -> TestSession {
         .clues(initial_clues);
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).hand([DEDUCTION]))
+        .with_seat(seat(1).at(HERE).hand([deduction::CODE]))
         .with_location(location)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
@@ -49,7 +49,7 @@ fn investigate_committing(session: TestSession, commits: &[&str]) -> ApplyResult
 }
 
 fn drive_committing_deduction(session: TestSession) -> ApplyResult {
-    investigate_committing(session, &[DEDUCTION])
+    investigate_committing(session, &[deduction::CODE])
 }
 
 /// Regression for #471: Deduction raises the one discovery to 2 clues rather
@@ -76,7 +76,7 @@ fn investigate_with_committed_deduction_succeeds_at_shroud_4_via_intellect_icon(
     );
     // Deduction discards after the test.
     let inv = &result.state.investigators[&INV];
-    assert_eq!(inv.discard, vec![CardCode::new(DEDUCTION)]);
+    assert_eq!(inv.discard, vec![CardCode::new(deduction::CODE)]);
     assert!(inv.hand.is_empty());
     assert_eq!(result.state.locations[&HERE].clues, 0);
     assert_eq!(inv.clues, 2);
@@ -133,7 +133,7 @@ fn failed_investigate_discovers_no_clues() {
     // discard regardless of outcome).
     assert_eq!(
         result.state.investigators[&INV].discard,
-        vec![CardCode::new(DEDUCTION)],
+        vec![CardCode::new(deduction::CODE)],
     );
     // Location's clues unchanged, controller has none.
     assert_eq!(result.state.locations[&HERE].clues, 2);
@@ -154,7 +154,7 @@ fn non_investigate_test_does_not_fire_deductions_bonus() {
     let session = board_with_deduction(1, 4);
     let session = session
         .test_skill(INV, SkillKind::Intellect, 4)
-        .commit(&[DEDUCTION]);
+        .commit(&[deduction::CODE]);
     session.assert_at_turn_menu(INV);
     let result = session.finish();
 
@@ -182,7 +182,7 @@ fn uncommitted_deduction_does_not_fire_its_bonus() {
     );
     assert_eq!(
         result.state.investigators[&INV].hand,
-        vec![CardCode::new(DEDUCTION)],
+        vec![CardCode::new(deduction::CODE)],
         "uncommitted card stays in hand",
     );
     assert_eq!(result.state.locations[&HERE].clues, 1);

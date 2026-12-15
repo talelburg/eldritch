@@ -17,21 +17,20 @@
 //! Runs against `cards::TEST_REGISTRIES`, whose scenario registry is empty, so
 //! the scenario symbols initiate no chaos symbol effect of their own and every
 //! symbol modifies the test by `+0`.
+//!
+//! Machete 01020 is the other single-`Hand` asset: *"\[action\]: <b>Fight.</b>
+//! You get +1 \[combat\] for this attack. …"*
 
+use cards::impls::{baseball_bat, machete};
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, SkillKind, Zone,
+    CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, SkillKind, Zone,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
+use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
-const BASEBALL_BAT: &str = "01074";
-/// Machete 01020, a single-`Hand` asset: *"\[action\]: <b>Fight.</b> You get +1
-/// \[combat\] for this attack. …"*
-const MACHETE: &str = "01020";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 const ENEMY: EnemyId = EnemyId(100);
@@ -48,7 +47,7 @@ fn board(combat: i8, token: ChaosToken) -> GameState {
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Combat, combat)
-                .in_play([BASEBALL_BAT]),
+                .in_play([baseball_bat::CODE]),
         )
         .with_location(test_support::location(HERE))
         .with_enemy(enemy.engaged_with(INV))
@@ -59,14 +58,8 @@ fn board(combat: i8, token: ChaosToken) -> GameState {
 
 /// Swing the Bat, committing nothing, and come back to the turn menu.
 fn swing(combat: i8, token: ChaosToken) -> TestSession {
-    let state = board(combat, token);
-    let bat = state.in_play(INV, BASEBALL_BAT);
-    let session = TestSession::new(state, TEST_REGISTRIES)
-        .take(&TurnAction::ActivateAbility {
-            investigator: INV,
-            source: AbilitySource::InPlay(bat),
-            address: AbilityAddress::Printed(0),
-        })
+    let session = TestSession::new(board(combat, token), TEST_REGISTRIES)
+        .activate(INV, baseball_bat::CODE, 0)
         .commit(&[]);
     session.assert_at_turn_menu(INV);
     session
@@ -76,7 +69,7 @@ fn bat_in_play(state: &GameState) -> bool {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|c| c.code == CardCode::new(BASEBALL_BAT))
+        .any(|c| c.code == CardCode::new(baseball_bat::CODE))
 }
 
 #[test]
@@ -110,13 +103,13 @@ fn a_skull_discards_the_bat_after_the_attack_resolves() {
         },
         Event::EnemyDamaged { amount: 2, .. },
         Event::CardDiscarded { code, from: Zone::InPlay, to: DiscardPile::Investigator(INV) }
-            if *code == CardCode::new(BASEBALL_BAT),
+            if *code == CardCode::new(baseball_bat::CODE),
         Event::SkillTestEnded { .. },
     );
     assert!(!bat_in_play(session.state()));
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(BASEBALL_BAT)]
+        vec![CardCode::new(baseball_bat::CODE)]
     );
 }
 
@@ -126,7 +119,7 @@ fn an_auto_fail_discards_the_bat_after_the_failed_attack() {
     assert_event_sequence!(
         session.events(),
         Event::SkillTestFailed { .. },
-        Event::CardDiscarded { code, .. } if *code == CardCode::new(BASEBALL_BAT),
+        Event::CardDiscarded { code, .. } if *code == CardCode::new(baseball_bat::CODE),
         Event::SkillTestEnded { .. },
     );
     assert_no_event!(session.events(), Event::EnemyDamaged { .. });
@@ -162,18 +155,15 @@ fn the_bat_takes_both_hand_slots() {
             seat(1)
                 .at(HERE)
                 .resources(20)
-                .in_play([MACHETE])
-                .hand([BASEBALL_BAT]),
+                .in_play([machete::CODE])
+                .hand([baseball_bat::CODE]),
         )
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .session()
-        .take(&TurnAction::PlayCard {
-            investigator: INV,
-            source: PlaySource::Hand(0),
-        });
+        .play(INV, baseball_bat::CODE);
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert!(bat_in_play(session.state()));
-    assert_eq!(inv.discard, vec![CardCode::new(MACHETE)]);
+    assert_eq!(inv.discard, vec![CardCode::new(machete::CODE)]);
 }

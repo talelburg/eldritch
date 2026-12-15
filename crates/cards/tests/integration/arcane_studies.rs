@@ -16,6 +16,7 @@
 //! into the next test). This file pins what differs: the two stats, and the
 //! unlimited repeat the ruling grants.
 
+use cards::impls::arcane_studies;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::OptionTarget;
@@ -25,7 +26,6 @@ use game_core::state::{
 };
 use game_core::test_support::{seat, BoardLookup as _, TestSession};
 
-const ARCANE_STUDIES: &str = "01062";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The printed order of Arcane Studies' two `[fast]` abilities.
@@ -37,14 +37,14 @@ const INTELLECT_ABILITY: usize = 1;
 fn with_arcane_studies(resources: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).resources(resources).in_play([ARCANE_STUDIES]))
+        .with_seat(seat(1).resources(resources).in_play([arcane_studies::CODE]))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
 }
 
 fn arcane_studies(state: &GameState) -> OptionTarget {
-    state.card(INV, ARCANE_STUDIES)
+    state.card(INV, arcane_studies::CODE)
 }
 
 /// Run a `skill` test at `difficulty`, buying `ability` `times` times at the
