@@ -15,7 +15,7 @@ use game_core::state::{
     Owner, Phase, Status, Zone,
 };
 use game_core::test_support;
-use game_core::test_support::{location, seat, TestSession};
+use game_core::test_support::{location, seat, seat_roster, TestSession};
 use scenarios::the_gathering;
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -28,18 +28,12 @@ fn setup_and_seat() -> GameState {
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
-    // seat_and_open rests at the mulligan; the session settles there.
-    let session = TestSession::new(
-        engine::seat_and_open(
-            the_gathering::setup(),
-            &roster,
-            0,
-            scenarios::TEST_REGISTRIES,
-        )
-        .state,
+    let session = seat_roster(
+        the_gathering::setup(),
+        &roster,
         scenarios::TEST_REGISTRIES,
-    )
-    .choose_from_hand(&[]);
+        None,
+    );
     session.assert_at_turn_menu(INV);
     session.finish().state
 }

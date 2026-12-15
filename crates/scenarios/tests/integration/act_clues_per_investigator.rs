@@ -17,7 +17,7 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{CardCode, GameState, InvestigatorId};
-use game_core::test_support::TestSession;
+use game_core::test_support::{seat_roster, TestSession};
 use scenarios::the_gathering;
 
 const ROLAND: InvestigatorId = InvestigatorId(1);
@@ -37,18 +37,15 @@ fn seated_pair() -> GameState {
             random_basic_weaknesses: 0,
         })
         .collect();
-    let opened = engine::seat_and_open(
+    seat_roster(
         the_gathering::setup(),
         &roster,
-        0,
         scenarios::TEST_REGISTRIES,
-    );
-    TestSession::new(opened.state, scenarios::TEST_REGISTRIES)
-        .choose_from_hand(&[])
-        .choose_from_hand(&[])
-        .choose_turn(ROLAND)
-        .finish()
-        .state
+        None,
+    )
+    .choose_turn(ROLAND)
+    .finish()
+    .state
 }
 
 fn give_clues(state: &mut GameState, investigator: InvestigatorId, clues: u8) {

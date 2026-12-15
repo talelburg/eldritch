@@ -61,7 +61,7 @@ use card_dsl::card_data::CardType;
 use cards::TEST_REGISTRIES;
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{self, InputKind};
+use game_core::engine::InputKind;
 use game_core::event::Event;
 use game_core::state::{
     CardCode, CardInPlay, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId,
@@ -95,7 +95,7 @@ const INV2: InvestigatorId = InvestigatorId(2);
 /// the corpus rather than transcribed, so a snapshot refresh cannot silently
 /// invalidate the "no agenda ever advances" premise in the module docs. No
 /// investigators — callers supply the roster to
-/// [`seat_and_open`](engine::seat_and_open), whose setup shuffles the
+/// [`seat_and_open`](game_core::engine::seat_and_open), whose setup shuffles the
 /// encounter deck. The Attic is [`ATTIC_ID`], unrevealed until
 /// `seat_and_open` places the roster there.
 ///
@@ -116,8 +116,8 @@ fn board(encounter: &[&str]) -> GameState {
         .build()
 }
 
-/// Seat `roster` on `state` through `seat_and_open`, and keep every opening
-/// hand at the mulligan, which leaves the session at step 2.2: the sole
+/// Seat `investigators` on `state` with empty decks, keeping every opening
+/// hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which leaves the session at step 2.2: the sole
 /// investigator's turn menu, or with more seated the lead's choice of who goes
 /// first.
 fn seat_keeping_hands(state: GameState, investigators: &[&str]) -> TestSession {
@@ -129,13 +129,7 @@ fn seat_keeping_hands(state: GameState, investigators: &[&str]) -> TestSession {
             random_basic_weaknesses: 0,
         })
         .collect();
-    let session = TestSession::new(
-        engine::seat_and_open(state, &roster, 0, TEST_REGISTRIES).state,
-        TEST_REGISTRIES,
-    );
-    investigators
-        .iter()
-        .fold(session, |session, _| session.choose_from_hand(&[]))
+    test_support::seat_roster(state, &roster, TEST_REGISTRIES, None)
 }
 
 /// Build the standard single-investigator sequence up to the point

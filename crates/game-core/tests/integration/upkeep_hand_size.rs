@@ -72,16 +72,14 @@ fn roster() -> Vec<RosterEntry> {
 
 const INV: InvestigatorId = InvestigatorId(1);
 
-/// Seat the roster with `seat_and_open`, close the mulligan keeping the hand,
+/// Seat the roster keeping the hand (`seat_roster`),
 /// and pad the sole investigator's hand to [`PADDED_HAND`] with opaque filler:
 /// Investigation, round 1, at the turn menu. The padding has no step that
 /// makes it, so the opened state is edited and settled again.
 fn opened_with_a_padded_hand() -> TestSession {
-    let opened = game_core::engine::seat_and_open(setup(), &roster(), 0, TEST_REGISTRIES);
-    let mut state = TestSession::new(opened.state, TEST_REGISTRIES)
-        .choose_from_hand(&[])
-        .state()
-        .clone();
+    let mut state = test_support::seat_roster(setup(), &roster(), TEST_REGISTRIES, None)
+        .finish()
+        .state;
     let inv = state.investigators.get_mut(&INV).unwrap();
     while inv.hand.len() < PADDED_HAND {
         inv.hand.push(CardCode::new(format!("{PREFIX}filler")));

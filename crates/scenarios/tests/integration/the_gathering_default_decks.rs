@@ -20,14 +20,14 @@
 
 use cards::decks::{self, DefaultDeck, WeaknessChoice};
 use game_core::engine::enumerate::{PlaySource, TurnAction};
-use game_core::engine::{self, OptionTarget, Registries};
+use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState,
     InvestigatorId, Phase, SkillKind, Zone,
 };
-use game_core::test_support::{BoardLookup as _, TestSession};
+use game_core::test_support::{seat_roster, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_event_sequence};
 use scenarios::the_gathering;
 
@@ -58,8 +58,7 @@ fn seated(deck: &DefaultDeck) -> TestSession {
     state.encounter_deck.push_back(CardCode::new("01166"));
 
     let roster = [deck.roster_entry(WeaknessChoice::Fixed)];
-    let started = engine::seat_and_open(state, &roster, 0, REGISTRIES);
-    let session = TestSession::new(started.state, REGISTRIES).choose_from_hand(&[]);
+    let session = seat_roster(state, &roster, REGISTRIES, None);
     // The module doc's claim: the shuffle leaves the fixed weakness deep in the
     // deck, below the one upkeep draw a walk makes.
     let weakness = CardCode::new(deck.weakness);

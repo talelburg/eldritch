@@ -135,11 +135,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// window it opens closed keeping the whole hand: Investigation, round 1, at
 /// `INV`'s turn menu. Neither test asserts on the events the close emits.
 fn opened() -> TestSession {
-    let session = TestSession::new(
-        game_core::engine::seat_and_open(setup(), &roster(), 0, registries()).state,
-        registries(),
-    )
-    .choose_from_hand(&[]);
+    let session = test_support::seat_roster(setup(), &roster(), registries(), None);
     assert_eq!(session.state().phase, Phase::Investigation);
     session
 }

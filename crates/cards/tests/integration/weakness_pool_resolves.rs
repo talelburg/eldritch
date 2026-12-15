@@ -30,9 +30,9 @@ use std::collections::BTreeSet;
 use cards::{decks, REGISTRIES};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{self, EngineOutcome, OptionTarget};
+use game_core::engine::OptionTarget;
 use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner};
-use game_core::test_support::{location, TestSession};
+use game_core::test_support::{location, seat_roster, TestSession};
 
 const ROLAND: &str = "01001";
 /// The Study 01111, the starting location.
@@ -72,13 +72,7 @@ fn seated(seed: u64) -> (TestSession, CardCode) {
         deck: DECK.iter().map(|c| CardCode::new(*c)).collect(),
         random_basic_weaknesses: 1,
     }];
-    let opened = engine::seat_and_open(board(seed), &roster, 0, REGISTRIES);
-    assert!(
-        matches!(opened.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seed {seed}: seating opens the mulligan prompt, got {:?}",
-        opened.outcome
-    );
-    let session = TestSession::new(opened.state, REGISTRIES).choose_from_hand(&[]);
+    let session = seat_roster(board(seed), &roster, REGISTRIES, None);
     session.assert_at_turn_menu(BEARER);
     let deck = &session.state().investigators[&BEARER].deck;
     assert_eq!(deck.len(), 1, "seed {seed}: the weakness alone is left");

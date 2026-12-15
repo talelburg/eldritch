@@ -9,15 +9,13 @@
 
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{
-    ApplyResult, EngineOutcome, InputKind, OptionId, OptionTarget, PromptNature,
-};
+use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, PromptNature};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, EliminationCause, GameState, InvestigatorId, Phase, Status,
 };
-use game_core::test_support::{enemy, TestSession};
+use game_core::test_support::{enemy, seat_roster, TestSession};
 use game_core::{assert_event, assert_no_event};
 use scenarios::the_gathering;
 
@@ -43,15 +41,7 @@ fn seated_roland() -> GameState {
         deck: vec![CardCode::new("01088"); 8],
         random_basic_weaknesses: 0,
     }];
-    // seat_and_open opens the mulligan prompt; the session settles at it, and
-    // Roland keeps his opening hand before the turn's actions begin.
-    let started = game_core::engine::seat_and_open(state, &roster, 0, scenarios::TEST_REGISTRIES);
-    let session = TestSession::new(started.state, scenarios::TEST_REGISTRIES);
-    assert!(
-        matches!(session.prompt().kind, InputKind::PickMultiple(_)),
-        "seat_and_open opens the mulligan prompt"
-    );
-    let session = session.choose_from_hand(&[]);
+    let session = seat_roster(state, &roster, scenarios::TEST_REGISTRIES, None);
     session.assert_at_turn_menu(INV);
     session.finish().state
 }
