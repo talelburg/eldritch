@@ -19,9 +19,9 @@ use card_dsl::dsl::{
 };
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
+use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{
-    EngineOutcome, EvalContext, InputKind, OptionId, OptionTarget, PromptNature, Registries,
-    Responder,
+    EngineOutcome, InputKind, OptionId, OptionTarget, PromptNature, Registries, Responder,
 };
 use game_core::event::Event;
 use game_core::state::{
@@ -1083,10 +1083,7 @@ fn resolve_at_the_turn_menu_comes_back_to_the_menu() {
 /// and the session is back at the turn menu.
 #[test]
 fn resolve_rests_at_the_effects_prompt_and_answering_it_finishes_the_effect() {
-    let session = board().open_turn(INV).session().resolve(
-        INV,
-        &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
-    );
+    let session = board().open_turn(INV).session().resolve(INV, &select());
     assert_eq!(session.prompt().nature, PromptNature::Selection);
     assert_eq!(session.offered_at(&OptionTarget::Enemy(FIRST)), 1);
     assert_eq!(session.offered_at(&OptionTarget::Enemy(SECOND)), 1);
@@ -1098,27 +1095,29 @@ fn resolve_rests_at_the_effects_prompt_and_answering_it_finishes_the_effect() {
     session.assert_at_turn_menu(INV);
 }
 
-/// An effect that writes and then rejects is rolled back whole: the resource
-/// its first step gained is gone, no event is added, the prompt still stands,
-/// and `expect_rejected` reads the reason. "Each investigator" outside a
-/// for-each has no one to name, so the second step rejects.
+/// An effect that writes and then rejects is rolled back whole: the state is
+/// byte-identical to before (the resource its first step gained is gone), no
+/// event is added, the prompt still stands, and `expect_rejected` reads the
+/// reason. "Each investigator" outside a for-each has no one to name, so the
+/// second step rejects.
 #[test]
 fn resolve_of_a_rejecting_effect_rolls_back_state_and_events() {
     let session = board().open_turn(INV).session();
-    let events_before = session.events().len();
+    let events_before = session.events().to_vec();
 
-    let session = session.resolve(
-        INV,
-        &dsl::seq([
-            dsl::gain_resources(InvestigatorTarget::You, 1),
-            dsl::gain_resources(InvestigatorTarget::Each, 1),
-        ]),
-    );
+    let reason = session.assert_rejects(|s| {
+        let s = s.resolve(
+            INV,
+            &dsl::seq([
+                dsl::gain_resources(InvestigatorTarget::You, 1),
+                dsl::gain_resources(InvestigatorTarget::Each, 1),
+            ]),
+        );
+        assert_eq!(s.events(), events_before, "no event is added");
+        s
+    });
 
-    assert!(!session.expect_rejected().is_empty());
-    assert_eq!(resources_of(&session, INV), 5);
-    assert_eq!(session.events().len(), events_before);
-    session.assert_at_turn_menu(INV);
+    assert!(!reason.is_empty());
 }
 
 /// Resolved at a resting commit window, the effect reads the test in flight
