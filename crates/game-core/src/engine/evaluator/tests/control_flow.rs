@@ -32,7 +32,7 @@ fn at_commit_window_of(kind: SkillTestKind) -> TestSession {
             enemy: ENEMY,
         }),
         SkillTestKind::Plain => session.test_skill(INV, SkillKind::Willpower, 2),
-        other => unreachable!("no test here starts a {other:?} test"),
+        SkillTestKind::Evade => unreachable!("no test here starts an Evade test"),
     };
     assert_eq!(session.state().current_skill_test().unwrap().kind, kind);
     session
