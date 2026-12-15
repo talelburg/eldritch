@@ -154,7 +154,6 @@ fn another_investigators_spell_offers_nothing() {
                     .in_play([heirloom_of_hyperborea::CODE])
                     .deck([guts::CODE]),
             )
-            .with_seating([INV, INV2])
             .open_turn(INV)
             .build(),
         TEST_REGISTRIES,

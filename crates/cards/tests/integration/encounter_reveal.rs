@@ -61,7 +61,6 @@ fn drawing(encounter_deck: &[&str]) -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(STUDY_ID).as_card(codes::STUDY))
         .with_seat(seat(1).at(STUDY_ID))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,

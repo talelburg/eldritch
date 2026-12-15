@@ -90,7 +90,6 @@ fn drawn(treachery: &str, hand: &[&str]) -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(guarded(1).hand(hand.iter().copied()).resources(5))
-        .with_seating([INV])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,

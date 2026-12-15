@@ -74,7 +74,6 @@ fn drawing_flesh_eater(seated: &[InvestigatorId]) -> (TestSession, LocationId) {
                 .with_location(location(ATTIC_ID).as_card(attic::CODE)),
             |builder, id| builder.with_seat(seat(id.0).at(ATTIC_ID)),
         )
-        .with_seating(seated.iter().copied())
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,

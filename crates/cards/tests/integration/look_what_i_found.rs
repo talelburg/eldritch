@@ -120,7 +120,6 @@ fn another_investigators_failure_does_not_offer_it() {
                 .hand([look_what_i_found::CODE]),
         )
         .with_seat(seat(2).at(HERE).skill(SkillKind::Intellect, 2))
-        .with_seating([INV, OTHER])
         .with_location(test_support::location(HERE).shroud(4).clues(3))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(OTHER)

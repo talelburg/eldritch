@@ -233,7 +233,6 @@ fn not_playable_in_another_investigators_turn() {
     let other = InvestigatorId(2);
     let window = board([location(THERE)], [])
         .with_seat(seat(2).at(HERE).hand([magnifying_glass::CODE]).resources(1))
-        .with_seating([INV, other])
         .with_phase(Phase::Investigation)
         .with_active_investigator(other)
         .with_phase_anchor(InvestigationPhaseFrame::at(InvestigationResume::TurnBegins))
@@ -324,11 +323,7 @@ fn the_move_fires_leave_and_enter_timing() {
 fn the_disengaged_enemy_engages_whoever_stays_before_the_attics_horror() {
     let ghoul = EnemyId(100);
     let (session, attic) = with_attic(
-        session(
-            board([], [enemy(ghoul.0)])
-                .with_seat(seat(2).at(HERE))
-                .with_seating([INV, INV2]),
-        ),
+        session(board([], [enemy(ghoul.0)]).with_seat(seat(2).at(HERE))),
         &[],
     );
     let session = session.take(&PLAY);
@@ -357,12 +352,7 @@ fn the_disengaged_enemy_engages_whoever_stays_before_the_attics_horror() {
 /// `glossary/Prey.md`, *"if multiple investigators are tied in meeting these
 /// instructions, the lead investigator may decide among them"*.
 fn staying_beside_inv2_with(engaged: &[EnemyId]) -> TestSession {
-    session(
-        board([], engaged.iter().map(|id| enemy(id.0)))
-            .with_seat(seat(2).at(HERE))
-            .with_seating([INV, INV2]),
-    )
-    .take(&PLAY)
+    session(board([], engaged.iter().map(|id| enemy(id.0))).with_seat(seat(2).at(HERE))).take(&PLAY)
 }
 
 #[test]

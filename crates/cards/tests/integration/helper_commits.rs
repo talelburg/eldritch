@@ -72,7 +72,6 @@ fn board_with_roland(roland: Seat, daisy: Seat) -> GameStateBuilder {
         .with_seat(roland)
         .with_seat(daisy)
         .with_location(location(HERE))
-        .with_seating([ROLAND, DAISY])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(ROLAND)
 }
@@ -219,7 +218,6 @@ const AGNES: InvestigatorId = InvestigatorId(3);
 fn board_with_two_helpers(daisy: &[&str], agnes: &[&str]) -> GameStateBuilder {
     board(seat(2).at(HERE).hand(daisy.iter().copied()))
         .with_seat(seat(3).at(HERE).hand(agnes.iter().copied()))
-        .with_seating([ROLAND, DAISY, AGNES])
         .with_lead(AGNES)
 }
 

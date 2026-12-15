@@ -37,7 +37,6 @@ fn roland_defeats_an_enemy(status: Status) -> TestSession {
         .with_seat(seat(1).as_card(roland_banks::CODE).at(HERE).status(status))
         .with_seat(seat(2).at(HERE))
         .with_location(study)
-        .with_seating([SEAT_1, SEAT_2])
         .open_turn(SEAT_2)
         .session()
         .fire_at(TimingEvent::EnemyDefeated {
@@ -85,7 +84,6 @@ fn barrier_table_with_seat_1_eliminated() -> TestSession {
         // A spare deck card so Upkeep step 4.4's draw has something to take.
         .with_seat(seat(2).at(HALLWAY).clues(6).deck([emergency_cache::CODE]))
         .with_location(location(HALLWAY).as_card(codes::HALLWAY))
-        .with_seating([SEAT_1, SEAT_2])
         .open_turn(SEAT_2)
         .with_act_deck([the_barrier::CODE])
         .session()

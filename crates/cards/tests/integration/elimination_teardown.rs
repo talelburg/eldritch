@@ -103,9 +103,8 @@ fn grasping_hands_board(investigator: Seat, survivor: bool) -> GameStateBuilder 
         builder
             .with_location(test_support::location(ELSEWHERE))
             .with_seat(seat(2).at(ELSEWHERE).deck([emergency_cache::CODE]))
-            .with_seating([INV, SURVIVOR])
     } else {
-        builder.with_seating([INV])
+        builder
     };
     builder
         .with_phase(Phase::Mythos)
@@ -655,7 +654,6 @@ fn daisy_eliminated_beside_her_detective(token: ChaosToken, detective_damage: u8
                 .deck(["filler1"]),
         )
         .with_seat(seat(ROLAND_ID.0).as_card(roland_banks::CODE).at(HERE))
-        .with_seating([BEARER, ROLAND_ID])
         .with_enemy(
             test_support::enemy(DETECTIVE)
                 .as_card(stubborn_detective::CODE)

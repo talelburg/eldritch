@@ -158,7 +158,6 @@ fn it_chains_with_psychosis_until_defeat() {
                 .threat_area([psychosis::CODE, hypochondria::CODE]),
         )
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, NEIGHBOUR])
         .open_turn(INV)
         .session()
         .take_horror(INV, 1);

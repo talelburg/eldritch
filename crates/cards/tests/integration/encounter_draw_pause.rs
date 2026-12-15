@@ -59,7 +59,6 @@ fn mythos_draw(seats: Vec<Seat>, encounter: &[&str], interactive: bool) -> TestS
             GameStateBuilder::with_seat,
         )
         .with_location(location(HERE))
-        .with_seating(ids.clone())
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
@@ -187,7 +186,6 @@ fn the_ghoul_rise_of_the_ghouls_draws_is_shown_to_the_lead_before_it_spawns() {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE))
-        .with_seating([INV])
         .ending_upkeep_phase()
         .with_agenda_deck([rise_of_the_ghouls::CODE, theyre_getting_out::CODE])
         .with_agenda_doom(6)

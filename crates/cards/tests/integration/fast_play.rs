@@ -97,7 +97,6 @@ fn a_turn_begins_window(b: Seat) -> TestSession {
         .with_location(study)
         .with_seat(seat(1).hand([magnifying_glass::CODE]))
         .with_seat(b)
-        .with_seating([A, B])
         .with_phase(Phase::Investigation)
         .with_active_investigator(A)
         .with_phase_anchor(InvestigationPhaseFrame::at(InvestigationResume::TurnBegins))
@@ -138,8 +137,7 @@ fn fast_asset_playable_by_owner_during_permissive_window() {
     let window = mythos_after_draws_window(
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
-            .with_seat(seat(1).resources(5).hand([magnifying_glass::CODE]))
-            .with_seating([A]),
+            .with_seat(seat(1).resources(5).hand([magnifying_glass::CODE])),
     )
     .session();
     // The window offers the play, and picking it plays the card.
@@ -233,7 +231,6 @@ fn board_with_beat_cop(moment: fn(GameStateBuilder) -> GameStateBuilder) -> Game
             .with_registries(TEST_REGISTRIES)
             .with_seat(seat(1))
             .with_seat(seat(2).at(HERE).in_play([beat_cop::CODE]))
-            .with_seating([A, B])
             .with_location(test_support::location(HERE))
             .with_enemy(enemy)
             .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)])),
@@ -297,7 +294,6 @@ fn a_fast_play_clears_an_earlier_pass_in_the_window() {
             .with_registries(TEST_REGISTRIES)
             .with_seat(seat(1).at(HERE).in_play([beat_cop::CODE]))
             .with_seat(seat(2).at(HERE).in_play([beat_cop::CODE]))
-            .with_seating([A, B])
             .with_location(test_support::location(HERE))
             .with_enemy(enemy)
             .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)])),
@@ -353,8 +349,7 @@ fn fast_event_play_only_during_turn_rejected_outside_investigation() {
                     .at(HERE)
                     .hand([working_a_hunch::CODE, magnifying_glass::CODE]),
             )
-            .with_location(location)
-            .with_seating([A]),
+            .with_location(location),
     )
     .session();
     assert_eq!(
@@ -407,8 +402,7 @@ fn fast_asset_rejected_by_owner_outside_investigation_with_no_window() {
     let drawing = mythos_encounter_draw(
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
-            .with_seat(seat(1).resources(5).hand([magnifying_glass::CODE]))
-            .with_seating([A]),
+            .with_seat(seat(1).resources(5).hand([magnifying_glass::CODE])),
     )
     .session();
     // No window is open: the Mythos phase rests at the encounter draw.
@@ -526,7 +520,6 @@ fn corpus_zero_action_abilities_are_offered_once_per_ability_not_once_per_card()
                     .resources(5)
                     .in_play([hyperawareness::CODE, physical_training::CODE]),
             )
-            .with_seating([A])
             .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)])),
     )
     .session()

@@ -305,7 +305,6 @@ fn another_investigators_defeat_does_not_offer_evidence() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(holding_evidence())
         .with_seat(seat(2).at(HERE))
-        .with_seating([INV, OTHER])
         .with_enemy(
             test_support::enemy(ENEMY)
                 .fight(1)

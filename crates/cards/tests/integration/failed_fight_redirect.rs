@@ -82,7 +82,6 @@ fn hallway_on_turn(
         .with_location(location(HALLWAY))
         .with_seat(agnes)
         .with_seat(roland)
-        .with_seating([AGNES, ROLAND])
         .with_enemy(priest)
         .open_turn(active)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))

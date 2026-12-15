@@ -59,7 +59,6 @@ fn board(friend_at: LocationId, active: InvestigatorId) -> TestSession {
                 .threat_area([hospital_debts::CODE]),
         )
         .with_seat(seat(2).at(friend_at).actions(3).resources(5))
-        .with_seating([SKIDS, FRIEND])
         .open_turn(active)
         .session()
 }
@@ -119,7 +118,6 @@ fn revelation_puts_it_into_the_drawers_threat_area() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
         .with_location(test_support::location(HERE))
-        .with_seating([SKIDS])
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,

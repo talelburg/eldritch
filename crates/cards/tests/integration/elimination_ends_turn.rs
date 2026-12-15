@@ -27,7 +27,6 @@ use crate::common::attacker;
 use cards::impls::emergency_cache;
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::scenario::ScenarioEnding;
@@ -42,33 +41,29 @@ const HERE: LocationId = LocationId(101);
 const ELSEWHERE: LocationId = LocationId(102);
 
 /// Investigator 1 on 7 damage (one attack of opportunity from dead), engaged,
-/// holding Emergency Cache, with the open turn. `seating` decides whether the
-/// rotation has anyone left to hand the turn to; the survivor is seated only
-/// when it names them.
+/// holding Emergency Cache, with the open turn. `seating` is the seats in
+/// player order, and decides whether the rotation has anyone left to hand the
+/// turn to; the survivor is seated only when it names them.
 fn board(seating: &[InvestigatorId]) -> GameStateBuilder {
     let builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
-        .with_location(test_support::location(ELSEWHERE))
-        // 7 + 3 ≥ 8 = max_health
-        .with_seat(seat(1).at(HERE).hand([emergency_cache::CODE]).harm(7, 0));
-    let builder = if seating.contains(&SURVIVOR) {
-        builder.with_seat(seat(2).at(ELSEWHERE))
-    } else {
-        builder
-    };
-    builder
-        .with_seating(seating.iter().copied())
+        .with_location(test_support::location(ELSEWHERE));
+    seating
+        .iter()
+        .fold(builder, |builder, &id| match id {
+            // 7 + 3 ≥ 8 = max_health
+            DYING => builder.with_seat(seat(1).at(HERE).hand([emergency_cache::CODE]).harm(7, 0)),
+            SURVIVOR => builder.with_seat(seat(2).at(ELSEWHERE)),
+            other => panic!("no seat {other:?} on this board"),
+        })
         .open_turn(DYING)
         .with_enemy(attacker(7, 3, 0).health(5).engaged_with(DYING))
 }
 
 /// Play Emergency Cache, provoking the lethal attack of opportunity.
 fn play_into_the_lethal_aoo(board: GameStateBuilder) -> TestSession {
-    board.session().take(&TurnAction::PlayCard {
-        investigator: DYING,
-        source: PlaySource::Hand(0),
-    })
+    board.session().play(DYING, emergency_cache::CODE)
 }
 
 #[test]
