@@ -24,8 +24,8 @@ use game_core::engine::{EngineOutcome, MoveHorrorError, NativeCx, OptionTarget, 
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, CardInstanceId, DiscardPile, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    Zone,
+    AbilitySource, CardCode, CardInstanceId, DiscardPile, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Zone,
 };
 use game_core::test_support::{
     self, horror, seat, test_investigator_card, AnyKind, BoardLookup as _, MockRegistry, Seat,
@@ -37,9 +37,11 @@ use game_core::{assert_event, assert_no_event};
 /// shape Agnes Baker 01004's prints: the harm-keyed trigger a move must not
 /// reach.
 const WATCHER: &str = "_mh_harm_watcher";
-/// An asset with no sanity value, whose `[action]` moves 1 horror from itself
-/// to its controller's investigator card.
+/// An asset with no sanity value. [`MOVE_TO_CONTROLLER`] resolved with it as
+/// the source moves 1 horror from it to its controller's investigator card.
 const VESSEL: &str = "_mh_vessel";
+/// The native that moves 1 horror from its ability's source to its controller.
+const MOVE_TO_CONTROLLER: &str = "test:move-horror";
 /// An asset with sanity 2.
 const WARD: &str = "_mh_ward";
 
@@ -101,10 +103,7 @@ fn registries() -> Registries {
                 )]
             })
             .with_card(asset(VESSEL, None))
-            .with_abilities(VESSEL, || {
-                vec![dsl::activated(1, vec![], dsl::native("test:move-horror"))]
-            })
-            .with_native_effect("test:move-horror", move_to_controller)
+            .with_native_effect(MOVE_TO_CONTROLLER, move_to_controller)
             .with_card(asset(WARD, Some(2)))
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,
@@ -187,7 +186,10 @@ fn horror_moved_to_the_watcher_offers_no_reaction() {
     let vessel = state.in_play(INV, VESSEL);
     let watcher = investigator_card(&state);
 
-    let session = TestSession::new(state, registries()).activate(INV, VESSEL, 0);
+    let session = TestSession::new(state, registries()).resolve_in(
+        EvalContext::for_controller_with_source(INV, AbilitySource::InPlay(vessel)),
+        &dsl::native(MOVE_TO_CONTROLLER),
+    );
 
     assert_eq!(session.rejection(), None);
     session.assert_at_turn_menu(INV);

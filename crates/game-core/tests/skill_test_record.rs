@@ -16,8 +16,8 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, Cost, Determination, IntExpr, Quantity, TokenOutcome};
-use game_core::engine::{OptionTarget, Registries};
+use card_dsl::dsl::{self, Determination, IntExpr, Quantity, TokenOutcome};
+use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::{
     ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx,
@@ -26,16 +26,11 @@ use game_core::state::{
     ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, RevealedToken,
     SkillKind, TokenResolution,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession, TEST_INV};
+use game_core::test_support::{self, seat, MockRegistry, TestSession, TEST_INV};
 
 const SCENARIO: &str = "skill-test-record-mock";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
-
-/// Mock asset: `[fast] Spend 1 resource: this skill test is automatically
-/// successful.` Activated at ST.1, it latches the determination before the
-/// draw, so ST.3 is skipped.
-const AUTO_SUCCEED: &str = "MOCK-AS";
 
 /// The mock symbol table: a `[skull]` is `+1 for each clue on your location`,
 /// a live modifier, so the announced number is the one evaluated at reveal.
@@ -71,44 +66,31 @@ fn registries() -> Registries {
             // The fixture investigator's elder sign: a flat +2. A synthetic
             // sign (ADR 0016) models the primitive, not a printed card.
             .with_abilities(TEST_INV, || vec![dsl::elder_sign(IntExpr::Lit(2))])
-            .with_abilities(AUTO_SUCCEED, || {
-                vec![dsl::activated(
-                    0,
-                    vec![Cost::Resources(1)],
-                    dsl::auto_resolve(Determination::AutomaticSuccess),
-                )]
-            })
             .build(),
         scenarios: &ScenarioRegistry { module_for },
     });
     *REGISTRIES
 }
 
-/// A willpower-3 investigator at `HERE` (holding two clues), with an in-play
-/// instance of each code in `in_play`, drawing only `token`, on their open
-/// turn, with the post-ST.6 acknowledge on so the test pauses there.
-fn board(token: ChaosToken, in_play: &[&str]) -> GameState {
-    let state = GameStateBuilder::new()
+/// A willpower-3 investigator at `HERE` (holding two clues), drawing only
+/// `token`, on their open turn, with the post-ST.6 acknowledge on so the test
+/// pauses there.
+fn board(token: ChaosToken) -> GameState {
+    GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(
-            seat(1)
-                .skill(SkillKind::Willpower, 3)
-                .at(HERE)
-                .in_play(in_play.iter().copied()),
-        )
+        .with_seat(seat(1).skill(SkillKind::Willpower, 3).at(HERE))
         .with_location(test_support::location(HERE).clues(2))
         .with_chaos_bag(ChaosBag::new([token]))
         .with_scenario_id(ScenarioId::new(SCENARIO))
         .open_turn(INV)
         .with_interactive_acknowledge(true)
-        .build();
-    state
+        .build()
 }
 
 /// Run a difficulty-1 willpower test drawing `token`, committing nothing, to
 /// the post-ST.6 pause. Returns the `revealed` record and the `total`.
 fn paused_after(token: ChaosToken) -> (Option<RevealedToken>, i8) {
-    let session = TestSession::new(board(token, &[]), registries())
+    let session = TestSession::new(board(token), registries())
         .test_skill(INV, SkillKind::Willpower, 1)
         .commit(&[]);
     read_record(&session)
@@ -175,14 +157,10 @@ fn an_elder_sign_is_recorded_and_its_modifier_counts_in_the_total() {
 /// skill value: only the difficulty is substituted to 0.
 #[test]
 fn a_skipped_draw_records_no_token() {
-    let state = board(ChaosToken::Numeric(-1), &[AUTO_SUCCEED]);
-    let card = state.in_play(INV, AUTO_SUCCEED);
-    let session = TestSession::new(state, registries())
+    let session = TestSession::new(board(ChaosToken::Numeric(-1)), registries())
         .test_skill(INV, SkillKind::Willpower, 9)
-        .pick(OptionTarget::CardInstance(card))
-        .skip()
-        .commit(&[])
-        .skip();
+        .resolve(INV, &dsl::auto_resolve(Determination::AutomaticSuccess))
+        .commit(&[]);
     let (revealed, total) = read_record(&session);
     assert_eq!(revealed, None);
     assert_eq!(total, 3);

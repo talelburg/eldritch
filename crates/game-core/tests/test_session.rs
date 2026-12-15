@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
-    self, Ability, Cost, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
+    self, Ability, Cost, Effect, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
     InvestigatorTarget, LocationTarget, SkillTestKind,
 };
 use game_core::action::{Action, InputResponse, PlayerAction};
@@ -35,17 +35,11 @@ use game_core::test_support::{
 };
 use game_core::{assert_event, assert_event_count};
 
-/// `[action]: Deal 1 damage to an enemy at your location.` — a choice among
-/// board entities, so a Selection whose options anchor to the enemies.
-const SELECT: &str = "_ts_select";
 /// `[action]: Choose one — gain 1 resource, or gain 2 resources.` — two
 /// alternatives printed on one card, so a Decision.
 const DECIDE: &str = "_ts_decide";
 /// `[free]: Gain 1 resource.` — a 0-action ability, which a Fast window offers.
 const FREE: &str = "_ts_free";
-/// `[action]: Heal 1 damage from an investigator at your location.` — a choice
-/// among investigators, whose options anchor to each investigator's card.
-const HEAL: &str = "_ts_heal";
 /// `[free]: Gain 1 resource.` and `[free]: Gain 2 resources.` — two abilities
 /// printed on one card, which a Fast window offers on the same anchor.
 const TWO_FREE: &str = "_ts_two_free";
@@ -142,13 +136,6 @@ fn registries() -> Registries {
         cards: with_play_and_activate_probes(MockRegistry::new())
             .with_card(asset(SOAKER, Some(2), Some(2)))
             .with_card(asset(PADDING, Some(1), None))
-            .with_abilities(SELECT, || -> Vec<Ability> {
-                vec![dsl::activated(
-                    1,
-                    vec![],
-                    dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
-                )]
-            })
             .with_abilities(DECIDE, || -> Vec<Ability> {
                 vec![dsl::activated(
                     1,
@@ -163,13 +150,6 @@ fn registries() -> Registries {
                             dsl::gain_resources(InvestigatorTarget::You, 2),
                         ),
                     ]),
-                )]
-            })
-            .with_abilities(HEAL, || -> Vec<Ability> {
-                vec![dsl::activated(
-                    1,
-                    vec![],
-                    dsl::heal_damage(InvestigatorTarget::chosen_at_your_location(), 1),
                 )]
             })
             .with_abilities(FREE, || -> Vec<Ability> {
@@ -239,10 +219,16 @@ fn gain_one_as_an_action() -> Vec<Ability> {
     )]
 }
 
-/// One investigator at `HERE` with the two action probes in play, two
-/// unengaged enemies at `HERE`, and a chaos bag of `Numeric(0)`.
+/// One investigator at `HERE` with the Decision probe in play, two unengaged
+/// enemies at `HERE`, and a chaos bag of `Numeric(0)`.
 fn board() -> GameStateBuilder {
-    board_with(&[SELECT, DECIDE])
+    board_with(&[DECIDE])
+}
+
+/// Deal 1 damage to an enemy at your location: a choice among board entities,
+/// so a Selection whose options anchor to the enemies.
+fn select() -> Effect {
+    dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1)
 }
 
 /// The turn-begins Fast window, open over the Investigation phase as the
@@ -657,7 +643,7 @@ fn take_away_from_the_turn_menu_panics() {
     let _ = board()
         .open_turn(INV)
         .session()
-        .activate(INV, SELECT, 0)
+        .resolve(INV, &select())
         .take(&TurnAction::Resource { investigator: INV });
 }
 
@@ -849,7 +835,7 @@ fn activate_away_from_the_turn_menu_panics() {
         .open_turn(INV)
         .session()
         .activate(INV, DECIDE, 0)
-        .activate(INV, SELECT, 0);
+        .activate(INV, DECIDE, 0);
 }
 
 // ---- pick ----------------------------------------------------------------
@@ -859,7 +845,7 @@ fn activate_away_from_the_turn_menu_panics() {
 /// damages it and not the first.
 #[test]
 fn pick_chooses_the_anchored_option_whatever_its_position() {
-    let session = board().open_turn(INV).session().activate(INV, SELECT, 0);
+    let session = board().open_turn(INV).session().resolve(INV, &select());
     let prompt = session.prompt();
     assert_eq!(prompt.nature, PromptNature::Selection);
     assert_eq!(
@@ -888,7 +874,7 @@ fn pick_of_an_unoffered_target_panics() {
     let _ = board()
         .open_turn(INV)
         .session()
-        .activate(INV, SELECT, 0)
+        .resolve(INV, &select())
         .pick(OptionTarget::Enemy(EnemyId(99)));
 }
 
@@ -899,12 +885,15 @@ fn pick_of_an_unoffered_target_panics() {
 fn pick_chooses_an_investigator_by_their_card() {
     let board = GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).at(HERE).harm(1, 0).in_play([HEAL]))
+        .with_seat(seat(1).at(HERE).harm(1, 0))
         .with_seat(seat(2).at(HERE).harm(1, 0))
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .session();
-    let session = board.activate(INV, HEAL, 0);
+    let session = board.resolve(
+        INV,
+        &dsl::heal_damage(InvestigatorTarget::chosen_at_your_location(), 1),
+    );
     let theirs = session.state().investigators[&InvestigatorId(2)].card_anchor();
 
     let session = session.pick(theirs);
@@ -936,7 +925,7 @@ fn pick_nth_on_a_selection_panics() {
     let _ = board()
         .open_turn(INV)
         .session()
-        .activate(INV, SELECT, 0)
+        .resolve(INV, &select())
         .pick_nth(1);
 }
 
@@ -1251,7 +1240,7 @@ fn finish_at_an_unanswered_prompt_panics() {
     let _ = board()
         .open_turn(INV)
         .session()
-        .activate(INV, SELECT, 0)
+        .resolve(INV, &select())
         .finish();
 }
 
