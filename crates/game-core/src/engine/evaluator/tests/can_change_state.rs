@@ -1,5 +1,4 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
 
 /// Regression for #495: discovering a clue at your location changes the game
 /// state only if there is a clue to discover (RR p.2).

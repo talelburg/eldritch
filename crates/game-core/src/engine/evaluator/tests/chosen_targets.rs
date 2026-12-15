@@ -1,7 +1,5 @@
 use super::*;
-use crate::test_support::{TestSession, TEST_REGISTRIES};
 
-const INV: InvestigatorId = InvestigatorId(1);
 /// Location "A".
 const A: LocationId = LocationId(1);
 /// Location "B".
@@ -11,10 +9,6 @@ const B: LocationId = LocationId(2);
 /// investigator 1's turn on.
 fn board() -> GameStateBuilder {
     GameStateBuilder::new().with_registries(TEST_REGISTRIES)
-}
-
-fn resources(session: &TestSession, id: InvestigatorId) -> u8 {
-    session.state().investigators[&id].resources
 }
 
 #[test]

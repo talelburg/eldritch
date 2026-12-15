@@ -15,7 +15,7 @@ use super::*;
 use crate::assert_event_sequence;
 use crate::engine::Registries;
 use crate::scenario::ScenarioRegistry;
-use crate::test_support::{StagedEnemy, TestSession};
+use crate::test_support::StagedEnemy;
 
 /// `[reaction]` after its controller defeats an enemy: gain 1 resource.
 const AFTER_DEFEAT_REACTION: &str = "_eb_after_defeat_reaction";
@@ -27,9 +27,6 @@ const AFTER_DISCOVERY_FORCED: &str = "_eb_after_discovery_forced";
 /// location. Drawn mid-effect, its Revelation is an effect of its own, nested
 /// in the one that drew it.
 const DEFEATING_WEAKNESS: &str = "_eb_defeating_weakness";
-
-const INV: InvestigatorId = InvestigatorId(1);
-const ENEMY: EnemyId = EnemyId(100);
 
 /// The registry the probes resolve against, with `TEST_INV` composed in for the
 /// capacity reads that dealing damage makes.
@@ -127,16 +124,12 @@ fn board(in_play: &[&str], deck: &[&str]) -> TestSession {
         .session()
 }
 
-fn resources(session: &TestSession) -> u8 {
-    session.state().investigators[&INV].resources
-}
-
 /// The `Effects.md` example's shape: the effect defeats an enemy and then gains
 /// resources, and the after-defeat reaction waits for the gain.
 #[test]
 fn an_effect_resolves_in_full_before_an_after_reaction_to_its_defeat_is_offered() {
     let session = board(&[AFTER_DEFEAT_REACTION], &[]);
-    let before = resources(&session);
+    let before = resources(&session, INV);
 
     let session = session.resolve(
         INV,
@@ -149,7 +142,7 @@ fn an_effect_resolves_in_full_before_an_after_reaction_to_its_defeat_is_offered(
     assert_eq!(session.prompt().options.len(), 1, "the reaction is offered");
     assert_event!(session.events(), Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY);
     assert_eq!(
-        resources(&session),
+        resources(&session, INV),
         before + 2,
         "both aspects resolved before the reaction is offered"
     );
@@ -160,7 +153,7 @@ fn an_effect_resolves_in_full_before_an_after_reaction_to_its_defeat_is_offered(
 #[test]
 fn a_seq_suspended_on_a_choice_resumes_with_the_earlier_defeat_still_held() {
     let session = board(&[AFTER_DEFEAT_REACTION], &[]);
-    let before = resources(&session);
+    let before = resources(&session, INV);
 
     let session = session.resolve(
         INV,
@@ -185,7 +178,11 @@ fn a_seq_suspended_on_a_choice_resumes_with_the_earlier_defeat_still_held() {
         "the choice comes first, alone: the reaction to the defeat is not offered"
     );
     assert_event!(session.events(), Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY);
-    assert_eq!(resources(&session), before, "no branch has resolved yet");
+    assert_eq!(
+        resources(&session, INV),
+        before,
+        "no branch has resolved yet"
+    );
 
     let session = session.pick_nth(1);
 
@@ -195,7 +192,7 @@ fn a_seq_suspended_on_a_choice_resumes_with_the_earlier_defeat_still_held() {
         "then the reaction to the defeat"
     );
     assert_eq!(
-        resources(&session),
+        resources(&session, INV),
         before + 2,
         "the picked branch resolved"
     );

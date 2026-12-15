@@ -1,24 +1,6 @@
 use super::*;
 use crate::assert_event_sequence;
 use crate::engine::enumerate::TurnAction;
-use crate::state::{ChaosBag, ChaosToken};
-use crate::test_support::{TestSession, TEST_REGISTRIES};
-
-const INV: InvestigatorId = InvestigatorId(1);
-const ENEMY: EnemyId = EnemyId(100);
-
-/// Investigator 1's open turn at [`HERE`], which holds 2 clues, with an enemy
-/// engaged with them to fight and a bag that can be drawn from.
-fn turn_at_two_clues() -> TestSession {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_location(location(HERE).clues(2))
-        .with_seat(seat(1).at(HERE))
-        .with_enemy(enemy(ENEMY.0).at(HERE).engaged_with(INV))
-        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .open_turn(INV)
-        .session()
-}
 
 /// The session resting at the commit window of a skill test of `kind`,
 /// started the way play starts it: Investigate, Fight, or a plain test. Every

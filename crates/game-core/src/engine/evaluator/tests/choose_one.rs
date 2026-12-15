@@ -1,8 +1,5 @@
 use super::*;
 use crate::engine::PromptNature;
-use crate::test_support::{TestSession, TEST_REGISTRIES};
-
-const INV: InvestigatorId = InvestigatorId(1);
 
 /// Investigators 1..=`seats`, nowhere in particular, resting at investigator
 /// 1's turn menu.
@@ -14,20 +11,6 @@ fn turn_with_seats(seats: u32) -> TestSession {
         )
         .open_turn(INV)
         .session()
-}
-
-/// Investigator 1 on [`HERE`], which holds `clues`, resting at their turn menu.
-fn turn_at_location_with_clues(clues: u8) -> TestSession {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_location(location(HERE).clues(clues))
-        .with_seat(seat(1).at(HERE))
-        .open_turn(INV)
-        .session()
-}
-
-fn resources(session: &TestSession, id: InvestigatorId) -> u8 {
-    session.state().investigators[&id].resources
 }
 
 /// "Gain 1 resource" or "Gain 3 resources", for investigator "you".
@@ -64,7 +47,7 @@ fn choose_one_single_branch_auto_resolves() {
 /// offered, leaving one live branch, which auto-resolves rather than prompting.
 #[test]
 fn choose_one_offers_only_its_live_branches() {
-    let session = turn_at_location_with_clues(0);
+    let session = turn_with_clues_here(0);
     let before = resources(&session, INV);
     let session = session.resolve(
         INV,
@@ -91,7 +74,7 @@ fn choose_one_offers_only_its_live_branches() {
 fn choose_one_with_every_branch_dead_skips() {
     // Filtered-to-empty is a skip, not a reject — rejecting
     // would unwind whatever already resolved above it (a skill test's draw).
-    let session = turn_at_location_with_clues(0).resolve(
+    let session = turn_with_clues_here(0).resolve(
         INV,
         &dsl::choose_one([
             (
@@ -115,7 +98,7 @@ fn choose_one_with_every_branch_dead_skips() {
 fn choose_one_with_no_branches_still_rejects() {
     // A branchless ChooseOne is a malformed effect, not a board state — the
     // dead-branch skip is for a list the *filter* emptied.
-    turn_at_location_with_clues(0).assert_rejects(|s| s.resolve(INV, &Effect::ChooseOne(vec![])));
+    turn_with_clues_here(0).assert_rejects(|s| s.resolve(INV, &Effect::ChooseOne(vec![])));
 }
 
 #[test]

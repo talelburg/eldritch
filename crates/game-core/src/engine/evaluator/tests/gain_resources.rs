@@ -1,5 +1,4 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
 
 /// Investigator 1 seated, with the Mythos phase's encounter draw waiting on
 /// them: a prompt with no active investigator.

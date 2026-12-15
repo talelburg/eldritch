@@ -1,19 +1,5 @@
 use super::*;
 use crate::engine::enumerate::TurnAction;
-use crate::state::{ChaosBag, ChaosToken};
-use crate::test_support::{TestSession, TEST_REGISTRIES};
-
-const INV: InvestigatorId = InvestigatorId(1);
-
-/// Investigator 1's open turn at [`HERE`], which holds `clues`.
-fn turn_with_clues_here(clues: u8) -> TestSession {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_location(location(HERE).clues(clues))
-        .with_seat(seat(1).at(HERE))
-        .open_turn(INV)
-        .session()
-}
 
 /// Investigator 1's open turn between locations, with a bag to draw from.
 fn turn_between_locations() -> TestSession {

@@ -1,7 +1,5 @@
 use super::*;
 use crate::engine::InputKind;
-use crate::state::{ChaosBag, ChaosToken};
-use crate::test_support::TestSession;
 
 #[test]
 fn modify_with_while_in_play_scope_under_non_constant_trigger_rejects() {

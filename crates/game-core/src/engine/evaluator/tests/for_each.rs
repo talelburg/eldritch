@@ -6,7 +6,6 @@
 use card_dsl::dsl::InvestigatorTargetSet;
 
 use super::*;
-use crate::test_support::TestSession;
 
 /// Investigators 1, 2 and 3 seated in `order`, all at [`HERE`], with
 /// `resigned` among them no longer playing, at investigator 1's turn menu.

@@ -4,11 +4,6 @@ use card_dsl::dsl::{EventPattern, EventTiming};
 use crate::engine::enumerate::TurnAction;
 use crate::engine::Registries;
 use crate::scenario::ScenarioRegistry;
-use crate::state::{ChaosBag, ChaosToken};
-use crate::test_support::{TestSession, TEST_REGISTRIES};
-
-const INV: InvestigatorId = InvestigatorId(1);
-const ENEMY: EnemyId = EnemyId(100);
 
 /// `[reaction]` when its controller would discover clues: gain 1 resource. It
 /// exists only to open a `when` window on a discovery; no test takes it.
@@ -29,19 +24,6 @@ fn probe_abilities_for(code: &CardCode) -> Option<Vec<Ability>> {
             dsl::gain_resources(InvestigatorTarget::You, 1),
         )]
     })
-}
-
-/// Investigator 1's open turn at [`HERE`], with an enemy engaged with them to
-/// fight and a bag that can be drawn from.
-fn turn() -> TestSession {
-    GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_location(location(HERE).clues(2))
-        .with_seat(seat(1).at(HERE))
-        .with_enemy(enemy(ENEMY.0).at(HERE).engaged_with(INV))
-        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .open_turn(INV)
-        .session()
 }
 
 /// `Effect::Cancel` cancels the condition whose `when` cell is open: resolved
@@ -86,7 +68,7 @@ fn cancel_effect_cancels_the_condition_in_its_when_cell() {
 #[test]
 fn boost_attack_damage_accumulates_on_in_flight_test() {
     // No in-flight test: a clean no-op (no panic, nothing to mutate).
-    let session = turn().resolve(INV, &dsl::boost_attack_damage(1));
+    let session = turn_at_two_clues().resolve(INV, &dsl::boost_attack_damage(1));
     session.assert_at_turn_menu(INV);
 
     let session = session
@@ -115,7 +97,7 @@ fn boost_attack_damage_accumulates_on_in_flight_test() {
 #[test]
 fn discover_additional_clues_accumulates_on_in_flight_test() {
     // No in-flight test: a clean no-op (no panic, nothing to mutate).
-    let session = turn().resolve(INV, &dsl::discover_additional_clues(1));
+    let session = turn_at_two_clues().resolve(INV, &dsl::discover_additional_clues(1));
     session.assert_at_turn_menu(INV);
 
     let session = session
@@ -161,12 +143,12 @@ fn draw_cards_effect_draws_for_target() {
 
 #[test]
 fn attach_self_to_location_rejects_with_no_pending_event() {
-    turn().assert_rejects(|s| s.resolve(INV, &Effect::AttachSelfToLocation));
+    turn_at_two_clues().assert_rejects(|s| s.resolve(INV, &Effect::AttachSelfToLocation));
 }
 
 #[test]
 fn put_into_threat_area_with_clues_seeds_the_placed_instance() {
-    let session = turn().resolve_in(
+    let session = turn_at_two_clues().resolve_in(
         EvalContext::for_revelation(INV, Owner::Investigator(INV)),
         &dsl::put_into_threat_area_with_clues("01007", 3),
     );
@@ -185,7 +167,7 @@ fn put_into_threat_area_with_clues_seeds_the_placed_instance() {
 #[test]
 fn put_into_threat_area_records_the_revealed_cards_owner() {
     for owner in [Owner::Investigator(INV), Owner::EncounterDeck] {
-        let session = turn().resolve_in(
+        let session = turn_at_two_clues().resolve_in(
             EvalContext::for_revelation(INV, owner),
             &dsl::put_into_threat_area("01164"),
         );
@@ -204,7 +186,7 @@ fn put_into_threat_area_records_the_revealed_cards_owner() {
 fn put_into_threat_area_outside_a_revelation_rejects() {
     // `assert_rejects` holds the state byte-identical: the threat area stays
     // empty.
-    turn().assert_rejects(|s| s.resolve(INV, &dsl::put_into_threat_area("01164")));
+    turn_at_two_clues().assert_rejects(|s| s.resolve(INV, &dsl::put_into_threat_area("01164")));
 }
 
 /// `Effect::Disengage` disengages the enemy from the effect's controller only:
