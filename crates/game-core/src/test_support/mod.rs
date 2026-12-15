@@ -202,6 +202,10 @@ fn terminal_abilities<const N: u8>() -> Vec<Ability> {
 
 /// The records of game-core's synthetic test cards: the two cardtype cards and
 /// the terminal cards for resolutions 1 to 9.
+///
+/// `concat!` takes only literals, so the terminal codes repeat
+/// [`TEST_TERMINAL_PREFIX`]; a test in `tests/test_registry.rs` holds the two
+/// together.
 macro_rules! test_records {
     ($($n:literal),*) => {
         &[

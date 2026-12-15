@@ -292,7 +292,7 @@ mod tests {
 
     /// Every ability on both sides of `record`.
     fn record_abilities(record: &CardRecord) -> Vec<Ability> {
-        let mut abilities = record.abilities.map(|front| front()).unwrap_or_default();
+        let mut abilities = record.front_abilities();
         if let Some(back) = record.back_abilities {
             abilities.extend(back());
         }
@@ -488,11 +488,7 @@ mod tests {
     /// distinguisher, so the front text is the one checked.
     fn ability_lists(record: &CardRecord) -> Vec<AbilityList> {
         let meta = by_code(record.code).expect("every implemented card has metadata");
-        let mut sides = vec![(
-            "front",
-            record.abilities.map(|front| front()).unwrap_or_default(),
-            meta.text.as_deref(),
-        )];
+        let mut sides = vec![("front", record.front_abilities(), meta.text.as_deref())];
         if let Some(back) = record.back_abilities {
             sides.push(("back", back(), meta.back_text.as_deref()));
         }
@@ -576,10 +572,7 @@ mod tests {
     /// one is removed, and when both are.
     #[test]
     fn knifes_fights_collide_without_two_distinct_distinguishers() {
-        let pristine = impls::knife::CARD
-            .abilities
-            .map(|front| front())
-            .unwrap_or_default();
+        let pristine = impls::knife::CARD.front_abilities();
         assert_eq!(label_collisions(&pristine), []);
 
         let mut knife = pristine.clone();

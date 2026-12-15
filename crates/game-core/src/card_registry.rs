@@ -152,6 +152,13 @@ impl CardRecord {
         self.native_conditions = conditions;
         self
     }
+
+    /// The abilities printed on the card's front, built fresh; empty for a
+    /// record that registers none.
+    #[must_use]
+    pub fn front_abilities(&self) -> Vec<Ability> {
+        self.abilities.map(|front| front()).unwrap_or_default()
+    }
 }
 
 /// Where a [`CardRegistry`] layer's printed metadata comes from.
@@ -526,5 +533,21 @@ mod tests {
         let reg = fake_registry();
         let code = CardCode::new("99999");
         assert!(reg.abilities_for(&code).is_none());
+    }
+
+    #[test]
+    fn a_record_s_front_abilities_are_its_front_fn_s() {
+        assert_eq!(
+            CardRecord::new("TEST1", fake_abilities).front_abilities(),
+            fake_abilities()
+        );
+    }
+
+    #[test]
+    fn a_record_with_no_front_has_no_front_abilities() {
+        assert!(CardRecord::bare("TEST1")
+            .back(fake_abilities)
+            .front_abilities()
+            .is_empty());
     }
 }
