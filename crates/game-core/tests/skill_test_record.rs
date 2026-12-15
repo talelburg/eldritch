@@ -72,10 +72,11 @@ fn registries() -> Registries {
     *REGISTRIES
 }
 
-/// A willpower-3 investigator at `HERE` (holding two clues), drawing only
+/// `token`, on their open turn, with the post-ST.6 acknowledge on so the test
+/// pauses there.
 /// `token`, on their open turn, with the post-ST.6 acknowledge on so the test pauses there.
 fn board(token: ChaosToken) -> GameState {
-    let state = GameStateBuilder::new()
+    GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(seat(1).skill(SkillKind::Willpower, 3).at(HERE))
         .with_location(test_support::location(HERE).clues(2))
@@ -83,8 +84,7 @@ fn board(token: ChaosToken) -> GameState {
         .with_scenario_id(ScenarioId::new(SCENARIO))
         .open_turn(INV)
         .with_interactive_acknowledge(true)
-        .build();
-    state
+        .build()
 }
 
 /// Run a difficulty-1 willpower test drawing `token`, committing nothing, to
