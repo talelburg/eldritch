@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
-    self, Ability, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
+    self, Ability, Cost, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
     InvestigatorTarget, SkillTestKind,
 };
 use game_core::action::{Action, InputResponse, PlayerAction};
@@ -24,10 +24,10 @@ use game_core::engine::{
 };
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, FastWindowKind,
-    GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume, InvestigatorId,
-    LocationId, Phase, PhaseStep, SkillKind, SkillTestId, SkillTestStep, SubstitutionPromptFrame,
-    UpkeepPhaseFrame, UpkeepResume,
+    AbilityAddress, AbilitySource, CardCode, CardInstanceId, ChaosBag, ChaosToken, EnemyId,
+    FastWindowKind, GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume,
+    InvestigatorId, LocationId, Phase, PhaseStep, SkillKind, SkillTestId, SkillTestStep,
+    SubstitutionPromptFrame, UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{
     self, enemy, seat, BoardLookup as _, MockRegistry, Share, TestSession,
@@ -52,6 +52,17 @@ const TWO_FREE: &str = "_ts_two_free";
 const SOAKER: &str = "_ts_soaker";
 /// An asset with 1 health and no sanity, which can take damage only.
 const PADDING: &str = "_ts_padding";
+/// An asset costing 0 with no text, which can be played from hand.
+const PLAYABLE: &str = "_ts_playable";
+/// `[action] Exhaust: Gain 1 resource.` — an in-play ability whose cost marks
+/// the copy it was activated on.
+const EXHAUSTER: &str = "_ts_exhauster";
+/// An encounter treachery printed `[action]: Gain 1 resource.` — an ability in
+/// a threat area, which an investigator at the same location can activate.
+const THREAT: &str = "_ts_threat";
+/// An investigator printed `[action]: Gain 1 resource.` — an ability on the
+/// investigator card itself.
+const INVESTIGATOR: &str = "_ts_investigator";
 /// `[reaction] When the round ends: Gain 1 resource.`
 const WHEN_REACTION: &str = "_ts_when_reaction";
 /// `Forced - At the end of the round: Gain 1 resource.`, printed twice, so the
@@ -70,8 +81,8 @@ const HERE: LocationId = LocationId(10);
 const FIRST: EnemyId = EnemyId(7);
 const SECOND: EnemyId = EnemyId(8);
 
-/// An asset with `health` and `sanity` and no other text.
-fn soaker(code: &str, health: u8, sanity: Option<u8>) -> CardMetadata {
+/// An asset costing 0 with `health` and `sanity` and no other text.
+fn asset(code: &str, health: Option<u8>, sanity: Option<u8>) -> CardMetadata {
     CardMetadata {
         code: code.to_owned(),
         name: code.to_owned(),
@@ -86,7 +97,7 @@ fn soaker(code: &str, health: u8, sanity: Option<u8>) -> CardMetadata {
             cost: Some(0),
             xp: None,
             slots: vec![],
-            health: Some(health),
+            health,
             sanity,
             skill_icons: SkillIcons::default(),
             is_fast: false,
@@ -100,8 +111,29 @@ fn soaker(code: &str, health: u8, sanity: Option<u8>) -> CardMetadata {
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
-            .with_card(soaker(SOAKER, 2, Some(2)))
-            .with_card(soaker(PADDING, 1, None))
+            .with_card(asset(SOAKER, Some(2), Some(2)))
+            .with_card(asset(PADDING, Some(1), None))
+            .with_card(asset(PLAYABLE, None, None))
+            .with_abilities(PLAYABLE, Vec::new)
+            .with_abilities(EXHAUSTER, || -> Vec<Ability> {
+                vec![dsl::activated(
+                    1,
+                    vec![Cost::Exhaust],
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .with_card(test_support::test_card_metadata(
+                THREAT,
+                THREAT,
+                CardKind::Treachery {
+                    surge: false,
+                    peril: false,
+                    quantity: 1,
+                },
+            ))
+            .with_abilities(THREAT, gain_one_as_an_action)
+            .with_card(test_support::test_investigator_card(INVESTIGATOR))
+            .with_abilities(INVESTIGATOR, gain_one_as_an_action)
             .with_abilities(SELECT, || -> Vec<Ability> {
                 vec![dsl::activated(
                     1,
@@ -190,6 +222,15 @@ fn registries() -> Registries {
     *REGISTRIES
 }
 
+/// `[action]: Gain 1 resource.`
+fn gain_one_as_an_action() -> Vec<Ability> {
+    vec![dsl::activated(
+        1,
+        vec![],
+        dsl::gain_resources(InvestigatorTarget::You, 1),
+    )]
+}
+
 /// One investigator at `HERE` with the two action probes in play, two
 /// unengaged enemies at `HERE`, and a chaos bag of `Numeric(0)`.
 fn board() -> GameStateBuilder {
@@ -214,9 +255,14 @@ fn turn_begins_window_with(code: &str) -> GameStateBuilder {
 }
 
 fn board_with(in_play: &[&str]) -> GameStateBuilder {
+    here().with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
+}
+
+/// `HERE` with its two unengaged enemies and a chaos bag of `Numeric(0)`, and
+/// nobody seated yet.
+fn here() -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
         .with_location(test_support::location(HERE))
         .with_enemy(enemy(FIRST).at(HERE))
         .with_enemy(enemy(SECOND).at(HERE))
@@ -618,6 +664,193 @@ fn take_applies_a_turn_action_and_returns_to_the_turn_menu() {
 fn take_away_from_the_turn_menu_panics() {
     let _ = activating(board().open_turn(INV).session(), SELECT)
         .take(&TurnAction::Resource { investigator: INV });
+}
+
+// ---- play ----------------------------------------------------------------
+
+/// `play` plays the named card wherever it sits in the hand, and rests back at
+/// the turn menu.
+#[test]
+fn play_plays_the_named_card_whatever_its_hand_position() {
+    let session = here()
+        .with_seat(seat(1).at(HERE).hand([PADDING, PLAYABLE]))
+        .open_turn(INV)
+        .session()
+        .play(INV, PLAYABLE);
+
+    let investigator = &session.state().investigators[&INV];
+    assert_eq!(investigator.hand, [CardCode::new(PADDING)]);
+    let _ = session.state().in_play(INV, PLAYABLE);
+    session.assert_at_turn_menu(INV);
+}
+
+/// With two copies in hand, `play` plays the first, left to right: the card
+/// between them is left at the front.
+#[test]
+fn play_of_two_copies_plays_the_first() {
+    let session = here()
+        .with_seat(seat(1).at(HERE).hand([PLAYABLE, PADDING, PLAYABLE]))
+        .open_turn(INV)
+        .session()
+        .play(INV, PLAYABLE);
+
+    assert_eq!(
+        session.state().investigators[&INV].hand,
+        [CardCode::new(PADDING), CardCode::new(PLAYABLE)],
+    );
+}
+
+/// `play` of a card not in the hand fails at the step, naming the hand.
+#[test]
+#[should_panic(expected = "is not in InvestigatorId(1)'s hand")]
+fn play_of_a_card_not_in_hand_panics() {
+    let _ = here()
+        .with_seat(seat(1).at(HERE).hand([PADDING]))
+        .open_turn(INV)
+        .session()
+        .play(INV, PLAYABLE);
+}
+
+/// `play` of a card the turn menu does not offer fails at the step: a card
+/// with no implementation is never offered.
+#[test]
+#[should_panic(expected = "TestSession::play: PlayCard")]
+fn play_of_a_card_the_turn_menu_does_not_offer_panics() {
+    let _ = here()
+        .with_seat(seat(1).at(HERE).hand([PADDING]))
+        .open_turn(INV)
+        .session()
+        .play(INV, PADDING);
+}
+
+/// `play` refuses to run anywhere but the turn menu.
+#[test]
+#[should_panic(expected = "TestSession::play: the session is not at the turn menu")]
+fn play_away_from_the_turn_menu_panics() {
+    let _ = activating(board().open_turn(INV).session(), DECIDE).play(INV, PLAYABLE);
+}
+
+// ---- activate and activate_on ----------------------------------------------
+
+const FRIEND: InvestigatorId = InvestigatorId(2);
+
+fn resources_of(session: &TestSession, investigator: InvestigatorId) -> u8 {
+    session.state().investigators[&investigator].resources
+}
+
+/// `activate` takes the printed ability its 0-based index names: the second
+/// of two abilities gains 2 resources, not 1.
+#[test]
+fn activate_takes_the_printed_ability_named_by_index() {
+    let session = board_with(&[TWO_FREE]).open_turn(INV).session();
+    let before = resources(&session);
+
+    let session = session.activate(INV, TWO_FREE, 1);
+
+    assert_eq!(resources(&session), before + 2);
+    session.assert_at_turn_menu(INV);
+}
+
+/// `activate` rests at the first prompt the ability opens, for the next step
+/// to answer.
+#[test]
+fn activate_rests_at_the_prompt_the_ability_opens() {
+    let session = board().open_turn(INV).session().activate(INV, DECIDE, 0);
+
+    assert_eq!(session.prompt().nature, PromptNature::Decision);
+    let session = session.pick_nth(1);
+    session.assert_at_turn_menu(INV);
+}
+
+/// `activate` finds a card in another investigator's threat area: the friend,
+/// active and at the same location, activates the treachery and gains the
+/// resource.
+#[test]
+fn activate_finds_a_card_in_another_investigators_threat_area() {
+    let session = here()
+        .with_seat(seat(1).at(HERE).threat_area([THREAT]))
+        .with_seat(seat(2).at(HERE))
+        .open_turn(FRIEND)
+        .session();
+    let before = resources_of(&session, FRIEND);
+
+    let session = session.activate(FRIEND, THREAT, 0);
+
+    assert_eq!(resources_of(&session, FRIEND), before + 1);
+    assert_eq!(session.state().investigators[&INV].threat_area.len(), 1);
+}
+
+/// `activate` finds the investigator card itself.
+#[test]
+fn activate_finds_the_investigator_card() {
+    let session = here()
+        .with_seat(seat(1).as_card(INVESTIGATOR).at(HERE))
+        .open_turn(INV)
+        .session();
+    let before = resources(&session);
+
+    let session = session.activate(INV, INVESTIGATOR, 0);
+
+    assert_eq!(resources(&session), before + 1);
+}
+
+/// `activate` of a code no investigator controls fails at the step.
+#[test]
+#[should_panic(expected = "no card _ts_exhauster")]
+fn activate_of_a_card_nobody_controls_panics() {
+    let _ = board().open_turn(INV).session().activate(INV, EXHAUSTER, 0);
+}
+
+/// `activate` of a code with two copies on the table is ambiguous, and says
+/// how to name one.
+#[test]
+#[should_panic(expected = "activate_on")]
+fn activate_of_two_copies_panics() {
+    let _ = here()
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .in_play_as(CardInstanceId(100), EXHAUSTER)
+                .in_play_as(CardInstanceId(101), EXHAUSTER),
+        )
+        .open_turn(INV)
+        .session()
+        .activate(INV, EXHAUSTER, 0);
+}
+
+/// `activate_on` activates the named copy: its exhaust cost is paid on that
+/// copy alone.
+#[test]
+fn activate_on_activates_the_named_copy() {
+    let (first, second) = (CardInstanceId(100), CardInstanceId(101));
+    let session = here()
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .in_play_as(first, EXHAUSTER)
+                .in_play_as(second, EXHAUSTER),
+        )
+        .open_turn(INV)
+        .session()
+        .activate_on(INV, second, 0);
+
+    let exhausted = |id| {
+        session.state().investigators[&INV]
+            .cards_in_play
+            .iter()
+            .find(|card| card.instance_id == id)
+            .expect("seated")
+            .exhausted
+    };
+    assert!(exhausted(second), "the named copy paid the cost");
+    assert!(!exhausted(first), "the other copy is untouched");
+}
+
+/// `activate` refuses to run anywhere but the turn menu.
+#[test]
+#[should_panic(expected = "TestSession::activate: the session is not at the turn menu")]
+fn activate_away_from_the_turn_menu_panics() {
+    let _ = activating(board().open_turn(INV).session(), DECIDE).activate(INV, SELECT, 0);
 }
 
 // ---- pick ----------------------------------------------------------------
