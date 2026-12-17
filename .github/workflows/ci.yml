@@ -34,12 +34,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # actions-rust-lang/setup-rust-toolchain installs the toolchain
       # rust-toolchain.toml names. Its built-in cache covers ~/.cargo and
       # target/, and every other job relies on it rather than adding a second
       # cache step. `fmt` compiles nothing, so it turns the cache off.
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
       - run: cargo fmt --all -- --check
@@ -49,8 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   test:
@@ -58,8 +58,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - run: cargo test --locked --all --all-features
 
   doc:
@@ -69,8 +69,8 @@ jobs:
     env:
       RUSTDOCFLAGS: -D warnings
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - run: cargo doc --locked --workspace --no-deps --all-features
 
   wasm-build:
@@ -78,14 +78,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       # taiki-e/install-action fetches prebuilt tool binaries with retries
       # and a cargo-binstall fallback, replacing jetli/trunk-action's bare,
       # no-retry GitHub-release download (#196). Version pinned (was
       # `latest`) so behavior is deterministic.
       - name: Install trunk
-        uses: taiki-e/install-action@v2.90.19
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: trunk@0.21.14
       - name: Build web crate
@@ -116,13 +116,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       # taiki-e/install-action (retry + binstall fallback, pinned version)
       # replaces jetli/wasm-pack-action's bare GitHub-release download —
       # the wasm-pack fetch that 504'd in #196.
       - name: Install wasm-pack
-        uses: taiki-e/install-action@v2.90.19
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: wasm-pack@0.15.0
       # The runner kills the browser when the whole suite outlasts its timeout,
@@ -145,8 +145,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - run: cargo clippy --locked -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings
 
   # The deployable build (#1226): the release `server` binary, the release
@@ -168,10 +168,10 @@ jobs:
       # rebuild `protocol` and everything above it in every job.
       ELDRITCH_BUILD: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - name: Install trunk
-        uses: taiki-e/install-action@v2.90.19
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: trunk@0.21.14
       - run: cargo build --release --locked -p server
@@ -201,7 +201,7 @@ jobs:
           cp -r crates/web/dist release/dist
           cp -r crates/server/migrations release/migrations
           tar -czf "eldritch-${GITHUB_SHA}.tar.gz" -C release .
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eldritch-${{ github.sha }}
           path: eldritch-${{ github.sha }}.tar.gz
