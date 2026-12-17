@@ -24,11 +24,16 @@ use std::fmt;
 use std::time::Instant;
 
 use cards::decks::{WeaknessChoice, DEFAULT_DECKS};
+use cards::impls::{attic, emergency_cache, roland_banks};
+use game_core::action::RosterEntry;
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::Registries;
 use game_core::rng::RngState;
-use game_core::state::GameState;
+use game_core::scenario::{ResolutionId, ScenarioEnding};
+use game_core::state::{CardCode, GameState, InvestigatorId};
 use game_core::test_support::{
-    pick_distinct, play, Playout, PlayoutConfig, PlayoutStart, SetupInputs,
+    pick_distinct, play, seat_roster, Playout, PlayoutConfig, PlayoutStart, SetupInputs,
+    TestSession,
 };
 use scenarios::the_gathering;
 
@@ -267,6 +272,79 @@ fn every_known_failure_still_fails() {
             known.seats,
             known.seed,
             known.issue,
+        );
+    }
+}
+
+/// Solo Roland after act 1 (Trapped 01108) advanced for real, which put the
+/// Attic (01113, victory 1) into play: the Attic revealed with no clues on
+/// it, as if investigated clean, and the terminal agenda one doom short, so
+/// round 2's Mythos doom advances it and its reverse ends the game at
+/// Resolution 3 (*"If the investigators are at Act 1 or 2"*), whatever
+/// Roland does in round 1. Stand-in: a deck of Emergency Caches, which ask
+/// nothing.
+fn about_to_resolve_with_the_attic_cleared() -> GameState {
+    const ROLAND: InvestigatorId = InvestigatorId(1);
+    let roster = [RosterEntry {
+        investigator: CardCode::new(roland_banks::CODE),
+        deck: vec![CardCode::new(emergency_cache::CODE); 8],
+        random_basic_weaknesses: 0,
+    }];
+    let mut seated = seat_roster(the_gathering::setup(), &roster, REGISTRIES, None)
+        .finish()
+        .state;
+    seated
+        .investigators
+        .get_mut(&ROLAND)
+        .expect("Roland seated")
+        .clues = 2;
+    let mut state = TestSession::new(seated, REGISTRIES)
+        .take(&TurnAction::AdvanceAct {
+            investigator: ROLAND,
+        })
+        .finish()
+        .state;
+    assert_eq!(state.act_index, 1, "act 1 advanced");
+    let attic = state
+        .locations
+        .values_mut()
+        .find(|location| location.code.as_str() == attic::CODE)
+        .expect("act 1's reverse put the Attic into play");
+    attic.revealed = true;
+    attic.clues = 0;
+    state.agenda_index = 2;
+    state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
+    state
+}
+
+/// The resolving apply goes unchecked. *"At the end of a scenario, place each
+/// victory point location that is in play, revealed, and with no clues on it
+/// in the victory display"* (`glossary/Victory_Display_Victory_Points.md`):
+/// the engine copies the code there and leaves the location in play, so the
+/// Attic is counted twice after it.
+#[test]
+fn the_apply_that_resolves_the_scenario_is_not_checked_for_conservation() {
+    for seed in 0..4 {
+        let playout = play(
+            PlayoutStart::Seated(about_to_resolve_with_the_attic_cleared()),
+            &PlayoutConfig {
+                registries: REGISTRIES,
+                choice_seed: seed,
+                step_cap: STEP_CAP,
+                round_trip: json_round_trip,
+            },
+        );
+        assert_eq!(
+            playout.ending,
+            Ok(ScenarioEnding::Resolution(ResolutionId::new(3))),
+            "seed {seed}:\n{}",
+            playout.report(),
+        );
+        let end = &playout.end_state;
+        assert!(
+            end.victory_display.iter().any(|c| c.as_str() == attic::CODE)
+                && end.locations.values().any(|l| l.code.as_str() == attic::CODE),
+            "seed {seed}: the Attic is both in the victory display and in play"
         );
     }
 }

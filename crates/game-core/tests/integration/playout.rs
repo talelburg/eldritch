@@ -30,20 +30,46 @@ const REJECTS: &str = "_po_rejects";
 /// A card for the deck, so Upkeep's draw finds one.
 const FILLER: &str = "_po_filler";
 
+/// An agenda whose Forced ability, at the end of the Enemy phase, runs a
+/// native that takes the encounter deck's top card and puts it nowhere.
+const VANISHING_AGENDA: &str = "_po_vanishing_agenda";
+
+/// The native tag [`VANISHING_AGENDA`] runs.
+const VANISHES: &str = "_po_vanishes";
+
+/// The encounter card [`VANISHES`] loses.
+const LOST: &str = "_po_lost";
+
 fn rejects(_cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     EngineOutcome::Rejected {
         reason: "the probe rejects".into(),
     }
 }
 
-fn forced_rejection() -> Vec<Ability> {
+/// Take the encounter deck's top card, then drop it: a card leaves every
+/// zone.
+fn vanishes(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
+    let _lost = cx.take_encounter_top();
+    EngineOutcome::Done
+}
+
+/// A Forced ability running the native `tag` at the end of the Enemy phase.
+fn forced_after_the_enemy_phase(tag: &str) -> Vec<Ability> {
     vec![dsl::forced_on_event(
         EventPattern::PhaseEnded {
             phase: dsl::Phase::Enemy,
         },
         EventTiming::After,
-        dsl::native(REJECTS),
+        dsl::native(tag),
     )]
+}
+
+fn forced_rejection() -> Vec<Ability> {
+    forced_after_the_enemy_phase(REJECTS)
+}
+
+fn forced_vanishing() -> Vec<Ability> {
+    forced_after_the_enemy_phase(VANISHES)
 }
 
 fn registries() -> Registries {
@@ -51,6 +77,8 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_abilities(REJECTING_AGENDA, forced_rejection)
             .with_native_effect(REJECTS, rejects)
+            .with_abilities(VANISHING_AGENDA, forced_vanishing)
+            .with_native_effect(VANISHES, vanishes)
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,
     });
@@ -79,6 +107,7 @@ fn under(agenda: game_core::test_support::StagedAgenda) -> GameState {
         .with_seat(seat(1).deck([FILLER; 10]))
         .open_turn(INV)
         .with_agenda_deck([agenda])
+        .with_encounter_deck([LOST])
         .build()
 }
 
@@ -162,4 +191,33 @@ fn a_playout_past_its_step_cap_fails() {
     );
     let failure = playout.ending.expect_err("no step was allowed");
     assert_eq!(failure.invariant, Invariant::StepCap, "{failure}");
+}
+
+#[test]
+fn a_card_that_leaves_every_zone_is_a_conservation_failure_at_its_step() {
+    for seed in 0..4 {
+        let playout = play(
+            PlayoutStart::Seated(under(agenda(VANISHING_AGENDA, 10))),
+            &config(seed),
+        );
+        let failure = playout
+            .ending
+            .clone()
+            .expect_err("ending the Enemy phase loses the encounter card");
+        assert_eq!(failure.invariant, Invariant::Conservation, "{failure}");
+        assert_eq!(
+            failure.step,
+            playout.log.len(),
+            "the failure is the logged answer whose apply lost the card",
+        );
+        assert_eq!(failure.action.as_ref(), playout.log.last());
+        assert!(
+            failure.detail.contains(LOST),
+            "the failure names the card: {failure}"
+        );
+        assert!(
+            playout.end_state.encounter_deck.is_empty(),
+            "the apply that lost it is the last one played"
+        );
+    }
 }
