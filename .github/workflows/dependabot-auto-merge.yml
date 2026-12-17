@@ -19,7 +19,9 @@ name: dependabot auto-merge
 # for scripts/deploy.sh to fetch. Don't "simplify" it back. The App is
 # installed on this repository only, and its Client ID and private key are
 # Dependabot secrets: a run Dependabot triggers reads Dependabot secrets, not
-# Actions secrets.
+# Actions secrets. The App has Contents, Pull requests and Workflows read and
+# write: Dependabot's github-actions bumps edit workflow files, and GitHub
+# refuses an App's change to .github/workflows/ without Workflows.
 #
 # Two jobs, so the private key is never in the job that reads the PR's
 # dependency tree. `check` holds no secret: it reads the Dependabot metadata
@@ -59,7 +61,8 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
-      # Unpinned, as in audit.yml, so all three run the same cargo-deny.
+      # cargo-deny's version is unpinned, as in audit.yml, so all three jobs
+      # run the same cargo-deny.
       - name: Install cargo-deny
         uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
@@ -88,6 +91,7 @@ jobs:
           private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
+          permission-workflows: write
       - name: Enable auto-merge
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}

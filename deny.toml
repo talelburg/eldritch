@@ -28,8 +28,8 @@ ignore = [
 
 [bans]
 # Duplicate versions warn rather than fail. Every duplicate in the tree comes
-# in upstream (rand, getrandom, syn, thiserror, windows-sys and others), so a
-# deny would mean a skip list kept by hand that moves with every bump.
+# in upstream, so a deny would mean a skip list kept by hand that moves with
+# every bump.
 multiple-versions = "warn"
 # A `*` version requirement fails. The exemption covers path dependencies
 # between workspace crates, and it reaches only crates that can't be

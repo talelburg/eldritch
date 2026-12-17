@@ -47,8 +47,8 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
-      # Unpinned on purpose: the advisory database's format moves, and an old
-      # cargo-deny can fail to parse a new advisory.
+      # cargo-deny's version is unpinned on purpose: the advisory database's
+      # format moves, and an old cargo-deny can fail to parse a new advisory.
       - name: Install cargo-deny
         uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
@@ -66,7 +66,8 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
-      # Unpinned, as in `advisories`, so both jobs run the same cargo-deny.
+      # cargo-deny's version is unpinned, as in `advisories`, so both jobs run
+      # the same cargo-deny.
       - name: Install cargo-deny
         uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:

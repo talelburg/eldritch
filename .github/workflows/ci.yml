@@ -37,8 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # actions-rust-lang/setup-rust-toolchain installs the toolchain
       # rust-toolchain.toml names. Its built-in cache covers ~/.cargo and
-      # target/, and every other job relies on it rather than adding a second
-      # cache step. `fmt` compiles nothing, so it turns the cache off.
+      # target/; `fmt` compiles nothing, so it turns the cache off.
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
