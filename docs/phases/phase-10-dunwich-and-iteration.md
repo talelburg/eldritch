@@ -33,7 +33,7 @@ Full Core + Dunwich coverage; ongoing polish.
 - **New DSL primitives surfaced by Dunwich cards.** Some Dunwich cards will need primitives that Core didn't (conditional `Effect::If` consumers with richer predicates; etc.). `#716` is the first of these to land: the doom-placement clause nests inside a `Seq` / `ChooseOne` / `If` on Saracenic Script 02240 and Blood on the Altar 02195, which a card-local native tag cannot do.
 - **Doom on enemies.** `#792` (phase 9). *"Place 1 doom on each [[Cultist]] enemy in play"* (01120) and *"on each [[Criminal]] enemy at your location"* (02082) target an enemy. Doom on card instances (`CardInPlay.doom`, Arcane Initiate 01063, `#1049`) is modeled and counted by `check_doom_threshold`; doom on an `Enemy` is not. Deliberately out of `#716`'s scope.
 - **Polish backlog.** Whatever rough edges Phases 5–9 left. UX improvements, error-message tweaks, performance.
-- **CI strictness expansion.** Add test coverage gates? Property-test infrastructure?
+- **CI strictness expansion.** Add test coverage gates?
 
 ## Dependencies
 

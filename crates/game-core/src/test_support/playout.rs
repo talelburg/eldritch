@@ -20,8 +20,7 @@ use card_dsl::dsl::HarmKind;
 
 use crate::action::{Action, AssignedShare, InputResponse, PlayerAction, RosterEntry};
 use crate::engine::{
-    self, ApplyResult, EngineOutcome, HarmAmount, InputKind, InputRequest, OptionId, Registries,
-    Responder,
+    self, ApplyResult, EngineOutcome, HarmAmount, InputKind, InputRequest, Registries, Responder,
 };
 use crate::event::Event;
 use crate::rng::RngState;
@@ -564,7 +563,7 @@ impl Driver {
                 Ok(if pick == options {
                     InputResponse::Skip
                 } else {
-                    InputResponse::PickSingle(option_id(pick))
+                    InputResponse::PickSingle(request.options[pick].id)
                 })
             }
             InputKind::PickMultiple(count) => {
@@ -583,7 +582,7 @@ impl Driver {
                 }
                 let mut pool: Vec<usize> = (0..options).collect();
                 let selected = (0..min + pick)
-                    .map(|_| option_id(pool.swap_remove(self.below(pool.len()))))
+                    .map(|_| request.options[pool.swap_remove(self.below(pool.len()))].id)
                     .collect();
                 Ok(InputResponse::PickMultiple { selected })
             }
@@ -623,7 +622,7 @@ impl Driver {
             .enumerate()
             .filter(|(_, amount)| !amount.is_zero())
             .map(|(i, amount)| AssignedShare {
-                option: option_id(i),
+                option: request.options[i].id,
                 amount,
             })
             .collect();
@@ -653,8 +652,4 @@ impl Driver {
             }
         }
     }
-}
-
-fn option_id(index: usize) -> OptionId {
-    OptionId(u32::try_from(index).expect("an option index fits in u32"))
 }
