@@ -1,0 +1,43 @@
+# Night of the Zealot campaign guide
+
+Fantasy Flight's *Night of the Zealot* campaign guide, converted from the pinned PDF. See [`../SOURCE.md`](../SOURCE.md) for provenance and for how the conversion works. Lines marked *[Transcriber: …]* describe what the page prints without a text layer; they are not the guide's words.
+
+- [Campaign Guide — NIGHT OF THE ZEALOT](campaign_setup.md)
+  - The Ghouls Hunger…
+  - Campaign Setup
+  - The Campaign Log
+- [Part I: The Gathering](the_gathering.md)
+  - Setup
+  - DO NOT READ
+    - If no resolution was reached (each investigator resigned or was defeated)
+    - Resolution 1
+    - Resolution 2
+    - Resolution 3
+- [Expanded Campaign Rules](expanded_campaign_rules.md)
+  - Earning and Spending Experience
+  - Trauma, Death, and Insanity
+- [Part II: The Midnight Masks](the_midnight_masks.md)
+  - Intro 1
+  - Intro 2
+  - Intro 3
+  - Setup
+  - Suggested Location Placement for “The Midnight Masks”
+  - DO NOT READ
+    - If no resolution was reached (each investigator resigned or was defeated)
+    - Resolution 1
+    - Resolution 2
+- [Part III: The Devourer Below](the_devourer_below.md)
+  - Setup
+  - DO NOT READ
+    - If no resolution was reached (each investigator resigned or was defeated)
+    - Resolution 1
+    - Resolution 2
+    - Resolution 3
+  - The End…or Is It?
+- [Campaign Log: Night of the Zealot](campaign_log.md) (transcribed by hand)
+  - INVESTIGATORS
+  - Scenarios
+  - KILLED AND INSANE INVESTIGATORS
+  - Campaign Notes
+    - Cultists We Interrogated
+    - Cultists Who Got Away
