@@ -18,6 +18,23 @@ license = "MIT"
 repository = "https://github.com/talelburg/eldritch"
 rust-version = "1.95"
 
+# Declared once here, inherited by each crate with `{ workspace = true }`: every
+# internal crate, and every external crate two or more workspace crates depend
+# on (any table: normal, dev or target-specific). A dependency only one crate
+# uses stays in that crate's manifest. Entries hold the version only: features
+# are additive, so each crate turns on its own features where it inherits.
+[workspace.dependencies]
+card-dsl = { path = "crates/card-dsl" }
+game-core = { path = "crates/game-core" }
+cards = { path = "crates/cards" }
+protocol = { path = "crates/protocol" }
+scenarios = { path = "crates/scenarios" }
+form_urlencoded = "1"
+serde = "1"
+serde_json = "1"
+thiserror = "2"
+uuid = "1"
+
 [workspace.lints.rust]
 # `forbid`, not `deny`: nothing in the workspace needs unsafe, so no item may opt
 # back in with `#[allow(unsafe_code)]`. A future need loosens this here, visibly.
