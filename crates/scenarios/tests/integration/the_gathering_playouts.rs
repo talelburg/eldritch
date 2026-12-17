@@ -342,8 +342,13 @@ fn the_apply_that_resolves_the_scenario_is_not_checked_for_conservation() {
         );
         let end = &playout.end_state;
         assert!(
-            end.victory_display.iter().any(|c| c.as_str() == attic::CODE)
-                && end.locations.values().any(|l| l.code.as_str() == attic::CODE),
+            end.victory_display
+                .iter()
+                .any(|c| c.as_str() == attic::CODE)
+                && end
+                    .locations
+                    .values()
+                    .any(|l| l.code.as_str() == attic::CODE),
             "seed {seed}: the Attic is both in the victory display and in play"
         );
     }

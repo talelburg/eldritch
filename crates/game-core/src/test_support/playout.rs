@@ -20,13 +20,13 @@ use std::panic::{self, AssertUnwindSafe};
 use card_dsl::dsl::HarmKind;
 
 use crate::action::{Action, AssignedShare, InputResponse, PlayerAction, RosterEntry};
+use crate::engine::board;
 use crate::engine::{
     self, ApplyResult, EngineOutcome, HarmAmount, InputKind, InputRequest, Registries, Responder,
 };
 use crate::event::Event;
 use crate::rng::RngState;
 use crate::scenario::ScenarioEnding;
-use crate::engine::board;
 use crate::state::{CardCode, GameState, InvestigatorId, Status};
 
 /// Where a playout starts.
