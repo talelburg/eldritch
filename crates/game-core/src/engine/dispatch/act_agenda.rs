@@ -331,10 +331,11 @@ pub(crate) fn advance_act(cx: &mut Cx, trigger: AdvanceTrigger) {
 /// [`Event::ScenarioResolved`] + `apply_resolution`, with no second flag on
 /// [`GameState`].
 ///
-/// Call this only after a handler's validations pass: on a `Rejected`
-/// outcome `apply` clears events but does not roll back `state`, so a
-/// latch set on a doomed path would persist. All current callers latch
-/// only on their success branches.
+/// Call this only after a handler's validations pass, per the validate-first
+/// handler contract. On a `Rejected` outcome `apply_via` restores its
+/// snapshot, so a latch set on a doomed path is rolled back with the rest of
+/// the state, but that restore is the backstop, not the contract. All current
+/// callers latch only on their success branches.
 pub(crate) fn end_scenario(state: &mut GameState, ending: ScenarioEnding) {
     if state.ending.is_none() {
         state.ending = Some(ending);

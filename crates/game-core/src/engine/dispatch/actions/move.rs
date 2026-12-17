@@ -4,6 +4,7 @@
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::actions::take::{self, ActionDescription, ActionKind};
 use crate::engine::dispatch::emit::TimingEvent;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{emit, engagement, movement, reveal};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
@@ -386,12 +387,18 @@ pub(in crate::engine::dispatch) fn resolve_departure(
 /// The entered-location half of a Move, run when the `drive` loop re-exposes the
 /// [`MoveEnter`](crate::state::Continuation::MoveEnter) frame — i.e. once the
 /// left location's queued `LeftLocation` forced abilities have resolved.
-/// Pops the frame, auto-engages, and emits `EnteredLocation` in tail position.
+/// Takes the frame, auto-engages, and emits `EnteredLocation` in tail position.
 pub(in crate::engine::dispatch) fn resume_move_enter(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, |cx, frame| resume_move_enter_owned(cx, &frame))
+}
+
+/// [`resume_move_enter`] on the frame it was handed (ADR 0025), borrowed: it
+/// only reads the frame, which is spent.
+fn resume_move_enter_owned(cx: &mut Cx, frame: &MoveEnterFrame) -> Step<MoveEnterFrame> {
     let MoveEnterFrame {
         investigator,
         destination,
-    } = cx.state.continuations.pop_expect();
+    } = *frame;
     // Reveal the destination if this is the first investigator entry
     // (Rules Reference p.14). No-op if already revealed. Lives here rather than
     // in `perform` because it is the arrival's business: the
@@ -415,5 +422,5 @@ pub(in crate::engine::dispatch) fn resume_move_enter(cx: &mut Cx) -> EngineOutco
             location: destination,
         },
     );
-    EngineOutcome::Done
+    Step::Done(EngineOutcome::Done)
 }

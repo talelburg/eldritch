@@ -409,9 +409,9 @@ impl_frame!(EffectBase, EffectBaseFrame);
 /// Step cursor for the [`Elimination`](Continuation::Elimination) frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EliminationStep {
-    /// Step 0: emit the weakness-scoped game-end timing point. The `drive` loop
-    /// advances the cursor *before* emitting — a tail-position emit, since the
-    /// emit only queues (ADR 0003) and its frames must resolve above this one.
+    /// Step 0: emit the weakness-scoped game-end timing point. The emit only
+    /// queues (ADR 0003), so the frame is kept at `RunSteps` beneath the
+    /// frames it pushed (ADR 0025), and those resolve first.
     FireWeaknessGameEnd,
     /// Step 0's abilities have drained. Run Elimination steps 1–6 (which remove
     /// those same weaknesses from the game) and pop the frame.
@@ -434,7 +434,7 @@ pub enum ScenarioEndStep {
 /// whole sub-resolution completes.
 ///
 /// Carried by [`Continuation::EncounterCard`] so the unified disposal step
-/// (`dispose_encounter_card_if_top`) handles both encounter card types from one
+/// (`dispose_encounter_card`) handles both encounter card types from one
 /// frame, regardless of which path revealed the card: the Mythos chain, or a
 /// card effect's draw, which has no `EncounterDraw` frame to read the drawer
 /// from, so the enemy disposition carries it.

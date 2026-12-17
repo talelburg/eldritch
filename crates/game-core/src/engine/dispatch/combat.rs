@@ -9,7 +9,8 @@ use crate::action::{AssignedShare, InputResponse};
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::board;
 use crate::engine::dispatch::emit::TimingEvent;
-use crate::engine::dispatch::{choice, elimination, emit, prompt, reaction_windows};
+use crate::engine::dispatch::step::{step_owned, Step};
+use crate::engine::dispatch::{choice, elimination, emit, reaction_windows};
 use crate::engine::outcome::{EngineOutcome, HarmAmount, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::event::Event;
@@ -863,33 +864,40 @@ fn still_to_assign(frame: &DealDamageFrame) -> HarmAmount {
 /// placement are the frame's other steps, which the `drive` loop reaches when
 /// this returns `Done` (ADR 0009).
 pub(super) fn resume_damage_distribution(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let frame = cx.state.continuations.top_expect::<DealDamageFrame>();
-    let asked = still_to_assign(frame);
-    let investigator = frame.investigator;
-    let mut assignment = frame.assignment.clone();
+    step_owned(cx, |cx, frame| {
+        resume_damage_distribution_owned(cx, frame, response)
+    })
+}
 
+/// [`resume_damage_distribution`] on the frame it was handed (ADR 0025).
+fn resume_damage_distribution_owned(
+    cx: &mut Cx,
+    mut frame: DealDamageFrame,
+    response: &InputResponse,
+) -> Step<DealDamageFrame> {
+    let asked = still_to_assign(&frame);
     let InputResponse::Assign { shares } = response else {
-        return EngineOutcome::Rejected {
-            reason: format!("ResolveInput: assigning a deal expects Assign, got {response:?}")
-                .into(),
-        };
+        let reason = format!("ResolveInput: assigning a deal expects Assign, got {response:?}");
+        return Step::Reject(frame, reason.into());
     };
-    let offered = offered_targets(&build_soakers(cx.state, cx.cards, investigator), asked);
+    let offered = offered_targets(
+        &build_soakers(cx.state, cx.cards, frame.investigator),
+        asked,
+    );
     let targets = match check_shares(&offered, asked, shares) {
         Ok(targets) => targets,
-        Err(reason) => {
-            return EngineOutcome::Rejected {
-                reason: format!("ResolveInput: {reason}").into(),
-            }
-        }
+        Err(reason) => return Step::Reject(frame, format!("ResolveInput: {reason}").into()),
     };
+    // The frame owns the live assignment, and each emit only snapshots it.
+    // This and `Distribute` are its only writers until the placement, which
+    // empties it (`emit::resolve_damage_placed`; ADR 0009).
     for (target, share) in targets.into_iter().zip(shares) {
         for kind in HarmKind::ALL {
-            credit(&mut assignment, target, kind, share.amount.of(kind));
+            credit(&mut frame.assignment, target, kind, share.amount.of(kind));
         }
     }
-    set_deal_damage(cx, assignment, DealDamageStep::Announce);
-    EngineOutcome::Done
+    frame.step = DealDamageStep::Announce;
+    Step::Keep(frame)
 }
 
 /// The card each of `shares` goes to, or why they don't assign `asked` among
@@ -939,19 +947,10 @@ fn check_shares(
     Ok(targets)
 }
 
-/// Overwrite the top [`Continuation::DealDamage`] frame's live assignment and
-/// cursor. The frame owns the assignment, and each emit only snapshots it. This
-/// is its only writer until the placement, which empties it
-/// (`emit::resolve_damage_placed`; ADR 0009).
-fn set_deal_damage(cx: &mut Cx, new_assignment: Assignment, new_step: DealDamageStep) {
-    let frame = cx.state.continuations.top_mut::<DealDamageFrame>();
-    frame.assignment = new_assignment;
-    frame.step = new_step;
-}
-
 /// Dispatch the top [`Continuation::DealDamage`] frame one step — the `drive`
-/// loop's arm for it, and the resume tail of [`resume_damage_distribution`]. All
-/// four bindings come off the frame, which is the only thing that knows them.
+/// loop's arm for it, which an answered [`resume_damage_distribution`] hands
+/// back to at `Announce`. All four bindings come off the frame, which is the
+/// only thing that knows them.
 ///
 /// The cursor is the Rules Reference's two steps plus the bookends that get it
 /// there and hand back (`glossary/Dealing_Damage_Horror.md`; ADR 0009):
@@ -965,69 +964,58 @@ fn set_deal_damage(cx: &mut Cx, new_assignment: Assignment, new_step: DealDamage
 ///   (`emit::resolve_damage_dealt`). That nested condition's resolve step
 ///   places the assignment simultaneously, re-read from this frame, so what
 ///   lands is whatever `DamageDealt`'s `when` cell made of it.
-/// - `Finish` — pop.
+/// - `Finish` — the frame is spent.
 ///
-/// `Announce` **advances the cursor before emitting**, so the emit is in tail
-/// position (ADR 0003): the coordinator it pushes lands above this frame and
-/// runs its whole sequence — the placement included — before the loop
-/// re-exposes this one. A cancel in `DamageDealt`'s `when` cell abandons that
-/// sequence at its resolve step, so `Finish` is reached with nothing placed.
+/// `Announce` keeps the frame at `Finish` beneath the coordinator its emit
+/// pushes (ADR 0025), so that coordinator runs its whole sequence — the
+/// placement included — before the loop re-exposes this frame. A cancel in
+/// `DamageDealt`'s `when` cell abandons that sequence at its resolve step, so
+/// `Finish` is reached with nothing placed.
 pub(crate) fn drive_deal_damage(cx: &mut Cx) -> EngineOutcome {
-    let DealDamageFrame {
-        investigator,
-        source,
-        direct,
-        assignment,
-        step,
-    } = cx
-        .state
-        .continuations
-        .top_expect::<DealDamageFrame>()
-        .clone();
-    match step {
+    step_owned(cx, drive_deal_damage_owned)
+}
+
+/// [`drive_deal_damage`] on the frame it was handed (ADR 0025).
+fn drive_deal_damage_owned(cx: &mut Cx, mut frame: DealDamageFrame) -> Step<DealDamageFrame> {
+    match frame.step {
         DealDamageStep::Distribute { remaining } => {
-            let mut assignment = assignment;
             // Direct harm *"cannot be assigned or re-assigned elsewhere"*: with
             // no soaker, all of it goes to the investigator card and nothing is
             // asked.
-            let soakers = if direct {
+            let soakers = if frame.direct {
                 Vec::new()
             } else {
-                build_soakers(cx.state, cx.cards, investigator)
+                build_soakers(cx.state, cx.cards, frame.investigator)
             };
-            let remaining = settle_uncontested(&soakers, remaining, &mut assignment);
+            let remaining = settle_uncontested(&soakers, remaining, &mut frame.assignment);
             if remaining.is_zero() {
-                set_deal_damage(cx, assignment, DealDamageStep::Announce);
-                return EngineOutcome::Done;
+                frame.step = DealDamageStep::Announce;
+                return Step::Keep(frame);
             }
-            let step = DealDamageStep::Distribute { remaining };
-            set_deal_damage(cx, assignment, step);
-            prompt::suspend(cx.state, cx.cards)
+            frame.step = DealDamageStep::Distribute { remaining };
+            Step::Suspend(frame)
         }
         DealDamageStep::Announce => {
-            set_deal_damage(cx, assignment.clone(), DealDamageStep::Finish);
             emit::queue_event(
                 cx,
                 &TimingEvent::DamageDealt {
-                    source,
-                    investigator,
-                    assignment,
+                    source: frame.source.clone(),
+                    investigator: frame.investigator,
+                    assignment: frame.assignment.clone(),
                 },
             );
-            EngineOutcome::Done
+            frame.step = DealDamageStep::Finish;
+            Step::Keep(frame)
         }
-        DealDamageStep::Finish => {
-            cx.state.continuations.pop_expect::<DealDamageFrame>();
-            // Whatever dealt the damage continues on the frames beneath, so
-            // `Done` cedes to `drive`. For an attack, that is its `at` and
-            // `after` cells on the coordinator, then the parked `AttackLoop`'s
-            // exhaust and the next attacker. For an effect, `drive`'s
-            // `Continuation::Effect` arm resumes the parked effect walk, so
-            // subsequent effects run (and may prompt again) with no point lost;
-            // a `deal_harm` caller's own work (a native's enclosing frames, a
-            // drawn weakness's Revelation) is likewise on the frames beneath.
-            EngineOutcome::Done
-        }
+        // Whatever dealt the damage continues on the frames beneath, so `Done`
+        // cedes to `drive`. For an attack, that is its `at` and `after` cells
+        // on the coordinator, then the parked `AttackLoop`'s exhaust and the
+        // next attacker. For an effect, `drive`'s `Continuation::Effect` arm
+        // resumes the parked effect walk, so subsequent effects run (and may
+        // prompt again) with no point lost; a `deal_harm` caller's own work (a
+        // native's enclosing frames, a drawn weakness's Revelation) is likewise
+        // on the frames beneath.
+        DealDamageStep::Finish => Step::Done(EngineOutcome::Done),
     }
 }
 
@@ -1108,13 +1096,21 @@ fn begin_head_attack(
 /// `drive` loop has re-exposed: the head attacker's sequence has fully run (or
 /// was cancelled in its `when` cell), so take the head off, exhaust it, and
 /// continue with the rest.
+///
+/// The frame is spent either way: [`drive_attack_loop`], shared with the loop's
+/// entry points, parks a fresh one if attackers remain.
 pub(super) fn drive_parked_attack_loop(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, drive_parked_attack_loop_owned)
+}
+
+/// [`drive_parked_attack_loop`] on the frame it was handed (ADR 0025).
+fn drive_parked_attack_loop_owned(cx: &mut Cx, frame: AttackLoopFrame) -> Step<AttackLoopFrame> {
     let AttackLoopFrame {
         investigator,
         mut remaining_attackers,
         source,
         stage,
-    } = cx.state.continuations.pop_expect::<AttackLoopFrame>();
+    } = frame;
     assert_eq!(
         stage,
         AttackLoopStage::Attacking,
@@ -1122,7 +1118,12 @@ pub(super) fn drive_parked_attack_loop(cx: &mut Cx) -> EngineOutcome {
     );
     let attacked = remaining_attackers.remove(0);
     exhaust_after_attack(cx, attacked, source);
-    drive_attack_loop(cx, investigator, remaining_attackers, source)
+    Step::Done(drive_attack_loop(
+        cx,
+        investigator,
+        remaining_attackers,
+        source,
+    ))
 }
 
 /// Park the loop on its order pick: push the `AttackLoop` frame as the **top**
@@ -1233,49 +1234,51 @@ fn finish_attack_loop(
 /// `AttackLoop{stage: PickOrder}` frame is the top frame (no window above it),
 /// so [`resolve_input`](super::resolve_input) routes here directly (not via
 /// window-close). Validate the `PickSingle` against the stored
-/// `remaining_attackers`; on an invalid pick, reject and **leave the frame** so
-/// the client can retry (mirrors `resume_hunter_choice`). On a valid pick, move
-/// the chosen enemy to the head and begin its attack ([`begin_head_attack`]) —
-/// the parked loop then drives the rest, re-prompting if 2+ still remain.
+/// `remaining_attackers`; on an invalid pick, reject with the frame put back
+/// so the client can retry (mirrors `resume_hunter_choice`). On a valid pick,
+/// move the chosen enemy to the head and begin its attack
+/// ([`begin_head_attack`]) — the parked loop then drives the rest,
+/// re-prompting if 2+ still remain.
 pub(super) fn resume_attack_order_pick(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let AttackLoopFrame {
-        investigator,
-        remaining_attackers,
-        source,
-        stage,
-    } = cx
-        .state
-        .continuations
-        .top_expect::<AttackLoopFrame>()
-        .clone();
+    step_owned(cx, |cx, frame| {
+        resume_attack_order_pick_owned(cx, frame, response)
+    })
+}
+
+/// [`resume_attack_order_pick`] on the frame it was handed (ADR 0025).
+fn resume_attack_order_pick_owned(
+    cx: &mut Cx,
+    frame: AttackLoopFrame,
+    response: &InputResponse,
+) -> Step<AttackLoopFrame> {
     assert_eq!(
-        stage,
+        frame.stage,
         AttackLoopStage::PickOrder,
         "resume_attack_order_pick: resolve_input routes here only at PickOrder"
     );
     let InputResponse::PickSingle(OptionId(i)) = response else {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: attack-order pick expects InputResponse::PickSingle, got {response:?}"
-            )
-            .into(),
-        };
+        let reason = format!(
+            "ResolveInput: attack-order pick expects InputResponse::PickSingle, got {response:?}"
+        );
+        return Step::Reject(frame, reason.into());
     };
     let i = *i as usize;
-    if i >= remaining_attackers.len() {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: attack-order option {i} out of range (0..{})",
-                remaining_attackers.len()
-            )
-            .into(),
-        };
+    if i >= frame.remaining_attackers.len() {
+        let reason = format!(
+            "ResolveInput: attack-order option {i} out of range (0..{})",
+            frame.remaining_attackers.len()
+        );
+        return Step::Reject(frame, reason.into());
     }
 
-    // Valid pick: pop the frame we validated against, then move the chosen enemy
-    // to the head (preserving the others' relative order for the next prompt).
-    cx.state.continuations.pop_expect::<AttackLoopFrame>();
-    let mut attackers = remaining_attackers;
+    // Valid pick: the frame is spent; move the chosen enemy to the head
+    // (preserving the others' relative order for the next prompt).
+    let AttackLoopFrame {
+        investigator,
+        remaining_attackers: mut attackers,
+        source,
+        ..
+    } = frame;
     let chosen = attackers.remove(i);
     attackers.insert(0, chosen);
 
@@ -1283,7 +1286,7 @@ pub(super) fn resume_attack_order_pick(cx: &mut Cx, response: &InputResponse) ->
     // — with 2+ still in the list that would re-prompt the same pick forever.
     // The `AttackLoop` frame it parks carries the rest, so the next pick is
     // offered when this attack's sequence pops.
-    begin_head_attack(cx, investigator, attackers, source)
+    Step::Done(begin_head_attack(cx, investigator, attackers, source))
 }
 
 #[cfg(test)]

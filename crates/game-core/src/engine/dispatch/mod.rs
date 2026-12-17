@@ -8,6 +8,7 @@
 
 use crate::action::{InputResponse, PlayerAction, RosterEntry};
 use crate::engine::dispatch::emit::TimingEvent;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::enumerate::TurnAction;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{enumerate, evaluator, native_tail, Cx};
@@ -80,6 +81,8 @@ pub(crate) mod reveal;
 pub(super) mod skill_test;
 // pub(super): slot-capacity table + deficit math for asset slot enforcement.
 pub(super) mod slots;
+// The step function every owned driver goes through (ADR 0025).
+pub(crate) mod step;
 pub(crate) mod threat_area;
 // pub(super): `NativeCx::move_horror` (The Necronomicon 01009's effect)
 // forwards to it, and engine/mod.rs re-exports `MoveHorrorError`.
@@ -235,6 +238,16 @@ pub(crate) fn drive(cx: &mut Cx, mut outcome: EngineOutcome) -> EngineOutcome {
 ///   [`Finalize`](ScenarioEndStep::Finalize), which the loop hands to the apply
 ///   boundary by returning `Done`.
 ///
+/// A driver works its frame by one of two conventions (ADR 0025). An **owned**
+/// driver is handed the frame by value through [`step::step_owned`], which
+/// pops it, and says what becomes of it with a [`step::Step`]: a kept frame
+/// goes back beneath whatever the driver pushed, so the driver never orders
+/// the stack by hand. An **old-convention** driver finds its frame on top and
+/// mutates or pops it there, and with post-emit work it must advance its
+/// cursor before emitting (ADR 0003). Each owned driver keeps an adapter with
+/// the stack-side signature, so every arm below calls a driver the same way; the ADR
+/// lists which drivers are owned and what keeps the rest on the stack.
+///
 /// The pass also returns `Done` at terminal (empty stack) and when an anchor's
 /// advance makes no progress (a parked phase, e.g. Investigation with no Active
 /// investigator).
@@ -349,7 +362,7 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // sub-resolution completed: dispose of the card (treachery discard
             // / enemy spawn) and pop. An enemy spawn can suspend on an
             // engagement tie.
-            Continuation::EncounterCard(_) => encounter::dispose_encounter_card_if_top(cx),
+            Continuation::EncounterCard(_) => encounter::dispose_encounter_card(cx),
             // A hand-play disposal re-exposed after its OnPlay effect resolved:
             // place the card it holds (event → discard; asset → enter play,
             // emit EnteredPlay) and pop.
@@ -463,16 +476,24 @@ fn scenario_end_cancels_top(state: &GameState) -> bool {
 }
 
 /// Resume a parked [`ActionResolution`](crate::state::Continuation::ActionResolution)
-/// frame: pop it, run the re-validation gate, then perform the action
+/// frame: take it, run the re-validation gate, then perform the action
 /// ([`actions::take::perform`]). The gate suppresses the primary (returns `Done`,
 /// leaving the spent action + AoO/window effects in place) if the actor was
 /// defeated mid-action; each primary effect additionally re-checks its own
 /// target precondition. Called only by [`drive`] with such a frame on top.
 fn resume_action_resolution(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, resume_action_resolution_owned)
+}
+
+/// [`resume_action_resolution`] on the frame it was handed (ADR 0025).
+fn resume_action_resolution_owned(
+    cx: &mut Cx,
+    frame: ActionResolutionFrame,
+) -> Step<ActionResolutionFrame> {
     let ActionResolutionFrame {
         investigator,
         resume,
-    } = cx.state.continuations.pop_expect();
+    } = frame;
     // Re-validation: actor still Active? If not, suppress the primary.
     let active = cx
         .state
@@ -500,9 +521,9 @@ fn resume_action_resolution(cx: &mut Cx) -> EngineOutcome {
                 inv.removed_from_game.push(card);
             }
         }
-        return EngineOutcome::Done;
+        return Step::Done(EngineOutcome::Done);
     }
-    actions::take::perform(cx, investigator, resume)
+    Step::Done(actions::take::perform(cx, investigator, resume))
 }
 
 /// Seat a roster and drive to the first `AwaitingInput` (the setup mulligan),

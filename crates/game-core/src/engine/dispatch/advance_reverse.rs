@@ -2,17 +2,13 @@
 //! act or agenda resumably (see the `Continuation::AdvanceReverse` doc).
 
 use crate::action::InputResponse;
+use crate::engine::dispatch::emit;
 use crate::engine::dispatch::emit::TimingEvent;
-use crate::engine::dispatch::{emit, prompt};
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::{board, Cx};
 use crate::event::Event;
 use crate::state::{AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode};
-
-/// Set the top `AdvanceReverse` frame's step cursor.
-fn set_step(cx: &mut Cx, next: AdvanceStep) {
-    cx.state.continuations.top_mut::<AdvanceReverseFrame>().step = next;
-}
 
 fn advanced_event(deck: AdvanceDeck, from: usize) -> Event {
     match deck {
@@ -44,51 +40,45 @@ fn ack_prompt(deck: AdvanceDeck, from: usize) -> String {
 /// and moves to `FireReverse`. A frame met at `AwaitAck` rests on its pick
 /// without announcing again. `FireReverse` fires the leaving card's Forced
 /// reverse via `queue_event` (queued; may suspend). `Finalize` bumps the deck
-/// cursor and pops the frame.
+/// cursor and spends the frame.
 pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
-    let AdvanceReverseFrame {
-        deck,
-        from,
-        leaving_code,
-        step,
-        trigger,
-    } = cx
-        .state
-        .continuations
-        .top_expect::<AdvanceReverseFrame>()
-        .clone();
-    match step {
+    step_owned(cx, drive_owned)
+}
+
+/// [`drive`] on the frame it was handed (ADR 0025).
+fn drive_owned(cx: &mut Cx, mut frame: AdvanceReverseFrame) -> Step<AdvanceReverseFrame> {
+    match frame.step {
         AdvanceStep::Announce => {
-            cx.events.push(advanced_event(deck, from));
+            cx.events.push(advanced_event(frame.deck, frame.from));
             // Fire-once, on-card: a FORCED advance surfaces the flip as a
             // one-option pick anchored to the act/agenda; a DELIBERATE advance was
             // already the player's choice (the `AdvanceAct` action / round-end
             // objective), so skip the ack and fall through to fire the reverse.
-            if cx.state.interactive_acknowledge && matches!(trigger, AdvanceTrigger::Forced) {
-                set_step(cx, AdvanceStep::AwaitAck);
-                return prompt::suspend(cx.state, cx.cards);
+            if cx.state.interactive_acknowledge && matches!(frame.trigger, AdvanceTrigger::Forced) {
+                frame.step = AdvanceStep::AwaitAck;
+                return Step::Suspend(frame);
             }
-            set_step(cx, AdvanceStep::FireReverse);
-            EngineOutcome::Done
+            frame.step = AdvanceStep::FireReverse;
+            Step::Keep(frame)
         }
-        AdvanceStep::AwaitAck => prompt::suspend(cx.state, cx.cards),
+        AdvanceStep::AwaitAck => Step::Suspend(frame),
         AdvanceStep::FireReverse => {
-            // Pre-advance BEFORE emitting so a suspending reverse resumes at
-            // Finalize once its frames pop.
-            set_step(cx, AdvanceStep::Finalize);
-            emit::queue_event(cx, &reverse_timing(deck, leaving_code));
-            EngineOutcome::Done
+            // The frame is kept beneath the reverse's frames, so a suspending
+            // reverse resumes at Finalize once they pop.
+            frame.step = AdvanceStep::Finalize;
+            emit::queue_event(cx, &reverse_timing(frame.deck, frame.leaving_code.clone()));
+            Step::Keep(frame)
         }
         AdvanceStep::Finalize => {
-            finalize(cx, deck, from);
-            EngineOutcome::Done
+            finalize(cx, frame.deck, frame.from);
+            Step::Done(EngineOutcome::Done)
         }
     }
 }
 
 /// What an advance asks: at [`AwaitAck`](AdvanceStep::AwaitAck), the one-option
 /// flip pick, anchored to the act or agenda; at every other step, nothing. One
-/// of the [prompt table](prompt::request)'s helpers.
+/// of the [prompt table](super::prompt::request)'s helpers.
 pub(super) fn ack_request(frame: &AdvanceReverseFrame) -> Option<InputRequest> {
     if frame.step != AdvanceStep::AwaitAck {
         return None;
@@ -103,7 +93,8 @@ pub(super) fn ack_request(frame: &AdvanceReverseFrame) -> Option<InputRequest> {
     ))
 }
 
-/// Bump the deck cursor (RR order: after the reverse resolved) and pop the frame.
+/// Bump the deck cursor (RR order: after the reverse resolved). The frame is
+/// spent by the caller.
 ///
 /// **A terminal card does not bump the cursor.** Terminality is structural — the
 /// advancing card is the last in its deck — rather than a flag the card carries
@@ -144,7 +135,6 @@ fn finalize(cx: &mut Cx, deck: AdvanceDeck, from: usize) {
         "advance_reverse: terminal {label} {from} finished without an ending latched — its \
          reverse reached no resolution point and defeated nobody; malformed scenario data",
     );
-    cx.state.continuations.pop_expect::<AdvanceReverseFrame>();
 }
 
 /// Resume the acknowledge pause: the single "Advance" pick at `AwaitAck`
@@ -154,27 +144,28 @@ fn finalize(cx: &mut Cx, deck: AdvanceDeck, from: usize) {
 /// Validate-first: any other response, or a frame past `AwaitAck`, rejects
 /// untouched.
 pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let step = cx
-        .state
-        .continuations
-        .top_expect::<AdvanceReverseFrame>()
-        .step;
-    if !matches!(step, AdvanceStep::AwaitAck) {
-        return EngineOutcome::Rejected {
-            reason: format!("advance acknowledge: not at the acknowledge step (step {step:?})")
-                .into(),
-        };
+    step_owned(cx, |_, frame| resume_owned(frame, response))
+}
+
+/// [`resume`] on the frame it was handed (ADR 0025).
+fn resume_owned(
+    mut frame: AdvanceReverseFrame,
+    response: &InputResponse,
+) -> Step<AdvanceReverseFrame> {
+    if !matches!(frame.step, AdvanceStep::AwaitAck) {
+        let reason = format!(
+            "advance acknowledge: not at the acknowledge step (step {:?})",
+            frame.step
+        );
+        return Step::Reject(frame, reason.into());
     }
     if !matches!(response, InputResponse::PickSingle(OptionId(0))) {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "advance acknowledge: expected the single advance pick, got {response:?}"
-            )
-            .into(),
-        };
+        let reason =
+            format!("advance acknowledge: expected the single advance pick, got {response:?}");
+        return Step::Reject(frame, reason.into());
     }
-    set_step(cx, AdvanceStep::FireReverse);
-    EngineOutcome::Done
+    frame.step = AdvanceStep::FireReverse;
+    Step::Keep(frame)
 }
 
 #[cfg(test)]

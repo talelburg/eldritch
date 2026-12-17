@@ -5,6 +5,7 @@
 //! See `docs/adr/0020-a-native-resolves-in-program-order.md`.
 
 use crate::engine::dispatch::emit::ConditionResolution;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::state::{Continuation, GameState, NativeTailFrame};
@@ -26,6 +27,13 @@ impl StackMark {
         }
     }
 
+    /// The stack index the mark stood at, lifted by one if an ending was
+    /// inserted at the bottom since (ADR 0004): where a frame popped just
+    /// before the mark goes back, beneath everything pushed since.
+    pub(crate) fn slot(self, state: &GameState) -> usize {
+        self.len + usize::from(!self.ending_latched && state.ending.is_some())
+    }
+
     /// The stack index of the first frame pushed since the mark that starts a
     /// deferral, if any: the frame a deferred tail parks beneath.
     ///
@@ -40,12 +48,11 @@ impl StackMark {
     /// stack (ADR 0004), lifting every frame by one; the pushed frames are
     /// counted above it.
     pub(crate) fn deferral_start(self, state: &GameState) -> Option<usize> {
-        let inserted = usize::from(!self.ending_latched && state.ending.is_some());
         state
             .continuations
             .iter()
             .enumerate()
-            .skip(self.len + inserted)
+            .skip(self.slot(state))
             .find(|(_, frame)| starts_deferral(frame))
             .map(|(index, _)| index)
     }
@@ -64,19 +71,30 @@ fn starts_deferral(frame: &Continuation) -> bool {
 /// in order until one leaves work pending, then re-park the rest beneath that
 /// work. `Rejected` naming the native if an op is.
 pub(crate) fn drive_native_tail(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, drive_native_tail_owned)
+}
+
+/// [`drive_native_tail`] on the frame it was handed (ADR 0025).
+///
+/// The rest re-parks here rather than through `Step::Keep`, and the step is
+/// always `Done`. It goes beneath the first pushed frame that
+/// [starts a deferral](StackMark::deferral_start), which can sit *above* a
+/// caller-owned emit an earlier op pushed in this same call; `Keep` would put
+/// it beneath everything pushed, that emit included, and change the order.
+fn drive_native_tail_owned(cx: &mut Cx, frame: NativeTailFrame) -> Step<NativeTailFrame> {
     let NativeTailFrame {
         native,
         ops,
         mut next,
-    } = cx.state.continuations.pop_expect();
+    } = frame;
     let mark = StackMark::of(cx.state);
     while let Some(op) = ops.get(next).cloned() {
         next += 1;
         let outcome = op.run(cx);
         if let EngineOutcome::Rejected { reason } = outcome {
-            return EngineOutcome::Rejected {
+            return Step::Done(EngineOutcome::Rejected {
                 reason: format!("Native effect {native:?}, a deferred exit: {reason}").into(),
-            };
+            });
         }
         debug_assert!(
             matches!(outcome, EngineOutcome::Done),
@@ -88,8 +106,8 @@ pub(crate) fn drive_native_tail(cx: &mut Cx) -> EngineOutcome {
                     .continuations
                     .insert_beneath(at, NativeTailFrame { native, ops, next });
             }
-            return EngineOutcome::Done;
+            return Step::Done(EngineOutcome::Done);
         }
     }
-    EngineOutcome::Done
+    Step::Done(EngineOutcome::Done)
 }

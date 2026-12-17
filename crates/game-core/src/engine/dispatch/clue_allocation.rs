@@ -24,7 +24,8 @@ use std::ops::RangeInclusive;
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
-use crate::engine::dispatch::{act_agenda, choice, prompt};
+use crate::engine::dispatch::step::{step_owned, Step};
+use crate::engine::dispatch::{act_agenda, choice};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::state::{AdvanceTrigger, ClueAllocationFrame, GameState, InvestigatorId};
@@ -56,26 +57,25 @@ pub(super) fn start(
 /// choice, or — once every share is settled — spend the clues and advance the
 /// act.
 pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, drive_owned)
+}
+
+/// [`drive`] on the frame it was handed (ADR 0025).
+fn drive_owned(cx: &mut Cx, mut frame: ClueAllocationFrame) -> Step<ClueAllocationFrame> {
     loop {
-        let frame = cx.state.continuations.top_expect::<ClueAllocationFrame>();
-        let Some(range) = share_range(cx.state, frame) else {
-            return finish(cx);
+        let Some(range) = share_range(cx.state, &frame) else {
+            return Step::Done(finish(cx, frame));
         };
         if range.start() < range.end() {
-            return prompt::suspend(cx.state, cx.cards);
+            return Step::Suspend(frame);
         }
-        let forced = *range.start();
-        cx.state
-            .continuations
-            .top_mut::<ClueAllocationFrame>()
-            .shares
-            .push(forced);
+        frame.shares.push(*range.start());
     }
 }
 
 /// What a [`ClueAllocationFrame`] asks: how many clues the next contributor
 /// puts in, from the act card, or `None` when their share is forced or every
-/// share is settled. One of the [prompt table](prompt::request)'s helpers; the
+/// share is settled. One of the [prompt table](super::prompt::request)'s helpers; the
 /// contributor is the one asked.
 pub(super) fn request(
     state: &GameState,
@@ -107,17 +107,22 @@ pub(super) fn request(
 /// share, for [`drive`] to carry on from. A response of another kind, or an
 /// amount that wasn't offered, rejects with nothing changed.
 pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
+    step_owned(cx, |cx, frame| resume_owned(cx, frame, response))
+}
+
+/// [`resume`] on the frame it was handed (ADR 0025).
+fn resume_owned(
+    cx: &mut Cx,
+    mut frame: ClueAllocationFrame,
+    response: &InputResponse,
+) -> Step<ClueAllocationFrame> {
     let InputResponse::PickSingle(OptionId(i)) = response else {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: a clue allocation expects InputResponse::PickSingle, got \
-                 {response:?}"
-            )
-            .into(),
-        };
+        let reason = format!(
+            "ResolveInput: a clue allocation expects InputResponse::PickSingle, got {response:?}"
+        );
+        return Step::Reject(frame, reason.into());
     };
-    let frame = cx.state.continuations.top_expect::<ClueAllocationFrame>();
-    let Some(range) = share_range(cx.state, frame) else {
+    let Some(range) = share_range(cx.state, &frame) else {
         unreachable!("a clue allocation with every share settled is never at rest");
     };
     let Some(amount) = u8::try_from(*i)
@@ -125,20 +130,14 @@ pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
         .and_then(|i| range.start().checked_add(i))
         .filter(|amount| range.contains(amount))
     else {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: clue allocation option {i} out of range (0..={})",
-                range.end() - range.start()
-            )
-            .into(),
-        };
+        let reason = format!(
+            "ResolveInput: clue allocation option {i} out of range (0..={})",
+            range.end() - range.start()
+        );
+        return Step::Reject(frame, reason.into());
     };
-    cx.state
-        .continuations
-        .top_mut::<ClueAllocationFrame>()
-        .shares
-        .push(amount);
-    EngineOutcome::Done
+    frame.shares.push(amount);
+    Step::Keep(frame)
 }
 
 /// The amounts the next unsettled contributor may put in, or `None` once every
@@ -187,15 +186,15 @@ fn contribute_label(amount: u8) -> String {
     }
 }
 
-/// Every share is settled: pop the frame, take each contributor's share off
+/// Every share is settled: spend the frame, take each contributor's share off
 /// them at once, and advance the act. Both spend sites are the players'
 /// deliberate advance, so the flip is not asked again.
-fn finish(cx: &mut Cx) -> EngineOutcome {
+fn finish(cx: &mut Cx, frame: ClueAllocationFrame) -> EngineOutcome {
     let ClueAllocationFrame {
         contributors,
         shares,
         ..
-    } = cx.state.continuations.pop_expect::<ClueAllocationFrame>();
+    } = frame;
     for (id, share) in contributors.iter().zip(shares) {
         if let Some(inv) = cx.state.investigators.get_mut(id) {
             inv.clues -= share;

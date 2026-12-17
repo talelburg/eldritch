@@ -48,6 +48,7 @@ use crate::engine::dispatch::actions::take;
 use crate::engine::dispatch::choice::{ChoiceResolution, Grounded, Suspension};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::skill_test::SkillTestSpec;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{
     self, act_agenda, actions, cards, choice, combat, elimination, emit, engagement, prompt,
     skill_test, threat_area,
@@ -602,11 +603,15 @@ fn push_effect_base(cx: &mut Cx) {
 /// conditions open their `at` and `after` cells in the order they reached them
 /// (ADR 0021).
 pub(crate) fn close_effect_base(cx: &mut Cx) -> EngineOutcome {
-    let EffectBaseFrame { parked } = cx.state.continuations.pop_expect::<EffectBaseFrame>();
-    for coordinator in parked.into_iter().rev() {
+    step_owned(cx, close_effect_base_owned)
+}
+
+/// [`close_effect_base`] on the frame it was handed (ADR 0025).
+fn close_effect_base_owned(cx: &mut Cx, frame: EffectBaseFrame) -> Step<EffectBaseFrame> {
+    for coordinator in frame.parked.into_iter().rev() {
         cx.state.continuations.push(coordinator);
     }
-    EngineOutcome::Done
+    Step::Done(EngineOutcome::Done)
 }
 
 /// Build the [`EffectFrame`](crate::state::EffectFrame) for an effect node:
@@ -630,26 +635,33 @@ fn frame_of(effect: &Effect, ctx: EvalContext) -> EffectFrame {
 }
 
 /// Step the top [`Continuation::Effect`](crate::state::Continuation::Effect)
-/// frame once: advance a `Seq`/loop cursor (pushing the next child), or evaluate
-/// a `Leaf` (running it, pushing a chosen branch, or suspending in place for a
-/// pick). Pops completed frames. Driven by the global `drive` loop's
-/// `Continuation::Effect` arm (for effect frames parked across an `apply()`
-/// boundary).
+/// frame once: advance a `Seq`/loop cursor (pushing the next child, with the
+/// frame kept beneath it), or evaluate a `Leaf` (running it, pushing a chosen
+/// branch, or suspending in place for a pick). Drops completed frames. Driven
+/// by the global `drive` loop's `Continuation::Effect` arm (for effect frames
+/// parked across an `apply()` boundary).
 pub(crate) fn step_effect_frame(cx: &mut Cx) -> EngineOutcome {
-    match cx.state.continuations.pop_expect::<EffectFrame>() {
+    step_owned(cx, step_effect_frame_owned)
+}
+
+/// [`step_effect_frame`] on the frame it was handed (ADR 0025).
+///
+/// A `Leaf` resting at a prompt keeps its own re-push
+/// ([`suspend_leaf_in_place`], shared with [`NativeCx::suspend`]), so its arm
+/// returns `Done` with the outcome [`step_leaf`] reached.
+fn step_effect_frame_owned(cx: &mut Cx, frame: EffectFrame) -> Step<EffectFrame> {
+    match frame {
         EffectFrame::Seq { effects, next, ctx } => {
-            if next < effects.len() {
-                let child = frame_of(&effects[next], ctx.clone());
-                cx.state
-                    .continuations
-                    .push(Continuation::Effect(EffectFrame::Seq {
-                        effects,
-                        next: next + 1,
-                        ctx,
-                    }));
-                cx.state.continuations.push(Continuation::Effect(child));
+            if next >= effects.len() {
+                return Step::Done(EngineOutcome::Done);
             }
-            EngineOutcome::Done
+            let child = frame_of(&effects[next], ctx.clone());
+            cx.state.continuations.push(Continuation::Effect(child));
+            Step::Keep(EffectFrame::Seq {
+                effects,
+                next: next + 1,
+                ctx,
+            })
         }
         EffectFrame::ForEach {
             targets,
@@ -661,26 +673,23 @@ pub(crate) fn step_effect_frame(cx: &mut Cx) -> EngineOutcome {
             // (push nothing) once the cursor runs off the end.
             let Some(at) = (next..targets.len()).find(|&i| still_targetable(cx.state, targets[i]))
             else {
-                return EngineOutcome::Done;
+                return Step::Done(EngineOutcome::Done);
             };
             let mut body_ctx = ctx.clone();
             body_ctx.set_each(targets[at]);
             let child = frame_of(&body, body_ctx);
-            cx.state
-                .continuations
-                .push(Continuation::Effect(EffectFrame::ForEach {
-                    targets,
-                    next: at + 1,
-                    body,
-                    ctx,
-                }));
             cx.state.continuations.push(Continuation::Effect(child));
-            EngineOutcome::Done
+            Step::Keep(EffectFrame::ForEach {
+                targets,
+                next: at + 1,
+                body,
+                ctx,
+            })
         }
-        EffectFrame::Leaf { effect, ctx, .. } => step_leaf(cx, &effect, ctx),
+        EffectFrame::Leaf { effect, ctx, .. } => Step::Done(step_leaf(cx, &effect, ctx)),
         EffectFrame::Designated {
             designator, ctx, ..
-        } => step_designated(cx, &designator, ctx),
+        } => step_designated(cx, designator, ctx),
     }
 }
 
@@ -795,15 +804,14 @@ fn push_designated_action(
 ///
 /// A **Fight** or **Evade** whose target is not yet bound grounds against its
 /// action's enemy list (co-located for a Fight, engaged for an Evade) — auto
-/// on exactly one, suspend-in-place on 2+ (re-pushing this frame, which *is*
-/// the prompt, exactly as [`step_leaf`] does). Everything else needs no
-/// grounding and performs immediately.
+/// on exactly one, suspend on 2+ (the frame, holding the prompt, *is* the
+/// prompt). Everything else needs no grounding and performs immediately.
 fn step_designated(
     cx: &mut Cx,
-    designator: &ActionDesignator,
+    designator: Box<ActionDesignator>,
     eval_ctx: EvalContext,
-) -> EngineOutcome {
-    let target = match designator {
+) -> Step<EffectFrame> {
+    let target = match *designator {
         ActionDesignator::Fight { .. } => Some(DesignatedTarget::Fight),
         ActionDesignator::Evade { .. } => Some(DesignatedTarget::Evade),
         _ => None,
@@ -811,22 +819,19 @@ fn step_designated(
     let eval_ctx = if let Some(target) = target.filter(|_| eval_ctx.chosen_enemy().is_none()) {
         match ground_designated_enemy(cx, &eval_ctx, target) {
             Ok(ctx) => ctx,
-            Err(Unbound::Stop(outcome)) => return outcome,
+            Err(Unbound::Stop(outcome)) => return Step::Done(outcome),
             Err(Unbound::Ask(prompt)) => {
-                cx.state
-                    .continuations
-                    .push(Continuation::Effect(EffectFrame::Designated {
-                        designator: Box::new(designator.clone()),
-                        ctx: eval_ctx,
-                        prompt: Some(prompt),
-                    }));
-                return prompt::suspend(cx.state, cx.cards);
+                return Step::Suspend(EffectFrame::Designated {
+                    designator,
+                    ctx: eval_ctx,
+                    prompt: Some(prompt),
+                });
             }
         }
     } else {
         eval_ctx
     };
-    perform_designated(cx, designator, &eval_ctx)
+    Step::Done(perform_designated(cx, &designator, &eval_ctx))
 }
 
 /// Perform the action a bold [`ActionDesignator`](card_dsl::dsl::ActionDesignator)

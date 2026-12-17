@@ -22,7 +22,8 @@ use card_dsl::dsl::Cost;
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
-use crate::engine::dispatch::{cards, choice, prompt};
+use crate::engine::dispatch::step::{step_owned, Step};
+use crate::engine::dispatch::{cards, choice};
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::state::{CardCode, GameState, HandDiscardCostFrame, Investigator, InvestigatorId};
@@ -69,26 +70,28 @@ pub(super) fn park(cx: &mut Cx, investigator: InvestigatorId, code: &CardCode, c
 /// lone one with no prompt, unless the game is acknowledging every choice
 /// (`interactive_acknowledge`).
 ///
-/// Rejects if nothing in hand may be discarded. The ability was refused at the
-/// gate in that case, and nothing pays a cost between the gate and here, so the
-/// rejection rolls back an engine fault rather than a player's choice.
+/// Rejects, with the frame put back as it was found, if nothing in hand may be
+/// discarded. The ability was refused at the gate in that case, and nothing
+/// pays a cost between the gate and here, so the rejection reports an engine
+/// fault rather than a player's choice.
 pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
-    let HandDiscardCostFrame { investigator, code } = cx
-        .state
-        .continuations
-        .top_expect::<HandDiscardCostFrame>()
-        .clone();
-    let candidates = candidates(cx.state, cx.cards, investigator);
+    step_owned(cx, drive_owned)
+}
+
+/// [`drive`] on the frame it was handed (ADR 0025).
+fn drive_owned(cx: &mut Cx, frame: HandDiscardCostFrame) -> Step<HandDiscardCostFrame> {
+    let candidates = candidates(cx.state, cx.cards, frame.investigator);
     match choice::resolve_choice_count(candidates.len(), cx.state.interactive_acknowledge) {
-        choice::ChoiceResolution::Empty => EngineOutcome::Rejected {
-            reason: format!(
-                "{code}'s discard-a-card-from-hand cost: {investigator:?} has no card in hand \
-                 that is not a weakness"
-            )
-            .into(),
-        },
-        choice::ChoiceResolution::Auto(i) => pay(cx, investigator, candidates[i]),
-        choice::ChoiceResolution::Suspend => prompt::suspend(cx.state, cx.cards),
+        choice::ChoiceResolution::Empty => {
+            let reason = format!(
+                "{}'s discard-a-card-from-hand cost: {:?} has no card in hand that is not a \
+                 weakness",
+                frame.code, frame.investigator,
+            );
+            Step::Reject(frame, reason.into())
+        }
+        choice::ChoiceResolution::Auto(i) => pay(cx, &frame, candidates[i]),
+        choice::ChoiceResolution::Suspend => Step::Suspend(frame),
     }
 }
 
@@ -96,7 +99,7 @@ pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
 /// that are not weaknesses to discard. It names the card whose cost is paid
 /// last, not first: the one card printing the cost is Wendy Adams 01005, an
 /// investigator card, and a leading name would repeat the prompt strip's. One of the
-/// [prompt table](prompt::request)'s helpers.
+/// [prompt table](super::prompt::request)'s helpers.
 pub(super) fn request(
     state: &GameState,
     cards: &CardRegistry,
@@ -118,40 +121,39 @@ pub(super) fn request(
 
 /// Resume a [`HandDiscardCostFrame`] with the player's pick: a
 /// `PickSingle(OptionId)` indexing the cards [`drive`] offered. Discards the
-/// card and pops the frame, exposing the effect beneath. A pick out of range,
+/// card and spends the frame, exposing the effect beneath. A pick out of range,
 /// or a response of another kind, rejects with nothing changed.
 pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let investigator = cx
-        .state
-        .continuations
-        .top_expect::<HandDiscardCostFrame>()
-        .investigator;
-    let InputResponse::PickSingle(OptionId(i)) = response else {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: a discard-a-card-from-hand cost expects PickSingle, got {response:?}"
-            )
-            .into(),
-        };
-    };
-    let candidates = candidates(cx.state, cx.cards, investigator);
-    let Some(&hand_index) = candidates.get(*i as usize) else {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: discard-a-card-from-hand option {i} out of range (0..{})",
-                candidates.len()
-            )
-            .into(),
-        };
-    };
-    pay(cx, investigator, hand_index)
+    step_owned(cx, |cx, frame| resume_owned(cx, frame, response))
 }
 
-/// Discard the chosen card and pop the frame.
-fn pay(cx: &mut Cx, investigator: InvestigatorId, hand_index: u8) -> EngineOutcome {
-    cx.state.continuations.pop_expect::<HandDiscardCostFrame>();
-    cards::discard_from_hand(cx, investigator, usize::from(hand_index));
-    EngineOutcome::Done
+/// [`resume`] on the frame it was handed (ADR 0025).
+fn resume_owned(
+    cx: &mut Cx,
+    frame: HandDiscardCostFrame,
+    response: &InputResponse,
+) -> Step<HandDiscardCostFrame> {
+    let InputResponse::PickSingle(OptionId(i)) = response else {
+        let reason = format!(
+            "ResolveInput: a discard-a-card-from-hand cost expects PickSingle, got {response:?}"
+        );
+        return Step::Reject(frame, reason.into());
+    };
+    let candidates = candidates(cx.state, cx.cards, frame.investigator);
+    let Some(&hand_index) = candidates.get(*i as usize) else {
+        let reason = format!(
+            "ResolveInput: discard-a-card-from-hand option {i} out of range (0..{})",
+            candidates.len()
+        );
+        return Step::Reject(frame, reason.into());
+    };
+    pay(cx, &frame, hand_index)
+}
+
+/// Discard the chosen card. The frame is spent: the caller drops it.
+fn pay(cx: &mut Cx, frame: &HandDiscardCostFrame, hand_index: u8) -> Step<HandDiscardCostFrame> {
+    cards::discard_from_hand(cx, frame.investigator, usize::from(hand_index));
+    Step::Done(EngineOutcome::Done)
 }
 
 /// The hand indices of `investigator`'s cards the cost may discard — every one

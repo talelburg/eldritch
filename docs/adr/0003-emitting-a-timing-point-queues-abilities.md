@@ -20,4 +20,6 @@ A debug assertion on `ContinuationStack::push` backstops the class: pushing a ph
 
 A site that pre-advances its cursor is correct by construction, and needs no check after its emit. `damage_enemy`'s `EnemyDefeated` emit is the case: `apply_follow_up_step` pre-advances the `SkillTest` cursor before the follow-up pushes anything, and `advance` yields whenever the `SkillTest` is no longer the top frame, so a 2+ ordering run resolves before the test resumes.
 
-*Folded: #928, #962, #1486.*
+**Emitting in tail position after advancing the cursor binds only old-convention drivers**, the ones that find their frame on top of the stack and change it there. A driver that owns its frame ([ADR 0025](0025-a-driver-owns-its-frame-while-it-runs.md)) returns `Step::Keep(frame)`, and the step function puts the frame back beneath the emit's frames whenever its cursor moved. The resumption frame is still required; it is the order on the stack that is no longer the driver's to get right. This paragraph is transitional: once the last driver ADR 0025 lists as blocked takes its frame owned, its first sentence goes and the rest stays.
+
+*Folded: #928, #962, #1486, #1545.*
