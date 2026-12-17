@@ -20,7 +20,7 @@ This is the constraint the rest of the page inherits. It licenses the single-VM 
 
 **Multiplayer is synchronous only** — everyone online at once, in a room or on a call. Solo play (one player running one or two investigators) is a first-class mode, not degraded multiplayer, and the session model accommodates a session of one without special-casing. Don't invest in async-turn UX: turn deadlines, per-turn push notifications, play-by-email flows. The event log already gives resume, undo, and debugging for free; async simply isn't a target.
 
-**A game seats 1–4 investigators**, assigned to accounts in any way: one account may hold several, and the solo case is the same model with one account. That cap is project scope, not a rule. Appendix III's first setup step (`data/rules-reference/rules/Appendix_III_Setting_Up_The_Game.md`), *"Each player chooses a different investigator"*, names no number. Settled when phase 8 was planned, on 2026-10-30. The lobby enforces it as `MAX_PICKS` in `crates/protocol/src/lobby.rs`.
+**A game seats 1–4 investigators**, assigned to accounts in any way: one account may hold several, and the solo case is the same model with one account. That cap is project scope, not a rule. Appendix III's first setup step (`data/rules-reference/rules/Appendix_III_Setting_Up_The_Game.md`), *"Each player chooses a different investigator"*, names no number. The lobby enforces it as `MAX_PICKS` in `crates/protocol/src/lobby.rs`.
 
 ## Legal posture
 

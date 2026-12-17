@@ -6,7 +6,7 @@ The repo previously mandated the `superpowers` skills (brainstorm → TDD plan �
 
 **Keeping `superpowers` enabled alongside the suite** was rejected because its plugin-provided `SessionStart` hook mandates invoking superpowers skills before responding — a standing instruction that would actively fight the new doctrine every session. Half-migrating was not available; the hook lives and dies with the plugin toggle.
 
-**Deleting `docs/superpowers/`** (254 tracked plan and spec files) was rejected while phase 7 was the active phase, because phase docs 5, 6 and 7 cited the tree as working context. The archive was deleted once no living doc cited it. The few references that still need its content point at commit-pinned permalinks, and git keeps the rest.
+**Keeping `docs/superpowers/` as an archive** (254 tracked plan and spec files) was rejected because no living doc cites it. The few references that still need its content point at commit-pinned permalinks, and git keeps the rest.
 
 **Retiring `docs/phases/`** was rejected because the suite has no analogue for the phase-level narrative — status, goal, what shipped, dependencies, done-criteria — or for the "read this before picking up an issue" entry point. The suite does cover the phase docs' other jobs, so their role narrowed instead: ordering lives in ticket blocking edges, and design decisions now become ADRs.
 

@@ -1,6 +1,6 @@
 # Phase plans
 
-Eldritch is broken into 12 phases, milestone-tracked on GitHub. Each one's plan, status, decisions, and open questions lives in its own file in this directory. The active phase has full detail; future phases capture what's been decided and what's still open; a closed phase's doc is a stub of its status, goal and what "done" looked like, its live items having been moved to their new homes by the phase-close checklist below. Its history is on its milestone and in git.
+Eldritch is broken into 12 phases, milestone-tracked on GitHub. Each phase has its own file in this directory: an open phase's holds its plan, status and open questions. The active phase has full detail; future phases capture what's been decided and what's still open; a closed phase's doc is a stub of its status, goal and what "done" looked like, its live items having been moved to their new homes by the phase-close checklist below. Its history is on its milestone and in git.
 
 ## Why this exists
 

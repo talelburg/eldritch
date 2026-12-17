@@ -2,12 +2,7 @@
 
 ## Status
 
-✅ **Closed 2026-12-14** (planned 2026-10-30). The server runs at
-[eldritch.gripe](https://eldritch.gripe), and two accounts played The Gathering
-on it to a resolution, with a drop and a reconnect on the way; every issue on the
-[milestone](https://github.com/talelburg/eldritch/milestone/9) is closed. The plan
-came out of the wayfinder map [#1210](https://github.com/talelburg/eldritch/issues/1210),
-whose tickets' resolution comments hold the decisions that shaped it.
+✅ Closed 2026-12-14. Milestone: [phase-8-multiplayer-and-auth](https://github.com/talelburg/eldritch/milestone/9). The plan came out of the wayfinder map [#1210](https://github.com/talelburg/eldritch/issues/1210), whose tickets' resolution comments hold the decisions that shaped it.
 
 ## Goal
 

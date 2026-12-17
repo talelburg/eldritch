@@ -2,10 +2,7 @@
 
 ## Status
 
-✅ **Closed 2026-09-03**, on #769's run of record. Milestone:
-[phase-7-the-gathering](https://github.com/talelburg/eldritch/milestone/8?closed=1).
-Investigator breadth was spun out into
-[phase 7.5](phase-7.5-investigator-breadth.md) on 2026-08-23.
+✅ Closed 2026-09-03, on #769's run of record. Milestone: [phase-7-the-gathering](https://github.com/talelburg/eldritch/milestone/8?closed=1). Investigator breadth was spun out into [phase 7.5](phase-7.5-investigator-breadth.md).
 
 ## Goal
 

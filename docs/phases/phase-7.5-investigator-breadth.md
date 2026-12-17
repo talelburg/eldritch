@@ -2,8 +2,7 @@
 
 ## Status
 
-✅ **Closed 2026-10-29** (opened 2026-08-23). Every issue on the
-[milestone](https://github.com/talelburg/eldritch/milestone/12) is closed.
+✅ Closed 2026-10-29. Milestone: [phase-7.5-investigator-breadth](https://github.com/talelburg/eldritch/milestone/12).
 
 ## Goal
 

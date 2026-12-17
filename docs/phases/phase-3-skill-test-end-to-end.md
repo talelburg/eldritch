@@ -16,5 +16,3 @@ Skill tests ran through the engine against real-card metadata and abilities, dem
 - Hyperawareness 01034: *"[fast] Spend 1 resource: You get +1 [intellect] for this skill test."*
 - Deduction 01039, committed from hand: *"If this skill test is successful while investigating a location, discover 1 additional clue at that location."*
 - Roland Banks 01001's reaction: *"[reaction] After you defeat an enemy: Discover 1 clue at your location. (Limit once per round.)"*
-
-Study 01111 was planned for this phase and moved out of it.
