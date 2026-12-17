@@ -80,6 +80,8 @@ pub(crate) mod reveal;
 pub(super) mod skill_test;
 // pub(super): slot-capacity table + deficit math for asset slot enforcement.
 pub(super) mod slots;
+// The owned-frame step function the converted drivers go through (ADR 0025).
+mod step;
 pub(crate) mod threat_area;
 // pub(super): `NativeCx::move_horror` (The Necronomicon 01009's effect)
 // forwards to it, and engine/mod.rs re-exports `MoveHorrorError`.

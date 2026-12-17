@@ -26,6 +26,13 @@ impl StackMark {
         }
     }
 
+    /// The stack index the mark stood at, lifted by one if an ending was
+    /// inserted at the bottom since (ADR 0004): where a frame popped just
+    /// before the mark goes back, beneath everything pushed since.
+    pub(crate) fn slot(self, state: &GameState) -> usize {
+        self.len + usize::from(!self.ending_latched && state.ending.is_some())
+    }
+
     /// The stack index of the first frame pushed since the mark that starts a
     /// deferral, if any: the frame a deferred tail parks beneath.
     ///
@@ -40,12 +47,11 @@ impl StackMark {
     /// stack (ADR 0004), lifting every frame by one; the pushed frames are
     /// counted above it.
     pub(crate) fn deferral_start(self, state: &GameState) -> Option<usize> {
-        let inserted = usize::from(!self.ending_latched && state.ending.is_some());
         state
             .continuations
             .iter()
             .enumerate()
-            .skip(self.len + inserted)
+            .skip(self.slot(state))
             .find(|(_, frame)| starts_deferral(frame))
             .map(|(index, _)| index)
     }

@@ -70,8 +70,8 @@ fn deal_damage_cursor_walks_distribute_announce_finish() {
     assert_eq!(*step, DealDamageStep::Announce);
     assert_eq!(assignment.investigator_damage, 2);
 
-    // Announce: the cursor advances straight to `Finish` *before* the emit
-    // (tail position), and the `DamageDealt` coordinator is now on top.
+    // Announce: the cursor advances straight to `Finish`, the frame is kept
+    // beneath its emit (ADR 0025), and the `DamageDealt` coordinator is on top.
     assert_eq!(drive_deal_damage(&mut cx), EngineOutcome::Done);
     let dealt = top_emitted(&cx, "DamageDealt");
     assert!(

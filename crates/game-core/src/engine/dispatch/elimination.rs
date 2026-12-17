@@ -4,6 +4,7 @@
 use crate::card_registry::CardRegistry;
 use crate::engine::board::{self, NotLeft};
 use crate::engine::dispatch::emit::TimingEvent;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{act_agenda, cursor, emit, engagement, trigger_scan};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
@@ -221,19 +222,22 @@ fn has_weakness_game_end_ability(
 /// weakness-scoped game-end timing point, then — once its abilities have drained
 /// above this frame — run steps 1–6 and pop.
 ///
-/// The cursor advances *before* the emit: the emit only queues (ADR 0003), so
-/// its frames must land above a frame that is already pointing at its own tail.
+/// The emit only queues (ADR 0003), and the frame is kept beneath what it
+/// pushed (ADR 0025), so the game-end abilities resolve before steps 1–6.
 pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
-    let frame = cx.state.continuations.top_mut::<EliminationFrame>();
+    step_owned(cx, step_elimination)
+}
+
+/// [`drive_elimination`] on the frame it was handed (ADR 0025).
+fn step_elimination(cx: &mut Cx, mut frame: EliminationFrame) -> Step<EliminationFrame> {
     let investigator = frame.investigator;
     match frame.step {
         EliminationStep::FireWeaknessGameEnd => {
-            frame.step = EliminationStep::RunSteps;
             emit::queue_event(cx, &TimingEvent::EliminationGameEnd { investigator });
-            EngineOutcome::Done
+            frame.step = EliminationStep::RunSteps;
+            Step::Keep(frame)
         }
         EliminationStep::RunSteps => {
-            cx.state.continuations.pop_expect::<EliminationFrame>();
             // Step 0's tail — "Then, remove those weaknesses from the game" —
             // is step 1's threat-area partition. We read "those weaknesses" as
             // the ones with a "when the game ends" ability; no ruling
@@ -241,7 +245,7 @@ pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
             // enemy weakness, which no player controls, stays in play.
             run_elimination_steps(cx, investigator);
             check_all_eliminated(cx);
-            EngineOutcome::Done
+            Step::Done(EngineOutcome::Done)
         }
     }
 }

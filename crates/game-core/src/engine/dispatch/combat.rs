@@ -9,7 +9,8 @@ use crate::action::{AssignedShare, InputResponse};
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::board;
 use crate::engine::dispatch::emit::TimingEvent;
-use crate::engine::dispatch::{choice, elimination, emit, prompt, reaction_windows};
+use crate::engine::dispatch::step::{step_owned, Step};
+use crate::engine::dispatch::{choice, elimination, emit, reaction_windows};
 use crate::engine::outcome::{EngineOutcome, HarmAmount, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::event::Event;
@@ -863,33 +864,35 @@ fn still_to_assign(frame: &DealDamageFrame) -> HarmAmount {
 /// placement are the frame's other steps, which the `drive` loop reaches when
 /// this returns `Done` (ADR 0009).
 pub(super) fn resume_damage_distribution(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let frame = cx.state.continuations.top_expect::<DealDamageFrame>();
-    let asked = still_to_assign(frame);
-    let investigator = frame.investigator;
-    let mut assignment = frame.assignment.clone();
+    step_owned(cx, |cx, frame| resume_distribution(cx, frame, response))
+}
 
+/// [`resume_damage_distribution`] on the frame it was handed (ADR 0025).
+fn resume_distribution(
+    cx: &mut Cx,
+    mut frame: DealDamageFrame,
+    response: &InputResponse,
+) -> Step<DealDamageFrame> {
+    let asked = still_to_assign(&frame);
     let InputResponse::Assign { shares } = response else {
-        return EngineOutcome::Rejected {
-            reason: format!("ResolveInput: assigning a deal expects Assign, got {response:?}")
-                .into(),
-        };
+        let reason = format!("ResolveInput: assigning a deal expects Assign, got {response:?}");
+        return Step::Reject(frame, reason.into());
     };
-    let offered = offered_targets(&build_soakers(cx.state, cx.cards, investigator), asked);
+    let offered = offered_targets(&build_soakers(cx.state, cx.cards, frame.investigator), asked);
     let targets = match check_shares(&offered, asked, shares) {
         Ok(targets) => targets,
-        Err(reason) => {
-            return EngineOutcome::Rejected {
-                reason: format!("ResolveInput: {reason}").into(),
-            }
-        }
+        Err(reason) => return Step::Reject(frame, format!("ResolveInput: {reason}").into()),
     };
+    // The frame owns the live assignment, and each emit only snapshots it.
+    // This and `Distribute` are its only writers until the placement, which
+    // empties it (`emit::resolve_damage_placed`; ADR 0009).
     for (target, share) in targets.into_iter().zip(shares) {
         for kind in HarmKind::ALL {
-            credit(&mut assignment, target, kind, share.amount.of(kind));
+            credit(&mut frame.assignment, target, kind, share.amount.of(kind));
         }
     }
-    set_deal_damage(cx, assignment, DealDamageStep::Announce);
-    EngineOutcome::Done
+    frame.step = DealDamageStep::Announce;
+    Step::Keep(frame)
 }
 
 /// The card each of `shares` goes to, or why they don't assign `asked` among
@@ -939,16 +942,6 @@ fn check_shares(
     Ok(targets)
 }
 
-/// Overwrite the top [`Continuation::DealDamage`] frame's live assignment and
-/// cursor. The frame owns the assignment, and each emit only snapshots it. This
-/// is its only writer until the placement, which empties it
-/// (`emit::resolve_damage_placed`; ADR 0009).
-fn set_deal_damage(cx: &mut Cx, new_assignment: Assignment, new_step: DealDamageStep) {
-    let frame = cx.state.continuations.top_mut::<DealDamageFrame>();
-    frame.assignment = new_assignment;
-    frame.step = new_step;
-}
-
 /// Dispatch the top [`Continuation::DealDamage`] frame one step — the `drive`
 /// loop's arm for it, and the resume tail of [`resume_damage_distribution`]. All
 /// four bindings come off the frame, which is the only thing that knows them.
@@ -967,67 +960,56 @@ fn set_deal_damage(cx: &mut Cx, new_assignment: Assignment, new_step: DealDamage
 ///   lands is whatever `DamageDealt`'s `when` cell made of it.
 /// - `Finish` — pop.
 ///
-/// `Announce` **advances the cursor before emitting**, so the emit is in tail
-/// position (ADR 0003): the coordinator it pushes lands above this frame and
-/// runs its whole sequence — the placement included — before the loop
-/// re-exposes this one. A cancel in `DamageDealt`'s `when` cell abandons that
-/// sequence at its resolve step, so `Finish` is reached with nothing placed.
+/// `Announce` keeps the frame at `Finish` beneath the coordinator its emit
+/// pushes (ADR 0025), so that coordinator runs its whole sequence — the
+/// placement included — before the loop re-exposes this frame. A cancel in
+/// `DamageDealt`'s `when` cell abandons that sequence at its resolve step, so
+/// `Finish` is reached with nothing placed.
 pub(crate) fn drive_deal_damage(cx: &mut Cx) -> EngineOutcome {
-    let DealDamageFrame {
-        investigator,
-        source,
-        direct,
-        assignment,
-        step,
-    } = cx
-        .state
-        .continuations
-        .top_expect::<DealDamageFrame>()
-        .clone();
-    match step {
+    step_owned(cx, step_deal_damage)
+}
+
+/// [`drive_deal_damage`] on the frame it was handed (ADR 0025).
+fn step_deal_damage(cx: &mut Cx, mut frame: DealDamageFrame) -> Step<DealDamageFrame> {
+    match frame.step {
         DealDamageStep::Distribute { remaining } => {
-            let mut assignment = assignment;
             // Direct harm *"cannot be assigned or re-assigned elsewhere"*: with
             // no soaker, all of it goes to the investigator card and nothing is
             // asked.
-            let soakers = if direct {
+            let soakers = if frame.direct {
                 Vec::new()
             } else {
-                build_soakers(cx.state, cx.cards, investigator)
+                build_soakers(cx.state, cx.cards, frame.investigator)
             };
-            let remaining = settle_uncontested(&soakers, remaining, &mut assignment);
+            let remaining = settle_uncontested(&soakers, remaining, &mut frame.assignment);
             if remaining.is_zero() {
-                set_deal_damage(cx, assignment, DealDamageStep::Announce);
-                return EngineOutcome::Done;
+                frame.step = DealDamageStep::Announce;
+                return Step::Keep(frame);
             }
-            let step = DealDamageStep::Distribute { remaining };
-            set_deal_damage(cx, assignment, step);
-            prompt::suspend(cx.state, cx.cards)
+            frame.step = DealDamageStep::Distribute { remaining };
+            Step::Suspend(frame)
         }
         DealDamageStep::Announce => {
-            set_deal_damage(cx, assignment.clone(), DealDamageStep::Finish);
             emit::queue_event(
                 cx,
                 &TimingEvent::DamageDealt {
-                    source,
-                    investigator,
-                    assignment,
+                    source: frame.source.clone(),
+                    investigator: frame.investigator,
+                    assignment: frame.assignment.clone(),
                 },
             );
-            EngineOutcome::Done
+            frame.step = DealDamageStep::Finish;
+            Step::Keep(frame)
         }
-        DealDamageStep::Finish => {
-            cx.state.continuations.pop_expect::<DealDamageFrame>();
-            // Whatever dealt the damage continues on the frames beneath, so
-            // `Done` cedes to `drive`. For an attack, that is its `at` and
-            // `after` cells on the coordinator, then the parked `AttackLoop`'s
-            // exhaust and the next attacker. For an effect, `drive`'s
-            // `Continuation::Effect` arm resumes the parked effect walk, so
-            // subsequent effects run (and may prompt again) with no point lost;
-            // a `deal_harm` caller's own work (a native's enclosing frames, a
-            // drawn weakness's Revelation) is likewise on the frames beneath.
-            EngineOutcome::Done
-        }
+        // Whatever dealt the damage continues on the frames beneath, so `Done`
+        // cedes to `drive`. For an attack, that is its `at` and `after` cells
+        // on the coordinator, then the parked `AttackLoop`'s exhaust and the
+        // next attacker. For an effect, `drive`'s `Continuation::Effect` arm
+        // resumes the parked effect walk, so subsequent effects run (and may
+        // prompt again) with no point lost; a `deal_harm` caller's own work (a
+        // native's enclosing frames, a drawn weakness's Revelation) is likewise
+        // on the frames beneath.
+        DealDamageStep::Finish => Step::Done(EngineOutcome::Done),
     }
 }
 
