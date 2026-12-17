@@ -232,7 +232,7 @@ pub(in crate::engine::dispatch) fn after_test(
 /// returns its outcome, and the driver yields to that frame before the rest of
 /// ST.7.
 ///
-/// TODO(#579): a Massive enemy is engaged with every investigator at its
+/// TODO(#652): a Massive enemy is engaged with every investigator at its
 /// location, so "another single investigator" can then name several.
 pub(in crate::engine::dispatch) fn after_failed_test(
     cx: &mut Cx,
@@ -242,9 +242,7 @@ pub(in crate::engine::dispatch) fn after_failed_test(
 ) -> EngineOutcome {
     let Some(engaged) = cx
         .state
-        .enemies
-        .get(&enemy_id)
-        .and_then(|e| e.engaged_with)
+        .engaged_investigator(enemy_id)
         .filter(|&engaged| engaged != investigator)
     else {
         return EngineOutcome::Done;

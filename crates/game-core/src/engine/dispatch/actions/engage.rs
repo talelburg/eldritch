@@ -28,8 +28,8 @@ pub(crate) fn candidates(state: &GameState, investigator: InvestigatorId) -> Vec
     state
         .enemies
         .iter()
-        .filter(|(_, enemy)| {
-            enemy.current_location == Some(here) && enemy.engaged_with != Some(investigator)
+        .filter(|(&id, enemy)| {
+            enemy.current_location == Some(here) && !state.is_engaged_with(id, investigator)
         })
         .map(|(&id, _)| id)
         .collect()
@@ -71,7 +71,7 @@ pub(in crate::engine::dispatch) fn handle(
         };
     };
     if !candidates(cx.state, investigator).contains(&enemy_id) {
-        let reason = if enemy.engaged_with == Some(investigator) {
+        let reason = if cx.state.is_engaged_with(enemy_id, investigator) {
             format!("Engage: {investigator:?} is already engaged with {enemy_id:?}")
         } else {
             format!(

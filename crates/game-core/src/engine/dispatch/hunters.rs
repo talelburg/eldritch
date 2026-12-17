@@ -123,10 +123,10 @@ pub(super) fn resolve_prey(
 
 /// Whether an enemy is an eligible hunter for step-3.2 movement:
 /// ready, unengaged, has the keyword, and is on the map.
-fn is_eligible_hunter(enemy: &Enemy) -> bool {
+fn is_eligible_hunter(state: &GameState, enemy_id: EnemyId, enemy: &Enemy) -> bool {
     enemy.hunter
         && !enemy.exhausted
-        && enemy.engaged_with.is_none()
+        && !state.is_engaged(enemy_id)
         && enemy.current_location.is_some()
 }
 
@@ -295,7 +295,7 @@ fn place_enemy_at(cx: &mut Cx, enemy_id: EnemyId, to: LocationId) {
 /// moves only once the lead has answered.
 pub(crate) fn relocate_enemy(cx: &mut Cx, enemy_id: EnemyId, to: LocationId) {
     place_enemy_at(cx, enemy_id, to);
-    if cx.state.enemies[&enemy_id].engaged_with.is_none() {
+    if !cx.state.is_engaged(enemy_id) {
         engagement::engage_each_or_push_ties(cx, [enemy_id]);
     }
 }
@@ -358,7 +358,7 @@ fn next_eligible_hunter(state: &GameState, after: Option<EnemyId>) -> Option<Ene
     state
         .enemies
         .iter()
-        .filter(|(id, e)| after.is_none_or(|a| **id > a) && is_eligible_hunter(e))
+        .filter(|(id, e)| after.is_none_or(|a| **id > a) && is_eligible_hunter(state, **id, e))
         .map(|(id, _)| *id)
         .next()
 }

@@ -446,10 +446,8 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
     // ready ones re-engage a surviving co-located investigator per prey.
     let affected: Vec<EnemyId> = cx
         .state
-        .enemies
-        .iter()
-        .filter(|(_, e)| e.engaged_with == Some(investigator))
-        .map(|(id, _)| *id)
+        .enemies_engaged_with(investigator)
+        .map(|(id, _)| id)
         .collect();
     for &eid in &affected {
         engagement::disengage(cx, eid);

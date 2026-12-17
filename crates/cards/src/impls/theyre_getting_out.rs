@@ -262,7 +262,7 @@ fn move_ghouls_toward_parlor(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOut
     // LocationId tie-break among shortest first steps.
     let mut movers: Vec<(EnemyId, LocationId)> = Vec::new();
     for (id, e) in &cx.state().enemies {
-        if e.engaged_with.is_some() || !is_ghoul(e) {
+        if cx.state().is_engaged(*id) || !is_ghoul(e) {
             continue;
         }
         let Some(from) = e.current_location else {

@@ -93,11 +93,10 @@ fn ready_engaged_attackers(
     investigator: InvestigatorId,
 ) -> Vec<EnemyId> {
     state
-        .enemies
-        .iter()
-        .filter(|(_, e)| e.engaged_with == Some(investigator) && !e.exhausted)
+        .enemies_engaged_with(investigator)
+        .filter(|(_, e)| !e.exhausted)
         .filter(|(_, e)| enemy_may_attack(state, cards, e, investigator))
-        .map(|(id, _)| *id)
+        .map(|(id, _)| id)
         .collect()
 }
 

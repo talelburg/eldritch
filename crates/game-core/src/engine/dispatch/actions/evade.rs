@@ -28,10 +28,8 @@ use crate::state::{ActionResume, Enemy, EnemyId, GameState, InvestigatorId, Skil
 /// a designated **Evade**'s target.
 pub(crate) fn candidates(state: &GameState, investigator: InvestigatorId) -> Vec<EnemyId> {
     state
-        .enemies
-        .iter()
-        .filter(|(_, enemy)| enemy.engaged_with == Some(investigator))
-        .map(|(&id, _)| id)
+        .enemies_engaged_with(investigator)
+        .map(|(id, _)| id)
         .collect()
 }
 
@@ -69,7 +67,7 @@ pub(in crate::engine::dispatch) fn handle(
         return EngineOutcome::Rejected {
             reason: format!(
                 "Evade: {investigator:?} is not engaged with {enemy_id:?} (engaged_with = {:?})",
-                enemy.engaged_with,
+                cx.state.engaged_investigator(enemy_id),
             )
             .into(),
         };

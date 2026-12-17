@@ -360,8 +360,9 @@ fn location_popover(
 fn unengaged_enemies<'a>(game: &'a GameState, loc: &Location) -> impl Iterator<Item = &'a Enemy> {
     let at = loc.id;
     game.enemies
-        .values()
-        .filter(move |e| e.current_location == Some(at) && e.engaged_with.is_none())
+        .iter()
+        .filter(move |(&id, e)| e.current_location == Some(at) && !game.is_engaged(id))
+        .map(|(_, e)| e)
 }
 
 /// Whether any option is anchored to a marker in `loc`'s rail — a card at the

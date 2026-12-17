@@ -747,10 +747,8 @@ fn for_each_targets(
                 .collect()
         }
         ForEachTargets::Enemies(EnemySet::EngagedWithYou) => state
-            .enemies
-            .iter()
-            .filter(|(_, e)| e.engaged_with == Some(ctx.controller))
-            .map(|(&id, _)| EachBinding::Enemy(id))
+            .enemies_engaged_with(ctx.controller)
+            .map(|(id, _)| EachBinding::Enemy(id))
             .collect(),
     }
 }
@@ -2856,13 +2854,14 @@ pub(crate) fn effect_can_change_state(
         } => any_enemy_in_scope(state, ctx, &choose.scope),
         // Disengaging changes state iff the enemy is engaged with the
         // controller. Only the fan-out's bound enemy is provable; a `Chosen`
-        // one is not grounded yet.
+        // one is not grounded yet. A bound enemy missing from state answers
+        // true here, unlike `is_engaged_with`'s false.
         Effect::Disengage {
             target: EnemyTarget::Each,
         } => ctx
             .each_enemy()
-            .and_then(|id| state.enemies.get(&id))
-            .is_none_or(|e| e.engaged_with == Some(ctx.controller)),
+            .filter(|id| state.enemies.contains_key(id))
+            .is_none_or(|id| state.is_engaged_with(id, ctx.controller)),
         // A fan-out changes state iff its body can for some target it would
         // walk: over an empty set it is inert (Elusive 01050 with no enemy
         // engaged with you disengages nothing).

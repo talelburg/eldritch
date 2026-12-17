@@ -1610,7 +1610,7 @@ fn ready_exhausted_cards(cx: &mut Cx) -> bool {
     // was, so filtering them up front is the same as checking each in turn.
     let unengaged: Vec<EnemyId> = newly_readied
         .into_iter()
-        .filter(|eid| cx.state.enemies[eid].engaged_with.is_none())
+        .filter(|eid| !cx.state.is_engaged(*eid))
         .collect();
     engagement::engage_each_or_push_ties(cx, unengaged)
 }

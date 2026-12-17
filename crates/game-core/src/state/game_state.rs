@@ -996,28 +996,6 @@ impl GameState {
             .is_some()
     }
 
-    /// Enemies engaged with `investigator`, in ascending [`EnemyId`] order
-    /// (`BTreeMap` iteration), so callers that compare or index replay
-    /// deterministically.
-    ///
-    /// The reading of "engaged with you" a card predicate in the `cards` crate
-    /// asks for (Machete 01020). Not the only one: kernel code also filters
-    /// `engaged_with` itself.
-    ///
-    /// TODO(#579): **Massive** enemies are "considered" engaged with every
-    /// investigator at their location, so they belong in this iterator — the
-    /// keyword is unparsed corpus-wide today, so they are absent here and any
-    /// caller inherits that gap.
-    pub fn enemies_engaged_with(
-        &self,
-        investigator: InvestigatorId,
-    ) -> impl Iterator<Item = (EnemyId, &Enemy)> {
-        self.enemies
-            .iter()
-            .filter(move |(_, e)| e.engaged_with == Some(investigator))
-            .map(|(id, e)| (*id, e))
-    }
-
     /// Every open window/run frame on the stack, in stack order —
     /// [`FastWindow`](Continuation::FastWindow) framework windows **and**
     /// [`TimingPointWindow`](Continuation::TimingPointWindow) event windows /

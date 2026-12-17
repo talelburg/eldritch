@@ -291,10 +291,8 @@ fn panel_shown(
         assigned: assigned_harm::assigned_harm(game, investigator),
         offers: assign_layout::assign_options(s),
         engaged: game
-            .enemies
-            .values()
-            .filter(|e| e.engaged_with == Some(investigator))
-            .cloned()
+            .enemies_engaged_with(investigator)
+            .map(|(_, e)| e.clone())
             .collect(),
         actions: engine::actions_available(game, cards, investigator),
         held: placed.holds(investigator),

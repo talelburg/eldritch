@@ -327,10 +327,8 @@ pub(in crate::engine::dispatch) fn resolve_departure(
     // entered-location half's business, further down.
     let engaged: Vec<EnemyId> = cx
         .state
-        .enemies
-        .iter()
-        .filter(|(_, e)| e.engaged_with == Some(investigator))
-        .map(|(id, _)| *id)
+        .enemies_engaged_with(investigator)
+        .map(|(id, _)| id)
         .collect();
     let mut stranded = Vec::new();
     for enemy_id in engaged {
