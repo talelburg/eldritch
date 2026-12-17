@@ -39,13 +39,7 @@ than the decimal does.
 
 Some issues don't belong to a single phase. They live unmilestoned (mostly `p2-later`) and get picked up when convenient — the authoritative list is the [open unmilestoned issues query](https://github.com/talelburg/eldritch/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone). Examples of the standing kind: `#117` (event-keyed trigger index), `#174` (replay snapshots — build only when profiling demands it), `#366` (replacement effects beyond cancel — deferred until a card needs one, as ADRs 0008 and 0009 describe it).
 
-Three **standing cross-cutting records** live under [`docs/audits/`](../audits/). Each is a point-in-time reading that still constrains work today; each section below says what it covers and what it asks of you. Per-finding detail lives in the issues each record filed, and the reasoning behind a fix lives in its PR — don't look for either here.
-
-### The 2026-07-17 repository audit
-
-[Record](../audits/2026-07-17-audit.md). A full-repo pass over code quality, correctness, security, infrastructure, tech debt, and tracker hygiene, by nine parallel domain auditors over the whole workspace. It filed #564–#593, spanning engine, pipeline, server, web, and infra, and those issues carry the verified `file:line` evidence; the doc keeps what they don't — method, the overall verdict, and what was checked and found *sound*.
-
-Read it before concluding that a seam is untested territory: the verdict names four clusters (suspension/elimination interleavings, pipeline text-parsing heuristics, the server's missing identity/versioning/limits, and the web transport's error classification), and work landing in one of them is landing on known ground.
+Two **standing cross-cutting records** live under [`docs/audits/`](../audits/). Each is a point-in-time reading that still constrains work today; each section below says what it covers and what it asks of you. Per-finding detail lives in the issues each record filed, and the reasoning behind a fix lives in its PR — don't look for either here.
 
 ### The Chapter 1 forward-compatibility gap register
 
@@ -75,10 +69,11 @@ Each phase doc follows this shape:
 2. **Goal** — the milestone's one-liner.
 3. **Issues** — every issue in the milestone, linked, with current state.
 4. **Ordering** — Shape-B-style ordered plan, or "TBD" with rationale.
-5. **Decisions made** — *closed phases only.* New design decisions go to `docs/adr/` instead; see "Maintaining these docs" below.
-6. **Open questions** — what's not yet scoped. Also the **fog gauge**: a phase whose open questions are architectural and unresolved is a `/wayfinder` phase; one whose questions are only ordering and scope is a `/grill-with-docs` phase.
-7. **Dependencies** — which prior phases this needs.
-8. **What "done" looks like** — the concrete demonstration that closes the phase.
+5. **Open questions** — what's not yet scoped. Also the **fog gauge**: a phase whose open questions are architectural and unresolved is a `/wayfinder` phase; one whose questions are only ordering and scope is a `/grill-with-docs` phase.
+6. **Dependencies** — which prior phases this needs.
+7. **What "done" looks like** — the concrete demonstration that closes the phase.
+
+Closing a phase cuts its doc to a stub of Status, Goal and What "done" looked like ([the phase-close checklist](#the-phase-close-checklist), item 1).
 
 ## Maintaining these docs
 
@@ -91,7 +86,6 @@ This section is the authoritative spec for the phase-doc edit in the PR procedur
   - Add an **Open question** the PR raised, or a row for a follow-up issue it filed.
 - **Anything else is a PR retro, and a PR retro is not written.** How the PR went, why it was designed that way, what review changed, what was tried and dropped: that is history, and git and the PR already keep it. The reasoning goes in the PR description; a decision that passes the three-part test below goes in an ADR; a fact a future author needs at the code goes in a doc-comment. A phase doc is read before picking up an issue, and every PR retro is something that reader has to wade past — phase 7's "The arcs behind it" grew to roughly 650 lines of them.
 - **Do not add a "Decisions made" entry.** Design decisions live in `docs/adr/` now. If the PR made a choice that is (a) hard to reverse, (b) surprising without context, and (c) the result of a real trade-off, write it up as an ADR in the same commit. All three must hold — if a future PR-author would discover the same fact by grepping the code or reading a doc-comment / `TODO(#NNN)`, there's no ADR to write. Most PRs need none.
-  - Existing **Decisions made** sections in closed phase docs stay where they are; they are not retro-migrated ([ADR 0001](../adr/0001-workflow-runs-on-mattpocock-skills.md) drew that scope line).
 - **Don't batch phase-doc edits into unrelated PRs.**
 - **When a phase milestone closes:** work the phase's sweep issue through [the phase-close checklist](#the-phase-close-checklist) below.
 - **When the next phase starts:** flip its Status from ⏳/📐 to 🟡, add the ordered plan if not already there, and file a `[docs] Phase N close sweep` issue on its milestone. The milestone then can't close until the sweep has been done. Phase 7 closed without its sweep, because nothing but memory asked for one at the busiest moment of the phase.
@@ -100,13 +94,14 @@ This section is the authoritative spec for the phase-doc edit in the PR procedur
 
 The sweep issue's PR works through these six items, and its description lists every edit, tracker edits included. Every item is a judgement, not a lint: an ADR may name a gone symbol because removing it *is* the decision, a live note can sit beside a dead one, and an issue body is overtaken by the code or it isn't. That is why no script runs the list. The evidence under each item is the drift #1143 found at 7.5's close, after phase 7 had closed without a sweep.
 
-1. **The closing phase's doc.** Every live item moves to a new home, and Status goes to ✅, here and in the doc.
+1. **The closing phase's doc: lift, then stub.** First every live item moves to a new home. Then the doc is cut to a stub of three sections: **Status** (✅ closed, with its date and a link to the phase's milestone), **Goal**, and **What "done" looked like**. Everything else goes, and git keeps it. Status goes to ✅ in the table above too.
    - An open row goes to a milestone, or to standing unmilestoned work (above).
    - A settled open question goes into an ADR if it passes the three-part test above. If the code shows the answer, the code is the record. Otherwise the question is removed: the PR that settled it holds the reasoning.
    - An unsettled open question goes to the Open questions of the phase that will decide it, or failing that into a `needs-design` issue.
+   - Any other claim is judged on its own, not by the paragraph it sits in. One the code already shows, or that is no longer true, is dropped. A still-true fact the code doesn't make obvious becomes a doc-comment on the module it is most about, linked from the other places that need it. It goes into [`architecture.md`](../agents/architecture.md) only if it fits that file's stated role, and into an ADR only if it passes the three-part test.
    - No PR retro and no phase retrospective is written.
 
-   **Why:** 7.5's doc still listed three open, unmilestoned rows (#1059, #1099, #1100) as the phase closed. Phase 7's "The arcs behind it", 647 of the doc's 1,177 lines, mentioned 11 open issues that appear nowhere else in the doc, and carried live notes such as #427/#429 waiting on #728.
+   **Why:** 7.5's doc still listed three open, unmilestoned rows (#1059, #1099, #1100) as the phase closed. Phase 7's "The arcs behind it", 647 of the doc's 1,177 lines, mentioned 11 open issues that appear nowhere else in the doc, and carried live notes such as #427/#429 waiting on #728. A closed doc left whole reads as a plan: in the 2026-12-14 architecture review (#1488), the closed phases' "Decisions made" sections and retrospectives came to about 22k words and named 137 identifiers that no longer existed, and a search of `docs/` for a symbol's history returned them as if they were current.
 2. **Tracker vs docs.**
    - Each milestone's state matches the table above: `gh api 'repos/talelburg/eldritch/milestones?state=all' --jq '.[] | "\(.title) \(.state) \(.open_issues)"'`. A phase's milestone closes once its last issue does.
    - Each open phase's doc mentions every open issue on its milestone (`gh issue list --milestone <title> --state open --limit 1000`), in whatever format the doc uses. The check runs one way: closed issues aren't required, because ticket children don't belong in a phase doc.

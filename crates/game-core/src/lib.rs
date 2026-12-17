@@ -5,6 +5,11 @@
 //! no async; everything here is pure and deterministic, so the same code
 //! compiles to native (server) and `wasm32` (client).
 //!
+//! Its collections are ordered ones (`BTreeMap`, `BTreeSet`, `Vec`), never a
+//! std `HashMap` or `HashSet`: those iterate in an order seeded per process, so
+//! code that iterated one would play out differently on the server, in the
+//! client and on a replay. Randomness goes through [`rng::RngState`] alone.
+//!
 //! # Layout
 //!
 //! - [`state`] — pure data: [`GameState`](state::GameState) and the entities it contains.

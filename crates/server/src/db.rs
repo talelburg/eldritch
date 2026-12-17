@@ -47,6 +47,11 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// The migration files live in `crates/server/migrations/` and are
 /// baked into the binary at compile time, so a deployed server needs no
 /// external migration files to bring a fresh database up to schema.
+///
+/// A migration that has landed is never edited, not even a comment in it:
+/// sqlx checksums each file's whole text, and refuses to start against a
+/// database that applied a different version of it. A schema change is a new
+/// migration.
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 /// The time now in unix milliseconds, as the database stores times.
