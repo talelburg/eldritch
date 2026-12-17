@@ -591,7 +591,7 @@ fn reaction_with_a_harm_cost_is_refused() {
         InitiationKind::Reaction,
     );
     assert!(
-        matches!(&refusal, Err(Refusal::CostUnpayable(reason)) if reason.contains("#1081")),
+        matches!(&refusal, Err(Refusal::CostUnpayable(reason)) if reason.contains("TakeHarm on a triggered ability is not supported yet")),
         "{refusal:?}",
     );
 }

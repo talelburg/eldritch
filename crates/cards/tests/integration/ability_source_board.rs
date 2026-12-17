@@ -293,11 +293,11 @@ fn an_inert_ability_stays_unoffered_from_the_board_cards() {
 /// Usage state is per-instance (`CardInPlay::ability_usage`), and neither board
 /// card has an instance — so a limited act or agenda ability reaches an
 /// unreachable-branch panic, and making them activatable is what puts that
-/// branch behind player input. It must **reject**, with a reason that names
-/// the open issue building the capability.
+/// branch behind player input. It must **reject**, with a reason that says the
+/// limit is not supported yet.
 /// TODO(#699): track usage limits on a board source.
 #[test]
-fn a_usage_limited_board_ability_rejects_naming_699_rather_than_panicking() {
+fn a_usage_limited_board_ability_rejects_rather_than_panicking() {
     let state = board();
     for source in [AbilitySource::Act, AbilitySource::Agenda] {
         let action = activation(source, LIMITED);
@@ -312,8 +312,8 @@ fn a_usage_limited_board_ability_rejects_naming_699_rather_than_panicking() {
         let reason = TestSession::new(state.clone(), registries())
             .assert_rejects(|s| s.submit_off_menu(&action));
         assert!(
-            reason.contains("usage limit") && reason.contains("#699"),
-            "the reason should name the limit and the issue that builds it, got: {reason}",
+            reason.contains("usage limit") && reason.contains("not supported yet"),
+            "the reason should name the limit and say it is not supported yet, got: {reason}",
         );
     }
 }

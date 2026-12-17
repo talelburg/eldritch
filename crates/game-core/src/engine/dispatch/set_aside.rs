@@ -129,10 +129,12 @@ pub(crate) fn put_set_aside_card_into_play(
             threat_area::put_into_play_at_location(cx, location_id, CardCode::new(code), owner);
             EngineOutcome::Done
         }
+        // TODO(#824): a set-aside card of any other kind needs a put-into-play
+        // path.
         ref kind => EngineOutcome::Rejected {
             reason: format!(
-                "TODO(#824): a set-aside {kind:?} ({code}) needs a put-into-play path \
-                 (lands with #824)"
+                "put_set_aside_card_into_play: putting a set-aside {kind:?} ({code}) into play \
+                 is not supported yet; only a location, an enemy or an asset can be"
             )
             .into(),
         },

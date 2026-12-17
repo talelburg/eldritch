@@ -40,7 +40,8 @@ mod tests;
 /// Read pre-cost by `designator::can_perform` and again by the evaluator's
 /// perform dispatch, so the two sites share one wording.
 pub(crate) fn designated_unimplemented_move() -> Cow<'static, str> {
+    // TODO(#1059): perform a designated Move.
     "a designated Move is not implemented: no card the build compiles declares one, so the \
-     modification it would carry has no shape yet (TODO(#1059))"
+     modification it would carry has no shape yet"
         .into()
 }

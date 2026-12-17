@@ -313,13 +313,13 @@ fn an_inert_ability_stays_unoffered_from_every_newly_reachable_source() {
 /// Usage state is per-instance (`CardInPlay::ability_usage`), and a location
 /// has no instance — so a limited location ability reaches an
 /// unreachable-branch panic, and making it activatable puts that branch behind
-/// player input. It must **reject**, with a reason that names the open issue
-/// building the capability.
+/// player input. It must **reject**, with a reason that says the limit is not
+/// supported yet.
 /// TODO(#699): track usage limits on a location, which Base of the Hill 02282
 /// (*"(Limit once per round.)"*) and Ten-Acre Meadow 02246 (*"(Group limit once
 /// per game)"*) need.
 #[test]
-fn a_usage_limited_ability_on_a_location_rejects_naming_699_rather_than_panicking() {
+fn a_usage_limited_ability_on_a_location_rejects_rather_than_panicking() {
     let state = board();
     let action = activation(AbilitySource::Location(HERE), LIMITED);
 
@@ -333,8 +333,8 @@ fn a_usage_limited_ability_on_a_location_rejects_naming_699_rather_than_panickin
     let reason =
         TestSession::new(state, registries()).assert_rejects(|s| s.submit_off_menu(&action));
     assert!(
-        reason.contains("usage limit") && reason.contains("#699"),
-        "the reason should name the limit and the issue that builds it, got: {reason}",
+        reason.contains("usage limit") && reason.contains("not supported yet"),
+        "the reason should name the limit and say it is not supported yet, got: {reason}",
     );
 }
 
