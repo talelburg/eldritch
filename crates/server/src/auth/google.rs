@@ -69,6 +69,8 @@ impl Google {
         let metadata = CoreProviderMetadata::discover_async(issuer, &self.http)
             .await
             .map_err(ProviderError::new)?;
+        // A client secret, not a signed JWT: `deny.toml` ignores RUSTSEC-2023-0071
+        // (Marvin) because the server holds no RSA private key.
         Ok(CoreClient::from_provider_metadata(
             metadata,
             self.client_id.clone(),

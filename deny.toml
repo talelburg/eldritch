@@ -5,4 +5,17 @@
 # An advisory is fixed by bumping the dependency; an `ignore` entry needs the
 # advisory id and the reason it doesn't apply.
 [advisories]
-ignore = []
+# A stale `ignore` entry fails the audit rather than warning: once the
+# dependency that triggered it is upgraded or removed, the entry has to go.
+unused-ignored-advisory = "deny"
+ignore = [
+    # Marvin (`rsa` 0.9, through `openidconnect`): "information about the
+    # private key is leaked through timing information". The server holds no
+    # RSA private key. `openidconnect` reaches `rsa` only to verify Google's ID
+    # tokens against the public keys in its discovery document, and both
+    # providers authenticate to their token endpoint with a client secret,
+    # never a signed JWT (no `CoreRsaPrivateSigningKey`). Revisit if that
+    # changes. Fixed in `rsa` 0.10, which `openidconnect` 4.1 doesn't take yet
+    # (#1560).
+    { id = "RUSTSEC-2023-0071", reason = "server holds no RSA private key; rsa only verifies Google ID tokens with public keys (#1560)" },
+]
