@@ -1,6 +1,12 @@
 //! The Gathering played by the playout driver: seeded uniform answers from the
-//! opening, at 1, 2 and 4 seats, with the engine's standing promises checked
-//! after every apply and once per game (see `game_core::test_support::play`).
+//! opening and from two staged starts, act 2 and act 3, at 1, 2 and 4 seats,
+//! with the engine's standing promises checked after every apply and once per
+//! game (see `game_core::test_support::play`).
+//!
+//! Random play from the opening almost never gets past act 2, so the late
+//! acts get their coverage from the staged starts. Each is reached through
+//! real engine actions from the same seated table (see [`stage`]), and the
+//! driver plays, replays and round-trips from the staged state.
 //!
 //! Each seed chooses who sits down (distinct default-deck investigators, each
 //! with a random basic weakness), the game's own `rng` seed, and the driver's
@@ -23,8 +29,12 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Instant;
 
+use cards::codes::{GHOUL_PRIEST, HALLWAY, STUDY};
 use cards::decks::{WeaknessChoice, DEFAULT_DECKS};
-use game_core::engine::Registries;
+use cards::impls::{attic, cellar, parlor};
+use game_core::action::{Action, InputResponse, PlayerAction};
+use game_core::engine::enumerate::{self, TurnAction};
+use game_core::engine::{self, EngineOutcome, InputKind, InputRequest, OptionTarget, Registries};
 use game_core::rng::RngState;
 use game_core::state::GameState;
 use game_core::test_support::{
@@ -39,18 +49,27 @@ const REGISTRIES: Registries = Registries {
     scenarios: &scenarios::REGISTRY,
 };
 
-/// Where in The Gathering a playout starts. Only the opening for now; the
-/// staged mid-scenario starts join as variants.
+/// Where in The Gathering a playout starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Start {
     /// The scenario as set up, the roster seated through `seat_and_open`.
     Opening,
+    /// Act 2, The Barrier (01109), current: clues seeded, then act 1,
+    /// Trapped (01108), advanced for real, since the rooms enter play only
+    /// through its reverse. Staged by [`stage`].
+    Act2,
+    /// Act 3, What Have You Done? (01110), current: act 2's round-end clue
+    /// spend taken for real, its reverse having spawned the Ghoul Priest.
+    /// Staged by [`stage`].
+    Act3,
 }
 
 impl fmt::Display for Start {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Opening => write!(f, "the opening"),
+            Self::Act2 => write!(f, "act 2"),
+            Self::Act3 => write!(f, "act 3"),
         }
     }
 }
@@ -79,16 +98,42 @@ const KNOWN_FAILURES: &[KnownFailure] = &[
         seed: 9,
         issue: 1592,
     },
+    KnownFailure {
+        start: Start::Act2,
+        seats: 4,
+        seed: 3,
+        issue: 1592,
+    },
+    KnownFailure {
+        start: Start::Act3,
+        seats: 4,
+        seed: 8,
+        issue: 1592,
+    },
+    KnownFailure {
+        start: Start::Act3,
+        seats: 4,
+        seed: 14,
+        issue: 1592,
+    },
 ];
 
-/// How many seeds a cell plays in CI at `seats` seats, sized to about 10 s of
-/// the debug `test` job each. A game's applies cost more the more seats there
-/// are, and a 4-seat game runs longest, so the counts fall with the seats.
-fn ci_seeds(seats: usize) -> u64 {
-    match seats {
-        1 => 10,
-        2 => 4,
-        _ => 1,
+/// How many seeds the cell (`start`, `seats`) plays in CI, sized to about
+/// 10 s of the debug `test` job each. A game's applies cost more the more
+/// seats there are, and a 4-seat game runs longest, so the counts fall with
+/// the seats. A game from act 3 is short, since the Ghoul Priest is already
+/// hunting, so its counts run higher.
+fn ci_seeds(start: Start, seats: usize) -> u64 {
+    match (start, seats) {
+        (Start::Opening, 1) => 10,
+        (Start::Opening, 2) => 4,
+        (Start::Opening, _) => 1,
+        (Start::Act2, 1) => 10,
+        (Start::Act2, 2) => 4,
+        (Start::Act2, _) => 1,
+        (Start::Act3, 1) => 40,
+        (Start::Act3, 2) => 12,
+        (Start::Act3, _) => 3,
     }
 }
 
@@ -105,10 +150,10 @@ const GAME_STREAM: u64 = 0x9E37_79B9_7F4A_7C15;
 /// Mixed into the seed for the driver's answers.
 const CHOICE_STREAM: u64 = 0xD1B5_4A32_D192_ED03;
 
-/// The seeds a cell at `seats` seats plays: `PLAYOUT_SEEDS` of them when it
-/// is set, [`ci_seeds`] otherwise.
-fn seeds(seats: usize) -> std::ops::Range<u64> {
-    let count = std::env::var("PLAYOUT_SEEDS").map_or(ci_seeds(seats), |n| {
+/// The seeds the cell (`start`, `seats`) plays: `PLAYOUT_SEEDS` of them when
+/// it is set, [`ci_seeds`] otherwise.
+fn seeds(start: Start, seats: usize) -> std::ops::Range<u64> {
+    let count = std::env::var("PLAYOUT_SEEDS").map_or(ci_seeds(start, seats), |n| {
         n.parse()
             .unwrap_or_else(|_| panic!("PLAYOUT_SEEDS={n:?} is not a seed count"))
     });
@@ -124,28 +169,157 @@ fn json_round_trip(state: &GameState) -> GameState {
 /// The setup inputs `seed` chooses at `seats` seats: distinct default-deck
 /// investigators, each asking for a random basic weakness, the first chosen
 /// leading, and the game's `rng` seeded.
-fn setup_inputs(start: Start, seats: usize, seed: u64) -> SetupInputs {
+fn setup_inputs(seats: usize, seed: u64) -> SetupInputs {
+    let roster = pick_distinct(seed, seats, DEFAULT_DECKS.len())
+        .into_iter()
+        .map(|i| DEFAULT_DECKS[i].roster_entry(WeaknessChoice::Random))
+        .collect();
+    let mut setup = the_gathering::setup();
+    setup.rng = RngState::new(seed ^ GAME_STREAM);
+    SetupInputs {
+        setup,
+        roster,
+        lead: 0,
+    }
+}
+
+/// Where the playout of `start` at `seats` seats under `seed` begins: the
+/// setup inputs for the opening, the staged state otherwise. A staged start
+/// is replayed and round-tripped from the staged state.
+fn playout_start(start: Start, seats: usize, seed: u64) -> PlayoutStart {
     match start {
-        Start::Opening => {
-            let roster = pick_distinct(seed, seats, DEFAULT_DECKS.len())
-                .into_iter()
-                .map(|i| DEFAULT_DECKS[i].roster_entry(WeaknessChoice::Random))
-                .collect();
-            let mut setup = the_gathering::setup();
-            setup.rng = RngState::new(seed ^ GAME_STREAM);
-            SetupInputs {
-                setup,
-                roster,
-                lead: 0,
-            }
+        Start::Opening => PlayoutStart::Setup(setup_inputs(seats, seed)),
+        Start::Act2 | Start::Act3 => PlayoutStart::Seated(stage(start, seats, seed)),
+    }
+}
+
+/// The Gathering seated as [`setup_inputs`] chooses, then played by real
+/// engine actions to `start`, which is staged: [`Start::Act2`] or
+/// [`Start::Act3`]. The state rests at the first prompt after the last act
+/// advance the start needs, and the driver takes over from there.
+///
+/// Clues are seeded rather than investigated for: exactly each act's
+/// requisite, so no surplus asks who spends what. Trapped asks 2 per
+/// investigator and is advanced from the first turn menu; The Barrier asks 3
+/// per investigator, seeded once act 1 has advanced, and is advanced from its
+/// round-end window (*"When the round ends, investigators in the hallway may,
+/// as a group, spend the requisite number of clues to advance."*), so every
+/// seat ends its turn first. Its reverse spawns the Ghoul Priest; the Mythos
+/// draw that follows is left to the driver. Every other prompt met on the way
+/// gets [`passive_response`].
+///
+/// # Panics
+///
+/// If the engine rejects a staging answer or ends the game before the start
+/// is reached: the start is then unreachable this way, a finding of its own.
+fn stage(start: Start, seats: usize, seed: u64) -> GameState {
+    let target_act = match start {
+        Start::Opening => unreachable!("stage: the opening is not staged"),
+        Start::Act2 => 1,
+        Start::Act3 => 2,
+    };
+    let context = format!("staging {start} at {seats} seats, seed {seed}");
+    let inputs = setup_inputs(seats, seed);
+    let mut result = engine::seat_and_open(inputs.setup, &inputs.roster, inputs.lead, REGISTRIES);
+    seed_clues(&mut result.state, TRAPPED_CLUES_PER_INVESTIGATOR);
+    let mut barrier_clues_seeded = false;
+    loop {
+        let request = match &result.outcome {
+            EngineOutcome::AwaitingInput { request } => request.clone(),
+            other => panic!("{context}: the engine rests at {other:?}"),
+        };
+        if result.state.act_index >= target_act {
+            return result.state;
         }
+        if result.state.act_index == 1 && !barrier_clues_seeded {
+            seed_clues(&mut result.state, BARRIER_CLUES_PER_INVESTIGATOR);
+            barrier_clues_seeded = true;
+        }
+        let response = staging_response(&result.state, &request);
+        let investigator = request
+            .answerer(&response)
+            .unwrap_or_else(|| panic!("{context}: {:?} names no answerer", request.prompt));
+        result = engine::apply(
+            result.state,
+            Action::Player(PlayerAction::ResolveInput {
+                investigator,
+                response,
+            }),
+            REGISTRIES,
+        );
+    }
+}
+
+/// Trapped (01108) prints 2 clues per investigator.
+const TRAPPED_CLUES_PER_INVESTIGATOR: u8 = 2;
+
+/// The Barrier (01109) prints 3 clues per investigator.
+const BARRIER_CLUES_PER_INVESTIGATOR: u8 = 3;
+
+/// Give every investigator exactly `clues` clues.
+fn seed_clues(state: &mut GameState, clues: u8) {
+    for investigator in state.investigators.values_mut() {
+        investigator.clues = clues;
+    }
+}
+
+/// How the stager answers `request`: at the turn menu, advance act 1 while
+/// it is current, else end the turn; at a prompt offering the act, The
+/// Barrier's round-end spend, take it; anything else, the
+/// [`passive_response`].
+fn staging_response(state: &GameState, request: &InputRequest) -> InputResponse {
+    if matches!(request.target, Some(OptionTarget::TurnControl(_))) {
+        let menu = enumerate::legal_actions(state, REGISTRIES.cards);
+        let wanted = |action: &TurnAction| match action {
+            TurnAction::AdvanceAct { .. } => state.act_index == 0,
+            TurnAction::EndTurn => state.act_index > 0,
+            _ => false,
+        };
+        let index = menu
+            .iter()
+            .position(wanted)
+            .unwrap_or_else(|| panic!("staging: the turn menu offers neither move: {menu:?}"));
+        return InputResponse::PickSingle(request.options[index].id);
+    }
+    if state.act_index == 1 {
+        if let Some(option) = request
+            .options
+            .iter()
+            .find(|option| option.target == Some(OptionTarget::Act))
+        {
+            return InputResponse::PickSingle(option.id);
+        }
+    }
+    passive_response(request)
+}
+
+/// The fixed passive answer to a prompt met while staging: Skip where it
+/// may be skipped, else the first option (the fewest a pick of several may
+/// take, from the front).
+fn passive_response(request: &InputRequest) -> InputResponse {
+    if request.skippable {
+        return InputResponse::Skip;
+    }
+    match request.kind {
+        InputKind::Confirm => InputResponse::Confirm,
+        InputKind::PickSingle => InputResponse::PickSingle(request.options[0].id),
+        InputKind::PickMultiple(count) => InputResponse::PickMultiple {
+            selected: request.options[..count.min as usize]
+                .iter()
+                .map(|option| option.id)
+                .collect(),
+        },
+        InputKind::Assign(_) => panic!(
+            "staging: no passive answer to the assignment {:?}",
+            request.prompt
+        ),
     }
 }
 
 /// Play The Gathering from `start` at `seats` seats under `seed`.
 fn playout(start: Start, seats: usize, seed: u64) -> Playout {
     play(
-        PlayoutStart::Setup(setup_inputs(start, seats, seed)),
+        playout_start(start, seats, seed),
         &PlayoutConfig {
             registries: REGISTRIES,
             choice_seed: seed ^ CHOICE_STREAM,
@@ -213,7 +387,7 @@ fn play_cell(start: Start, seats: usize) {
     let mut table = ReachTable::default();
     let mut failures = Vec::new();
     let mut played = 0;
-    for seed in seeds(seats) {
+    for seed in seeds(start, seats) {
         if known_failure(start, seats, seed).is_some() {
             continue;
         }
@@ -239,6 +413,59 @@ fn play_cell(start: Start, seats: usize) {
     );
 }
 
+/// Whether the location printed as `code` is in play.
+fn location_in_play(state: &GameState, code: &str) -> bool {
+    state
+        .locations
+        .values()
+        .any(|location| location.code.as_str() == code)
+}
+
+/// Trapped's reverse: *"Put into play the set-aside Hallway, Cellar, Attic,
+/// and Parlor. ... Remove the Study from the game."*
+fn assert_rooms_in_play(state: &GameState, context: &str) {
+    for room in [HALLWAY, attic::CODE, cellar::CODE, parlor::CODE] {
+        assert!(location_in_play(state, room), "{context}: {room} in play");
+    }
+    assert!(
+        !location_in_play(state, STUDY),
+        "{context}: the Study removed from the game"
+    );
+}
+
+#[test]
+fn act_2_is_staged_through_trapped_at_every_seat_count() {
+    for seats in [1, 2, 4] {
+        for seed in 0..3 {
+            let context = format!("{seats} seats, seed {seed}");
+            let state = stage(Start::Act2, seats, seed);
+            assert_eq!(state.act_index, 1, "{context}: The Barrier current");
+            assert_rooms_in_play(&state, &context);
+            assert!(state.ending.is_none(), "{context}: still playing");
+        }
+    }
+}
+
+#[test]
+fn act_3_is_staged_through_the_barrier_at_every_seat_count() {
+    for seats in [1, 2, 4] {
+        for seed in 0..3 {
+            let context = format!("{seats} seats, seed {seed}");
+            let state = stage(Start::Act3, seats, seed);
+            assert_eq!(state.act_index, 2, "{context}: What Have You Done? current");
+            assert_rooms_in_play(&state, &context);
+            assert!(
+                state
+                    .enemies
+                    .values()
+                    .any(|enemy| enemy.code.as_str() == GHOUL_PRIEST),
+                "{context}: The Barrier's reverse spawned the Ghoul Priest"
+            );
+            assert!(state.ending.is_none(), "{context}: still playing");
+        }
+    }
+}
+
 #[test]
 fn the_gathering_plays_from_the_opening_solo() {
     play_cell(Start::Opening, 1);
@@ -252,6 +479,36 @@ fn the_gathering_plays_from_the_opening_at_two_seats() {
 #[test]
 fn the_gathering_plays_from_the_opening_at_four_seats() {
     play_cell(Start::Opening, 4);
+}
+
+#[test]
+fn the_gathering_plays_from_act_2_solo() {
+    play_cell(Start::Act2, 1);
+}
+
+#[test]
+fn the_gathering_plays_from_act_2_at_two_seats() {
+    play_cell(Start::Act2, 2);
+}
+
+#[test]
+fn the_gathering_plays_from_act_2_at_four_seats() {
+    play_cell(Start::Act2, 4);
+}
+
+#[test]
+fn the_gathering_plays_from_act_3_solo() {
+    play_cell(Start::Act3, 1);
+}
+
+#[test]
+fn the_gathering_plays_from_act_3_at_two_seats() {
+    play_cell(Start::Act3, 2);
+}
+
+#[test]
+fn the_gathering_plays_from_act_3_at_four_seats() {
+    play_cell(Start::Act3, 4);
 }
 
 /// A listed known failure that now passes has been fixed: its entry goes.
