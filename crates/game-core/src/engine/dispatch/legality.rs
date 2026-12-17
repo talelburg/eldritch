@@ -519,9 +519,11 @@ fn reject_costs_unpayable_on_an_action(
             ),
             _ => continue,
         };
+        // TODO(#1031): a harm or discard cost on an [action] ability needs a
+        // place to be paid before the attacks of opportunity.
         return Err(format!(
-            "TODO(#1031): ActivateAbility: {code}'s {cost} on an [action] ability needs {needs} \
-             before the attacks of opportunity (lands with #1031); it is supported only on \
+            "ActivateAbility: {code}'s {cost} on an [action] ability is not supported yet: it \
+             needs {needs} before the attacks of opportunity; it is supported only on \
              {supported}"
         )
         .into());
@@ -564,20 +566,22 @@ fn reject_untrackable_usage_limit(
     // shape: silently uncapping a printed limit is worse than saying so. No
     // corpus grant prints one; the Parlor 01115's Parley is unlimited.
     if address.printed_index().is_none() {
+        // TODO(#829): a granted ability with a printed limit needs its own
+        // counter key.
         return Err(format!(
-            "ActivateAbility: {code}'s granted ability at {address:?} carries a usage limit, but \
-             the per-instance usage counter is keyed by printed index; TODO(#829): a granted \
-             ability with a printed limit needs its own counter key"
+            "ActivateAbility: {code}'s granted ability at {address:?} carries a usage limit, \
+             which is not supported yet: uses are counted only for an ability the card prints"
         )
         .into());
     }
     if source.instance().is_some() {
         return Ok(());
     }
+    // TODO(#699): usage limits on a location / act / agenda need a state-level
+    // counter.
     Err(format!(
-        "ActivateAbility: {code}'s ability carries a usage limit, but {source:?} has no card \
-         instance to record uses against (usage state lives on in-play instances); \
-         TODO(#699): usage limits on a location / act / agenda need a state-level counter"
+        "ActivateAbility: {code}'s ability carries a usage limit, which is not supported yet \
+         on {source:?}: uses are counted only on a card in play"
     )
     .into())
 }

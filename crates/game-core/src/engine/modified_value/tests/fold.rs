@@ -106,7 +106,7 @@ fn an_elder_sign_modifier_evaluates_its_expression() {
     let ctx = EvalContext::for_controller(InvestigatorId(1));
     assert_eq!(
         evaluator::eval_int_expr(&state, &test_support::TEST_REGISTRY, &ctx, &expr),
-        Ok(2)
+        2
     );
 
     let mut plain = test_support::test_investigator(2);

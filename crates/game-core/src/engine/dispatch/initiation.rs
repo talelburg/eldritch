@@ -207,10 +207,8 @@ const _: () = {
 /// conservative by construction; the **eligibility** condition is a play
 /// restriction the card supplies where the engine can't derive one, such as an
 /// opaque `Effect::Native` it can't introspect (Cover Up 01007's *"if
-/// there are any clues on Cover Up"*, act 01109). No condition → eligible. A
-/// condition that can't be evaluated (an unregistered native tag) panics in a
-/// debug build and is refused in release, so a half-installed host never
-/// surfaces a gated ability it can't evaluate.
+/// there are any clues on Cover Up"*, act 01109). No condition → eligible. An
+/// unregistered native tag panics in [`evaluator::eval_condition`].
 ///
 /// The **cost** check asks whether each printed cost can be paid in full
 /// against the controller and the source, and for a Play whether the card's
@@ -417,15 +415,8 @@ fn restrictions_met(
     }
     if applies(Check::Eligibility, kind) {
         if let Some(eligibility) = &ability.eligibility {
-            match evaluator::eval_condition(state, reg, &ctx, eligibility) {
-                Ok(true) => {}
-                Ok(false) => return Err(Refusal::NotEligible),
-                // A content or engine fault rather than a board answer, so loud
-                // in tests; refused in release, as an unregistered tag always was.
-                Err(fault) => {
-                    debug_assert!(false, "eligibility condition: {fault}");
-                    return Err(Refusal::NotEligible);
-                }
+            if !evaluator::eval_condition(state, reg, &ctx, eligibility) {
+                return Err(Refusal::NotEligible);
             }
         }
     }
@@ -537,10 +528,11 @@ fn triggered_harm_cost(code: &CardCode, ability: &Ability) -> Result<(), Cow<'st
         .iter()
         .any(|cost| matches!(cost, Cost::TakeHarm { .. }))
     {
+        // TODO(#1081): Cost::TakeHarm on a triggered ability needs its harm
+        // dealt through the deal frame with the trigger's bindings kept.
         return Err(format!(
-            "TODO(#1081): {code}'s Cost::TakeHarm on a triggered ability needs its harm dealt \
-             through the deal frame with the trigger's bindings kept; it is supported only on \
-             an activated ability"
+            "{code}'s Cost::TakeHarm on a triggered ability is not supported yet; it is \
+             supported only on an activated ability"
         )
         .into());
     }
@@ -605,10 +597,11 @@ fn payable_play_cost(play_cost: Option<i8>, code: &CardCode) -> Result<u8, Cow<'
     match play_cost {
         // A negative cost is ArkhamDB's X sentinel, never a real price;
         // `u8::try_from` would silently make it free, so it rejects here.
+        // TODO(#577): an X cost needs a player-chosen amount.
         Some(cost) => u8::try_from(cost).map_err(|_| {
             Cow::from(format!(
-                "PlayCard: {code} has an X cost, which is not yet modeled \
-                 (TODO(#577): X needs a player-chosen amount)."
+                "PlayCard: {code} has an X cost, which is not yet modeled: X needs a \
+                 player-chosen amount."
             ))
         }),
         None => Err(format!(

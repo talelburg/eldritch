@@ -89,14 +89,23 @@ fn if_skill_test_kind_runs_else_branch_when_present_and_kind_differs() {
     assert_eq!(resources(&session, INV), resources_before + 2,);
 }
 
+/// With no skill test happening, "during an investigation" doesn't hold, so
+/// the `if_` takes neither branch rather than refusing the effect.
 #[test]
-fn if_skill_test_kind_rejects_without_in_flight_test() {
+fn if_skill_test_kind_does_nothing_without_in_flight_test() {
+    let session = turn_at_two_clues();
+    let before = session.events().len();
     let effect = dsl::if_(
         Condition::SkillTestKind(SkillTestKind::Investigate),
         dsl::discover_clue(LocationTarget::TestedLocation, 1),
     );
 
-    turn_at_two_clues().assert_rejects(|s| s.resolve(INV, &effect));
+    let session = session.resolve(INV, &effect);
+
+    assert_eq!(session.rejection(), None);
+    assert_eq!(session.state().locations[&HERE].clues, 2);
+    assert_eq!(session.state().investigators[&INV].clues, 0);
+    assert_eq!(&session.events()[before..], &[]);
 }
 
 #[test]

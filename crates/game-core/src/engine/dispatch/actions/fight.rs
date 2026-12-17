@@ -202,14 +202,13 @@ pub(in crate::engine::dispatch) fn after_test(
     investigator: InvestigatorId,
     enemy_id: EnemyId,
     extra_damage: Option<&IntExpr>,
-) -> Result<(), EngineOutcome> {
+) {
     let bonus = cx
         .state
         .current_skill_test()
         .map_or(0, |t| t.bonus_attack_damage);
-    let damage = attack_damage(cx, investigator, enemy_id, extra_damage)?.saturating_add(bonus);
+    let damage = attack_damage(cx, investigator, enemy_id, extra_damage).saturating_add(bonus);
     combat::damage_enemy(cx, enemy_id, damage, Some(investigator));
-    Ok(())
 }
 
 /// A fight's after-test step on failure (RR ST.7): deal the damage of the
@@ -231,8 +230,7 @@ pub(in crate::engine::dispatch) fn after_test(
 /// what keeps Guard Dog 01021's *"When an enemy attack deals damage to Guard
 /// Dog"* silent. The deal is a tail call (ADR 0003): it pushes its frame and
 /// returns its outcome, and the driver yields to that frame before the rest of
-/// ST.7. An `extra_damage` the evaluator can't answer is returned as the
-/// rejection, as on success.
+/// ST.7.
 ///
 /// TODO(#579): a Massive enemy is engaged with every investigator at its
 /// location, so "another single investigator" can then name several.
@@ -251,19 +249,17 @@ pub(in crate::engine::dispatch) fn after_failed_test(
     else {
         return EngineOutcome::Done;
     };
-    match attack_damage(cx, investigator, enemy_id, extra_damage) {
-        Ok(damage) => combat::deal_harm(
-            cx,
-            engaged,
-            damage,
-            0,
-            DamageSource::FailedAttack {
-                attacker: investigator,
-            },
-            false,
-        ),
-        Err(rejection) => rejection,
-    }
+    let damage = attack_damage(cx, investigator, enemy_id, extra_damage);
+    combat::deal_harm(
+        cx,
+        engaged,
+        damage,
+        0,
+        DamageSource::FailedAttack {
+            attacker: investigator,
+        },
+        false,
+    )
 }
 
 /// The damage of the attack, determined at RR ST.7: the default 1 plus the
@@ -277,16 +273,13 @@ pub(in crate::engine::dispatch) fn after_failed_test(
 /// enemy is the only enemy engaged with you"*) and the test's result bound
 /// (Switchblade 01044's *"If you succeed by 2 or more"*), so a card committed
 /// after initiation counts towards it. A negative value deals no less than the
-/// base, and a `None` (the basic Fight) contributes nothing. An expression the
-/// evaluator can't answer (an unregistered native tag) is returned as the
-/// rejection the caller propagates, so the apply rolls back as it did when the
-/// same error surfaced at initiation.
+/// base, and a `None` (the basic Fight) contributes nothing.
 fn attack_damage(
     cx: &Cx,
     investigator: InvestigatorId,
     enemy_id: EnemyId,
     extra_damage: Option<&IntExpr>,
-) -> Result<u8, EngineOutcome> {
+) -> u8 {
     let (source, resolved) = cx
         .state
         .current_skill_test()
@@ -296,17 +289,10 @@ fn attack_damage(
     if let Some(resolved) = resolved {
         ctx.bind_resolved(resolved);
     }
-    let extra = match extra_damage {
-        Some(expr) => {
-            evaluator::eval_int_expr(cx.state, cx.cards, &ctx, expr).map_err(|reason| {
-                EngineOutcome::Rejected {
-                    reason: reason.into(),
-                }
-            })?
-        }
-        None => 0,
-    };
-    Ok(1u8.saturating_add(u8::try_from(extra).unwrap_or(0)))
+    let extra = extra_damage.map_or(0, |expr| {
+        evaluator::eval_int_expr(cx.state, cx.cards, &ctx, expr)
+    });
+    1u8.saturating_add(u8::try_from(extra).unwrap_or(0))
 }
 
 /// Fire a Retaliate attack if the just-resolved test was a *failed Fight*
@@ -407,7 +393,7 @@ mod tests {
         let mut events = Vec::new();
         let mut cx = Cx::for_test(&mut state, &mut events);
 
-        after_test(&mut cx, inv, EnemyId(7), Some(&IntExpr::Lit(1))).expect("a literal evaluates");
+        after_test(&mut cx, inv, EnemyId(7), Some(&IntExpr::Lit(1)));
 
         assert_eq!(
             state.enemies[&EnemyId(7)].damage,

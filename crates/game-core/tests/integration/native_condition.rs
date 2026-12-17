@@ -85,10 +85,6 @@ fn end_the_enemy_phase(state: GameState) -> TestSession {
     session
 }
 
-fn resources(state: &GameState) -> u8 {
-    state.investigators[&INV].resources
-}
-
 #[test]
 fn native_condition_holding_takes_the_then_branch() {
     let session = end_the_enemy_phase(state_with_agenda(AGENDA, 1));
@@ -106,14 +102,12 @@ fn native_condition_failing_takes_the_else_branch() {
 }
 
 /// An unregistered tag is a card-authoring bug, not a `false` verdict — it
-/// rejects loudly rather than silently taking the `else_` branch.
+/// panics in every build rather than silently taking the `else_` branch.
 #[test]
-fn native_condition_rejects_unknown_tag() {
+#[should_panic(
+    expected = "eval_condition: Native condition \"test:missing\" must have a registered predicate"
+)]
+fn native_condition_panics_on_unknown_tag() {
     let state = state_with_agenda(AGENDA_BAD, 1);
-    let before = resources(&state);
-    let session = TestSession::new(state, registries()).take(&TurnAction::EndTurn);
-    session.expect_rejected();
-    // The rejection unwinds the whole step back to the turn menu.
-    session.assert_at_turn_menu(INV);
-    assert_eq!(resources(session.state()), before, "no mutation on reject");
+    let _ = TestSession::new(state, registries()).take(&TurnAction::EndTurn);
 }

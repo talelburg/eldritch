@@ -1034,14 +1034,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             amount,
             direct,
         } => {
-            let n = match eval_int_expr(cx.state, cx.cards, &eval_ctx, amount) {
-                Ok(v) => u8::try_from(v.max(0)).unwrap_or(u8::MAX),
-                Err(reason) => {
-                    return EngineOutcome::Rejected {
-                        reason: reason.into(),
-                    }
-                }
-            };
+            let n = eval_count(cx.state, cx.cards, &eval_ctx, amount);
             deal_effect(cx, &eval_ctx, *kind, *target, n, *direct)
         }
         Effect::DealDamageToEnemy { target, amount } => {
@@ -1090,19 +1083,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             then,
             else_,
         } => {
-            // A condition that can't be evaluated, or a `Rejected` from the
-            // branch, passes through; whatever the branch already pushed or
-            // mutated is rolled back by `apply_via`'s snapshot-restore at the
-            // apply boundary.
-            let holds = match eval_condition(cx.state, cx.cards, &eval_ctx, condition) {
-                Ok(b) => b,
-                Err(reason) => {
-                    return EngineOutcome::Rejected {
-                        reason: reason.into(),
-                    }
-                }
-            };
-            if holds {
+            if eval_condition(cx.state, cx.cards, &eval_ctx, condition) {
                 cx.state
                     .continuations
                     .push(Continuation::Effect(frame_of(then, eval_ctx)));
@@ -1472,14 +1453,7 @@ fn draw_cards_effect(
     target: InvestigatorTarget,
     count: &IntExpr,
 ) -> EngineOutcome {
-    let count = match eval_int_expr(cx.state, cx.cards, eval_ctx, count) {
-        Ok(v) => u8::try_from(v.max(0)).unwrap_or(u8::MAX),
-        Err(reason) => {
-            return EngineOutcome::Rejected {
-                reason: reason.into(),
-            }
-        }
-    };
+    let count = eval_count(cx.state, cx.cards, eval_ctx, count);
     if count == 0 {
         return EngineOutcome::Done;
     }
@@ -1767,28 +1741,29 @@ pub(crate) fn card_control_status(state: &GameState, code: &str) -> ControlStatu
 
 /// Resolve a [`Condition`] against the current state.
 ///
-/// Returns `Err` for conditions that aren't expressible yet (the
-/// state shape they'd query against doesn't exist) — the caller
-/// turns those into [`EngineOutcome::Rejected`].
+/// [`Condition::SkillTestKind`] with no skill test in flight is `false`:
+/// "during a Fight test" doesn't hold when no test is happening.
 ///
 /// A [`Condition::Native`] tag resolves in `reg`.
+///
+/// # Panics
+///
+/// Panics on a [`Condition::Native`] tag with no registered predicate. The
+/// cards crate's `every_referenced_native_tag_resolves_in_its_own_namespace`
+/// test proves every corpus tag is registered, so this is an engine
+/// invariant rather than a content fault a played game can reach.
 pub(crate) fn eval_condition(
     state: &GameState,
     reg: &CardRegistry,
     eval_ctx: &EvalContext,
     condition: &Condition,
-) -> Result<bool, String> {
+) -> bool {
     match condition {
         // Board-global: it reads no "you", which is what lets the grant sweep
         // ask it on behalf of a recipient nobody controls (ADR 0014).
-        Condition::ControlStatus { code, status } => {
-            Ok(card_control_status(state, code) == *status)
-        }
+        Condition::ControlStatus { code, status } => card_control_status(state, code) == *status,
         Condition::SkillTestKind(kind) => {
-            let t = state.current_skill_test().ok_or_else(|| {
-                "Condition::SkillTestKind but no skill test is in flight".to_owned()
-            })?;
-            Ok(t.kind == *kind)
+            state.current_skill_test().is_some_and(|t| t.kind == *kind)
         }
         Condition::Compare {
             quantity,
@@ -1797,19 +1772,23 @@ pub(crate) fn eval_condition(
         } => {
             let lhs = eval_quantity(state, reg, eval_ctx, quantity);
             let rhs = *value;
-            Ok(match op {
+            match op {
                 CmpOp::Eq => lhs == rhs,
                 CmpOp::Lt => lhs < rhs,
                 CmpOp::Le => lhs <= rhs,
                 CmpOp::Gt => lhs > rhs,
                 CmpOp::Ge => lhs >= rhs,
-            })
+            }
         }
         Condition::Native { tag } => {
-            let predicate = reg
-                .native_condition_for(tag)
-                .ok_or_else(|| format!("Native condition {tag:?}: no predicate registered"))?;
-            Ok(predicate(state, eval_ctx))
+            let Some(predicate) = reg.native_condition_for(tag) else {
+                unreachable!(
+                    "eval_condition: Native condition {tag:?} must have a registered predicate, \
+                     as every_referenced_native_tag_resolves_in_its_own_namespace proves for \
+                     every corpus tag"
+                )
+            };
+            predicate(state, eval_ctx)
         }
     }
 }
@@ -1872,29 +1851,40 @@ fn eval_quantity(
     i8::try_from(n).unwrap_or(i8::MAX)
 }
 
+/// [`eval_int_expr`] as a count of things to deal, draw or place: a negative value is 0.
+fn eval_count(
+    state: &GameState,
+    cards: &CardRegistry,
+    eval_ctx: &EvalContext,
+    expr: &IntExpr,
+) -> u8 {
+    u8::try_from(eval_int_expr(state, cards, eval_ctx, expr).max(0)).unwrap_or(u8::MAX)
+}
+
 /// Resolve an [`IntExpr`] against the current state for `controller`.
 ///
-/// [`IntExpr::Cond`] evaluates its [`Condition`] (reusing
-/// [`eval_condition`]); an unexpressible condition propagates as `Err`,
-/// which the caller turns into [`EngineOutcome::Rejected`].
+/// [`IntExpr::Cond`] evaluates its [`Condition`] through
+/// [`eval_condition`].
 pub(crate) fn eval_int_expr(
     state: &GameState,
     cards: &CardRegistry,
     eval_ctx: &EvalContext,
     expr: &IntExpr,
-) -> Result<i8, String> {
+) -> i8 {
     match expr {
-        IntExpr::Lit(n) => Ok(*n),
+        IntExpr::Lit(n) => *n,
         IntExpr::Cond {
             when,
             then,
             otherwise,
-        } => Ok(if eval_condition(state, cards, eval_ctx, when)? {
-            *then
-        } else {
-            *otherwise
-        }),
-        IntExpr::Count(q) => Ok(eval_quantity(state, cards, eval_ctx, q)),
+        } => {
+            if eval_condition(state, cards, eval_ctx, when) {
+                *then
+            } else {
+                *otherwise
+            }
+        }
+        IntExpr::Count(q) => eval_quantity(state, cards, eval_ctx, q),
     }
 }
 
@@ -2465,14 +2455,7 @@ fn apply_place_doom_on_current_agenda(
     count: &IntExpr,
     may_advance: bool,
 ) -> EngineOutcome {
-    let n = match eval_int_expr(cx.state, cx.cards, eval_ctx, count) {
-        Ok(v) => u8::try_from(v.max(0)).unwrap_or(u8::MAX),
-        Err(reason) => {
-            return EngineOutcome::Rejected {
-                reason: reason.into(),
-            }
-        }
-    };
+    let n = eval_count(cx.state, cx.cards, eval_ctx, count);
     if n == 0 {
         return EngineOutcome::Done;
     }

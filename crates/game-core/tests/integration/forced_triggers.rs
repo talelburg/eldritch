@@ -87,10 +87,10 @@ const AFTER_INVESTIGATE_CARD: &str = "test-after-investigate";
 /// Mock locations exercising the forced scan's **eligibility gate**: the
 /// `EnteredLocation` horror ability of [`HORROR_ATTIC`], carrying an
 /// `Ability::eligibility` native condition that respectively passes, fails,
-/// and has no registered predicate at all. RR p.2: an ability with no potential
-/// to change the game state does not initiate — so the last two must fire
-/// nothing, the unresolvable one because a host that cannot evaluate its own
-/// gate must not guess in the ability's favour.
+/// and has no registered predicate at all. `glossary/Ability.md` → "Forced
+/// Abilities": *"If a forced ability does not have the potential to change the
+/// game state, the ability does not initiate."* So the second fires nothing, and
+/// the third is an unregistered tag, which panics in `eval_condition`.
 const GATED_ELIGIBLE: &str = "test-gated-eligible";
 const GATED_INELIGIBLE: &str = "test-gated-ineligible";
 const GATED_UNKNOWN_TAG: &str = "test-gated-unknown-tag";
@@ -1004,17 +1004,16 @@ fn board_with_two_phase_end_forced() -> GameState {
 // `two_simultaneous_forced_triggers_resolved_in_lead_chosen_order` through `apply`.
 
 // The forced scan asks the same eligibility question the reaction-offer
-// scan does, so a forced ability's `eligibility` condition gates *initiation*. Rules
-// Reference, "Ability" -> "Forced Abilities" (p.2):
+// scan does, so a forced ability's `eligibility` condition gates *initiation*.
+// `glossary/Ability.md` -> "Forced Abilities":
 //
 //   "If a forced ability does not have the potential to change the game state,
 //    the ability does not initiate."
 //
 // Three tags, one per outcome: a passing predicate fires, a failing one does
-// not, and one with no registered predicate is suppressed rather than resolved
-// — the reaction side's posture, so a half-installed host never fires a gate it
-// cannot evaluate. That last is a content fault, so a debug build panics on it
-// rather than letting it pass the tests silently.
+// not, and one with no registered predicate panics in every build. A corpus tag
+// is proven registered ahead of time, so an unregistered one is an engine
+// invariant broken rather than a `false` verdict.
 
 /// Enter `code`'s location and return the entering investigator's horror, so a
 /// gated `EnteredLocation` forced is measured by whether its 1 horror landed.
@@ -1040,15 +1039,12 @@ fn a_forced_with_an_unmet_eligibility_tag_does_not_initiate() {
     );
 }
 
+/// A tag with no registered predicate is an engine invariant broken, not a
+/// `false` verdict: it panics in every build.
 #[test]
-#[cfg_attr(
-    debug_assertions,
-    should_panic(expected = "Native condition \"test:unregistered\": no predicate registered")
+#[should_panic(
+    expected = "eval_condition: Native condition \"test:unregistered\" must have a registered predicate"
 )]
-fn a_forced_whose_eligibility_tag_has_no_predicate_panics_in_debug_and_is_suppressed_in_release() {
-    assert_eq!(
-        horror_after_entering(GATED_UNKNOWN_TAG),
-        0,
-        "an unresolvable gate suppresses rather than guessing in the ability's favour",
-    );
+fn a_forced_whose_eligibility_tag_has_no_predicate_panics() {
+    horror_after_entering(GATED_UNKNOWN_TAG);
 }
