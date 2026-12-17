@@ -271,8 +271,8 @@ fn place_enemy_at(cx: &mut Cx, enemy_id: EnemyId, to: LocationId) {
 /// investigators.
 ///
 /// **Takes an unengaged enemy.** An enemy that is already engaged is
-/// left engaged — `engage_or_report_tie`'s precondition is
-/// `engaged_with == None`, so the check is skipped rather than
+/// left engaged — `engage_or_report_tie`'s precondition is that the
+/// enemy is unengaged, so the check is skipped rather than
 /// re-targeting it. That is right for the only engaged-enemy relocation
 /// the engine has (the Move action dragging an enemy along with the
 /// investigator it is engaged with, which is why that path does not

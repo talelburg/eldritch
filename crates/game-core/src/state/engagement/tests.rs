@@ -43,13 +43,15 @@ fn enemies_engaged_with_lists_only_that_investigators_enemies() {
 #[test]
 fn enemies_engaged_with_yields_ascending_enemy_ids() {
     // Staged in descending id order, so the order read back is the read's own.
+    const LOWER: EnemyId = EnemyId(1);
+    const HIGHER: EnemyId = EnemyId(3);
     let state = GameStateBuilder::new()
         .with_location(location(HERE))
         .with_seat(seat(A.0).at(HERE))
-        .with_enemy(enemy(UNENGAGED.0).at(HERE).engaged_with(A))
-        .with_enemy(enemy(ENGAGED_WITH_A.0).at(HERE).engaged_with(A))
+        .with_enemy(enemy(HIGHER.0).at(HERE).engaged_with(A))
+        .with_enemy(enemy(LOWER.0).at(HERE).engaged_with(A))
         .build();
-    assert_eq!(engaged_ids(&state, A), vec![ENGAGED_WITH_A, UNENGAGED]);
+    assert_eq!(engaged_ids(&state, A), vec![LOWER, HIGHER]);
 }
 
 #[test]

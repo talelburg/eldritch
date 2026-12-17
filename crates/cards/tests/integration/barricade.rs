@@ -218,7 +218,7 @@ fn engaged_non_elite_enemy_disengages_and_stays_behind_at_a_barricade() {
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(A), "enemy stayed behind");
     assert_eq!(
-        r.state.engaged_investigator(enemy.id),
+        r.state.engaged_investigator(GHOUL),
         None,
         "engagement broke"
     );
@@ -258,7 +258,7 @@ fn engaged_elite_enemy_is_dragged_into_the_barricaded_location() {
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(B), "Elite enemy followed");
     assert_eq!(
-        r.state.engaged_investigator(enemy.id),
+        r.state.engaged_investigator(GHOUL),
         Some(INV),
         "still engaged"
     );
@@ -278,7 +278,7 @@ fn engaged_non_elite_enemy_follows_when_the_destination_is_unbarricaded() {
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(B), "enemy followed");
     assert_eq!(
-        r.state.engaged_investigator(enemy.id),
+        r.state.engaged_investigator(GHOUL),
         Some(INV),
         "still engaged"
     );
@@ -348,7 +348,7 @@ fn an_engaged_enemy_still_follows_the_move_that_discards_barricade() {
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(B), "the enemy followed");
     assert_eq!(
-        r.state.engaged_investigator(enemy.id),
+        r.state.engaged_investigator(GHOUL),
         Some(INV),
         "still engaged"
     );
@@ -380,7 +380,7 @@ fn an_engaged_enemy_still_disengages_on_the_move_that_discards_barricade() {
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(A), "the enemy stayed behind");
     assert_eq!(
-        r.state.engaged_investigator(enemy.id),
+        r.state.engaged_investigator(GHOUL),
         None,
         "engagement broke"
     );
@@ -751,7 +751,7 @@ fn a_stranded_enemy_engages_the_investigator_who_stayed_at_the_origin() {
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(A), "enemy stayed behind");
     assert_eq!(
-        r.state.engaged_investigator(enemy.id),
+        r.state.engaged_investigator(GHOUL),
         Some(INV2),
         "the ready, unengaged enemy engages the investigator still beside it",
     );
@@ -828,7 +828,7 @@ fn an_exhausted_stranded_enemy_does_not_engage_the_investigator_who_stayed() {
     let enemy = &r.state.enemies[&GHOUL];
     assert_eq!(enemy.current_location, Some(A), "enemy stayed behind");
     assert_eq!(
-        r.state.engaged_investigator(enemy.id),
+        r.state.engaged_investigator(GHOUL),
         None,
         "exhausted, so it engages no one"
     );

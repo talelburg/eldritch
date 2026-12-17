@@ -57,9 +57,8 @@ pub struct Enemy {
     /// the lookup "which enemies is this investigator engaged with"
     /// is just a scan of `state.enemies`.
     ///
-    /// Private to `state`: read it through the engagement read API
-    /// (`state::engagement`: `enemies_engaged_with`, `engaged_investigator`,
-    /// `is_engaged_with`, `is_engaged`). Every production write goes through
+    /// Private to `state`: read it through the engagement read API in
+    /// `state::engagement`. Every production write goes through
     /// the engagement exits (`engine::dispatch::engagement`), which log the
     /// paired `EnemyEngaged` / `EnemyDisengaged` events.
     pub(in crate::state) engaged_with: Option<InvestigatorId>,
