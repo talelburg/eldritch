@@ -3,6 +3,7 @@ name = "cards"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 rust-version.workspace = true
 description = "Eldritch card definitions: hybrid DSL + Rust impls, plus generated metadata from ArkhamDB."

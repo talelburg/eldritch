@@ -3,10 +3,11 @@
 # watch-ci.sh — wait for the `ci` workflow on a PR's head commit and report it.
 #
 # `gh pr checks <PR#> --watch` started straight after a push can return before
-# the `ci` run has registered: the only check it sees is the Dependabot
-# `auto-merge` job (skipped on every non-Dependabot PR), so it reports done
-# against a run that hasn't started. This script resolves the PR's head SHA,
-# waits for the `ci` run on exactly that SHA, then polls its jobs quietly.
+# the `ci` run has registered: the only checks it sees are the Dependabot
+# auto-merge workflow's `check` and `enable` jobs (skipped on every
+# non-Dependabot PR), so it reports done against a run that hasn't started.
+# This script resolves the PR's head SHA, waits for the `ci` run on exactly
+# that SHA, then polls its jobs quietly.
 #
 # Straight after a push, `gh pr view` can still report the previous head, and
 # the script would then watch the old commit's run and report it. So when the

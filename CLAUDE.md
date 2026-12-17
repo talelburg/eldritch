@@ -27,7 +27,7 @@ Not every judgement call is a gate. Where a rule is already **pre-decided** — 
 
 ## Commands
 
-CI runs seven jobs (`fmt`, `clippy`, `test`, `doc`, `wasm-build`, `wasm-test`, `wasm-clippy`), all warnings-as-errors. **Before `gh pr ready`, run `scripts/ci-local.sh`** — it diffs against `origin/main` and runs the subset of those seven the change can plausibly break, using CI's exact invocations and strict flags. `wasm-build` is **CI-only by default**: it is the slowest job to run locally and the least likely to fail unpredictably, so push to the PR to run it. `wasm-test` runs locally whenever the diff implicates it, engine-crate diffs included.
+CI runs seven jobs (`fmt`, `clippy`, `test`, `doc`, `wasm-build`, `wasm-test`, `wasm-clippy`), all warnings-as-errors. **Before `gh pr ready`, run `scripts/ci-local.sh`** — it diffs against `origin/main` and runs the subset of those seven the change can plausibly break, using CI's exact invocations and strict flags. `wasm-build` is **CI-only by default**: it is the slowest job to run locally and the least likely to fail unpredictably, so push to the PR to run it. `wasm-test` runs locally whenever the diff implicates it, engine-crate diffs included. **Branch protection on `main` requires exactly these seven, strict, so adding a `ci` job means adding it to branch protection too**: Dependabot's `gh pr merge --auto` waits for that list and nothing else, and would merge without the new job.
 
 ```sh
 scripts/ci-local.sh              # the jobs this diff implicates

@@ -1,7 +1,13 @@
-# cargo-deny configuration, read by .github/workflows/audit.yml (#589).
+# cargo-deny configuration, read by .github/workflows/audit.yml.
 #
-# Advisories only: the locked dependency tree is checked against the RustSec
-# advisory database. Bans and licenses are #1555 and are not configured here.
+# Four sections, checked by two jobs. `[advisories]` checks the locked
+# dependency tree against the RustSec advisory database (the `advisories`
+# job). `[bans]`, `[licenses]` and `[sources]` are the dependency policy (the
+# `policy` job): which versions may be required, which licenses may ship, and
+# where a crate may come from. The policy's verdict depends only on the
+# manifests and the lockfile, so it changes only when a dependency does; an
+# advisory can be published against an unchanged one.
+#
 # An advisory is fixed by bumping the dependency; an `ignore` entry needs the
 # advisory id and the reason it doesn't apply.
 [advisories]
@@ -19,3 +25,41 @@ ignore = [
     # 0.10, which `openidconnect` 4.1 doesn't take yet (#1560).
     { id = "RUSTSEC-2023-0071", reason = "server holds no RSA private key; rsa only verifies Google ID tokens with public keys (#1560)" },
 ]
+
+[bans]
+# Duplicate versions warn rather than fail. Every duplicate in the tree comes
+# in upstream, so a deny would mean a skip list kept by hand that moves with
+# every bump.
+multiple-versions = "warn"
+# A `*` version requirement fails. The exemption covers path dependencies
+# between workspace crates, and it reaches only crates that can't be
+# published, which is why every crate under `crates/` sets `publish = false`.
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[licenses]
+# An exact allowlist of the licenses in the tree. A dependency under any other
+# license fails the check and gets looked at before it is added here.
+# LGPL-2.1-or-later is left out on purpose: it appears only as one option of
+# r-efi's `MIT OR Apache-2.0 OR LGPL-2.1-or-later`, which MIT already satisfies.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[sources]
+# Every crate comes from crates.io. A crate from another registry or from a
+# git repository fails until its source is chosen deliberately here.
+unknown-registry = "deny"
+unknown-git = "deny"
