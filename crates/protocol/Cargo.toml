@@ -3,6 +3,7 @@ name = "protocol"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 repository.workspace = true
 rust-version.workspace = true
 description = "Eldritch client/server contract: the wire messages, and the pure live game behind the server."

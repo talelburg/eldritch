@@ -1,14 +1,19 @@
 name: audit
 
-# Checks the locked dependency tree against the RustSec advisory database with
-# `cargo deny check advisories` (#589). The server is internet-facing, so a new
-# advisory against something it ships should reach us. Configured by the root
-# `deny.toml`, which holds only `[advisories]`; bans and licenses are #1555.
+# Two jobs, both configured by the root `deny.toml`. `advisories` checks the
+# locked dependency tree against the RustSec advisory database with
+# `cargo deny check advisories`: the server is internet-facing, so a new
+# advisory against something it ships should reach us. `policy` checks the
+# dependency policy with `cargo deny check bans licenses sources`: no `*`
+# version requirement, no license outside the allowlist, no crate from outside
+# crates.io. They are separate jobs so a newly published advisory and a policy
+# violation are reported apart.
 #
-# Not one of ci.yml's seven jobs and not a required check. On a schedule an
-# advisory published today surfaces as a red run and GitHub's failure email; on
-# a pull request it runs only when the dependency tree (or this audit) changes,
-# so an advisory published today never reddens a PR that touches no dependency.
+# Neither job is one of ci.yml's seven and neither is a required check. On a
+# schedule an advisory published today surfaces as a red run and GitHub's
+# failure email; on a pull request both jobs run only when the dependency tree
+# (or this audit) changes, so an advisory published today never reddens a PR
+# that touches no dependency.
 on:
   schedule:
     - cron: "17 6 * * *"
@@ -46,3 +51,21 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny check advisories
+
+  policy:
+    name: policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # cargo-deny runs `cargo metadata`, so it needs the pinned toolchain.
+      # Nothing is compiled, so there is nothing to cache.
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false
+      # Unpinned, as in `advisories`, so both jobs run the same cargo-deny.
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2.90.19
+        with:
+          tool: cargo-deny
+      - run: cargo deny check bans licenses sources
