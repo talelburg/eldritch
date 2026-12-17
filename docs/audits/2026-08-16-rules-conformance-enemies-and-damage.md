@@ -271,7 +271,7 @@ nearest investigator and the hunter moves one step toward the Cellar. Rules: A i
 move is blocked, and the hunter does not move at all.
 
 **The wrong behaviour is also written down as an acceptance criterion, and the fix must
-retract it.** [`docs/superpowers/specs/2026-06-18-barricade-design.md:74-87`](https://github.com/talelburg/eldritch/blob/715f18002d8c72020e47a9268107cb2303c5dda5/docs/superpowers/specs/2026-06-18-barricade-design.md#L74-L87) specifies the
+retract it.** [`docs/superpowers/specs/2026-06-18-barricade-design.md:74-87`](https://github.com/talelburg/eldritch/blob/af9793d0a415a2280919a4630fd885d77763ce8d/docs/superpowers/specs/2026-06-18-barricade-design.md#L74-L87) specifies the
 graph-level treatment on purpose, spelling out that a barricade affects *"`bfs_distance` /
 reachability — so an investigator only reachable through a barricaded location is farther
 (or unreachable), changing **which investigator is nearest** (prey selection)"*. That
