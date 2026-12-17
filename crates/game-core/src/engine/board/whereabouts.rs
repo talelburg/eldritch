@@ -6,7 +6,7 @@
 //! walk visits every card the state holds, wherever it is, so the multiset of
 //! its codes is what a correct `apply` conserves: a card moved from one place
 //! to another is walked once before and once after. The playout net's
-//! card-conservation invariant reads it (#1585).
+//! card-conservation invariant reads it.
 //!
 //! It yields codes, not instances, because only a card in play carries a
 //! [`CardInstanceId`](crate::state::CardInstanceId); a deck, a hand, a pile
@@ -30,7 +30,7 @@
 //! Limbo is not a zone (`GLOSSARY.md`, **Limbo**), which is why a card's place
 //! here is its *whereabouts* rather than its zone.
 
-use super::{walk, Placement};
+use crate::engine::board::{walk, Placement};
 use crate::engine::NativeOp;
 use crate::state::{
     ActionResolutionFrame, ActionResume, CardCode, Continuation, EncounterCardFrame, GameState,
@@ -40,7 +40,7 @@ use crate::state::{
 /// Where a card the state holds is: a zone, a place on the board, or limbo on
 /// the continuation frame holding it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Whereabouts {
+pub(crate) enum Whereabouts {
     /// In play, at that [`Placement`] on the board walk: an investigator card,
     /// a card in a play or threat area, a location or enemy card, an
     /// attachment, or a card put into play at a location. Never
@@ -83,7 +83,7 @@ pub enum Whereabouts {
 /// The kind of continuation frame holding a card in limbo: one variant per
 /// [`Continuation`] kind that can hold one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LimboFrame {
+pub(crate) enum LimboFrame {
     /// A card being played, across its attacks of opportunity
     /// ([`ActionResume::PlayCard`] on an [`ActionResolutionFrame`]).
     ActionResolution,
@@ -112,7 +112,7 @@ pub enum LimboFrame {
 /// cards on the continuation stack, bottom frame first. Unfiltered: an
 /// eliminated investigator's cards are on it.
 #[must_use]
-pub fn every_card(state: &GameState) -> Vec<(&CardCode, Whereabouts)> {
+pub(crate) fn every_card(state: &GameState) -> Vec<(&CardCode, Whereabouts)> {
     fn pile<'a>(
         cards: impl IntoIterator<Item = &'a CardCode>,
         at: Whereabouts,
@@ -272,15 +272,12 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::state::GameStateBuilder;
     use card_dsl::dsl::SkillTestKind;
 
-    use crate::engine::NativeOp;
+    use super::*;
     use crate::state::{
-        ActionResolutionFrame, ActionResume, AssetEntry, CardInPlay, CardInstanceId, CommittedCard,
-        Continuation, EncounterCardFrame, EncounterDisposition, EnemyId, Investigator, LocationId,
-        NativeTailFrame, Owner, PlayFromHandFrame, SkillKind, SkillTestId, SlotDiscardFrame, Zone,
+        AssetEntry, CardInPlay, CardInstanceId, CommittedCard, EncounterDisposition, EnemyId,
+        GameStateBuilder, Investigator, LocationId, Owner, SkillKind, SkillTestId, Zone,
     };
     use crate::test_support::{
         act, agenda, enemy, from_frames_unchecked, location, seat, test_skill_test, TEST_INV,
@@ -309,7 +306,7 @@ mod tests {
             .expect("Roland is seated")
     }
 
-    fn seated() -> GameStateBuilder {
+    fn builder_with_test_registries() -> GameStateBuilder {
         GameStateBuilder::new().with_registries(TEST_REGISTRIES)
     }
 
@@ -321,19 +318,23 @@ mod tests {
 
     #[test]
     fn a_card_in_hand_is_walked_there() {
-        let state = seated().with_seat(seat(ROLAND.0).hand(["_hand"])).build();
+        let state = builder_with_test_registries()
+            .with_seat(seat(ROLAND.0).hand(["_hand"]))
+            .build();
         assert_walked_once(&state, "_hand", Whereabouts::Hand(ROLAND));
     }
 
     #[test]
     fn a_card_in_a_deck_is_walked_there() {
-        let state = seated().with_seat(seat(ROLAND.0).deck(["_deck"])).build();
+        let state = builder_with_test_registries()
+            .with_seat(seat(ROLAND.0).deck(["_deck"]))
+            .build();
         assert_walked_once(&state, "_deck", Whereabouts::Deck(ROLAND));
     }
 
     #[test]
     fn a_card_in_a_discard_pile_is_walked_there() {
-        let state = seated()
+        let state = builder_with_test_registries()
             .with_seat(seat(ROLAND.0).discard(["_discard"]))
             .build();
         assert_walked_once(&state, "_discard", Whereabouts::Discard(ROLAND));
@@ -341,7 +342,9 @@ mod tests {
 
     #[test]
     fn a_weakness_set_aside_from_the_opening_hand_is_walked_there() {
-        let mut state = seated().with_seat(seat(ROLAND.0)).build();
+        let mut state = builder_with_test_registries()
+            .with_seat(seat(ROLAND.0))
+            .build();
         investigator(&mut state)
             .setaside
             .push(CardCode::new("_setaside"));
@@ -354,7 +357,9 @@ mod tests {
 
     #[test]
     fn a_card_an_investigator_owns_removed_from_the_game_is_walked_there() {
-        let mut state = seated().with_seat(seat(ROLAND.0)).build();
+        let mut state = builder_with_test_registries()
+            .with_seat(seat(ROLAND.0))
+            .build();
         investigator(&mut state)
             .removed_from_game
             .push(CardCode::new("_removed"));
@@ -429,7 +434,7 @@ mod tests {
         let card = |code: &str, instance: u32, owner: Owner| {
             CardInPlay::enter_play(CardCode::new(code), CardInstanceId(instance), owner)
         };
-        seated()
+        builder_with_test_registries()
             .with_location(
                 location(STUDY)
                     .code("_study")
@@ -526,7 +531,7 @@ mod tests {
     /// yields them once, in their decks.
     #[test]
     fn the_current_act_and_agenda_are_walked_once_in_their_decks() {
-        let state = seated()
+        let state = builder_with_test_registries()
             .with_act_deck([act("_act", 2)])
             .with_agenda_deck([agenda("_agenda", 3)])
             .build();
