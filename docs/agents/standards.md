@@ -121,11 +121,25 @@ The exception is a test whose expectation is printed. A Decision's option order 
 
 ### Stub deferred functionality with a TODO that names the issue
 
-When a variant, handler, or effect can't be implemented yet because the supporting infrastructure doesn't exist, return `EngineOutcome::Rejected` (or the analogous rejection) with a message in the form `TODO(#NN): <variant> needs <thing> (lands with #MM)`. Where several variants share a blocker, share a small helper rather than copy-pasting the prose.
+When a variant, handler, or effect can't be implemented yet because the supporting infrastructure doesn't exist, return `EngineOutcome::Rejected` (or the analogous rejection). **The reason names what is missing, in plain words, with no issue number** — *"a designated Move is not implemented: …"*, *"… carries a usage limit, which is not supported yet …"*. **The issue goes in a comment beside the rejection**, in the form `TODO(#NN): <variant> needs <thing> (lands with #MM)`. Where several variants share a blocker, share a small helper rather than copy-pasting the prose.
 
-Reserve `unreachable!()` for invariant violations — corruption, not unimplemented work. A `todo!()` panic and a silent no-op are both wrong: the first crashes on a path the engine should reject cleanly, the second pretends the feature works.
+A `todo!()` panic and a silent no-op are both wrong: the first crashes on a path the engine should reject cleanly, the second pretends the feature works. Which faults panic instead is [One fault posture](#one-fault-posture-client-input-a-content-fault-an-engine-invariant) below.
 
-**Why:** each new piece of infrastructure depends on later infrastructure, so the gaps are numerous and long-lived. A loud rejection carrying a precise pointer keeps every gap visible and greppable.
+**Why:** each new piece of infrastructure depends on later infrastructure, so the gaps are numerous and long-lived. A loud rejection keeps every gap visible, and the `TODO(#NN)` beside it keeps it greppable. The issue number stays out of the reason because a reason reaches the player: an engine rejection is shown in the status bar as `Refusal::Engine(reason)`, and eight reasons once showed players text like `TODO(#1031): ActivateAbility: …'s … on an [action] ability needs …`.
+
+### One fault posture: client input, a content fault, an engine invariant
+
+Every fault a handler meets is one of three, and each has one answer.
+
+1. **Client input** — an unknown id, an option the prompt doesn't offer, an action that isn't legal now → `EngineOutcome::Rejected`. The client is untrusted, so nothing it sends may panic the engine.
+2. **A content fault** — card data or a registry the engine can't act on, that no test can rule out ahead of time → `Rejected`, **never swallowed into a default answer**. An `unwrap_or(false)` or `unwrap_or(0)` over such a fault presents a wrong answer as a right one, which is [Never silently approximate a card](#never-silently-approximate-a-card) in the engine.
+3. **An engine invariant**, including a content guarantee a test proves ahead of time → `unreachable!` or `expect`, worded `"<fn>: <invariant>"`: *"apply_follow_up_step: the SkillTest frame must exist"*. A content guarantee names the test that proves it. An unregistered `Condition::Native` tag is the model: the cards crate's `every_referenced_native_tag_resolves_in_its_own_namespace` proves every corpus tag is registered, so `eval_condition` panics on one, naming the tag and that test.
+
+A condition that simply doesn't hold is none of these. `Condition::SkillTestKind` with no skill test in flight is `false`, not a fault: *"during a Fight test"* doesn't hold when no test is happening.
+
+The posture applies to code as it is written or touched. Existing panic sites are not swept to the new wording.
+
+**Why:** with nothing written down, each call site picked a posture by copying its neighbour. `eval_condition` returned `Result<bool, String>` for two causes, and its callers handled them three ways: `Effect::If` rejected, the eligibility gate did `debug_assert!(false)` and then refused, and the constant-ability sweep turned the error into `false`. `eval_int_expr` carried the same `Result` only to pass it on, so its six callers each grew an error arm or an `unwrap_or` default for an error none of them could act on.
 
 ### Never silently approximate a card
 
@@ -200,7 +214,7 @@ Any other `#N` is a violation, whether issue N is open or closed. **A PR number 
 
 **Production code that exists because of a bug cites the rules clause it enforces**, quoted per `CLAUDE.md` → Cite card text and rules, and its test carries the issue number. A guard with no rules clause behind it, such as a UI invariant, states that invariant in the present tense instead.
 
-The rule covers comments, not strings. A rejection reason that carries `TODO(#N)` with N open is the convention [Stub deferred functionality](#stub-deferred-functionality-with-a-todo-that-names-the-issue) sets, and it stays.
+The rule covers comments, not strings. A rejection reason's `TODO(#N)` sits in a comment beside it rather than in the string, per [Stub deferred functionality](#stub-deferred-functionality-with-a-todo-that-names-the-issue).
 
 **Why:** an agent editing a file reads its comments as the truth about the code beside them. At main 86332221, the evaluator's header said it implemented three `Effect` variants and rejected the rest, when `step_leaf` had an arm for all 37. The DSL's `Trigger::OnEvent` doc said the engine ignored `OnEvent` abilities, which 35 cards use. `EngineOutcome::Done` was documented as "the action resolved fully", where the contract is that the game is over. Comments under `crates/` carried 2,220 issue references in neither form, and 106 of them pointed at an open issue, so a number told the reader nothing about whether its work was done. The two forms are syntactic so that a scan can check them offline; only "the TODO's issue is open" needs `gh`.
 
