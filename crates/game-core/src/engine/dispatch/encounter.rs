@@ -914,18 +914,6 @@ fn dispose_encounter_card_owned(
     cx: &mut Cx,
     frame: EncounterCardFrame,
 ) -> Step<EncounterCardFrame> {
-    // A spawn needs the card's metadata. It is read before the frame is taken
-    // apart, so a reject hands the frame back as it was found.
-    let spawn_metadata = match (&frame.card, &frame.disposition) {
-        (Some(card), EncounterDisposition::Spawn { .. }) => {
-            let Some(metadata) = cx.cards.metadata_for(card) else {
-                let reason = format!("encounter enemy disposal: no metadata for card {card:?}");
-                return Step::Reject(frame, reason.into());
-            };
-            Some(metadata)
-        }
-        _ => None,
-    };
     let EncounterCardFrame {
         card,
         owner,
@@ -958,8 +946,15 @@ fn dispose_encounter_card_owned(
             Step::Done(EngineOutcome::Done)
         }
         EncounterDisposition::Spawn { investigator } => {
-            let Some(metadata) = spawn_metadata else {
-                unreachable!("a spawn's metadata is read before the frame is taken apart");
+            let Some(metadata) = cx.cards.metadata_for(&card) else {
+                let reason = format!("encounter enemy disposal: no metadata for card {card:?}");
+                let frame = EncounterCardFrame {
+                    card: Some(card),
+                    owner,
+                    disposition,
+                    revelation_resolved,
+                };
+                return Step::Reject(frame, reason.into());
             };
             // An engagement tie pushes its `EngagementTie` frame and returns
             // `Done`, and the `drive` loop surfaces the tie from the top. A

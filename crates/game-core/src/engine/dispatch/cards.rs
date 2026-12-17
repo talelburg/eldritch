@@ -1232,24 +1232,24 @@ pub(super) fn dispose_play_from_hand(cx: &mut Cx) -> EngineOutcome {
 
 /// [`dispose_play_from_hand`] on the frame it was handed (ADR 0025).
 fn dispose_play_from_hand_owned(cx: &mut Cx, frame: PlayFromHandFrame) -> Step<PlayFromHandFrame> {
-    let destination = match &frame.card {
-        None => return Step::Done(EngineOutcome::Done),
-        Some(card) => match resolve_play_target(cx.cards, card) {
-            Ok((destination, _abilities, _is_fast, _card_type)) => destination,
-            // Unreachable post-play (this code already resolved at play time).
-            // Nothing has changed yet, so the frame goes back as it was found,
-            // holding its card rather than stranding it, and the reject
-            // surfaces loudly.
-            Err(EngineOutcome::Rejected { reason }) => return Step::Reject(frame, reason),
-            Err(outcome) => return Step::Done(outcome),
-        },
+    let PlayFromHandFrame { investigator, card } = frame;
+    let Some(card) = card else {
+        return Step::Done(EngineOutcome::Done);
     };
-    let PlayFromHandFrame {
-        investigator,
-        card: Some(card),
-    } = frame
-    else {
-        unreachable!("a frame holding no card returned above");
+
+    let destination = match resolve_play_target(cx.cards, &card) {
+        Ok((destination, _abilities, _is_fast, _card_type)) => destination,
+        // Unreachable post-play (this code already resolved at play time).
+        // Nothing has changed yet, so the frame goes back holding its card
+        // rather than stranding it, and the reject surfaces loudly.
+        Err(EngineOutcome::Rejected { reason }) => {
+            let frame = PlayFromHandFrame {
+                investigator,
+                card: Some(card),
+            };
+            return Step::Reject(frame, reason);
+        }
+        Err(outcome) => return Step::Done(outcome),
     };
 
     let outcome = match destination {
