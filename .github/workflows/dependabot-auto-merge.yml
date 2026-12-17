@@ -1,31 +1,95 @@
 name: dependabot auto-merge
 
-# Nothing here reads a secret or runs the PR's code, so `pull_request`
-# suffices; GitHub blocks `pull_request_target` on public repositories.
+# Turns on auto-merge for a Dependabot minor or patch bump that passes the
+# dependency policy. Major bumps stay manual: they can break things, and we
+# want eyes on them.
+#
+# `gh pr merge --auto` merges once branch protection's required checks pass,
+# and those are all it waits for. Branch protection on `main` requires exactly
+# ci.yml's seven jobs (`fmt`, `clippy`, `test`, `doc`, `wasm-build`,
+# `wasm-test`, `wasm-clippy`), strict, so a PR must be up to date with `main`.
+# Adding a job to ci.yml means adding it to branch protection too, or
+# Dependabot merges without waiting for it. The dependency policy isn't in
+# that list (audit.yml is not a required check), which is why `check` runs it
+# here before anything is enabled.
+#
+# The merge is made with a GitHub App's token, not `GITHUB_TOKEN`. GitHub
+# starts no workflow from an event `GITHUB_TOKEN` causes, so a merge made with
+# it gets no `ci` push run on `main`, and its sha no `eldritch-<sha>` artifact
+# for scripts/deploy.sh to fetch. Don't "simplify" it back. The App is
+# installed on this repository only, and its ID and private key are Dependabot
+# secrets: a run Dependabot triggers reads Dependabot secrets, not Actions
+# secrets.
+#
+# Two jobs, so the private key is never in the job that reads the PR's
+# dependency tree. `check` holds no secret: it reads the Dependabot metadata
+# and runs the dependency policy against the PR's lockfile. `enable` runs only
+# after `check` passes, and only for a minor or patch bump; it mints the App
+# token and enables auto-merge with it.
+#
+# `pull_request`, not `pull_request_target`: GitHub blocks the latter on
+# public repositories, and a Dependabot-triggered `pull_request` run still
+# reads Dependabot secrets.
 on: pull_request
 
-# A run Dependabot triggers gets a read-only GITHUB_TOKEN by default, and
-# this key raises it to what enabling auto-merge needs.
+# Read-only. fetch-metadata lists the PR's commits, which needs
+# `pull-requests: read`; the checkout needs `contents: read`. The only write
+# credential is the App's token.
 permissions:
-  pull-requests: write
-  contents: write
+  contents: read
+  pull-requests: read
 
 jobs:
-  auto-merge:
+  check:
+    name: check
     if: github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      update-type: ${{ steps.metadata.outputs.update-type }}
     steps:
       - name: Get Dependabot metadata
         id: metadata
         uses: dependabot/fetch-metadata@v3
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@v7
+      # cargo-deny runs `cargo metadata`, so it needs the pinned toolchain.
+      # Nothing is compiled, so there is nothing to cache.
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false
+      # Unpinned, as in audit.yml, so all three run the same cargo-deny.
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2.90.19
+        with:
+          tool: cargo-deny
+      # Bans, licenses and sources depend only on the lockfile, so unlike an
+      # advisory check this can't turn red from something published today.
+      # It runs on a major bump too, for the human who merges it.
+      - run: cargo deny check bans licenses sources
 
-      # Auto-merge only patch and minor updates. Major bumps stay manual
-      # because of potential breaking changes; we want eyes on them.
-      - name: Enable auto-merge for patch + minor updates
-        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+  enable:
+    name: enable
+    needs: check
+    if: >-
+      needs.check.outputs.update-type == 'version-update:semver-minor' ||
+      needs.check.outputs.update-type == 'version-update:semver-patch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # This job's `GITHUB_TOKEN` is unused: the App's token does the merge.
+    permissions: {}
+    steps:
+      - name: Mint the App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.AUTOMERGE_APP_ID }}
+          private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Enable auto-merge
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: gh pr merge --auto --squash "$PR_URL"
