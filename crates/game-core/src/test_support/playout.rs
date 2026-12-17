@@ -20,9 +20,9 @@ use std::panic::{self, AssertUnwindSafe};
 use card_dsl::dsl::HarmKind;
 
 use crate::action::{Action, AssignedShare, InputResponse, PlayerAction, RosterEntry};
-use crate::engine::board;
 use crate::engine::{
-    self, ApplyResult, EngineOutcome, HarmAmount, InputKind, InputRequest, Registries, Responder,
+    self, board, ApplyResult, EngineOutcome, HarmAmount, InputKind, InputRequest, Registries,
+    Responder,
 };
 use crate::event::Event;
 use crate::rng::RngState;
@@ -70,7 +70,6 @@ pub struct PlayoutConfig {
 
 /// One promise the engine makes, which a playout checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
 pub enum Invariant {
     /// The setup start seats: `seat_and_open` does not reject it.
     Seated,
@@ -146,8 +145,6 @@ pub struct Reach {
     pub agenda_index: usize,
     /// How many investigators were defeated.
     pub defeated: usize,
-    /// How the scenario ended, if it did.
-    pub ending: Option<ScenarioEnding>,
 }
 
 impl Reach {
@@ -160,7 +157,6 @@ impl Reach {
                 .values()
                 .filter(|investigator| investigator.status == Status::Defeated)
                 .count(),
-            ending: state.ending,
         }
     }
 }
@@ -185,9 +181,10 @@ pub struct Playout {
 }
 
 impl Playout {
-    /// Replay the log from [`start`](Self::start), rejecting nothing, putting
-    /// the state through `round_trip` before answer `split + 1` and replaying
-    /// the rest from the copy, and compare the end with
+    /// Replay the log from [`start`](Self::start) against `config`'s
+    /// registries, rejecting nothing, putting the state through its
+    /// [`round_trip`](PlayoutConfig::round_trip) before answer `split + 1` and
+    /// replaying the rest from the copy, and compare the end with
     /// [`end_state`](Self::end_state).
     ///
     /// # Errors
@@ -196,14 +193,9 @@ impl Playout {
     /// panics on the way, or the end differs; a
     /// [`RoundTrip`](Invariant::RoundTrip) failure when the copy differs from
     /// the state it was made from.
-    pub fn check_replay(
-        &self,
-        registries: Registries,
-        split: usize,
-        round_trip: fn(&GameState) -> GameState,
-    ) -> Result<(), Box<Failure>> {
+    pub fn check_replay(&self, config: &PlayoutConfig, split: usize) -> Result<(), Box<Failure>> {
         let check_round_trip = |state: GameState, step: usize| {
-            let copy = round_trip(&state);
+            let copy = (config.round_trip)(&state);
             if copy == state {
                 Ok(copy)
             } else {
@@ -230,7 +222,7 @@ impl Playout {
                     detail,
                 })
             };
-            state = match applied(state, action, registries) {
+            state = match applied(state, action, config.registries) {
                 Ok(ApplyResult {
                     outcome: EngineOutcome::Rejected { reason },
                     ..
@@ -270,6 +262,19 @@ impl Playout {
         }
         out
     }
+
+    /// A playout that never got past its start.
+    fn unstarted(setup: Option<SetupInputs>, start: GameState, failure: Failure) -> Self {
+        Self {
+            setup,
+            reach: Reach::of(&start),
+            end_state: start.clone(),
+            start,
+            log: Vec::new(),
+            asked: Vec::new(),
+            ending: Err(failure),
+        }
+    }
 }
 
 /// `k` distinct indices into `0..n`, chosen uniformly by `seed`, in the order
@@ -282,7 +287,12 @@ impl Playout {
 #[must_use]
 pub fn pick_distinct(seed: u64, k: usize, n: usize) -> Vec<usize> {
     assert!(k <= n, "pick_distinct: {k} distinct of only {n}");
-    let mut rng = RngState::new(seed);
+    draw_distinct(&mut RngState::new(seed), k, n)
+}
+
+/// `k` distinct indices into `0..n`, drawn uniformly from `rng` in order;
+/// `k` is at most `n`.
+fn draw_distinct(rng: &mut RngState, k: usize, n: usize) -> Vec<usize> {
     let mut pool: Vec<usize> = (0..n).collect();
     (0..k)
         .map(|_| pool.swap_remove(rng.next_index(pool.len())))
@@ -342,7 +352,7 @@ pub fn play(start: PlayoutStart, config: &PlayoutConfig) -> Playout {
     };
     if playout.ending.is_ok() {
         let split = driver.rng.next_index(playout.log.len() + 1);
-        if let Err(failure) = playout.check_replay(config.registries, split, config.round_trip) {
+        if let Err(failure) = playout.check_replay(config, split) {
             playout.ending = Err(*failure);
         }
     }
@@ -355,21 +365,6 @@ struct Run {
     asked: Vec<String>,
     state: GameState,
     ending: Result<ScenarioEnding, Failure>,
-}
-
-impl Playout {
-    /// A playout that never got past its start.
-    fn unstarted(setup: Option<SetupInputs>, start: GameState, failure: Failure) -> Self {
-        Self {
-            setup,
-            reach: Reach::of(&start),
-            end_state: start.clone(),
-            start,
-            log: Vec::new(),
-            asked: Vec::new(),
-            ending: Err(failure),
-        }
-    }
 }
 
 fn start_failure(invariant: Invariant, detail: String) -> Failure {
@@ -583,11 +578,6 @@ impl Driver {
         }
     }
 
-    /// A uniform index into `0..n`, which must not be empty.
-    fn below(&mut self, n: usize) -> usize {
-        self.rng.next_index(n)
-    }
-
     /// A uniformly random answer to `request`, or why it can't be answered.
     fn answer(&mut self, request: &InputRequest) -> Result<Action, String> {
         let response = self.response(request)?;
@@ -607,7 +597,7 @@ impl Driver {
                 if options + skip == 0 {
                     return Err("a PickSingle with no option and no Skip".to_owned());
                 }
-                let pick = self.below(options + skip);
+                let pick = self.rng.next_index(options + skip);
                 Ok(if pick == options {
                     InputResponse::Skip
                 } else {
@@ -624,13 +614,13 @@ impl Driver {
                     ));
                 }
                 let sizes = if min > max { 0 } else { max - min + 1 };
-                let pick = self.below(sizes + skip);
+                let pick = self.rng.next_index(sizes + skip);
                 if pick == sizes {
                     return Ok(InputResponse::Skip);
                 }
-                let mut pool: Vec<usize> = (0..options).collect();
-                let selected = (0..min + pick)
-                    .map(|_| request.options[pool.swap_remove(self.below(pool.len()))].id)
+                let selected = draw_distinct(&mut self.rng, min + pick, options)
+                    .into_iter()
+                    .map(|i| request.options[i].id)
                     .collect();
                 Ok(InputResponse::PickMultiple { selected })
             }
@@ -661,7 +651,7 @@ impl Driver {
                         request.options
                     ));
                 }
-                let i = room[self.below(room.len())];
+                let i = room[self.rng.next_index(room.len())];
                 *dealt[i].of_mut(kind) += 1;
             }
         }
@@ -677,27 +667,25 @@ impl Driver {
         Ok(InputResponse::Assign { shares })
     }
 
-    /// Who sends `response`: the responder, or in a window several answer,
-    /// the picked option's investigator, else a uniform holder.
+    /// Who sends `response`: [`InputRequest::answerer`], except that a pass,
+    /// or a pick no investigator holds, in a window several answer goes to a
+    /// uniform holder rather than the first.
     fn answerer(
         &mut self,
         request: &InputRequest,
         response: &InputResponse,
     ) -> Result<InvestigatorId, String> {
-        match request.responder {
-            Responder::Investigator(investigator) | Responder::Lead(investigator) => {
-                Ok(investigator)
+        if request.responder == Responder::Several
+            && request.picked_investigator(response).is_none()
+        {
+            let holders = request.holders();
+            if holders.is_empty() {
+                return Err("a window several answer, offered to no one".to_owned());
             }
-            Responder::Several => {
-                if let Some(investigator) = request.picked_investigator(response) {
-                    return Ok(investigator);
-                }
-                let holders = request.holders();
-                if holders.is_empty() {
-                    return Err("a window several answer, offered to no one".to_owned());
-                }
-                Ok(holders[self.below(holders.len())])
-            }
+            return Ok(holders[self.rng.next_index(holders.len())]);
         }
+        request
+            .answerer(response)
+            .ok_or_else(|| "a window several answer, offered to no one".to_owned())
     }
 }
