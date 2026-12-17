@@ -558,13 +558,13 @@ impl GameState {
     }
 }
 
-/// Engage `enemy` with `investigator` on a live `state`, through the raw write
-/// and with no event logged: a fixture seeding engagement mid-walk, such as an
-/// enemy a scenario spawned. For fixtures only. Production engagement goes
-/// through the logging exits in `engine::dispatch::engagement`, and a board
-/// staged from scratch uses [`StagedEnemy::engaged_with`].
+/// Engage `enemy` with `investigator` on a live `state`, for fixtures only.
 ///
-/// Only the engagement changes: the enemy's location stays where it is.
+/// It writes through the raw write and logs no event: a fixture seeding
+/// engagement mid-walk, such as on an enemy a scenario spawned. Production
+/// engagement goes through the logging exits in `engine::dispatch::engagement`,
+/// and a board staged from scratch uses [`StagedEnemy::engaged_with`]. Only the
+/// engagement changes: the enemy's location stays where it is.
 ///
 /// # Panics
 ///
