@@ -124,16 +124,15 @@ const KNOWN_FAILURES: &[KnownFailure] = &[
 /// the seats. A game from act 3 is short, since the Ghoul Priest is already
 /// hunting, so its counts run higher.
 fn ci_seeds(start: Start, seats: usize) -> u64 {
-    match (start, seats) {
-        (Start::Opening, 1) => 10,
-        (Start::Opening, 2) => 4,
-        (Start::Opening, _) => 1,
-        (Start::Act2, 1) => 10,
-        (Start::Act2, 2) => 4,
-        (Start::Act2, _) => 1,
-        (Start::Act3, 1) => 40,
-        (Start::Act3, 2) => 12,
-        (Start::Act3, _) => 3,
+    // Seeds at 1, 2 and 4 seats.
+    let [solo, two, four] = match start {
+        Start::Opening | Start::Act2 => [10, 4, 1],
+        Start::Act3 => [40, 12, 3],
+    };
+    match seats {
+        1 => solo,
+        2 => two,
+        _ => four,
     }
 }
 
