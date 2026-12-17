@@ -31,8 +31,8 @@ pub(crate) fn substitute_skill_until_end_of_round(cx: &mut Cx, substitution: Ski
 /// as
 /// [`NativeCx::return_committed_card_to_hand`](crate::engine::NativeCx::return_committed_card_to_hand),
 /// with the index its effect was bound to
-/// ([`EvalContext::committed_card`](crate::engine::evaluator::EvalContext::committed_card)). Nothing moves until ST.8, which announces
-/// it.
+/// ([`EvalContext::committed_card`](crate::engine::evaluator::EvalContext::committed_card)).
+/// Nothing moves until ST.8, which announces it.
 ///
 /// A missing test or card is a caller bug: `debug_assert!`, and nothing
 /// changes in release.
@@ -71,9 +71,10 @@ pub(crate) fn discard_after_this_test(cx: &mut Cx, card: CardInstanceId) {
 }
 
 /// Discard the card the test being torn down was marked to discard
-/// ([`InFlightSkillTest::discard_after`](crate::state::InFlightSkillTest::discard_after)), if any, through the leave-play
-/// router. Called by [`tear_down_test`](crate::engine::dispatch::skill_test::tear_down_test) at the ST.8 end and at the
-/// target-left-play abandonment, with the frame still on the stack.
+/// ([`InFlightSkillTest::discard_after`](crate::state::InFlightSkillTest::discard_after)),
+/// if any, through the leave-play router. Called by
+/// [`tear_down_test`](crate::engine::dispatch::skill_test::tear_down_test) at the ST.8 end
+/// and at the target-left-play abandonment, with the frame still on the stack.
 ///
 /// A card already gone from play (an effect discarded it earlier in the test)
 /// is left where it went, with nothing announced.

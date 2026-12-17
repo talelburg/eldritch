@@ -4,7 +4,7 @@
 
 use std::cmp;
 
-use crate::engine::dispatch::cards::resolve_drawn_weaknesses;
+use crate::engine::dispatch::cards::setup::resolve_drawn_weaknesses;
 use crate::engine::dispatch::combat;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;

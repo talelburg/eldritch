@@ -7,7 +7,7 @@ use card_dsl::dsl::Trigger;
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
-use crate::engine::dispatch::cards::{draw_cards, shuffle_player_deck};
+use crate::engine::dispatch::cards::draw::{draw_cards, shuffle_player_deck};
 use crate::engine::dispatch::{encounter, hand_pick, phases, prompt};
 use crate::engine::outcome::{EngineOutcome, InputRequest, PickCount};
 use crate::engine::Cx;

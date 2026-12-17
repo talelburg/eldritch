@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 use crate::action::InputResponse;
-use crate::engine::dispatch::combat::harm::*;
+use crate::engine::dispatch::combat::harm::place_damage;
 use crate::engine::dispatch::emit::{ConditionResolution, TimingEvent};
 use crate::engine::outcome::{EngineOutcome, OptionId};
 use crate::engine::{dispatch, Cx};

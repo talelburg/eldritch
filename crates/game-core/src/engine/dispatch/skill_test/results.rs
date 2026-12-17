@@ -266,8 +266,8 @@ fn token_symbol_name(token: ChaosToken) -> &'static str {
 /// pre-advances the cursor to [`ApplyResults`](SkillTestStep::ApplyResults)
 /// without the picked result, **before** pushing its effect (as
 /// [`apply_results_step`] does), and returns `Done`: the drive loop resolves
-/// the effect and re-enters [`advance`](crate::engine::dispatch::skill_test::advance), which asks again while two or more
-/// results remain.
+/// the effect and re-enters [`advance`](crate::engine::dispatch::skill_test::advance),
+/// which asks again while two or more results remain.
 pub(in crate::engine::dispatch) fn resume_result_order(
     cx: &mut Cx,
     response: &InputResponse,

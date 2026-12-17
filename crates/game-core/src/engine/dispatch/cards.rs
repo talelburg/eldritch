@@ -1,9 +1,6 @@
-//! Card-related dispatch handlers: deck management, drawing, mulligan,
-//! resource grants, and card play.
-//!
-//! Game-start card handling lives in `setup`, drawing in `draw` and playing a
-//! card in `play`. This module keeps the zone-exit, hand and resource helpers
-//! that native cards call.
+//! Card helpers: the zone-exit, hand and resource helpers that native cards
+//! call. Game-start card handling lives in `setup`, drawing in `draw` and
+//! playing a card in `play`.
 
 mod draw;
 mod play;
@@ -16,11 +13,11 @@ pub(super) use play::{
     commence_play, dispose_play_from_hand, pay_play_cost, play_card, play_designator,
     resolve_play_target, resume_play_card,
 };
+pub(in crate::engine) use setup::resolve_weakness_entering_hand;
 pub(super) use setup::{
     is_weakness_code, mulligan_request, prompt_mulligan, replace_opening_hand_weaknesses,
     resume_mulligan, INITIAL_HAND_SIZE,
 };
-pub(in crate::engine) use setup::{resolve_drawn_weaknesses, resolve_weakness_entering_hand};
 
 use crate::engine::Cx;
 use crate::event::Event;

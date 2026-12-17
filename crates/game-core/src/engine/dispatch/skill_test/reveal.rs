@@ -12,7 +12,8 @@ use crate::state::{
     RecordedModifier, RevealedToken, SkillTestStep, TestToken, TokenResolution,
 };
 
-/// The resolve step of the [`ChaosTokenRevealed`](crate::engine::dispatch::emit::TimingEvent::ChaosTokenRevealed)
+/// The resolve step of the
+/// [`ChaosTokenRevealed`](crate::engine::dispatch::emit::TimingEvent::ChaosTokenRevealed)
 /// condition: what Skill Test Timing step 3 does with a token once it is out,
 /// and step 4's symbol effect. Reached only when no `when`-cell ability
 /// cancelled the token, so a cancelled token writes nothing and every symbol
@@ -158,10 +159,12 @@ pub(super) fn counted_token(
 /// investigator card's [`elder_sign_outcome`](modified_value::elder_sign_outcome),
 /// sourced to that card, which its expressions are evaluated from.
 ///
-/// Called at ST.3 by [`run_resolution`](crate::engine::dispatch::skill_test::run_resolution) and again at ST.7 by
-/// [`collect_results_step`](crate::engine::dispatch::skill_test::results::collect_results_step) and
-/// [`apply_result`](crate::engine::dispatch::skill_test::results), so each step reads the outcome as the board
-/// stands when it uses it (ADR 0005) rather than a copy parked at reveal.
+/// Called at ST.3 by [`run_resolution`](crate::engine::dispatch::skill_test::run_resolution)
+/// and again at ST.7 by
+/// [`collect_results_step`](crate::engine::dispatch::skill_test::results::collect_results_step)
+/// and `apply_result` in [`results`](crate::engine::dispatch::skill_test::results), so
+/// each step reads the outcome as the board stands when it uses it (ADR 0005)
+/// rather than a copy parked at reveal.
 pub(super) fn chaos_symbol_effect(
     cx: &Cx,
     drawn: ChaosToken,

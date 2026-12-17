@@ -649,8 +649,9 @@ pub(super) fn acknowledge_outcome(cx: &mut Cx) -> EngineOutcome {
 /// printed health 2), and a Beat Cop discarded at ST.4 must not still be
 /// contributing its `+1` at ST.5. What this step *does* write down is
 /// the token's own contribution, as a [`RecordedModifier`] scoped to this
-/// test — see [`record_token_contribution`](crate::engine::dispatch::skill_test::reveal) — so the ST.5 total is one query
-/// rather than a query plus an integer the driver adds afterwards.
+/// test — see `record_token_contribution` in [`reveal`] — so the ST.5 total
+/// is one query rather than a query plus an integer the driver adds
+/// afterwards.
 ///
 /// **Both steps are skipped outright when the test's determination is already
 /// known.** `glossary/Automatic_Failure_Success.md`:
@@ -670,9 +671,9 @@ pub(super) fn acknowledge_outcome(cx: &mut Cx) -> EngineOutcome {
 /// *before* the draw, so a row latched at ST.1/ST.2 (Three Aces 06199 —
 /// *"that test automatically succeeds <i>(do not reveal chaos tokens from the
 /// chaos bag)</i>"*) skips the draw, while the `[auto_fail]` token's own row —
-/// written by [`record_token_contribution`](crate::engine::dispatch::skill_test::reveal) below, after the reveal — has
-/// nothing left to skip. Nothing is recorded for the skip: it is a pure function
-/// of game state, so it replays identically.
+/// written by `record_token_contribution` in [`reveal`], after the reveal — has
+/// nothing left to skip. Nothing is recorded for the skip: it is a pure
+/// function of game state, so it replays identically.
 ///
 /// **This is the draw step; the token's effect on the test is a step of its
 /// own.** The token is drawn and announced here, and then the

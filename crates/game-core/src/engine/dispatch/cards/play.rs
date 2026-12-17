@@ -23,9 +23,9 @@ use crate::state::{
 /// Pay `code`'s printed resource cost for `investigator` (RR p.22, Initiation
 /// Sequence): saturating-subtract the cost from the wallet and emit
 /// [`Event::ResourcesPaid`]. A 0-cost card is a no-op (no event), mirroring
-/// [`grant_resources`](crate::engine::dispatch::cards::grant_resources)'s zero-amount behavior. The cost is read from the
-/// registry by `code`; absent metadata or a 0 cost
-/// pays nothing.
+/// [`grant_resources`](crate::engine::dispatch::cards::grant_resources)'s zero-amount
+/// behavior. The cost is read from the registry by `code`; absent metadata or a
+/// 0 cost pays nothing.
 ///
 /// The caller has already validated affordability
 /// (`initiation::play_cost_payable`), so the `saturating_sub` never silently
