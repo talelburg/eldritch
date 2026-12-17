@@ -13,7 +13,7 @@ An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - W
 
 `Step` is crate-internal and never reaches the wire. The `EngineOutcome` a client sees is unchanged.
 
-**The answer to a converted prompt frame goes through the same step function.** `resolve_input` is entered with the prompt frame on top, which is `step_owned`'s precondition, so a frame kind has one mutation path rather than a stack-side one for answers and an owned one for driving. The deal of damage shows it: its resume used to write its assignment back through `set_deal_damage`, which is gone.
+**The answer to a converted prompt frame goes through the same step function.** `resolve_input` is entered with the prompt frame on top, which is `step_owned`'s precondition, so a frame kind has one mutation path rather than a stack-side one for answers and an owned one for driving. The deal of damage shows it: its resume used to write its assignment back through `set_deal_damage`, which is gone. The attack loop's order pick (`resume_attack_order_pick`) and an effect node's pick (`resume_effect_choice`) are owned the same way: a bad pick is a `Reject`, and an effect's pick is written onto the frame it is handed, which it `Keep`s.
 
 ## Which drivers are owned
 
@@ -21,11 +21,13 @@ An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - W
 
 Fourteen drivers take their frame owned:
 
-- the eight that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop`, `drive_native_tail`, `resume_action_resolution` and `dispose_encounter_card_if_top`;
+- the eight that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop` (with its order pick's resume), `drive_native_tail`, `resume_action_resolution` and `dispose_encounter_card_if_top`. `step_effect_frame` keeps a `Seq` or `ForEach` beneath the child it pushes, and suspends a designated **Fight** or **Evade** on its target pick; an effect node's pick goes through it too;
 - elimination, the deal of damage and the hand-discard cost (`drive_elimination`, `drive_deal_damage`, `hand_discard_cost::drive`), with their resumes;
 - clue allocation, the act/agenda advance and a player's encounter draw (`clue_allocation::drive`, `advance_reverse::drive`, `drive_player_draw`), with their resumes.
 
 `drive_native_tail` takes its frame owned but keeps its own re-park and returns `Done`. Its remainder goes beneath the first frame it pushed that starts a deferral, which can be *above* a caller-owned emit it pushed earlier in the same call; the generic `Keep` slot would put it beneath that emit and change the order.
+
+**An effect `Leaf` resting at a prompt keeps its self re-push**, and `step_effect_frame` returns `Done` with whatever `step_leaf` reached. The frame is rebuilt and suspended by `suspend_leaf_in_place`, deep inside the leaf's evaluation, and one of its five callers is `NativeCx::suspend`, which a native in `cards` returns from directly. Making it a `Suspend` would thread `Step` through every one of those paths and the native API for no change in order: nothing is pushed before the re-push.
 
 **The rest stay on the stack-side convention, each for a named reason:**
 
