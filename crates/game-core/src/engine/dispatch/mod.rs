@@ -8,6 +8,7 @@
 
 use crate::action::{InputResponse, PlayerAction, RosterEntry};
 use crate::engine::dispatch::emit::TimingEvent;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::enumerate::TurnAction;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{enumerate, evaluator, native_tail, Cx};
@@ -81,7 +82,7 @@ pub(super) mod skill_test;
 // pub(super): slot-capacity table + deficit math for asset slot enforcement.
 pub(super) mod slots;
 // The owned-frame step function the converted drivers go through (ADR 0025).
-mod step;
+pub(crate) mod step;
 pub(crate) mod threat_area;
 // pub(super): `NativeCx::move_horror` (The Necronomicon 01009's effect)
 // forwards to it, and engine/mod.rs re-exports `MoveHorrorError`.
@@ -475,16 +476,24 @@ fn scenario_end_cancels_top(state: &GameState) -> bool {
 }
 
 /// Resume a parked [`ActionResolution`](crate::state::Continuation::ActionResolution)
-/// frame: pop it, run the re-validation gate, then perform the action
+/// frame: take it, run the re-validation gate, then perform the action
 /// ([`actions::take::perform`]). The gate suppresses the primary (returns `Done`,
 /// leaving the spent action + AoO/window effects in place) if the actor was
 /// defeated mid-action; each primary effect additionally re-checks its own
 /// target precondition. Called only by [`drive`] with such a frame on top.
 fn resume_action_resolution(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, step_action_resolution)
+}
+
+/// [`resume_action_resolution`] on the frame it was handed (ADR 0025).
+fn step_action_resolution(
+    cx: &mut Cx,
+    frame: ActionResolutionFrame,
+) -> Step<ActionResolutionFrame> {
     let ActionResolutionFrame {
         investigator,
         resume,
-    } = cx.state.continuations.pop_expect();
+    } = frame;
     // Re-validation: actor still Active? If not, suppress the primary.
     let active = cx
         .state
@@ -512,9 +521,9 @@ fn resume_action_resolution(cx: &mut Cx) -> EngineOutcome {
                 inv.removed_from_game.push(card);
             }
         }
-        return EngineOutcome::Done;
+        return Step::Done(EngineOutcome::Done);
     }
-    actions::take::perform(cx, investigator, resume)
+    Step::Done(actions::take::perform(cx, investigator, resume))
 }
 
 /// Seat a roster and drive to the first `AwaitingInput` (the setup mulligan),

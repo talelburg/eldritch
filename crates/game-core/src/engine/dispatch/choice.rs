@@ -14,13 +14,13 @@ use std::borrow::Cow;
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::outcome::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, PromptNature,
 };
 use crate::engine::{board, Cx, EvalContext};
 use crate::state::{
-    Answerer, CardCode, Continuation, EffectFrame, EffectOrigin, EffectPrompt, EnemyId, GameState,
-    InvestigatorId,
+    Answerer, CardCode, EffectFrame, EffectOrigin, EffectPrompt, EnemyId, GameState, InvestigatorId,
 };
 
 /// Outcome of applying the uniform resolve convention to a count of legal
@@ -460,33 +460,34 @@ pub(crate) fn decision_prompt(
 /// (checked indexing, validate-first) instead of suspending. On completion,
 /// re-enter the enclosing driver (skill test / reaction window).
 pub(crate) fn resume_effect_choice(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
+    step_owned(cx, |_, frame| resume_choice(frame, response))
+}
+
+/// [`resume_effect_choice`] on the frame it was handed (ADR 0025).
+fn resume_choice(mut frame: EffectFrame, response: &InputResponse) -> Step<EffectFrame> {
     let InputResponse::PickSingle(picked) = response else {
-        return EngineOutcome::Rejected {
-            reason: "ResolveInput: a choice is open; expected InputResponse::PickSingle".into(),
-        };
+        let reason = "ResolveInput: a choice is open; expected InputResponse::PickSingle";
+        return Step::Reject(frame, reason.into());
     };
-    match cx.state.continuations.top_frame_mut() {
-        Some(Continuation::Effect(
-            EffectFrame::Leaf { ctx, prompt, .. } | EffectFrame::Designated { ctx, prompt, .. },
-        )) => {
+    match &mut frame {
+        EffectFrame::Leaf { ctx, prompt, .. } | EffectFrame::Designated { ctx, prompt, .. } => {
             // The pick answers the stored prompt: clear it, so the `drive`
             // loop re-steps the node with the pick rather than asking again.
             ctx.set_chosen_option(Some(*picked));
             *prompt = None;
         }
-        _ => {
-            return EngineOutcome::Rejected {
-                reason: "resume_effect_choice: top frame is not a suspended effect node".into(),
-            }
+        EffectFrame::Seq { .. } | EffectFrame::ForEach { .. } => {
+            let reason = "resume_effect_choice: top frame is not a suspended effect node";
+            return Step::Reject(frame, reason.into());
         }
     }
-    // The pick is recorded on the suspended top `Effect` frame; returning
-    // `Done` cedes to `apply_player_action`'s `drive(cx, outcome)`, whose
+    // The pick is recorded on the frame, kept on top; `Done` cedes to
+    // `apply_player_action`'s `drive(cx, outcome)`, whose
     // `Continuation::Effect` arm steps the parked frames via
     // `step_effect_frame`, then dispatches whatever frame the walk was nested
     // within (a `SkillTest` mid-resolution, a window with remaining candidates).
     // No bounded re-entry, no reach-down.
-    EngineOutcome::Done
+    Step::Keep(frame)
 }
 
 #[cfg(test)]
@@ -498,7 +499,8 @@ mod tests {
     use crate::engine::evaluator::{self, EvalContext};
     use crate::engine::outcome::PromptNature;
     use crate::state::{
-        CardInstanceId, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+        CardInstanceId, Continuation, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+        LocationId,
     };
     use crate::test_support::{
         self, enemy, location, BoardLookup as _, TEST_REGISTRIES, TEST_REGISTRY,

@@ -861,10 +861,9 @@ pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
     }
 }
 
-/// If the top continuation frame is a
-/// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard),
-/// dispose of its card per its [`EncounterDisposition`] and pop the frame. A no-op
-/// when no such frame is on top; returns
+/// Take the [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
+/// frame on top, owned (ADR 0025), and dispose of its card per its
+/// [`EncounterDisposition`]; the frame is spent. Returns
 /// [`EngineOutcome::Done`] unless an enemy spawn suspends / rejects (propagated
 /// immediately).
 ///
@@ -880,86 +879,84 @@ pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
 /// - `Spawn` (enemy, RR p.24 step 4): re-derive the enemy metadata from the
 ///   registry and [`spawn_enemy`] at the drawer's location, owned by the
 ///   frame's owner. The spawn may
-///   push an engagement tie, which ends the loop because the tie is then on
+///   push an engagement tie, which the `drive` loop then surfaces from the
 ///   top, or reject, which is returned immediately. It may also
 ///   return `Done` *without* minting an enemy — a `Specific` spawn location not
 ///   in play discards the card to its owner's pile (RR p.24) — in which
-///   case the loop continues past the (already-popped) frame as usual.
+///   case the frame is spent as usual.
 ///
 /// A frame whose card elimination has taken (a drawn weakness whose bearer was
 /// defeated mid-resolution,
 /// [`Continuation::take_limbo_cards`](crate::state::Continuation::take_limbo_cards))
-/// is popped with nothing disposed of: the card is already removed from the
+/// is dropped with nothing disposed of: the card is already removed from the
 /// game.
 ///
 /// After disposal the frame is gone and the loop re-dispatches whatever is
 /// beneath: a [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame (Mythos chain →
 /// `drive_player_draw` continues / ends it), or nothing / another frame
-/// (a card effect's draw → done). The `while` keeps
-/// draining any further stacked `EncounterCard` frames.
+/// (a card effect's draw → done). One frame is disposed of per pass of the
+/// `drive` loop; a further stacked `EncounterCard` frame is the next pass's.
 ///
 /// Called from the `drive` loop's
 /// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
 /// arm once a Revelation's whole sub-resolution completes and the frame is top
 /// again.
 pub(super) fn dispose_encounter_card_if_top(cx: &mut Cx) -> EngineOutcome {
-    while cx
-        .state
-        .continuations
-        .top_of::<EncounterCardFrame>()
-        .is_some()
-    {
-        let EncounterCardFrame {
-            card,
-            owner,
-            disposition,
-            revelation_resolved,
-        } = cx.state.continuations.pop_expect::<EncounterCardFrame>();
-        // Elimination took a bearer's weakness off the frame and removed it
-        // from the game (ADR 0002): there is nothing left to dispose of.
-        let Some(card) = card else {
-            continue;
-        };
+    super::step::step_owned(cx, step_dispose_encounter_card)
+}
 
-        match disposition {
-            EncounterDisposition::Discard => {
-                // A persistent treachery placed itself during its Revelation.
-                // One whose Revelation was cancelled (Ward of Protection 01065)
-                // placed nothing, so it is discarded like any other —
-                // `glossary/Cancel.md`: *"If the effects of a treachery card
-                // are canceled, the card is still regarded as having been
-                // drawn, and it is still placed in the encounter discard
-                // pile."*
-                let placed_itself = revelation_resolved
-                    && cx
-                        .cards
-                        .abilities_for(&card)
-                        .is_some_and(|abilities| treachery_is_persistent(&abilities));
-                if !placed_itself {
-                    board::discard_drawn_card(cx, card, owner, drawn_from(owner));
-                }
+/// [`dispose_encounter_card_if_top`] on the frame it was handed (ADR 0025).
+fn step_dispose_encounter_card(
+    cx: &mut Cx,
+    frame: EncounterCardFrame,
+) -> super::step::Step<EncounterCardFrame> {
+    use super::step::Step;
+    let EncounterCardFrame {
+        card,
+        owner,
+        disposition,
+        revelation_resolved,
+    } = frame;
+    // Elimination took a bearer's weakness off the frame and removed it
+    // from the game (ADR 0002): there is nothing left to dispose of.
+    let Some(card) = card else {
+        return Step::Done(EngineOutcome::Done);
+    };
+
+    match disposition {
+        EncounterDisposition::Discard => {
+            // A persistent treachery placed itself during its Revelation.
+            // One whose Revelation was cancelled (Ward of Protection 01065)
+            // placed nothing, so it is discarded like any other —
+            // `glossary/Cancel.md`: *"If the effects of a treachery card
+            // are canceled, the card is still regarded as having been
+            // drawn, and it is still placed in the encounter discard
+            // pile."*
+            let placed_itself = revelation_resolved
+                && cx
+                    .cards
+                    .abilities_for(&card)
+                    .is_some_and(|abilities| treachery_is_persistent(&abilities));
+            if !placed_itself {
+                board::discard_drawn_card(cx, card, owner, drawn_from(owner));
             }
-            EncounterDisposition::Spawn { investigator } => {
-                let Some(metadata) = cx.cards.metadata_for(&card) else {
-                    return EngineOutcome::Rejected {
-                        reason: format!("encounter enemy disposal: no metadata for card {card:?}")
-                            .into(),
-                    };
-                };
-                // An engagement tie pushes its `EngagementTie` frame and
-                // returns `Done`: the loop guard then finds it on top rather
-                // than an `EncounterCard`, so the loop ends and the `drive`
-                // loop surfaces the tie. A mid-Mythos tie sits above the
-                // drawer's `PlayerDraw`, which continues the chain once the
-                // frame pops after the pick. A reject propagates.
-                match spawn_enemy(cx, investigator, card, metadata, owner) {
-                    EngineOutcome::Done => {}
-                    other => return other,
-                }
-            }
+            Step::Done(EngineOutcome::Done)
+        }
+        EncounterDisposition::Spawn { investigator } => {
+            let Some(metadata) = cx.cards.metadata_for(&card) else {
+                return Step::Done(EngineOutcome::Rejected {
+                    reason: format!("encounter enemy disposal: no metadata for card {card:?}")
+                        .into(),
+                });
+            };
+            // An engagement tie pushes its `EngagementTie` frame and returns
+            // `Done`, and the `drive` loop surfaces the tie from the top. A
+            // mid-Mythos tie sits above the drawer's `PlayerDraw`, which
+            // continues the chain once the tie's frame pops after the pick.
+            // A reject propagates.
+            Step::Done(spawn_enemy(cx, investigator, card, metadata, owner))
         }
     }
-    EngineOutcome::Done
 }
 
 #[cfg(test)]

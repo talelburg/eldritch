@@ -11,6 +11,7 @@ use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::actions::take::{self, ActionDescription};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::legality::PlayCheckResult;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{
     combat, emit, encounter, hand_pick, legality, phases, prompt, slots, threat_area,
     PlayDestination,
@@ -1209,13 +1210,13 @@ pub(in crate::engine) fn enter_asset_into_play(
 /// Dispose of a [`PlayFromHand`](crate::state::Continuation::PlayFromHand) frame
 /// once its pushed `OnPlay`/`OnEvent` effect has popped — RR
 /// Appendix I step 4, where the card "is regarded as played (and placed in play,
-/// or in its owner's discard pile if it's an event)". Pops the frame first (which
-/// takes the card off it), then places the card by destination: an **event** goes
+/// or in its owner's discard pile if it's an event)". Is handed the frame owned
+/// (ADR 0025), which takes the card off the stack, then places the card by destination: an **event** goes
 /// to its owner's discard pile, or the bottom of their deck under Wendy's Amulet
 /// 01014 ([`place_played_event`]), an **asset** is minted into play and announced via
 /// `EnteredPlay`. Either way the completed play is then announced via
-/// `CardPlayed` (Heirloom of Hyperborea 01012). Because the frame is popped
-/// *before* `queue_event`, a reaction window the latter queues (Research
+/// `CardPlayed` (Heirloom of Hyperborea 01012). Because the frame is off the
+/// stack *before* `queue_event`, a reaction window the latter queues (Research
 /// Librarian 01032) lands on top and the drive loop opens it — no manual window
 /// open, no second stage. Returns `Done` (disposal never awaits input); a
 /// missing-registry re-derive surfaces as `Rejected`.
@@ -1224,22 +1225,26 @@ pub(in crate::engine) fn enter_asset_into_play(
 /// sweep removed it from the game (RR p.10 step 1), or
 /// [`Effect::AttachSelfToLocation`](card_dsl::dsl::Effect::AttachSelfToLocation)
 /// re-homed it (Barricade 01038). Either way there is nothing left to place and
-/// the pop is the whole disposal, with no `CardPlayed` announced.
+/// dropping the frame is the whole disposal, with no `CardPlayed` announced.
 pub(super) fn dispose_play_from_hand(cx: &mut Cx) -> EngineOutcome {
-    let PlayFromHandFrame { investigator, card } =
-        cx.state.continuations.pop_expect::<PlayFromHandFrame>();
+    step_owned(cx, step_dispose_play_from_hand)
+}
+
+/// [`dispose_play_from_hand`] on the frame it was handed (ADR 0025).
+fn step_dispose_play_from_hand(cx: &mut Cx, frame: PlayFromHandFrame) -> Step<PlayFromHandFrame> {
+    let PlayFromHandFrame { investigator, card } = frame;
     let Some(card) = card else {
-        return EngineOutcome::Done;
+        return Step::Done(EngineOutcome::Done);
     };
 
     let destination = match resolve_play_target(cx.cards, &card) {
         Ok((destination, _abilities, _is_fast, _card_type)) => destination,
         // Unreachable post-play (this code already resolved at play time); a
         // Rejected here would strand the played card, so surface it loudly.
-        Err(outcome) => return outcome,
+        Err(outcome) => return Step::Done(outcome),
     };
 
-    match destination {
+    let outcome = match destination {
         PlayDestination::Discard => {
             place_played_event(cx, investigator, card.clone());
             // The play is complete (Appendix I step 4): announced in tail
@@ -1260,7 +1265,8 @@ pub(super) fn dispose_play_from_hand(cx: &mut Cx) -> EngineOutcome {
                 threat_area::new_in_play_instance(cx, card, Owner::Investigator(investigator));
             slots::enter_asset_making_room(cx, investigator, instance, AssetEntry::PlayedFromHand)
         }
-    }
+    };
+    Step::Done(outcome)
 }
 
 /// Push a [`PlayFromHand`](crate::state::Continuation::PlayFromHand) frame

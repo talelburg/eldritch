@@ -946,8 +946,9 @@ fn check_shares(
 }
 
 /// Dispatch the top [`Continuation::DealDamage`] frame one step — the `drive`
-/// loop's arm for it, and the resume tail of [`resume_damage_distribution`]. All
-/// four bindings come off the frame, which is the only thing that knows them.
+/// loop's arm for it, which an answered [`resume_damage_distribution`] hands
+/// back to at `Announce`. All four bindings come off the frame, which is the
+/// only thing that knows them.
 ///
 /// The cursor is the Rules Reference's two steps plus the bookends that get it
 /// there and hand back (`glossary/Dealing_Damage_Horror.md`; ADR 0009):
@@ -1093,13 +1094,21 @@ fn begin_head_attack(
 /// `drive` loop has re-exposed: the head attacker's sequence has fully run (or
 /// was cancelled in its `when` cell), so take the head off, exhaust it, and
 /// continue with the rest.
+///
+/// The frame is spent either way: [`drive_attack_loop`], shared with the loop's
+/// entry points, parks a fresh one if attackers remain.
 pub(super) fn drive_parked_attack_loop(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, step_parked_attack_loop)
+}
+
+/// [`drive_parked_attack_loop`] on the frame it was handed (ADR 0025).
+fn step_parked_attack_loop(cx: &mut Cx, frame: AttackLoopFrame) -> Step<AttackLoopFrame> {
     let AttackLoopFrame {
         investigator,
         mut remaining_attackers,
         source,
         stage,
-    } = cx.state.continuations.pop_expect::<AttackLoopFrame>();
+    } = frame;
     assert_eq!(
         stage,
         AttackLoopStage::Attacking,
@@ -1107,7 +1116,12 @@ pub(super) fn drive_parked_attack_loop(cx: &mut Cx) -> EngineOutcome {
     );
     let attacked = remaining_attackers.remove(0);
     exhaust_after_attack(cx, attacked, source);
-    drive_attack_loop(cx, investigator, remaining_attackers, source)
+    Step::Done(drive_attack_loop(
+        cx,
+        investigator,
+        remaining_attackers,
+        source,
+    ))
 }
 
 /// Park the loop on its order pick: push the `AttackLoop` frame as the **top**
@@ -1218,49 +1232,49 @@ fn finish_attack_loop(
 /// `AttackLoop{stage: PickOrder}` frame is the top frame (no window above it),
 /// so [`resolve_input`](super::resolve_input) routes here directly (not via
 /// window-close). Validate the `PickSingle` against the stored
-/// `remaining_attackers`; on an invalid pick, reject and **leave the frame** so
-/// the client can retry (mirrors `resume_hunter_choice`). On a valid pick, move
-/// the chosen enemy to the head and begin its attack ([`begin_head_attack`]) —
-/// the parked loop then drives the rest, re-prompting if 2+ still remain.
+/// `remaining_attackers`; on an invalid pick, reject with the frame put back
+/// so the client can retry (mirrors `resume_hunter_choice`). On a valid pick,
+/// move the chosen enemy to the head and begin its attack
+/// ([`begin_head_attack`]) — the parked loop then drives the rest,
+/// re-prompting if 2+ still remain.
 pub(super) fn resume_attack_order_pick(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let AttackLoopFrame {
-        investigator,
-        remaining_attackers,
-        source,
-        stage,
-    } = cx
-        .state
-        .continuations
-        .top_expect::<AttackLoopFrame>()
-        .clone();
+    step_owned(cx, |cx, frame| resume_order_pick(cx, frame, response))
+}
+
+/// [`resume_attack_order_pick`] on the frame it was handed (ADR 0025).
+fn resume_order_pick(
+    cx: &mut Cx,
+    frame: AttackLoopFrame,
+    response: &InputResponse,
+) -> Step<AttackLoopFrame> {
     assert_eq!(
-        stage,
+        frame.stage,
         AttackLoopStage::PickOrder,
         "resume_attack_order_pick: resolve_input routes here only at PickOrder"
     );
     let InputResponse::PickSingle(OptionId(i)) = response else {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: attack-order pick expects InputResponse::PickSingle, got {response:?}"
-            )
-            .into(),
-        };
+        let reason = format!(
+            "ResolveInput: attack-order pick expects InputResponse::PickSingle, got {response:?}"
+        );
+        return Step::Reject(frame, reason.into());
     };
     let i = *i as usize;
-    if i >= remaining_attackers.len() {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: attack-order option {i} out of range (0..{})",
-                remaining_attackers.len()
-            )
-            .into(),
-        };
+    if i >= frame.remaining_attackers.len() {
+        let reason = format!(
+            "ResolveInput: attack-order option {i} out of range (0..{})",
+            frame.remaining_attackers.len()
+        );
+        return Step::Reject(frame, reason.into());
     }
 
-    // Valid pick: pop the frame we validated against, then move the chosen enemy
-    // to the head (preserving the others' relative order for the next prompt).
-    cx.state.continuations.pop_expect::<AttackLoopFrame>();
-    let mut attackers = remaining_attackers;
+    // Valid pick: the frame is spent; move the chosen enemy to the head
+    // (preserving the others' relative order for the next prompt).
+    let AttackLoopFrame {
+        investigator,
+        remaining_attackers: mut attackers,
+        source,
+        ..
+    } = frame;
     let chosen = attackers.remove(i);
     attackers.insert(0, chosen);
 
@@ -1268,7 +1282,7 @@ pub(super) fn resume_attack_order_pick(cx: &mut Cx, response: &InputResponse) ->
     // — with 2+ still in the list that would re-prompt the same pick forever.
     // The `AttackLoop` frame it parks carries the rest, so the next pick is
     // offered when this attack's sequence pops.
-    begin_head_attack(cx, investigator, attackers, source)
+    Step::Done(begin_head_attack(cx, investigator, attackers, source))
 }
 
 #[cfg(test)]
