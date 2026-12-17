@@ -97,6 +97,17 @@ is in there.
 `scripts/ffg-faq.py`, standard library only. `convert` reads the committed
 geometry; `--pdf` regenerates it and is the only path that needs poppler.
 
+The work is split across two files. Everything in the list below that doesn't
+depend on this document lives in `scripts/ffg_geometry.py`, which other
+Fantasy Flight document converters share: reading the geometry, columns,
+paragraphs, line merging, hyphen rejoining, heading detection, the `Æ`/`=`
+bullet markers and the completeness check. `ffg-faq.py` supplies this
+document's measurements to it as a `Layout`: the furniture threshold and
+footer text, the heading line heights, the gutter, baseline and glyph-gap
+thresholds, and the icon codepoint map. It keeps everything that is the FAQ's
+own: product-symbol resolution and its override tables, the icon legend, and
+the Q&A and rules-numbering structure checks.
+
 **Reading order is the whole problem.** The document is two columns (three on
 the icon-legend page), and `pdftotext` on its own gets the Q&A pages wrong in
 the worst possible way: it emits question, question, answer, answer, so every
