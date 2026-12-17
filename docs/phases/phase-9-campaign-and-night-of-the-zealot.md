@@ -2,7 +2,7 @@
 
 ## Status
 
-⏳ **planned**; not yet scoped. The issues milestoned here are deferrals whose first consumer is The Midnight Masks or The Devourer Below, deck import, or campaign play; the [milestone query](https://github.com/talelburg/eldritch/milestone/10) is authoritative. The 2026-12-14 architecture review's roadmap ([#1488](https://github.com/talelburg/eldritch/issues/1488), step 4) is what scopes it.
+⏳ **planned** (2026-12-17); not yet scoped. The issues milestoned here are deferrals whose first consumer is The Midnight Masks or The Devourer Below, deck import, or campaign play; the [milestone query](https://github.com/talelburg/eldritch/milestone/10) is authoritative. The 2026-12-14 architecture review's roadmap ([#1488](https://github.com/talelburg/eldritch/issues/1488), step 4) is what scopes it.
 
 ## Goal
 
@@ -46,15 +46,15 @@ TBD: the wayfinder below settles the design, and the plan it produces owns the o
 
 ## Open questions
 
-**Phase 9 is a `/wayfinder` phase.** The architectural questions below are unresolved, so it does not open with `/grill-with-docs` (the review's Gate Y). Each question names the record it answers to; the options and a recommendation for each are under its letter in the [2026-12-14 review's gates](https://talelburg.github.io/eldritch/architecture-review-2026-12-14.html#gates).
+**Phase 9 is a `/wayfinder` phase.** The architectural questions below are unresolved, so it does not open with `/grill-with-docs` (the review's Gate Y). Each question names the record it answers to where one binds it; the options and a recommendation for each are under its letter in the [2026-12-14 review's gates](https://talelburg.github.io/eldritch/architecture-review-2026-12-14.html#gates).
 
 ### Architectural, in dependency order
 
 - **C — What a campaign is, and what its link names.** The group finishes The Gathering; The Midnight Masks is next. Is there an id above the scenario's game, and where does a campaign's roster live? Phase 8 has no group entity. Answers to [ADR 0024](../adr/0024-a-lobby-is-separate-rows-until-start-and-the-assignment-sits-beside-the-stored-game.md): *"A `games` row still means "started and loadable"."*
-- **A — How the carry between scenarios is stored.** Trauma, the campaign log and experience cross from one game to the next. Trauma is starting harm, not a lower maximum (`glossary/Campaign_Play.md`): *"For each physical trauma an investigator has, that investigator begins each subsequent scenario in the campaign with 1 damage."* Refines [ADR 0022](../adr/0022-a-stored-game-is-its-inputs-and-a-checked-log.md); answers the open question in the forward-compatibility register's [entry 4.5](../audits/2026-08-14-chapter-1-forward-compatibility.md).
+- **A — How the carry between scenarios is stored.** Trauma, the campaign log and experience cross from one game to the next. Trauma is starting harm, not a lower maximum (`glossary/Campaign_Play.md`): *"For each physical trauma an investigator has, that investigator begins each subsequent scenario in the campaign with 1 damage."* Mental trauma is the same with horror: *"that investigator begins each subsequent scenario in the campaign with 1 horror."* Refines [ADR 0022](../adr/0022-a-stored-game-is-its-inputs-and-a-checked-log.md); answers the open question in the forward-compatibility register's [entry 4.5](../audits/2026-08-14-chapter-1-forward-compatibility.md).
 - **B — Who owns the campaign log's type.** Act 01146's reverse reads *"each enemy recorded in your Campaign Log under "Cultists Who Got Away,""*, and reverses live in `cards`, below `scenarios`. Answers to the crate layering ([`architecture.md`](../agents/architecture.md)).
 - **G — Whose chaos bag it is.** The campaign guide's setup says *"Assemble the campaign chaos bag"*, and The Devourer Below's resolution adds a token *"for the remainder of the campaign"* ([`campaign_setup.md`](../../data/campaign-guides/night-of-the-zealot/campaign_setup.md), [`the_devourer_below.md`](../../data/campaign-guides/night-of-the-zealot/the_devourer_below.md)). Bears on #862.
-- **E — Where scenario setup runs, and what it takes as input.** The Midnight Masks' setup spawns an Acolyte, and its ruling reads *"Acolyte's **Forced** ability triggers during setup"* (<https://arkhamdb.com/card/01169>). Setup also takes the seed, roster, carry-in and difficulty.
+- **E — Where scenario setup runs, and what it takes as input.** With 2 to 4 players, The Midnight Masks' setup spawns Acolytes, and its ruling reads *"Acolyte's **Forced** ability triggers during setup"* (<https://arkhamdb.com/card/01169>). Setup also takes the seed, roster, carry-in and difficulty.
 - **F — Who runs a resolution.** The Gathering's Resolution 3 reads *"If the lead investigator was killed, choose an investigator to earn the Lita Chantler card."* Answers to [ADR 0013](../adr/0013-a-resolution-point-is-a-printed-effect.md); #766 is its first consumer.
 - **D — Where per-source state lives.** Doom on Acolyte 01169, a location's "Limit once per turn". Answers to [ADR 0010](../adr/0010-an-activation-names-an-ability-source.md); #792 and #699 are its consumers.
 - **H — The format bump.** Difficulty, trauma, log facts and the fingerprint's new zones each change a stored game's creation inputs. Answers to ADR 0022: *"no converter is written until real games exist to convert"*, and real games exist since phase 8.
@@ -71,7 +71,7 @@ TBD: the wayfinder below settles the design, and the plan it produces owns the o
 
 ### Rules calls for the maintainer
 
-- **J — Revealing another token.** The Devourer Below's elder thing; the vendored rules don't spell out the multi-token procedure.
+- **J — Revealing another token.** The Devourer Below's elder thing. The rules print *"Reveal another token"* for bless, curse and frost (`glossary/Chaos_Tokens.md`), but not for a scenario symbol, so whether both tokens' modifiers and effects apply is a ruling.
 - **W — Amnesia with two weaknesses in hand (#1133).** The ruling covers one weakness.
 
 ## Dependencies

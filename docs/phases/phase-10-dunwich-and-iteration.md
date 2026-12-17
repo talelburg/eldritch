@@ -15,12 +15,13 @@ Full Core + Dunwich coverage; ongoing polish.
 | Order | Issue | State |
 |---|---|---|
 | — | [#716](https://github.com/talelburg/eldritch/issues/716) — "place N doom on the current agenda" earns a DSL primitive | ✅ [PR #731](https://github.com/talelburg/eldritch/pull/731) |
-| — | [#574](https://github.com/talelburg/eldritch/issues/574) — enemy fight/evade `—` ingested as 0 (Yog-Sothoth 02323 auto-evadable) | ⏳ |
 | — | [#609](https://github.com/talelburg/eldritch/issues/609) — promote `Condition::Native` to declarative vocab on the second consumer | ⏳ trigger fired (Lita 01117); waits on Dunwich consumers |
-| — | [#652](https://github.com/talelburg/eldritch/issues/652) — Massive cannot be represented (`engaged_with` is a single `Option`) | ⏳ needs-design |
 | — | [#653](https://github.com/talelburg/eldritch/issues/653) — Aloof is unmodelled (Whippoorwill 02090) | ⏳ |
 | — | [#673](https://github.com/talelburg/eldritch/issues/673) — base-value replacement (Duke 02014, Strange Solution 02263/02264) | ⏳ unblocked by ADR 0005 |
 | — | [#821](https://github.com/talelburg/eldritch/issues/821) — a constant `Restrict` cannot carry a condition, so every conditional movement block is inexpressible (the Train Car and Engine Car backs, 02167–02177) | ⏳ needs-design |
+| — | [#577](https://github.com/talelburg/eldritch/issues/577) — play-cost representation conflates X cost, no cost and negatives (02010) | ⏳ |
+| — | [#1026](https://github.com/talelburg/eldritch/issues/1026) — a simultaneous `ForEach`: choices in player order, one resolution moment (Dynamite Blast) | ⏳ |
+| — | [#1087](https://github.com/talelburg/eldritch/issues/1087) — enemy engagement as a settle check, not a trigger list (Aloof) | ⏳ |
 
 ## Open questions
 
