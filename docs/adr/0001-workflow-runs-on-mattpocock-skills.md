@@ -6,7 +6,7 @@ The repo previously mandated the `superpowers` skills (brainstorm → TDD plan �
 
 **Keeping `superpowers` enabled alongside the suite** was rejected because its plugin-provided `SessionStart` hook mandates invoking superpowers skills before responding — a standing instruction that would actively fight the new doctrine every session. Half-migrating was not available; the hook lives and dies with the plugin toggle.
 
-**Deleting `docs/superpowers/`** (253 tracked plan and spec files) was rejected because phase docs 5, 6 and 7 carry 29 citations into that tree, two of them live markdown links, and **phase 7 was the active phase**. Those files were working context, not historical residue. The tree is frozen in place with a README marking it closed to new entries.
+**Keeping `docs/superpowers/` as an archive** (254 tracked plan and spec files) was rejected because no living doc cites it. The few references that still need its content point at commit-pinned permalinks, and git keeps the rest.
 
 **Retiring `docs/phases/`** was rejected because the suite has no analogue for the phase-level narrative — status, goal, what shipped, dependencies, done-criteria — or for the "read this before picking up an issue" entry point. The suite does cover the phase docs' other jobs, so their role narrowed instead: ordering lives in ticket blocking edges, and design decisions now become ADRs.
 
@@ -16,6 +16,6 @@ Four superpowers skills had no analogue and were consciously dropped: `verificat
 
 Every flow entry point in the suite — `grill-with-docs`, `to-spec`, `to-tickets`, `implement`, `wayfinder`, `triage` — is user-invocation-only. An agent cannot start one; it must ask. This is a deliberate shift of the agency boundary toward the user, replacing an earlier preference for running non-trivial issues straight through to an opened PR without pausing.
 
-Closed phases were **not** retro-migrated: their existing "Decisions made" entries stay in the phase docs, and only new decisions become ADRs. Phase 7's drift from the phase-doc template is likewise left alone.
+Closed phase docs are **stubs**: Status, Goal and What "done" looked like. Their "Decisions made" entries were not migrated into ADRs. What was still true moved to the code, a living doc or an ADR, and git keeps the rest. New decisions become ADRs.
 
-*Folded: #922.*
+*Folded: #922, #1568.*

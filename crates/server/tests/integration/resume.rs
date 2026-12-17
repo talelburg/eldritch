@@ -3,9 +3,9 @@
 //! by re-running setup after a restart), and can be resolved over the wire.
 //!
 //! These are acceptance tests: the mechanics fall out of the generic
-//! outcome handling built in P5.2 (`load` starts from setup's outcome,
-//! replayed actions overwrite) and P5.3 (`Hello`/`Applied` carry the
-//! outcome, `ResolveInput` is just another `Submit`). No new server code
+//! outcome handling (`load` starts from setup's outcome, replayed
+//! actions overwrite; `Hello`/`Applied` carry the outcome,
+//! `ResolveInput` is just another `Submit`). No new server code
 //! is needed — these prove the pieces compose.
 
 use game_core::action::{InputResponse, PlayerAction};

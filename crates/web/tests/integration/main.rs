@@ -9,6 +9,9 @@
 //! The browser tests share that page, so a test asserts only on the root it
 //! mounted, never on the whole document. A board leaves the page when its test
 //! drops the handle (`common::BoardHandle`); anything else a test mounts stays.
+//! Don't empty `<body>` to reset the page instead: that deletes the `#output`
+//! element `wasm-bindgen-test` reports results through, so the runner can't
+//! tell that the tests ran.
 
 #[cfg(target_arch = "wasm32")]
 wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
