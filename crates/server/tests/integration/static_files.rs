@@ -1,5 +1,5 @@
 //! The server serves the client bundle from its dist dir as a router
-//! fallback, with `index.html` as the SPA fallback (D3). Uses a
+//! fallback, with `index.html` as the SPA fallback. Uses a
 //! committed fixture dir because the real `crates/web/dist/` is
 //! gitignored (Trunk output) and absent in CI/fresh checkouts.
 
