@@ -90,7 +90,7 @@ fn step(cx: &mut Cx, frame: HandDiscardCostFrame) -> Step<HandDiscardCostFrame> 
             );
             Step::Reject(frame, reason.into())
         }
-        choice::ChoiceResolution::Auto(i) => pay(cx, frame, candidates[i]),
+        choice::ChoiceResolution::Auto(i) => pay(cx, &frame, candidates[i]),
         choice::ChoiceResolution::Suspend => Step::Suspend(frame),
     }
 }
@@ -147,11 +147,11 @@ fn resume_step(
         );
         return Step::Reject(frame, reason.into());
     };
-    pay(cx, frame, hand_index)
+    pay(cx, &frame, hand_index)
 }
 
-/// Discard the chosen card, spending the frame.
-fn pay(cx: &mut Cx, frame: HandDiscardCostFrame, hand_index: u8) -> Step<HandDiscardCostFrame> {
+/// Discard the chosen card. The frame is spent: the caller drops it.
+fn pay(cx: &mut Cx, frame: &HandDiscardCostFrame, hand_index: u8) -> Step<HandDiscardCostFrame> {
     cards::discard_from_hand(cx, frame.investigator, usize::from(hand_index));
     Step::Done(EngineOutcome::Done)
 }
