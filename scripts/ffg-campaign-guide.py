@@ -40,6 +40,7 @@ from ffg_geometry import (  # noqa: E402
     Layout,
     Line,
     Para,
+    Word,
     check_completeness,
     column_edges,
     columns,
@@ -236,8 +237,9 @@ NIGHT_OF_THE_ZEALOT = Guide(
             "three, with no lines drawn between them. Top row, left to right: "
             "Northside, Downtown, Easttown. Middle row: Miskatonic University, "
             "Rivertown, Graveyard. Bottom row: St. Mary’s Hospital, Southside, "
-            "Your House. The cards are printed as images; the names are read "
-            "off their title bars.",
+            "Your House. The cards are printed whole, their text set at "
+            "1.8–4.4pt. Only their names, read off the title bars, are given "
+            "here: card text is cited from the card data, not from the guide.",
         ),
         (
             "Devourer Below, Ancient Evils, Striking Fear, Ghouls, and Dark "
@@ -283,7 +285,7 @@ def body_pages(guide: Guide, pages: list[list[Line]]) -> list[list[Line]]:
                 kept.append(line)
             elif number not in guide.thumbnail_pages:
                 raise ConversionError(
-                    f"page {number}: {' '.join(w.text for w in line.words)!r} is "
+                    f"page {number}: {line.text!r} is "
                     f"{line.height:.1f}pt tall, which only card thumbnails are, "
                     "and this page has none"
                 )
@@ -316,7 +318,7 @@ def split_page(lines: list[Line], page: int, layout: Layout) -> list[tuple[Para,
         if any(w.x0 < g - 0.5 < w.x1 for w in line.words for g in gutters):
             banners.append(line)
             continue
-        fragments: list[list] = []
+        fragments: list[list[Word]] = []
         for word in line.words:
             if fragments and column_of(word.x0) == column_of(fragments[-1][-1].x0):
                 fragments[-1].append(word)
@@ -325,13 +327,13 @@ def split_page(lines: list[Line], page: int, layout: Layout) -> list[tuple[Para,
         for words in fragments:
             # A fragment keeps its block within its own column only: poppler's
             # block spanned both, and is two paragraphs, not one.
-            block = line.block * 16 + column_of(words[0].x0)
+            block = (line.block, column_of(words[0].x0))
             cut.append(Line(y0=line.y0, y1=line.y1, block=block, words=words))
 
     if banners and cut and max(b.y0 for b in banners) > min(c.y0 for c in cut):
         raise ConversionError(
             f"page {page}: a line crosses the gutter below the top of the page: "
-            f"{' '.join(w.text for w in banners[-1].words)[:70]!r}"
+            f"{banners[-1].text[:70]!r}"
         )
 
     out = []
@@ -340,6 +342,18 @@ def split_page(lines: list[Line], page: int, layout: Layout) -> list[tuple[Para,
     for column in columns(cut, layout):
         out.extend((para, False) for para in paragraphs(column, page, layout))
     return out
+
+
+# The space before a word that opens with closing punctuation. Poppler
+# sometimes emits the punctuation as a word of its own, at an ordinary word
+# gap: p. 4 prints "speak of,”" and poppler reads "speak of ,”". The set is
+# narrow on purpose, holding only characters that never open a word. "."
+# counts only when no digit follows, so a ".38" would keep its space; "’" is
+# left out because it also opens elisions ("’em"), and "…" because it can
+# open a trailing-off phrase. The rule is this guide's, not the shared core's:
+# the Official FAQ's geometry has words opening with ")", "…”" and ".38", and
+# its conversion is left as it was verified.
+CLOSING_PUNCTUATION = re.compile(r" (?=[,;:!?\u201d)]|\.(?!\d))")
 
 
 def paragraph_text(
@@ -354,9 +368,10 @@ def paragraph_text(
     if banner:
         # The cover title is two lines in two type sizes, "Campaign Guide"
         # over the campaign's name: one heading, its lines kept apart.
-        text = " — ".join(" ".join(w.text for w in line.words) for line in para.lines)
+        text = " — ".join(line.text for line in para.lines)
     else:
         text = para_text(para, vocabulary, layout)
+    text = CLOSING_PUNCTUATION.sub("", text)
     text = text.replace(f"{BULLET} {BULLET} ", f"{BULLET} ")
     text = text.replace(f"{SUB_BULLET} {SUB_BULLET} ", f"{SUB_BULLET} ")
     if GLYPH in text:
@@ -372,11 +387,11 @@ def paragraph_text(
 # Markdown assembly
 # --------------------------------------------------------------------------
 
+# The unnumbered resolution's run-in label, which counts as a resolution.
+NO_RESOLUTION = "If no resolution was reached (each investigator resigned or was defeated)"
+
 # A run-in label opening a paragraph: the scenario's resolutions and intros.
-LABEL = re.compile(
-    r"^(If no resolution was reached \(each investigator resigned or was "
-    r"defeated\)|Resolution \d+|Intro \d+):\s*"
-)
+LABEL = re.compile(rf"^({re.escape(NO_RESOLUTION)}|Resolution \d+|Intro \d+):\s*")
 
 
 @dataclass
@@ -393,6 +408,10 @@ class File:
 
     def add(self, text: str, marker_x: float | None = None) -> None:
         self.blocks.append(Block(text, marker_x))
+
+    @property
+    def markdown(self) -> str:
+        return "\n\n".join(block.text for block in self.blocks).rstrip() + "\n"
 
 
 def add_body(file: File, text: str, x0: float, guide: Guide) -> None:
@@ -478,9 +497,6 @@ def place_notes(guide: Guide, files: list[File]) -> None:
 # --------------------------------------------------------------------------
 
 
-NO_RESOLUTION = "If no resolution was reached (each investigator resigned or was defeated)"
-
-
 def labels(file: File, kind: str) -> list[str]:
     """The run-in labels of one kind in a file, in the order they were read.
 
@@ -513,7 +529,7 @@ def check_structure(guide: Guide, files: list[File]) -> None:
 
     for name, count in guide.resolutions:
         want = [NO_RESOLUTION]
-        want +=[f"Resolution {n}" for n in range(1, count + 1)]
+        want += [f"Resolution {n}" for n in range(1, count + 1)]
         got = labels(by_name[name], "Resolution")
         if got != want:
             raise ConversionError(
@@ -562,9 +578,7 @@ def convert(guide: Guide) -> dict[str, str]:
     place_notes(guide, files)
     check_structure(guide, files)
 
-    out = {}
-    for file in files:
-        out[file.name] = "\n\n".join(block.text for block in file.blocks).rstrip() + "\n"
+    out = {file.name: file.markdown for file in files}
     out[INDEX] = render_index(guide, files)
     return out
 
@@ -584,13 +598,10 @@ def render_index(guide: Guide, files: list[File]) -> str:
         f"Fantasy Flight's *{guide.title}* campaign guide, converted from the "
         "pinned PDF. See [`../SOURCE.md`](../SOURCE.md) for provenance and for "
         "how the conversion works. Lines marked *[Transcriber: …]* describe "
-        "what the page prints without a text layer; they are not the guide's "
-        "words.",
+        "what the page prints as images; they are not the guide's words.",
         "",
     ]
-    entries = [
-        (file.name, "\n\n".join(block.text for block in file.blocks)) for file in files
-    ]
+    entries = [(file.name, file.markdown) for file in files]
     log = guide.out_dir / HAND_WRITTEN
     entries.append(
         (HAND_WRITTEN, log.read_text(encoding="utf-8") if log.exists() else "")

@@ -1,6 +1,6 @@
 # Night of the Zealot campaign guide
 
-Fantasy Flight's *Night of the Zealot* campaign guide, converted from the pinned PDF. See [`../SOURCE.md`](../SOURCE.md) for provenance and for how the conversion works. Lines marked *[Transcriber: …]* describe what the page prints without a text layer; they are not the guide's words.
+Fantasy Flight's *Night of the Zealot* campaign guide, converted from the pinned PDF. See [`../SOURCE.md`](../SOURCE.md) for provenance and for how the conversion works. Lines marked *[Transcriber: …]* describe what the page prints as images; they are not the guide's words.
 
 - [Campaign Guide — NIGHT OF THE ZEALOT](campaign_setup.md)
   - The Ghouls Hunger…

@@ -8,7 +8,7 @@ Otherwise, skip to Intro 2.
 
 The woman came to you in a panic, raving about monsters emerging from the ground in a home near Rivertown. “I managed to trap them,” she explains, “but there are others. Other pits. Other domains.” Only last week, you would have thought she was a lunatic. Recent events, however, have challenged your preconceptions of normality. You decide to hear her out.
 
-She introduces herself as Lita Chantler and lays out a tale that strains the limits of your belief. “The creatures I speak of ,” she claims, “are called ghouls—cruel beings who plague the crypts, caverns, and tunnels beneath the city of Arkham…”
+She introduces herself as Lita Chantler and lays out a tale that strains the limits of your belief. “The creatures I speak of,” she claims, “are called ghouls—cruel beings who plague the crypts, caverns, and tunnels beneath the city of Arkham…”
 
 Continue to Intro 3.
 
@@ -60,7 +60,7 @@ Note: Some effects first encountered in this scenario may cause doom to be place
 
 ## Suggested Location Placement for “The Midnight Masks”
 
-> *[Transcriber: the page prints a grid of nine location cards, three rows of three, with no lines drawn between them. Top row, left to right: Northside, Downtown, Easttown. Middle row: Miskatonic University, Rivertown, Graveyard. Bottom row: St. Mary’s Hospital, Southside, Your House. The cards are printed as images; the names are read off their title bars.]*
+> *[Transcriber: the page prints a grid of nine location cards, three rows of three, with no lines drawn between them. Top row, left to right: Northside, Downtown, Easttown. Middle row: Miskatonic University, Rivertown, Graveyard. Bottom row: St. Mary’s Hospital, Southside, Your House. The cards are printed whole, their text set at 1.8–4.4pt. Only their names, read off the title bars, are given here: card text is cited from the card data, not from the guide.]*
 
 ## DO NOT READ
 

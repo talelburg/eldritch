@@ -235,7 +235,7 @@ Fantasy Flight's *Notes, Errata, and Frequently Asked Questions*, converted from
 _Avoid_: Reaching for it first on a procedural rules question. **Rules text** is indexed per entry and answers most of them; the Official FAQ is a flat document you go to when it doesn't, and it wins on conflict — *"the text of this document takes precedence"*.
 
 **Campaign guide**:
-Fantasy Flight's booklet for one campaign: each scenario's intro and setup, its "DO NOT READ" resolutions, the campaign's chaos bag for each difficulty, and its Campaign Log sheet. It is converted from the pinned PDF into `data/campaign-guides/<campaign>/`, one file per scenario; Night of the Zealot is the one vendored so far. It is the only source for what a resolution records and for each difficulty's bag.
+Fantasy Flight's booklet for one campaign: each scenario's intro and setup, its "DO NOT READ" resolutions, the campaign's chaos bag for each difficulty, and its Campaign Log sheet. It is converted from the pinned PDF into `data/campaign-guides/<campaign>/`, split at the guide's own headings: a file for each scenario, and one each for the campaign setup, the rules sections printed between scenarios, and the Campaign Log sheet. Night of the Zealot is the one vendored so far. It is the only source for what a resolution records and for each difficulty's bag, and the reason #1575 existed: read from the PDF, The Devourer Below's added chaos token was an unnamed codepoint.
 _Avoid_: Reading the vendored PDF instead; the markdown is what `verify` checks against it. Also avoid treating it as a rules source over **Rules text**: it says what a scenario does, not how the game runs. Where the **Official FAQ**'s Campaign Guide Errata amend it, the errata win.
 
 **Corpus**:

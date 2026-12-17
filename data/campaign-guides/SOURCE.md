@@ -79,9 +79,11 @@ same way.
 **`campaign_log.md` is written by hand** because p. 8 is a form, not prose:
 its labels are scattered over a photographed sheet, and the scenario names
 are set in a script face at an angle that poppler reads as `ios r a n Sce`.
-The four investigator panels are a four-column table, so each label appears
-four times, as printed. `convert` never writes it, but `verify` checks its
-words against p. 8 (below).
+The sheet's field labels and headings keep the page's own capitalisation,
+and the space a player writes in is left blank. The four investigator panels
+are a four-column table, so each label appears four times, as printed.
+`convert` never writes it, but `verify` checks its words against p. 8
+(below).
 
 ## How the conversion works
 
@@ -133,6 +135,12 @@ the setup beside it. The converter works from geometry instead:
   continues that item: the bags' tokens under each difficulty, and
   *"Without looking at the chosen encounter set…"* under the bullet whose
   icon row it follows.
+- **Closing punctuation.** Poppler reads p. 4's *"speak of,”"* as two words,
+  `of` and `,”`, at an ordinary word gap. A space before `,` `;` `:` `!` `?`
+  `”` `)`, or before a `.` with no digit after it, is dropped. The rule is
+  this converter's, not the shared core's: the Official FAQ's geometry has
+  words opening with `)`, `…”` and `.38`, and its conversion is left as it
+  was verified.
 - **Furniture.** The page number (y=516.1 on pp. 2–7) and p. 8's photocopy
   and copyright footer are dropped, and only those: anything else below the
   threshold aborts the run.
@@ -167,9 +175,12 @@ wide enough to have held a glyph poppler dropped. The guide has none.
 
 ## Transcriber's notes
 
-Some content has no text layer: encounter-set icons, and the card thumbnails
-on p. 5. Rather than leave a silent gap, the converter places a note,
-rendered as a marked block:
+Some printed content is not transcribed. The encounter-set icons have no text
+layer. The card thumbnails on p. 5 do: their card text is in it at
+1.8–4.4pt, and is left out deliberately, because card text is cited from
+[`../arkhamdb-snapshot`](../arkhamdb-snapshot), not from the guide. Rather
+than leave a silent gap, the converter places a note, rendered as a marked
+block:
 
 ```
 > *[Transcriber: …]*

@@ -89,8 +89,8 @@ pub const ID: &str = "the-gathering";
 /// The verified Standard-difficulty Night of the Zealot chaos bag (16
 /// tokens). Source: `data/campaign-guides/night-of-the-zealot/campaign_setup.md`,
 /// Campaign Setup step 4, "Assemble the campaign chaos bag", Standard: *"+1,
-/// 0, 0, –1, –1, –1, –2, –2, –3, –4, [skull], [skull], [cultist], [tablet],
-/// [auto_fail], [elder_sign]."*
+/// 0, 0, –1, –1, –1, –2, –2, –3, –4, \[skull\], \[skull\], \[cultist\], \[tablet\],
+/// \[auto_fail\], \[elder_sign\]."*
 fn standard_chaos_bag() -> ChaosBag {
     ChaosBag::new([
         ChaosToken::Numeric(1),

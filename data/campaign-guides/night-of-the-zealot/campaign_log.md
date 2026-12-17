@@ -1,6 +1,6 @@
 # Campaign Log: Night of the Zealot
 
-> *[Transcriber: transcribed by hand from p. 8, the back cover, which is a form rather than prose. The sheet's field labels and headings are below, in the page's own capitalisation; the space a player writes in is left blank. The completeness check in `verify` compares this file's words with the page's.]*
+> *[Transcriber: p. 8, the back cover, prints the Campaign Log as a form to fill in: field labels and headings, drawn as papers laid over one another, with space beside and below each for a player to write in.]*
 
 ## INVESTIGATORS
 

@@ -21,7 +21,7 @@ import re
 import subprocess
 import unicodedata
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable, Mapping
+from collections.abc import Hashable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -88,7 +88,10 @@ class Word:
 class Line:
     y0: float
     y1: float
-    block: int
+    # Which poppler block the line came from, compared for equality only. The
+    # reader numbers blocks per page; a converter that cuts poppler's blocks
+    # finer may key its pieces by something else, such as (block, column).
+    block: Hashable
     words: list[Word]
 
     @property
@@ -102,6 +105,11 @@ class Line:
     @property
     def height(self) -> float:
         return self.y1 - self.y0
+
+    @property
+    def text(self) -> str:
+        """The line's words, space-joined, with no glyph-gap marking."""
+        return " ".join(word.text for word in self.words)
 
 
 @dataclass
@@ -179,7 +187,7 @@ def drop_furniture(lines: list[Line], page: int, layout: Layout) -> list[Line]:
     for line in lines:
         (dropped if line.y0 >= layout.furniture_y else kept).append(line)
     for line in dropped:
-        text = " ".join(word.text for word in line.words)
+        text = line.text
         if text not in layout.footers and not re.fullmatch(r"\d{1,2}", text):
             raise ConversionError(
                 f"page {page}: {text!r} sits below the body text but is "
@@ -233,7 +241,7 @@ def columns(lines: list[Line], layout: Layout) -> list[list[Line]]:
                     raise ConversionError(
                         f"a line runs from column {index} across the gutter at "
                         f"x={edges[index + 1]:.0f}: "
-                        f"{' '.join(word.text for word in line.words)[:70]!r}. "
+                        f"{line.text[:70]!r}. "
                         "The columns were not split where the page splits them."
                     )
     return [bucket for bucket in buckets if bucket]
