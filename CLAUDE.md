@@ -51,13 +51,14 @@ The underlying invocations, if you need to run one directly:
 ```sh
 # Match CI's strict flags. The script also sets CARGO_PROFILE_DEV_DEBUG=0 (as CI does)
 # and CARGO_TARGET_DIR=target/ci-local, so its RUSTFLAGS don't invalidate the dev build cache.
-RUSTFLAGS="-D warnings"     cargo test --all --all-features
-                            cargo clippy --all-targets --all-features -- -D warnings
+# CI passes --locked to every cargo invocation but fmt's, which rejects it.
+RUSTFLAGS="-D warnings"     cargo test --locked --all --all-features
+                            cargo clippy --locked --all-targets --all-features -- -D warnings
                             cargo fmt --all -- --check
-RUSTDOCFLAGS="-D warnings"  cargo doc --workspace --no-deps --all-features
-                            cargo build -p web --target wasm32-unknown-unknown   # quick check; CI's wasm-build job actually runs `trunk build --release` (release profile + asset pipeline — can fail where the debug cargo build passes)
-                            wasm-pack test --headless --firefox crates/web   # headless browser tests (6th CI job)
-                            cargo clippy -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings   # lints wasm-only code (7th CI job)
+RUSTDOCFLAGS="-D warnings"  cargo doc --locked --workspace --no-deps --all-features
+                            cargo build --locked -p web --target wasm32-unknown-unknown   # quick check; CI's wasm-build job actually runs `trunk build --release --locked` (release profile + asset pipeline — can fail where the debug cargo build passes)
+                            wasm-pack test --headless --firefox crates/web --locked   # headless browser tests (6th CI job); args after the path go to cargo test
+                            cargo clippy --locked -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings   # lints wasm-only code (7th CI job)
 
 # Single test (binary name from `cargo test` output)
 cargo test -p game-core <test_fn_name>

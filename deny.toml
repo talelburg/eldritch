@@ -1,0 +1,8 @@
+# cargo-deny configuration, read by .github/workflows/audit.yml (#589).
+#
+# Advisories only: the locked dependency tree is checked against the RustSec
+# advisory database. Bans and licenses are #1555 and are not configured here.
+# An advisory is fixed by bumping the dependency; an `ignore` entry needs the
+# advisory id and the reason it doesn't apply.
+[advisories]
+ignore = []

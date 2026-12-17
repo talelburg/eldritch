@@ -267,11 +267,11 @@ declare -a DEGRADED=()
 run_job() {
   case "$1" in
     fmt)         cargo fmt --all -- --check ;;
-    clippy)      cargo clippy --all-targets --all-features -- -D warnings ;;
-    test)        cargo test --all --all-features ;;
-    doc)         RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features ;;
-    classify)    cargo test -p card-data-pipeline classify ;;
-    wasm-clippy) cargo clippy -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings ;;
+    clippy)      cargo clippy --locked --all-targets --all-features -- -D warnings ;;
+    test)        cargo test --locked --all --all-features ;;
+    doc)         RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps --all-features ;;
+    classify)    cargo test --locked -p card-data-pipeline classify ;;
+    wasm-clippy) cargo clippy --locked -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings ;;
     wasm-test)
       # A machine without the browser toolchain cannot run the tests at all.
       # That says nothing about the code either, so it is recorded as degraded,
@@ -294,7 +294,7 @@ run_job() {
       # The runner kills the browser when the whole suite outlasts its timeout,
       # 20 s by default, which the suite can take. ci.yml sets the same value.
       WASM_BINDGEN_TEST_TIMEOUT="${WASM_BINDGEN_TEST_TIMEOUT:-80}" \
-        wasm-pack test --headless --firefox crates/web 2>&1 | tee "$output"
+        wasm-pack test --headless --firefox crates/web --locked 2>&1 | tee "$output"
       status=${PIPESTATUS[0]}
       if [ "$status" -ne 0 ] && grep -q 'driver failed to bind port during startup' "$output"; then
         echo "!! geckodriver failed to start — the tests compiled but did not run." >&2
@@ -307,14 +307,15 @@ run_job() {
       # CI runs `trunk build --release` — the release profile and the asset
       # pipeline both fail in ways a debug cargo build does not. The fallback
       # is a strictly weaker check, so it is recorded as degraded rather than
-      # allowed to report a clean pass.
+      # allowed to report a clean pass. CI's retry on a tool-download failure
+      # is not reproduced: here a failed download is just rerun by hand.
       if command -v trunk >/dev/null; then
-        (cd crates/web && trunk build --release)
+        (cd crates/web && trunk build --release --locked)
       else
         echo "!! trunk not installed — falling back to a debug cargo build." >&2
         echo "!! This is weaker than CI's \`trunk build --release\`." >&2
         DEGRADED+=("wasm-build (no trunk: debug cargo build, not trunk --release)")
-        cargo build -p web --target wasm32-unknown-unknown
+        cargo build --locked -p web --target wasm32-unknown-unknown
       fi ;;
     *) echo "no such job: $1" >&2; return 2 ;;
   esac
