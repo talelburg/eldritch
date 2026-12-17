@@ -22,14 +22,6 @@ Full Core + Dunwich coverage; ongoing polish.
 | — | [#673](https://github.com/talelburg/eldritch/issues/673) — base-value replacement (Duke 02014, Strange Solution 02263/02264) | ⏳ unblocked by ADR 0005 |
 | — | [#821](https://github.com/talelburg/eldritch/issues/821) — a constant `Restrict` cannot carry a condition, so every conditional movement block is inexpressible (the Train Car and Engine Car backs, 02167–02177) | ⏳ needs-design |
 
-## Decisions made
-
-From the 2026-05-01/02 strategy phase:
-
-- **Scope (POC):** Core Set + Dunwich Legacy cycle only. Don't pre-build infrastructure for cycles beyond Dunwich, but the effect system must be extensible enough that adding cycles later is mechanical work, not a rewrite.
-- **Old-format Dunwich** (deluxe expansion + 6 mythos packs: `dwl`, `tmm`, `bota`, `uau`, `wda`, `litas`, `tece`) is what `data/arkhamdb-snapshot/` carries. Old format is the source of truth.
-- **Dunwich-specific mechanics that didn't exist in Core:** more complex enemy abilities, multi-phase scenarios with new structural patterns. Each gets scoped when its first card / scenario needs it.
-
 ## Open questions
 
 ⏳ **Scoping TBD.** When Phase 9 closes, file:
