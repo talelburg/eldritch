@@ -9,7 +9,7 @@ use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::skill_test::substitution::skill_name;
 use crate::engine::dispatch::skill_test::verdict::current_difficulty;
 use crate::engine::dispatch::{choice, cursor, hand_pick};
-use crate::engine::outcome::{EngineOutcome, InputRequest, PickCount};
+use crate::engine::outcome::{InputRequest, PickCount};
 use crate::state::{CardCode, GameState, InvestigatorId, SkillKind};
 
 /// The next helper of the in-flight test's [commit
@@ -93,9 +93,9 @@ pub(in crate::engine::dispatch) fn helper_commit_request(
 /// One of the [prompt table](crate::engine::dispatch::prompt::request)'s helpers.
 ///
 /// It offers only the cards that may be committed ([`commit_candidates`]), so
-/// a card ST.2 forbids is never offered rather than rejected once chosen. A
-/// skill's "Max N committed per skill test" limits a set rather than a card, so
-/// the count admits every offered card and the limit is checked on resume.
+/// a card ST.2 forbids, or a copy past its title's "Max N committed per skill
+/// test", is never offered rather than rejected once chosen. The count admits
+/// every offered card.
 ///
 /// The text does not list the cards committed so far: the client's skill-test
 /// panel shows each one with its committer.
@@ -164,16 +164,45 @@ pub(super) struct CommitBy {
 
 /// The hand indices of the committer's cards that may be committed to a test
 /// of `skill`, in hand order: the commit window's candidates. Each passes
-/// [`may_commit`], and its title still has a copy left of its commit cap
-/// ([`remaining_allowance`]), counting every committer's cards so far.
+/// [`may_commit`], and a title under a commit cap contributes only its first
+/// copies in hand, as many as [`remaining_allowance`] leaves, counting every
+/// committer's cards so far.
+///
+/// `glossary/Limits_and_Maximums.md`: *"If a maximum includes the word
+/// \"committed\" (For example, \"Max 1 committed per skill test\"), it imposes
+/// a maximum number of copies of that card that can be committed to skill
+/// tests during the designated period."* Copies of a title are identical, so
+/// offering the first `left` of them loses no real choice, and no pick of the
+/// offered cards can exceed the cap. The prompt and the resume both read this
+/// list, so the trim lives here rather than in the prompt alone: option ids
+/// would otherwise map to different hand cards on resume.
 pub(super) fn commit_candidates(
     state: &GameState,
     cards: &CardRegistry,
     by: CommitBy,
     skill: SkillKind,
 ) -> Vec<u8> {
+    // Copies of each capped title taken into the list so far.
+    let mut taken: BTreeMap<String, u8> = BTreeMap::new();
     hand_pick::candidates(state, by.committer, |code| {
-        may_commit(cards, code, by, skill) && remaining_allowance(state, cards, code) != Some(0)
+        if !may_commit(cards, code, by, skill) {
+            return false;
+        }
+        let Some(left) = remaining_allowance(state, cards, code) else {
+            return true;
+        };
+        let title = cards
+            .metadata_for(code)
+            .expect("commit_candidates: a capped card has a registry entry")
+            .name
+            .clone();
+        let copies = taken.entry(title).or_insert(0);
+        if *copies < left {
+            *copies += 1;
+            true
+        } else {
+            false
+        }
     })
 }
 
@@ -187,8 +216,8 @@ pub(super) fn commit_candidates(
 /// copies of a card (by title) for all players."*
 ///
 /// The one reading of the cap: the commit window's candidates
-/// ([`commit_candidates`]) and the resume check ([`check_commit_limits`]) both
-/// take it from here, so the two can't disagree.
+/// ([`commit_candidates`]) take it from here, and the resume re-derives those
+/// candidates, so the prompt and the resume can't disagree.
 fn remaining_allowance(state: &GameState, cards: &CardRegistry, code: &CardCode) -> Option<u8> {
     let meta = cards.metadata_for(code)?;
     let CardKind::Skill {
@@ -223,7 +252,7 @@ fn remaining_allowance(state: &GameState, cards: &CardRegistry, code: &CardCode)
 /// an Intellect test) is what the icons are matched against.
 ///
 /// A card with no registry entry is unconstrained, matching
-/// [`check_commit_limits`] and `push_icons`: engine-only tests run
+/// [`remaining_allowance`] and `push_icons`: engine-only tests run
 /// against a registry that knows no real cards.
 fn may_commit(cards: &CardRegistry, code: &CardCode, by: CommitBy, skill: SkillKind) -> bool {
     let Some(meta) = cards.metadata_for(code) else {
@@ -238,41 +267,4 @@ fn may_commit(cards: &CardRegistry, code: &CardCode, by: CommitBy, skill: SkillK
         }
     );
     meta.skill_icons().appropriate_for(skill) && !(own_test_only && by.committer != by.performer)
-}
-
-/// Check a commit of the `committer`'s hand cards at `indices` against each
-/// title's [`remaining_allowance`], and return `indices` if it holds. A card
-/// with no cap, or no registry entry, is unconstrained. The window offers
-/// every copy of a title with any allowance left, so a pick of more copies
-/// than are left is rejected here.
-pub(super) fn check_commit_limits(
-    state: &GameState,
-    cards: &CardRegistry,
-    committer: InvestigatorId,
-    indices: Vec<u8>,
-) -> Result<Vec<u8>, EngineOutcome> {
-    let hand = &state.investigators[&committer].hand;
-    // Copies picked per title, with a code to look the allowance up by.
-    let mut picked: BTreeMap<&str, (&CardCode, u8)> = BTreeMap::new();
-    for &i in &indices {
-        let code = &hand[usize::from(i)];
-        let Some(meta) = cards.metadata_for(code) else {
-            continue;
-        };
-        picked.entry(meta.name.as_str()).or_insert((code, 0)).1 += 1;
-    }
-    for (title, (code, count)) in picked {
-        if let Some(left) = remaining_allowance(state, cards, code) {
-            if count > left {
-                return Err(EngineOutcome::Rejected {
-                    reason: format!(
-                        "skill-test commit: {left} more {title} ({code}) may be committed to \
-                         this skill test, but {count} were picked"
-                    )
-                    .into(),
-                });
-            }
-        }
-    }
-    Ok(indices)
 }
