@@ -75,11 +75,11 @@ pub(super) fn park(cx: &mut Cx, investigator: InvestigatorId, code: &CardCode, c
 /// pays a cost between the gate and here, so the rejection reports an engine
 /// fault rather than a player's choice.
 pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step)
+    step_owned(cx, drive_owned)
 }
 
 /// [`drive`] on the frame it was handed (ADR 0025).
-fn step(cx: &mut Cx, frame: HandDiscardCostFrame) -> Step<HandDiscardCostFrame> {
+fn drive_owned(cx: &mut Cx, frame: HandDiscardCostFrame) -> Step<HandDiscardCostFrame> {
     let candidates = candidates(cx.state, cx.cards, frame.investigator);
     match choice::resolve_choice_count(candidates.len(), cx.state.interactive_acknowledge) {
         choice::ChoiceResolution::Empty => {
@@ -121,14 +121,14 @@ pub(super) fn request(
 
 /// Resume a [`HandDiscardCostFrame`] with the player's pick: a
 /// `PickSingle(OptionId)` indexing the cards [`drive`] offered. Discards the
-/// card and pops the frame, exposing the effect beneath. A pick out of range,
+/// card and spends the frame, exposing the effect beneath. A pick out of range,
 /// or a response of another kind, rejects with nothing changed.
 pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    step_owned(cx, |cx, frame| resume_step(cx, frame, response))
+    step_owned(cx, |cx, frame| resume_owned(cx, frame, response))
 }
 
 /// [`resume`] on the frame it was handed (ADR 0025).
-fn resume_step(
+fn resume_owned(
     cx: &mut Cx,
     frame: HandDiscardCostFrame,
     response: &InputResponse,

@@ -434,7 +434,7 @@ pub enum ScenarioEndStep {
 /// whole sub-resolution completes.
 ///
 /// Carried by [`Continuation::EncounterCard`] so the unified disposal step
-/// (`dispose_encounter_card_if_top`) handles both encounter card types from one
+/// (`dispose_encounter_card`) handles both encounter card types from one
 /// frame, regardless of which path revealed the card: the Mythos chain, or a
 /// card effect's draw, which has no `EncounterDraw` frame to read the drawer
 /// from, so the enemy disposition carries it.

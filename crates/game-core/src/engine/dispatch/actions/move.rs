@@ -389,12 +389,12 @@ pub(in crate::engine::dispatch) fn resolve_departure(
 /// left location's queued `LeftLocation` forced abilities have resolved.
 /// Takes the frame, auto-engages, and emits `EnteredLocation` in tail position.
 pub(in crate::engine::dispatch) fn resume_move_enter(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, |cx, frame| step_move_enter(cx, &frame))
+    step_owned(cx, |cx, frame| resume_move_enter_owned(cx, &frame))
 }
 
 /// [`resume_move_enter`] on the frame it was handed (ADR 0025), borrowed: it
 /// only reads the frame, which is spent.
-fn step_move_enter(cx: &mut Cx, frame: &MoveEnterFrame) -> Step<MoveEnterFrame> {
+fn resume_move_enter_owned(cx: &mut Cx, frame: &MoveEnterFrame) -> Step<MoveEnterFrame> {
     let MoveEnterFrame {
         investigator,
         destination,

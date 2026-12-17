@@ -23,7 +23,7 @@ fn a_rejecting_driver_leaves_its_frame_on_top() {
     };
     let cost = HandDiscardCostFrame {
         investigator: InvestigatorId(1),
-        code: CardCode::new("01099"),
+        code: CardCode::new("01005"),
     };
     state.continuations.push(beneath.clone());
     state.continuations.push(cost.clone());

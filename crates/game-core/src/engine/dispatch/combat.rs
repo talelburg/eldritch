@@ -864,11 +864,13 @@ fn still_to_assign(frame: &DealDamageFrame) -> HarmAmount {
 /// placement are the frame's other steps, which the `drive` loop reaches when
 /// this returns `Done` (ADR 0009).
 pub(super) fn resume_damage_distribution(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    step_owned(cx, |cx, frame| resume_distribution(cx, frame, response))
+    step_owned(cx, |cx, frame| {
+        resume_damage_distribution_owned(cx, frame, response)
+    })
 }
 
 /// [`resume_damage_distribution`] on the frame it was handed (ADR 0025).
-fn resume_distribution(
+fn resume_damage_distribution_owned(
     cx: &mut Cx,
     mut frame: DealDamageFrame,
     response: &InputResponse,
@@ -962,7 +964,7 @@ fn check_shares(
 ///   (`emit::resolve_damage_dealt`). That nested condition's resolve step
 ///   places the assignment simultaneously, re-read from this frame, so what
 ///   lands is whatever `DamageDealt`'s `when` cell made of it.
-/// - `Finish` — pop.
+/// - `Finish` — the frame is spent.
 ///
 /// `Announce` keeps the frame at `Finish` beneath the coordinator its emit
 /// pushes (ADR 0025), so that coordinator runs its whole sequence — the
@@ -970,11 +972,11 @@ fn check_shares(
 /// `DamageDealt`'s `when` cell abandons that sequence at its resolve step, so
 /// `Finish` is reached with nothing placed.
 pub(crate) fn drive_deal_damage(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_deal_damage)
+    step_owned(cx, drive_deal_damage_owned)
 }
 
 /// [`drive_deal_damage`] on the frame it was handed (ADR 0025).
-fn step_deal_damage(cx: &mut Cx, mut frame: DealDamageFrame) -> Step<DealDamageFrame> {
+fn drive_deal_damage_owned(cx: &mut Cx, mut frame: DealDamageFrame) -> Step<DealDamageFrame> {
     match frame.step {
         DealDamageStep::Distribute { remaining } => {
             // Direct harm *"cannot be assigned or re-assigned elsewhere"*: with
@@ -1098,11 +1100,11 @@ fn begin_head_attack(
 /// The frame is spent either way: [`drive_attack_loop`], shared with the loop's
 /// entry points, parks a fresh one if attackers remain.
 pub(super) fn drive_parked_attack_loop(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_parked_attack_loop)
+    step_owned(cx, drive_parked_attack_loop_owned)
 }
 
 /// [`drive_parked_attack_loop`] on the frame it was handed (ADR 0025).
-fn step_parked_attack_loop(cx: &mut Cx, frame: AttackLoopFrame) -> Step<AttackLoopFrame> {
+fn drive_parked_attack_loop_owned(cx: &mut Cx, frame: AttackLoopFrame) -> Step<AttackLoopFrame> {
     let AttackLoopFrame {
         investigator,
         mut remaining_attackers,
@@ -1238,11 +1240,13 @@ fn finish_attack_loop(
 /// ([`begin_head_attack`]) — the parked loop then drives the rest,
 /// re-prompting if 2+ still remain.
 pub(super) fn resume_attack_order_pick(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    step_owned(cx, |cx, frame| resume_order_pick(cx, frame, response))
+    step_owned(cx, |cx, frame| {
+        resume_attack_order_pick_owned(cx, frame, response)
+    })
 }
 
 /// [`resume_attack_order_pick`] on the frame it was handed (ADR 0025).
-fn resume_order_pick(
+fn resume_attack_order_pick_owned(
     cx: &mut Cx,
     frame: AttackLoopFrame,
     response: &InputResponse,

@@ -460,11 +460,14 @@ pub(crate) fn decision_prompt(
 /// (checked indexing, validate-first) instead of suspending. On completion,
 /// re-enter the enclosing driver (skill test / reaction window).
 pub(crate) fn resume_effect_choice(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    step_owned(cx, |_, frame| resume_choice(frame, response))
+    step_owned(cx, |_, frame| resume_effect_choice_owned(frame, response))
 }
 
 /// [`resume_effect_choice`] on the frame it was handed (ADR 0025).
-fn resume_choice(mut frame: EffectFrame, response: &InputResponse) -> Step<EffectFrame> {
+fn resume_effect_choice_owned(
+    mut frame: EffectFrame,
+    response: &InputResponse,
+) -> Step<EffectFrame> {
     let InputResponse::PickSingle(picked) = response else {
         let reason = "ResolveInput: a choice is open; expected InputResponse::PickSingle";
         return Step::Reject(frame, reason.into());

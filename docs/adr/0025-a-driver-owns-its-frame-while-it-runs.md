@@ -4,7 +4,7 @@ An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - W
 
 `drive_frames` had already matched on the `Elimination` frame before calling that driver. The driver fetched it again through a panicking accessor, and its signature, `fn(&mut Cx) -> EngineOutcome`, didn't say which frame it drove. A test of it had to stage a stack.
 
-**So a converted driver is handed its frame by value and says what becomes of it.** `step_owned` (`crates/game-core/src/engine/dispatch/step.rs`) pops the top frame, which must be the driver's kind, marks the stack, calls the driver, and applies the `Step` it returns:
+**So an owned driver is handed its frame by value and says what becomes of it.** `step_owned` (`crates/game-core/src/engine/dispatch/step.rs`) pops the top frame, which must be the driver's kind, marks the stack, calls the driver, and applies the `Step` it returns:
 
 - **`Keep(frame)`** — the frame continues. It goes back at the mark's slot, *beneath* everything the driver pushed during its call, the move `drive_native_tail` already made ([ADR 0020](0020-a-native-resolves-in-program-order.md)). The slot is lifted by one if an ending was latched at the bottom meanwhile ([ADR 0004](0004-a-latched-resolution-cancels-opportunities-not-resolutions.md)). The elimination's driver returns `Keep` with its cursor at the second step, and the order of the cursor write and the emit no longer matters.
 - **`Suspend(frame)`** — the frame is the prompt. It goes back on top, and the step function suspends on it, so the prompt table still reads the prompt off the top of the stack. Nothing may have been pushed during the call, which a debug assertion checks.
@@ -13,15 +13,15 @@ An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - W
 
 `Step` is crate-internal and never reaches the wire. The `EngineOutcome` a client sees is unchanged.
 
-**The answer to a converted prompt frame goes through the same step function.** `resolve_input` is entered with the prompt frame on top, which is `step_owned`'s precondition, so a frame kind has one mutation path rather than a stack-side one for answers and an owned one for driving. The deal of damage shows it: its resume used to write its assignment back through `set_deal_damage`, which is gone. The attack loop's order pick (`resume_attack_order_pick`) and an effect node's pick (`resume_effect_choice`) are owned the same way: a bad pick is a `Reject`, and an effect's pick is written onto the frame it is handed, which it `Keep`s.
+**The answer to an owned prompt frame goes through the same step function.** `resolve_input` is entered with the prompt frame on top, which is `step_owned`'s precondition, so a frame kind has one mutation path rather than a stack-side one for answers and an owned one for driving. The deal of damage shows it: its resume credits the player's assignment onto the frame it is handed, moves the cursor to `Announce` and `Keep`s it. The attack loop's order pick (`resume_attack_order_pick`) and an effect node's pick (`resume_effect_choice`) are owned the same way: a bad pick is a `Reject`, and an effect's pick is written onto the frame it is handed, which it `Keep`s.
 
 ## Which drivers are owned
 
-**Converted drivers keep a one-line adapter with the old signature**, `fn(&mut Cx) -> EngineOutcome { step_owned(cx, step_…) }`, so every `drive_frames` arm and every `resolve_input` arm calls a driver the same way whichever convention it is on.
+**Owned drivers keep a one-line adapter with the stack-side signature**, `fn(&mut Cx) -> EngineOutcome { step_owned(cx, <adapter>_owned) }`, whose body is the adapter's name with `_owned` appended (`drive_elimination` → `drive_elimination_owned`, `resume` → `resume_owned`), so every `drive_frames` arm and every `resolve_input` arm calls a driver the same way whichever convention it is on.
 
 Fourteen drivers take their frame owned:
 
-- the eight that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop` (with its order pick's resume), `drive_native_tail`, `resume_action_resolution` and `dispose_encounter_card_if_top`. `step_effect_frame` keeps a `Seq` or `ForEach` beneath the child it pushes, and suspends a designated **Fight** or **Evade** on its target pick; an effect node's pick goes through it too;
+- the eight that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop` (with its order pick's resume), `drive_native_tail`, `resume_action_resolution` and `dispose_encounter_card`. `step_effect_frame` keeps a `Seq` or `ForEach` beneath the child it pushes, and suspends a designated **Fight** or **Evade** on its target pick; an effect node's pick goes through it too;
 - elimination, the deal of damage and the hand-discard cost (`drive_elimination`, `drive_deal_damage`, `hand_discard_cost::drive`), with their resumes;
 - clue allocation, the act/agenda advance and a player's encounter draw (`clue_allocation::drive`, `advance_reverse::drive`, `drive_player_draw`), with their resumes.
 
@@ -39,6 +39,8 @@ Fourteen drivers take their frame owned:
 - **The `ScenarioEnd` arm**, which stays inline in `drive_frames` until its own rewrite.
 
 A new frame kind is written owned unless it shares one of those blockers.
+
+**The two conventions are a transitional state, and it ends when the last driver in that list takes its frame owned.** Then three parts go together: this list and its paragraph; the paragraph of `docs/agents/standards.md` (*Emit a timing point in tail position*) that opens *"Arming before emitting binds only an old-convention driver"*; and the paragraph of [ADR 0003](0003-emitting-a-timing-point-queues-abilities.md) that opens *"Emitting in tail position after advancing the cursor binds only old-convention drivers"*, which each keep only what they say of an owned driver.
 
 ## Why `Keep(frame, outcome)` waits
 

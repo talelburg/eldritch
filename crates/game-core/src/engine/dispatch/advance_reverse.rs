@@ -42,11 +42,11 @@ fn ack_prompt(deck: AdvanceDeck, from: usize) -> String {
 /// reverse via `queue_event` (queued; may suspend). `Finalize` bumps the deck
 /// cursor and spends the frame.
 pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step)
+    step_owned(cx, drive_owned)
 }
 
 /// [`drive`] on the frame it was handed (ADR 0025).
-fn step(cx: &mut Cx, mut frame: AdvanceReverseFrame) -> Step<AdvanceReverseFrame> {
+fn drive_owned(cx: &mut Cx, mut frame: AdvanceReverseFrame) -> Step<AdvanceReverseFrame> {
     match frame.step {
         AdvanceStep::Announce => {
             cx.events.push(advanced_event(frame.deck, frame.from));
@@ -144,11 +144,11 @@ fn finalize(cx: &mut Cx, deck: AdvanceDeck, from: usize) {
 /// Validate-first: any other response, or a frame past `AwaitAck`, rejects
 /// untouched.
 pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    step_owned(cx, |_, frame| resume_step(frame, response))
+    step_owned(cx, |_, frame| resume_owned(frame, response))
 }
 
 /// [`resume`] on the frame it was handed (ADR 0025).
-fn resume_step(
+fn resume_owned(
     mut frame: AdvanceReverseFrame,
     response: &InputResponse,
 ) -> Step<AdvanceReverseFrame> {

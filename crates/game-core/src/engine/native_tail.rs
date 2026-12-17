@@ -71,7 +71,7 @@ fn starts_deferral(frame: &Continuation) -> bool {
 /// in order until one leaves work pending, then re-park the rest beneath that
 /// work. `Rejected` naming the native if an op is.
 pub(crate) fn drive_native_tail(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_native_tail)
+    step_owned(cx, drive_native_tail_owned)
 }
 
 /// [`drive_native_tail`] on the frame it was handed (ADR 0025).
@@ -81,7 +81,7 @@ pub(crate) fn drive_native_tail(cx: &mut Cx) -> EngineOutcome {
 /// [starts a deferral](StackMark::deferral_start), which can sit *above* a
 /// caller-owned emit an earlier op pushed in this same call; `Keep` would put
 /// it beneath everything pushed, that emit included, and change the order.
-fn step_native_tail(cx: &mut Cx, frame: NativeTailFrame) -> Step<NativeTailFrame> {
+fn drive_native_tail_owned(cx: &mut Cx, frame: NativeTailFrame) -> Step<NativeTailFrame> {
     let NativeTailFrame {
         native,
         ops,

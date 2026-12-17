@@ -62,7 +62,7 @@ pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
 /// revelation is that condition's resolve step ([`resolve_revelation`]),
 /// so a `when` ability can cancel it (Ward of Protection 01065); the disposal
 /// frame beneath the condition still runs once the sequence has drained,
-/// through `dispose_encounter_card_if_top` — discarding a one-shot treachery
+/// through `dispose_encounter_card` — discarding a one-shot treachery
 /// or spawning the enemy (which may itself suspend on an engagement tie). Any
 /// other card type rejects.
 ///
@@ -163,7 +163,7 @@ pub(super) fn begin_encounter_card(
 ) -> EngineOutcome {
     // Treachery and enemy both: push the disposition frame BEFORE the draw
     // condition whose resolve step is the Revelation. The
-    // framework disposes of the card via `dispose_encounter_card_if_top` once
+    // framework disposes of the card via `dispose_encounter_card` once
     // the condition's whole sequence completes — even if the Revelation
     // suspends into a skill test or a choice, and even if a `when`
     // ability cancelled it. A mid-Revelation `Rejected` is rolled back by the
@@ -698,11 +698,11 @@ pub(super) fn resume_encounter_draw(cx: &mut Cx, response: &InputResponse) -> En
 /// a draw may suspend on a spawn-engagement tie or reject — propagated to the
 /// caller.
 pub(super) fn drive_player_draw(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_player_draw)
+    step_owned(cx, drive_player_draw_owned)
 }
 
 /// [`drive_player_draw`] on the frame it was handed (ADR 0025).
-fn step_player_draw(cx: &mut Cx, frame: PlayerDrawFrame) -> Step<PlayerDrawFrame> {
+fn drive_player_draw_owned(cx: &mut Cx, frame: PlayerDrawFrame) -> Step<PlayerDrawFrame> {
     if frame.chain_count == 0 || frame.surge_pending {
         draw_encounter_card_into_frame(cx, frame)
     } else {
@@ -905,12 +905,27 @@ pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
 /// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
 /// arm once a Revelation's whole sub-resolution completes and the frame is top
 /// again.
-pub(super) fn dispose_encounter_card_if_top(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_dispose_encounter_card)
+pub(super) fn dispose_encounter_card(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, dispose_encounter_card_owned)
 }
 
-/// [`dispose_encounter_card_if_top`] on the frame it was handed (ADR 0025).
-fn step_dispose_encounter_card(cx: &mut Cx, frame: EncounterCardFrame) -> Step<EncounterCardFrame> {
+/// [`dispose_encounter_card`] on the frame it was handed (ADR 0025).
+fn dispose_encounter_card_owned(
+    cx: &mut Cx,
+    frame: EncounterCardFrame,
+) -> Step<EncounterCardFrame> {
+    // A spawn needs the card's metadata. It is read before the frame is taken
+    // apart, so a reject hands the frame back as it was found.
+    let spawn_metadata = match (&frame.card, &frame.disposition) {
+        (Some(card), EncounterDisposition::Spawn { .. }) => {
+            let Some(metadata) = cx.cards.metadata_for(card) else {
+                let reason = format!("encounter enemy disposal: no metadata for card {card:?}");
+                return Step::Reject(frame, reason.into());
+            };
+            Some(metadata)
+        }
+        _ => None,
+    };
     let EncounterCardFrame {
         card,
         owner,
@@ -943,15 +958,8 @@ fn step_dispose_encounter_card(cx: &mut Cx, frame: EncounterCardFrame) -> Step<E
             Step::Done(EngineOutcome::Done)
         }
         EncounterDisposition::Spawn { investigator } => {
-            let Some(metadata) = cx.cards.metadata_for(&card) else {
-                let reason = format!("encounter enemy disposal: no metadata for card {card:?}");
-                let frame = EncounterCardFrame {
-                    card: Some(card),
-                    owner,
-                    disposition,
-                    revelation_resolved,
-                };
-                return Step::Reject(frame, reason.into());
+            let Some(metadata) = spawn_metadata else {
+                unreachable!("a spawn's metadata is read before the frame is taken apart");
             };
             // An engagement tie pushes its `EngagementTie` frame and returns
             // `Done`, and the `drive` loop surfaces the tie from the top. A

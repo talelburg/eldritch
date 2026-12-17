@@ -603,11 +603,11 @@ fn push_effect_base(cx: &mut Cx) {
 /// conditions open their `at` and `after` cells in the order they reached them
 /// (ADR 0021).
 pub(crate) fn close_effect_base(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_close_effect_base)
+    step_owned(cx, close_effect_base_owned)
 }
 
 /// [`close_effect_base`] on the frame it was handed (ADR 0025).
-fn step_close_effect_base(cx: &mut Cx, frame: EffectBaseFrame) -> Step<EffectBaseFrame> {
+fn close_effect_base_owned(cx: &mut Cx, frame: EffectBaseFrame) -> Step<EffectBaseFrame> {
     for coordinator in frame.parked.into_iter().rev() {
         cx.state.continuations.push(coordinator);
     }
@@ -641,7 +641,7 @@ fn frame_of(effect: &Effect, ctx: EvalContext) -> EffectFrame {
 /// by the global `drive` loop's `Continuation::Effect` arm (for effect frames
 /// parked across an `apply()` boundary).
 pub(crate) fn step_effect_frame(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_effect)
+    step_owned(cx, step_effect_frame_owned)
 }
 
 /// [`step_effect_frame`] on the frame it was handed (ADR 0025).
@@ -649,7 +649,7 @@ pub(crate) fn step_effect_frame(cx: &mut Cx) -> EngineOutcome {
 /// A `Leaf` resting at a prompt keeps its own re-push
 /// ([`suspend_leaf_in_place`], shared with [`NativeCx::suspend`]), so its arm
 /// returns `Done` with the outcome [`step_leaf`] reached.
-fn step_effect(cx: &mut Cx, frame: EffectFrame) -> Step<EffectFrame> {
+fn step_effect_frame_owned(cx: &mut Cx, frame: EffectFrame) -> Step<EffectFrame> {
     match frame {
         EffectFrame::Seq { effects, next, ctx } => {
             if next >= effects.len() {

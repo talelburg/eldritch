@@ -81,7 +81,7 @@ pub(crate) mod reveal;
 pub(super) mod skill_test;
 // pub(super): slot-capacity table + deficit math for asset slot enforcement.
 pub(super) mod slots;
-// The owned-frame step function the converted drivers go through (ADR 0025).
+// The step function every owned driver goes through (ADR 0025).
 pub(crate) mod step;
 pub(crate) mod threat_area;
 // pub(super): `NativeCx::move_horror` (The Necronomicon 01009's effect)
@@ -245,7 +245,7 @@ pub(crate) fn drive(cx: &mut Cx, mut outcome: EngineOutcome) -> EngineOutcome {
 /// the stack by hand. An **old-convention** driver finds its frame on top and
 /// mutates or pops it there, and with post-emit work it must advance its
 /// cursor before emitting (ADR 0003). Each owned driver keeps an adapter with
-/// the old signature, so every arm below calls a driver the same way; the ADR
+/// the stack-side signature, so every arm below calls a driver the same way; the ADR
 /// lists which drivers are owned and what keeps the rest on the stack.
 ///
 /// The pass also returns `Done` at terminal (empty stack) and when an anchor's
@@ -362,7 +362,7 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // sub-resolution completed: dispose of the card (treachery discard
             // / enemy spawn) and pop. An enemy spawn can suspend on an
             // engagement tie.
-            Continuation::EncounterCard(_) => encounter::dispose_encounter_card_if_top(cx),
+            Continuation::EncounterCard(_) => encounter::dispose_encounter_card(cx),
             // A hand-play disposal re-exposed after its OnPlay effect resolved:
             // place the card it holds (event → discard; asset → enter play,
             // emit EnteredPlay) and pop.
@@ -482,11 +482,11 @@ fn scenario_end_cancels_top(state: &GameState) -> bool {
 /// defeated mid-action; each primary effect additionally re-checks its own
 /// target precondition. Called only by [`drive`] with such a frame on top.
 fn resume_action_resolution(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_action_resolution)
+    step_owned(cx, resume_action_resolution_owned)
 }
 
 /// [`resume_action_resolution`] on the frame it was handed (ADR 0025).
-fn step_action_resolution(
+fn resume_action_resolution_owned(
     cx: &mut Cx,
     frame: ActionResolutionFrame,
 ) -> Step<ActionResolutionFrame> {

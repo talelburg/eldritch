@@ -57,11 +57,11 @@ pub(super) fn start(
 /// choice, or — once every share is settled — spend the clues and advance the
 /// act.
 pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step)
+    step_owned(cx, drive_owned)
 }
 
 /// [`drive`] on the frame it was handed (ADR 0025).
-fn step(cx: &mut Cx, mut frame: ClueAllocationFrame) -> Step<ClueAllocationFrame> {
+fn drive_owned(cx: &mut Cx, mut frame: ClueAllocationFrame) -> Step<ClueAllocationFrame> {
     loop {
         let Some(range) = share_range(cx.state, &frame) else {
             return Step::Done(finish(cx, frame));
@@ -107,11 +107,11 @@ pub(super) fn request(
 /// share, for [`drive`] to carry on from. A response of another kind, or an
 /// amount that wasn't offered, rejects with nothing changed.
 pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    step_owned(cx, |cx, frame| resume_step(cx, frame, response))
+    step_owned(cx, |cx, frame| resume_owned(cx, frame, response))
 }
 
 /// [`resume`] on the frame it was handed (ADR 0025).
-fn resume_step(
+fn resume_owned(
     cx: &mut Cx,
     mut frame: ClueAllocationFrame,
     response: &InputResponse,

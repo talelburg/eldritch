@@ -220,16 +220,16 @@ fn has_weakness_game_end_ability(
 
 /// Drive a [`Continuation::Elimination`] frame: emit Elimination step 0's
 /// weakness-scoped game-end timing point, then — once its abilities have drained
-/// above this frame — run steps 1–6 and pop.
+/// above this frame — run steps 1–6, which spends the frame.
 ///
 /// The emit only queues (ADR 0003), and the frame is kept beneath what it
 /// pushed (ADR 0025), so the game-end abilities resolve before steps 1–6.
 pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, step_elimination)
+    step_owned(cx, drive_elimination_owned)
 }
 
 /// [`drive_elimination`] on the frame it was handed (ADR 0025).
-fn step_elimination(cx: &mut Cx, mut frame: EliminationFrame) -> Step<EliminationFrame> {
+fn drive_elimination_owned(cx: &mut Cx, mut frame: EliminationFrame) -> Step<EliminationFrame> {
     let investigator = frame.investigator;
     match frame.step {
         EliminationStep::FireWeaknessGameEnd => {

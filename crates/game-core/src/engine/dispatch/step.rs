@@ -35,7 +35,7 @@ pub(crate) enum Step<F> {
 }
 
 /// Pop the top frame, which must be an `F`, hand it to `driver`, and apply the
-/// [`Step`] it returns. Every converted driver's entry point, and its resume's
+/// [`Step`] it returns. Every owned driver's entry point, and its resume's
 /// too, since `resolve_input` is entered with the prompt frame on top.
 #[track_caller]
 pub(crate) fn step_owned<F: Frame>(
