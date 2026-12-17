@@ -21,8 +21,10 @@ rust-version = "1.95"
 # Declared once here, inherited by each crate with `{ workspace = true }`: every
 # internal crate, and every external crate two or more workspace crates depend
 # on (any table: normal, dev or target-specific). A dependency only one crate
-# uses stays in that crate's manifest. Entries hold the version only: features
-# are additive, so each crate turns on its own features where it inherits.
+# uses stays in that crate's manifest, and so does a crate's dependency on
+# itself (`path = "."`, to turn on its own `test-support`). Entries name a
+# version or path and no features: features are additive, so each crate turns
+# on its own where it inherits.
 [workspace.dependencies]
 card-dsl = { path = "crates/card-dsl" }
 game-core = { path = "crates/game-core" }

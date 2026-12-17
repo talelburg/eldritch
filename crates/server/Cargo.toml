@@ -25,8 +25,8 @@ oauth2 = "5"
 # The HTTP client the providers' requests go through, and the one the
 # integration tests sign in with: the reqwest `oauth2` itself depends on
 # (`openidconnect` 4 reaches it through `oauth2`). Its version tracks
-# `oauth2`'s, so bump the two together rather than reqwest on its own; the
-# features are `oauth2`'s too, so the lock holds one reqwest.
+# `oauth2`'s, so bump the two together rather than reqwest on its own: a
+# version of its own would put a second reqwest in the lock.
 reqwest = { version = "0.12", default-features = false }
 # Google sign-in: OpenID Connect discovery and ID-token verification, on
 # `oauth2` 5 with the same default features, so rustls too.
