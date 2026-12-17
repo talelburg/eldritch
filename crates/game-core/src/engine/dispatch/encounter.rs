@@ -906,15 +906,11 @@ pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
 /// arm once a Revelation's whole sub-resolution completes and the frame is top
 /// again.
 pub(super) fn dispose_encounter_card_if_top(cx: &mut Cx) -> EngineOutcome {
-    super::step::step_owned(cx, step_dispose_encounter_card)
+    step_owned(cx, step_dispose_encounter_card)
 }
 
 /// [`dispose_encounter_card_if_top`] on the frame it was handed (ADR 0025).
-fn step_dispose_encounter_card(
-    cx: &mut Cx,
-    frame: EncounterCardFrame,
-) -> super::step::Step<EncounterCardFrame> {
-    use super::step::Step;
+fn step_dispose_encounter_card(cx: &mut Cx, frame: EncounterCardFrame) -> Step<EncounterCardFrame> {
     let EncounterCardFrame {
         card,
         owner,
@@ -948,10 +944,14 @@ fn step_dispose_encounter_card(
         }
         EncounterDisposition::Spawn { investigator } => {
             let Some(metadata) = cx.cards.metadata_for(&card) else {
-                return Step::Done(EngineOutcome::Rejected {
-                    reason: format!("encounter enemy disposal: no metadata for card {card:?}")
-                        .into(),
-                });
+                let reason = format!("encounter enemy disposal: no metadata for card {card:?}");
+                let frame = EncounterCardFrame {
+                    card: Some(card),
+                    owner,
+                    disposition,
+                    revelation_resolved,
+                };
+                return Step::Reject(frame, reason.into());
             };
             // An engagement tie pushes its `EngagementTie` frame and returns
             // `Done`, and the `drive` loop surfaces the tie from the top. A

@@ -1239,8 +1239,16 @@ fn step_dispose_play_from_hand(cx: &mut Cx, frame: PlayFromHandFrame) -> Step<Pl
 
     let destination = match resolve_play_target(cx.cards, &card) {
         Ok((destination, _abilities, _is_fast, _card_type)) => destination,
-        // Unreachable post-play (this code already resolved at play time); a
-        // Rejected here would strand the played card, so surface it loudly.
+        // Unreachable post-play (this code already resolved at play time).
+        // Nothing has changed yet, so the frame goes back holding its card
+        // rather than stranding it, and the reject surfaces loudly.
+        Err(EngineOutcome::Rejected { reason }) => {
+            let frame = PlayFromHandFrame {
+                investigator,
+                card: Some(card),
+            };
+            return Step::Reject(frame, reason);
+        }
         Err(outcome) => return Step::Done(outcome),
     };
 
