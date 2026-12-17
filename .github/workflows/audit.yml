@@ -37,8 +37,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      # cargo-deny runs `cargo metadata`, so it needs the pinned toolchain.
+      # cargo-deny runs `cargo metadata`, so it needs the pinned toolchain. It
+      # compiles nothing, so the action's built-in cache stays off.
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false
       # Unpinned on purpose: the advisory database's format moves, and an old
       # cargo-deny can fail to parse a new advisory.
       - name: Install cargo-deny

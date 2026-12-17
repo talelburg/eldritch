@@ -35,9 +35,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      # actions-rust-lang/setup-rust-toolchain reads rust-toolchain.toml and
-      # caches ~/.rustup so toolchain isn't re-downloaded on every job.
+      # actions-rust-lang/setup-rust-toolchain installs the toolchain
+      # rust-toolchain.toml names. Its built-in cache covers ~/.cargo and
+      # target/, and every other job relies on it rather than adding a second
+      # cache step. `fmt` compiles nothing, so it turns the cache off.
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache: false
       - run: cargo fmt --all -- --check
 
   clippy:
@@ -47,7 +51,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   test:
@@ -57,7 +60,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --all --all-features
 
   doc:
@@ -69,7 +71,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - uses: Swatinem/rust-cache@v2
       - run: cargo doc --locked --workspace --no-deps --all-features
 
   wasm-build:
@@ -79,7 +80,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - uses: Swatinem/rust-cache@v2
       # taiki-e/install-action fetches prebuilt tool binaries with retries
       # and a cargo-binstall fallback, replacing jetli/trunk-action's bare,
       # no-retry GitHub-release download (#196). Version pinned (was
@@ -118,7 +118,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - uses: Swatinem/rust-cache@v2
       # taiki-e/install-action (retry + binstall fallback, pinned version)
       # replaces jetli/wasm-pack-action's bare GitHub-release download —
       # the wasm-pack fetch that 504'd in #196.
@@ -148,7 +147,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings
 
   # The deployable build (#1226): the release `server` binary, the release
@@ -172,7 +170,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - uses: Swatinem/rust-cache@v2
       - name: Install trunk
         uses: taiki-e/install-action@v2.90.19
         with:
