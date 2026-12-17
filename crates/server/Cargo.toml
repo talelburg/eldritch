@@ -29,8 +29,10 @@ oauth2 = "5"
 # version of its own would put a second reqwest in the lock.
 reqwest = { version = "0.12", default-features = false }
 # Google sign-in: OpenID Connect discovery and ID-token verification, on
-# `oauth2` 5 with the same default features, so rustls too.
-openidconnect = "4"
+# `oauth2` 5 with the same default features, so rustls too. At least 4.1: it
+# moved to `elliptic-curve` 0.14 and `ed25519-dalek` 3, which cleared
+# RUSTSEC-2026-0387 and RUSTSEC-2026-0620 (#1560).
+openidconnect = "4.1"
 # The public origin and the redirect URIs built from it.
 url = "2"
 # `ReturnTo` reads the `return_to` parameter from a raw query.
