@@ -204,6 +204,14 @@ The rule covers comments, not strings. A rejection reason that carries `TODO(#N)
 
 **Why:** an agent editing a file reads its comments as the truth about the code beside them. At main 86332221, the evaluator's header said it implemented three `Effect` variants and rejected the rest, when `step_leaf` had an arm for all 37. The DSL's `Trigger::OnEvent` doc said the engine ignored `OnEvent` abilities, which 35 cards use. `EngineOutcome::Done` was documented as "the action resolved fully", where the contract is that the game is over. Comments under `crates/` carried 2,220 issue references in neither form, and 106 of them pointed at an open issue, so a number told the reader nothing about whether its work was done. The two forms are syntactic so that a scan can check them offline; only "the TODO's issue is open" needs `gh`.
 
+### A rules citation names the vendored file, never a page
+
+A comment that cites a rule names the file under `data/rules-reference/rules/` that holds the clause. For a glossary entry that is the bare `glossary/<Entry>.md`, as in `glossary/Enemy_Engagement.md`. For a section it is the file's name, as in `Appendix_II_Timing_and_Gameplay.md`. A citation never names a page of the printed Rules Reference, so `RR p.7` is not a citation. A citation that spells out the full `data/rules-reference/rules/glossary/…` path is not wrong and is left as it is.
+
+**No new page citation is added, and an existing one is converted when a PR touches the rule it cites.** There is no sweep, so a page citation in code the diff doesn't touch stays until its rule is touched. What to read before citing and how to quote it is `CLAUDE.md` → Cite card text and rules.
+
+**Why:** the vendored rules reference is one file per entry, and no file says which printed page its entry came from. A reader holding `RR p.7` has no way from the page to the clause short of the PDF the repo keeps only as provenance. #1554 counted about 294 page citations under `crates/`, 31 of them `RR p.7`, against about 652 that name an entry file. A new author copies the citation in the code beside them, and until this rule nothing written down said which of the two forms to copy. Converting a page citation when its rule is touched, and adding none, means the count only falls.
+
 ### Remove a deleted symbol's mentions, and a changed behaviour's, in the same PR
 
 When a diff deletes or renames a symbol, a module, or a mechanism, grep for its name across `docs/adr/`, `GLOSSARY.md`, `docs/agents/`, and the Rust comments. Bring every hit up to date in the same PR. **A behaviour change is the same case:** the PR removes or rewrites the prose that describes the old behaviour, wherever it sits. An ADR describing the removed shape is **folded**, per [`writing.md`](writing.md) → Fold, don't append. If the deletion contradicts the decision itself, that is a gate (`CLAUDE.md` → Gates, item 3), not a fold. Review reads the diff's deletions for exactly this.
