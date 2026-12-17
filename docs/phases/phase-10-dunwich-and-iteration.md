@@ -20,6 +20,7 @@ Full Core + Dunwich coverage; ongoing polish.
 | — | [#652](https://github.com/talelburg/eldritch/issues/652) — Massive cannot be represented (`engaged_with` is a single `Option`) | ⏳ needs-design |
 | — | [#653](https://github.com/talelburg/eldritch/issues/653) — Aloof is unmodelled (Whippoorwill 02090) | ⏳ |
 | — | [#673](https://github.com/talelburg/eldritch/issues/673) — base-value replacement (Duke 02014, Strange Solution 02263/02264) | ⏳ unblocked by ADR 0005 |
+| — | [#821](https://github.com/talelburg/eldritch/issues/821) — a constant `Restrict` cannot carry a condition, so every conditional movement block is inexpressible (the Train Car and Engine Car backs, 02167–02177) | ⏳ needs-design |
 
 ## Decisions made
 

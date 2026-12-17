@@ -37,7 +37,7 @@ than the decimal does.
 
 ## Cross-cutting / unmilestoned work
 
-Some issues don't belong to a single phase. They live unmilestoned (mostly `p2-later`) and get picked up when convenient — the authoritative list is the [open unmilestoned issues query](https://github.com/talelburg/eldritch/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone). Examples of the standing kind: `#117` (event-keyed trigger index), `#174` (replay snapshots — build only when profiling demands it).
+Some issues don't belong to a single phase. They live unmilestoned (mostly `p2-later`) and get picked up when convenient — the authoritative list is the [open unmilestoned issues query](https://github.com/talelburg/eldritch/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone). Examples of the standing kind: `#117` (event-keyed trigger index), `#174` (replay snapshots — build only when profiling demands it), `#366` (replacement effects beyond cancel — deferred until a card needs one, as ADRs 0008 and 0009 describe it).
 
 Two **standing cross-cutting records** live under [`docs/audits/`](../audits/). Each is a point-in-time reading that still constrains work today; each section below says what it covers and what it asks of you. Per-finding detail lives in the issues each record filed, and the reasoning behind a fix lives in its PR — don't look for either here.
 
