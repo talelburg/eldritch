@@ -31,9 +31,7 @@ use crate::engine::dispatch::actions::evade::EvadeModification;
 use crate::engine::dispatch::actions::fight::{self, FightModification};
 use crate::engine::dispatch::actions::investigate::InvestigateModification;
 use crate::engine::dispatch::emit::TimingEvent;
-use crate::engine::dispatch::skill_test::commit::{
-    check_commit_limits, commit_candidates, next_helper, CommitBy,
-};
+use crate::engine::dispatch::skill_test::commit::{commit_candidates, next_helper, CommitBy};
 use crate::engine::dispatch::skill_test::results::{apply_results_step, collect_results_step};
 use crate::engine::dispatch::skill_test::reveal::{chaos_symbol_effect, counted_token};
 use crate::engine::dispatch::skill_test::substitution::{discard_marked_card, substitution_covers};
@@ -537,17 +535,17 @@ pub(super) fn finish_skill_test(cx: &mut Cx, selected: &[OptionId]) -> EngineOut
     // against the skill actually being tested.
     let skill = in_flight.skill;
 
-    // Map the selection back to the hand cards the prompt offered, and check
-    // the set against the commit limits. On Err, state is untouched and the
-    // engine stays paused so the client can retry.
+    // Map the selection back to the hand cards the prompt offered. The
+    // candidates already hold no more copies of a capped title than may still
+    // be committed, and `picked` rejects a repeated id, so no pick can exceed
+    // a "Max N committed" cap. On Err, state is untouched and the engine stays
+    // paused so the client can retry.
     let by = CommitBy {
         committer,
         performer,
     };
     let candidates = commit_candidates(cx.state, cx.cards, by, skill);
-    let indices_u8 = match hand_pick::picked(selected, &candidates, "skill-test commit")
-        .and_then(|indices| check_commit_limits(cx.state, cx.cards, committer, indices))
-    {
+    let indices_u8 = match hand_pick::picked(selected, &candidates, "skill-test commit") {
         Ok(v) => v,
         Err(rejected) => return rejected,
     };

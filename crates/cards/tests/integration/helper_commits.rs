@@ -354,6 +354,24 @@ fn after_a_helper_commits_guts_the_performer_is_not_offered_guts() {
     );
 }
 
+/// Once Agnes commits Guts to Roland's Willpower test, Daisy, asked next, is
+/// not offered the Guts she holds: the cap counts every committer. Her
+/// Unexpected Courage keeps her a helper, so she is still asked.
+#[test]
+fn after_one_helper_commits_guts_the_next_helper_is_not_offered_guts() {
+    let session = board_with_two_helpers(&[guts::CODE, unexpected_courage::CODE], &[guts::CODE])
+        .session()
+        .test_skill(ROLAND, SkillKind::Willpower, 1)
+        .commit(&[guts::CODE]);
+    assert_eq!(session.prompt().responder, Responder::Investigator(DAISY));
+    assert_eq!(session.offered_at(&hand_card(DAISY, 0)), 0, "Daisy's Guts");
+    assert_eq!(
+        session.offered_at(&hand_card(DAISY, 1)),
+        1,
+        "Daisy's Unexpected Courage"
+    );
+}
+
 /// A helper whose only candidate an earlier helper's commit filtered out is
 /// skipped, not asked. Agnes and Daisy each hold only Guts; once Agnes commits
 /// hers the cap is reached, so the next prompt is Roland's.
