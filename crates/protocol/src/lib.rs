@@ -270,7 +270,9 @@ pub struct Applied {
     /// Boxed for the same reason as [`Hello`](ServerMessage::Hello)'s
     /// `state`: `GameState` dwarfs the other variants. The client
     /// renders this snapshot directly (events are for log/animation,
-    /// not state reconstruction).
+    /// not state reconstruction). Events are notifications, not a
+    /// complete delta, so a client can't fold them into the state:
+    /// [`Event::CardsDrawn`] says how many cards were drawn, not which.
     pub state: Box<GameState>,
     /// Events emitted by the action's resolution.
     pub events: Vec<Event>,

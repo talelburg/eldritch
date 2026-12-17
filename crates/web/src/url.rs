@@ -4,7 +4,9 @@
 //! A game's link is read from and written to the page's path. The home
 //! page's `?ended=` query names the [`Ended`] that sent a client there. A
 //! sign-in method's link names the page to return to. The WebSocket URL is
-//! same-origin (D3): never a hardcoded port.
+//! same-origin, never a hardcoded port, so one client build works both behind
+//! Trunk's dev proxy and from the single-port server that serves it in
+//! production.
 
 use form_urlencoded::Serializer;
 use protocol::{GameId, RETURN_TO_PARAM};
