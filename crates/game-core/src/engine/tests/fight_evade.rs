@@ -227,7 +227,7 @@ fn evade_succeeds_disengages_and_exhausts() {
         Event::EnemyExhausted { enemy: e } if *e == GHOUL
     );
     let state = session.state();
-    assert_eq!(state.enemies[&GHOUL].engaged_with, None);
+    assert_eq!(state.engaged_investigator(GHOUL), None);
     assert!(state.enemies[&GHOUL].exhausted);
     assert_eq!(state.investigators[&INV].actions_remaining, 2);
 }
@@ -243,7 +243,7 @@ fn evade_failure_leaves_engagement_intact() {
     assert_event!(session.events(), Event::SkillTestFailed { .. });
     assert_no_event!(session.events(), Event::EnemyDisengaged { .. });
     assert_no_event!(session.events(), Event::EnemyExhausted { .. });
-    assert_eq!(session.state().enemies[&GHOUL].engaged_with, Some(INV));
+    assert_eq!(session.state().engaged_investigator(GHOUL), Some(INV));
     assert!(!session.state().enemies[&GHOUL].exhausted);
 }
 
@@ -373,7 +373,7 @@ fn evade_on_already_exhausted_enemy_is_idempotent_on_exhaust() {
     assert_event!(session.events(), Event::EnemyDisengaged { .. });
     assert_no_event!(session.events(), Event::EnemyExhausted { .. });
     assert!(session.state().enemies[&GHOUL].exhausted);
-    assert_eq!(session.state().enemies[&GHOUL].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(GHOUL), None);
 }
 
 #[test]
@@ -395,7 +395,7 @@ fn fight_engaged_with_two_enemies_only_touches_the_target() {
     // Other enemy untouched.
     assert!(state.enemies.contains_key(&other_id));
     let other_after = &state.enemies[&other_id];
-    assert_eq!(other_after.engaged_with, Some(INV));
+    assert_eq!(state.engaged_investigator(other_after.id), Some(INV));
     assert_eq!(other_after.damage, 0);
     assert!(!other_after.exhausted);
 }

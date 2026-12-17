@@ -584,7 +584,7 @@ fn a_helpers_survival_instinct_offers_the_evader_the_disengage_and_the_move() {
     assert_eq!(state.investigators[&ROLAND].current_location, Some(THERE));
     assert_eq!(state.investigators[&DAISY].current_location, Some(HERE));
     assert_ne!(
-        state.enemies[&RAT].engaged_with,
+        state.engaged_investigator(RAT),
         Some(ROLAND),
         "Roland disengaged from the rat and left it behind"
     );

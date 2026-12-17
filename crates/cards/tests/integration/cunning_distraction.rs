@@ -90,7 +90,11 @@ fn it_evades_and_exhausts_every_enemy_at_your_location_engaged_or_not() {
     for id in [ENGAGED, UNENGAGED, OTHERS] {
         let e = &s.state().enemies[&id];
         assert!(e.exhausted, "{id:?} is exhausted");
-        assert_eq!(e.engaged_with, None, "{id:?} is engaged with no one");
+        assert_eq!(
+            s.state().engaged_investigator(e.id),
+            None,
+            "{id:?} is engaged with no one"
+        );
         assert_event!(
             s.events(),
             Event::EnemyEvaded { enemy, investigator } if *enemy == id && *investigator == INV

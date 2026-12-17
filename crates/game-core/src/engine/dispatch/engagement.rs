@@ -1,4 +1,6 @@
-//! Enemy engagement: the one place that writes [`Enemy::engaged_with`].
+//! Enemy engagement: the one place that changes an engagement. The reads, and
+//! the raw write the exits below go through, are
+//! [`crate::state::engagement`].
 //!
 //! Two exits change an engagement. [`engage`] places an enemy in an
 //! investigator's threat area, first disengaging it from whoever held it, and
@@ -48,14 +50,17 @@ use crate::state::{
 /// The enemy is in state: callers name one they have just found or minted
 /// there, so a missing enemy is a state-corruption invariant violation.
 pub(crate) fn engage(cx: &mut Cx, enemy_id: EnemyId, investigator: InvestigatorId) {
-    let previous = enemy_mut(cx, enemy_id, "engage").engaged_with;
+    expect_in_state(cx, enemy_id, "engage");
+    let previous = cx.state.set_engaged_with(enemy_id, Some(investigator));
     if previous == Some(investigator) {
         return;
     }
-    if previous.is_some() {
-        disengage(cx, enemy_id);
+    if let Some(previous) = previous {
+        cx.events.push(Event::EnemyDisengaged {
+            enemy: enemy_id,
+            investigator: previous,
+        });
     }
-    enemy_mut(cx, enemy_id, "engage").engaged_with = Some(investigator);
     cx.events.push(Event::EnemyEngaged {
         enemy: enemy_id,
         investigator,
@@ -74,7 +79,8 @@ pub(crate) fn engage(cx: &mut Cx, enemy_id: EnemyId, investigator: InvestigatorI
 ///
 /// The enemy is in state, as for [`engage`].
 pub(crate) fn disengage(cx: &mut Cx, enemy_id: EnemyId) {
-    if let Some(investigator) = enemy_mut(cx, enemy_id, "disengage").engaged_with.take() {
+    expect_in_state(cx, enemy_id, "disengage");
+    if let Some(investigator) = cx.state.set_engaged_with(enemy_id, None) {
         cx.events.push(Event::EnemyDisengaged {
             enemy: enemy_id,
             investigator,
@@ -92,7 +98,8 @@ pub(crate) fn disengage(cx: &mut Cx, enemy_id: EnemyId) {
 ///
 /// The enemy is in state, as for [`engage`].
 pub(crate) fn disengage_from(cx: &mut Cx, enemy_id: EnemyId, investigator: InvestigatorId) {
-    if enemy_mut(cx, enemy_id, "disengage_from").engaged_with == Some(investigator) {
+    expect_in_state(cx, enemy_id, "disengage_from");
+    if cx.state.is_engaged_with(enemy_id, investigator) {
         disengage(cx, enemy_id);
     }
 }
@@ -162,7 +169,7 @@ pub(super) fn candidates(state: &GameState, enemy_id: EnemyId) -> Vec<Investigat
 /// arrival, readying, elimination's step 3, an enemy stranded by a move, and
 /// [`engage_ready_enemies`].
 ///
-/// Precondition: `enemy.engaged_with` is `None` on entry. An engaged enemy
+/// Precondition: the enemy is unengaged on entry. An engaged enemy
 /// would be re-targeted through [`engage`], which is not what any of the rule's
 /// triggers mean.
 #[must_use = "a reported engagement tie must be pushed for the lead to answer"]
@@ -301,11 +308,11 @@ fn tie_head(frame: &EngagementTieFrame) -> &TiedEngagement {
 /// which disengages the enemies engaged with you and then moves you — if it
 /// cannot move you, they engage you again once it has resolved.
 pub(crate) fn engage_ready_enemies(cx: &mut Cx) {
-    let unengaged: Vec<EnemyId> = cx
-        .state
+    let state = &cx.state;
+    let unengaged: Vec<EnemyId> = state
         .enemies
         .iter()
-        .filter(|(_, e)| !e.exhausted && e.engaged_with.is_none() && e.current_location.is_some())
+        .filter(|(id, e)| !e.exhausted && !state.is_engaged(**id) && e.current_location.is_some())
         .map(|(id, _)| *id)
         .collect();
     engage_each_or_push_ties(cx, unengaged);
@@ -335,14 +342,14 @@ pub(super) fn engage_ready_enemies_on_enter(
     investigator: InvestigatorId,
     location: LocationId,
 ) {
-    let to_engage: Vec<EnemyId> = cx
-        .state
+    let state = &cx.state;
+    let to_engage: Vec<EnemyId> = state
         .enemies
         .iter()
-        .filter(|(_, e)| {
+        .filter(|(id, e)| {
             e.current_location == Some(location)
                 && !e.exhausted
-                && e.engaged_with.is_none()
+                && !state.is_engaged(**id)
                 && pursues(e, investigator)
         })
         .map(|(id, _)| *id)
@@ -352,14 +359,15 @@ pub(super) fn engage_ready_enemies_on_enter(
     }
 }
 
-/// `enemy_id`'s live entry, which the caller guarantees is in state.
-fn enemy_mut<'a>(cx: &'a mut Cx, enemy_id: EnemyId, caller: &str) -> &'a mut Enemy {
-    cx.state.enemies.get_mut(&enemy_id).unwrap_or_else(|| {
+/// Panic, naming `caller`, unless `enemy_id` is in state, which the caller
+/// guarantees.
+fn expect_in_state(cx: &Cx, enemy_id: EnemyId, caller: &str) {
+    if !cx.state.enemies.contains_key(&enemy_id) {
         unreachable!(
             "{caller}: enemy {enemy_id:?} is not in state.enemies; \
              this is a state-corruption invariant violation"
-        )
-    })
+        );
+    }
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@
 use card_dsl::card_data::CardMetadata;
 
 use crate::card_registry::CardRegistry;
-use crate::state::{Act, Agenda, CardCode, Enemy, Location};
+use crate::state::{Act, Agenda, CardCode, Enemy, InvestigatorId, Location};
 
 /// A board piece, and the printed card whose printed fields replace its own
 /// when it is [resolved](Self::resolve).
@@ -37,6 +37,16 @@ impl<T> Staged<T> {
             piece,
             printed: None,
         }
+    }
+}
+
+impl Staged<Enemy> {
+    /// Engage the staged enemy with `investigator`: the write
+    /// `StagedEnemy::engaged_with` makes, owned here because the field is
+    /// private to `state` and a minted enemy has no `GameState` to write
+    /// through.
+    pub(crate) fn engage_with(&mut self, investigator: InvestigatorId) {
+        self.piece.engaged_with = Some(investigator);
     }
 }
 

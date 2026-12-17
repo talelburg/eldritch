@@ -21,7 +21,7 @@ fn engage_or_report_tie_engages_sole_co_located_survivor() {
     let tie = engage_or_report_tie(&mut Cx::for_test(&mut state, &mut events), EnemyId(1));
     assert_eq!(tie, None, "no tie to report");
 
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, Some(surv));
+    assert_eq!(state.engaged_investigator(EnemyId(1)), Some(surv));
     assert_event!(events, Event::EnemyEngaged { enemy, investigator }
         if *enemy == EnemyId(1) && *investigator == surv);
 }
@@ -39,7 +39,7 @@ fn engage_or_report_tie_no_co_located_investigator_leaves_unengaged() {
     let tie = engage_or_report_tie(&mut Cx::for_test(&mut state, &mut events), EnemyId(1));
     assert_eq!(tie, None, "no tie to report");
 
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(state.engaged_investigator(EnemyId(1)), None);
     assert_no_event!(events, Event::EnemyEngaged { .. });
 }
 
@@ -69,7 +69,7 @@ fn engage_or_report_tie_reports_a_tie_and_engages_nobody() {
         Some(TiedEngagement::new(EnemyId(1), vec![lead, other])),
         "the tie is reported, candidates in player order",
     );
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(state.engaged_investigator(EnemyId(1)), None);
     assert_no_event!(events, Event::EnemyEngaged { .. });
 }
 
@@ -90,7 +90,7 @@ fn engage_or_report_tie_exhausted_enemy_does_not_engage() {
     let tie = engage_or_report_tie(&mut Cx::for_test(&mut state, &mut events), EnemyId(1));
     assert_eq!(tie, None, "no tie to report");
 
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(state.engaged_investigator(EnemyId(1)), None);
     assert_no_event!(events, Event::EnemyEngaged { .. });
 }
 
@@ -102,7 +102,7 @@ fn engage_or_report_tie_enemy_without_location_is_noop() {
     let mut events = Vec::new();
     let tie = engage_or_report_tie(&mut Cx::for_test(&mut state, &mut events), EnemyId(1));
     assert_eq!(tie, None, "no tie to report");
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(state.engaged_investigator(EnemyId(1)), None);
     assert_no_event!(events, Event::EnemyEngaged { .. });
 }
 
@@ -133,5 +133,5 @@ fn engage_or_report_tie_bearer_only_picks_the_bearer_over_the_lead() {
     let tie = engage_or_report_tie(&mut Cx::for_test(&mut state, &mut events), EnemyId(1));
     assert_eq!(tie, None, "no tie to report");
 
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, Some(bearer));
+    assert_eq!(state.engaged_investigator(EnemyId(1)), Some(bearer));
 }

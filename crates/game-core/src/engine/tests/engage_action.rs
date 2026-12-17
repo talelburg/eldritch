@@ -31,7 +31,7 @@ fn engage_action_engages_unengaged_enemy_at_location() {
         .take(&ENGAGE);
 
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().enemies[&TARGET].engaged_with, Some(INV));
+    assert_eq!(session.state().engaged_investigator(TARGET), Some(INV));
     assert_eq!(session.state().investigators[&INV].actions_remaining, 2);
     assert_event!(
         session.events(),
@@ -55,7 +55,7 @@ fn engage_action_takes_an_enemy_from_another_investigator_disengaging_them_first
         .take(&ENGAGE);
 
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().enemies[&TARGET].engaged_with, Some(INV));
+    assert_eq!(session.state().engaged_investigator(TARGET), Some(INV));
     assert_event_sequence!(
         session.events(),
         Event::EnemyDisengaged { enemy, investigator }
@@ -78,7 +78,7 @@ fn engage_action_provokes_aoo_from_other_engaged_enemy_not_the_target() {
     // The OTHER engaged enemy made the AoO; the target (not engaged at
     // AoO time) did not. Target ends engaged; investigator took 1 damage.
     assert_eq!(session.state().investigators[&INV].damage(), 1);
-    assert_eq!(session.state().enemies[&TARGET].engaged_with, Some(INV));
+    assert_eq!(session.state().engaged_investigator(TARGET), Some(INV));
     assert_event!(
         session.events(),
         Event::DamagePlacedOnInvestigator { investigator, amount: 1 } if *investigator == INV

@@ -55,7 +55,7 @@ fn hunter_moves_one_step_toward_investigator_two_hops_away_no_engage() {
     let outcome = drive_hunter_moves(&mut Cx::for_test(&mut state, &mut events), None);
     assert_no_tie(&state, &outcome);
     assert_eq!(state.enemies[&EnemyId(1)].current_location, Some(B));
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(state.engaged_investigator(EnemyId(1)), None);
     assert_event!(events, Event::EnemyMoved { enemy, to } if *enemy == EnemyId(1) && *to == B);
 }
 
@@ -78,7 +78,7 @@ fn hunter_engages_when_it_moves_into_investigators_location() {
     drive_hunter_moves(&mut Cx::for_test(&mut state, &mut events), None);
     assert_eq!(state.enemies[&EnemyId(1)].current_location, Some(B));
     assert_eq!(
-        state.enemies[&EnemyId(1)].engaged_with,
+        state.engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(1))
     );
     assert_event!(events, Event::EnemyEngaged { enemy, investigator } if *enemy == EnemyId(1) && *investigator == InvestigatorId(1));
@@ -161,7 +161,7 @@ fn hunter_already_co_located_does_not_move_but_engages() {
     assert_no_tie(&state, &outcome);
     assert_eq!(state.enemies[&EnemyId(1)].current_location, Some(A));
     assert_eq!(
-        state.enemies[&EnemyId(1)].engaged_with,
+        state.engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(1))
     );
     assert_no_event!(events, Event::EnemyMoved { .. });
@@ -221,7 +221,7 @@ fn hunt(enemy: StagedEnemy, bearer_at: LocationId, other_at: LocationId) -> Game
 fn bearer_only_hunter_steps_toward_its_farther_bearer() {
     let state = hunt(bearer_only_hunter(B), D, A);
     assert_eq!(state.enemies[&HUNTER].current_location, Some(C));
-    assert_eq!(state.enemies[&HUNTER].engaged_with, None);
+    assert_eq!(state.engaged_investigator(HUNTER), None);
 }
 
 /// Arriving where both investigators stand, it engages the bearer, not the
@@ -243,7 +243,7 @@ fn bearer_only_hunter_arriving_engages_its_bearer_not_the_lead() {
     let mut events = Vec::new();
     let outcome = drive_hunter_moves(&mut Cx::for_test(&mut state, &mut events), None);
     assert_no_tie(&state, &outcome);
-    assert_eq!(state.enemies[&HUNTER].engaged_with, Some(BEARER));
+    assert_eq!(state.engaged_investigator(HUNTER), Some(BEARER));
 }
 
 /// With its bearer unreachable (here: not in play), the hunter ignores the
@@ -273,5 +273,5 @@ fn bearer_only_hunter_ignores_everyone_else() {
 fn bearer_only_without_an_investigator_owner_hunts_like_default() {
     let state = hunt(bearer_only_hunter(B).owner(Owner::EncounterDeck), D, A);
     assert_eq!(state.enemies[&HUNTER].current_location, Some(A));
-    assert_eq!(state.enemies[&HUNTER].engaged_with, Some(OTHER));
+    assert_eq!(state.engaged_investigator(HUNTER), Some(OTHER));
 }

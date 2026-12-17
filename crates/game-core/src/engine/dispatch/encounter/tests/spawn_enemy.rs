@@ -244,7 +244,10 @@ fn spawn_at_specific_location_with_one_investigator_engages_them() {
     assert_eq!(state.enemies.len(), 1);
     let (_, enemy) = state.enemies.iter().next().unwrap();
     assert_eq!(enemy.current_location, Some(HERE));
-    assert_eq!(enemy.engaged_with, Some(InvestigatorId(1)));
+    assert_eq!(
+        state.engaged_investigator(enemy.id),
+        Some(InvestigatorId(1))
+    );
 
     assert_event_sequence!(
         events,
@@ -282,7 +285,7 @@ fn spawn_at_specific_location_with_no_investigators_leaves_unengaged() {
 
     assert!(matches!(outcome, EngineOutcome::Done), "{outcome:?}");
     let (_, enemy) = state.enemies.iter().next().unwrap();
-    assert_eq!(enemy.engaged_with, None);
+    assert_eq!(state.engaged_investigator(enemy.id), None);
     // No engagement happened, so no EnemyEngaged event fires.
     assert_no_event!(events, Event::EnemyEngaged { .. });
 }
@@ -386,7 +389,10 @@ fn spawn_with_no_instruction_places_at_drawing_investigators_location() {
     assert!(matches!(outcome, EngineOutcome::Done), "{outcome:?}");
     let (_, enemy) = state.enemies.iter().next().unwrap();
     assert_eq!(enemy.current_location, Some(HERE));
-    assert_eq!(enemy.engaged_with, Some(InvestigatorId(1)));
+    assert_eq!(
+        state.engaged_investigator(enemy.id),
+        Some(InvestigatorId(1))
+    );
     // Default-spawn engagement fires the paired EnemyEngaged event.
     assert_event!(
         events,
@@ -444,7 +450,10 @@ fn spawn_engages_sole_colocated_investigator() {
     );
     assert_eq!(outcome, EngineOutcome::Done);
     let spawned = state.enemies.values().next().expect("one enemy");
-    assert_eq!(spawned.engaged_with, Some(InvestigatorId(1)));
+    assert_eq!(
+        state.engaged_investigator(spawned.id),
+        Some(InvestigatorId(1))
+    );
 }
 
 /// Regression for #650: an enemy with no Spawn instruction engages the
@@ -485,7 +494,10 @@ fn no_instruction_spawn_engages_the_drawer_without_resolving_prey() {
     );
     let spawned = state.enemies.values().next().expect("one enemy");
     assert_eq!(spawned.current_location, Some(HALL));
-    assert_eq!(spawned.engaged_with, Some(InvestigatorId(2)));
+    assert_eq!(
+        state.engaged_investigator(spawned.id),
+        Some(InvestigatorId(2))
+    );
     assert_event_sequence!(
         events,
         Event::EnemySpawned { engaged_with, .. } if *engaged_with == Some(InvestigatorId(2)),
@@ -524,7 +536,7 @@ fn spawn_tie_suspends_for_lead_pick() {
         Some(Continuation::EngagementTie(_))
     ));
     let spawned = state.enemies.values().next().expect("one enemy");
-    assert_eq!(spawned.engaged_with, None);
+    assert_eq!(state.engaged_investigator(spawned.id), None);
 }
 
 #[test]
@@ -578,7 +590,11 @@ fn a_spawned_enemys_engagement_tie_rejects_a_bad_pick_and_keeps_the_tie_pending(
         "pending must survive a rejected pick for retry",
     );
     let enemy = state.enemies.values().next().expect("enemy still placed");
-    assert_eq!(enemy.engaged_with, None, "no engagement on rejected pick");
+    assert_eq!(
+        state.engaged_investigator(enemy.id),
+        None,
+        "no engagement on rejected pick"
+    );
 }
 
 #[test]

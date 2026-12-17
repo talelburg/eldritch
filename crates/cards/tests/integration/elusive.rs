@@ -110,7 +110,11 @@ fn both_engaged_enemies_are_disengaged_and_stay_ready() {
     session.assert_at_turn_menu(INV);
     for id in [a, b] {
         let e = &session.state().enemies[&id];
-        assert_eq!(e.engaged_with, None, "{id:?} disengaged");
+        assert_eq!(
+            session.state().engaged_investigator(e.id),
+            None,
+            "{id:?} disengaged"
+        );
         assert!(
             !e.exhausted,
             "{id:?} still ready: disengaging does not exhaust"
@@ -187,7 +191,11 @@ fn with_no_destination_you_stay_and_the_disengaged_enemies_engage_you_again() {
             Event::EnemyEngaged { enemy, investigator } if *enemy == id && *investigator == INV,
         );
         let e = &session.state().enemies[&id];
-        assert_eq!(e.engaged_with, Some(INV), "{id:?} engages you again");
+        assert_eq!(
+            session.state().engaged_investigator(e.id),
+            Some(INV),
+            "{id:?} engages you again"
+        );
         assert!(!e.exhausted, "{id:?} still ready");
     }
     assert_eq!(
@@ -330,7 +338,7 @@ fn the_disengaged_enemy_engages_whoever_stays_before_the_attics_horror() {
 
     session.assert_at_turn_menu(INV);
     assert_eq!(location_of(&session), Some(attic));
-    assert_eq!(session.state().enemies[&ghoul].engaged_with, Some(INV2));
+    assert_eq!(session.state().engaged_investigator(ghoul), Some(INV2));
     assert_eq!(session.state().investigators[&INV].horror(), 1);
     assert_event_sequence!(
         session.events(),
@@ -365,14 +373,14 @@ fn with_no_destination_beside_another_investigator_the_lead_picks_whom_the_enemy
         Some(HERE),
         "nowhere to move: no move"
     );
-    assert_eq!(session.state().enemies[&ghoul].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(ghoul), None);
     session.assert_lead_asked_between(INV, &[INV, INV2]);
 
     let inv2 = session.state().investigators[&INV2].card_anchor();
     let session = session.pick(inv2);
 
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().enemies[&ghoul].engaged_with, Some(INV2));
+    assert_eq!(session.state().engaged_investigator(ghoul), Some(INV2));
     assert_event!(
         session.events(),
         Event::EnemyEngaged { enemy, investigator } if *enemy == ghoul && *investigator == INV2
@@ -392,8 +400,8 @@ fn two_disengaged_enemies_are_asked_about_in_enemy_id_order() {
     let session = session.pick(inv2);
     assert_eq!(
         (
-            session.state().enemies[&a].engaged_with,
-            session.state().enemies[&b].engaged_with
+            session.state().engaged_investigator(a),
+            session.state().engaged_investigator(b)
         ),
         (Some(INV2), None),
         "the lower enemy id is asked about first"
@@ -403,6 +411,6 @@ fn two_disengaged_enemies_are_asked_about_in_enemy_id_order() {
     let session = session.pick(inv);
 
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().enemies[&a].engaged_with, Some(INV2));
-    assert_eq!(session.state().enemies[&b].engaged_with, Some(INV));
+    assert_eq!(session.state().engaged_investigator(a), Some(INV2));
+    assert_eq!(session.state().engaged_investigator(b), Some(INV));
 }

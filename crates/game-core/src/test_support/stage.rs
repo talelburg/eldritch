@@ -234,7 +234,8 @@ impl<K> StagedEnemy<K> {
     /// [`at`](Self::at) set it.
     pub fn engaged_with(mut self, investigator: InvestigatorId) -> Self {
         self.engaged = Some(investigator);
-        self.board(|enemy| enemy.engaged_with = Some(investigator))
+        self.staged.engage_with(investigator);
+        self
     }
 
     /// Put `damage` damage on the enemy.
@@ -555,4 +556,19 @@ impl GameState {
     pub fn place(&mut self, piece: impl Place, registries: Registries) {
         piece.place_on(self, registries);
     }
+}
+
+/// Engage `enemy` with `investigator` on a live `state`, for fixtures only.
+///
+/// It writes through the raw write and logs no event: a fixture seeding
+/// engagement mid-walk, such as on an enemy a scenario spawned. Production
+/// engagement goes through the logging exits in `engine::dispatch::engagement`,
+/// and a board staged from scratch uses [`StagedEnemy::engaged_with`]. Only the
+/// engagement changes: the enemy's location stays where it is.
+///
+/// # Panics
+///
+/// If `enemy` is not on the board.
+pub fn seed_engagement(state: &mut GameState, enemy: EnemyId, investigator: InvestigatorId) {
+    state.set_engaged_with(enemy, Some(investigator));
 }

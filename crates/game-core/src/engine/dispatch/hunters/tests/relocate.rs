@@ -54,7 +54,7 @@ fn relocate_enemy_engages_on_arrival() {
         Some(LocationId(2))
     );
     assert_eq!(
-        state.enemies[&EnemyId(1)].engaged_with,
+        state.engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(1))
     );
     assert_event!(events, Event::EnemyMoved { enemy, to }
@@ -79,7 +79,7 @@ fn relocate_enemy_exhausted_arrives_unengaged() {
         state.enemies[&EnemyId(1)].current_location,
         Some(LocationId(2))
     );
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(state.engaged_investigator(EnemyId(1)), None);
     assert_event!(events, Event::EnemyMoved { enemy, to }
         if *enemy == EnemyId(1) && *to == LocationId(2));
     assert_no_event!(events, Event::EnemyEngaged { .. });
@@ -102,13 +102,13 @@ fn relocate_enemy_to_empty_location_leaves_it_unengaged() {
         LocationId(2),
     );
 
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(state.engaged_investigator(EnemyId(1)), None);
     assert_no_event!(events, Event::EnemyEngaged { .. });
 }
 
 /// An already-engaged enemy keeps its engagement — the funnel must not
-/// re-target it (`engage_or_report_tie`'s precondition is
-/// `engaged_with == None`).
+/// re-target it (`engage_or_report_tie`'s precondition is that the enemy
+/// is unengaged).
 #[test]
 fn relocate_enemy_keeps_an_existing_engagement() {
     let other = InvestigatorId(2);
@@ -125,6 +125,6 @@ fn relocate_enemy_keeps_an_existing_engagement() {
         LocationId(2),
     );
 
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, Some(other));
+    assert_eq!(state.engaged_investigator(EnemyId(1)), Some(other));
     assert_no_event!(events, Event::EnemyEngaged { .. });
 }

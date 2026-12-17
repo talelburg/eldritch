@@ -19,7 +19,7 @@ use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
     CardCode, ChaosBag, ChaosToken, EliminationCause, GameState, InvestigatorId, Phase, Status,
 };
-use game_core::test_support::{enemy, seat_roster, TestSession};
+use game_core::test_support::{enemy, seat_roster, seed_engagement, TestSession};
 use game_core::{assert_event, assert_no_event};
 use scenarios::the_gathering;
 
@@ -203,9 +203,9 @@ fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
             .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
             .expect("act 2's reverse spawned the real Ghoul Priest");
         priest.damage = priest.max_health - 1; // one hit from death
-        priest.engaged_with = Some(INV);
         priest.id
     };
+    seed_engagement(&mut state, priest_id, INV);
     // Ensure Roland is mid-Investigation with an action for the Fight.
     state
         .investigators
@@ -318,9 +318,9 @@ fn interactive_ghoul_priest_defeat() -> TestSession {
             .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
             .expect("act 2's reverse spawned the real Ghoul Priest");
         priest.damage = priest.max_health - 1;
-        priest.engaged_with = Some(INV);
         priest.id
     };
+    seed_engagement(&mut state, priest_id, INV);
     state
         .investigators
         .get_mut(&INV)

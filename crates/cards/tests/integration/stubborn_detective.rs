@@ -236,7 +236,7 @@ fn once_roland_moves_away_his_reaction_is_offered_again() {
         ChaosToken::Numeric(0),
         Some(a_ghoul()),
     ));
-    assert_eq!(moved.state().enemies[&GHOUL].engaged_with, Some(INV));
+    assert_eq!(moved.state().engaged_investigator(GHOUL), Some(INV));
 
     let at_window = fight(moved, INV, GHOUL);
     let card = rolands_card(&at_window, INV);
@@ -406,7 +406,10 @@ fn drawn_by_its_bearer_it_spawns_engaged_with_them() {
     let detective = found.next().expect("Stubborn Detective is in play");
     assert!(found.next().is_none(), "one Stubborn Detective");
     assert_eq!(detective.current_location, Some(HERE));
-    assert_eq!(detective.engaged_with, Some(INV));
+    assert_eq!(
+        session.state().engaged_investigator(detective.id),
+        Some(INV)
+    );
     assert_eq!(detective.owner, Owner::Investigator(INV));
 }
 
@@ -450,5 +453,5 @@ fn in_the_enemy_phase_it_hunts_only_its_bearer() {
     assert_no_event!(session.events(), Event::EnemyEngaged { .. });
     let detective = &session.state().enemies[&DETECTIVE];
     assert_eq!(detective.current_location, Some(C));
-    assert_eq!(detective.engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(detective.id), None);
 }

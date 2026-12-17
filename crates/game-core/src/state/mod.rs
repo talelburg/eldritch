@@ -12,6 +12,7 @@ pub mod chaos_bag;
 pub mod continuation;
 pub mod counter;
 pub mod enemy;
+mod engagement;
 pub mod game_state;
 pub mod investigator;
 pub mod location;

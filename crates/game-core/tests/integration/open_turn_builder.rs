@@ -102,7 +102,7 @@ fn engaged_board() -> GameStateBuilder {
 fn an_engaged_enemy_is_at_its_investigators_location() {
     let state = engaged_board().build();
     let enemy = state.enemies.values().next().expect("the attacker");
-    assert_eq!(enemy.engaged_with, Some(MINE));
+    assert_eq!(state.engaged_investigator(enemy.id), Some(MINE));
     assert_eq!(enemy.current_location, Some(HERE));
 }
 

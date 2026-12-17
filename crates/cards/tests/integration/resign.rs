@@ -208,7 +208,8 @@ fn an_engaged_enemy_is_left_at_the_parlor_and_takes_no_parting_shot() {
     let result = resign(board(false).with_enemy(enemy(ghoul_id).engaged_with(RESIGNER)));
 
     assert_eq!(
-        result.state.enemies[&ghoul_id].engaged_with, None,
+        result.state.engaged_investigator(ghoul_id),
+        None,
         "step 3 disengages, and there is no surviving investigator here to re-engage",
     );
     assert_eq!(

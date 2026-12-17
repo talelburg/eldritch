@@ -145,7 +145,11 @@ fn assert_resolved(seed: u64, session: &TestSession, dealt: &CardCode) {
             .values()
             .find(|e| &e.code == dealt)
             .unwrap_or_else(|| panic!("seed {seed}: {code} is in play"));
-        assert_eq!(enemy.engaged_with, Some(BEARER), "seed {seed}: {code}");
+        assert_eq!(
+            state.engaged_investigator(enemy.id),
+            Some(BEARER),
+            "seed {seed}: {code}"
+        );
         assert_eq!(
             enemy.owner,
             Owner::Investigator(BEARER),

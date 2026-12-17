@@ -164,9 +164,6 @@ fn engage_ready_enemies(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome 
 /// entering still counts here. That errs the conservative way — the card is offered, and its
 /// move finds nowhere to go — rather than refusing a play that could resolve.
 fn can_resolve(state: &GameState, ctx: &EvalContext) -> bool {
-    let engaged = state
-        .enemies
-        .values()
-        .any(|e| e.engaged_with == Some(ctx.controller));
+    let engaged = state.enemies_engaged_with(ctx.controller).next().is_some();
     engaged || !destinations(state, ctx.controller, false).is_empty()
 }

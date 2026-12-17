@@ -94,7 +94,10 @@ fn drawn_by_its_bearer_it_spawns_engaged_with_them() {
     session.assert_at_turn_menu(BEARER);
     let enforcer = the_enforcer(&session);
     assert_eq!(enforcer.current_location, Some(A));
-    assert_eq!(enforcer.engaged_with, Some(BEARER));
+    assert_eq!(
+        session.state().engaged_investigator(enforcer.id),
+        Some(BEARER)
+    );
     assert_eq!(enforcer.owner, Owner::Investigator(BEARER));
 }
 
@@ -122,7 +125,10 @@ fn drawn_in_upkeep_it_spawns_engaged_with_its_bearer() {
     session.assert_at_encounter_draw();
     let enforcer = the_enforcer(&session);
     assert_eq!(enforcer.current_location, Some(A));
-    assert_eq!(enforcer.engaged_with, Some(BEARER));
+    assert_eq!(
+        session.state().engaged_investigator(enforcer.id),
+        Some(BEARER)
+    );
     assert_eq!(enforcer.owner, Owner::Investigator(BEARER));
     assert_event!(
         session.events(),
@@ -261,7 +267,7 @@ fn in_the_enemy_phase_it_hunts_its_farther_bearer_past_the_other_investigator() 
     assert_no_event!(session.events(), Event::EnemyEngaged { .. });
     let enforcer = &session.state().enemies[&ENFORCER];
     assert_eq!(enforcer.current_location, Some(C));
-    assert_eq!(enforcer.engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(enforcer.id), None);
 }
 
 /// From C, the next step reaches its bearer at D and engages them there.
@@ -287,7 +293,7 @@ fn the_other_investigator_can_still_engage_it() {
         enemy: ENFORCER,
     });
 
-    assert_eq!(session.state().enemies[&ENFORCER].engaged_with, Some(OTHER));
+    assert_eq!(session.state().engaged_investigator(ENFORCER), Some(OTHER));
     assert_event!(
         session.events(),
         Event::EnemyEngaged { enemy, investigator }
@@ -310,6 +316,6 @@ fn the_other_investigator_walking_in_is_not_engaged() {
         session.state().investigators[&OTHER].current_location,
         Some(B)
     );
-    assert_eq!(session.state().enemies[&ENFORCER].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(ENFORCER), None);
     assert_no_event!(session.events(), Event::EnemyEngaged { .. });
 }

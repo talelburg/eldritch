@@ -123,10 +123,10 @@ pub(super) fn resolve_prey(
 
 /// Whether an enemy is an eligible hunter for step-3.2 movement:
 /// ready, unengaged, has the keyword, and is on the map.
-fn is_eligible_hunter(enemy: &Enemy) -> bool {
+fn is_eligible_hunter(state: &GameState, enemy_id: EnemyId, enemy: &Enemy) -> bool {
     enemy.hunter
         && !enemy.exhausted
-        && enemy.engaged_with.is_none()
+        && !state.is_engaged(enemy_id)
         && enemy.current_location.is_some()
 }
 
@@ -271,8 +271,8 @@ fn place_enemy_at(cx: &mut Cx, enemy_id: EnemyId, to: LocationId) {
 /// investigators.
 ///
 /// **Takes an unengaged enemy.** An enemy that is already engaged is
-/// left engaged — `engage_or_report_tie`'s precondition is
-/// `engaged_with == None`, so the check is skipped rather than
+/// left engaged — `engage_or_report_tie`'s precondition is that the
+/// enemy is unengaged, so the check is skipped rather than
 /// re-targeting it. That is right for the only engaged-enemy relocation
 /// the engine has (the Move action dragging an enemy along with the
 /// investigator it is engaged with, which is why that path does not
@@ -295,7 +295,7 @@ fn place_enemy_at(cx: &mut Cx, enemy_id: EnemyId, to: LocationId) {
 /// moves only once the lead has answered.
 pub(crate) fn relocate_enemy(cx: &mut Cx, enemy_id: EnemyId, to: LocationId) {
     place_enemy_at(cx, enemy_id, to);
-    if cx.state.enemies[&enemy_id].engaged_with.is_none() {
+    if !cx.state.is_engaged(enemy_id) {
         engagement::engage_each_or_push_ties(cx, [enemy_id]);
     }
 }
@@ -358,7 +358,7 @@ fn next_eligible_hunter(state: &GameState, after: Option<EnemyId>) -> Option<Ene
     state
         .enemies
         .iter()
-        .filter(|(id, e)| after.is_none_or(|a| **id > a) && is_eligible_hunter(e))
+        .filter(|(id, e)| after.is_none_or(|a| **id > a) && is_eligible_hunter(state, **id, e))
         .map(|(id, _)| *id)
         .next()
 }

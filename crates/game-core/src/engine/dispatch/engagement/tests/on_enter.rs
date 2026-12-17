@@ -42,7 +42,7 @@ fn its_bearer_entering_is_engaged_by_a_bearer_only_enemy() {
         });
 
     session.assert_at_turn_menu(BEARER);
-    assert_eq!(session.state().enemies[&ENEMY].engaged_with, Some(BEARER));
+    assert_eq!(session.state().engaged_investigator(ENEMY), Some(BEARER));
     assert_event!(session.events(), Event::EnemyEngaged { enemy, investigator }
         if *enemy == ENEMY && *investigator == BEARER);
 }

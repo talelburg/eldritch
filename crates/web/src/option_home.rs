@@ -134,8 +134,14 @@ pub fn home(option: &ChoiceOption, state: &ClientState) -> Option<Home> {
     match target {
         OptionTarget::Location(_) => Some(Home::Map),
         OptionTarget::Enemy(id) => {
-            let enemy = state.game.as_ref()?.enemies.get(id)?;
-            Some(enemy.engaged_with.map_or(Home::Map, Home::Panel))
+            let game = state.game.as_ref()?;
+            if !game.enemies.contains_key(id) {
+                return None;
+            }
+            Some(
+                game.engaged_investigator(*id)
+                    .map_or(Home::Map, Home::Panel),
+            )
         }
         OptionTarget::CardInstance(id) => {
             let (_, placement) = find_instance(state.game.as_ref()?, *id)?;

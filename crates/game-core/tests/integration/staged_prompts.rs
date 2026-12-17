@@ -303,7 +303,7 @@ fn a_staged_engagement_tie_asks_the_lead_on_the_tied_cards_and_engages_the_pick(
     assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
 
     let session = session.pick(investigators[&OTHER].card_anchor());
-    assert_eq!(session.state().enemies[&GHOUL].engaged_with, Some(OTHER));
+    assert_eq!(session.state().engaged_investigator(GHOUL), Some(OTHER));
     session.assert_at_turn_menu(INV);
 }
 
@@ -330,8 +330,8 @@ fn two_engagement_ties_are_asked_one_enemy_at_a_time_in_order() {
     let other = session.state().investigators[&OTHER].card_anchor();
 
     let session = session.pick(other);
-    assert_eq!(session.state().enemies[&GHOUL].engaged_with, Some(OTHER));
-    assert_eq!(session.state().enemies[&RAT].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(GHOUL), Some(OTHER));
+    assert_eq!(session.state().engaged_investigator(RAT), None);
     assert_eq!(
         session.prompt().prompt,
         "The lead investigator chooses whom Rat engages."
@@ -340,7 +340,7 @@ fn two_engagement_ties_are_asked_one_enemy_at_a_time_in_order() {
     assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
 
     let session = session.pick(me);
-    assert_eq!(session.state().enemies[&RAT].engaged_with, Some(INV));
+    assert_eq!(session.state().engaged_investigator(RAT), Some(INV));
     session.assert_at_turn_menu(INV);
 }
 

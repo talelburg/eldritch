@@ -58,7 +58,7 @@ fn a_drawn_enemy_without_a_spawn_instruction_engages_its_drawer_whatever_its_pre
         .next()
         .expect("Ravenous Ghoul spawned");
     assert_eq!(ghoul.current_location, Some(HERE));
-    assert_eq!(ghoul.engaged_with, Some(DRAWER));
+    assert_eq!(session.state().engaged_investigator(ghoul.id), Some(DRAWER));
     assert_event_sequence!(
         session.events(),
         Event::EnemySpawned { code, engaged_with, .. }

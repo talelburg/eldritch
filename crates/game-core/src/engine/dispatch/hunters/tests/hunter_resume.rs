@@ -111,7 +111,7 @@ fn hunter_engage_tie_suspends_then_resumes_on_pick_investigator() {
     // encounter-draw prompt.
     session.assert_at_encounter_draw();
     assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
+        session.state().engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(2))
     );
 }
@@ -152,7 +152,7 @@ fn highest_combat_prey_breaks_move_tie_without_prompt() {
         Some(B)
     );
     assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
+        session.state().engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(1))
     );
 }
@@ -191,7 +191,7 @@ fn multi_hunter_one_suspends_then_next_processed_on_resume() {
         Some(D)
     );
     assert_eq!(
-        session.state().enemies[&EnemyId(2)].engaged_with,
+        session.state().engaged_investigator(EnemyId(2)),
         Some(InvestigatorId(1))
     );
 }
@@ -265,7 +265,7 @@ fn hunter_engage_tie_rejects_wrong_response_kind() {
     for anchor in &tied {
         assert_eq!(session.offered_at(anchor), 1);
     }
-    assert_eq!(session.state().enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(EnemyId(1)), None);
 }
 
 #[test]
@@ -300,14 +300,14 @@ fn hunter_engage_tie_resumes_the_later_hunters_then_the_attack_loop() {
     let second_card = card(&session, 2);
     let session = session.pick(second_card);
     assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
+        session.state().engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(2))
     );
     assert_eq!(
         session.state().enemies[&EnemyId(2)].current_location,
         Some(B)
     );
-    assert_eq!(session.state().enemies[&EnemyId(2)].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(EnemyId(2)), None);
     assert_eq!(session.offered_at(&card(&session, 1)), 1, "hunter 2's tie");
     assert_no_event!(session.events(), Event::DamagePlacedOnInvestigator { .. });
 

@@ -97,7 +97,7 @@ fn an_enemy_with_no_spawn_line_still_spawns_engaged_with_the_drawer() {
         "spawns at the drawing investigator's location",
     );
     assert_eq!(
-        enemy.engaged_with,
+        session.state().engaged_investigator(enemy.id),
         Some(INV),
         "and engaged with the drawing investigator",
     );

@@ -29,7 +29,7 @@ use game_core::state::{
     CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, InvestigatorId, Phase,
     SkillKind, Zone,
 };
-use game_core::test_support::{seat_roster, BoardLookup as _, TestSession};
+use game_core::test_support::{seat_roster, seed_engagement, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_event_sequence};
 use scenarios::the_gathering;
 
@@ -139,7 +139,8 @@ fn priest_engaged_with(state: &mut GameState, left: u8) {
         .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
         .expect("act 2's reverse spawned the Ghoul Priest");
     priest.damage = priest.max_health - left;
-    priest.engaged_with = Some(INV);
+    let id = priest.id;
+    seed_engagement(state, id, INV);
 }
 
 /// The spawned Ghoul Priest.

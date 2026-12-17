@@ -1603,14 +1603,14 @@ fn ready_exhausted_cards(cx: &mut Cx) -> bool {
     // becomes ready, it engages as soon as it is readied." Runs after the
     // (simultaneous, RR p.25) readying pass. Only newly-readied enemies are
     // checked ("becomes ready"), and only those still unengaged —
-    // engage_or_report_tie's precondition is engaged_with == None, so an enemy
-    // that readied while still engaged keeps its existing engagement.
+    // engage_or_report_tie's precondition is that the enemy is unengaged, so
+    // an enemy that readied while still engaged keeps its existing engagement.
     // newly_readied is in ascending EnemyId order (BTreeMap key order), so the
     // ties are too. Engaging one enemy leaves the others' engaged_with as it
     // was, so filtering them up front is the same as checking each in turn.
     let unengaged: Vec<EnemyId> = newly_readied
         .into_iter()
-        .filter(|eid| cx.state.enemies[eid].engaged_with.is_none())
+        .filter(|eid| !cx.state.is_engaged(*eid))
         .collect();
     engagement::engage_each_or_push_ties(cx, unengaged)
 }

@@ -76,7 +76,7 @@ fn standing_at(session: &TestSession) -> Option<LocationId> {
 }
 
 fn engaged_with(session: &TestSession, enemy: EnemyId) -> Option<InvestigatorId> {
-    session.state().enemies[&enemy].engaged_with
+    session.state().engaged_investigator(enemy)
 }
 
 fn assert_decision(session: &TestSession) {
@@ -119,7 +119,7 @@ fn disengaging_and_moving_leaves_the_other_enemy_behind() {
     assert_eq!(session.state().enemies[&RAT].current_location, Some(HERE));
     let ghoul = &session.state().enemies[&GHOUL];
     assert!(ghoul.exhausted, "the evaded enemy is exhausted");
-    assert_eq!(ghoul.engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(ghoul.id), None);
 }
 
 /// The disengaged rat is still ready, so with nobody moving away the

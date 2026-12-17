@@ -523,7 +523,7 @@ fn a_zero_action_ability_on_a_new_source_provokes_no_attack_of_opportunity() {
         let state = window.state();
         assert!(
             !state.enemies[&CULTIST_HERE].exhausted
-                && state.enemies[&CULTIST_HERE].engaged_with == Some(MINE),
+                && state.engaged_investigator(CULTIST_HERE) == Some(MINE),
             "the AoO precondition — a ready enemy engaged with the activator — must hold",
         );
         let source = source(state);
