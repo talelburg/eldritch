@@ -16,14 +16,16 @@
 //!
 //! One `#[test]` per (start, seat count) cell, so the cells run in parallel.
 //! The seed list is sized to about 10 s of CI's debug `test` job;
-//! `PLAYOUT_SEEDS=<n>` widens every cell to `n` seeds locally. Each cell
+//! `PLAYOUT_SEEDS=<n>` widens every cell to at least `n` seeds locally, never
+//! fewer than CI plays. Each cell
 //! prints a reach table (acts and agendas reached, defeats, endings), which is
 //! information and never asserted, so a change that reshuffles every game
 //! can't fail CI by luck.
 //!
 //! A playout that breaks a promise is a bug: it gets an issue and an entry in
-//! [`KNOWN_FAILURES`], which the cell skips. [`every_known_failure_still_fails`]
-//! fails once a listed playout passes, so the list can't go stale.
+//! [`KNOWN_FAILURES`], naming the promise it breaks, which the cell skips.
+//! [`every_known_failure_still_fails`] fails once a listed playout passes or
+//! breaks a different promise, so the list can't go stale.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -39,7 +41,7 @@ use game_core::rng::RngState;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{CardCode, GameState, InvestigatorId};
 use game_core::test_support::{
-    pick_distinct, play, seat_roster, Playout, PlayoutConfig, PlayoutStart, SetupInputs,
+    pick_distinct, play, seat_roster, Invariant, Playout, PlayoutConfig, PlayoutStart, SetupInputs,
     TestSession,
 };
 use scenarios::the_gathering;
@@ -82,6 +84,8 @@ struct KnownFailure {
     start: Start,
     seats: usize,
     seed: u64,
+    /// The promise it breaks.
+    invariant: Invariant,
     /// The GitHub issue that tracks the bug.
     issue: u32,
 }
@@ -92,30 +96,35 @@ const KNOWN_FAILURES: &[KnownFailure] = &[
         start: Start::Opening,
         seats: 2,
         seed: 1,
+        invariant: Invariant::NoPanic,
         issue: 1592,
     },
     KnownFailure {
         start: Start::Opening,
         seats: 2,
         seed: 9,
+        invariant: Invariant::NoPanic,
         issue: 1592,
     },
     KnownFailure {
         start: Start::Act2,
         seats: 4,
         seed: 3,
+        invariant: Invariant::NoPanic,
         issue: 1592,
     },
     KnownFailure {
         start: Start::Act3,
         seats: 4,
         seed: 8,
+        invariant: Invariant::NoPanic,
         issue: 1592,
     },
     KnownFailure {
         start: Start::Act3,
         seats: 4,
         seed: 14,
+        invariant: Invariant::NoPanic,
         issue: 1592,
     },
 ];
@@ -151,12 +160,14 @@ const GAME_STREAM: u64 = 0x9E37_79B9_7F4A_7C15;
 /// Mixed into the seed for the driver's answers.
 const CHOICE_STREAM: u64 = 0xD1B5_4A32_D192_ED03;
 
-/// The seeds the cell (`start`, `seats`) plays: `PLAYOUT_SEEDS` of them when
-/// it is set, [`ci_seeds`] otherwise.
+/// The seeds the cell (`start`, `seats`) plays: [`ci_seeds`] of them, or
+/// `PLAYOUT_SEEDS` when it is set and more.
 fn seeds(start: Start, seats: usize) -> std::ops::Range<u64> {
-    let count = std::env::var("PLAYOUT_SEEDS").map_or(ci_seeds(start, seats), |n| {
-        n.parse()
+    let ci = ci_seeds(start, seats);
+    let count = std::env::var("PLAYOUT_SEEDS").map_or(ci, |n| {
+        n.parse::<u64>()
             .unwrap_or_else(|_| panic!("PLAYOUT_SEEDS={n:?} is not a seed count"))
+            .max(ci)
     });
     0..count
 }
@@ -221,6 +232,8 @@ fn stage(start: Start, seats: usize, seed: u64) -> GameState {
     };
     let context = format!("staging {start} at {seats} seats, seed {seed}");
     let inputs = setup_inputs(seats, seed);
+    // Not `seat_roster`: the clues must be on the table before the mulligans
+    // close, or the first turn menu is built without Trapped's advance.
     let mut result = engine::seat_and_open(inputs.setup, &inputs.roster, inputs.lead, REGISTRIES);
     seed_clues(&mut result.state, TRAPPED_CLUES_PER_INVESTIGATOR);
     let mut barrier_clues_seeded = false;
@@ -317,16 +330,21 @@ fn passive_response(request: &InputRequest) -> InputResponse {
     }
 }
 
+/// How a Gathering playout is run, its answers drawn from `choice_seed`.
+fn config(choice_seed: u64) -> PlayoutConfig {
+    PlayoutConfig {
+        registries: REGISTRIES,
+        choice_seed,
+        step_cap: STEP_CAP,
+        round_trip: json_round_trip,
+    }
+}
+
 /// Play The Gathering from `start` at `seats` seats under `seed`.
 fn playout(start: Start, seats: usize, seed: u64) -> Playout {
     play(
         playout_start(start, seats, seed),
-        &PlayoutConfig {
-            registries: REGISTRIES,
-            choice_seed: seed ^ CHOICE_STREAM,
-            step_cap: STEP_CAP,
-            round_trip: json_round_trip,
-        },
+        &config(seed ^ CHOICE_STREAM),
     )
 }
 
@@ -513,19 +531,30 @@ fn the_gathering_plays_from_act_3_at_four_seats() {
 }
 
 /// A listed known failure that now passes has been fixed: its entry goes.
+/// One that breaks a different promise has changed: its entry is re-triaged.
 #[test]
 fn every_known_failure_still_fails() {
     for known in KNOWN_FAILURES {
         let playout = playout(known.start, known.seats, known.seed);
-        assert!(
-            playout.ending.is_err(),
-            "The Gathering from {}, {} seats, seed {} now plays clean: #{} looks \
-             fixed, so remove its entry from KNOWN_FAILURES",
-            known.start,
-            known.seats,
-            known.seed,
-            known.issue,
+        let named = format!(
+            "The Gathering from {}, {} seats, seed {}",
+            known.start, known.seats, known.seed
         );
+        match &playout.ending {
+            Ok(_) => panic!(
+                "{named} now plays clean: #{} looks fixed, so remove its entry from \
+                 KNOWN_FAILURES",
+                known.issue,
+            ),
+            Err(failure) => assert_eq!(
+                failure.invariant,
+                known.invariant,
+                "{named} now breaks a different promise than #{} lists: re-triage its \
+                 KNOWN_FAILURES entry\n{}",
+                known.issue,
+                playout.report(),
+            ),
+        }
     }
 }
 
@@ -580,12 +609,7 @@ fn the_apply_that_resolves_the_scenario_is_not_checked_for_conservation() {
     for seed in 0..4 {
         let playout = play(
             PlayoutStart::Seated(about_to_resolve_with_the_attic_cleared()),
-            &PlayoutConfig {
-                registries: REGISTRIES,
-                choice_seed: seed,
-                step_cap: STEP_CAP,
-                round_trip: json_round_trip,
-            },
+            &config(seed),
         );
         assert_eq!(
             playout.ending,
@@ -598,10 +622,7 @@ fn the_apply_that_resolves_the_scenario_is_not_checked_for_conservation() {
             end.victory_display
                 .iter()
                 .any(|c| c.as_str() == attic::CODE)
-                && end
-                    .locations
-                    .values()
-                    .any(|l| l.code.as_str() == attic::CODE),
+                && location_in_play(end, attic::CODE),
             "seed {seed}: the Attic is both in the victory display and in play"
         );
     }
