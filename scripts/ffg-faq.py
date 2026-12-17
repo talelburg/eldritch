@@ -12,31 +12,53 @@ that file from a PDF and is the only path that shells out to poppler's
 ``pdftotext``.
 
 The refresh procedure lives in ``data/official-faq/SOURCE.md``; read that
-before running anything in this file.
+before running anything in this file. The document-independent half -- page
+geometry, columns, paragraphs, headings, list markers and the completeness
+check -- lives in ``ffg_geometry.py`` beside this file; what is here is the
+FAQ's own: its measurements, its icons, its product symbols and its structure.
 """
 
 from __future__ import annotations
 
 import argparse
-import collections
 import glob
-import hashlib
 import json
 import re
-import subprocess
 import sys
-import unicodedata
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
+
+# ``python3 -I`` keeps the script's own directory off ``sys.path``, so the
+# shared module is found explicitly rather than by luck of the invocation.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from ffg_geometry import (  # noqa: E402
+    GLYPH,
+    ConversionError,
+    Layout,
+    Para,
+    check_completeness,
+    columns,
+    continues,
+    document_vocabulary,
+    drop_furniture,
+    extract_geometry,
+    heading_level,
+    is_private_use,
+    normalise,
+    para_text,
+    paragraphs,
+    read_pages,
+    render_body,
+    replace_icons,
+    slug,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FAQ_DIR = REPO_ROOT / "data" / "official-faq"
 RAW_XML = FAQ_DIR / "raw" / "faq.bbox.xml"
 SNAPSHOT_DIR = REPO_ROOT / "data" / "arkhamdb-snapshot"
-
-XHTML = "{http://www.w3.org/1999/xhtml}"
 
 # (name, product code, cycle release order) for every card, keyed by the number
 # the card prints beside its product symbol.
@@ -101,13 +123,6 @@ SHARED_ICON_CYCLES = {
     "parallel",
 }
 
-# The sentinel standing in for a glyph poppler dropped, before resolution.
-GLYPH = "\ue000"
-
-
-class ConversionError(RuntimeError):
-    """Raised when the document does not look the way the converter expects."""
-
 
 # --------------------------------------------------------------------------
 # Icons
@@ -141,10 +156,15 @@ PUA_ICONS = {
     "\uf26f": "[curse]",
 }
 
-# The bullet and sub-bullet ornaments arrive as these characters because the
-# ornament font is read through WinAnsi. They are list markers, not letters.
-BULLET = "Æ"
-SUB_BULLET = "="
+LAYOUT = Layout(
+    furniture_y=FURNITURE_Y,
+    footers=frozenset({FOOTER}),
+    headings=(H1_HEIGHT, H2_HEIGHT),
+    icons=PUA_ICONS,
+    gutter_width=GUTTER_WIDTH,
+    same_line_y=SAME_LINE_Y,
+    glyph_gap=GLYPH_GAP,
+)
 
 # Product symbols carry no ToUnicode mapping at all, so they leave a gap in the
 # text layer with nothing in it -- the converter cannot see *which* symbol was
@@ -237,259 +257,6 @@ INLINE_PRODUCTS = {
 
 
 # --------------------------------------------------------------------------
-# Page geometry
-# --------------------------------------------------------------------------
-
-
-@dataclass
-class Word:
-    x0: float
-    x1: float
-    text: str
-
-
-@dataclass
-class Line:
-    y0: float
-    y1: float
-    block: int
-    words: list[Word]
-
-    @property
-    def x0(self) -> float:
-        return self.words[0].x0
-
-    @property
-    def x1(self) -> float:
-        return self.words[-1].x1
-
-    @property
-    def height(self) -> float:
-        return self.y1 - self.y0
-
-
-@dataclass
-class Para:
-    lines: list[Line]
-    page: int
-
-    @property
-    def y0(self) -> float:
-        return min(line.y0 for line in self.lines)
-
-    @property
-    def tallest_line(self) -> float:
-        """A paragraph's type size, which is its tallest line's height."""
-        return max(line.height for line in self.lines)
-
-
-def read_pages(xml_path: Path) -> list[list[Line]]:
-    """Parse poppler's bbox XML into one list of lines per page."""
-    root = ET.parse(xml_path).getroot()
-    pages: list[list[Line]] = []
-    for page in root.iter(XHTML + "page"):
-        lines: list[Line] = []
-        for index, block in enumerate(page.iter(XHTML + "block")):
-            for line in block.iter(XHTML + "line"):
-                words = [
-                    Word(float(w.get("xMin")), float(w.get("xMax")), w.text)
-                    for w in line
-                    if w.tag == XHTML + "word" and w.text
-                ]
-                if not words:
-                    continue
-                lines.append(
-                    Line(
-                        y0=float(line.get("yMin")),
-                        y1=float(line.get("yMax")),
-                        block=index,
-                        words=words,
-                    )
-                )
-        pages.append(lines)
-    return pages
-
-
-def drop_furniture(lines: list[Line], page: int) -> list[Line]:
-    """Remove the page number and the running footer, and only those.
-
-    The threshold has 2.3pt of clearance over the lowest body line in the
-    document, which is not much to trust silently, so what it drops is checked
-    rather than assumed: anything below the line must be the footer or the
-    page number.
-    """
-    kept, dropped = [], []
-    for line in lines:
-        (dropped if line.y0 >= FURNITURE_Y else kept).append(line)
-    for line in dropped:
-        text = " ".join(word.text for word in line.words)
-        if text != FOOTER and not re.fullmatch(r"\d{1,2}", text):
-            raise ConversionError(
-                f"page {page}: {text!r} sits below the body text but is "
-                "neither the running footer nor a page number"
-            )
-    return kept
-
-
-def column_edges(lines: list[Line]) -> list[float]:
-    """Find each column's left edge by locating the vertical gutters.
-
-    Works from where ink actually falls rather than from an assumed grid: a
-    gutter is a band of x that no word on the page occupies. That handles the
-    two-column body, page 30's three columns, and the single-column cover
-    without any of them being special-cased.
-    """
-    if not lines:
-        return []
-    left = min(line.x0 for line in lines)
-    right = max(line.x1 for line in lines)
-    occupied = [False] * (int(right - left) + 2)
-    for line in lines:
-        for word in line.words:
-            for bin_ in range(int(word.x0 - left), int(word.x1 - left) + 1):
-                occupied[bin_] = True
-
-    edges = [left]
-    run = 0
-    for offset, ink in enumerate(occupied):
-        if ink:
-            if run >= GUTTER_WIDTH:
-                edges.append(left + offset)
-            run = 0
-        else:
-            run += 1
-    return edges
-
-
-def columns(lines: list[Line]) -> list[list[Line]]:
-    """Split a page's lines into columns, each ordered top to bottom."""
-    edges = column_edges(lines)
-    buckets: list[list[Line]] = [[] for _ in edges]
-    for line in lines:
-        index = max(i for i, edge in enumerate(edges) if edge <= line.x0 + 0.5)
-        buckets[index].append(line)
-    for index, bucket in enumerate(buckets):
-        bucket.sort(key=lambda line: (line.y0, line.x0))
-        if index + 1 < len(edges):
-            for line in bucket:
-                if line.x1 > edges[index + 1]:
-                    raise ConversionError(
-                        f"a line runs from column {index} across the gutter at "
-                        f"x={edges[index + 1]:.0f}: "
-                        f"{' '.join(word.text for word in line.words)[:70]!r}. "
-                        "The columns were not split where the page splits them."
-                    )
-    return [bucket for bucket in buckets if bucket]
-
-
-def paragraphs(column: list[Line], page: int) -> list[Para]:
-    """Group a column's lines into paragraphs.
-
-    Poppler's blocks are paragraphs, with one wrinkle: a line containing an
-    icon it could not map is split into two blocks at the gap. Blocks whose
-    vertical extents overlap are therefore the same paragraph, reassembled.
-    """
-    groups: list[list[Line]] = []
-    for line in column:
-        placed = False
-        for group in groups:
-            same_block = any(other.block == line.block for other in group)
-            same_line = any(abs(line.y0 - other.y0) < SAME_LINE_Y for other in group)
-            if same_block or same_line:
-                group.append(line)
-                placed = True
-                break
-        if not placed:
-            groups.append([line])
-
-    merged: list[Para] = []
-    for group in groups:
-        merged.append(Para(lines=merge_lines(group), page=page))
-    merged.sort(key=lambda para: para.y0)
-    return merged
-
-
-def merge_lines(lines: list[Line]) -> list[Line]:
-    """Rejoin line fragments that a dropped icon split across two blocks."""
-    out: list[Line] = []
-    for line in sorted(lines, key=lambda line: (line.y0, line.x0)):
-        if out and abs(line.y0 - out[-1].y0) < SAME_LINE_Y:
-            previous = out[-1]
-            previous.words = sorted(previous.words + line.words, key=lambda w: w.x0)
-            previous.y1 = max(previous.y1, line.y1)
-        else:
-            out.append(
-                Line(y0=line.y0, y1=line.y1, block=line.block, words=list(line.words))
-            )
-    return out
-
-
-def line_text(line: Line) -> str:
-    """Render one line, marking every gap a dropped glyph left behind."""
-    parts = [line.words[0].text]
-    for previous, word in zip(line.words, line.words[1:]):
-        if word.x0 - previous.x1 >= GLYPH_GAP:
-            parts.append(GLYPH)
-        parts.append(word.text)
-    return " ".join(parts)
-
-
-def para_text(para: Para, vocabulary: set[str]) -> str:
-    """Render a paragraph, rejoining words the page broke across two lines."""
-    text = ""
-    for line in para.lines:
-        rendered = line_text(line)
-        if text.endswith("-") and rendered[:1].islower():
-            if not keeps_hyphen(text, rendered, vocabulary):
-                text = text[:-1]
-            text += rendered
-        else:
-            text = f"{text} {rendered}" if text else rendered
-    return text
-
-
-def keeps_hyphen(before: str, after: str, vocabulary: set[str]) -> bool:
-    """Decide whether a hyphen at a line break belongs to the word.
-
-    The document breaks lines at real hyphens -- "Witch-Haunted", "out-of-play"
-    -- but also hyphenates a word that is not hyphenated anywhere else. Its own
-    usage settles which: if the unhyphenated spelling appears elsewhere in the
-    document and the hyphenated one never does, the hyphen was the typesetter's.
-    """
-    stem = before.split()[-1][:-1]
-    tail = after.split()[0]
-    plain = inflections(stem + tail)
-    hyphenated = inflections(stem + "-" + tail)
-    return not (plain & vocabulary and not hyphenated & vocabulary)
-
-
-def inflections(word: str) -> set[str]:
-    """A word and the endings the document might have written it with.
-
-    "repurchased" is broken across a line, and the document spells the word
-    unhyphenated elsewhere -- but as "repurchase". Matching only the exact
-    form would miss the evidence that is plainly there.
-    """
-    stem = normalise(word).lower().strip(".,;:!?\"')")
-    forms = {stem}
-    for ending in ("d", "s", "es", "ed", "ing"):
-        forms.add(stem + ending)
-        if stem.endswith(ending):
-            forms.add(stem[: -len(ending)])
-    return forms
-
-
-def document_vocabulary(pages: list[list[Line]]) -> set[str]:
-    """Every word the document spells out on a line of its own accord."""
-    words = set()
-    for lines in pages:
-        for line in lines:
-            for word in line.words:
-                words.add(normalise(word.text).lower().strip(".,;:!?\"')"))
-    return words
-
-
-# --------------------------------------------------------------------------
 # Icon and reference resolution
 # --------------------------------------------------------------------------
 
@@ -519,26 +286,9 @@ def snapshot_cards() -> SnapshotCards:
     return by_position
 
 
-def normalise(text: str) -> str:
-    """Fold the typographic variation that stops two spellings matching."""
-    text = unicodedata.normalize("NFKC", text)
-    text = text.replace("\u2019", "'").replace("\u2018", "'")
-    text = text.replace("\u201c", '"').replace("\u201d", '"')
-    text = text.replace("\u2013", "-").replace("\u2014", "-").replace("\u2011", "-")
-    return re.sub(r"\s+", " ", text).strip()
-
-
 def resolve_icons(text: str, cards: SnapshotCards, where: str) -> str:
     """Turn private-use codepoints into icon tokens and fill the dropped gaps."""
-    for char in text:
-        if 0xE000 <= ord(char) <= 0xF8FF and char != GLYPH and char not in PUA_ICONS:
-            raise ConversionError(
-                f"{where}: unmapped private-use codepoint U+{ord(char):04X}. "
-                "The icon font has changed; extend PUA_ICONS rather than "
-                "dropping the glyph."
-            )
-    for char, token in PUA_ICONS.items():
-        text = text.replace(char, token)
+    text = replace_icons(text, LAYOUT, where)
     return resolve_glyph_gaps(mark_wrapped_symbols(text), cards, where)
 
 
@@ -734,31 +484,7 @@ def new_section(title: str, first: bool) -> Section:
 
 
 def classify(para: Para) -> str:
-    if para.tallest_line >= H1_HEIGHT:
-        return "h1"
-    if para.tallest_line >= H2_HEIGHT:
-        return "h2"
-    return "body"
-
-
-def render_body(text: str) -> list[str]:
-    """Turn one paragraph of body text into markdown blocks.
-
-    Usually one block out for one in. But where a whole list sits in a single
-    block -- the taboo list does -- its markers arrive inline, mid-paragraph,
-    and the list has to be cut back apart at them. The two ornaments are safe
-    to split on: neither is ever a letter in this document.
-    """
-    text = re.sub(r"\s+", " ", text).strip()
-    blocks = []
-    for item in re.split(rf"\s*(?=[{BULLET}{SUB_BULLET}] )", text):
-        if item.startswith(BULLET + " "):
-            blocks.append("- " + item[len(BULLET) + 1 :])
-        elif item.startswith(SUB_BULLET + " "):
-            blocks.append("  - " + item[len(SUB_BULLET) + 1 :])
-        elif item:
-            blocks.append(item)
-    return blocks
+    return {1: "h1", 2: "h2"}.get(heading_level(para, LAYOUT), "body")
 
 
 # Legend entries the snapshot's pack names do not cover: the two promo icons,
@@ -827,17 +553,6 @@ def add_body(section: Section, text: str) -> None:
     section.blocks.append(text)
 
 
-def continues(previous: str, text: str) -> bool:
-    if previous.startswith("#") or not text[:1].islower():
-        return False
-    return previous.rstrip()[-1:] not in '.!?:"\u201d\u2026'
-
-
-def slug(title: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9 ]", "", normalise(title))
-    return "_".join(cleaned.split())
-
-
 def convert(xml_path: Path) -> dict[str, str]:
     """Convert the committed page geometry into one markdown file per section."""
     cards = snapshot_cards()
@@ -848,10 +563,10 @@ def convert(xml_path: Path) -> dict[str, str]:
     vocabulary = document_vocabulary(pages)
 
     for number, lines in enumerate(pages, start=1):
-        for column in columns(drop_furniture(lines, number)):
-            for para in paragraphs(column, number):
+        for column in columns(drop_furniture(lines, number, LAYOUT), LAYOUT):
+            for para in paragraphs(column, number, LAYOUT):
                 where = f"page {number}"
-                text = resolve_icons(para_text(para, vocabulary), cards, where)
+                text = resolve_icons(para_text(para, vocabulary, LAYOUT), cards, where)
                 kind = classify(para)
                 if kind == "h1":
                     sections.append(new_section(normalise(text), first=not sections))
@@ -989,28 +704,11 @@ def check_structure(sections: list[Section]) -> None:
 # --------------------------------------------------------------------------
 
 
-def extract_geometry(pdf: Path) -> None:
-    """Regenerate the committed page geometry from a PDF."""
-    try:
-        subprocess.run(
-            ["pdftotext", "-bbox-layout", str(pdf), str(RAW_XML)],
-            check=True,
-            capture_output=True,
-        )
-    except FileNotFoundError:
-        raise ConversionError(
-            "pdftotext is not on PATH. It ships with poppler-utils, and is "
-            "needed only when regenerating raw/faq.bbox.xml from a PDF."
-        ) from None
-    except subprocess.CalledProcessError as error:
-        raise ConversionError(f"pdftotext failed: {error.stderr.decode()}") from None
-    print(f"wrote {RAW_XML.relative_to(REPO_ROOT)}")
-    print(f"  pdf sha256 {hashlib.sha256(pdf.read_bytes()).hexdigest()}")
-
-
 def cmd_convert(args: argparse.Namespace) -> int:
     if args.pdf:
-        extract_geometry(Path(args.pdf))
+        sha256 = extract_geometry(Path(args.pdf), RAW_XML)
+        print(f"wrote {RAW_XML.relative_to(REPO_ROOT)}")
+        print(f"  pdf sha256 {sha256}")
     files = convert(RAW_XML)
     for name in sorted(path.name for path in FAQ_DIR.glob("*.md")):
         if name not in files and name != "SOURCE.md":
@@ -1021,54 +719,13 @@ def cmd_convert(args: argparse.Namespace) -> int:
     return 0
 
 
-def letters(text: str) -> list[str]:
-    """The document reduced to the characters that carry its content.
-
-    Everything the conversion is allowed to change is discarded: whitespace,
-    the icon tokens it inserts, the hyphens it decides about at a line break,
-    the list markers it rewrites. What is left is what must survive intact.
-    """
-    text = re.sub(r"\[[a-z_0-9]+\]", "", text).replace(BULLET, "")
-    return sorted(char for char in normalise(text).lower() if char.isalnum())
-
-
-def check_completeness(files: dict[str, str], pages: list[list[Line]]) -> str | None:
-    """Check that the conversion says everything the page geometry says.
-
-    Byte-comparing a re-conversion proves the converter is deterministic, and
-    the ordering invariants prove the columns were read in the right order.
-    Neither would notice text quietly going missing -- a line dropped as
-    furniture, a paragraph lost to a bad column split. This counts every
-    character on both sides.
-    """
-    source = "".join(
-        word.text
-        for number, lines in enumerate(pages, start=1)
-        for line in drop_furniture(lines, number)
-        for word in line.words
-    )
-    converted = "".join(
-        body for name, body in files.items() if name != "README.md"
-    )
-    expected, actual = letters(source), letters(converted)
-    if expected == actual:
-        return None
-
-    missing = collections.Counter(expected) - collections.Counter(actual)
-    extra = collections.Counter(actual) - collections.Counter(expected)
-    return (
-        f"the conversion has {len(actual)} content characters where the page "
-        f"geometry has {len(expected)}"
-        + (f"; missing {dict(missing.most_common(5))}" if missing else "")
-        + (f"; extra {dict(extra.most_common(5))}" if extra else "")
-    )
-
-
 def cmd_verify(args: argparse.Namespace) -> int:
     problems: list[str] = []
     files = convert(RAW_XML)
 
-    incomplete = check_completeness(files, read_pages(RAW_XML))
+    # The README is the converter's own index, not the document's text.
+    converted = [body for name, body in files.items() if name != "README.md"]
+    incomplete = check_completeness(converted, read_pages(RAW_XML), LAYOUT)
     if incomplete:
         problems.append(incomplete)
 
@@ -1086,7 +743,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
     for name, body in sorted(files.items()):
         if GLYPH in body:
             problems.append(f"{name}: an unresolved glyph sentinel survived")
-        if any(0xE000 <= ord(char) <= 0xF8FF for char in body):
+        if any(is_private_use(char) for char in body):
             problems.append(f"{name}: a private-use codepoint survived")
 
     if problems:

@@ -97,6 +97,17 @@ is in there.
 `scripts/ffg-faq.py`, standard library only. `convert` reads the committed
 geometry; `--pdf` regenerates it and is the only path that needs poppler.
 
+The work is split across two files. Everything in the list below that doesn't
+depend on this document lives in `scripts/ffg_geometry.py`, which other
+Fantasy Flight document converters share: reading the geometry, columns,
+paragraphs, line merging, hyphen rejoining, heading detection, the `Æ`/`=`
+bullet markers and the completeness check. `ffg-faq.py` supplies this
+document's measurements to it as a `Layout`: the furniture threshold and
+footer text, the heading line heights, the gutter, baseline and glyph-gap
+thresholds, and the icon codepoint map. It keeps everything that is the FAQ's
+own: product-symbol resolution and its override tables, the icon legend, and
+the Q&A and rules-numbering structure checks.
+
 **Reading order is the whole problem.** The document is two columns (three on
 the icon-legend page), and `pdftotext` on its own gets the Q&A pages wrong in
 the worst possible way: it emits question, question, answer, answer, so every
@@ -286,6 +297,36 @@ Pages were also read against the rendered PDF while the converter was written:
 product symbol was settled. The mechanical checks above are what cover the
 rest, and they are stronger than a read for content — a reader does not notice
 a missing character in 138,672 of them.
+
+## Card errata are already in the snapshot — but verify per card, not wholesale
+
+The Card Errata section of [`Notes_and_Errata.md`](Notes_and_Errata.md) was
+cross-checked against the pinned card snapshot in full on 2026-08-22 — all 103
+entries, 156 cards, the whole snapshot rather than the implemented corpus
+(#751). ArkhamDB applies card errata to its text, but **not reliably**: 12
+cards still carry pre-errata wording, and three of those are half-applied,
+where the quoted fragment landed and a leftover clause survived beside it.
+
+What that means when you look a card up:
+
+- **Read the card's rulings file, not just its text.** `../arkhamdb-faq/` is a
+  second, near-complete errata channel: 148 of the 156 errata'd cards carry the
+  erratum verbatim in their own file or on their sibling face, with the FAQ
+  version attached. That is why the project-level directive says to read both.
+- **Neither `errata_date` nor the rulings boilerplate proves anything was
+  applied.** The snapshot's `errata_date` is populated only for player-card
+  errata rounds, so 30 correctly-errata'd cards carry none at all, while 10 of
+  the 12 divergent ones do carry one. The rulings files claim *"the ArkhamDB
+  text has been edited to contain this erratum"* on every divergent card. Both
+  signals mark that an erratum exists; only the text says whether it landed.
+- **The pipeline deliberately has no errata-application step.** Reading both
+  sources already surfaces what matters, and patching the corpus would diverge
+  it from the vendored upstream that [`../arkhamdb-snapshot/SOURCE.md`](../arkhamdb-snapshot/SOURCE.md)
+  rests on.
+
+The per-card verdict table and the 12 divergences are in
+<https://github.com/talelburg/eldritch/issues/751>. A snapshot refresh
+invalidates the check.
 
 ## Refreshing
 
