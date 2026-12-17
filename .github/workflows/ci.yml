@@ -12,14 +12,27 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
 
+# A newer push cancels a branch's older run, except on `main`: there every sha
+# needs its own `eldritch-<sha>` release artifact for `scripts/deploy.sh`, and
+# two quick merges must each run to completion so a semantic conflict between
+# two individually green PRs shows up.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Every job has a `timeout-minutes`: the default is 360, so a hung headless
+# Firefox would otherwise burn six hours. 30 everywhere, 45 for `wasm-build` and
+# `release`, the two jobs that run `trunk build --release`.
+#
+# Every cargo invocation is `--locked`, trunk's and wasm-pack's included, so a
+# `Cargo.toml` edit without its lockfile fails rather than re-resolving
+# silently. `cargo fmt` is the exception: it resolves nothing and rejects the
+# flag. `scripts/ci-local.sh` invokes each job the same way.
 jobs:
   fmt:
     name: fmt
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       # actions-rust-lang/setup-rust-toolchain reads rust-toolchain.toml and
@@ -30,35 +43,39 @@ jobs:
   clippy:
     name: clippy
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   test:
     name: test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --all --all-features
+      - run: cargo test --locked --all --all-features
 
   doc:
     name: doc
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
       - uses: Swatinem/rust-cache@v2
-      - run: cargo doc --workspace --no-deps --all-features
+      - run: cargo doc --locked --workspace --no-deps --all-features
 
   wasm-build:
     name: wasm-build
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -75,19 +92,29 @@ jobs:
         working-directory: crates/web
         # `trunk build` fetches wasm-bindgen + wasm-opt from GitHub releases
         # at build time; a transient release-CDN 504 (#196) must not redden
-        # CI. Retry with backoff so an in-run blip is absorbed.
+        # CI. Retry with backoff, but only that failure: trunk 0.21.14 reports
+        # any tool-download error (a bad HTTP status or a broken connection)
+        # under `failed downloading release archive`, and any other failure, a
+        # compile error above all, exits on its first attempt.
         run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/trunk-build.log"
           for attempt in 1 2 3; do
-            if trunk build --release; then exit 0; fi
-            echo "::warning::trunk build attempt ${attempt} failed (transient tool download?); retrying in $((attempt * 15))s"
+            if trunk build --release --locked 2>&1 | tee "$log"; then exit 0; fi
+            if ! grep -q 'failed downloading release archive' "$log"; then
+              echo "::error::trunk build failed, and not on a tool download; not retrying"
+              exit 1
+            fi
+            echo "::warning::trunk build attempt ${attempt} failed downloading a tool; retrying in $((attempt * 15))s"
             sleep "$((attempt * 15))"
           done
-          echo "::error::trunk build failed after 3 attempts"
+          echo "::error::trunk build failed downloading a tool after 3 attempts"
           exit 1
 
   wasm-test:
     name: wasm-test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -101,11 +128,12 @@ jobs:
           tool: wasm-pack@0.15.0
       # The runner kills the browser when the whole suite outlasts its timeout,
       # 20 s by default, which the suite can take here. `scripts/ci-local.sh`
-      # sets the same value.
+      # sets the same value. Arguments after the crate path pass through to
+      # `cargo test`, which is how `--locked` reaches it.
       - name: Headless wasm tests
         env:
           WASM_BINDGEN_TEST_TIMEOUT: 80
-        run: wasm-pack test --headless --firefox crates/web
+        run: wasm-pack test --headless --firefox crates/web --locked
 
   # The `clippy` job lints the host target, so `#[cfg(target_arch =
   # "wasm32")]` code (the whole transport, the wasm reader, the debug
@@ -116,11 +144,12 @@ jobs:
   wasm-clippy:
     name: wasm-clippy
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings
+      - run: cargo clippy --locked -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings
 
   # The deployable build (#1226): the release `server` binary, the release
   # client bundle and the server's migrations, tarred so the binary keeps its
@@ -133,6 +162,7 @@ jobs:
     # Pinned to the box's OS: the binary links glibc dynamically (sqlx bundles
     # libsqlite3), so a newer `ubuntu-latest` could build one the box can't run.
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     env:
       # Compiled into both the server and the wasm bundle through
       # `protocol::build_id()`; an unstamped bundle reports "dev" and #583 reads
@@ -152,13 +182,20 @@ jobs:
         working-directory: crates/web
         # Same retry as `wasm-build`: trunk fetches wasm-bindgen and wasm-opt
         # at build time, and a release-CDN blip must not cost the artifact.
+        # Only a tool-download failure is retried.
         run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/trunk-build.log"
           for attempt in 1 2 3; do
-            if trunk build --release; then exit 0; fi
-            echo "::warning::trunk build attempt ${attempt} failed (transient tool download?); retrying in $((attempt * 15))s"
+            if trunk build --release --locked 2>&1 | tee "$log"; then exit 0; fi
+            if ! grep -q 'failed downloading release archive' "$log"; then
+              echo "::error::trunk build failed, and not on a tool download; not retrying"
+              exit 1
+            fi
+            echo "::warning::trunk build attempt ${attempt} failed downloading a tool; retrying in $((attempt * 15))s"
             sleep "$((attempt * 15))"
           done
-          echo "::error::trunk build failed after 3 attempts"
+          echo "::error::trunk build failed downloading a tool after 3 attempts"
           exit 1
       - name: Package
         run: |

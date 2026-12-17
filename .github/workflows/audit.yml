@@ -1,0 +1,48 @@
+name: audit
+
+# Checks the locked dependency tree against the RustSec advisory database with
+# `cargo deny check advisories` (#589). The server is internet-facing, so a new
+# advisory against something it ships should reach us. Configured by the root
+# `deny.toml`, which holds only `[advisories]`; bans and licenses are #1555.
+#
+# Not one of ci.yml's seven jobs and not a required check. On a schedule an
+# advisory published today surfaces as a red run and GitHub's failure email; on
+# a pull request it runs only when the dependency tree (or this audit) changes,
+# so an advisory published today never reddens a PR that touches no dependency.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  pull_request:
+    paths:
+      - Cargo.lock
+      - "**/Cargo.toml"
+      # The audit's own definition, so the PR that changes it runs it:
+      # `workflow_dispatch` only reaches a workflow already on the default
+      # branch.
+      - .github/workflows/audit.yml
+      - deny.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  advisories:
+    name: advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # cargo-deny runs `cargo metadata`, so it needs the pinned toolchain.
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      # Unpinned on purpose: the advisory database's format moves, and an old
+      # cargo-deny can fail to parse a new advisory.
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2.90.19
+        with:
+          tool: cargo-deny
+      - run: cargo deny check advisories
