@@ -519,7 +519,8 @@ fn reject_costs_unpayable_on_an_action(
             ),
             _ => continue,
         };
-        // TODO(#1031): give the take-an-action step a place to pay these costs.
+        // TODO(#1031): a harm or discard cost on an [action] ability needs a
+        // place to be paid before the attacks of opportunity.
         return Err(format!(
             "ActivateAbility: {code}'s {cost} on an [action] ability is not supported yet: it \
              needs {needs} before the attacks of opportunity; it is supported only on \

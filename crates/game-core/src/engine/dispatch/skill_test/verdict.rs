@@ -108,10 +108,9 @@ pub(super) fn apply_result_modifiers_step(
 /// next iteration (that frame is now `last()`); otherwise nothing is pushed and
 /// the loop `continue`s on this frame straight into `CollectResults`.
 ///
-/// The Fight follow-up evaluates its `extra_damage` here, on either outcome,
-/// and an expression the evaluator can't answer comes back as the rejection
-/// the driver returns, rolling the apply back. Any other outcome but `Done` is
-/// returned the same way.
+/// The Fight follow-up evaluates its `extra_damage` here, on either outcome.
+/// A failed Fight's redirected damage is a tail call, so its outcome is the one
+/// this step returns; every other follow-up returns `Done`.
 pub(super) fn apply_follow_up_step(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutcome {
     let follow_up = cx
         .state

@@ -528,8 +528,8 @@ fn triggered_harm_cost(code: &CardCode, ability: &Ability) -> Result<(), Cow<'st
         .iter()
         .any(|cost| matches!(cost, Cost::TakeHarm { .. }))
     {
-        // TODO(#1081): deal the harm through the deal frame with the trigger's
-        // bindings kept.
+        // TODO(#1081): Cost::TakeHarm on a triggered ability needs its harm
+        // dealt through the deal frame with the trigger's bindings kept.
         return Err(format!(
             "{code}'s Cost::TakeHarm on a triggered ability is not supported yet; it is \
              supported only on an activated ability"
@@ -597,7 +597,7 @@ fn payable_play_cost(play_cost: Option<i8>, code: &CardCode) -> Result<u8, Cow<'
     match play_cost {
         // A negative cost is ArkhamDB's X sentinel, never a real price;
         // `u8::try_from` would silently make it free, so it rejects here.
-        // TODO(#577): X needs a player-chosen amount.
+        // TODO(#577): an X cost needs a player-chosen amount.
         Some(cost) => u8::try_from(cost).map_err(|_| {
             Cow::from(format!(
                 "PlayCard: {code} has an X cost, which is not yet modeled: X needs a \

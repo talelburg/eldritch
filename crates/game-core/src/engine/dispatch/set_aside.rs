@@ -133,7 +133,7 @@ pub(crate) fn put_set_aside_card_into_play(
         // path.
         ref kind => EngineOutcome::Rejected {
             reason: format!(
-                "put_set_aside_card_into_play: putting a set-aside {kind:?} ({code}) into play \
+                "putting a set-aside {kind:?} ({code}) into play \
                  is not supported yet; only a location, an enemy or an asset can be"
             )
             .into(),

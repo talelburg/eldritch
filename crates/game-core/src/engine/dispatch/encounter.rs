@@ -410,7 +410,7 @@ fn spawn_enemy(
             // ("Spawn - Any empty location.") would place the enemy at the one
             // location guaranteed not to be empty and engage the drawer. Loud
             // refusal, matching how `PlayCard` treats an unimplemented card.
-            // TODO(#670): the clause needs a modelled SpawnLocation variant and
+            // TODO(#670): an unmodelled spawn clause needs a SpawnLocation variant and
             // the spawning investigator's choice among valid locations.
             return EngineOutcome::Rejected {
                 reason: format!(

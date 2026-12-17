@@ -1034,8 +1034,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             amount,
             direct,
         } => {
-            let n = u8::try_from(eval_int_expr(cx.state, cx.cards, &eval_ctx, amount).max(0))
-                .unwrap_or(u8::MAX);
+            let n = eval_count(cx.state, cx.cards, &eval_ctx, amount);
             deal_effect(cx, &eval_ctx, *kind, *target, n, *direct)
         }
         Effect::DealDamageToEnemy { target, amount } => {
@@ -1454,8 +1453,7 @@ fn draw_cards_effect(
     target: InvestigatorTarget,
     count: &IntExpr,
 ) -> EngineOutcome {
-    let count =
-        u8::try_from(eval_int_expr(cx.state, cx.cards, eval_ctx, count).max(0)).unwrap_or(u8::MAX);
+    let count = eval_count(cx.state, cx.cards, eval_ctx, count);
     if count == 0 {
         return EngineOutcome::Done;
     }
@@ -1783,13 +1781,13 @@ pub(crate) fn eval_condition(
             }
         }
         Condition::Native { tag } => {
-            let predicate = reg.native_condition_for(tag).unwrap_or_else(|| {
-                panic!(
+            let Some(predicate) = reg.native_condition_for(tag) else {
+                unreachable!(
                     "eval_condition: Native condition {tag:?} must have a registered predicate, \
                      as every_referenced_native_tag_resolves_in_its_own_namespace proves for \
                      every corpus tag"
                 )
-            });
+            };
             predicate(state, eval_ctx)
         }
     }
@@ -1851,6 +1849,16 @@ fn eval_quantity(
         }
     };
     i8::try_from(n).unwrap_or(i8::MAX)
+}
+
+/// [`eval_int_expr`] as a count of things to deal, draw or place: a negative value is 0.
+fn eval_count(
+    state: &GameState,
+    cards: &CardRegistry,
+    eval_ctx: &EvalContext,
+    expr: &IntExpr,
+) -> u8 {
+    u8::try_from(eval_int_expr(state, cards, eval_ctx, expr).max(0)).unwrap_or(u8::MAX)
 }
 
 /// Resolve an [`IntExpr`] against the current state for `controller`.
@@ -2447,8 +2455,7 @@ fn apply_place_doom_on_current_agenda(
     count: &IntExpr,
     may_advance: bool,
 ) -> EngineOutcome {
-    let n =
-        u8::try_from(eval_int_expr(cx.state, cx.cards, eval_ctx, count).max(0)).unwrap_or(u8::MAX);
+    let n = eval_count(cx.state, cx.cards, eval_ctx, count);
     if n == 0 {
         return EngineOutcome::Done;
     }
