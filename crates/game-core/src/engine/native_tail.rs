@@ -26,6 +26,14 @@ impl StackMark {
         }
     }
 
+    // PROTOTYPE (card 19 slice 3a)
+    /// The stack index the mark stood at, lifted by one if an ending was
+    /// inserted at the bottom since: where a frame popped just before the mark
+    /// goes back, beneath everything pushed since.
+    pub(crate) fn slot(self, state: &GameState) -> usize {
+        self.len + usize::from(!self.ending_latched && state.ending.is_some())
+    }
+
     /// The stack index of the first frame pushed since the mark that starts a
     /// deferral, if any: the frame a deferred tail parks beneath.
     ///

@@ -4,6 +4,7 @@
 use crate::card_registry::CardRegistry;
 use crate::engine::board::{self, NotLeft};
 use crate::engine::dispatch::emit::TimingEvent;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{act_agenda, cursor, emit, engagement, trigger_scan};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
@@ -224,16 +225,19 @@ fn has_weakness_game_end_ability(
 /// The cursor advances *before* the emit: the emit only queues (ADR 0003), so
 /// its frames must land above a frame that is already pointing at its own tail.
 pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
-    let frame = cx.state.continuations.top_mut::<EliminationFrame>();
+    step_owned(cx, step_elimination)
+}
+
+// PROTOTYPE (card 19 slice 3a): the owned-frame driver.
+fn step_elimination(cx: &mut Cx, mut frame: EliminationFrame) -> Step<EliminationFrame> {
     let investigator = frame.investigator;
     match frame.step {
         EliminationStep::FireWeaknessGameEnd => {
-            frame.step = EliminationStep::RunSteps;
             emit::queue_event(cx, &TimingEvent::EliminationGameEnd { investigator });
-            EngineOutcome::Done
+            frame.step = EliminationStep::RunSteps;
+            Step::Keep(frame)
         }
         EliminationStep::RunSteps => {
-            cx.state.continuations.pop_expect::<EliminationFrame>();
             // Step 0's tail — "Then, remove those weaknesses from the game" —
             // is step 1's threat-area partition. We read "those weaknesses" as
             // the ones with a "when the game ends" ability; no ruling
@@ -241,7 +245,7 @@ pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
             // enemy weakness, which no player controls, stays in play.
             run_elimination_steps(cx, investigator);
             check_all_eliminated(cx);
-            EngineOutcome::Done
+            Step::Done(EngineOutcome::Done)
         }
     }
 }

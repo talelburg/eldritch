@@ -22,7 +22,8 @@ use card_dsl::dsl::Cost;
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
-use crate::engine::dispatch::{cards, choice, prompt};
+use crate::engine::dispatch::step::{step_owned, Step};
+use crate::engine::dispatch::{cards, choice};
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::state::{CardCode, GameState, HandDiscardCostFrame, Investigator, InvestigatorId};
@@ -73,22 +74,23 @@ pub(super) fn park(cx: &mut Cx, investigator: InvestigatorId, code: &CardCode, c
 /// gate in that case, and nothing pays a cost between the gate and here, so the
 /// rejection rolls back an engine fault rather than a player's choice.
 pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
-    let HandDiscardCostFrame { investigator, code } = cx
-        .state
-        .continuations
-        .top_expect::<HandDiscardCostFrame>()
-        .clone();
-    let candidates = candidates(cx.state, cx.cards, investigator);
+    step_owned(cx, step)
+}
+
+// PROTOTYPE (card 19 slice 3a): the owned-frame driver.
+fn step(cx: &mut Cx, frame: HandDiscardCostFrame) -> Step<HandDiscardCostFrame> {
+    let candidates = candidates(cx.state, cx.cards, frame.investigator);
     match choice::resolve_choice_count(candidates.len(), cx.state.interactive_acknowledge) {
-        choice::ChoiceResolution::Empty => EngineOutcome::Rejected {
+        choice::ChoiceResolution::Empty => Step::Done(EngineOutcome::Rejected {
             reason: format!(
-                "{code}'s discard-a-card-from-hand cost: {investigator:?} has no card in hand \
-                 that is not a weakness"
+                "{}'s discard-a-card-from-hand cost: {:?} has no card in hand \
+                 that is not a weakness",
+                frame.code, frame.investigator,
             )
             .into(),
-        },
-        choice::ChoiceResolution::Auto(i) => pay(cx, investigator, candidates[i]),
-        choice::ChoiceResolution::Suspend => prompt::suspend(cx.state, cx.cards),
+        }),
+        choice::ChoiceResolution::Auto(i) => pay(cx, frame, candidates[i]),
+        choice::ChoiceResolution::Suspend => Step::Suspend(frame),
     }
 }
 
@@ -121,37 +123,42 @@ pub(super) fn request(
 /// card and pops the frame, exposing the effect beneath. A pick out of range,
 /// or a response of another kind, rejects with nothing changed.
 pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let investigator = cx
-        .state
-        .continuations
-        .top_expect::<HandDiscardCostFrame>()
-        .investigator;
+    step_owned(cx, |cx, frame| resume_owned(cx, frame, response))
+}
+
+// PROTOTYPE (card 19 slice 3a): the resume, rerouted through the same
+// pop-and-hand-over as the loop. A rejection drops the frame; the apply's
+// snapshot rollback puts it back.
+fn resume_owned(
+    cx: &mut Cx,
+    frame: HandDiscardCostFrame,
+    response: &InputResponse,
+) -> Step<HandDiscardCostFrame> {
     let InputResponse::PickSingle(OptionId(i)) = response else {
-        return EngineOutcome::Rejected {
+        return Step::Done(EngineOutcome::Rejected {
             reason: format!(
                 "ResolveInput: a discard-a-card-from-hand cost expects PickSingle, got {response:?}"
             )
             .into(),
-        };
+        });
     };
-    let candidates = candidates(cx.state, cx.cards, investigator);
+    let candidates = candidates(cx.state, cx.cards, frame.investigator);
     let Some(&hand_index) = candidates.get(*i as usize) else {
-        return EngineOutcome::Rejected {
+        return Step::Done(EngineOutcome::Rejected {
             reason: format!(
                 "ResolveInput: discard-a-card-from-hand option {i} out of range (0..{})",
                 candidates.len()
             )
             .into(),
-        };
+        });
     };
-    pay(cx, investigator, hand_index)
+    pay(cx, frame, hand_index)
 }
 
-/// Discard the chosen card and pop the frame.
-fn pay(cx: &mut Cx, investigator: InvestigatorId, hand_index: u8) -> EngineOutcome {
-    cx.state.continuations.pop_expect::<HandDiscardCostFrame>();
-    cards::discard_from_hand(cx, investigator, usize::from(hand_index));
-    EngineOutcome::Done
+/// Discard the chosen card, consuming the frame.
+fn pay(cx: &mut Cx, frame: HandDiscardCostFrame, hand_index: u8) -> Step<HandDiscardCostFrame> {
+    cards::discard_from_hand(cx, frame.investigator, usize::from(hand_index));
+    Step::Done(EngineOutcome::Done)
 }
 
 /// The hand indices of `investigator`'s cards the cost may discard — every one
