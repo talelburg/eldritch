@@ -27,6 +27,12 @@
 //! in hand are not on it at all — they are not on the board — and the trigger
 //! scan adds them itself.
 //!
+//! **Every card, not just the board's.** `every_card` walks every card the
+//! state holds — in play, in every deck, hand and pile, in the whole act and
+//! agenda decks, and in limbo — with its `Whereabouts`. `every_card` reads
+//! `walk` for the cards in play, and it is what the playout net's card
+//! conservation counts.
+//!
 //! # Finding an instance
 //!
 //! [`find_instance`] and [`find_instance_mut`] answer *"where is the card with
@@ -65,6 +71,9 @@
 //! [`discard_from_play`](crate::engine::NativeCx::discard_from_play).
 
 mod leave_play;
+mod whereabouts;
+
+pub(crate) use whereabouts::every_card;
 
 pub(crate) use leave_play::{
     discard_drawn_card, discard_from_play, discard_from_play_on_elimination,

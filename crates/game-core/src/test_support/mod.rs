@@ -32,6 +32,7 @@ mod lookup;
 mod mock_registry;
 mod native;
 mod options;
+mod playout;
 mod scenario;
 mod seat;
 mod session;
@@ -267,6 +268,10 @@ pub use fixtures::{
 pub use lookup::{play_in_progress, BoardLookup};
 pub use mock_registry::MockRegistry;
 pub use native::run_native;
+pub use playout::{
+    pick_distinct, play, Failure, Invariant, Playout, PlayoutConfig, PlayoutStart, Reach,
+    SetupInputs,
+};
 pub use scenario::{roster_entry, seat_roster};
 pub use seat::{clues, damage, doom, exhausted, horror, seat, uses, CardSetup, Seat, SeatCard};
 pub use session::TestSession;

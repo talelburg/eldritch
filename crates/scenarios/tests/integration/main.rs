@@ -12,5 +12,6 @@ mod st7_result_order;
 mod test_registries;
 mod the_gathering;
 mod the_gathering_default_decks;
+mod the_gathering_playouts;
 mod the_gathering_resolutions;
 mod the_gathering_symbols;

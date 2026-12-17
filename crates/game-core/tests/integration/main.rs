@@ -42,6 +42,7 @@ mod on_skill_test_resolution;
 mod open_turn_builder;
 mod phase_boundaries;
 mod player_order;
+mod playout;
 mod reaction_windows;
 mod redetermination;
 mod registries_per_apply;
