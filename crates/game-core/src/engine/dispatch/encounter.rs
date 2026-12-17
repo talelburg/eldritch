@@ -10,6 +10,7 @@ use crate::card_registry::CardRegistry;
 use crate::engine::board;
 use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::hunters::PreyResolution;
+use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{choice, cursor, engagement, hunters, prompt, reaction_windows};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
@@ -688,8 +689,8 @@ pub(super) fn resume_encounter_draw(cx: &mut Cx, response: &InputResponse) -> En
 ///   `surge_pending` for the next step, and pushes the card's disposition + Revelation frames for the loop to resolve. The
 ///   [`EncounterCard`](crate::state::Continuation::EncounterCard) disposal re-exposes this
 ///   `PlayerDraw` frame, so the chain continues here.
-/// - Otherwise (resumed, no pending surge) the chain is over: pop this frame and
-///   [`advance_encounter_draw`] moves the loop to the next drawer / opens the
+/// - Otherwise (resumed, no pending surge) the chain is over: spend this frame
+///   and [`advance_encounter_draw`] moves the loop to the next drawer / opens the
 ///   post-1.4 window.
 ///
 /// Never awaits input itself (mirrors
@@ -697,53 +698,54 @@ pub(super) fn resume_encounter_draw(cx: &mut Cx, response: &InputResponse) -> En
 /// a draw may suspend on a spawn-engagement tie or reject — propagated to the
 /// caller.
 pub(super) fn drive_player_draw(cx: &mut Cx) -> EngineOutcome {
-    let PlayerDrawFrame {
-        investigator,
-        chain_count,
-        surge_pending,
-    } = *cx.state.continuations.top_expect::<PlayerDrawFrame>();
-    if chain_count == 0 || surge_pending {
-        draw_encounter_card_into_frame(cx, investigator)
+    step_owned(cx, step_player_draw)
+}
+
+/// [`drive_player_draw`] on the frame it was handed (ADR 0025).
+fn step_player_draw(cx: &mut Cx, frame: PlayerDrawFrame) -> Step<PlayerDrawFrame> {
+    if frame.chain_count == 0 || frame.surge_pending {
+        draw_encounter_card_into_frame(cx, frame)
     } else {
-        // Chain over: drop this drawer's PlayerDraw frame and advance the loop.
-        cx.state.continuations.pop_expect::<PlayerDrawFrame>();
-        advance_encounter_draw(cx)
+        // Chain over: the drawer's PlayerDraw frame is spent; advance the loop.
+        Step::Done(advance_encounter_draw(cx))
     }
 }
 
 /// Draw one card into an
 /// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
 /// frame for the global `drive` loop to resolve. The shared per-card prelude of
-/// the Mythos surge chain: bump the topmost
+/// the Mythos surge chain: enforce [`MAX_SURGE_CHAIN`] on the drawer's
 /// [`Continuation::PlayerDraw`](crate::state::Continuation::PlayerDraw)
-/// frame's `chain_count`, enforce
-/// [`MAX_SURGE_CHAIN`], [`draw_encounter_top`], record the
-/// drawn card's `surge` bit back onto the `PlayerDraw` frame (so the next
-/// [`drive_player_draw`] step knows whether to draw again), then push the card's
-/// disposition + Revelation frames via [`resolve_encounter_card`]. Returns its
-/// outcome (`Done` with frames pushed, or a registry/empty-deck reject).
-/// An empty deck and discard rejects only on the chain's first card; past
-/// it, the draw panics as malformed scenario data.
+/// frame, [`draw_encounter_top`], bump the frame's `chain_count`, record the
+/// drawn card's `surge` bit on it (so the next [`drive_player_draw`] step
+/// knows whether to draw again), then push the card's disposition +
+/// Revelation frames via [`resolve_encounter_card`] and keep the frame beneath
+/// them. An empty deck and discard on the chain's first card is a
+/// [`Step::Reject`], with the frame put back as it was found; past the first
+/// card, it panics as malformed scenario data.
 ///
 /// Called only by [`drive_player_draw`] — the first draw and every surge
 /// re-draw of a drawer's chain (including after a mid-chain engagement tie
-/// resolves and the `PlayerDraw` frame is re-exposed). The `PlayerDraw` frame is
-/// on top, with drawer `investigator`.
+/// resolves and the `PlayerDraw` frame is re-exposed).
 ///
-/// # Mid-chain rejection note
+/// # Rejects after the draw
 ///
-/// A reject after the draw is fully rolled back: `apply_via` restores the
-/// pre-apply snapshot (deck, discard, RNG) on `Rejected`, so the drawn card
-/// returns to `encounter_deck` — the draw-before-validate ordering only
-/// matters on non-rejecting paths.
-fn draw_encounter_card_into_frame(cx: &mut Cx, investigator: InvestigatorId) -> EngineOutcome {
+/// An unknown card code, or a card type no encounter deck holds, rejects only
+/// after the card has left the deck, so it is a
+/// [`Step::Done`]`(Rejected)` that spends the frame rather than a
+/// [`Step::Reject`] (ADR 0025). `apply_via` restores the pre-apply snapshot
+/// (deck, discard, RNG, the stack) on `Rejected`, so the drawn card returns to
+/// `encounter_deck` and the frame to the stack.
+fn draw_encounter_card_into_frame(
+    cx: &mut Cx,
+    mut frame: PlayerDrawFrame,
+) -> Step<PlayerDrawFrame> {
     let reg = cx.cards;
+    let investigator = frame.investigator;
 
-    // Bump + cap-check the live chain position. The drawer's `PlayerDraw` frame
-    // is on top (its card-resolution frames are pushed above it next).
-    let frame = cx.state.continuations.top_mut::<PlayerDrawFrame>();
-    frame.chain_count += 1;
-    let chain_count = frame.chain_count;
+    // Cap-check the chain position this draw takes. The bump itself waits
+    // until the draw succeeds, so an empty deck rejects with the frame as found.
+    let chain_count = frame.chain_count + 1;
     if chain_count > MAX_SURGE_CHAIN {
         unreachable!(
             "Mythos draw chain exceeded MAX_SURGE_CHAIN ({}) for \
@@ -758,10 +760,11 @@ fn draw_encounter_card_into_frame(cx: &mut Cx, investigator: InvestigatorId) -> 
 
     // Step 1: Draw the card from the encounter deck.
     let Some(code) = draw_encounter_top(cx) else {
-        if chain_count == 1 {
-            return EngineOutcome::Rejected {
-                reason: "DrawEncounterCard: encounter deck and discard both empty".into(),
-            };
+        if frame.chain_count == 0 {
+            return Step::Reject(
+                frame,
+                "DrawEncounterCard: encounter deck and discard both empty".into(),
+            );
         }
         unreachable!(
             "Mythos draw chain hit empty encounter deck AND empty discard for \
@@ -778,29 +781,30 @@ fn draw_encounter_card_into_frame(cx: &mut Cx, investigator: InvestigatorId) -> 
         );
     };
 
+    frame.chain_count = chain_count;
+
     let Some(metadata) = reg.metadata_for(&code) else {
-        return EngineOutcome::Rejected {
+        return Step::Done(EngineOutcome::Rejected {
             reason: format!("DrawEncounterCard: unknown card code: {code:?}").into(),
-        };
+        });
     };
 
-    // Record this card's `surge` bit back onto the PlayerDraw frame: the next
+    // Record this card's `surge` bit on the PlayerDraw frame: the next
     // `drive_player_draw` step reads it to decide whether to draw again (surge)
-    // or end the chain. Still the top frame — the draw only mutated the deck,
-    // pushing nothing above it.
-    let surges = metadata.surge();
-    cx.state
-        .continuations
-        .top_mut::<PlayerDrawFrame>()
-        .surge_pending = surges;
+    // or end the chain.
+    frame.surge_pending = metadata.surge();
 
     // Step 2 is "Check for the peril keyword on the drawn card."
     // TODO(#139): while a peril card resolves, the other investigators cannot
     // play cards, trigger abilities, or commit to the drawer's skill tests.
 
     // Step 3 + 4: Push the disposition + Revelation frames; the `drive` loop
-    // resolves them, then disposes of the card.
-    resolve_encounter_card(cx, investigator, code, metadata, Owner::EncounterDeck)
+    // resolves them, then disposes of the card and re-exposes the frame kept
+    // beneath them.
+    match resolve_encounter_card(cx, investigator, code, metadata, Owner::EncounterDeck) {
+        EngineOutcome::Done => Step::Keep(frame),
+        outcome => Step::Done(outcome),
+    }
 }
 
 /// Advance the encounter-draw loop after a completed chain: drop the just-finished
