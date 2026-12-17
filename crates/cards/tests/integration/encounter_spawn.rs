@@ -133,7 +133,7 @@ fn revealing_flesh_eater_spawns_at_the_attic_engaged_with_drawer() {
     );
     let enemy = state.enemies.values().next().unwrap();
     assert_eq!(enemy.current_location, Some(attic));
-    assert_eq!(enemy.engaged_with, Some(INV));
+    assert_eq!(state.engaged_investigator(enemy.id), Some(INV));
 
     // Enemy is NOT in encounter_discard (enemies stay in play; only
     // treacheries discard after Revelation).
@@ -172,7 +172,8 @@ fn revealing_flesh_eater_with_two_investigators_at_the_attic_suspends_for_lead_p
     assert_no_event!(session.events(), Event::EnemyEngaged { .. });
     let enemy = state.enemies.values().next().expect("enemy placed");
     assert_eq!(
-        enemy.engaged_with, None,
+        state.engaged_investigator(enemy.id),
+        None,
         "engagement deferred until the lead picks",
     );
 }

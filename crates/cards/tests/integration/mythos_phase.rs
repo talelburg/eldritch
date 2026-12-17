@@ -238,7 +238,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     );
     let enemy = state.enemies.values().next().unwrap();
     assert_eq!(enemy.current_location, Some(ATTIC_ID));
-    assert_eq!(enemy.engaged_with, Some(INV1));
+    assert_eq!(state.engaged_investigator(enemy.id), Some(INV1));
     assert!(
         !state
             .encounter_discard
@@ -295,7 +295,11 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
         .values()
         .next()
         .expect("enemy placed");
-    assert_eq!(enemy.engaged_with, None, "engagement deferred");
+    assert_eq!(
+        suspended.state().engaged_investigator(enemy.id),
+        None,
+        "engagement deferred"
+    );
     // The cursor is unchanged — still mid-chain for inv1.
     assert_eq!(suspended.state().current_encounter_drawer(), Some(INV1));
 
@@ -313,7 +317,7 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
         .next()
         .expect("enemy still placed");
     assert_eq!(
-        enemy.engaged_with,
+        resumed.state().engaged_investigator(enemy.id),
         Some(INV2),
         "the lead's pick is now engaged",
     );

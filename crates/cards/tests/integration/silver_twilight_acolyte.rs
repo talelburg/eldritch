@@ -96,7 +96,10 @@ fn drawn_by_the_draw_action_it_spawns_engaged_with_its_bearer() {
     );
     let acolyte = spawned_acolyte(&session);
     assert_eq!(acolyte.current_location, Some(HERE));
-    assert_eq!(acolyte.engaged_with, Some(bearer));
+    assert_eq!(
+        session.state().engaged_investigator(acolyte.id),
+        Some(bearer)
+    );
     assert_eq!(acolyte.owner, Owner::Investigator(bearer));
 }
 
@@ -345,7 +348,7 @@ fn readied_beside_only_the_other_investigator_it_engages_no_one() {
         .session();
     let session = draw_the_acolyte(session, bearer);
     let acolyte = spawned_acolyte(&session).id;
-    assert_eq!(spawned_acolyte(&session).engaged_with, Some(bearer));
+    assert_eq!(session.state().engaged_investigator(acolyte), Some(bearer));
 
     let session = session
         .take(&TurnAction::Evade {
@@ -366,7 +369,8 @@ fn readied_beside_only_the_other_investigator_it_engages_no_one() {
     assert!(!enemy.exhausted, "readied in Upkeep");
     assert_eq!(enemy.current_location, Some(HERE));
     assert_eq!(
-        enemy.engaged_with, None,
+        session.state().engaged_investigator(enemy.id),
+        None,
         "the other investigator is ignored"
     );
     let engagements: Vec<_> = session

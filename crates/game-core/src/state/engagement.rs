@@ -65,7 +65,9 @@ impl GameState {
     /// Store `investigator` as `enemy`'s engagement, returning the one it
     /// replaces. Logs nothing: the event-logging exits in
     /// [`crate::engine::dispatch::engagement`] are the production callers, and
-    /// fixtures that seed engagement on a live state are the others.
+    /// fixtures that seed engagement on a live state
+    /// ([`seed_engagement`](crate::test_support::seed_engagement)) are the
+    /// others.
     ///
     /// # Panics
     ///

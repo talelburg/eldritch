@@ -733,11 +733,11 @@ fn a_move_that_defeats_daisy_beside_two_others_leaves_her_enemy_to_the_lead() {
     );
     session.assert_lead_asked_between(agnes, &[agnes, roland]);
     let roland_card = session.state().investigators[&roland].card_anchor();
-    assert_eq!(session.state().enemies[&ENEMY].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(ENEMY), None);
 
     let session = session.pick(roland_card);
 
-    assert_eq!(session.state().enemies[&ENEMY].engaged_with, Some(roland));
+    assert_eq!(session.state().engaged_investigator(ENEMY), Some(roland));
     assert!(
         session.state().investigators[&INV]
             .removed_from_game

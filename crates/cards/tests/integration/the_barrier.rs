@@ -273,7 +273,8 @@ fn the_reverse_resolves_before_the_engagement_is_asked() {
         .expect("the Ghoul Priest is in play");
     assert_eq!(priest.current_location, Some(HALLWAY));
     assert_eq!(
-        priest.engaged_with, None,
+        state.engaged_investigator(priest.id),
+        None,
         "nobody is engaged before the answer"
     );
 }
@@ -313,7 +314,7 @@ fn the_answer_engages_the_chosen_investigator_and_the_act_advances() {
         .values()
         .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
         .expect("the Ghoul Priest is in play");
-    assert_eq!(priest.engaged_with, Some(AGNES));
+    assert_eq!(state.engaged_investigator(priest.id), Some(AGNES));
     assert_eq!(state.act_index, 1, "The Barrier advanced to act 3");
 }
 

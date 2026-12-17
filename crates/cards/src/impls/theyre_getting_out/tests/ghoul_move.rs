@@ -150,7 +150,7 @@ fn ghoul_moving_into_the_investigators_location_engages_on_arrival() {
         "Ghoul stepped Attic -> Hallway"
     );
     assert_eq!(
-        state.enemies[&EnemyId(1)].engaged_with,
+        state.engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(1)),
         "and engaged the investigator standing there"
     );
@@ -175,7 +175,7 @@ fn exhausted_ghoul_moved_into_the_investigators_location_arrives_unengaged() {
         "the evaded Ghoul still moves"
     );
     assert_eq!(
-        state.enemies[&EnemyId(1)].engaged_with,
+        state.engaged_investigator(EnemyId(1)),
         None,
         "but an exhausted unengaged enemy does not engage"
     );

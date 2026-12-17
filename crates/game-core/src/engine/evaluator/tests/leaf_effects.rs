@@ -201,7 +201,7 @@ fn disengage_leaves_an_enemy_engaged_with_another_investigator_engaged() {
 
     session.assert_at_turn_menu(INV);
     assert_eq!(
-        session.state().enemies[&ENEMY].engaged_with,
+        session.state().engaged_investigator(ENEMY),
         Some(InvestigatorId(2)),
         "still engaged with investigator 2",
     );

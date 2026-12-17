@@ -89,7 +89,7 @@ fn it_evades_an_unengaged_non_elite_enemy_at_your_location() {
     );
     let minion = &s.state().enemies[&MINION];
     assert!(minion.exhausted, "the evaded enemy is exhausted");
-    assert_eq!(minion.engaged_with, None);
+    assert_eq!(s.state().engaged_investigator(minion.id), None);
     assert_event!(
         s.events(),
         Event::EnemyEvaded { enemy, investigator } if *enemy == MINION && *investigator == INV
@@ -141,7 +141,11 @@ fn it_evades_an_enemy_engaged_with_you_and_breaks_the_engagement() {
     let s = s.take(&action);
 
     let minion = &s.state().enemies[&MINION];
-    assert_eq!(minion.engaged_with, None, "the engagement is broken");
+    assert_eq!(
+        s.state().engaged_investigator(minion.id),
+        None,
+        "the engagement is broken"
+    );
     assert!(minion.exhausted);
     assert_event_sequence!(
         s.events(),

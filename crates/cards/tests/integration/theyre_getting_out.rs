@@ -198,7 +198,7 @@ fn ghoul_moved_into_the_investigator_engages_then_attacks_next_enemy_phase() {
         "the Ghoul stepped Attic -> Hallway"
     );
     assert_eq!(
-        state.enemies[&GHOUL].engaged_with,
+        state.engaged_investigator(GHOUL),
         Some(INV),
         "and engaged the investigator it arrived on top of"
     );
@@ -565,7 +565,10 @@ fn a_ghoul_moved_beside_two_tied_investigators_asks_the_lead_whom_it_engages() {
 
     let ghoul = &session.state().enemies[&GHOUL];
     assert_eq!(
-        (ghoul.current_location, ghoul.engaged_with),
+        (
+            ghoul.current_location,
+            session.state().engaged_investigator(ghoul.id)
+        ),
         (Some(HALLWAY), None)
     );
     session.assert_lead_asked_between(DAISY, &[DAISY, AGNES]);
@@ -580,7 +583,7 @@ fn the_answer_engages_the_chosen_investigator_and_the_round_continues() {
 
     let session = session.pick(agnes);
 
-    assert_eq!(session.state().enemies[&GHOUL].engaged_with, Some(AGNES));
+    assert_eq!(session.state().engaged_investigator(GHOUL), Some(AGNES));
     assert_event_sequence!(
         session.events(),
         Event::EnemyEngaged {
@@ -621,16 +624,19 @@ fn a_second_ghoul_moves_only_after_the_first_ghouls_tie_is_answered() {
     let session = session.pick(agnes);
     let second = &session.state().enemies[&SECOND_GHOUL];
     assert_eq!(
-        (second.current_location, second.engaged_with),
+        (
+            second.current_location,
+            session.state().engaged_investigator(second.id)
+        ),
         (Some(HALLWAY), None),
         "the second Ghoul moves in, and its own tie is asked in turn"
     );
     assert_eq!(session.prompt().responder, Responder::Lead(DAISY));
 
     let session = session.pick(daisy);
-    assert_eq!(session.state().enemies[&GHOUL].engaged_with, Some(AGNES));
+    assert_eq!(session.state().engaged_investigator(GHOUL), Some(AGNES));
     assert_eq!(
-        session.state().enemies[&SECOND_GHOUL].engaged_with,
+        session.state().engaged_investigator(SECOND_GHOUL),
         Some(DAISY)
     );
     assert_event!(

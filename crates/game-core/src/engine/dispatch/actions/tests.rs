@@ -198,7 +198,7 @@ fn entering_a_location_engages_a_ready_enemy_there() {
         "investigator entered L2",
     );
     assert_eq!(
-        result.state.enemies[&enemy_id].engaged_with,
+        result.state.engaged_investigator(enemy_id),
         Some(inv_id),
         "the ready enemy at the destination must engage the entering investigator",
     );
@@ -224,7 +224,8 @@ fn entering_a_location_does_not_engage_an_exhausted_enemy() {
     let result = session.finish();
 
     assert_eq!(
-        result.state.enemies[&enemy_id].engaged_with, None,
+        result.state.engaged_investigator(enemy_id),
+        None,
         "an exhausted (non-ready) enemy must not auto-engage on entry",
     );
     assert_no_event!(result.events, Event::EnemyEngaged { .. });
@@ -271,11 +272,11 @@ fn entering_engages_all_ready_enemies_and_leaves_already_engaged_alone() {
     let result = session.finish();
 
     // Both ready, unengaged enemies engage the entering investigator.
-    assert_eq!(result.state.enemies[&enemy_a].engaged_with, Some(inv_id),);
-    assert_eq!(result.state.enemies[&enemy_b].engaged_with, Some(inv_id),);
+    assert_eq!(result.state.engaged_investigator(enemy_a), Some(inv_id),);
+    assert_eq!(result.state.engaged_investigator(enemy_b), Some(inv_id),);
     // The already-engaged enemy is untouched.
     assert_eq!(
-        result.state.enemies[&enemy_c].engaged_with,
+        result.state.engaged_investigator(enemy_c),
         Some(other),
         "an enemy already engaged elsewhere is not stolen by the entering investigator",
     );
@@ -622,7 +623,7 @@ fn engage_with_nonlethal_aoo_engages_after_the_attack() {
     );
     // Target is now engaged with the investigator.
     assert_eq!(
-        result.state.enemies[&target_id].engaged_with,
+        result.state.engaged_investigator(target_id),
         Some(inv_id),
         "target must be engaged with the investigator after engage action"
     );
@@ -664,7 +665,8 @@ fn engage_with_lethal_aoo_suppresses_the_engagement() {
     // No engagement — target must not be engaged.
     assert_no_event!(result.events, Event::EnemyEngaged { .. });
     assert_eq!(
-        result.state.enemies[&target_id].engaged_with, None,
+        result.state.engaged_investigator(target_id),
+        None,
         "target must not be engaged when AoO is lethal"
     );
     // Investigator is not Active (defeated by AoO).

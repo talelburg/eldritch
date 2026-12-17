@@ -150,7 +150,7 @@ fn ready_exhausted_cards_reengages_co_located_unengaged_enemy() {
 
     assert!(!state.enemies[&enemy_id].exhausted, "enemy readied");
     assert_eq!(
-        state.enemies[&enemy_id].engaged_with,
+        state.engaged_investigator(enemy_id),
         Some(inv_id),
         "readied enemy re-engages the co-located investigator (RR p.10)"
     );
@@ -199,7 +199,8 @@ fn ready_exhausted_cards_no_engage_when_no_co_located_investigator() {
 
     assert!(!state.enemies[&enemy_id].exhausted, "enemy readied");
     assert_eq!(
-        state.enemies[&enemy_id].engaged_with, None,
+        state.engaged_investigator(enemy_id),
+        None,
         "no investigator at the enemy's location → no engagement"
     );
     assert_no_event!(events, Event::EnemyEngaged { .. });
@@ -222,7 +223,7 @@ fn ready_exhausted_cards_keeps_existing_engagement_no_duplicate() {
 
     assert!(!state.enemies[&enemy_id].exhausted, "enemy readied");
     assert_eq!(
-        state.enemies[&enemy_id].engaged_with,
+        state.engaged_investigator(enemy_id),
         Some(inv_id),
         "an already-engaged enemy keeps its engagement"
     );
@@ -325,7 +326,7 @@ fn an_enemy_readying_beside_two_investigators_asks_the_lead_before_any_draw() {
     let session = exhausted_enemies_beside_two_in_upkeep(&[EnemyId(1)]);
 
     session.assert_lead_asked_between(InvestigatorId(1), &[InvestigatorId(1), InvestigatorId(2)]);
-    assert_eq!(session.state().enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(EnemyId(1)), None);
     assert_event!(session.events(), Event::EnemyReadied { enemy } if *enemy == EnemyId(1));
     assert_no_event!(session.events(), Event::CardsDrawn { .. });
 }
@@ -341,7 +342,7 @@ fn the_answer_engages_the_chosen_investigator_then_upkeep_draws_and_ends() {
     let session = session.pick(second);
 
     assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
+        session.state().engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(2))
     );
     assert_event_sequence!(
@@ -385,16 +386,16 @@ fn two_enemies_readying_into_ties_are_asked_in_enemy_id_order_on_one_frame() {
 
     let session = session.pick(second);
     assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
+        session.state().engaged_investigator(EnemyId(1)),
         Some(InvestigatorId(2))
     );
-    assert_eq!(session.state().enemies[&EnemyId(2)].engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(EnemyId(2)), None);
     assert_eq!(session.prompt().kind, InputKind::PickSingle);
     assert_no_event!(session.events(), Event::CardsDrawn { .. });
 
     let session = session.pick(first);
     assert_eq!(
-        session.state().enemies[&EnemyId(2)].engaged_with,
+        session.state().engaged_investigator(EnemyId(2)),
         Some(InvestigatorId(1))
     );
     assert_event_sequence!(

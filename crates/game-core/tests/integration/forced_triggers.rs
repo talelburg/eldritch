@@ -773,7 +773,7 @@ fn suspending_left_location_forced_still_engages_and_fires_entered_location() {
          enter half is not skipped by the suspension",
     );
     assert_eq!(
-        done.state.enemies[&LURKER].engaged_with,
+        done.state.engaged_investigator(LURKER),
         Some(INV),
         "the destination's ready enemy engages on entry, after the move resumes",
     );
@@ -936,7 +936,11 @@ fn a_suspended_when_cell_sees_the_investigator_still_at_the_location_they_are_le
         Some(ATTIC),
         "the engaged enemy rides along at the resolve step",
     );
-    assert_eq!(enemy.engaged_with, Some(INV), "still engaged");
+    assert_eq!(
+        done.state().engaged_investigator(enemy.id),
+        Some(INV),
+        "still engaged"
+    );
 }
 
 /// Step 4.6's `PhaseEnded { Upkeep }` forced ability resolves before the round

@@ -115,7 +115,12 @@ fn ghoul_minion_spawns_only_once_the_drawer_resolves_it() {
         .state()
         .enemies
         .values()
-        .map(|enemy| (enemy.code.as_str(), enemy.engaged_with))
+        .map(|enemy| {
+            (
+                enemy.code.as_str(),
+                session.state().engaged_investigator(enemy.id),
+            )
+        })
         .collect();
     assert_eq!(spawned, [(codes::GHOUL_MINION, Some(INV))]);
 }

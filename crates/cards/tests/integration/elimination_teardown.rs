@@ -687,7 +687,7 @@ fn an_eliminated_bearers_enemy_weakness_stays_in_play_unengaged() {
 
     let detective = &session.state().enemies[&DETECTIVE];
     assert_eq!(detective.current_location, Some(HERE));
-    assert_eq!(detective.engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(detective.id), None);
 
     let session = session
         .test_skill(ROLAND_ID, SkillKind::Willpower, 3)

@@ -105,7 +105,7 @@ fn elimination_step3_disengages_then_reengages_ready_enemy_onto_survivor() {
     assert_event!(events, Event::EnemyDisengaged { enemy, investigator }
         if *enemy == EnemyId(1) && *investigator == dead);
     assert_eq!(
-        state.enemies[&EnemyId(1)].engaged_with,
+        state.engaged_investigator(EnemyId(1)),
         Some(surv),
         "ready enemy re-engages the co-located survivor"
     );
@@ -142,7 +142,7 @@ fn elimination_step3_solo_defeat_leaves_enemy_unengaged() {
     assert_event!(events, Event::EnemyDisengaged { enemy, investigator }
         if *enemy == EnemyId(1) && *investigator == dead);
     assert_eq!(
-        state.enemies[&EnemyId(1)].engaged_with,
+        state.engaged_investigator(EnemyId(1)),
         None,
         "no surviving co-located investigator => stays unengaged"
     );
@@ -187,7 +187,7 @@ fn an_eliminated_investigators_enemy_tied_between_two_survivors_asks_the_lead() 
     );
     session.assert_lead_asked_between(lead, &[lead, third]);
     assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
+        session.state().engaged_investigator(EnemyId(1)),
         None,
         "nobody is engaged until the lead answers",
     );
@@ -195,7 +195,7 @@ fn an_eliminated_investigators_enemy_tied_between_two_survivors_asks_the_lead() 
     let anchor = session.state().investigators[&third].card_anchor();
     let session = session.pick(anchor);
     assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
+        session.state().engaged_investigator(EnemyId(1)),
         Some(third)
     );
     assert_event!(session.events(), Event::EnemyEngaged { enemy, investigator }
@@ -212,17 +212,14 @@ fn an_eliminated_leads_enemy_tie_is_answered_by_the_new_lead() {
 
     session.assert_lead_asked_between(next, &[next, third]);
     assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
+        session.state().engaged_investigator(EnemyId(1)),
         None,
         "nobody is engaged until the lead answers",
     );
 
     let anchor = session.state().investigators[&next].card_anchor();
     let session = session.pick(anchor);
-    assert_eq!(
-        session.state().enemies[&EnemyId(1)].engaged_with,
-        Some(next)
-    );
+    assert_eq!(session.state().engaged_investigator(EnemyId(1)), Some(next));
 }
 
 #[test]
@@ -281,7 +278,7 @@ fn elimination_runs_on_horror_defeat_too() {
     assert_eq!(state.investigators[&dead].status, Status::Defeated);
     assert_eq!(state.locations[&loc].clues, 1, "clue placed at location");
     assert_eq!(
-        state.enemies[&EnemyId(1)].engaged_with,
+        state.engaged_investigator(EnemyId(1)),
         Some(surv),
         "re-engaged survivor"
     );
@@ -313,7 +310,7 @@ fn elimination_step3_exhausted_engaged_enemy_disengages_but_does_not_reengage() 
 
     assert_event!(events, Event::EnemyDisengaged { enemy, investigator }
         if *enemy == EnemyId(1) && *investigator == dead);
-    assert_eq!(state.enemies[&EnemyId(1)].engaged_with, None);
+    assert_eq!(state.engaged_investigator(EnemyId(1)), None);
     assert_no_event!(events, Event::EnemyEngaged { .. });
 }
 

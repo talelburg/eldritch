@@ -270,4 +270,6 @@ pub use native::run_native;
 pub use scenario::{roster_entry, seat_roster};
 pub use seat::{clues, damage, doom, exhausted, horror, seat, uses, CardSetup, Seat, SeatCard};
 pub use session::TestSession;
-pub use stage::{enemy, location, AnyKind, Place, Printed, StagedEnemy, StagedLocation, Stock};
+pub use stage::{
+    enemy, location, seed_engagement, AnyKind, Place, Printed, StagedEnemy, StagedLocation, Stock,
+};

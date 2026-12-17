@@ -51,7 +51,7 @@ fn move_with_ready_engaged_enemy_fires_aoo_and_enemy_follows() {
     );
     // Engaged enemy followed.
     assert_eq!(state.enemies[&enemy_id].current_location, Some(CONNECTED));
-    assert_eq!(state.enemies[&enemy_id].engaged_with, Some(INV));
+    assert_eq!(state.engaged_investigator(enemy_id), Some(INV));
     // AoO does NOT exhaust per the Rules Reference.
     assert!(!state.enemies[&enemy_id].exhausted);
 }

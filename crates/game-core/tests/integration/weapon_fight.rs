@@ -251,7 +251,7 @@ fn weapon_fight_targets_a_co_located_unengaged_enemy() {
     // mirroring the single-engaged case.
     let session = board(loaded_weapon(), 1, false).session();
     assert_eq!(
-        session.state().enemies[&GHOUL].engaged_with,
+        session.state().engaged_investigator(GHOUL),
         None,
         "precondition: the enemy is co-located but NOT engaged"
     );

@@ -104,7 +104,7 @@ fn a_successful_evade_offers_it_and_using_it_exhausts_it_and_draws_1() {
     // The `after` cell: the enemy is already evaded when the window opens.
     assert_eq!(s.offered_at(&pickpocketing(&s, INV)), 1, "offered");
     let ghoul = &s.state().enemies[&GHOUL];
-    assert_eq!(ghoul.engaged_with, None);
+    assert_eq!(s.state().engaged_investigator(ghoul.id), None);
     assert!(ghoul.exhausted);
     assert!(hand(&s, INV).is_empty());
 
@@ -145,7 +145,7 @@ fn an_exhausted_pickpocketing_is_not_offered() {
     let s = evade(s.pick(target), RAT);
 
     s.assert_at_turn_menu(INV);
-    assert_eq!(s.state().enemies[&RAT].engaged_with, None, "the rat evaded");
+    assert_eq!(s.state().engaged_investigator(RAT), None, "the rat evaded");
     assert_eq!(
         hand(&s, INV),
         [CardCode::new(guts::CODE)],
@@ -161,7 +161,7 @@ fn a_failed_evade_offers_nothing() {
         GHOUL,
     );
     s.assert_at_turn_menu(INV);
-    assert_eq!(s.state().enemies[&GHOUL].engaged_with, Some(INV));
+    assert_eq!(s.state().engaged_investigator(GHOUL), Some(INV));
     assert!(hand(&s, INV).is_empty());
 }
 

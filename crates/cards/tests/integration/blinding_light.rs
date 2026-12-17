@@ -108,7 +108,7 @@ fn playing_it_evades_testing_willpower() {
     assert_event!(session.events(), Event::SkillTestSucceeded { .. });
     assert_event!(session.events(), Event::EnemyDisengaged { enemy, .. } if *enemy == ENEMY);
     let evaded = &session.state().enemies[&ENEMY];
-    assert_eq!(evaded.engaged_with, None);
+    assert_eq!(session.state().engaged_investigator(evaded.id), None);
     assert!(evaded.exhausted);
     // The play is the one action spent, and the event is discarded.
     assert_eq!(actions(session.state()), 2);
@@ -142,9 +142,9 @@ fn with_two_engaged_enemies_only_the_one_evaded_is_damaged() {
     session.assert_at_turn_menu(INV);
     let state = session.state();
     assert_eq!(state.enemies[&OTHER].damage, 1);
-    assert_eq!(state.enemies[&OTHER].engaged_with, None);
+    assert_eq!(state.engaged_investigator(OTHER), None);
     assert_eq!(state.enemies[&ENEMY].damage, 0);
-    assert_eq!(state.enemies[&ENEMY].engaged_with, Some(INV));
+    assert_eq!(state.engaged_investigator(ENEMY), Some(INV));
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn a_failed_evasion_deals_no_damage() {
     assert_no_event!(session.events(), Event::EnemyDamaged { .. });
     let enemy = &session.state().enemies[&ENEMY];
     assert_eq!(enemy.damage, 0);
-    assert_eq!(enemy.engaged_with, Some(INV));
+    assert_eq!(session.state().engaged_investigator(enemy.id), Some(INV));
 }
 
 #[test]

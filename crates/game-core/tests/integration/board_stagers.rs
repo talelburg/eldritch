@@ -174,7 +174,7 @@ fn a_printed_enemy_carries_the_printed_card_and_its_staged_board_state() {
     assert!(staged.hunter);
     assert_eq!(staged.damage, 1);
     assert!(staged.exhausted);
-    assert_eq!(staged.engaged_with, Some(INV));
+    assert_eq!(state.engaged_investigator(staged.id), Some(INV));
     assert_eq!(staged.current_location, Some(HERE));
     assert_eq!(staged.owner, Owner::Investigator(INV));
 }
