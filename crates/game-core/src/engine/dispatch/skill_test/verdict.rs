@@ -136,13 +136,7 @@ pub(super) fn apply_follow_up_step(cx: &mut Cx, investigator: InvestigatorId) ->
                 enemy,
                 extra_damage,
             },
-        ) => {
-            if let Err(rejection) =
-                fight::after_test(cx, investigator, enemy, extra_damage.as_ref())
-            {
-                return rejection;
-            }
-        }
+        ) => fight::after_test(cx, investigator, enemy, extra_damage.as_ref()),
         (
             false,
             SkillTestFollowUp::Fight {

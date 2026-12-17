@@ -1040,15 +1040,12 @@ fn a_forced_with_an_unmet_eligibility_tag_does_not_initiate() {
     );
 }
 
+/// A tag with no registered predicate is an engine invariant broken, not a
+/// `false` verdict: it panics in every build rather than suppressing the forced.
 #[test]
-#[cfg_attr(
-    debug_assertions,
-    should_panic(expected = "Native condition \"test:unregistered\": no predicate registered")
+#[should_panic(
+    expected = "eval_condition: Native condition \"test:unregistered\" must have a registered predicate"
 )]
-fn a_forced_whose_eligibility_tag_has_no_predicate_panics_in_debug_and_is_suppressed_in_release() {
-    assert_eq!(
-        horror_after_entering(GATED_UNKNOWN_TAG),
-        0,
-        "an unresolvable gate suppresses rather than guessing in the ability's favour",
-    );
+fn a_forced_whose_eligibility_tag_has_no_predicate_panics() {
+    horror_after_entering(GATED_UNKNOWN_TAG);
 }

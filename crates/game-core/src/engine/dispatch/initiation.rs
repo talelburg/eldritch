@@ -207,10 +207,8 @@ const _: () = {
 /// conservative by construction; the **eligibility** condition is a play
 /// restriction the card supplies where the engine can't derive one, such as an
 /// opaque `Effect::Native` it can't introspect (Cover Up 01007's *"if
-/// there are any clues on Cover Up"*, act 01109). No condition → eligible. A
-/// condition that can't be evaluated (an unregistered native tag) panics in a
-/// debug build and is refused in release, so a half-installed host never
-/// surfaces a gated ability it can't evaluate.
+/// there are any clues on Cover Up"*, act 01109). No condition → eligible. An
+/// unregistered native tag panics in [`evaluator::eval_condition`].
 ///
 /// The **cost** check asks whether each printed cost can be paid in full
 /// against the controller and the source, and for a Play whether the card's
@@ -417,15 +415,8 @@ fn restrictions_met(
     }
     if applies(Check::Eligibility, kind) {
         if let Some(eligibility) = &ability.eligibility {
-            match evaluator::eval_condition(state, reg, &ctx, eligibility) {
-                Ok(true) => {}
-                Ok(false) => return Err(Refusal::NotEligible),
-                // A content or engine fault rather than a board answer, so loud
-                // in tests; refused in release, as an unregistered tag always was.
-                Err(fault) => {
-                    debug_assert!(false, "eligibility condition: {fault}");
-                    return Err(Refusal::NotEligible);
-                }
+            if !evaluator::eval_condition(state, reg, &ctx, eligibility) {
+                return Err(Refusal::NotEligible);
             }
         }
     }

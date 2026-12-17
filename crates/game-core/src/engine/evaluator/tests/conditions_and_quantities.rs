@@ -9,24 +9,18 @@ fn location_has_clues_condition_tracks_clue_count() {
         value: 0,
     };
     // Condition tracks clue presence at the controller's location.
-    assert_eq!(
-        eval_condition(
-            &state_with_clues_at_location(1),
-            &TEST_REGISTRY,
-            &ctx(),
-            &has_clues
-        ),
-        Ok(true)
-    );
-    assert_eq!(
-        eval_condition(
-            &state_with_clues_at_location(0),
-            &TEST_REGISTRY,
-            &ctx(),
-            &has_clues
-        ),
-        Ok(false)
-    );
+    assert!(eval_condition(
+        &state_with_clues_at_location(1),
+        &TEST_REGISTRY,
+        &ctx(),
+        &has_clues
+    ));
+    assert!(!eval_condition(
+        &state_with_clues_at_location(0),
+        &TEST_REGISTRY,
+        &ctx(),
+        &has_clues
+    ));
 }
 
 #[test]
@@ -70,8 +64,7 @@ fn eval_count_and_compare_over_clues() {
             &TEST_REGISTRY,
             &ctx,
             &IntExpr::Count(Quantity::CluesAtControllerLocation)
-        )
-        .unwrap(),
+        ),
         2
     );
     // Compare: clues > 0
@@ -80,6 +73,16 @@ fn eval_count_and_compare_over_clues() {
         op: CmpOp::Gt,
         value: 0,
     };
-    assert!(eval_condition(&state_with_clues_at_location(1), &TEST_REGISTRY, &ctx, &has).unwrap());
-    assert!(!eval_condition(&state_with_clues_at_location(0), &TEST_REGISTRY, &ctx, &has).unwrap());
+    assert!(eval_condition(
+        &state_with_clues_at_location(1),
+        &TEST_REGISTRY,
+        &ctx,
+        &has
+    ));
+    assert!(!eval_condition(
+        &state_with_clues_at_location(0),
+        &TEST_REGISTRY,
+        &ctx,
+        &has
+    ));
 }

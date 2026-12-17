@@ -434,24 +434,19 @@ fn reaction_is_gated_by_a_declarative_eligibility_condition() {
     );
 }
 
-/// A tag with no registered predicate is a content fault, not a board answer:
-/// it panics in a debug build so a mis-authored eligibility condition cannot
-/// pass the tests silently, and is refused in a release build, so a
-/// half-installed host never surfaces a gated ability it can't evaluate.
+/// A tag with no registered predicate is an engine invariant broken, not a
+/// board answer: the cards crate's coverage test proves every corpus tag is
+/// registered, so the gate panics in every build rather than refusing.
 #[test]
-#[cfg_attr(
-    debug_assertions,
-    should_panic(expected = "Native condition \"_gate:unregistered\": no predicate registered")
+#[should_panic(
+    expected = "eval_condition: Native condition \"_gate:unregistered\" must have a registered predicate"
 )]
-fn an_unregistered_eligibility_tag_panics_in_debug_and_is_refused_in_release() {
+fn an_unregistered_eligibility_tag_panics() {
     let state = state();
-    assert_eq!(
-        gate(
-            &state,
-            &in_play(REACTION_UNREGISTERED_TAG),
-            InitiationKind::Reaction
-        ),
-        Err(Refusal::NotEligible),
+    let _refusal = gate(
+        &state,
+        &in_play(REACTION_UNREGISTERED_TAG),
+        InitiationKind::Reaction,
     );
 }
 

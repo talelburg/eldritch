@@ -664,13 +664,6 @@ fn sweep(
 /// expression, so Roland Banks 01001's *"+1 for each clue on your
 /// location"* counts the clues that are there at ST.5 rather than the ones
 /// that were there at the reveal.
-///
-/// An expression that cannot be resolved is **skipped**, not counted as
-/// zero and not asserted on: contributing a silently-wrong number is worse
-/// than contributing none, and a malformed elder sign (an `IntExpr` over a
-/// `Condition` the evaluator cannot express) is card data rather than an
-/// engine invariant, so it must not panic mid-test. That is the guard the
-/// superseded `elder_sign_modifier` carried in its own `unwrap_or(0)`.
 fn collect_recorded(
     state: &GameState,
     cards: &CardRegistry,
@@ -705,14 +698,11 @@ fn collect_recorded(
             row.investigator,
             row.source.map(AbilitySource::InPlay),
         );
-        let Ok(delta) = evaluator::eval_int_expr(state, cards, &eval_ctx, delta) else {
-            continue;
-        };
         out.push(Contribution {
             source: ContributionSource::Recorded {
                 origin: row.origin.clone(),
             },
-            delta,
+            delta: evaluator::eval_int_expr(state, cards, &eval_ctx, delta),
         });
     }
 }

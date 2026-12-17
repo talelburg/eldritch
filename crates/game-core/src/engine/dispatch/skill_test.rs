@@ -71,13 +71,6 @@ use crate::state::{
 /// read time, not at push time (ADR 0005), which is what makes Esoteric
 /// Formula 02254's *"+2 \[willpower\] … for each clue on the attacked
 /// enemy"* expressible later.
-///
-/// One consequence of not evaluating at initiation: an expression the
-/// evaluator cannot resolve does not reject the initiating effect: it is
-/// skipped at read time under the recorded population's silent-skip policy
-/// (loudly in debug — `collect_recorded` `debug_assert`s on it). Nothing
-/// can write one today: both DSL modifiers carry literals, and the only
-/// other `IntExpr` in reach is a `Count`, which always resolves.
 #[derive(Debug, Clone)]
 struct InitiatorModifier {
     /// What it modifies — the controller for a combat bonus, the
@@ -739,11 +732,13 @@ fn run_resolution(cx: &mut Cx, investigator: InvestigatorId) {
         (_, ChaosToken::ElderSign) | (None, _) => printed,
         // A scenario symbol's modifier is evaluated once for the
         // announcement only; the row below stays the unevaluated
-        // expression. An unexpressible condition contributes nothing to
-        // the fold, so it announces `0`.
-        (Some(o), _) => TokenResolution::Modifier(
-            evaluator::eval_int_expr(cx.state, cx.cards, &ctx, &o.modifier).unwrap_or(0),
-        ),
+        // expression.
+        (Some(o), _) => TokenResolution::Modifier(evaluator::eval_int_expr(
+            cx.state,
+            cx.cards,
+            &ctx,
+            &o.modifier,
+        )),
     };
     cx.events
         .push(Event::ChaosTokenRevealed { token, resolution });

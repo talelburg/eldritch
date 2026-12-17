@@ -550,11 +550,7 @@ fn try_condition(
         other => {
             let you = you?;
             let eval_ctx = EvalContext::for_controller_with_source(you, source);
-            // An unexpressible condition is card data, not an engine invariant,
-            // and a constant sweep has no rejection channel — so it does not
-            // hold, exactly as the modified-value sweep skips an `IntExpr` it
-            // cannot resolve rather than counting it as zero.
-            Some(evaluator::eval_condition(state, cards, &eval_ctx, other).unwrap_or(false))
+            Some(evaluator::eval_condition(state, cards, &eval_ctx, other))
         }
     }
 }
