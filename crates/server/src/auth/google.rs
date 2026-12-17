@@ -13,7 +13,7 @@ use oauth2::{
 };
 use openidconnect::core::{CoreClient, CoreIdTokenClaims, CoreProviderMetadata, CoreResponseType};
 use openidconnect::{AuthenticationFlow, IssuerUrl, Nonce, TokenResponse as _};
-use reqwest_012::Client as HttpClient;
+use reqwest::Client as HttpClient;
 use url::Url;
 
 use crate::auth::provider::{

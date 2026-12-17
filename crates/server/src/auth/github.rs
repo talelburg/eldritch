@@ -8,8 +8,8 @@ use oauth2::{
     AuthType, AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken, EndpointNotSet,
     EndpointSet, PkceCodeChallenge, PkceCodeVerifier, Scope, TokenResponse as _, TokenUrl,
 };
-use reqwest_012::header::{ACCEPT, USER_AGENT};
-use reqwest_012::{Client as HttpClient, Response};
+use reqwest::header::{ACCEPT, USER_AGENT};
+use reqwest::{Client as HttpClient, Response};
 use serde::Deserialize;
 use url::Url;
 

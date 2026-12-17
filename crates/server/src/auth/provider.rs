@@ -12,8 +12,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 use oauth2::RedirectUrl;
-use reqwest_012::redirect::Policy;
-use reqwest_012::Client as HttpClient;
+use reqwest::redirect::Policy;
+use reqwest::Client as HttpClient;
 use serde::{Deserialize, Serialize};
 use url::Url;
 

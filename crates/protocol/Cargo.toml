@@ -12,13 +12,13 @@ workspace = true
 
 [dependencies]
 # The lobby seats each pick with its default deck and weakness choice.
-cards = { path = "../cards" }
-game-core = { path = "../game-core" }
-serde = { version = "1", features = ["derive"] }
-thiserror = "2"
+cards = { workspace = true }
+game-core = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The header tests pick real cards, so a label is a printed name and a
 # weakness is one.
-cards = { path = "../cards", features = ["test-support"] }
-serde_json = "1"
+cards = { workspace = true, features = ["test-support"] }
+serde_json = { workspace = true }

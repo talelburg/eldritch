@@ -11,9 +11,9 @@ description = "Eldritch card definitions: hybrid DSL + Rust impls, plus generate
 workspace = true
 
 [dependencies]
-card-dsl = { path = "../card-dsl" }
-game-core = { path = "../game-core" }
-serde = { version = "1", features = ["derive"] }
+card-dsl = { workspace = true }
+game-core = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
 
 [features]
 # `TEST_REGISTRY` / `TEST_REGISTRIES`: the real corpus with game-core's
