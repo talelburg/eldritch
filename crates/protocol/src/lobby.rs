@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::{AccountId, Assignment};
 
 /// The most investigators a lobby seats. Project scope, not a rule: Appendix
-/// III caps nothing, and the phase-8 doc supports *"1–4 investigators"*.
+/// III caps nothing, and `docs/product-decisions.md` (Audience and scale)
+/// says *"A game seats 1–4 investigators"*.
 pub const MAX_PICKS: usize = 4;
 
 /// A game in its lobby: who created it, who has joined it, and the
