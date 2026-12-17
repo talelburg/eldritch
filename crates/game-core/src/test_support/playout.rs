@@ -13,19 +13,21 @@
 //! shift the game's own shuffles and draws. A [`Playout`] hands back the start,
 //! the log and how the game ended, which reproduces the run exactly.
 
+use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::panic::{self, AssertUnwindSafe};
 
 use card_dsl::dsl::HarmKind;
 
 use crate::action::{Action, AssignedShare, InputResponse, PlayerAction, RosterEntry};
+use crate::engine::board;
 use crate::engine::{
     self, ApplyResult, EngineOutcome, HarmAmount, InputKind, InputRequest, Registries, Responder,
 };
 use crate::event::Event;
 use crate::rng::RngState;
 use crate::scenario::ScenarioEnding;
-use crate::state::{GameState, InvestigatorId, Status};
+use crate::state::{CardCode, GameState, InvestigatorId, Status};
 
 /// Where a playout starts.
 #[derive(Debug, Clone)]
@@ -84,6 +86,12 @@ pub enum Invariant {
     /// A `Done` comes with `ScenarioResolved` among its events: the game
     /// stopped only because it ended.
     Resolved,
+    /// No apply creates or destroys a card: the codes across every zone,
+    /// counted with their copies, are the ones seating left. The apply that
+    /// resolves the scenario is exempt, since resolution copies
+    /// victory-point locations into the victory display and leaves them in
+    /// play.
+    Conservation,
     /// The game ends within the step cap.
     StepCap,
     /// The log replays from the start, rejecting nothing, to an equal state.
@@ -284,8 +292,9 @@ pub fn pick_distinct(seed: u64, k: usize, n: usize) -> Vec<usize> {
 /// Play a game from `start` to its end, answering every request uniformly at
 /// random from the request alone, and check the engine's promises.
 ///
-/// After every apply: an answer is never `Rejected`, never panics, and a
-/// `Done` leaves the stack empty and resolves the scenario. The playout ends
+/// After every apply: an answer is never `Rejected`, never panics, conserves
+/// the cards seating left (bar the resolving apply), and a `Done` leaves the
+/// stack empty and resolves the scenario. The playout ends
 /// at a `Done` with `ScenarioResolved` among that apply's events, or at the
 /// first broken promise. A resolved playout then checks
 /// [`check_replay`](Playout::check_replay), round-tripping at a step its rng
@@ -373,6 +382,39 @@ fn start_failure(invariant: Invariant, detail: String) -> Failure {
     }
 }
 
+/// Every card across every zone, each code counted with its copies.
+type Cards = BTreeMap<CardCode, usize>;
+
+fn cards_of(state: &GameState) -> Cards {
+    let mut cards = Cards::new();
+    for (code, _) in board::every_card(state) {
+        *cards.entry(code.clone()).or_default() += 1;
+    }
+    cards
+}
+
+/// How `now` differs from `then`: the codes gained and lost, with how many.
+fn conservation_breach(then: &Cards, now: &Cards) -> Option<String> {
+    let changed = |from: &Cards, to: &Cards| {
+        to.iter()
+            .filter_map(|(code, &count)| {
+                let before = from.get(code).copied().unwrap_or(0);
+                (count > before).then(|| format!("{} x{}", code.as_str(), count - before))
+            })
+            .collect::<Vec<_>>()
+    };
+    let gained = changed(then, now);
+    let lost = changed(now, then);
+    if gained.is_empty() && lost.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "the cards across every zone changed: gained [{}], lost [{}]",
+        gained.join(", "),
+        lost.join(", ")
+    ))
+}
+
 /// The outcome and events of the last apply, which say what comes next.
 struct Step {
     outcome: EngineOutcome,
@@ -387,8 +429,17 @@ enum Verdict {
 
 impl Step {
     /// The per-apply checks, read off the apply's result: a new check is one
-    /// more clause here.
-    fn verdict(&self, state: &GameState) -> Verdict {
+    /// more clause here. `seated` is the cards seating left.
+    fn verdict(&self, state: &GameState, seated: &Cards) -> Verdict {
+        let resolved = self.events.iter().find_map(|event| match event {
+            Event::ScenarioResolved { ending } => Some(*ending),
+            _ => None,
+        });
+        if resolved.is_none() {
+            if let Some(breach) = conservation_breach(seated, &cards_of(state)) {
+                return Verdict::Broken(Invariant::Conservation, breach);
+            }
+        }
         match &self.outcome {
             EngineOutcome::AwaitingInput { request } => Verdict::Asks(request.clone()),
             EngineOutcome::Rejected { .. } => {
@@ -401,10 +452,6 @@ impl Step {
                         format!("`Done` with {top:?} on top of the continuation stack"),
                     );
                 }
-                let resolved = self.events.iter().find_map(|event| match event {
-                    Event::ScenarioResolved { ending } => Some(*ending),
-                    _ => None,
-                });
                 match resolved {
                     Some(ending) => Verdict::Resolved(ending),
                     None => Verdict::Broken(
@@ -466,13 +513,14 @@ impl Driver {
     fn run(&mut self, opened: ApplyResult, config: &PlayoutConfig) -> Run {
         let mut log = Vec::new();
         let mut asked = Vec::new();
+        let seated = cards_of(&opened.state);
         let mut state = opened.state;
         let mut last = Step {
             outcome: opened.outcome,
             events: opened.events,
         };
         let ending = loop {
-            let request = match last.verdict(&state) {
+            let request = match last.verdict(&state, &seated) {
                 Verdict::Resolved(ending) => break Ok(ending),
                 Verdict::Broken(invariant, detail) => {
                     break Err(Failure {
