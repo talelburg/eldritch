@@ -1,0 +1,43 @@
+# A driver owns its frame while it runs
+
+An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - When the game ends, if there are any clues on Cover Up: You suffer 1 mental trauma."*, so the elimination can't run its steps at once: it pushes an `Elimination` frame, whose first step emits the weakness-scoped game-end point and whose second runs steps 1–6 once Cover Up's trauma has resolved. The emit only queues ([ADR 0003](0003-emitting-a-timing-point-queues-abilities.md)), so the frame must sit *beneath* the abilities it queued. On the stack-side convention the driver gets that right by hand: it finds its frame on top with `top_mut`, moves the cursor to the second step, and only then emits. Swap those two lines and the trauma lands after steps 1–6.
+
+`drive_frames` had already matched on the `Elimination` frame before calling that driver. The driver fetched it again through a panicking accessor, and its signature, `fn(&mut Cx) -> EngineOutcome`, didn't say which frame it drove. A test of it had to stage a stack.
+
+**So a converted driver is handed its frame by value and says what becomes of it.** `step_owned` (`crates/game-core/src/engine/dispatch/step.rs`) pops the top frame, which must be the driver's kind, marks the stack, calls the driver, and applies the `Step` it returns:
+
+- **`Keep(frame)`** — the frame continues. It goes back at the mark's slot, *beneath* everything the driver pushed during its call, the move `drive_native_tail` already made ([ADR 0020](0020-a-native-resolves-in-program-order.md)). The slot is lifted by one if an ending was latched at the bottom meanwhile ([ADR 0004](0004-a-latched-resolution-cancels-opportunities-not-resolutions.md)). The elimination's driver returns `Keep` with its cursor at the second step, and the order of the cursor write and the emit no longer matters.
+- **`Suspend(frame)`** — the frame is the prompt. It goes back on top, and the step function suspends on it, so the prompt table still reads the prompt off the top of the stack. Nothing may have been pushed during the call, which a debug assertion checks.
+- **`Done(outcome)`** — the frame is spent, and the outcome is the step's.
+- **`Reject(frame, reason)`** — the driver turns the step or the answer down. The frame goes back on top as it was found, and the step function returns `Rejected`. Validate-first holds without the apply's snapshot rollback, which stays only as the backstop, so a driver rejects before it changes anything: a change made before `Reject` survives the put-back, and only the rollback would undo it.
+
+`Step` is crate-internal and never reaches the wire. The `EngineOutcome` a client sees is unchanged.
+
+**The answer to a converted prompt frame goes through the same step function.** `resolve_input` is entered with the prompt frame on top, which is `step_owned`'s precondition, so a frame kind has one mutation path rather than a stack-side one for answers and an owned one for driving. The deal of damage shows it: its resume used to write its assignment back through `set_deal_damage`, which is gone.
+
+## Which drivers are owned
+
+**Converted drivers keep a one-line adapter with the old signature**, `fn(&mut Cx) -> EngineOutcome { step_owned(cx, step_…) }`, so every `drive_frames` arm and every `resolve_input` arm calls a driver the same way whichever convention it is on.
+
+Fourteen drivers take their frame owned:
+
+- the eight that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop`, `drive_native_tail`, `resume_action_resolution` and `dispose_encounter_card_if_top`;
+- elimination, the deal of damage and the hand-discard cost (`drive_elimination`, `drive_deal_damage`, `hand_discard_cost::drive`), with their resumes;
+- clue allocation, the act/agenda advance and a player's encounter draw (`clue_allocation::drive`, `advance_reverse::drive`, `drive_player_draw`), with their resumes.
+
+`drive_native_tail` takes its frame owned but keeps its own re-park and returns `Done`. Its remainder goes beneath the first frame it pushed that starts a deferral, which can be *above* a caller-owned emit it pushed earlier in the same call; the generic `Keep` slot would put it beneath that emit and change the order.
+
+**The rest stay on the stack-side convention, each for a named reason:**
+
+- **Both coordinators**, `dispatch_emit_event` and `dispatch_timing_point`. A resolve step pops the coordinator itself (`void_remaining_sequence`, which the skill test calls), and `park_in_effect_base` moves it. They would also need a `Keep` that carries a child's prompt.
+- **The open turn.** The fast-window auto-skip runs inline in `run_fast_continuation` and branches on `top_of::<InvestigatorTurnFrame>()`, so with the turn frame popped it would silently take the phase-anchor branch. `active_investigator`, `turn_open` (true when the frame is missing) and `turn_frame_mut` read the turn frame too.
+- **The reaction windows.** About eight helpers, shared with `resolve_input`, assume the window is on top, and a window is two frame kinds.
+- **The phase anchors.** Other frames' drivers write them through `topmost_of_mut`, and `run_fast_continuation` calls into them.
+- **`skill_test::advance`**, which searches down the stack rather than reading the top.
+- **The `ScenarioEnd` arm**, which stays inline in `drive_frames` until its own rewrite.
+
+A new frame kind is written owned unless it shares one of those blockers.
+
+## Why `Keep(frame, outcome)` waits
+
+A driver that pushes a child prompt and keeps its frame beneath it would need a `Keep` that also returns the child's `AwaitingInput`. Every driver that needs that is in the blocked set above, chiefly the coordinators, so the variant would have no caller. It is the known next variant, added with the first owned driver that needs it.

@@ -237,6 +237,16 @@ pub(crate) fn drive(cx: &mut Cx, mut outcome: EngineOutcome) -> EngineOutcome {
 ///   [`Finalize`](ScenarioEndStep::Finalize), which the loop hands to the apply
 ///   boundary by returning `Done`.
 ///
+/// A driver works its frame by one of two conventions (ADR 0025). An **owned**
+/// driver is handed the frame by value through [`step::step_owned`], which
+/// pops it, and says what becomes of it with a [`step::Step`]: a kept frame
+/// goes back beneath whatever the driver pushed, so the driver never orders
+/// the stack by hand. An **old-convention** driver finds its frame on top and
+/// mutates or pops it there, and with post-emit work it must advance its
+/// cursor before emitting (ADR 0003). Each owned driver keeps an adapter with
+/// the old signature, so every arm below calls a driver the same way; the ADR
+/// lists which drivers are owned and what keeps the rest on the stack.
+///
 /// The pass also returns `Done` at terminal (empty stack) and when an anchor's
 /// advance makes no progress (a parked phase, e.g. Investigation with no Active
 /// investigator).

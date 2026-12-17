@@ -161,6 +161,8 @@ Treat card citations in existing comments and docs as unverified until checked, 
 
 So a call site with post-emit work arms its own resume point *before* emitting, and emits as the last thing it does: re-park a phase anchor at a new resume (`enemy_phase_end`, `upkeep_phase_end`), flag the frame it is already riding (`end_turn`'s `InvestigatorTurn { ending: true }`), or push a dedicated frame for the tail (`move::perform`'s `MoveEnter`). Nothing checked after the emit is a substitute for any of that: the ability sits unresolved on the stack, and `queue_event` returns nothing to inspect. `queue_forced_triggers`' `Done` means queued too, so `debug_assert!(matches!(out, Done))` passes while the ability has not run.
 
+**Arming before emitting binds only an old-convention driver**, one that finds its frame on top of the stack. A driver that takes its frame owned through `step_owned` returns `Step::Keep(frame)`, and the step function puts the frame back beneath whatever the driver pushed, so its cursor may move before or after the emit with the same result. Which drivers are owned is in `docs/adr/0025-a-driver-owns-its-frame-while-it-runs.md`.
+
 A debug assertion on `ContinuationStack::push` backstops the class: pushing a phase anchor while a queued ability frame is on the stack panics at the push. See `docs/adr/0003-emitting-a-timing-point-queues-abilities.md`, and **Queued ability** in `GLOSSARY.md`.
 
 **Why:** four call sites believed the emit resolved, and each carried a comment asserting a loud guard that had not existed since the effect-frame migration. The worst pushed the Upkeep phase anchor over agenda 01107's forced Ghoul movement, stranding it at the bottom of the stack — that ability never fired in a real game of The Gathering (#569).

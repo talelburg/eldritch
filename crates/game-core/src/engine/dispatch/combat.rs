@@ -878,7 +878,10 @@ fn resume_distribution(
         let reason = format!("ResolveInput: assigning a deal expects Assign, got {response:?}");
         return Step::Reject(frame, reason.into());
     };
-    let offered = offered_targets(&build_soakers(cx.state, cx.cards, frame.investigator), asked);
+    let offered = offered_targets(
+        &build_soakers(cx.state, cx.cards, frame.investigator),
+        asked,
+    );
     let targets = match check_shares(&offered, asked, shares) {
         Ok(targets) => targets,
         Err(reason) => return Step::Reject(frame, format!("ResolveInput: {reason}").into()),
