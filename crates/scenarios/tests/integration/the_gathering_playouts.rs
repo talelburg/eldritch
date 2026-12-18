@@ -101,8 +101,9 @@ const KNOWN_FAILURES: &[KnownFailure] = &[];
 fn ci_seeds(start: Start, seats: usize) -> u64 {
     // Seeds at 1, 2 and 4 seats.
     let [solo, two, four] = match start {
-        Start::Opening | Start::Act2 => [10, 4, 1],
-        Start::Act3 => [40, 12, 3],
+        Start::Opening => [25, 12, 3],
+        Start::Act2 => [22, 11, 4],
+        Start::Act3 => [80, 30, 9],
     };
     match seats {
         1 => solo,
