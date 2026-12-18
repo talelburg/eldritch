@@ -36,7 +36,7 @@ use crate::state::{CardCode, ChaosToken, GameState, InvestigatorId, LocationId};
 /// Stable, serializable identifier for a scenario module.
 ///
 /// Newtype around [`String`], mirroring
-/// [`CardCode`](crate::state::CardCode). Kept on
+/// [`CardCode`]. Kept on
 /// [`GameState`] so action-log replay can
 /// resolve the active scenario module via the registry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
