@@ -405,7 +405,7 @@ pub(crate) fn enemy_name(state: &GameState, id: EnemyId) -> String {
 pub(crate) fn card_name(cards: &CardRegistry, code: &CardCode) -> String {
     cards
         .metadata_for(code)
-        .map_or_else(|| code.0.clone(), |m| m.name.clone())
+        .map_or_else(|| code.as_str().to_owned(), |m| m.name.clone())
 }
 
 /// What an effect is named after in prompt text: a card by its name, and a chaos

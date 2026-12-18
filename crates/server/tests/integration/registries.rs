@@ -32,7 +32,7 @@ fn the_production_registries_resolve_the_gathering_and_real_cards() {
     let cards = server::REGISTRIES.cards;
     // A real card with both corpus metadata and a hand-written `abilities()`
     // impl.
-    let code = CardCode(dr_milan_christopher::CODE.into());
+    let code = CardCode::new(dr_milan_christopher::CODE);
     assert!(
         cards.metadata_for(&code).is_some(),
         "real card metadata must resolve from cards::REGISTRY"

@@ -56,7 +56,7 @@ pub(super) fn resolve_commit_codes(
 /// Returns an empty vec for an empty code list (the canonical
 /// choose-nothing case). Each code is matched against the
 /// investigator's hand left-to-right; duplicate codes claim distinct
-/// hand cards so `&[CardCode("X"), CardCode("X")]` against a hand with
+/// hand cards so `&[CardCode::new("X"), CardCode::new("X")]` against a hand with
 /// two `X`s names both. Panics with the prompt and remaining state if any
 /// code can't be matched, or if the card it matches is not offered — that's a
 /// test-author error.
