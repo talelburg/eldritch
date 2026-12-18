@@ -2,6 +2,7 @@
 //! steps, horror application, and no-remaining-players detection.
 
 use crate::card_registry::CardRegistry;
+use crate::engine::abilities_in_effect::AbilityView;
 use crate::engine::board::{self, NotLeft};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
@@ -207,10 +208,10 @@ fn has_weakness_game_end_ability(
     cards: &CardRegistry,
     investigator: InvestigatorId,
 ) -> bool {
+    let view = AbilityView::new(state, cards);
     EmitStep::cells().any(|cell| {
         !trigger_scan::collect_forced(
-            state,
-            cards,
+            &view,
             &TimingEvent::EliminationGameEnd { investigator },
             cell,
         )

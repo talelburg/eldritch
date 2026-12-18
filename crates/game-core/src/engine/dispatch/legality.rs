@@ -45,7 +45,7 @@ use crate::state::{
 /// 3), and the disposal that needs it re-derives it from the code at step 4.
 #[derive(Debug)]
 pub(crate) struct PlayCheckResult {
-    pub abilities: Vec<Ability>,
+    pub abilities: &'static [Ability],
     pub is_fast: bool,
 }
 
@@ -246,7 +246,7 @@ pub(crate) fn check_play_card(
         .into());
     }
     // Before the gate, as the activation path asks it.
-    let designator = check_play_designator(state, investigator, &abilities)?;
+    let designator = check_play_designator(state, investigator, abilities)?;
     // The initiation gate, as a play (ADR 0017): the investigator is Active, an
     // event's effect can change the game state, no "cannot play" forbids
     // the card's type (Dissonant Voices 01165), and its resource cost can

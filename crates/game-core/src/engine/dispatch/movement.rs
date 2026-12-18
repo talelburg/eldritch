@@ -81,7 +81,7 @@ fn location_carries_restriction(
                 && matches!(&a.effect, Effect::Restrict(got) if bites(got))
         })
     };
-    if carries(&abilities_in_effect::location_abilities_or_empty(
+    if carries(abilities_in_effect::location_abilities_or_empty(
         state, reg, loc,
     )) {
         return true;
@@ -89,10 +89,10 @@ fn location_carries_restriction(
     let Some(location) = state.locations.get(&loc) else {
         return false;
     };
-    location.attachments.iter().any(|att| {
-        reg.abilities_for(&att.code)
-            .is_some_and(|abilities| carries(&abilities))
-    })
+    location
+        .attachments
+        .iter()
+        .any(|att| reg.abilities_for(&att.code).is_some_and(&carries))
 }
 
 /// Whether `enemy` may move into `loc`.

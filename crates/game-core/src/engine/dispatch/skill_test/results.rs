@@ -477,7 +477,7 @@ pub(super) fn collect_result_contributions(
             if outcome != outcome_now || contributes != contribution {
                 continue;
             }
-            effects.push((index, ability.effect, controller));
+            effects.push((index, ability.effect.clone(), controller));
         }
     }
     effects

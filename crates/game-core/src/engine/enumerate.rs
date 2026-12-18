@@ -10,6 +10,7 @@ use std::fmt;
 use card_dsl::dsl::Ability;
 
 use crate::card_registry::CardRegistry;
+use crate::engine::abilities_in_effect::AbilityView;
 use crate::engine::dispatch::actions::take::{self, ActionDescription, ActionKind};
 use crate::engine::dispatch::actions::{engage, evade, fight, investigate, r#move};
 use crate::engine::dispatch::{act_agenda, choice, legality};
@@ -426,9 +427,11 @@ fn push_card_actions(
     // granted, each carrying the address that names it;
     // `check_activate_ability` filters to the activated, payable,
     // window-eligible ones (so a non-`Activated` ability is simply not offered).
+    // One view for every source the listing asks about. The per-ability
+    // legality check below builds its own, as the handler does.
+    let view = AbilityView::new(state, cards);
     for (source, code) in ability_source::reachable_source_codes(state, cards, investigator) {
-        let abilities =
-            abilities_in_effect::for_source(state, cards, source, &code).unwrap_or_default();
+        let abilities = view.for_source(source, &code).unwrap_or_default();
         for (address, _) in abilities {
             if legality::check_activate_ability(state, cards, investigator, source, &address)
                 .is_ok()

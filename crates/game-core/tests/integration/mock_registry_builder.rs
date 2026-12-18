@@ -129,13 +129,13 @@ fn build_composes_the_terminal_card_abilities() {
 fn front_and_back_abilities_are_separate_slots() {
     let probe = CardCode::new(PROBE);
     let back = CardCode::new(BACK);
-    assert_eq!(registry().abilities_for(&probe).map(|a| a.len()), Some(1));
+    assert_eq!(registry().abilities_for(&probe).map(<[_]>::len), Some(1));
     assert!(
         registry().back_abilities_for(&probe).is_none(),
         "a front-only probe must not leak into the reverse slot"
     );
     assert_eq!(
-        registry().back_abilities_for(&back).map(|a| a.len()),
+        registry().back_abilities_for(&back).map(<[_]>::len),
         Some(1)
     );
     assert!(
@@ -205,7 +205,7 @@ fn abilities_for_the_test_investigator_are_allowed() {
     assert_eq!(
         cards
             .abilities_for(&CardCode::new(TEST_INV))
-            .map(|a| a.len()),
+            .map(<[_]>::len),
         Some(1)
     );
     assert!(cards.metadata_for(&CardCode::new(TEST_INV)).is_some());
