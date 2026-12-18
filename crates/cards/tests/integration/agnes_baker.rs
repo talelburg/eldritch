@@ -289,3 +289,98 @@ fn once_per_phase_refuses_a_second_fire_in_another_investigators_turn() {
     assert_eq!(session.state().investigators[&INV].horror(), 2);
     assert_eq!(enemy_damage(&session), 1, "second fire refused");
 }
+
+/// The first attacker of the Enemy phase: 1 horror, so its attack fires her
+/// reaction.
+const FIRST: EnemyId = EnemyId(101);
+/// An attacker still waiting when her reaction defeats it: 1 health.
+const DOOMED: EnemyId = EnemyId(102);
+
+/// Agnes at her turn menu, engaged with [`FIRST`], [`DOOMED`] and `others`
+/// (each an attack of nothing), with a deck for Upkeep to draw from.
+fn engaged_by(others: &[EnemyId]) -> TestSession {
+    others
+        .iter()
+        .fold(
+            staged(agnes().deck([emergency_cache::CODE, emergency_cache::CODE]))
+                .with_enemy(attacker(FIRST, 0, 1).health(3).engaged_with(INV))
+                .with_enemy(attacker(DOOMED, 0, 0).health(1).engaged_with(INV)),
+            |board, id| board.with_enemy(attacker(*id, 0, 0).health(3).engaged_with(INV)),
+        )
+        .session()
+}
+
+/// End the turn, have [`FIRST`] attack, and fire her reaction at [`DOOMED`],
+/// which is defeated while still waiting to attack.
+fn first_attack_defeats_doomed(session: TestSession) -> TestSession {
+    let session = session
+        .take(&TurnAction::EndTurn)
+        .pick(OptionTarget::Enemy(FIRST));
+    let card = agnes_card(&session);
+    let session = session.pick(card).pick(OptionTarget::Enemy(DOOMED));
+    assert_event!(
+        session.events(),
+        Event::EnemyDefeated { enemy, .. } if *enemy == DOOMED
+    );
+    session
+}
+
+/// Appendix II 3.3: *"Each ready, engaged enemy makes an attack against the
+/// investigator to which it is engaged."* An attacker defeated partway through
+/// the loop is no longer engaged, so with it gone and no one else waiting, the
+/// loop ends.
+#[test]
+fn a_waiting_attacker_her_reaction_defeats_makes_no_attack() {
+    let session = engaged_by(&[]);
+    let session = first_attack_defeats_doomed(session);
+
+    assert_eq!(session.state().phase, Phase::Mythos, "the round ran on");
+    assert_event!(
+        session.events(),
+        Event::EnemyExhausted { enemy } if *enemy == FIRST
+    );
+    assert_no_event!(
+        session.events(),
+        Event::EnemyExhausted { enemy } if *enemy == DOOMED
+    );
+}
+
+/// Two more attackers, each an attack of nothing.
+const THIRD: EnemyId = EnemyId(103);
+const FOURTH: EnemyId = EnemyId(104);
+
+/// With one attacker left after the defeat, it attacks without an order pick
+/// naming the defeated one.
+#[test]
+fn the_one_attacker_left_after_her_reaction_attacks_without_an_order_pick() {
+    let session = first_attack_defeats_doomed(engaged_by(&[THIRD]));
+
+    assert_eq!(session.state().phase, Phase::Mythos, "the round ran on");
+    assert_event!(
+        session.events(),
+        Event::EnemyExhausted { enemy } if *enemy == THIRD
+    );
+}
+
+/// Appendix II 3.3: *"If an investigator is engaged with multiple enemies,
+/// resolve their attacks in the order of the attacked investigator's
+/// choosing."* The order pick offers the attackers still waiting, and the one
+/// her reaction defeated is not among them.
+#[test]
+fn the_order_pick_after_her_reaction_offers_only_the_attackers_left() {
+    let session = first_attack_defeats_doomed(engaged_by(&[THIRD, FOURTH]));
+
+    let anchors: Vec<_> = session
+        .prompt()
+        .options
+        .iter()
+        .map(|option| option.target.clone())
+        .collect();
+    assert_eq!(
+        anchors,
+        [
+            Some(OptionTarget::Enemy(THIRD)),
+            Some(OptionTarget::Enemy(FOURTH))
+        ]
+    );
+}
