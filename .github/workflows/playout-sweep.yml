@@ -1,6 +1,6 @@
 name: playout-sweep
 
-# The playout sweep (#1601): random-seed playouts, a release build and a long
+# The playout sweep: random-seed playouts, a release build and a long
 # time budget, searching for broken engine promises that the playout net's
 # fixed seeds in ci.yml's `test` job don't reach. The cells are the `#[ignore]`d
 # `sweep_*` tests in the `scenarios` integration binary, and their module docs
@@ -30,9 +30,11 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels a PR's older run; on `main` a manual dispatch queues
+# behind the daily run rather than cancelling 20 minutes of it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -89,6 +91,9 @@ jobs:
         env:
           CELL: ${{ matrix.cell }}
           PLAYOUT_SWEEP_SECS: ${{ github.event_name == 'pull_request' && '60' || '1200' }}
+          # The commit the summary tells you to check out: on a PR the head,
+          # since `github.sha` is a merge commit that exists only on GitHub.
+          PLAYOUT_SWEEP_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           chmod +x ../../sweep/integration
           PLAYOUT_SWEEP_SUMMARY="$GITHUB_STEP_SUMMARY" \

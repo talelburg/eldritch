@@ -1,7 +1,9 @@
 //! The Gathering played by the playout driver: seeded uniform answers from the
-//! opening and from two staged starts, act 2 and act 3, at 1, 2 and 4 seats,
-//! with the engine's standing promises checked after every apply and once per
-//! game (see `game_core::test_support::play`).
+//! opening and from two staged starts, act 2 and act 3, with the engine's
+//! standing promises checked after every apply and once per game (see
+//! `game_core::test_support::play`). Two runs play it: the playout net, fixed
+//! seeds at 1, 2 and 4 seats in every `cargo test`, and the playout sweep,
+//! random seeds at 1 to 4 seats run daily (below).
 //!
 //! Random play from the opening almost never gets past act 2, so the late
 //! acts get their coverage from the staged starts. Each is reached through
@@ -14,7 +16,8 @@
 //! pair, as the server's, because `scenarios::TEST_REGISTRIES` has no weakness
 //! pool to draw a random basic weakness from.
 //!
-//! One `#[test]` per (start, seat count) cell, so the cells run in parallel.
+//! The net has one `#[test]` per (start, seat count) cell, so the cells run in
+//! parallel.
 //! Each cell's seed count ([`ci_seeds`]) fits at most 5 s of a local debug run
 //! on one thread, and is held to under about 8 s on the slowest runner CI's
 //! debug `test` job has been timed on, inside a budget of about 10 s; a 4-seat
@@ -47,16 +50,19 @@
 //! shaped by these variables:
 //!
 //! - `PLAYOUT_SWEEP_SECS`: each cell's budget in seconds (default 60).
-//! - `PLAYOUT_SWEEP_BASE`: the base seed (default random, always printed).
+//! - `PLAYOUT_SWEEP_BASE`: the base seed, which each cell draws for itself
+//!   (default random, always printed).
 //! - `PLAYOUT_SWEEP_REPLAY=<seed>`: play just that seed and print its log.
-//! - `PLAYOUT_SWEEP_SUMMARY=<path>`: append a markdown summary there, naming
-//!   the commit from `GITHUB_SHA` when it is set.
+//! - `PLAYOUT_SWEEP_SUMMARY=<path>`: append a markdown summary there.
+//! - `PLAYOUT_SWEEP_COMMIT=<sha>`: the commit the summary names, to replay a
+//!   seed at.
 
 use std::collections::BTreeMap;
+use std::env;
 use std::fmt;
 use std::fs::OpenOptions;
-use std::hash::{BuildHasher, RandomState};
-use std::io::Write;
+use std::hash::{BuildHasher as _, RandomState};
+use std::io::Write as _;
 use std::panic::{self, AssertUnwindSafe};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -158,11 +164,7 @@ const CHOICE_STREAM: u64 = 0xD1B5_4A32_D192_ED03;
 /// `PLAYOUT_SEEDS` when it is set and more.
 fn seeds(start: Start, seats: usize) -> std::ops::Range<u64> {
     let ci = ci_seeds(start, seats);
-    let count = std::env::var("PLAYOUT_SEEDS").map_or(ci, |n| {
-        n.parse::<u64>()
-            .unwrap_or_else(|_| panic!("PLAYOUT_SEEDS={n:?} is not a seed count"))
-            .max(ci)
-    });
+    let count = env_u64("PLAYOUT_SEEDS").map_or(ci, |n| n.max(ci));
     0..count
 }
 
@@ -632,7 +634,8 @@ const SEATS_STREAM: u64 = 0x2545_F491_4F6C_DD1D;
 /// How many seeds the sweep's summary names for each broken promise.
 const SWEEP_EXAMPLES: usize = 5;
 
-/// The seat count a sweep seed draws, uniformly from 1 to [`SWEEP_MAX_SEATS`].
+/// The seat count a sweep seed draws, uniformly from 1 to [`SWEEP_MAX_SEATS`]:
+/// one index drawn from `0..SWEEP_MAX_SEATS`, plus one.
 fn sweep_seats(seed: u64) -> usize {
     pick_distinct(seed ^ SEATS_STREAM, 1, SWEEP_MAX_SEATS)[0] + 1
 }
@@ -645,7 +648,7 @@ fn seats_label(seats: usize) -> String {
 
 /// The number the environment variable `name` holds, if it is set.
 fn env_u64(name: &str) -> Option<u64> {
-    let value = std::env::var(name).ok()?;
+    let value = env::var(name).ok()?;
     Some(
         value
             .parse()
@@ -658,27 +661,45 @@ fn random_base() -> u64 {
     RandomState::new().hash_one(SystemTime::now())
 }
 
-/// A sweep playout that broke a promise.
+/// What a sweep playout broke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Broken {
+    /// One of the promises the driver checks.
+    Promise(Invariant),
+    /// A panic outside the applies the driver guards: while staging the
+    /// start, or in the driver's own checks.
+    Panic,
+}
+
+impl fmt::Display for Broken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Promise(invariant) => write!(f, "{invariant:?}"),
+            Self::Panic => write!(f, "a panic outside a guarded apply"),
+        }
+    }
+}
+
+/// A sweep playout that broke something.
 struct Finding {
     seed: u64,
     seats: usize,
-    /// The log that shows it: the playout's report, or the staging panic.
+    /// The log that shows it: the playout's report, or the panic's message.
     report: String,
 }
 
 /// Play the sweep seed `seed` from `start`, adding it to its seat count's
-/// reach table. A panic while staging is caught, so a start found unreachable
-/// costs the cell one seed rather than every finding so far; it is grouped
-/// under the promise `staging`.
+/// reach table. A panic the driver doesn't catch is caught here, so it costs
+/// the cell one seed rather than every finding so far.
 fn sweep_one(
     start: Start,
     seed: u64,
     tables: &mut BTreeMap<usize, ReachTable>,
-) -> Option<(String, Finding)> {
+) -> Option<(Broken, Finding)> {
     let seats = sweep_seats(seed);
-    let finding = |promise: String, report: String| {
+    let finding = |broken: Broken, report: String| {
         Some((
-            promise,
+            broken,
             Finding {
                 seed,
                 seats,
@@ -691,7 +712,7 @@ fn sweep_one(
             tables.entry(seats).or_default().add(&playout);
             match &playout.ending {
                 Ok(_) => None,
-                Err(failure) => finding(format!("{:?}", failure.invariant), playout.report()),
+                Err(failure) => finding(Broken::Promise(failure.invariant), playout.report()),
             }
         }
         Err(payload) => {
@@ -700,7 +721,7 @@ fn sweep_one(
                 .cloned()
                 .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_owned()))
                 .unwrap_or_else(|| "a panic with no message".to_owned());
-            finding("staging".to_owned(), message)
+            finding(Broken::Panic, message)
         }
     }
 }
@@ -714,8 +735,18 @@ struct Sweep {
     played: u64,
     elapsed: Duration,
     tables: BTreeMap<usize, ReachTable>,
-    /// Every failing seed, by the promise it broke.
-    findings: BTreeMap<String, Vec<Finding>>,
+    /// Every failing seed, by what it broke, in the order first met.
+    findings: Vec<(Broken, Vec<Finding>)>,
+}
+
+impl Sweep {
+    /// Record `finding` under what it broke.
+    fn add(&mut self, broken: Broken, finding: Finding) {
+        match self.findings.iter_mut().find(|(seen, _)| *seen == broken) {
+            Some((_, findings)) => findings.push(finding),
+            None => self.findings.push((broken, vec![finding])),
+        }
+    }
 }
 
 impl fmt::Display for Sweep {
@@ -723,7 +754,7 @@ impl fmt::Display for Sweep {
     /// count, and each broken promise with example seeds and how to replay
     /// one.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let commit = std::env::var("GITHUB_SHA").ok();
+        let commit = env::var("PLAYOUT_SWEEP_COMMIT").ok();
         writeln!(f, "## Playout sweep: The Gathering from {}\n", self.start)?;
         writeln!(
             f,
@@ -742,7 +773,7 @@ impl fmt::Display for Sweep {
             return writeln!(f, "No promise broken.");
         }
         writeln!(f, "### Broken promises\n")?;
-        for (promise, findings) in &self.findings {
+        for (broken, findings) in &self.findings {
             let examples: Vec<String> = findings
                 .iter()
                 .take(SWEEP_EXAMPLES)
@@ -750,7 +781,7 @@ impl fmt::Display for Sweep {
                 .collect();
             writeln!(
                 f,
-                "- **{promise}**: {} playouts, e.g. {}",
+                "- **{broken}**: {} playouts, e.g. {}",
                 findings.len(),
                 examples.join(", ")
             )?;
@@ -801,20 +832,21 @@ fn sweep_cell(start: Start, cell: &str) {
         played: 0,
         elapsed: Duration::ZERO,
         tables: BTreeMap::new(),
-        findings: BTreeMap::new(),
+        findings: Vec::new(),
     };
     let began = Instant::now();
     while began.elapsed() < budget {
         let seed = base.wrapping_add(sweep.played);
         sweep.played += 1;
-        if let Some((promise, finding)) = sweep_one(start, seed, &mut sweep.tables) {
-            sweep.findings.entry(promise).or_default().push(finding);
+        if let Some((broken, finding)) = sweep_one(start, seed, &mut sweep.tables) {
+            println!("{broken}: seed {seed} at {}", seats_label(finding.seats));
+            sweep.add(broken, finding);
         }
     }
     sweep.elapsed = began.elapsed();
     let summary = sweep.to_string();
     println!("{summary}");
-    if let Ok(path) = std::env::var("PLAYOUT_SWEEP_SUMMARY") {
+    if let Ok(path) = env::var("PLAYOUT_SWEEP_SUMMARY") {
         OpenOptions::new()
             .create(true)
             .append(true)
@@ -825,10 +857,10 @@ fn sweep_cell(start: Start, cell: &str) {
     let first_logs: Vec<String> = sweep
         .findings
         .iter()
-        .map(|(promise, findings)| {
+        .map(|(broken, findings)| {
             let first = &findings[0];
             format!(
-                "{promise}, seed {} at {}:\n{}",
+                "{broken}, seed {} at {}:\n{}",
                 first.seed,
                 seats_label(first.seats),
                 first.report
