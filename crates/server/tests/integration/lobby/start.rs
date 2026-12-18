@@ -10,10 +10,8 @@ use cards::impls::{agnes_baker, daisy_walker, roland_banks, silver_twilight_acol
 use game_core::action::RosterEntry;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
-use game_core::event::Event;
-use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::GameState;
 use protocol::lobby::{Direction, LobbyRefusal, Member};
 use protocol::{AccountId, Assignment, ClientMessage, GameId, Refusal, ServerMessage};
 use server::session::GameSession;
@@ -24,7 +22,7 @@ use super::{
     recv_lobby, recv_refusal, set_lead, started_by_tal_and_sam, take, take_seen_by_both,
     tal_and_sam_at_the_gathering, JO,
 };
-use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
+use crate::common::{self, Client, OTHER_ACCOUNT, SETUP_PANICS, TEST_ACCOUNT};
 
 /// The production card registry with an empty weakness pool, so the engine
 /// refuses to seat any pick whose weakness is random.
@@ -38,28 +36,15 @@ fn no_random_weakness() -> Registries {
     }
 }
 
-fn setup_panics() -> GameState {
-    panic!("the probe's setup panics")
-}
-
-fn noop_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
-
-static SETUP_PANICS: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    setup: setup_panics,
-    apply_resolution: noop_resolution,
-    layout: &[],
-};
-
 /// Serves [`SETUP_PANICS`] for The Gathering.
-fn setup_panics_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
+fn setup_panics_for_the_gathering(id: &ScenarioId) -> Option<&'static ScenarioModule> {
     (id.as_str() == scenarios::the_gathering::ID).then_some(&SETUP_PANICS)
 }
 
 /// The production registries, but The Gathering's setup panics.
 const SETUP_PANICKING: Registries = Registries {
     scenarios: &ScenarioRegistry {
-        module_for: setup_panics_for,
+        module_for: setup_panics_for_the_gathering,
     },
     ..server::REGISTRIES
 };

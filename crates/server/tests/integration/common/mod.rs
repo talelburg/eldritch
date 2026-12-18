@@ -58,6 +58,20 @@ fn test_setup() -> GameState {
 
 fn noop_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
 
+fn setup_panics() -> GameState {
+    panic!("the probe's setup panics")
+}
+
+/// A scenario module whose setup panics, with the message "the probe's setup
+/// panics": what a build that broke a scenario's setup serves. A test serves
+/// it for a scenario id through a [`ScenarioRegistry`] of its own.
+pub(crate) static SETUP_PANICS: ScenarioModule = ScenarioModule {
+    resolve_symbol: None,
+    setup: setup_panics,
+    apply_resolution: noop_resolution,
+    layout: &[],
+};
+
 static TEST_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
     setup: test_setup,

@@ -7,35 +7,23 @@
 //! mock scenario's id in place of the module the game was created under.
 
 use game_core::engine::Registries;
-use game_core::event::Event;
-use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::GameState;
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use protocol::GameId;
 use server::session::{GameSession, SessionError, UnresumableReason};
 
-use crate::common::{self, TEST_SCENARIO_ID};
+use crate::common::{self, SETUP_PANICS, TEST_SCENARIO_ID};
 
-fn setup_panics() -> GameState {
-    panic!("the probe's setup panics")
-}
-
-fn noop_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
-
-static SETUP_PANICS: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    setup: setup_panics,
-    apply_resolution: noop_resolution,
-    layout: &[],
-};
-
-fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
+/// Serves [`SETUP_PANICS`] for the mock scenario.
+fn setup_panics_for_mock_scenario(id: &ScenarioId) -> Option<&'static ScenarioModule> {
     (id.as_str() == TEST_SCENARIO_ID).then_some(&SETUP_PANICS)
 }
 
 /// The mock registries, except that the mock scenario's setup panics: what a
 /// later build that broke the scenario's setup serves.
 const SETUP_PANICKING: Registries = Registries {
-    scenarios: &ScenarioRegistry { module_for },
+    scenarios: &ScenarioRegistry {
+        module_for: setup_panics_for_mock_scenario,
+    },
     ..common::REGISTRIES
 };
 

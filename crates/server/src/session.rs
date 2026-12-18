@@ -680,8 +680,7 @@ impl GameSession {
 /// running the four replay checks in order: the prompt is the one it answered,
 /// each pick finds its option, the engine accepts it without panicking (its
 /// responder check included, against the logged investigator), and the RNG
-/// stands at
-/// the `draws` logged after it.
+/// stands at the `draws` logged after it.
 fn replay_step(
     state: GameState,
     outcome: &EngineOutcome,
