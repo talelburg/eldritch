@@ -1,123 +1,235 @@
-//! Reading clauses and keywords out of a card's printed text.
+//! Reading the keywords and instructions out of a card's printed text.
 //!
-//! A reader of a clause the DSL may have no value for returns
-//! `Result<Option<_>, String>`: `Ok(None)` when the text prints no such clause,
-//! `Err` with the printed wording when it prints one the DSL doesn't model.
+//! [`PrintedLines::read`] is the one reader. Each keyword or instruction is an
+//! [`Entry`] here, so reading another one means adding its entry.
 
 use card_dsl::card_data::{Prey, PreyDirection, PreyMeasure, SkillKind, UseKind, Uses};
 
-/// Strip `ArkhamDB` bold markup so keyword lines can be matched plainly.
-fn strip_html_bold(s: &str) -> String {
-    s.replace("<b>", "").replace("</b>", "")
+/// What the reader finds for one [`Entry`].
+#[derive(Debug)]
+pub(crate) enum Reading<T> {
+    /// The card doesn't print it.
+    Absent,
+    Parsed(T),
+    /// The card prints it and the corpus has no value for it. Holds the
+    /// printed wording.
+    Unrepresented(String),
 }
 
-/// Whether printed text carries the `Fast` keyword: `Fast.` starting the
-/// text, a line, or a sentence on a line. Keyword prefixes come
-/// before it on the same line (Ace in the Hole 02266, `Exceptional. Fast.`)
-/// or on lines of their own (On the Lam 01010, `"Skids" O'Toole deck
-/// only.\nFast.`), so a text-start check alone misses both. A `[fast]`
-/// ability icon is a different thing and never matches.
-pub(crate) fn is_fast_text(text: &str) -> bool {
-    text.starts_with("Fast ")
-        || text.lines().any(|line| {
-            std::iter::once(0)
-                .chain(line.match_indices(". ").map(|(i, sep)| i + sep.len()))
-                .any(|start| line[start..].starts_with("Fast."))
-        })
+/// One keyword or instruction the reader knows.
+pub(crate) struct Entry<T> {
+    /// What an ingestion note calls it.
+    pub(crate) label: &'static str,
+    form: Form,
+    /// The value of a printed clause, given the clause and the card's whole
+    /// text. `None` when the corpus has no value for it.
+    value: fn(&str, &str) -> Option<T>,
 }
 
-/// True if `text` contains the standalone keyword token `"<kw>."`
-/// (e.g. `"Hunter."`). Bold tags are stripped first.
-pub(crate) fn has_keyword(text: &str, keyword: &str) -> bool {
-    strip_html_bold(text).contains(&format!("{keyword}."))
+/// How an entry is printed.
+enum Form {
+    /// The keyword is the whole sentence: `Hunter.`
+    Word(&'static str),
+    /// The clause is what stands between `before` and `after`.
+    Clause {
+        before: &'static str,
+        after: &'static str,
+    },
 }
 
-/// Read a printed `Uses (N <kind>)` clause. `Err` holds a kind that has no
-/// [`UseKind`].
-pub(crate) fn parse_uses(text: &str) -> Result<Option<Uses>, String> {
-    let plain = strip_html_bold(text);
-    let Some((count, kind_word)) = uses_clause(&plain) else {
-        return Ok(None);
-    };
-    let kind = match kind_word.as_str() {
+impl Form {
+    /// The clause, if `sentence` prints this form.
+    fn find<'s>(&self, sentence: &'s str) -> Option<&'s str> {
+        match self {
+            Form::Word(word) => (sentence == *word).then_some(sentence),
+            Form::Clause { before, after } => sentence.strip_prefix(before)?.strip_suffix(after),
+        }
+    }
+}
+
+/// A keyword the corpus carries.
+const fn keyword(word: &'static str) -> Entry<()> {
+    Entry {
+        label: "keyword",
+        form: Form::Word(word),
+        value: |_, _| Some(()),
+    }
+}
+
+/// A keyword the corpus doesn't carry on any card.
+const fn lost_keyword(word: &'static str) -> Entry<()> {
+    Entry {
+        label: "keyword",
+        form: Form::Word(word),
+        value: |_, _| None,
+    }
+}
+
+// The gameplay keywords of `glossary/Keywords.md`, less Uses, which has a value
+// of its own below. The two deckbuilding keywords, exceptional and permanent,
+// are fields of the snapshot entry rather than text to parse.
+
+// TODO(#653): model the aloof keyword.
+pub(crate) const ALOOF: Entry<()> = lost_keyword("Aloof");
+pub(crate) const FAST: Entry<()> = keyword("Fast");
+pub(crate) const HUNTER: Entry<()> = keyword("Hunter");
+// TODO(#652): model the massive keyword.
+pub(crate) const MASSIVE: Entry<()> = lost_keyword("Massive");
+// TODO(#138): ingest the peril and surge keywords.
+pub(crate) const PERIL: Entry<()> = lost_keyword("Peril");
+pub(crate) const SURGE: Entry<()> = lost_keyword("Surge");
+pub(crate) const RETALIATE: Entry<()> = keyword("Retaliate");
+
+/// `Uses (N <kind>)`.
+pub(crate) const USES: Entry<Uses> = Entry {
+    label: "uses",
+    form: Form::Clause {
+        before: "Uses ",
+        after: "",
+    },
+    value: parse_uses,
+};
+
+/// An enemy's `Prey - <clause>` line.
+pub(crate) const PREY: Entry<Prey> = Entry {
+    label: "prey",
+    form: Form::Clause {
+        before: "Prey - ",
+        after: "",
+    },
+    value: parse_prey,
+};
+
+/// An enemy's `Spawn - <clause>` line. The value is the clause: what it names
+/// is for the caller to resolve, since that takes the whole corpus.
+// TODO(#575): a location name with a period in it (St. Mary's Hospital) is cut
+// at the period.
+pub(crate) const SPAWN: Entry<String> = Entry {
+    label: "spawn",
+    form: Form::Clause {
+        before: "Spawn - ",
+        after: "",
+    },
+    value: |clause, _| Some(clause.to_owned()),
+};
+
+/// `Max N committed per skill test`.
+pub(crate) const COMMIT_LIMIT: Entry<u8> = Entry {
+    label: "commit limit",
+    form: Form::Clause {
+        before: "Max ",
+        after: " committed per skill test",
+    },
+    value: |clause, _| clause.parse().ok(),
+};
+
+/// *"Commit only to a skill test you are performing."* (Opportunist 01053).
+pub(crate) const COMMIT_ONLY: Entry<()> = Entry {
+    label: "commit only",
+    form: Form::Clause {
+        before: "Commit only ",
+        after: "",
+    },
+    value: |clause, _| (clause == TO_OWN_TEST).then_some(()),
+};
+
+/// The one restriction of a [`COMMIT_ONLY`] clause that the corpus carries.
+pub(crate) const TO_OWN_TEST: &str = "to a skill test you are performing";
+
+/// A card's text, less its bold markup, and the sentences of it where a keyword
+/// or an instruction can be printed.
+///
+/// That is the start of a line, or after other keywords on the line. A keyword
+/// named anywhere else is free text, such as False Lead 01136's *"False Lead
+/// gains surge"*, and belongs to the card's module.
+pub(crate) struct PrintedLines {
+    text: String,
+    sentences: Vec<String>,
+}
+
+impl PrintedLines {
+    pub(crate) fn new(text: &str) -> Self {
+        let text = text.replace("<b>", "").replace("</b>", "");
+        let mut sentences = Vec::new();
+        for line in text.lines() {
+            for sentence in line.split('.').map(str::trim) {
+                sentences.push(sentence.to_owned());
+                if !keywords_may_follow(sentence) {
+                    break;
+                }
+            }
+        }
+        Self { text, sentences }
+    }
+
+    /// Read `entry`. With no `field` for it on the card's type, a printed one is
+    /// [`Reading::Unrepresented`] whatever it says.
+    pub(crate) fn read<T>(&self, entry: &Entry<T>, field: bool) -> Reading<T> {
+        let Some(clause) = self.sentences.iter().find_map(|s| entry.form.find(s)) else {
+            return Reading::Absent;
+        };
+        match (entry.value)(clause, &self.text) {
+            Some(value) if field => Reading::Parsed(value),
+            _ => Reading::Unrepresented(clause.to_owned()),
+        }
+    }
+}
+
+/// Whether the sentence after this one on its line can still be a keyword.
+///
+/// True after a one-word sentence, which is a keyword whether or not it has an
+/// entry here (Strange Solution 02262, *"Researched. Uses (4 supplies)."*),
+/// after a deck restriction (Jenny's Twin .45s 02010, *"Jenny Barnes deck only.
+/// Uses (X ammo)."*), and after an instruction.
+fn keywords_may_follow(sentence: &str) -> bool {
+    let one_word = !sentence.is_empty() && !sentence.contains(char::is_whitespace);
+    one_word
+        || sentence.ends_with(" deck only")
+        || ["Uses ", "Prey - ", "Spawn - ", "Max ", "Commit only "]
+            .iter()
+            .any(|opening| sentence.starts_with(opening))
+}
+
+/// Read the `(N <kind>)` of a Uses keyword.
+// TODO(#577): "Uses (X ammo)" has no count to carry.
+fn parse_uses(clause: &str, text: &str) -> Option<Uses> {
+    let (count, kind_word) = clause
+        .strip_prefix('(')?
+        .strip_suffix(')')?
+        .split_once(' ')?;
+    let kind = match kind_word {
         "ammo" => UseKind::Ammo,
         "charges" => UseKind::Charges,
         "secrets" => UseKind::Secrets,
         "supplies" => UseKind::Supplies,
-        _ => return Err(kind_word),
+        _ => return None,
     };
-    // "If <name> has no <kind>, discard it." — a templated depletion clause
-    // (RR p.27); tie it to this card's own uses-kind so an unrelated "discard
-    // it" elsewhere doesn't trip it.
-    let lower = plain.to_ascii_lowercase();
+    // "If <name> has no <kind>, discard it." is tied to this card's own kind so
+    // that an unrelated "discard it" elsewhere doesn't trip it. A card without
+    // the clause stays: `glossary/Uses.md`, "If the card contains no such
+    // text, it remains in play even if out of uses."
+    let lower = text.to_ascii_lowercase();
     let discard_when_empty =
         lower.contains(&format!("has no {kind_word}")) && lower.contains("discard");
-    Ok(Some(Uses {
+    Some(Uses {
         kind,
-        count,
+        count: count.parse().ok()?,
         discard_when_empty,
-    }))
+    })
 }
 
-/// The count and lower-cased kind word of a `Uses (N <kind>)` clause. `None`
-/// when there is no clause, or its count is not a number.
-fn uses_clause(plain: &str) -> Option<(u8, String)> {
-    let start = plain.find("Uses (")? + "Uses (".len();
-    let inner = &plain[start..];
-    let end = inner.find(')')?;
-    let body = inner[..end].trim(); // e.g. "4 ammo"
-    let (num, kind) = body.split_once(' ')?;
-    let count = num.trim().parse().ok()?;
-    Some((count, kind.trim().to_ascii_lowercase()))
-}
-
-/// Parse a printed `Max N committed per skill test` clause into the cap
-/// `N`. Returns `None` when absent (the card is uncapped). The phrase is
-/// fixed across the cards that carry it, so a literal scan suffices.
-pub(crate) fn parse_commit_limit(text: &str) -> Option<u8> {
-    let plain = strip_html_bold(text);
-    let start = plain.find("Max ")? + "Max ".len();
-    let inner = &plain[start..];
-    let end = inner.find(" committed per skill test")?;
-    inner[..end].trim().parse().ok()
-}
-
-/// Whether `text` prints *"Commit only to a skill test you are performing."*
-/// (Opportunist 01053). The phrase is fixed, so a literal scan suffices.
-pub(crate) fn is_commit_only_to_own_test(text: &str) -> bool {
-    strip_html_bold(text).contains("Commit only to a skill test you are performing")
-}
-
-/// Read an enemy's `Prey - <clause>.` line. `Err` holds a clause that has no
-/// [`Prey`] value.
-pub(crate) fn parse_prey(text: &str) -> Result<Option<Prey>, String> {
-    let stripped = strip_html_bold(text);
-    let Some(rest) = stripped.split("Prey - ").nth(1) else {
-        return Ok(None);
-    };
-    // The clause runs to the next period.
-    let clause = rest.split('.').next().unwrap_or("").trim();
-    let highest = |skill| Prey::Ranked {
-        direction: PreyDirection::Highest,
-        measure: PreyMeasure::Skill(skill),
-    };
+fn parse_prey(clause: &str, _text: &str) -> Option<Prey> {
+    let ranked = |direction, measure| Some(Prey::Ranked { direction, measure });
+    let highest = |skill| ranked(PreyDirection::Highest, PreyMeasure::Skill(skill));
     match clause {
-        "Highest [willpower]" => Ok(Some(highest(SkillKind::Willpower))),
-        "Highest [intellect]" => Ok(Some(highest(SkillKind::Intellect))),
-        "Highest [combat]" => Ok(Some(highest(SkillKind::Combat))),
-        "Highest [agility]" => Ok(Some(highest(SkillKind::Agility))),
-        "Lowest remaining health" => Ok(Some(Prey::Ranked {
-            direction: PreyDirection::Lowest,
-            measure: PreyMeasure::RemainingHealth,
-        })),
-        "Bearer only" => Ok(Some(Prey::BearerOnly)),
-        other => Err(other.to_owned()),
+        "Highest [willpower]" => highest(SkillKind::Willpower),
+        "Highest [intellect]" => highest(SkillKind::Intellect),
+        "Highest [combat]" => highest(SkillKind::Combat),
+        "Highest [agility]" => highest(SkillKind::Agility),
+        "Lowest remaining health" => ranked(PreyDirection::Lowest, PreyMeasure::RemainingHealth),
+        "Bearer only" => Some(Prey::BearerOnly),
+        // TODO(#1131): the engine should refuse these rather than read
+        // `Prey::Default`.
+        _ => None,
     }
-}
-
-/// Parse the location name from a `Spawn - <name>.` line, if present.
-pub(crate) fn parse_spawn_name(text: &str) -> Option<String> {
-    let stripped = strip_html_bold(text);
-    let rest = stripped.split("Spawn - ").nth(1)?;
-    Some(rest.split('.').next().unwrap_or("").trim().to_owned())
 }

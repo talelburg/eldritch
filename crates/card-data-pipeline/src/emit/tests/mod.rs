@@ -1,6 +1,7 @@
 use super::*;
 
 mod card;
+mod notes;
 mod trait_constants;
 
 /// A card with the given `code` and `kind`, and nothing else of note.

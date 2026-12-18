@@ -1,12 +1,12 @@
 use super::*;
 
-/// An enemy printing `text`: its prey, and the warnings.
+/// An enemy printing `text`: its prey, and the notes.
 fn prey_of(text: &str) -> (Prey, Vec<String>) {
-    let (card, warnings) = build_with_warnings(raw_with_text("TEST01", "enemy", text));
+    let (card, notes) = build_with_notes(raw_with_text("TEST01", "enemy", text));
     let CardKind::Enemy { prey, .. } = card.kind else {
         panic!("an enemy entry makes an enemy");
     };
-    (prey, warnings)
+    (prey, notes)
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn no_prey_line_is_the_default() {
 }
 
 #[test]
-fn an_unmodeled_prey_clause_warns_and_gives_the_default() {
+fn an_unmodelled_prey_clause_is_noted_and_gives_the_default() {
     // Screeching Byakhee 01175's first lines.
     let mut raw = raw_with_text(
         "01175",
@@ -65,7 +65,7 @@ fn an_unmodeled_prey_clause_warns_and_gives_the_default() {
         "<b>Prey</b> - Lowest remaining sanity.\nHunter.",
     );
     raw.name = Some("Screeching Byakhee".to_owned());
-    let (card, warnings) = build_with_warnings(raw);
+    let (card, notes) = build_with_notes(raw);
     assert!(matches!(
         card.kind,
         CardKind::Enemy {
@@ -74,10 +74,10 @@ fn an_unmodeled_prey_clause_warns_and_gives_the_default() {
         }
     ));
     assert_eq!(
-        warnings,
+        notes,
         [
-            "card-data-pipeline: enemy 01175 (Screeching Byakhee): unmodeled Prey clause \
-             \"Lowest remaining sanity\" — emitting Prey::Default"
+            "01175 Screeching Byakhee: prey \"Lowest remaining sanity\" not modelled, \
+             emitted Prey::Default"
         ]
     );
 }

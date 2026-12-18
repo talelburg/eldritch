@@ -3,14 +3,15 @@
 use std::collections::BTreeMap;
 
 use card_dsl::card_data::{
-    CardCode, CardKind, CardMetadata, Class, ClueValue, HealthValue, SkillIcons, Skills, Slot,
-    Spawn, SpawnLocation, WeaknessKind,
+    CardCode, CardKind, CardMetadata, CardType, Class, ClueValue, HealthValue, SkillIcons, Skills,
+    Slot, Spawn, SpawnLocation, WeaknessKind,
 };
 
 use crate::clauses::{
-    has_keyword, is_commit_only_to_own_test, is_fast_text, parse_commit_limit, parse_prey,
-    parse_spawn_name, parse_uses,
+    PrintedLines, Reading, ALOOF, COMMIT_LIMIT, COMMIT_ONLY, FAST, HUNTER, MASSIVE, PERIL, PREY,
+    RETALIATE, SPAWN, SURGE, TO_OWN_TEST, USES,
 };
+use crate::notes::{CardNotes, IngestionNote};
 use crate::raw::RawCard;
 
 /// What [`build_corpus`] makes of the snapshot's entries.
@@ -18,31 +19,51 @@ use crate::raw::RawCard;
 pub(crate) struct Corpus {
     /// Sorted by code.
     pub(crate) cards: Vec<CardMetadata>,
-    /// One line for each printed clause a card's value doesn't carry.
-    pub(crate) warnings: Vec<String>,
+    /// Sorted by card code, and within a card in the order [`build_kind`] reads
+    /// the facts.
+    pub(crate) notes: Vec<IngestionNote>,
 }
+
+/// The codes of the locations with each name. Several can share one.
+type LocationsByName = BTreeMap<String, Vec<CardCode>>;
 
 /// Build the corpus from the entries of every corpus pack.
 ///
 /// The packs go in together because an enemy's Spawn line names its location,
 /// and the location may be in another pack.
 ///
+/// Every fact an entry leaves out, or states in a way the corpus can't hold, has
+/// one of three answers. Where absence is itself the printed fact, the value
+/// says so and the code says why. Where it can't be right, the build fails. Where
+/// the card prints something its value doesn't carry, there is an
+/// [`IngestionNote`].
+///
 /// # Errors
 ///
-/// An entry that can't be a card, or two entries with one code. The error
-/// names the card.
+/// An entry that can't be a card, one with a field the pipeline doesn't know,
+/// or two entries with one code. The error names the card.
 pub(crate) fn build_corpus(raw_cards: impl IntoIterator<Item = RawCard>) -> Result<Corpus, String> {
     let mut entries: BTreeMap<String, (String, RawCard)> = BTreeMap::new();
     for mut raw in raw_cards {
-        // Skip skeleton entries (codes reserved upstream but no populated
-        // card data — name is the cheap presence check).
+        if let Some(field) = raw.unknown_field() {
+            return Err(format!(
+                "unknown field {field:?} on card {}: read it, or list it among the ignored fields \
+                 in `raw.rs`",
+                raw.code
+            ));
+        }
+        // An entry with no name is a code upstream has reserved and not filled
+        // in, so it prints nothing that could be lost.
         let Some(name) = raw.name.take() else {
             continue;
         };
-        // Encounter `scenario` / `story` cards have no `CardKind` variant
-        // (e.g. the Gathering reference card 01104 — its symbol effects live
-        // in an abilities() impl, not metadata). Skip them like skeletons.
-        if matches!(raw.type_code.as_deref(), Some("scenario" | "story")) {
+        // A `scenario` entry is a reference card and a `story` entry is campaign
+        // text. Neither is a card a deck or the board holds, so there is no
+        // `CardKind` for them, and a reference card's symbol effects are the
+        // scenario's code (The Gathering 01104). The skip loses the whole card by
+        // design, not a fact of one.
+        let card_type = map_type(raw.type_code.as_deref(), &raw.code)?;
+        if matches!(card_type, CardType::Scenario | CardType::Story) {
             continue;
         }
         if let Some((_, prev)) = entries.insert(raw.code.clone(), (name, raw)) {
@@ -50,45 +71,37 @@ pub(crate) fn build_corpus(raw_cards: impl IntoIterator<Item = RawCard>) -> Resu
         }
     }
 
-    let locations: BTreeMap<String, CardCode> = entries
-        .values()
-        .filter(|(_, raw)| raw.type_code.as_deref() == Some("location"))
-        .map(|(name, raw)| (name.clone(), CardCode::new(raw.code.clone())))
-        .collect();
+    let mut locations = LocationsByName::new();
+    for (name, raw) in entries.values() {
+        if raw.type_code.as_deref() == Some("location") {
+            locations
+                .entry(name.clone())
+                .or_default()
+                .push(CardCode::new(raw.code.clone()));
+        }
+    }
 
-    let mut warnings = Warnings::default();
+    let mut notes = Vec::new();
     let cards = entries
         .into_values()
-        .map(|(name, raw)| build_card(name, raw, &locations, &mut warnings))
+        .map(|(name, raw)| build_card(name, raw, &locations, &mut notes))
         .collect::<Result<_, _>>()?;
-    Ok(Corpus {
-        cards,
-        warnings: warnings.into_lines(),
-    })
-}
-
-/// The warnings, kept apart by kind so that each kind is reported together.
-#[derive(Default)]
-struct Warnings {
-    uses: Vec<String>,
-    spawn: Vec<String>,
-    prey: Vec<String>,
-    fast_timing: Vec<String>,
-}
-
-impl Warnings {
-    fn into_lines(self) -> Vec<String> {
-        [self.uses, self.spawn, self.prey, self.fast_timing].concat()
-    }
+    Ok(Corpus { cards, notes })
 }
 
 fn build_card(
     name: String,
     raw: RawCard,
-    locations: &BTreeMap<String, CardCode>,
-    warnings: &mut Warnings,
+    locations: &LocationsByName,
+    notes: &mut Vec<IngestionNote>,
 ) -> Result<CardMetadata, String> {
-    let kind = build_kind(&name, &raw, locations, warnings)?;
+    let mut notes = CardNotes {
+        code: &raw.code,
+        name: &name,
+        notes,
+    };
+    let kind = build_kind(&raw, locations, &mut notes)?;
+    let weakness = map_weakness(raw.subtype_code.as_deref(), &raw.code)?;
     Ok(CardMetadata {
         code: CardCode::new(raw.code),
         name,
@@ -97,65 +110,79 @@ fn build_card(
         back_name: raw.back_name,
         back_text: raw.back_text,
         pack_code: raw.pack_code,
-        weakness: map_weakness(raw.subtype_code.as_deref()),
+        weakness,
         kind,
     })
 }
 
 /// Build the part of a card that depends on its type.
 ///
-/// Every clause is read whatever the type is, so a clause on a type whose
-/// [`CardKind`] has no field for it still warns.
+/// Every keyword, instruction and encounter fact is read whatever the type is,
+/// so one on a type whose [`CardKind`] has no field for it gets a note.
+///
+/// An `Option` copied from the entry as it stands (a cost, an XP, a health, a
+/// victory value) needs no answer here: its `None` already says the card prints
+/// none.
 #[expect(
     clippy::too_many_lines,
     reason = "one arm per card type, each a literal of that type's fields"
 )]
 fn build_kind(
-    name: &str,
     raw: &RawCard,
-    locations: &BTreeMap<String, CardCode>,
-    warnings: &mut Warnings,
+    locations: &LocationsByName,
+    notes: &mut CardNotes<'_>,
 ) -> Result<CardKind, String> {
     let code = raw.code.as_str();
+    let card_type = map_type(raw.type_code.as_deref(), code)?;
+    let enemy = card_type == CardType::Enemy;
+    let skill = card_type == CardType::Skill;
+    let encounter_type = matches!(card_type, CardType::Enemy | CardType::Treachery);
+
+    // No text prints no keyword and no instruction.
     let text = raw.text.as_deref().unwrap_or("");
+    let lines = PrintedLines::new(text);
 
-    let class = map_class(raw.faction_code.as_deref(), code)?;
-    let cost = raw
-        .cost
-        .map(|n| i8::try_from(n).map_err(|_| format!("cost {n} on card {code} doesn't fit in i8")))
-        .transpose()?;
-    let xp = raw.xp.and_then(|n| u8::try_from(n).ok());
-    let deck_limit = raw.deck_limit.unwrap_or(0);
-    let quantity = raw.quantity.unwrap_or(1);
-    let skill_icons = SkillIcons {
-        willpower: raw.skill_willpower.unwrap_or(0),
-        intellect: raw.skill_intellect.unwrap_or(0),
-        combat: raw.skill_combat.unwrap_or(0),
-        agility: raw.skill_agility.unwrap_or(0),
-        wild: raw.skill_wild.unwrap_or(0),
-    };
-
-    let uses = parse_uses(text).unwrap_or_else(|kind| {
-        warnings.uses.push(format!(
-            "warning: unmodeled Uses kind {kind:?}; emitting uses: None"
-        ));
-        None
-    });
-    let spawn = parse_spawn_name(text).map(|clause| Spawn {
-        location: resolve_spawn(clause, name, code, locations, warnings),
-    });
-    // TODO(#1131): an unmodeled clause should not ingest as `Default`.
-    let prey = parse_prey(text)
-        .unwrap_or_else(|clause| {
-            warnings.prey.push(format!(
-                "card-data-pipeline: enemy {code} ({name}): unmodeled Prey clause {clause:?} \
-                 — emitting Prey::Default"
-            ));
-            None
-        })
+    // No prey instruction is `Prey::Default`, which says the candidates are equal.
+    let prey = notes
+        .read(&lines, &PREY, enemy.then_some("Prey::Default"))
         .unwrap_or_default();
+    // No spawn instruction stays `None`: `glossary/Spawn.md`, "If an enemy has no
+    // spawn instruction, it spawns engaged with the investigator who drew it."
+    let spawn = notes
+        .read(
+            &lines,
+            &SPAWN,
+            enemy.then_some("SpawnLocation::Unrepresented"),
+        )
+        .map(|clause| Spawn {
+            location: resolve_spawn(clause, locations, notes),
+        });
 
-    let is_fast = is_fast_text(text);
+    // A keyword the card doesn't print, it doesn't have.
+    let peril = notes
+        .read(&lines, &PERIL, encounter_type.then_some("peril: false"))
+        .is_some();
+    let surge = notes
+        .read(&lines, &SURGE, encounter_type.then_some("surge: false"))
+        .is_some();
+    notes.read(&lines, &ALOOF, None);
+    notes.read(&lines, &MASSIVE, None);
+    let hunter = notes
+        .read(&lines, &HUNTER, enemy.then_some("hunter: false"))
+        .is_some();
+    let retaliate = notes
+        .read(&lines, &RETALIATE, enemy.then_some("retaliate: false"))
+        .is_some();
+    let playable = matches!(card_type, CardType::Asset | CardType::Event);
+    let is_fast = notes
+        .read(&lines, &FAST, playable.then_some("is_fast: false"))
+        .is_some();
+    let uses = notes.read(
+        &lines,
+        &USES,
+        (card_type == CardType::Asset).then_some("uses: None"),
+    );
+
     // A period, not a timing point: On the Lam 01010's "Play after your turn
     // begins" names a timing point, which `glossary/Fast.md` reads as a
     // triggering condition ("If the instructions specify when/after a timing
@@ -163,99 +190,188 @@ fn build_kind(
     // triggering condition for playing the card."), so the card's module
     // declares it and this flag stays clear.
     let play_only_during_turn = text.contains("Play only during your turn");
-    // Almost certainly a Fast keyword `is_fast_text` failed to find: a non-Fast
-    // card can only be played as an action during its owner's turn already, so
-    // the restriction would add nothing.
+    // A non-Fast card can only be played as an action during its owner's turn
+    // already, so the restriction would add nothing. The card prints Fast, and
+    // the reader missed it.
     if play_only_during_turn && !is_fast {
-        warnings.fast_timing.push(format!(
-            "card-data-pipeline: {code} ({name}): play_only_during_turn is set but is_fast is not \
-             — check the text for a Fast keyword the parser missed"
+        return Err(format!(
+            "card {code} prints \"Play only during your turn\" and was not read as Fast: \
+             check its text for a Fast keyword the parser missed"
         ));
     }
 
-    Ok(match raw.type_code.as_deref() {
-        Some("investigator") => {
-            let skill = |n| i8::try_from(n).unwrap_or(0);
-            CardKind::Investigator {
-                class,
-                skills: Skills {
-                    willpower: skill(skill_icons.willpower),
-                    intellect: skill(skill_icons.intellect),
-                    combat: skill(skill_icons.combat),
-                    agility: skill(skill_icons.agility),
-                },
-                health: raw.health.unwrap_or(0),
-                sanity: raw.sanity.unwrap_or(0),
-            }
+    // A missing value is a printed dash, which the kind can't hold.
+    // TODO(#574): a dash means the action can't be attempted, which 0 doesn't say.
+    let mut dash_or = |value: Option<u8>, stat: &str| {
+        if value.is_none() && enemy {
+            notes.lost(format!("{stat} printed as a dash"), Some("0"));
         }
-        Some("asset") => CardKind::Asset {
+        value.unwrap_or(0)
+    };
+    let fight = dash_or(raw.enemy_fight, "fight");
+    let evade = dash_or(raw.enemy_evade, "evade");
+
+    if raw.encounter_code.is_some() {
+        // How many the scenario uses. On a player card it is how many copies the
+        // pack holds, which no card prints.
+        let quantity = required(raw.quantity, "quantity", code)?;
+        // TODO(#578): carry it on locations and assets.
+        if quantity != 1 && !encounter_type {
+            notes.lost(format!("quantity {quantity} not modelled"), None);
+        }
+    }
+    let scores = matches!(
+        card_type,
+        CardType::Enemy | CardType::Location | CardType::Act
+    );
+    if let Some(victory) = raw.victory.filter(|_| !scores) {
+        // TODO(#648): the other types have nowhere to score from.
+        notes.lost(format!("victory {victory} not modelled"), None);
+    }
+
+    // No limit printed is no limit.
+    let commit_limit = notes.read(&lines, &COMMIT_LIMIT, skill.then_some("commit_limit: None"));
+    let commit_only_to_own_test = match lines.read(&COMMIT_ONLY, skill) {
+        // No restriction printed is no restriction.
+        Reading::Absent => false,
+        Reading::Parsed(()) => true,
+        // TODO(#1625): carry Rise to the Occasion 02192's difficulty condition.
+        Reading::Unrepresented(clause) => {
+            let own = clause.starts_with(TO_OWN_TEST);
+            let emitted = format!("commit_only_to_own_test: {own}");
+            notes.lost(
+                format!("{} \"{clause}\" not modelled", COMMIT_ONLY.label),
+                skill.then_some(emitted.as_str()),
+            );
+            own
+        }
+    };
+
+    // Read for every type, so an unknown faction is refused on any of them. The
+    // encounter kinds have no class to carry: `glossary/Weakness.md`, "All
+    // weaknesses, regardless of their primary cardtype, do not interact with the
+    // player card class system".
+    let class = map_class(raw.faction_code.as_deref(), code)?;
+    // `CardMetadata::play_cost` says what a missing or negative cost means. The
+    // types that aren't played for a cost have no field for one: the 0 upstream
+    // gives the treachery Across Space and Time 02178 is not a printed fact.
+    let cost = raw
+        .cost
+        .map(|n| i8::try_from(n).map_err(|_| format!("cost {n} on card {code} doesn't fit in i8")))
+        .transpose()?;
+    let xp = raw
+        .xp
+        .map(|n| u8::try_from(n).map_err(|_| format!("xp {n} on card {code} doesn't fit in u8")))
+        .transpose()?;
+    // A skill the card prints no icon for adds nothing: Magnifying Glass 01030 has
+    // one intellect icon and no combat icon, so its combat is 0.
+    let skill_icons = SkillIcons {
+        willpower: raw.skill_willpower.unwrap_or(0),
+        intellect: raw.skill_intellect.unwrap_or(0),
+        combat: raw.skill_combat.unwrap_or(0),
+        agility: raw.skill_agility.unwrap_or(0),
+        wild: raw.skill_wild.unwrap_or(0),
+    };
+    let deck_limit = || match raw.deck_limit {
+        // A card from an encounter set is no deckbuilding choice, so upstream can
+        // leave its limit out (Helpless Passenger 02179).
+        None if raw.encounter_code.is_some() => Ok(0),
+        limit => required(limit, "deck_limit", code),
+    };
+
+    Ok(match card_type {
+        CardType::Investigator => CardKind::Investigator {
+            class,
+            skills: Skills {
+                willpower: base_skill(raw.skill_willpower, "skill_willpower", code)?,
+                intellect: base_skill(raw.skill_intellect, "skill_intellect", code)?,
+                combat: base_skill(raw.skill_combat, "skill_combat", code)?,
+                agility: base_skill(raw.skill_agility, "skill_agility", code)?,
+            },
+            health: required(raw.health, "health", code)?,
+            sanity: required(raw.sanity, "sanity", code)?,
+        },
+        CardType::Asset => CardKind::Asset {
             class,
             cost,
             xp,
-            slots: parse_slots(raw.slot.as_deref()),
+            slots: parse_slots(raw.slot.as_deref(), code)?,
             health: raw.health,
             sanity: raw.sanity,
             skill_icons,
             is_fast,
-            deck_limit,
+            deck_limit: deck_limit()?,
             uses,
             play_only_during_turn,
         },
-        Some("event") => CardKind::Event {
+        CardType::Event => CardKind::Event {
             class,
             cost,
             xp,
             skill_icons,
             is_fast,
-            deck_limit,
+            deck_limit: deck_limit()?,
             play_only_during_turn,
         },
-        Some("skill") => CardKind::Skill {
+        CardType::Skill => CardKind::Skill {
             class,
             xp,
             skill_icons,
-            deck_limit,
-            commit_limit: parse_commit_limit(text),
-            commit_only_to_own_test: is_commit_only_to_own_test(text),
+            deck_limit: deck_limit()?,
+            commit_limit,
+            commit_only_to_own_test,
         },
-        Some("enemy") => CardKind::Enemy {
-            fight: raw.enemy_fight.unwrap_or(0),
-            evade: raw.enemy_evade.unwrap_or(0),
+        CardType::Enemy => CardKind::Enemy {
+            fight,
+            evade,
+            // An enemy that prints no damage or no horror symbol deals none.
             damage: raw.enemy_damage.unwrap_or(0),
             horror: raw.enemy_horror.unwrap_or(0),
             health: raw.health.map(|n| health_value(n, raw)),
             victory: raw.victory,
             spawn,
-            // TODO(#138): parse the surge and peril keywords.
-            surge: false,
-            peril: false,
-            hunter: has_keyword(text, "Hunter"),
-            retaliate: has_keyword(text, "Retaliate"),
+            surge,
+            peril,
+            hunter,
+            retaliate,
             prey,
-            quantity,
+            quantity: required(raw.quantity, "quantity", code)?,
         },
-        Some("treachery") => CardKind::Treachery {
-            // TODO(#138): parse the surge and peril keywords.
-            surge: false,
-            peril: false,
-            quantity,
+        CardType::Treachery => CardKind::Treachery {
+            surge,
+            peril,
+            quantity: required(raw.quantity, "quantity", code)?,
         },
-        Some("location") => CardKind::Location {
-            shroud: raw.shroud.unwrap_or(0),
-            printed_clues: clue_value(raw.clues.unwrap_or(0), raw),
+        CardType::Location => CardKind::Location {
+            shroud: required(raw.shroud, "shroud", code)?,
+            printed_clues: clue_value(required(raw.clues, "clues", code)?, raw),
             victory: raw.victory,
         },
         // An act with no clue value advances on a non-clue objective.
-        Some("act") => CardKind::Act {
+        CardType::Act => CardKind::Act {
             printed_clues: raw.clues.map(|n| clue_value(n, raw)),
             victory: raw.victory,
         },
-        Some("agenda") => CardKind::Agenda {
-            doom_threshold: raw.doom.unwrap_or(0),
+        CardType::Agenda => CardKind::Agenda {
+            doom_threshold: required(raw.doom, "doom", code)?,
         },
-        Some(other) => return Err(format!("unknown type_code {other:?} on card {code}")),
-        None => return Err(format!("missing type_code on card {code}")),
+        CardType::Scenario | CardType::Story => {
+            return Err(format!(
+                "card {code} is a {card_type:?}, which has no CardKind"
+            ))
+        }
     })
+}
+
+/// A fact every card of its type prints. An entry without it is malformed.
+fn required<T>(value: Option<T>, field: &str, code: &str) -> Result<T, String> {
+    value.ok_or_else(|| format!("missing {field} on card {code}"))
+}
+
+/// One of an investigator's four printed skills.
+fn base_skill(value: Option<u8>, field: &str, code: &str) -> Result<i8, String> {
+    let value = required(value, field, code)?;
+    i8::try_from(value).map_err(|_| format!("{field} {value} on card {code} doesn't fit in i8"))
 }
 
 /// Resolve a Spawn clause to the location it names.
@@ -267,19 +383,29 @@ fn build_kind(
 /// enemy engaged with the drawer.
 fn resolve_spawn(
     clause: String,
-    name: &str,
-    code: &str,
-    locations: &BTreeMap<String, CardCode>,
-    warnings: &mut Warnings,
+    locations: &LocationsByName,
+    notes: &mut CardNotes<'_>,
 ) -> SpawnLocation {
-    if let Some(location) = locations.get(&clause) {
-        return SpawnLocation::Specific(location.clone());
+    match locations.get(&clause).map(Vec::as_slice) {
+        Some([location]) => SpawnLocation::Specific(location.clone()),
+        // TODO(#578): which one is meant depends on which is in play.
+        Some([.., last]) => {
+            let codes: Vec<&str> = locations[&clause].iter().map(CardCode::as_str).collect();
+            notes.lost(
+                format!("spawn \"{clause}\" names {}", codes.join(" and ")),
+                Some(last.as_str()),
+            );
+            SpawnLocation::Specific(last.clone())
+        }
+        // TODO(#670): model the shapes that name no one location.
+        Some([]) | None => {
+            notes.lost(
+                format!("spawn \"{clause}\" not resolved"),
+                Some("SpawnLocation::Unrepresented"),
+            );
+            SpawnLocation::Unrepresented(clause)
+        }
     }
-    warnings.spawn.push(format!(
-        "card-data-pipeline: enemy {code} ({name}): unresolved Spawn location {clause:?} \
-         — emitting SpawnLocation::Unrepresented"
-    ));
-    SpawnLocation::Unrepresented(clause)
 }
 
 /// A location's or an act's clues: per investigator unless `ArkhamDB` sets
@@ -302,13 +428,32 @@ fn health_value(health: u8, raw: &RawCard) -> HealthValue {
     }
 }
 
-/// Map `ArkhamDB`'s `subtype_code` to a weakness kind; any other subtype
-/// (or none) is not a weakness.
-fn map_weakness(subtype_code: Option<&str>) -> Option<WeaknessKind> {
+/// Map `ArkhamDB`'s `subtype_code` to a weakness kind. The weakness subtypes are
+/// the only ones there are, so a card with no subtype is not a weakness.
+fn map_weakness(subtype_code: Option<&str>, code: &str) -> Result<Option<WeaknessKind>, String> {
     match subtype_code {
-        Some("basicweakness") => Some(WeaknessKind::Basic),
-        Some("weakness") => Some(WeaknessKind::Other),
-        _ => None,
+        Some("basicweakness") => Ok(Some(WeaknessKind::Basic)),
+        Some("weakness") => Ok(Some(WeaknessKind::Other)),
+        Some(other) => Err(format!("unknown subtype_code {other:?} on card {code}")),
+        None => Ok(None),
+    }
+}
+
+fn map_type(type_code: Option<&str>, code: &str) -> Result<CardType, String> {
+    match type_code {
+        Some("investigator") => Ok(CardType::Investigator),
+        Some("asset") => Ok(CardType::Asset),
+        Some("event") => Ok(CardType::Event),
+        Some("skill") => Ok(CardType::Skill),
+        Some("enemy") => Ok(CardType::Enemy),
+        Some("treachery") => Ok(CardType::Treachery),
+        Some("location") => Ok(CardType::Location),
+        Some("act") => Ok(CardType::Act),
+        Some("agenda") => Ok(CardType::Agenda),
+        Some("scenario") => Ok(CardType::Scenario),
+        Some("story") => Ok(CardType::Story),
+        Some(other) => Err(format!("unknown type_code {other:?} on card {code}")),
+        None => Err(format!("missing type_code on card {code}")),
     }
 }
 
@@ -326,6 +471,7 @@ fn map_class(faction: Option<&str>, code: &str) -> Result<Class, String> {
     }
 }
 
+/// A card with no `traits` field prints no traits ("If it bleeds..." 02225).
 fn parse_traits(raw: Option<&str>) -> Vec<String> {
     let Some(raw) = raw else { return Vec::new() };
     raw.split('.')
@@ -337,25 +483,21 @@ fn parse_traits(raw: Option<&str>) -> Vec<String> {
 
 /// Parse upstream's `slot` string into one [`Slot`] per slot the asset takes.
 ///
-/// Upstream notation in Core + Dunwich is one of:
-/// - bare slot name: `"Hand"`, `"Accessory"`, `"Ally"`, `"Arcane"`, `"Body"`
-/// - multi-slot count: `"Hand x2"` (Shotgun, Lightning Gun, etc.)
-///
-/// `"Foo xN"` expands to `N` copies of `Foo`. Unknown slot names are
-/// dropped silently — Chapter-2 introduced `"Head"` which we don't
-/// ingest yet (pipeline reads original Core, not `core_2026`); add a
-/// `Head` variant to [`Slot`] when widening coverage.
-fn parse_slots(raw: Option<&str>) -> Vec<Slot> {
-    let Some(raw) = raw else { return Vec::new() };
-    let raw = raw.trim();
-
-    let (name, count) = if let Some((name, suffix)) = raw.rsplit_once(" x") {
-        let count = suffix.trim().parse::<usize>().unwrap_or(1);
-        (name.trim(), count)
-    } else {
-        (raw, 1)
+/// It is a slot name (`"Hand"`), or a name and a count (`"Hand x2"`, Shotgun
+/// 01029), which gives that many copies of the slot. An asset with no `slot`
+/// takes none: `glossary/Slots.md`, "If an asset has no slot symbols on it, it
+/// does not take up any of the above slots."
+fn parse_slots(raw: Option<&str>, code: &str) -> Result<Vec<Slot>, String> {
+    let Some(raw) = raw else {
+        return Ok(Vec::new());
     };
-
+    let (name, count) = match raw.split_once(" x") {
+        None => (raw, 1),
+        Some((name, count)) => match count.parse::<usize>() {
+            Ok(count) if count > 0 => (name, count),
+            _ => return Err(format!("malformed slot count in {raw:?} on card {code}")),
+        },
+    };
     let slot = match name {
         "Hand" => Slot::Hand,
         "Accessory" => Slot::Accessory,
@@ -363,10 +505,9 @@ fn parse_slots(raw: Option<&str>) -> Vec<Slot> {
         "Arcane" => Slot::Arcane,
         "Body" => Slot::Body,
         "Tarot" => Slot::Tarot,
-        _ => return Vec::new(),
+        _ => return Err(format!("unknown slot {raw:?} on card {code}")),
     };
-
-    vec![slot; count]
+    Ok(vec![slot; count])
 }
 
 #[cfg(test)]

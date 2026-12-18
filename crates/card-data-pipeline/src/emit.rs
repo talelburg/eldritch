@@ -1,4 +1,4 @@
-//! Emitting the corpus as Rust source.
+//! Emitting the corpus as Rust source, and the ingestion notes beside it.
 //!
 //! Every struct and [`CardKind`] variant is destructured in full, with no `..`
 //! and no wildcard arm, so a field or variant added to the DSL's card data
@@ -11,6 +11,8 @@ use card_dsl::card_data::{
     CardCode, CardKind, CardMetadata, ClueValue, HealthValue, Prey, PreyMeasure, SkillIcons,
     Skills, Slot, Spawn, SpawnLocation, Uses,
 };
+
+use crate::notes::IngestionNote;
 
 /// Render the corpus module: one literal per card, in the order given.
 pub(crate) fn emit(cards: &[CardMetadata]) -> String {
@@ -64,6 +66,15 @@ pub(crate) fn render_traits(cards: &[CardMetadata]) -> Result<String, String> {
         let _ = writeln!(out, "pub const {name}: &str = {};", str_lit(t));
     }
     Ok(out)
+}
+
+/// Render the notes file: one line per note, in the order given.
+pub(crate) fn render_notes(notes: &[IngestionNote]) -> String {
+    let mut out = String::new();
+    for note in notes {
+        let _ = writeln!(out, "{note}");
+    }
+    out
 }
 
 /// The constant name for a trait: uppercased, spaces become `_`

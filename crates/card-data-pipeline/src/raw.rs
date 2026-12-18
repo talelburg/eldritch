@@ -1,6 +1,47 @@
-//! The upstream JSON schema: only the fields the pipeline consumes.
+//! The upstream JSON schema: the fields the pipeline reads, and the ones it
+//! knowingly doesn't.
+
+use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use serde_json::Value;
+
+/// Fields that say nothing about how a card plays.
+const NOT_NEEDED: &[&str] = &[
+    // Presentation.
+    "back_flavor",
+    "back_illustrator",
+    "back_subname",
+    "flavor",
+    "illustrator",
+    // `ArkhamDB`'s own bookkeeping: the number printed within the pack, the date
+    // of the last erratum, search tags, and the two fields joining an entry to
+    // the separate entry for its other side.
+    "back_link",
+    "errata_date",
+    "hidden",
+    "position",
+    "tags",
+    // The number of an act or agenda. A scenario's setup lists its decks in
+    // order, so nothing reads it.
+    "stage",
+];
+
+/// Fields the corpus should carry and doesn't yet.
+const NOT_INGESTED_YET: &[&str] = &[
+    // TODO(#765): deck import needs these to validate a deck.
+    "deck_options",
+    "deck_requirements",
+    "is_unique",
+    "permanent",
+    "restrictions",
+    // TODO(#579): the rest of the umbrella.
+    "double_sided",
+    "encounter_position",
+    "exceptional",
+    "exile",
+    "subname",
+];
 
 /// An entry in `packs.json`. Only the two fields the completeness check
 /// needs: which pack, and which cycle it belongs to.
@@ -45,4 +86,22 @@ pub(crate) struct RawCard {
     pub(crate) enemy_horror: Option<u8>,
     pub(crate) health_per_investigator: Option<bool>,
     pub(crate) subtype_code: Option<String>,
+    /// The encounter set the card belongs to. Read only to tell a card the
+    /// scenario brings from one a player does.
+    // TODO(#579): ingest it.
+    pub(crate) encounter_code: Option<String>,
+    /// Every field not declared above.
+    #[serde(flatten)]
+    pub(crate) undeclared: BTreeMap<String, Value>,
+}
+
+impl RawCard {
+    /// The first field that is neither read nor on one of the two lists of
+    /// fields knowingly left unread.
+    pub(crate) fn unknown_field(&self) -> Option<&str> {
+        self.undeclared
+            .keys()
+            .map(String::as_str)
+            .find(|field| !NOT_NEEDED.contains(field) && !NOT_INGESTED_YET.contains(field))
+    }
 }

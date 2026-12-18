@@ -7,6 +7,13 @@ fn slots_of(slot: &str) -> Vec<Slot> {
     build(raw).slots().to_vec()
 }
 
+/// The error from an asset whose `slot` field is `slot`.
+fn slot_error(slot: &str) -> String {
+    let mut raw = raw_card("TEST01");
+    raw.slot = Some(slot.to_owned());
+    build_error(raw)
+}
+
 #[test]
 fn a_bare_name_is_one_slot() {
     for (name, slot) in [
@@ -28,38 +35,26 @@ fn a_count_repeats_the_slot() {
 }
 
 #[test]
-fn an_unknown_slot_is_dropped() {
-    // Head only appears on core_2026 cards we don't ingest.
-    assert_eq!(slots_of("Head"), []);
-    assert_eq!(slots_of("Wibble"), []);
-}
-
-#[test]
-fn a_missing_or_empty_slot_is_no_slot() {
+fn a_missing_slot_is_no_slot() {
     assert_eq!(build(raw_card("TEST01")).slots(), []);
-    assert_eq!(slots_of(""), []);
-    assert_eq!(slots_of("   "), []);
+}
+
+/// Head is printed only on `core_2026` cards, which are out of scope.
+/// "Hand. Hand." is a notation upstream doesn't use: two hands are "Hand x2".
+#[test]
+fn an_unknown_slot_is_refused() {
+    for slot in ["Head", "Head x2", "Hand. Hand.", ""] {
+        let err = slot_error(slot);
+        assert!(err.contains("unknown slot"), "{slot}: {err}");
+        assert!(err.contains("TEST01"), "{slot}: {err}");
+    }
 }
 
 #[test]
-fn dot_separated_repeats_are_dropped() {
-    // The "Hand. Hand." pattern was the bug-discovery shape — the
-    // original parser split on '.' and would have emitted two Hand
-    // slots from this. Upstream uses "Hand x2" instead. If they
-    // ever switch back, this regression test pins the breakage so
-    // we notice rather than silently mis-emit.
-    assert_eq!(slots_of("Hand. Hand."), []);
-}
-
-#[test]
-fn a_zero_count_is_no_slot() {
-    // `Foo x0` is degenerate but shouldn't crash; emit nothing.
-    assert_eq!(slots_of("Hand x0"), []);
-}
-
-#[test]
-fn a_high_count_does_not_crash() {
-    // No real card has this; just guard against panics on weird
-    // upstream data.
-    assert_eq!(slots_of("Hand x10").len(), 10);
+fn a_malformed_slot_count_is_refused() {
+    for slot in ["Hand x", "Hand xtwo", "Hand x-1", "Hand x0"] {
+        let err = slot_error(slot);
+        assert!(err.contains("slot count"), "{slot}: {err}");
+        assert!(err.contains("TEST01"), "{slot}: {err}");
+    }
 }

@@ -13,9 +13,7 @@ fn every_known_type_makes_its_own_kind() {
         ("agenda", CardType::Agenda),
         ("act", CardType::Act),
     ] {
-        let mut raw = raw_card("01001");
-        raw.type_code = Some(type_code.to_owned());
-        assert_eq!(build(raw).card_type(), expected);
+        assert_eq!(build(raw_of_type("01001", type_code)).card_type(), expected);
     }
 }
 

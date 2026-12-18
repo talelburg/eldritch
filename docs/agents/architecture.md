@@ -63,4 +63,8 @@ Every vendored pack file is sorted into `PACK_FILES` / `REFERENCE_FILES` / `OUT_
 
 Ingestion translates ArkhamDB's `faction` field to `Class`, which is why nothing downstream of the pipeline says *faction*.
 
-Making a pack playable: (1) move its files from `REFERENCE_FILES` to `PACK_FILES` (bumping the snapshot first only if you need fresher data), (2) `cargo run -p card-data-pipeline` regenerates `crates/cards/src/generated/cards.rs`, emitting unplayable stubs for cards without impls, (3) replace stubs with DSL/Rust impls, (4) write tests.
+The pipeline writes three files under `crates/cards/src/generated/`: `cards.rs` (the corpus), `traits.rs` (a constant per trait) and `ingestion-notes.txt`. The last has a line for each **ingestion note** ([`GLOSSARY.md`](../../GLOSSARY.md)), a printed fact the corpus doesn't carry. Look a card up there before implementing it, or you build on a wrong printed value: Screeching Byakhee 01175's prey ships as `Prey::Default`.
+
+When ingestion (`crates/card-data-pipeline/src/corpus.rs`) meets a fact that is missing or that it can't read, it does one of three things: gives the value absence means, with the reason in the code; fails, naming the card; or records an ingestion note. A field that is neither read nor on one of the two ignored lists in `raw.rs` fails too.
+
+Making a pack playable: (1) move its files from `REFERENCE_FILES` to `PACK_FILES` (bumping the snapshot first only if you need fresher data), (2) `cargo run -p card-data-pipeline` regenerates the files under `crates/cards/src/generated/`, emitting unplayable stubs for cards without impls, (3) read the lines added to `ingestion-notes.txt`, then replace stubs with DSL/Rust impls, (4) write tests.

@@ -1,6 +1,7 @@
 //! What each raw entry becomes, seen through [`build_corpus`].
 
 use card_dsl::card_data::{CardType, Prey, PreyDirection, PreyMeasure, SkillKind, UseKind, Uses};
+use serde_json::json;
 
 use super::*;
 
@@ -9,13 +10,17 @@ mod class;
 mod clauses;
 mod entries;
 mod fast;
+mod fields;
+mod keywords;
+mod numbers;
 mod prey;
+mod required;
 mod slots;
 mod spawn;
 mod stats;
 mod traits;
 
-/// Minimal `RawCard` fixture with the required fields populated and
+/// Minimal asset `RawCard` fixture with the required fields populated and
 /// optional fields cleared. Tweak by mutating the returned value
 /// before building it.
 fn raw_card(code: &str) -> RawCard {
@@ -29,8 +34,8 @@ fn raw_card(code: &str) -> RawCard {
         xp: None,
         health: None,
         sanity: None,
-        deck_limit: None,
-        quantity: None,
+        deck_limit: Some(2),
+        quantity: Some(1),
         back_name: None,
         back_text: None,
         pack_code: "core".to_owned(),
@@ -52,29 +57,63 @@ fn raw_card(code: &str) -> RawCard {
         enemy_horror: None,
         health_per_investigator: None,
         subtype_code: None,
+        encounter_code: None,
+        undeclared: BTreeMap::new(),
     }
 }
 
-/// [`raw_card`] as a `type_code` card printing `text`.
-fn raw_with_text(code: &str, type_code: &str, text: &str) -> RawCard {
+/// [`raw_card`] as a `type_code` card, with the numbers an entry of that type
+/// can't leave out.
+fn raw_of_type(code: &str, type_code: &str) -> RawCard {
     let mut raw = raw_card(code);
     raw.type_code = Some(type_code.to_owned());
+    match type_code {
+        "investigator" => {
+            raw.skill_willpower = Some(3);
+            raw.skill_intellect = Some(3);
+            raw.skill_combat = Some(3);
+            raw.skill_agility = Some(3);
+            raw.health = Some(7);
+            raw.sanity = Some(7);
+        }
+        "enemy" => {
+            raw.enemy_fight = Some(3);
+            raw.enemy_evade = Some(3);
+        }
+        "location" => {
+            raw.shroud = Some(2);
+            raw.clues = Some(1);
+        }
+        "agenda" => raw.doom = Some(3),
+        _ => {}
+    }
+    raw
+}
+
+/// [`raw_of_type`] printing `text`.
+fn raw_with_text(code: &str, type_code: &str, text: &str) -> RawCard {
+    let mut raw = raw_of_type(code, type_code);
     raw.text = Some(text.to_owned());
     raw
 }
 
-/// Build one entry on its own, and the warnings it gives.
-fn build_with_warnings(raw: RawCard) -> (CardMetadata, Vec<String>) {
-    let Corpus { cards, warnings } = build_corpus([raw]).expect("the entry builds");
+/// Build one entry on its own, and the lines of the notes it gives.
+fn build_with_notes(raw: RawCard) -> (CardMetadata, Vec<String>) {
+    let Corpus { cards, notes } = build_corpus([raw]).expect("the entry builds");
     let [card] = <[_; 1]>::try_from(cards).expect("one entry makes one card");
-    (card, warnings)
+    (card, notes.iter().map(ToString::to_string).collect())
 }
 
-/// Build one entry that should give no warning.
+/// Build one entry that should give no note.
 fn build(raw: RawCard) -> CardMetadata {
-    let (card, warnings) = build_with_warnings(raw);
-    assert_eq!(warnings, Vec::<String>::new());
+    let (card, notes) = build_with_notes(raw);
+    assert_eq!(notes, Vec::<String>::new());
     card
+}
+
+/// The lines of the notes a `type_code` card printing `text` gives.
+fn notes_of(type_code: &str, text: &str) -> Vec<String> {
+    build_with_notes(raw_with_text("TEST01", type_code, text)).1
 }
 
 /// The error from an entry that should be refused.

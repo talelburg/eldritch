@@ -67,29 +67,12 @@ fn an_enemys_numbers_and_keywords_are_read() {
     );
 }
 
-/// Pins today's answer for every fact an enemy entry leaves out.
 #[test]
-fn an_enemys_absent_facts_take_their_defaults() {
-    let mut raw = raw_card("TEST01");
-    raw.type_code = Some("enemy".to_owned());
-    assert_eq!(
-        build(raw).kind,
-        CardKind::Enemy {
-            fight: 0,
-            evade: 0,
-            damage: 0,
-            horror: 0,
-            health: None,
-            victory: None,
-            spawn: None,
-            surge: false,
-            peril: false,
-            hunter: false,
-            retaliate: false,
-            prey: Prey::Default,
-            quantity: 1,
-        }
-    );
+fn an_enemy_with_no_damage_or_horror_value_deals_none() {
+    let CardKind::Enemy { damage, horror, .. } = build(raw_of_type("TEST01", "enemy")).kind else {
+        panic!("an enemy entry makes an enemy");
+    };
+    assert_eq!((damage, horror), (0, 0));
 }
 
 #[test]
@@ -99,8 +82,7 @@ fn an_enemys_health_is_fixed_unless_marked_per_investigator() {
         (Some(false), HealthValue::Fixed(4)),
         (Some(true), HealthValue::PerInvestigator(4)),
     ] {
-        let mut raw = raw_card("TEST01");
-        raw.type_code = Some("enemy".to_owned());
+        let mut raw = raw_of_type("TEST01", "enemy");
         raw.health = Some(4);
         raw.health_per_investigator = per_investigator;
         let CardKind::Enemy { health, .. } = build(raw).kind else {
@@ -181,7 +163,7 @@ fn an_agendas_doom_is_its_threshold() {
 }
 
 #[test]
-fn absent_skill_icons_and_deck_limit_are_zero() {
+fn absent_skill_icons_are_zero() {
     let mut raw = raw_card("01001");
     raw.type_code = Some("event".to_owned());
     assert_eq!(
@@ -192,7 +174,7 @@ fn absent_skill_icons_and_deck_limit_are_zero() {
             xp: None,
             skill_icons: SkillIcons::default(),
             is_fast: false,
-            deck_limit: 0,
+            deck_limit: 2,
             play_only_during_turn: false,
         }
     );
@@ -208,16 +190,4 @@ fn a_cost_out_of_range_is_refused() {
     assert!(err.contains("cost"), "{err}");
     assert!(err.contains("200"), "{err}");
     assert!(err.contains("01001"), "{err}");
-}
-
-/// Pins the silent drop, which no snapshot entry exercises, so that changing
-/// it is a conscious decision.
-#[test]
-fn an_xp_out_of_range_is_dropped() {
-    let mut raw = raw_card("01001");
-    raw.xp = Some(300);
-    let CardKind::Asset { xp, .. } = build(raw).kind else {
-        panic!("an asset entry makes an asset");
-    };
-    assert_eq!(xp, None);
 }

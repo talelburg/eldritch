@@ -45,8 +45,7 @@ fn fast_leading_a_line_after_a_deck_only_line_is_the_keyword() {
 /// as the keyword.
 #[test]
 fn fast_after_a_keyword_on_the_same_line_is_the_keyword() {
-    // Ace in the Hole 02266, printed text verbatim from the snapshot. `build`
-    // checks that its turn restriction gives no warning.
+    // Ace in the Hole 02266, printed text verbatim from the snapshot.
     let card = build(raw_with_text(
         "02266",
         "event",
@@ -69,19 +68,14 @@ fn fast_ending_a_sentence_is_not_the_keyword() {
 }
 
 #[test]
-fn a_turn_restriction_without_fast_warns() {
+fn a_turn_restriction_without_fast_is_refused() {
     // Synthetic: a turn-only play restriction on a card the pipeline
-    // didn't read as Fast — the shape a missed `Fast.` keyword takes.
-    let (_, warnings) = build_with_warnings(raw_with_text(
+    // didn't read as Fast, the shape a missed `Fast.` keyword takes.
+    let err = build_error(raw_with_text(
         "TEST03",
         "event",
         "Mystery. Play only during your turn.",
     ));
-    assert_eq!(
-        warnings,
-        [
-            "card-data-pipeline: TEST03 (Card TEST03): play_only_during_turn is set but is_fast \
-             is not — check the text for a Fast keyword the parser missed"
-        ]
-    );
+    assert!(err.contains("Fast"), "{err}");
+    assert!(err.contains("TEST03"), "{err}");
 }

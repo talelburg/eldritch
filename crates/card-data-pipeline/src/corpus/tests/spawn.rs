@@ -1,18 +1,17 @@
 use super::*;
 
 /// Build an enemy printing `text` alongside the location Attic 01113: its
-/// spawn instruction, and the warnings.
+/// spawn instruction, and the notes.
 fn spawn_of(text: &str) -> (Option<Spawn>, Vec<String>) {
-    let mut attic = raw_card("01113");
+    let mut attic = raw_of_type("01113", "location");
     attic.name = Some("Attic".to_owned());
-    attic.type_code = Some("location".to_owned());
     // The enemy sorts before the location it names.
     let enemy = raw_with_text("01100", "enemy", text);
-    let Corpus { cards, warnings } = build_corpus([enemy, attic]).expect("both build");
+    let Corpus { cards, notes } = build_corpus([enemy, attic]).expect("both build");
     let CardKind::Enemy { spawn, .. } = cards[0].kind.clone() else {
         panic!("01100 is the enemy");
     };
-    (spawn, warnings)
+    (spawn, notes.iter().map(ToString::to_string).collect())
 }
 
 #[test]
@@ -38,7 +37,7 @@ fn no_spawn_line_is_no_instruction() {
 /// drawer". It is an explicit marker the engine refuses on, carrying the
 /// clause for the rejection message.
 #[test]
-fn an_unresolved_spawn_clause_is_unrepresented_and_warns() {
+fn an_unresolved_spawn_clause_is_unrepresented_and_noted() {
     assert_eq!(
         spawn_of("<b>Spawn</b> - Any empty location."),
         (
@@ -46,26 +45,39 @@ fn an_unresolved_spawn_clause_is_unrepresented_and_warns() {
                 location: SpawnLocation::Unrepresented("Any empty location".to_owned()),
             }),
             vec![
-                "card-data-pipeline: enemy 01100 (Card 01100): unresolved Spawn location \
-                 \"Any empty location\" — emitting SpawnLocation::Unrepresented"
+                "01100 Card 01100: spawn \"Any empty location\" not resolved, \
+                 emitted SpawnLocation::Unrepresented"
                     .to_owned()
             ]
         )
     );
 }
 
+/// "Wolf-Man" Drew 01137 prints *"Spawn - Downtown."*, and 01130 and 01131 are
+/// both Downtown.
 #[test]
-fn spawn_warnings_come_before_prey_warnings() {
-    // Two enemies, so that a warning order by card would interleave them.
-    let text = "<b>Spawn</b> - Any empty location.\n<b>Prey</b> - Most clues.";
-    let enemies = ["01001", "01002"].map(|code| raw_with_text(code, "enemy", text));
-    let warnings = build_corpus(enemies).expect("both build").warnings;
-    let order: Vec<(bool, bool)> = warnings
-        .iter()
-        .map(|w| (w.contains("Spawn location"), w.contains("01001")))
-        .collect();
+fn a_spawn_name_several_locations_share_is_noted_with_every_code() {
+    let downtowns = ["01131", "01130"].map(|code| {
+        let mut raw = raw_of_type(code, "location");
+        raw.name = Some("Downtown".to_owned());
+        raw
+    });
+    let mut drew = raw_with_text("01137", "enemy", "<b>Spawn</b> - Downtown.");
+    drew.name = Some("\"Wolf-Man\" Drew".to_owned());
+    let Corpus { cards, notes } =
+        build_corpus(downtowns.into_iter().chain([drew])).expect("all build");
+    let CardKind::Enemy { spawn, .. } = &cards[2].kind else {
+        panic!("01137 is the enemy");
+    };
     assert_eq!(
-        order,
-        [(true, true), (true, false), (false, true), (false, false)]
+        *spawn,
+        Some(Spawn {
+            location: SpawnLocation::Specific(CardCode::from_static("01131")),
+        })
+    );
+    let lines: Vec<String> = notes.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        lines,
+        ["01137 \"Wolf-Man\" Drew: spawn \"Downtown\" names 01130 and 01131, emitted 01131"]
     );
 }

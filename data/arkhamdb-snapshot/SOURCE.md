@@ -150,7 +150,13 @@ Bumping the snapshot is intentionally manual. To refresh:
    without one; put each into `PACK_FILES`, `REFERENCE_FILES` or
    `OUT_OF_SCOPE_FILES`.
 5. Run the card-data-pipeline (`cargo run -p card-data-pipeline`) and
-   review the diff in `crates/cards/src/generated/`. If `PACK_FILES` did
-   not change, expect no diff at all.
+   review the diff in `crates/cards/src/generated/`. If no corpus entry
+   changed, expect no diff at all.
+   - It fails, naming the card, on an entry it can't make sense of: a
+     missing required number, an unknown slot, or a field it has never heard
+     of. For a new field, read it in `crates/card-data-pipeline/src/raw.rs`
+     or add it to one of the ignored lists there.
+   - A line added to `ingestion-notes.txt` is a printed fact the corpus
+     doesn't carry. Check that an open issue owns it.
 6. Open a PR; the CI doc/lint/test gates plus reviewer eyes catch any
    schema drift.

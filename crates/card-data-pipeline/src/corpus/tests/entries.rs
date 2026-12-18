@@ -58,9 +58,8 @@ fn an_entry_becomes_a_card_value() {
 
 #[test]
 fn the_reverse_side_is_carried() {
-    let mut raw = raw_card("01105");
+    let mut raw = raw_of_type("01105", "agenda");
     raw.faction_code = Some("mythos".to_owned());
-    raw.type_code = Some("agenda".to_owned());
     raw.back_name = Some("A Lapse in Time".to_owned());
     raw.back_text = Some("The lead investigator must decide…".to_owned());
     let card = build(raw);
@@ -76,13 +75,22 @@ fn the_subtype_says_whether_a_card_is_a_weakness() {
     for (subtype, expected) in [
         (Some("weakness"), Some(WeaknessKind::Other)),
         (Some("basicweakness"), Some(WeaknessKind::Basic)),
-        (Some("other"), None),
         (None, None),
     ] {
         let mut raw = raw_card("01007");
         raw.subtype_code = subtype.map(str::to_owned);
         assert_eq!(build(raw).weakness, expected, "{subtype:?}");
     }
+}
+
+#[test]
+fn an_unknown_subtype_is_refused() {
+    let mut raw = raw_card("01007");
+    raw.subtype_code = Some("wibble".to_owned());
+    let err = build_error(raw);
+    assert!(err.contains("subtype_code"), "{err}");
+    assert!(err.contains("wibble"), "{err}");
+    assert!(err.contains("01007"), "{err}");
 }
 
 #[test]

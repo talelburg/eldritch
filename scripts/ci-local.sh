@@ -32,8 +32,8 @@
 #     geckodriver that fails to start leaves `wasm-test`'s tests compiled but
 #     not run.
 #   * `pipeline` is not a CI job. It is the card-data-pipeline crate's share of
-#     `test`, offered on its own for snapshot-only changes: until the corpus is
-#     regenerated, they can't affect the rest of `test`.
+#     `test`, offered on its own for changes to the snapshot or to the generated
+#     files alone.
 #
 # The scoping rule is written against the reverse-dependency closure, not the
 # touched paths. `web` sits downstream of `game-core`, `protocol`, and `cards`:
@@ -227,12 +227,18 @@ else
   fi
 
   # The pipeline crate's tests are what catch a mis-vendored snapshot bump, and a
-  # bump whose corpus was not regenerated. They already run under `test`; only
-  # add them when nothing else pulled it in. Gated on `data/` alone, not on the
-  # docs-and-markdown case too: a change under `docs/` cannot alter a vendored
-  # pack file, so there is nothing for them to catch there.
-  if diff_touches '^data/' && ! planned test; then
-    select_job pipeline "data/ changed"
+  # bump whose corpus was not regenerated. They also catch a hand edit to a
+  # generated file, and one to `ingestion-notes.txt` alone selects no Rust job.
+  # They already run under `test`; only add them when nothing else pulled it in.
+  # The docs-and-markdown case is left out: a change under `docs/` cannot alter a
+  # vendored pack file or a generated one, so there is nothing for them to catch
+  # there.
+  if ! planned test; then
+    if diff_touches '^data/'; then
+      select_job pipeline "data/ changed"
+    elif diff_touches '^crates/cards/src/generated/'; then
+      select_job pipeline "generated files changed"
+    fi
   fi
 
   # Whatever the mapping implicated among CI_ONLY_JOBS is set aside for CI.

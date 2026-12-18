@@ -2,8 +2,8 @@
 //!
 //! Reads the pinned `ArkhamDB` snapshot at `data/arkhamdb-snapshot/`,
 //! builds it into [`CardMetadata`](card_dsl::card_data::CardMetadata) values
-//! ([`build_corpus`]), and emits those as Rust source at
-//! `crates/cards/src/generated/cards.rs` ([`emit`](emit::emit)).
+//! ([`build_corpus`]), and emits those as Rust source
+//! ([`emit`](emit::emit)).
 //!
 //! # Determinism
 //!
@@ -26,6 +26,8 @@
 //! - `crates/cards/src/generated/cards.rs`
 //! - `crates/cards/src/generated/traits.rs`: one constant per distinct
 //!   corpus trait (see [`render_traits`])
+//! - `crates/cards/src/generated/ingestion-notes.txt`: one line per printed fact
+//!   the corpus doesn't carry (see [`IngestionNote`](notes::IngestionNote))
 //!
 //! # Snapshot vs. corpus
 //!
@@ -43,7 +45,7 @@ use std::process::ExitCode;
 use std::{env, fs};
 
 use crate::corpus::build_corpus;
-use crate::emit::{emit, render_traits};
+use crate::emit::{emit, render_notes, render_traits};
 use crate::manifest::{classify, read_packs, vendored_pack_files, PACK_FILES};
 use crate::raw::RawCard;
 
@@ -51,11 +53,13 @@ mod clauses;
 mod corpus;
 mod emit;
 mod manifest;
+mod notes;
 mod raw;
 
 const SNAPSHOT_DIR: &str = "data/arkhamdb-snapshot";
 const OUTPUT_PATH: &str = "crates/cards/src/generated/cards.rs";
 const TRAITS_OUTPUT_PATH: &str = "crates/cards/src/generated/traits.rs";
+const NOTES_OUTPUT_PATH: &str = "crates/cards/src/generated/ingestion-notes.txt";
 
 fn main() -> ExitCode {
     match run() {
@@ -71,15 +75,17 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let repo_root = repo_root()?;
     let generated = generate(&repo_root)?;
-    for warning in &generated.warnings {
-        eprintln!("{warning}");
-    }
     write_files(&repo_root, &generated.files)?;
 
     eprintln!(
         "card-data-pipeline: wrote {} cards to {}",
         generated.card_count,
         repo_root.join(OUTPUT_PATH).display()
+    );
+    eprintln!(
+        "card-data-pipeline: wrote {} ingestion notes to {}",
+        generated.note_count,
+        repo_root.join(NOTES_OUTPUT_PATH).display()
     );
     Ok(())
 }
@@ -94,11 +100,10 @@ struct GeneratedFile {
 /// Everything one run over the snapshot produces.
 struct Generated {
     card_count: usize,
+    note_count: usize,
     /// Every generated file. Both [`write_files`] and the drift check walk this
     /// list, so a file added here is written and checked.
     files: Vec<GeneratedFile>,
-    /// For whoever regenerates the corpus to read.
-    warnings: Vec<String>,
 }
 
 /// Write each file to its place under `repo_root`.
@@ -140,6 +145,7 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
 
     Ok(Generated {
         card_count: corpus.cards.len(),
+        note_count: corpus.notes.len(),
         files: vec![
             GeneratedFile {
                 path: OUTPUT_PATH,
@@ -149,8 +155,11 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
                 path: TRAITS_OUTPUT_PATH,
                 contents: render_traits(&corpus.cards)?,
             },
+            GeneratedFile {
+                path: NOTES_OUTPUT_PATH,
+                contents: render_notes(&corpus.notes),
+            },
         ],
-        warnings: corpus.warnings,
     })
 }
 
