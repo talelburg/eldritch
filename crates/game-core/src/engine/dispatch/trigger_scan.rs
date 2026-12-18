@@ -22,6 +22,7 @@
 //! Why the walk is the whole board, rather than a table of zones per
 //! condition, is `docs/adr/0018-one-trigger-scan-walks-the-whole-board.md`.
 
+use std::convert::Infallible;
 use std::ops::ControlFlow;
 
 use card_dsl::card_data::{CardMetadata, CardType};
@@ -322,10 +323,12 @@ pub(super) fn collect_reactions(
     bucket: EventTiming,
 ) -> Vec<ResolutionCandidate> {
     let mut hits = Vec::new();
-    let _ = scan_reactions(view, event, bucket, |candidate| {
-        hits.push(candidate);
-        ControlFlow::Continue(())
-    });
+    // The collector never breaks, so the scan always runs to the end.
+    let ControlFlow::Continue(()) =
+        scan_reactions::<Infallible>(view, event, bucket, |candidate| {
+            hits.push(candidate);
+            ControlFlow::Continue(())
+        });
     hits
 }
 
@@ -343,14 +346,14 @@ pub(super) fn any_reaction(
 }
 
 /// The reaction scan behind [`collect_reactions`] and [`any_reaction`]: hands
-/// each candidate to `on_hit`, in order, until it breaks. Breaks iff `on_hit`
-/// did.
-fn scan_reactions(
+/// each candidate to `on_hit`, in order, until it breaks, and returns that
+/// break.
+fn scan_reactions<B>(
     view: &AbilityView<'_>,
     event: &TimingEvent,
     bucket: EventTiming,
-    mut on_hit: impl FnMut(ResolutionCandidate) -> ControlFlow<()>,
-) -> ControlFlow<()> {
+    mut on_hit: impl FnMut(ResolutionCandidate) -> ControlFlow<B>,
+) -> ControlFlow<B> {
     let (state, cards) = (view.state(), view.registry());
     // Each investigator's reachable sources, asked once per scan and only if a
     // board hit needs them.
