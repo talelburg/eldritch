@@ -44,11 +44,11 @@ A native **resolves in the order it is written** ([ADR 0020](../adr/0020-a-nativ
 
 **Why:** each exit owns a rule a hand-rolled write gets wrong. A card leaving play goes where its **owner** says, with its attachments, and emits one event: Crypt Chill 01167 routed its discarded asset by **controller**, so a Parleyed Lita Chantler 01117 landed in the investigator's discard instead of leaving the game, as her ruling requires (#918). Doom is not placed on an empty agenda deck: They're Getting Out 01107 wrote `agenda_doom` itself and skipped that guard while the rule was only a convention (#1008). And a card with uses is discarded the moment they run out, wherever they were spent from (#353).
 
-### Never hand-edit `crates/cards/src/generated/cards.rs`
+### Never hand-edit `crates/cards/src/generated/cards.rs` or `traits.rs`
 
-It is pipeline output and carries a header comment saying so. Change the impl, or the snapshot and `PACK_FILES`, then re-run `cargo run -p card-data-pipeline` — see [`architecture.md`](architecture.md) → Card-data pipeline.
+They are pipeline output and carry a header comment saying so. Change the impl, or the snapshot and `PACK_FILES`, then re-run `cargo run -p card-data-pipeline` — see [`architecture.md`](architecture.md) → Card-data pipeline.
 
-**Why:** the next pipeline run silently reverts the edit, and nothing between now and then tells you.
+**Why:** the next pipeline run reverts the edit, so the drift check (`crates/card-data-pipeline/src/tests/drift.rs`) fails `cargo test` on any difference between the checked-in files and what the pinned snapshot generates.
 
 ### Test layering
 

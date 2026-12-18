@@ -31,8 +31,9 @@
 #     or `firefox` skips `wasm-test` without running anything, and a
 #     geckodriver that fails to start leaves `wasm-test`'s tests compiled but
 #     not run.
-#   * `classify` is not a CI job. It is a subset of `test`, offered on its own
-#     for snapshot-only changes where the rest of `test` cannot be affected.
+#   * `pipeline` is not a CI job. It is the card-data-pipeline crate's share of
+#     `test`, offered on its own for snapshot-only changes: until the corpus is
+#     regenerated, they can't affect the rest of `test`.
 #
 # The scoping rule is written against the reverse-dependency closure, not the
 # touched paths. `web` sits downstream of `game-core`, `protocol`, and `cards`:
@@ -185,8 +186,8 @@ if [ -n "$ONLY" ]; then
   # bypassed entirely, CI-only jobs included when named.
   IFS=, read -ra ONLY_JOBS <<<"$ONLY"
   for j in "${ONLY_JOBS[@]}"; do
-    if [[ " ${ALL_JOBS[*]} classify " != *" $j "* ]]; then
-      echo "unknown job: $j (jobs: ${ALL_JOBS[*]} classify)" >&2
+    if [[ " ${ALL_JOBS[*]} pipeline " != *" $j "* ]]; then
+      echo "unknown job: $j (jobs: ${ALL_JOBS[*]} pipeline)" >&2
       exit 2
     fi
     select_job "$j" "--only"
@@ -224,13 +225,13 @@ else
     select_job wasm-clippy "$wasm_why"
   fi
 
-  # The pipeline's `classify` tests are what catch a mis-vendored snapshot bump.
-  # They already run under `test`; only add them when nothing else pulled it in.
-  # Gated on `data/` alone, not on the docs-and-markdown case too: a change under
-  # `docs/` cannot move a vendored pack file, so there is nothing for classify
-  # to catch there.
+  # The pipeline crate's tests are what catch a mis-vendored snapshot bump, and a
+  # bump whose corpus was not regenerated. They already run under `test`; only
+  # add them when nothing else pulled it in. Gated on `data/` alone, not on the
+  # docs-and-markdown case too: a change under `docs/` cannot alter a vendored
+  # pack file, so there is nothing for them to catch there.
   if diff_touches '^data/' && ! planned test; then
-    select_job classify "data/ changed"
+    select_job pipeline "data/ changed"
   fi
 
   # Whatever the mapping implicated among CI_ONLY_JOBS is set aside for CI.
@@ -270,7 +271,7 @@ run_job() {
     clippy)      cargo clippy --locked --all-targets --all-features -- -D warnings ;;
     test)        cargo test --locked --all --all-features ;;
     doc)         RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps --all-features ;;
-    classify)    cargo test --locked -p card-data-pipeline classify ;;
+    pipeline)    cargo test --locked -p card-data-pipeline ;;
     wasm-clippy) cargo clippy --locked -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings ;;
     wasm-test)
       # A machine without the browser toolchain cannot run the tests at all.

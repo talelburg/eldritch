@@ -311,7 +311,7 @@ impl fmt::Display for Discrepancy {
 
 /// Check the vendored snapshot tree against [`MANIFEST`].
 ///
-/// Called from [`run`], so regenerating the corpus fails fast, and
+/// Called from [`generate`], so regenerating the corpus fails fast, and
 /// asserted by a test, so a PR that vendors an unclassified directory
 /// fails in CI. The latter is the one that matters day to day: the
 /// pipeline binary only runs when someone bumps the snapshot.
@@ -438,8 +438,48 @@ fn main() -> ExitCode {
     }
 }
 
+/// Regenerate the checked-in files: [`generate`], then [`write`].
 fn run() -> Result<(), String> {
     let repo_root = repo_root()?;
+    let generated = generate(&repo_root)?;
+    write(&repo_root, &generated.files)?;
+
+    eprintln!(
+        "card-data-pipeline: wrote {} cards to {}",
+        generated.card_count,
+        repo_root.join(OUTPUT_PATH).display()
+    );
+    Ok(())
+}
+
+/// One checked-in file the pipeline owns, and what it should hold.
+struct GeneratedFile {
+    /// Relative to the repo root.
+    path: &'static str,
+    contents: String,
+}
+
+/// Everything one run over the snapshot produces.
+struct Generated {
+    card_count: usize,
+    /// Every generated file. Both [`write`] and the drift check walk this
+    /// list, so a file added here is written and checked.
+    files: Vec<GeneratedFile>,
+}
+
+/// Write each file to its place under `repo_root`.
+fn write(repo_root: &Path, files: &[GeneratedFile]) -> Result<(), String> {
+    for file in files {
+        let path = repo_root.join(file.path);
+        fs::write(&path, &file.contents).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+/// Produce the contents of every generated file from the pinned snapshot
+/// under `repo_root`, writing none of them. A snapshot it refuses therefore
+/// leaves the checked-in files untouched.
+fn generate(repo_root: &Path) -> Result<Generated, String> {
     let snapshot = repo_root.join(SNAPSHOT_DIR);
 
     let vendored = vendored_pack_files(&snapshot)?;
@@ -513,22 +553,19 @@ fn run() -> Result<(), String> {
         eprintln!("{warning}");
     }
 
-    // Render both files before writing either, so a trait the naming
-    // rule refuses leaves the checked-in output untouched.
-    let output = render(&all);
-    let traits_output = render_traits(&all)?;
-    let out_path = repo_root.join(OUTPUT_PATH);
-    fs::write(&out_path, output).map_err(|e| format!("writing {}: {e}", out_path.display()))?;
-    let traits_path = repo_root.join(TRAITS_OUTPUT_PATH);
-    fs::write(&traits_path, traits_output)
-        .map_err(|e| format!("writing {}: {e}", traits_path.display()))?;
-
-    eprintln!(
-        "card-data-pipeline: wrote {} cards to {}",
-        all.len(),
-        out_path.display()
-    );
-    Ok(())
+    Ok(Generated {
+        card_count: all.len(),
+        files: vec![
+            GeneratedFile {
+                path: OUTPUT_PATH,
+                contents: render(&all),
+            },
+            GeneratedFile {
+                path: TRAITS_OUTPUT_PATH,
+                contents: render_traits(&all)?,
+            },
+        ],
+    })
 }
 
 /// Per-card pipeline step: skip skeleton entries (no `name`),

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 
 mod classify;
+mod drift;
 mod emit_card;
 mod map_card_type;
 mod map_class;
