@@ -28,12 +28,13 @@ use card_dsl::dsl::{
 };
 
 use crate::card_registry::CardRegistry;
+use crate::engine::abilities_in_effect::AbilityView;
+use crate::engine::ability_source;
 use crate::engine::board::{self, Placement};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::initiation::{self, InitiationKind};
 use crate::engine::dispatch::{cursor, legality};
 use crate::engine::enumerate::PlaySource;
-use crate::engine::{abilities_in_effect, ability_source};
 use crate::state::{
     self, AbilityAddress, AbilitySource, Assignment, CandidateSource, CardCode, CardInstanceId,
     DamageSource, GameState, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate,
@@ -94,11 +95,11 @@ pub(super) struct BoardSource<'a> {
 ///
 /// Beyond the hand slot, the walk does not filter by kind, timing or pattern.
 pub(super) fn board_walk<'a>(
-    state: &'a GameState,
-    cards: &'a CardRegistry,
+    view: &AbilityView<'a>,
     event: &'a TimingEvent,
     kind: TriggerKind,
 ) -> Vec<BoardSource<'a>> {
+    let (state, cards) = (view.state(), view.registry());
     let exempt = match event {
         TimingEvent::EliminationGameEnd { investigator } => Some(*investigator),
         _ => None,
@@ -123,17 +124,16 @@ pub(super) fn board_walk<'a>(
             .unwrap_or_default();
         let discard_top = match kind {
             TriggerKind::Forced => None,
-            TriggerKind::Reaction => abilities_in_effect::discard_play_permission(state, cards, id)
-                .and_then(|permission| {
-                    legality::play_source_available(
-                        state,
-                        cards,
-                        id,
-                        PlaySource::TopOfDiscardPile { permission },
-                    )
-                    .filter(|code| cards.metadata_for(code).is_some_and(CardMetadata::is_fast))
-                    .map(|code| (CandidateSource::TopOfDiscardPile { permission }, code))
-                }),
+            TriggerKind::Reaction => view.discard_play_permission(id).and_then(|permission| {
+                legality::play_source_available(
+                    state,
+                    cards,
+                    id,
+                    PlaySource::TopOfDiscardPile { permission },
+                )
+                .filter(|code| cards.metadata_for(code).is_some_and(CardMetadata::is_fast))
+                .map(|code| (CandidateSource::TopOfDiscardPile { permission }, code))
+            }),
         };
         held.into_iter()
             .map(|code| (CandidateSource::Hand, code))
@@ -223,14 +223,14 @@ pub(super) fn board_walk<'a>(
 /// corpus, so Arcane Initiate 01063's *"After Arcane Initiate enters play"*
 /// stays inert there.
 pub(super) fn collect_forced(
-    state: &GameState,
-    cards: &CardRegistry,
+    view: &AbilityView<'_>,
     event: &TimingEvent,
     bucket: EventTiming,
 ) -> Vec<ResolutionCandidate> {
+    let (state, cards) = (view.state(), view.registry());
     let lead = cursor::the_lead(state);
     let mut hits = Vec::new();
-    for walked in board_walk(state, cards, event, TriggerKind::Forced) {
+    for walked in board_walk(view, event, TriggerKind::Forced) {
         // A hand card's controller is the investigator holding it.
         let bound = walked.controller.or(match walked.source.ability() {
             None => None,
@@ -246,8 +246,7 @@ pub(super) fn collect_forced(
         // (event, bucket) for both kinds, and act 01109 carries a
         // `when`-`RoundEnded` *reaction* this scan must not collect.
         let forced = triggers_at(
-            state,
-            cards,
+            view,
             walked.source,
             walked.code,
             TriggerKind::Forced,
@@ -315,19 +314,18 @@ pub(super) fn collect_forced(
 ///
 /// Every other candidate is gated as a [`Reaction`](InitiationKind::Reaction).
 pub(super) fn collect_reactions(
-    state: &GameState,
-    cards: &CardRegistry,
+    view: &AbilityView<'_>,
     event: &TimingEvent,
     bucket: EventTiming,
 ) -> Vec<ResolutionCandidate> {
+    let (state, cards) = (view.state(), view.registry());
     // Each investigator's reachable sources, asked once per scan and only if a
     // board hit needs them.
     let mut reach: Option<Vec<(InvestigatorId, Vec<AbilitySource>)>> = None;
     let mut hits = Vec::new();
-    for walked in board_walk(state, cards, event, TriggerKind::Reaction) {
+    for walked in board_walk(view, event, TriggerKind::Reaction) {
         let reactions = triggers_at(
-            state,
-            cards,
+            view,
             walked.source,
             walked.code,
             TriggerKind::Reaction,
@@ -429,14 +427,13 @@ pub(super) fn collect_reactions(
 /// event is played from there, a rule of its cardtype, and [`board_walk`] has
 /// already narrowed both to Fast events.
 fn triggers_at(
-    state: &GameState,
-    cards: &CardRegistry,
+    view: &AbilityView<'_>,
     source: CandidateSource,
     code: &CardCode,
     kind: TriggerKind,
     bucket: EventTiming,
 ) -> Vec<(AbilityAddress, EventPattern)> {
-    abilities_in_effect::for_candidate_source(state, cards, source, code)
+    view.for_candidate_source(source, code)
         .unwrap_or_default()
         .into_iter()
         .filter(|(_, ability)| match (source, kind) {

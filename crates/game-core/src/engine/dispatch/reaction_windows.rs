@@ -13,6 +13,7 @@ use card_dsl::dsl::{EventTiming, Trigger};
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
+use crate::engine::abilities_in_effect::AbilityView;
 use crate::engine::dispatch::emit::{ConditionResolution, TimingEvent};
 use crate::engine::dispatch::initiation::{self, InitiationKind, Refusal};
 use crate::engine::dispatch::legality::{self, check_activate_ability, check_play_card};
@@ -431,9 +432,10 @@ fn rescan(
     mode: &TimingMode,
 ) -> Vec<ResolutionCandidate> {
     let event = condition_as_it_now_stands(state, cards, event, bucket);
+    let view = AbilityView::new(state, cards);
     match mode {
-        TimingMode::Reaction => trigger_scan::collect_reactions(state, cards, &event, bucket),
-        TimingMode::Forced => trigger_scan::collect_forced(state, cards, &event, bucket),
+        TimingMode::Reaction => trigger_scan::collect_reactions(&view, &event, bucket),
+        TimingMode::Forced => trigger_scan::collect_forced(&view, &event, bucket),
     }
 }
 
@@ -1317,6 +1319,9 @@ pub(super) fn fast_window_request(
 /// prompt reuses that dispatch path verbatim.
 pub(super) fn enumerate_fast_plays(state: &GameState, cards: &CardRegistry) -> Vec<TurnAction> {
     let mut out = Vec::new();
+    // One view for every source the listing asks about. The per-ability
+    // legality check below builds its own, as the handler does.
+    let view = AbilityView::new(state, cards);
     for &inv_id in state.investigators.keys() {
         // Fast events / Fast assets in hand, and a Fast event on top of the
         // discard pile under a permission (Wendy's Amulet 01014).
@@ -1335,8 +1340,7 @@ pub(super) fn enumerate_fast_plays(state: &GameState, cards: &CardRegistry) -> V
         // and `[action]` together, so the fast window consults the same
         // reachability predicate the turn menu does.
         for (source, code) in ability_source::reachable_source_codes(state, cards, inv_id) {
-            let Some(abilities) = abilities_in_effect::for_source(state, cards, source, &code)
-            else {
+            let Some(abilities) = view.for_source(source, &code) else {
                 continue;
             };
             for (address, ability) in abilities {

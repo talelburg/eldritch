@@ -31,6 +31,7 @@
 
 use card_dsl::dsl::EventTiming;
 
+use crate::engine::abilities_in_effect::AbilityView;
 use crate::engine::dispatch::emit::ConditionResolution;
 use crate::engine::dispatch::{forced_triggers, reaction_windows, trigger_scan};
 use crate::engine::outcome::EngineOutcome;
@@ -113,10 +114,12 @@ pub(in crate::engine) fn dispatch_emit_event(cx: &mut Cx) -> EngineOutcome {
     let caller_owned = matches!(resolution, ConditionResolution::Caller);
     // Per-cell re-scan: the prior cell may have changed board state.
     let asked = reaction_windows::condition_as_it_now_stands(cx.state, cx.cards, &event, bucket);
-    let forced = trigger_scan::collect_forced(cx.state, cx.cards, &asked, bucket);
+    // One view for the cell's two scans, built after the condition is re-read
+    // and dropped before anything below mutates the state.
+    let view = AbilityView::new(cx.state, cx.cards);
+    let forced = trigger_scan::collect_forced(&view, &asked, bucket);
     let has_forced = !forced.is_empty();
-    let has_reaction =
-        !trigger_scan::collect_reactions(cx.state, cx.cards, &asked, bucket).is_empty();
+    let has_reaction = !trigger_scan::collect_reactions(&view, &asked, bucket).is_empty();
     if caller_owned && step == EmitStep::When {
         if has_forced || has_reaction {
             return EngineOutcome::Rejected {
@@ -207,7 +210,9 @@ pub(in crate::engine) fn dispatch_timing_point(cx: &mut Cx) -> EngineOutcome {
             }
         }
         TimingSub::Reaction => {
-            let candidates = trigger_scan::collect_reactions(cx.state, cx.cards, &event, bucket);
+            // A fresh view: the cell's forced abilities may have changed the board.
+            let view = AbilityView::new(cx.state, cx.cards);
+            let candidates = trigger_scan::collect_reactions(&view, &event, bucket);
             if candidates.is_empty() {
                 finish_timing_point(cx);
                 EngineOutcome::Done

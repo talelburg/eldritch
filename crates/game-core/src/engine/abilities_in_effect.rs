@@ -105,10 +105,13 @@
 //! so answering one card means looking at all of them. The [`AbilityView`]
 //! does that look once: it walks the board, keeps every grant and every
 //! blanker's location, and then answers any card from what it kept. A reader
-//! that asks about many cards — [`constants_of`], `modified_value::sweep` —
-//! builds one view and asks it per card, so the read is linear in the board
-//! rather than quadratic. A reader that asks once calls [`for_source`], which
-//! builds a view for the one question.
+//! that asks about many cards — [`constants_of`], `modified_value::sweep`,
+//! the turn menu's and the Fast-window menu's listing loops, and the timing
+//! coordinator's per-cell trigger scans — builds one view and asks it per
+//! card, so the read is linear in the board rather than quadratic. A reader
+//! that asks once calls [`for_source`], which builds a view for the one
+//! question; so do the per-candidate and per-action checks (initiation,
+//! the legality validators), each of which asks about one card.
 //!
 //! The view borrows the state, so the borrow checker will not let it outlive a
 //! mutation, and nothing it holds is stored on `GameState` (ADR 0005).
@@ -298,6 +301,43 @@ impl<'a> AbilityView<'a> {
         Some(out)
     }
 
+    /// The state this view reads.
+    #[must_use]
+    pub(crate) fn state(&self) -> &'a GameState {
+        self.state
+    }
+
+    /// The card registry this view reads.
+    #[must_use]
+    pub(crate) fn registry(&self) -> &'a CardRegistry {
+        self.reg
+    }
+
+    /// [`for_candidate_source`], read from this view.
+    #[must_use]
+    pub(crate) fn for_candidate_source(
+        &self,
+        source: CandidateSource,
+        code: &CardCode,
+    ) -> Option<Vec<(AbilityAddress, Ability)>> {
+        match source.ability() {
+            Some(source) => self.for_source(source, code),
+            None => Some(addressed_as_printed(self.reg.abilities_for(code)?)),
+        }
+    }
+
+    /// [`discard_play_permission`], read from this view.
+    #[must_use]
+    pub(crate) fn discard_play_permission(
+        &self,
+        investigator: InvestigatorId,
+    ) -> Option<CardInstanceId> {
+        self.constants_of(investigator)
+            .into_iter()
+            .find(|(_, ability)| ability.effect == Effect::PlayTopmostEventInDiscardPile)
+            .map(|(instance, _)| instance)
+    }
+
     /// [`constants_of`], read from this view.
     #[must_use]
     pub(crate) fn constants_of(
@@ -467,10 +507,7 @@ pub(crate) fn for_candidate_source(
     source: CandidateSource,
     code: &CardCode,
 ) -> Option<Vec<(AbilityAddress, Ability)>> {
-    match source.ability() {
-        Some(source) => for_source(state, reg, source, code),
-        None => Some(addressed_as_printed(reg.abilities_for(code)?)),
-    }
+    AbilityView::new(state, reg).for_candidate_source(source, code)
 }
 
 /// Every in-effect [`Trigger::Constant`] ability on the cards `investigator`
@@ -567,10 +604,7 @@ pub(crate) fn discard_play_permission(
     reg: &CardRegistry,
     investigator: InvestigatorId,
 ) -> Option<CardInstanceId> {
-    constants_of(state, reg, investigator)
-        .into_iter()
-        .find(|(_, ability)| ability.effect == Effect::PlayTopmostEventInDiscardPile)
-        .map(|(instance, _)| instance)
+    AbilityView::new(state, reg).discard_play_permission(investigator)
 }
 
 /// Pair each of a card's printed abilities with the address that names it.
