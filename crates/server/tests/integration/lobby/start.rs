@@ -10,6 +10,7 @@ use cards::impls::{agnes_baker, daisy_walker, roland_banks, silver_twilight_acol
 use game_core::action::RosterEntry;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::investigator::InvestigatorId;
 use protocol::lobby::{Direction, LobbyRefusal, Member};
 use protocol::{AccountId, Assignment, ClientMessage, GameId, Refusal, ServerMessage};
@@ -17,10 +18,11 @@ use server::session::GameSession;
 use sqlx::SqlitePool;
 
 use super::{
-    daisy_roland_agnes, keep_opening_hand, move_in_seating, recv_hello, recv_lobby, recv_refusal,
-    set_lead, started_by_tal_and_sam, take, take_seen_by_both, tal_and_sam_at_the_gathering, JO,
+    assert_still_open, daisy_roland_agnes, keep_opening_hand, move_in_seating, recv_hello,
+    recv_lobby, recv_refusal, set_lead, started_by_tal_and_sam, take, take_seen_by_both,
+    tal_and_sam_at_the_gathering, JO,
 };
-use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
+use crate::common::{self, Client, OTHER_ACCOUNT, SETUP_PANICS, TEST_ACCOUNT};
 
 /// The production card registry with an empty weakness pool, so the engine
 /// refuses to seat any pick whose weakness is random.
@@ -33,6 +35,19 @@ fn no_random_weakness() -> Registries {
         ..server::REGISTRIES
     }
 }
+
+/// Serves [`SETUP_PANICS`] for The Gathering.
+fn setup_panics_for_the_gathering(id: &ScenarioId) -> Option<&'static ScenarioModule> {
+    (id.as_str() == scenarios::the_gathering::ID).then_some(&SETUP_PANICS)
+}
+
+/// The production registries, but The Gathering's setup panics.
+const SETUP_PANICKING: Registries = Registries {
+    scenarios: &ScenarioRegistry {
+        module_for: setup_panics_for_the_gathering,
+    },
+    ..server::REGISTRIES
+};
 
 /// The roster and lead index stored as the creation inputs of the game
 /// `game_id`.
@@ -315,4 +330,42 @@ async fn opening_a_started_games_link_again_as_a_member_sends_no_members() {
         ServerMessage::Applied(applied) => assert_eq!(applied.by, InvestigatorId(1)),
         other => panic!("expected Sam's answer applied and no Members, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn a_start_whose_setup_panics_is_refused_and_the_lobby_is_unchanged() {
+    let mut members = tal_and_sam_at_the_gathering(SETUP_PANICKING).await;
+    let before = daisy_roland_agnes(&mut members).await;
+
+    common::send(&mut members.tal_ws, &ClientMessage::Start).await;
+
+    assert_eq!(
+        recv_refusal(&mut members.tal_ws).await,
+        LobbyRefusal::Failed
+    );
+    // Tal's socket survived the panic.
+    assert_still_open(&mut members.tal_ws).await;
+    assert!(
+        GameSession::load(
+            members.pool.clone(),
+            server::REGISTRIES,
+            &GameId::new(&members.game_id)
+        )
+        .await
+        .expect("a load runs")
+        .is_none(),
+        "no game was stored"
+    );
+
+    // The lobby is still there, as it was: a give-up changes it from there.
+    common::send(
+        &mut members.tal_ws,
+        &ClientMessage::GiveUp {
+            investigator: agnes_baker::CODE,
+        },
+    )
+    .await;
+    let (_, after, _) = recv_lobby(&mut members.sam_ws).await;
+    assert_eq!(after.picks, before.picks[..2]);
+    assert_eq!(after.lead, before.lead);
 }

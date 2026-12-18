@@ -310,6 +310,10 @@ pub enum Refusal {
     /// Nothing changed. It is a bug, not a transient failure: retrying fails
     /// the same way.
     Unrecordable,
+    /// The engine panicked applying the answer. Nothing changed. It is a bug,
+    /// not a transient failure: retrying the same answer panics the same way.
+    /// The server logs the panic's message; none of it crosses the wire.
+    Panicked,
     /// A [`ClientMessage::Reassign`] was refused, for this reason. A client
     /// offers only the reassignments its account may make, so this is a
     /// client bug.
@@ -681,6 +685,9 @@ pub enum ReplayCause {
     },
     /// The engine rejects the answer.
     Rejected,
+    /// The engine panics applying the answer: this build crashes on it. The
+    /// panic's message stays in the server log.
+    Panicked,
     /// The answer drew from the RNG a different number of times.
     Draws,
 }
@@ -694,6 +701,7 @@ impl From<&ReplayFailure> for ReplayCause {
                 matches: *matches,
             },
             ReplayFailure::Rejected(_) => Self::Rejected,
+            ReplayFailure::Panicked(_) => Self::Panicked,
             ReplayFailure::Draws { .. } => Self::Draws,
         }
     }

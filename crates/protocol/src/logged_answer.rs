@@ -205,7 +205,8 @@ pub fn record(
 }
 
 /// Why a logged answer no longer replays. Each variant is one of the replay
-/// checks ADR 0022 lists, in the order they run.
+/// checks ADR 0022 lists, in the order they run; [`Panicked`](Self::Panicked)
+/// fails the third check, as a rejection does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplayFailure {
     /// The engine now asks a different prompt, or none.
@@ -224,6 +225,8 @@ pub enum ReplayFailure {
     },
     /// The engine rejects the answer.
     Rejected(String),
+    /// The engine panics applying the answer, with the panic's message.
+    Panicked(String),
     /// The action drew a different number of times from the RNG.
     Draws {
         /// `RngState::draws` after the action applied, as logged.
@@ -248,6 +251,7 @@ impl fmt::Display for ReplayFailure {
                 option.label, option.target, option.investigator,
             ),
             Self::Rejected(reason) => write!(f, "the engine rejects it: {reason}"),
+            Self::Panicked(message) => write!(f, "the engine panics applying it: {message}"),
             Self::Draws { recorded, now } => write!(
                 f,
                 "the RNG stood at {now} draws after it, where {recorded} were logged"

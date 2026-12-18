@@ -299,7 +299,7 @@ The record, made when a game is created, of what setup decided: every hand, ever
 _Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what setup produced from it.
 
 **Unresumable game**:
-A stored game whose load fails: an unknown format version, no recorded assignment, a setup that no longer runs from its inputs, a different setup fingerprint, or a logged answer that no longer replays. It is kept, not deleted, so rolling the deploy back recovers it.
+A stored game whose load fails: an unknown format version, no recorded assignment, a setup that no longer runs from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it.
 _Avoid_: "Corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:

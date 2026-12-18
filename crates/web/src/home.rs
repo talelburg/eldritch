@@ -241,6 +241,7 @@ fn replay_words(cause: &ReplayCause) -> String {
         }
         ReplayCause::PromptChanged => "the game now asks something else here".to_owned(),
         ReplayCause::Rejected => "the engine now refuses that answer".to_owned(),
+        ReplayCause::Panicked => "this build crashes on that answer".to_owned(),
         ReplayCause::Draws => "the shuffle now comes out differently".to_owned(),
     }
 }

@@ -21,7 +21,7 @@ use game_core::scenario::ScenarioId;
 use game_core::state::game_state::GameState;
 use game_core::state::InvestigatorId;
 use protocol::event_log::{Answered, LogBatch};
-use protocol::live::{Committed, LiveGame, Refused};
+use protocol::live::{catch_panic, Committed, LiveGame, Refused};
 use protocol::lobby::{Member, Start};
 use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
 use protocol::{
@@ -59,6 +59,11 @@ pub enum SessionError {
     /// an already-started seed).
     #[error("seating rejected: {0}")]
     Seating(String),
+    /// The scenario's setup, or seating the roster into it, panicked: a bug
+    /// in this build, not something the creator can change. Carries the
+    /// panic's message.
+    #[error("setup panicked: {0}")]
+    SetupPanicked(String),
     /// The assignment a game was to be created with doesn't hold exactly the
     /// investigators seating seated: one would have no holder, so nobody could
     /// answer its prompts, or a holder would hold an investigator not in the
@@ -129,7 +134,7 @@ pub enum UnresumableReason {
     #[error("the game records no assignment")]
     NoAssignment,
     /// Setup no longer runs from the stored inputs: the scenario is no longer
-    /// registered, or the engine now rejects the roster.
+    /// registered, the engine now rejects the roster, or setup now panics.
     #[error("setup no longer runs from the stored inputs: {0}")]
     Setup(String),
     /// Setup runs but now decides something different from what it decided
@@ -258,6 +263,8 @@ pub(crate) struct StoredGame {
 enum SetupFailure {
     UnknownScenario(ScenarioId),
     Seating(String),
+    /// The scenario's setup or seating panicked, with the panic's message.
+    Panicked(String),
 }
 
 /// A stored game's **creation inputs**: everything its setup runs from.
@@ -319,16 +326,21 @@ impl CreationInputs {
 
 /// Run scenario setup from a game's creation inputs. `set_up` and `load` both
 /// set a game up through here, so a reload re-runs exactly what creation ran.
+/// A panic in setup or seating is caught and reported as a failure, so that
+/// neither a Start nor a reload dies with it.
 fn open(registries: Registries, inputs: &CreationInputs) -> Result<Opened, SetupFailure> {
     let module = (registries.scenarios.module_for)(&inputs.scenario_id)
         .ok_or_else(|| SetupFailure::UnknownScenario(inputs.scenario_id.clone()))?;
-    let mut setup = (module.setup)();
-    // The scenario's setup() builds with a fixed builder seed (game-core is
-    // no-I/O, so it can't source randomness itself); the game's own seed
-    // replaces it, so every game gets its own shuffle and draw order.
-    setup.rng = RngState::new(inputs.seed);
-    setup.interactive_acknowledge = inputs.interactive_acknowledge;
-    let result = engine::seat_and_open(setup, &inputs.roster, inputs.lead, registries);
+    let result = catch_panic(|| {
+        let mut setup = (module.setup)();
+        // The scenario's setup() builds with a fixed builder seed (game-core
+        // is no-I/O, so it can't source randomness itself); the game's own
+        // seed replaces it, so every game gets its own shuffle and draw order.
+        setup.rng = RngState::new(inputs.seed);
+        setup.interactive_acknowledge = inputs.interactive_acknowledge;
+        engine::seat_and_open(setup, &inputs.roster, inputs.lead, registries)
+    })
+    .map_err(SetupFailure::Panicked)?;
     match result.outcome {
         EngineOutcome::Rejected { reason } => Err(SetupFailure::Seating(reason.to_string())),
         outcome => Ok(Opened {
@@ -360,6 +372,8 @@ impl GameSession {
     ///   roster, a lead index past its end, unknown investigator code,
     ///   unimplemented deck card, more random basic weaknesses than the
     ///   weakness pool holds, etc.).
+    /// - [`SessionError::SetupPanicked`] if the scenario's setup or seating
+    ///   panics.
     /// - [`SessionError::AssignmentMismatch`] if the assignment doesn't give
     ///   exactly the seated investigators a holder.
     /// - [`SessionError::Serde`] if the creation inputs or the setup
@@ -390,6 +404,7 @@ impl GameSession {
         let opened = open(registries, &inputs).map_err(|failure| match failure {
             SetupFailure::UnknownScenario(id) => SessionError::UnknownScenario(id),
             SetupFailure::Seating(reason) => SessionError::Seating(reason),
+            SetupFailure::Panicked(message) => SessionError::SetupPanicked(message),
         })?;
         let seated: Vec<InvestigatorId> = opened.state.investigators.keys().copied().collect();
         let assigned: Vec<InvestigatorId> = assignment
@@ -605,6 +620,7 @@ impl GameSession {
                     format!("unknown scenario: {}", id.as_str())
                 }
                 SetupFailure::Seating(reason) => format!("seating rejected: {reason}"),
+                SetupFailure::Panicked(message) => format!("setup panicked: {message}"),
             }))
         })?;
         if let Some(mismatch) =
@@ -662,9 +678,9 @@ impl GameSession {
 
 /// Replay one logged answer against `state`, whose last apply left `outcome`,
 /// running the four replay checks in order: the prompt is the one it answered,
-/// each pick finds its option, the engine accepts it (its responder check
-/// included, against the logged investigator), and the RNG stands at
-/// the `draws` logged after it.
+/// each pick finds its option, the engine accepts it without panicking (its
+/// responder check included, against the logged investigator), and the RNG
+/// stands at the `draws` logged after it.
 fn replay_step(
     state: GameState,
     outcome: &EngineOutcome,
@@ -679,7 +695,10 @@ fn replay_step(
         });
     };
     let action = logged_answer::replay(request, answer)?;
-    let result = engine::apply(state, Action::Player(action), registries);
+    // A panic fails the load as a rejection does. `state` is moved in, and
+    // nothing of it survives a panic: the load stops here.
+    let result = catch_panic(|| engine::apply(state, Action::Player(action), registries))
+        .map_err(ReplayFailure::Panicked)?;
     if let EngineOutcome::Rejected { reason } = &result.outcome {
         return Err(ReplayFailure::Rejected(reason.to_string()));
     }

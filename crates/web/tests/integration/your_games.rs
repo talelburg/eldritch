@@ -371,6 +371,7 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
         stale("g-1", 9_000, replay(0, option(2))),
         stale("g-2", 8_000, replay(1, ReplayCause::PromptChanged)),
         stale("g-3", 7_000, replay(2, ReplayCause::Rejected)),
+        stale("g-9", 6_500, replay(4, ReplayCause::Panicked)),
         stale("g-4", 6_000, replay(3, ReplayCause::Draws)),
         stale("g-5", 5_000, UnresumableCause::Fingerprint),
         stale(
@@ -389,6 +390,7 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
             r#"Stopped at action 1 of 340: more than one option labelled "Investigate: Hallway""#,
             "Stopped at action 2 of 340: the game now asks something else here",
             "Stopped at action 3 of 340: the engine now refuses that answer",
+            "Stopped at action 5 of 340: this build crashes on that answer",
             "Stopped at action 4 of 340: the shuffle now comes out differently",
             "Setup now deals differently",
             "Setup no longer runs: unknown scenario: the-gathering",

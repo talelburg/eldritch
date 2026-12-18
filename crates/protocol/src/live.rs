@@ -23,6 +23,7 @@
 //! bag or a shuffle.
 
 use std::collections::BTreeSet;
+use std::panic::{self, AssertUnwindSafe};
 
 use card_dsl::card_data::CardCode;
 use game_core::action::{Action, PlayerAction};
@@ -134,6 +135,10 @@ pub enum Refused {
     /// never holds a move its log can't replay.
     #[error("the action log can't record this: {0}")]
     Unrecordable(Unrecordable),
+    /// The engine panicked applying it, with this message. The game answers
+    /// on a copy of its state, so the panic left it unchanged.
+    #[error("the engine panicked: {0}")]
+    Panicked(String),
 }
 
 impl From<Refused> for Refusal {
@@ -143,8 +148,36 @@ impl From<Refused> for Refusal {
             Refused::NotYours => Self::NotYours,
             Refused::Engine(reason) => Self::Engine(reason),
             Refused::Unrecordable(_) => Self::Unrecordable,
+            Refused::Panicked(_) => Self::Panicked,
         }
     }
+}
+
+/// The message [`catch_panic`] gives a panic whose payload isn't a string.
+const NO_MESSAGE: &str = "a panic with no message";
+
+/// Run `f`, a call into the engine, catching a panic as its message.
+///
+/// The message is the payload's string when it is a `&str` or a `String`,
+/// otherwise a fixed placeholder.
+///
+/// A host calls the engine through this wherever a stored or submitted input
+/// runs, so an input this build's engine panics on is a failure it reports
+/// rather than a dead task. The catch asserts `f` is unwind safe, so `f` must
+/// own whatever it mutates: nothing it leaves half-changed may be seen once
+/// it has panicked. The process's panic hook still prints the panic.
+///
+/// # Errors
+///
+/// The panic's message, if `f` panics.
+pub fn catch_panic<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+    panic::catch_unwind(AssertUnwindSafe(f)).map_err(|payload| {
+        payload
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+            .unwrap_or_else(|| NO_MESSAGE.to_owned())
+    })
 }
 
 impl LiveGame {
@@ -310,7 +343,8 @@ impl LiveGame {
     /// In the order they are checked: [`Refused::StalePrompt`] if `prompt`
     /// isn't the position the game awaits; [`Refused::NotYours`] if `account`
     /// doesn't hold the investigator the action answers for;
-    /// [`Refused::Engine`] if the engine rejects the action; or
+    /// [`Refused::Panicked`] if the engine panics on the action;
+    /// [`Refused::Engine`] if the engine rejects it; or
     /// [`Refused::Unrecordable`] if it accepts one the log can't record.
     pub fn submit(
         &self,
@@ -325,7 +359,10 @@ impl LiveGame {
             return Err(Refused::NotYours);
         }
         let answer = self.record(&action);
-        let result = engine::apply(self.state.clone(), Action::Player(action), self.registries);
+        let state = self.state.clone();
+        let registries = self.registries;
+        let result = catch_panic(|| engine::apply(state, Action::Player(action), registries))
+            .map_err(Refused::Panicked)?;
         if let EngineOutcome::Rejected { reason } = result.outcome {
             return Err(Refused::Engine(reason.into_owned()));
         }

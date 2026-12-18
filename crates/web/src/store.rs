@@ -99,8 +99,8 @@ const SAVE_ERROR: &str = "Couldn't save, try again.";
 
 /// What the status bar says for a refusal that means this client has a bug
 /// ([`Refusal::Malformed`], [`Refusal::NotYours`]), or that the server has
-/// one ([`Refusal::Unrecordable`]). The detail goes to the
-/// console.
+/// one ([`Refusal::Unrecordable`], [`Refusal::Panicked`]). The detail goes to
+/// the console.
 const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 
 /// Everything the UI renders. `game`/`outcome`/`last_rejection` come
@@ -674,6 +674,10 @@ fn reduce_refusal(state: &mut ClientState, refusal: Refusal) {
         }
         Refusal::Unrecordable => {
             leptos::logging::error!("the server couldn't record an answer it accepted");
+            state.last_rejection = Some(CLIENT_BUG.into());
+        }
+        Refusal::Panicked => {
+            leptos::logging::error!("the server's engine panicked applying an answer");
             state.last_rejection = Some(CLIENT_BUG.into());
         }
         Refusal::Malformed => {
