@@ -228,7 +228,7 @@ else
 
   # The pipeline crate's tests are what catch a mis-vendored snapshot bump, and a
   # bump whose corpus was not regenerated. They also catch a hand edit to a
-  # generated file, and one to `ingestion-notes.txt` alone selects no Rust job.
+  # generated file, and one to `ingestion-notes.txt` alone doesn't select `test`.
   # They already run under `test`; only add them when nothing else pulled it in.
   # The docs-and-markdown case is left out: a change under `docs/` cannot alter a
   # vendored pack file or a generated one, so there is nothing for them to catch
