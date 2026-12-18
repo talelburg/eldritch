@@ -1,0 +1,100 @@
+name: playout-sweep
+
+# The playout sweep: random-seed playouts, a release build and a long
+# time budget, searching for broken engine promises that the playout net's
+# fixed seeds in ci.yml's `test` job don't reach. The cells are the `#[ignore]`d
+# `sweep_*` tests in the `scenarios` integration binary, and their module docs
+# in `crates/scenarios/tests/integration/the_gathering_playouts.rs` say how a
+# cell plays and how to replay a seed.
+#
+# Not one of ci.yml's seven and not a required check: a random seed's failure
+# doesn't point at the commit that just landed. A finding surfaces as a red run
+# and GitHub's failure email, and each cell's job summary groups the failing
+# seeds by the promise they broke, with the commit and the replay command.
+#
+# One build job compiles the test binary once, in the `sweep` profile (release
+# with the debug checks kept, in the root `Cargo.toml`), and lists the cells
+# from the binary itself, so a new `sweep_*` test joins the matrix without an
+# edit here. Each cell then runs on its own runner with its own budget.
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+  # The sweep's own definition, so the PR that changes it runs it, on a short
+  # budget: `workflow_dispatch` only reaches a workflow already on the default
+  # branch.
+  pull_request:
+    paths:
+      - .github/workflows/playout-sweep.yml
+
+permissions:
+  contents: read
+
+# A newer push cancels a PR's older run; on `main` a manual dispatch queues
+# behind the daily run rather than cancelling 20 minutes of it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      cells: ${{ steps.list.outputs.cells }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      - name: build the test binary
+        run: |
+          cargo test --locked --profile sweep -p scenarios --test integration --no-run \
+            --message-format=json > build.json
+          binary=$(jq -r 'select(.reason == "compiler-artifact" and .executable != null) | .executable' build.json)
+          mkdir sweep
+          cp "$binary" sweep/integration
+      - name: list the cells
+        id: list
+        run: |
+          cells=$(sweep/integration --list --ignored | sed -n 's/: test$//p' | grep '::sweep_' | jq -R . | jq -sc .)
+          echo "cells: $cells"
+          test "$cells" != "[]"
+          echo "cells=$cells" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sweep-binary
+          path: sweep/integration
+          retention-days: 1
+
+  sweep:
+    name: ${{ matrix.cell }}
+    needs: build
+    runs-on: ubuntu-latest
+    # A 20-minute budget plus the setup around it.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        cell: ${{ fromJSON(needs.build.outputs.cells) }}
+    steps:
+      # The binary runs from its crate's directory, as `cargo test` runs it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sweep-binary
+          path: sweep
+      - name: sweep
+        working-directory: crates/scenarios
+        env:
+          CELL: ${{ matrix.cell }}
+          PLAYOUT_SWEEP_SECS: ${{ github.event_name == 'pull_request' && '60' || '1200' }}
+          # The commit the summary tells you to check out: on a PR the head,
+          # since `github.sha` is a merge commit that exists only on GitHub.
+          PLAYOUT_SWEEP_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          chmod +x ../../sweep/integration
+          PLAYOUT_SWEEP_SUMMARY="$GITHUB_STEP_SUMMARY" \
+            ../../sweep/integration --ignored --exact "$CELL" --nocapture
