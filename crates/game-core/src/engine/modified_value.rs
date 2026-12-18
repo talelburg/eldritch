@@ -556,23 +556,20 @@ fn base_value(
 ///
 /// # A granted modifier is a modifier
 ///
-/// The abilities a card sits behind here come from
-/// [`abilities_in_effect::for_source`], the same funnel every *ability* path
-/// uses — so they are the printed ones on the side in effect **plus** whatever
-/// the board grants (ADR 0014). Lita Chantler 01117's *"Each investigator at
-/// your location gets +1 \[combat\]"* is granted to her by her own card while
-/// a player controls her, and a sweep reading `abilities_for` directly would
-/// have found her printing nothing and contributed nothing.
+/// The abilities a card sits behind here come from an
+/// [`AbilityView`](abilities_in_effect::AbilityView), the same funnel every
+/// *ability* path uses — so they are the printed ones on the side in effect
+/// **plus** whatever the board grants (ADR 0014). Lita Chantler 01117's
+/// *"Each investigator at your location gets +1 \[combat\]"* is granted to her
+/// by her own card while a player controls her, and a sweep reading
+/// `abilities_for` directly would have found her printing nothing and
+/// contributed nothing.
 ///
-/// Two consequences of routing through it, both deliberate:
+/// The sweep builds one view per read and asks it per card, so finding every
+/// card's grants is one walk, not one walk per card. Routing through the view
+/// has one consequence, deliberate:
 ///
-/// - **The walk is quadratic.** `for_source` runs its own board walk per
-///   source to find that source's granters, inside this walk over every
-///   source. The corpus is small enough (a board is tens of cards, and every
-///   read is already a full re-derivation) that measuring it would cost more
-///   than it saves; if it ever matters, the fix is to sweep grants once per
-///   read rather than once per source.
-/// - **A grant's condition is evaluated during a modifier read.** `granted_to`
+/// - **A grant's condition is evaluated during a modifier read.** The view
 ///   answers a non-board-global condition through `eval_condition`, which could
 ///   in principle ask for a modified value and re-enter this sweep. It does not
 ///   today: both corpus grants — Lita's and the Parlor 01115's — condition on
@@ -587,6 +584,7 @@ fn sweep(
     context: ReadContext,
     out: &mut Vec<Contribution>,
 ) {
+    let view = abilities_in_effect::AbilityView::new(state, registry);
     let mut visit = |code: &CardCode,
                      instance: Option<&CardInPlay>,
                      placement: Placement,
@@ -596,7 +594,7 @@ fn sweep(
         // board grants this card. The address each ability comes paired
         // with names it across a suspension; a modifier is read fresh at every
         // read and never suspended, so it is dropped here.
-        let Some(abilities) = abilities_in_effect::for_source(state, registry, source, code) else {
+        let Some(abilities) = view.for_source(source, code) else {
             return;
         };
         for (_, ability) in &abilities {
