@@ -244,7 +244,7 @@ _Avoid_: Reading the vendored PDF instead; the markdown is what `verify` checks 
 
 **Corpus**:
 The subset of the snapshot that `PACK_FILES` ingests and the build actually compiles — Core + Dunwich, emitted as `crates/cards/src/generated/cards.rs`. A pack becomes part of the corpus by being moved into `PACK_FILES`; that promotion is deliberate, never automatic.
-_Avoid_: Assuming a card in the snapshot has metadata at runtime. `cards::metadata_for` only answers for the corpus.
+_Avoid_: Assuming a card in the snapshot has metadata at runtime. `cards::REGISTRY.metadata_for` only answers for the corpus.
 
 **Default deck**:
 The deck Start seats a pick with when the player brings none of their own: printed signatures plus a 30-card deck, legal under that investigator's deckbuilding requirements, and one basic weakness **fixed in the list** where the requirements say *"1 random basic weakness"*, as the 2016 Learn to Play's decks do. One per investigator the lobby's pool offers. Decklist import (phase 9) is what supersedes it.

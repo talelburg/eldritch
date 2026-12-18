@@ -20,7 +20,7 @@
 //! ability names resolves in its own namespace, every registered native is
 //! referenced, no code or tag is listed twice, and the `cards!` list names
 //! exactly the module files here, alphabetically.
-//! [`REGISTRY`](super::REGISTRY)'s playability is membership in `ALL`, so
+//! [`REGISTRY`](crate::REGISTRY)'s playability is membership in `ALL`, so
 //! playability and registration cannot disagree.
 //!
 //! # Module-naming convention

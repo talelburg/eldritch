@@ -314,8 +314,8 @@ mod tests {
     #[test]
     fn setup_reads_card_stats_from_corpus() {
         // The hardcoded literals are gone — these values now come from
-        // cards::REGISTRY's metadata. Pinning them guards both the corpus data and
-        // the reader helpers.
+        // cards::REGISTRY's metadata. Pinning them guards both the corpus
+        // data and the reader helpers.
         let s = setup();
         let study = &s.locations[&s.starting_location.unwrap()];
         assert_eq!(study.shroud, 2, "Study 01111 shroud");

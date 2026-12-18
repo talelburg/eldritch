@@ -1036,11 +1036,12 @@ mod tests {
     #[test]
     fn live_state_chips_includes_clues_on_card() {
         // A treachery (Cover Up) in the threat area carries clues on the card.
+        let code = CardCode::new("01007");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01007"))
+            .metadata_for(&code)
             .expect("Cover Up in corpus");
         let mut inst = TestCardInPlay::enter_play(
-            CardCode::new("01007"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
@@ -1054,11 +1055,12 @@ mod tests {
     #[test]
     fn live_state_chips_includes_doom_on_card() {
         // Arcane Initiate (ally, health 1 / sanity 2) with its 1 doom.
+        let code = CardCode::new("01063");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01063"))
+            .metadata_for(&code)
             .expect("Arcane Initiate in corpus");
         let mut inst = TestCardInPlay::enter_play(
-            CardCode::new("01063"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
@@ -1076,11 +1078,12 @@ mod tests {
     #[test]
     fn live_state_chips_includes_resources_on_card() {
         // Hospital Debts in the threat area, with 4 resources moved onto it.
+        let code = CardCode::new("01011");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01011"))
+            .metadata_for(&code)
             .expect("Hospital Debts in corpus");
         let mut inst = TestCardInPlay::enter_play(
-            CardCode::new("01011"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
@@ -1093,11 +1096,12 @@ mod tests {
 
     #[test]
     fn live_state_chips_omits_clues_when_zero() {
+        let code = CardCode::new("01007");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01007"))
+            .metadata_for(&code)
             .expect("Cover Up in corpus");
         let inst = TestCardInPlay::enter_play(
-            CardCode::new("01007"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
@@ -1107,11 +1111,12 @@ mod tests {
     #[test]
     fn live_state_chips_soak_uses_real_capacity() {
         // Beat Cop 01018 is an ally asset with health 2 / sanity 2.
+        let code = CardCode::new("01018");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01018"))
+            .metadata_for(&code)
             .expect("Beat Cop in corpus");
         let mut inst = TestCardInPlay::enter_play(
-            CardCode::new("01018"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
@@ -1125,11 +1130,12 @@ mod tests {
     #[test]
     fn live_state_chips_give_an_investigators_damage_and_horror() {
         // Roland Banks 01001: health 9, sanity 5.
+        let code = CardCode::new("01001");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01001"))
+            .metadata_for(&code)
             .expect("Roland Banks in corpus");
         let mut inst = TestCardInPlay::enter_play(
-            CardCode::new("01001"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
@@ -1146,11 +1152,12 @@ mod tests {
     fn live_state_chips_give_the_horror_on_a_card_without_sanity() {
         // The Necronomicon 01009: an asset with neither health nor sanity, put
         // into play "with 3 horror on it".
+        let code = CardCode::new("01009");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01009"))
+            .metadata_for(&code)
             .expect("The Necronomicon in corpus");
         let mut inst = TestCardInPlay::enter_play(
-            CardCode::new("01009"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
@@ -1165,11 +1172,12 @@ mod tests {
     #[test]
     fn live_state_chips_lists_uses_without_soak_for_plain_asset() {
         // Machete 01020 is an asset with no soak capacity.
+        let code = CardCode::new("01020");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01020"))
+            .metadata_for(&code)
             .expect("Machete in corpus");
         let mut inst = TestCardInPlay::enter_play(
-            CardCode::new("01020"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
@@ -1182,11 +1190,12 @@ mod tests {
 
     #[test]
     fn live_state_chips_empty_for_plain_asset_no_uses() {
+        let code = CardCode::new("01020");
         let meta = cards::REGISTRY
-            .metadata_for(&CardCode::new("01020"))
+            .metadata_for(&code)
             .expect("Machete in corpus");
         let inst = TestCardInPlay::enter_play(
-            CardCode::new("01020"),
+            code,
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );

@@ -247,8 +247,9 @@ mod tests {
     }
 
     /// The `REGISTRY` constant must serve this crate's corpus metadata and
-    /// card records — the whole point of the bridge. Holy Rosary is the canary because it has both metadata
-    /// (Mystic asset) and an ability implementation.
+    /// card records — the whole point of the bridge. Holy Rosary is the
+    /// canary because it has both metadata (Mystic asset) and an ability
+    /// implementation.
     #[test]
     fn registry_constant_resolves_known_card() {
         let reg = REGISTRY;

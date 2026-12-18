@@ -308,8 +308,9 @@ mod tests {
     }
 
     fn eligible(state: &GameState) -> bool {
-        let pred =
-            crate::REGISTRY.native_condition_for(super::MONSTER_ATTACKED_HERE_TAG).expect("registered");
+        let pred = crate::REGISTRY
+            .native_condition_for(super::MONSTER_ATTACKED_HERE_TAG)
+            .expect("registered");
         pred(
             state,
             &EvalContext::for_controller_with_source(

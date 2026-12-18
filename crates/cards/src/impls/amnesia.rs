@@ -62,7 +62,11 @@ fn keepable(state: &GameState, investigator: InvestigatorId) -> Vec<u8> {
         .hand
         .iter()
         .enumerate()
-        .filter(|(_, code)| crate::REGISTRY.metadata_for(code).is_some_and(|m| m.weakness.is_some()))
+        .filter(|(_, code)| {
+            crate::REGISTRY
+                .metadata_for(code)
+                .is_some_and(|m| m.weakness.is_some())
+        })
         .map(|(i, _)| index(i))
         .collect();
     if weaknesses.is_empty() {
