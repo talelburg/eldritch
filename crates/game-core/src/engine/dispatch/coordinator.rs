@@ -118,10 +118,12 @@ pub(in crate::engine) fn dispatch_emit_event(cx: &mut Cx) -> EngineOutcome {
     // and dropped before anything below mutates the state.
     let view = AbilityView::new(cx.state, cx.cards);
     let forced = trigger_scan::collect_forced(&view, &asked, bucket);
-    let has_forced = !forced.is_empty();
-    let has_reaction = !trigger_scan::collect_reactions(&view, &asked, bucket).is_empty();
+    // Only whether a reaction is listening matters here — the `Reaction` step
+    // re-scans for the candidates on a fresh view — so the scan stops at its
+    // first hit, and is skipped when a forced hit already decides it.
+    let listening = !forced.is_empty() || trigger_scan::any_reaction(&view, &asked, bucket);
     if caller_owned && step == EmitStep::When {
-        if has_forced || has_reaction {
+        if listening {
             return EngineOutcome::Rejected {
                 reason: format!(
                     "timing coordinator: {event:?} is a caller-owned triggering condition, so its \
@@ -138,7 +140,7 @@ pub(in crate::engine) fn dispatch_emit_event(cx: &mut Cx) -> EngineOutcome {
         advance_or_finish_emit(cx);
         return EngineOutcome::Done;
     }
-    if has_forced || has_reaction {
+    if listening {
         cx.state.continuations.push(TimingPointFrame {
             event,
             bucket,

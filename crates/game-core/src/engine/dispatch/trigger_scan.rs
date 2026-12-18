@@ -16,10 +16,13 @@
 //!   ([`AbilityZone::Hand`]) of the cards in each investigator's hand.
 //! - [`collect_reactions`] — the reaction filter: one candidate per
 //!   investigator who can reach the hit's source (ADR 0010), plus the Fast
-//!   events in each investigator's hand.
+//!   events in each investigator's hand. [`any_reaction`] asks the same
+//!   filter whether it has a first candidate, and stops there.
 //!
 //! Why the walk is the whole board, rather than a table of zones per
 //! condition, is `docs/adr/0018-one-trigger-scan-walks-the-whole-board.md`.
+
+use std::ops::ControlFlow;
 
 use card_dsl::card_data::{CardMetadata, CardType};
 use card_dsl::dsl::{
@@ -318,11 +321,40 @@ pub(super) fn collect_reactions(
     event: &TimingEvent,
     bucket: EventTiming,
 ) -> Vec<ResolutionCandidate> {
+    let mut hits = Vec::new();
+    let _ = scan_reactions(view, event, bucket, |candidate| {
+        hits.push(candidate);
+        ControlFlow::Continue(())
+    });
+    hits
+}
+
+/// Whether [`collect_reactions`] would return any candidate, answered at the
+/// first one. For a caller that asks only whether a reaction is listening,
+/// such as the coordinator deciding whether a cell needs a frame; a caller
+/// that offers the candidates keeps the full collection. Both run the one
+/// scan, so they cannot disagree.
+pub(super) fn any_reaction(
+    view: &AbilityView<'_>,
+    event: &TimingEvent,
+    bucket: EventTiming,
+) -> bool {
+    scan_reactions(view, event, bucket, |_| ControlFlow::Break(())).is_break()
+}
+
+/// The reaction scan behind [`collect_reactions`] and [`any_reaction`]: hands
+/// each candidate to `on_hit`, in order, until it breaks. Breaks iff `on_hit`
+/// did.
+fn scan_reactions(
+    view: &AbilityView<'_>,
+    event: &TimingEvent,
+    bucket: EventTiming,
+    mut on_hit: impl FnMut(ResolutionCandidate) -> ControlFlow<()>,
+) -> ControlFlow<()> {
     let (state, cards) = (view.state(), view.registry());
     // Each investigator's reachable sources, asked once per scan and only if a
     // board hit needs them.
     let mut reach: Option<Vec<(InvestigatorId, Vec<AbilitySource>)>> = None;
-    let mut hits = Vec::new();
     for walked in board_walk(view, event, TriggerKind::Reaction) {
         let reactions = triggers_at(
             view,
@@ -370,7 +402,7 @@ pub(super) fn collect_reactions(
             Some(AbilitySource::Act | AbilitySource::Agenda)
         );
         for controller in reachers {
-            let before = hits.len();
+            let mut bound = false;
             for (address, pattern) in &reactions {
                 if !pattern_matches(
                     state,
@@ -400,19 +432,20 @@ pub(super) fn collect_reactions(
                 if initiation::check(state, cards, &candidate, kind).is_err() {
                     continue;
                 }
-                hits.push(candidate);
+                on_hit(candidate)?;
+                bound = true;
                 // One option per copy of a Fast event: a card with two matching
                 // abilities is still played once. No corpus card has two.
                 if walked.source.is_play() {
                     break;
                 }
             }
-            if first_only && hits.len() > before {
+            if first_only && bound {
                 break;
             }
         }
     }
-    hits
+    ControlFlow::Continue(())
 }
 
 /// The `kind` triggered abilities of the card at `source` in the `bucket` cell,
