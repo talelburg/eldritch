@@ -1,3 +1,5 @@
+use crate::{repo_root, SNAPSHOT_DIR};
+
 use super::*;
 
 fn pack(code: &str, cycle: &str) -> RawPack {

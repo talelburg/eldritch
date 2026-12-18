@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::*;
+use crate::clauses::*;
+use crate::corpus::*;
+use crate::emit::*;
 
-mod classify;
 mod drift;
 mod emit_card;
 mod map_card_type;

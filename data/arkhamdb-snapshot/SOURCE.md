@@ -83,7 +83,7 @@ They are on the pipeline's `PACKS_WITHOUT_FILES` exception list.
 ### How files are classified
 
 Every vendored pack file falls into exactly one of three lists in
-`crates/card-data-pipeline/src/main.rs`, and the pipeline **fails** on
+`crates/card-data-pipeline/src/manifest.rs`, and the pipeline **fails** on
 any file in none of them:
 
 1. `PACK_FILES` — the corpus. Core + Dunwich, player and encounter.
