@@ -22,7 +22,7 @@ pub struct SetupFingerprint {
     /// One entry per seated investigator, in id order.
     investigators: Vec<InvestigatorZones>,
     /// The encounter deck, top first.
-    encounter_deck: Vec<String>,
+    encounter_deck: Vec<CardCode>,
     /// The chaos bag's tokens, as [`token_name`] names them.
     chaos_bag: Vec<String>,
 }
@@ -31,8 +31,8 @@ pub struct SetupFingerprint {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct InvestigatorZones {
     investigator: InvestigatorId,
-    hand: Vec<String>,
-    deck: Vec<String>,
+    hand: Vec<CardCode>,
+    deck: Vec<CardCode>,
 }
 
 /// A zone of the fingerprint, named so a mismatch says where setup diverged.
@@ -88,11 +88,11 @@ impl SetupFingerprint {
                 .values()
                 .map(|inv| InvestigatorZones {
                     investigator: inv.id,
-                    hand: codes(&inv.hand),
-                    deck: codes(&inv.deck),
+                    hand: inv.hand.clone(),
+                    deck: inv.deck.clone(),
                 })
                 .collect(),
-            encounter_deck: codes(&state.encounter_deck),
+            encounter_deck: state.encounter_deck.iter().cloned().collect(),
             chaos_bag: state
                 .chaos_bag
                 .tokens
@@ -127,28 +127,21 @@ impl SetupFingerprint {
                 }
             }
         }
-        [
-            (
-                Zone::EncounterDeck,
-                &self.encounter_deck,
-                &current.encounter_deck,
-            ),
-            (Zone::ChaosBag, &self.chaos_bag, &current.chaos_bag),
-        ]
-        .into_iter()
-        .find_map(|(zone, stored, now)| {
-            first_differing(stored.iter(), now.iter())
-                .map(|position| FingerprintMismatch { zone, position })
+        if let Some(position) =
+            first_differing(self.encounter_deck.iter(), current.encounter_deck.iter())
+        {
+            return Some(FingerprintMismatch {
+                zone: Zone::EncounterDeck,
+                position,
+            });
+        }
+        first_differing(self.chaos_bag.iter(), current.chaos_bag.iter()).map(|position| {
+            FingerprintMismatch {
+                zone: Zone::ChaosBag,
+                position,
+            }
         })
     }
-}
-
-/// Card codes as plain strings.
-fn codes<'a>(cards: impl IntoIterator<Item = &'a CardCode>) -> Vec<String> {
-    cards
-        .into_iter()
-        .map(|code| code.as_str().to_owned())
-        .collect()
 }
 
 /// A chaos token's name in the fingerprint: a numeric token as its signed
