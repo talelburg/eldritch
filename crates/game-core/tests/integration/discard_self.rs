@@ -4,7 +4,9 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot, UseKind, Uses};
+use card_dsl::card_data::{
+    CardCode, CardKind, CardMetadata, Class, SkillIcons, Slot, UseKind, Uses,
+};
 use card_dsl::dsl::{self, Ability, Cost, EnemyTarget, InvestigatorTarget};
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -12,7 +14,7 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, EnemyId, GameState, GameStateBuilder,
+    AbilityAddress, AbilitySource, DiscardPile, EnemyId, GameState, GameStateBuilder,
     InvestigatorId, LocationId, Zone,
 };
 use game_core::test_support::{
@@ -41,7 +43,7 @@ fn kit_metadata(code: &str, name: &str, discard_when_empty: bool) -> CardMetadat
 
 fn asset_metadata(code: &str, name: &str, text: &str) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: name.to_owned(),
         traits: vec!["Item".to_owned()],
         text: Some(text.to_owned()),

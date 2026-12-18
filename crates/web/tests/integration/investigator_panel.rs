@@ -8,9 +8,10 @@
 //! 3, intellect 3, combat 4, agility 2, as `core.json` prints them.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::modified_value::{Contribution, ContributionSource, ModifierBreakdown};
 use game_core::engine::EngineOutcome;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat, AnyKind, Seat};
 use leptos::prelude::*;
 use leptos::task;

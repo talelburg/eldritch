@@ -5,9 +5,10 @@
 //! Baker, Sam holds Daisy Walker, and Alex is a viewer.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, location, seat, TestSession};
 use leptos::prelude::*;
 use leptos::task;

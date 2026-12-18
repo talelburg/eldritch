@@ -7,12 +7,12 @@
 //! Pure DSL: `Trigger::Revelation` → `Effect::SkillTest` whose `on_fail`
 //! deals `Count(SkillTestFailedBy)` horror in a single `Deal`.
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{SkillKind, CardCode};
 use card_dsl::dsl::{self, Ability, IntExpr, InvestigatorTarget, Quantity};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Rotting Remains.
-pub const CODE: &str = "01163";
+pub const CODE: CardCode = CardCode::from_static("01163");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

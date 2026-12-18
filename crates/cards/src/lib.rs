@@ -31,13 +31,12 @@
 
 use std::sync::OnceLock;
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardCode, CardMetadata};
 use game_core::card_registry::{CardRegistry, MetadataSource, Playability};
 #[cfg(feature = "test-support")]
 use game_core::engine::Registries;
 #[cfg(feature = "test-support")]
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::CardCode;
 
 pub mod codes;
 pub mod decks;
@@ -144,19 +143,18 @@ mod tests {
     };
 
     /// A code no card has.
-    const UNKNOWN_CODE: &str = "99999";
+    const UNKNOWN_CODE: CardCode = CardCode::from_static("99999");
 
     #[test]
     fn corpus_is_sorted_by_code() {
         let cards = all();
-        let mut prev = "";
-        for c in cards {
+        for pair in cards.windows(2) {
             assert!(
-                c.code.as_str() > prev,
-                "cards must be sorted unique by code; saw {prev:?} then {:?}",
-                c.code
+                pair[0].code < pair[1].code,
+                "cards must be sorted unique by code; saw {:?} then {:?}",
+                pair[0].code,
+                pair[1].code
             );
-            prev = c.code.as_str();
         }
     }
 
@@ -166,7 +164,7 @@ mod tests {
         // original Core Set. Used here as a sanity-check that the generated
         // corpus is non-empty and indexable.
         let mag = REGISTRY
-            .metadata_for(&CardCode::new(magnifying_glass::CODE))
+            .metadata_for(&magnifying_glass::CODE)
             .expect("Magnifying Glass should exist");
         assert_eq!(mag.name, "Magnifying Glass");
         assert_eq!(mag.class(), Some(Class::Seeker));
@@ -178,13 +176,9 @@ mod tests {
         // Trapped prints 2 per investigator, Finding A Way Inside a fixed 2
         // (`clues_fixed`), and What Have You Done? no clue value: it advances when the Ghoul Priest is defeated.
         let printed = |code| {
-            Act::from_metadata(
-                REGISTRY
-                    .metadata_for(&CardCode::new(code))
-                    .expect("act in corpus"),
-            )
-            .expect("an act card")
-            .printed_clues
+            Act::from_metadata(REGISTRY.metadata_for(&code).expect("act in corpus"))
+                .expect("an act card")
+                .printed_clues
         };
         assert_eq!(printed(trapped::CODE), Some(ClueValue::PerInvestigator(2)));
         assert_eq!(
@@ -207,10 +201,7 @@ mod tests {
             physical_training::CODE,
             machete::CODE,
         ] {
-            assert!(
-                REGISTRY.is_playable(&CardCode::new(code)),
-                "{code} should be playable"
-            );
+            assert!(REGISTRY.is_playable(&code), "{code} should be playable");
         }
     }
 
@@ -220,7 +211,7 @@ mod tests {
         // so it stays a stable unimplemented canary as Core assets land.
         for code in [codes::UNIMPLEMENTED_FIRE_AXE, UNKNOWN_CODE] {
             assert!(
-                !REGISTRY.is_playable(&CardCode::new(code)),
+                !REGISTRY.is_playable(&code),
                 "{code} should not be playable"
             );
         }
@@ -237,7 +228,7 @@ mod tests {
             holy_rosary::CODE,
         ] {
             let abilities = REGISTRY
-                .abilities_for(&CardCode::new(code))
+                .abilities_for(&code)
                 .unwrap_or_else(|| panic!("expected abilities for {code}"));
             assert!(
                 !abilities.is_empty(),
@@ -253,11 +244,11 @@ mod tests {
     #[test]
     fn registry_constant_resolves_known_card() {
         let reg = REGISTRY;
-        let code = CardCode::new(holy_rosary::CODE);
+        let code = holy_rosary::CODE;
         let meta = reg
             .metadata_for(&code)
             .expect("Holy Rosary should be in the corpus");
-        assert_eq!(meta.code, holy_rosary::CODE);
+        assert_eq!(meta.code, code);
         assert_eq!(meta.name, "Holy Rosary");
 
         let abilities = reg
@@ -363,7 +354,7 @@ mod tests {
         for record in impls::ALL {
             for (kind, tag) in registered_tags(record) {
                 assert!(
-                    tag.strip_prefix(record.code)
+                    tag.strip_prefix(record.code.as_str())
                         .is_some_and(|rest| rest.starts_with(':')),
                     "{}: {kind:?} tag {tag:?} is not prefixed with the card's own code",
                     record.code,
@@ -383,7 +374,7 @@ mod tests {
         let mut tags = HashSet::new();
         for record in impls::ALL {
             assert!(
-                codes.insert(record.code),
+                codes.insert(&record.code),
                 "{}: listed in ALL twice",
                 record.code
             );
@@ -471,7 +462,7 @@ mod tests {
     /// distinguisher, so the front text is the one checked.
     fn ability_lists(record: &CardRecord) -> Vec<AbilityList> {
         let meta = REGISTRY
-            .metadata_for(&CardCode::new(record.code))
+            .metadata_for(&record.code)
             .expect("every implemented card has metadata");
         let mut sides = vec![("front", record.front_abilities(), meta.text.as_deref())];
         if let Some(back) = record.back_abilities {
@@ -613,7 +604,7 @@ mod tests {
 
     #[test]
     fn an_unknown_code_or_tag_resolves_to_none_in_every_lookup() {
-        let code = CardCode::new(UNKNOWN_CODE);
+        let code = UNKNOWN_CODE;
         assert!(REGISTRY.metadata_for(&code).is_none());
         assert!(REGISTRY.abilities_for(&code).is_none());
         assert!(REGISTRY.back_abilities_for(&code).is_none());

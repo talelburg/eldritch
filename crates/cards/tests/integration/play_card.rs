@@ -11,6 +11,7 @@
 //!   exercising only validation paths that short-circuit before the
 //!   registry lookup.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{
     emergency_cache, holy_rosary, machete, magnifying_glass, roland_banks, working_a_hunch,
@@ -19,13 +20,12 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInstanceId, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Status,
-    Zone,
+    CardInstanceId, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Status, Zone,
 };
 use game_core::test_support::{self, location, seat, Seat, TestSession};
 use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
 
-const UNKNOWN_CODE: &str = "99999";
+const UNKNOWN_CODE: CardCode = CardCode::from_static("99999");
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -38,8 +38,8 @@ const PLAY_FIRST: TurnAction = TurnAction::PlayCard {
 };
 
 /// Investigator 1 at the Study, holding `hand`.
-fn holding(hand: &[&str]) -> Seat {
-    seat(1).at(HERE).hand(hand.iter().copied())
+fn holding(hand: &[CardCode]) -> Seat {
+    seat(1).at(HERE).hand(hand.iter().cloned())
 }
 
 /// A one-investigator scenario at `investigator`'s turn menu, at the Study,
@@ -55,7 +55,7 @@ fn play_board(investigator: Seat, clues: u8) -> TestSession {
 
 /// A one-investigator scenario at the controller's turn menu, at a clueless
 /// Study, with `hand` already in hand.
-fn play_state(hand: &[&str]) -> TestSession {
+fn play_state(hand: &[CardCode]) -> TestSession {
     play_board(holding(hand), 0)
 }
 
@@ -85,7 +85,7 @@ fn play_holy_rosary_emits_card_played_and_lands_in_play() {
         1,
         "asset should land in cards_in_play"
     );
-    assert_eq!(inv.cards_in_play[0].code, CardCode::new(holy_rosary::CODE));
+    assert_eq!(inv.cards_in_play[0].code, holy_rosary::CODE);
     assert!(
         !inv.cards_in_play[0].exhausted,
         "asset enters play ready, not exhausted",
@@ -96,7 +96,7 @@ fn play_holy_rosary_emits_card_played_and_lands_in_play() {
         result.events,
         1,
         Event::PlayCommenced { investigator, code }
-            if *investigator == INV && code.as_str() == holy_rosary::CODE
+            if *investigator == INV && *code == holy_rosary::CODE
     );
     assert_no_event!(result.events, Event::CardDiscarded { .. });
 }
@@ -172,7 +172,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     );
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(working_a_hunch::CODE)],
+        vec![working_a_hunch::CODE],
         "event should land in discard after on-play",
     );
     assert_eq!(inv.clues, 1, "discovered 1 clue from location");
@@ -186,7 +186,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     assert_event_count!(
         result.events,
         1,
-        Event::PlayCommenced { code, .. } if code.as_str() == working_a_hunch::CODE
+        Event::PlayCommenced { code, .. } if *code == working_a_hunch::CODE
     );
     assert_event_count!(
         result.events,
@@ -197,7 +197,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
         result.events,
         1,
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && code.as_str() == working_a_hunch::CODE
+            if *investigator == INV && *code == working_a_hunch::CODE
     );
 
     // Ordering: PlayCommenced < CluePlaced < CardDiscarded. Matters
@@ -226,7 +226,7 @@ fn play_working_a_hunch_on_empty_location_is_rejected() {
     let inv = &result.state.investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(working_a_hunch::CODE)],
+        vec![working_a_hunch::CODE],
         "rejected play leaves the card in hand"
     );
     assert!(inv.discard.is_empty(), "rejected play discards nothing");
@@ -239,10 +239,7 @@ fn play_unknown_card_code_is_rejected() {
     let result = play_off_menu(play_state(&[UNKNOWN_CODE])).finish();
     assert!(result.events.is_empty());
     // Hand untouched.
-    assert_eq!(
-        result.state.investigators[&INV].hand,
-        vec![CardCode::new(UNKNOWN_CODE)],
-    );
+    assert_eq!(result.state.investigators[&INV].hand, vec![UNKNOWN_CODE],);
 }
 
 #[test]
@@ -256,7 +253,7 @@ fn play_non_event_or_asset_card_is_rejected() {
     // Hand untouched.
     assert_eq!(
         result.state.investigators[&INV].hand,
-        vec![CardCode::new(roland_banks::CODE)],
+        vec![roland_banks::CODE],
     );
 }
 
@@ -286,7 +283,7 @@ fn normal_event_play_discards_exactly_once() {
     assert!(inv.cards_in_play.is_empty(), "event should not enter play");
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(emergency_cache::CODE)],
+        vec![emergency_cache::CODE],
         "event should be in discard"
     );
     // Resources gained.
@@ -324,7 +321,7 @@ fn asset_play_enters_play_through_the_frame() {
         1,
         "asset should land in cards_in_play"
     );
-    assert_eq!(inv.cards_in_play[0].code, CardCode::new(machete::CODE));
+    assert_eq!(inv.cards_in_play[0].code, machete::CODE);
     // No discard for assets.
     assert!(inv.discard.is_empty(), "asset should not land in discard");
     assert_no_event!(result.events, Event::CardDiscarded { .. });

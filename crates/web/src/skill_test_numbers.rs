@@ -8,9 +8,10 @@
 //! result is logged both are the engine's read of the verdict as it stands.
 //! From then on both are the final verdict's, stored on the test.
 
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRegistry;
 use game_core::engine;
-use game_core::state::{CardCode, DifficultyBasis, ResolvedTest};
+use game_core::state::{DifficultyBasis, ResolvedTest};
 use leptos::prelude::*;
 
 use crate::composition::{self, Composition};

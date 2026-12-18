@@ -8,12 +8,13 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardCode;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::EngineOutcome;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, UseKind,
 };
 use game_core::test_support::{enemy, location, seat, uses, AnyKind, Seat, TestSession};
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
@@ -29,14 +30,14 @@ const ROLAND: &str = "01001";
 /// *"You get +1 \[intellect\] while investigating."*
 const MAGNIFYING_GLASS: &str = "01030";
 /// One intellect icon.
-const DEDUCTION: &str = "01039";
+const DEDUCTION: CardCode = CardCode::from_static("01039");
 /// *"Fast. Play when you would fail a skill test."*
 const LUCKY: &str = "01080";
 /// *"\[action\] Spend 1 supply: **Investigate.** Your location gets -2
 /// shroud for this investigation."*
 const FLASHLIGHT: &str = "01087";
 /// Two intellect icons.
-const PERCEPTION: &str = "01090";
+const PERCEPTION: CardCode = CardCode::from_static("01090");
 /// Printed fight 2, evade 2.
 const GHOUL_MINION: &str = "01160";
 
@@ -106,9 +107,8 @@ fn joining(session: &TestSession) -> ClientState {
 }
 
 /// What `client` explains with `previewed` selected.
-fn explained(client: &ClientState, previewed: &[&str]) -> Explanation {
-    let previewed: Vec<_> = previewed.iter().map(|&code| CardCode::new(code)).collect();
-    skill_test_numbers::explanation(client, TEST_REGISTRIES.cards, &previewed)
+fn explained(client: &ClientState, previewed: &[CardCode]) -> Explanation {
+    skill_test_numbers::explanation(client, TEST_REGISTRIES.cards, previewed)
         .expect("a test is in flight")
 }
 
@@ -152,7 +152,7 @@ fn a_selection_has_the_arrow_the_number_has() {
         .collect();
     assert_eq!(listed, ["Perception", "Deduction"]);
     assert_eq!(
-        skill_test_numbers::numbers(&client, TEST_REGISTRIES.cards, &selected.map(CardCode::new)),
+        skill_test_numbers::numbers(&client, TEST_REGISTRIES.cards, &selected),
         Some(Numbers {
             previewed: Some(7),
             ..Numbers::new(4, 1)

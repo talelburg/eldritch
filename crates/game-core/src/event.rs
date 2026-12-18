@@ -11,15 +11,14 @@
 //!
 //! [`Action`]: crate::action::Action
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardCode, CardType};
 use card_dsl::dsl::{Determination, HarmKind};
 use serde::{Deserialize, Serialize};
 
 use crate::scenario::ScenarioEnding;
 use crate::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, ChaosToken, DiscardPile,
-    EliminationCause, EnemyId, InvestigatorId, LocationId, Phase, SkillKind, TokenResolution,
-    UseKind, Zone,
+    AbilityAddress, AbilitySource, CardInstanceId, ChaosToken, DiscardPile, EliminationCause,
+    EnemyId, InvestigatorId, LocationId, Phase, SkillKind, TokenResolution, UseKind, Zone,
 };
 
 /// Which trauma track an [`Event::TraumaSuffered`] applies to.
@@ -952,7 +951,7 @@ mod enemy_spawned_event_tests {
     fn enemy_spawned_with_engagement_serde_roundtrip() {
         let ev = Event::EnemySpawned {
             enemy: EnemyId(7),
-            code: CardCode("_synth_enemy".into()),
+            code: CardCode::new("_synth_enemy"),
             location: LocationId(10),
             engaged_with: Some(InvestigatorId(1)),
         };
@@ -965,7 +964,7 @@ mod enemy_spawned_event_tests {
     fn enemy_spawned_without_engagement_serde_roundtrip() {
         let ev = Event::EnemySpawned {
             enemy: EnemyId(8),
-            code: CardCode("_synth_enemy".into()),
+            code: CardCode::new("_synth_enemy"),
             location: LocationId(10),
             engaged_with: None,
         };
@@ -996,7 +995,7 @@ mod card_revealed_event_tests {
     fn card_revealed_event_serde_roundtrip() {
         let ev = Event::CardRevealed {
             investigator: InvestigatorId(1),
-            code: CardCode("_synth_treachery".into()),
+            code: CardCode::new("_synth_treachery"),
             card_type: CardType::Treachery,
         };
         let json = serde_json::to_string(&ev).expect("serialize");

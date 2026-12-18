@@ -17,10 +17,10 @@
 //! menu when the live prompt anchors an option to them
 //! (`OptionTarget::Act`/`Agenda`); inert otherwise.
 
-use card_dsl::card_data::{CardKind, ClueValue};
+use card_dsl::card_data::{CardCode, CardKind, ClueValue};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::OptionTarget;
-use game_core::state::{Act, AdvanceDeck, AdvanceStep, Agenda, CardCode, GameState};
+use game_core::state::{Act, AdvanceDeck, AdvanceStep, Agenda, GameState};
 use leptos::prelude::*;
 
 use crate::badge::{Badge, BadgeKind};

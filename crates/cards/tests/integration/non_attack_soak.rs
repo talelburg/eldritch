@@ -6,6 +6,7 @@
 //! the assignment and resumes without losing a point. Driven through the real
 //! `apply` revelation path.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{beat_cop, grasping_hands, guard_dog, rotting_remains};
 use cards::TEST_REGISTRIES;
 use game_core::state::{
@@ -19,7 +20,7 @@ const HERE: LocationId = LocationId(20);
 /// Mythos step 1.4 with investigator 1 at a location to draw, controlling
 /// `soaker`, with `treachery` on top of the encounter deck and one rigged
 /// chaos token.
-fn board_with_soaker(treachery: &str, soaker: &str, token: ChaosToken) -> TestSession {
+fn board_with_soaker(treachery: CardCode, soaker: CardCode, token: ChaosToken) -> TestSession {
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
@@ -41,8 +42,8 @@ fn reveal(session: TestSession) -> TestSession {
     session.confirm().commit(&[])
 }
 
-fn soaker_damage(session: &TestSession, soaker: &str) -> u8 {
-    let id = session.state().in_play(INV, soaker);
+fn soaker_damage(session: &TestSession, soaker: &CardCode) -> u8 {
+    let id = session.state().in_play(INV, soaker.clone());
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
@@ -70,7 +71,7 @@ fn grasping_hands_distributes_both_points_onto_guard_dog() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.damage(), 0, "investigator took none (both soaked)");
     assert_eq!(
-        soaker_damage(&session, guard_dog::CODE),
+        soaker_damage(&session, &guard_dog::CODE),
         2,
         "2 damage soaked onto Guard Dog"
     );
@@ -93,7 +94,7 @@ fn grasping_hands_player_splits_across_soaker_and_self() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.damage(), 1, "one point taken by the investigator");
     assert_eq!(
-        soaker_damage(&session, guard_dog::CODE),
+        soaker_damage(&session, &guard_dog::CODE),
         1,
         "one point soaked onto Guard Dog"
     );

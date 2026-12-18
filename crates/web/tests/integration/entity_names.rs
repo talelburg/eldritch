@@ -4,8 +4,9 @@
 //! (`cards::TEST_REGISTRY`), the code→name source.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::EngineOutcome;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, location};
 use wasm_bindgen_test::*;
 

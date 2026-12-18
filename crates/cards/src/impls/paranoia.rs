@@ -20,12 +20,13 @@
 //! resolves before the resource is gained.
 
 use card_dsl::dsl::{self, Ability};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 
 /// `ArkhamDB` code for Paranoia.
-pub const CODE: &str = "01097";
+pub const CODE: CardCode = CardCode::from_static("01097");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord =

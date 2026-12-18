@@ -57,7 +57,7 @@
 //! group need card shapes the corpus cannot supply; they are in
 //! `mythos_phase_probes.rs` with their probes inline.
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardCode, CardType};
 use cards::codes;
 use cards::impls::{ancient_evils, attic, beat_cop, rise_of_the_ghouls, roland_banks};
 use cards::TEST_REGISTRIES;
@@ -66,8 +66,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::InputKind;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, Owner, Phase,
+    CardInPlay, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    Owner, Phase,
 };
 use game_core::test_support::{BoardLookup as _, TestSession};
 use game_core::{assert_event, test_support};
@@ -93,12 +93,12 @@ const INV2: InvestigatorId = InvestigatorId(2);
 /// Attic: Take 1 horror."* is live in the registry and simply never
 /// fires — only the Move action emits `EnteredLocation`, and `seat_and_open`
 /// *places* the roster rather than moving it.
-fn board(encounter: &[&str]) -> GameState {
+fn board(encounter: &[CardCode]) -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_agenda_deck([rise_of_the_ghouls::CODE])
-        .with_encounter_deck(encounter.iter().copied())
+        .with_encounter_deck(encounter.iter().cloned())
         .with_location(
             test_support::location(ATTIC_ID)
                 .as_card(attic::CODE)
@@ -112,11 +112,11 @@ fn board(encounter: &[&str]) -> GameState {
 /// hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which
 /// leaves the session at step 2.2: the sole investigator's turn menu, or with
 /// more seated the lead's choice of who goes first.
-fn seat_keeping_hands(state: GameState, investigators: &[&str]) -> TestSession {
+fn seat_keeping_hands(state: GameState, investigators: &[CardCode]) -> TestSession {
     let roster: Vec<RosterEntry> = investigators
         .iter()
         .map(|code| RosterEntry {
-            investigator: CardCode::new(*code),
+            investigator: code.clone(),
             deck: vec![],
             random_basic_weaknesses: 0,
         })
@@ -140,7 +140,7 @@ fn setup_at_mythos_draw(state: GameState) -> TestSession {
 /// Attic by `seat_and_open`, both mulliganed, both turns ended — which ticks
 /// through the phases into Mythos with the cursor on inv1.
 fn setup_two_investigators_at_mythos_draw(state: GameState) -> TestSession {
-    seat_keeping_hands(state, &[roland_banks::CODE, test_support::TEST_INV])
+    seat_keeping_hands(state, &[roland_banks::CODE, test_support::TEST_INV.into()])
         .choose_turn(INV1)
         // inv1 ends turn → inv2, the only one still waiting, goes next.
         .take(&TurnAction::EndTurn)
@@ -179,9 +179,7 @@ fn mythos_phase_resolves_single_treachery() {
         "deck must be empty after draw"
     );
     assert!(
-        state
-            .encounter_discard
-            .contains(&CardCode::new(ancient_evils::CODE)),
+        state.encounter_discard.contains(&ancient_evils::CODE),
         "treachery must be in discard after Revelation resolves",
     );
     assert_eq!(
@@ -201,7 +199,7 @@ fn mythos_phase_resolves_single_treachery() {
         result.events,
         Event::CardRevealed { investigator, code, card_type }
             if *investigator == INV1
-                && *code == CardCode::new(ancient_evils::CODE)
+                && *code == ancient_evils::CODE
                 && *card_type == CardType::Treachery
     );
     // …and its Revelation actually ran: 1 doom from Mythos step 1.2, 1 more
@@ -240,9 +238,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     assert_eq!(enemy.current_location, Some(ATTIC_ID));
     assert_eq!(state.engaged_investigator(enemy.id), Some(INV1));
     assert!(
-        !state
-            .encounter_discard
-            .contains(&CardCode::new(codes::FLESH_EATER)),
+        !state.encounter_discard.contains(&codes::FLESH_EATER),
         "spawned enemy must not be in encounter_discard",
     );
     assert_eq!(state.phase, Phase::Investigation);
@@ -251,7 +247,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     assert_event!(
         session.finish().events,
         Event::EnemySpawned { code, location, engaged_with, .. }
-            if *code == CardCode::new(codes::FLESH_EATER)
+            if *code == codes::FLESH_EATER
                 && *location == ATTIC_ID
                 && *engaged_with == Some(INV1)
     );
@@ -271,9 +267,7 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
         // inv1 draws the enemy; inv2 draws a plain treachery afterward. The
         // draw prompt does not depend on the deck, so it stands.
         .edit_state(|state| {
-            state.encounter_deck = [codes::FLESH_EATER, ancient_evils::CODE]
-                .map(CardCode::new)
-                .into();
+            state.encounter_deck = [codes::FLESH_EATER, ancient_evils::CODE].into();
         });
     assert_eq!(drawing.state().phase, Phase::Mythos);
     assert_eq!(drawing.state().current_encounter_drawer(), Some(INV1));
@@ -453,7 +447,7 @@ fn at_mythos_draw_with_beat_cop_in_play() -> TestSession {
             .expect("inv1 must be present")
             .cards_in_play
             .push(CardInPlay::enter_play(
-                CardCode::new(beat_cop::CODE),
+                beat_cop::CODE,
                 instance,
                 Owner::Investigator(INV1),
             ));

@@ -6,7 +6,8 @@
 //! real corpus, and a click goes back through the in-process server.
 #![cfg(target_arch = "wasm32")]
 
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, UseKind};
+use card_dsl::card_data::CardCode;
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, UseKind};
 use game_core::test_support::{
     self, location, seat, uses, BoardLookup as _, Printed, Seat, TestSession,
 };

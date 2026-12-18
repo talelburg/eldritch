@@ -16,6 +16,7 @@
 //! fewer standard actions to take that turn"*.
 
 use crate::common::lose;
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     ancient_evils, beat_cop, emergency_cache, frozen_in_fear, holy_rosary, overpower, paranoia,
     rise_of_the_ghouls, skids_otoole, unexpected_courage,
@@ -435,7 +436,7 @@ fn both_orders_discard_frozen_in_fear_and_gain_two() {
             !session.state().investigators[&INV]
                 .threat_area
                 .iter()
-                .any(|c| c.code.as_str() == frozen_in_fear::CODE),
+                .any(|c| c.code == frozen_in_fear::CODE),
             "Frozen in Fear is discarded (elder sign first: {elder_sign_first})",
         );
         assert_event!(
@@ -463,8 +464,8 @@ const ENEMY: EnemyId = EnemyId(5);
 /// during this step, the investigator performing the test applies those
 /// results in the order of his or her choice."* Returns the session at that
 /// prompt.
-fn fighting_on_the_elder_sign(committed: &[&str]) -> TestSession {
-    staged(skids().hand(committed.iter().copied()).deck([
+fn fighting_on_the_elder_sign(committed: &[CardCode]) -> TestSession {
+    staged(skids().hand(committed.iter().cloned()).deck([
         paranoia::CODE,
         holy_rosary::CODE,
         holy_rosary::CODE,

@@ -21,13 +21,14 @@
 //! "If this skill test is successful while investigating a location, discover 1
 //! additional clue at that location." One intellect icon.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{deduction, working_a_hunch};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone,
+    ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone,
 };
 use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_event_count};
@@ -38,7 +39,7 @@ const HERE: LocationId = LocationId(20);
 /// The investigator's turn at a 3-clue, shroud-2 location, `hand` in hand,
 /// `resources` resources (Working a Hunch costs 2), and a single-`Numeric(0)`
 /// chaos bag so only the committed icons move the total.
-fn board(hand: &[&str], resources: u8) -> TestSession {
+fn board(hand: &[CardCode], resources: u8) -> TestSession {
     let loc = test_support::location(HERE).clues(3).shroud(2);
 
     GameStateBuilder::new()
@@ -47,7 +48,7 @@ fn board(hand: &[&str], resources: u8) -> TestSession {
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand(hand.iter().copied())
+                .hand(hand.iter().cloned())
                 .resources(resources),
         )
         .open_turn(INV)
@@ -57,9 +58,9 @@ fn board(hand: &[&str], resources: u8) -> TestSession {
 
 /// The anchor of the one copy of `code` in the investigator's hand, as a Fast
 /// window offers it.
-fn hand_card(session: &TestSession, code: &str) -> OptionTarget {
+fn hand_card(session: &TestSession, code: &CardCode) -> OptionTarget {
     let hand = &session.state().investigators[&INV].hand;
-    let mut at = hand.iter().enumerate().filter(|(_, c)| c.as_str() == code);
+    let mut at = hand.iter().enumerate().filter(|(_, c)| *c == code);
     let (i, _) = at
         .next()
         .unwrap_or_else(|| panic!("{code} not in hand {hand:?}"));
@@ -74,7 +75,7 @@ fn hand_card(session: &TestSession, code: &str) -> OptionTarget {
 /// window untouched, and commit `commit` at ST.2. Declining ST.1 is what makes
 /// a play land in the window under test: the session rests at the ST.2→ST.3
 /// Fast window, the first to open after the commit.
-fn investigate_to_st2_window(session: TestSession, commit: &[&str]) -> TestSession {
+fn investigate_to_st2_window(session: TestSession, commit: &[CardCode]) -> TestSession {
     let st1 = session.take(&TurnAction::Investigate { investigator: INV });
     assert!(
         st1.prompt().skippable,
@@ -93,7 +94,7 @@ fn investigate_to_st2_window(session: TestSession, commit: &[&str]) -> TestSessi
 /// [`investigate_to_st2_window`], then play `play` in the ST.2→ST.3 window.
 /// The test resolves and play is back at the turn menu with the skill test
 /// fully torn down.
-fn investigate_playing(session: TestSession, commit: &[&str], play: &str) -> TestSession {
+fn investigate_playing(session: TestSession, commit: &[CardCode], play: &CardCode) -> TestSession {
     let window = investigate_to_st2_window(session, commit);
     let card = hand_card(&window, play);
     let resolved = window.pick(card);
@@ -119,7 +120,7 @@ fn a_fast_play_in_the_st2_window_does_not_move_the_committed_card() {
     let r = investigate_playing(
         board(&[working_a_hunch::CODE, deduction::CODE], 2),
         &[deduction::CODE],
-        working_a_hunch::CODE,
+        &working_a_hunch::CODE,
     );
 
     // ST.5 counted Deduction's single intellect icon: base intellect 3 + 1 = 4
@@ -136,14 +137,14 @@ fn a_fast_play_in_the_st2_window_does_not_move_the_committed_card() {
     let inv = &r.state().investigators[&INV];
     assert!(inv.hand.is_empty(), "hand = {:?}", inv.hand);
     assert!(
-        inv.discard.contains(&CardCode::new(deduction::CODE)),
+        inv.discard.contains(&deduction::CODE),
         "committed Deduction discarded at ST.8; discard = {:?}",
         inv.discard,
     );
     assert_event!(
         r.events(),
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && code.as_str() == deduction::CODE
+            if *investigator == INV && *code == deduction::CODE
     );
 
     // Three clues off the location: 1 for Working a Hunch's OnPlay, 1 for the
@@ -163,7 +164,7 @@ fn the_st2_window_does_not_offer_a_committed_card_as_a_play() {
         board(&[working_a_hunch::CODE, working_a_hunch::CODE], 4),
         &[working_a_hunch::CODE],
     );
-    let uncommitted = hand_card(&window, working_a_hunch::CODE);
+    let uncommitted = hand_card(&window, &working_a_hunch::CODE);
     assert_eq!(
         (
             window.offered_at(&uncommitted),
@@ -197,20 +198,13 @@ fn only_the_committed_copy_of_a_duplicated_card_is_discarded() {
             2,
         ),
         &[deduction::CODE],
-        working_a_hunch::CODE,
+        &working_a_hunch::CODE,
     );
     let inv = &r.state().investigators[&INV];
-    assert_eq!(
-        inv.hand,
-        vec![CardCode::new(deduction::CODE)],
-        "one copy retained"
-    );
+    assert_eq!(inv.hand, vec![deduction::CODE], "one copy retained");
     assert_eq!(
         inv.discard,
-        vec![
-            CardCode::new(working_a_hunch::CODE),
-            CardCode::new(deduction::CODE)
-        ],
+        vec![working_a_hunch::CODE, deduction::CODE],
         "the played event, then the one committed copy",
     );
     // One for the played event, one for the committed copy — not two Deductions.
@@ -228,16 +222,12 @@ fn committing_both_copies_of_a_card_discards_both_after_a_hand_shift() {
             2,
         ),
         &[deduction::CODE, deduction::CODE],
-        working_a_hunch::CODE,
+        &working_a_hunch::CODE,
     );
     let inv = &r.state().investigators[&INV];
     assert!(inv.hand.is_empty(), "hand = {:?}", inv.hand);
     assert_eq!(
         inv.discard,
-        vec![
-            CardCode::new(working_a_hunch::CODE),
-            CardCode::new(deduction::CODE),
-            CardCode::new(deduction::CODE),
-        ],
+        vec![working_a_hunch::CODE, deduction::CODE, deduction::CODE,],
     );
 }

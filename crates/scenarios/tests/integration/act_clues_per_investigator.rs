@@ -18,7 +18,7 @@ use game_core::engine;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
-use game_core::state::{CardCode, GameState, InvestigatorId};
+use game_core::state::{GameState, InvestigatorId};
 use game_core::test_support::{seat_roster, TestSession};
 use scenarios::the_gathering;
 
@@ -32,7 +32,7 @@ fn seated_pair() -> GameState {
     let roster: Vec<_> = [roland_banks::CODE, daisy_walker::CODE]
         .into_iter()
         .map(|code| RosterEntry {
-            investigator: CardCode::new(code),
+            investigator: code,
             deck: vec![],
             random_basic_weaknesses: 0,
         })
@@ -65,7 +65,7 @@ fn advance_offered(state: &GameState) -> bool {
 #[test]
 fn trapped_asks_four_clues_of_two_investigators() {
     let mut state = seated_pair();
-    assert_eq!(state.act_deck[state.act_index].code.as_str(), trapped::CODE);
+    assert_eq!(state.act_deck[state.act_index].code, trapped::CODE);
 
     give_clues(&mut state, ROLAND, 2);
     give_clues(&mut state, DAISY, 1);
@@ -141,10 +141,7 @@ fn daisy_chooses_her_share_of_the_barrier_at_round_end() {
         })
         .state()
         .clone();
-    assert_eq!(
-        state.act_deck[state.act_index].code.as_str(),
-        the_barrier::CODE
-    );
+    assert_eq!(state.act_deck[state.act_index].code, the_barrier::CODE);
     give_clues(&mut state, ROLAND, 4);
     give_clues(&mut state, DAISY, 4);
 
@@ -165,9 +162,7 @@ fn daisy_chooses_her_share_of_the_barrier_at_round_end() {
     // Daisy puts in 2, so Roland gives 4.
     let session = session.pick_nth(0);
     assert_ne!(
-        session.state().act_deck[session.state().act_index]
-            .code
-            .as_str(),
+        session.state().act_deck[session.state().act_index].code,
         the_barrier::CODE,
         "The Barrier advanced"
     );
@@ -213,14 +208,11 @@ fn daisy_starts_trapped_from_the_window_after_rolands_action() {
     assert_event!(session.events(), Event::ActAdvanced { .. });
     assert_eq!(clues(&session, ROLAND, DAISY), (2, 0));
     let state = session.state();
-    assert_eq!(
-        state.act_deck[state.act_index].code.as_str(),
-        the_barrier::CODE
-    );
+    assert_eq!(state.act_deck[state.act_index].code, the_barrier::CODE);
     for investigator in [ROLAND, DAISY] {
         assert_eq!(
             state.investigators[&investigator].current_location,
-            engine::location_id_by_code(state, codes::HALLWAY),
+            engine::location_id_by_code(state, &codes::HALLWAY),
             "{investigator:?} is in the Hallway"
         );
     }
@@ -244,20 +236,17 @@ fn the_barrier_asks_six_clues_of_two_investigators_in_the_hallway() {
         })
         .state()
         .clone();
-    assert_eq!(
-        state.act_deck[state.act_index].code.as_str(),
-        the_barrier::CODE
-    );
+    assert_eq!(state.act_deck[state.act_index].code, the_barrier::CODE);
 
     give_clues(&mut state, ROLAND, 3);
     give_clues(&mut state, DAISY, 2);
     assert!(
-        !engine::round_end_advance_affordable(&state, codes::HALLWAY),
+        !engine::round_end_advance_affordable(&state, &codes::HALLWAY),
         "5 clues < 3 × 2 investigators"
     );
     give_clues(&mut state, DAISY, 3);
     assert!(
-        engine::round_end_advance_affordable(&state, codes::HALLWAY),
+        engine::round_end_advance_affordable(&state, &codes::HALLWAY),
         "6 clues = 3 × 2 investigators"
     );
 }

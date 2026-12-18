@@ -10,7 +10,7 @@ use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{location, seat, TestSession};
 
@@ -41,7 +41,7 @@ fn investigate_succeeds_at_shroud_4_after_playing_magnifying_glass() {
     after_play.assert_at_turn_menu(INV);
     assert_eq!(
         after_play.state().investigators[&INV].cards_in_play[0].code,
-        CardCode::new(magnifying_glass::CODE),
+        magnifying_glass::CODE,
     );
 
     let session = after_play

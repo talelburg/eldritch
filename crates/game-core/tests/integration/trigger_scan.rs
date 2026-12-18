@@ -10,7 +10,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, WeaknessKind};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons, WeaknessKind};
 use card_dsl::dsl::{
     self, Ability, AttackerScope, EventPattern, EventTiming, InvestigatorTarget, SkillTestKind,
     TargetScope, TestOutcome, TestedLocationScope,
@@ -22,8 +22,8 @@ use game_core::engine::{OptionTarget, Registries, Responder, TimingEvent};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Owner, Phase, Status,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Owner, Phase, Status,
 };
 use game_core::test_support::{
     act, agenda, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, StagedLocation,
@@ -76,7 +76,7 @@ const FAST_REACT_ON_DEFEAT: &str = "_ts_fast_react_on_defeat";
 
 fn treachery(code: &'static str, weakness: bool) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         traits: vec![],
         text: None,
@@ -94,7 +94,7 @@ fn treachery(code: &'static str, weakness: bool) -> CardMetadata {
 
 fn fast_event(code: &'static str) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         traits: vec![],
         text: None,

@@ -57,13 +57,14 @@
 //! `enemy_attack_cells.rs` (the enemy-attack condition), `clue_discovery_cells.rs`
 //! (clue discovery).
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{automatic_45, guard_dog, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event_sequence;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInstanceId, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    CardInstanceId, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Share, StagedEnemy};
 
@@ -80,11 +81,11 @@ fn guard_dog_damage(state: &GameState, inst: CardInstanceId) -> u8 {
         .accumulated_damage
 }
 
-fn has_in_play(state: &GameState, code: &str) -> bool {
+fn has_in_play(state: &GameState, code: &CardCode) -> bool {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|c| c.code == CardCode::new(code))
+        .any(|c| c.code == code.clone())
 }
 
 /// The Goat Spawn's stand-in: ready, **2 damage already on it** and 3 health,
@@ -147,7 +148,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         "the Goat Spawn is untouched"
     );
     assert!(
-        !has_in_play(state, automatic_45::CODE),
+        !has_in_play(state, &automatic_45::CODE),
         "\"Before resolving the playing of Roland's .45 Automatic\""
     );
 
@@ -185,7 +186,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         "Roland's reaction has not resolved yet either"
     );
     assert!(
-        !has_in_play(state, automatic_45::CODE),
+        !has_in_play(state, &automatic_45::CODE),
         "and the original action is still parked beneath all of it"
     );
 
@@ -215,7 +216,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
     );
     // …and only then did the action that started everything complete.
     assert!(
-        has_in_play(state, automatic_45::CODE),
+        has_in_play(state, &automatic_45::CODE),
         "\"Finally […] Roland is able to put his .45 Automatic into play\""
     );
 

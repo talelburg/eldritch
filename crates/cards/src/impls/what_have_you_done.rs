@@ -77,12 +77,13 @@
 //! Resolution 1"* or *"— Resolution 2"* off `GameState.ending`.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 use crate::codes;
 
 /// `ArkhamDB` code for Act 3, "What Have You Done?".
-pub const CODE: &str = "01110";
+pub const CODE: CardCode = CardCode::from_static("01110");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
@@ -100,7 +101,7 @@ pub fn abilities() -> Vec<Ability> {
         dsl::forced_on_event(
             EventPattern::EnemyDefeated {
                 by_controller: false,
-                code: Some(codes::GHOUL_PRIEST.to_owned()),
+                code: Some(codes::GHOUL_PRIEST),
             },
             EventTiming::At,
             dsl::advance_current_act(),

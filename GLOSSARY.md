@@ -246,6 +246,10 @@ _Avoid_: Reading the vendored PDF instead; the markdown is what `verify` checks 
 The subset of the snapshot that `PACK_FILES` ingests and the build actually compiles — Core + Dunwich, emitted as `crates/cards/src/generated/cards.rs`. A pack becomes part of the corpus by being moved into `PACK_FILES`; that promotion is deliberate, never automatic.
 _Avoid_: Assuming a card in the snapshot has metadata at runtime. `cards::REGISTRY.metadata_for` only answers for the corpus.
 
+**Card code**:
+The ArkhamDB code that identifies a printed card, such as `01030` for Magnifying Glass: the pack's two digits followed by the card's number in that pack. It names the card's definition, never one copy of it. Two Machetes in play share a code and are told apart by their card instances.
+_Avoid_: "Card id", which reads as one copy of a card (a card instance). Also avoid "card number" for the whole code: that is only the part printed on the card.
+
 **Default deck**:
 The deck Start seats a pick with when the player brings none of their own: printed signatures plus a 30-card deck, legal under that investigator's deckbuilding requirements, and one basic weakness **fixed in the list** where the requirements say *"1 random basic weakness"*, as the 2016 Learn to Play's decks do. One per investigator the lobby's pool offers. Decklist import (phase 9) is what supersedes it.
 _Avoid_: "Starter deck", which names two other things. The 2016 Learn to Play's *"Investigator Starter Decks"* sidebar is what all five default decks are **inspired by**, not the concept (it gives only Roland's and Wendy's, and ours change Roland's), and **Investigator Starter Decks** are also an FFG product line (Nathaniel Cho, Harvey Walters, …; `data/official-faq/Starter_Deck_Product_Icons.md`), which decklist import will someday have to name without colliding. Also avoid "scaffold deck" for it: that was the non-legal placeholder it replaced. And avoid "seeded weakness" for the fixed one: the *random* draw is the seeded one (it reads the game's seeded RNG). Say **fixed weakness** vs **random basic weakness**; a pick offers both.

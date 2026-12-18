@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{EventPattern, EventTiming, Trigger, TriggerKind};
 
 use crate::card_registry::CardRegistry;
@@ -220,7 +221,10 @@ pub(crate) fn clues_held(state: &GameState, ids: &[InvestigatorId]) -> u32 {
 /// clue objective, or the location isn't in play (the "investigators in the
 /// Hallway" condition is subsumed — 0 contributors ⇒ 0 clues ⇒ not affordable).
 #[must_use]
-pub fn round_end_advance_affordable(state: &GameState, contributor_location_code: &str) -> bool {
+pub fn round_end_advance_affordable(
+    state: &GameState,
+    contributor_location_code: &CardCode,
+) -> bool {
     let Some(act) = state.act_deck.get(state.act_index) else {
         return false;
     };
@@ -258,7 +262,7 @@ pub fn round_end_advance_affordable(state: &GameState, contributor_location_code
 pub(crate) fn round_end_advance(
     cx: &mut Cx,
     initiator: InvestigatorId,
-    contributor_location_code: &str,
+    contributor_location_code: &CardCode,
 ) -> EngineOutcome {
     if !round_end_advance_affordable(cx.state, contributor_location_code) {
         return EngineOutcome::Rejected {
@@ -465,13 +469,15 @@ mod doom_agenda_tests {
 
 #[cfg(test)]
 mod advance_act_tests {
+    use card_dsl::card_data::CardCode;
+
     use super::*;
     use crate::assert_event;
     use crate::engine::enumerate::{self, TurnAction};
     use crate::engine::outcome::{EngineOutcome, Responder};
     use crate::event::Event;
     use crate::scenario::ResolutionId;
-    use crate::state::{CardCode, GameStateBuilder, InvestigatorId};
+    use crate::state::{GameStateBuilder, InvestigatorId};
     use crate::test_support::{
         self, act, location, objective_act, TestSession, TEST_REGISTRIES, TEST_REGISTRY,
     };
@@ -479,7 +485,7 @@ mod advance_act_tests {
     #[test]
     fn round_end_advance_affordable_tracks_hallway_clues_vs_threshold() {
         // A location coded "HALL"; the investigator stands on it.
-        let hall = location(1).code(CardCode("HALL".into()));
+        let hall = location(1).code(CardCode::new("HALL"));
         let mut state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_location(hall)
@@ -493,7 +499,7 @@ mod advance_act_tests {
             .unwrap()
             .clues = 2;
         assert!(
-            !round_end_advance_affordable(&state, "HALL"),
+            !round_end_advance_affordable(&state, &CardCode::new("HALL")),
             "2 < 3 → not affordable"
         );
         state
@@ -502,14 +508,14 @@ mod advance_act_tests {
             .unwrap()
             .clues = 3;
         assert!(
-            round_end_advance_affordable(&state, "HALL"),
+            round_end_advance_affordable(&state, &CardCode::new("HALL")),
             "3 >= 3 → affordable"
         );
     }
 
     #[test]
     fn round_end_advance_is_unaffordable_for_an_act_with_no_clue_objective() {
-        let hall = location(1).code(CardCode("HALL".into()));
+        let hall = location(1).code(CardCode::new("HALL"));
         let state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_location(hall)
@@ -517,7 +523,7 @@ mod advance_act_tests {
             .with_act_deck([objective_act("_objective_act")])
             .build();
         assert!(
-            !round_end_advance_affordable(&state, "HALL"),
+            !round_end_advance_affordable(&state, &CardCode::new("HALL")),
             "no clue objective → no round-end spend, however many clues"
         );
     }

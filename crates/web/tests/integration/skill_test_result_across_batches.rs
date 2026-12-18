@@ -84,7 +84,7 @@ const PROBE_MONSTER: &str = "_strab_monster";
 
 fn probe_monster_metadata() -> CardMetadata {
     CardMetadata {
-        code: PROBE_MONSTER.to_owned(),
+        code: PROBE_MONSTER.into(),
         name: "Probe Monster".to_owned(),
         traits: vec!["Monster".to_owned()],
         text: None,

@@ -11,7 +11,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{self, EventPattern, EventTiming, InvestigatorTarget, UsageLimit, UsagePeriod};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
@@ -19,8 +19,8 @@ use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries, Timin
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    Assignment, CardCode, CardInstanceId, DamageSource, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId,
+    Assignment, CardInstanceId, DamageSource, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 
@@ -64,7 +64,7 @@ fn mark_attacker(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 fn fast_event_metadata() -> CardMetadata {
     CardMetadata {
-        code: NAMES_ATTACKER.to_owned(),
+        code: NAMES_ATTACKER.into(),
         name: "Mock attacker-naming Fast event".to_owned(),
         traits: vec![],
         text: None,

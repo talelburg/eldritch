@@ -19,6 +19,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{flashlight, guts, knife, obscuring_fog, scavenging};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
@@ -26,7 +27,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardIndex, GameStateBuilder,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardIndex, GameStateBuilder,
     InvestigatorId, LocationId, Owner, SkillKind,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
@@ -45,12 +46,12 @@ const HERE: LocationId = LocationId(10);
 
 /// Investigator 1 at `HERE` with Scavenging in play, intellect `intellect`,
 /// and `discard` as their discard pile, bottom first.
-fn scavenger(intellect: i8, discard: &[&str]) -> Seat {
+fn scavenger(intellect: i8, discard: &[CardCode]) -> Seat {
     seat(1)
         .at(HERE)
         .skill(SkillKind::Intellect, intellect)
         .in_play([scavenging::CODE])
-        .discard(discard.iter().copied())
+        .discard(discard.iter().cloned())
 }
 
 fn board(investigator: Seat) -> TestSession {
@@ -63,7 +64,7 @@ fn board(investigator: Seat) -> TestSession {
         .session()
 }
 
-fn investigate(session: TestSession, commit: &[&str]) -> TestSession {
+fn investigate(session: TestSession, commit: &[CardCode]) -> TestSession {
     session
         .take(&TurnAction::Investigate { investigator: INV })
         .commit(commit)
@@ -77,8 +78,8 @@ fn discarded(index: u8) -> OptionTarget {
     }
 }
 
-fn codes(cards: &[&str]) -> Vec<CardCode> {
-    cards.iter().map(|c| CardCode::new(*c)).collect()
+fn codes(cards: &[CardCode]) -> Vec<CardCode> {
+    cards.to_vec()
 }
 
 fn exhausted(session: &TestSession) -> bool {
@@ -122,15 +123,12 @@ fn succeeding_by_two_offers_scavenging_and_takes_the_chosen_item_to_hand() {
     let done = choice.pick(discarded(2));
     done.assert_at_turn_menu(INV);
     let inv = &done.state().investigators[&INV];
-    assert!(
-        inv.hand.contains(&CardCode::new(knife::CODE)),
-        "Knife to hand"
-    );
+    assert!(inv.hand.contains(&knife::CODE), "Knife to hand");
     assert_eq!(inv.discard, codes(&[flashlight::CODE, guts::CODE]));
     assert_event!(
         done.events(),
         Event::CardAddedToHandFromDiscard { investigator, code }
-            if *investigator == INV && code.as_str() == knife::CODE
+            if *investigator == INV && *code == knife::CODE
     );
 }
 
@@ -241,7 +239,7 @@ fn scavenging_is_offered_after_obscuring_fogs_forced_discard() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(scavenger(6, &[flashlight::CODE]))
         .with_location(location(HERE).clues(1).attachments([CardInPlay::enter_play(
-            CardCode::new(obscuring_fog::CODE),
+            obscuring_fog::CODE,
             // A seat cannot attach a card to a location, so its id is named
             // here; seated cards are minted past it.
             CardInstanceId(2),

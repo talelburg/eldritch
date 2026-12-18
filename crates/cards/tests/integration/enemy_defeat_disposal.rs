@@ -41,6 +41,7 @@
 //! and Ghoul Priest, and its bearer for Mob Enforcer (`glossary/Weakness.md`) —
 //! the owner a weakness enemy drawn from its bearer's deck spawns with.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{emergency_cache, mob_enforcer};
 use cards::TEST_REGISTRIES;
@@ -48,7 +49,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::ApplyResult;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, TestSession};
@@ -73,13 +74,13 @@ const HERE: LocationId = LocationId(10);
 /// token. The unarmed Fight deals 1 damage — enough to defeat. A spare deck
 /// card lets a test end the turn and play on through Upkeep step 4.4's draw.
 fn solo_investigator_facing(
-    code: &str,
+    code: &CardCode,
     owner: Owner,
     health: u8,
     attachments: impl IntoIterator<Item = CardInPlay>,
 ) -> GameState {
     let enemy = test_support::enemy(ENEMY)
-        .as_card(code)
+        .as_card(code.clone())
         .owner(owner)
         .damage(health - 1)
         .attachments(attachments);
@@ -130,7 +131,7 @@ fn defeated(state: GameState) -> ApplyResult {
 #[test]
 fn defeated_ghoul_minion_is_drawn_again_once_the_encounter_deck_runs_out() {
     let after = fight_to_defeat(solo_investigator_facing(
-        codes::GHOUL_MINION,
+        &codes::GHOUL_MINION,
         Owner::EncounterDeck,
         2,
         [],
@@ -138,7 +139,7 @@ fn defeated_ghoul_minion_is_drawn_again_once_the_encounter_deck_runs_out() {
 
     assert_eq!(
         after.state().encounter_discard,
-        vec![CardCode::new(codes::GHOUL_MINION)],
+        vec![codes::GHOUL_MINION],
         "a defeated non-weakness enemy is placed on the encounter discard pile"
     );
 
@@ -158,14 +159,14 @@ fn defeated_ghoul_minion_is_drawn_again_once_the_encounter_deck_runs_out() {
     let events = &redraw.events()[seen..];
     assert_event!(
         events,
-        Event::CardRevealed { code, .. } if code.as_str() == codes::GHOUL_MINION
+        Event::CardRevealed { code, .. } if *code == codes::GHOUL_MINION
     );
     assert!(
         redraw
             .state()
             .enemies
             .values()
-            .any(|e| e.code.as_str() == codes::GHOUL_MINION),
+            .any(|e| e.code == codes::GHOUL_MINION),
         "the reshuffled Ghoul Minion spawns again; enemies = {:?}",
         redraw.state().enemies
     );
@@ -177,7 +178,7 @@ fn defeated_ghoul_minion_is_drawn_again_once_the_encounter_deck_runs_out() {
 #[test]
 fn defeated_enemy_weakness_lands_in_its_owners_discard_pile() {
     let after = defeated(solo_investigator_facing(
-        mob_enforcer::CODE,
+        &mob_enforcer::CODE,
         Owner::Investigator(INV),
         3,
         [],
@@ -187,7 +188,7 @@ fn defeated_enemy_weakness_lands_in_its_owners_discard_pile() {
     let inv = &after.investigators[&INV];
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(mob_enforcer::CODE)],
+        vec![mob_enforcer::CODE],
         "a defeated enemy weakness goes to its owner's discard pile, so it stays \
          part of that investigator's deck for the campaign"
     );
@@ -197,8 +198,7 @@ fn defeated_enemy_weakness_lands_in_its_owners_discard_pile() {
          the encounter deck on the next reshuffle"
     );
     assert!(
-        !inv.removed_from_game
-            .contains(&CardCode::new(mob_enforcer::CODE)),
+        !inv.removed_from_game.contains(&mob_enforcer::CODE),
         "…and NOT out of the game"
     );
     assert!(after.victory_display.is_empty());
@@ -207,17 +207,14 @@ fn defeated_enemy_weakness_lands_in_its_owners_discard_pile() {
 #[test]
 fn defeated_victory_enemy_goes_to_the_victory_display_and_no_discard_pile() {
     let after = defeated(solo_investigator_facing(
-        codes::GHOUL_PRIEST,
+        &codes::GHOUL_PRIEST,
         Owner::EncounterDeck,
         5,
         [],
     ))
     .state;
 
-    assert_eq!(
-        after.victory_display,
-        vec![CardCode::new(codes::GHOUL_PRIEST)]
-    );
+    assert_eq!(after.victory_display, vec![codes::GHOUL_PRIEST]);
     assert!(
         after.encounter_discard.is_empty(),
         "the victory display is instead of the discard pile"
@@ -244,17 +241,14 @@ fn investigators_card() -> CardInPlay {
 #[test]
 fn a_defeated_enemys_attachment_is_discarded_by_its_owner() {
     let state = solo_investigator_facing(
-        codes::GHOUL_MINION,
+        &codes::GHOUL_MINION,
         Owner::EncounterDeck,
         2,
         [investigators_card()],
     );
     let result = defeated(state);
 
-    assert_eq!(
-        result.state.encounter_discard,
-        vec![CardCode::new(codes::GHOUL_MINION)]
-    );
+    assert_eq!(result.state.encounter_discard, vec![codes::GHOUL_MINION]);
     assert_eq!(
         result.state.investigators[&INV].discard,
         vec![CardCode::new(ATTACHMENT)],
@@ -267,7 +261,7 @@ fn a_defeated_enemys_attachment_is_discarded_by_its_owner() {
             code,
             from: Zone::Enemy,
             to: DiscardPile::Encounter,
-        } if code.as_str() == codes::GHOUL_MINION,
+        } if *code == codes::GHOUL_MINION,
         Event::CardDiscarded {
             code,
             from: Zone::EnemyAttachment,
@@ -283,17 +277,14 @@ fn a_defeated_enemys_attachment_is_discarded_by_its_owner() {
 #[test]
 fn a_defeated_victory_enemys_attachment_is_discarded_by_its_owner() {
     let state = solo_investigator_facing(
-        codes::GHOUL_PRIEST,
+        &codes::GHOUL_PRIEST,
         Owner::EncounterDeck,
         5,
         [investigators_card()],
     );
     let result = defeated(state);
 
-    assert_eq!(
-        result.state.victory_display,
-        vec![CardCode::new(codes::GHOUL_PRIEST)]
-    );
+    assert_eq!(result.state.victory_display, vec![codes::GHOUL_PRIEST]);
     assert!(result.state.encounter_discard.is_empty());
     assert_eq!(
         result.state.investigators[&INV].discard,
@@ -302,7 +293,7 @@ fn a_defeated_victory_enemys_attachment_is_discarded_by_its_owner() {
     assert_event_sequence!(
         result.events,
         Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY,
-        Event::EnteredVictoryDisplay { code, victory: 2 } if code.as_str() == codes::GHOUL_PRIEST,
+        Event::EnteredVictoryDisplay { code, victory: 2 } if *code == codes::GHOUL_PRIEST,
         Event::CardDiscarded {
             code,
             from: Zone::EnemyAttachment,

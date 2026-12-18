@@ -17,14 +17,14 @@
 //!
 //! [`Effect::AdditionalSlots`]: card_dsl::dsl::Effect::AdditionalSlots
 
-use card_dsl::card_data::{CardType, Slot};
+use card_dsl::card_data::{CardType, Slot, CardCode};
 use card_dsl::dsl::{self, Ability, CardFilter};
 use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::TOME;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01008";
+pub const CODE: CardCode = CardCode::from_static("01008");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

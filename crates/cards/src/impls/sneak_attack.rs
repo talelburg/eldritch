@@ -18,10 +18,11 @@
 //! [`DealDamageToEnemy`]: card_dsl::dsl::Effect::DealDamageToEnemy
 
 use card_dsl::dsl::{self, Ability, Choose, EnemyScope, EnemyTarget, LocationSet};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01052";
+pub const CODE: CardCode = CardCode::from_static("01052");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

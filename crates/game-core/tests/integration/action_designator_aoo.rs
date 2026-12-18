@@ -114,7 +114,7 @@ fn enforcer_abilities() -> Vec<Ability> {
 
 fn satchel_metadata() -> CardMetadata {
     CardMetadata {
-        code: SATCHEL.to_string(),
+        code: SATCHEL.into(),
         name: "Satchel".to_string(),
         text: None,
         traits: vec![],

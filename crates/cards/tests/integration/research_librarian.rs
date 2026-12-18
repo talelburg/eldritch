@@ -10,12 +10,13 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{guts, knife, medical_texts, old_book_of_lore, research_librarian};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
-use game_core::state::{CardCode, DeckIndex, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{DeckIndex, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat, BoardLookup as _, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -23,14 +24,14 @@ const HERE: LocationId = LocationId(10);
 
 /// Board: the active investigator's turn at `HERE`, with Research Librarian
 /// in hand and `deck` as their deck.
-fn board(deck: &[&str]) -> TestSession {
+fn board(deck: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .at(HERE)
                 .hand([research_librarian::CODE])
-                .deck(deck.iter().copied()),
+                .deck(deck.iter().cloned()),
         )
         .with_location(location(HERE))
         .open_turn(INV)
@@ -59,11 +60,11 @@ fn entering_play_tutors_the_only_tome_asset() {
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.hand.contains(&CardCode::new(old_book_of_lore::CODE)),
+        inv.hand.contains(&old_book_of_lore::CODE),
         "the Tome asset was added to hand",
     );
     assert!(
-        !inv.deck.contains(&CardCode::new(old_book_of_lore::CODE)),
+        !inv.deck.contains(&old_book_of_lore::CODE),
         "and removed from the deck",
     );
     assert_event!(s.events(), Event::CardSearchedToHand { .. });
@@ -82,7 +83,7 @@ fn an_empty_deck_does_not_open_the_tutor_reaction() {
         s.state().investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(research_librarian::CODE)),
+            .any(|c| c.code == research_librarian::CODE),
         "Research Librarian still enters play — only its reaction is barred",
     );
     // No reaction offered for a search that cannot change the game state.
@@ -103,9 +104,7 @@ fn a_tomeless_but_non_empty_deck_still_offers_the_reaction() {
     let target = librarian(&s);
     let s = s.pick(target);
     assert!(
-        !s.state().investigators[&INV]
-            .hand
-            .contains(&CardCode::new(guts::CODE)),
+        !s.state().investigators[&INV].hand.contains(&guts::CODE),
         "no Tome to find, so nothing was tutored",
     );
     assert_event!(s.events(), Event::DeckShuffled { .. });
@@ -144,15 +143,15 @@ fn two_tome_assets_prompt_a_choice_then_tutor_the_pick() {
     let s = s.pick(card);
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.hand.contains(&CardCode::new(medical_texts::CODE)),
+        inv.hand.contains(&medical_texts::CODE),
         "the picked Tome was added to hand",
     );
     assert!(
-        !inv.deck.contains(&CardCode::new(medical_texts::CODE)),
+        !inv.deck.contains(&medical_texts::CODE),
         "and removed from the deck",
     );
     assert!(
-        inv.deck.contains(&CardCode::new(old_book_of_lore::CODE)),
+        inv.deck.contains(&old_book_of_lore::CODE),
         "the unpicked Tome stays in the deck",
     );
     assert_event!(s.events(), Event::DeckShuffled { .. });

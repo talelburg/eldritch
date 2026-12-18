@@ -17,8 +17,9 @@
 //!
 //! [`ChoiceRow`] is pure and native-tested.
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::InputRequest;
-use game_core::state::{CardCode, GameState, InvestigatorId};
+use game_core::state::{GameState, InvestigatorId};
 use leptos::prelude::*;
 use protocol::card_area::CardArea;
 

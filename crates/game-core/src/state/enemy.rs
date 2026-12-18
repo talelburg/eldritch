@@ -1,10 +1,10 @@
 //! Enemies: hostile creatures that engage investigators, attack, and
 //! are defeated through combat.
 
-use card_dsl::card_data::{CardKind, CardMetadata, HealthValue, Prey};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, HealthValue, Prey};
 use serde::{Deserialize, Serialize};
 
-use crate::state::{CardCode, CardInPlay, InvestigatorId, LocationId, Owner};
+use crate::state::{CardInPlay, InvestigatorId, LocationId, Owner};
 
 crate::state::define_id! {
     /// Stable identifier for an enemy within a scenario.
@@ -141,7 +141,7 @@ impl Enemy {
         Some(Self {
             id,
             name: metadata.name.clone(),
-            code: CardCode::new(metadata.code.clone()),
+            code: metadata.code.clone(),
             fight: i8::try_from(*fight).unwrap_or(i8::MAX),
             evade: i8::try_from(*evade).unwrap_or(i8::MAX),
             max_health,

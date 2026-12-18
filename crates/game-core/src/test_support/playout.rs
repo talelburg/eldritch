@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::panic::{self, AssertUnwindSafe};
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::HarmKind;
 
 use crate::action::{Action, AssignedShare, InputResponse, PlayerAction, RosterEntry};
@@ -27,7 +28,7 @@ use crate::engine::{
 use crate::event::Event;
 use crate::rng::RngState;
 use crate::scenario::ScenarioEnding;
-use crate::state::{CardCode, GameState, InvestigatorId, Status};
+use crate::state::{GameState, InvestigatorId, Status};
 
 /// Where a playout starts.
 #[derive(Debug, Clone)]

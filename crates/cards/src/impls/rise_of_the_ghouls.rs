@@ -49,17 +49,17 @@
 //! one. With no printed word to read against, nothing contests the cell. The
 //! card has no rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardType, CardCode};
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::{CardCode, Zone};
+use game_core::state::Zone;
 
 use crate::generated::traits::GHOUL;
 
 /// `ArkhamDB` code for Agenda 2, "Rise of the Ghouls".
-pub const CODE: &str = "01106";
+pub const CODE: CardCode = CardCode::from_static("01106");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[(REVERSE, reverse)]);
@@ -104,7 +104,7 @@ fn reverse(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 #[cfg(test)]
 mod tests {
-    use game_core::state::CardCode;
+    
 
     use crate::codes;
     use crate::impls::whats_going_on;
@@ -112,15 +112,15 @@ mod tests {
     #[test]
     fn is_ghoul_enemy_recognises_ghoul_enemies_only() {
         assert!(
-            super::is_ghoul_enemy(&CardCode::new(codes::GHOUL_MINION)),
+            super::is_ghoul_enemy(&codes::GHOUL_MINION),
             "Ghoul Minion is a Ghoul enemy"
         );
         assert!(
-            super::is_ghoul_enemy(&CardCode::new(codes::GHOUL_PRIEST)),
+            super::is_ghoul_enemy(&codes::GHOUL_PRIEST),
             "Ghoul Priest is a Ghoul enemy",
         );
         assert!(
-            !super::is_ghoul_enemy(&CardCode::new(whats_going_on::CODE)),
+            !super::is_ghoul_enemy(&whats_going_on::CODE),
             "an agenda is not a Ghoul enemy",
         );
     }

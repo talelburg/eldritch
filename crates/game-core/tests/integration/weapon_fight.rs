@@ -38,7 +38,7 @@ const BARE: &str = "WEAP0";
 
 fn weapon_metadata() -> CardMetadata {
     CardMetadata {
-        code: WEAPON.to_owned(),
+        code: WEAPON.into(),
         name: "Mock Firearm".to_owned(),
         traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned()],
         text: Some("Uses (4 ammo).\n[action] Spend 1 ammo: Fight.".to_owned()),
@@ -68,7 +68,7 @@ fn weapon_metadata() -> CardMetadata {
 
 fn bare_metadata() -> CardMetadata {
     CardMetadata {
-        code: BARE.to_owned(),
+        code: BARE.into(),
         name: "Mock Cudgel".to_owned(),
         text: Some("[action]: Fight.".to_owned()),
         kind: match weapon_metadata().kind {

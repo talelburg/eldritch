@@ -9,8 +9,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::scenario::ScenarioId;
 use game_core::state::{
-    CardCode, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
-    MythosResume, Phase, Skills, Status,
+    ChaosToken, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume,
+    Phase, Skills, Status,
 };
 use game_core::test_support::{act, location, seat, terminal_code, TestSession, TEST_INV};
 
@@ -127,7 +127,5 @@ fn the_synthetic_test_investigator_resolves_next_to_the_corpus() {
 fn the_synthetic_terminal_cards_and_real_abilities_are_both_served() {
     assert!(TEST_REGISTRY.abilities_for(&terminal_code(1)).is_some());
     // Roland Banks 01001's ability is implemented in `impls/roland_banks.rs`.
-    assert!(TEST_REGISTRY
-        .abilities_for(&CardCode::new(roland_banks::CODE))
-        .is_some());
+    assert!(TEST_REGISTRY.abilities_for(&roland_banks::CODE).is_some());
 }

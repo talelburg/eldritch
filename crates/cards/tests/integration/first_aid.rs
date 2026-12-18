@@ -15,8 +15,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, PromptNature};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, UseKind,
+    AbilityAddress, AbilitySource, CardInstanceId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, UseKind,
 };
 use game_core::test_support::{self, seat, uses, BoardLookup as _, Seat, TestSession};
 
@@ -58,7 +58,7 @@ fn supplies(state: &GameState) -> Option<u8> {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == first_aid::CODE)
+        .find(|c| c.code == first_aid::CODE)
         .map(|c| c.uses.get(&UseKind::Supplies).copied().unwrap_or(0))
 }
 
@@ -153,10 +153,7 @@ fn spending_the_last_supply_discards_first_aid() {
         s.state().investigators[&INV].cards_in_play.is_empty(),
         "First Aid discarded when its last supply was spent",
     );
-    assert_eq!(
-        s.state().investigators[&INV].discard,
-        vec![CardCode::new(first_aid::CODE)],
-    );
+    assert_eq!(s.state().investigators[&INV].discard, vec![first_aid::CODE],);
     let spent = s
         .events()
         .iter()
@@ -165,9 +162,7 @@ fn spending_the_last_supply_discards_first_aid() {
     let discarded = s
         .events()
         .iter()
-        .position(
-            |e| matches!(e, Event::CardDiscarded { code, .. } if *code == CardCode::new(first_aid::CODE)),
-        )
+        .position(|e| matches!(e, Event::CardDiscarded { code, .. } if *code == first_aid::CODE))
         .expect("CardDiscarded emitted");
     assert!(
         spent < discarded,

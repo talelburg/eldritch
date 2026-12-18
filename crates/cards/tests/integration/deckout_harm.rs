@@ -20,6 +20,7 @@
 //! with 3 clues on it."* A persistent treachery weakness. Holy Rosary 01059:
 //! sanity 2, no health, the sanity-bearing soaker.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{cover_up, holy_rosary};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
@@ -37,7 +38,7 @@ const HERE: LocationId = LocationId(101);
 
 /// Investigator 1 takes the Draw action on an empty deck, with `discard` to
 /// shuffle back and Holy Rosary in play.
-fn draw_from_empty_deck(discard: &[&'static str]) -> TestSession {
+fn draw_from_empty_deck(discard: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
@@ -46,7 +47,7 @@ fn draw_from_empty_deck(discard: &[&'static str]) -> TestSession {
                 .at(HERE)
                 .actions(3)
                 .in_play([holy_rosary::CODE])
-                .discard(discard.iter().copied()),
+                .discard(discard.iter().cloned()),
         )
         .open_turn(INV)
         .session()
@@ -92,7 +93,7 @@ fn deck_out_horror_lands_before_the_drawn_weakness_revelation_resolves() {
             investigator: INV,
             amount: 1
         },
-        Event::CardEnteredThreatArea { code, .. } if code.as_str() == cover_up::CODE,
+        Event::CardEnteredThreatArea { code, .. } if *code == cover_up::CODE,
     );
 }
 

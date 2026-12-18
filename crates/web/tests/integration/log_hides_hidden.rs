@@ -18,13 +18,14 @@
 //! goes through the in-process server, which sends each account its `Applied`.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{EngineOutcome, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DeckIndex, DiscardIndex, GameStateBuilder, InvestigatorId,
-    LocationId, UseKind,
+    ChaosBag, ChaosToken, DeckIndex, DiscardIndex, GameStateBuilder, InvestigatorId, LocationId,
+    UseKind,
 };
 use game_core::test_support::{
     self, location, seat, uses, BoardLookup as _, SeatCard, TestSession,

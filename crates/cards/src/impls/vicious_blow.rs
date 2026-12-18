@@ -43,10 +43,11 @@
 //! [`InFlightSkillTest::bonus_attack_damage`]: game_core::state::InFlightSkillTest::bonus_attack_damage
 
 use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, TestOutcome};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01025";
+pub const CODE: CardCode = CardCode::from_static("01025");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

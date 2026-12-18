@@ -16,13 +16,12 @@
 
 use std::sync::OnceLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
 
 use crate::card_registry::{CardRecord, CardRegistry, MetadataSource};
 use crate::engine::Registries;
 use crate::scenario::ScenarioRegistry;
-use crate::state::CardCode;
 
 pub mod assertions;
 mod deal;
@@ -99,7 +98,7 @@ pub const TEST_TREACHERY: &str = "TEST_TREACHERY";
 fn test_cardtype_metadata() -> [CardMetadata; 2] {
     fn card(code: &str, name: &str, kind: CardKind) -> CardMetadata {
         CardMetadata {
-            code: code.to_owned(),
+            code: code.into(),
             name: name.to_owned(),
             traits: vec![],
             text: None,
@@ -210,9 +209,12 @@ fn terminal_abilities<const N: u8>() -> Vec<Ability> {
 macro_rules! test_records {
     ($($n:literal),*) => {
         &[
-            CardRecord::new(TEST_ASSET, test_cardtype_abilities),
-            CardRecord::new(TEST_TREACHERY, test_cardtype_abilities),
-            $(CardRecord::new(concat!("_TEST_TERM_R", $n), terminal_abilities::<$n>),)*
+            CardRecord::new(CardCode::from_static(TEST_ASSET), test_cardtype_abilities),
+            CardRecord::new(CardCode::from_static(TEST_TREACHERY), test_cardtype_abilities),
+            $(CardRecord::new(
+                CardCode::from_static(concat!("_TEST_TERM_R", $n)),
+                terminal_abilities::<$n>,
+            ),)*
         ]
     };
 }

@@ -27,12 +27,13 @@
 //! condition, so its `when` cell runs before the departure lands.
 
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, Restriction};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::ELITE;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01038";
+pub const CODE: CardCode = CardCode::from_static("01038");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

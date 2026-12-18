@@ -18,7 +18,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, WeaknessKind};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, WeaknessKind};
 use card_dsl::dsl::{
     self, Cost, Effect, EventPattern, EventTiming, InvestigatorTarget, LocationTarget,
 };
@@ -28,8 +28,7 @@ use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, GameStateBuilder, InvestigatorId,
-    LocationId, Zone,
+    AbilityAddress, AbilitySource, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
@@ -66,7 +65,7 @@ fn mark_count(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 fn weakness_metadata() -> CardMetadata {
     CardMetadata {
-        code: WEAKNESS.to_owned(),
+        code: WEAKNESS.into(),
         name: "Mock weakness".to_owned(),
         traits: vec![],
         text: None,

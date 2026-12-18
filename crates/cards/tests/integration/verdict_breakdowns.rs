@@ -10,6 +10,7 @@
 //! Runs against `cards::TEST_REGISTRIES`. `cards` has no scenario module, so a
 //! `[skull]` is worth what the state's `token_modifiers` says.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Determination;
 use cards::impls::{
     burglary, daisy_walker, deduction, dodge, flashlight, hyperawareness, knife, lucky,
@@ -23,7 +24,7 @@ use game_core::engine::modified_value::{
 };
 use game_core::engine::{self, OptionTarget};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EffectOrigin, EnemyId, GameStateBuilder, InFlightSkillTest,
+    ChaosBag, ChaosToken, EffectOrigin, EnemyId, GameStateBuilder, InFlightSkillTest,
     InvestigatorId, LocationId, ResolvedTest, SkillKind, UseKind,
 };
 use game_core::test_support::{
@@ -75,7 +76,7 @@ fn board(performer: impl Into<Seat<AnyKind>>, token: ChaosToken) -> GameStateBui
 
 /// Commit `codes`, then stop at the pause between the result and its
 /// consequences: `session` was staged with the interactive acknowledge on.
-fn commit_to_the_pause(session: TestSession, codes: &[&str]) -> TestSession {
+fn commit_to_the_pause(session: TestSession, codes: &[CardCode]) -> TestSession {
     let session = session.commit(codes);
     let test = session.state().current_skill_test().expect("a paused test");
     assert!(test.resolved().is_some(), "{:?}", session.prompt());
@@ -99,8 +100,8 @@ fn at_luckys_window(copies: usize, token: ChaosToken) -> TestSession {
 
 /// The verdict `session`'s test reads now, with `previewed` counted as
 /// committed.
-fn previewing(session: &TestSession, previewed: &[&str]) -> ResolvedTest {
-    let previewed: Vec<CardCode> = previewed.iter().map(|&code| CardCode::new(code)).collect();
+fn previewing(session: &TestSession, previewed: &[CardCode]) -> ResolvedTest {
+    let previewed: Vec<CardCode> = previewed.to_vec();
     engine::verdict_as_it_stands(session.state(), TEST_REGISTRIES.cards, &previewed)
         .expect("a test is in flight")
 }
@@ -126,11 +127,9 @@ fn token(token: ChaosToken, delta: i8) -> Contribution {
 }
 
 /// The contribution `delta` of the card `code` committed to the test.
-fn committed(code: &str, delta: i8) -> Contribution {
+fn committed(code: &CardCode, delta: i8) -> Contribution {
     Contribution {
-        source: ContributionSource::Committed {
-            code: CardCode::new(code),
-        },
+        source: ContributionSource::Committed { code: code.clone() },
         delta,
     }
 }
@@ -150,7 +149,7 @@ fn zeroed_by(determination: Determination, drawn: ChaosToken) -> Substitution {
 fn the_token_and_a_played_lucky_are_named() {
     let lucky = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(lucky::CODE),
+        code: lucky::CODE,
     };
     let window = at_luckys_window(2, ChaosToken::Numeric(-1)).pick_nth_at(lucky.clone(), 0);
     assert_eq!(window.offered_at(&lucky), 1, "{:?}", window.prompt());
@@ -338,19 +337,19 @@ fn cards_in_play_committed_and_previewed_are_told_apart() {
     let session = session.take(&INVESTIGATE).commit(&[perception::CODE]);
     let in_play = Contribution {
         source: ContributionSource::Card {
-            code: CardCode::new(magnifying_glass::CODE),
+            code: magnifying_glass::CODE,
             instance: Some(glass),
         },
         delta: 1,
     };
     assert_eq!(
         total(&session).contributions,
-        [in_play.clone(), committed(perception::CODE, 2)]
+        [in_play.clone(), committed(&perception::CODE, 2)]
     );
 
     let previewed = Contribution {
         source: ContributionSource::Previewed {
-            code: CardCode::new(deduction::CODE),
+            code: deduction::CODE,
         },
         delta: 1,
     };
@@ -358,7 +357,7 @@ fn cards_in_play_committed_and_previewed_are_told_apart() {
         previewing(&session, &[deduction::CODE])
             .total_breakdown
             .contributions,
-        [in_play, committed(perception::CODE, 2), previewed]
+        [in_play, committed(&perception::CODE, 2), previewed]
     );
 }
 
@@ -383,7 +382,7 @@ fn an_auto_fail_token_is_the_cause_and_the_rest_stays_listed() {
         verdict.total_breakdown,
         ModifierBreakdown {
             base: 3,
-            contributions: vec![committed(perception::CODE, 2)],
+            contributions: vec![committed(&perception::CODE, 2)],
             substitution: Some(zeroed_by(
                 Determination::AutomaticFailure,
                 ChaosToken::AutoFail
@@ -492,13 +491,13 @@ fn at_the_acknowledge_pause_the_stored_verdict_carries_its_breakdowns() {
             contributions: vec![
                 Contribution {
                     source: ContributionSource::Card {
-                        code: CardCode::new(magnifying_glass::CODE),
+                        code: magnifying_glass::CODE,
                         instance: Some(glass),
                     },
                     delta: 1,
                 },
                 token(ChaosToken::Numeric(-1), -1),
-                committed(perception::CODE, 2),
+                committed(&perception::CODE, 2),
             ],
             substitution: None,
         }

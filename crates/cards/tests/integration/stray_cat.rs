@@ -25,8 +25,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, Zone,
+    AbilityAddress, AbilitySource, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId, Zone,
 };
 use game_core::test_support::{
     enemy, location, seat, BoardLookup as _, Printed, Seat, StagedEnemy, TestSession,
@@ -104,7 +104,7 @@ fn it_evades_an_unengaged_non_elite_enemy_at_your_location() {
     );
     assert_eq!(
         s.state().investigators[&INV].discard,
-        [CardCode::new(stray_cat::CODE)],
+        [stray_cat::CODE],
         "Stray Cat paid its own discard",
     );
 }
@@ -233,8 +233,5 @@ fn pickpocketing_reacts_to_the_automatic_evasion() {
     assert_eq!(s.offered_at(&pickpocketing), 1, "offered after the evasion");
     let s = s.pick(pickpocketing);
     s.assert_at_turn_menu(INV);
-    assert_eq!(
-        s.state().investigators[&INV].hand,
-        [CardCode::new(guts::CODE)]
-    );
+    assert_eq!(s.state().investigators[&INV].hand, [guts::CODE]);
 }

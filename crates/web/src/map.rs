@@ -6,11 +6,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use card_dsl::card_data::{CardKind, CardMetadata};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
+use cards::codes;
 use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{ChoiceOption, HarmAmount, OptionTarget};
-use game_core::state::{CardCode, CardInPlay, Enemy, GameState, Location, LocationId};
+use game_core::state::{CardInPlay, Enemy, GameState, Location, LocationId};
 use leptos::attr::Attribute;
 use leptos::prelude::*;
 
@@ -26,16 +27,22 @@ use crate::{card, names, registry};
 /// to the left; the Hallway is the hub, with the Attic above, the Parlor below,
 /// and the Cellar to its right. Codes without an authored cell return `None` and
 /// are placed by the fallback in [`layout_positions`].
-pub(crate) fn location_grid_pos(code: &str) -> Option<(u16, u16)> {
-    match code {
-        "01111" => Some((0, 1)), // Study (isolated)
-        "01112" => Some((2, 1)), // Hallway (hub)
-        attic::CODE => Some((2, 0)),
-        cellar::CODE => Some((3, 1)),
-        parlor::CODE => Some((2, 2)),
-        _ => None,
-    }
+pub(crate) fn location_grid_pos(code: &CardCode) -> Option<(u16, u16)> {
+    AUTHORED_CELLS
+        .iter()
+        .find_map(|(authored, cell)| (authored == code).then_some(*cell))
 }
+
+/// The authored `(col, row)` cell of each location [`location_grid_pos`]
+/// knows. A table rather than a `match`: a [`CardCode`] constant can't be a
+/// pattern.
+const AUTHORED_CELLS: [(CardCode, (u16, u16)); 5] = [
+    (codes::STUDY, (0, 1)),   // isolated
+    (codes::HALLWAY, (2, 1)), // the hub
+    (attic::CODE, (2, 0)),
+    (cellar::CODE, (3, 1)),
+    (parlor::CODE, (2, 2)),
+];
 
 /// Number of columns the fallback flows across before wrapping to a new row.
 /// Generous — the fallback is a degraded path for scenarios without an authored
@@ -53,12 +60,12 @@ pub(crate) fn layout_positions(
     // All authored cells are reserved up front so a fallback never lands on one.
     let mut taken: BTreeSet<(u16, u16)> = locations
         .iter()
-        .filter_map(|(_, code)| location_grid_pos(code.as_str()))
+        .filter_map(|(_, code)| location_grid_pos(code))
         .collect();
     let mut cursor: (u16, u16) = (0, 0);
     let mut out = BTreeMap::new();
     for (id, code) in locations {
-        let pos = location_grid_pos(code.as_str()).unwrap_or_else(|| {
+        let pos = location_grid_pos(code).unwrap_or_else(|| {
             while taken.contains(&cursor) {
                 cursor = advance_cell(cursor);
             }
@@ -641,16 +648,16 @@ mod tests {
 
     #[test]
     fn known_gathering_codes_have_authored_cells() {
-        assert_eq!(location_grid_pos("01112"), Some((2, 1)));
-        assert_eq!(location_grid_pos("01113"), Some((2, 0)));
-        assert_eq!(location_grid_pos("01111"), Some((0, 1)));
-        assert_eq!(location_grid_pos("01114"), Some((3, 1))); // Cellar
-        assert_eq!(location_grid_pos("01115"), Some((2, 2))); // Parlor
+        assert_eq!(location_grid_pos(&"01112".into()), Some((2, 1)));
+        assert_eq!(location_grid_pos(&"01113".into()), Some((2, 0)));
+        assert_eq!(location_grid_pos(&"01111".into()), Some((0, 1)));
+        assert_eq!(location_grid_pos(&"01114".into()), Some((3, 1))); // Cellar
+        assert_eq!(location_grid_pos(&"01115".into()), Some((2, 2))); // Parlor
     }
 
     #[test]
     fn unknown_code_has_no_authored_cell() {
-        assert_eq!(location_grid_pos("99999"), None);
+        assert_eq!(location_grid_pos(&"99999".into()), None);
     }
 
     #[test]

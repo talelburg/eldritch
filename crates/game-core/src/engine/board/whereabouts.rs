@@ -30,10 +30,12 @@
 //! Limbo is not a zone (`GLOSSARY.md`, **Limbo**), which is why a card's place
 //! here is its *whereabouts* rather than its zone.
 
+use card_dsl::card_data::CardCode;
+
 use crate::engine::board::{walk, Placement};
 use crate::engine::NativeOp;
 use crate::state::{
-    ActionResolutionFrame, ActionResume, CardCode, Continuation, EncounterCardFrame, GameState,
+    ActionResolutionFrame, ActionResume, Continuation, EncounterCardFrame, GameState,
     InvestigatorId, NativeTailFrame, PlayFromHandFrame, SlotDiscardFrame,
 };
 

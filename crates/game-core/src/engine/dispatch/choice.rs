@@ -12,6 +12,8 @@
 
 use std::borrow::Cow;
 
+use card_dsl::card_data::CardCode;
+
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::step::{step_owned, Step};
@@ -20,7 +22,7 @@ use crate::engine::outcome::{
 };
 use crate::engine::{board, Cx, EvalContext};
 use crate::state::{
-    Answerer, CardCode, EffectFrame, EffectOrigin, EffectPrompt, EnemyId, GameState, InvestigatorId,
+    Answerer, EffectFrame, EffectOrigin, EffectPrompt, EnemyId, GameState, InvestigatorId,
 };
 
 /// Outcome of applying the uniform resolve convention to a count of legal
@@ -405,7 +407,7 @@ pub(crate) fn enemy_name(state: &GameState, id: EnemyId) -> String {
 pub(crate) fn card_name(cards: &CardRegistry, code: &CardCode) -> String {
     cards
         .metadata_for(code)
-        .map_or_else(|| code.0.clone(), |m| m.name.clone())
+        .map_or_else(|| code.as_str().to_owned(), |m| m.name.clone())
 }
 
 /// What an effect is named after in prompt text: a card by its name, and a chaos

@@ -99,14 +99,14 @@
 //! ability while at its location — ADR 0010) is the whole restriction, and it is
 //! the engine's, not the card's.
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{SkillKind, CardCode};
 use card_dsl::dsl::{self, Ability, ActionDesignator, ControlStatus, GrantTarget, Restriction};
 use game_core::card_registry::CardRecord;
 
 use crate::impls::lita_chantler;
 
 /// `ArkhamDB` code for the Parlor.
-pub const CODE: &str = "01115";
+pub const CODE: CardCode = CardCode::from_static("01115");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities).back(back_abilities);
@@ -119,7 +119,7 @@ pub fn abilities() -> Vec<Ability> {
     vec![
         dsl::activated_as(ActionDesignator::Resign, 1, vec![], dsl::seq([])),
         dsl::constant(dsl::grant(
-            GrantTarget::Card(lita_chantler::CODE.to_owned()),
+            GrantTarget::Card(lita_chantler::CODE),
             Some(dsl::control_status(
                 lita_chantler::CODE,
                 ControlStatus::ByNoPlayer,

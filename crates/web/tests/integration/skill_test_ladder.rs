@@ -20,6 +20,7 @@
 //! wasm32-only (browser DOM).
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::{EngineOutcome, InputKind};
 use game_core::state::{
     ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
@@ -30,8 +31,8 @@ use wasm_bindgen_test::*;
 use crate::common::{self, BoardHandle};
 
 const HYPERAWARENESS: &str = "01034";
-const FEARLESS: &str = "01067";
-const GUTS: &str = "01089";
+const FEARLESS: CardCode = CardCode::from_static("01067");
+const GUTS: CardCode = CardCode::from_static("01089");
 const LUCKY: &str = "01080";
 
 const ROLAND: InvestigatorId = InvestigatorId(1);

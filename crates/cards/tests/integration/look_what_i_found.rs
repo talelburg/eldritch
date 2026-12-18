@@ -18,7 +18,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, TestSession};
 
@@ -50,7 +50,7 @@ fn board(intellect: i8, clues: u8) -> TestSession {
 fn in_hand() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(look_what_i_found::CODE),
+        code: look_what_i_found::CODE,
     }
 }
 
@@ -63,7 +63,7 @@ fn investigate(session: TestSession) -> TestSession {
 fn still_in_hand(session: &TestSession) -> bool {
     session.state().investigators[&INV]
         .hand
-        .contains(&CardCode::new(look_what_i_found::CODE))
+        .contains(&look_what_i_found::CODE)
 }
 
 #[test]

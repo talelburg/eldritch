@@ -7,6 +7,7 @@
 //! of its rule. An exit that returns a value (`spend_uses`,
 //! `take_encounter_top`, …) has no op: the native reads what it returns.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Restriction;
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +20,8 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
 use crate::state::{
-    CardCode, CardInstanceId, DamageSource, EffectOrigin, EnemyId, InvestigatorId, LocationId,
-    Owner, SkillSubstitution, Zone,
+    CardInstanceId, DamageSource, EffectOrigin, EnemyId, InvestigatorId, LocationId, Owner,
+    SkillSubstitution, Zone,
 };
 
 /// One call of a `NativeCx` exit that returns `()` or an [`EngineOutcome`],
@@ -157,12 +158,7 @@ impl NativeOp {
                 combat::deal_damage_to_enemy(cx, enemy, amount, by);
             }
             Self::PutSetAsideCardIntoPlay { code, at, owner } => {
-                return set_aside::put_set_aside_card_into_play(
-                    cx,
-                    code.as_str(),
-                    at.as_ref().map(CardCode::as_str),
-                    owner,
-                );
+                return set_aside::put_set_aside_card_into_play(cx, &code, at.as_ref(), owner);
             }
             Self::RevealLocation { location } => reveal::reveal_location(cx, location),
             Self::RelocateEnemy { enemy, to } => hunters::relocate_enemy(cx, enemy, to),
@@ -225,11 +221,7 @@ impl NativeOp {
                 initiator,
                 contributor_location_code,
             } => {
-                return act_agenda::round_end_advance(
-                    cx,
-                    initiator,
-                    contributor_location_code.as_str(),
-                );
+                return act_agenda::round_end_advance(cx, initiator, &contributor_location_code);
             }
             Self::SubstituteSkillUntilEndOfRound { substitution } => {
                 skill_test::substitute_skill_until_end_of_round(cx, substitution);

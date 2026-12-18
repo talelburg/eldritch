@@ -14,10 +14,11 @@
 //! real corpus, `cards::TEST_REGISTRY`.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::enumerate::TurnAction;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId,
-    LocationId, Owner as CardOwner, Phase, UseKind,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId,
+    Owner as CardOwner, Phase, UseKind,
 };
 use game_core::test_support::{self, location, seat, Printed, Seat};
 use leptos::prelude::*;

@@ -8,10 +8,11 @@
 //! but for that anchor, and the bar rendered both as an identical "Confirm".
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use futures::channel::mpsc::{self, UnboundedReceiver};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, OptionTarget};
-use game_core::state::{CardCode, GameStateBuilder};
+use game_core::state::GameStateBuilder;
 use game_core::test_support;
 use leptos::prelude::*;
 use leptos::task;

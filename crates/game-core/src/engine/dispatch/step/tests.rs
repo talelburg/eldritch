@@ -1,8 +1,10 @@
+use card_dsl::card_data::CardCode;
+
 use super::*;
 use crate::engine::outcome::EngineOutcome;
 use crate::state::{
-    CardCode, Continuation, EliminationFrame, EliminationStep, GameStateBuilder,
-    HandDiscardCostFrame, InvestigatorId,
+    Continuation, EliminationFrame, EliminationStep, GameStateBuilder, HandDiscardCostFrame,
+    InvestigatorId,
 };
 use crate::test_support::{self, TEST_REGISTRIES};
 

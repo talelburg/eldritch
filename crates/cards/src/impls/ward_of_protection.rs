@@ -25,12 +25,12 @@
 //!
 //! [`Effect::Cancel`]: card_dsl::dsl::Effect::Cancel
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardType, CardCode};
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01065";
+pub const CODE: CardCode = CardCode::from_static("01065");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

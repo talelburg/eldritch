@@ -12,7 +12,7 @@
 use game_core::scenario::ScenarioRegistry;
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
     self, Ability, Cost, Effect, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
     InvestigatorTarget, LocationTarget, SkillTestKind,
@@ -25,10 +25,10 @@ use game_core::engine::{
 };
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, ChaosBag, ChaosToken, EnemyId,
-    FastWindowKind, GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume,
-    InvestigatorId, LocationId, Phase, PhaseStep, SkillKind, SkillTestId, SkillTestStep,
-    SubstitutionPromptFrame, UpkeepPhaseFrame, UpkeepResume,
+    AbilityAddress, AbilitySource, CardInstanceId, ChaosBag, ChaosToken, EnemyId, FastWindowKind,
+    GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume, InvestigatorId,
+    LocationId, Phase, PhaseStep, SkillKind, SkillTestId, SkillTestStep, SubstitutionPromptFrame,
+    UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{
     self, enemy, seat, BoardLookup as _, MockRegistry, Share, TestSession,
@@ -37,18 +37,18 @@ use game_core::{assert_event, assert_event_count};
 
 /// `[action]: Choose one — gain 1 resource, or gain 2 resources.` — two
 /// alternatives printed on one card, so a Decision.
-const DECIDE: &str = "_ts_decide";
+const DECIDE: CardCode = CardCode::from_static("_ts_decide");
 /// `[free]: Gain 1 resource.` — a 0-action ability, which a Fast window offers.
-const FREE: &str = "_ts_free";
+const FREE: CardCode = CardCode::from_static("_ts_free");
 /// `[free]: Gain 1 resource.` and `[free]: Gain 2 resources.` — two abilities
 /// printed on one card, which a Fast window offers on the same anchor.
-const TWO_FREE: &str = "_ts_two_free";
+const TWO_FREE: CardCode = CardCode::from_static("_ts_two_free");
 /// An asset with 2 health and 2 sanity, which can take some of either harm.
-const SOAKER: &str = "_ts_soaker";
+const SOAKER: CardCode = CardCode::from_static("_ts_soaker");
 /// An asset with 1 health and no sanity, which can take damage only.
-const PADDING: &str = "_ts_padding";
+const PADDING: CardCode = CardCode::from_static("_ts_padding");
 /// An asset costing 0 with no text, which can be played from hand.
-const PLAYABLE: &str = "_ts_playable";
+const PLAYABLE: CardCode = CardCode::from_static("_ts_playable");
 /// `[action] Exhaust: Gain 1 resource.` — an in-play ability whose cost marks
 /// the copy it was activated on.
 const EXHAUSTER: &str = "_ts_exhauster";
@@ -59,17 +59,17 @@ const THREAT: &str = "_ts_threat";
 /// investigator card itself.
 const INVESTIGATOR: &str = "_ts_investigator";
 /// `[reaction] When the round ends: Gain 1 resource.`
-const WHEN_REACTION: &str = "_ts_when_reaction";
+const WHEN_REACTION: CardCode = CardCode::from_static("_ts_when_reaction");
 /// `Forced - At the end of the round: Gain 1 resource.`, printed twice, so the
 /// lead orders the two.
-const AT_TWO_FORCED: &str = "_ts_at_two_forced";
+const AT_TWO_FORCED: CardCode = CardCode::from_static("_ts_at_two_forced");
 /// `Forced - After the round ends: Take 1 horror.`
-const AFTER_FORCED: &str = "_ts_after_forced";
+const AFTER_FORCED: CardCode = CardCode::from_static("_ts_after_forced");
 /// `Forced - At the end of the round: Take 1 horror.`
-const AT_HORROR: &str = "_ts_at_horror";
+const AT_HORROR: CardCode = CardCode::from_static("_ts_at_horror");
 /// `[reaction] After 1 or more horror is placed on your investigator: Gain 1
 /// resource.`
-const AFTER_HORROR: &str = "_ts_after_horror";
+const AFTER_HORROR: CardCode = CardCode::from_static("_ts_after_horror");
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
@@ -77,10 +77,10 @@ const FIRST: EnemyId = EnemyId(7);
 const SECOND: EnemyId = EnemyId(8);
 
 /// An asset costing 0 with `health` and `sanity` and no other text.
-fn asset(code: &str, health: Option<u8>, sanity: Option<u8>) -> CardMetadata {
+fn asset(code: &CardCode, health: Option<u8>, sanity: Option<u8>) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
-        name: code.to_owned(),
+        code: code.clone(),
+        name: code.to_string(),
         text: None,
         traits: vec![],
         back_name: None,
@@ -108,7 +108,7 @@ fn asset(code: &str, health: Option<u8>, sanity: Option<u8>) -> CardMetadata {
 /// treachery and an investigator card.
 fn with_play_and_activate_probes(registry: MockRegistry) -> MockRegistry {
     registry
-        .with_card(asset(PLAYABLE, None, None))
+        .with_card(asset(&PLAYABLE, None, None))
         .with_abilities(PLAYABLE, Vec::new)
         .with_abilities(EXHAUSTER, || -> Vec<Ability> {
             vec![dsl::activated(
@@ -134,8 +134,8 @@ fn with_play_and_activate_probes(registry: MockRegistry) -> MockRegistry {
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: with_play_and_activate_probes(MockRegistry::new())
-            .with_card(asset(SOAKER, Some(2), Some(2)))
-            .with_card(asset(PADDING, Some(1), None))
+            .with_card(asset(&SOAKER, Some(2), Some(2)))
+            .with_card(asset(&PADDING, Some(1), None))
             .with_abilities(DECIDE, || -> Vec<Ability> {
                 vec![dsl::activated(
                     1,
@@ -235,20 +235,20 @@ fn select() -> Effect {
 /// engine leaves it just before the turn's actions, with the free-ability probe
 /// in play so the window has something to offer.
 fn turn_begins_window() -> GameStateBuilder {
-    turn_begins_window_with(FREE)
+    turn_begins_window_with(&FREE)
 }
 
 /// The turn-begins Fast window with `code` in play.
-fn turn_begins_window_with(code: &str) -> GameStateBuilder {
-    board_with(&[code])
+fn turn_begins_window_with(code: &CardCode) -> GameStateBuilder {
+    board_with(std::slice::from_ref(code))
         .with_phase(Phase::Investigation)
         .with_active_investigator(INV)
         .with_phase_anchor(InvestigationPhaseFrame::at(InvestigationResume::TurnBegins))
         .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
 }
 
-fn board_with(in_play: &[&str]) -> GameStateBuilder {
-    here().with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
+fn board_with(in_play: &[CardCode]) -> GameStateBuilder {
+    here().with_seat(seat(1).at(HERE).in_play(in_play.iter().cloned()))
 }
 
 /// `HERE` with its two unengaged enemies and a chaos bag of `Numeric(0)`, and
@@ -264,10 +264,10 @@ fn here() -> GameStateBuilder {
 
 /// Activating the first ability of the seated card `code`, as an action the
 /// off-menu tests submit.
-fn activate_action(state: &GameState, code: &str) -> TurnAction {
+fn activate_action(state: &GameState, code: &CardCode) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(state.in_play(INV, code)),
+        source: AbilitySource::InPlay(state.in_play(INV, code.clone())),
         address: AbilityAddress::Printed(0),
     }
 }
@@ -372,7 +372,7 @@ fn settling_a_staged_mulligan_shows_its_prompt() {
         .session();
     assert!(matches!(session.prompt().kind, InputKind::PickMultiple(_)));
 
-    let session = session.choose_from_hand(&["_ts_kept_out"]);
+    let session = session.choose_from_hand(&["_ts_kept_out".into()]);
 
     assert_event!(session.events(), Event::MulliganPerformed { .. });
     assert_eq!(
@@ -397,7 +397,7 @@ fn choose_from_hand_names_duplicate_copies_by_repeating_the_code() {
         .with_location(test_support::location(HERE))
         .with_mulligan_remaining([INV])
         .session()
-        .choose_from_hand(&[twin, twin]);
+        .choose_from_hand(&[twin.into(), twin.into()]);
 
     let mut hand = session.state().investigators[&INV].hand.clone();
     hand.sort();
@@ -438,7 +438,7 @@ fn settling_a_staged_hand_size_discard_shows_its_prompt() {
         .session();
     assert!(matches!(session.prompt().kind, InputKind::PickMultiple(_)));
 
-    let session = session.choose_from_hand(&["_ts_filler"]);
+    let session = session.choose_from_hand(&["_ts_filler".into()]);
 
     assert_eq!(session.state().investigators[&INV].hand.len(), 8);
     assert_eq!(session.state().investigators[&INV].discard.len(), 1);
@@ -479,7 +479,7 @@ fn commit_by_code_commits_that_card() {
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
         .test_skill(INV, SkillKind::Willpower, 2)
-        .commit(&[committed]);
+        .commit(&[committed.into()]);
 
     assert_event!(session.events(), Event::SkillTestEnded { .. });
     let me = &session.state().investigators[&INV];
@@ -500,7 +500,7 @@ fn commit_names_duplicate_copies_by_repeating_the_code() {
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
         .test_skill(INV, SkillKind::Willpower, 2)
-        .commit(&[twin, twin]);
+        .commit(&[twin.into(), twin.into()]);
 
     assert_event!(session.events(), Event::SkillTestEnded { .. });
     let me = &session.state().investigators[&INV];
@@ -516,7 +516,7 @@ fn commit_of_a_code_not_in_hand_panics() {
     let _ = board()
         .session()
         .test_skill(INV, SkillKind::Willpower, 2)
-        .commit(&["_ts_missing"]);
+        .commit(&["_ts_missing".into()]);
 }
 
 /// `commit` panics when the card is in hand but the window does not offer it:
@@ -527,7 +527,7 @@ fn commit_of_a_code_not_in_hand_panics() {
 fn commit_of_a_card_the_window_does_not_offer_panics() {
     let _ = GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).at(HERE).hand(["_ts_kept", SOAKER]))
+        .with_seat(seat(1).at(HERE).hand([CardCode::new("_ts_kept"), SOAKER]))
         .with_location(test_support::location(HERE))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
@@ -597,7 +597,7 @@ fn submit_off_menu_reaches_the_handler_and_its_rejection_reads_back() {
         .expect("seated")
         .actions_remaining = 0;
 
-    let action = activate_action(&state, DECIDE);
+    let action = activate_action(&state, &DECIDE);
     let session = TestSession::new(state, registries()).submit_off_menu(&action);
 
     assert!(
@@ -660,7 +660,7 @@ fn play_plays_the_named_card_whatever_its_hand_position() {
         .play(INV, PLAYABLE);
 
     let investigator = &session.state().investigators[&INV];
-    assert_eq!(investigator.hand, [CardCode::new(PADDING)]);
+    assert_eq!(investigator.hand, [PADDING]);
     let _ = session.state().in_play(INV, PLAYABLE);
     session.assert_at_turn_menu(INV);
 }
@@ -677,7 +677,7 @@ fn play_of_two_copies_plays_the_first() {
 
     assert_eq!(
         session.state().investigators[&INV].hand,
-        [CardCode::new(PADDING), CardCode::new(PLAYABLE)],
+        [PADDING, PLAYABLE],
     );
 }
 
@@ -936,7 +936,7 @@ fn pick_nth_on_a_selection_panics() {
 /// the order the card prints it.
 #[test]
 fn pick_nth_at_chooses_among_abilities_printed_on_one_card() {
-    let session = turn_begins_window_with(TWO_FREE).session();
+    let session = turn_begins_window_with(&TWO_FREE).session();
     let card = session.state().card(INV, TWO_FREE);
     assert_eq!(
         session.offered_at(&card),
@@ -1166,7 +1166,7 @@ fn resolve_in_resolves_with_the_given_context() {
 
     let me = &session.state().investigators[&INV];
     assert!(me.cards_in_play.is_empty(), "{:?}", me.cards_in_play);
-    assert_eq!(me.discard, vec![CardCode::new(FREE)]);
+    assert_eq!(me.discard, vec![FREE]);
     session.assert_at_turn_menu(INV);
 }
 
@@ -1265,7 +1265,7 @@ fn rejection_reads_the_reason_or_none() {
 #[test]
 fn assert_rejects_returns_the_reason_of_a_step_that_moved_nothing() {
     let state = board().open_turn(INV).build();
-    let action = activate_action(&state, DECIDE);
+    let action = activate_action(&state, &DECIDE);
     let mut state = state;
     state
         .investigators
@@ -1296,14 +1296,14 @@ fn assert_rejects_on_an_accepted_step_panics() {
 
 /// The session at the assignment of an enemy attack's `damage` and `horror`,
 /// with the cards `in_play`.
-fn attacked(in_play: &[&str], damage: u8, horror: u8) -> TestSession {
+fn attacked(in_play: &[CardCode], damage: u8, horror: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(registries())
         // A card for Upkeep's draw, so no empty-deck horror joins the attack's.
         .with_seat(
             seat(1)
                 .at(HERE)
-                .in_play(in_play.iter().copied())
+                .in_play(in_play.iter().cloned())
                 .deck([FREE]),
         )
         .with_location(test_support::location(HERE))
@@ -1325,8 +1325,8 @@ fn own_harm(session: &TestSession) -> (u8, u8) {
 }
 
 /// The damage and horror on the seated asset `code`.
-fn harm_on(session: &TestSession, code: &str) -> (u8, u8) {
-    let card = session.state().card_in_play(INV, code);
+fn harm_on(session: &TestSession, code: &CardCode) -> (u8, u8) {
+    let card = session.state().card_in_play(INV, code.clone());
     (card.accumulated_damage, card.accumulated_horror)
 }
 
@@ -1342,7 +1342,7 @@ fn assign_splits_a_deal_of_both_kinds() {
     let session = session.assign([(me, Share::both(1, 1)), (soaker, Share::both(1, 1))]);
 
     assert_eq!(own_harm(&session), (1, 1));
-    assert_eq!(harm_on(&session, SOAKER), (1, 1));
+    assert_eq!(harm_on(&session, &SOAKER), (1, 1));
 }
 
 /// Damage left over once every asset is full can only be the investigator's,
@@ -1467,14 +1467,14 @@ fn assign_naming_an_empty_share_panics() {
 
 /// The session at the first prompt the end of the round opens, with the cards
 /// `in_play` and `interactive_acknowledge` as given.
-fn round_end(in_play: &[&str], interactive: bool) -> TestSession {
+fn round_end(in_play: &[CardCode], interactive: bool) -> TestSession {
     let state = GameStateBuilder::new()
         .with_registries(registries())
         // A card for Upkeep's draw, so no empty-deck horror lands first.
         .with_seat(
             seat(1)
                 .at(HERE)
-                .in_play(in_play.iter().copied())
+                .in_play(in_play.iter().cloned())
                 .deck([FREE]),
         )
         .with_location(test_support::location(HERE))
@@ -1511,7 +1511,7 @@ fn timing_cell_at_a_lone_forced_abilitys_acknowledge() {
         (AT_HORROR, EventTiming::At),
         (AFTER_FORCED, EventTiming::After),
     ] {
-        let session = round_end(&[code], true);
+        let session = round_end(std::slice::from_ref(&code), true);
         let forced = session.state().card(INV, code);
         assert_eq!(session.offered_targets(), [Some(forced)]);
         assert_eq!(own_harm(&session), (0, 0), "it has not resolved yet");

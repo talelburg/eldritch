@@ -25,7 +25,7 @@
 //! its soak already available, before the search runs. The card has no rulings
 //! (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardType, CardCode};
 use card_dsl::dsl::{
     self, Ability, CardFilter, EventPattern, EventTiming, InvestigatorTarget, SearchScope,
 };
@@ -34,7 +34,7 @@ use game_core::card_registry::CardRecord;
 use crate::generated::traits::TOME;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01032";
+pub const CODE: CardCode = CardCode::from_static("01032");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

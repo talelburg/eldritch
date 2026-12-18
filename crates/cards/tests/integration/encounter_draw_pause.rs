@@ -28,6 +28,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{
     ancient_evils, cover_up, drawn_to_the_flame, rise_of_the_ghouls, rotting_remains,
@@ -37,7 +38,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::state::{
-    CardCode, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
@@ -50,7 +51,7 @@ const HERE: LocationId = LocationId(10);
 
 /// `seats` at Mythos step 1.4, each drawing in turn from `encounter`, top
 /// first, with `interactive_acknowledge` as given.
-fn mythos_draw(seats: Vec<Seat>, encounter: &[&str], interactive: bool) -> TestSession {
+fn mythos_draw(seats: Vec<Seat>, encounter: &[CardCode], interactive: bool) -> TestSession {
     let ids: Vec<InvestigatorId> = [INV, INV2].into_iter().take(seats.len()).collect();
     let state = seats
         .into_iter()
@@ -65,7 +66,7 @@ fn mythos_draw(seats: Vec<Seat>, encounter: &[&str], interactive: bool) -> TestS
         })
         .with_mythos_draw_remaining(ids)
         .with_agenda_deck([whats_going_on::CODE])
-        .with_encounter_deck(encounter.iter().copied())
+        .with_encounter_deck(encounter.iter().cloned())
         .with_interactive_acknowledge(interactive)
         .build();
     TestSession::new(state, TEST_REGISTRIES)
@@ -117,7 +118,7 @@ fn ghoul_minion_spawns_only_once_the_drawer_resolves_it() {
         .values()
         .map(|enemy| {
             (
-                enemy.code.as_str(),
+                enemy.code.clone(),
                 session.state().engaged_investigator(enemy.id),
             )
         })
@@ -140,7 +141,7 @@ fn each_drawer_resolves_their_own_card() {
 fn rotting_remains_is_shown_before_ward_of_protection_is_offered() {
     let ward = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(ward_of_protection::CODE),
+        code: ward_of_protection::CODE,
     };
     let seats = vec![seat(1)
         .at(HERE)

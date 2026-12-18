@@ -17,7 +17,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons, Slot};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
@@ -53,7 +53,7 @@ const DEFEAT_SELF_THEN_READ: &str = "test:defeat-self-then-read";
 /// An ally with 2 health, so a deal of damage asks where its point goes.
 const SOAKER: &str = "_ncx_soaker";
 /// A code no set-aside zone holds.
-const NOT_SET_ASIDE: &str = "_ncx_not_set_aside";
+const NOT_SET_ASIDE: CardCode = CardCode::from_static("_ncx_not_set_aside");
 
 /// The two locations the natives offer as a choice.
 const NEAR: LocationId = LocationId(10);
@@ -76,7 +76,7 @@ fn forced_native(tag: &'static str) -> Vec<Ability> {
 /// [`SOAKER`]: an ally with 2 health and no other text.
 fn soaking_ally() -> CardMetadata {
     CardMetadata {
-        code: SOAKER.to_owned(),
+        code: SOAKER.into(),
         name: "Soaker".to_owned(),
         text: None,
         traits: vec![],
@@ -200,7 +200,7 @@ fn harm_then_doom(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 /// turns out invalid only when it runs.
 fn harm_then_bad_entry(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     let dealt = cx.deal_harm(ctx.controller, 1, 0);
-    let _entered = cx.put_set_aside_card_into_play(NOT_SET_ASIDE, None, Owner::EncounterDeck);
+    let _entered = cx.put_set_aside_card_into_play(&NOT_SET_ASIDE, None, Owner::EncounterDeck);
     dealt
 }
 
@@ -521,7 +521,7 @@ fn a_deferred_exit_that_turns_out_invalid_rejects_the_apply_and_rolls_back() {
 
     let reason = session.expect_rejected();
     assert!(
-        reason.contains(NOT_SET_ASIDE),
+        reason.contains(NOT_SET_ASIDE.as_str()),
         "the rejection names the card: {reason}"
     );
     assert_eq!(

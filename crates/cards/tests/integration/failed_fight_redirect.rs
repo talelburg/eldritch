@@ -14,6 +14,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{automatic_45, guard_dog, shrivelling, vicious_blow};
 use cards::TEST_REGISTRIES;
@@ -101,10 +102,12 @@ fn basic_fight(session: TestSession) -> TestSession {
 fn attack_with(
     session: TestSession,
     investigator: InvestigatorId,
-    code: &str,
-    commit: &[&str],
+    code: &CardCode,
+    commit: &[CardCode],
 ) -> TestSession {
-    session.activate(investigator, code, 0).commit(commit)
+    session
+        .activate(investigator, code.clone(), 0)
+        .commit(commit)
 }
 
 /// Case 1: a basic Fight fails against the Priest engaged with Roland. Roland
@@ -145,7 +148,7 @@ fn a_weapons_plus_one_damage_rides_on_the_redirect() {
     let session = attack_with(
         hallway(agnes, seat(2).at(HALLWAY), Some(ROLAND)).session(),
         AGNES,
-        shrivelling::CODE,
+        &shrivelling::CODE,
         &[],
     );
 
@@ -179,7 +182,7 @@ fn a_committed_skills_success_bonus_never_reaches_the_redirect() {
     let session = attack_with(
         hallway_on_turn(ROLAND, seat(1).at(HALLWAY), roland, Some(AGNES)).session(),
         ROLAND,
-        automatic_45::CODE,
+        &automatic_45::CODE,
         &[vicious_blow::CODE],
     );
 

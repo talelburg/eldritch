@@ -7,18 +7,13 @@
 //! prompt offers, or panic naming the step and what the prompt does offer, and
 //! [`answer`] names the investigator the prompt says answers it.
 
+use card_dsl::card_data::CardCode;
+
 use crate::action::{Action, InputResponse, PlayerAction};
 use crate::card_registry::CardRegistry;
 use crate::engine::enumerate::TurnAction;
 use crate::engine::{enumerate, ChoiceOption, InputRequest, OptionId, OptionTarget, Responder};
-use crate::state::{CardCode, GameState, InvestigatorId};
-
-/// The [`CardCode`]s a by-code hand step names. The steps take `&[&str]`
-/// rather than generic `Into<CardCode>` items so `&[]` (choose nothing) needs
-/// no type annotation.
-pub(super) fn card_codes(codes: &[&str]) -> Vec<CardCode> {
-    codes.iter().copied().map(CardCode::new).collect()
-}
+use crate::state::{GameState, InvestigatorId};
 
 /// Translate the codes a `commit` step names to a commit prompt's options, for
 /// the investigator `request` asks (its [`Responder::Investigator`]; otherwise
@@ -56,7 +51,7 @@ pub(super) fn resolve_commit_codes(
 /// Returns an empty vec for an empty code list (the canonical
 /// choose-nothing case). Each code is matched against the
 /// investigator's hand left-to-right; duplicate codes claim distinct
-/// hand cards so `&[CardCode("X"), CardCode("X")]` against a hand with
+/// hand cards so `&[CardCode::new("X"), CardCode::new("X")]` against a hand with
 /// two `X`s names both. Panics with the prompt and remaining state if any
 /// code can't be matched, or if the card it matches is not offered — that's a
 /// test-author error.

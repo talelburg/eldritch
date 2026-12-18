@@ -9,6 +9,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, ControlStatus, Cost, Effect, EventPattern, EventTiming, GrantTarget};
 use cards::impls::{
     backstab, cellar, dodge, fearless, flashlight, frozen_in_fear, guard_dog, knife, lita_chantler,
@@ -20,9 +21,9 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Registries};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken,
-    EnemyId, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner,
-    Phase, SkillKind, UseKind,
+    AbilityAddress, AbilitySource, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner, Phase,
+    SkillKind, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, AnyKind, MockRegistry, Share, StagedLocation, TestSession,
@@ -57,9 +58,9 @@ use game_core::test_support::{
 /// [`ACTION`], a `[fast]` one that costs 1 damage at [`HARM_COST`], a `[fast]`
 /// one that costs a card in hand at [`DISCARD_COST`], and a forced one at the
 /// end of the turn.
-const GRANTER: &str = "_stc_granter";
+const GRANTER: CardCode = CardCode::from_static("_stc_granter");
 /// An asset that prints nothing.
-const RECIPIENT: &str = "_stc_recipient";
+const RECIPIENT: CardCode = CardCode::from_static("_stc_recipient");
 const ACTION: u8 = 0;
 const HARM_COST: u8 = 1;
 const DISCARD_COST: u8 = 2;
@@ -86,7 +87,7 @@ fn registries() -> Registries {
                     horror: 0,
                 };
                 vec![dsl::constant(dsl::grant(
-                    GrantTarget::Card(RECIPIENT.to_owned()),
+                    GrantTarget::Card(RECIPIENT),
                     Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
                     vec![
                         dsl::activated(1, vec![], test()),
@@ -119,9 +120,9 @@ fn board() -> GameStateBuilder {
 
 /// `granter` with the card `recipient` in play there, under nobody's control:
 /// Lita's place in the Parlor.
-fn granting_to<K>(granter: StagedLocation<K>, recipient: &str) -> StagedLocation<K> {
+fn granting_to<K>(granter: StagedLocation<K>, recipient: &CardCode) -> StagedLocation<K> {
     granter.cards_at_location([CardInPlay::enter_play(
-        CardCode::new(recipient),
+        recipient.clone(),
         RECIPIENT_INST,
         Owner::Scenario,
     )])
@@ -129,12 +130,12 @@ fn granting_to<K>(granter: StagedLocation<K>, recipient: &str) -> StagedLocation
 
 /// Use the ability that the grant `ability` of the card `granter` lists at
 /// `sub`, on the card that gained it.
-fn use_granted(granter: &str, ability: u8, sub: u8) -> TurnAction {
+fn use_granted(granter: &CardCode, ability: u8, sub: u8) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
         source: AbilitySource::InPlay(RECIPIENT_INST),
         address: AbilityAddress::Granted {
-            granter: CardCode::new(granter),
+            granter: granter.clone(),
             ability,
             sub,
         },
@@ -164,18 +165,17 @@ fn armed() -> TestSession {
 /// The codes the in-flight test names: its origin card, its granting card and
 /// its target card.
 #[track_caller]
-fn named(session: &TestSession) -> [Option<&str>; 3] {
+fn named(session: &TestSession) -> [Option<&CardCode>; 3] {
     let test = session
         .state()
         .current_skill_test()
         .expect("a test is in flight");
-    [&test.origin_card, &test.granting_card, &test.target_card]
-        .map(|card| card.as_ref().map(CardCode::as_str))
+    [&test.origin_card, &test.granting_card, &test.target_card].map(Option::as_ref)
 }
 
 /// The in-flight test names `origin` and `target`, and no granting card.
 #[track_caller]
-fn assert_names(session: &TestSession, origin: Option<&str>, target: Option<&str>) {
+fn assert_names(session: &TestSession, origin: Option<&CardCode>, target: Option<&CardCode>) {
     assert_eq!(
         named(session),
         [origin, None, target],
@@ -185,7 +185,7 @@ fn assert_names(session: &TestSession, origin: Option<&str>, target: Option<&str
 
 /// The in-flight test names `origin`, which gained the ability from `granter`.
 #[track_caller]
-fn assert_names_granted(session: &TestSession, origin: &str, granter: &str) {
+fn assert_names_granted(session: &TestSession, origin: &CardCode, granter: &CardCode) {
     assert_eq!(
         named(session),
         [Some(origin), Some(granter), None],
@@ -207,7 +207,7 @@ fn rotting_remains_test_names_it_and_no_target() {
         .session()
         .confirm();
 
-    assert_names(&session, Some(rotting_remains::CODE), None);
+    assert_names(&session, Some(&rotting_remains::CODE), None);
 }
 
 /// A forced ability's test names the card that printed it.
@@ -219,7 +219,7 @@ fn frozen_in_fears_end_of_turn_test_names_it() {
         .session()
         .take(&TurnAction::EndTurn);
 
-    assert_names(&session, Some(frozen_in_fear::CODE), None);
+    assert_names(&session, Some(&frozen_in_fear::CODE), None);
 }
 
 /// Shrivelling prints its own ability, so no card granted it.
@@ -227,7 +227,11 @@ fn frozen_in_fears_end_of_turn_test_names_it() {
 fn shrivellings_attack_names_it_and_the_enemy() {
     let session = armed().activate(INV, shrivelling::CODE, 0);
 
-    assert_names(&session, Some(shrivelling::CODE), Some(codes::GHOUL_MINION));
+    assert_names(
+        &session,
+        Some(&shrivelling::CODE),
+        Some(&codes::GHOUL_MINION),
+    );
 }
 
 /// No card starts a basic action's test, so it names only what it is made
@@ -244,7 +248,7 @@ fn a_basic_fight_or_evade_names_only_the_enemy() {
             enemy: ENEMY,
         },
     ] {
-        assert_names(&armed().take(&action), None, Some(codes::GHOUL_MINION));
+        assert_names(&armed().take(&action), None, Some(&codes::GHOUL_MINION));
     }
 }
 
@@ -252,14 +256,14 @@ fn a_basic_fight_or_evade_names_only_the_enemy() {
 fn flashlights_investigation_names_it_and_the_location() {
     let session = armed().activate(INV, flashlight::CODE, 0);
 
-    assert_names(&session, Some(flashlight::CODE), Some(cellar::CODE));
+    assert_names(&session, Some(&flashlight::CODE), Some(&cellar::CODE));
 }
 
 #[test]
 fn a_basic_investigation_names_only_the_location() {
     let session = armed().take(&TurnAction::Investigate { investigator: INV });
 
-    assert_names(&session, None, Some(cellar::CODE));
+    assert_names(&session, None, Some(&cellar::CODE));
 }
 
 /// Knife's discard is a cost, so it has left play when its test starts.
@@ -269,10 +273,10 @@ fn a_knife_discarded_to_attack_is_named() {
 
     assert_eq!(
         session.state().investigators[&INV].discard,
-        [CardCode::new(knife::CODE)],
+        [knife::CODE],
         "the Knife has left play"
     );
-    assert_names(&session, Some(knife::CODE), Some(codes::GHOUL_MINION));
+    assert_names(&session, Some(&knife::CODE), Some(&codes::GHOUL_MINION));
 }
 
 /// An event has no place in play, and its test names it all the same.
@@ -280,7 +284,7 @@ fn a_knife_discarded_to_attack_is_named() {
 fn backstab_played_from_hand_is_named() {
     let session = armed().play(INV, backstab::CODE);
 
-    assert_names(&session, Some(backstab::CODE), Some(codes::GHOUL_MINION));
+    assert_names(&session, Some(&backstab::CODE), Some(&codes::GHOUL_MINION));
 }
 
 /// Shrivelling's 2 damage defeats the Ghoul Minion, and two Fearless leave
@@ -299,7 +303,11 @@ fn a_defeated_enemy_is_still_named_while_results_are_ordered() {
         !session.state().enemies.contains_key(&ENEMY),
         "the enemy has left play"
     );
-    assert_names(&session, Some(shrivelling::CODE), Some(codes::GHOUL_MINION));
+    assert_names(
+        &session,
+        Some(&shrivelling::CODE),
+        Some(&codes::GHOUL_MINION),
+    );
 }
 
 /// The Parley is Lita's, who gains it, and the Parlor is named beside her as the
@@ -308,20 +316,20 @@ fn a_defeated_enemy_is_still_named_while_results_are_ordered() {
 fn litas_parley_names_her_and_the_parlor_that_grants_it() {
     let session = board_at(granting_to(
         location(HERE).as_card(parlor::CODE),
-        lita_chantler::CODE,
+        &lita_chantler::CODE,
     ))
     .with_seat(seat(1).at(HERE))
     .open_turn(INV)
     .session()
-    .take(&use_granted(parlor::CODE, 1, 0));
+    .take(&use_granted(&parlor::CODE, 1, 0));
 
-    assert_names_granted(&session, lita_chantler::CODE, parlor::CODE);
+    assert_names_granted(&session, &lita_chantler::CODE, &parlor::CODE);
 }
 
 /// [`RECIPIENT`] in play at [`GRANTER`], on the turn of an investigator who is
 /// engaged with an enemy, holds Dodge and Fearless and controls a Guard Dog.
 fn granted() -> TestSession {
-    board_at(granting_to(location(HERE).code(GRANTER), RECIPIENT))
+    board_at(granting_to(location(HERE).code(GRANTER), &RECIPIENT))
         .with_seat(
             seat(1)
                 .at(HERE)
@@ -338,25 +346,25 @@ fn granted() -> TestSession {
 /// opportunity, and the test it then starts still names the granting card.
 #[test]
 fn a_granted_ability_that_paused_for_an_attack_of_opportunity_names_its_granter() {
-    let session = granted().take(&use_granted(GRANTER, 0, ACTION));
+    let session = granted().take(&use_granted(&GRANTER, 0, ACTION));
     assert!(
         session.state().current_skill_test().is_none(),
         "the attack comes before the test"
     );
     let dodge = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(dodge::CODE),
+        code: dodge::CODE,
     };
     let session = session.pick(dodge);
 
-    assert_names_granted(&session, RECIPIENT, GRANTER);
+    assert_names_granted(&session, &RECIPIENT, &GRANTER);
 }
 
 /// The damage cost waits to be assigned between the investigator and Guard Dog,
 /// and the test that follows still names the granting card.
 #[test]
 fn a_granted_ability_that_paused_for_its_damage_cost_names_its_granter() {
-    let session = granted().take(&use_granted(GRANTER, 0, HARM_COST));
+    let session = granted().take(&use_granted(&GRANTER, 0, HARM_COST));
     assert!(
         session.state().current_skill_test().is_none(),
         "the damage comes before the test"
@@ -364,14 +372,14 @@ fn a_granted_ability_that_paused_for_its_damage_cost_names_its_granter() {
     let me = session.state().investigators[&INV].card_anchor();
     let session = session.assign([(me, Share::damage(1))]);
 
-    assert_names_granted(&session, RECIPIENT, GRANTER);
+    assert_names_granted(&session, &RECIPIENT, &GRANTER);
 }
 
 /// The hand-discard cost waits for the card to be chosen, and the test that
 /// follows still names the granting card.
 #[test]
 fn a_granted_ability_that_paused_for_its_discard_cost_names_its_granter() {
-    let session = granted().take(&use_granted(GRANTER, 0, DISCARD_COST));
+    let session = granted().take(&use_granted(&GRANTER, 0, DISCARD_COST));
     assert!(
         session.state().current_skill_test().is_none(),
         "the discard comes before the test"
@@ -381,7 +389,7 @@ fn a_granted_ability_that_paused_for_its_discard_cost_names_its_granter() {
         hand_index: 1,
     });
 
-    assert_names_granted(&session, RECIPIENT, GRANTER);
+    assert_names_granted(&session, &RECIPIENT, &GRANTER);
 }
 
 /// A granted forced ability is the recipient's too, and its test names the
@@ -390,5 +398,5 @@ fn a_granted_ability_that_paused_for_its_discard_cost_names_its_granter() {
 fn a_granted_forced_abilitys_test_names_its_granter() {
     let session = granted().take(&TurnAction::EndTurn);
 
-    assert_names_granted(&session, RECIPIENT, GRANTER);
+    assert_names_granted(&session, &RECIPIENT, &GRANTER);
 }

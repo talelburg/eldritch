@@ -23,7 +23,7 @@
 use cards::impls::{holy_rosary, hypochondria, leather_coat, psychosis};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Owner, Status};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, Owner, Status};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -65,7 +65,7 @@ fn drawn_from_the_deck_it_lands_in_the_drawers_threat_area() {
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == hypochondria::CODE)
+        .find(|c| c.code == hypochondria::CODE)
         .expect("Hypochondria is in the threat area");
     assert_eq!(placed.owner, Owner::Investigator(INV));
 }
@@ -128,10 +128,7 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
     let state = session.state();
     assert_eq!(state.investigators[&NEIGHBOUR].actions_remaining, 1);
     assert!(state.investigators[&INV].threat_area.is_empty());
-    assert_eq!(
-        state.investigators[&INV].discard,
-        vec![CardCode::new(hypochondria::CODE)]
-    );
+    assert_eq!(state.investigators[&INV].discard, vec![hypochondria::CODE]);
 }
 
 /// With Psychosis too, each one's direct harm fires the other, and the chain

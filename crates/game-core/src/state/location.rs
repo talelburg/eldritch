@@ -1,9 +1,9 @@
 //! Locations: places investigators move between.
 
-use card_dsl::card_data::{CardKind, CardMetadata, ClueValue};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue};
 use serde::{Deserialize, Serialize};
 
-use crate::state::{CardCode, CardInPlay};
+use crate::state::CardInPlay;
 
 crate::state::define_id! {
     /// Stable identifier for a location within a scenario.
@@ -113,7 +113,7 @@ impl Location {
         };
         Some(Self {
             id,
-            code: CardCode::new(metadata.code.clone()),
+            code: metadata.code.clone(),
             name: metadata.name.clone(),
             shroud: *shroud,
             clues: 0,
@@ -135,7 +135,7 @@ mod location_code_tests {
     #[test]
     fn location_carries_code_field() {
         let loc = location(1).code("_hallway").mint(TEST_REGISTRIES);
-        assert_eq!(loc.code, CardCode("_hallway".into()));
+        assert_eq!(loc.code, CardCode::new("_hallway"));
     }
 
     #[test]
@@ -146,7 +146,7 @@ mod location_code_tests {
             .clues(2)
             .mint(TEST_REGISTRIES);
         assert_eq!(loc.id, LocationId(3));
-        assert_eq!(loc.code, CardCode("_study".into()));
+        assert_eq!(loc.code, CardCode::new("_study"));
         assert_eq!(loc.name, "Study");
         assert_eq!(loc.shroud, 2);
         assert_eq!(loc.clues, 2);

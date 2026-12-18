@@ -11,6 +11,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, ModifierAudience, ModifierScope, Stat};
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -21,8 +22,8 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Owner, SkillKind,
 };
 use game_core::test_support::{
     act, agenda, enemy, location, seat, MockRegistry, Seat, TestSession,

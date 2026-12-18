@@ -73,6 +73,7 @@
 mod leave_play;
 mod whereabouts;
 
+use card_dsl::card_data::CardCode;
 pub(crate) use whereabouts::every_card;
 
 pub(crate) use leave_play::{
@@ -87,7 +88,7 @@ use std::collections::BTreeMap;
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
-    AbilitySource, Act, Agenda, CardCode, CardInPlay, CardInstanceId, Enemy, EnemyId, GameState,
+    AbilitySource, Act, Agenda, CardInPlay, CardInstanceId, Enemy, EnemyId, GameState,
     InvestigatorId, Location, LocationId, Status, UseKind,
 };
 

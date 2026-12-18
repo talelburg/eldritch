@@ -890,8 +890,9 @@ fn render(all: &BTreeMap<String, NormalizedCard>) -> String {
     out.push_str(GENERATED_HEADER);
     out.push_str(
         "use card_dsl::card_data::{\n    \
-         CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey, PreyDirection, PreyMeasure,\n    \
-         SkillIcons, SkillKind, Skills, Slot, Spawn, SpawnLocation, UseKind, Uses, WeaknessKind,\n};\n\n\
+         CardCode, CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey, PreyDirection,\n    \
+         PreyMeasure, SkillIcons, SkillKind, Skills, Slot, Spawn, SpawnLocation, UseKind, Uses,\n    \
+         WeaknessKind,\n};\n\n\
          /// Every card from the pinned snapshot, sorted by code.\n\
          #[must_use]\n\
          pub fn all_cards() -> Vec<CardMetadata> {\n    vec![\n",
@@ -977,7 +978,11 @@ fn emit_card(out: &mut String, c: &NormalizedCard) {
 
 fn render_card(out: &mut String, c: &NormalizedCard) {
     let _ = writeln!(out, "        CardMetadata {{");
-    let _ = writeln!(out, "            code: {}.to_owned(),", str_lit(&c.code));
+    let _ = writeln!(
+        out,
+        "            code: CardCode::from_static({}),",
+        str_lit(&c.code)
+    );
     let _ = writeln!(out, "            name: {}.to_owned(),", str_lit(&c.name));
     let _ = writeln!(out, "            traits: {},", string_vec(&c.traits));
     let _ = writeln!(
@@ -1327,7 +1332,7 @@ fn spawn_lit(spawn_name: Option<&str>, spawn_code: Option<&str>) -> String {
     match (spawn_name, spawn_code) {
         (None, _) => "None".to_owned(),
         (Some(_), Some(code)) => format!(
-            "Some(Spawn {{ location: SpawnLocation::Specific({}.to_owned()) }})",
+            "Some(Spawn {{ location: SpawnLocation::Specific(CardCode::from_static({})) }})",
             str_lit(code)
         ),
         (Some(name), None) => format!(

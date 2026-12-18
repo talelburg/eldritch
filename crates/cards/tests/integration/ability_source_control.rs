@@ -16,14 +16,14 @@
 //! ability on an investigator card, and the threat-area case is modelled as a
 //! primitive rather than through Haunted 01098 (ADR 0016). Prior art: `activation_cost_source.rs`.
 
-use card_dsl::card_data::{CardKind, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, Class, SkillIcons};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::Registries;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId,
+    AbilityAddress, AbilitySource, CardInstanceId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession, TEST_INV};
 use std::sync::LazyLock;

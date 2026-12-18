@@ -22,9 +22,8 @@ use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, EnemyId, FastWindowKind, GameStateBuilder,
-    InvestigationPhaseFrame, InvestigationResume, InvestigatorId, LocationId, Owner, Phase,
-    PhaseStep,
+    CardInPlay, CardInstanceId, EnemyId, FastWindowKind, GameStateBuilder, InvestigationPhaseFrame,
+    InvestigationResume, InvestigatorId, LocationId, Owner, Phase, PhaseStep,
 };
 use game_core::test_support::{enemy, location, seat, StagedEnemy, StagedLocation, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
@@ -134,7 +133,7 @@ fn both_engaged_enemies_are_disengaged_and_stay_ready() {
     assert_eq!(inv.damage(), 0, "no attack of opportunity");
     assert_eq!(inv.actions_remaining, 3, "a Fast play spends no action");
     assert_eq!(inv.resources, 0, "cost 2 paid");
-    assert_eq!(inv.discard, vec![CardCode::new(elusive::CODE)]);
+    assert_eq!(inv.discard, vec![elusive::CODE]);
 }
 
 #[test]
@@ -200,7 +199,7 @@ fn with_no_destination_you_stay_and_the_disengaged_enemies_engage_you_again() {
     }
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(elusive::CODE)],
+        vec![elusive::CODE],
         "the card still resolved"
     );
 }
@@ -295,7 +294,7 @@ fn the_move_fires_leave_and_enter_timing() {
     // location: Discard Barricade." The Attic 01113 as the lone destination:
     // "Forced - After you enter the Attic: Take 1 horror."
     let here = location(HERE).attachments([CardInPlay::enter_play(
-        CardCode::new(barricade::CODE),
+        barricade::CODE,
         CardInstanceId(900),
         Owner::Investigator(INV),
     )]);
@@ -306,7 +305,7 @@ fn the_move_fires_leave_and_enter_timing() {
     assert_eq!(location_of(&session), Some(attic));
     assert_event_sequence!(
         session.events(),
-        Event::CardDiscarded { code, .. } if code.as_str() == barricade::CODE,
+        Event::CardDiscarded { code, .. } if *code == barricade::CODE,
         Event::InvestigatorMoved { to, .. } if *to == attic,
     );
     assert!(

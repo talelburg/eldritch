@@ -29,6 +29,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, GrantTarget, InvestigatorTarget, SkillTestKind};
 use cards::impls::{emergency_cache, roland_banks, stubborn_detective};
 use cards::TEST_REGISTRY;
@@ -40,8 +41,8 @@ use game_core::engine::{
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind,
+    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Owner, SkillKind,
 };
 use game_core::test_support::{
     enemy, location, seat, MockRegistry, Printed, Seat, StagedEnemy, TestSession,
@@ -71,7 +72,7 @@ fn cards() -> &'static CardRegistry {
         MockRegistry::new()
             .with_abilities(GRANTS_ROLAND, || {
                 vec![dsl::constant(dsl::grant(
-                    GrantTarget::Card(roland_banks::CODE.to_owned()),
+                    GrantTarget::Card(roland_banks::CODE),
                     None,
                     vec![dsl::activated(
                         1,
@@ -402,7 +403,7 @@ fn drawn_by_its_bearer_it_spawns_engaged_with_them() {
         .state()
         .enemies
         .values()
-        .filter(|e| e.code.as_str() == stubborn_detective::CODE);
+        .filter(|e| e.code == stubborn_detective::CODE);
     let detective = found.next().expect("Stubborn Detective is in play");
     assert!(found.next().is_none(), "one Stubborn Detective");
     assert_eq!(detective.current_location, Some(HERE));

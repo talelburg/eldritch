@@ -30,12 +30,12 @@
 //! outside interactive play; under `interactive_acknowledge` the lone pick
 //! surfaces as a one-option prompt, like every other lone pick.
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{SkillKind, CardCode};
 use card_dsl::dsl::{self, Ability, InvestigatorTarget, LocationSet};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Medical Texts (original-Core printing).
-pub const CODE: &str = "01035";
+pub const CODE: CardCode = CardCode::from_static("01035");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

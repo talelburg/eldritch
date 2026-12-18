@@ -22,6 +22,7 @@
 //! still caps it before emitting, and `cover_up.rs`'s Deduction 01039 pair
 //! proves the cap end to end through two real cards.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -29,8 +30,7 @@ use game_core::engine::Registries;
 use game_core::event::{Event, LapseReason};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, Continuation, GameState, GameStateBuilder, InvestigatorId,
-    LocationId,
+    ChaosBag, ChaosToken, Continuation, GameState, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 use std::sync::LazyLock;

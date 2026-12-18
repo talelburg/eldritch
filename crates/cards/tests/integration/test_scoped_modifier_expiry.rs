@@ -22,6 +22,7 @@
 //! **Guard Dog (01021):** an ally with printed health 3 — used here only as a
 //! soaker for that damage.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{IntExpr, Stat};
 use cards::impls::{grasping_hands, guard_dog};
 use cards::TEST_REGISTRIES;
@@ -47,14 +48,14 @@ const ANOTHER_TEST: SkillTestId = SkillTestId(99);
 /// of the encounter deck and a rigged `Numeric(-2)` token. The seeded row for
 /// [`THE_TEST`] is in force while it runs: agility 3 + 1 − 2 = 2 vs difficulty
 /// 3 → fail by 1 → 1 damage.
-fn board(damage: u8, soakers: &[&str]) -> GameState {
+fn board(damage: u8, soakers: &[CardCode]) -> GameState {
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .at(HERE)
                 .harm(damage, 0)
-                .in_play(soakers.iter().copied()),
+                .in_play(soakers.iter().cloned()),
         )
         .with_location(location(HERE))
         .with_phase(Phase::Mythos)

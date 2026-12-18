@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use card_dsl::card_data::{CardKind, CardMetadata, ClueValue, SkillKind};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue, SkillKind};
 use card_dsl::dsl::{Determination, IntExpr, Restriction, Stat};
 use serde::{Deserialize, Serialize};
 
@@ -14,8 +14,8 @@ use crate::state::continuation::{
     InFlightSkillTest, MulliganFrame,
 };
 use crate::state::{
-    CardCode, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator,
-    InvestigatorId, Location, LocationId, Phase, RoundPosition, TokenModifiers,
+    CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator, InvestigatorId,
+    Location, LocationId, Phase, RoundPosition, TokenModifiers,
 };
 
 /// The full state of a scenario at a single point in time.
@@ -342,7 +342,7 @@ impl Agenda {
             return None;
         };
         Some(Self {
-            code: CardCode::new(metadata.code.clone()),
+            code: metadata.code.clone(),
             doom_threshold,
         })
     }
@@ -362,7 +362,7 @@ impl Act {
             return None;
         };
         Some(Self {
-            code: CardCode::new(metadata.code.clone()),
+            code: metadata.code.clone(),
             printed_clues,
         })
     }
@@ -1051,8 +1051,7 @@ impl GameState {
     ///
     /// [`put_set_aside_card_into_play`]: crate::engine::NativeCx::put_set_aside_card_into_play
     pub fn add_set_aside_card(&mut self, metadata: &CardMetadata) {
-        self.set_aside_cards
-            .push(CardCode::new(metadata.code.clone()));
+        self.set_aside_cards.push(metadata.code.clone());
     }
 
     /// Wire a **bidirectional** connection between two in-play locations

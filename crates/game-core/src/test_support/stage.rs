@@ -39,13 +39,13 @@
 
 use std::marker::PhantomData;
 
-use card_dsl::card_data::{ClueValue, Prey};
+use card_dsl::card_data::{CardCode, ClueValue, Prey};
 
 use crate::engine::Registries;
 use crate::state::staged::Staged;
 use crate::state::{
-    CardCode, CardInPlay, Counter, Enemy, EnemyId, GameState, GameStateBuilder, InvestigatorId,
-    Location, LocationId, Owner,
+    CardInPlay, Counter, Enemy, EnemyId, GameState, GameStateBuilder, InvestigatorId, Location,
+    LocationId, Owner,
 };
 use crate::test_support::fixtures::{test_enemy, test_location};
 

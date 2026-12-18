@@ -29,7 +29,7 @@ async fn tals_move_and_set_lead_reach_sams_socket() {
         ..
     } = three_picked().await;
 
-    move_in_seating(&mut tal_ws, agnes_baker::CODE, Direction::Earlier).await;
+    move_in_seating(&mut tal_ws, &agnes_baker::CODE, Direction::Earlier).await;
     let (_, view, _) = recv_lobby(&mut sam_ws).await;
     assert_eq!(
         seating(&view),
@@ -46,7 +46,7 @@ async fn tals_move_and_set_lead_reach_sams_socket() {
     );
     let _ = recv_lobby(&mut tal_ws).await;
 
-    set_lead(&mut tal_ws, roland_banks::CODE).await;
+    set_lead(&mut tal_ws, &roland_banks::CODE).await;
     let (_, view, _) = recv_lobby(&mut sam_ws).await;
     assert_eq!(lead(&view), Some(roland_banks::CODE));
     assert_eq!(
@@ -70,14 +70,14 @@ async fn sams_move_and_set_lead_are_refused() {
         ..
     } = three_picked().await;
 
-    move_in_seating(&mut sam_ws, daisy_walker::CODE, Direction::Later).await;
+    move_in_seating(&mut sam_ws, &daisy_walker::CODE, Direction::Later).await;
     assert_eq!(recv_refusal(&mut sam_ws).await, LobbyRefusal::NotCreator);
-    set_lead(&mut sam_ws, daisy_walker::CODE).await;
+    set_lead(&mut sam_ws, &daisy_walker::CODE).await;
     assert_eq!(recv_refusal(&mut sam_ws).await, LobbyRefusal::NotCreator);
 
     // Tal's next command is applied after Sam's refused ones, so a change
     // either of them made would reach Sam's socket before this one does.
-    set_lead(&mut tal_ws, agnes_baker::CODE).await;
+    set_lead(&mut tal_ws, &agnes_baker::CODE).await;
     let (_, view, _) = recv_lobby(&mut sam_ws).await;
     assert_eq!(
         seating(&view),
@@ -102,10 +102,10 @@ async fn a_restart_keeps_the_seating_and_lead_the_creator_set() {
         pool,
         ..
     } = three_picked().await;
-    move_in_seating(&mut tal_ws, daisy_walker::CODE, Direction::Later).await;
+    move_in_seating(&mut tal_ws, &daisy_walker::CODE, Direction::Later).await;
     let _ = recv_lobby(&mut tal_ws).await;
     let _ = recv_lobby(&mut sam_ws).await;
-    set_lead(&mut tal_ws, agnes_baker::CODE).await;
+    set_lead(&mut tal_ws, &agnes_baker::CODE).await;
     let _ = recv_lobby(&mut tal_ws).await;
     let _ = recv_lobby(&mut sam_ws).await;
 

@@ -16,6 +16,7 @@
 //! wasm32-only (browser DOM).
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::SkillTestKind;
 use game_core::action::InputResponse;
 use game_core::engine::enumerate::TurnAction;
@@ -24,8 +25,8 @@ use game_core::engine::{
 };
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, Continuation, DiscardIndex, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, SkillTestId, TokenResolution,
+    ChaosBag, ChaosToken, Continuation, DiscardIndex, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, SkillTestId, TokenResolution,
 };
 use game_core::test_support::{self, location, seat};
 use leptos::task;
@@ -41,7 +42,7 @@ const HERE: LocationId = LocationId(10);
 const ROLAND: &str = "01001";
 const MAGNIFYING_GLASS: &str = "01030";
 const LUCKY: &str = "01080";
-const PERCEPTION: &str = "01090";
+const PERCEPTION: CardCode = CardCode::from_static("01090");
 const GUTS: &str = "01089";
 const ROTTING_REMAINS: &str = "01163";
 

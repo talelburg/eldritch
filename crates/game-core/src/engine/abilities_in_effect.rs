@@ -116,14 +116,15 @@
 //!
 //! [`Location::revealed`]: crate::state::Location::revealed
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{Ability, BlankTarget, Condition, Effect, GrantTarget, Restriction, Trigger};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::board;
 use crate::engine::evaluator::{self, EvalContext};
 use crate::state::{
-    AbilityAddress, AbilitySource, CandidateSource, CardCode, CardInstanceId, GameState,
-    InvestigatorId, LocationId,
+    AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, GameState, InvestigatorId,
+    LocationId,
 };
 
 /// The abilities in effect on the location `id`: its back's while it is
@@ -499,7 +500,7 @@ impl<'a> AbilityView<'a> {
         for grant in &self.grants {
             let addressed = match grant.to {
                 GrantTarget::SelfCard => grant.granter == recipient,
-                GrantTarget::Card(code) => code.as_str() == recipient_code.as_str(),
+                GrantTarget::Card(code) => code == recipient_code,
             };
             if !addressed {
                 continue;

@@ -1,12 +1,11 @@
 //! The mock card registry a test builds; see [`MockRegistry`].
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardCode, CardMetadata};
 use card_dsl::dsl::Ability;
 
 use crate::card_registry::{
     CardRecord, CardRegistry, MetadataSource, NativeConditionFn, NativeEffectFn, Playability,
 };
-use crate::state::CardCode;
 use crate::test_support::TEST_REGISTRY;
 
 /// A builder for a mock [`CardRegistry`]: a layer of probe cards a test builds
@@ -88,11 +87,11 @@ impl MockRegistry {
     }
 
     /// The record for `code`, added if this mock has none yet.
-    fn record_mut(&mut self, code: String) -> &mut CardRecord {
-        if let Some(i) = self.records.iter().position(|record| record.code == code) {
+    fn record_mut(&mut self, code: &CardCode) -> &mut CardRecord {
+        if let Some(i) = self.records.iter().position(|record| record.code == *code) {
             return &mut self.records[i];
         }
-        self.records.push(CardRecord::bare(String::leak(code)));
+        self.records.push(CardRecord::bare(code.clone()));
         self.records.last_mut().expect("just pushed")
     }
 
@@ -104,10 +103,10 @@ impl MockRegistry {
     #[must_use]
     pub fn with_abilities(
         mut self,
-        code: impl Into<String>,
+        code: impl Into<CardCode>,
         abilities: fn() -> Vec<Ability>,
     ) -> Self {
-        let record = self.record_mut(code.into());
+        let record = self.record_mut(&code.into());
         assert!(
             record.abilities.is_none(),
             "MockRegistry: `{}` registers front abilities twice",
@@ -129,10 +128,10 @@ impl MockRegistry {
     #[must_use]
     pub fn with_back_abilities(
         mut self,
-        code: impl Into<String>,
+        code: impl Into<CardCode>,
         abilities: fn() -> Vec<Ability>,
     ) -> Self {
-        let record = self.record_mut(code.into());
+        let record = self.record_mut(&code.into());
         assert!(
             record.back_abilities.is_none(),
             "MockRegistry: `{}` registers reverse abilities twice",
@@ -216,8 +215,7 @@ impl MockRegistry {
     pub fn over(self, base: &'static CardRegistry) -> &'static CardRegistry {
         for metadata in &self.metadata {
             assert!(
-                base.metadata_for(&CardCode::new(metadata.code.as_str()))
-                    .is_none(),
+                base.metadata_for(&metadata.code).is_none(),
                 "MockRegistry: the base already serves `{}`'s metadata; \
                  a probe never impersonates a card its base knows (ADR 0016)",
                 metadata.code
@@ -225,7 +223,7 @@ impl MockRegistry {
         }
         for record in &self.records {
             assert!(
-                !base.has_record(&CardCode::new(record.code)),
+                !base.has_record(&record.code),
                 "MockRegistry: the base already has a record for `{}`; \
                  a probe never impersonates a card its base knows (ADR 0016)",
                 record.code

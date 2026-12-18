@@ -583,7 +583,6 @@ pub(crate) fn lobby_message(you: AccountId, view: LobbyView, joined: bool) -> Se
 mod tests {
     use cards::impls::roland_banks;
     use game_core::scenario::ScenarioId;
-    use game_core::state::CardCode;
     use sqlx::sqlite::SqlitePoolOptions;
     use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
@@ -699,7 +698,7 @@ mod tests {
     #[tokio::test]
     async fn a_started_game_resyncs_to_the_accounts_hello_on_an_empty_subscription() {
         let TalsLobby { room, tal, sam } = tals_lobby().await;
-        room.change_lobby(|lobby| lobby.take(tal, CardCode::new(roland_banks::CODE)))
+        room.change_lobby(|lobby| lobby.take(tal, roland_banks::CODE))
             .await
             .expect("Tal takes Roland");
         room.start(tal).await.expect("Tal starts the game");

@@ -5,6 +5,7 @@
 //! An attack's prompt is in `soak_distribution.rs`, and a chaos token's in
 //! `crates/scenarios/tests/integration/the_gathering_symbols.rs`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     ancient_evils, attic, automatic_45, beat_cop, cellar, dynamite_blast, emergency_cache,
     forbidden_knowledge, grasping_hands, medical_texts, rotting_remains, shrivelling,
@@ -14,8 +15,8 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
-    MythosPhaseFrame, MythosResume, Phase, SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
+    MythosResume, Phase, SkillKind, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, CardSetup, Seat, TestSession,
@@ -75,18 +76,18 @@ fn turn(seats: impl IntoIterator<Item = Seat>, token: ChaosToken) -> TestSession
 
 /// Investigator 1, guarded and holding `hand`, has drawn `treachery` from the
 /// encounter deck in the Mythos phase. The chaos bag holds only a -2.
-fn drawn(treachery: &str, hand: &[&str]) -> TestSession {
+fn drawn(treachery: &CardCode, hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(guarded(1).hand(hand.iter().copied()).resources(5))
+        .with_seat(guarded(1).hand(hand.iter().cloned()).resources(5))
         .with_phase(Phase::Mythos)
         .with_phase_anchor(MythosPhaseFrame {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
         .with_agenda_deck([whats_going_on::CODE])
-        .with_encounter_deck([treachery])
+        .with_encounter_deck([treachery.clone()])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(-2)]))
         .session()
         .confirm()
@@ -125,10 +126,10 @@ fn a_played_event_is_named_to_the_teammate_it_harms() {
 /// 1 horror."* The horror is Ward's, not the cancelled Ancient Evils 01166's.
 #[test]
 fn a_cancelling_event_is_named_rather_than_the_treachery_it_cancels() {
-    let session = drawn(ancient_evils::CODE, &[ward_of_protection::CODE]).pick(
+    let session = drawn(&ancient_evils::CODE, &[ward_of_protection::CODE]).pick(
         OptionTarget::HandCardByCode {
             investigator: INV,
-            code: CardCode::new(ward_of_protection::CODE),
+            code: ward_of_protection::CODE,
         },
     );
     assert_eq!(
@@ -169,7 +170,7 @@ fn a_failed_tests_harm_names_the_treachery_that_started_it() {
         (grasping_hands::CODE, "Grasping Hands: assign 2 damage"),
         (rotting_remains::CODE, "Rotting Remains: assign 2 horror"),
     ] {
-        let session = drawn(treachery, &[]).commit(&[]);
+        let session = drawn(&treachery, &[]).commit(&[]);
         assert_eq!(session.prompt().prompt, asked);
     }
 }

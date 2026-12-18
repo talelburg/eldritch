@@ -21,7 +21,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, EnemyId, GameState, GameStateBuilder,
+    AbilityAddress, AbilitySource, DiscardPile, EnemyId, GameState, GameStateBuilder,
     InvestigatorId, LocationId, UseKind, Zone,
 };
 use game_core::test_support::{self, seat, uses, BoardLookup as _, Seat, TestSession};
@@ -62,7 +62,7 @@ fn secrets(session: &TestSession) -> Option<u8> {
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == forbidden_knowledge::CODE)
+        .find(|c| c.code == forbidden_knowledge::CODE)
         .map(|c| c.uses.get(&UseKind::Secrets).copied().unwrap_or(0))
 }
 
@@ -93,7 +93,7 @@ fn using_it_moves_one_secret_to_the_resource_pool_for_one_horror() {
         investigator
             .cards_in_play
             .iter()
-            .any(|c| c.code.as_str() == forbidden_knowledge::CODE && c.exhausted),
+            .any(|c| c.code == forbidden_knowledge::CODE && c.exhausted),
         "exhausted as a cost"
     );
     assert_eq!(secrets(&session), Some(3));
@@ -127,10 +127,7 @@ fn moving_the_last_secret_discards_it() {
     assert_eq!(secrets(&session), None, "Forbidden Knowledge left play");
     let investigator = &session.state().investigators[&INV];
     assert_eq!(investigator.resources, 1);
-    assert_eq!(
-        investigator.discard,
-        vec![CardCode::new(forbidden_knowledge::CODE)]
-    );
+    assert_eq!(investigator.discard, vec![forbidden_knowledge::CODE]);
     assert_event_sequence!(
         session.events(),
         Event::UsesMovedToResourcePool {
@@ -143,7 +140,7 @@ fn moving_the_last_secret_discards_it() {
             code,
             from: Zone::InPlay,
             to: DiscardPile::Investigator(INV),
-        } if code.as_str() == forbidden_knowledge::CODE,
+        } if *code == forbidden_knowledge::CODE,
     );
 }
 

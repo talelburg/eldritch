@@ -16,9 +16,8 @@
 //! A face-down card shows no card image: it shows a [`CardBack`], one of the
 //! two generic backs bundled with the client.
 
-use card_dsl::card_data::{CardMetadata, CardType};
+use card_dsl::card_data::{CardCode, CardMetadata, CardType};
 use game_core::card_registry::CardRegistry;
-use game_core::state::CardCode;
 use leptos::prelude::*;
 
 use crate::badge::{corner_badges, Badge, SlotHovers};

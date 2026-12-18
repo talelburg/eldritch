@@ -15,8 +15,8 @@ mod start;
 mod toast;
 mod weakness;
 
+use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
-use game_core::state::CardCode;
 use leptos::task;
 use protocol::lobby::{Lobby, LobbyView, Member};
 use protocol::{AccountId, ClientMessage, GameId, ServerMessage};

@@ -11,8 +11,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId,
-    LocationId, Owner, SkillKind,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId,
+    Owner, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, StagedLocation, TestSession};
 
@@ -107,7 +107,7 @@ fn obscuring_fog_forced_discard_precedes_dr_milan_reaction_window() {
     // Dr. Milan's +1 = 5 ≥ 4 → success with a Numeric(0) draw.
     let session = board(4, |loc| {
         loc.attachments([CardInPlay::enter_play(
-            CardCode::new(obscuring_fog::CODE),
+            obscuring_fog::CODE,
             FOG_ID,
             Owner::EncounterDeck,
         )])
@@ -127,7 +127,7 @@ fn obscuring_fog_forced_discard_precedes_dr_milan_reaction_window() {
         window
             .state()
             .encounter_discard
-            .contains(&CardCode::new(obscuring_fog::CODE)),
+            .contains(&obscuring_fog::CODE),
         "Obscuring Fog discarded to the encounter discard before the reaction",
     );
 

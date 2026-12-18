@@ -14,8 +14,8 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId,
-    GameStateBuilder, InvestigatorId, LocationId, SkillKind, Zone,
+    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameStateBuilder,
+    InvestigatorId, LocationId, SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};
@@ -72,10 +72,7 @@ fn discards_self_and_deals_one_damage_to_the_co_located_enemy() {
         state.investigators[&INV].cards_in_play.is_empty(),
         "Beat Cop discarded itself",
     );
-    assert_eq!(
-        state.investigators[&INV].discard,
-        vec![CardCode::new(beat_cop::CODE)],
-    );
+    assert_eq!(state.investigators[&INV].discard, vec![beat_cop::CODE],);
 }
 
 #[test]

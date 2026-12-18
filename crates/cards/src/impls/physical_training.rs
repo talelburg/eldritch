@@ -21,10 +21,11 @@
 //! [`TurnAction::ActivateAbility`]: game_core::engine::enumerate::TurnAction::ActivateAbility
 
 use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Physical Training (original-Core printing).
-pub const CODE: &str = "01017";
+pub const CODE: CardCode = CardCode::from_static("01017");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

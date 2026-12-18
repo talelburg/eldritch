@@ -14,10 +14,10 @@
 //! the node's client box at solo or two-investigator density.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, GameState, GameStateBuilder, LocationId,
-    Owner as CardOwner,
+    CardInPlay, CardInstanceId, GameState, GameStateBuilder, LocationId, Owner as CardOwner,
 };
 use game_core::test_support::{self, location, seat};
 use wasm_bindgen::JsCast as _;

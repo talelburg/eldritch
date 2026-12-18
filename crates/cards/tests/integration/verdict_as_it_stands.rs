@@ -9,13 +9,14 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{haunted, hyperawareness, lucky, magnifying_glass, perception};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{verdict_as_it_stands, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
@@ -52,8 +53,8 @@ fn read(session: &TestSession) -> (i8, i8) {
 }
 
 /// [`read`], with `further` counted as committed.
-fn previewing(session: &TestSession, further: &[&str]) -> (i8, i8) {
-    let further: Vec<CardCode> = further.iter().map(|&code| CardCode::new(code)).collect();
+fn previewing(session: &TestSession, further: &[CardCode]) -> (i8, i8) {
+    let further: Vec<CardCode> = further.to_vec();
     let verdict = verdict_as_it_stands(session.state(), TEST_REGISTRIES.cards, &further)
         .expect("a test is in flight");
     (verdict.total, verdict.difficulty)
@@ -124,7 +125,7 @@ fn at_luckys_window(copies: usize, token: ChaosToken) -> TestSession {
 fn lucky() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: ROLAND,
-        code: CardCode::new(lucky::CODE),
+        code: lucky::CODE,
     }
 }
 

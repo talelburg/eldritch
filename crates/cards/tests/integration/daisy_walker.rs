@@ -27,6 +27,7 @@
 //! `[willpower][willpower]`, *"If this test is successful, draw 1 card."*
 
 use crate::common::lose;
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{AdditionalActionRestriction, CardFilter};
 use cards::impls::{
     daisy_walker, emergency_cache, flashlight, guts, knife, leo_de_luca, medical_texts,
@@ -37,8 +38,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, ActionsAvailable, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, CommittedIndex, DeckIndex, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, UseKind,
+    ChaosBag, ChaosToken, CommittedIndex, DeckIndex, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, UseKind,
 };
 use game_core::test_support::{
     self, seat, uses, AnyKind, BoardLookup as _, CardSetup, Printed, Seat, TestSession,
@@ -74,8 +75,8 @@ fn board(investigator: impl Into<Seat<AnyKind>>) -> TestSession {
 
 /// Activate the first printed ability of `code`, in play under Daisy, and
 /// check the engine took it.
-fn activate(session: TestSession, code: &str) -> TestSession {
-    let session = session.activate(INV, code, 0);
+fn activate(session: TestSession, code: &CardCode) -> TestSession {
+    let session = session.activate(INV, code.clone(), 0);
     assert_eq!(session.rejection(), None, "activating {code}");
     session
 }
@@ -130,7 +131,7 @@ fn a_tome_ability_leaves_the_three_standard_actions() {
         }
     );
 
-    let session = activate(session, old_book_of_lore::CODE);
+    let session = activate(session, &old_book_of_lore::CODE);
     assert_eq!(
         available(session.state()),
         ActionsAvailable {
@@ -164,7 +165,7 @@ fn three_basic_actions_leave_only_the_tome_action() {
 #[test]
 fn old_book_of_lore_is_paid_by_her_additional_action() {
     let session = board(daisy().in_play([old_book_of_lore::CODE]));
-    let session = activate(session, old_book_of_lore::CODE);
+    let session = activate(session, &old_book_of_lore::CODE);
     assert_eq!(standard_actions(session.state()), 3);
     assert_no_event!(session.events(), Event::ActionsRemainingChanged { .. });
     assert_eq!(actions(session.state()), 3);
@@ -174,7 +175,7 @@ fn old_book_of_lore_is_paid_by_her_additional_action() {
 #[test]
 fn medical_texts_is_paid_by_her_additional_action() {
     let session = board(daisy().in_play([medical_texts::CODE]));
-    let session = activate(session, medical_texts::CODE);
+    let session = activate(session, &medical_texts::CODE);
     assert_eq!(standard_actions(session.state()), 3);
     assert_no_event!(session.events(), Event::ActionsRemainingChanged { .. });
 }
@@ -184,11 +185,11 @@ fn medical_texts_is_paid_by_her_additional_action() {
 #[test]
 fn a_second_tome_activation_costs_a_standard_action() {
     let session = board(daisy().in_play([old_book_of_lore::CODE, medical_texts::CODE]));
-    let session = take_first_searched(activate(session, old_book_of_lore::CODE));
+    let session = take_first_searched(activate(session, &old_book_of_lore::CODE));
     session.assert_at_turn_menu(INV);
     assert_eq!(standard_actions(session.state()), 3);
 
-    let session = activate(session, medical_texts::CODE);
+    let session = activate(session, &medical_texts::CODE);
     assert_eq!(standard_actions(session.state()), 2);
 }
 
@@ -215,7 +216,7 @@ fn a_basic_action_costs_a_standard_action() {
 #[test]
 fn a_non_tome_action_ability_costs_a_standard_action() {
     let session = board(daisy().in_play([(flashlight::CODE, uses(UseKind::Supplies, 3))]));
-    let session = activate(session, flashlight::CODE);
+    let session = activate(session, &flashlight::CODE);
     assert_eq!(standard_actions(session.state()), 2);
 }
 
@@ -247,7 +248,7 @@ fn losing_two_actions_leaves_one_standard_and_hers() {
     assert_eq!(standard_actions(session.state()), 1);
     assert_eq!(actions(session.state()), 2);
 
-    let session = activate(session, old_book_of_lore::CODE);
+    let session = activate(session, &old_book_of_lore::CODE);
     assert_eq!(standard_actions(session.state()), 1, "hers paid for it");
 }
 
@@ -269,7 +270,7 @@ fn anchors(state: &GameState) -> (OptionTarget, OptionTarget) {
 fn a_tome_activation_with_leo_in_play_asks_which_additional_action_to_use() {
     let session = activate(
         board(daisy().in_play([leo_de_luca::CODE, old_book_of_lore::CODE])),
-        old_book_of_lore::CODE,
+        &old_book_of_lore::CODE,
     );
     let (hers, leos) = anchors(session.state());
     assert_eq!(session.offered_at(&hers), 1);
@@ -285,7 +286,7 @@ fn a_tome_activation_with_leo_in_play_asks_which_additional_action_to_use() {
 fn choosing_hers_keeps_leos_for_a_non_tome_action() {
     let session = activate(
         board(daisy().in_play([leo_de_luca::CODE, old_book_of_lore::CODE])),
-        old_book_of_lore::CODE,
+        &old_book_of_lore::CODE,
     );
     let (hers, _) = anchors(session.state());
     let session = take_first_searched(session.pick(hers));
@@ -308,7 +309,7 @@ fn choosing_leos_keeps_hers_for_a_second_tome_activation() {
             old_book_of_lore::CODE,
             medical_texts::CODE,
         ])),
-        old_book_of_lore::CODE,
+        &old_book_of_lore::CODE,
     );
     let (_, leos) = anchors(session.state());
     let session = take_first_searched(session.pick(leos));
@@ -316,7 +317,7 @@ fn choosing_leos_keeps_hers_for_a_second_tome_activation() {
     assert_eq!(standard_actions(session.state()), 3);
     assert_eq!(actions(session.state()), 4);
 
-    let session = activate(session, medical_texts::CODE);
+    let session = activate(session, &medical_texts::CODE);
     assert_eq!(standard_actions(session.state()), 3, "hers paid for it");
 }
 
@@ -330,7 +331,7 @@ fn a_non_tome_action_with_leo_in_play_uses_his_without_asking() {
     assert_eq!(standard_actions(session.state()), 3);
     assert_eq!(actions(session.state()), 4);
 
-    let session = take_first_searched(activate(session, old_book_of_lore::CODE));
+    let session = take_first_searched(activate(session, &old_book_of_lore::CODE));
     session.assert_at_turn_menu(INV);
     assert_eq!(
         standard_actions(session.state()),
@@ -450,13 +451,6 @@ fn the_elder_sign_counts_a_tome_that_is_a_weakness() {
 
     session.assert_at_turn_menu(INV);
     let daisy = &session.state().investigators[&INV];
-    assert_eq!(
-        daisy.threat_area[0].code,
-        CardCode::new(the_necronomicon::CODE)
-    );
-    assert_eq!(
-        daisy.hand,
-        [CardCode::new(knife::CODE)],
-        "one Tome, one draw"
-    );
+    assert_eq!(daisy.threat_area[0].code, the_necronomicon::CODE);
+    assert_eq!(daisy.hand, [knife::CODE], "one Tome, one draw");
 }

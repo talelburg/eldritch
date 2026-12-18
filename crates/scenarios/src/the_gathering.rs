@@ -24,7 +24,7 @@
 //! TODO(#766): apply what each ending means. The trauma, the campaign log, and
 //! Lita Chantler at R1 are campaign machinery, and the cards record each gap.
 
-use card_dsl::card_data::CardKind;
+use card_dsl::card_data::{CardCode, CardKind};
 use card_dsl::dsl::{self, IntExpr, InvestigatorTarget, TokenOutcome};
 use cards::codes;
 use cards::generated::traits::GHOUL;
@@ -35,7 +35,7 @@ use cards::impls::{
 };
 use game_core::event::Event;
 use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioId, ScenarioModule, SymbolCtx};
-use game_core::state::{Act, Agenda, CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder};
+use game_core::state::{Act, Agenda, ChaosBag, ChaosToken, GameState, GameStateBuilder};
 
 /// The encounter-deck card codes for The Gathering, grouped by the six
 /// encounter sets the campaign guide gathers (Night of the Zealot guide
@@ -50,7 +50,7 @@ use game_core::state::{Act, Agenda, CardCode, ChaosBag, ChaosToken, GameState, G
 /// (`01116`) and Lita Chantler (`01117`) are set aside, and the scenario's
 /// structural cards (reference `01104`, acts, agendas, locations) are not
 /// encounter cards — none appear here.
-const ENCOUNTER_DECK_CODES: &[&str] = &[
+const ENCOUNTER_DECK_CODES: &[CardCode] = &[
     // The Gathering (own set) — encounter enemies only (Ghoul Priest +
     // Lita are set aside).
     codes::FLESH_EATER,
@@ -76,9 +76,9 @@ const ENCOUNTER_DECK_CODES: &[&str] = &[
 /// encounter deck holds) from the corpus. Encounter cards are enemies or
 /// treacheries; anything else here is a coding error in
 /// [`ENCOUNTER_DECK_CODES`].
-fn encounter_quantity(code: &str) -> u8 {
+fn encounter_quantity(code: &CardCode) -> u8 {
     match cards::REGISTRY
-        .metadata_for(&CardCode::new(code))
+        .metadata_for(code)
         .expect("encounter card in corpus")
         .kind
     {
@@ -216,12 +216,12 @@ pub fn setup() -> GameState {
     // scenario looks up each card's metadata in the corpus and hands it to
     // the engine; stats (shroud/clues) come from the metadata. The Study
     // starts in play (isolated — Act 1 is "trapped in the Study").
-    let meta = |code: &str| {
+    let meta = |code: &CardCode| {
         cards::REGISTRY
-            .metadata_for(&CardCode::new(code))
+            .metadata_for(code)
             .expect("Gathering card in corpus")
     };
-    let study = state.add_location(meta(codes::STUDY));
+    let study = state.add_location(meta(&codes::STUDY));
     state.starting_location = Some(study);
 
     // Set aside by code only, in one zone: the Hallway hub +
@@ -240,7 +240,7 @@ pub fn setup() -> GameState {
         codes::GHOUL_PRIEST,
         lita_chantler::CODE,
     ] {
-        state.add_set_aside_card(meta(code));
+        state.add_set_aside_card(meta(&code));
     }
 
     // Act deck 01108 -> 01109 -> 01110. Clue thresholds read from the
@@ -260,7 +260,7 @@ pub fn setup() -> GameState {
     // the agendas' own `AgendaAdvanced` forced abilities (cards::whats_going_on,
     // cards::rise_of_the_ghouls).
     state.act_deck = [trapped::CODE, the_barrier::CODE, what_have_you_done::CODE]
-        .map(|code| Act::from_metadata(meta(code)).expect("Gathering act code is an act"))
+        .map(|code| Act::from_metadata(meta(&code)).expect("Gathering act code is an act"))
         .into();
 
     // Agenda deck 01105 -> 01106 -> 01107. Doom thresholds read from the
@@ -272,7 +272,7 @@ pub fn setup() -> GameState {
         rise_of_the_ghouls::CODE,
         theyre_getting_out::CODE,
     ]
-    .map(|code| Agenda::from_metadata(meta(code)).expect("Gathering agenda code is an agenda"))
+    .map(|code| Agenda::from_metadata(meta(&code)).expect("Gathering agenda code is an agenda"))
     .into();
 
     // Encounter deck: each gathered set's enemy/treachery cards at their
@@ -281,9 +281,9 @@ pub fn setup() -> GameState {
     // (Rules Reference: the encounter deck is shuffled at setup), so this
     // seeding order isn't load-bearing for play — only for replay determinism
     // before the shuffle.
-    for &code in ENCOUNTER_DECK_CODES {
+    for code in ENCOUNTER_DECK_CODES {
         for _ in 0..encounter_quantity(code) {
-            state.encounter_deck.push_back(CardCode(code.into()));
+            state.encounter_deck.push_back(code.clone());
         }
     }
 
@@ -352,16 +352,13 @@ mod tests {
         // In play: only the Study (Act-1 board).
         assert_eq!(s.locations.len(), 1);
         let study = &s.locations[&s.starting_location.unwrap()];
-        assert_eq!(study.code, CardCode(codes::STUDY.into()));
+        assert_eq!(study.code, codes::STUDY);
         assert!(study.connections.is_empty(), "Study is isolated");
         // Set aside: the four rooms, the Ghoul Priest and Lita Chantler,
         // codes only. No LocationId is minted for a room until it enters play,
         // and no CardInstanceId for Lita until she is put into play.
         assert_eq!(
-            s.set_aside_cards
-                .iter()
-                .map(|c| c.as_str().to_owned())
-                .collect::<Vec<_>>(),
+            s.set_aside_cards,
             [
                 codes::HALLWAY,
                 attic::CODE,
@@ -404,7 +401,7 @@ mod tests {
     #[test]
     fn act_three_advances_on_objective_not_clues() {
         let s = setup();
-        assert_eq!(s.act_deck[2].code.as_str(), what_have_you_done::CODE);
+        assert_eq!(s.act_deck[2].code, what_have_you_done::CODE);
         assert_eq!(
             s.act_deck[2].printed_clues, None,
             "01110 advances on Ghoul-Priest-defeat, not clues"
@@ -419,7 +416,7 @@ mod tests {
     #[test]
     fn setup_seeds_act_and_agenda_decks_ending_in_their_terminal_cards() {
         let s = setup();
-        let act_codes: Vec<_> = s.act_deck.iter().map(|a| a.code.as_str()).collect();
+        let act_codes: Vec<_> = s.act_deck.iter().map(|a| a.code.clone()).collect();
         assert_eq!(
             act_codes,
             [trapped::CODE, the_barrier::CODE, what_have_you_done::CODE]
@@ -437,7 +434,7 @@ mod tests {
         // guide's Resolution 1, the house burning — is the card's own assertion,
         // in `cards::what_have_you_done`.
 
-        let agenda_codes: Vec<_> = s.agenda_deck.iter().map(|a| a.code.as_str()).collect();
+        let agenda_codes: Vec<_> = s.agenda_deck.iter().map(|a| a.code.clone()).collect();
         assert_eq!(
             agenda_codes,
             [
@@ -492,9 +489,9 @@ mod tests {
     #[test]
     fn setup_assembles_encounter_deck_from_the_six_sets() {
         let state = setup();
-        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut counts: BTreeMap<&CardCode, usize> = BTreeMap::new();
         for code in &state.encounter_deck {
-            *counts.entry(code.as_str()).or_default() += 1;
+            *counts.entry(code).or_default() += 1;
         }
         let expected = [
             (codes::FLESH_EATER, 1usize),
@@ -513,7 +510,7 @@ mod tests {
         let mut total = 0;
         for (code, qty) in expected {
             assert_eq!(
-                counts.get(code).copied().unwrap_or(0),
+                counts.get(&code).copied().unwrap_or(0),
                 qty,
                 "count of {code}"
             );
@@ -526,15 +523,11 @@ mod tests {
         );
         // Set-aside cards are NOT shuffled into the encounter deck.
         assert!(
-            !state
-                .encounter_deck
-                .contains(&CardCode(codes::GHOUL_PRIEST.into())),
+            !state.encounter_deck.contains(&codes::GHOUL_PRIEST),
             "Ghoul Priest (01116) is set aside",
         );
         assert!(
-            !state
-                .encounter_deck
-                .contains(&CardCode(lita_chantler::CODE.into())),
+            !state.encounter_deck.contains(&lita_chantler::CODE),
             "Lita Chantler (01117) is set aside",
         );
     }

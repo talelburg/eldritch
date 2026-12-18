@@ -14,8 +14,8 @@ use cards::impls::backstab;
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind,
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind,
 };
 use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_no_event};
@@ -90,7 +90,7 @@ fn the_attack_tests_agility_against_fight_and_deals_two_extra_damage() {
     assert_no_event!(session.events(), Event::DamagePlacedOnInvestigator { .. });
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(backstab::CODE)]
+        vec![backstab::CODE]
     );
 }
 

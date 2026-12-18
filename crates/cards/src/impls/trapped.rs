@@ -41,6 +41,7 @@
 //! rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{EngineOutcome, NativeCx};
@@ -50,7 +51,7 @@ use crate::codes;
 use crate::impls::{attic, cellar, parlor};
 
 /// `ArkhamDB` code for Act 1, "Trapped".
-pub const CODE: &str = "01108";
+pub const CODE: CardCode = CardCode::from_static("01108");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord =
@@ -61,7 +62,7 @@ pub const CARD: CardRecord =
 /// Hallway, Cellar, Attic, and Parlor."* The order is cosmetic: each room's
 /// connections are wired from the scenario's layout as it enters, and a
 /// connection is made by whichever of its two endpoints enters second.
-const OTHER_ROOMS: [&str; 3] = [cellar::CODE, attic::CODE, parlor::CODE];
+const OTHER_ROOMS: [CardCode; 3] = [cellar::CODE, attic::CODE, parlor::CODE];
 
 /// Native-effect tag for this act's reverse board build.
 const BOARD_BUILD: &str = "01108:board-build";
@@ -87,16 +88,14 @@ fn board_build(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     for code in [codes::HALLWAY].into_iter().chain(OTHER_ROOMS) {
         if !cx
             .state()
-            .set_aside_cards
-            .iter()
-            .any(|c| c.as_str() == code)
+            .set_aside_cards.contains(&code)
         {
             return EngineOutcome::Rejected {
                 reason: format!("01108 board-build: {code} is not set aside").into(),
             };
         }
     }
-    let Some(study) = evaluator::location_id_by_code(cx.state(), codes::STUDY) else {
+    let Some(study) = evaluator::location_id_by_code(cx.state(), &codes::STUDY) else {
         return EngineOutcome::Rejected {
             reason: format!("01108 board-build: no in-play Study ({})", codes::STUDY).into(),
         };
@@ -104,12 +103,12 @@ fn board_build(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     // Put the set-aside rooms into play; each mints its id and wires its
     // printed connections to the rooms already there. The Hallway's id is
     // kept: it is where every investigator is placed.
-    let dest = match cx.put_set_aside_location_into_play(codes::HALLWAY) {
+    let dest = match cx.put_set_aside_location_into_play(&codes::HALLWAY) {
         Ok(id) => id,
         Err(reason) => return EngineOutcome::Rejected { reason },
     };
     for code in OTHER_ROOMS {
-        if let Err(reason) = cx.put_set_aside_location_into_play(code) {
+        if let Err(reason) = cx.put_set_aside_location_into_play(&code) {
             return EngineOutcome::Rejected { reason };
         }
     }

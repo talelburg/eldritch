@@ -3,11 +3,10 @@
 //!
 //! The probe is local to this file, per ADR 0016.
 
-use card_dsl::card_data::CardKind;
+use card_dsl::card_data::{CardCode, CardKind};
 use card_dsl::dsl::{self, InvestigatorTarget};
 use cards::impls::holy_rosary;
 use cards::TEST_REGISTRY;
-use game_core::state::CardCode;
 use game_core::test_support::{test_card_metadata, MockRegistry, TEST_INV};
 
 /// A probe treachery with one free `[action]`: gain 1 resource.
@@ -34,10 +33,10 @@ fn a_mock_over_the_corpus_serves_a_real_card_and_a_probe() {
         })
         .over(&TEST_REGISTRY);
 
-    let rosary = CardCode::new(holy_rosary::CODE);
+    let rosary = holy_rosary::CODE;
     assert_eq!(
-        cards.metadata_for(&rosary).map(|meta| meta.code.as_str()),
-        Some(holy_rosary::CODE),
+        cards.metadata_for(&rosary).map(|meta| &meta.code),
+        Some(&holy_rosary::CODE),
         "the real card's metadata falls through to the corpus"
     );
     assert_eq!(

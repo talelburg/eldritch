@@ -27,7 +27,7 @@
 
 use std::borrow::Cow;
 
-use card_dsl::card_data::{CardMetadata, CardType};
+use card_dsl::card_data::{CardCode, CardMetadata, CardType};
 use card_dsl::dsl::{Ability, ActionDesignator, Cost, Effect, Trigger, UsageLimit};
 
 use crate::card_registry::CardRegistry;
@@ -36,8 +36,8 @@ use crate::engine::dispatch::{abilities, hand_discard_cost};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::{abilities_in_effect, ability_source, board, Cx};
 use crate::state::{
-    AbilitySource, CandidateSource, CardCode, DamageSource, GameState, Investigator,
-    InvestigatorId, ResolutionCandidate, Status, UsageClock,
+    AbilitySource, CandidateSource, DamageSource, GameState, Investigator, InvestigatorId,
+    ResolutionCandidate, Status, UsageClock,
 };
 
 /// Which path is asking. The kind decides which of the gate's checks apply

@@ -1,6 +1,8 @@
 //! The driver of the `AdvanceReverse` continuation frame, which advances an
 //! act or agenda resumably (see the `Continuation::AdvanceReverse` doc).
 
+use card_dsl::card_data::CardCode;
+
 use crate::action::InputResponse;
 use crate::engine::dispatch::emit;
 use crate::engine::dispatch::emit::TimingEvent;
@@ -8,7 +10,7 @@ use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::{board, Cx};
 use crate::event::Event;
-use crate::state::{AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode};
+use crate::state::{AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger};
 
 fn advanced_event(deck: AdvanceDeck, from: usize) -> Event {
     match deck {
@@ -170,12 +172,13 @@ fn resume_owned(
 
 #[cfg(test)]
 mod tests {
+    use card_dsl::card_data::CardCode;
+
     use super::*;
     use crate::engine::{dispatch, InputKind};
     use crate::scenario::{ResolutionId, ScenarioEnding};
     use crate::state::{
-        AdvanceDeck, AdvanceStep, AdvanceTrigger, CardCode, Continuation, GameState,
-        GameStateBuilder,
+        AdvanceDeck, AdvanceStep, AdvanceTrigger, Continuation, GameState, GameStateBuilder,
     };
     use crate::test_support::{
         self, act, agenda, objective_act, StagedAgenda, TestSession, TEST_REGISTRIES,
@@ -202,7 +205,7 @@ mod tests {
         state.continuations.push(AdvanceReverseFrame {
             deck: AdvanceDeck::Agenda,
             from: 0,
-            leaving_code: CardCode("_a1".into()),
+            leaving_code: CardCode::new("_a1"),
             step: AdvanceStep::Announce,
             trigger: AdvanceTrigger::Forced,
         });
@@ -221,7 +224,7 @@ mod tests {
         state.continuations.push(AdvanceReverseFrame {
             deck: AdvanceDeck::Act,
             from: 0,
-            leaving_code: CardCode("_c1".into()),
+            leaving_code: CardCode::new("_c1"),
             step: AdvanceStep::Announce,
             trigger,
         });

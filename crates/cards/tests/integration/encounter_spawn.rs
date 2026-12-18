@@ -47,8 +47,7 @@ use cards::impls::attic;
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner,
-    Phase,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner, Phase,
 };
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
@@ -115,9 +114,9 @@ fn revealing_flesh_eater_spawns_at_the_attic_engaged_with_drawer() {
         session.events(),
         Event::CardRevealed { card_type, code, .. }
             if *card_type == CardType::Enemy
-                && *code == CardCode::new(codes::FLESH_EATER),
+                && *code == codes::FLESH_EATER,
         Event::EnemySpawned { code, location, engaged_with, .. }
-            if *code == CardCode::new(codes::FLESH_EATER)
+            if *code == codes::FLESH_EATER
                 && *location == attic
                 && *engaged_with == Some(INV),
         Event::EnemyEngaged { investigator, .. }
@@ -138,15 +137,13 @@ fn revealing_flesh_eater_spawns_at_the_attic_engaged_with_drawer() {
     // Enemy is NOT in encounter_discard (enemies stay in play; only
     // treacheries discard after Revelation).
     assert!(
-        !state
-            .encounter_discard
-            .contains(&CardCode::new(codes::FLESH_EATER)),
+        !state.encounter_discard.contains(&codes::FLESH_EATER),
         "spawned enemy must not appear in encounter_discard",
     );
 
     // Sanity: the Attic's code is what spawn_enemy looked up.
     let loc = state.locations.get(&attic).unwrap();
-    assert_eq!(loc.code, CardCode::new(attic::CODE));
+    assert_eq!(loc.code, attic::CODE);
 }
 
 #[test]

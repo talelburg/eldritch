@@ -7,6 +7,7 @@
 
 use std::fmt;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Ability;
 
 use crate::card_registry::CardRegistry;
@@ -17,7 +18,7 @@ use crate::engine::dispatch::{act_agenda, choice, legality};
 use crate::engine::outcome::OptionTarget;
 use crate::engine::{abilities_in_effect, ability_source, board};
 use crate::state::{
-    AbilityAddress, AbilitySource, CandidateSource, CardCode, CardInstanceId, EnemyId, GameState,
+    AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, EnemyId, GameState,
     Investigator, InvestigatorId, InvestigatorTurnFrame, LocationId,
 };
 

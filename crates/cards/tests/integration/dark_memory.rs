@@ -20,6 +20,7 @@
 //!
 //! Beat Cop 01018 is an ally with 2 sanity.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     beat_cop, dark_memory, emergency_cache, flashlight, frozen_in_fear, guts, knife,
     manual_dexterity, overpower, perception, rise_of_the_ghouls, unexpected_courage,
@@ -29,7 +30,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget, PickCount};
 use game_core::event::Event;
-use game_core::state::{CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId};
+use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId};
 use game_core::test_support::{seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 
@@ -38,10 +39,10 @@ const INV2: InvestigatorId = InvestigatorId(2);
 const INV3: InvestigatorId = InvestigatorId(3);
 
 /// Investigator 1's open turn, three seats, investigator 1 holding `hand`.
-fn turn_holding(hand: &[&str]) -> TestSession {
+fn turn_holding(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand(hand.iter().copied()))
+        .with_seat(seat(1).hand(hand.iter().cloned()))
         .with_seat(seat(2))
         .with_seat(seat(3))
         .open_turn(INV)
@@ -49,7 +50,7 @@ fn turn_holding(hand: &[&str]) -> TestSession {
 }
 
 /// The Gathering's agendas, What's Going On?! 01105 (threshold 3) first.
-const AGENDAS: [&str; 2] = [whats_going_on::CODE, rise_of_the_ghouls::CODE];
+const AGENDAS: [CardCode; 2] = [whats_going_on::CODE, rise_of_the_ghouls::CODE];
 
 /// Investigator 1's open turn, solo, holding only Dark Memory with the 2
 /// resources it costs, and 01105 current with `doom` on it.
@@ -74,7 +75,7 @@ fn playing_dark_memory_places_one_doom_on_the_current_agenda() {
     let inv = &state.investigators[&INV];
     assert_eq!(inv.resources, 0, "it costs 2");
     assert!(inv.hand.is_empty());
-    assert_eq!(inv.discard, vec![CardCode::new(dark_memory::CODE)]);
+    assert_eq!(inv.discard, vec![dark_memory::CODE]);
 }
 
 #[test]
@@ -102,7 +103,7 @@ fn holding_dark_memory_at_the_end_of_your_turn_deals_two_horror() {
     assert_eq!(inv.horror(), 2, "the forced ability takes 2 horror");
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(dark_memory::CODE)],
+        vec![dark_memory::CODE],
         "revealing it does not discard it: it stays in hand",
     );
     assert_event!(
@@ -175,13 +176,13 @@ fn dark_memory_beside_another_end_of_turn_forced_ability_fires_in_place() {
         .take(&TurnAction::EndTurn)
         .pick(OptionTarget::HandCardByCode {
             investigator: INV,
-            code: CardCode::new(dark_memory::CODE),
+            code: dark_memory::CODE,
         });
 
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.horror(), 2);
     assert_eq!(inv.resources, 2, "Dark Memory was not played");
-    assert_eq!(inv.hand, vec![CardCode::new(dark_memory::CODE)]);
+    assert_eq!(inv.hand, vec![dark_memory::CODE]);
     assert_eq!(session.state().agenda_doom, 0);
     assert_no_event!(session.events(), Event::PlayCommenced { .. });
 
@@ -199,7 +200,7 @@ fn dark_memory_beside_another_end_of_turn_forced_ability_fires_in_place() {
 // ---------------------------------------------------------------------------
 
 /// The neutral Core events and skills 01086–01093, none a weakness.
-const FILLER: [&str; 8] = [
+const FILLER: [CardCode; 8] = [
     knife::CODE,
     flashlight::CODE,
     emergency_cache::CODE,
@@ -211,17 +212,17 @@ const FILLER: [&str; 8] = [
 ];
 
 /// Step 4.5's hand-size check, solo, investigator 1 holding `hand`.
-fn ending_upkeep_holding(hand: &[&str]) -> TestSession {
+fn ending_upkeep_holding(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand(hand.iter().copied()))
+        .with_seat(seat(1).hand(hand.iter().cloned()))
         .ending_upkeep_phase()
         .session()
 }
 
 /// The eight filler cards plus Dark Memory: nine cards, one over the cap.
-fn filler_and_dark_memory() -> Vec<&'static str> {
-    FILLER.iter().copied().chain([dark_memory::CODE]).collect()
+fn filler_and_dark_memory() -> Vec<CardCode> {
+    FILLER.into_iter().chain([dark_memory::CODE]).collect()
 }
 
 /// `INV`'s hand card at `hand_index`.
@@ -252,8 +253,8 @@ fn the_hand_size_discard_takes_a_non_weakness_and_keeps_dark_memory() {
     session.assert_at_encounter_draw();
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.hand.len(), 8);
-    assert!(inv.hand.contains(&CardCode::new(dark_memory::CODE)));
-    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
+    assert!(inv.hand.contains(&dark_memory::CODE));
+    assert_eq!(inv.discard, vec![knife::CODE]);
 }
 
 #[test]
@@ -294,6 +295,6 @@ fn an_overflow_partly_of_weaknesses_discards_only_the_non_weaknesses() {
     let session = session.choose_from_hand(&[knife::CODE]);
     session.assert_at_encounter_draw();
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(dark_memory::CODE); 9]);
-    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
+    assert_eq!(inv.hand, vec![dark_memory::CODE; 9]);
+    assert_eq!(inv.discard, vec![knife::CODE]);
 }

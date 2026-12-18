@@ -44,6 +44,7 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{ActionClass, ActionDesignator, AdditionalActionRestriction, Effect};
 
 use crate::action::InputResponse;
@@ -59,8 +60,8 @@ use crate::engine::{abilities_in_effect, board, evaluator, Cx};
 use crate::event::Event;
 use crate::state::{
     AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume,
-    AdditionalActionChoiceFrame, AdditionalActionGrant, CardCode, CardInstanceId, GameState,
-    InvestigatorId, Status,
+    AdditionalActionChoiceFrame, AdditionalActionGrant, CardInstanceId, GameState, InvestigatorId,
+    Status,
 };
 
 /// What kind of action is being taken: one of the seven basic actions

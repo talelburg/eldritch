@@ -7,8 +7,9 @@
 //! one control's behaviour in isolation.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::EngineOutcome;
-use game_core::state::{CardCode, GameState, GameStateBuilder};
+use game_core::state::{GameState, GameStateBuilder};
 use game_core::test_support;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;

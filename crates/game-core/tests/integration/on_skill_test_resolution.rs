@@ -9,15 +9,14 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, Class, SkillIcons, Slot};
+use card_dsl::card_data::{CardCode, CardKind, Class, SkillIcons, Slot};
 use card_dsl::dsl::{self, InvestigatorTarget, LocationTarget, ModifierScope, Stat, TestOutcome};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, CommittedIndex, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind,
+    ChaosBag, ChaosToken, CommittedIndex, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, MockRegistry, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
@@ -26,30 +25,30 @@ use game_core::{assert_event, assert_event_count, assert_no_event};
 /// the tested location. The Deduction-shape (without kind narrowing,
 /// which the trigger doesn't yet support and the consumer card will
 /// add via an `If` over a kind condition).
-const BONUS_CLUE_SUCCESS: &str = "MOCK-OSR-S";
+const BONUS_CLUE_SUCCESS: CardCode = CardCode::from_static("MOCK-OSR-S");
 
 /// Mock: failure-gated mirror.
-const BONUS_CLUE_FAILURE: &str = "MOCK-OSR-F";
+const BONUS_CLUE_FAILURE: CardCode = CardCode::from_static("MOCK-OSR-F");
 
 /// Mock: a constant +1 intellect modifier (passive, not a resolution
 /// trigger) PLUS a success-gated `OnSkillTestResolution`. Exercises
 /// the inner trigger-filter inside `collect_result_contributions`:
 /// the constant ability must NOT fire as a resolution trigger.
-const MIXED_TRIGGERS: &str = "MOCK-OSR-MIXED";
+const MIXED_TRIGGERS: CardCode = CardCode::from_static("MOCK-OSR-MIXED");
 
 /// Mock: a success-gated result **modifier** gaining 1 resource. Gaining a
 /// resource modifies nothing; the effect only makes the step that applies it
 /// visible in the event log, and its amount tells it apart from
 /// [`ADDITION_SUCCESS`]'s.
-const MODIFIER_SUCCESS: &str = "MOCK-OSR-MOD";
+const MODIFIER_SUCCESS: CardCode = CardCode::from_static("MOCK-OSR-MOD");
 
 /// Mock: a success-gated result **addition** gaining 2 resources, the
 /// counterpart of [`MODIFIER_SUCCESS`].
-const ADDITION_SUCCESS: &str = "MOCK-OSR-ADD";
+const ADDITION_SUCCESS: CardCode = CardCode::from_static("MOCK-OSR-ADD");
 
 /// Mock: `If this test fails, take 1 damage.` A failure-gated result
 /// **addition** that deals harm, which no printed card in the corpus has.
-const HARM_FAILURE: &str = "MOCK-OSR-HARM";
+const HARM_FAILURE: CardCode = CardCode::from_static("MOCK-OSR-HARM");
 
 /// An ally with 2 health, which can soak that damage.
 const SOAKER: &str = "MOCK-OSR-SOAKER";
@@ -140,10 +139,10 @@ fn registries() -> Registries {
 /// `INV`'s open turn with `hand` in hand, standing at `HERE` (3 clues), a
 /// single-`Numeric(0)` chaos bag (so token-modifier contribution is always 0),
 /// and clean pending modifiers.
-fn session_with_hand(hand: &[&str]) -> TestSession {
+fn session_with_hand(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).at(HERE).hand(hand.iter().copied()))
+        .with_seat(seat(1).at(HERE).hand(hand.iter().cloned()))
         .with_location(test_support::location(HERE).clues(3))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
@@ -153,7 +152,7 @@ fn session_with_hand(hand: &[&str]) -> TestSession {
 /// Run an Intellect plain skill test against `difficulty` from `INV`'s turn
 /// with `hand` in hand, committing `commit`. The session comes back to the
 /// turn menu.
-fn skill_test_with_commits(hand: &[&str], difficulty: i8, commit: &[&str]) -> TestSession {
+fn skill_test_with_commits(hand: &[CardCode], difficulty: i8, commit: &[CardCode]) -> TestSession {
     session_with_hand(hand)
         .test_skill(INV, SkillKind::Intellect, difficulty)
         .commit(commit)
@@ -249,7 +248,7 @@ fn uncommitted_resolution_triggered_card_does_not_fire() {
     // The uncommitted card stays in hand.
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(BONUS_CLUE_SUCCESS)]
+        vec![BONUS_CLUE_SUCCESS]
     );
 }
 

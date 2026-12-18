@@ -29,7 +29,7 @@
 //! and the RNG position on `Rejected`. So validate-first here buys a cheap,
 //! precise reason, not state safety.
 
-use card_dsl::card_data::{CardType, SkillKind};
+use card_dsl::card_data::{CardCode, CardType, SkillKind};
 use card_dsl::dsl::{
     ActionClass, ActionDesignator, CardFilter, ChoiceBranch, CmpOp, Condition, ControlStatus,
     Determination, Effect, EnemyScope, EnemySet, EnemyTarget, ForEachTargets, HarmKind, IntExpr,
@@ -59,10 +59,10 @@ use crate::engine::{Cx, NativeCx};
 use crate::event::Event;
 use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
-    AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardCode, CardInstanceId,
-    Continuation, DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectOrigin,
-    EffectPrompt, EmitStep, EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId,
-    Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest, Status,
+    AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardInstanceId, Continuation,
+    DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectOrigin, EffectPrompt, EmitStep,
+    EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId, Owner, PlayFromHandFrame,
+    RecordedModifier, ResolvedTest, Status,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
@@ -1152,7 +1152,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             threat_area::put_into_threat_area(
                 cx,
                 eval_ctx.controller,
-                CardCode::new(code.clone()),
+                code.clone(),
                 owner,
                 *clues,
                 *horror,
@@ -1726,10 +1726,10 @@ fn discard_self(cx: &mut Cx, eval_ctx: &EvalContext) -> EngineOutcome {
 /// Lita sits in `Location::cards_at_location`, and false the instant her Parley
 /// moves her into a player's `cards_in_play`.
 #[must_use]
-pub(crate) fn card_control_status(state: &GameState, code: &str) -> ControlStatus {
-    let controlled = board::walk(state).iter().any(|card| {
-        matches!(card.placement, Placement::PlayArea(_)) && card.code().as_str() == code
-    });
+pub(crate) fn card_control_status(state: &GameState, code: &CardCode) -> ControlStatus {
+    let controlled = board::walk(state)
+        .iter()
+        .any(|card| matches!(card.placement, Placement::PlayArea(_)) && card.code() == code);
     if controlled {
         ControlStatus::ByAPlayer
     } else {
@@ -3092,11 +3092,11 @@ pub fn pending_action_surcharge(
 /// no in-play location carries it. Public so card-local
 /// [`Effect::Native`] handlers can resolve a board location by its
 /// printed code.
-pub fn location_id_by_code(state: &GameState, code: &str) -> Option<LocationId> {
+pub fn location_id_by_code(state: &GameState, code: &CardCode) -> Option<LocationId> {
     state
         .locations
         .iter()
-        .find(|(_, loc)| loc.code.as_str() == code)
+        .find(|(_, loc)| loc.code == *code)
         .map(|(id, _)| *id)
 }
 

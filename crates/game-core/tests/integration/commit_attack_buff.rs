@@ -12,7 +12,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{self, TestOutcome};
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
@@ -25,11 +25,11 @@ use game_core::state::{
 use game_core::test_support::{self, seat, MockRegistry, TestSession};
 
 /// Mock skill: combat icon + a result modifier, `that attack deals +1 damage`.
-const SKILL: &str = "VBLOW-MOCK";
+const SKILL: CardCode = CardCode::from_static("VBLOW-MOCK");
 
 fn skill_metadata() -> CardMetadata {
     CardMetadata {
-        code: SKILL.to_owned(),
+        code: SKILL,
         name: "Mock Vicious Blow".to_owned(),
         traits: vec!["Practiced".to_owned()],
         text: Some(
@@ -95,7 +95,7 @@ fn board() -> GameStateBuilder {
 
 /// Fight the Ghoul, committing `commit` to the test. The attack resolves back
 /// to the turn menu.
-fn fight_committing(commit: &[&str]) -> TestSession {
+fn fight_committing(commit: &[CardCode]) -> TestSession {
     let session = board()
         .session()
         .take(&TurnAction::Fight {

@@ -38,6 +38,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, InvestigatorTarget};
 use cards::impls::{
     beat_cop, blinding_light, emergency_cache, first_aid, flashlight, machete, magnifying_glass,
@@ -59,7 +60,7 @@ use game_core::test_support::{
 
 /// A probe whose only property is an activated ability costing two actions:
 /// *"\[action\]\[action\]: gain 1 resource."*
-const TWO_ACTION_PROBE: &str = "_aoo_two_action";
+const TWO_ACTION_PROBE: CardCode = CardCode::from_static("_aoo_two_action");
 
 // First Aid (01019), a Guardian asset with no Revelation. It is the one card in
 // the deck, so the Draw row draws something real without the empty-deck
@@ -134,7 +135,7 @@ fn board(seated: fn(Seat) -> Seat) -> GameState {
 #[derive(Clone)]
 enum Take {
     Action(TurnAction),
-    Activate { code: &'static str, index: u8 },
+    Activate { code: CardCode, index: u8 },
 }
 
 impl Take {
@@ -143,7 +144,7 @@ impl Take {
             Self::Action(action) => action.clone(),
             Self::Activate { code, index } => TurnAction::ActivateAbility {
                 investigator: INV,
-                source: AbilitySource::InPlay(state.in_play(INV, *code)),
+                source: AbilitySource::InPlay(state.in_play(INV, code.clone())),
                 address: AbilityAddress::Printed(*index),
             },
         }

@@ -2,6 +2,7 @@
 //! real card registry (Ghoul metadata) + the scenario module, both named by
 //! `scenarios::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{attic, beat_cop, cellar, guard_dog};
 use game_core::engine::enumerate::TurnAction;
@@ -9,8 +10,8 @@ use game_core::engine::{ApplyResult, EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::scenario::ScenarioId;
 use game_core::state::{
-    CardCode, CardInstanceId, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, TokenResolution,
+    CardInstanceId, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, TokenResolution,
 };
 use game_core::test_support::{
     self, act, enemy, location, seat, BoardLookup as _, Printed, Share, StagedLocation, TestSession,
@@ -24,10 +25,10 @@ const HERE: LocationId = LocationId(1);
 /// `INV`'s open turn in a Gathering game at the Study `HERE`, with `ghouls`
 /// Ghoul Minions there, `in_play` in the play area, and a chaos bag holding
 /// only `token`.
-fn gathering_board(token: ChaosToken, ghouls: u8, in_play: &[&str]) -> GameState {
+fn gathering_board(token: ChaosToken, ghouls: u8, in_play: &[CardCode]) -> GameState {
     let mut builder = GameStateBuilder::new()
         .with_registries(scenarios::TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
+        .with_seat(seat(1).at(HERE).in_play(in_play.iter().cloned()))
         .with_location(location(HERE))
         .with_chaos_bag(ChaosBag::new([token]))
         .with_scenario_id(ScenarioId::new(the_gathering::ID));
@@ -300,7 +301,7 @@ fn an_ally_killed_by_the_symbol_damage_does_not_contribute_at_st5() {
         inv.cards_in_play,
     );
     assert!(
-        inv.discard.contains(&CardCode::new(beat_cop::CODE)),
+        inv.discard.contains(&beat_cop::CODE),
         "the discarded Beat Cop is in the discard pile; discard: {:?}",
         inv.discard,
     );
@@ -396,15 +397,13 @@ fn advance_to_resolution(state: GameState) -> ApplyResult {
 fn cleared_revealed_victory_location_enters_victory_display() {
     let r = advance_to_resolution(resolvable_state_with_attic(true, 0));
     assert!(
-        r.state
-            .victory_display
-            .contains(&CardCode::new(attic::CODE)),
+        r.state.victory_display.contains(&attic::CODE),
         "Attic (01113) should be in victory_display; got: {:?}",
         r.state.victory_display
     );
     assert_event!(
         r.events,
-        Event::EnteredVictoryDisplay { code, victory: 1 } if code.as_str() == attic::CODE
+        Event::EnteredVictoryDisplay { code, victory: 1 } if *code == attic::CODE
     );
 }
 
@@ -431,16 +430,12 @@ fn two_cleared_victory_locations_both_enter_display() {
         location(2).as_card(cellar::CODE),
     ]));
     assert!(
-        r.state
-            .victory_display
-            .contains(&CardCode::new(attic::CODE)),
+        r.state.victory_display.contains(&attic::CODE),
         "Attic (01113) should be in victory_display; got: {:?}",
         r.state.victory_display
     );
     assert!(
-        r.state
-            .victory_display
-            .contains(&CardCode::new(cellar::CODE)),
+        r.state.victory_display.contains(&cellar::CODE),
         "Cellar (01114) should be in victory_display; got: {:?}",
         r.state.victory_display
     );

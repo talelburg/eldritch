@@ -146,6 +146,6 @@ fn a_token_with_no_result_leaves_the_card_result_alone_with_no_prompt() {
         Event::SkillTestFailed { investigator, by: 2, .. } if *investigator == INV,
         Event::HorrorPlacedOnInvestigator { investigator, amount: 2 } if *investigator == INV,
         Event::SkillTestEnded { investigator } if *investigator == INV,
-        Event::CardDiscarded { code, .. } if code.as_str() == rotting_remains::CODE,
+        Event::CardDiscarded { code, .. } if *code == rotting_remains::CODE,
     );
 }

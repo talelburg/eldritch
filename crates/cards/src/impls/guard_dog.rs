@@ -36,12 +36,13 @@
 //! the window binds.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 
 /// `ArkhamDB` code for Guard Dog (original-Core printing).
-pub const CODE: &str = "01021";
+pub const CODE: CardCode = CardCode::from_static("01021");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[(RETALIATE, retaliate)]);

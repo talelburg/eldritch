@@ -20,13 +20,13 @@
 //! bearer's location, so the pile that receives the card is decided by the
 //! owner, not by who activated it or whose threat area held it.
 
-use card_dsl::card_data::{CardKind, CardMetadata, WeaknessKind};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, WeaknessKind};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
 use game_core::assert_event;
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
+use game_core::state::{DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
 use game_core::test_support::{self, seat, MockRegistry, TestSession};
 use std::sync::LazyLock;
 
@@ -60,7 +60,7 @@ fn probe_abilities() -> Vec<Ability> {
 
 fn probe_card(code: &str, weakness: bool) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: "Probe".to_string(),
         text: None,
         traits: vec![],

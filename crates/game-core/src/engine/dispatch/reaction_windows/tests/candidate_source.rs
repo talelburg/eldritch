@@ -233,7 +233,7 @@ fn a_location_candidate_tracks_its_location() {
 /// carrying the discard-pile play permission.
 fn permission_registry() -> &'static CardRegistry {
     let metadata = |code: &str, kind| CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: code.to_string(),
         text: None,
         traits: vec![],

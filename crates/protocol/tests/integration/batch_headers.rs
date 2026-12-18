@@ -20,6 +20,7 @@
 //!   two Tomes for it to choose between.
 //! - **Beat Cop 01018**, 2 health and 2 sanity, to share an attack with.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     ancient_evils, beat_cop, cover_up, deduction, guts, magnifying_glass, medical_texts,
     old_book_of_lore, overpower, perception, research_librarian, rise_of_the_ghouls, roland_banks,
@@ -30,9 +31,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{HarmAmount, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DeckIndex, EnemyId, FastWindowKind, GameStateBuilder,
-    InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame,
-    UpkeepResume,
+    ChaosBag, ChaosToken, DeckIndex, EnemyId, FastWindowKind, GameStateBuilder, InvestigatorId,
+    LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{self, enemy, location, seat, BoardLookup as _, TestSession};
 use protocol::event_log::{Answered, AnsweredShare, MultiPick};
@@ -289,7 +289,7 @@ fn a_confirm_is_headed_as_a_confirm() {
 
 /// Setup's mulligan, [`INV`] asked first, with Guts and Overpower in hand and
 /// `deck` as their deck, top first.
-fn mulliganing(deck: &[&str]) -> LiveGame {
+fn mulliganing(deck: &[CardCode]) -> LiveGame {
     live_at(
         &GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
@@ -298,7 +298,7 @@ fn mulliganing(deck: &[&str]) -> LiveGame {
                 seat(1)
                     .at(HERE)
                     .hand([guts::CODE, overpower::CODE])
-                    .deck(deck.iter().copied()),
+                    .deck(deck.iter().cloned()),
             )
             .with_seat(seat(2).at(HERE).hand([guts::CODE]).deck([guts::CODE]))
             .with_mulligan_remaining([INV, INV2])
@@ -388,7 +388,7 @@ fn a_weakness_set_aside_in_a_mulligan_arrives_in_the_mulligans_batch() {
     assert!(
         applied.events.contains(&Event::WeaknessSetAside {
             investigator: INV,
-            code: CardCode::new(cover_up::CODE),
+            code: cover_up::CODE,
         }),
         "the batch sets Cover Up aside: {:?}",
         applied.events

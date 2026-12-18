@@ -16,6 +16,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{burglary, deduction, dr_milan_christopher};
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
@@ -54,7 +55,7 @@ fn board(investigator: Seat, clues: u8) -> TestSession {
 }
 
 /// Activate Burglary off the menu and commit `commits` to its investigation.
-fn burgle(session: TestSession, commits: &[&str]) -> TestSession {
+fn burgle(session: TestSession, commits: &[CardCode]) -> TestSession {
     session.activate(INV, burglary::CODE, 0).commit(commits)
 }
 
@@ -109,7 +110,7 @@ fn burglary_exhausts_and_costs_an_action() {
     let burglary = session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == burglary::CODE)
+        .find(|c| c.code == burglary::CODE)
         .expect("Burglary stays in play");
     assert!(burglary.exhausted, "Burglary exhausts");
 }

@@ -27,8 +27,8 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, MythosPhaseFrame, MythosResume, Phase,
+    AbilityAddress, AbilitySource, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
@@ -84,7 +84,7 @@ fn paid(state: &GameState) -> u8 {
     state.investigators[&SKIDS]
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == hospital_debts::CODE)
+        .find(|c| c.code == hospital_debts::CODE)
         .expect("Hospital Debts is in Skids' threat area")
         .resources
 }
@@ -139,10 +139,7 @@ fn revelation_puts_it_into_the_drawers_threat_area() {
     let state = window.state();
     assert_eq!(paid(state), 0, "enters with no resources on it");
     assert!(
-        !state
-            .encounter_discard
-            .iter()
-            .any(|c| c.as_str() == hospital_debts::CODE),
+        !state.encounter_discard.contains(&hospital_debts::CODE),
         "it stays in play rather than being discarded after its revelation"
     );
 }
@@ -290,9 +287,7 @@ fn both_triggers_spent_in_one_phase_leave_none_in_the_next() {
 #[test]
 fn the_next_round_offers_it_again() {
     let spent = pay_in(pay_in(board(THERE, SKIDS), SKIDS), SKIDS).edit_state(|state| {
-        state.encounter_deck = [dissonant_voices::CODE, dissonant_voices::CODE]
-            .map(CardCode::new)
-            .into();
+        state.encounter_deck = [dissonant_voices::CODE, dissonant_voices::CODE].into();
     });
     let round = spent.state().round;
 

@@ -57,8 +57,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    Owner,
+    CardInPlay, CardInstanceId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
 };
 use game_core::test_support::{enemy, location, seat, Printed, StagedLocation, TestSession};
 
@@ -276,7 +275,7 @@ fn a_barricaded_location_blocks_a_non_elite_enemy_and_not_an_investigator() {
     let state = board_with_attic(
         true,
         [CardInPlay::enter_play(
-            CardCode::new(barricade::CODE),
+            barricade::CODE,
             ATT_INST,
             Owner::Investigator(INV),
         )],

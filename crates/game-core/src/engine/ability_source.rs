@@ -56,11 +56,11 @@
 
 use std::borrow::Cow;
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardCode, CardType};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::board::{self, BoardCard, Placement, SourceCard};
-use crate::state::{AbilitySource, CardCode, CardInPlay, GameState, InvestigatorId, LocationId};
+use crate::state::{AbilitySource, CardInPlay, GameState, InvestigatorId, LocationId};
 
 /// Every ability source `investigator` can reach, paired with the record that
 /// carries the abilities.

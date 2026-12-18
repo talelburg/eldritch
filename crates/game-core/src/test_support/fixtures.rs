@@ -18,7 +18,7 @@
 
 use std::collections::BTreeSet;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey};
 use card_dsl::dsl::SkillTestKind;
 
 use crate::engine::modified_value::{Contribution, ContributionSource, ModifierBreakdown};
@@ -26,10 +26,10 @@ use crate::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, PickCount, Responder,
 };
 use crate::state::{
-    CardCode, CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis,
-    EffectOrigin, Enemy, EnemyId, GameState, InFlightSkillTest, Investigator, InvestigatorId,
-    Location, LocationId, Owner, ResolvedTest, SkillKind, SkillTestFollowUp, SkillTestId,
-    SkillTestStep, Skills, Status, TestToken, Verdict,
+    CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis, EffectOrigin,
+    Enemy, EnemyId, GameState, InFlightSkillTest, Investigator, InvestigatorId, Location,
+    LocationId, Owner, ResolvedTest, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep,
+    Skills, Status, TestToken, Verdict,
 };
 use crate::test_support;
 
@@ -85,9 +85,9 @@ pub fn test_investigator(id: u32) -> Investigator {
 /// not a probe card: the abilities a probe exists for stay in the test file
 /// that reads them.
 #[must_use]
-pub fn test_card_metadata(code: &str, name: &str, kind: CardKind) -> CardMetadata {
+pub fn test_card_metadata(code: impl Into<CardCode>, name: &str, kind: CardKind) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: name.to_owned(),
         traits: vec![],
         text: None,
@@ -106,10 +106,11 @@ pub fn test_card_metadata(code: &str, name: &str, kind: CardKind) -> CardMetadat
 /// on a [`MockRegistry`](crate::test_support::MockRegistry), each modelling
 /// one ability shape on otherwise identical printed stats.
 #[must_use]
-pub fn test_investigator_card(code: &str) -> CardMetadata {
+pub fn test_investigator_card(code: impl Into<CardCode>) -> CardMetadata {
+    let code = code.into();
     test_card_metadata(
-        code,
-        code,
+        code.clone(),
+        code.as_str(),
         CardKind::Investigator {
             class: Class::Neutral,
             skills: Skills {
@@ -128,13 +129,13 @@ pub fn test_investigator_card(code: &str) -> CardMetadata {
 ///
 /// - Shroud 2, a printed clue value of 0, 0 clues, revealed.
 /// - No connections, nothing attached and no cards at it.
-/// - `code` is `CardCode("_test_loc_{id}")` — underscore-prefixed so it
+/// - `code` is `CardCode::new("_test_loc_{id}")` — underscore-prefixed so it
 ///   can't collide with real `ArkhamDB` codes.
 #[must_use]
 pub(crate) fn test_location(id: u32, name: impl Into<String>) -> Location {
     Location {
         id: LocationId(id),
-        code: CardCode(format!("_test_loc_{id}")),
+        code: CardCode::new(format!("_test_loc_{id}")),
         name: name.into(),
         shroud: 2,
         clues: 0,
@@ -165,9 +166,8 @@ pub(crate) fn test_location(id: u32, name: impl Into<String>) -> Location {
 /// Never: the metadata it builds is an enemy card's.
 #[must_use]
 pub(crate) fn test_enemy(id: u32, name: impl Into<String>) -> Enemy {
-    let code = format!("_test_enemy_{id}");
     let metadata = CardMetadata {
-        code: code.clone(),
+        code: format!("_test_enemy_{id}").into(),
         name: name.into(),
         traits: vec![],
         text: None,
@@ -471,14 +471,14 @@ pub fn awaiting_skippable_pick_single_with(
 /// card `code`, used from `instance` or, with `None`, played from hand.
 #[must_use]
 pub fn effect_contribution(
-    code: &str,
+    code: impl Into<CardCode>,
     instance: Option<CardInstanceId>,
     delta: i8,
 ) -> Contribution {
     Contribution {
         source: ContributionSource::Recorded {
             origin: Some(EffectOrigin::Card {
-                code: CardCode::new(code),
+                code: code.into(),
                 instance,
             }),
         },

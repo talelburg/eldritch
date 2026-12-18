@@ -42,8 +42,8 @@ use game_core::engine::{ApplyResult, EngineOutcome};
 use game_core::event::Event;
 use game_core::scenario::ScenarioEnding;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, EliminationCause, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, Status,
+    AbilityAddress, AbilitySource, EliminationCause, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId, Status,
 };
 use game_core::test_support::{enemy, location, seat};
 
@@ -180,11 +180,8 @@ fn the_resigners_cards_are_removed_from_the_game() {
 
     assert!(resigner.cards_in_play.is_empty(), "in play is drained");
     assert!(resigner.hand.is_empty(), "hand is drained");
-    let removed: Vec<&str> = resigner
-        .removed_from_game
-        .iter()
-        .map(CardCode::as_str)
-        .collect();
+    let removed = &resigner.removed_from_game;
+
     assert!(
         removed.contains(&machete::CODE) && removed.contains(&holy_rosary::CODE),
         "both cards are removed from the game; removed was {removed:?}",

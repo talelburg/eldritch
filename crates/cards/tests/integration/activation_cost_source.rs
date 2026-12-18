@@ -48,7 +48,7 @@ fn probe_abilities() -> Vec<Ability> {
 
 fn asset_metadata(code: &'static str, name: &'static str, uses: Option<Uses>) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: name.to_string(),
         text: None,
         traits: vec![],

@@ -15,26 +15,25 @@
 //! Courage 01093 two \[wild\]; Perception 01090 two \[intellect\]; Emergency
 //! Cache 01088 is an Event with no printed skill icons at all.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{emergency_cache, overpower, perception, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::engine::{InputKind, OptionTarget, PickCount};
-use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
-};
+use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind};
 use game_core::test_support::{seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// Drive a difficulty-1 test of `skill`, on the investigator's turn holding
 /// `hand` with a deterministic bag, to the commit window.
-fn at_commit_window(hand: &[&str], skill: SkillKind) -> TestSession {
+fn at_commit_window(hand: &[CardCode], skill: SkillKind) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         // Somewhere for a success draw to land; an empty deck would apply the
         // deck-out horror, irrelevant noise here.
         .with_seat(
             seat(1)
-                .hand(hand.iter().copied())
+                .hand(hand.iter().cloned())
                 .deck(["spare-1", "spare-2"]),
         )
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -44,7 +43,7 @@ fn at_commit_window(hand: &[&str], skill: SkillKind) -> TestSession {
 }
 
 /// [`at_commit_window`], then commit `commits`.
-fn commit_to(hand: &[&str], skill: SkillKind, commits: &[&str]) -> TestSession {
+fn commit_to(hand: &[CardCode], skill: SkillKind, commits: &[CardCode]) -> TestSession {
     at_commit_window(hand, skill).commit(commits)
 }
 
@@ -58,13 +57,13 @@ fn hand_card(hand_index: u8) -> OptionTarget {
 
 /// Assert `session`'s commit was accepted: the test resolved, play is back at
 /// the turn menu, and the committed `card` was discarded.
-fn assert_committed(session: &TestSession, card: &str) {
+fn assert_committed(session: &TestSession, card: &CardCode) {
     session.assert_at_turn_menu(INV);
     assert!(!session.state().has_skill_test_in_flight());
     assert!(
         session.state().investigators[&INV]
             .discard
-            .contains(&CardCode::new(card)),
+            .contains(&card.clone()),
         "the committed {card} resolved and was discarded",
     );
 }
@@ -123,7 +122,7 @@ fn a_card_with_no_icons_is_never_offered() {
 #[test]
 fn matching_icon_card_commits() {
     let session = commit_to(&[overpower::CODE], SkillKind::Combat, &[overpower::CODE]);
-    assert_committed(&session, overpower::CODE);
+    assert_committed(&session, &overpower::CODE);
 }
 
 /// A wild icon is appropriate for every skill (glossary, *Wild Skill Icons*:
@@ -141,6 +140,6 @@ fn wild_icon_card_commits_to_any_skill() {
             skill,
             &[unexpected_courage::CODE],
         );
-        assert_committed(&session, unexpected_courage::CODE);
+        assert_committed(&session, &unexpected_courage::CODE);
     }
 }

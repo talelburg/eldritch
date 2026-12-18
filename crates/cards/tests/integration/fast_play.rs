@@ -42,9 +42,9 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{InputKind, OptionTarget, Responder};
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, FastWindowKind,
-    GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume, InvestigatorId,
-    LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, SkillKind,
+    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, FastWindowKind, GameState,
+    GameStateBuilder, InvestigationPhaseFrame, InvestigationResume, InvestigatorId, LocationId,
+    MythosPhaseFrame, MythosResume, Phase, PhaseStep, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 
@@ -148,7 +148,7 @@ fn fast_asset_playable_by_owner_during_permissive_window() {
         a_after
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(magnifying_glass::CODE)),
+            .any(|c| c.code == magnifying_glass::CODE),
         "Magnifying Glass should be in play",
     );
 }
@@ -211,7 +211,7 @@ fn fast_asset_still_playable_by_active_investigator_during_investigation() {
         session.state().investigators[&A]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(magnifying_glass::CODE)),
+            .any(|c| c.code == magnifying_glass::CODE),
         "Magnifying Glass should be in play",
     );
 }
@@ -363,10 +363,7 @@ fn fast_event_play_only_during_turn_rejected_outside_investigation() {
     // Unchanged: still in hand, clue not taken.
     assert_eq!(
         session.state().investigators[&A].hand,
-        [
-            CardCode::new(working_a_hunch::CODE),
-            CardCode::new(magnifying_glass::CODE)
-        ],
+        [working_a_hunch::CODE, magnifying_glass::CODE],
         "card stays in hand on reject",
     );
     assert_eq!(session.state().locations[&HERE].clues, 1, "no clue taken");

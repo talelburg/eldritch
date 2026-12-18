@@ -479,7 +479,7 @@ fn agenda_01107_reverse_at_act_3_resolves_the_whole_elimination_before_the_traum
             kind: TraumaKind::Mental,
             amount: 1
         },
-        Event::CardRemovedFromGame { code, .. } if code.as_str() == cover_up::CODE,
+        Event::CardRemovedFromGame { code, .. } if *code == cover_up::CODE,
         Event::AllInvestigatorsEliminated,
         Event::TraumaSuffered {
             investigator: INV,

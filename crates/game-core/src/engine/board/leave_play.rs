@@ -105,14 +105,14 @@
 //! `discard_attachments`. There is deliberately no public destination enum: a
 //! caller always knows which exit it means.
 
-use card_dsl::card_data::{CardMetadata, CardType};
+use card_dsl::card_data::{CardCode, CardMetadata, CardType};
 
 use crate::engine::board::{self, Placement};
 use crate::engine::{abilities_in_effect, Cx};
 use crate::event::Event;
 use crate::state::{
-    CardCode, CardInPlay, CardInstanceId, DiscardPile, EnemyId, GameState, InvestigatorId,
-    LocationId, Owner, Status, Zone,
+    CardInPlay, CardInstanceId, DiscardPile, EnemyId, GameState, InvestigatorId, LocationId, Owner,
+    Status, Zone,
 };
 
 /// A card that can leave play: a card instance, wherever it sits on the board,

@@ -78,12 +78,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, PoisonError};
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardCode, CardMetadata};
 use card_dsl::dsl::{Ability, CardFilter};
 
 use crate::engine::evaluator::EvalContext;
 use crate::engine::{EngineOutcome, NativeCx};
-use crate::state::{CardCode, GameState};
+use crate::state::GameState;
 
 /// A card-local Rust effect: reads the state and changes the game through the
 /// engine exits on [`NativeCx`], returning the resolution outcome.
@@ -116,10 +116,10 @@ pub type NativeConditionFn = fn(&GameState, &EvalContext) -> bool;
 /// through separate lookups — an effect mutates, a condition only reads — so a
 /// tag listed in the wrong slice is never found. Build one with
 /// [`CardRecord::new`] and chain only the setters the card needs.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CardRecord {
     /// The card's `ArkhamDB` code.
-    pub code: &'static str,
+    pub code: CardCode,
     /// The abilities printed on the card's front. `None` only for a test
     /// probe that registers a reverse alone, so that
     /// [`CardRegistry::abilities_for`] reports "implements nothing" for its
@@ -137,10 +137,13 @@ pub struct CardRecord {
 impl CardRecord {
     /// A card with front abilities and nothing else registered.
     #[must_use]
-    pub const fn new(code: &'static str, abilities: fn() -> Vec<Ability>) -> Self {
+    pub const fn new(code: CardCode, abilities: fn() -> Vec<Ability>) -> Self {
         Self {
+            code,
             abilities: Some(abilities),
-            ..Self::bare(code)
+            back_abilities: None,
+            native_effects: &[],
+            native_conditions: &[],
         }
     }
 
@@ -148,7 +151,7 @@ impl CardRecord {
     /// natives. A test probe whose only abilities are on its reverse starts
     /// here and chains [`back`](Self::back).
     #[must_use]
-    pub const fn bare(code: &'static str) -> Self {
+    pub const fn bare(code: CardCode) -> Self {
         Self {
             code,
             abilities: None,
@@ -241,7 +244,7 @@ fn record_index(records: &'static [CardRecord]) -> &'static RecordIndex {
         || {
             let mut index = RecordIndex::with_capacity(records.len());
             for record in records {
-                index.entry(record.code).or_insert(record);
+                index.entry(record.code.as_str()).or_insert(record);
             }
             index
         },
@@ -306,11 +309,11 @@ impl MetadataSource {
         match self {
             Self::Lazy(all) => {
                 let all = all();
-                all.binary_search_by(|meta| meta.code.as_str().cmp(code.as_str()))
+                all.binary_search_by(|meta| meta.code.cmp(code))
                     .ok()
                     .map(|i| &all[i])
             }
-            Self::Slice(slice) => slice.iter().find(|meta| meta.code == code.as_str()),
+            Self::Slice(slice) => slice.iter().find(|meta| meta.code == *code),
         }
     }
 }
@@ -599,7 +602,7 @@ mod tests {
     /// Build a hand-rolled `CardMetadata` for a fake test card.
     fn fake_metadata() -> CardMetadata {
         CardMetadata {
-            code: "TEST1".to_string(),
+            code: "TEST1".into(),
             name: "Test Card".to_string(),
             text: None,
             traits: vec![],
@@ -633,7 +636,10 @@ mod tests {
 
     /// A layer serving one card's metadata and record.
     fn fake_registry() -> CardRegistry {
-        const RECORDS: &[CardRecord] = &[CardRecord::new("TEST1", fake_abilities)];
+        const RECORDS: &[CardRecord] = &[CardRecord::new(
+            CardCode::from_static("TEST1"),
+            fake_abilities,
+        )];
         CardRegistry::EMPTY
             .with_records(RECORDS)
             .with_metadata(MetadataSource::Slice(Vec::leak(vec![fake_metadata()])))
@@ -644,7 +650,7 @@ mod tests {
         let reg = fake_registry();
         let code = CardCode::new("TEST1");
         let meta = reg.metadata_for(&code).expect("known code should resolve");
-        assert_eq!(meta.code, "TEST1");
+        assert_eq!(meta.code, code);
         assert_eq!(meta.card_type(), CardType::Asset);
     }
 
@@ -673,14 +679,14 @@ mod tests {
     #[test]
     fn a_record_s_front_abilities_are_its_front_fn_s() {
         assert_eq!(
-            CardRecord::new("TEST1", fake_abilities).front_abilities(),
+            CardRecord::new("TEST1".into(), fake_abilities).front_abilities(),
             fake_abilities()
         );
     }
 
     #[test]
     fn a_record_with_no_front_has_no_front_abilities() {
-        assert!(CardRecord::bare("TEST1")
+        assert!(CardRecord::bare("TEST1".into())
             .back(fake_abilities)
             .front_abilities()
             .is_empty());

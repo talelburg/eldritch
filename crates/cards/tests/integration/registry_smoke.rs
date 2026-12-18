@@ -6,14 +6,13 @@
 
 use cards::codes;
 use cards::impls::{cover_up, holy_rosary, the_necronomicon};
-use game_core::state::CardCode;
 
 #[test]
 fn cover_up_is_a_weakness() {
     // Cover Up (01007) is Roland Banks' signature weakness — `subtype_code:
     // "weakness"` in the ArkhamDB snapshot.
     let meta = cards::REGISTRY
-        .metadata_for(&CardCode::new(cover_up::CODE))
+        .metadata_for(&cover_up::CODE)
         .expect("Cover Up (01007) must be in the corpus");
     assert_eq!(meta.name, "Cover Up");
     assert!(
@@ -26,7 +25,7 @@ fn cover_up_is_a_weakness() {
 fn holy_rosary_is_not_a_weakness() {
     // Holy Rosary (01059) is a regular Mystic asset — no `subtype_code`.
     let meta = cards::REGISTRY
-        .metadata_for(&CardCode::new(holy_rosary::CODE))
+        .metadata_for(&holy_rosary::CODE)
         .expect("Holy Rosary (01059) must be in the corpus");
     assert_eq!(meta.name, "Holy Rosary");
     assert!(
@@ -47,7 +46,7 @@ fn holy_rosary_is_not_a_weakness() {
 #[test]
 fn a_dash_cost_and_an_x_cost_ingest_differently() {
     let necronomicon = cards::REGISTRY
-        .metadata_for(&CardCode::new(the_necronomicon::CODE))
+        .metadata_for(&the_necronomicon::CODE)
         .expect("The Necronomicon (01009) must be in the corpus");
     assert_eq!(necronomicon.name, "The Necronomicon");
     assert_eq!(
@@ -57,7 +56,7 @@ fn a_dash_cost_and_an_x_cost_ingest_differently() {
     );
 
     let twin_45s = cards::REGISTRY
-        .metadata_for(&CardCode::new(codes::JENNYS_TWIN_45S))
+        .metadata_for(&codes::JENNYS_TWIN_45S)
         .expect("Jenny's Twin .45s (02010) must be in the corpus");
     assert_eq!(twin_45s.name, "Jenny's Twin .45s");
     assert_eq!(

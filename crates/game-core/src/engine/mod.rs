@@ -65,13 +65,13 @@ pub(crate) use dispatch::{apply_player_action, dispatch_turn_action, drive};
 // directly: a synthetic entry point, since no player action starts one.
 pub(crate) use dispatch::skill_test::perform_skill_test as start_plain_skill_test;
 
-use card_dsl::card_data::CardKind;
+use card_dsl::card_data::{CardCode, CardKind};
 
 use crate::action::{Action, RosterEntry};
 use crate::card_registry::CardRegistry;
 use crate::event::Event;
 use crate::scenario::ScenarioRegistry;
-use crate::state::{CardCode, Continuation, GameState, ScenarioEndFrame, ScenarioEndStep};
+use crate::state::{Continuation, GameState, ScenarioEndFrame, ScenarioEndStep};
 
 /// The card and scenario registries one [`apply`] runs against.
 ///

@@ -6,10 +6,11 @@
 //! `ResolveInput(PickMultiple{selected:[]})` is accepted and a `ResolveInput`
 //! selecting a non-existent card is rejected).
 
+use card_dsl::card_data::CardCode;
 use game_core::action::{InputResponse, PlayerAction, RosterEntry};
 use game_core::engine::{EngineOutcome, OptionId};
 use game_core::scenario::ScenarioId;
-use game_core::state::{CardCode, InvestigatorId};
+use game_core::state::InvestigatorId;
 use protocol::live::Refused;
 use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;

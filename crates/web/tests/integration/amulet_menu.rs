@@ -16,10 +16,11 @@
 //! [`Pile`]: web::pile::Pile
 #![cfg(not(target_arch = "wasm32"))]
 
+use card_dsl::card_data::CardCode;
 use cards::TEST_REGISTRIES;
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat};
 use web::interaction;
 

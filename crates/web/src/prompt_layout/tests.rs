@@ -1,6 +1,7 @@
+use card_dsl::card_data::CardCode;
 use game_core::engine::{ChoiceOption, InputRequest, OptionId};
 use game_core::scenario::ScenarioEnding;
-use game_core::state::{CardCode, DeckIndex};
+use game_core::state::DeckIndex;
 use protocol::{Assignment, ServerMessage};
 
 use crate::card_image::CardBack;

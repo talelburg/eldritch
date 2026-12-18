@@ -5,15 +5,15 @@
 //! `data/arkhamdb-snapshot/pack/core/core_encounter.json`.
 
 use card_dsl::card_data::{
-    CardKind, HealthValue, Prey, PreyDirection, PreyMeasure, SkillKind, Spawn, SpawnLocation,
+    CardCode, CardKind, HealthValue, Prey, PreyDirection, PreyMeasure, SkillKind, Spawn,
+    SpawnLocation,
 };
 use cards::codes;
 use cards::impls::{attic, cellar, mob_enforcer, silver_twilight_acolyte, stubborn_detective};
-use game_core::state::CardCode;
 
-fn enemy(code: &str) -> CardKind {
+fn enemy(code: &CardCode) -> CardKind {
     cards::REGISTRY
-        .metadata_for(&CardCode::new(code))
+        .metadata_for(&code.clone())
         .unwrap_or_else(|| panic!("enemy {code} in corpus"))
         .kind
         .clone()
@@ -32,7 +32,7 @@ fn ghoul_priest_full_profile() {
         retaliate,
         prey,
         ..
-    } = enemy(codes::GHOUL_PRIEST)
+    } = enemy(&codes::GHOUL_PRIEST)
     else {
         panic!("01116 is an enemy")
     };
@@ -58,7 +58,7 @@ fn ghoul_priest_carries_ghoul_and_elite_traits() {
     // as a trait, not a keyword — the Rules Reference has no standalone
     // Elite rule; card effects key off it as "non-Elite".
     let meta = cards::REGISTRY
-        .metadata_for(&CardCode::new(codes::GHOUL_PRIEST))
+        .metadata_for(&codes::GHOUL_PRIEST)
         .expect("Ghoul Priest in corpus");
     assert!(
         meta.traits.iter().any(|t| t == "Ghoul"),
@@ -82,7 +82,7 @@ fn flesh_eater_spawns_at_attic() {
         health,
         spawn,
         ..
-    } = enemy(codes::FLESH_EATER)
+    } = enemy(&codes::FLESH_EATER)
     else {
         panic!("enemy")
     };
@@ -91,7 +91,7 @@ fn flesh_eater_spawns_at_attic() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(attic::CODE.to_owned()),
+            location: SpawnLocation::Specific(attic::CODE),
         }),
     );
 }
@@ -105,7 +105,7 @@ fn icy_ghoul_spawns_at_cellar() {
         horror,
         spawn,
         ..
-    } = enemy(codes::ICY_GHOUL)
+    } = enemy(&codes::ICY_GHOUL)
     else {
         panic!("enemy")
     };
@@ -113,7 +113,7 @@ fn icy_ghoul_spawns_at_cellar() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(cellar::CODE.to_owned()),
+            location: SpawnLocation::Specific(cellar::CODE),
         }),
     );
 }
@@ -131,7 +131,7 @@ fn ghoul_minion_is_plain() {
         prey,
         quantity,
         ..
-    } = enemy(codes::GHOUL_MINION)
+    } = enemy(&codes::GHOUL_MINION)
     else {
         panic!("enemy")
     };
@@ -152,7 +152,7 @@ fn ravenous_ghoul_prey_lowest_remaining_health() {
         horror,
         prey,
         ..
-    } = enemy(codes::RAVENOUS_GHOUL)
+    } = enemy(&codes::RAVENOUS_GHOUL)
     else {
         panic!("enemy")
     };
@@ -176,7 +176,7 @@ fn swarm_of_rats_is_a_hunter() {
         hunter,
         quantity,
         ..
-    } = enemy(codes::SWARM_OF_RATS)
+    } = enemy(&codes::SWARM_OF_RATS)
     else {
         panic!("enemy")
     };
@@ -202,7 +202,7 @@ fn acolyte_carries_its_unmodelled_spawn_clause_not_a_missing_one() {
         codes::WIZARD_OF_THE_ORDER,
         codes::SERVANT_OF_MANY_MOUTHS,
     ] {
-        let CardKind::Enemy { spawn, .. } = enemy(code) else {
+        let CardKind::Enemy { spawn, .. } = enemy(&code) else {
             panic!("{code} is an enemy")
         };
         assert_eq!(
@@ -221,7 +221,7 @@ fn ghoul_minion_prints_no_spawn_line_and_carries_none() {
     // Minion 01160's printed text bears no "Spawn" precursor, so `None` here
     // genuinely means "spawns engaged with the drawing investigator".
     let meta = cards::REGISTRY
-        .metadata_for(&CardCode::new(codes::GHOUL_MINION))
+        .metadata_for(&codes::GHOUL_MINION)
         .expect("Ghoul Minion in corpus");
     assert!(
         !meta.text.as_deref().unwrap_or_default().contains("Spawn"),
@@ -245,7 +245,7 @@ fn basic_weakness_enemies_hunt_their_bearer_only() {
         silver_twilight_acolyte::CODE,
         stubborn_detective::CODE,
     ] {
-        let CardKind::Enemy { prey, hunter, .. } = enemy(code) else {
+        let CardKind::Enemy { prey, hunter, .. } = enemy(&code) else {
             panic!("{code} is an enemy")
         };
         assert_eq!(prey, Prey::BearerOnly, "{code}");

@@ -11,9 +11,7 @@
 use cards::impls::{leather_coat, rabbits_foot};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
-use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
-};
+use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind};
 use game_core::test_support::{seat, BoardLookup as _, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -68,7 +66,7 @@ fn after_you_fail_a_test_exhausting_the_foot_draws_a_card() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(leather_coat::CODE)],
+        vec![leather_coat::CODE],
         "drew the top card",
     );
     assert!(foot_exhausted(&session), "exhausting it is the cost");
@@ -97,7 +95,7 @@ fn an_exhausted_foot_is_not_offered() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(leather_coat::CODE)],
+        vec![leather_coat::CODE],
         "only the first draw",
     );
 }

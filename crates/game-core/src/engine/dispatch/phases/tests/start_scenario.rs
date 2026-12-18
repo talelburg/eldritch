@@ -1,10 +1,10 @@
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{CardCode, SkillKind};
 
 use super::*;
 use crate::action::RosterEntry;
 use crate::engine::Responder;
 use crate::state::{
-    CardCode, GameStateBuilder, LastingEffect, LastingEffectKind, Lifetime, SkillSubstitution,
+    GameStateBuilder, LastingEffect, LastingEffectKind, Lifetime, SkillSubstitution,
 };
 use crate::test_support::{TestSession, TEST_INV, TEST_REGISTRIES};
 use crate::{engine, test_support};

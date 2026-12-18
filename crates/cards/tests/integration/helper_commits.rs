@@ -17,6 +17,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     deduction, fearless, guts, manual_dexterity, opportunist, overpower, perception,
     survival_instinct, unexpected_courage, vicious_blow, working_a_hunch,
@@ -28,8 +29,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionId, OptionTarget, PromptNature, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, CommittedIndex, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, Status,
+    ChaosBag, ChaosToken, CommittedIndex, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, Status,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, TestSession};
 
@@ -55,12 +56,12 @@ fn board(daisy: Seat) -> GameStateBuilder {
 }
 
 /// [`board`], with Roland holding `hand`.
-fn board_with_roland_holding(hand: &[&str], daisy: Seat) -> GameStateBuilder {
+fn board_with_roland_holding(hand: &[CardCode], daisy: Seat) -> GameStateBuilder {
     board_with_roland(
         seat(1)
             .at(HERE)
             .skill(SkillKind::Intellect, 3)
-            .hand(hand.iter().copied()),
+            .hand(hand.iter().cloned()),
         daisy,
     )
 }
@@ -78,8 +79,8 @@ fn board_with_roland(roland: Seat, daisy: Seat) -> GameStateBuilder {
 
 /// [`board`] with Daisy at `HERE` holding `hand`, started into Roland's
 /// Intellect-vs-5 test.
-fn rolands_test_with_daisy_holding(hand: &[&str]) -> TestSession {
-    board(seat(2).at(HERE).hand(hand.iter().copied()))
+fn rolands_test_with_daisy_holding(hand: &[CardCode]) -> TestSession {
+    board(seat(2).at(HERE).hand(hand.iter().cloned()))
         .session()
         .test_skill(ROLAND, SkillKind::Intellect, 5)
 }
@@ -215,9 +216,9 @@ const AGNES: InvestigatorId = InvestigatorId(3);
 /// Roland, Daisy and Agnes at `HERE`, seated in that order with Agnes the
 /// lead, Daisy holding `daisy` and Agnes `agnes`. Player order from the lead
 /// is Agnes, Roland, Daisy, so the helpers are Agnes then Daisy.
-fn board_with_two_helpers(daisy: &[&str], agnes: &[&str]) -> GameStateBuilder {
-    board(seat(2).at(HERE).hand(daisy.iter().copied()))
-        .with_seat(seat(3).at(HERE).hand(agnes.iter().copied()))
+fn board_with_two_helpers(daisy: &[CardCode], agnes: &[CardCode]) -> GameStateBuilder {
+    board(seat(2).at(HERE).hand(daisy.iter().cloned()))
+        .with_seat(seat(3).at(HERE).hand(agnes.iter().cloned()))
         .with_lead(AGNES)
 }
 
@@ -296,7 +297,7 @@ fn each_committed_card_goes_to_its_owners_discard_pile() {
     ] {
         assert_eq!(
             state.investigators[&investigator].discard,
-            vec![CardCode::new(card)],
+            vec![card],
             "{investigator:?}'s discard pile",
         );
         assert!(state.investigators[&investigator].hand.is_empty());
@@ -410,7 +411,7 @@ fn board_with_the_ghoul(daisy: Seat) -> GameStateBuilder {
 }
 
 /// Roland fights the Ghoul; Daisy commits `daisy_commits`, Roland nothing.
-fn roland_fights(board: GameStateBuilder, daisy_commits: &[&str]) -> TestSession {
+fn roland_fights(board: GameStateBuilder, daisy_commits: &[CardCode]) -> TestSession {
     let session = board
         .session()
         .take(&TurnAction::Fight {
@@ -461,14 +462,17 @@ fn a_helpers_overpower_draws_the_helper_a_card() {
 /// Daisy commits the draw skill `code` to Roland's `skill` test of difficulty
 /// 1, which succeeds: she draws its one card, and Roland, whose deck has a card
 /// too, draws none.
-fn assert_the_helper_draws(code: &str, skill: SkillKind) {
+fn assert_the_helper_draws(code: &CardCode, skill: SkillKind) {
     let session = board_with_roland(
         seat(1).at(HERE).deck(["rolands-spare"]),
-        seat(2).at(HERE).hand([code]).deck(["spare-1", "spare-2"]),
+        seat(2)
+            .at(HERE)
+            .hand([code.clone()])
+            .deck(["spare-1", "spare-2"]),
     )
     .session()
     .test_skill(ROLAND, skill, 1)
-    .commit(&[code])
+    .commit(std::slice::from_ref(code))
     .commit(&[]);
     session.assert_at_turn_menu(ROLAND);
     let state = session.state();
@@ -488,7 +492,7 @@ fn assert_the_helper_draws(code: &str, skill: SkillKind) {
 /// draw a card (not the other player)."*
 #[test]
 fn a_helpers_guts_draws_the_helper_a_card() {
-    assert_the_helper_draws(guts::CODE, SkillKind::Willpower);
+    assert_the_helper_draws(&guts::CODE, SkillKind::Willpower);
 }
 
 /// Perception 01090's ruling (<https://arkhamdb.com/card/01090>): *"If you
@@ -496,7 +500,7 @@ fn a_helpers_guts_draws_the_helper_a_card() {
 /// successful, you draw a card (not the other player)."*
 #[test]
 fn a_helpers_perception_draws_the_helper_a_card() {
-    assert_the_helper_draws(perception::CODE, SkillKind::Intellect);
+    assert_the_helper_draws(&perception::CODE, SkillKind::Intellect);
 }
 
 /// Manual Dexterity 01092's ruling (<https://arkhamdb.com/card/01092>): *"If
@@ -504,7 +508,7 @@ fn a_helpers_perception_draws_the_helper_a_card() {
 /// successful, you draw a card (not the other player)."*
 #[test]
 fn a_helpers_manual_dexterity_draws_the_helper_a_card() {
-    assert_the_helper_draws(manual_dexterity::CODE, SkillKind::Agility);
+    assert_the_helper_draws(&manual_dexterity::CODE, SkillKind::Agility);
 }
 
 // Fearless 01067: *"If this skill test is successful, heal 1 horror."*

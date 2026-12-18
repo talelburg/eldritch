@@ -6,12 +6,11 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{fearless, guts};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
-use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
-};
+use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind};
 use game_core::test_support::{seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -23,13 +22,13 @@ fn at_commit_window(copies: usize) -> TestSession {
 }
 
 /// [`at_commit_window`], holding `hand`.
-fn at_commit_window_holding(hand: &[&str]) -> TestSession {
+fn at_commit_window_holding(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         // A card for Guts' success draw to land on. Without it the draw hits
         // an empty deck, which applies the deck-out horror —
         // irrelevant noise for a test about the commit cap.
-        .with_seat(seat(1).hand(hand.iter().copied()).deck(["spare-1"]))
+        .with_seat(seat(1).hand(hand.iter().cloned()).deck(["spare-1"]))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session()
@@ -75,7 +74,7 @@ fn committing_at_the_cap_is_allowed() {
     assert!(
         session.state().investigators[&INV]
             .discard
-            .contains(&CardCode::new(guts::CODE)),
+            .contains(&guts::CODE),
         "the committed Guts resolved and was discarded",
     );
 }

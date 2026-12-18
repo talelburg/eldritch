@@ -13,8 +13,8 @@ use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{InputKind, OptionTarget, PromptNature};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, FastWindowKind, GameStateBuilder, InvestigatorId,
-    LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, SkillKind,
+    ChaosBag, ChaosToken, EnemyId, FastWindowKind, GameStateBuilder, InvestigatorId, LocationId,
+    MythosPhaseFrame, MythosResume, Phase, PhaseStep, SkillKind,
 };
 use game_core::test_support::{enemy, location, seat, uses, Seat, TestSession};
 
@@ -70,7 +70,7 @@ fn play_then_fight_substituting_succeeds_via_intellect() {
     assert!(
         s.state().investigators[&INV]
             .discard
-            .contains(&CardCode::new(mind_over_matter::CODE)),
+            .contains(&mind_over_matter::CODE),
         "event discarded after play",
     );
 

@@ -19,9 +19,7 @@ use cards::impls::{abandoned_and_alone, guts, holy_rosary, lucky, psychosis};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
-use game_core::state::{
-    CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Status, Zone,
-};
+use game_core::state::{DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Status, Zone};
 use game_core::test_support::{self, seat, BoardLookup as _};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
@@ -64,11 +62,8 @@ fn drawn_it_takes_two_direct_horror_and_removes_the_discard_pile() {
         .find(|c| c.instance_id == rosary)
         .expect("the Rosary is in play");
     assert_eq!(rosary.accumulated_horror, 0, "the Rosary soaked nothing");
-    assert_eq!(
-        inv.removed_from_game,
-        vec![CardCode::new(guts::CODE), CardCode::new(lucky::CODE)]
-    );
-    assert_eq!(inv.discard, vec![CardCode::new(abandoned_and_alone::CODE)]);
+    assert_eq!(inv.removed_from_game, vec![guts::CODE, lucky::CODE]);
+    assert_eq!(inv.discard, vec![abandoned_and_alone::CODE]);
     assert_event!(
         session.events(),
         Event::DiscardPileRemovedFromGame { investigator, cards }
@@ -76,14 +71,14 @@ fn drawn_it_takes_two_direct_horror_and_removes_the_discard_pile() {
     );
     assert_event_sequence!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == abandoned_and_alone::CODE,
+        Event::CardRevealed { code, .. } if *code == abandoned_and_alone::CODE,
         Event::HorrorPlacedOnInvestigator { .. },
         Event::DiscardPileRemovedFromGame { .. },
         Event::CardDiscarded {
             code,
             from: Zone::Deck,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == abandoned_and_alone::CODE && *to == INV,
+        } if *code == abandoned_and_alone::CODE && *to == INV,
     );
 }
 
@@ -116,11 +111,7 @@ fn horror_that_defeats_the_bearer_leaves_nothing_in_their_discard_pile() {
     removed.sort();
     assert_eq!(
         removed,
-        vec![
-            CardCode::new(abandoned_and_alone::CODE),
-            CardCode::new(holy_rosary::CODE),
-            CardCode::new(guts::CODE),
-        ]
+        vec![abandoned_and_alone::CODE, holy_rosary::CODE, guts::CODE,]
     );
     assert_no_event!(session.events(), Event::DiscardPileRemovedFromGame { .. });
     assert_no_event!(session.events(), Event::CardDiscarded { .. });

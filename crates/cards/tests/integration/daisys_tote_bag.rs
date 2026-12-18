@@ -13,13 +13,14 @@
 //! 01030 and Flashlight 01087 are Tools and Knife 01086 a Weapon, a single Hand
 //! each.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     daisys_tote_bag, flashlight, knife, magnifying_glass, medical_texts, old_book_of_lore,
     the_necronomicon,
 };
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, horror, seat, BoardLookup as _, Seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -36,11 +37,11 @@ fn session_with(seat: Seat) -> TestSession {
         .session()
 }
 
-fn codes_in_play(session: &TestSession) -> Vec<&str> {
+fn codes_in_play(session: &TestSession) -> Vec<CardCode> {
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .map(|c| c.code.as_str())
+        .map(|c| c.code.clone())
         .collect()
 }
 
@@ -78,7 +79,7 @@ fn four_hand_tomes_fit_with_the_tote_bag_in_play_and_a_fifth_does_not() {
     let tomes: Vec<_> = session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .filter(|c| c.code.as_str() != daisys_tote_bag::CODE)
+        .filter(|c| c.code != daisys_tote_bag::CODE)
         .map(|c| Some(OptionTarget::CardInstance(c.instance_id)))
         .collect();
     let session = session.play(INV, medical_texts::CODE);
@@ -125,7 +126,7 @@ fn a_third_non_tome_hand_asset_forces_make_room_despite_the_tote_bag() {
     );
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(knife::CODE)]
+        vec![knife::CODE]
     );
 }
 
@@ -182,11 +183,11 @@ fn the_necronomicon_in_the_threat_area_counts_against_hand_capacity() {
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert_eq!(codes_in_play(&session), vec![flashlight::CODE]);
-    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
+    assert_eq!(inv.discard, vec![knife::CODE]);
     assert_eq!(
         inv.threat_area
             .iter()
-            .map(|c| c.code.as_str())
+            .map(|c| c.code.clone())
             .collect::<Vec<_>>(),
         vec![the_necronomicon::CODE]
     );

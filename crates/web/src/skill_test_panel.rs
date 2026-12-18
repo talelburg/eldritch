@@ -21,13 +21,13 @@
 
 use std::collections::BTreeSet;
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::Determination;
 use game_core::action::InputResponse;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputKind, OptionTarget};
 use game_core::state::{
-    CardCode, ChaosToken, CommittedIndex, SkillTestId, SkillTestPosition, TokenResolution,
+    ChaosToken, CommittedIndex, SkillTestId, SkillTestPosition, TokenResolution,
 };
 use leptos::prelude::*;
 

@@ -7,10 +7,9 @@
 
 use std::thread;
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{CardCode, SkillKind};
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
 use game_core::event::{Event, SuccessReason};
-use game_core::state::card::CardCode;
 use game_core::state::{GameStateBuilder, InvestigatorId};
 use game_core::test_support::{self, seat};
 use js_sys::Promise;

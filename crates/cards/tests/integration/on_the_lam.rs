@@ -18,6 +18,7 @@
 //! `Appendix_II_Timing_and_Gameplay.md` 3.3 exhausts only *"Upon completion of
 //! dealing the attack"*.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::EventTiming;
 use cards::codes;
 use cards::impls::{beat_cop, emergency_cache, on_the_lam, the_barrier};
@@ -26,8 +27,7 @@ use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase,
-    SkillKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase, SkillKind,
 };
 use game_core::test_support::{enemy, location, seat, Printed, Seat, StagedEnemy, TestSession};
 
@@ -95,7 +95,7 @@ fn on_the_lam_played(enemies: Vec<StagedEnemy<Printed>>) -> TestSession {
 fn on_the_lam_of(who: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: who,
-        code: CardCode::new(on_the_lam::CODE),
+        code: on_the_lam::CODE,
     }
 }
 
@@ -166,7 +166,7 @@ fn played_after_the_turn_begins() {
     let session = play_on_the_lam(window);
     assert_event!(
         session.events(),
-        Event::PlayCommenced { investigator: INV, code } if code.as_str() == on_the_lam::CODE
+        Event::PlayCommenced { investigator: INV, code } if *code == on_the_lam::CODE
     );
     assert_eq!(
         session.state().investigators[&INV].actions_remaining,
@@ -195,7 +195,7 @@ fn played_after_the_turn_the_lead_chose_begins() {
     let session = play_on_the_lam(window);
     assert_event!(
         session.events(),
-        Event::PlayCommenced { investigator: INV, code } if code.as_str() == on_the_lam::CODE
+        Event::PlayCommenced { investigator: INV, code } if *code == on_the_lam::CODE
     );
     session.assert_at_turn_menu(INV);
 }
@@ -347,7 +347,7 @@ fn an_elite_enemy_still_attacks_in_the_enemy_phase() {
 
 /// A failed Fight against `code`, a printed Retaliate enemy: combat 1 +
 /// `Numeric(0)` against its printed fight 4.
-fn failed_fight_against(code: &str, on_the_lam: bool) -> TestSession {
+fn failed_fight_against(code: &CardCode, on_the_lam: bool) -> TestSession {
     let fighter = if on_the_lam {
         skids()
     } else {
@@ -355,7 +355,7 @@ fn failed_fight_against(code: &str, on_the_lam: bool) -> TestSession {
     };
     let builder = study_board(
         fighter.skill(SkillKind::Combat, 1),
-        vec![enemy(ATTACKER).as_card(code)],
+        vec![enemy(ATTACKER).as_card(code.clone())],
     )
     .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]));
     let session = if on_the_lam {
@@ -373,14 +373,14 @@ fn failed_fight_against(code: &str, on_the_lam: bool) -> TestSession {
 
 #[test]
 fn retaliate_is_suppressed_for_a_non_elite_enemy() {
-    let session = failed_fight_against(codes::WIZARD_OF_THE_ORDER, true);
+    let session = failed_fight_against(&codes::WIZARD_OF_THE_ORDER, true);
     assert_event!(session.events(), Event::SkillTestEnded { .. });
     assert_no_event!(session.events(), Event::DamagePlacedOnInvestigator { .. });
 }
 
 #[test]
 fn without_on_the_lam_a_non_elite_enemy_retaliates() {
-    let session = failed_fight_against(codes::WIZARD_OF_THE_ORDER, false);
+    let session = failed_fight_against(&codes::WIZARD_OF_THE_ORDER, false);
     assert_event!(
         session.events(),
         Event::DamagePlacedOnInvestigator {
@@ -392,7 +392,7 @@ fn without_on_the_lam_a_non_elite_enemy_retaliates() {
 
 #[test]
 fn an_elite_enemy_still_retaliates() {
-    let session = failed_fight_against(codes::GHOUL_PRIEST, true);
+    let session = failed_fight_against(&codes::GHOUL_PRIEST, true);
     // The Ghoul Priest's printed attack deals 2 damage.
     assert_event!(
         session.events(),

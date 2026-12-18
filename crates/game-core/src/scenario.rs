@@ -27,6 +27,7 @@
 
 use std::fmt;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::TokenOutcome;
 use serde::{Deserialize, Serialize};
 
@@ -35,8 +36,9 @@ use crate::state::{ChaosToken, GameState, InvestigatorId, LocationId};
 
 /// Stable, serializable identifier for a scenario module.
 ///
-/// Newtype around [`String`], mirroring
-/// [`CardCode`](crate::state::CardCode). Kept on
+/// Newtype around [`String`]: the scenario-side counterpart of
+/// [`CardCode`], which wraps a `Cow<'static, str>` instead so a card's
+/// code can be a `const`. Kept on
 /// [`GameState`] so action-log replay can
 /// resolve the active scenario module via the registry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -183,7 +185,7 @@ impl<'a> SymbolCtx<'a> {
 /// nothing else that names a neighbour. So no scenario's layout is
 /// derivable from card metadata at this upstream, and the scenario module
 /// is the smallest thing that knows the whole board.
-pub type LocationLayout = &'static [(&'static str, &'static str)];
+pub type LocationLayout = &'static [(CardCode, CardCode)];
 
 /// Static bundle of function pointers for one
 /// scenario module.

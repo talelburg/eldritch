@@ -13,13 +13,13 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{switchblade, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{enemy, location, seat, Seat, TestSession};
 
@@ -53,7 +53,7 @@ fn armed(combat: i8) -> Seat {
 
 /// Activate Switchblade's Fight against the lone engaged enemy, committing
 /// `commit`, back to the turn menu.
-fn attack(session: TestSession, commit: &[&str]) -> TestSession {
+fn attack(session: TestSession, commit: &[CardCode]) -> TestSession {
     let session = session.activate(INV, switchblade::CODE, 0).commit(commit);
     session.assert_at_turn_menu(INV);
     session
@@ -73,7 +73,7 @@ fn switchblade_plays_without_an_action() {
     assert!(
         inv.cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(switchblade::CODE)),
+            .any(|c| c.code == switchblade::CODE),
         "Switchblade is in play",
     );
     assert_eq!(

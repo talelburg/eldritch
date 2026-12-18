@@ -1,10 +1,12 @@
 //! Find a piece of the game in a test: [`BoardLookup`] for what is on the
 //! board, [`play_in_progress`] for the card mid-play, which is in no zone.
 
+use card_dsl::card_data::CardCode;
+
 use crate::engine::OptionTarget;
 use crate::state::{
-    ActionResolutionFrame, ActionResume, CardCode, CardInPlay, CardInstanceId, Continuation,
-    DeckIndex, Enemy, EnemyId, GameState, InvestigatorId, Location, LocationId, PlayFromHandFrame,
+    ActionResolutionFrame, ActionResume, CardInPlay, CardInstanceId, Continuation, DeckIndex,
+    Enemy, EnemyId, GameState, InvestigatorId, Location, LocationId, PlayFromHandFrame,
     SlotDiscardFrame,
 };
 

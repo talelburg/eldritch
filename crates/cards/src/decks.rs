@@ -13,11 +13,10 @@
 //! Every card is level 0, as that page's note requires: *"When building these
 //! starter decks, do not include these upgraded versions."*
 
-use std::{iter, sync::OnceLock};
+use std::{iter, slice, sync::OnceLock};
 
-use card_dsl::card_data::{CardKind, CardMetadata, WeaknessKind};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, WeaknessKind};
 use game_core::action::RosterEntry;
-use game_core::state::CardCode;
 use serde::{Deserialize, Serialize};
 
 use crate::codes;
@@ -71,7 +70,7 @@ fn build_weakness_pool(corpus: &[CardMetadata]) -> Vec<CardCode> {
                     meta.code, meta.name
                 );
             };
-            iter::repeat_n(CardCode::new(&meta.code), usize::from(quantity))
+            iter::repeat_n(meta.code.clone(), usize::from(quantity))
         })
         .collect()
 }
@@ -81,16 +80,16 @@ fn build_weakness_pool(corpus: &[CardMetadata]) -> Vec<CardCode> {
 /// seating. See **Default deck** in `GLOSSARY.md`.
 pub struct DefaultDeck {
     /// The investigator card's code.
-    pub investigator: &'static str,
+    pub investigator: CardCode,
     /// One copy of each signature card the investigator's *"Deckbuilding
     /// Requirements"* name, outside the deck size.
-    pub signatures: &'static [&'static str],
+    pub signatures: &'static [CardCode],
     /// The 30 cards counted toward the deck size, a second copy written out as
     /// a repeated code.
-    pub cards: &'static [&'static str],
+    pub cards: &'static [CardCode],
     /// The **fixed weakness**: the basic weakness the deck holds in place of
     /// *"1 random basic weakness"*, as the Learn to Play decks do.
-    pub weakness: &'static str,
+    pub weakness: CardCode,
 }
 
 /// How a default deck meets its card back's *"1 random basic weakness"*. A
@@ -113,18 +112,18 @@ impl DefaultDeck {
     /// request for one random basic weakness under [`WeaknessChoice::Random`].
     #[must_use]
     pub fn roster_entry(&self, choice: WeaknessChoice) -> RosterEntry {
-        let (fixed, random_basic_weaknesses): (&[&str], u8) = match choice {
-            WeaknessChoice::Fixed => (&[self.weakness], 0),
+        let (fixed, random_basic_weaknesses): (&[CardCode], u8) = match choice {
+            WeaknessChoice::Fixed => (slice::from_ref(&self.weakness), 0),
             WeaknessChoice::Random => (&[], 1),
         };
         RosterEntry {
-            investigator: CardCode::new(self.investigator),
+            investigator: self.investigator.clone(),
             deck: self
                 .cards
                 .iter()
                 .chain(self.signatures)
                 .chain(fixed)
-                .map(|code| CardCode::new(*code))
+                .cloned()
                 .collect(),
             random_basic_weaknesses,
         }
@@ -136,8 +135,8 @@ pub const DEFAULT_DECKS: &[DefaultDeck] = &[ROLAND, DAISY, SKIDS, AGNES, WENDY];
 
 /// The default deck of the investigator `code`, if it has one.
 #[must_use]
-pub fn default_deck(code: &str) -> Option<&'static DefaultDeck> {
-    DEFAULT_DECKS.iter().find(|deck| deck.investigator == code)
+pub fn default_deck(code: &CardCode) -> Option<&'static DefaultDeck> {
+    DEFAULT_DECKS.iter().find(|deck| deck.investigator == *code)
 }
 
 /// Roland Banks 01001's default deck.
@@ -158,39 +157,44 @@ pub fn default_deck(code: &str) -> Option<&'static DefaultDeck> {
 /// toward deck size): Roland's .38 Special, Cover Up, 1 random basic
 /// weakness."*
 pub const ROLAND: DefaultDeck = DefaultDeck {
-    investigator: "01001",
+    investigator: CardCode::from_static("01001"),
     signatures: &[
-        "01006", // Roland's .38 Special
-        "01007", // Cover Up
+        CardCode::from_static("01006"), // Roland's .38 Special
+        CardCode::from_static("01007"), // Cover Up
     ],
     cards: &[
-        "01016", // .45 Automatic
-        "01017", // Physical Training
-        "01018", // Beat Cop
-        "01019", // First Aid
-        "01020", // Machete
-        "01021", // Guard Dog
-        "01022", // Evidence!
-        "01023", // Dodge
-        "01024", // Dynamite Blast
-        "01025", // Vicious Blow
-        "01030", // Magnifying Glass
-        "01031", // Old Book of Lore
-        "01032", // Research Librarian
-        "01033", // Dr. Milan Christopher
-        "01034", // Hyperawareness
-        "01035", // Medical Texts
-        "01036", // Mind over Matter
-        "01037", // Working a Hunch
-        "01038", // Barricade
-        "01039", // Deduction
-        "01086", "01086", // Knife
-        "01087", "01087", // Flashlight
-        "01088", "01088", // Emergency Cache
-        "01089", "01089", // Guts
-        "01092", "01092", // Manual Dexterity
+        CardCode::from_static("01016"), // .45 Automatic
+        CardCode::from_static("01017"), // Physical Training
+        CardCode::from_static("01018"), // Beat Cop
+        CardCode::from_static("01019"), // First Aid
+        CardCode::from_static("01020"), // Machete
+        CardCode::from_static("01021"), // Guard Dog
+        CardCode::from_static("01022"), // Evidence!
+        CardCode::from_static("01023"), // Dodge
+        CardCode::from_static("01024"), // Dynamite Blast
+        CardCode::from_static("01025"), // Vicious Blow
+        CardCode::from_static("01030"), // Magnifying Glass
+        CardCode::from_static("01031"), // Old Book of Lore
+        CardCode::from_static("01032"), // Research Librarian
+        CardCode::from_static("01033"), // Dr. Milan Christopher
+        CardCode::from_static("01034"), // Hyperawareness
+        CardCode::from_static("01035"), // Medical Texts
+        CardCode::from_static("01036"), // Mind over Matter
+        CardCode::from_static("01037"), // Working a Hunch
+        CardCode::from_static("01038"), // Barricade
+        CardCode::from_static("01039"), // Deduction
+        CardCode::from_static("01086"),
+        CardCode::from_static("01086"), // Knife
+        CardCode::from_static("01087"),
+        CardCode::from_static("01087"), // Flashlight
+        CardCode::from_static("01088"),
+        CardCode::from_static("01088"), // Emergency Cache
+        CardCode::from_static("01089"),
+        CardCode::from_static("01089"), // Guts
+        CardCode::from_static("01092"),
+        CardCode::from_static("01092"), // Manual Dexterity
     ],
-    weakness: "01102", // Silver Twilight Acolyte
+    weakness: CardCode::from_static("01102"), // Silver Twilight Acolyte
 };
 
 /// Daisy Walker 01002's default deck.
@@ -211,39 +215,44 @@ pub const ROLAND: DefaultDeck = DefaultDeck {
 /// deck size): Daisy’s Tote Bag, The Necronomicon (John Dee Translation), 1
 /// random basic weakness."*
 pub const DAISY: DefaultDeck = DefaultDeck {
-    investigator: "01002",
+    investigator: CardCode::from_static("01002"),
     signatures: &[
-        "01008", // Daisy's Tote Bag
-        "01009", // The Necronomicon
+        CardCode::from_static("01008"), // Daisy's Tote Bag
+        CardCode::from_static("01009"), // The Necronomicon
     ],
     cards: &[
-        "01030", // Magnifying Glass
-        "01031", // Old Book of Lore
-        "01032", // Research Librarian
-        "01033", // Dr. Milan Christopher
-        "01034", // Hyperawareness
-        "01035", // Medical Texts
-        "01036", // Mind over Matter
-        "01037", // Working a Hunch
-        "01038", // Barricade
-        "01039", // Deduction
-        "01058", // Forbidden Knowledge
-        "01059", // Holy Rosary
-        "01060", // Shrivelling
-        "01061", // Scrying
-        "01062", // Arcane Studies
-        "01063", // Arcane Initiate
-        "01064", // Drawn to the Flame
-        "01065", // Ward of Protection
-        "01066", // Blinding Light
-        "01067", // Fearless
-        "01086", "01086", // Knife
-        "01087", "01087", // Flashlight
-        "01088", "01088", // Emergency Cache
-        "01091", "01091", // Overpower
-        "01092", "01092", // Manual Dexterity
+        CardCode::from_static("01030"), // Magnifying Glass
+        CardCode::from_static("01031"), // Old Book of Lore
+        CardCode::from_static("01032"), // Research Librarian
+        CardCode::from_static("01033"), // Dr. Milan Christopher
+        CardCode::from_static("01034"), // Hyperawareness
+        CardCode::from_static("01035"), // Medical Texts
+        CardCode::from_static("01036"), // Mind over Matter
+        CardCode::from_static("01037"), // Working a Hunch
+        CardCode::from_static("01038"), // Barricade
+        CardCode::from_static("01039"), // Deduction
+        CardCode::from_static("01058"), // Forbidden Knowledge
+        CardCode::from_static("01059"), // Holy Rosary
+        CardCode::from_static("01060"), // Shrivelling
+        CardCode::from_static("01061"), // Scrying
+        CardCode::from_static("01062"), // Arcane Studies
+        CardCode::from_static("01063"), // Arcane Initiate
+        CardCode::from_static("01064"), // Drawn to the Flame
+        CardCode::from_static("01065"), // Ward of Protection
+        CardCode::from_static("01066"), // Blinding Light
+        CardCode::from_static("01067"), // Fearless
+        CardCode::from_static("01086"),
+        CardCode::from_static("01086"), // Knife
+        CardCode::from_static("01087"),
+        CardCode::from_static("01087"), // Flashlight
+        CardCode::from_static("01088"),
+        CardCode::from_static("01088"), // Emergency Cache
+        CardCode::from_static("01091"),
+        CardCode::from_static("01091"), // Overpower
+        CardCode::from_static("01092"),
+        CardCode::from_static("01092"), // Manual Dexterity
     ],
-    weakness: "01097", // Paranoia
+    weakness: CardCode::from_static("01097"), // Paranoia
 };
 
 /// "Skids" O'Toole 01003's default deck.
@@ -264,39 +273,44 @@ pub const DAISY: DefaultDeck = DefaultDeck {
 /// 0-2, Neutral cards level 0-5. Deckbuilding Requirements (do not count toward
 /// deck size): On the Lam, Hospital Debts, 1 random basic weakness."*
 pub const SKIDS: DefaultDeck = DefaultDeck {
-    investigator: "01003",
+    investigator: CardCode::from_static("01003"),
     signatures: &[
-        "01010", // On the Lam
-        "01011", // Hospital Debts
+        CardCode::from_static("01010"), // On the Lam
+        CardCode::from_static("01011"), // Hospital Debts
     ],
     cards: &[
-        "01044", // Switchblade
-        "01045", // Burglary
-        "01046", // Pickpocketing
-        "01047", // .41 Derringer
-        "01048", // Leo De Luca
-        "01049", // Hard Knocks
-        "01050", // Elusive
-        "01051", // Backstab
-        "01052", // Sneak Attack
-        "01053", // Opportunist
-        "01016", // .45 Automatic
-        "01017", // Physical Training
-        "01018", // Beat Cop
-        "01019", // First Aid
-        "01020", // Machete
-        "01021", // Guard Dog
-        "01022", // Evidence!
-        "01023", // Dodge
-        "01024", // Dynamite Blast
-        "01025", // Vicious Blow
-        "01086", "01086", // Knife
-        "01087", "01087", // Flashlight
-        "01088", "01088", // Emergency Cache
-        "01089", "01089", // Guts
-        "01090", "01090", // Perception
+        CardCode::from_static("01044"), // Switchblade
+        CardCode::from_static("01045"), // Burglary
+        CardCode::from_static("01046"), // Pickpocketing
+        CardCode::from_static("01047"), // .41 Derringer
+        CardCode::from_static("01048"), // Leo De Luca
+        CardCode::from_static("01049"), // Hard Knocks
+        CardCode::from_static("01050"), // Elusive
+        CardCode::from_static("01051"), // Backstab
+        CardCode::from_static("01052"), // Sneak Attack
+        CardCode::from_static("01053"), // Opportunist
+        CardCode::from_static("01016"), // .45 Automatic
+        CardCode::from_static("01017"), // Physical Training
+        CardCode::from_static("01018"), // Beat Cop
+        CardCode::from_static("01019"), // First Aid
+        CardCode::from_static("01020"), // Machete
+        CardCode::from_static("01021"), // Guard Dog
+        CardCode::from_static("01022"), // Evidence!
+        CardCode::from_static("01023"), // Dodge
+        CardCode::from_static("01024"), // Dynamite Blast
+        CardCode::from_static("01025"), // Vicious Blow
+        CardCode::from_static("01086"),
+        CardCode::from_static("01086"), // Knife
+        CardCode::from_static("01087"),
+        CardCode::from_static("01087"), // Flashlight
+        CardCode::from_static("01088"),
+        CardCode::from_static("01088"), // Emergency Cache
+        CardCode::from_static("01089"),
+        CardCode::from_static("01089"), // Guts
+        CardCode::from_static("01090"),
+        CardCode::from_static("01090"), // Perception
     ],
-    weakness: "01101", // Mob Enforcer
+    weakness: CardCode::from_static("01101"), // Mob Enforcer
 };
 
 /// Agnes Baker 01004's default deck.
@@ -317,39 +331,44 @@ pub const SKIDS: DefaultDeck = DefaultDeck {
 /// toward deck size): Heirloom of Hyperborea, Dark Memory, 1 random basic
 /// weakness."*
 pub const AGNES: DefaultDeck = DefaultDeck {
-    investigator: "01004",
+    investigator: CardCode::from_static("01004"),
     signatures: &[
-        "01012", // Heirloom of Hyperborea
-        "01013", // Dark Memory
+        CardCode::from_static("01012"), // Heirloom of Hyperborea
+        CardCode::from_static("01013"), // Dark Memory
     ],
     cards: &[
-        "01058", // Forbidden Knowledge
-        "01059", // Holy Rosary
-        "01060", // Shrivelling
-        "01061", // Scrying
-        "01062", // Arcane Studies
-        "01063", // Arcane Initiate
-        "01064", // Drawn to the Flame
-        "01065", // Ward of Protection
-        "01066", // Blinding Light
-        "01067", // Fearless
-        "01072", // Leather Coat
-        "01073", // Scavenging
-        "01074", // Baseball Bat
-        "01075", // Rabbit's Foot
-        "01076", // Stray Cat
-        "01077", // Dig Deep
-        "01078", // Cunning Distraction
-        "01079", // "Look what I found!"
-        "01080", // Lucky!
-        "01081", // Survival Instinct
-        "01086", "01086", // Knife
-        "01087", "01087", // Flashlight
-        "01088", "01088", // Emergency Cache
-        "01090", "01090", // Perception
-        "01091", "01091", // Overpower
+        CardCode::from_static("01058"), // Forbidden Knowledge
+        CardCode::from_static("01059"), // Holy Rosary
+        CardCode::from_static("01060"), // Shrivelling
+        CardCode::from_static("01061"), // Scrying
+        CardCode::from_static("01062"), // Arcane Studies
+        CardCode::from_static("01063"), // Arcane Initiate
+        CardCode::from_static("01064"), // Drawn to the Flame
+        CardCode::from_static("01065"), // Ward of Protection
+        CardCode::from_static("01066"), // Blinding Light
+        CardCode::from_static("01067"), // Fearless
+        CardCode::from_static("01072"), // Leather Coat
+        CardCode::from_static("01073"), // Scavenging
+        CardCode::from_static("01074"), // Baseball Bat
+        CardCode::from_static("01075"), // Rabbit's Foot
+        CardCode::from_static("01076"), // Stray Cat
+        CardCode::from_static("01077"), // Dig Deep
+        CardCode::from_static("01078"), // Cunning Distraction
+        CardCode::from_static("01079"), // "Look what I found!"
+        CardCode::from_static("01080"), // Lucky!
+        CardCode::from_static("01081"), // Survival Instinct
+        CardCode::from_static("01086"),
+        CardCode::from_static("01086"), // Knife
+        CardCode::from_static("01087"),
+        CardCode::from_static("01087"), // Flashlight
+        CardCode::from_static("01088"),
+        CardCode::from_static("01088"), // Emergency Cache
+        CardCode::from_static("01090"),
+        CardCode::from_static("01090"), // Perception
+        CardCode::from_static("01091"),
+        CardCode::from_static("01091"), // Overpower
     ],
-    weakness: "01098", // Haunted
+    weakness: CardCode::from_static("01098"), // Haunted
 };
 
 /// Wendy Adams 01005's default deck.
@@ -367,39 +386,44 @@ pub const AGNES: DefaultDeck = DefaultDeck {
 /// 0-2, Neutral cards level 0-5. Deckbuilding Requirements (do not count toward
 /// deck size): Wendy's Amulet, Abandoned and Alone, 1 random basic weakness."*
 pub const WENDY: DefaultDeck = DefaultDeck {
-    investigator: "01005",
+    investigator: CardCode::from_static("01005"),
     signatures: &[
-        "01014", // Wendy's Amulet
-        "01015", // Abandoned and Alone
+        CardCode::from_static("01014"), // Wendy's Amulet
+        CardCode::from_static("01015"), // Abandoned and Alone
     ],
     cards: &[
-        "01072", // Leather Coat
-        "01073", // Scavenging
-        "01074", // Baseball Bat
-        "01075", // Rabbit's Foot
-        "01076", // Stray Cat
-        "01077", // Dig Deep
-        "01078", // Cunning Distraction
-        "01079", // "Look what I found!"
-        "01080", // Lucky!
-        "01081", // Survival Instinct
-        "01044", // Switchblade
-        "01045", // Burglary
-        "01046", // Pickpocketing
-        "01047", // .41 Derringer
-        "01048", // Leo De Luca
-        "01049", // Hard Knocks
-        "01050", // Elusive
-        "01051", // Backstab
-        "01052", // Sneak Attack
-        "01053", // Opportunist
-        "01086", "01086", // Knife
-        "01087", "01087", // Flashlight
-        "01088", "01088", // Emergency Cache
-        "01091", "01091", // Overpower
-        "01093", "01093", // Unexpected Courage
+        CardCode::from_static("01072"), // Leather Coat
+        CardCode::from_static("01073"), // Scavenging
+        CardCode::from_static("01074"), // Baseball Bat
+        CardCode::from_static("01075"), // Rabbit's Foot
+        CardCode::from_static("01076"), // Stray Cat
+        CardCode::from_static("01077"), // Dig Deep
+        CardCode::from_static("01078"), // Cunning Distraction
+        CardCode::from_static("01079"), // "Look what I found!"
+        CardCode::from_static("01080"), // Lucky!
+        CardCode::from_static("01081"), // Survival Instinct
+        CardCode::from_static("01044"), // Switchblade
+        CardCode::from_static("01045"), // Burglary
+        CardCode::from_static("01046"), // Pickpocketing
+        CardCode::from_static("01047"), // .41 Derringer
+        CardCode::from_static("01048"), // Leo De Luca
+        CardCode::from_static("01049"), // Hard Knocks
+        CardCode::from_static("01050"), // Elusive
+        CardCode::from_static("01051"), // Backstab
+        CardCode::from_static("01052"), // Sneak Attack
+        CardCode::from_static("01053"), // Opportunist
+        CardCode::from_static("01086"),
+        CardCode::from_static("01086"), // Knife
+        CardCode::from_static("01087"),
+        CardCode::from_static("01087"), // Flashlight
+        CardCode::from_static("01088"),
+        CardCode::from_static("01088"), // Emergency Cache
+        CardCode::from_static("01091"),
+        CardCode::from_static("01091"), // Overpower
+        CardCode::from_static("01093"),
+        CardCode::from_static("01093"), // Unexpected Courage
     ],
-    weakness: "01096", // Amnesia
+    weakness: CardCode::from_static("01096"), // Amnesia
 };
 
 #[cfg(test)]
@@ -415,12 +439,12 @@ mod tests {
     };
 
     /// The pool's codes and their counts, sorted by code.
-    fn counts() -> Vec<(String, usize)> {
-        let mut counts: Vec<(String, usize)> = Vec::new();
+    fn counts() -> Vec<(CardCode, usize)> {
+        let mut counts: Vec<(CardCode, usize)> = Vec::new();
         for code in weakness_pool() {
-            match counts.iter_mut().find(|(c, _)| c == code.as_str()) {
+            match counts.iter_mut().find(|(c, _)| c == code) {
                 Some((_, n)) => *n += 1,
-                None => counts.push((code.as_str().to_string(), 1)),
+                None => counts.push((code.clone(), 1)),
             }
         }
         counts.sort();
@@ -434,7 +458,7 @@ mod tests {
     /// and Stubborn Detective 01103 one each.
     #[test]
     fn the_pool_is_the_core_sets_ten_basic_weaknesses() {
-        let expected: Vec<(String, usize)> = [
+        let expected: Vec<(CardCode, usize)> = vec![
             (amnesia::CODE, 2),
             (paranoia::CODE, 2),
             (haunted::CODE, 1),
@@ -443,10 +467,7 @@ mod tests {
             (mob_enforcer::CODE, 1),
             (silver_twilight_acolyte::CODE, 1),
             (stubborn_detective::CODE, 1),
-        ]
-        .iter()
-        .map(|(c, n)| ((*c).to_string(), *n))
-        .collect();
+        ];
         assert_eq!(counts(), expected);
         assert_eq!(weakness_pool().len(), 10);
     }
@@ -455,9 +476,7 @@ mod tests {
     /// card a player can be dealt.
     #[test]
     fn the_pool_excludes_the_random_basic_weakness_placeholder() {
-        assert!(!weakness_pool()
-            .iter()
-            .any(|c| c.as_str() == codes::RANDOM_BASIC_WEAKNESS));
+        assert!(!weakness_pool().contains(&codes::RANDOM_BASIC_WEAKNESS));
     }
 
     /// Every pool card is implemented, so seating never deals a card that
@@ -479,15 +498,32 @@ mod tests {
     /// the primary and secondary class of each card back's *"Deckbuilding
     /// Options"*, plus Neutral. Hand-written, since nothing reads them from
     /// `back_text`. TODO(#783): read them in the deckbuilding validator.
-    fn allowed_classes(investigator: &str) -> [Class; 3] {
-        match investigator {
-            roland_banks::CODE => [Class::Guardian, Class::Seeker, Class::Neutral],
-            daisy_walker::CODE => [Class::Seeker, Class::Mystic, Class::Neutral],
-            skids_otoole::CODE => [Class::Rogue, Class::Guardian, Class::Neutral],
-            agnes_baker::CODE => [Class::Mystic, Class::Survivor, Class::Neutral],
-            wendy_adams::CODE => [Class::Survivor, Class::Rogue, Class::Neutral],
-            other => panic!("no default deck expected for {other}"),
-        }
+    fn allowed_classes(investigator: &CardCode) -> [Class; 3] {
+        [
+            (
+                roland_banks::CODE,
+                [Class::Guardian, Class::Seeker, Class::Neutral],
+            ),
+            (
+                daisy_walker::CODE,
+                [Class::Seeker, Class::Mystic, Class::Neutral],
+            ),
+            (
+                skids_otoole::CODE,
+                [Class::Rogue, Class::Guardian, Class::Neutral],
+            ),
+            (
+                agnes_baker::CODE,
+                [Class::Mystic, Class::Survivor, Class::Neutral],
+            ),
+            (
+                wendy_adams::CODE,
+                [Class::Survivor, Class::Rogue, Class::Neutral],
+            ),
+        ]
+        .into_iter()
+        .find_map(|(code, classes)| (code == *investigator).then_some(classes))
+        .unwrap_or_else(|| panic!("no default deck expected for {investigator}"))
     }
 
     /// A player card's level, read off its kind.
@@ -500,24 +536,24 @@ mod tests {
         }
     }
 
-    fn meta(code: &str) -> &'static CardMetadata {
+    fn meta(code: &CardCode) -> &'static CardMetadata {
         crate::REGISTRY
-            .metadata_for(&CardCode::new(code))
+            .metadata_for(code)
             .unwrap_or_else(|| panic!("{code} is not in the corpus"))
     }
 
     /// The lobby's pool offers the five core investigators, in card order.
     #[test]
     fn there_is_one_default_deck_per_core_investigator_in_pool_order() {
-        let investigators: Vec<&str> = DEFAULT_DECKS.iter().map(|d| d.investigator).collect();
+        let investigators: Vec<&CardCode> = DEFAULT_DECKS.iter().map(|d| &d.investigator).collect();
         assert_eq!(
             investigators,
             [
-                roland_banks::CODE,
-                daisy_walker::CODE,
-                skids_otoole::CODE,
-                agnes_baker::CODE,
-                wendy_adams::CODE,
+                &roland_banks::CODE,
+                &daisy_walker::CODE,
+                &skids_otoole::CODE,
+                &agnes_baker::CODE,
+                &wendy_adams::CODE,
             ]
         );
     }
@@ -529,7 +565,7 @@ mod tests {
     #[test]
     fn each_default_deck_counts_thirty_legal_cards() {
         for deck in DEFAULT_DECKS {
-            let who = deck.investigator;
+            let who = &deck.investigator;
             assert_eq!(deck.cards.len(), 30, "{who}: deck size");
             let mut titles: Vec<(&str, usize)> = Vec::new();
             for code in deck.cards {
@@ -581,8 +617,8 @@ mod tests {
             assert_eq!(deck.signatures, signatures, "{investigator}: signatures");
             for mode in [WeaknessChoice::Fixed, WeaknessChoice::Random] {
                 let entry = deck.roster_entry(mode);
-                for code in signatures {
-                    let copies = entry.deck.iter().filter(|c| c.as_str() == code).count();
+                for code in &signatures {
+                    let copies = entry.deck.iter().filter(|&c| c == code).count();
                     assert_eq!(copies, 1, "{investigator} {mode:?}: copies of {code}");
                 }
             }
@@ -594,7 +630,7 @@ mod tests {
     #[test]
     fn each_fixed_weakness_is_a_core_basic_weakness() {
         for deck in DEFAULT_DECKS {
-            let meta = meta(deck.weakness);
+            let meta = meta(&deck.weakness);
             assert_eq!(
                 meta.weakness,
                 Some(WeaknessKind::Basic),
@@ -602,7 +638,7 @@ mod tests {
                 deck.weakness
             );
             assert!(
-                weakness_pool().iter().any(|c| c.as_str() == deck.weakness),
+                weakness_pool().contains(&deck.weakness),
                 "{} is not in the weakness pool",
                 deck.weakness
             );
@@ -615,9 +651,9 @@ mod tests {
     fn a_fixed_roster_entry_seats_the_fixed_weakness_and_draws_none() {
         for deck in DEFAULT_DECKS {
             let entry = deck.roster_entry(WeaknessChoice::Fixed);
-            assert_eq!(entry.investigator, CardCode::new(deck.investigator));
+            assert_eq!(entry.investigator, deck.investigator);
             assert_eq!(entry.deck.len(), 30 + 2 + 1, "{}", deck.investigator);
-            assert!(entry.deck.contains(&CardCode::new(deck.weakness)));
+            assert!(entry.deck.contains(&deck.weakness));
             assert_eq!(entry.random_basic_weaknesses, 0);
         }
     }
@@ -629,7 +665,7 @@ mod tests {
         for deck in DEFAULT_DECKS {
             let entry = deck.roster_entry(WeaknessChoice::Random);
             assert_eq!(entry.deck.len(), 30 + 2, "{}", deck.investigator);
-            assert!(!entry.deck.contains(&CardCode::new(deck.weakness)));
+            assert!(!entry.deck.contains(&deck.weakness));
             assert_eq!(entry.random_basic_weaknesses, 1);
         }
     }

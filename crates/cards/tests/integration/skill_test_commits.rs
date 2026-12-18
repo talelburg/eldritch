@@ -12,12 +12,13 @@
 //! `cards::TEST_REGISTRIES`; `game-core`'s in-crate tests can't reach the
 //! corpus and would see `metadata_for == None`, contributing zero icons.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{overpower, perception, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::engine::{InputKind, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, SkillKind, Zone,
+    ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, SkillKind, Zone,
 };
 use game_core::test_support::{seat, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
@@ -32,7 +33,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// single-`Numeric(0)` chaos bag (so the token-modifier contribution is
 /// always 0), started into an Intellect-vs-5 plain skill test. The session
 /// rests at its commit window.
-fn test_with_hand(hand: &[&str]) -> TestSession {
+fn test_with_hand(hand: &[CardCode]) -> TestSession {
     // Cards for the draw-skills' success draws to land on. Without them the
     // draw hits an empty deck, which applies the deck-out horror —
     // irrelevant noise for tests about icon contributions.
@@ -40,7 +41,7 @@ fn test_with_hand(hand: &[&str]) -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
-                .hand(hand.iter().copied())
+                .hand(hand.iter().cloned())
                 .deck(["spare-1", "spare-2", "spare-3"]),
         )
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -50,7 +51,7 @@ fn test_with_hand(hand: &[&str]) -> TestSession {
 }
 
 /// [`test_with_hand`], committing `commit`.
-fn commit_from(hand: &[&str], commit: &[&str]) -> TestSession {
+fn commit_from(hand: &[CardCode], commit: &[CardCode]) -> TestSession {
     test_with_hand(hand).commit(commit)
 }
 
@@ -87,16 +88,13 @@ fn committing_perception_contributes_two_intellect_icons() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![
-            CardCode::new(unexpected_courage::CODE),
-            CardCode::new("spare-1")
-        ],
+        vec![unexpected_courage::CODE, CardCode::new("spare-1")],
     );
-    assert_eq!(inv.discard, vec![CardCode::new(perception::CODE)]);
+    assert_eq!(inv.discard, vec![perception::CODE]);
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && *code == CardCode::new(perception::CODE)
+            if *investigator == INV && *code == perception::CODE
     );
 }
 
@@ -115,7 +113,7 @@ fn committing_unexpected_courage_contributes_two_wild_icons() {
             if *investigator == INV
     );
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.discard, vec![CardCode::new(unexpected_courage::CODE)]);
+    assert_eq!(inv.discard, vec![unexpected_courage::CODE]);
 }
 
 #[test]
@@ -146,10 +144,7 @@ fn committing_two_cards_sums_both_contributions_and_discards_both() {
     // committed (the same order the ST.7 result modifiers apply in).
     assert_eq!(
         inv.discard,
-        vec![
-            CardCode::new(perception::CODE),
-            CardCode::new(unexpected_courage::CODE),
-        ],
+        vec![perception::CODE, unexpected_courage::CODE,],
     );
     assert_event_count!(session.events(), 2, Event::CardDiscarded { .. });
 }

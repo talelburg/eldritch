@@ -1,10 +1,10 @@
-use card_dsl::card_data::{CardKind, CardMetadata, HealthValue, Prey, Spawn, SpawnLocation};
+use card_dsl::card_data::{
+    CardCode, CardKind, CardMetadata, HealthValue, Prey, Spawn, SpawnLocation,
+};
 
 use super::*;
 use crate::engine::outcome::OptionId;
-use crate::state::{
-    CardCode, Continuation, GameStateBuilder, InvestigatorId, LocationId, Owner, Phase,
-};
+use crate::state::{Continuation, GameStateBuilder, InvestigatorId, LocationId, Owner, Phase};
 use crate::test_support::{location, TEST_REGISTRIES};
 use crate::{assert_event, assert_event_sequence, assert_no_event, test_support};
 
@@ -77,8 +77,8 @@ fn spawn_enemy_at_places_enemy_at_the_given_location_not_the_drawers() {
     // The investigator is at loc 10; spawn_enemy_at is told loc 11. The
     // enemy must land at 11 (the explicit location wins), unlike
     // spawn_enemy's investigator-location fallback.
-    let here = location(HERE).code(CardCode("_here".into()));
-    let there = location(THERE).code(CardCode("_there".into()));
+    let here = location(HERE).code(CardCode::new("_here"));
+    let there = location(THERE).code(CardCode::new("_there"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -90,7 +90,7 @@ fn spawn_enemy_at_places_enemy_at_the_given_location_not_the_drawers() {
     let mut events = Vec::new();
     let outcome = spawn_enemy_at(
         &mut Cx::for_test(&mut state, &mut events),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         THERE,
         Owner::EncounterDeck,
@@ -110,7 +110,7 @@ fn spawn_enemy_at_places_enemy_at_the_given_location_not_the_drawers() {
 
 #[test]
 fn spawn_enemy_reads_combat_stats_and_keywords_from_metadata() {
-    let loc = location(HERE).code(CardCode("_l".into()));
+    let loc = location(HERE).code(CardCode::new("_l"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -133,7 +133,7 @@ fn spawn_enemy_reads_combat_stats_and_keywords_from_metadata() {
     spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -150,7 +150,7 @@ fn spawn_enemy_reads_combat_stats_and_keywords_from_metadata() {
 
 #[test]
 fn spawn_enemy_scales_per_investigator_health_by_investigator_count() {
-    let loc = location(HERE).code(CardCode("_l".into()));
+    let loc = location(HERE).code(CardCode::new("_l"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -174,7 +174,7 @@ fn spawn_enemy_scales_per_investigator_health_by_investigator_count() {
     spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -185,7 +185,7 @@ fn spawn_enemy_scales_per_investigator_health_by_investigator_count() {
 
 #[test]
 fn spawn_enemy_reads_victory_from_metadata() {
-    let loc = location(HERE).code(CardCode("_l".into()));
+    let loc = location(HERE).code(CardCode::new("_l"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -208,7 +208,7 @@ fn spawn_enemy_reads_victory_from_metadata() {
     spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -219,7 +219,7 @@ fn spawn_enemy_reads_victory_from_metadata() {
 
 #[test]
 fn spawn_at_specific_location_with_one_investigator_engages_them() {
-    let loc = location(HERE).code(CardCode("_synth_loc".into()));
+    let loc = location(HERE).code(CardCode::new("_synth_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -235,7 +235,7 @@ fn spawn_at_specific_location_with_one_investigator_engages_them() {
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -252,7 +252,7 @@ fn spawn_at_specific_location_with_one_investigator_engages_them() {
     assert_event_sequence!(
         events,
         Event::EnemySpawned { code, location, engaged_with, .. }
-            if *code == CardCode("_synth_enemy".into())
+            if *code == CardCode::new("_synth_enemy")
                 && *location == HERE
                 && *engaged_with == Some(InvestigatorId(1)),
         Event::EnemyEngaged { investigator, .. }
@@ -262,7 +262,7 @@ fn spawn_at_specific_location_with_one_investigator_engages_them() {
 
 #[test]
 fn spawn_at_specific_location_with_no_investigators_leaves_unengaged() {
-    let loc = location(HERE).code(CardCode("_synth_loc".into()));
+    let loc = location(HERE).code(CardCode::new("_synth_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
@@ -278,7 +278,7 @@ fn spawn_at_specific_location_with_no_investigators_leaves_unengaged() {
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -308,7 +308,7 @@ fn spawn_at_specific_location_discards_when_location_not_in_play() {
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -316,7 +316,7 @@ fn spawn_at_specific_location_discards_when_location_not_in_play() {
     assert!(state.enemies.is_empty(), "the enemy does not spawn");
     assert_eq!(
         state.encounter_discard,
-        vec![CardCode("_synth_enemy".into())],
+        vec![CardCode::new("_synth_enemy")],
         "the enemy card is placed in the encounter discard pile",
     );
 }
@@ -330,7 +330,7 @@ fn spawn_with_unrepresented_instruction_rejects_without_mutating() {
     // the one location guaranteed *not* to be empty, so the fallback
     // placement would be doubly wrong (wrong location, plus an engagement
     // that should not happen).
-    let loc = location(HERE).code(CardCode("_demo_loc".into()));
+    let loc = location(HERE).code(CardCode::new("_demo_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -344,7 +344,7 @@ fn spawn_with_unrepresented_instruction_rejects_without_mutating() {
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -369,7 +369,7 @@ fn spawn_with_unrepresented_instruction_rejects_without_mutating() {
 
 #[test]
 fn spawn_with_no_instruction_places_at_drawing_investigators_location() {
-    let loc = location(HERE).code(CardCode("_demo_loc".into()));
+    let loc = location(HERE).code(CardCode::new("_demo_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -381,7 +381,7 @@ fn spawn_with_no_instruction_places_at_drawing_investigators_location() {
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -413,7 +413,7 @@ fn spawn_with_no_instruction_rejects_when_drawing_investigator_has_no_location()
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -432,7 +432,7 @@ fn spawn_with_no_instruction_rejects_when_drawing_investigator_has_no_location()
 fn spawn_engages_sole_colocated_investigator() {
     // The single-investigator engage-on-spawn path resolves inline under the
     // shared prey resolver.
-    let loc = location(HALL).code(CardCode("_loc".into()));
+    let loc = location(HALL).code(CardCode::new("_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
@@ -444,7 +444,7 @@ fn spawn_engages_sole_colocated_investigator() {
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -464,7 +464,7 @@ fn no_instruction_spawn_engages_the_drawer_without_resolving_prey() {
     // instruction, the investigator drawing the enemy spawns it engaged with
     // him/her". Two investigators share the location and the drawer is not the
     // lead, so a prey resolution would tie and prompt the lead.
-    let loc = location(HALL).code(CardCode("_loc".into()));
+    let loc = location(HALL).code(CardCode::new("_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
@@ -479,7 +479,7 @@ fn no_instruction_spawn_engages_the_drawer_without_resolving_prey() {
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(2),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -507,7 +507,7 @@ fn no_instruction_spawn_engages_the_drawer_without_resolving_prey() {
 
 #[test]
 fn spawn_tie_suspends_for_lead_pick() {
-    let loc = location(HALL).code(CardCode("_loc".into()));
+    let loc = location(HALL).code(CardCode::new("_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
@@ -525,7 +525,7 @@ fn spawn_tie_suspends_for_lead_pick() {
     let outcome = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -544,7 +544,7 @@ fn a_spawned_enemys_engagement_tie_rejects_a_bad_pick_and_keeps_the_tie_pending(
     // Validate-first: a pick outside the stored candidate set rejects
     // and leaves the EngagementTie frame intact for retry, with the
     // enemy still unengaged.
-    let loc = location(HALL).code(CardCode("_loc".into()));
+    let loc = location(HALL).code(CardCode::new("_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
@@ -562,7 +562,7 @@ fn a_spawned_enemys_engagement_tie_rejects_a_bad_pick_and_keeps_the_tie_pending(
     let _ = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
@@ -599,7 +599,7 @@ fn a_spawned_enemys_engagement_tie_rejects_a_bad_pick_and_keeps_the_tie_pending(
 
 #[test]
 fn spawn_mints_distinct_enemy_ids() {
-    let loc = location(HERE).code(CardCode("_l".into()));
+    let loc = location(HERE).code(CardCode::new("_l"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -613,14 +613,14 @@ fn spawn_mints_distinct_enemy_ids() {
     let _ = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );
     let _ = spawn_enemy(
         &mut Cx::for_test(&mut state, &mut events),
         InvestigatorId(1),
-        CardCode("_synth_enemy".into()),
+        CardCode::new("_synth_enemy"),
         &metadata,
         Owner::EncounterDeck,
     );

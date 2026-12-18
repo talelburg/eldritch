@@ -10,9 +10,10 @@
 //! Real corpus cards throughout, named as `core.json` prints them.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::EngineOutcome;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, Enemy, GameStateBuilder, InvestigatorId, Owner, UseKind,
+    CardInPlay, CardInstanceId, Enemy, GameStateBuilder, InvestigatorId, Owner, UseKind,
 };
 use game_core::test_support::{self, clues, enemy, horror, seat, uses};
 use leptos::prelude::*;

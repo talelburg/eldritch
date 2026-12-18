@@ -14,7 +14,7 @@
 use std::cell::RefCell;
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::engine::enumerate::TurnAction;
@@ -22,8 +22,8 @@ use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, NativeCx, Registries};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, CardInPlay, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
-    PhaseStep, RoundPosition,
+    CardInPlay, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner, PhaseStep,
+    RoundPosition,
 };
 use game_core::test_support::{
     location, objective_act, roster_entry, MockRegistry, TestSession, TEST_INV,

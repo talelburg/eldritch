@@ -8,8 +8,8 @@
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`LobbyView`](protocol::lobby::LobbyView).
 
+use card_dsl::card_data::CardCode;
 use cards::decks::{self, DefaultDeck, WeaknessChoice};
-use game_core::state::CardCode;
 use leptos::prelude::*;
 use protocol::lobby::{Direction, MAX_PICKS};
 use protocol::ClientMessage;
@@ -185,14 +185,14 @@ enum Holding {
 
 /// Who holds `investigator` in the store's lobby, as the store's signed-in
 /// account sees it.
-fn holding(s: &ClientState, investigator: &str) -> Holding {
+fn holding(s: &ClientState, investigator: &CardCode) -> Holding {
     let Some(lobby) = &s.lobby else {
         return Holding::Free { full: false };
     };
     let Some(pick) = lobby
         .picks
         .iter()
-        .find(|pick| pick.investigator.as_str() == investigator)
+        .find(|pick| pick.investigator == *investigator)
     else {
         return Holding::Free {
             full: lobby.picks.len() >= MAX_PICKS,
@@ -224,12 +224,12 @@ fn send(message: ClientMessage) {
 #[component]
 fn PoolEntry(deck: &'static DefaultDeck) -> impl IntoView {
     let store = store::use_store();
-    let holding = Memo::new(move |_| store.with(|s| holding(s, deck.investigator)));
-    let investigator = move || CardCode::new(deck.investigator);
+    let holding = Memo::new(move |_| store.with(|s| holding(s, &deck.investigator)));
+    let investigator = move || deck.investigator.clone();
     let name = names::card_name(registry::use_cards(), &investigator());
 
     view! {
-        <div class="pool-entry" data-investigator=deck.investigator>
+        <div class="pool-entry" data-investigator=deck.investigator.as_str()>
             <span class="pool-name">{name}</span>
             {move || match holding.get() {
                 Holding::Free { full } => view! {
@@ -284,10 +284,10 @@ fn PoolEntry(deck: &'static DefaultDeck) -> impl IntoView {
 #[component]
 fn DeckList(deck: &'static DefaultDeck, weakness: WeaknessChoice) -> impl IntoView {
     let cards = registry::use_cards();
-    let card_name = |code: &str| names::card_name(cards, &CardCode::new(code));
-    let mut counted: Vec<(&str, usize)> = Vec::new();
+    let card_name = |code: &CardCode| names::card_name(cards, code);
+    let mut counted: Vec<(&CardCode, usize)> = Vec::new();
     for code in deck.cards.iter().chain(deck.signatures) {
-        match counted.iter_mut().find(|(seen, _)| seen == code) {
+        match counted.iter_mut().find(|(seen, _)| *seen == code) {
             Some((_, count)) => *count += 1,
             None => counted.push((code, 1)),
         }
@@ -304,7 +304,7 @@ fn DeckList(deck: &'static DefaultDeck, weakness: WeaknessChoice) -> impl IntoVi
                 .collect_view()}
             <li class="pool-weakness">
                 {match weakness {
-                    WeaknessChoice::Fixed => card_name(deck.weakness),
+                    WeaknessChoice::Fixed => card_name(&deck.weakness),
                     WeaknessChoice::Random => "Random basic weakness".to_string(),
                 }}
             </li>

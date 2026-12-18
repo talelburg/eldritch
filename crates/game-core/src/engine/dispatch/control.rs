@@ -24,6 +24,8 @@
 //! new owner, which is what later routes it out of the game rather than into a
 //! discard pile ([`board::discard_from_play`](crate::engine::board::discard_from_play)).
 
+use card_dsl::card_data::CardCode;
+
 use crate::engine::dispatch::slots;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
@@ -44,7 +46,11 @@ use crate::state::{AssetEntry, CardInPlay, InvestigatorId};
 /// an asset would put an investigator above his or her slot limit for that type
 /// of asset, the investigator must choose and discard other assets under his or
 /// her control simultaneously with the new asset entering the slot."*
-pub(crate) fn take_control(cx: &mut Cx, investigator: InvestigatorId, code: &str) -> EngineOutcome {
+pub(crate) fn take_control(
+    cx: &mut Cx,
+    investigator: InvestigatorId,
+    code: &CardCode,
+) -> EngineOutcome {
     if !cx.state.investigators.contains_key(&investigator) {
         return EngineOutcome::Rejected {
             reason: format!("TakeControl: investigator {investigator:?} is not in state").into(),
@@ -54,7 +60,7 @@ pub(crate) fn take_control(cx: &mut Cx, investigator: InvestigatorId, code: &str
         .state
         .investigators
         .get(&investigator)
-        .is_some_and(|inv| inv.cards_in_play.iter().any(|c| c.code.as_str() == code))
+        .is_some_and(|inv| inv.cards_in_play.iter().any(|c| c.code == *code))
     {
         return EngineOutcome::Done;
     }
@@ -85,22 +91,18 @@ pub(crate) fn take_control(cx: &mut Cx, investigator: InvestigatorId, code: &str
 /// Attachments are deliberately not searched: `glossary/Attach_To.md` binds an
 /// attachment's lifetime to its host, and no card prints *"take control of"* an
 /// attached card.
-fn lift_in_play_card(cx: &mut Cx, code: &str) -> Option<CardInPlay> {
+fn lift_in_play_card(cx: &mut Cx, code: &CardCode) -> Option<CardInPlay> {
     for location in cx.state.locations.values_mut() {
         if let Some(pos) = location
             .cards_at_location
             .iter()
-            .position(|c| c.code.as_str() == code)
+            .position(|c| c.code == *code)
         {
             return Some(location.cards_at_location.remove(pos));
         }
     }
     for inv in cx.state.investigators.values_mut() {
-        if let Some(pos) = inv
-            .cards_in_play
-            .iter()
-            .position(|c| c.code.as_str() == code)
-        {
+        if let Some(pos) = inv.cards_in_play.iter().position(|c| c.code == *code) {
             return Some(inv.cards_in_play.remove(pos));
         }
     }
@@ -109,13 +111,15 @@ fn lift_in_play_card(cx: &mut Cx, code: &str) -> Option<CardInPlay> {
 
 #[cfg(test)]
 mod tests {
+    use card_dsl::card_data::CardCode;
+
     use super::*;
-    use crate::state::{CardCode, CardInstanceId, GameState, GameStateBuilder, LocationId, Owner};
+    use crate::state::{CardInstanceId, GameState, GameStateBuilder, LocationId, Owner};
     use crate::test_support::{self, location, TEST_REGISTRIES};
 
     const INV: InvestigatorId = InvestigatorId(1);
     const HERE: LocationId = LocationId(1);
-    const CODE: &str = "TAKECTRL";
+    const CODE: CardCode = CardCode::from_static("TAKECTRL");
     const INST: CardInstanceId = CardInstanceId(9);
 
     /// A board with one card in play *at* a location under nobody's control.
@@ -124,14 +128,14 @@ mod tests {
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1).at(HERE))
             .with_location(location(HERE).cards_at_location([CardInPlay::enter_play(
-                CardCode::new(CODE),
+                CODE,
                 INST,
                 Owner::Scenario,
             )]))
             .build()
     }
 
-    fn run(state: &mut GameState, code: &str) -> (EngineOutcome, Vec<Event>) {
+    fn run(state: &mut GameState, code: &CardCode) -> (EngineOutcome, Vec<Event>) {
         let mut events = Vec::new();
         let outcome = take_control(&mut Cx::for_test(state, &mut events), INV, code);
         (outcome, events)
@@ -142,7 +146,7 @@ mod tests {
     #[test]
     fn the_same_instance_moves_into_the_takers_play_area() {
         let mut state = board_with_uncontrolled_card();
-        let (outcome, events) = run(&mut state, CODE);
+        let (outcome, events) = run(&mut state, &CODE);
 
         assert_eq!(outcome, EngineOutcome::Done);
         assert!(state.locations[&HERE].cards_at_location.is_empty());
@@ -160,7 +164,7 @@ mod tests {
     #[test]
     fn taking_control_does_not_change_the_owner() {
         let mut state = board_with_uncontrolled_card();
-        let (outcome, _) = run(&mut state, CODE);
+        let (outcome, _) = run(&mut state, &CODE);
 
         assert_eq!(outcome, EngineOutcome::Done);
         assert_eq!(
@@ -175,9 +179,9 @@ mod tests {
     #[test]
     fn taking_control_of_a_card_you_already_control_is_a_no_op() {
         let mut state = board_with_uncontrolled_card();
-        let (first, _) = run(&mut state, CODE);
+        let (first, _) = run(&mut state, &CODE);
         assert_eq!(first, EngineOutcome::Done);
-        let (second, events) = run(&mut state, CODE);
+        let (second, events) = run(&mut state, &CODE);
 
         assert_eq!(second, EngineOutcome::Done);
         assert!(events.is_empty(), "nothing happened, got {events:?}");
@@ -189,7 +193,7 @@ mod tests {
     #[test]
     fn taking_control_of_a_card_that_is_not_in_play_rejects() {
         let mut state = board_with_uncontrolled_card();
-        let (outcome, events) = run(&mut state, "NOTHERE");
+        let (outcome, events) = run(&mut state, &CardCode::new("NOTHERE"));
 
         assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
         assert!(events.is_empty(), "a rejection mutates nothing");

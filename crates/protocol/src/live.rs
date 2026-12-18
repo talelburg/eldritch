@@ -24,13 +24,14 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardCode;
 use game_core::action::{Action, PlayerAction};
 use game_core::engine::{self, EngineOutcome, InputRequest, Registries, Responder};
 use game_core::event::Event;
 use game_core::rng::RngState;
 use game_core::scenario::ScenarioEnding;
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::{CardCode, GameState, Phase};
+use game_core::state::{GameState, Phase};
 use serde::{Deserialize, Serialize};
 
 use crate::event_log::{Answered, LogBatch};

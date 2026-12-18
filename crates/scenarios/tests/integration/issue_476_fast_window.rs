@@ -11,7 +11,7 @@ use cards::impls::{magnifying_glass, roland_banks, rotting_remains};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget};
-use game_core::state::{CardCode, ChaosToken, InvestigatorId, Phase};
+use game_core::state::{ChaosToken, InvestigatorId, Phase};
 use game_core::test_support::{seat_roster, TestSession};
 use scenarios::the_gathering;
 
@@ -22,7 +22,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// `TurnPlayerWindow` fast window prompts. Returns the session there.
 fn to_fast_window() -> TestSession {
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
+        investigator: roland_banks::CODE,
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -34,7 +34,7 @@ fn to_fast_window() -> TestSession {
     )
     .finish()
     .state;
-    state.encounter_deck = vec![CardCode::new(rotting_remains::CODE)].into();
+    state.encounter_deck = vec![rotting_remains::CODE].into();
     state.encounter_discard.clear();
     state.chaos_bag.tokens = vec![ChaosToken::Cultist];
     state
@@ -42,7 +42,7 @@ fn to_fast_window() -> TestSession {
         .get_mut(&INV)
         .unwrap()
         .hand
-        .push(CardCode::new(magnifying_glass::CODE));
+        .push(magnifying_glass::CODE);
 
     // End the turn into round 2's Mythos draw, draw Rotting Remains, and
     // commit nothing to its willpower test. Failing it on the Cultist leaves
@@ -87,7 +87,7 @@ fn playing_the_fast_card_puts_magnifying_glass_in_play() {
         hand_index: session.state().investigators[&INV]
             .hand
             .iter()
-            .position(|c| *c == CardCode::new(magnifying_glass::CODE))
+            .position(|c| *c == magnifying_glass::CODE)
             .and_then(|i| u8::try_from(i).ok())
             .expect("Magnifying Glass is in hand"),
     };
@@ -96,7 +96,7 @@ fn playing_the_fast_card_puts_magnifying_glass_in_play() {
         session.state().investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(magnifying_glass::CODE)),
+            .any(|c| c.code == magnifying_glass::CODE),
         "Magnifying Glass entered play after the fast-window pick"
     );
 }

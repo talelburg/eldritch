@@ -18,6 +18,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, Cost, InvestigatorTarget};
 use cards::impls::holy_rosary;
 use cards::TEST_REGISTRY;
@@ -36,9 +37,9 @@ use game_core::test_support::{
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 /// *"\[fast\] Exhaust and take 1 horror: gain 1 resource."*
-const FAST_PROBE: &str = "_take_harm_fast";
+const FAST_PROBE: CardCode = CardCode::from_static("_take_harm_fast");
 /// *"\[action\] Take 1 horror: gain 1 resource."* Refused at validation.
-const ACTION_PROBE: &str = "_take_harm_action";
+const ACTION_PROBE: CardCode = CardCode::from_static("_take_harm_action");
 
 // Holy Rosary 01059: sanity 2, no health. The sanity-bearing soaker.
 
@@ -77,10 +78,10 @@ fn registries() -> Registries {
     }
 }
 
-fn activate(state: &GameState, probe: &str) -> TurnAction {
+fn activate(state: &GameState, probe: &CardCode) -> TurnAction {
     TurnAction::ActivateAbility {
         investigator: INV,
-        source: AbilitySource::InPlay(state.in_play(INV, probe)),
+        source: AbilitySource::InPlay(state.in_play(INV, probe.clone())),
         address: AbilityAddress::Printed(0),
     }
 }
@@ -103,7 +104,7 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
         .open_turn(INV)
         .build();
     let rosary = state.in_play(INV, holy_rosary::CODE);
-    let action = activate(&state, FAST_PROBE);
+    let action = activate(&state, &FAST_PROBE);
     let session = TestSession::new(state, registries()).take(&action);
 
     // Paused at the assign prompt: the other costs are paid, the ability is
@@ -112,7 +113,7 @@ fn a_harm_cost_offers_the_soak_and_the_effect_waits_for_the_horror() {
     assert!(session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|c| c.code.as_str() == FAST_PROBE && c.exhausted));
+        .any(|c| c.code == FAST_PROBE && c.exhausted));
     assert_event!(session.events(), Event::AbilityActivated { .. });
     assert_eq!(session.state().investigators[&INV].resources, 0);
     assert_no_event!(
@@ -183,7 +184,7 @@ fn a_lethal_harm_cost_eliminates_the_payer_and_the_effect_does_not_resolve() {
         .open_turn(INV)
         .build();
     let probe = state.in_play(INV, FAST_PROBE);
-    let action = activate(&state, FAST_PROBE);
+    let action = activate(&state, &FAST_PROBE);
     let session = TestSession::new(state, registries()).take(&action);
 
     // The cost was paid — the probe exhausted and the ability activated — and
@@ -223,7 +224,7 @@ fn a_harm_cost_soaked_by_an_asset_is_still_paid() {
         .open_turn(INV)
         .build();
     let rosary = state.in_play(INV, holy_rosary::CODE);
-    let action = activate(&state, FAST_PROBE);
+    let action = activate(&state, &FAST_PROBE);
     let session = TestSession::new(state, registries())
         .take(&action)
         .assign([(OptionTarget::CardInstance(rosary), Share::horror(1))]);
@@ -258,7 +259,7 @@ fn a_harm_cost_on_an_action_ability_is_refused_by_name() {
         .with_seat(seat(1).at(HERE).actions(3).in_play([ACTION_PROBE]))
         .open_turn(INV)
         .build();
-    let action = activate(&state, ACTION_PROBE);
+    let action = activate(&state, &ACTION_PROBE);
 
     assert!(
         !enumerate::legal_actions(&state, registries().cards).contains(&action),

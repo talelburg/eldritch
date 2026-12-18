@@ -426,7 +426,8 @@ pub fn assigned_tokens(
 
 #[cfg(test)]
 mod tests {
-    use game_core::state::{CardCode, CardInstanceId, InvestigatorId, Owner};
+    use card_dsl::card_data::CardCode;
+    use game_core::state::{CardInstanceId, InvestigatorId, Owner};
 
     use super::*;
 

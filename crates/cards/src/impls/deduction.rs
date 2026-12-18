@@ -59,10 +59,11 @@
 //! [`InFlightSkillTest::bonus_clues_discovered`]: game_core::state::InFlightSkillTest::bonus_clues_discovered
 
 use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, TestOutcome};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01039";
+pub const CODE: CardCode = CardCode::from_static("01039");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

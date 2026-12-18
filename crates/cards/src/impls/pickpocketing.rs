@@ -24,10 +24,11 @@
 //! an option once it is open.
 
 use card_dsl::dsl::{self, Ability, Cost, EventPattern, EventTiming, InvestigatorTarget};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Pickpocketing (original-Core printing).
-pub const CODE: &str = "01046";
+pub const CODE: CardCode = CardCode::from_static("01046");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

@@ -1,17 +1,15 @@
+use card_dsl::card_data::CardCode;
+
 use super::*;
 use crate::event::Event;
 use crate::rng::RngState;
-use crate::state::{CardCode, GameStateBuilder};
+use crate::state::GameStateBuilder;
 
 #[test]
 fn shuffle_encounter_deck_emits_event_when_two_or_more_cards() {
     let mut state = GameStateBuilder::new()
         .with_rng(RngState::new(42))
-        .with_encounter_deck([
-            CardCode("a".into()),
-            CardCode("b".into()),
-            CardCode("c".into()),
-        ])
+        .with_encounter_deck([CardCode::new("a"), CardCode::new("b"), CardCode::new("c")])
         .build();
 
     let mut events = Vec::new();
@@ -20,14 +18,10 @@ fn shuffle_encounter_deck_emits_event_when_two_or_more_cards() {
     assert!(matches!(events.as_slice(), [Event::EncounterDeckShuffled]));
     assert_eq!(state.encounter_deck.len(), 3);
     let mut codes: Vec<_> = state.encounter_deck.iter().cloned().collect();
-    codes.sort_by(|a, b| a.0.cmp(&b.0));
+    codes.sort();
     assert_eq!(
         codes,
-        vec![
-            CardCode("a".into()),
-            CardCode("b".into()),
-            CardCode("c".into())
-        ]
+        vec![CardCode::new("a"), CardCode::new("b"), CardCode::new("c")]
     );
 }
 
@@ -35,7 +29,7 @@ fn shuffle_encounter_deck_emits_event_when_two_or_more_cards() {
 fn shuffle_encounter_deck_is_silent_on_zero_or_one_card() {
     for n in 0..=1 {
         let mut state = GameStateBuilder::new()
-            .with_encounter_deck((0..n).map(|i| CardCode(format!("c{i}"))))
+            .with_encounter_deck((0..n).map(|i| CardCode::new(format!("c{i}"))))
             .build();
         let mut events = Vec::new();
         shuffle_encounter_deck(&mut Cx::for_test(&mut state, &mut events));
@@ -47,7 +41,7 @@ fn shuffle_encounter_deck_is_silent_on_zero_or_one_card() {
 fn reshuffle_encounter_discard_moves_discard_into_deck_and_shuffles() {
     let mut state = GameStateBuilder::new()
         .with_rng(RngState::new(7))
-        .with_encounter_discard((0..5).map(|i| CardCode(format!("d{i}"))))
+        .with_encounter_discard((0..5).map(|i| CardCode::new(format!("d{i}"))))
         .build();
 
     let mut events = Vec::new();
@@ -67,7 +61,7 @@ fn reshuffle_encounter_discard_moves_discard_into_deck_and_shuffles() {
 #[test]
 fn reshuffle_encounter_discard_is_silent_when_discard_has_one_card() {
     let mut state = GameStateBuilder::new()
-        .with_encounter_discard([CardCode("solo".into())])
+        .with_encounter_discard([CardCode::new("solo")])
         .build();
 
     let mut events = Vec::new();
@@ -81,26 +75,22 @@ fn reshuffle_encounter_discard_is_silent_when_discard_has_one_card() {
 #[test]
 fn draw_encounter_top_drains_deck_then_returns_none() {
     let mut state = GameStateBuilder::new()
-        .with_encounter_deck([
-            CardCode("a".into()),
-            CardCode("b".into()),
-            CardCode("c".into()),
-        ])
+        .with_encounter_deck([CardCode::new("a"), CardCode::new("b"), CardCode::new("c")])
         .build();
 
     let mut events = Vec::new();
 
     assert_eq!(
         draw_encounter_top(&mut Cx::for_test(&mut state, &mut events)),
-        Some(CardCode("a".into()))
+        Some(CardCode::new("a"))
     );
     assert_eq!(
         draw_encounter_top(&mut Cx::for_test(&mut state, &mut events)),
-        Some(CardCode("b".into()))
+        Some(CardCode::new("b"))
     );
     assert_eq!(
         draw_encounter_top(&mut Cx::for_test(&mut state, &mut events)),
-        Some(CardCode("c".into()))
+        Some(CardCode::new("c"))
     );
     assert_eq!(
         draw_encounter_top(&mut Cx::for_test(&mut state, &mut events)),
@@ -116,11 +106,7 @@ fn draw_encounter_top_drains_deck_then_returns_none() {
 fn draw_encounter_top_reshuffles_discard_on_empty_deck() {
     let mut state = GameStateBuilder::new()
         .with_rng(RngState::new(13))
-        .with_encounter_discard([
-            CardCode("x".into()),
-            CardCode("y".into()),
-            CardCode("z".into()),
-        ])
+        .with_encounter_discard([CardCode::new("x"), CardCode::new("y"), CardCode::new("z")])
         .build();
 
     let mut events = Vec::new();
@@ -128,12 +114,7 @@ fn draw_encounter_top_reshuffles_discard_on_empty_deck() {
 
     let drawn_code = drawn.expect("should reshuffle and draw");
     assert!(
-        [
-            CardCode("x".into()),
-            CardCode("y".into()),
-            CardCode("z".into())
-        ]
-        .contains(&drawn_code),
+        [CardCode::new("x"), CardCode::new("y"), CardCode::new("z")].contains(&drawn_code),
         "drawn card must be one of the three discard cards, got {drawn_code:?}"
     );
     assert_eq!(
@@ -164,7 +145,7 @@ fn encounter_deck_shuffle_is_deterministic_from_seed() {
     fn shuffle_with_seed(seed: u64) -> Vec<CardCode> {
         let mut state = GameStateBuilder::new()
             .with_rng(RngState::new(seed))
-            .with_encounter_deck((0..10).map(|i| CardCode(format!("c{i:02}"))))
+            .with_encounter_deck((0..10).map(|i| CardCode::new(format!("c{i:02}"))))
             .build();
         let mut events = Vec::new();
         shuffle_encounter_deck(&mut Cx::for_test(&mut state, &mut events));

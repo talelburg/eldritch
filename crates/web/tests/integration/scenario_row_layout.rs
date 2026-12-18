@@ -11,9 +11,10 @@
 //! victory display.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::EngineOutcome;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
-use game_core::state::{CardCode, GameState, GameStateBuilder};
+use game_core::state::{GameState, GameStateBuilder};
 use game_core::test_support::seat;
 use protocol::GameId;
 use wasm_bindgen::JsCast as _;

@@ -23,6 +23,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::EventTiming;
 use cards::impls::{
     dark_memory, dodge, emergency_cache, guts, heirloom_of_hyperborea, scrying, whats_going_on,
@@ -30,7 +31,7 @@ use cards::impls::{
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 
 // Dark Memory 01013: an event. `Spell.`
@@ -46,11 +47,11 @@ const ATTACKER: EnemyId = EnemyId(7);
 
 /// Investigator 1 at `HERE` with Heirloom in play, `hand` in hand, 5
 /// resources, and a one-card deck for Heirloom to draw from.
-fn agnes(hand: &[&str]) -> Seat {
+fn agnes(hand: &[CardCode]) -> Seat {
     seat(1)
         .at(HERE)
         .in_play([heirloom_of_hyperborea::CODE])
-        .hand(hand.iter().copied())
+        .hand(hand.iter().cloned())
         .resources(5)
         .deck([guts::CODE])
 }
@@ -79,7 +80,7 @@ fn playing_a_spell_event_offers_the_draw_once_it_is_in_the_discard_pile() {
     // the agenda and the card is in the discard pile.
     assert_eq!(s.offered_at(&heirloom(&s, INV)), 1, "Heirloom is offered");
     let inv = &s.state().investigators[&INV];
-    assert_eq!(inv.discard, vec![CardCode::new(dark_memory::CODE)]);
+    assert_eq!(inv.discard, vec![dark_memory::CODE]);
     assert_eq!(s.state().agenda_doom, 1);
     // *"After you play"*: the Spell is already resolved before either cell
     // opens, so the board is the same in both.
@@ -90,7 +91,7 @@ fn playing_a_spell_event_offers_the_draw_once_it_is_in_the_discard_pile() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(guts::CODE)],
+        vec![guts::CODE],
         "Heirloom drew 1 card",
     );
 }
@@ -102,9 +103,7 @@ fn playing_a_spell_asset_offers_the_draw_once_it_is_in_play() {
     assert_eq!(s.offered_at(&heirloom(&s, INV)), 1, "Heirloom is offered");
     let in_play = &s.state().investigators[&INV].cards_in_play;
     assert!(
-        in_play
-            .iter()
-            .any(|c| c.code == CardCode::new(scrying::CODE)),
+        in_play.iter().any(|c| c.code == scrying::CODE),
         "Scrying is already in play when the window opens",
     );
 
@@ -113,7 +112,7 @@ fn playing_a_spell_asset_offers_the_draw_once_it_is_in_play() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(guts::CODE)],
+        vec![guts::CODE],
         "Heirloom drew 1 card",
     );
 }
@@ -125,7 +124,7 @@ fn playing_a_card_that_is_not_a_spell_offers_nothing() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].discard,
-        vec![CardCode::new(emergency_cache::CODE)],
+        vec![emergency_cache::CODE],
         "the play itself completed",
     );
     assert!(
@@ -181,7 +180,7 @@ fn a_non_spell_played_from_a_reaction_window_offers_nothing() {
         .build();
     let dodge = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(dodge::CODE),
+        code: dodge::CODE,
     };
 
     let s = TestSession::new(state, TEST_REGISTRIES)
@@ -191,7 +190,7 @@ fn a_non_spell_played_from_a_reaction_window_offers_nothing() {
     let inv = &s.state().investigators[&INV];
     assert_eq!(inv.damage(), 0, "the attack is still cancelled");
     assert_eq!(inv.horror(), 0, "the attack is still cancelled");
-    assert!(inv.discard.contains(&CardCode::new(dodge::CODE)));
+    assert!(inv.discard.contains(&dodge::CODE));
     // The round ran on into the next Mythos without stopping for Heirloom.
     s.assert_at_encounter_draw();
 }

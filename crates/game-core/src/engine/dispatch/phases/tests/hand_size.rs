@@ -1,7 +1,9 @@
+use card_dsl::card_data::CardCode;
+
 use super::*;
 use crate::action::{Action, PlayerAction};
 use crate::engine::outcome::{InputKind, OptionId, OptionTarget, PickCount};
-use crate::state::{CardCode, GameStateBuilder, InvestigatorId};
+use crate::state::{GameStateBuilder, InvestigatorId};
 use crate::test_support::{self, TestSession, TEST_REGISTRIES};
 use crate::{assert_event_count, assert_no_event};
 
@@ -71,7 +73,7 @@ fn over_cap_investigators_lists_only_over_eight_in_player_order() {
     assert_eq!(over_cap_investigators(&state), vec![inv1]);
 
     // Push inv2 over too: order must follow player order (inv2 then inv1).
-    state.investigators.get_mut(&inv2).unwrap().hand = vec![CardCode("x".into()); 10];
+    state.investigators.get_mut(&inv2).unwrap().hand = vec![CardCode::new("x"); 10];
     assert_eq!(over_cap_investigators(&state), vec![inv2, inv1]);
 }
 
@@ -116,7 +118,7 @@ fn check_hand_size_suspends_for_over_cap_investigator() {
         }
     );
     // The prompt is investigator 1's: their cards answer it.
-    let session = session.choose_from_hand(&["x0", "x1"]);
+    let session = session.choose_from_hand(&["x0".into(), "x1".into()]);
     assert_eq!(
         session.state().investigators[&InvestigatorId(1)].hand.len(),
         8
@@ -170,7 +172,8 @@ fn upkeep_resume_parks_at_hand_size_discard() {
 fn resume_hand_size_discard_discards_overflow_and_advances_to_mythos() {
     let id = InvestigatorId(1);
     // 10-card hand: discard exactly 2 (c0 and c1) → land at 8.
-    let session = ending_upkeep_with_hands(&[(1, hand("c", 10))]).choose_from_hand(&["c0", "c1"]);
+    let session = ending_upkeep_with_hands(&[(1, hand("c", 10))])
+        .choose_from_hand(&["c0".into(), "c1".into()]);
 
     // The discard drains the hand-size queue, so 4.6 runs and the cascade
     // steps into Mythos, pausing at the step-1.4 encounter-draw prompt.
@@ -193,7 +196,7 @@ fn resume_hand_size_discard_discards_overflow_and_advances_to_mythos() {
     );
     assert_eq!(
         state.investigators[&id].discard,
-        vec![CardCode("c0".into()), CardCode("c1".into())],
+        vec![CardCode::new("c0"), CardCode::new("c1")],
         "the chosen cards must be the ones discarded",
     );
 }
@@ -204,7 +207,7 @@ fn resume_hand_size_discard_rejects_wrong_count() {
     // Need to discard 2; choosing 1 must reject with state untouched.
     let session = ending_upkeep_with_hands(&[(1, hand("c", 10))]);
     let events_before = session.events().len();
-    let session = session.choose_from_hand(&["c0"]);
+    let session = session.choose_from_hand(&["c0".into()]);
 
     session.expect_rejected();
     assert_eq!(
@@ -215,7 +218,7 @@ fn resume_hand_size_discard_rejects_wrong_count() {
     assert_eq!(session.events().len(), events_before, "rejected: no events");
     // Rejected: still pending — the same prompt takes a correct answer.
     assert_at_hand_size_discard(&session);
-    let session = session.choose_from_hand(&["c0", "c1"]);
+    let session = session.choose_from_hand(&["c0".into(), "c1".into()]);
     assert_eq!(session.state().investigators[&id].hand.len(), 8);
 }
 
@@ -252,13 +255,13 @@ fn resume_hand_size_discard_sequences_investigators_in_player_order() {
     let session = ending_upkeep_with_hands(&[(1, hand("a", 9)), (2, hand("b", 9))]);
 
     // inv1 resolves first → still pending for inv2, phase still Upkeep.
-    let session = session.choose_from_hand(&["a0"]);
+    let session = session.choose_from_hand(&["a0".into()]);
     assert_at_hand_size_discard(&session);
     assert_eq!(session.state().investigators[&inv1].hand.len(), 8);
     assert_eq!(session.state().investigators[&inv2].hand.len(), 9);
 
     // The prompt is now inv2's: their card answers it.
-    let session = session.choose_from_hand(&["b0"]);
+    let session = session.choose_from_hand(&["b0".into()]);
     assert_eq!(session.state().investigators[&inv2].hand.len(), 8);
 }
 

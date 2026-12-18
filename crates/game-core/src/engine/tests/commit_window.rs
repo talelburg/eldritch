@@ -2,10 +2,10 @@ use super::*;
 use crate::test_support::TEST_REGISTRIES;
 
 /// `INV`'s open turn holding `hand`, with a `Numeric(0)` bag.
-fn commit_board(hand: &[&str]) -> GameStateBuilder {
+fn commit_board(hand: &[CardCode]) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand(hand.iter().copied()))
+        .with_seat(seat(1).hand(hand.iter().cloned()))
         .with_chaos_bag(bag_only_zero())
         .open_turn(INV)
 }
@@ -99,7 +99,8 @@ fn commit_window_discards_committed_cards_into_discard_pile() {
     // separately via the cards integration test (this one
     // names game-core's test registry, which knows neither card, so icon
     // contribution is 0).
-    let session = paused_at_commit_window(commit_board(&["A", "B"])).commit(&["A", "B"]);
+    let session = paused_at_commit_window(commit_board(&["A".into(), "B".into()]))
+        .commit(&["A".into(), "B".into()]);
 
     session.assert_at_turn_menu(INV);
     let result = session.finish();
@@ -131,7 +132,7 @@ fn commit_window_discards_committed_cards_into_discard_pile() {
 
 #[test]
 fn commit_window_rejects_out_of_bounds_index() {
-    let paused = paused_at_commit_window(commit_board(&["A"]));
+    let paused = paused_at_commit_window(commit_board(&["A".into()]));
     let bad = paused.apply(Action::Player(PlayerAction::ResolveInput {
         investigator: InvestigatorId(1),
         response: InputResponse::PickMultiple {
@@ -150,7 +151,7 @@ fn commit_window_rejects_out_of_bounds_index() {
 
 #[test]
 fn commit_window_rejects_duplicate_indices() {
-    let paused = paused_at_commit_window(commit_board(&["A", "B"]));
+    let paused = paused_at_commit_window(commit_board(&["A".into(), "B".into()]));
     let bad = paused.apply(Action::Player(PlayerAction::ResolveInput {
         investigator: InvestigatorId(1),
         response: InputResponse::PickMultiple {

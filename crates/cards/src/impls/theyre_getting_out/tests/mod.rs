@@ -1,9 +1,8 @@
 use game_core::card_registry::NativeEffectFn;
+use card_dsl::card_data::CardCode;
 use game_core::engine::evaluator::EachBinding;
 use game_core::event::Event;
-use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, GameStateBuilder, InvestigatorId, Owner,
-};
+use game_core::state::{CardInPlay, CardInstanceId, GameStateBuilder, InvestigatorId, Owner};
 use game_core::test_support::{self, Printed, StagedEnemy, StagedLocation};
 
 use super::*;
@@ -32,17 +31,17 @@ fn ghoul(id: u32, at: LocationId) -> StagedEnemy<Printed> {
 /// enemy's compelled step into it is blocked.
 fn gathering_location(
     id: LocationId,
-    code: &str,
+    code: &CardCode,
     connections: &[LocationId],
     barricaded: bool,
 ) -> StagedLocation<Printed> {
     let location = test_support::location(id)
-        .as_card(code)
+        .as_card(code.clone())
         .connections(connections.to_vec());
     if barricaded {
         // A seat cannot place a location attachment, so its id is named here.
         location.attachments([CardInPlay::enter_play(
-            CardCode::new(barricade::CODE),
+            barricade::CODE,
             CardInstanceId(900 + id.0),
             Owner::Investigator(InvestigatorId(1)),
         )])
@@ -59,10 +58,10 @@ fn star_board_barricading(builder: GameStateBuilder, barricaded: &[LocationId]) 
         gathering_location(id, code, connections, barricaded.contains(&id))
     };
     builder
-        .with_location(loc(HALL, codes::HALLWAY, &[ATTIC, CELLAR, PARLOR]))
-        .with_location(loc(ATTIC, attic::CODE, &[HALL]))
-        .with_location(loc(CELLAR, cellar::CODE, &[HALL]))
-        .with_location(loc(PARLOR, parlor::CODE, &[HALL]))
+        .with_location(loc(HALL, &codes::HALLWAY, &[ATTIC, CELLAR, PARLOR]))
+        .with_location(loc(ATTIC, &attic::CODE, &[HALL]))
+        .with_location(loc(CELLAR, &cellar::CODE, &[HALL]))
+        .with_location(loc(PARLOR, &parlor::CODE, &[HALL]))
         .build()
 }
 

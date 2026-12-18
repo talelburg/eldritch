@@ -23,6 +23,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     barricade, dark_memory, emergency_cache, guts, heirloom_of_hyperborea, look_what_i_found,
     wendys_amulet, whats_going_on,
@@ -33,8 +34,7 @@ use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::{OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
@@ -65,8 +65,8 @@ fn board(investigator: Seat) -> TestSession {
         .session()
 }
 
-fn codes(codes: &[&str]) -> Vec<CardCode> {
-    codes.iter().copied().map(CardCode::new).collect()
+fn codes(codes: &[CardCode]) -> Vec<CardCode> {
+    codes.to_vec()
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn a_played_event_goes_to_the_bottom_of_the_deck() {
     assert!(inv.discard.is_empty(), "instead of in the discard pile");
     assert_event!(
         s.events(),
-        Event::CardPlacedOnBottomOfDeck { investigator: INV, code } if code == &CardCode::new(emergency_cache::CODE)
+        Event::CardPlacedOnBottomOfDeck { investigator: INV, code } if code == &emergency_cache::CODE
     );
     assert_no_event!(s.events(), Event::CardDiscarded { .. });
     assert_event!(s.events(), Event::PlayCommenced { .. });
@@ -224,7 +224,7 @@ fn an_event_discarded_from_play_goes_to_the_bottom_of_the_deck() {
     assert!(s.state().locations[&HERE].attachments.is_empty());
     assert_event!(
         s.events(),
-        Event::CardPlacedOnBottomOfDeck { investigator: INV, code } if code == &CardCode::new(barricade::CODE)
+        Event::CardPlacedOnBottomOfDeck { investigator: INV, code } if code == &barricade::CODE
     );
     assert_no_event!(s.events(), Event::CardDiscarded { .. });
 }
@@ -296,7 +296,7 @@ fn in_her_turn_she_plays_the_top_event_of_her_discard_pile() {
     );
     assert_event!(
         s.events(),
-        Event::PlayCommenced { investigator: INV, code } if code == &CardCode::new(emergency_cache::CODE)
+        Event::PlayCommenced { investigator: INV, code } if code == &emergency_cache::CODE
     );
 }
 

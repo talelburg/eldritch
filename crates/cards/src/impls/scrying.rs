@@ -46,7 +46,7 @@
 //! re-offered**: pick `k` offers only positions `k..`, so once a card is
 //! placed, its place is final.
 
-use card_dsl::card_data::UseKind;
+use card_dsl::card_data::{UseKind, CardCode};
 use card_dsl::dsl::{self, Ability, Cost, LocationSet};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
@@ -54,7 +54,7 @@ use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{Answerer, Deck, DeckIndex, GameState};
 
 /// `ArkhamDB` code for Scrying (original-Core printing).
-pub const CODE: &str = "01061";
+pub const CODE: CardCode = CardCode::from_static("01061");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities)

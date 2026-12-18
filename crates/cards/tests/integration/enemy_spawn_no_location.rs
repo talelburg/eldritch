@@ -12,11 +12,11 @@
 //! in play (i.e. while you're at the Study), place that enemy card into the
 //! encounter discard pile without any further effects."
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::TEST_REGISTRIES;
 use game_core::state::{
-    CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
-    MythosResume, Phase,
+    GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{self, seat, TestSession};
 
@@ -28,7 +28,7 @@ const HERE: LocationId = LocationId(20);
 
 /// Mythos step 1.4: investigator 1, at the Study, to draw `state`'s top
 /// encounter card.
-fn drawing(top: &str) -> GameState {
+fn drawing(top: &CardCode) -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
@@ -38,7 +38,7 @@ fn drawing(top: &str) -> GameState {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_encounter_deck([top])
+        .with_encounter_deck([top.clone()])
         .build()
 }
 
@@ -46,7 +46,7 @@ fn drawing(top: &str) -> GameState {
 fn enemy_with_offboard_spawn_location_is_discarded_not_rejected() {
     // Investigator at the Study; the Attic (Flesh-Eater's spawn location) is
     // NOT in play. Flesh-Eater on top of the encounter deck.
-    let session = TestSession::new(drawing(codes::FLESH_EATER), TEST_REGISTRIES).confirm();
+    let session = TestSession::new(drawing(&codes::FLESH_EATER), TEST_REGISTRIES).confirm();
 
     // An off-board spawn location must not reject the draw: play runs on out
     // of the Mythos phase to the turn.
@@ -59,7 +59,7 @@ fn enemy_with_offboard_spawn_location_is_discarded_not_rejected() {
         session
             .state()
             .encounter_discard
-            .contains(&CardCode::new(codes::FLESH_EATER)),
+            .contains(&codes::FLESH_EATER),
         "the enemy card is placed in the encounter discard pile (RR p.24)",
     );
 }

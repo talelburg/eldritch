@@ -31,14 +31,14 @@
 //!   draw. Staged from its own printed card rather than hand-stamped onto a
 //!   stock location, which is the impersonation ADR 0016 forbids.
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardCode, CardType};
 use cards::codes;
 use cards::impls::{ancient_evils, rise_of_the_ghouls};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, TestSession};
 
@@ -56,7 +56,7 @@ const STUDY_ID: LocationId = LocationId(1);
 /// corpus rather than transcribed, so a snapshot refresh cannot silently
 /// invalidate the "the agenda never advances" premise above — and
 /// `encounter_deck` as the encounter deck.
-fn drawing(encounter_deck: &[&str]) -> TestSession {
+fn drawing(encounter_deck: &[CardCode]) -> TestSession {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(STUDY_ID).as_card(codes::STUDY))
@@ -67,7 +67,7 @@ fn drawing(encounter_deck: &[&str]) -> TestSession {
         })
         .with_mythos_draw_remaining([INV])
         .with_agenda_deck([rise_of_the_ghouls::CODE])
-        .with_encounter_deck(encounter_deck.iter().copied())
+        .with_encounter_deck(encounter_deck.iter().cloned())
         .with_starting_location(STUDY_ID)
         .build();
     TestSession::new(state, TEST_REGISTRIES)
@@ -90,7 +90,7 @@ fn revealing_ancient_evils_runs_revelation_and_discards() {
         session.events(),
         Event::CardRevealed { investigator, code, card_type }
             if *investigator == INV
-                && *code == CardCode::new(ancient_evils::CODE)
+                && *code == ancient_evils::CODE
                 && *card_type == CardType::Treachery
     );
 
@@ -112,9 +112,7 @@ fn revealing_ancient_evils_runs_revelation_and_discards() {
         "deck length should decrement by 1",
     );
     assert!(
-        state
-            .encounter_discard
-            .contains(&CardCode::new(ancient_evils::CODE)),
+        state.encounter_discard.contains(&ancient_evils::CODE),
         "Ancient Evils should be in discard after Revelation resolves",
     );
 }

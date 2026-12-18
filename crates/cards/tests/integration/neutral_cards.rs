@@ -11,12 +11,11 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{emergency_cache, guts, manual_dexterity, overpower};
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
-use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
-};
+use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind};
 use game_core::test_support::{seat, Seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 
@@ -39,8 +38,8 @@ fn emergency_cache_play_gains_three_resources() {
 }
 
 /// Investigator 1 holding the skill card `code` + spare deck cards.
-fn holding(code: &str) -> Seat {
-    seat(1).hand([code]).deck(["spare-1", "spare-2"])
+fn holding(code: &CardCode) -> Seat {
+    seat(1).hand([code.clone()]).deck(["spare-1", "spare-2"])
 }
 
 /// `investigator`'s turn with a chaos bag of `token` (`Numeric(0)` → success
@@ -55,14 +54,16 @@ fn board(investigator: Seat, token: ChaosToken) -> TestSession {
 }
 
 /// A `skill` (1) test, committing `code` to it, back at the turn menu.
-fn perform_and_commit(session: TestSession, skill: SkillKind, code: &str) -> TestSession {
-    let session = session.test_skill(INV, skill, 1).commit(&[code]);
+fn perform_and_commit(session: TestSession, skill: SkillKind, code: &CardCode) -> TestSession {
+    let session = session
+        .test_skill(INV, skill, 1)
+        .commit(std::slice::from_ref(code));
     session.assert_at_turn_menu(INV);
     session
 }
 
 /// `code`, committed to a successful `skill` test, draws exactly 1 card.
-fn assert_draws_one_on_success(skill: SkillKind, code: &str) {
+fn assert_draws_one_on_success(skill: SkillKind, code: &CardCode) {
     // skill 3 + 2 icons + Numeric(0) vs difficulty 1 → success → draw 1.
     let session = perform_and_commit(board(holding(code), ChaosToken::Numeric(0)), skill, code);
     assert_event!(session.events(), Event::CardsDrawn { count: 1, .. });
@@ -73,7 +74,7 @@ fn assert_draws_one_on_success(skill: SkillKind, code: &str) {
 }
 
 /// `code`, committed to a failed `skill` test, draws nothing.
-fn assert_draws_nothing_on_failure(skill: SkillKind, code: &str) {
+fn assert_draws_nothing_on_failure(skill: SkillKind, code: &CardCode) {
     // AutoFail → failure → no draw.
     let session = perform_and_commit(board(holding(code), ChaosToken::AutoFail), skill, code);
     assert_no_event!(session.events(), Event::CardsDrawn { .. });
@@ -82,32 +83,32 @@ fn assert_draws_nothing_on_failure(skill: SkillKind, code: &str) {
 
 #[test]
 fn guts_draws_a_card_on_a_successful_test() {
-    assert_draws_one_on_success(SkillKind::Willpower, guts::CODE);
+    assert_draws_one_on_success(SkillKind::Willpower, &guts::CODE);
 }
 
 #[test]
 fn guts_draws_nothing_on_a_failed_test() {
-    assert_draws_nothing_on_failure(SkillKind::Willpower, guts::CODE);
+    assert_draws_nothing_on_failure(SkillKind::Willpower, &guts::CODE);
 }
 
 #[test]
 fn overpower_draws_a_card_on_a_successful_test() {
-    assert_draws_one_on_success(SkillKind::Combat, overpower::CODE);
+    assert_draws_one_on_success(SkillKind::Combat, &overpower::CODE);
 }
 
 #[test]
 fn overpower_draws_nothing_on_a_failed_test() {
-    assert_draws_nothing_on_failure(SkillKind::Combat, overpower::CODE);
+    assert_draws_nothing_on_failure(SkillKind::Combat, &overpower::CODE);
 }
 
 #[test]
 fn manual_dexterity_draws_a_card_on_a_successful_test() {
-    assert_draws_one_on_success(SkillKind::Agility, manual_dexterity::CODE);
+    assert_draws_one_on_success(SkillKind::Agility, &manual_dexterity::CODE);
 }
 
 #[test]
 fn manual_dexterity_draws_nothing_on_a_failed_test() {
-    assert_draws_nothing_on_failure(SkillKind::Agility, manual_dexterity::CODE);
+    assert_draws_nothing_on_failure(SkillKind::Agility, &manual_dexterity::CODE);
 }
 
 /// Regression for #636: a card-effect draw obeys the empty-deck rule like the
@@ -120,7 +121,7 @@ fn guts_on_an_empty_deck_reshuffles_the_discard_and_takes_one_horror() {
     let empty_deck = seat(1).hand([guts::CODE]).discard(["spare-1", "spare-2"]);
 
     let board = board(empty_deck, ChaosToken::Numeric(0));
-    let r = perform_and_commit(board, SkillKind::Willpower, guts::CODE).finish();
+    let r = perform_and_commit(board, SkillKind::Willpower, &guts::CODE).finish();
     assert_event!(r.events, Event::DeckShuffled { .. });
     assert_event!(r.events, Event::CardsDrawn { count: 1, .. });
     assert_event!(
@@ -130,7 +131,7 @@ fn guts_on_an_empty_deck_reshuffles_the_discard_and_takes_one_horror() {
     let inv = &r.state.investigators[&INV];
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(guts::CODE)],
+        vec![guts::CODE],
         "the two discarded cards shuffled back into the deck; only the \
          just-resolved Guts remains in the discard",
     );

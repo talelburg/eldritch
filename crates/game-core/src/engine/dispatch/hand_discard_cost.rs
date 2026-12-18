@@ -18,6 +18,7 @@
 //! while the hand holds a card that is not one ([`payable`]), and only such
 //! cards are offered ([`candidates`]).
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Cost;
 
 use crate::action::InputResponse;
@@ -26,7 +27,7 @@ use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{cards, choice};
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
-use crate::state::{CardCode, GameState, HandDiscardCostFrame, Investigator, InvestigatorId};
+use crate::state::{GameState, HandDiscardCostFrame, Investigator, InvestigatorId};
 
 /// Whether `inv` can pay a hand-discard cost: their hand holds a card that is
 /// not a weakness. The reason it can't, otherwise.

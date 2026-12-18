@@ -32,10 +32,11 @@
 //! two apart; a card that can is the point to revisit.
 
 use card_dsl::dsl::{self, Ability, ActionDesignator, EnemySet, EnemyTarget};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Cunning Distraction.
-pub const CODE: &str = "01078";
+pub const CODE: CardCode = CardCode::from_static("01078");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

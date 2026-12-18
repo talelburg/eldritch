@@ -15,8 +15,8 @@ use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{InputKind, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, Zone,
+    ChaosBag, ChaosToken, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, AnyKind, Seat, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};
@@ -70,7 +70,7 @@ fn defeat_the_enemy(board: GameStateBuilder) -> TestSession {
 fn evidence_in_hand() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(evidence::CODE),
+        code: evidence::CODE,
     }
 }
 
@@ -107,8 +107,7 @@ fn after_defeat_window_opens_and_offers_evidence_with_no_in_play_reaction() {
     assert_eq!(session.state().locations[&HERE].clues, 2);
     assert!(session.state().investigators[&INV]
         .hand
-        .iter()
-        .any(|c| c.as_str() == evidence::CODE));
+        .contains(&evidence::CODE));
 }
 
 #[test]
@@ -129,8 +128,7 @@ fn evidence_not_offered_when_location_has_no_clues() {
     assert!(
         session.state().investigators[&INV]
             .hand
-            .iter()
-            .any(|c| c.as_str() == evidence::CODE),
+            .contains(&evidence::CODE),
         "Evidence! stays in hand (never played)",
     );
 }
@@ -144,7 +142,7 @@ fn evidence_cannot_be_played_as_a_standalone_action() {
     // client can do over the wire.
     let session = fight_board(holding_evidence(), 2).session();
     assert_eq!(
-        session.state().investigators[&INV].hand[0].as_str(),
+        session.state().investigators[&INV].hand[0],
         evidence::CODE,
         "fixture invariant: Evidence! is the only hand card, at index 0",
     );
@@ -157,10 +155,7 @@ fn evidence_cannot_be_played_as_a_standalone_action() {
     let _ = session.expect_rejected();
     // State unchanged: still in hand, not discarded, no clue moved.
     let state = session.state();
-    assert!(state.investigators[&INV]
-        .hand
-        .iter()
-        .any(|c| c.as_str() == evidence::CODE));
+    assert!(state.investigators[&INV].hand.contains(&evidence::CODE));
     assert!(state.investigators[&INV].discard.is_empty());
     assert_eq!(state.locations[&HERE].clues, 2);
 }
@@ -175,7 +170,7 @@ fn picking_evidence_plays_it_and_discovers_a_clue() {
     let events = session.events();
     assert_event!(
         events,
-        Event::PlayCommenced { investigator, code } if *investigator == INV && code.as_str() == evidence::CODE
+        Event::PlayCommenced { investigator, code } if *investigator == INV && *code == evidence::CODE
     );
     assert_event!(
         events,
@@ -184,7 +179,7 @@ fn picking_evidence_plays_it_and_discovers_a_clue() {
     assert_event!(
         events,
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && code.as_str() == evidence::CODE
+            if *investigator == INV && *code == evidence::CODE
     );
 
     // 1 clue moved from the Study to the investigator; Evidence! is in discard.
@@ -192,8 +187,8 @@ fn picking_evidence_plays_it_and_discovers_a_clue() {
     assert_eq!(state.locations[&HERE].clues, 1);
     assert_eq!(state.investigators[&INV].clues, 1);
     let inv = &state.investigators[&INV];
-    assert!(!inv.hand.iter().any(|c| c.as_str() == evidence::CODE));
-    assert!(inv.discard.iter().any(|c| c.as_str() == evidence::CODE));
+    assert!(!inv.hand.contains(&evidence::CODE));
+    assert!(inv.discard.contains(&evidence::CODE));
 }
 
 #[test]
@@ -253,8 +248,7 @@ fn evidence_not_offered_when_resources_below_cost() {
     assert!(
         session.state().investigators[&INV]
             .hand
-            .iter()
-            .any(|c| c.as_str() == evidence::CODE),
+            .contains(&evidence::CODE),
         "Evidence! stays in hand (never played)",
     );
     assert_no_event!(session.events(), Event::CluePlaced { .. });
@@ -289,7 +283,7 @@ fn window_offers_both_in_play_reaction_and_hand_evidence() {
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::PlayCommenced { investigator, code } if *investigator == INV && code.as_str() == evidence::CODE
+        Event::PlayCommenced { investigator, code } if *investigator == INV && *code == evidence::CODE
     );
     // Evidence! discovered its clue; Roland's reaction was skipped.
     assert_event!(session.events(), Event::CluePlaced { investigator, count: 1 } if *investigator == INV);
@@ -326,8 +320,5 @@ fn another_investigators_defeat_does_not_offer_evidence() {
         session.events(),
         Event::EnemyDefeated { enemy, by: Some(by) } if *enemy == ENEMY && *by == OTHER
     );
-    assert_eq!(
-        session.state().investigators[&INV].hand,
-        [CardCode::new(evidence::CODE)]
-    );
+    assert_eq!(session.state().investigators[&INV].hand, [evidence::CODE]);
 }

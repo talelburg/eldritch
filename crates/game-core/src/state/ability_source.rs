@@ -1,8 +1,9 @@
 //! What an activation names: the **ability source**.
 
+use card_dsl::card_data::CardCode;
 use serde::{Deserialize, Serialize};
 
-use crate::state::{CardCode, CardInstanceId, EnemyId, LocationId};
+use crate::state::{CardInstanceId, EnemyId, LocationId};
 
 /// The thing whose ability is being used — the descriptor an activation
 /// names instead of a bare card instance.
@@ -171,10 +172,11 @@ impl AbilityAddress {
 
 #[cfg(test)]
 mod tests {
+    use card_dsl::card_data::CardCode;
     use card_dsl::dsl::{self, Effect};
 
     use super::*;
-    use crate::state::{ActionResume, CandidateSource, CardCode};
+    use crate::state::{ActionResume, CandidateSource};
 
     /// The descriptor rides the wire inside a parked
     /// [`ActionResume::ActivateAbility`] frame in serialized game state, so

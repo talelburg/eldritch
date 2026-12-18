@@ -35,10 +35,11 @@
 //! stale-index cases; neither has an `OnPlay` ability, so the play's only
 //! observable is where the card lands.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{dodge, dynamite_blast, knife, machete};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Status};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, Status};
 use game_core::test_support::{self, enemy, location, seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -49,27 +50,27 @@ const HALLWAY: LocationId = LocationId(11);
 fn dodge() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(dodge::CODE),
+        code: dodge::CODE,
     }
 }
 
 /// The controller's turn at `HERE` (connected to `HALLWAY`), holding `hand`,
 /// with `resources` to spend, engaged by one ready enemy — so a non-fast play
 /// provokes an attack of opportunity.
-fn board(hand: &[&str], resources: u8) -> TestSession {
+fn board(hand: &[CardCode], resources: u8) -> TestSession {
     board_attacked_for(hand, resources, 2)
 }
 
 /// [`board`] with an attacker dealing `attack_damage`. The attacker survives a
 /// Dynamite Blast (9 health) and deals no horror, so nothing but the play under
 /// test is in flight.
-fn board_attacked_for(hand: &[&str], resources: u8, attack_damage: u8) -> TestSession {
+fn board_attacked_for(hand: &[CardCode], resources: u8, attack_damage: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand(hand.iter().copied())
+                .hand(hand.iter().cloned())
                 .resources(resources),
         )
         .with_location(location(HERE).connections([HALLWAY]))
@@ -108,7 +109,7 @@ fn dodging_the_aoo_of_a_non_fast_event_does_not_erase_it() {
     );
     assert_eq!(
         test_support::play_in_progress(s.state()).map(|(_, c)| c.clone()),
-        Some(CardCode::new(dynamite_blast::CODE)),
+        Some(dynamite_blast::CODE),
         "Dynamite Blast is mid-play (commenced, not yet placed)",
     );
 
@@ -130,11 +131,11 @@ fn dodging_the_aoo_of_a_non_fast_event_does_not_erase_it() {
     let discard = &s.state().investigators[&INV].discard;
     let hand = &s.state().investigators[&INV].hand;
     assert!(
-        discard.contains(&CardCode::new(dodge::CODE)),
+        discard.contains(&dodge::CODE),
         "Dodge was played and discarded; discard={discard:?} hand={hand:?}",
     );
     assert!(
-        discard.contains(&CardCode::new(dynamite_blast::CODE)),
+        discard.contains(&dynamite_blast::CODE),
         "RR Appendix I step 4: Dynamite Blast must be placed in its owner's \
          discard pile once its effect resolves. discard={discard:?} hand={hand:?}",
     );
@@ -165,8 +166,7 @@ fn defeated_by_its_own_aoo_the_mid_play_event_is_removed_not_discarded() {
         "the AoO defeated the controller"
     );
     assert!(
-        inv.removed_from_game
-            .contains(&CardCode::new(dynamite_blast::CODE)),
+        inv.removed_from_game.contains(&dynamite_blast::CODE),
         "an eliminated investigator's cards are removed from the game; \
          removed={:?} discard={:?}",
         inv.removed_from_game,
@@ -175,14 +175,14 @@ fn defeated_by_its_own_aoo_the_mid_play_event_is_removed_not_discarded() {
     assert_eq!(
         inv.removed_from_game
             .iter()
-            .filter(|c| **c == CardCode::new(dynamite_blast::CODE))
+            .filter(|c| **c == dynamite_blast::CODE)
             .count(),
         1,
         "removed exactly once — elimination's sweep and the suppressed resume's \
          own placement must not both fire",
     );
     assert!(
-        !inv.discard.contains(&CardCode::new(dynamite_blast::CODE)),
+        !inv.discard.contains(&dynamite_blast::CODE),
         "nothing may be placed in the drained discard pile of a dead investigator",
     );
     assert!(
@@ -214,7 +214,7 @@ fn a_hand_shifting_reaction_does_not_swap_the_asset_that_enters_play() {
     );
     assert_eq!(
         test_support::play_in_progress(s.state()).map(|(_, c)| c.clone()),
-        Some(CardCode::new(machete::CODE)),
+        Some(machete::CODE),
         "the announced asset rides its frame across the suspension",
     );
 
@@ -227,7 +227,7 @@ fn a_hand_shifting_reaction_does_not_swap_the_asset_that_enters_play() {
     );
 
     let inv = &s.state().investigators[&INV];
-    let in_play: Vec<&str> = inv.cards_in_play.iter().map(|c| c.code.as_str()).collect();
+    let in_play: Vec<CardCode> = inv.cards_in_play.iter().map(|c| c.code.clone()).collect();
     assert_eq!(
         in_play,
         vec![machete::CODE],
@@ -236,14 +236,10 @@ fn a_hand_shifting_reaction_does_not_swap_the_asset_that_enters_play() {
     );
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(knife::CODE)],
+        vec![knife::CODE],
         "the unplayed card stayed in hand",
     );
-    assert_eq!(
-        inv.discard,
-        vec![CardCode::new(dodge::CODE)],
-        "Dodge discarded"
-    );
+    assert_eq!(inv.discard, vec![dodge::CODE], "Dodge discarded");
 }
 
 /// The same shift, with nothing left in hand behind the reaction: hand
@@ -260,9 +256,7 @@ fn a_hand_shifting_reaction_does_not_panic_on_a_short_hand() {
 
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.cards_in_play
-            .iter()
-            .any(|c| c.code == CardCode::new(machete::CODE)),
+        inv.cards_in_play.iter().any(|c| c.code == machete::CODE),
         "Machete entered play from its frame, with no hand slot to address",
     );
     assert!(inv.hand.is_empty(), "hand={:?}", inv.hand);

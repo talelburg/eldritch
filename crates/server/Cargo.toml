@@ -12,6 +12,7 @@ description = "Eldritch server: Axum HTTP + websocket hub, SQLite persistence."
 workspace = true
 
 [dependencies]
+card-dsl = { workspace = true }
 game-core = { workspace = true }
 protocol = { workspace = true }
 cards = { workspace = true }

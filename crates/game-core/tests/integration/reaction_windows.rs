@@ -11,6 +11,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, InvestigatorTarget, LocationTarget, SkillTestKind,
     TestOutcome, TestedLocationScope,
@@ -21,14 +22,14 @@ use game_core::engine::{OptionId, OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, Seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 /// Mock: optional reaction "after you defeat an enemy, discover 1 clue
 /// at your location" — the Roland-shape canonical `OnEvent` test card.
-const ROLAND_REACTION: &str = "MOCK-OE-ROLAND";
+const ROLAND_REACTION: CardCode = CardCode::from_static("MOCK-OE-ROLAND");
 
 /// Mock: optional reaction "after any enemy is defeated, gain 1
 /// resource" — the no-`by_controller` variant. Exercises the "any
@@ -38,21 +39,21 @@ const BYSTANDER_REACTION: &str = "MOCK-OE-BYSTANDER";
 /// Mock: a card with two `OnEvent` abilities. Exercises the
 /// per-ability-index loop inside the reaction scan so each
 /// ability gets its own pending-trigger entry.
-const TWO_REACTIONS: &str = "MOCK-OE-TWO";
+const TWO_REACTIONS: CardCode = CardCode::from_static("MOCK-OE-TWO");
 
 /// Mock: optional reaction "after you successfully investigate, gain 1
 /// resource" — the Dr. Milan Christopher 01033 shape.
-const MILAN_REACTION: &str = "MOCK-OE-MILAN";
+const MILAN_REACTION: CardCode = CardCode::from_static("MOCK-OE-MILAN");
 
 /// Mock: optional reaction "after **a** skill test is successfully resolved,
 /// gain 1 resource" — `by_controller: false`, the unqualified form Lita
 /// Chantler 01117 needs. Its controller reacts to somebody else's test.
-const BYSTANDER_TEST_REACTION: &str = "MOCK-OE-BYSTANDER-TEST";
+const BYSTANDER_TEST_REACTION: CardCode = CardCode::from_static("MOCK-OE-BYSTANDER-TEST");
 
 /// Mock: the Roland-shape reaction whose effect is a two-branch `ChooseOne`.
 /// Pins the *other* half of the anchor threading — a reaction fired from an
 /// in-play instance, where `fire_pending_trigger` is the setter site.
-const MODAL_REACTION: &str = "MOCK-OE-MODAL";
+const MODAL_REACTION: CardCode = CardCode::from_static("MOCK-OE-MODAL");
 
 /// The `EnemyDefeated` pattern every defeat reaction here keys off.
 fn enemy_defeated(by_controller: bool) -> EventPattern {
@@ -170,13 +171,13 @@ fn fight_board(seats: impl IntoIterator<Item = Seat>, location_clues: u8) -> Gam
 
 /// The Fight-to-defeat board: `INV` alone with `in_play` in play, at a 3-clue
 /// location.
-fn fight_to_defeat_scenario(in_play: &[&str]) -> GameStateBuilder {
-    fight_board([seat(1).at(HERE).in_play(in_play.iter().copied())], 3)
+fn fight_to_defeat_scenario(in_play: &[CardCode]) -> GameStateBuilder {
+    fight_board([seat(1).at(HERE).in_play(in_play.iter().cloned())], 3)
 }
 
 /// `INV` fights the Ghoul and commits `commit` to the test. The session rests
 /// at the reaction window if one opened, or back at the turn menu.
-fn fight_committing(board: GameStateBuilder, commit: &[&str]) -> TestSession {
+fn fight_committing(board: GameStateBuilder, commit: &[CardCode]) -> TestSession {
     board
         .session()
         .take(&TurnAction::Fight {
@@ -505,7 +506,7 @@ fn reaction_window_closes_before_on_skill_test_resolution_fires() {
     );
 
     // Commit the card → drives through follow-up → queues window → suspends.
-    let paused_reaction = fight_committing(board, &["COMMITTED"]);
+    let paused_reaction = fight_committing(board, &["COMMITTED".into()]);
     let reaction = paused_reaction.state().card(INV, ROLAND_REACTION);
     // The commit suspends at the reaction window.
     assert_offers_only(&paused_reaction, &reaction, 1);
@@ -686,10 +687,10 @@ fn pick_fires_threat_area_reaction_and_closes_window() {
 /// `INV`'s open turn at a 1-clue, shroud-2 location with `in_play` in play, and a
 /// `Numeric(0)` bag, so the test investigator's intellect 3 ≥ shroud 2 → the
 /// Investigate succeeds and discovers the clue.
-fn investigate_to_success_scenario(in_play: &[&str]) -> GameStateBuilder {
+fn investigate_to_success_scenario(in_play: &[CardCode]) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
+        .with_seat(seat(1).at(HERE).in_play(in_play.iter().cloned()))
         .with_location(test_support::location(HERE).clues(1))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
@@ -702,11 +703,11 @@ fn investigate_to_success_scenario(in_play: &[&str]) -> GameStateBuilder {
 /// The second is seated in `seating`, as in a real game, so the reaction
 /// scan walks their cards for the reason the tests below are about rather than
 /// by the walk's fallback for an unseated fixture investigator.
-fn investigate_with_a_bystander(bystander_card: &str) -> GameStateBuilder {
+fn investigate_with_a_bystander(bystander_card: &CardCode) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(seat(1).at(HERE))
-        .with_seat(seat(2).at(ELSEWHERE).in_play([bystander_card]))
+        .with_seat(seat(2).at(ELSEWHERE).in_play([bystander_card.clone()]))
         .with_location(test_support::location(HERE).clues(1))
         .with_location(test_support::location(ELSEWHERE))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -729,7 +730,7 @@ fn investigate_and_commit_nothing(board: GameStateBuilder) -> TestSession {
 #[test]
 fn an_unqualified_listener_reacts_to_another_investigators_test() {
     let paused =
-        investigate_and_commit_nothing(investigate_with_a_bystander(BYSTANDER_TEST_REACTION));
+        investigate_and_commit_nothing(investigate_with_a_bystander(&BYSTANDER_TEST_REACTION));
     let before = paused.state().investigators[&OTHER].resources;
     // The unqualified listener opens a window on the other investigator's test.
     let reaction = paused.state().card(OTHER, BYSTANDER_TEST_REACTION);
@@ -748,7 +749,7 @@ fn an_unqualified_listener_reacts_to_another_investigators_test() {
 /// its own controller's test. Same board, same event, opposite answer.
 #[test]
 fn a_by_controller_listener_ignores_another_investigators_test() {
-    let settled = investigate_with_a_bystander(MILAN_REACTION).session();
+    let settled = investigate_with_a_bystander(&MILAN_REACTION).session();
     let before = settled.state().investigators[&OTHER].resources;
 
     let resumed = settled

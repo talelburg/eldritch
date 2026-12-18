@@ -12,10 +12,12 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardCode;
+
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::choice;
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
-use crate::state::{CardCode, GameState, InvestigatorId};
+use crate::state::{GameState, InvestigatorId};
 
 /// The offered options for `investigator`'s hand cards at `candidates`: option
 /// `i` anchored to the hand card at `candidates[i]` and labelled with its name.

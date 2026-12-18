@@ -27,10 +27,10 @@
 //! [`with_agenda_deck`]: GameStateBuilder::with_agenda_deck
 //! [`build`]: GameStateBuilder::build
 
-use card_dsl::card_data::ClueValue;
+use card_dsl::card_data::{CardCode, ClueValue};
 
 use crate::state::staged::Staged;
-use crate::state::{Act, Agenda, CardCode, GameStateBuilder};
+use crate::state::{Act, Agenda, GameStateBuilder};
 use crate::test_support::stage::synthetic_code;
 
 /// An act in a staged act deck: printed (from its code) or stock

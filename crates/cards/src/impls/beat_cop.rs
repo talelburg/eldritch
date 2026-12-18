@@ -18,10 +18,11 @@
 //! `abilities()` (see `crates/cards/tests/integration/non_attack_soak.rs`).
 
 use card_dsl::dsl::{self, Ability, Cost, EnemyTarget, ModifierScope, Stat};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Beat Cop (original-Core printing).
-pub const CODE: &str = "01018";
+pub const CODE: CardCode = CardCode::from_static("01018");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

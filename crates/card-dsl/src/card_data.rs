@@ -14,6 +14,9 @@
 //! looked up through the registry too but lives in
 //! [`crate::dsl::Ability`].
 
+use std::borrow::Cow;
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 /// Investigator class. Translation of upstream's `faction_code` field
@@ -169,18 +172,16 @@ pub enum SkillKind {
 /// to be empty. Keeping the two apart lets the engine refuse loudly on
 /// unmodelled content, the way `PlayCard` refuses an unimplemented card.
 ///
-/// **Why a [`String`] code rather than a `LocationCode` newtype.**
+/// **Why a [`CardCode`] rather than a `LocationCode` newtype.**
 /// Locations in Arkham are cards with `ArkhamDB` codes; the namespace
 /// is shared at the data level. Introducing a distinct
 /// `LocationCode` newtype would block accidental cross-use at the
 /// engine level without a concrete consumer asking for that
-/// distinction. Reuse `CardCode` (which is a [`String`] newtype in
-/// `game-core::state::card`) by passing the bare string here; the
-/// engine's spawn handler wraps it on lookup.
+/// distinction.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SpawnLocation {
     /// Fixed-location spawn — the named location's printed code.
-    Specific(String),
+    Specific(CardCode),
     /// The card prints a spawn instruction the pipeline could not model,
     /// carrying the clause as the pipeline parsed it (e.g. `"Any empty
     /// location"`) so the refusal names what is missing.
@@ -283,7 +284,7 @@ pub struct CardMetadata {
     /// double-sided scenario cards use a letter-suffixed form for the
     /// second side (e.g. `"01121a"` / `"01121b"`) — don't assume fixed
     /// width. Identity and the registry's binary-search / sort key.
-    pub code: String,
+    pub code: CardCode,
     /// Display name.
     pub name: String,
     /// Traits (Item, Tool, Ghoul, …). Empty when the card has none.
@@ -726,6 +727,60 @@ impl CardMetadata {
     #[must_use]
     pub fn is_weakness(&self) -> bool {
         self.weakness.is_some()
+    }
+}
+
+/// `ArkhamDB` card code (e.g. `"01030"` for Magnifying Glass).
+///
+/// The newtype labels a string as a card code, so a signature says which
+/// string it wants. It doesn't validate one: [`new`](Self::new) and
+/// `From<&str>` accept any string, known code or not. It serializes
+/// transparently as the bare string, so the wire format matches the
+/// upstream JSON.
+///
+/// It wraps a [`Cow`] so a code can be a `const`: a code written in source
+/// borrows its literal ([`from_static`](Self::from_static)), while one built
+/// at runtime or read off the wire owns its string. Either way it is the
+/// same code: equality, ordering and hashing compare the string alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CardCode(Cow<'static, str>);
+
+impl CardCode {
+    /// Wrap a string into a [`CardCode`].
+    #[must_use]
+    pub fn new(s: impl Into<String>) -> Self {
+        Self(Cow::Owned(s.into()))
+    }
+
+    /// A code borrowed from a literal, for a `const`.
+    #[must_use]
+    pub const fn from_static(s: &'static str) -> Self {
+        Self(Cow::Borrowed(s))
+    }
+
+    /// Borrow the inner string, to bridge to a `&str`-taking API.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for CardCode {
+    fn from(s: &str) -> Self {
+        Self::new(s)
+    }
+}
+
+impl From<String> for CardCode {
+    fn from(s: String) -> Self {
+        Self::new(s)
+    }
+}
+
+impl fmt::Display for CardCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self.as_str(), f)
     }
 }
 

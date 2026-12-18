@@ -1,6 +1,7 @@
 //! The step-wise [`TestSession`] driver: settle a built state, then apply
 //! one step at a time, each resting where the engine first stops.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{Effect, EventTiming};
 
 use crate::action::{Action, InputResponse, PlayerAction};
@@ -19,8 +20,8 @@ use crate::state::{
 };
 use crate::test_support::deal::{self, Share};
 use crate::test_support::options::{
-    self, card_codes, hand_options_of, is_turn_menu, options_at, resolve_commit_codes,
-    sole_option_at, turn_action_option,
+    self, hand_options_of, is_turn_menu, options_at, resolve_commit_codes, sole_option_at,
+    turn_action_option,
 };
 
 /// Step-wise test driver: drive the real engine one step at a time, reading the
@@ -344,7 +345,7 @@ impl TestSession {
     /// mulligan or hand-size discard is a `PickMultiple` too — answer it with
     /// [`choose_from_hand`](Self::choose_from_hand)), or if a code is not in
     /// the hand or the window does not offer it.
-    pub fn commit(self, codes: &[&str]) -> Self {
+    pub fn commit(self, codes: &[CardCode]) -> Self {
         self.assert_off_turn_menu("commit");
         let request = self.prompt();
         assert!(
@@ -354,12 +355,7 @@ impl TestSession {
              rests at {:?}",
             request.prompt,
         );
-        let selected = resolve_commit_codes(
-            &card_codes(codes),
-            &self.state,
-            request,
-            "TestSession::commit",
-        );
+        let selected = resolve_commit_codes(codes, &self.state, request, "TestSession::commit");
         self.respond(InputResponse::PickMultiple { selected })
     }
 
@@ -377,7 +373,7 @@ impl TestSession {
     /// Panics at the turn menu, at a skill test's commit window (commit cards
     /// with [`commit`](Self::commit)), at any other prompt, or if a code is not
     /// in the hand or the prompt does not offer it.
-    pub fn choose_from_hand(self, codes: &[&str]) -> Self {
+    pub fn choose_from_hand(self, codes: &[CardCode]) -> Self {
         self.assert_off_turn_menu("choose_from_hand");
         assert!(
             self.state.current_skill_test().is_none(),
@@ -395,7 +391,7 @@ impl TestSession {
             )
         };
         let selected = hand_options_of(
-            &card_codes(codes),
+            codes,
             &self.state,
             prompted,
             request,
@@ -461,7 +457,8 @@ impl TestSession {
     /// Panics if the session is not at the turn menu (which is only ever the
     /// active investigator's), if `code` is not in `investigator`'s hand, or
     /// if the turn menu does not offer the play.
-    pub fn play(self, investigator: InvestigatorId, code: &str) -> Self {
+    pub fn play(self, investigator: InvestigatorId, code: impl Into<CardCode>) -> Self {
+        let code = code.into();
         self.assert_at_turn_menu_for("play");
         let hand = &self
             .state
@@ -471,7 +468,7 @@ impl TestSession {
             .hand;
         let index = hand
             .iter()
-            .position(|card| card.as_str() == code)
+            .position(|card| *card == code)
             .unwrap_or_else(|| {
                 panic!(
                     "TestSession::play: {code} is not in {investigator:?}'s hand; the hand is \
@@ -502,7 +499,8 @@ impl TestSession {
     /// active investigator's), if no investigator controls a card with `code`
     /// or several do (name the copy with [`activate_on`](Self::activate_on)),
     /// or if the turn menu does not offer the activation.
-    pub fn activate(self, activator: InvestigatorId, code: &str, n: u8) -> Self {
+    pub fn activate(self, activator: InvestigatorId, code: impl Into<CardCode>, n: u8) -> Self {
+        let code = code.into();
         self.assert_at_turn_menu_for("activate");
         let copies: Vec<CardInstanceId> = self
             .state
@@ -515,7 +513,7 @@ impl TestSession {
                     .chain(&investigator.threat_area)
                     .chain([&investigator.investigator_card])
             })
-            .filter(|card| card.code.as_str() == code)
+            .filter(|card| card.code == code)
             .map(|card| card.instance_id)
             .collect();
         let instance = match copies[..] {

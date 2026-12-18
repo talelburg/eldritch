@@ -32,13 +32,15 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use card_dsl::card_data::CardCode;
+
 use crate::card_registry::CardRegistry;
 use crate::engine::Registries;
 use crate::rng::RngState;
 use crate::scenario::ScenarioId;
 use crate::state::staged::{Reprint, Staged};
 use crate::state::{
-    Act, Agenda, CardCode, CardInstanceId, ChaosBag, Continuation, ContinuationStack, Counter,
+    Act, Agenda, CardInstanceId, ChaosBag, Continuation, ContinuationStack, Counter,
     EncounterDrawFrame, Enemy, EnemyId, EnemyPhaseFrame, EnemyResume, FastWindowFrame,
     FastWindowKind, GameState, HandSizeDiscard, InvestigationPhaseFrame, InvestigationResume,
     Investigator, InvestigatorId, InvestigatorTurnFrame, Location, LocationId, MulliganFrame,
@@ -879,11 +881,13 @@ mod with_open_window_tests {
 
 #[cfg(test)]
 mod setter_tests {
+    use card_dsl::card_data::CardCode;
+
     use super::*;
     use crate::action::RosterEntry;
     use crate::engine::enumerate::TurnAction;
     use crate::engine::{seat_and_open, InputKind};
-    use crate::state::{CardCode, ChaosToken, InvestigatorId, LocationId};
+    use crate::state::{ChaosToken, InvestigatorId, LocationId};
     use crate::test_support::{location, seat, TEST_INV, TEST_REGISTRIES};
 
     const HERE: LocationId = LocationId(10);

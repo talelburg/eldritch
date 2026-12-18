@@ -34,7 +34,7 @@ fn probes() -> &'static CardRegistry {
     static PROBES: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
         MockRegistry::new()
             .with_card(CardMetadata {
-                code: DEFEATING_WEAKNESS.to_owned(),
+                code: DEFEATING_WEAKNESS.into(),
                 name: "Defeating Weakness".to_owned(),
                 traits: vec![],
                 text: None,

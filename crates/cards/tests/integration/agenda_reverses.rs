@@ -7,14 +7,15 @@
 //! phase's step-1.4 encounter draw, which is where the assertions read the
 //! reverse's effect.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{emergency_cache, rise_of_the_ghouls, theyre_getting_out, whats_going_on};
 use cards::TEST_REGISTRIES;
 use game_core::engine::PromptNature;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, DiscardPile, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    RoundPosition, Zone,
+    DiscardPile, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, RoundPosition,
+    Zone,
 };
 use game_core::test_support::{self, seat, Seat, TestSession};
 
@@ -24,7 +25,7 @@ const HERE: LocationId = LocationId(20);
 /// What's Going On?! (01105), doom 3, then Rise of the Ghouls (01106), doom
 /// 7, then They're Getting Out! (01107), doom 10 — The Gathering's agenda
 /// deck (`data/arkhamdb-snapshot/pack/core/core_encounter.json`).
-const AGENDAS: [(&str, u8); 3] = [
+const AGENDAS: [(CardCode, u8); 3] = [
     (whats_going_on::CODE, 3),
     (rise_of_the_ghouls::CODE, 7),
     (theyre_getting_out::CODE, 10),
@@ -34,7 +35,7 @@ const AGENDAS: [(&str, u8); 3] = [
 /// after step 4.4's draw, so no card is drawn into hand — with agenda
 /// `AGENDAS[index]` current and one doom short of its threshold, and
 /// `encounter_deck` on the encounter deck, top first.
-fn ending_the_round_on(index: usize, lead: Seat, encounter_deck: &[&str]) -> GameState {
+fn ending_the_round_on(index: usize, lead: Seat, encounter_deck: &[CardCode]) -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
@@ -43,7 +44,7 @@ fn ending_the_round_on(index: usize, lead: Seat, encounter_deck: &[&str]) -> Gam
         .with_agenda_deck(AGENDAS.map(|(code, _)| code))
         .with_current_agenda(index)
         .with_agenda_doom(AGENDAS[index].1 - 1)
-        .with_encounter_deck(encounter_deck.iter().copied())
+        .with_encounter_deck(encounter_deck.iter().cloned())
         .build()
 }
 
@@ -110,7 +111,7 @@ fn agenda_01105_reverse_choice_random_discard_each() {
     assert!(lead_inv.hand.is_empty(), "the one hand card was discarded");
     assert_eq!(
         lead_inv.discard,
-        vec![CardCode::new(emergency_cache::CODE)],
+        vec![emergency_cache::CODE],
         "the discarded card landed in the discard pile",
     );
     assert_eq!(lead_inv.horror(), 0, "no horror branch");
@@ -148,7 +149,7 @@ fn agenda_01106_reverse_digs_until_a_ghoul_and_the_lead_draws_it() {
     let ghoul = state
         .enemies
         .values()
-        .find(|e| e.code.as_str() == codes::GHOUL_MINION)
+        .find(|e| e.code == codes::GHOUL_MINION)
         .expect("the dug-up Ghoul enemy (01160) spawned");
     assert_eq!(
         ghoul.current_location,
@@ -159,12 +160,8 @@ fn agenda_01106_reverse_digs_until_a_ghoul_and_the_lead_draws_it() {
         .enemies
         .contains_key(&EnemyId(state.enemy_ids.peek() - 1)));
     // The Ghoul left both deck and discard (it was drawn into play).
-    assert!(!state
-        .encounter_deck
-        .contains(&CardCode::new(codes::GHOUL_MINION)));
-    assert!(!state
-        .encounter_discard
-        .contains(&CardCode::new(codes::GHOUL_MINION)));
+    assert!(!state.encounter_deck.contains(&codes::GHOUL_MINION));
+    assert!(!state.encounter_discard.contains(&codes::GHOUL_MINION));
     // Both non-Ghoul cards remain somewhere (deck if the Ghoul was above
     // them, discard if they were dug through).
     assert_eq!(
@@ -219,10 +216,7 @@ fn agenda_01106_reverse_discards_non_ghoul_cards() {
     discarded.sort_unstable();
     assert_eq!(
         discarded,
-        vec![
-            CardCode::new(codes::HUNTING_SHADOW),
-            CardCode::new(codes::FALSE_LEAD)
-        ],
+        vec![codes::HUNTING_SHADOW, codes::FALSE_LEAD],
         "both non-Ghoul cards are discarded",
     );
     assert_eq!(

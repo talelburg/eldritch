@@ -18,6 +18,7 @@
 //! below anything a walk draws, so no walk meets it; seating it is covered by
 //! `cards::decks`' own tests and by the server's create test.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::decks::{self, DefaultDeck, WeaknessChoice};
 use cards::impls::{ancient_evils, backstab, elusive, knife, mind_over_matter, wendys_amulet};
@@ -26,8 +27,7 @@ use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, InvestigatorId, Phase,
-    SkillKind, Zone,
+    ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, InvestigatorId, Phase, SkillKind, Zone,
 };
 use game_core::test_support::{seat_roster, seed_engagement, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_event_sequence};
@@ -50,30 +50,28 @@ fn seated(deck: &DefaultDeck) -> TestSession {
     let mut state = the_gathering::setup();
     state.chaos_bag = ChaosBag::new([ChaosToken::Numeric(0)]);
     state.encounter_deck.clear();
-    state
-        .encounter_deck
-        .push_back(CardCode::new(ancient_evils::CODE));
+    state.encounter_deck.push_back(ancient_evils::CODE);
 
     let roster = [deck.roster_entry(WeaknessChoice::Fixed)];
     let session = seat_roster(state, &roster, REGISTRIES, None);
     // The module doc's claim: the shuffle leaves the fixed weakness deep in the
     // deck, below the one upkeep draw a walk makes.
-    let weakness = CardCode::new(deck.weakness);
+    let weakness = &deck.weakness;
     let depth = session.state().investigators[&INV]
         .deck
         .iter()
-        .position(|c| *c == weakness)
+        .position(|c| c == weakness)
         .expect("the fixed weakness is in the deck");
     assert!(depth > 1, "{} sits at depth {depth}", deck.weakness);
     session
 }
 
 /// Where `code` sits in the investigator's hand.
-fn hand_index(session: &TestSession, code: &str) -> u8 {
+fn hand_index(session: &TestSession, code: &CardCode) -> u8 {
     let index = session.state().investigators[&INV]
         .hand
         .iter()
-        .position(|c| c.as_str() == code)
+        .position(|c| c == code)
         .unwrap_or_else(|| panic!("{code} is in the hand"));
     u8::try_from(index).expect("a small hand")
 }
@@ -81,7 +79,7 @@ fn hand_index(session: &TestSession, code: &str) -> u8 {
 /// The turn opens on a start-of-turn fast window (Appendix II 2.2) offering a
 /// Fast card the shuffle dealt into the hand, `code`, and nothing else. The
 /// walk passes it.
-fn pass_fast_window_offering(session: TestSession, code: &str) -> TestSession {
+fn pass_fast_window_offering(session: TestSession, code: &CardCode) -> TestSession {
     let card = OptionTarget::HandCard {
         investigator: INV,
         hand_index: hand_index(&session, code),
@@ -136,7 +134,7 @@ fn priest_engaged_with(state: &mut GameState, left: u8) {
     let priest = state
         .enemies
         .values_mut()
-        .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
+        .find(|e| e.code == codes::GHOUL_PRIEST)
         .expect("act 2's reverse spawned the Ghoul Priest");
     priest.damage = priest.max_health - left;
     let id = priest.id;
@@ -148,7 +146,7 @@ fn the_priest(state: &GameState) -> EnemyId {
     state
         .enemies
         .iter()
-        .find(|(_, e)| e.code.as_str() == codes::GHOUL_PRIEST)
+        .find(|(_, e)| e.code == codes::GHOUL_PRIEST)
         .map(|(id, _)| *id)
         .expect("act 2's reverse spawned the Ghoul Priest")
 }
@@ -195,12 +193,12 @@ fn fight_with_a_discarded_knife(
 /// so each of his turns opens on a fast window offering it.
 #[test]
 fn roland_with_his_default_deck_plays_the_gathering_to_a_resolution() {
-    let session = pass_fast_window_offering(seated(&decks::ROLAND), mind_over_matter::CODE);
+    let session = pass_fast_window_offering(seated(&decks::ROLAND), &mind_over_matter::CODE);
     let session = with_clues_for_both_acts(session);
     session.assert_at_turn_menu(INV);
 
     let session = advance_act_two(advance_act_one(session));
-    let investigation = pass_fast_window_offering(session.confirm(), mind_over_matter::CODE);
+    let investigation = pass_fast_window_offering(session.confirm(), &mind_over_matter::CODE);
     investigation.assert_at_turn_menu(INV);
     assert_eq!(investigation.state().round, 2);
 
@@ -210,8 +208,8 @@ fn roland_with_his_default_deck_plays_the_gathering_to_a_resolution() {
         investigator: INV,
         enemy: priest,
     });
-    let defeated = pass_fast_window_offering(fighting, mind_over_matter::CODE).commit(&[]);
-    let defeated = pass_fast_window_offering(defeated, mind_over_matter::CODE);
+    let defeated = pass_fast_window_offering(fighting, &mind_over_matter::CODE).commit(&[]);
+    let defeated = pass_fast_window_offering(defeated, &mind_over_matter::CODE);
     resolves_on_the_first_bullet(defeated);
 }
 
@@ -328,8 +326,8 @@ fn agnes_with_her_default_deck_plays_the_gathering_to_a_resolution() {
 fn wendy_with_her_default_deck_plays_the_gathering_to_a_resolution() {
     let session = seated(&decks::WENDY);
     let session = with_clues_for_both_acts(session).edit_state(|state| {
-        to_front_of_hand(state, backstab::CODE);
-        to_front_of_hand(state, wendys_amulet::CODE);
+        to_front_of_hand(state, &backstab::CODE);
+        to_front_of_hand(state, &wendys_amulet::CODE);
     });
     session.assert_at_turn_menu(INV);
     let session = advance_act_one(session);
@@ -363,7 +361,7 @@ fn wendy_with_her_default_deck_plays_the_gathering_to_a_resolution() {
         investigated.events(),
         Event::ChaosTokenRevealed { .. },
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(INV) }
-            if *code == CardCode::new(backstab::CODE),
+            if *code == backstab::CODE,
         Event::ChaosTokenRevealed { .. },
         Event::SkillTestSucceeded { .. },
     );
@@ -371,7 +369,7 @@ fn wendy_with_her_default_deck_plays_the_gathering_to_a_resolution() {
     // Act 2's reverse reveals the Parlor, a location Elusive can move her to,
     // so from round 2 on her turn opens on a fast window offering it.
     let session = advance_act_two(investigated);
-    let investigation = pass_fast_window_offering(session.confirm(), elusive::CODE);
+    let investigation = pass_fast_window_offering(session.confirm(), &elusive::CODE);
     investigation.assert_at_turn_menu(INV);
     assert_eq!(investigation.state().round, 2);
 
@@ -406,8 +404,8 @@ fn wendy_with_her_default_deck_plays_the_gathering_to_a_resolution() {
 
 /// Move one copy of `code` from wherever the shuffle left it, deck or hand, to
 /// the front of Wendy's hand, so the walk need not depend on what was dealt.
-fn to_front_of_hand(state: &mut GameState, code: &str) {
-    let code = CardCode::new(code);
+fn to_front_of_hand(state: &mut GameState, code: &CardCode) {
+    let code = code.clone();
     let wendy = state.investigators.get_mut(&INV).expect("Wendy seated");
     if let Some(i) = wendy.hand.iter().position(|c| *c == code) {
         wendy.hand.remove(i);
