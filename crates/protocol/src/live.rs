@@ -156,9 +156,10 @@ impl From<Refused> for Refusal {
 /// The message [`catch_panic`] gives a panic whose payload isn't a string.
 const NO_MESSAGE: &str = "a panic with no message";
 
-/// Run `f`, a call into the engine on an input it was handed, and catch a
-/// panic in it as `Err` with the panic's message: the payload's string when
-/// it is a `&str` or a `String`, otherwise a fixed placeholder.
+/// Run `f`, a call into the engine, catching a panic as its message.
+///
+/// The message is the payload's string when it is a `&str` or a `String`,
+/// otherwise a fixed placeholder.
 ///
 /// A host calls the engine through this wherever a stored or submitted input
 /// runs, so an input this build's engine panics on is a failure it reports
