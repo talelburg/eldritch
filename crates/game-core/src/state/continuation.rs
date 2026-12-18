@@ -37,7 +37,7 @@ pub enum EnemyAttackSource {
     EnemyPhase,
     /// Attack of opportunity (`drive_aoo`).
     AttackOfOpportunity,
-    /// Retaliate attack from a failed Fight (`drive_retaliate`, RR p.18).
+    /// Retaliate attack from a failed Fight (`drive_retaliate`, `glossary/Retaliate.md`).
     Retaliate,
 }
 
@@ -3039,7 +3039,7 @@ pub struct AdvanceReverseFrame {
 }
 
 /// A parked enemy-attack loop: the attackers of one investigator, resolved one
-/// at a time (RR p.25 step 3.3).
+/// at a time (`Appendix_II_Timing_and_Gameplay.md` 3.3).
 ///
 /// The loop parks itself on this frame around **every** attack rather than only
 /// around a reaction window: the head attacker's `EnemyAttacks` condition walks

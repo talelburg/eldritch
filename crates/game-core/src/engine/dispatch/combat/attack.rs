@@ -101,7 +101,7 @@ fn ready_engaged_attackers(
 }
 
 /// Whether the engaged `enemy` is one that attacks `investigator` now: ready
-/// and not protected against by [`enemy_may_attack`]. Appendix II 3.3:
+/// and not protected against by [`enemy_may_attack`]. `Appendix_II_Timing_and_Gameplay.md` 3.3:
 /// *"Each ready, engaged enemy makes an attack against the investigator to
 /// which it is engaged."*
 fn can_attack(
@@ -398,7 +398,7 @@ pub(in crate::engine::dispatch) fn order_pick_request(
 ///   that resolved during an earlier attack defeated, disengaged or exhausted
 ///   it ([`still_attacks`]). It is dropped before the count below, so it is
 ///   neither offered in the order pick nor attacks, and it does not exhaust:
-///   Appendix II 3.3 attacks with *"Each ready, engaged enemy"* and exhausts
+///   `Appendix_II_Timing_and_Gameplay.md` 3.3 attacks with *"Each ready, engaged enemy"* and exhausts
 ///   one only *"Upon completion of dealing the attack"*.
 /// - **None left** — run the source-keyed tail ([`finish_attack_loop`]).
 /// - **One left** — begin its attack ([`begin_head_attack`]).

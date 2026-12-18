@@ -65,33 +65,37 @@ fn drive_parked_attack_loop_exhausts_the_head_then_advances_the_cursor() {
     let _ = outcome;
 }
 
-/// Appendix II 3.3: *"Each ready, engaged enemy makes an attack against the
-/// investigator to which it is engaged."* The head has attacked, and of the
-/// three attackers waiting behind it one has since been exhausted and one
-/// disengaged (by abilities that resolved during the head's attack), so only
-/// the third is left: it attacks next, without an order pick, and the other
-/// two neither attack nor exhaust.
+/// `Appendix_II_Timing_and_Gameplay.md` 3.3: *"Each ready, engaged enemy
+/// makes an attack against the investigator to which it is engaged."* The head
+/// has attacked, and of the four attackers waiting behind it, abilities that
+/// resolved during the head's attack have defeated one, exhausted one and
+/// disengaged one. Only the fourth is left: it attacks next, without an order
+/// pick, and the other three neither attack nor exhaust.
 #[test]
 fn a_waiting_attacker_no_longer_ready_and_engaged_drops_out_of_the_loop() {
-    let inv_id = InvestigatorId(1);
-    let here = LocationId(10);
-    let (head, exhausted, disengaged, left) = (EnemyId(2), EnemyId(3), EnemyId(4), EnemyId(5));
+    const INV: InvestigatorId = InvestigatorId(1);
+    const HERE: LocationId = LocationId(10);
+    const HEAD: EnemyId = EnemyId(2);
+    const DEFEATED: EnemyId = EnemyId(3);
+    const EXHAUSTED: EnemyId = EnemyId(4);
+    const DISENGAGED: EnemyId = EnemyId(5);
+    const LEFT: EnemyId = EnemyId(6);
 
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_location(location(here))
-        .with_seat(test_support::seat(1).at(here))
-        .with_enemy(enemy(2).engaged_with(inv_id))
-        .with_enemy(enemy(3).engaged_with(inv_id).exhausted())
-        .with_enemy(enemy(4).at(here))
-        .with_enemy(enemy(5).engaged_with(inv_id))
+        .with_location(location(HERE))
+        .with_seat(test_support::seat(1).at(HERE))
+        .with_enemy(enemy(HEAD).engaged_with(INV))
+        .with_enemy(enemy(EXHAUSTED).engaged_with(INV).exhausted())
+        .with_enemy(enemy(DISENGAGED).at(HERE))
+        .with_enemy(enemy(LEFT).engaged_with(INV))
         .with_phase_anchor(EnemyPhaseFrame {
-            resume: EnemyResume::BeforeInvestigatorAttacked(inv_id),
+            resume: EnemyResume::BeforeInvestigatorAttacked(INV),
         })
         .build();
     state.continuations.push(AttackLoopFrame {
-        investigator: inv_id,
-        remaining_attackers: vec![head, exhausted, disengaged, left],
+        investigator: INV,
+        remaining_attackers: vec![HEAD, DEFEATED, EXHAUSTED, DISENGAGED, LEFT],
         source: EnemyAttackSource::EnemyPhase,
         stage: AttackLoopStage::Attacking,
     });
@@ -109,12 +113,12 @@ fn a_waiting_attacker_no_longer_ready_and_engaged_drops_out_of_the_loop() {
         })
         .expect("the loop parks on the next attack");
     assert_eq!(parked.stage, AttackLoopStage::Attacking, "no order pick");
-    assert_eq!(parked.remaining_attackers, vec![left]);
+    assert_eq!(parked.remaining_attackers, vec![LEFT]);
     assert!(
-        !state.enemies[&disengaged].exhausted,
+        !state.enemies[&DISENGAGED].exhausted,
         "a dropped attacker does not exhaust"
     );
-    assert_no_event!(events, Event::EnemyExhausted { enemy } if *enemy == exhausted);
+    assert_no_event!(events, Event::EnemyExhausted { enemy } if *enemy == EXHAUSTED);
 }
 
 /// The exhaust is the *enemy phase's* step, not the attack's impact, so it

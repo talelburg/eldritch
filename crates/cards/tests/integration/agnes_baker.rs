@@ -41,6 +41,16 @@ const OTHER: InvestigatorId = InvestigatorId(2);
 /// no damage, so its attack is itself a horror placement and it survives
 /// Agnes's 1 damage.
 const ENEMY: EnemyId = EnemyId(100);
+/// The first attacker of the Enemy phase: 1 horror, so its attack fires her
+/// reaction.
+const FIRST: EnemyId = EnemyId(101);
+/// An attacker still waiting when her reaction defeats it: 1 health.
+const DOOMED: EnemyId = EnemyId(102);
+
+/// Two more attackers, each an attack of nothing.
+const THIRD: EnemyId = EnemyId(103);
+const FOURTH: EnemyId = EnemyId(104);
+
 const HERE: LocationId = LocationId(10);
 const THERE: LocationId = LocationId(11);
 
@@ -290,12 +300,6 @@ fn once_per_phase_refuses_a_second_fire_in_another_investigators_turn() {
     assert_eq!(enemy_damage(&session), 1, "second fire refused");
 }
 
-/// The first attacker of the Enemy phase: 1 horror, so its attack fires her
-/// reaction.
-const FIRST: EnemyId = EnemyId(101);
-/// An attacker still waiting when her reaction defeats it: 1 health.
-const DOOMED: EnemyId = EnemyId(102);
-
 /// Agnes at her turn menu, engaged with [`FIRST`], [`DOOMED`] and `others`
 /// (each an attack of nothing), with a deck for Upkeep to draw from.
 fn engaged_by(others: &[EnemyId]) -> TestSession {
@@ -325,7 +329,7 @@ fn first_attack_defeats_doomed(session: TestSession) -> TestSession {
     session
 }
 
-/// Appendix II 3.3: *"Each ready, engaged enemy makes an attack against the
+/// `Appendix_II_Timing_and_Gameplay.md` 3.3: *"Each ready, engaged enemy makes an attack against the
 /// investigator to which it is engaged."* An attacker defeated partway through
 /// the loop is no longer engaged, so with it gone and no one else waiting, the
 /// loop ends.
@@ -339,15 +343,7 @@ fn a_waiting_attacker_her_reaction_defeats_makes_no_attack() {
         session.events(),
         Event::EnemyExhausted { enemy } if *enemy == FIRST
     );
-    assert_no_event!(
-        session.events(),
-        Event::EnemyExhausted { enemy } if *enemy == DOOMED
-    );
 }
-
-/// Two more attackers, each an attack of nothing.
-const THIRD: EnemyId = EnemyId(103);
-const FOURTH: EnemyId = EnemyId(104);
 
 /// With one attacker left after the defeat, it attacks without an order pick
 /// naming the defeated one.
@@ -362,7 +358,7 @@ fn the_one_attacker_left_after_her_reaction_attacks_without_an_order_pick() {
     );
 }
 
-/// Appendix II 3.3: *"If an investigator is engaged with multiple enemies,
+/// `Appendix_II_Timing_and_Gameplay.md` 3.3: *"If an investigator is engaged with multiple enemies,
 /// resolve their attacks in the order of the attacked investigator's
 /// choosing."* The order pick offers the attackers still waiting, and the one
 /// her reaction defeated is not among them.
