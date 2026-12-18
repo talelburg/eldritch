@@ -4,13 +4,13 @@
 //! These lobbies are of The Gathering, served the production registries, so
 //! Start seats real investigators with their default decks.
 
+use card_dsl::card_data::CardCode;
 use cards::decks::WeaknessChoice;
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, silver_twilight_acolyte, wendy_adams};
 use game_core::action::RosterEntry;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::CardCode;
 use protocol::lobby::{Direction, LobbyRefusal, Member};
 use protocol::{AccountId, Assignment, ClientMessage, GameId, Refusal, ServerMessage};
 use server::session::GameSession;

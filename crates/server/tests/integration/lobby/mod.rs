@@ -15,11 +15,11 @@ mod weakness;
 
 use std::net::SocketAddr;
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::CardCode;
 use protocol::lobby::{Direction, LobbyRefusal, LobbyView};
 use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, Refusal, ServerMessage};
 use scenarios::the_gathering::ID as GATHERING;

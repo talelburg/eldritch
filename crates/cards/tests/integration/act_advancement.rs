@@ -6,7 +6,7 @@
 //! against the real registry. The scenario's end-to-end defeat-to-ending path
 //! is `scenarios/tests/integration/the_gathering_resolutions.rs`.
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::EventTiming;
 use cards::codes;
 use cards::impls::{stubborn_detective, the_barrier, what_have_you_done};
@@ -17,8 +17,7 @@ use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
-    LocationId,
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{self, seat, Seat, TestSession};
 

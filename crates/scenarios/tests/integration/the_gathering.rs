@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{attic, barricade, cellar, lita_chantler, obscuring_fog, parlor, roland_banks};
 use game_core::action::RosterEntry;
@@ -13,8 +14,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, DiscardPile, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    Owner, Phase, Status, Zone,
+    CardInPlay, DiscardPile, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner, Phase,
+    Status, Zone,
 };
 use game_core::test_support;
 use game_core::test_support::{location, seat, seat_roster, TestSession};

@@ -6,12 +6,11 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{fearless, guts};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
-use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
-};
+use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind};
 use game_core::test_support::{seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

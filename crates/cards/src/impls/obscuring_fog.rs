@@ -33,10 +33,11 @@ use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, ModifierAudience, ModifierScope, SkillTestKind, Stat,
     TestOutcome, TestedLocationScope,
 };
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::{CardCode, Owner, Zone};
+use game_core::state::{Owner, Zone};
 
 /// `ArkhamDB` code for Obscuring Fog.
 pub const CODE: CardCode = CardCode::from_static("01168");

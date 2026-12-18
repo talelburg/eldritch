@@ -25,6 +25,7 @@
 //! reaches (a granted grant, a grant conditioned on a "you" the recipient has
 //! not got, a granter that leaves play mid-window).
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, CmpOp, Condition, ControlStatus, GrantTarget, InvestigatorTarget, Quantity,
 };
@@ -32,8 +33,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::Registries;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInPlay, CardInstanceId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Owner,
+    AbilityAddress, AbilitySource, CardInPlay, CardInstanceId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Owner,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 use std::sync::LazyLock;

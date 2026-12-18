@@ -36,10 +36,11 @@ use card_dsl::dsl::{
     self, Ability, Cost, EventPattern, EventTiming, MarginScope, SkillTestKind, TestOutcome,
     TestedLocationScope,
 };
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
-use game_core::state::{Answerer, CardCode, DiscardIndex, GameState, InvestigatorId};
+use game_core::state::{Answerer, DiscardIndex, GameState, InvestigatorId};
 
 use crate::generated::traits::ITEM;
 

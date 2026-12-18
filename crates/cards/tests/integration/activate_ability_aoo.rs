@@ -42,13 +42,14 @@
 //! before-attack cancel reaction.
 
 use crate::common::attacker;
+use card_dsl::card_data::CardCode;
 use cards::impls::{beat_cop, dodge, first_aid, flashlight, guard_dog, machete};
 use cards::TEST_REGISTRIES;
 use game_core::engine::{OptionTarget, PromptNature};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, Status, UseKind,
+    CardInPlay, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    Status, UseKind,
 };
 use game_core::test_support::{
     self, seat, uses, BoardLookup as _, Seat, Share, StagedEnemy, TestSession,

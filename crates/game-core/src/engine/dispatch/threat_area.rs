@@ -5,15 +5,13 @@
 //! A card leaves these zones through the leave-play exits in
 //! [`board::leave_play`](crate::engine::board::leave_play), never by hand.
 
-use card_dsl::card_data::CardKind;
+use card_dsl::card_data::{CardCode, CardKind};
 
 use crate::engine::dispatch::slots;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{
-    AssetEntry, CardCode, CardInPlay, CardInstanceId, InvestigatorId, LocationId, Owner,
-};
+use crate::state::{AssetEntry, CardInPlay, CardInstanceId, InvestigatorId, LocationId, Owner};
 
 /// Mint a fresh in-play instance of `code`: allocate its id, build the
 /// `CardInPlay`, and seed the named-uses pool ("ammo") from the asset's

@@ -9,13 +9,14 @@
 //! The commit-time icon and the discovery-count bonus are both driven
 //! end-to-end with the real card and real registry.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::deduction;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::ApplyResult;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};

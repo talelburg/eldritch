@@ -8,12 +8,12 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, Class, SkillIcons, Skills};
+use card_dsl::card_data::{CardCode, CardKind, Class, SkillIcons, Skills};
 use game_core::engine::{OptionTarget, Registries};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, GameStateBuilder, InvestigatorId, LocationId, Owner,
-    SkillKind, Status, UseKind,
+    CardInPlay, CardInstanceId, GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind,
+    Status, UseKind,
 };
 use game_core::test_support::{self, clues, seat, uses, BoardLookup as _, MockRegistry};
 

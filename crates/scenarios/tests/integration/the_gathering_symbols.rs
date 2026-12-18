@@ -2,6 +2,7 @@
 //! real card registry (Ghoul metadata) + the scenario module, both named by
 //! `scenarios::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{attic, beat_cop, cellar, guard_dog};
 use game_core::engine::enumerate::TurnAction;
@@ -9,8 +10,8 @@ use game_core::engine::{ApplyResult, EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::scenario::ScenarioId;
 use game_core::state::{
-    CardCode, CardInstanceId, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, TokenResolution,
+    CardInstanceId, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, TokenResolution,
 };
 use game_core::test_support::{
     self, act, enemy, location, seat, BoardLookup as _, Printed, Share, StagedLocation, TestSession,

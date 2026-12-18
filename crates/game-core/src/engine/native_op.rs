@@ -7,6 +7,7 @@
 //! of its rule. An exit that returns a value (`spend_uses`,
 //! `take_encounter_top`, …) has no op: the native reads what it returns.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Restriction;
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +20,8 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
 use crate::state::{
-    CardCode, CardInstanceId, DamageSource, EffectOrigin, EnemyId, InvestigatorId, LocationId,
-    Owner, SkillSubstitution, Zone,
+    CardInstanceId, DamageSource, EffectOrigin, EnemyId, InvestigatorId, LocationId, Owner,
+    SkillSubstitution, Zone,
 };
 
 /// One call of a `NativeCx` exit that returns `()` or an [`EngineOutcome`],

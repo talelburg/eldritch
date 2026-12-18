@@ -5,6 +5,7 @@
 //! An attack's prompt is in `soak_distribution.rs`, and a chaos token's in
 //! `crates/scenarios/tests/integration/the_gathering_symbols.rs`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     ancient_evils, attic, automatic_45, beat_cop, cellar, dynamite_blast, emergency_cache,
     forbidden_knowledge, grasping_hands, medical_texts, rotting_remains, shrivelling,
@@ -14,8 +15,8 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
-    MythosPhaseFrame, MythosResume, Phase, SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
+    MythosResume, Phase, SkillKind, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, CardSetup, Seat, TestSession,

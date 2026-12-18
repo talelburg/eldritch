@@ -11,15 +11,14 @@
 //!
 //! [`Action`]: crate::action::Action
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardCode, CardType};
 use card_dsl::dsl::{Determination, HarmKind};
 use serde::{Deserialize, Serialize};
 
 use crate::scenario::ScenarioEnding;
 use crate::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, ChaosToken, DiscardPile,
-    EliminationCause, EnemyId, InvestigatorId, LocationId, Phase, SkillKind, TokenResolution,
-    UseKind, Zone,
+    AbilityAddress, AbilitySource, CardInstanceId, ChaosToken, DiscardPile, EliminationCause,
+    EnemyId, InvestigatorId, LocationId, Phase, SkillKind, TokenResolution, UseKind, Zone,
 };
 
 /// Which trauma track an [`Event::TraumaSuffered`] applies to.

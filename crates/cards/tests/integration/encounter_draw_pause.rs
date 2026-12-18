@@ -28,6 +28,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{
     ancient_evils, cover_up, drawn_to_the_flame, rise_of_the_ghouls, rotting_remains,
@@ -37,7 +38,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::state::{
-    CardCode, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 

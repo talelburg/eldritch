@@ -9,11 +9,12 @@
 //! assigned to its controller until its 2 health is spent, and soaks no
 //! horror.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::leather_coat;
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
-use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
+use game_core::state::{DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
 use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_no_event};
 

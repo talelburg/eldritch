@@ -13,13 +13,14 @@
 //! 01030 and Flashlight 01087 are Tools and Knife 01086 a Weapon, a single Hand
 //! each.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     daisys_tote_bag, flashlight, knife, magnifying_glass, medical_texts, old_book_of_lore,
     the_necronomicon,
 };
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, horror, seat, BoardLookup as _, Seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

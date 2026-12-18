@@ -17,7 +17,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Uses};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons, Uses};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
@@ -25,8 +25,8 @@ use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    self, CardCode, CardInPlay, CardInstanceId, DiscardPile, GameState, GameStateBuilder,
-    InvestigatorId, Owner, UseKind, Zone,
+    self, CardInPlay, CardInstanceId, DiscardPile, GameState, GameStateBuilder, InvestigatorId,
+    Owner, UseKind, Zone,
 };
 use game_core::test_support::{act, seat, MockRegistry, TestSession};
 use game_core::{assert_event, assert_no_event};

@@ -47,8 +47,8 @@ use card_dsl::dsl::{
     self, Ability, AdditionalActionRestriction, CardFilter, IntExpr, InvestigatorTarget, Quantity,
     TokenOutcome,
 };
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 use crate::generated::traits::TOME;
 

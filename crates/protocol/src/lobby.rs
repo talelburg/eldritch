@@ -10,10 +10,10 @@
 //! Each command a member sends is one function here, which applies it, or
 //! refuses it with a [`LobbyRefusal`] and changes nothing.
 
+use card_dsl::card_data::CardCode;
 use cards::decks::{self, WeaknessChoice};
 use game_core::action::RosterEntry;
 use game_core::scenario::ScenarioId;
-use game_core::state::CardCode;
 use serde::{Deserialize, Serialize};
 
 use crate::{AccountId, Assignment};

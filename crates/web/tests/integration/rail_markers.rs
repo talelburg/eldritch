@@ -13,10 +13,10 @@
 //! Obscuring Fog 01168 (a treachery that attaches to a location).
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::EngineOutcome;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, GameState, GameStateBuilder, LocationId,
-    Owner as CardOwner,
+    CardInPlay, CardInstanceId, GameState, GameStateBuilder, LocationId, Owner as CardOwner,
 };
 use game_core::test_support::{enemy, location, seat};
 use wasm_bindgen_test::*;

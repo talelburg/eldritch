@@ -17,13 +17,14 @@
 //! The after-failure cards here are the real Rabbit's Foot 01075 and "Look what
 //! I found!" 01079. Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{leather_coat, look_what_i_found, lucky, rabbits_foot};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::{Event, FailureReason};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};

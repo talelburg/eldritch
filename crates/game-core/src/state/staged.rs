@@ -14,10 +14,10 @@
 //!
 //! [`GameStateBuilder::build`]: crate::state::GameStateBuilder::build
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardCode, CardMetadata};
 
 use crate::card_registry::CardRegistry;
-use crate::state::{Act, Agenda, CardCode, Enemy, InvestigatorId, Location};
+use crate::state::{Act, Agenda, Enemy, InvestigatorId, Location};
 
 /// A board piece, and the printed card whose printed fields replace its own
 /// when it is [resolved](Self::resolve).

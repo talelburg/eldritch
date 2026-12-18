@@ -77,8 +77,8 @@
 //! Resolution 1"* or *"— Resolution 2"* off `GameState.ending`.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 use crate::codes;
 

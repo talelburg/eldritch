@@ -5,11 +5,11 @@
 //! `data/arkhamdb-snapshot/pack/core/core_encounter.json`.
 
 use card_dsl::card_data::{
-    CardKind, HealthValue, Prey, PreyDirection, PreyMeasure, SkillKind, Spawn, SpawnLocation,
+    CardCode, CardKind, HealthValue, Prey, PreyDirection, PreyMeasure, SkillKind, Spawn,
+    SpawnLocation,
 };
 use cards::codes;
 use cards::impls::{attic, cellar, mob_enforcer, silver_twilight_acolyte, stubborn_detective};
-use game_core::state::CardCode;
 
 fn enemy(code: &CardCode) -> CardKind {
     cards::REGISTRY

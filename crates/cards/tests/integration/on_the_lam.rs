@@ -18,6 +18,7 @@
 //! `Appendix_II_Timing_and_Gameplay.md` 3.3 exhausts only *"Upon completion of
 //! dealing the attack"*.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::EventTiming;
 use cards::codes;
 use cards::impls::{beat_cop, emergency_cache, on_the_lam, the_barrier};
@@ -26,8 +27,7 @@ use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase,
-    SkillKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Phase, SkillKind,
 };
 use game_core::test_support::{enemy, location, seat, Printed, Seat, StagedEnemy, TestSession};
 

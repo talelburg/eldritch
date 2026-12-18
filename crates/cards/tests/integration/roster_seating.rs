@@ -11,12 +11,12 @@ use cards::codes;
 use cards::impls::{agnes_baker, emergency_cache, holy_rosary, magnifying_glass, roland_banks};
 use std::sync::LazyLock;
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardCode, CardMetadata};
 use cards::{REGISTRIES, TEST_REGISTRIES};
 use game_core::action::RosterEntry;
 use game_core::engine::{self, EngineOutcome, Registries};
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, Skills};
+use game_core::state::{GameStateBuilder, InvestigatorId, Skills};
 use game_core::test_support::{self, MockRegistry, TEST_INV};
 
 #[test]

@@ -32,10 +32,10 @@
 use card_dsl::dsl::{
     self, Ability, CardFilter, Cost, EventPattern, EventTiming, InvestigatorTarget, SearchScope,
 };
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::CardCode;
 
 use crate::generated::traits::SPELL;
 

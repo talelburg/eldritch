@@ -3,14 +3,15 @@
 use std::borrow::Cow;
 use std::fmt;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::HarmKind;
 use serde::{Deserialize, Serialize};
 
 use crate::action::InputResponse;
 use crate::engine::ability_source;
 use crate::state::{
-    AbilitySource, CardCode, CardInstanceId, CommittedIndex, Deck, DeckIndex, DiscardIndex,
-    EnemyId, GameState, InvestigatorId, LocationId,
+    AbilitySource, CardInstanceId, CommittedIndex, Deck, DeckIndex, DiscardIndex, EnemyId,
+    GameState, InvestigatorId, LocationId,
 };
 
 /// The terminal status of an [`apply`](crate::engine::apply) call.

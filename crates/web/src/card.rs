@@ -11,11 +11,11 @@
 
 use std::mem;
 
-use card_dsl::card_data::{CardKind, Class, SkillIcons, SkillKind, Slot};
+use card_dsl::card_data::{CardCode, CardKind, Class, SkillIcons, SkillKind, Slot};
 use card_dsl::dsl::HarmKind;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{HarmAmount, OptionTarget};
-use game_core::state::{CardCode, CardInPlay, CommittedIndex, InvestigatorId};
+use game_core::state::{CardInPlay, CommittedIndex, InvestigatorId};
 use leptos::prelude::*;
 
 use crate::assign_layout::{self, AssignLayout};

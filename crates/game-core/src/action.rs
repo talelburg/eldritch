@@ -8,10 +8,11 @@
 //! every one of them comes from the seeded `RngState` in `GameState`, not
 //! because draws are logged.
 
+use card_dsl::card_data::CardCode;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{HarmAmount, OptionId};
-use crate::state::{CardCode, InvestigatorId};
+use crate::state::InvestigatorId;
 
 /// A single entry in the action log.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

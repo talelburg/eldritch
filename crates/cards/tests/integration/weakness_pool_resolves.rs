@@ -25,6 +25,7 @@
 //! Each card's own file pins what its effect does; this one pins that the
 //! pool deals nothing the draw path leaves stranded in hand.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     amnesia, guts, haunted, hypochondria, mob_enforcer, paranoia, psychosis, roland_banks,
     silver_twilight_acolyte, stubborn_detective, unexpected_courage,
@@ -35,7 +36,7 @@ use cards::{codes, decks, REGISTRIES};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Owner};
 use game_core::test_support::{location, seat_roster, TestSession};
 
 // The Study 01111, the starting location.

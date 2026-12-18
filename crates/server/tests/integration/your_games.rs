@@ -4,10 +4,11 @@
 use std::net::SocketAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::{CardCode, Phase};
+use game_core::state::Phase;
 use game_core::test_support;
 use protocol::live::LiveSummary;
 use protocol::{

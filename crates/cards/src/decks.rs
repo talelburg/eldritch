@@ -15,9 +15,8 @@
 
 use std::{iter, slice, sync::OnceLock};
 
-use card_dsl::card_data::{CardKind, CardMetadata, WeaknessKind};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, WeaknessKind};
 use game_core::action::RosterEntry;
-use game_core::state::CardCode;
 use serde::{Deserialize, Serialize};
 
 use crate::codes;

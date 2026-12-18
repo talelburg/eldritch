@@ -18,6 +18,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, Cost, InvestigatorTarget};
 use cards::impls::holy_rosary;
 use cards::TEST_REGISTRY;
@@ -27,8 +28,8 @@ use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume, CardCode, Continuation,
-    GameState, GameStateBuilder, InvestigatorId, LocationId, Status,
+    AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume, Continuation, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, Status,
 };
 use game_core::test_support::{
     self, location, seat, BoardLookup as _, MockRegistry, Share, TestSession,

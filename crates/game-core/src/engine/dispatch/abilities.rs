@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{ActionDesignator, Cost, Effect, Trigger, UsageLimit};
 
 use crate::card_registry::CardRegistry;
@@ -18,7 +19,7 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::{abilities_in_effect, ability_source, Cx};
 use crate::event::Event;
 use crate::state::{
-    AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume, CandidateSource, CardCode,
+    AbilityAddress, AbilitySource, ActionResolutionFrame, ActionResume, CandidateSource,
     CardInPlay, CardInstanceId, DamageSource, GameState, Investigator, InvestigatorId, UseKind,
 };
 

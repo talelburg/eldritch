@@ -20,10 +20,11 @@
 //! [`live_card_modal`] and [`CardAreaExt`] are pure and native-tested; the view's
 //! submit is wasm-only.
 
+use card_dsl::card_data::CardCode;
 #[cfg(target_arch = "wasm32")]
 use game_core::action::InputResponse;
 use game_core::engine::{InputRequest, OptionId};
-use game_core::state::{CardCode, GameState, InvestigatorId};
+use game_core::state::{GameState, InvestigatorId};
 use leptos::prelude::*;
 use protocol::card_area::CardArea;
 

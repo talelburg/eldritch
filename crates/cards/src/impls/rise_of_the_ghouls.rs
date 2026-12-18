@@ -49,12 +49,12 @@
 //! one. With no printed word to read against, nothing contests the cell. The
 //! card has no rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardType, CardCode};
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::{CardCode, Zone};
+use game_core::state::Zone;
 
 use crate::generated::traits::GHOUL;
 

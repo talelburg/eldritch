@@ -223,8 +223,9 @@ fn action_pips(actions: &ActionsAvailable) -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
+    use card_dsl::card_data::CardCode;
     use game_core::engine::modified_value::{Contribution, ContributionSource};
-    use game_core::state::{CardCode, CardInstanceId};
+    use game_core::state::CardInstanceId;
 
     use super::*;
     use crate::composition::Row;

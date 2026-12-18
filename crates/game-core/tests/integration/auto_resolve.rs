@@ -39,7 +39,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
     self, Cost, Determination, Effect, HarmKind, IntExpr, InvestigatorTarget, TestOutcome,
     TokenOutcome,
@@ -51,8 +51,8 @@ use game_core::scenario::{
     ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx,
 };
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, ChaosBag, ChaosToken, DiscardPile,
-    GameState, GameStateBuilder, InvestigatorId, LocationId, SkillKind, TokenResolution, Zone,
+    AbilityAddress, AbilitySource, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, SkillKind, TokenResolution, Zone,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, MockRegistry, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};

@@ -7,13 +7,14 @@
 //! Beat Cop 01018 and Guard Dog 01021 are Guardian Allies; Machete 01020, Knife
 //! 01086 and Flashlight 01087 each take a single Hand slot.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{beat_cop, flashlight, guard_dog, knife, machete};
 use cards::TEST_REGISTRIES;
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::assert_event;
 use game_core::engine::{OptionId, OptionTarget};
 use game_core::event::Event;
-use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
+use game_core::state::{DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

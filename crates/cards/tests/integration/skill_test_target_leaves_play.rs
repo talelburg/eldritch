@@ -43,13 +43,13 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{beat_cop, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, Zone,
+    ChaosBag, ChaosToken, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Zone,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_no_event};

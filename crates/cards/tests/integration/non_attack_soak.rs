@@ -6,11 +6,11 @@
 //! the assignment and resumes without losing a point. Driven through the real
 //! `apply` revelation path.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{beat_cop, grasping_hands, guard_dog, rotting_remains};
 use cards::TEST_REGISTRIES;
 use game_core::state::{
-    CardCode, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
-    MythosResume, Phase,
+    ChaosToken, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Share, TestSession};
 

@@ -16,6 +16,7 @@
 //! fewer standard actions to take that turn"*.
 
 use crate::common::lose;
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     ancient_evils, beat_cop, emergency_cache, frozen_in_fear, holy_rosary, overpower, paranoia,
     rise_of_the_ghouls, skids_otoole, unexpected_courage,
@@ -25,8 +26,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, ActionsAvailable, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, CommittedIndex, EnemyId,
-    GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, CommittedIndex, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, Phase,
 };
 use game_core::test_support::{
     enemy, location, seat, AnyKind, BoardLookup as _, Printed, Seat, TestSession,

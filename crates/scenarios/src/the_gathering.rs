@@ -24,7 +24,7 @@
 //! TODO(#766): apply what each ending means. The trauma, the campaign log, and
 //! Lita Chantler at R1 are campaign machinery, and the cards record each gap.
 
-use card_dsl::card_data::CardKind;
+use card_dsl::card_data::{CardCode, CardKind};
 use card_dsl::dsl::{self, IntExpr, InvestigatorTarget, TokenOutcome};
 use cards::codes;
 use cards::generated::traits::GHOUL;
@@ -35,7 +35,7 @@ use cards::impls::{
 };
 use game_core::event::Event;
 use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioId, ScenarioModule, SymbolCtx};
-use game_core::state::{Act, Agenda, CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder};
+use game_core::state::{Act, Agenda, ChaosBag, ChaosToken, GameState, GameStateBuilder};
 
 /// The encounter-deck card codes for The Gathering, grouped by the six
 /// encounter sets the campaign guide gathers (Night of the Zealot guide

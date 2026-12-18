@@ -230,14 +230,14 @@ pub fn DecisionView() -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::card_data::SkillKind;
+    use card_dsl::card_data::{CardCode, SkillKind};
     use card_dsl::dsl::SkillTestKind;
     use cards::{REGISTRY, TEST_REGISTRIES};
     use game_core::engine::{EngineOutcome, InputRequest, OptionId, Responder};
     use game_core::state::{
-        AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode, CardInPlay, CardInstanceId,
-        ChaosToken, Continuation, GameStateBuilder, InvestigatorId, Owner as CardOwner,
-        RevealedToken, SkillTestId, TestToken, TokenResolution, UseKind, Verdict,
+        AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardInPlay, CardInstanceId, ChaosToken,
+        Continuation, GameStateBuilder, InvestigatorId, Owner as CardOwner, RevealedToken,
+        SkillTestId, TestToken, TokenResolution, UseKind, Verdict,
     };
     use game_core::test_support::{self, location};
 

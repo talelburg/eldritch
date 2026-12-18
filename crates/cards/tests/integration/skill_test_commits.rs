@@ -12,12 +12,13 @@
 //! `cards::TEST_REGISTRIES`; `game-core`'s in-crate tests can't reach the
 //! corpus and would see `metadata_for == None`, contributing zero icons.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{overpower, perception, unexpected_courage};
 use cards::TEST_REGISTRIES;
 use game_core::engine::{InputKind, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, SkillKind, Zone,
+    ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, SkillKind, Zone,
 };
 use game_core::test_support::{seat, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};

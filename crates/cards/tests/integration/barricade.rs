@@ -17,14 +17,15 @@
 //! Ghoul Minion 01160 (Humanoid. Monster. Ghoul., non-Elite) and Swarm of Rats
 //! 01159 (Creature., non-Elite, Hunter).
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::barricade;
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, Owner, Zone,
+    CardInPlay, CardInstanceId, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    Owner, Zone,
 };
 use game_core::test_support::{
     self, seat, Printed, Seat, StagedEnemy, StagedLocation, TestSession,

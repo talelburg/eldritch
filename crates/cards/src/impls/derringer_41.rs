@@ -19,10 +19,9 @@
 //!
 //! [`Quantity::SkillTestSucceededBy`]: card_dsl::dsl::Quantity::SkillTestSucceededBy
 
-use card_dsl::card_data::UseKind;
+use card_dsl::card_data::{UseKind, CardCode};
 use card_dsl::dsl::{self, Ability, Cost, IntExpr};
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for the .41 Derringer (original-Core printing).
 pub const CODE: CardCode = CardCode::from_static("01047");

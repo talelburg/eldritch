@@ -8,6 +8,7 @@
 //! random basic weakness is added to a player's deck at the end of the
 //! deckbuilding process."*
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     daisy_walker, emergency_cache, guts, knife, magnifying_glass, roland_banks, unexpected_courage,
 };
@@ -16,7 +17,7 @@ use game_core::action::RosterEntry;
 use game_core::card_registry::Playability;
 use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
 use game_core::test_support::MockRegistry;
 
 /// A ten-card deck of implemented core cards: Magnifying Glass 01030 ×2,

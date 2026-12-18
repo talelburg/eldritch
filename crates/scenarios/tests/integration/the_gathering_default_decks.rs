@@ -18,6 +18,7 @@
 //! below anything a walk draws, so no walk meets it; seating it is covered by
 //! `cards::decks`' own tests and by the server's create test.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::decks::{self, DefaultDeck, WeaknessChoice};
 use cards::impls::{ancient_evils, backstab, elusive, knife, mind_over_matter, wendys_amulet};
@@ -26,8 +27,7 @@ use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, InvestigatorId, Phase,
-    SkillKind, Zone,
+    ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, InvestigatorId, Phase, SkillKind, Zone,
 };
 use game_core::test_support::{seat_roster, seed_engagement, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_event_sequence};

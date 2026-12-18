@@ -1,6 +1,7 @@
 //! The skill test's verdict: the difficulty and skill-value reads, the
 //! verdict they feed, and the ST step functions that compute and apply it.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{Determination, Effect, ResultContribution, ResultController, TestOutcome};
 
 use crate::card_registry::CardRegistry;
@@ -16,7 +17,7 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::{Event, FailureReason, SuccessReason};
 use crate::state::{
-    CardCode, CommittedCard, GameState, InFlightSkillTest, InvestigatorId, ResolvedTest, SkillKind,
+    CommittedCard, GameState, InFlightSkillTest, InvestigatorId, ResolvedTest, SkillKind,
     SkillTestFollowUp, SkillTestStep, Verdict,
 };
 

@@ -17,10 +17,9 @@
 //!
 //! [`Effect::AdditionalSlots`]: card_dsl::dsl::Effect::AdditionalSlots
 
-use card_dsl::card_data::{CardType, Slot};
+use card_dsl::card_data::{CardType, Slot, CardCode};
 use card_dsl::dsl::{self, Ability, CardFilter};
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 use crate::generated::traits::TOME;
 

@@ -36,7 +36,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardCode, CardType};
 use cards::impls::{
     cover_up, daisy_walker, daisys_tote_bag, flashlight, guts, magnifying_glass, medical_texts,
     old_book_of_lore, research_librarian, shrivelling, the_necronomicon,
@@ -48,8 +48,8 @@ use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, EliminationCause, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, TokenResolution, UseKind, Zone,
+    ChaosBag, ChaosToken, DiscardPile, EliminationCause, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Owner, SkillKind, TokenResolution, UseKind, Zone,
 };
 use game_core::test_support::{
     self, enemy, horror, location, seat, uses, AnyKind, BoardLookup as _, Seat, TestSession,

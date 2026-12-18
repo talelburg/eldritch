@@ -35,10 +35,11 @@
 //! stale-index cases; neither has an `OnPlay` ability, so the play's only
 //! observable is where the card lands.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{dodge, dynamite_blast, knife, machete};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Status};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, Status};
 use game_core::test_support::{self, enemy, location, seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

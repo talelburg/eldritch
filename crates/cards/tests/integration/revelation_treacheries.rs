@@ -7,6 +7,7 @@
 //! mechanism are unit-tested in game-core; here we prove the
 //! *card effects* resolve end-to-end against real corpus metadata.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     ancient_evils, crypt_chill, grasping_hands, holy_rosary, magnifying_glass, rise_of_the_ghouls,
     rotting_remains, whats_going_on,
@@ -15,7 +16,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, LocationId,
+    ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, LocationId,
     MythosPhaseFrame, MythosResume, Phase, SkillKind, Zone,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};

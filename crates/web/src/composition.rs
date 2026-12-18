@@ -3,10 +3,11 @@
 
 use std::fmt;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Determination;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::modified_value::{Contribution, ContributionSource, ModifierBreakdown};
-use game_core::state::{CardCode, ChaosToken, EffectOrigin};
+use game_core::state::{ChaosToken, EffectOrigin};
 use leptos::prelude::*;
 
 use crate::glyph::{self, Glyph};

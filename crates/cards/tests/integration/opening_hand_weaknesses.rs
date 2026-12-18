@@ -45,13 +45,14 @@
 //! none of them can legally occupy, and the purest instance of the impersonation
 //! ADR 0016 forbids.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{cover_up, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::action::RosterEntry;
 use game_core::engine::{self, EngineOutcome};
 use game_core::event::Event;
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 

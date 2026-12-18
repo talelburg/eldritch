@@ -1,8 +1,10 @@
 //! The scenario stager: seat a roster on a setup state and open the session.
 
+use card_dsl::card_data::CardCode;
+
 use crate::action::RosterEntry;
 use crate::engine::{self, EngineOutcome, Registries};
-use crate::state::{CardCode, GameState};
+use crate::state::GameState;
 use crate::test_support::TestSession;
 
 /// Seat `roster` on `setup` and keep every opening hand: a seated start.

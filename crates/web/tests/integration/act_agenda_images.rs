@@ -11,9 +11,10 @@
 //! Real corpus cards throughout, named as `core.json` prints them.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::state::{
-    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode, Continuation,
-    GameState, GameStateBuilder,
+    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, Continuation, GameState,
+    GameStateBuilder,
 };
 use game_core::test_support;
 use leptos::prelude::*;

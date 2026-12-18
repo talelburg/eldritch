@@ -1,9 +1,9 @@
 //! A pick's weakness choice: its member sets it, every member sees it, and a
 //! restart keeps it.
 
+use card_dsl::card_data::CardCode;
 use cards::decks::WeaknessChoice;
 use cards::impls::{daisy_walker, roland_banks};
-use game_core::state::CardCode;
 use protocol::lobby::{LobbyRefusal, LobbyView};
 use protocol::ClientMessage;
 

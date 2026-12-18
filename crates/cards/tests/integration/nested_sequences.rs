@@ -57,13 +57,14 @@
 //! `enemy_attack_cells.rs` (the enemy-attack condition), `clue_discovery_cells.rs`
 //! (clue discovery).
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{automatic_45, guard_dog, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event_sequence;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInstanceId, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    CardInstanceId, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Share, StagedEnemy};
 

@@ -39,6 +39,7 @@
 //! location." — how the blank is observed, as in `stubborn_detective.rs`.
 //! **Daisy Walker (01002):** health 5; the Detective's bearer here.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     cover_up, daisy_walker, dissonant_voices, emergency_cache, grasping_hands, roland_banks,
     stubborn_detective, survival_instinct,
@@ -48,7 +49,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, InputKind, OptionTarget};
 use game_core::event::{Event, TraumaKind};
 use game_core::state::{
-    CardCode, CardInPlay, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, GameStateBuilder,
+    CardInPlay, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, GameStateBuilder,
     InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner, Phase, SkillKind, Status,
     Zone,
 };

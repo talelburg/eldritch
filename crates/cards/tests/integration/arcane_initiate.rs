@@ -21,6 +21,7 @@
 //! Spell), Shrivelling 01060 (a Spell asset) and Guts 01089 (a skill, not a
 //! Spell: the filler).
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     arcane_initiate, dark_memory, guts, rise_of_the_ghouls, shrivelling, theyre_getting_out,
 };
@@ -28,9 +29,7 @@ use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::{board, OptionTarget, Responder};
 use game_core::event::Event;
-use game_core::state::{
-    CardCode, CardInstanceId, DeckIndex, GameStateBuilder, InvestigatorId, LocationId,
-};
+use game_core::state::{CardInstanceId, DeckIndex, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, doom, seat, BoardLookup as _, Seat, Share, TestSession};
 
 /// Rise of the Ghouls (doom 7), then They're Getting Out! (doom 10).

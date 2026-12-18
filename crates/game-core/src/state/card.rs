@@ -2,12 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{UsageLimit, UsagePeriod};
 use serde::{Deserialize, Serialize};
 
 use crate::state::{GameState, InvestigatorId, Phase, SkillTestId};
-
-pub use card_dsl::card_data::CardCode;
 
 /// One of the decks a card effect can look into: an investigator's deck or
 /// the encounter deck. Both keep their top card at index 0.

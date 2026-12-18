@@ -26,10 +26,10 @@
 //! [`Quantity::SkillTestSucceededBy`]: card_dsl::dsl::Quantity::SkillTestSucceededBy
 
 use card_dsl::dsl::{self, Ability, TestOutcome};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: CardCode = CardCode::from_static("01053");

@@ -6,6 +6,7 @@ mod draw;
 mod play;
 mod setup;
 
+use card_dsl::card_data::CardCode;
 pub(super) use draw::draw_one_with_deckout;
 pub(in crate::engine) use draw::{draw_cards, draw_with_deckout, shuffle_player_deck};
 pub(in crate::engine) use play::enter_asset_into_play;
@@ -21,7 +22,7 @@ pub(super) use setup::{
 
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{CardCode, Deck, DiscardPile, InvestigatorId, Zone};
+use crate::state::{Deck, DiscardPile, InvestigatorId, Zone};
 
 /// Discard one card chosen at random from `investigator`'s hand, emitting
 /// [`Event::CardDiscarded`] (`from: Zone::Hand`) and returning the discarded

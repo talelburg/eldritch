@@ -7,11 +7,12 @@
 //! the interactive pause is then resumed by picking the acknowledge (the same
 //! way a host resumes an `AwaitingInput`).
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{attic, cellar};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

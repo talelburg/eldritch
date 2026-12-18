@@ -138,9 +138,10 @@ use card_dsl::dsl::{
     self, Ability, ControlStatus, EventPattern, EventTiming, GrantTarget, ModifierAudience,
     ModifierScope, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
 };
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
-use game_core::state::{CardCode, GameState, InvestigatorId, LocationId, SkillTestFollowUp};
+use game_core::state::{GameState, InvestigatorId, LocationId, SkillTestFollowUp};
 
 use crate::generated::traits::MONSTER;
 

@@ -38,6 +38,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, InvestigatorTarget};
 use cards::impls::{
     beat_cop, blinding_light, emergency_cache, first_aid, flashlight, machete, magnifying_glass,
@@ -50,8 +51,8 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, Status, UseKind,
+    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, Status, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, MockRegistry, Seat, TestSession,

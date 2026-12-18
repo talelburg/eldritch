@@ -3,11 +3,10 @@
 //!
 //! The probe is local to this file, per ADR 0016.
 
-use card_dsl::card_data::CardKind;
+use card_dsl::card_data::{CardCode, CardKind};
 use card_dsl::dsl::{self, InvestigatorTarget};
 use cards::impls::holy_rosary;
 use cards::TEST_REGISTRY;
-use game_core::state::CardCode;
 use game_core::test_support::{test_card_metadata, MockRegistry, TEST_INV};
 
 /// A probe treachery with one free `[action]`: gain 1 resource.

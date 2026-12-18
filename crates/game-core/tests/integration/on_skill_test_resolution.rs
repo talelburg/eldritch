@@ -9,15 +9,14 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, Class, SkillIcons, Slot};
+use card_dsl::card_data::{CardCode, CardKind, Class, SkillIcons, Slot};
 use card_dsl::dsl::{self, InvestigatorTarget, LocationTarget, ModifierScope, Stat, TestOutcome};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, CommittedIndex, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind,
+    ChaosBag, ChaosToken, CommittedIndex, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, MockRegistry, TestSession};
 use game_core::{assert_event, assert_event_count, assert_no_event};

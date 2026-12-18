@@ -11,11 +11,12 @@
 //! shell. The registries name no scenario module, so the resolution hook is skipped
 //! and the round cannot end mid-cascade.
 
+use card_dsl::card_data::CardCode;
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::InputKind;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
 };
 use game_core::test_support::{
     self, act, agenda, roster_entry, TestSession, TEST_INV, TEST_REGISTRIES,

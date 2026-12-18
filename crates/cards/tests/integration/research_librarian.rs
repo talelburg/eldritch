@@ -10,12 +10,13 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{guts, knife, medical_texts, old_book_of_lore, research_librarian};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
-use game_core::state::{CardCode, DeckIndex, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{DeckIndex, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat, BoardLookup as _, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

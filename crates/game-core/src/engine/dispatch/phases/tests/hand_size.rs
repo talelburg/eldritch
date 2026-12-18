@@ -1,7 +1,9 @@
+use card_dsl::card_data::CardCode;
+
 use super::*;
 use crate::action::{Action, PlayerAction};
 use crate::engine::outcome::{InputKind, OptionId, OptionTarget, PickCount};
-use crate::state::{CardCode, GameStateBuilder, InvestigatorId};
+use crate::state::{GameStateBuilder, InvestigatorId};
 use crate::test_support::{self, TestSession, TEST_REGISTRIES};
 use crate::{assert_event_count, assert_no_event};
 

@@ -1,6 +1,8 @@
 //! Investigator elimination helpers: defeat application, elimination
 //! steps, horror application, and no-remaining-players detection.
 
+use card_dsl::card_data::CardCode;
+
 use crate::card_registry::CardRegistry;
 use crate::engine::abilities_in_effect::AbilityView;
 use crate::engine::board::{self, NotLeft};
@@ -12,8 +14,8 @@ use crate::engine::Cx;
 use crate::event::{Event, TraumaKind};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
-    CardCode, CardInstanceId, EliminationCause, EliminationFrame, EliminationStep, EmitStep,
-    EnemyId, GameState, InvestigatorId, Owner, Status,
+    CardInstanceId, EliminationCause, EliminationFrame, EliminationStep, EmitStep, EnemyId,
+    GameState, InvestigatorId, Owner, Status,
 };
 #[cfg(test)]
 use crate::state::{LocationId, Phase};

@@ -28,8 +28,8 @@
 //! there, the top card glows and a click on it opens the context menu, as an
 //! in-play card's does. The count still opens the pile list.
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::OptionTarget;
-use game_core::state::CardCode;
 use leptos::ev::{self, MouseEvent};
 use leptos::prelude::*;
 

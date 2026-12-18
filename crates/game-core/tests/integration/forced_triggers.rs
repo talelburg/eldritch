@@ -10,6 +10,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, InvestigatorTarget, SkillTestKind, TestOutcome,
     TestedLocationScope,
@@ -20,8 +21,8 @@ use game_core::engine::{EngineOutcome, OptionTarget, Registries, TimingEvent};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    self, CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, Continuation, EnemyId,
-    GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner,
+    self, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, Continuation, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner,
 };
 use game_core::test_support::{
     act, agenda, enemy, location, seat, MockRegistry, StagedEnemy, StagedLocation, TestSession,

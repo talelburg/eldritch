@@ -11,11 +11,12 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries, Responder};
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{act, location, objective_act, seat, MockRegistry, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

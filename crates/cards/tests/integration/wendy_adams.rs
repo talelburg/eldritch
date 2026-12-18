@@ -19,13 +19,14 @@
 //! Runs against `cards::TEST_REGISTRIES`, whose scenario registry is empty, so
 //! the scenario symbols modify a test by `+0` and initiate nothing.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{amnesia, baseball_bat, emergency_cache, guts, wendy_adams, wendys_amulet};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, Zone,
+    ChaosBag, ChaosToken, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, Zone,
 };
 use game_core::test_support::{enemy, location, seat, AnyKind, Printed, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};

@@ -5,8 +5,9 @@
 //! wasm32-only.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
-use game_core::state::{CardCode, InvestigatorId, Phase};
+use game_core::state::{InvestigatorId, Phase};
 use leptos::prelude::Update as _;
 use leptos::task;
 use protocol::live::{LiveSummary, WaitedOn};

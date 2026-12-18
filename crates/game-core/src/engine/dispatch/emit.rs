@@ -23,6 +23,7 @@
 //! [`Event`](crate::event::Event) — call sites still emit their own (e.g.
 //! `EnemyDefeated`, `InvestigatorMoved`).
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{SkillTestKind, TestOutcome, TriggeringCondition};
 use serde::{Deserialize, Serialize};
 
@@ -30,8 +31,8 @@ use crate::engine::dispatch::{actions, combat, encounter, skill_test};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{evaluator, Cx};
 use crate::state::{
-    Assignment, CardCode, CardInstanceId, DamageSource, DealDamageFrame, EmitEventFrame, EmitStep,
-    EnemyId, InvestigatorId, LocationId, Phase, RevealedToken,
+    Assignment, CardInstanceId, DamageSource, DealDamageFrame, EmitEventFrame, EmitStep, EnemyId,
+    InvestigatorId, LocationId, Phase, RevealedToken,
 };
 
 /// A game/framework timing point at which forced and/or reaction triggers

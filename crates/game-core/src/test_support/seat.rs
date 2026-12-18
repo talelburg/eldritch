@@ -31,13 +31,13 @@
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
-use card_dsl::card_data::{CardKind, CardType};
+use card_dsl::card_data::{CardCode, CardKind, CardType};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::Registries;
 use crate::state::{
-    CardCode, CardInPlay, CardInstanceId, GameStateBuilder, Investigator, InvestigatorId,
-    LocationId, Owner, SkillKind, Skills, Status, UseKind,
+    CardInPlay, CardInstanceId, GameStateBuilder, Investigator, InvestigatorId, LocationId, Owner,
+    SkillKind, Skills, Status, UseKind,
 };
 use crate::test_support::{test_investigator, AnyKind, Printed, Stock};
 

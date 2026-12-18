@@ -27,6 +27,7 @@
 //! `[willpower][willpower]`, *"If this test is successful, draw 1 card."*
 
 use crate::common::lose;
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{AdditionalActionRestriction, CardFilter};
 use cards::impls::{
     daisy_walker, emergency_cache, flashlight, guts, knife, leo_de_luca, medical_texts,
@@ -37,8 +38,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, ActionsAvailable, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, CommittedIndex, DeckIndex, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, UseKind,
+    ChaosBag, ChaosToken, CommittedIndex, DeckIndex, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, UseKind,
 };
 use game_core::test_support::{
     self, seat, uses, AnyKind, BoardLookup as _, CardSetup, Printed, Seat, TestSession,

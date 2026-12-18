@@ -5,10 +5,11 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardCode;
 use futures::channel::mpsc::{self, UnboundedReceiver};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
-use game_core::state::{CardCode, CardInPlay, CardInstanceId, InvestigatorId, Owner as CardOwner};
+use game_core::state::{CardInPlay, CardInstanceId, InvestigatorId, Owner as CardOwner};
 use game_core::test_support;
 use leptos::prelude::*;
 use leptos::task;

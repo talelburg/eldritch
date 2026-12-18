@@ -1,10 +1,10 @@
 //! Taking and giving up picks: every member sees each change live, and a
 //! refused command is answered to its sender alone.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     agnes_baker, automatic_45, daisy_walker, roland_banks, skids_otoole, wendy_adams,
 };
-use game_core::state::CardCode;
 use protocol::lobby::LobbyRefusal;
 use protocol::ClientMessage;
 

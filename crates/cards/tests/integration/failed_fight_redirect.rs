@@ -14,6 +14,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{automatic_45, guard_dog, shrivelling, vicious_blow};
 use cards::TEST_REGISTRIES;
@@ -21,8 +22,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind, UseKind,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, SkillKind, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, Seat, Share, TestSession,

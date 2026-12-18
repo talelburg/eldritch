@@ -144,11 +144,13 @@ pub(crate) fn resume_acknowledge_forced(cx: &mut Cx, response: &InputResponse) -
 
 #[cfg(test)]
 mod tests {
+    use card_dsl::card_data::CardCode;
+
     use super::*;
     use crate::engine::dispatch::prompt;
     use crate::engine::outcome::OptionTarget;
     use crate::state::{
-        AbilityAddress, AbilitySource, CandidateSource, CardCode, CardInstanceId, Continuation,
+        AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, Continuation,
         GameStateBuilder, InvestigatorId, LocationId, ResolutionCandidate,
     };
     use crate::test_support::agenda;

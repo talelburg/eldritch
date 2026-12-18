@@ -6,12 +6,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use card_dsl::card_data::{CardKind, CardMetadata};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
 use cards::codes;
 use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{ChoiceOption, HarmAmount, OptionTarget};
-use game_core::state::{CardCode, CardInPlay, Enemy, GameState, Location, LocationId};
+use game_core::state::{CardInPlay, Enemy, GameState, Location, LocationId};
 use leptos::attr::Attribute;
 use leptos::prelude::*;
 

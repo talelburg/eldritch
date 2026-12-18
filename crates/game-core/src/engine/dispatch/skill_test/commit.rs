@@ -3,14 +3,14 @@
 
 use std::collections::BTreeMap;
 
-use card_dsl::card_data::CardKind;
+use card_dsl::card_data::{CardCode, CardKind};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::skill_test::substitution::skill_name;
 use crate::engine::dispatch::skill_test::verdict::current_difficulty;
 use crate::engine::dispatch::{choice, cursor, hand_pick};
 use crate::engine::outcome::{InputRequest, PickCount};
-use crate::state::{CardCode, GameState, InvestigatorId, SkillKind};
+use crate::state::{GameState, InvestigatorId, SkillKind};
 
 /// The next helper of the in-flight test's [commit
 /// queue](crate::state::SkillTestStep::NextHelper) after `after` (`None`: the first), or

@@ -42,9 +42,10 @@
 use card_dsl::dsl::{
     self, Ability, Cost, IntExpr, InvestigatorTarget, TokenOutcome, UsageLimit, UsagePeriod,
 };
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::{self, evaluator::EvalContext};
-use game_core::state::{CardCode, GameState};
+use game_core::state::GameState;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: CardCode = CardCode::from_static("01003");

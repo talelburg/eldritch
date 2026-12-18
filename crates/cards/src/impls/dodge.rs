@@ -31,8 +31,8 @@
 //! [`Effect::Cancel`]: card_dsl::dsl::Effect::Cancel
 
 use card_dsl::dsl::{self, Ability, AttackerScope, EventPattern, EventTiming, TargetScope};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: CardCode = CardCode::from_static("01023");

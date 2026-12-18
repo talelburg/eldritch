@@ -12,6 +12,7 @@ description = "Eldritch client/server contract: the wire messages, and the pure 
 workspace = true
 
 [dependencies]
+card-dsl = { workspace = true }
 # The lobby seats each pick with its default deck and weakness choice.
 cards = { workspace = true }
 game-core = { workspace = true }

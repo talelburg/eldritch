@@ -7,11 +7,13 @@
 //! prompt offers, or panic naming the step and what the prompt does offer, and
 //! [`answer`] names the investigator the prompt says answers it.
 
+use card_dsl::card_data::CardCode;
+
 use crate::action::{Action, InputResponse, PlayerAction};
 use crate::card_registry::CardRegistry;
 use crate::engine::enumerate::TurnAction;
 use crate::engine::{enumerate, ChoiceOption, InputRequest, OptionId, OptionTarget, Responder};
-use crate::state::{CardCode, GameState, InvestigatorId};
+use crate::state::{GameState, InvestigatorId};
 
 /// Translate the codes a `commit` step names to a commit prompt's options, for
 /// the investigator `request` asks (its [`Responder::Investigator`]; otherwise

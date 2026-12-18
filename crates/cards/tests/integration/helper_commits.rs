@@ -17,6 +17,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     deduction, fearless, guts, manual_dexterity, opportunist, overpower, perception,
     survival_instinct, unexpected_courage, vicious_blow, working_a_hunch,
@@ -28,8 +29,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionId, OptionTarget, PromptNature, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, CommittedIndex, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId, SkillKind, Status,
+    ChaosBag, ChaosToken, CommittedIndex, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind, Status,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, TestSession};
 

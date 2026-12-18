@@ -7,9 +7,10 @@
 //! `data/arkhamdb-snapshot/pack/core/core.json`.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionTarget};
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, location, seat};
 use leptos::prelude::*;
 use leptos::task;

@@ -30,8 +30,8 @@
 //! [`TurnAction::ActivateAbility`]: game_core::engine::enumerate::TurnAction::ActivateAbility
 
 use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: CardCode = CardCode::from_static("01034");

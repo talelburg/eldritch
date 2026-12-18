@@ -14,7 +14,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
     self, EventPattern, EventTiming, HarmKind, HarmPlacedScope, InvestigatorTarget,
 };
@@ -23,8 +23,8 @@ use game_core::engine::{EngineOutcome, MoveHorrorError, NativeCx, OptionTarget, 
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilitySource, CardCode, CardInstanceId, DiscardPile, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, Zone,
+    AbilitySource, CardInstanceId, DiscardPile, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, Zone,
 };
 use game_core::test_support::{
     self, horror, seat, test_investigator_card, AnyKind, BoardLookup as _, MockRegistry, Seat,

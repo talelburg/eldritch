@@ -75,10 +75,11 @@
 //! it, with the Parlor revealed and Lita in it.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
-use game_core::state::{CardCode, GameState, Owner};
+use game_core::state::{GameState, Owner};
 
 use crate::codes;
 use crate::impls::{lita_chantler, parlor};

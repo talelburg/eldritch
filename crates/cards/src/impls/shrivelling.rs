@@ -24,10 +24,9 @@
 //! Charges (4) come from the corpus (`CardKind::Asset.uses`, pipeline-parsed);
 //! the ability spends 1 per use via `Cost::SpendUses`.
 
-use card_dsl::card_data::{SkillKind, UseKind};
+use card_dsl::card_data::{SkillKind, UseKind, CardCode};
 use card_dsl::dsl::{self, Ability, ChaosSymbol, Cost, InvestigatorTarget, RevealClause};
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Shrivelling.
 pub const CODE: CardCode = CardCode::from_static("01060");

@@ -15,8 +15,8 @@
 //! (`data/arkhamdb-faq/no-rulings.txt`).
 
 use card_dsl::dsl::Ability;
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: CardCode = CardCode::from_static("01072");

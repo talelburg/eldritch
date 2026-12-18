@@ -4,8 +4,9 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
+use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
-use game_core::state::{CardCode, InvestigatorId};
+use game_core::state::InvestigatorId;
 use protocol::lobby::Member;
 use protocol::{
     AccountId, Assignment, CreateGameRequest, CreateGameResponse, EntryInvestigator, GameEntry,

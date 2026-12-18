@@ -1,9 +1,9 @@
 //! Locations: places investigators move between.
 
-use card_dsl::card_data::{CardKind, CardMetadata, ClueValue};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue};
 use serde::{Deserialize, Serialize};
 
-use crate::state::{CardCode, CardInPlay};
+use crate::state::CardInPlay;
 
 crate::state::define_id! {
     /// Stable identifier for a location within a scenario.

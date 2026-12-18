@@ -128,11 +128,12 @@
 //! A player's choice on a tie is not modelled; The Gathering's map has no tie.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTargetSet, Phase};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
-use game_core::state::{CardCode, Enemy, EnemyId, GameState, LocationId, Status};
+use game_core::state::{Enemy, EnemyId, GameState, LocationId, Status};
 
 use crate::codes;
 use crate::generated::traits::GHOUL;

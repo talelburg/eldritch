@@ -31,6 +31,7 @@
 //! `docs/adr/0009-damage-is-assigned-then-placed.md`.
 
 use crate::common::attacker;
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{flashlight, guard_dog};
 use cards::TEST_REGISTRIES;
@@ -38,7 +39,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, DiscardPile, EliminationCause, EnemyId, GameState,
+    CardInPlay, CardInstanceId, DiscardPile, EliminationCause, EnemyId, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Status, Zone,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Share, StagedEnemy, TestSession};

@@ -26,8 +26,8 @@
 //! [`Effect::Modify`]: card_dsl::dsl::Effect::Modify
 
 use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Haunted.
 pub const CODE: CardCode = CardCode::from_static("01098");

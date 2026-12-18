@@ -14,15 +14,14 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget, LocationTarget,
 };
 use game_core::engine::Registries;
 use game_core::event::{Event, LapseReason};
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{
-    CardCode, Continuation, GameStateBuilder, InvestigatorId, LocationId, Phase,
-};
+use game_core::state::{Continuation, GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 
 /// `Forced - At the end of the round: Discover 2 clues at your location.`

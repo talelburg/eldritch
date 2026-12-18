@@ -15,13 +15,13 @@
 //! resume the native re-runs, re-enumerates in the same order, and the engine
 //! function indexes the list by the threaded pick.
 
-use card_dsl::card_data::{CardKind, SkillKind};
+use card_dsl::card_data::{CardKind, SkillKind, CardCode};
 use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
 use game_core::engine::board::NotLeft;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
-use game_core::state::{CardCode, CardInstanceId, GameState, InvestigatorId};
+use game_core::state::{CardInstanceId, GameState, InvestigatorId};
 
 /// `ArkhamDB` code for Crypt Chill.
 pub const CODE: CardCode = CardCode::from_static("01167");

@@ -8,8 +8,8 @@
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`LobbyView`](protocol::lobby::LobbyView).
 
+use card_dsl::card_data::CardCode;
 use cards::decks::{self, DefaultDeck, WeaknessChoice};
-use game_core::state::CardCode;
 use leptos::prelude::*;
 use protocol::lobby::{Direction, MAX_PICKS};
 use protocol::ClientMessage;

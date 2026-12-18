@@ -10,6 +10,7 @@
 //! Runs against `cards::TEST_REGISTRIES`. `cards` has no scenario module, so a
 //! `[skull]` is worth what the state's `token_modifiers` says.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Determination;
 use cards::impls::{
     burglary, daisy_walker, deduction, dodge, flashlight, hyperawareness, knife, lucky,
@@ -23,7 +24,7 @@ use game_core::engine::modified_value::{
 };
 use game_core::engine::{self, OptionTarget};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EffectOrigin, EnemyId, GameStateBuilder, InFlightSkillTest,
+    ChaosBag, ChaosToken, EffectOrigin, EnemyId, GameStateBuilder, InFlightSkillTest,
     InvestigatorId, LocationId, ResolvedTest, SkillKind, UseKind,
 };
 use game_core::test_support::{

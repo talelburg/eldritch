@@ -49,8 +49,8 @@ use card_dsl::dsl::{
     self, Ability, ControlStatus, Cost, Determination, EventPattern, EventTiming, IntExpr,
     TokenOutcome, UsageLimit, UsagePeriod,
 };
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 use crate::impls::wendys_amulet;
 

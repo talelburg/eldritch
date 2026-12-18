@@ -2,7 +2,7 @@
 //! replaced (Rules Reference setup step 8), the mulligan, and the reveal and
 //! resolution of a weakness that enters its bearer's hand during play.
 
-use card_dsl::card_data::{CardMetadata, CardType};
+use card_dsl::card_data::{CardCode, CardMetadata, CardType};
 use card_dsl::dsl::Trigger;
 
 use crate::action::InputResponse;
@@ -12,7 +12,7 @@ use crate::engine::dispatch::{encounter, hand_pick, phases, prompt};
 use crate::engine::outcome::{EngineOutcome, InputRequest, PickCount};
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{CardCode, GameState, InvestigatorId, MulliganFrame, Owner};
+use crate::state::{GameState, InvestigatorId, MulliganFrame, Owner};
 
 /// Starting hand size at scenario setup. Per the Rules Reference,
 /// each investigator draws 5 cards before mulligan.

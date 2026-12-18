@@ -16,13 +16,12 @@
 
 use std::sync::OnceLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
 
 use crate::card_registry::{CardRecord, CardRegistry, MetadataSource};
 use crate::engine::Registries;
 use crate::scenario::ScenarioRegistry;
-use crate::state::CardCode;
 
 pub mod assertions;
 mod deal;

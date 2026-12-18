@@ -31,14 +31,14 @@
 //!   draw. Staged from its own printed card rather than hand-stamped onto a
 //!   stock location, which is the impersonation ADR 0016 forbids.
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardCode, CardType};
 use cards::codes;
 use cards::impls::{ancient_evils, rise_of_the_ghouls};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, TestSession};
 

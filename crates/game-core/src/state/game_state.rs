@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use card_dsl::card_data::{CardKind, CardMetadata, ClueValue, SkillKind};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue, SkillKind};
 use card_dsl::dsl::{Determination, IntExpr, Restriction, Stat};
 use serde::{Deserialize, Serialize};
 
@@ -14,8 +14,8 @@ use crate::state::continuation::{
     InFlightSkillTest, MulliganFrame,
 };
 use crate::state::{
-    CardCode, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator,
-    InvestigatorId, Location, LocationId, Phase, RoundPosition, TokenModifiers,
+    CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator, InvestigatorId,
+    Location, LocationId, Phase, RoundPosition, TokenModifiers,
 };
 
 /// The full state of a scenario at a single point in time.

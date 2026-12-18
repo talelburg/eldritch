@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{Effect, Restriction};
 
 use crate::card_registry::CardRegistry;
@@ -21,8 +22,8 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::TraumaKind;
 use crate::state::{
-    CardCode, CardInstanceId, Deck, EnemyId, GameState, InvestigatorId, LocationId,
-    NativeTailFrame, Owner, SkillSubstitution, UseKind, Zone,
+    CardInstanceId, Deck, EnemyId, GameState, InvestigatorId, LocationId, NativeTailFrame, Owner,
+    SkillSubstitution, UseKind, Zone,
 };
 
 /// What a [`NativeEffectFn`](crate::card_registry::NativeEffectFn) gets: full

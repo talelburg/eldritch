@@ -4,12 +4,13 @@
 //! directly (no investigator panel → no `TEST_INV` lookup).
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use futures::channel::mpsc::{self, UnboundedReceiver};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::state::{
-    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode, Continuation,
-    GameState, GameStateBuilder,
+    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, Continuation, GameState,
+    GameStateBuilder,
 };
 use game_core::test_support;
 use leptos::prelude::*;

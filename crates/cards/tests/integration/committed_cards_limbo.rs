@@ -21,13 +21,14 @@
 //! "If this skill test is successful while investigating a location, discover 1
 //! additional clue at that location." One intellect icon.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{deduction, working_a_hunch};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone,
+    ChaosBag, ChaosToken, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone,
 };
 use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_event_count};

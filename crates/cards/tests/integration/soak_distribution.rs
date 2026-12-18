@@ -9,14 +9,14 @@
 //! it would take to defeat the card."* and *"All damage/horror that cannot be
 //! assigned to an asset must be assigned to the investigator."*
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{beat_cop, guard_dog, holy_rosary, roland_banks};
 use cards::{codes, TEST_REGISTRIES};
 use game_core::action::InputResponse;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{HarmAmount, InputKind, OptionId, OptionTarget};
 use game_core::state::{
-    Assignment, CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
-    LocationId,
+    Assignment, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{
     self, enemy, location, seat, BoardLookup as _, CardSetup, SeatCard, Share, TestSession,

@@ -78,12 +78,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, PoisonError};
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardCode, CardMetadata};
 use card_dsl::dsl::{Ability, CardFilter};
 
 use crate::engine::evaluator::EvalContext;
 use crate::engine::{EngineOutcome, NativeCx};
-use crate::state::{CardCode, GameState};
+use crate::state::GameState;
 
 /// A card-local Rust effect: reads the state and changes the game through the
 /// engine exits on [`NativeCx`], returning the resolution outcome.

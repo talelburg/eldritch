@@ -1,7 +1,7 @@
-use card_dsl::card_data::{CardKind, CardMetadata, ClueValue, Prey};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue, Prey};
 
 use super::*;
-use crate::state::{CardCode, GameStateBuilder, LocationId};
+use crate::state::{GameStateBuilder, LocationId};
 use crate::test_support::location;
 
 fn location_meta(code: &str, name: &str, shroud: u8, clues: u8) -> CardMetadata {

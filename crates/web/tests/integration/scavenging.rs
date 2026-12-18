@@ -14,8 +14,9 @@
 //! goes back through the in-process server.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::enumerate::TurnAction;
-use game_core::state::{CardCode, ChaosBag, ChaosToken, GameStateBuilder, LocationId};
+use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, LocationId};
 use game_core::test_support::{self, location, seat, BoardLookup as _, TestSession};
 use wasm_bindgen_test::*;
 

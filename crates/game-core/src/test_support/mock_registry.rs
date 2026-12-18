@@ -1,12 +1,11 @@
 //! The mock card registry a test builds; see [`MockRegistry`].
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardCode, CardMetadata};
 use card_dsl::dsl::Ability;
 
 use crate::card_registry::{
     CardRecord, CardRegistry, MetadataSource, NativeConditionFn, NativeEffectFn, Playability,
 };
-use crate::state::CardCode;
 use crate::test_support::TEST_REGISTRY;
 
 /// A builder for a mock [`CardRegistry`]: a layer of probe cards a test builds

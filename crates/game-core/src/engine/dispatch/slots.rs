@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use card_dsl::card_data::Slot;
+use card_dsl::card_data::{CardCode, Slot};
 use card_dsl::dsl::{CardFilter, Effect};
 
 use crate::action::InputResponse;
@@ -22,7 +22,7 @@ use crate::engine::dispatch::{cards, choice, threat_area};
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::{abilities_in_effect, board, Cx};
 use crate::state::{
-    AssetEntry, CardCode, CardInPlay, CardInstanceId, GameState, InvestigatorId, SlotDiscardFrame,
+    AssetEntry, CardInPlay, CardInstanceId, GameState, InvestigatorId, SlotDiscardFrame,
 };
 
 /// Per-type slot counts (a multiset). `BTreeMap` keeps iteration deterministic.

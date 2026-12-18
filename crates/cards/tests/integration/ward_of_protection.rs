@@ -26,6 +26,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     agnes_baker, ancient_evils, cover_up, drawn_to_the_flame, frozen_in_fear, guts,
     heirloom_of_hyperborea, ward_of_protection, whats_going_on,
@@ -35,8 +36,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
-    MythosResume, Phase,
+    EnemyId, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{
     enemy, location, seat, AnyKind, BoardLookup as _, Seat, TestSession,

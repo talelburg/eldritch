@@ -41,6 +41,7 @@
 //! and Ghoul Priest, and its bearer for Mob Enforcer (`glossary/Weakness.md`) —
 //! the owner a weakness enemy drawn from its bearer's deck spawns with.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{emergency_cache, mob_enforcer};
 use cards::TEST_REGISTRIES;
@@ -48,7 +49,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::ApplyResult;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, TestSession};

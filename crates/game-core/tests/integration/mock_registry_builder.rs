@@ -7,12 +7,12 @@
 use std::ptr;
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
 use game_core::card_registry::{CardRegistry, NativeEffectFn, Playability};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::{CardCode, GameState};
+use game_core::state::GameState;
 use game_core::test_support::{self, MockRegistry, TEST_INV};
 
 /// A probe card the built registry knows about.

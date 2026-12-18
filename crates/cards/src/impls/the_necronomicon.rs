@@ -54,11 +54,11 @@
 //! `[action]` ability, so her Tome-only additional action can pay for it.
 
 use card_dsl::dsl::{self, Ability, ChaosSymbol, CmpOp, Condition, Quantity, Restriction};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::board::{self, NotLeft};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for The Necronomicon.
 pub const CODE: CardCode = CardCode::from_static("01009");

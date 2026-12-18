@@ -1,9 +1,8 @@
 use game_core::card_registry::NativeEffectFn;
+use card_dsl::card_data::CardCode;
 use game_core::engine::evaluator::EachBinding;
 use game_core::event::Event;
-use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, GameStateBuilder, InvestigatorId, Owner,
-};
+use game_core::state::{CardInPlay, CardInstanceId, GameStateBuilder, InvestigatorId, Owner};
 use game_core::test_support::{self, Printed, StagedEnemy, StagedLocation};
 
 use super::*;

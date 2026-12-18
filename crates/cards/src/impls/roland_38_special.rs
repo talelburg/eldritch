@@ -19,10 +19,9 @@
 //! `Condition::Compare { CluesAtControllerLocation, Gt, 0 }`), and the attack
 //! deals `1 + 1` damage on success.
 
-use card_dsl::card_data::UseKind;
+use card_dsl::card_data::{UseKind, CardCode};
 use card_dsl::dsl::{self, Ability, CmpOp, Condition, Cost, IntExpr, Quantity};
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Roland's .38 Special.
 pub const CODE: CardCode = CardCode::from_static("01006");

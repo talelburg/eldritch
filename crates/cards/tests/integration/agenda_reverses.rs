@@ -7,14 +7,15 @@
 //! phase's step-1.4 encounter draw, which is where the assertions read the
 //! reverse's effect.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{emergency_cache, rise_of_the_ghouls, theyre_getting_out, whats_going_on};
 use cards::TEST_REGISTRIES;
 use game_core::engine::PromptNature;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, DiscardPile, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    RoundPosition, Zone,
+    DiscardPile, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, RoundPosition,
+    Zone,
 };
 use game_core::test_support::{self, seat, Seat, TestSession};
 

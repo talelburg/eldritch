@@ -23,10 +23,9 @@
 //! gets its clue-spend in first, and this self-discard follows it. The card has
 //! no rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardType, CardCode};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, Restriction};
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Dissonant Voices.
 pub const CODE: CardCode = CardCode::from_static("01165");

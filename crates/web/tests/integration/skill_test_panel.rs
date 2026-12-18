@@ -16,6 +16,7 @@
 //! wasm32-only (browser DOM).
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::SkillTestKind;
 use game_core::action::InputResponse;
 use game_core::engine::enumerate::TurnAction;
@@ -24,8 +25,8 @@ use game_core::engine::{
 };
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, Continuation, DiscardIndex, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, SkillTestId, TokenResolution,
+    ChaosBag, ChaosToken, Continuation, DiscardIndex, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, SkillTestId, TokenResolution,
 };
 use game_core::test_support::{self, location, seat};
 use leptos::task;

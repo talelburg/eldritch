@@ -22,6 +22,7 @@
 //! **Guard Dog (01021):** an ally with printed health 3 — used here only as a
 //! soaker for that damage.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{IntExpr, Stat};
 use cards::impls::{grasping_hands, guard_dog};
 use cards::TEST_REGISTRIES;
@@ -29,7 +30,7 @@ use game_core::assert_event_count;
 use game_core::engine::EngineOutcome;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosToken, GameState, GameStateBuilder, InvestigatorId, Lifetime, LocationId,
+    ChaosToken, GameState, GameStateBuilder, InvestigatorId, Lifetime, LocationId,
     MythosPhaseFrame, MythosResume, Phase, RecordedModifier, SkillTestId, Status,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Share, TestSession};

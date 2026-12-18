@@ -16,12 +16,12 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{burglary, deduction, dr_milan_christopher};
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind,
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_no_event};

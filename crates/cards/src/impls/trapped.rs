@@ -41,10 +41,11 @@
 //! rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::{CardCode, Status};
+use game_core::state::Status;
 
 use crate::codes;
 use crate::impls::{attic, cellar, parlor};

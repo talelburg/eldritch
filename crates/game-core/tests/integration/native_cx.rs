@@ -17,7 +17,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons, Slot};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
@@ -25,7 +25,7 @@ use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget, R
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    self, CardCode, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
+    self, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
 };
 use game_core::test_support::{
     act, agenda, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, Share, TestSession,

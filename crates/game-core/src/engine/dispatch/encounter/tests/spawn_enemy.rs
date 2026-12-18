@@ -1,10 +1,10 @@
-use card_dsl::card_data::{CardKind, CardMetadata, HealthValue, Prey, Spawn, SpawnLocation};
+use card_dsl::card_data::{
+    CardCode, CardKind, CardMetadata, HealthValue, Prey, Spawn, SpawnLocation,
+};
 
 use super::*;
 use crate::engine::outcome::OptionId;
-use crate::state::{
-    CardCode, Continuation, GameStateBuilder, InvestigatorId, LocationId, Owner, Phase,
-};
+use crate::state::{Continuation, GameStateBuilder, InvestigatorId, LocationId, Owner, Phase};
 use crate::test_support::{location, TEST_REGISTRIES};
 use crate::{assert_event, assert_event_sequence, assert_no_event, test_support};
 

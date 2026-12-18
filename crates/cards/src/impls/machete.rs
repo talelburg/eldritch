@@ -44,9 +44,10 @@
 //! is the second card that wants one like it.
 
 use card_dsl::dsl::{self, Ability, IntExpr};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
-use game_core::state::{CardCode, GameState};
+use game_core::state::GameState;
 
 /// `ArkhamDB` code for Machete (original-Core printing).
 pub const CODE: CardCode = CardCode::from_static("01020");

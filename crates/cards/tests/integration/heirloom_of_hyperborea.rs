@@ -23,6 +23,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::EventTiming;
 use cards::impls::{
     dark_memory, dodge, emergency_cache, guts, heirloom_of_hyperborea, scrying, whats_going_on,
@@ -30,7 +31,7 @@ use cards::impls::{
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
-use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 
 // Dark Memory 01013: an event. `Spell.`

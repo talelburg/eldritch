@@ -20,13 +20,14 @@
 //! with 3 clues on it."* A persistent treachery weakness. Holy Rosary 01059:
 //! sanity 2, no health, the sanity-bearing soaker.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{cover_up, holy_rosary};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, GameStateBuilder, InvestigatorId, LocationId, Phase, UpkeepPhaseFrame, UpkeepResume,
+    GameStateBuilder, InvestigatorId, LocationId, Phase, UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};

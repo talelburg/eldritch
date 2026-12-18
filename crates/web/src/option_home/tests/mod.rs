@@ -1,10 +1,10 @@
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::SkillTestKind;
 use game_core::engine::{
     ChoiceOption, HarmAmount, InputRequest, OptionId, OptionTarget, PickCount, Responder,
 };
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, CommittedCard, CommittedIndex, Continuation, DeckIndex,
+    CardInPlay, CardInstanceId, CommittedCard, CommittedIndex, Continuation, DeckIndex,
     DiscardIndex, EnemyId, GameState, GameStateBuilder, LocationId, Owner, SkillTestId, Verdict,
 };
 use game_core::test_support::{self, enemy, location};

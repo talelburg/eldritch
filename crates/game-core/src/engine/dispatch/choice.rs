@@ -12,6 +12,8 @@
 
 use std::borrow::Cow;
 
+use card_dsl::card_data::CardCode;
+
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::step::{step_owned, Step};
@@ -20,7 +22,7 @@ use crate::engine::outcome::{
 };
 use crate::engine::{board, Cx, EvalContext};
 use crate::state::{
-    Answerer, CardCode, EffectFrame, EffectOrigin, EffectPrompt, EnemyId, GameState, InvestigatorId,
+    Answerer, EffectFrame, EffectOrigin, EffectPrompt, EnemyId, GameState, InvestigatorId,
 };
 
 /// Outcome of applying the uniform resolve convention to a count of legal

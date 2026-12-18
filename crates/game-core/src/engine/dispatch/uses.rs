@@ -23,11 +23,11 @@
 //! resources"*). So a move emits [`Event::UsesMovedToResourcePool`], never
 //! [`Event::UsesSpent`] or [`Event::ResourcesGained`].
 
-use card_dsl::card_data::CardKind;
+use card_dsl::card_data::{CardCode, CardKind};
 
 use crate::engine::{board, Cx};
 use crate::event::Event;
-use crate::state::{CardCode, CardInstanceId, InvestigatorId, UseKind};
+use crate::state::{CardInstanceId, InvestigatorId, UseKind};
 
 /// Why [`NativeCx::spend_uses`](crate::engine::NativeCx::spend_uses) could not
 /// do its whole job.

@@ -86,7 +86,7 @@
 //! returns. That is what `Modifiers.md`'s own worked example demands —
 //! base 4, a −8 token and a +2 is −2 → 0, **not** 0 + 2 → 2.
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{
     Determination, Effect, ModifierAudience, ModifierScope, SkillTestKind, Stat, TokenOutcome,
     Trigger,
@@ -98,7 +98,7 @@ use crate::engine::abilities_in_effect::{self, AbilityView};
 use crate::engine::board::{self, Placement};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::state::{
-    AbilitySource, CardCode, CardInPlay, CardInstanceId, DifficultyBasis, EffectOrigin, GameState,
+    AbilitySource, CardInPlay, CardInstanceId, DifficultyBasis, EffectOrigin, GameState,
     InvestigatorId, RecordedModifierKind,
 };
 

@@ -5,11 +5,12 @@
 //! A drawn one-shot weakness (Paranoia 01097) whose bearer is defeated before
 //! it resolves leaves the game with them.
 
+use card_dsl::card_data::CardCode;
 use cards::impls::{cover_up, holy_rosary, paranoia};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Owner, Status};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, Owner, Status};
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event, assert_no_event};
 

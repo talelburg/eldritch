@@ -13,7 +13,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Slot};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons, Slot};
 use card_dsl::dsl::{self, EventPattern, EventTiming, InvestigatorTarget, SkillTestKind};
 use game_core::action::InputResponse;
 use game_core::assert_event_count;
@@ -26,13 +26,12 @@ use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
     AbilityAddress, AbilitySource, AcknowledgeForcedFrame, AdditionalActionChoiceFrame,
     AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, Answerer, AssetEntry,
-    Assignment, AttackLoopFrame, AttackLoopStage, CandidateSource, CardCode, CardInPlay,
-    CardInstanceId, Continuation, DamageSource, DealDamageFrame, DealDamageStep, EffectFrame,
-    EffectPrompt, EncounterDrawFrame, EnemyAttackSource, EnemyId, EngagementTieFrame,
-    FastWindowKind, GameStateBuilder, HandDiscardCostFrame, HunterChoice, InvestigatorId,
-    LocationId, MulliganFrame, Owner, PhaseStep, ResolutionCandidate, SkillKind, SkillTestId,
-    SlotDiscardFrame, Status, SubstitutionPromptFrame, TiedEngagement, TimingMode,
-    TimingPointWindowFrame,
+    Assignment, AttackLoopFrame, AttackLoopStage, CandidateSource, CardInPlay, CardInstanceId,
+    Continuation, DamageSource, DealDamageFrame, DealDamageStep, EffectFrame, EffectPrompt,
+    EncounterDrawFrame, EnemyAttackSource, EnemyId, EngagementTieFrame, FastWindowKind,
+    GameStateBuilder, HandDiscardCostFrame, HunterChoice, InvestigatorId, LocationId,
+    MulliganFrame, Owner, PhaseStep, ResolutionCandidate, SkillKind, SkillTestId, SlotDiscardFrame,
+    Status, SubstitutionPromptFrame, TiedEngagement, TimingMode, TimingPointWindowFrame,
 };
 use game_core::test_support::{
     self, act, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, TestSession,

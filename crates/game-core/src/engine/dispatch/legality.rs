@@ -13,7 +13,7 @@
 
 use std::borrow::Cow;
 
-use card_dsl::card_data::{CardMetadata, CardType};
+use card_dsl::card_data::{CardCode, CardMetadata, CardType};
 use card_dsl::dsl::{
     Ability, ActionDesignator, Cost, Effect, EnemyTarget, Trigger, TriggerKind, UsageLimit,
 };
@@ -27,8 +27,8 @@ use crate::engine::enumerate::PlaySource;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{abilities_in_effect, ability_source, designator};
 use crate::state::{
-    AbilityAddress, AbilitySource, CandidateSource, CardCode, Continuation, GameState,
-    Investigator, InvestigatorId, ResolutionCandidate,
+    AbilityAddress, AbilitySource, CandidateSource, Continuation, GameState, Investigator,
+    InvestigatorId, ResolutionCandidate,
 };
 
 /// Validated payload returned by [`check_play_card`] on success.

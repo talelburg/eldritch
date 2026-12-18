@@ -25,12 +25,11 @@
 //! its soak already available, before the search runs. The card has no rulings
 //! (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardType, CardCode};
 use card_dsl::dsl::{
     self, Ability, CardFilter, EventPattern, EventTiming, InvestigatorTarget, SearchScope,
 };
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 use crate::generated::traits::TOME;
 

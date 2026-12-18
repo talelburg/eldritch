@@ -24,13 +24,13 @@
 
 use std::borrow::Cow;
 
-use card_dsl::card_data::{CardKind, CardMetadata};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
 
 use crate::engine::dispatch::{encounter, threat_area};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{evaluator, Cx};
 use crate::scenario::{self, ScenarioModule};
-use crate::state::{CardCode, GameState, LocationId, Owner};
+use crate::state::{GameState, LocationId, Owner};
 
 /// Bring the set-aside card `code` into play, owned by `owner`, dispatching on
 /// its printed cardtype.
@@ -229,10 +229,12 @@ fn wire_layout_connections(
 
 #[cfg(test)]
 mod tests {
+    use card_dsl::card_data::CardCode;
+
     use crate::engine::dispatch::set_aside;
     use crate::engine::outcome::EngineOutcome;
     use crate::engine::Cx;
-    use crate::state::{CardCode, GameStateBuilder, Owner};
+    use crate::state::{GameStateBuilder, Owner};
     use crate::test_support::{self, TEST_REGISTRIES};
 
     #[test]

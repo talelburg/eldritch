@@ -66,6 +66,7 @@ use std::io::Write as _;
 use std::panic::{self, AssertUnwindSafe};
 use std::time::{Duration, Instant, SystemTime};
 
+use card_dsl::card_data::CardCode;
 use cards::codes::{GHOUL_PRIEST, HALLWAY, STUDY};
 use cards::decks::{WeaknessChoice, DEFAULT_DECKS};
 use cards::impls::{attic, cellar, emergency_cache, parlor, roland_banks};
@@ -74,7 +75,7 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, EngineOutcome, InputKind, InputRequest, OptionTarget, Registries};
 use game_core::rng::RngState;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
-use game_core::state::{CardCode, GameState, InvestigatorId};
+use game_core::state::{GameState, InvestigatorId};
 use game_core::test_support::{
     pick_distinct, play, seat_roster, Invariant, Playout, PlayoutConfig, PlayoutStart, SetupInputs,
     TestSession,

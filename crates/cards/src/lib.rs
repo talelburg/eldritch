@@ -31,13 +31,12 @@
 
 use std::sync::OnceLock;
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardCode, CardMetadata};
 use game_core::card_registry::{CardRegistry, MetadataSource, Playability};
 #[cfg(feature = "test-support")]
 use game_core::engine::Registries;
 #[cfg(feature = "test-support")]
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::CardCode;
 
 pub mod codes;
 pub mod decks;

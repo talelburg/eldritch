@@ -24,11 +24,13 @@
 //! new owner, which is what later routes it out of the game rather than into a
 //! discard pile ([`board::discard_from_play`](crate::engine::board::discard_from_play)).
 
+use card_dsl::card_data::CardCode;
+
 use crate::engine::dispatch::slots;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{AssetEntry, CardCode, CardInPlay, InvestigatorId};
+use crate::state::{AssetEntry, CardInPlay, InvestigatorId};
 
 /// Resolve [`Effect::TakeControl`](card_dsl::dsl::Effect::TakeControl): move the
 /// in-play card printed with `code` into `investigator`'s play area.
@@ -109,8 +111,10 @@ fn lift_in_play_card(cx: &mut Cx, code: &CardCode) -> Option<CardInPlay> {
 
 #[cfg(test)]
 mod tests {
+    use card_dsl::card_data::CardCode;
+
     use super::*;
-    use crate::state::{CardCode, CardInstanceId, GameState, GameStateBuilder, LocationId, Owner};
+    use crate::state::{CardInstanceId, GameState, GameStateBuilder, LocationId, Owner};
     use crate::test_support::{self, location, TEST_REGISTRIES};
 
     const INV: InvestigatorId = InvestigatorId(1);

@@ -20,10 +20,10 @@
 //! [`live_drawn_card`] is pure and native-tested through
 //! [`crate::prompt_layout::layout`]; the view's submit is wasm-only.
 
+use card_dsl::card_data::CardCode;
 #[cfg(target_arch = "wasm32")]
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, OptionId, OptionTarget, Responder};
-use game_core::state::CardCode;
 use leptos::prelude::*;
 
 use crate::card;

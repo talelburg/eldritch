@@ -20,11 +20,11 @@
 //! empty locations is deliberately out of scope here; the engine refuses
 //! until it lands.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::TEST_REGISTRIES;
 use game_core::state::{
-    CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
-    MythosResume, Phase,
+    GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{self, seat, TestSession};
 

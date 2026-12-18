@@ -42,11 +42,12 @@
 //! nothing, and interactive play would prompt the player to resolve it.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{board, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
-use game_core::state::{CardCode, GameState};
+use game_core::state::GameState;
 
 /// `ArkhamDB` code for Cover Up.
 pub const CODE: CardCode = CardCode::from_static("01007");

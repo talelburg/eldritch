@@ -1,6 +1,6 @@
 //! A refused lobby command shows as a toast, to the member who sent it.
 
-use game_core::state::CardCode;
+use card_dsl::card_data::CardCode;
 use protocol::lobby::LobbyRefusal;
 use protocol::ServerMessage;
 use wasm_bindgen_test::*;

@@ -9,8 +9,9 @@
 //! back's accessible name.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::engine::EngineOutcome;
-use game_core::state::{CardCode, GameStateBuilder};
+use game_core::state::GameStateBuilder;
 use game_core::test_support;
 use leptos::prelude::*;
 use leptos::task;

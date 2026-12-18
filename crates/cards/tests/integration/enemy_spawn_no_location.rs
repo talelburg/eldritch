@@ -12,11 +12,11 @@
 //! in play (i.e. while you're at the Study), place that enemy card into the
 //! encounter discard pile without any further effects."
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::TEST_REGISTRIES;
 use game_core::state::{
-    CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
-    MythosResume, Phase,
+    GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{self, seat, TestSession};
 

@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use card_dsl::card_data::CardCode;
+
 use super::*;
 use crate::action::InputResponse;
 use crate::engine::dispatch::combat::harm::place_damage;
@@ -8,9 +10,8 @@ use crate::engine::outcome::{EngineOutcome, OptionId};
 use crate::engine::{dispatch, Cx};
 use crate::event::Event;
 use crate::state::{
-    Assignment, AttackLoopFrame, AttackLoopStage, CardCode, Continuation, DamageSource,
-    DealDamageFrame, DealDamageStep, EnemyAttackSource, EnemyId, EnemyResume, GameStateBuilder,
-    InvestigatorId,
+    Assignment, AttackLoopFrame, AttackLoopStage, Continuation, DamageSource, DealDamageFrame,
+    DealDamageStep, EnemyAttackSource, EnemyId, EnemyResume, GameStateBuilder, InvestigatorId,
 };
 use crate::{assert_event, assert_no_event, test_support};
 

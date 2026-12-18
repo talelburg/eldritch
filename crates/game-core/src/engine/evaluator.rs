@@ -29,7 +29,7 @@
 //! and the RNG position on `Rejected`. So validate-first here buys a cheap,
 //! precise reason, not state safety.
 
-use card_dsl::card_data::{CardType, SkillKind};
+use card_dsl::card_data::{CardCode, CardType, SkillKind};
 use card_dsl::dsl::{
     ActionClass, ActionDesignator, CardFilter, ChoiceBranch, CmpOp, Condition, ControlStatus,
     Determination, Effect, EnemyScope, EnemySet, EnemyTarget, ForEachTargets, HarmKind, IntExpr,
@@ -59,10 +59,10 @@ use crate::engine::{Cx, NativeCx};
 use crate::event::Event;
 use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
-    AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardCode, CardInstanceId,
-    Continuation, DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectOrigin,
-    EffectPrompt, EmitStep, EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId,
-    Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest, Status,
+    AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardInstanceId, Continuation,
+    DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectOrigin, EffectPrompt, EmitStep,
+    EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId, Owner, PlayFromHandFrame,
+    RecordedModifier, ResolvedTest, Status,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its

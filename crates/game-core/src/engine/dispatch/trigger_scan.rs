@@ -25,7 +25,7 @@
 use std::convert::Infallible;
 use std::ops::ControlFlow;
 
-use card_dsl::card_data::{CardMetadata, CardType};
+use card_dsl::card_data::{CardCode, CardMetadata, CardType};
 use card_dsl::dsl::{
     self, AbilityZone, AttackerScope, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
     HarmTakenScope, TargetScope, TestOutcome, TestedLocationScope, Trigger, TriggerKind,
@@ -40,9 +40,8 @@ use crate::engine::dispatch::initiation::{self, InitiationKind};
 use crate::engine::dispatch::{cursor, legality};
 use crate::engine::enumerate::PlaySource;
 use crate::state::{
-    self, AbilityAddress, AbilitySource, Assignment, CandidateSource, CardCode, CardInstanceId,
-    DamageSource, GameState, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate,
-    Status,
+    self, AbilityAddress, AbilitySource, Assignment, CandidateSource, CardInstanceId, DamageSource,
+    GameState, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate, Status,
 };
 
 /// One card the walk visits: where its abilities are, its code, and the

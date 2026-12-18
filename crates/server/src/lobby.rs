@@ -10,9 +10,9 @@
 //! `lobbies.created_at` is read back as a lobby's last activity by
 //! `of_member`, whatever migration 0010's comment on the column says.
 
+use card_dsl::card_data::CardCode;
 use cards::decks::WeaknessChoice;
 use game_core::scenario::ScenarioId;
-use game_core::state::CardCode;
 use protocol::lobby::{Lobby, LobbyView, Member, Pick};
 use protocol::{AccountId, GameId};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};

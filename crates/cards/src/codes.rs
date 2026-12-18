@@ -11,7 +11,7 @@
 //! a test uses *because* a card is unimplemented carry an `UNIMPLEMENTED_`
 //! prefix, so none reads as a supported card.
 
-use game_core::state::CardCode;
+use card_dsl::card_data::CardCode;
 
 /// Random Basic Weakness (01000), the deckbuilder's placeholder for a drawn
 /// basic weakness. It is not a card a player can be dealt.

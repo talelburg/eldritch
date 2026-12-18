@@ -99,10 +99,9 @@
 //! ability while at its location — ADR 0010) is the whole restriction, and it is
 //! the engine's, not the card's.
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{SkillKind, CardCode};
 use card_dsl::dsl::{self, Ability, ActionDesignator, ControlStatus, GrantTarget, Restriction};
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 use crate::impls::lita_chantler;
 

@@ -16,10 +16,9 @@
 //! ability spends 1 per use via `Cost::SpendUses` and deals `1 + 1` damage on
 //! success.
 
-use card_dsl::card_data::UseKind;
+use card_dsl::card_data::{UseKind, CardCode};
 use card_dsl::dsl::{self, Ability, Cost};
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for the .45 Automatic (original-Core printing).
 pub const CODE: CardCode = CardCode::from_static("01016");

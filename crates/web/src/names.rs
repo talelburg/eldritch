@@ -5,12 +5,12 @@
 //!
 //! UI display only — never used for engine input.
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{AdditionalActionRestriction, CardFilter, Determination};
 use game_core::card_registry::CardRegistry;
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::ScenarioId;
-use game_core::state::{CardCode, ResolvedTest};
+use game_core::state::ResolvedTest;
 
 /// Printed card name for `code` in `cards`, or the raw code when `cards` has
 /// no metadata for it (an unimplemented-stub card).

@@ -25,13 +25,14 @@
 //! clue …" A fast event → `AoO`-exempt.
 
 use crate::common::attacker;
+use card_dsl::card_data::CardCode;
 use cards::impls::{emergency_cache, guard_dog, machete, working_a_hunch};
 use cards::TEST_REGISTRIES;
 use game_core::assert_no_event;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
-use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId, Status};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, Status};
 use game_core::test_support::{
     self, location, seat, BoardLookup as _, Seat, Share, StagedEnemy, TestSession,
 };

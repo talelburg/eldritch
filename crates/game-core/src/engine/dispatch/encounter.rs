@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use card_dsl::card_data::{CardKind, CardMetadata, CardType, Spawn, SpawnLocation};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, CardType, Spawn, SpawnLocation};
 use card_dsl::dsl::{Ability, Effect, Trigger};
 
 use crate::action::InputResponse;
@@ -17,9 +17,9 @@ use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
-    AcknowledgeDrawFrame, CardCode, EncounterCardFrame, EncounterDisposition, EncounterDrawFrame,
-    Enemy, FastWindowKind, GameState, InvestigatorId, LocationId, Owner, PhaseStep,
-    PlayerDrawFrame, Status, TiedEngagement, Zone,
+    AcknowledgeDrawFrame, EncounterCardFrame, EncounterDisposition, EncounterDrawFrame, Enemy,
+    FastWindowKind, GameState, InvestigatorId, LocationId, Owner, PhaseStep, PlayerDrawFrame,
+    Status, TiedEngagement, Zone,
 };
 
 /// Hard cap on a single Mythos draw chain. Real scenarios surge ≤2

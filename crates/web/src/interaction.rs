@@ -7,10 +7,11 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardCode;
 #[cfg(target_arch = "wasm32")]
 use game_core::action::InputResponse;
 use game_core::engine::{ChoiceOption, EngineOutcome, InputKind, OptionTarget};
-use game_core::state::{CardCode, InvestigatorId};
+use game_core::state::InvestigatorId;
 #[cfg(not(target_arch = "wasm32"))]
 use leptos::prelude::GetUntracked as _;
 #[cfg(target_arch = "wasm32")]

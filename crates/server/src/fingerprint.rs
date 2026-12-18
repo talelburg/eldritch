@@ -9,7 +9,7 @@
 
 use std::fmt;
 
-use game_core::state::card::CardCode;
+use card_dsl::card_data::CardCode;
 use game_core::state::chaos_bag::ChaosToken;
 use game_core::state::game_state::GameState;
 use game_core::state::investigator::InvestigatorId;

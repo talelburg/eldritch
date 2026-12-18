@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{EventPattern, EventTiming, Trigger, TriggerKind};
 
 use crate::card_registry::CardRegistry;
@@ -11,8 +12,8 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::{board, evaluator, Cx};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
-    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode, GameState,
-    InvestigatorId, LocationId, Phase,
+    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, GameState, InvestigatorId,
+    LocationId, Phase,
 };
 
 /// Whether the current act advances *only* at the end of the round (its
@@ -468,13 +469,15 @@ mod doom_agenda_tests {
 
 #[cfg(test)]
 mod advance_act_tests {
+    use card_dsl::card_data::CardCode;
+
     use super::*;
     use crate::assert_event;
     use crate::engine::enumerate::{self, TurnAction};
     use crate::engine::outcome::{EngineOutcome, Responder};
     use crate::event::Event;
     use crate::scenario::ResolutionId;
-    use crate::state::{CardCode, GameStateBuilder, InvestigatorId};
+    use crate::state::{GameStateBuilder, InvestigatorId};
     use crate::test_support::{
         self, act, location, objective_act, TestSession, TEST_REGISTRIES, TEST_REGISTRY,
     };

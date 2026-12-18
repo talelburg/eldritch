@@ -23,7 +23,7 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
-use card_dsl::card_data::UseKind;
+use card_dsl::card_data::{CardCode, UseKind};
 use cards::impls::{
     ancient_evils, crypt_chill, emergency_cache, guts, obscuring_fog, overpower, perception,
     rotting_remains, scrying,
@@ -31,7 +31,7 @@ use cards::impls::{
 use cards::TEST_REGISTRIES;
 use game_core::engine::{OptionTarget, PromptNature, Responder};
 use game_core::state::{
-    CardCode, CardInstanceId, DeckIndex, GameStateBuilder, InvestigatorId, LocationId, Status,
+    CardInstanceId, DeckIndex, GameStateBuilder, InvestigatorId, LocationId, Status,
 };
 use game_core::test_support::{location, seat, uses, BoardLookup as _, Seat, TestSession};
 

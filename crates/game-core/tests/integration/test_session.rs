@@ -12,7 +12,7 @@
 use game_core::scenario::ScenarioRegistry;
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
     self, Ability, Cost, Effect, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope,
     InvestigatorTarget, LocationTarget, SkillTestKind,
@@ -25,10 +25,10 @@ use game_core::engine::{
 };
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, ChaosBag, ChaosToken, EnemyId,
-    FastWindowKind, GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume,
-    InvestigatorId, LocationId, Phase, PhaseStep, SkillKind, SkillTestId, SkillTestStep,
-    SubstitutionPromptFrame, UpkeepPhaseFrame, UpkeepResume,
+    AbilityAddress, AbilitySource, CardInstanceId, ChaosBag, ChaosToken, EnemyId, FastWindowKind,
+    GameState, GameStateBuilder, InvestigationPhaseFrame, InvestigationResume, InvestigatorId,
+    LocationId, Phase, PhaseStep, SkillKind, SkillTestId, SkillTestStep, SubstitutionPromptFrame,
+    UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{
     self, enemy, seat, BoardLookup as _, MockRegistry, Share, TestSession,

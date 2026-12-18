@@ -29,10 +29,9 @@
 //! only the action; the engine discards the asset automatically when the last
 //! supply is spent.
 
-use card_dsl::card_data::UseKind;
+use card_dsl::card_data::{UseKind, CardCode};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
-use game_core::state::CardCode;
 
 /// `ArkhamDB` code for First Aid (original-Core printing).
 pub const CODE: CardCode = CardCode::from_static("01019");

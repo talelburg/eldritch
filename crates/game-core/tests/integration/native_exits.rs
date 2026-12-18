@@ -10,6 +10,7 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
@@ -19,7 +20,7 @@ use game_core::engine::{
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    self, CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, GameState,
+    self, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, SkillSubstitution, Zone,
 };
 use game_core::test_support::{act, agenda, location, seat, MockRegistry, Seat, TestSession};

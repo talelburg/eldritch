@@ -33,7 +33,7 @@
 //!
 //! [MockRegistry]: game_core::test_support::MockRegistry
 
-use card_dsl::card_data::{CardKind, CardMetadata, CardType};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, CardType};
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
@@ -41,7 +41,7 @@ use game_core::engine::{PromptNature, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
 };
 use game_core::test_support::{self, MockRegistry, TestSession, TEST_INV};
 use game_core::{assert_event, assert_event_sequence};

@@ -1,7 +1,9 @@
+use card_dsl::card_data::CardCode;
+
 use super::*;
 use crate::event::Event;
 use crate::rng::RngState;
-use crate::state::{CardCode, GameStateBuilder};
+use crate::state::GameStateBuilder;
 
 #[test]
 fn shuffle_encounter_deck_emits_event_when_two_or_more_cards() {

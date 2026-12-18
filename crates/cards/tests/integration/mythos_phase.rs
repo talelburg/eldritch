@@ -57,7 +57,7 @@
 //! group need card shapes the corpus cannot supply; they are in
 //! `mythos_phase_probes.rs` with their probes inline.
 
-use card_dsl::card_data::CardType;
+use card_dsl::card_data::{CardCode, CardType};
 use cards::codes;
 use cards::impls::{ancient_evils, attic, beat_cop, rise_of_the_ghouls, roland_banks};
 use cards::TEST_REGISTRIES;
@@ -66,8 +66,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::InputKind;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId,
-    LocationId, Owner, Phase,
+    CardInPlay, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    Owner, Phase,
 };
 use game_core::test_support::{BoardLookup as _, TestSession};
 use game_core::{assert_event, test_support};

@@ -27,11 +27,12 @@
 
 use std::fmt;
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::TokenOutcome;
 use serde::{Deserialize, Serialize};
 
 use crate::event::Event;
-use crate::state::{CardCode, ChaosToken, GameState, InvestigatorId, LocationId};
+use crate::state::{ChaosToken, GameState, InvestigatorId, LocationId};
 
 /// Stable, serializable identifier for a scenario module.
 ///

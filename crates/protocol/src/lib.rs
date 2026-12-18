@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::time::Duration;
 
+use card_dsl::card_data::CardCode;
 use cards::decks::WeaknessChoice;
 use game_core::action::PlayerAction;
 use game_core::engine;
@@ -17,7 +18,7 @@ use game_core::engine::EngineOutcome;
 use game_core::event::Event;
 use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::{CardCode, GameState};
+use game_core::state::GameState;
 use serde::{Deserialize, Serialize};
 
 pub mod card_area;
