@@ -23,6 +23,7 @@ mod registries;
 mod replay_panic;
 mod resume;
 mod setup_events;
+mod setup_panic;
 mod static_files;
 mod stored_game;
 mod ws;
