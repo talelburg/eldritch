@@ -15,12 +15,15 @@
 //! pool to draw a random basic weakness from.
 //!
 //! One `#[test]` per (start, seat count) cell, so the cells run in parallel.
-//! The seed list is sized to about 10 s of CI's debug `test` job;
+//! Each cell's seed count ([`ci_seeds`]) was first sized to at most 5 s of a
+//! local debug run on one thread, then raised where CI's debug `test` job
+//! measured slack, keeping every cell under about 8 s on the slowest runner
+//! seen, inside a budget of about 10 s; a 4-seat cell plays at least 3 seeds.
+//! CI's runners vary about twofold in speed, so a cell takes 3–5 s on most.
 //! `PLAYOUT_SEEDS=<n>` widens every cell to at least `n` seeds locally, never
-//! fewer than CI plays. Each cell
-//! prints a reach table (acts and agendas reached, defeats, endings), which is
-//! information and never asserted, so a change that reshuffles every game
-//! can't fail CI by luck.
+//! fewer than CI plays. Each cell prints a reach table (acts and agendas
+//! reached, defeats, endings), which is information and never asserted, so a
+//! change that reshuffles every game can't fail CI by luck.
 //!
 //! A playout that breaks a promise is a bug: it gets an issue and an entry in
 //! [`KNOWN_FAILURES`], naming the promise it breaks, which the cell skips.
@@ -93,16 +96,16 @@ struct KnownFailure {
 /// Every playout known to fail, with the issue that tracks it.
 const KNOWN_FAILURES: &[KnownFailure] = &[];
 
-/// How many seeds the cell (`start`, `seats`) plays in CI, sized to about
-/// 10 s of the debug `test` job each. A game's applies cost more the more
-/// seats there are, and a 4-seat game runs longest, so the counts fall with
-/// the seats. A game from act 3 is short, since the Ghoul Priest is already
-/// hunting, so its counts run higher.
+/// How many seeds the cell (`start`, `seats`) plays in CI, sized as the
+/// module docs describe. A game's applies cost more the more seats there
+/// are, and a 4-seat game runs longest, so the counts fall with the seats.
+/// A game from act 3 is short, since the Ghoul Priest is already hunting, so
+/// its counts run higher.
 fn ci_seeds(start: Start, seats: usize) -> u64 {
     // Seeds at 1, 2 and 4 seats.
     let [solo, two, four] = match start {
-        Start::Opening => [25, 12, 3],
-        Start::Act2 => [22, 11, 4],
+        Start::Opening => [30, 12, 4],
+        Start::Act2 => [20, 11, 4],
         Start::Act3 => [80, 30, 9],
     };
     match seats {
