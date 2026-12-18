@@ -685,6 +685,9 @@ pub enum ReplayCause {
     },
     /// The engine rejects the answer.
     Rejected,
+    /// The engine panics applying the answer: this build crashes on it. The
+    /// panic's message stays in the server log.
+    Panicked,
     /// The answer drew from the RNG a different number of times.
     Draws,
 }
@@ -698,6 +701,7 @@ impl From<&ReplayFailure> for ReplayCause {
                 matches: *matches,
             },
             ReplayFailure::Rejected(_) => Self::Rejected,
+            ReplayFailure::Panicked(_) => Self::Panicked,
             ReplayFailure::Draws { .. } => Self::Draws,
         }
     }

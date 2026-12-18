@@ -21,7 +21,7 @@ use game_core::scenario::ScenarioId;
 use game_core::state::game_state::GameState;
 use game_core::state::InvestigatorId;
 use protocol::event_log::{Answered, LogBatch};
-use protocol::live::{Committed, LiveGame, Refused};
+use protocol::live::{catch_panic, Committed, LiveGame, Refused};
 use protocol::lobby::{Member, Start};
 use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
 use protocol::{
@@ -662,8 +662,9 @@ impl GameSession {
 
 /// Replay one logged answer against `state`, whose last apply left `outcome`,
 /// running the four replay checks in order: the prompt is the one it answered,
-/// each pick finds its option, the engine accepts it (its responder check
-/// included, against the logged investigator), and the RNG stands at
+/// each pick finds its option, the engine accepts it without panicking (its
+/// responder check included, against the logged investigator), and the RNG
+/// stands at
 /// the `draws` logged after it.
 fn replay_step(
     state: GameState,
@@ -679,7 +680,10 @@ fn replay_step(
         });
     };
     let action = logged_answer::replay(request, answer)?;
-    let result = engine::apply(state, Action::Player(action), registries);
+    // A panic fails the load as a rejection does. `state` is moved in, and
+    // nothing of it survives a panic: the load stops here.
+    let result = catch_panic(|| engine::apply(state, Action::Player(action), registries))
+        .map_err(ReplayFailure::Panicked)?;
     if let EngineOutcome::Rejected { reason } = &result.outcome {
         return Err(ReplayFailure::Rejected(reason.to_string()));
     }

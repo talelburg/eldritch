@@ -20,6 +20,7 @@ mod migrations;
 mod presence;
 mod provider_sign_in;
 mod registries;
+mod replay_panic;
 mod resume;
 mod setup_events;
 mod static_files;
