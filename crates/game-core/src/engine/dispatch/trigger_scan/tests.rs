@@ -138,7 +138,7 @@ fn soak_event_matches_only_the_self_soak_pattern() {
     let defeat = TimingEvent::EnemyDefeated {
         enemy: EnemyId(1),
         by: Some(controller),
-        code: CardCode("01000".into()),
+        code: CardCode::new("01000"),
     };
     assert!(!trigger_matches(
         &defeat,

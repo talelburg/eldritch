@@ -6,8 +6,8 @@ fn act_and_agenda_carry_card_code() {
         .with_act_deck([crate::test_support::act("_act", 2)])
         .with_agenda_deck([crate::test_support::agenda("_agenda", 3)])
         .build();
-    assert_eq!(state.act_deck[0].code, CardCode("_act".into()));
-    assert_eq!(state.agenda_deck[0].code, CardCode("_agenda".into()));
+    assert_eq!(state.act_deck[0].code, CardCode::new("_act"));
+    assert_eq!(state.agenda_deck[0].code, CardCode::new("_agenda"));
 }
 
 #[test]

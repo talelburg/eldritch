@@ -14,6 +14,9 @@
 //! looked up through the registry too but lives in
 //! [`crate::dsl::Ability`].
 
+use std::borrow::Cow;
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 /// Investigator class. Translation of upstream's `faction_code` field
@@ -726,6 +729,60 @@ impl CardMetadata {
     #[must_use]
     pub fn is_weakness(&self) -> bool {
         self.weakness.is_some()
+    }
+}
+
+/// `ArkhamDB` card code (e.g. `"01030"` for Magnifying Glass).
+///
+/// The newtype labels a string as a card code, so a signature says which
+/// string it wants. It doesn't validate one: [`new`](Self::new) and
+/// `From<&str>` accept any string, known code or not. It serializes
+/// transparently as the bare string, so the wire format matches the
+/// upstream JSON.
+///
+/// It wraps a [`Cow`] so a code can be a `const`: a code written in source
+/// borrows its literal ([`from_static`](Self::from_static)), while one built
+/// at runtime or read off the wire owns its string. Either way it is the
+/// same code: equality, ordering and hashing compare the string alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CardCode(Cow<'static, str>);
+
+impl CardCode {
+    /// Wrap a string into a [`CardCode`].
+    #[must_use]
+    pub fn new(s: impl Into<String>) -> Self {
+        Self(Cow::Owned(s.into()))
+    }
+
+    /// A code borrowed from a literal, for a `const`.
+    #[must_use]
+    pub const fn from_static(s: &'static str) -> Self {
+        Self(Cow::Borrowed(s))
+    }
+
+    /// Borrow the inner string, to bridge to a `&str`-taking API.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for CardCode {
+    fn from(s: &str) -> Self {
+        Self::new(s)
+    }
+}
+
+impl From<String> for CardCode {
+    fn from(s: String) -> Self {
+        Self::new(s)
+    }
+}
+
+impl fmt::Display for CardCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self.as_str(), f)
     }
 }
 

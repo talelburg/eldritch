@@ -1,53 +1,13 @@
 //! Card identifiers and per-instance in-play state.
 
 use std::collections::BTreeMap;
-use std::fmt;
 
 use card_dsl::dsl::{UsageLimit, UsagePeriod};
 use serde::{Deserialize, Serialize};
 
 use crate::state::{GameState, InvestigatorId, Phase, SkillTestId};
 
-/// `ArkhamDB` card code (e.g. `"01030"` for Magnifying Glass).
-///
-/// Newtype over `String` so we can't accidentally pass arbitrary strings
-/// where a card code is expected. Serializes transparently as a string
-/// so the wire format matches the upstream JSON.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct CardCode(pub String);
-
-impl CardCode {
-    /// Wrap a string into a [`CardCode`].
-    #[must_use]
-    pub fn new(s: impl Into<String>) -> Self {
-        Self(s.into())
-    }
-
-    /// Borrow the inner string, to bridge to a `&str`-taking API.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl From<&str> for CardCode {
-    fn from(s: &str) -> Self {
-        Self(s.to_owned())
-    }
-}
-
-impl From<String> for CardCode {
-    fn from(s: String) -> Self {
-        Self(s)
-    }
-}
-
-impl fmt::Display for CardCode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0, f)
-    }
-}
+pub use card_dsl::card_data::CardCode;
 
 /// One of the decks a card effect can look into: an investigator's deck or
 /// the encounter deck. Both keep their top card at index 0.
@@ -589,7 +549,7 @@ mod tests {
             Owner::EncounterDeck,
             Owner::Scenario,
         ] {
-            let c = CardInPlay::enter_play(CardCode("_x".into()), CardInstanceId(1), owner);
+            let c = CardInPlay::enter_play(CardCode::new("_x"), CardInstanceId(1), owner);
             let json = serde_json::to_value(&c).expect("serialize");
             assert_eq!(
                 serde_json::from_value::<CardInPlay>(json).expect("deserialize"),
@@ -600,7 +560,7 @@ mod tests {
 
     #[test]
     fn enter_play_defaults_clues_to_zero() {
-        let c = CardInPlay::enter_play(CardCode("_x".into()), CardInstanceId(1), Owner::Scenario);
+        let c = CardInPlay::enter_play(CardCode::new("_x"), CardInstanceId(1), Owner::Scenario);
         assert_eq!(c.clues, 0);
     }
 
@@ -609,7 +569,7 @@ mod tests {
         // `clues`, `doom`, `resources`, `ability_usage` and `owner` are required on the
         // wire: a payload missing one fails loudly rather than
         // silently defaulting.
-        let c = CardInPlay::enter_play(CardCode("_x".into()), CardInstanceId(1), Owner::Scenario);
+        let c = CardInPlay::enter_play(CardCode::new("_x"), CardInstanceId(1), Owner::Scenario);
         let full = serde_json::to_value(&c).expect("serialize");
         serde_json::from_value::<CardInPlay>(full.clone()).expect("full object deserializes");
         for field in ["clues", "doom", "resources", "ability_usage", "owner"] {

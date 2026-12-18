@@ -97,7 +97,9 @@ fn drives_act_1_then_act_2_via_round_end_window() {
     {
         let i = state.investigators.get_mut(&inv).unwrap();
         i.clues = 7;
-        i.deck = (0..5).map(|n| CardCode(format!("filler{n}"))).collect();
+        i.deck = (0..5)
+            .map(|n| CardCode::new(format!("filler{n}")))
+            .collect();
     }
 
     // Act 1: the normal Investigation-phase clue spend. Board builds and the
