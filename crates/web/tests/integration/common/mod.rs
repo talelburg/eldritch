@@ -472,11 +472,10 @@ pub(crate) async fn in_a_window<T>(
         .dyn_into()
         .expect("HtmlElement");
     let store = board.store;
-    mount_to(header.clone(), move || {
+    let mounted = mount_to(header.clone(), move || {
         provide_context(store);
         view! { <AppHeader/> }
-    })
-    .forget();
+    });
     task::tick().await;
     let frame = doc.create_element("iframe").expect("create an iframe");
     let (width, height) = size;
@@ -493,6 +492,9 @@ pub(crate) async fn in_a_window<T>(
         header.inner_html(),
         board.root.inner_html(),
     );
+    // The header's markup is copied, so unmount it: its reactive work ends
+    // with this window rather than running for the rest of the suite.
+    drop(mounted);
     frame.set_attribute("srcdoc", &page).expect("fill it");
     let loaded = Promise::new(&mut |resolve, _| {
         frame
