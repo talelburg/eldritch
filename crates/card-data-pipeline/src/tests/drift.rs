@@ -134,5 +134,5 @@ fn the_checked_in_files_match_the_real_snapshot() {
             drift_report(file.path, &checked_in, &file.contents)
         })
         .collect();
-    assert!(drifted.is_empty(), "\n{}", drifted.join("\n\n"));
+    assert!(drifted.is_empty(), "{}", drifted.join("\n"));
 }

@@ -438,11 +438,11 @@ fn main() -> ExitCode {
     }
 }
 
-/// Regenerate the checked-in files: [`generate`], then [`write`].
+/// Regenerate the checked-in files: [`generate`], then [`write_files`].
 fn run() -> Result<(), String> {
     let repo_root = repo_root()?;
     let generated = generate(&repo_root)?;
-    write(&repo_root, &generated.files)?;
+    write_files(&repo_root, &generated.files)?;
 
     eprintln!(
         "card-data-pipeline: wrote {} cards to {}",
@@ -462,13 +462,13 @@ struct GeneratedFile {
 /// Everything one run over the snapshot produces.
 struct Generated {
     card_count: usize,
-    /// Every generated file. Both [`write`] and the drift check walk this
+    /// Every generated file. Both [`write_files`] and the drift check walk this
     /// list, so a file added here is written and checked.
     files: Vec<GeneratedFile>,
 }
 
 /// Write each file to its place under `repo_root`.
-fn write(repo_root: &Path, files: &[GeneratedFile]) -> Result<(), String> {
+fn write_files(repo_root: &Path, files: &[GeneratedFile]) -> Result<(), String> {
     for file in files {
         let path = repo_root.join(file.path);
         fs::write(&path, &file.contents).map_err(|e| format!("writing {}: {e}", path.display()))?;

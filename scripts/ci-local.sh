@@ -326,15 +326,15 @@ LOG_DIR="$CARGO_TARGET_DIR/logs"
 mkdir -p "$LOG_DIR"
 
 # The parts of a failing job's log worth reading: compiler and lint
-# diagnostics, test failure sections, panics, and rustfmt diffs. Falls back to
-# the log's tail when none of those patterns match.
+# diagnostics, test failure sections, panics with their messages, and rustfmt
+# diffs. Falls back to the log's tail when none of those patterns match.
 excerpt() {
   local out
   out=$(awk '
     /^(error|warning)(\[|:)/                 { blk = 1 }
     /^---- .* stdout ----$/ || /^failures:$/ { blk = 1 }
     /^Diff in /                              { blk = 1 }
-    /panicked at/                            { print; next }
+    /panicked at/                            { blk = 1 }
     blk                                      { print }
     blk && /^$/                              { blk = 0 }
   ' "$1" | head -n 150)
