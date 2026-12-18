@@ -51,12 +51,12 @@ static SETUP_PANICS: ScenarioModule = ScenarioModule {
     layout: &[],
 };
 
-/// Serves [`SETUP_PANICS`] for every scenario, The Gathering included.
-fn setup_panics_for(_: &ScenarioId) -> Option<&'static ScenarioModule> {
-    Some(&SETUP_PANICS)
+/// Serves [`SETUP_PANICS`] for The Gathering.
+fn setup_panics_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
+    (id.as_str() == scenarios::the_gathering::ID).then_some(&SETUP_PANICS)
 }
 
-/// The production registries, but every scenario's setup panics.
+/// The production registries, but The Gathering's setup panics.
 const SETUP_PANICKING: Registries = Registries {
     scenarios: &ScenarioRegistry {
         module_for: setup_panics_for,
