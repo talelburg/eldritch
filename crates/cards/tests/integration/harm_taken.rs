@@ -28,16 +28,16 @@ use game_core::assert_no_event;
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, Share, TestSession};
 
 /// A threat-area treachery whose `when`-cell reaction to horror the controller
 /// would take cancels the deal.
-const PREVENT: &str = "_ht_prevent";
+const PREVENT: CardCode = CardCode::from_static("_ht_prevent");
 /// A threat-area treachery with two markers: +4 resources after horror is
 /// placed on the controller's investigator, +8 after the controller takes
 /// horror.
-const DIRECT: &str = "_ht_direct";
+const DIRECT: CardCode = CardCode::from_static("_ht_direct");
 /// An asset with 2 sanity and no abilities, which a non-direct deal would
 /// offer the horror to.
 const SOAKER: &str = "_ht_soaker";
@@ -45,9 +45,9 @@ const SOAKER: &str = "_ht_soaker";
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(1);
 
-fn treachery(code: &str) -> CardMetadata {
+fn treachery(code: &CardCode) -> CardMetadata {
     CardMetadata {
-        code: code.into(),
+        code: code.clone(),
         name: "Probe".to_string(),
         text: None,
         traits: vec![],
@@ -106,11 +106,11 @@ fn on_horror_taken(timing: EventTiming, effect: Effect) -> Ability {
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
-            .with_card(treachery(PREVENT))
+            .with_card(treachery(&PREVENT))
             .with_abilities(PREVENT, || {
                 vec![on_horror_taken(EventTiming::When, Effect::Cancel)]
             })
-            .with_card(treachery(DIRECT))
+            .with_card(treachery(&DIRECT))
             .with_abilities(DIRECT, || {
                 vec![
                     dsl::reaction_on_event(
@@ -136,7 +136,7 @@ fn registries() -> Registries {
 
 /// The investigator's open turn at `HERE`, with `threat` in their threat area
 /// and the soaker in play.
-fn board(threat: &[&str]) -> TestSession {
+fn board(threat: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(registries())
         .with_location(test_support::location(HERE))
@@ -145,7 +145,7 @@ fn board(threat: &[&str]) -> TestSession {
                 .at(HERE)
                 .resources(0)
                 .in_play([SOAKER])
-                .threat_area(threat.iter().copied()),
+                .threat_area(threat.iter().cloned()),
         )
         .open_turn(INV)
         .session()

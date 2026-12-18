@@ -10,7 +10,7 @@ use cards::impls::{emergency_cache, roland_banks};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget};
-use game_core::state::{CardCode, InvestigatorId};
+use game_core::state::InvestigatorId;
 use game_core::test_support::{seat_roster, TestSession};
 use scenarios::the_gathering;
 

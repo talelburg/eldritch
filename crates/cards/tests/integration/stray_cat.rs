@@ -25,8 +25,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, Zone,
+    AbilityAddress, AbilitySource, DiscardPile, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId, Zone,
 };
 use game_core::test_support::{
     enemy, location, seat, BoardLookup as _, Printed, Seat, StagedEnemy, TestSession,

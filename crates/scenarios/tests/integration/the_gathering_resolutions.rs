@@ -17,7 +17,7 @@ use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, Prom
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, EliminationCause, GameState, InvestigatorId, Phase, Status,
+    ChaosBag, ChaosToken, EliminationCause, GameState, InvestigatorId, Phase, Status,
 };
 use game_core::test_support::{enemy, seat_roster, seed_engagement, TestSession};
 use game_core::{assert_event, assert_no_event};
@@ -198,7 +198,7 @@ fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
         let priest = state
             .enemies
             .values_mut()
-            .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
+            .find(|e| e.code == codes::GHOUL_PRIEST)
             .expect("act 2's reverse spawned the real Ghoul Priest");
         priest.damage = priest.max_health - 1; // one hit from death
         priest.id
@@ -311,7 +311,7 @@ fn interactive_ghoul_priest_defeat() -> TestSession {
         let priest = state
             .enemies
             .values_mut()
-            .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
+            .find(|e| e.code == codes::GHOUL_PRIEST)
             .expect("act 2's reverse spawned the real Ghoul Priest");
         priest.damage = priest.max_health - 1;
         priest.id
@@ -429,10 +429,7 @@ fn the_terminal_agendas_ghoul_move_is_a_no_op_when_the_parlor_is_not_in_play() {
     state.agenda_index = 2;
     assert_eq!(state.act_index, 0, "still act 1: act 2's reverse never ran");
     assert!(
-        !state
-            .locations
-            .values()
-            .any(|l| l.code.as_str() == parlor::CODE),
+        !state.locations.values().any(|l| l.code == parlor::CODE),
         "the Parlor is not in play",
     );
     state.encounter_deck.clear();
@@ -473,7 +470,7 @@ fn dooming_out_the_terminal_agenda_advances_it_and_its_reverse_reaches_r3() {
     // Mythos step 1.2's single doom tips it at 1.3.
     state.agenda_index = 2;
     assert_eq!(
-        state.agenda_deck[2].code.as_str(),
+        state.agenda_deck[2].code,
         theyre_getting_out::CODE,
         "agenda 3 is the terminal agenda"
     );
@@ -547,7 +544,7 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
     let mut state = seated_roland();
     state.act_index = 2; // the card's Act 3 (zero-based cursor)
     assert_eq!(
-        state.act_deck[2].code.as_str(),
+        state.act_deck[2].code,
         what_have_you_done::CODE,
         "act 3 is the terminal act"
     );

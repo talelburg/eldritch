@@ -59,28 +59,28 @@ use game_core::{assert_event, assert_event_count, assert_no_event};
 
 /// Mock asset: `[fast] Spend 1 resource: this skill test is automatically
 /// successful.` Stroke-of-Luck-shaped, minus the exile and the parenthetical.
-const AUTO_SUCCEED: &str = "MOCK-AS";
+const AUTO_SUCCEED: CardCode = CardCode::from_static("MOCK-AS");
 
 /// Mock **event** card: `[fast]` *"this test is automatically successful"*,
 /// played from hand at the running test's player window. Stroke of Luck
 /// 02271's shape, and a *second trigger* — `OnPlay` rather than `Activated` —
 /// reaching the same effect, which is what "no enumerated window list" buys.
 /// It also has no in-play instance, so it exercises the unattributed latch.
-const PLAY_AUTO_SUCCEED: &str = "MOCK-PLAY-AS";
+const PLAY_AUTO_SUCCEED: CardCode = CardCode::from_static("MOCK-PLAY-AS");
 
 /// Mock asset whose activated ability gains a resource — a control for the
 /// initiation gate, which must keep offering an ability that *doesn't* need
 /// a test in flight.
-const PLAIN_GAIN: &str = "MOCK-GAIN";
+const PLAIN_GAIN: CardCode = CardCode::from_static("MOCK-GAIN");
 
 /// Mock card with no abilities at all, committed to a test purely to be
 /// discarded at ST.8.
-const FILLER: &str = "MOCK-FILLER";
+const FILLER: CardCode = CardCode::from_static("MOCK-FILLER");
 
 /// Mock card whose `OnSkillTestResolution` trigger gains a resource on a
 /// successful test — an end-of-test step that must still run when the draw
 /// was skipped.
-const ON_RESOLUTION_GAIN: &str = "MOCK-OSR-GAIN";
+const ON_RESOLUTION_GAIN: CardCode = CardCode::from_static("MOCK-OSR-GAIN");
 
 /// The mock scenario whose `[skull]` deals 1 damage immediately, so a
 /// skipped ST.4 has an observable absence. The Gathering's `[tablet]`
@@ -93,7 +93,7 @@ const SYMBOL_SCENARIO: &str = "_mock_symbols";
 /// abilities for.
 fn play_auto_succeed_metadata() -> CardMetadata {
     CardMetadata {
-        code: PLAY_AUTO_SUCCEED.into(),
+        code: PLAY_AUTO_SUCCEED,
         name: "Mock Stroke of Luck".to_owned(),
         traits: vec!["Fortune".to_owned()],
         text: Some("This test is automatically successful.".to_owned()),
@@ -194,14 +194,18 @@ const HERE: LocationId = LocationId(10);
 /// The one board every test here builds on: the controller at willpower 5,
 /// holding `hand`, with an in-play instance of each code in `in_play`,
 /// drawing from `bag`, on their open turn.
-fn board_with(in_play: &[&str], hand: &[&str], bag: ChaosBag) -> (GameState, InvestigatorId) {
+fn board_with(
+    in_play: &[CardCode],
+    hand: &[CardCode],
+    bag: ChaosBag,
+) -> (GameState, InvestigatorId) {
     let state = GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(
             seat(1)
                 .skill(SkillKind::Willpower, 5)
-                .hand(hand.iter().copied())
-                .in_play(in_play.iter().copied()),
+                .hand(hand.iter().cloned())
+                .in_play(in_play.iter().cloned()),
         )
         .open_turn(INV)
         .with_chaos_bag(bag)
@@ -215,10 +219,10 @@ fn board_with(in_play: &[&str], hand: &[&str], bag: ChaosBag) -> (GameState, Inv
 /// [`board_with`] plus a location the investigator stands at, holding one
 /// clue behind `shroud` — the board an Investigate action needs. Bag is a
 /// single `Numeric(0)`.
-fn investigate_board(hand: &[&str], shroud: u8) -> (GameState, InvestigatorId, LocationId) {
+fn investigate_board(hand: &[CardCode], shroud: u8) -> (GameState, InvestigatorId, LocationId) {
     let state = GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).at(HERE).hand(hand.iter().copied()))
+        .with_seat(seat(1).at(HERE).hand(hand.iter().cloned()))
         .open_turn(INV)
         .with_location(location(HERE).shroud(shroud).clues(1))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -230,19 +234,23 @@ fn investigate_board(hand: &[&str], shroud: u8) -> (GameState, InvestigatorId, L
 /// [`board_with`] for the common case: one in-play instance of `code`, empty
 /// hand, and a single-`Numeric(0)` chaos bag so the token contributes nothing
 /// and every number below is the card's doing. Returns the instance id too.
-fn board(code: &str) -> (GameState, InvestigatorId, CardInstanceId) {
-    let (state, id) = board_with(&[code], &[], ChaosBag::new([ChaosToken::Numeric(0)]));
-    let instance_id = state.in_play(id, code);
+fn board(code: &CardCode) -> (GameState, InvestigatorId, CardInstanceId) {
+    let (state, id) = board_with(
+        std::slice::from_ref(code),
+        &[],
+        ChaosBag::new([ChaosToken::Numeric(0)]),
+    );
+    let instance_id = state.in_play(id, code.clone());
     (state, id, instance_id)
 }
 
 /// The fast play of the hand card `code` on `state`: a player window anchors
 /// a hand play to the card's place in the hand.
-fn play_from_hand(state: &GameState, code: &str) -> OptionTarget {
+fn play_from_hand(state: &GameState, code: &CardCode) -> OptionTarget {
     let hand_index = state.investigators[&INV]
         .hand
         .iter()
-        .position(|c| c.as_str() == code)
+        .position(|c| c == code)
         .unwrap_or_else(|| panic!("{code} is not in hand"));
     OptionTarget::HandCard {
         investigator: INV,
@@ -258,7 +266,7 @@ fn play_from_hand(state: &GameState, code: &str) -> OptionTarget {
 fn activating_through_the_test(
     session: TestSession,
     card: CardInstanceId,
-    commit: &[&str],
+    commit: &[CardCode],
 ) -> TestSession {
     let session = session
         .pick(OptionTarget::CardInstance(card))
@@ -276,7 +284,7 @@ fn activating_through_the_test(
 fn playing_through_the_test(
     session: TestSession,
     play: OptionTarget,
-    commit: &[&str],
+    commit: &[CardCode],
 ) -> TestSession {
     let session = session.pick(play).commit(commit);
     session.assert_at_turn_menu(INV);
@@ -347,7 +355,7 @@ fn a_card_latched_automatic_failure_fails_the_test_with_the_real_margin() {
 /// at ST.1.
 #[test]
 fn a_card_latched_automatic_success_passes_a_test_it_would_have_lost() {
-    let (state, id, card) = board(AUTO_SUCCEED);
+    let (state, id, card) = board(&AUTO_SUCCEED);
     let session = test_activating(state, card, 9);
 
     assert_event!(
@@ -434,7 +442,7 @@ fn a_determination_can_be_latched_from_a_play_trigger() {
         ChaosBag::new([ChaosToken::Numeric(0)]),
     );
 
-    let play = play_from_hand(&state, PLAY_AUTO_SUCCEED);
+    let play = play_from_hand(&state, &PLAY_AUTO_SUCCEED);
     let session = playing_through_the_test(
         TestSession::new(state, registries()).test_skill(id, SkillKind::Willpower, 9),
         play,
@@ -464,7 +472,7 @@ fn a_determination_can_be_latched_from_a_play_trigger() {
 /// State and events are unchanged: the cost is not paid.
 #[test]
 fn latching_a_determination_outside_a_test_is_rejected() {
-    let (state, id, instance_id) = board(AUTO_SUCCEED);
+    let (state, id, instance_id) = board(&AUTO_SUCCEED);
     let resources_before = state.investigators[&id].resources;
     let action = TurnAction::ActivateAbility {
         investigator: id,
@@ -498,7 +506,7 @@ fn latching_a_determination_outside_a_test_is_rejected() {
 /// outside one.
 #[test]
 fn an_unrelated_activation_is_still_offered_outside_a_test() {
-    let (state, id, instance_id) = board(PLAIN_GAIN);
+    let (state, id, instance_id) = board(&PLAIN_GAIN);
     assert!(
         enumerate::legal_actions(&state, registries().cards).contains(
             &TurnAction::ActivateAbility {
@@ -516,7 +524,7 @@ fn an_unrelated_activation_is_still_offered_outside_a_test() {
 /// gives the token's row.
 #[test]
 fn a_card_latched_determination_does_not_survive_into_a_later_test() {
-    let (state, _, card) = board(AUTO_SUCCEED);
+    let (state, _, card) = board(&AUTO_SUCCEED);
     let first = test_activating(state, card, 9);
     assert_event!(first.events(), Event::SkillTestSucceeded { .. });
     assert!(
@@ -550,7 +558,7 @@ fn a_card_latched_determination_does_not_survive_into_a_later_test() {
 /// that latched it.
 #[test]
 fn the_latch_event_names_the_determination_and_its_source() {
-    let (state, id, instance_id) = board(AUTO_SUCCEED);
+    let (state, id, instance_id) = board(&AUTO_SUCCEED);
     let session = test_activating(state, instance_id, 9);
 
     assert_event!(
@@ -601,7 +609,7 @@ fn the_auto_fail_token_latches_no_second_event() {
 /// not by reading the RNG cursor — and the bag itself is untouched.
 #[test]
 fn a_determination_latched_before_the_reveal_draws_no_token() {
-    let (state, id, card) = board(AUTO_SUCCEED);
+    let (state, id, card) = board(&AUTO_SUCCEED);
     let bag_before = state.chaos_bag.clone();
     let session = test_activating(state, card, 9);
 
@@ -698,12 +706,10 @@ fn committed_cards_are_still_discarded_when_the_draw_is_skipped() {
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == id && code.as_str() == FILLER
+            if *investigator == id && *code == FILLER
     );
     assert!(
-        session.state().investigators[&id]
-            .discard
-            .contains(&CardCode::new(FILLER)),
+        session.state().investigators[&id].discard.contains(&FILLER),
         "the committed card reaches the discard pile",
     );
 }
@@ -716,7 +722,7 @@ fn committed_cards_are_still_discarded_when_the_draw_is_skipped() {
 fn the_follow_up_and_end_of_test_steps_still_run_on_a_skipped_draw() {
     let (state, id, loc) = investigate_board(&[PLAY_AUTO_SUCCEED, ON_RESOLUTION_GAIN], 9);
     let resources_before = state.investigators[&id].resources;
-    let play = play_from_hand(&state, PLAY_AUTO_SUCCEED);
+    let play = play_from_hand(&state, &PLAY_AUTO_SUCCEED);
     let session = playing_through_the_test(
         TestSession::new(state, registries()).take(&TurnAction::Investigate { investigator: id }),
         play,

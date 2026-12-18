@@ -250,7 +250,7 @@ fn activation_with_no_test_in_flight_is_rejected_and_buffs_nothing_later() {
     let rejected = session.submit_off_menu(&action);
     let reason = rejected.expect_rejected();
     assert!(
-        reason.contains(hyperawareness::CODE) && reason.contains("cannot be initiated"),
+        reason.contains(hyperawareness::CODE.as_str()) && reason.contains("cannot be initiated"),
         "the reason must name the card and the problem; got: {reason}",
     );
     assert_no_event!(rejected.events(), Event::AbilityActivated { .. });

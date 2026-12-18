@@ -75,7 +75,7 @@ fn board(performer: impl Into<Seat<AnyKind>>, token: ChaosToken) -> GameStateBui
 
 /// Commit `codes`, then stop at the pause between the result and its
 /// consequences: `session` was staged with the interactive acknowledge on.
-fn commit_to_the_pause(session: TestSession, codes: &[&str]) -> TestSession {
+fn commit_to_the_pause(session: TestSession, codes: &[CardCode]) -> TestSession {
     let session = session.commit(codes);
     let test = session.state().current_skill_test().expect("a paused test");
     assert!(test.resolved().is_some(), "{:?}", session.prompt());
@@ -99,8 +99,8 @@ fn at_luckys_window(copies: usize, token: ChaosToken) -> TestSession {
 
 /// The verdict `session`'s test reads now, with `previewed` counted as
 /// committed.
-fn previewing(session: &TestSession, previewed: &[&str]) -> ResolvedTest {
-    let previewed: Vec<CardCode> = previewed.iter().map(|&code| CardCode::new(code)).collect();
+fn previewing(session: &TestSession, previewed: &[CardCode]) -> ResolvedTest {
+    let previewed: Vec<CardCode> = previewed.to_vec();
     engine::verdict_as_it_stands(session.state(), TEST_REGISTRIES.cards, &previewed)
         .expect("a test is in flight")
 }
@@ -126,11 +126,9 @@ fn token(token: ChaosToken, delta: i8) -> Contribution {
 }
 
 /// The contribution `delta` of the card `code` committed to the test.
-fn committed(code: &str, delta: i8) -> Contribution {
+fn committed(code: &CardCode, delta: i8) -> Contribution {
     Contribution {
-        source: ContributionSource::Committed {
-            code: CardCode::new(code),
-        },
+        source: ContributionSource::Committed { code: code.clone() },
         delta,
     }
 }
@@ -345,7 +343,7 @@ fn cards_in_play_committed_and_previewed_are_told_apart() {
     };
     assert_eq!(
         total(&session).contributions,
-        [in_play.clone(), committed(perception::CODE, 2)]
+        [in_play.clone(), committed(&perception::CODE, 2)]
     );
 
     let previewed = Contribution {
@@ -358,7 +356,7 @@ fn cards_in_play_committed_and_previewed_are_told_apart() {
         previewing(&session, &[deduction::CODE])
             .total_breakdown
             .contributions,
-        [in_play, committed(perception::CODE, 2), previewed]
+        [in_play, committed(&perception::CODE, 2), previewed]
     );
 }
 
@@ -383,7 +381,7 @@ fn an_auto_fail_token_is_the_cause_and_the_rest_stays_listed() {
         verdict.total_breakdown,
         ModifierBreakdown {
             base: 3,
-            contributions: vec![committed(perception::CODE, 2)],
+            contributions: vec![committed(&perception::CODE, 2)],
             substitution: Some(zeroed_by(
                 Determination::AutomaticFailure,
                 ChaosToken::AutoFail
@@ -498,7 +496,7 @@ fn at_the_acknowledge_pause_the_stored_verdict_carries_its_breakdowns() {
                     delta: 1,
                 },
                 token(ChaosToken::Numeric(-1), -1),
-                committed(perception::CODE, 2),
+                committed(&perception::CODE, 2),
             ],
             substitution: None,
         }

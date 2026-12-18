@@ -38,10 +38,10 @@ const INV2: InvestigatorId = InvestigatorId(2);
 const INV3: InvestigatorId = InvestigatorId(3);
 
 /// Investigator 1's open turn, three seats, investigator 1 holding `hand`.
-fn turn_holding(hand: &[&str]) -> TestSession {
+fn turn_holding(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand(hand.iter().copied()))
+        .with_seat(seat(1).hand(hand.iter().cloned()))
         .with_seat(seat(2))
         .with_seat(seat(3))
         .open_turn(INV)
@@ -49,7 +49,7 @@ fn turn_holding(hand: &[&str]) -> TestSession {
 }
 
 /// The Gathering's agendas, What's Going On?! 01105 (threshold 3) first.
-const AGENDAS: [&str; 2] = [whats_going_on::CODE, rise_of_the_ghouls::CODE];
+const AGENDAS: [CardCode; 2] = [whats_going_on::CODE, rise_of_the_ghouls::CODE];
 
 /// Investigator 1's open turn, solo, holding only Dark Memory with the 2
 /// resources it costs, and 01105 current with `doom` on it.
@@ -199,7 +199,7 @@ fn dark_memory_beside_another_end_of_turn_forced_ability_fires_in_place() {
 // ---------------------------------------------------------------------------
 
 /// The neutral Core events and skills 01086–01093, none a weakness.
-const FILLER: [&str; 8] = [
+const FILLER: [CardCode; 8] = [
     knife::CODE,
     flashlight::CODE,
     emergency_cache::CODE,
@@ -211,17 +211,17 @@ const FILLER: [&str; 8] = [
 ];
 
 /// Step 4.5's hand-size check, solo, investigator 1 holding `hand`.
-fn ending_upkeep_holding(hand: &[&str]) -> TestSession {
+fn ending_upkeep_holding(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).hand(hand.iter().copied()))
+        .with_seat(seat(1).hand(hand.iter().cloned()))
         .ending_upkeep_phase()
         .session()
 }
 
 /// The eight filler cards plus Dark Memory: nine cards, one over the cap.
-fn filler_and_dark_memory() -> Vec<&'static str> {
-    FILLER.iter().copied().chain([dark_memory::CODE]).collect()
+fn filler_and_dark_memory() -> Vec<CardCode> {
+    FILLER.into_iter().chain([dark_memory::CODE]).collect()
 }
 
 /// `INV`'s hand card at `hand_index`.

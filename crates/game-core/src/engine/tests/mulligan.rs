@@ -39,7 +39,7 @@ fn at_mulligan() -> TestSession {
 
 /// The sole investigator mulligans `redraw`: the loop drains and play goes
 /// on to their turn.
-fn mulligan(redraw: &[&str]) -> TestSession {
+fn mulligan(redraw: &[CardCode]) -> TestSession {
     let session = at_mulligan().choose_from_hand(redraw);
     session.assert_at_turn_menu(INV);
     session
@@ -49,7 +49,7 @@ fn mulligan(redraw: &[&str]) -> TestSession {
 fn mulligan_redraw_subset_swaps_named_cards() {
     // Redraw h-1 and h-3 → those two are set aside, two new cards
     // come off the deck, and the set-aside pair shuffles back in.
-    let session = mulligan(&["h-1", "h-3"]);
+    let session = mulligan(&["h-1".into(), "h-3".into()]);
     assert_event!(
         session.events(),
         Event::MulliganPerformed { investigator, redrawn_count: 2 }
@@ -89,7 +89,13 @@ fn mulligan_redraw_none_keeps_hand_and_consumes_one_shot() {
 }
 
 /// The whole of the Mulligan board's hand.
-const WHOLE_HAND: [&str; 5] = ["h-0", "h-1", "h-2", "h-3", "h-4"];
+const WHOLE_HAND: [CardCode; 5] = [
+    CardCode::from_static("h-0"),
+    CardCode::from_static("h-1"),
+    CardCode::from_static("h-2"),
+    CardCode::from_static("h-3"),
+    CardCode::from_static("h-4"),
+];
 
 #[test]
 fn mulligan_redraw_all_replaces_entire_hand() {
@@ -134,7 +140,7 @@ fn mulligan_cards_cannot_be_redrawn_as_their_own_replacements() {
     // `h-*` cards and the deck exactly the five `d-*` ones, so redrawing the
     // whole hand must yield a hand of only `d-*` cards no matter how the
     // shuffle falls.
-    let mulliganed = WHOLE_HAND.map(CardCode::new);
+    let mulliganed = WHOLE_HAND;
     let session = mulligan(&WHOLE_HAND);
     let inv = &session.state().investigators[&INV];
 
@@ -166,8 +172,8 @@ fn mulligan_cards_cannot_be_redrawn_as_their_own_replacements() {
 fn mulligan_partial_redraw_keeps_the_rejected_cards_out_of_the_replacements() {
     // The same guarantee for a partial mulligan: only the named cards are
     // set aside, and only they are barred from the replacement draw.
-    let redrawn = ["h-1", "h-3"];
-    let rejected = redrawn.map(CardCode::new);
+    let redrawn = [CardCode::new("h-1"), CardCode::new("h-3")];
+    let rejected = redrawn.clone();
     let session = mulligan(&redrawn);
     let inv = &session.state().investigators[&INV];
 
@@ -261,7 +267,7 @@ fn mulligan_second_attempt_is_rejected() {
     // Investigation phase begins (no further mulligan prompt outstanding).
     // A second mulligan answer has no `Mulligan` frame to resume and is
     // rejected. The subject is that stray answer, so it is sent raw.
-    let session = mulligan(&["h-0"]);
+    let session = mulligan(&["h-0".into()]);
     assert_eq!(session.state().current_mulligan(), None);
     // Try again on the post-mulligan state.
     let again = session.apply(mulligan_resolve(&[0]));
@@ -425,7 +431,7 @@ fn multi_investigator_real_redraw_plus_empty_mulligan_combo() {
 
     // inv1 redraws a-h-0 and a-h-2 → those two go to deck, deck
     // shuffles, two new cards come back.
-    let after_inv1 = session.choose_from_hand(&["a-h-0", "a-h-2"]);
+    let after_inv1 = session.choose_from_hand(&["a-h-0".into(), "a-h-2".into()]);
     // After inv1 mulligans, the loop re-prompts inv2 (who hasn't yet).
     assert_eq!(after_inv1.state().current_mulligan(), Some(inv2));
     let inv1_after = &after_inv1.state().investigators[&INV];

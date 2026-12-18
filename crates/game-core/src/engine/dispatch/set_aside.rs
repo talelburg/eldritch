@@ -246,8 +246,8 @@ mod tests {
         let mut events = Vec::new();
         let outcome = set_aside::put_set_aside_card_into_play(
             &mut Cx::for_test(&mut state, &mut events),
-            "01116",
-            Some("01112"),
+            &CardCode::new("01116"),
+            Some(&CardCode::new("01112")),
             Owner::EncounterDeck,
         );
         assert!(
@@ -271,8 +271,8 @@ mod tests {
         let mut events = Vec::new();
         let outcome = set_aside::put_set_aside_card_into_play(
             &mut Cx::for_test(&mut state, &mut events),
-            "01116",
-            Some("01112"), // not in play
+            &CardCode::new("01116"),
+            Some(&CardCode::new("01112")), // not in play
             Owner::EncounterDeck,
         );
         assert!(

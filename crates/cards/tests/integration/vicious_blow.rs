@@ -11,7 +11,7 @@ use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{enemy, location, seat, TestSession};
 
@@ -23,7 +23,7 @@ const HERE: LocationId = LocationId(10);
 /// dealt damage is observable, not clamped), Vicious Blow in hand, a
 /// `Numeric(0)` chaos bag for a deterministic success, fighting it and
 /// committing `commit`.
-fn fight_committing(commit: &[&str]) -> TestSession {
+fn fight_committing(commit: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE).hand([vicious_blow::CODE]))

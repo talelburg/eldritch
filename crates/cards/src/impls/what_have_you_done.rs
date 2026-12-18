@@ -101,7 +101,7 @@ pub fn abilities() -> Vec<Ability> {
         dsl::forced_on_event(
             EventPattern::EnemyDefeated {
                 by_controller: false,
-                code: Some(codes::GHOUL_PRIEST.into()),
+                code: Some(codes::GHOUL_PRIEST),
             },
             EventTiming::At,
             dsl::advance_current_act(),

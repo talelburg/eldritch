@@ -429,21 +429,21 @@ fn play_cell(start: Start, seats: usize) {
 }
 
 /// Whether the location printed as `code` is in play.
-fn location_in_play(state: &GameState, code: &str) -> bool {
+fn location_in_play(state: &GameState, code: &CardCode) -> bool {
     state
         .locations
         .values()
-        .any(|location| location.code.as_str() == code)
+        .any(|location| location.code == *code)
 }
 
 /// Trapped's reverse: *"Put into play the set-aside Hallway, Cellar, Attic,
 /// and Parlor. ... Remove the Study from the game."*
 fn assert_rooms_in_play(state: &GameState, context: &str) {
     for room in [HALLWAY, attic::CODE, cellar::CODE, parlor::CODE] {
-        assert!(location_in_play(state, room), "{context}: {room} in play");
+        assert!(location_in_play(state, &room), "{context}: {room} in play");
     }
     assert!(
-        !location_in_play(state, STUDY),
+        !location_in_play(state, &STUDY),
         "{context}: the Study removed from the game"
     );
 }
@@ -473,7 +473,7 @@ fn act_3_is_staged_through_the_barrier_at_every_seat_count() {
                 state
                     .enemies
                     .values()
-                    .any(|enemy| enemy.code.as_str() == GHOUL_PRIEST),
+                    .any(|enemy| enemy.code == GHOUL_PRIEST),
                 "{context}: The Barrier's reverse spawned the Ghoul Priest"
             );
             assert!(state.ending.is_none(), "{context}: still playing");
@@ -586,7 +586,7 @@ fn about_to_resolve_with_the_attic_cleared() -> GameState {
     let attic = state
         .locations
         .values_mut()
-        .find(|location| location.code.as_str() == attic::CODE)
+        .find(|location| location.code == attic::CODE)
         .expect("act 1's reverse put the Attic into play");
     attic.revealed = true;
     attic.clues = 0;
@@ -615,10 +615,7 @@ fn the_apply_that_resolves_the_scenario_is_not_checked_for_conservation() {
         );
         let end = &playout.end_state;
         assert!(
-            end.victory_display
-                .iter()
-                .any(|c| c.as_str() == attic::CODE)
-                && location_in_play(end, attic::CODE),
+            end.victory_display.contains(&attic::CODE) && location_in_play(end, &attic::CODE),
             "seed {seed}: the Attic is both in the victory display and in play"
         );
     }

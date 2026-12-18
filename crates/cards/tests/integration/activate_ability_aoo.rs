@@ -73,8 +73,8 @@ fn engaged_session(investigator: Seat, attacker: StagedEnemy) -> TestSession {
 }
 
 /// The card `code` the investigator has in play.
-fn card_in_play<'s>(session: &'s TestSession, code: &str) -> &'s CardInPlay {
-    let id = session.state().in_play(INV, code);
+fn card_in_play<'s>(session: &'s TestSession, code: &CardCode) -> &'s CardInPlay {
+    let id = session.state().in_play(INV, code.clone());
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
@@ -121,7 +121,7 @@ fn activating_a_non_fight_ability_while_engaged_provokes_an_aoo() {
         "the AoO's damage window must suspend the activation: {:?}",
         session.prompt()
     );
-    let dog_in_play = card_in_play(&session, guard_dog::CODE);
+    let dog_in_play = card_in_play(&session, &guard_dog::CODE);
     // The AoO's damage is *assigned* to Guard Dog and not yet placed: the open
     // window is Guard Dog's own `when` cell, which the Rules Reference puts
     // between assigning and placing. What this test is about is that the AoO
@@ -137,7 +137,7 @@ fn activating_a_non_fight_ability_while_engaged_provokes_an_aoo() {
          is the seeded harm that makes First Aid activatable at all"
     );
     // First Aid spent its supply (the cost paid before the AoO).
-    let kit_in_play = card_in_play(&session, first_aid::CODE);
+    let kit_in_play = card_in_play(&session, &first_aid::CODE);
     assert_eq!(
         kit_in_play.uses.get(&UseKind::Supplies).copied(),
         Some(2),
@@ -166,7 +166,7 @@ fn activating_a_fight_ability_while_engaged_provokes_no_aoo() {
 
     // Guard Dog soaked nothing; the investigator took no AoO damage.
     assert_eq!(
-        card_in_play(&session, guard_dog::CODE).accumulated_damage,
+        card_in_play(&session, &guard_dog::CODE).accumulated_damage,
         0,
         "no AoO soaked onto Guard Dog"
     );
@@ -255,7 +255,7 @@ fn activating_an_investigate_designated_ability_while_engaged_provokes_an_aoo() 
     // The supply was spent first: an AoO is made "immediately after all costs of
     // initiating the action that provoked the attack have been paid".
     assert_eq!(
-        card_in_play(&session, flashlight::CODE)
+        card_in_play(&session, &flashlight::CODE)
             .uses
             .get(&UseKind::Supplies)
             .copied(),

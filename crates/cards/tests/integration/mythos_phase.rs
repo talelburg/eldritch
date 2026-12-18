@@ -93,12 +93,12 @@ const INV2: InvestigatorId = InvestigatorId(2);
 /// Attic: Take 1 horror."* is live in the registry and simply never
 /// fires — only the Move action emits `EnteredLocation`, and `seat_and_open`
 /// *places* the roster rather than moving it.
-fn board(encounter: &[&str]) -> GameState {
+fn board(encounter: &[CardCode]) -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_agenda_deck([rise_of_the_ghouls::CODE])
-        .with_encounter_deck(encounter.iter().copied())
+        .with_encounter_deck(encounter.iter().cloned())
         .with_location(
             test_support::location(ATTIC_ID)
                 .as_card(attic::CODE)
@@ -112,11 +112,11 @@ fn board(encounter: &[&str]) -> GameState {
 /// hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which
 /// leaves the session at step 2.2: the sole investigator's turn menu, or with
 /// more seated the lead's choice of who goes first.
-fn seat_keeping_hands(state: GameState, investigators: &[&str]) -> TestSession {
+fn seat_keeping_hands(state: GameState, investigators: &[CardCode]) -> TestSession {
     let roster: Vec<RosterEntry> = investigators
         .iter()
         .map(|code| RosterEntry {
-            investigator: CardCode::new(*code),
+            investigator: code.clone(),
             deck: vec![],
             random_basic_weaknesses: 0,
         })
@@ -140,7 +140,7 @@ fn setup_at_mythos_draw(state: GameState) -> TestSession {
 /// Attic by `seat_and_open`, both mulliganed, both turns ended — which ticks
 /// through the phases into Mythos with the cursor on inv1.
 fn setup_two_investigators_at_mythos_draw(state: GameState) -> TestSession {
-    seat_keeping_hands(state, &[roland_banks::CODE, test_support::TEST_INV])
+    seat_keeping_hands(state, &[roland_banks::CODE, test_support::TEST_INV.into()])
         .choose_turn(INV1)
         // inv1 ends turn → inv2, the only one still waiting, goes next.
         .take(&TurnAction::EndTurn)
@@ -267,9 +267,7 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
         // inv1 draws the enemy; inv2 draws a plain treachery afterward. The
         // draw prompt does not depend on the deck, so it stands.
         .edit_state(|state| {
-            state.encounter_deck = [codes::FLESH_EATER, ancient_evils::CODE]
-                .map(CardCode::new)
-                .into();
+            state.encounter_deck = [codes::FLESH_EATER, ancient_evils::CODE].into();
         });
     assert_eq!(drawing.state().phase, Phase::Mythos);
     assert_eq!(drawing.state().current_encounter_drawer(), Some(INV1));

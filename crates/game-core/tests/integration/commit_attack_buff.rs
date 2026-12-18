@@ -20,16 +20,16 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{self, seat, MockRegistry, TestSession};
 
 /// Mock skill: combat icon + a result modifier, `that attack deals +1 damage`.
-const SKILL: &str = "VBLOW-MOCK";
+const SKILL: CardCode = CardCode::from_static("VBLOW-MOCK");
 
 fn skill_metadata() -> CardMetadata {
     CardMetadata {
-        code: SKILL.into(),
+        code: SKILL,
         name: "Mock Vicious Blow".to_owned(),
         traits: vec!["Practiced".to_owned()],
         text: Some(
@@ -95,7 +95,7 @@ fn board() -> GameStateBuilder {
 
 /// Fight the Ghoul, committing `commit` to the test. The attack resolves back
 /// to the turn menu.
-fn fight_committing(commit: &[&str]) -> TestSession {
+fn fight_committing(commit: &[CardCode]) -> TestSession {
     let session = board()
         .session()
         .take(&TurnAction::Fight {

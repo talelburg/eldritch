@@ -45,22 +45,22 @@ const ENCOUNTER_DECK: usize = 1;
 
 /// Investigator 1 at `HERE` with a fully charged Scrying in play and `deck`
 /// as their deck, top first.
-fn seer(deck: &[&str]) -> Seat {
+fn seer(deck: &[CardCode]) -> Seat {
     seat(1)
         .at(HERE)
         .in_play([(scrying::CODE, uses(UseKind::Charges, 3))])
-        .deck(deck.iter().copied())
+        .deck(deck.iter().cloned())
 }
 
 /// `investigator`'s turn, alone at `HERE`, with `encounter` as the encounter
 /// deck, top first.
-fn board(investigator: Seat, encounter: &[&str]) -> TestSession {
+fn board(investigator: Seat, encounter: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         .with_seat(investigator)
         .open_turn(INV)
-        .with_encounter_deck(encounter.iter().copied())
+        .with_encounter_deck(encounter.iter().cloned())
         .session()
 }
 
@@ -84,10 +84,8 @@ fn encounter_card(index: u8) -> OptionTarget {
     }
 }
 
-fn codes(deck: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<CardCode> {
-    deck.into_iter()
-        .map(|c| CardCode::new(c.as_ref()))
-        .collect()
+fn codes(deck: impl IntoIterator<Item = CardCode>) -> Vec<CardCode> {
+    deck.into_iter().collect()
 }
 
 #[test]

@@ -20,13 +20,13 @@ const HERE: LocationId = LocationId(101);
 /// actions, no enemies (so the Draw action's `AoO` loop is empty and resolves
 /// synchronously), with `deck_top` as the top card of an otherwise-filler
 /// deck. Takes the Draw action.
-fn draw(deck_top: &str) -> TestSession {
+fn draw(deck_top: &CardCode) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
         // Top of deck is drawn first (draw_cards drains from the front).
         .with_seat(seat(1).at(HERE).actions(3).deck([
-            deck_top,
+            deck_top.clone(),
             holy_rosary::CODE,
             holy_rosary::CODE,
         ]))
@@ -37,19 +37,19 @@ fn draw(deck_top: &str) -> TestSession {
 
 #[test]
 fn drawing_cover_up_reveals_it_into_the_threat_area() {
-    let session = draw(cover_up::CODE);
+    let session = draw(&cover_up::CODE);
 
     // Draw is not rejected: it resolves back to the turn menu.
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert!(
-        !inv.hand.iter().any(|c| c.as_str() == cover_up::CODE),
+        !inv.hand.contains(&cover_up::CODE),
         "Cover Up must not stay in hand — it is revealed on draw",
     );
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == cover_up::CODE)
+        .find(|c| c.code == cover_up::CODE)
         .expect("Cover Up should be in the threat area after being drawn");
     assert_eq!(
         placed.clues, 3,
@@ -58,7 +58,7 @@ fn drawing_cover_up_reveals_it_into_the_threat_area() {
     // A CardRevealed event fires for the drawn weakness.
     assert_event!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == cover_up::CODE
+        Event::CardRevealed { code, .. } if *code == cover_up::CODE
     );
 }
 
@@ -70,23 +70,23 @@ fn drawing_cover_up_reveals_it_into_the_threat_area() {
 /// cards.
 #[test]
 fn a_drawn_cover_up_is_owned_by_its_bearer() {
-    let session = draw(cover_up::CODE);
+    let session = draw(&cover_up::CODE);
 
     let placed = session.state().investigators[&INV]
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == cover_up::CODE)
+        .find(|c| c.code == cover_up::CODE)
         .expect("Cover Up is in the threat area after being drawn");
     assert_eq!(placed.owner, Owner::Investigator(INV));
 }
 
 #[test]
 fn drawing_a_non_weakness_leaves_it_in_hand() {
-    let session = draw(holy_rosary::CODE);
+    let session = draw(&holy_rosary::CODE);
 
     let inv = &session.state().investigators[&INV];
     assert!(
-        inv.hand.iter().any(|c| c.as_str() == holy_rosary::CODE),
+        inv.hand.contains(&holy_rosary::CODE),
         "a normal drawn card stays in hand",
     );
     assert!(inv.threat_area.is_empty(), "nothing enters the threat area");

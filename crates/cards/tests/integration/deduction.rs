@@ -40,7 +40,7 @@ fn board_with_deduction(initial_clues: u8, shroud: u8) -> TestSession {
 
 /// Investigate at `HERE`, committing `commits`; the investigation resolves
 /// and play is back at the turn menu.
-fn investigate_committing(session: TestSession, commits: &[&str]) -> ApplyResult {
+fn investigate_committing(session: TestSession, commits: &[CardCode]) -> ApplyResult {
     let session = session
         .take(&TurnAction::Investigate { investigator: INV })
         .commit(commits);

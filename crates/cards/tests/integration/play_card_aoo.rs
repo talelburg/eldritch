@@ -47,8 +47,8 @@ const PLAY_FIRST: TurnAction = TurnAction::PlayCard {
 };
 
 /// Investigator 1 at the Study holding `card`, with 3 actions.
-fn holding(card: &str) -> Seat {
-    seat(1).at(HERE).hand([card]).actions(3)
+fn holding(card: &CardCode) -> Seat {
+    seat(1).at(HERE).hand([card.clone()]).actions(3)
 }
 
 /// `investigator`'s turn at the Study (with `clues` clues), engaged by
@@ -139,7 +139,7 @@ fn playing_a_non_fast_event_while_engaged_provokes_an_aoo() {
 /// resolved effect together.
 #[test]
 fn playing_a_non_fast_event_spends_one_action() {
-    let session = board(holding(emergency_cache::CODE), 0, None);
+    let session = board(holding(&emergency_cache::CODE), 0, None);
     let resources_before = session.state().investigators[&INV].resources;
 
     let session = session.play(INV, emergency_cache::CODE);
@@ -160,7 +160,7 @@ fn playing_a_non_fast_event_spends_one_action() {
 /// Playing a non-fast card with no actions left is rejected (validate-first).
 #[test]
 fn playing_a_non_fast_card_with_no_actions_is_rejected() {
-    let session = board(holding(emergency_cache::CODE).actions(0), 0, None);
+    let session = board(holding(&emergency_cache::CODE).actions(0), 0, None);
 
     // 0 actions remaining → PlayCard not offered; send it off the menu to prove
     // the handler itself refuses it.
@@ -193,7 +193,7 @@ fn playing_a_non_fast_card_with_no_actions_is_rejected() {
 #[test]
 fn playing_a_fast_event_while_engaged_provokes_no_aoo_and_spends_no_action() {
     let session = board(
-        holding(working_a_hunch::CODE).in_play([guard_dog::CODE]),
+        holding(&working_a_hunch::CODE).in_play([guard_dog::CODE]),
         1,
         Some(attacker(7, 2, 0).health(5)),
     )
@@ -230,7 +230,7 @@ fn aoo_that_defeats_the_player_suppresses_the_event_effect() {
     // Lethal AoO, no soaker / no Dodge → the actor is defeated before the
     // "gain 3 resources" effect can resolve.
     let result = board(
-        holding(emergency_cache::CODE),
+        holding(&emergency_cache::CODE),
         0,
         Some(attacker(7, 50, 0).health(5)),
     )
@@ -277,7 +277,7 @@ fn aoo_that_defeats_the_player_suppresses_the_event_effect() {
 #[test]
 fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
     let session = board(
-        holding(machete::CODE).in_play([guard_dog::CODE]),
+        holding(&machete::CODE).in_play([guard_dog::CODE]),
         0,
         Some(attacker(7, 2, 0).health(5)),
     );
@@ -332,7 +332,7 @@ fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
 fn aoo_that_defeats_the_player_mid_asset_play_leaves_no_asset_in_play() {
     // Lethal AoO, no soaker / no Dodge → defeated before Machete enters play.
     let state = board(
-        holding(machete::CODE),
+        holding(&machete::CODE),
         0,
         Some(attacker(7, 50, 0).health(5)),
     )

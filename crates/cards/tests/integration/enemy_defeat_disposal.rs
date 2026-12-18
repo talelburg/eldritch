@@ -73,13 +73,13 @@ const HERE: LocationId = LocationId(10);
 /// token. The unarmed Fight deals 1 damage — enough to defeat. A spare deck
 /// card lets a test end the turn and play on through Upkeep step 4.4's draw.
 fn solo_investigator_facing(
-    code: &str,
+    code: &CardCode,
     owner: Owner,
     health: u8,
     attachments: impl IntoIterator<Item = CardInPlay>,
 ) -> GameState {
     let enemy = test_support::enemy(ENEMY)
-        .as_card(code)
+        .as_card(code.clone())
         .owner(owner)
         .damage(health - 1)
         .attachments(attachments);
@@ -130,7 +130,7 @@ fn defeated(state: GameState) -> ApplyResult {
 #[test]
 fn defeated_ghoul_minion_is_drawn_again_once_the_encounter_deck_runs_out() {
     let after = fight_to_defeat(solo_investigator_facing(
-        codes::GHOUL_MINION,
+        &codes::GHOUL_MINION,
         Owner::EncounterDeck,
         2,
         [],
@@ -158,14 +158,14 @@ fn defeated_ghoul_minion_is_drawn_again_once_the_encounter_deck_runs_out() {
     let events = &redraw.events()[seen..];
     assert_event!(
         events,
-        Event::CardRevealed { code, .. } if code.as_str() == codes::GHOUL_MINION
+        Event::CardRevealed { code, .. } if *code == codes::GHOUL_MINION
     );
     assert!(
         redraw
             .state()
             .enemies
             .values()
-            .any(|e| e.code.as_str() == codes::GHOUL_MINION),
+            .any(|e| e.code == codes::GHOUL_MINION),
         "the reshuffled Ghoul Minion spawns again; enemies = {:?}",
         redraw.state().enemies
     );
@@ -177,7 +177,7 @@ fn defeated_ghoul_minion_is_drawn_again_once_the_encounter_deck_runs_out() {
 #[test]
 fn defeated_enemy_weakness_lands_in_its_owners_discard_pile() {
     let after = defeated(solo_investigator_facing(
-        mob_enforcer::CODE,
+        &mob_enforcer::CODE,
         Owner::Investigator(INV),
         3,
         [],
@@ -206,7 +206,7 @@ fn defeated_enemy_weakness_lands_in_its_owners_discard_pile() {
 #[test]
 fn defeated_victory_enemy_goes_to_the_victory_display_and_no_discard_pile() {
     let after = defeated(solo_investigator_facing(
-        codes::GHOUL_PRIEST,
+        &codes::GHOUL_PRIEST,
         Owner::EncounterDeck,
         5,
         [],
@@ -240,7 +240,7 @@ fn investigators_card() -> CardInPlay {
 #[test]
 fn a_defeated_enemys_attachment_is_discarded_by_its_owner() {
     let state = solo_investigator_facing(
-        codes::GHOUL_MINION,
+        &codes::GHOUL_MINION,
         Owner::EncounterDeck,
         2,
         [investigators_card()],
@@ -260,7 +260,7 @@ fn a_defeated_enemys_attachment_is_discarded_by_its_owner() {
             code,
             from: Zone::Enemy,
             to: DiscardPile::Encounter,
-        } if code.as_str() == codes::GHOUL_MINION,
+        } if *code == codes::GHOUL_MINION,
         Event::CardDiscarded {
             code,
             from: Zone::EnemyAttachment,
@@ -276,7 +276,7 @@ fn a_defeated_enemys_attachment_is_discarded_by_its_owner() {
 #[test]
 fn a_defeated_victory_enemys_attachment_is_discarded_by_its_owner() {
     let state = solo_investigator_facing(
-        codes::GHOUL_PRIEST,
+        &codes::GHOUL_PRIEST,
         Owner::EncounterDeck,
         5,
         [investigators_card()],
@@ -292,7 +292,7 @@ fn a_defeated_victory_enemys_attachment_is_discarded_by_its_owner() {
     assert_event_sequence!(
         result.events,
         Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY,
-        Event::EnteredVictoryDisplay { code, victory: 2 } if code.as_str() == codes::GHOUL_PRIEST,
+        Event::EnteredVictoryDisplay { code, victory: 2 } if *code == codes::GHOUL_PRIEST,
         Event::CardDiscarded {
             code,
             from: Zone::EnemyAttachment,

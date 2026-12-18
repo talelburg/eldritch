@@ -47,7 +47,7 @@ use cards::impls::{
 use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget, Responder};
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat, AnyKind, Seat, TestSession};
 
 const SEAT_1: InvestigatorId = InvestigatorId(1);
@@ -259,14 +259,14 @@ fn the_reverse_resolves_before_the_engagement_is_asked() {
         state.locations[&PARLOR]
             .cards_at_location
             .iter()
-            .any(|card| card.code.as_str() == lita_chantler::CODE),
+            .any(|card| card.code == lita_chantler::CODE),
         "Lita Chantler is in the Parlor: {:?}",
         state.locations[&PARLOR].cards_at_location,
     );
     let priest = state
         .enemies
         .values()
-        .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
+        .find(|e| e.code == codes::GHOUL_PRIEST)
         .expect("the Ghoul Priest is in play");
     assert_eq!(priest.current_location, Some(HALLWAY));
     assert_eq!(
@@ -309,7 +309,7 @@ fn the_answer_engages_the_chosen_investigator_and_the_act_advances() {
     let priest = state
         .enemies
         .values()
-        .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
+        .find(|e| e.code == codes::GHOUL_PRIEST)
         .expect("the Ghoul Priest is in play");
     assert_eq!(state.engaged_investigator(priest.id), Some(AGNES));
     assert_eq!(state.act_index, 1, "The Barrier advanced to act 3");

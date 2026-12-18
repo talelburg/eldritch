@@ -493,13 +493,9 @@ mod tests {
         }
     }
 
-    fn code(code: &str) -> CardCode {
-        CardCode::new(code)
-    }
-
-    fn pick(investigator: &str, account: i64) -> Pick {
+    fn pick(investigator: CardCode, account: i64) -> Pick {
         Pick {
-            investigator: code(investigator),
+            investigator,
             account: AccountId(account),
             weakness: WeaknessChoice::Fixed,
         }
@@ -519,13 +515,13 @@ mod tests {
         let mut lobby = tals_lobby();
         lobby.join(member(2, "Sam"));
         lobby
-            .take(AccountId(2), code(daisy_walker::CODE))
+            .take(AccountId(2), daisy_walker::CODE)
             .expect("Daisy is free");
         lobby
-            .take(AccountId(1), code(roland_banks::CODE))
+            .take(AccountId(1), roland_banks::CODE)
             .expect("Roland is free");
         lobby
-            .take(AccountId(1), code(agnes_baker::CODE))
+            .take(AccountId(1), agnes_baker::CODE)
             .expect("Agnes is free");
         lobby
     }
@@ -556,11 +552,11 @@ mod tests {
     fn the_first_pick_sits_first_and_leads() {
         let mut lobby = tals_lobby();
         lobby
-            .take(AccountId(1), code(roland_banks::CODE))
+            .take(AccountId(1), roland_banks::CODE)
             .expect("Roland is free");
         let view = lobby.view();
         assert_eq!(view.picks, [pick(roland_banks::CODE, 1)]);
-        assert_eq!(view.lead, Some(code(roland_banks::CODE)));
+        assert_eq!(view.lead, Some(roland_banks::CODE));
     }
 
     #[test]
@@ -574,7 +570,7 @@ mod tests {
                 pick(agnes_baker::CODE, 1)
             ]
         );
-        assert_eq!(view.lead, Some(code(daisy_walker::CODE)));
+        assert_eq!(view.lead, Some(daisy_walker::CODE));
     }
 
     #[test]
@@ -582,9 +578,9 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.take(AccountId(2), code(roland_banks::CODE)),
+            lobby.take(AccountId(2), roland_banks::CODE),
             Err(LobbyRefusal::Taken {
-                investigator: code(roland_banks::CODE),
+                investigator: roland_banks::CODE,
                 by: AccountId(1),
             })
         );
@@ -595,11 +591,11 @@ mod tests {
     fn a_fifth_take_is_refused() {
         let mut lobby = three_picked();
         lobby
-            .take(AccountId(2), code(skids_otoole::CODE))
+            .take(AccountId(2), skids_otoole::CODE)
             .expect("a fourth fits");
         let before = lobby.clone();
         assert_eq!(
-            lobby.take(AccountId(2), code(wendy_adams::CODE)),
+            lobby.take(AccountId(2), wendy_adams::CODE),
             Err(LobbyRefusal::LobbyFull)
         );
         assert_eq!(lobby, before);
@@ -609,38 +605,38 @@ mod tests {
     fn giving_up_a_pick_closes_the_gap_and_keeps_the_lead() {
         let mut lobby = three_picked();
         lobby
-            .give_up(AccountId(1), &code(roland_banks::CODE))
+            .give_up(AccountId(1), &roland_banks::CODE)
             .expect("Tal holds Roland");
         let view = lobby.view();
         assert_eq!(
             view.picks,
             [pick(daisy_walker::CODE, 2), pick(agnes_baker::CODE, 1)]
         );
-        assert_eq!(view.lead, Some(code(daisy_walker::CODE)));
+        assert_eq!(view.lead, Some(daisy_walker::CODE));
     }
 
     #[test]
     fn a_given_up_lead_falls_to_the_new_first_position() {
         let mut lobby = three_picked();
         lobby
-            .give_up(AccountId(2), &code(daisy_walker::CODE))
+            .give_up(AccountId(2), &daisy_walker::CODE)
             .expect("Sam holds Daisy");
         let view = lobby.view();
         assert_eq!(
             view.picks,
             [pick(roland_banks::CODE, 1), pick(agnes_baker::CODE, 1)]
         );
-        assert_eq!(view.lead, Some(code(roland_banks::CODE)));
+        assert_eq!(view.lead, Some(roland_banks::CODE));
     }
 
     #[test]
     fn giving_up_the_last_pick_leaves_no_lead() {
         let mut lobby = tals_lobby();
         lobby
-            .take(AccountId(1), code(wendy_adams::CODE))
+            .take(AccountId(1), wendy_adams::CODE)
             .expect("Wendy is free");
         lobby
-            .give_up(AccountId(1), &code(wendy_adams::CODE))
+            .give_up(AccountId(1), &wendy_adams::CODE)
             .expect("Tal holds Wendy");
         let view = lobby.view();
         assert!(view.picks.is_empty());
@@ -652,9 +648,9 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.give_up(AccountId(1), &code(daisy_walker::CODE)),
+            lobby.give_up(AccountId(1), &daisy_walker::CODE),
             Err(LobbyRefusal::NotYourPick {
-                investigator: code(daisy_walker::CODE)
+                investigator: daisy_walker::CODE
             })
         );
         assert_eq!(lobby, before);
@@ -664,24 +660,24 @@ mod tests {
     fn giving_up_an_investigator_nobody_picked_is_refused() {
         let mut lobby = three_picked();
         assert_eq!(
-            lobby.give_up(AccountId(1), &code(wendy_adams::CODE)),
+            lobby.give_up(AccountId(1), &wendy_adams::CODE),
             Err(LobbyRefusal::NotYourPick {
-                investigator: code(wendy_adams::CODE)
+                investigator: wendy_adams::CODE
             })
         );
     }
 
     /// The investigators a Start seats, and the fixed weakness each brings.
-    fn seated(start: &Start) -> Vec<(&str, bool)> {
+    fn seated(start: &Start) -> Vec<(CardCode, bool)> {
         start
             .roster
             .iter()
             .map(|entry| {
-                let deck = decks::default_deck(entry.investigator.as_str())
+                let deck = decks::default_deck(&entry.investigator)
                     .expect("a default deck's investigator");
                 (
-                    entry.investigator.as_str(),
-                    entry.random_basic_weaknesses == 0 && entry.deck.contains(&code(deck.weakness)),
+                    entry.investigator.clone(),
+                    entry.random_basic_weaknesses == 0 && entry.deck.contains(&deck.weakness),
                 )
             })
             .collect()
@@ -711,11 +707,7 @@ mod tests {
     fn start_seats_a_random_weakness_for_a_pick_that_chose_one() {
         let mut lobby = three_picked();
         lobby
-            .set_weakness(
-                AccountId(1),
-                &code(roland_banks::CODE),
-                WeaknessChoice::Random,
-            )
+            .set_weakness(AccountId(1), &roland_banks::CODE, WeaknessChoice::Random)
             .expect("Tal holds Roland");
         let start = lobby.start(AccountId(1)).expect("Tal may start");
         assert_eq!(
@@ -747,7 +739,7 @@ mod tests {
     fn start_leads_with_the_lead_pick_by_its_position_in_the_seating() {
         assert_eq!(three_picked().start(AccountId(1)).map(|s| s.lead), Ok(0));
         let stored = three_picked().view();
-        let roland_leads = tals_lobby().with_picks(stored.picks, Some(code(roland_banks::CODE)));
+        let roland_leads = tals_lobby().with_picks(stored.picks, Some(roland_banks::CODE));
         assert_eq!(roland_leads.start(AccountId(1)).map(|s| s.lead), Ok(1));
     }
 
@@ -771,7 +763,7 @@ mod tests {
     fn the_creator_moves_a_pick_earlier_and_the_lead_stays_with_its_investigator() {
         let mut lobby = three_picked();
         lobby
-            .move_in_seating(AccountId(1), &code(agnes_baker::CODE), Direction::Earlier)
+            .move_in_seating(AccountId(1), &agnes_baker::CODE, Direction::Earlier)
             .expect("Agnes has a neighbour before her");
         let view = lobby.view();
         assert_eq!(
@@ -782,14 +774,14 @@ mod tests {
                 pick(roland_banks::CODE, 1)
             ]
         );
-        assert_eq!(view.lead, Some(code(daisy_walker::CODE)));
+        assert_eq!(view.lead, Some(daisy_walker::CODE));
     }
 
     #[test]
     fn moving_the_lead_later_keeps_them_leading() {
         let mut lobby = three_picked();
         lobby
-            .move_in_seating(AccountId(1), &code(daisy_walker::CODE), Direction::Later)
+            .move_in_seating(AccountId(1), &daisy_walker::CODE, Direction::Later)
             .expect("Daisy has a neighbour after her");
         let view = lobby.view();
         assert_eq!(
@@ -800,7 +792,7 @@ mod tests {
                 pick(agnes_baker::CODE, 1)
             ]
         );
-        assert_eq!(view.lead, Some(code(daisy_walker::CODE)));
+        assert_eq!(view.lead, Some(daisy_walker::CODE));
     }
 
     #[test]
@@ -808,9 +800,9 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.move_in_seating(AccountId(1), &code(daisy_walker::CODE), Direction::Earlier),
+            lobby.move_in_seating(AccountId(1), &daisy_walker::CODE, Direction::Earlier),
             Err(LobbyRefusal::NoNeighbour {
-                investigator: code(daisy_walker::CODE)
+                investigator: daisy_walker::CODE
             })
         );
         assert_eq!(lobby, before);
@@ -821,9 +813,9 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.move_in_seating(AccountId(1), &code(agnes_baker::CODE), Direction::Later),
+            lobby.move_in_seating(AccountId(1), &agnes_baker::CODE, Direction::Later),
             Err(LobbyRefusal::NoNeighbour {
-                investigator: code(agnes_baker::CODE)
+                investigator: agnes_baker::CODE
             })
         );
         assert_eq!(lobby, before);
@@ -833,9 +825,9 @@ mod tests {
     fn moving_an_investigator_nobody_picked_is_refused() {
         let mut lobby = three_picked();
         assert_eq!(
-            lobby.move_in_seating(AccountId(1), &code(wendy_adams::CODE), Direction::Earlier),
+            lobby.move_in_seating(AccountId(1), &wendy_adams::CODE, Direction::Earlier),
             Err(LobbyRefusal::NotPicked {
-                investigator: code(wendy_adams::CODE)
+                investigator: wendy_adams::CODE
             })
         );
     }
@@ -845,7 +837,7 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.move_in_seating(AccountId(2), &code(daisy_walker::CODE), Direction::Later),
+            lobby.move_in_seating(AccountId(2), &daisy_walker::CODE, Direction::Later),
             Err(LobbyRefusal::NotCreator)
         );
         assert_eq!(lobby, before);
@@ -855,10 +847,10 @@ mod tests {
     fn the_creator_stars_any_pick_as_lead() {
         let mut lobby = three_picked();
         lobby
-            .set_lead(AccountId(1), &code(agnes_baker::CODE))
+            .set_lead(AccountId(1), &agnes_baker::CODE)
             .expect("Agnes is picked");
         let view = lobby.view();
-        assert_eq!(view.lead, Some(code(agnes_baker::CODE)));
+        assert_eq!(view.lead, Some(agnes_baker::CODE));
         assert_eq!(
             view.picks,
             [
@@ -873,13 +865,13 @@ mod tests {
     fn a_lead_moved_by_the_creator_stays_with_its_investigator_across_moves() {
         let mut lobby = three_picked();
         lobby
-            .set_lead(AccountId(1), &code(roland_banks::CODE))
+            .set_lead(AccountId(1), &roland_banks::CODE)
             .expect("Roland is picked");
         lobby
-            .move_in_seating(AccountId(1), &code(roland_banks::CODE), Direction::Later)
+            .move_in_seating(AccountId(1), &roland_banks::CODE, Direction::Later)
             .expect("Roland has a neighbour after him");
         lobby
-            .move_in_seating(AccountId(1), &code(daisy_walker::CODE), Direction::Later)
+            .move_in_seating(AccountId(1), &daisy_walker::CODE, Direction::Later)
             .expect("Daisy has a neighbour after her");
         let view = lobby.view();
         assert_eq!(
@@ -890,7 +882,7 @@ mod tests {
                 pick(roland_banks::CODE, 1)
             ]
         );
-        assert_eq!(view.lead, Some(code(roland_banks::CODE)));
+        assert_eq!(view.lead, Some(roland_banks::CODE));
     }
 
     #[test]
@@ -898,9 +890,9 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.set_lead(AccountId(1), &code(wendy_adams::CODE)),
+            lobby.set_lead(AccountId(1), &wendy_adams::CODE),
             Err(LobbyRefusal::NotPicked {
-                investigator: code(wendy_adams::CODE)
+                investigator: wendy_adams::CODE
             })
         );
         assert_eq!(lobby, before);
@@ -911,7 +903,7 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.set_lead(AccountId(2), &code(roland_banks::CODE)),
+            lobby.set_lead(AccountId(2), &roland_banks::CODE),
             Err(LobbyRefusal::NotCreator)
         );
         assert_eq!(lobby, before);
@@ -931,9 +923,9 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.take(AccountId(2), code(automatic_45::CODE)),
+            lobby.take(AccountId(2), automatic_45::CODE),
             Err(LobbyRefusal::NotInPool {
-                investigator: code(automatic_45::CODE)
+                investigator: automatic_45::CODE
             })
         );
         assert_eq!(lobby, before);
@@ -943,11 +935,7 @@ mod tests {
     fn a_member_sets_their_picks_weakness_to_random() {
         let mut lobby = three_picked();
         lobby
-            .set_weakness(
-                AccountId(2),
-                &code(daisy_walker::CODE),
-                WeaknessChoice::Random,
-            )
+            .set_weakness(AccountId(2), &daisy_walker::CODE, WeaknessChoice::Random)
             .expect("Sam holds Daisy");
         let view = lobby.view();
         assert_eq!(
@@ -968,13 +956,9 @@ mod tests {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.set_weakness(
-                AccountId(1),
-                &code(daisy_walker::CODE),
-                WeaknessChoice::Random
-            ),
+            lobby.set_weakness(AccountId(1), &daisy_walker::CODE, WeaknessChoice::Random),
             Err(LobbyRefusal::NotYourPick {
-                investigator: code(daisy_walker::CODE)
+                investigator: daisy_walker::CODE
             })
         );
         assert_eq!(lobby, before);
@@ -984,13 +968,9 @@ mod tests {
     fn setting_the_weakness_of_an_investigator_nobody_picked_is_refused() {
         let mut lobby = three_picked();
         assert_eq!(
-            lobby.set_weakness(
-                AccountId(1),
-                &code(wendy_adams::CODE),
-                WeaknessChoice::Random
-            ),
+            lobby.set_weakness(AccountId(1), &wendy_adams::CODE, WeaknessChoice::Random),
             Err(LobbyRefusal::NotYourPick {
-                investigator: code(wendy_adams::CODE)
+                investigator: wendy_adams::CODE
             })
         );
     }

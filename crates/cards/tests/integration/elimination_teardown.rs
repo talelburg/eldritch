@@ -70,15 +70,15 @@ const ELSEWHERE: LocationId = LocationId(21);
 
 /// The test investigator (8 health) at the location with `damage` already on
 /// it, holding `hand`.
-fn hurt(damage: u8, hand: &[&str]) -> Seat {
-    seat(1).at(HERE).harm(damage, 0).hand(hand.iter().copied())
+fn hurt(damage: u8, hand: &[CardCode]) -> Seat {
+    seat(1).at(HERE).harm(damage, 0).hand(hand.iter().cloned())
 }
 
 /// [`hurt`] with `threat` (code, clues) in the threat area. Cover Up is a
 /// weakness, so its bearer owns it; Dissonant Voices is an encounter card, the
 /// encounter deck's.
-fn hurt_with_threat(damage: u8, threat: &[(&str, u8)]) -> Seat {
-    hurt(damage, &[]).threat_area(threat.iter().map(|&(code, n)| (code, clues(n))))
+fn hurt_with_threat(damage: u8, threat: &[(CardCode, u8)]) -> Seat {
+    hurt(damage, &[]).threat_area(threat.iter().map(|(code, n)| (code.clone(), clues(*n))))
 }
 
 /// Mythos step 1.4 with investigator 1 to draw, and Grasping Hands on top of
@@ -118,14 +118,14 @@ fn grasping_hands_board(investigator: Seat, survivor: bool) -> GameStateBuilder 
 
 /// Draw the top encounter card for investigator 1, committing `commit` at the
 /// revelation's skill-test window, and play on to the next rest.
-fn reveal_committing(state: GameState, commit: &[&str]) -> TestSession {
+fn reveal_committing(state: GameState, commit: &[CardCode]) -> TestSession {
     TestSession::new(state, TEST_REGISTRIES)
         .confirm()
         .commit(commit)
 }
 
 /// [`reveal_committing`], ended: the commit step's state, events and outcome.
-fn revealed(state: GameState, commit: &[&str]) -> ApplyResult {
+fn revealed(state: GameState, commit: &[CardCode]) -> ApplyResult {
     reveal_committing(state, commit).finish()
 }
 
@@ -161,9 +161,7 @@ fn tester_eliminated_mid_test_abandons_the_test_without_panicking() {
         inv.discard
     );
     assert!(
-        inv.removed_from_game
-            .iter()
-            .any(|c| c.as_str() == survival_instinct::CODE),
+        inv.removed_from_game.contains(&survival_instinct::CODE),
         "committed card removed from game; removed = {:?}",
         inv.removed_from_game
     );
@@ -188,9 +186,7 @@ fn surviving_tester_still_discards_committed_cards() {
     let inv = &r.state.investigators[&INV];
     assert_eq!(inv.status, Status::Active, "1 damage is not lethal at 0/8");
     assert!(
-        inv.discard
-            .iter()
-            .any(|c| c.as_str() == survival_instinct::CODE),
+        inv.discard.contains(&survival_instinct::CODE),
         "surviving tester discards committed cards; discard = {:?}",
         inv.discard
     );
@@ -211,17 +207,12 @@ fn elimination_removes_a_player_owned_weakness_from_the_game() {
     assert_eq!(inv.status, Status::Defeated);
     assert!(inv.threat_area.is_empty(), "threat area drained");
     assert!(
-        inv.removed_from_game
-            .iter()
-            .any(|c| c.as_str() == cover_up::CODE),
+        inv.removed_from_game.contains(&cover_up::CODE),
         "player-owned weakness removed from game; removed = {:?}",
         inv.removed_from_game
     );
     assert!(
-        !r.state
-            .encounter_discard
-            .iter()
-            .any(|c| c.as_str() == cover_up::CODE),
+        !r.state.encounter_discard.contains(&cover_up::CODE),
         "a player-owned weakness must NOT go to the encounter discard"
     );
 }
@@ -239,22 +230,17 @@ fn elimination_discards_an_encounter_treachery_to_the_encounter_discard() {
     assert_eq!(inv.status, Status::Defeated);
     assert!(inv.threat_area.is_empty(), "threat area drained");
     assert!(
-        r.state
-            .encounter_discard
-            .iter()
-            .any(|c| c.as_str() == dissonant_voices::CODE),
+        r.state.encounter_discard.contains(&dissonant_voices::CODE),
         "encounter treachery goes to the encounter discard; discard = {:?}",
         r.state.encounter_discard
     );
     assert!(
-        !inv.removed_from_game
-            .iter()
-            .any(|c| c.as_str() == dissonant_voices::CODE),
+        !inv.removed_from_game.contains(&dissonant_voices::CODE),
         "an encounter card must NOT be removed from the game by an \
          investigator's elimination"
     );
     assert_event!(r.events, Event::CardDiscarded { code, from: Zone::ThreatArea, to: DiscardPile::Encounter }
-        if code.as_str() == dissonant_voices::CODE);
+        if *code == dissonant_voices::CODE);
 }
 
 #[test]
@@ -269,15 +255,8 @@ fn elimination_routes_a_mixed_threat_area_both_ways() {
 
     let inv = &r.state.investigators[&INV];
     assert!(inv.threat_area.is_empty(), "threat area fully drained");
-    assert!(inv
-        .removed_from_game
-        .iter()
-        .any(|c| c.as_str() == cover_up::CODE));
-    assert!(r
-        .state
-        .encounter_discard
-        .iter()
-        .any(|c| c.as_str() == dissonant_voices::CODE));
+    assert!(inv.removed_from_game.contains(&cover_up::CODE));
+    assert!(r.state.encounter_discard.contains(&dissonant_voices::CODE));
 }
 
 /// Regression for #638: an eliminated investigator's weakness fires its "when
@@ -326,10 +305,7 @@ fn eliminated_investigator_fires_cover_ups_game_end_trauma() {
     // Step 0's tail — "Then, remove those weaknesses from the game" — still runs.
     let inv = &r.state.investigators[&INV];
     assert!(inv.threat_area.is_empty(), "threat area drained");
-    assert!(inv
-        .removed_from_game
-        .iter()
-        .any(|c| c.as_str() == cover_up::CODE));
+    assert!(inv.removed_from_game.contains(&cover_up::CODE));
 }
 
 /// Regression for #638: in multiplayer, the eliminated investigator's Cover Up
@@ -594,7 +570,7 @@ fn elimination_step_one_emits_one_removal_event_per_card_in_play() {
     // only a card leaving play is an event: one `CardRemovedFromGame` per card
     // in play, naming the zone it left, and none for the hand, deck or discard.
     let mut state = drawing_grasping_hands(
-        hurt(7, &["filler1"])
+        hurt(7, &["filler1".into()])
             .in_play([OWNED_ASSET])
             .deck(["filler2", "filler3"])
             .discard(["filler4"]),
@@ -714,10 +690,7 @@ fn an_eliminated_bearers_enemy_weakness_is_removed_from_the_game_when_defeated()
     assert!(!session.state().enemies.contains_key(&DETECTIVE));
     let daisy = &session.state().investigators[&BEARER];
     assert!(
-        daisy
-            .removed_from_game
-            .iter()
-            .any(|c| c.as_str() == stubborn_detective::CODE),
+        daisy.removed_from_game.contains(&stubborn_detective::CODE),
         "removed = {:?}",
         daisy.removed_from_game
     );
@@ -726,10 +699,10 @@ fn an_eliminated_bearers_enemy_weakness_is_removed_from_the_game_when_defeated()
         session.events(),
         1,
         Event::CardRemovedFromGame { code, from: Zone::Enemy }
-            if code.as_str() == stubborn_detective::CODE
+            if *code == stubborn_detective::CODE
     );
     assert_no_event!(
         session.events(),
-        Event::CardDiscarded { code, .. } if code.as_str() == stubborn_detective::CODE
+        Event::CardDiscarded { code, .. } if *code == stubborn_detective::CODE
     );
 }

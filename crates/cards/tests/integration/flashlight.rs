@@ -16,8 +16,8 @@ use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken,
-    GameState, GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, UseKind,
+    AbilityAddress, AbilitySource, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, UseKind,
 };
 use game_core::test_support::{self, seat, uses, BoardLookup as _, StagedLocation, TestSession};
 
@@ -60,7 +60,7 @@ fn supplies(state: &GameState) -> Option<u8> {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == flashlight::CODE)
+        .find(|c| c.code == flashlight::CODE)
         .map(|c| c.uses.get(&UseKind::Supplies).copied().unwrap_or(0))
 }
 

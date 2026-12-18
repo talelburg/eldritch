@@ -50,8 +50,8 @@ use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    AbilityAddress, AbilitySource, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, Status, UseKind,
+    AbilityAddress, AbilitySource, CardCode, ChaosBag, ChaosToken, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, Status, UseKind,
 };
 use game_core::test_support::{
     enemy, location, seat, uses, BoardLookup as _, MockRegistry, Seat, TestSession,
@@ -59,7 +59,7 @@ use game_core::test_support::{
 
 /// A probe whose only property is an activated ability costing two actions:
 /// *"\[action\]\[action\]: gain 1 resource."*
-const TWO_ACTION_PROBE: &str = "_aoo_two_action";
+const TWO_ACTION_PROBE: CardCode = CardCode::from_static("_aoo_two_action");
 
 // First Aid (01019), a Guardian asset with no Revelation. It is the one card in
 // the deck, so the Draw row draws something real without the empty-deck
@@ -134,7 +134,7 @@ fn board(seated: fn(Seat) -> Seat) -> GameState {
 #[derive(Clone)]
 enum Take {
     Action(TurnAction),
-    Activate { code: &'static str, index: u8 },
+    Activate { code: CardCode, index: u8 },
 }
 
 impl Take {
@@ -143,7 +143,7 @@ impl Take {
             Self::Action(action) => action.clone(),
             Self::Activate { code, index } => TurnAction::ActivateAbility {
                 investigator: INV,
-                source: AbilitySource::InPlay(state.in_play(INV, *code)),
+                source: AbilitySource::InPlay(state.in_play(INV, code.clone())),
                 address: AbilityAddress::Printed(*index),
             },
         }

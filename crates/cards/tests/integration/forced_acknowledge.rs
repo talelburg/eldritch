@@ -11,7 +11,7 @@ use cards::impls::{attic, cellar};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
-use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{CardCode, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -22,9 +22,9 @@ const FORCED: LocationId = LocationId(1);
 /// `INV`'s open turn at a plain location connected to one whose card `code`
 /// carries a forced on-enter ability, with `interactive_acknowledge` set as
 /// given; the session takes the Move into it.
-fn enter(code: &str, interactive: bool) -> TestSession {
+fn enter(code: &CardCode, interactive: bool) -> TestSession {
     let here = test_support::location(HERE).connections(vec![FORCED]);
-    let forced = test_support::location(FORCED).as_card(code);
+    let forced = test_support::location(FORCED).as_card(code.clone());
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
@@ -53,7 +53,7 @@ fn assert_acknowledge_at_the_location(session: &TestSession) {
 
 #[test]
 fn attic_forced_acknowledges_before_horror_when_interactive() {
-    let paused = enter(attic::CODE, true); // the Attic — 1 horror
+    let paused = enter(&attic::CODE, true); // the Attic — 1 horror
     assert_acknowledge_at_the_location(&paused);
     assert_eq!(
         paused.state().investigators[&INV].horror(),
@@ -73,7 +73,7 @@ fn attic_forced_acknowledges_before_horror_when_interactive() {
 
 #[test]
 fn attic_forced_resolves_synchronously_when_not_interactive() {
-    let session = enter(attic::CODE, false);
+    let session = enter(&attic::CODE, false);
     // Flag off: no suspend, the Move comes straight back to the turn menu.
     session.assert_at_turn_menu(INV);
     assert_eq!(
@@ -85,7 +85,7 @@ fn attic_forced_resolves_synchronously_when_not_interactive() {
 
 #[test]
 fn cellar_forced_acknowledges_before_damage_when_interactive() {
-    let paused = enter(cellar::CODE, true); // the Cellar — 1 damage
+    let paused = enter(&cellar::CODE, true); // the Cellar — 1 damage
     assert_acknowledge_at_the_location(&paused);
     assert_eq!(
         paused.state().investigators[&INV].damage(),
@@ -104,7 +104,7 @@ fn cellar_forced_acknowledges_before_damage_when_interactive() {
 
 #[test]
 fn cellar_forced_resolves_synchronously_when_not_interactive() {
-    let session = enter(cellar::CODE, false);
+    let session = enter(&cellar::CODE, false);
     // Flag off: no suspend, the Move comes straight back to the turn menu.
     session.assert_at_turn_menu(INV);
     assert_eq!(

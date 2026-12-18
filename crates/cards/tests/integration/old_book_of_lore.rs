@@ -21,8 +21,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, DeckIndex, GameStateBuilder,
-    InvestigatorId, LocationId,
+    AbilityAddress, AbilitySource, CardInstanceId, DeckIndex, GameStateBuilder, InvestigatorId,
+    LocationId,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 

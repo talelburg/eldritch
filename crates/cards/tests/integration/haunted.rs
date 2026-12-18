@@ -17,8 +17,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::modified_value::{self, ModifiedQuantity, ReadContext};
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, DiscardPile, GameState, GameStateBuilder, InvestigatorId, LocationId, ModifierTarget,
-    Owner, SkillKind, Zone,
+    DiscardPile, GameState, GameStateBuilder, InvestigatorId, LocationId, ModifierTarget, Owner,
+    SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, TestSession};
 
@@ -84,11 +84,11 @@ fn drawn_from_the_deck_it_lands_in_the_drawers_threat_area() {
     let session = draw_haunted();
     session.assert_at_turn_menu(BEARER);
     let inv = &session.state().investigators[&BEARER];
-    assert!(!inv.hand.iter().any(|c| c.as_str() == haunted::CODE));
+    assert!(!inv.hand.contains(&haunted::CODE));
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == haunted::CODE)
+        .find(|c| c.code == haunted::CODE)
         .expect("Haunted is in the threat area");
     assert_eq!(placed.owner, Owner::Investigator(BEARER));
 }
@@ -129,7 +129,7 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::ThreatArea, to: DiscardPile::Investigator(BEARER) }
-            if code.as_str() == haunted::CODE
+            if *code == haunted::CODE
     );
     for kind in SKILLS {
         assert_eq!(skill(state, BEARER, kind), 3, "{kind:?}");

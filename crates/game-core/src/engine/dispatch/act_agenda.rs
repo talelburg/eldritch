@@ -496,7 +496,7 @@ mod advance_act_tests {
             .unwrap()
             .clues = 2;
         assert!(
-            !round_end_advance_affordable(&state, "HALL"),
+            !round_end_advance_affordable(&state, &CardCode::new("HALL")),
             "2 < 3 → not affordable"
         );
         state
@@ -505,7 +505,7 @@ mod advance_act_tests {
             .unwrap()
             .clues = 3;
         assert!(
-            round_end_advance_affordable(&state, "HALL"),
+            round_end_advance_affordable(&state, &CardCode::new("HALL")),
             "3 >= 3 → affordable"
         );
     }
@@ -520,7 +520,7 @@ mod advance_act_tests {
             .with_act_deck([objective_act("_objective_act")])
             .build();
         assert!(
-            !round_end_advance_affordable(&state, "HALL"),
+            !round_end_advance_affordable(&state, &CardCode::new("HALL")),
             "no clue objective → no round-end spend, however many clues"
         );
     }

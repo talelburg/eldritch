@@ -34,7 +34,7 @@ use game_core::state::{
 use game_core::test_support::{self, doom, seat, BoardLookup as _, Seat, Share, TestSession};
 
 /// Rise of the Ghouls (doom 7), then They're Getting Out! (doom 10).
-const AGENDAS: [&str; 2] = [rise_of_the_ghouls::CODE, theyre_getting_out::CODE];
+const AGENDAS: [CardCode; 2] = [rise_of_the_ghouls::CODE, theyre_getting_out::CODE];
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);

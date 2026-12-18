@@ -358,10 +358,7 @@ mod tests {
         // codes only. No LocationId is minted for a room until it enters play,
         // and no CardInstanceId for Lita until she is put into play.
         assert_eq!(
-            s.set_aside_cards
-                .iter()
-                .map(|c| c.as_str().to_owned())
-                .collect::<Vec<_>>(),
+            s.set_aside_cards,
             [
                 codes::HALLWAY,
                 attic::CODE,
@@ -404,7 +401,7 @@ mod tests {
     #[test]
     fn act_three_advances_on_objective_not_clues() {
         let s = setup();
-        assert_eq!(s.act_deck[2].code.as_str(), what_have_you_done::CODE);
+        assert_eq!(s.act_deck[2].code, what_have_you_done::CODE);
         assert_eq!(
             s.act_deck[2].printed_clues, None,
             "01110 advances on Ghoul-Priest-defeat, not clues"
@@ -419,7 +416,7 @@ mod tests {
     #[test]
     fn setup_seeds_act_and_agenda_decks_ending_in_their_terminal_cards() {
         let s = setup();
-        let act_codes: Vec<_> = s.act_deck.iter().map(|a| a.code.as_str()).collect();
+        let act_codes: Vec<_> = s.act_deck.iter().map(|a| a.code.clone()).collect();
         assert_eq!(
             act_codes,
             [trapped::CODE, the_barrier::CODE, what_have_you_done::CODE]
@@ -437,7 +434,7 @@ mod tests {
         // guide's Resolution 1, the house burning — is the card's own assertion,
         // in `cards::what_have_you_done`.
 
-        let agenda_codes: Vec<_> = s.agenda_deck.iter().map(|a| a.code.as_str()).collect();
+        let agenda_codes: Vec<_> = s.agenda_deck.iter().map(|a| a.code.clone()).collect();
         assert_eq!(
             agenda_codes,
             [
@@ -492,9 +489,9 @@ mod tests {
     #[test]
     fn setup_assembles_encounter_deck_from_the_six_sets() {
         let state = setup();
-        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut counts: BTreeMap<&CardCode, usize> = BTreeMap::new();
         for code in &state.encounter_deck {
-            *counts.entry(code.as_str()).or_default() += 1;
+            *counts.entry(code).or_default() += 1;
         }
         let expected = [
             (codes::FLESH_EATER, 1usize),
@@ -513,7 +510,7 @@ mod tests {
         let mut total = 0;
         for (code, qty) in expected {
             assert_eq!(
-                counts.get(code).copied().unwrap_or(0),
+                counts.get(&code).copied().unwrap_or(0),
                 qty,
                 "count of {code}"
             );

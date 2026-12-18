@@ -59,11 +59,11 @@ const HERE: LocationId = LocationId(101);
 /// per-investigator attack loop (the `BeforeInvestigatorAttacked` player
 /// window auto-skips — Guard Dog has no zero-action ability — so the loop runs
 /// inline and suspends on the soak reaction window).
-fn soak_state(assets: &[&str], damage: u8, enemies: Vec<StagedEnemy>) -> GameState {
+fn soak_state(assets: &[CardCode], damage: u8, enemies: Vec<StagedEnemy>) -> GameState {
     let investigator = seat(1)
         .at(HERE)
         .harm(damage, 0)
-        .in_play(assets.iter().copied())
+        .in_play(assets.iter().cloned())
         // A deck with cards left in it. The Upkeep draw these cases cascade
         // through otherwise draws from an empty deck, whose penalty is 1
         // horror — which offers Guard Dog's 1 printed sanity the soak,

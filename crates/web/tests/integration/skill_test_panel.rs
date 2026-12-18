@@ -41,7 +41,7 @@ const HERE: LocationId = LocationId(10);
 const ROLAND: &str = "01001";
 const MAGNIFYING_GLASS: &str = "01030";
 const LUCKY: &str = "01080";
-const PERCEPTION: &str = "01090";
+const PERCEPTION: CardCode = CardCode::from_static("01090");
 const GUTS: &str = "01089";
 const ROTTING_REMAINS: &str = "01163";
 

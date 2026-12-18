@@ -103,7 +103,7 @@ fn discard_asset_instance(cx: &mut NativeCx, instance: CardInstanceId) -> Engine
 
 #[cfg(test)]
 mod tests {
-    use game_core::state::{CardCode, GameStateBuilder};
+    use game_core::state::GameStateBuilder;
     use game_core::test_support::{self, seat};
 
     use crate::impls::machete;

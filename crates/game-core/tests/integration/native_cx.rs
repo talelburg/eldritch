@@ -25,7 +25,7 @@ use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget, R
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    self, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
+    self, CardCode, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
 };
 use game_core::test_support::{
     act, agenda, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, Share, TestSession,
@@ -53,7 +53,7 @@ const DEFEAT_SELF_THEN_READ: &str = "test:defeat-self-then-read";
 /// An ally with 2 health, so a deal of damage asks where its point goes.
 const SOAKER: &str = "_ncx_soaker";
 /// A code no set-aside zone holds.
-const NOT_SET_ASIDE: &str = "_ncx_not_set_aside";
+const NOT_SET_ASIDE: CardCode = CardCode::from_static("_ncx_not_set_aside");
 
 /// The two locations the natives offer as a choice.
 const NEAR: LocationId = LocationId(10);
@@ -200,7 +200,7 @@ fn harm_then_doom(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 /// turns out invalid only when it runs.
 fn harm_then_bad_entry(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     let dealt = cx.deal_harm(ctx.controller, 1, 0);
-    let _entered = cx.put_set_aside_card_into_play(NOT_SET_ASIDE, None, Owner::EncounterDeck);
+    let _entered = cx.put_set_aside_card_into_play(&NOT_SET_ASIDE, None, Owner::EncounterDeck);
     dealt
 }
 
@@ -521,7 +521,7 @@ fn a_deferred_exit_that_turns_out_invalid_rejects_the_apply_and_rolls_back() {
 
     let reason = session.expect_rejected();
     assert!(
-        reason.contains(NOT_SET_ASIDE),
+        reason.contains(NOT_SET_ASIDE.as_str()),
         "the rejection names the card: {reason}"
     );
     assert_eq!(

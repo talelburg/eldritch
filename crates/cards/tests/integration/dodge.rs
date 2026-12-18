@@ -19,9 +19,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::{Event, LapseReason};
-use game_core::state::{
-    CardCode, CardInPlay, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Owner,
-};
+use game_core::state::{CardInPlay, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Owner};
 use game_core::test_support::{self, seat, AnyKind, Seat, StagedEnemy, TestSession};
 use game_core::{assert_event, assert_no_event};
 
@@ -295,7 +293,7 @@ fn dodge_lapses_when_dissonant_voices_arrives_before_the_pick() {
     assert_event!(
         events,
         Event::ReactionOptionLapsed { investigator, code, reason: LapseReason::PlayBanned }
-            if *investigator == INV && code.as_str() == dodge::CODE
+            if *investigator == INV && *code == dodge::CODE
     );
     assert_no_event!(events, Event::PlayCommenced { .. });
     assert_event!(
@@ -349,7 +347,7 @@ fn dodge_lapses_as_out_of_scope_once_its_holder_leaves_the_attacked_location() {
     assert_event!(
         resurfaced.events(),
         Event::ReactionOptionLapsed { investigator, code, reason: LapseReason::OutOfScope }
-            if *investigator == dodger && code.as_str() == dodge::CODE
+            if *investigator == dodger && *code == dodge::CODE
     );
     assert_no_event!(resurfaced.events(), Event::PlayCommenced { .. });
 }

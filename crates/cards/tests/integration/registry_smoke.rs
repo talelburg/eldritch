@@ -6,7 +6,6 @@
 
 use cards::codes;
 use cards::impls::{cover_up, holy_rosary, the_necronomicon};
-use game_core::state::CardCode;
 
 #[test]
 fn cover_up_is_a_weakness() {

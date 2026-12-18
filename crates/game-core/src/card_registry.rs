@@ -636,7 +636,10 @@ mod tests {
 
     /// A layer serving one card's metadata and record.
     fn fake_registry() -> CardRegistry {
-        const RECORDS: &[CardRecord] = &[CardRecord::new("TEST1", fake_abilities)];
+        const RECORDS: &[CardRecord] = &[CardRecord::new(
+            CardCode::from_static("TEST1"),
+            fake_abilities,
+        )];
         CardRegistry::EMPTY
             .with_records(RECORDS)
             .with_metadata(MetadataSource::Slice(Vec::leak(vec![fake_metadata()])))
@@ -676,14 +679,14 @@ mod tests {
     #[test]
     fn a_record_s_front_abilities_are_its_front_fn_s() {
         assert_eq!(
-            CardRecord::new("TEST1", fake_abilities).front_abilities(),
+            CardRecord::new("TEST1".into(), fake_abilities).front_abilities(),
             fake_abilities()
         );
     }
 
     #[test]
     fn a_record_with_no_front_has_no_front_abilities() {
-        assert!(CardRecord::bare("TEST1")
+        assert!(CardRecord::bare("TEST1".into())
             .back(fake_abilities)
             .front_abilities()
             .is_empty());

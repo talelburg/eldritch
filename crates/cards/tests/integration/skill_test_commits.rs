@@ -32,7 +32,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// single-`Numeric(0)` chaos bag (so the token-modifier contribution is
 /// always 0), started into an Intellect-vs-5 plain skill test. The session
 /// rests at its commit window.
-fn test_with_hand(hand: &[&str]) -> TestSession {
+fn test_with_hand(hand: &[CardCode]) -> TestSession {
     // Cards for the draw-skills' success draws to land on. Without them the
     // draw hits an empty deck, which applies the deck-out horror —
     // irrelevant noise for tests about icon contributions.
@@ -40,7 +40,7 @@ fn test_with_hand(hand: &[&str]) -> TestSession {
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
-                .hand(hand.iter().copied())
+                .hand(hand.iter().cloned())
                 .deck(["spare-1", "spare-2", "spare-3"]),
         )
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -50,7 +50,7 @@ fn test_with_hand(hand: &[&str]) -> TestSession {
 }
 
 /// [`test_with_hand`], committing `commit`.
-fn commit_from(hand: &[&str], commit: &[&str]) -> TestSession {
+fn commit_from(hand: &[CardCode], commit: &[CardCode]) -> TestSession {
     test_with_hand(hand).commit(commit)
 }
 

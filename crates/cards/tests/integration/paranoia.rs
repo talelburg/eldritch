@@ -11,7 +11,7 @@ use cards::impls::{holy_rosary, paranoia};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
-use game_core::state::{CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
+use game_core::state::{DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Zone};
 use game_core::test_support::{location, seat, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
 
@@ -48,13 +48,13 @@ fn drawn_with_the_draw_action_it_discards_every_resource() {
     assert_no_event!(session.events(), Event::ResourcesPaid { .. });
     assert_event_sequence!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == paranoia::CODE,
+        Event::CardRevealed { code, .. } if *code == paranoia::CODE,
         Event::ResourcesDiscarded { investigator, amount: 5 } if *investigator == INV,
         Event::CardDiscarded {
             code,
             from: Zone::Deck,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == paranoia::CODE && *to == INV,
+        } if *code == paranoia::CODE && *to == INV,
     );
 }
 
@@ -70,7 +70,7 @@ fn drawn_in_upkeep_it_leaves_exactly_the_upkeep_resource() {
     assert_eq!(inv.discard, vec![paranoia::CODE]);
     assert_event_sequence!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == paranoia::CODE,
+        Event::CardRevealed { code, .. } if *code == paranoia::CODE,
         Event::ResourcesDiscarded { amount: 5, .. },
         Event::ResourcesGained { amount: 1, .. },
     );

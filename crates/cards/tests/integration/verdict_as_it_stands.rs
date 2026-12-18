@@ -52,8 +52,8 @@ fn read(session: &TestSession) -> (i8, i8) {
 }
 
 /// [`read`], with `further` counted as committed.
-fn previewing(session: &TestSession, further: &[&str]) -> (i8, i8) {
-    let further: Vec<CardCode> = further.iter().map(|&code| CardCode::new(code)).collect();
+fn previewing(session: &TestSession, further: &[CardCode]) -> (i8, i8) {
+    let further: Vec<CardCode> = further.to_vec();
     let verdict = verdict_as_it_stands(session.state(), TEST_REGISTRIES.cards, &further)
         .expect("a test is in flight");
     (verdict.total, verdict.difficulty)

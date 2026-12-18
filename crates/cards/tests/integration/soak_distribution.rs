@@ -15,7 +15,8 @@ use game_core::action::InputResponse;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{HarmAmount, InputKind, OptionId, OptionTarget};
 use game_core::state::{
-    Assignment, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
+    Assignment, CardCode, ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId,
 };
 use game_core::test_support::{
     self, enemy, location, seat, BoardLookup as _, CardSetup, SeatCard, Share, TestSession,
@@ -55,15 +56,15 @@ fn with_priest<C: Into<SeatCard>>(in_play: impl IntoIterator<Item = C>) -> GameS
 
 /// The Ghoul Priest's attack of opportunity on Roland, who controls `in_play`
 /// and takes the draw action, up to the first prompt it asks.
-fn attacked(in_play: &[&str]) -> TestSession {
-    with_priest(in_play.iter().copied())
+fn attacked(in_play: &[CardCode]) -> TestSession {
+    with_priest(in_play.iter().cloned())
         .session()
         .take(&TurnAction::Draw { investigator: INV })
 }
 
 /// Roland taking `damage` with `in_play`, up to the first prompt it asks.
-fn dealt(in_play: &[&str], damage: u8) -> TestSession {
-    with_priest(in_play.iter().copied())
+fn dealt(in_play: &[CardCode], damage: u8) -> TestSession {
+    with_priest(in_play.iter().cloned())
         .session()
         .take_damage(INV, damage)
 }

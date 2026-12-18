@@ -28,8 +28,8 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, DiscardPile, Enemy, EnemyId, GameStateBuilder,
-    InvestigatorId, LocationId, Owner, Zone,
+    AbilityAddress, AbilitySource, DiscardPile, Enemy, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId, Owner, Zone,
 };
 use game_core::test_support::{enemy, location, seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
@@ -48,7 +48,7 @@ fn the_enforcer(session: &TestSession) -> &Enemy {
         .state()
         .enemies
         .values()
-        .filter(|e| e.code.as_str() == mob_enforcer::CODE);
+        .filter(|e| e.code == mob_enforcer::CODE);
     let enforcer = found.next().expect("Mob Enforcer is in play");
     assert!(found.next().is_none(), "one Mob Enforcer");
     enforcer
@@ -133,7 +133,7 @@ fn drawn_in_upkeep_it_spawns_engaged_with_its_bearer() {
     assert_event!(
         session.events(),
         Event::EnemySpawned { code, engaged_with, .. }
-            if code.as_str() == mob_enforcer::CODE && *engaged_with == Some(BEARER)
+            if *code == mob_enforcer::CODE && *engaged_with == Some(BEARER)
     );
 }
 
@@ -170,7 +170,7 @@ fn the_parley_spends_4_resources_and_discards_it_to_its_bearers_discard() {
             code,
             from: Zone::Enemy,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == mob_enforcer::CODE && *to == BEARER
+        } if *code == mob_enforcer::CODE && *to == BEARER
     );
     assert_no_event!(session.events(), Event::EnemyDefeated { .. });
     assert_no_event!(session.events(), Event::EnemyDisengaged { .. });

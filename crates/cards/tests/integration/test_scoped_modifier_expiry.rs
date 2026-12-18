@@ -29,7 +29,7 @@ use game_core::assert_event_count;
 use game_core::engine::EngineOutcome;
 use game_core::event::Event;
 use game_core::state::{
-    ChaosToken, GameState, GameStateBuilder, InvestigatorId, Lifetime, LocationId,
+    CardCode, ChaosToken, GameState, GameStateBuilder, InvestigatorId, Lifetime, LocationId,
     MythosPhaseFrame, MythosResume, Phase, RecordedModifier, SkillTestId, Status,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Share, TestSession};
@@ -47,14 +47,14 @@ const ANOTHER_TEST: SkillTestId = SkillTestId(99);
 /// of the encounter deck and a rigged `Numeric(-2)` token. The seeded row for
 /// [`THE_TEST`] is in force while it runs: agility 3 + 1 − 2 = 2 vs difficulty
 /// 3 → fail by 1 → 1 damage.
-fn board(damage: u8, soakers: &[&str]) -> GameState {
+fn board(damage: u8, soakers: &[CardCode]) -> GameState {
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .at(HERE)
                 .harm(damage, 0)
-                .in_play(soakers.iter().copied()),
+                .in_play(soakers.iter().cloned()),
         )
         .with_location(location(HERE))
         .with_phase(Phase::Mythos)

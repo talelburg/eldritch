@@ -91,10 +91,10 @@ fn evidence_in_hand() -> OptionTarget {
 /// How many times `events` contains a [`ReactionOptionLapsed`] for `code`.
 ///
 /// [`ReactionOptionLapsed`]: Event::ReactionOptionLapsed
-fn lapse_count(events: &[Event], code: &str) -> usize {
+fn lapse_count(events: &[Event], code: &CardCode) -> usize {
     events
         .iter()
-        .filter(|e| matches!(e, Event::ReactionOptionLapsed { code: c, .. } if c.as_str() == code))
+        .filter(|e| matches!(e, Event::ReactionOptionLapsed { code: c, .. } if c == code))
         .count()
 }
 
@@ -112,9 +112,7 @@ fn play_one_of_two_evidence(window: TestSession) -> TestSession {
 fn evidence_plays(events: &[Event]) -> usize {
     events
         .iter()
-        .filter(
-            |e| matches!(e, Event::PlayCommenced { code, .. } if code.as_str() == evidence::CODE),
-        )
+        .filter(|e| matches!(e, Event::PlayCommenced { code, .. } if *code == evidence::CODE))
         .count()
 }
 
@@ -149,27 +147,21 @@ fn a_second_evidence_is_withdrawn_once_the_first_empties_the_wallet() {
     assert_event!(
         events,
         Event::ReactionOptionLapsed { code, reason: LapseReason::CostUnpayable, investigator }
-            if code.as_str() == evidence::CODE && *investigator == INV
+            if *code == evidence::CODE && *investigator == INV
     );
-    assert_eq!(lapse_count(events, evidence::CODE), 1);
+    assert_eq!(lapse_count(events, &evidence::CODE), 1);
 
     // The wallet paid exactly the one cost it could afford, the unplayed copy is
     // still in hand, and only one clue moved.
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.resources, 0, "1 - cost 1 = 0, and nothing further");
     assert_eq!(
-        inv.hand
-            .iter()
-            .filter(|c| c.as_str() == evidence::CODE)
-            .count(),
+        inv.hand.iter().filter(|c| **c == evidence::CODE).count(),
         1,
         "the unaffordable copy stays in hand",
     );
     assert_eq!(
-        inv.discard
-            .iter()
-            .filter(|c| c.as_str() == evidence::CODE)
-            .count(),
+        inv.discard.iter().filter(|c| **c == evidence::CODE).count(),
         1,
     );
     assert_eq!(inv.clues, 1);
@@ -211,9 +203,9 @@ fn evidence_is_withdrawn_when_rolands_reaction_takes_the_last_clue() {
     assert_event!(
         events,
         Event::ReactionOptionLapsed { code, reason: LapseReason::NoStateChange, investigator }
-            if code.as_str() == evidence::CODE && *investigator == INV
+            if *code == evidence::CODE && *investigator == INV
     );
-    assert_eq!(lapse_count(events, evidence::CODE), 1);
+    assert_eq!(lapse_count(events, &evidence::CODE), 1);
     // Roland's clue moved; Evidence! never resolved.
     assert_no_event!(events, Event::PlayCommenced { .. });
     assert_no_event!(events, Event::ResourcesPaid { .. });
@@ -223,7 +215,7 @@ fn evidence_is_withdrawn_when_rolands_reaction_takes_the_last_clue() {
     assert_eq!(inv.clues, 1);
     assert_eq!(inv.resources, 5, "Evidence! was never paid for");
     assert!(
-        inv.hand.iter().any(|c| c.as_str() == evidence::CODE),
+        inv.hand.contains(&evidence::CODE),
         "Evidence! stays in hand",
     );
     assert!(inv.discard.is_empty());
@@ -246,12 +238,12 @@ fn a_still_payable_second_evidence_is_not_withdrawn() {
     let session = first.pick(evidence_in_hand());
     session.assert_at_turn_menu(INV);
 
-    assert_eq!(lapse_count(session.events(), evidence::CODE), 0);
+    assert_eq!(lapse_count(session.events(), &evidence::CODE), 0);
     assert_eq!(evidence_plays(session.events()), 2);
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.resources, 0, "2 - two costs of 1 = 0");
     assert_eq!(inv.clues, 2);
-    assert!(!inv.hand.iter().any(|c| c.as_str() == evidence::CODE));
+    assert!(!inv.hand.contains(&evidence::CODE));
     assert_eq!(session.state().locations[&HERE].clues, 0);
 }
 
@@ -311,7 +303,7 @@ fn a_lone_evidence_still_opens_and_resolves_its_window() {
     // window. Same board as the wallet test with one copy and a full wallet.
     let opened = defeat_the_enemy(after_defeat_board(2, |inv| inv.hand([evidence::CODE])));
     assert_eq!(opened.offered_at(&evidence_in_hand()), 1);
-    assert_eq!(lapse_count(opened.events(), evidence::CODE), 0);
+    assert_eq!(lapse_count(opened.events(), &evidence::CODE), 0);
 
     let session = opened.pick(evidence_in_hand());
     session.assert_at_turn_menu(INV);
@@ -366,7 +358,7 @@ fn rolands_reaction_lapses_as_usage_limit_reached_once_its_limit_is_used() {
     assert_event!(
         resurfaced.events(),
         Event::ReactionOptionLapsed { code, reason: LapseReason::UsageLimitReached, investigator }
-            if code.as_str() == roland_banks::CODE && *investigator == INV
+            if *code == roland_banks::CODE && *investigator == INV
     );
     assert_no_event!(resurfaced.events(), Event::CluePlaced { .. });
 }
@@ -383,7 +375,7 @@ fn rolands_reaction_lapses_as_not_active_once_he_is_eliminated() {
     assert_event!(
         resurfaced.events(),
         Event::ReactionOptionLapsed { code, reason: LapseReason::NotActive, investigator }
-            if code.as_str() == roland_banks::CODE && *investigator == INV
+            if *code == roland_banks::CODE && *investigator == INV
     );
     assert_no_event!(resurfaced.events(), Event::CluePlaced { .. });
 }

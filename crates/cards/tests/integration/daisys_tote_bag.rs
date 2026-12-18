@@ -36,11 +36,11 @@ fn session_with(seat: Seat) -> TestSession {
         .session()
 }
 
-fn codes_in_play(session: &TestSession) -> Vec<&str> {
+fn codes_in_play(session: &TestSession) -> Vec<CardCode> {
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .map(|c| c.code.as_str())
+        .map(|c| c.code.clone())
         .collect()
 }
 
@@ -78,7 +78,7 @@ fn four_hand_tomes_fit_with_the_tote_bag_in_play_and_a_fifth_does_not() {
     let tomes: Vec<_> = session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .filter(|c| c.code.as_str() != daisys_tote_bag::CODE)
+        .filter(|c| c.code != daisys_tote_bag::CODE)
         .map(|c| Some(OptionTarget::CardInstance(c.instance_id)))
         .collect();
     let session = session.play(INV, medical_texts::CODE);
@@ -186,7 +186,7 @@ fn the_necronomicon_in_the_threat_area_counts_against_hand_capacity() {
     assert_eq!(
         inv.threat_area
             .iter()
-            .map(|c| c.code.as_str())
+            .map(|c| c.code.clone())
             .collect::<Vec<_>>(),
         vec![the_necronomicon::CODE]
     );

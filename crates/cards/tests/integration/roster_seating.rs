@@ -142,19 +142,19 @@ fn seated_investigator_carries_its_card_code() {
 
 /// Seat Roland 01001 with `deck` under [`REGISTRIES`], asserting the
 /// seating is refused with state unchanged, and return the reason.
-fn refused_reason(deck: &[&str]) -> String {
+fn refused_reason(deck: &[CardCode]) -> String {
     for code in [
         codes::UNIMPLEMENTED_SHOTGUN,
         codes::UNIMPLEMENTED_HOT_STREAK,
     ] {
         assert!(
-            !cards::REGISTRY.is_playable(&CardCode::new(code)),
+            !cards::REGISTRY.is_playable(&code),
             "{code} is implemented now; pick another unimplemented card"
         );
     }
     let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
-        deck: deck.iter().map(|c| CardCode::new(*c)).collect(),
+        deck: deck.to_vec(),
         random_basic_weaknesses: 0,
     }];
     let state = GameStateBuilder::new().with_registries(REGISTRIES).build();
@@ -177,7 +177,7 @@ fn refused_reason(deck: &[&str]) -> String {
 fn refuses_a_deck_with_an_unimplemented_card_and_names_it() {
     let reason = refused_reason(&[magnifying_glass::CODE, codes::UNIMPLEMENTED_SHOTGUN]);
     assert!(
-        reason.contains(codes::UNIMPLEMENTED_SHOTGUN),
+        reason.contains(codes::UNIMPLEMENTED_SHOTGUN.as_str()),
         "reason names {}: {reason}",
         codes::UNIMPLEMENTED_SHOTGUN
     );
@@ -192,17 +192,19 @@ fn refuses_a_deck_with_two_unimplemented_cards_and_names_both() {
         codes::UNIMPLEMENTED_SHOTGUN,
     ]);
     assert!(
-        reason.contains(codes::UNIMPLEMENTED_SHOTGUN),
+        reason.contains(codes::UNIMPLEMENTED_SHOTGUN.as_str()),
         "reason names {}: {reason}",
         codes::UNIMPLEMENTED_SHOTGUN
     );
     assert!(
-        reason.contains(codes::UNIMPLEMENTED_HOT_STREAK),
+        reason.contains(codes::UNIMPLEMENTED_HOT_STREAK.as_str()),
         "reason names {}: {reason}",
         codes::UNIMPLEMENTED_HOT_STREAK
     );
     assert_eq!(
-        reason.matches(codes::UNIMPLEMENTED_SHOTGUN).count(),
+        reason
+            .matches(codes::UNIMPLEMENTED_SHOTGUN.as_str())
+            .count(),
         1,
         "a repeated code is named once: {reason}"
     );
@@ -229,12 +231,12 @@ fn rejects_unknown_code() {
 
 /// One roster entry per `(investigator, deck)` pick, with no random basic
 /// weaknesses.
-fn roster_of(picks: &[(&str, &[&str])]) -> Vec<RosterEntry> {
+fn roster_of(picks: &[(CardCode, &[CardCode])]) -> Vec<RosterEntry> {
     picks
         .iter()
-        .map(|&(investigator, deck)| RosterEntry {
-            investigator: CardCode::new(investigator),
-            deck: deck.iter().map(|&code| CardCode::new(code)).collect(),
+        .map(|(investigator, deck)| RosterEntry {
+            investigator: investigator.clone(),
+            deck: deck.to_vec(),
             random_basic_weaknesses: 0,
         })
         .collect()
@@ -261,14 +263,14 @@ fn refused_roster(roster: &[RosterEntry], registries: Registries) -> String {
 /// One code named twice is one investigator chosen twice.
 #[test]
 fn rejects_the_same_investigator_code_twice() {
-    let roster = roster_of(&[(TEST_INV, &[]), (TEST_INV, &[])]);
+    let roster = roster_of(&[(TEST_INV.into(), &[]), (TEST_INV.into(), &[])]);
     let reason = refused_roster(&roster, TEST_REGISTRIES);
     assert!(reason.contains(TEST_INV), "reason names the code: {reason}");
 }
 
 /// Two synthetic printings of one investigator: distinct codes, one name.
-const PRINTING_A: &str = "_TEST_TWIN_A";
-const PRINTING_B: &str = "_TEST_TWIN_B";
+const PRINTING_A: CardCode = CardCode::from_static("_TEST_TWIN_A");
+const PRINTING_B: CardCode = CardCode::from_static("_TEST_TWIN_B");
 
 /// The binary's one mock: [`PRINTING_A`] and [`PRINTING_B`], both named
 /// "Twin Investigator". The corpus has no two investigator codes sharing a
@@ -297,7 +299,7 @@ fn rejects_two_printings_of_the_same_investigator() {
     let roster = roster_of(&[(PRINTING_A, &[]), (PRINTING_B, &[])]);
     let reason = refused_roster(&roster, twin_printings());
     assert!(
-        reason.contains(PRINTING_A) && reason.contains(PRINTING_B),
+        reason.contains(PRINTING_A.as_str()) && reason.contains(PRINTING_B.as_str()),
         "reason names both codes: {reason}"
     );
 }
@@ -320,7 +322,8 @@ fn reports_a_repeated_investigator_before_an_unimplemented_card() {
     ]);
     let reason = refused_roster(&roster, REGISTRIES);
     assert!(
-        reason.contains(roland_banks::CODE) && !reason.contains(codes::UNIMPLEMENTED_SHOTGUN),
+        reason.contains(roland_banks::CODE.as_str())
+            && !reason.contains(codes::UNIMPLEMENTED_SHOTGUN.as_str()),
         "reason names the repeat, not the card: {reason}"
     );
 }

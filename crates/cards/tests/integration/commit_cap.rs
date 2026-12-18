@@ -23,13 +23,13 @@ fn at_commit_window(copies: usize) -> TestSession {
 }
 
 /// [`at_commit_window`], holding `hand`.
-fn at_commit_window_holding(hand: &[&str]) -> TestSession {
+fn at_commit_window_holding(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         // A card for Guts' success draw to land on. Without it the draw hits
         // an empty deck, which applies the deck-out horror —
         // irrelevant noise for a test about the commit cap.
-        .with_seat(seat(1).hand(hand.iter().copied()).deck(["spare-1"]))
+        .with_seat(seat(1).hand(hand.iter().cloned()).deck(["spare-1"]))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session()

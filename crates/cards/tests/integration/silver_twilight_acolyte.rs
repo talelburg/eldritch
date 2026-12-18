@@ -33,7 +33,7 @@ use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, Enemy, EnemyId, GameStateBuilder, InvestigatorId,
+    ChaosBag, ChaosToken, DiscardPile, Enemy, EnemyId, GameStateBuilder, InvestigatorId,
     LocationId, Owner, SkillKind, Zone,
 };
 use game_core::test_support::{enemy, location, seat, Printed, StagedEnemy, TestSession};
@@ -50,7 +50,7 @@ fn spawned_acolyte(session: &TestSession) -> &Enemy {
         .state()
         .enemies
         .values()
-        .filter(|e| e.code.as_str() == silver_twilight_acolyte::CODE);
+        .filter(|e| e.code == silver_twilight_acolyte::CODE);
     let acolyte = acolytes.next().expect("the Acolyte is in play");
     assert!(acolytes.next().is_none(), "one Acolyte");
     acolyte
@@ -90,8 +90,7 @@ fn drawn_by_the_draw_action_it_spawns_engaged_with_its_bearer() {
     assert!(
         !session.state().investigators[&bearer]
             .hand
-            .iter()
-            .any(|c| c.as_str() == silver_twilight_acolyte::CODE),
+            .contains(&silver_twilight_acolyte::CODE),
         "it does not sit in hand"
     );
     let acolyte = spawned_acolyte(&session);
@@ -310,7 +309,7 @@ fn defeated_in_a_two_investigator_game_it_goes_to_its_bearers_discard() {
             code,
             from: Zone::Enemy,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == silver_twilight_acolyte::CODE && *to == bearer,
+        } if *code == silver_twilight_acolyte::CODE && *to == bearer,
     );
 }
 

@@ -24,7 +24,7 @@ const HERE: LocationId = LocationId(20);
 /// What's Going On?! (01105), doom 3, then Rise of the Ghouls (01106), doom
 /// 7, then They're Getting Out! (01107), doom 10 — The Gathering's agenda
 /// deck (`data/arkhamdb-snapshot/pack/core/core_encounter.json`).
-const AGENDAS: [(&str, u8); 3] = [
+const AGENDAS: [(CardCode, u8); 3] = [
     (whats_going_on::CODE, 3),
     (rise_of_the_ghouls::CODE, 7),
     (theyre_getting_out::CODE, 10),
@@ -34,7 +34,7 @@ const AGENDAS: [(&str, u8); 3] = [
 /// after step 4.4's draw, so no card is drawn into hand — with agenda
 /// `AGENDAS[index]` current and one doom short of its threshold, and
 /// `encounter_deck` on the encounter deck, top first.
-fn ending_the_round_on(index: usize, lead: Seat, encounter_deck: &[&str]) -> GameState {
+fn ending_the_round_on(index: usize, lead: Seat, encounter_deck: &[CardCode]) -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
@@ -43,7 +43,7 @@ fn ending_the_round_on(index: usize, lead: Seat, encounter_deck: &[&str]) -> Gam
         .with_agenda_deck(AGENDAS.map(|(code, _)| code))
         .with_current_agenda(index)
         .with_agenda_doom(AGENDAS[index].1 - 1)
-        .with_encounter_deck(encounter_deck.iter().copied())
+        .with_encounter_deck(encounter_deck.iter().cloned())
         .build()
 }
 
@@ -148,7 +148,7 @@ fn agenda_01106_reverse_digs_until_a_ghoul_and_the_lead_draws_it() {
     let ghoul = state
         .enemies
         .values()
-        .find(|e| e.code.as_str() == codes::GHOUL_MINION)
+        .find(|e| e.code == codes::GHOUL_MINION)
         .expect("the dug-up Ghoul enemy (01160) spawned");
     assert_eq!(
         ghoul.current_location,

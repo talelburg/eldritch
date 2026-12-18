@@ -289,7 +289,7 @@ fn a_confirm_is_headed_as_a_confirm() {
 
 /// Setup's mulligan, [`INV`] asked first, with Guts and Overpower in hand and
 /// `deck` as their deck, top first.
-fn mulliganing(deck: &[&str]) -> LiveGame {
+fn mulliganing(deck: &[CardCode]) -> LiveGame {
     live_at(
         &GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
@@ -298,7 +298,7 @@ fn mulliganing(deck: &[&str]) -> LiveGame {
                 seat(1)
                     .at(HERE)
                     .hand([guts::CODE, overpower::CODE])
-                    .deck(deck.iter().copied()),
+                    .deck(deck.iter().cloned()),
             )
             .with_seat(seat(2).at(HERE).hand([guts::CODE]).deck([guts::CODE]))
             .with_mulligan_remaining([INV, INV2])

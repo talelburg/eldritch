@@ -15,8 +15,8 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, PromptNature};
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInstanceId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, UseKind,
+    AbilityAddress, AbilitySource, CardInstanceId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, UseKind,
 };
 use game_core::test_support::{self, seat, uses, BoardLookup as _, Seat, TestSession};
 
@@ -58,7 +58,7 @@ fn supplies(state: &GameState) -> Option<u8> {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == first_aid::CODE)
+        .find(|c| c.code == first_aid::CODE)
         .map(|c| c.uses.get(&UseKind::Supplies).copied().unwrap_or(0))
 }
 

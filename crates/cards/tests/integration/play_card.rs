@@ -25,7 +25,7 @@ use game_core::state::{
 use game_core::test_support::{self, location, seat, Seat, TestSession};
 use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
 
-const UNKNOWN_CODE: &str = "99999";
+const UNKNOWN_CODE: CardCode = CardCode::from_static("99999");
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(101);
@@ -38,8 +38,8 @@ const PLAY_FIRST: TurnAction = TurnAction::PlayCard {
 };
 
 /// Investigator 1 at the Study, holding `hand`.
-fn holding(hand: &[&str]) -> Seat {
-    seat(1).at(HERE).hand(hand.iter().copied())
+fn holding(hand: &[CardCode]) -> Seat {
+    seat(1).at(HERE).hand(hand.iter().cloned())
 }
 
 /// A one-investigator scenario at `investigator`'s turn menu, at the Study,
@@ -55,7 +55,7 @@ fn play_board(investigator: Seat, clues: u8) -> TestSession {
 
 /// A one-investigator scenario at the controller's turn menu, at a clueless
 /// Study, with `hand` already in hand.
-fn play_state(hand: &[&str]) -> TestSession {
+fn play_state(hand: &[CardCode]) -> TestSession {
     play_board(holding(hand), 0)
 }
 
@@ -96,7 +96,7 @@ fn play_holy_rosary_emits_card_played_and_lands_in_play() {
         result.events,
         1,
         Event::PlayCommenced { investigator, code }
-            if *investigator == INV && code.as_str() == holy_rosary::CODE
+            if *investigator == INV && *code == holy_rosary::CODE
     );
     assert_no_event!(result.events, Event::CardDiscarded { .. });
 }
@@ -186,7 +186,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     assert_event_count!(
         result.events,
         1,
-        Event::PlayCommenced { code, .. } if code.as_str() == working_a_hunch::CODE
+        Event::PlayCommenced { code, .. } if *code == working_a_hunch::CODE
     );
     assert_event_count!(
         result.events,
@@ -197,7 +197,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
         result.events,
         1,
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && code.as_str() == working_a_hunch::CODE
+            if *investigator == INV && *code == working_a_hunch::CODE
     );
 
     // Ordering: PlayCommenced < CluePlaced < CardDiscarded. Matters
@@ -239,10 +239,7 @@ fn play_unknown_card_code_is_rejected() {
     let result = play_off_menu(play_state(&[UNKNOWN_CODE])).finish();
     assert!(result.events.is_empty());
     // Hand untouched.
-    assert_eq!(
-        result.state.investigators[&INV].hand,
-        vec![CardCode::new(UNKNOWN_CODE)],
-    );
+    assert_eq!(result.state.investigators[&INV].hand, vec![UNKNOWN_CODE],);
 }
 
 #[test]

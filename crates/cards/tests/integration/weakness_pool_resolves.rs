@@ -45,15 +45,15 @@ const STUDY_ID: LocationId = LocationId(10);
 /// two each. With the dealt weakness that is five cards, so the opening hand
 /// draws every one of them, sets the weakness aside (setup step 8), and the
 /// mulligan's close shuffles it back as the deck's only card.
-const DECK: [&str; 4] = [
+const DECK: [CardCode; 4] = [
     guts::CODE,
     guts::CODE,
     unexpected_courage::CODE,
     unexpected_courage::CODE,
 ];
 
-const THREAT_AREA_WEAKNESSES: [&str; 3] = [haunted::CODE, psychosis::CODE, hypochondria::CODE];
-const ENEMY_WEAKNESSES: [&str; 3] = [
+const THREAT_AREA_WEAKNESSES: [CardCode; 3] = [haunted::CODE, psychosis::CODE, hypochondria::CODE];
+const ENEMY_WEAKNESSES: [CardCode; 3] = [
     mob_enforcer::CODE,
     silver_twilight_acolyte::CODE,
     stubborn_detective::CODE,
@@ -79,7 +79,7 @@ fn board(seed: u64) -> GameState {
 fn seated(seed: u64) -> (TestSession, CardCode) {
     let roster = [RosterEntry {
         investigator: roland_banks::CODE,
-        deck: DECK.iter().map(|c| CardCode::new(*c)).collect(),
+        deck: DECK.to_vec(),
         random_basic_weaknesses: 1,
     }];
     let session = seat_roster(board(seed), &roster, REGISTRIES, None);
@@ -100,7 +100,7 @@ fn draw(session: TestSession, dealt: &CardCode) -> TestSession {
     let session = session.take(&TurnAction::Draw {
         investigator: BEARER,
     });
-    if dealt.as_str() == amnesia::CODE {
+    if *dealt == amnesia::CODE {
         session.pick(OptionTarget::HandCard {
             investigator: BEARER,
             hand_index: 0,
@@ -115,12 +115,12 @@ fn assert_resolved(seed: u64, session: &TestSession, dealt: &CardCode) {
     session.assert_at_turn_menu(BEARER);
     let state = session.state();
     let inv = &state.investigators[&BEARER];
-    let code = dealt.as_str();
+    let code = dealt;
     assert!(
         !inv.hand.contains(dealt),
         "seed {seed}: {code} left the hand"
     );
-    if code == amnesia::CODE {
+    if *code == amnesia::CODE {
         // Kept one of the four skills and discarded the other three, then
         // Amnesia itself.
         assert_eq!(inv.hand.len(), 1, "seed {seed}: Amnesia keeps one card");
@@ -130,16 +130,16 @@ fn assert_resolved(seed: u64, session: &TestSession, dealt: &CardCode) {
             "seed {seed}: three skills and Amnesia"
         );
         assert_eq!(inv.discard.last(), Some(dealt), "seed {seed}");
-    } else if code == paranoia::CODE {
+    } else if *code == paranoia::CODE {
         assert_eq!(inv.discard, vec![dealt.clone()], "seed {seed}");
-    } else if THREAT_AREA_WEAKNESSES.contains(&code) {
+    } else if THREAT_AREA_WEAKNESSES.contains(code) {
         let placed = inv
             .threat_area
             .iter()
             .find(|c| &c.code == dealt)
             .unwrap_or_else(|| panic!("seed {seed}: {code} is in the threat area"));
         assert_eq!(placed.owner, Owner::Investigator(BEARER));
-    } else if ENEMY_WEAKNESSES.contains(&code) {
+    } else if ENEMY_WEAKNESSES.contains(code) {
         let enemy = state
             .enemies
             .values()

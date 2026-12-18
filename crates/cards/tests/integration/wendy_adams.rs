@@ -69,7 +69,7 @@ fn willpower_test(
     wendy: impl Into<Seat<AnyKind>>,
     bag: impl IntoIterator<Item = ChaosToken>,
     difficulty: i8,
-    commit: &[&str],
+    commit: &[CardCode],
 ) -> TestSession {
     TestSession::new(board(wendy, bag).build(), TEST_REGISTRIES)
         .test_skill(INV, SkillKind::Willpower, difficulty)

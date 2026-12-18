@@ -87,9 +87,7 @@ fn board_build(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     for code in [codes::HALLWAY].into_iter().chain(OTHER_ROOMS) {
         if !cx
             .state()
-            .set_aside_cards
-            .iter()
-            .any(|c| *c == code)
+            .set_aside_cards.contains(&code)
         {
             return EngineOutcome::Rejected {
                 reason: format!("01108 board-build: {code} is not set aside").into(),

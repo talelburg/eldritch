@@ -65,8 +65,8 @@ fn board(investigator: Seat) -> TestSession {
         .session()
 }
 
-fn codes(codes: &[&str]) -> Vec<CardCode> {
-    codes.iter().copied().map(CardCode::new).collect()
+fn codes(codes: &[CardCode]) -> Vec<CardCode> {
+    codes.to_vec()
 }
 
 #[test]

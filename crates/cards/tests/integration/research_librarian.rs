@@ -23,14 +23,14 @@ const HERE: LocationId = LocationId(10);
 
 /// Board: the active investigator's turn at `HERE`, with Research Librarian
 /// in hand and `deck` as their deck.
-fn board(deck: &[&str]) -> TestSession {
+fn board(deck: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .at(HERE)
                 .hand([research_librarian::CODE])
-                .deck(deck.iter().copied()),
+                .deck(deck.iter().cloned()),
         )
         .with_location(location(HERE))
         .open_turn(INV)

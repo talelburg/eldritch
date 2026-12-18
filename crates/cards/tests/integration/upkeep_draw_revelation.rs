@@ -53,13 +53,13 @@ fn upkeep_draw_of_cover_up_does_not_panic_and_cedes_to_the_drive_loop() {
 
     let inv = &session.state().investigators[&INV];
     assert!(
-        !inv.hand.iter().any(|c| c.as_str() == cover_up::CODE),
+        !inv.hand.contains(&cover_up::CODE),
         "Cover Up must not stay in hand — it is revealed on the Upkeep 4.4 draw",
     );
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == cover_up::CODE)
+        .find(|c| c.code == cover_up::CODE)
         .expect("Cover Up should be in the threat area after the Upkeep draw resolves");
     assert_eq!(
         placed.clues, 3,
@@ -67,7 +67,7 @@ fn upkeep_draw_of_cover_up_does_not_panic_and_cedes_to_the_drive_loop() {
     );
     assert_event!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == cover_up::CODE
+        Event::CardRevealed { code, .. } if *code == cover_up::CODE
     );
 
     // Upkeep completed, so the EndTurn cascade was not rejected: it advanced

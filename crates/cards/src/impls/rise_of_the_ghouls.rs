@@ -104,7 +104,7 @@ fn reverse(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 #[cfg(test)]
 mod tests {
-    use game_core::state::CardCode;
+    
 
     use crate::codes;
     use crate::impls::whats_going_on;

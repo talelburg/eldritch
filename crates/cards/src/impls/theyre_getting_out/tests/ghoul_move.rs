@@ -34,9 +34,9 @@ fn no_parlor_in_play_moves_nothing_and_does_not_reject() {
     // The star map without its Parlor.
     let mut state = GameStateBuilder::new()
         .with_registries(crate::TEST_REGISTRIES)
-        .with_location(gathering_location(HALL, codes::HALLWAY, &[ATTIC, CELLAR], false))
-        .with_location(gathering_location(ATTIC, attic::CODE, &[HALL], false))
-        .with_location(gathering_location(CELLAR, cellar::CODE, &[HALL], false))
+        .with_location(gathering_location(HALL, &codes::HALLWAY, &[ATTIC, CELLAR], false))
+        .with_location(gathering_location(ATTIC, &attic::CODE, &[HALL], false))
+        .with_location(gathering_location(CELLAR, &cellar::CODE, &[HALL], false))
         .with_enemy(ghoul(1, ATTIC))
         .build();
     let events = run_done(&mut state, move_ghouls_toward_parlor);
@@ -89,11 +89,11 @@ fn detour_board(ghoul: StagedEnemy<Printed>, barricaded: &[LocationId]) -> GameS
     };
     GameStateBuilder::new()
         .with_registries(crate::TEST_REGISTRIES)
-        .with_location(loc(HALL, codes::HALLWAY, &[ATTIC, PARLOR]))
-        .with_location(loc(ATTIC, attic::CODE, &[HALL, STUDY]))
-        .with_location(loc(CELLAR, cellar::CODE, &[STUDY, PARLOR]))
-        .with_location(loc(PARLOR, parlor::CODE, &[HALL, CELLAR]))
-        .with_location(loc(STUDY, codes::STUDY, &[ATTIC, CELLAR]))
+        .with_location(loc(HALL, &codes::HALLWAY, &[ATTIC, PARLOR]))
+        .with_location(loc(ATTIC, &attic::CODE, &[HALL, STUDY]))
+        .with_location(loc(CELLAR, &cellar::CODE, &[STUDY, PARLOR]))
+        .with_location(loc(PARLOR, &parlor::CODE, &[HALL, CELLAR]))
+        .with_location(loc(STUDY, &codes::STUDY, &[ATTIC, CELLAR]))
         .with_enemy(ghoul)
         .build()
 }

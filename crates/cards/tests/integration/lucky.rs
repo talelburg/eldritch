@@ -39,7 +39,7 @@ const HERE: LocationId = LocationId(10);
 /// Investigator 1 at a shroud-4 Study, intellect `intellect`, 5 resources,
 /// `hand` in hand and Rabbit's Foot in play, on their turn, with a lone `token`
 /// in the bag.
-fn board(intellect: i8, hand: &[&str], token: ChaosToken) -> TestSession {
+fn board(intellect: i8, hand: &[CardCode], token: ChaosToken) -> TestSession {
     let study = test_support::location(HERE).shroud(4).clues(3);
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -48,7 +48,7 @@ fn board(intellect: i8, hand: &[&str], token: ChaosToken) -> TestSession {
                 .at(HERE)
                 .skill(SkillKind::Intellect, intellect)
                 .resources(5)
-                .hand(hand.iter().copied())
+                .hand(hand.iter().cloned())
                 .deck([leather_coat::CODE])
                 .in_play([rabbits_foot::CODE]),
         )
@@ -58,10 +58,10 @@ fn board(intellect: i8, hand: &[&str], token: ChaosToken) -> TestSession {
         .session()
 }
 
-fn in_hand(code: &str) -> OptionTarget {
+fn in_hand(code: &CardCode) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(code),
+        code: code.clone(),
     }
 }
 
@@ -71,11 +71,11 @@ fn investigate(session: TestSession) -> TestSession {
         .commit(&[])
 }
 
-fn copies_in_hand(session: &TestSession, code: &str) -> usize {
+fn copies_in_hand(session: &TestSession, code: &CardCode) -> usize {
     session.state().investigators[&INV]
         .hand
         .iter()
-        .filter(|c| **c == CardCode::new(code))
+        .filter(|c| **c == code.clone())
         .count()
 }
 
@@ -88,7 +88,7 @@ fn turning_a_failure_into_a_success_means_no_after_failure_card_sees_it() {
         ChaosToken::Numeric(0),
     ));
     assert_eq!(
-        window.offered_at(&in_hand(lucky::CODE)),
+        window.offered_at(&in_hand(&lucky::CODE)),
         1,
         "{:?}",
         window.prompt()
@@ -100,7 +100,7 @@ fn turning_a_failure_into_a_success_means_no_after_failure_card_sees_it() {
         "Rabbit's Foot is an after-cell card"
     );
 
-    let done = window.pick(in_hand(lucky::CODE));
+    let done = window.pick(in_hand(&lucky::CODE));
     done.assert_at_turn_menu(INV);
     assert_no_event!(done.events(), Event::SkillTestFailed { .. });
     assert_event!(
@@ -113,7 +113,7 @@ fn turning_a_failure_into_a_success_means_no_after_failure_card_sees_it() {
         "the investigation succeeded"
     );
     assert_eq!(
-        copies_in_hand(&done, look_what_i_found::CODE),
+        copies_in_hand(&done, &look_what_i_found::CODE),
         1,
         "never offered"
     );
@@ -135,7 +135,7 @@ fn its_bonus_applies_to_whichever_skill_is_tested() {
     let window = board(3, &[lucky::CODE], ChaosToken::Numeric(0))
         .test_skill(INV, SkillKind::Willpower, 4)
         .commit(&[]);
-    let done = window.pick(in_hand(lucky::CODE));
+    let done = window.pick(in_hand(&lucky::CODE));
     done.assert_at_turn_menu(INV);
     assert_event!(
         done.events(),
@@ -163,20 +163,20 @@ fn it_is_not_offered_when_another_investigator_would_fail() {
         session.events(),
         Event::SkillTestFailed { investigator, by: 1, .. } if *investigator == OTHER
     );
-    assert_eq!(copies_in_hand(&session, lucky::CODE), 1, "never played");
+    assert_eq!(copies_in_hand(&session, &lucky::CODE), 1, "never played");
 }
 
 #[test]
 fn after_an_automatic_failure_it_changes_nothing() {
     let window = investigate(board(3, &[lucky::CODE], ChaosToken::AutoFail));
     assert_eq!(
-        window.offered_at(&in_hand(lucky::CODE)),
+        window.offered_at(&in_hand(&lucky::CODE)),
         1,
         "{:?}",
         window.prompt()
     );
 
-    let after = window.pick(in_hand(lucky::CODE));
+    let after = window.pick(in_hand(&lucky::CODE));
     assert_no_event!(after.events(), Event::SkillTestSucceeded { .. });
     assert_event!(
         after.events(),
@@ -186,7 +186,7 @@ fn after_an_automatic_failure_it_changes_nothing() {
             ..
         }
     );
-    assert_eq!(copies_in_hand(&after, lucky::CODE), 0, "Lucky! was played");
+    assert_eq!(copies_in_hand(&after, &lucky::CODE), 0, "Lucky! was played");
     let foot = after.state().card(INV, rabbits_foot::CODE);
     assert_eq!(
         after.offered_at(&foot),
@@ -203,7 +203,7 @@ fn its_bonus_is_folded_before_the_clamp_at_zero() {
     let window = board(4, &[lucky::CODE], ChaosToken::Numeric(-8))
         .test_skill(INV, SkillKind::Intellect, 2)
         .commit(&[]);
-    let after = window.pick(in_hand(lucky::CODE));
+    let after = window.pick(in_hand(&lucky::CODE));
     assert_no_event!(after.events(), Event::SkillTestSucceeded { .. });
     assert_event!(
         after.events(),
@@ -223,25 +223,25 @@ fn two_can_be_played_while_the_test_still_fails() {
         .test_skill(INV, SkillKind::Intellect, 6)
         .commit(&[]);
     assert_eq!(
-        window.offered_at(&in_hand(lucky::CODE)),
+        window.offered_at(&in_hand(&lucky::CODE)),
         2,
         "{:?}",
         window.prompt()
     );
 
-    let window = window.pick_nth_at(in_hand(lucky::CODE), 0);
+    let window = window.pick_nth_at(in_hand(&lucky::CODE), 0);
     assert_eq!(
-        window.offered_at(&in_hand(lucky::CODE)),
+        window.offered_at(&in_hand(&lucky::CODE)),
         1,
         "{:?}",
         window.prompt()
     );
 
-    let done = window.pick(in_hand(lucky::CODE));
+    let done = window.pick(in_hand(&lucky::CODE));
     done.assert_at_turn_menu(INV);
     assert_no_event!(done.events(), Event::SkillTestFailed { .. });
     assert_event!(done.events(), Event::SkillTestSucceeded { margin: 1, .. });
-    assert_eq!(copies_in_hand(&done, lucky::CODE), 0);
+    assert_eq!(copies_in_hand(&done, &lucky::CODE), 0);
 }
 
 #[test]
@@ -252,13 +252,13 @@ fn a_second_is_withdrawn_once_the_first_has_made_the_test_succeed() {
         .test_skill(INV, SkillKind::Intellect, 4)
         .commit(&[]);
     assert_eq!(
-        window.offered_at(&in_hand(lucky::CODE)),
+        window.offered_at(&in_hand(&lucky::CODE)),
         2,
         "{:?}",
         window.prompt()
     );
 
-    let done = window.pick_nth_at(in_hand(lucky::CODE), 0);
+    let done = window.pick_nth_at(in_hand(&lucky::CODE), 0);
     done.assert_at_turn_menu(INV);
     assert_event!(done.events(), Event::SkillTestSucceeded { margin: 1, .. });
     assert_event!(
@@ -266,7 +266,7 @@ fn a_second_is_withdrawn_once_the_first_has_made_the_test_succeed() {
         Event::ReactionOptionLapsed { code, .. } if *code == lucky::CODE
     );
     assert_eq!(
-        copies_in_hand(&done, lucky::CODE),
+        copies_in_hand(&done, &lucky::CODE),
         1,
         "the second stays in hand"
     );
@@ -286,18 +286,18 @@ fn a_bonus_that_leaves_the_test_failing_narrows_the_margin_after_cells_read() {
         &[lucky::CODE, look_what_i_found::CODE],
         ChaosToken::Numeric(0),
     ));
-    assert_eq!(window.offered_at(&in_hand(look_what_i_found::CODE)), 0);
+    assert_eq!(window.offered_at(&in_hand(&look_what_i_found::CODE)), 0);
 
-    let after = window.pick(in_hand(lucky::CODE));
+    let after = window.pick(in_hand(&lucky::CODE));
     assert_event_count!(after.events(), 1, Event::SkillTestFailed { .. });
     assert_event!(after.events(), Event::SkillTestFailed { by: 2, .. });
     assert_eq!(
-        after.offered_at(&in_hand(look_what_i_found::CODE)),
+        after.offered_at(&in_hand(&look_what_i_found::CODE)),
         1,
         "{:?}",
         after.prompt()
     );
-    let done = after.pick(in_hand(look_what_i_found::CODE));
+    let done = after.pick(in_hand(&look_what_i_found::CODE));
     assert_eq!(done.state().investigators[&INV].clues, 2);
 }
 
@@ -308,7 +308,7 @@ fn it_is_not_offered_after_the_test_has_failed() {
     // Rabbit’s Foot".
     let window = investigate(board(3, &[lucky::CODE], ChaosToken::Numeric(0)));
     assert_eq!(
-        window.offered_at(&in_hand(lucky::CODE)),
+        window.offered_at(&in_hand(&lucky::CODE)),
         1,
         "{:?}",
         window.prompt()
@@ -319,7 +319,7 @@ fn it_is_not_offered_after_the_test_has_failed() {
     let foot = after.state().card(INV, rabbits_foot::CODE);
     assert_eq!(after.offered_at(&foot), 1, "{:?}", after.prompt());
     assert_eq!(
-        after.offered_at(&in_hand(lucky::CODE)),
+        after.offered_at(&in_hand(&lucky::CODE)),
         0,
         "{:?}",
         after.prompt()
@@ -327,5 +327,5 @@ fn it_is_not_offered_after_the_test_has_failed() {
 
     let done = after.pick(foot);
     done.assert_at_turn_menu(INV);
-    assert_eq!(copies_in_hand(&done, lucky::CODE), 1, "never played");
+    assert_eq!(copies_in_hand(&done, &lucky::CODE), 1, "never played");
 }

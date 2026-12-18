@@ -39,7 +39,7 @@ use cards::impls::{
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
 use game_core::state::{
-    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, Status,
+    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, Status,
 };
 use game_core::test_support::{self, seat, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
@@ -50,7 +50,7 @@ const HERE: LocationId = LocationId(1);
 /// `investigator` (holding Drawn to the Flame, at `HERE` with `clues` clues on
 /// it) at their open turn, with `deck` on the encounter deck and `discard` in
 /// the encounter discard, top first, and an auto-fail chaos bag.
-fn board(investigator: Seat, clues: u8, deck: &[&str], discard: &[&str]) -> TestSession {
+fn board(investigator: Seat, clues: u8, deck: &[CardCode], discard: &[CardCode]) -> TestSession {
     let here = test_support::location(HERE).clues(clues);
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -58,8 +58,8 @@ fn board(investigator: Seat, clues: u8, deck: &[&str], discard: &[&str]) -> Test
         .with_seat(investigator.at(HERE).hand([drawn_to_the_flame::CODE]))
         .open_turn(INV)
         .with_chaos_bag(ChaosBag::new([ChaosToken::AutoFail]))
-        .with_encounter_deck(deck.iter().copied())
-        .with_encounter_discard(discard.iter().copied())
+        .with_encounter_deck(deck.iter().cloned())
+        .with_encounter_discard(discard.iter().cloned())
         .session()
 }
 
@@ -82,11 +82,11 @@ fn the_drawn_card_resolves_before_two_clues_are_discovered() {
     let events = session.events();
     let revealed = position(events, |e| {
         matches!(e, Event::CardRevealed { investigator, code, .. }
-            if *investigator == INV && code.as_str() == dissonant_voices::CODE)
+            if *investigator == INV && *code == dissonant_voices::CODE)
     });
     let revelation = position(
         events,
-        |e| matches!(e, Event::CardEnteredThreatArea { code, .. } if code.as_str() == dissonant_voices::CODE),
+        |e| matches!(e, Event::CardEnteredThreatArea { code, .. } if *code == dissonant_voices::CODE),
     );
     let discovered = position(
         events,

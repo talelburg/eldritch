@@ -46,11 +46,11 @@ const ATTACKER: EnemyId = EnemyId(7);
 
 /// Investigator 1 at `HERE` with Heirloom in play, `hand` in hand, 5
 /// resources, and a one-card deck for Heirloom to draw from.
-fn agnes(hand: &[&str]) -> Seat {
+fn agnes(hand: &[CardCode]) -> Seat {
     seat(1)
         .at(HERE)
         .in_play([heirloom_of_hyperborea::CODE])
-        .hand(hand.iter().copied())
+        .hand(hand.iter().cloned())
         .resources(5)
         .deck([guts::CODE])
 }

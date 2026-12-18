@@ -53,7 +53,7 @@ fn armed(combat: i8) -> Seat {
 
 /// Activate Switchblade's Fight against the lone engaged enemy, committing
 /// `commit`, back to the turn menu.
-fn attack(session: TestSession, commit: &[&str]) -> TestSession {
+fn attack(session: TestSession, commit: &[CardCode]) -> TestSession {
     let session = session.activate(INV, switchblade::CODE, 0).commit(commit);
     session.assert_at_turn_menu(INV);
     session

@@ -45,12 +45,12 @@ const HERE: LocationId = LocationId(10);
 
 /// Investigator 1 at `HERE` with Scavenging in play, intellect `intellect`,
 /// and `discard` as their discard pile, bottom first.
-fn scavenger(intellect: i8, discard: &[&str]) -> Seat {
+fn scavenger(intellect: i8, discard: &[CardCode]) -> Seat {
     seat(1)
         .at(HERE)
         .skill(SkillKind::Intellect, intellect)
         .in_play([scavenging::CODE])
-        .discard(discard.iter().copied())
+        .discard(discard.iter().cloned())
 }
 
 fn board(investigator: Seat) -> TestSession {
@@ -63,7 +63,7 @@ fn board(investigator: Seat) -> TestSession {
         .session()
 }
 
-fn investigate(session: TestSession, commit: &[&str]) -> TestSession {
+fn investigate(session: TestSession, commit: &[CardCode]) -> TestSession {
     session
         .take(&TurnAction::Investigate { investigator: INV })
         .commit(commit)
@@ -77,8 +77,8 @@ fn discarded(index: u8) -> OptionTarget {
     }
 }
 
-fn codes(cards: &[&str]) -> Vec<CardCode> {
-    cards.iter().map(|c| CardCode::new(*c)).collect()
+fn codes(cards: &[CardCode]) -> Vec<CardCode> {
+    cards.to_vec()
 }
 
 fn exhausted(session: &TestSession) -> bool {
@@ -127,7 +127,7 @@ fn succeeding_by_two_offers_scavenging_and_takes_the_chosen_item_to_hand() {
     assert_event!(
         done.events(),
         Event::CardAddedToHandFromDiscard { investigator, code }
-            if *investigator == INV && code.as_str() == knife::CODE
+            if *investigator == INV && *code == knife::CODE
     );
 }
 

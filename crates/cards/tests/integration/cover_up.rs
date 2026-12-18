@@ -42,7 +42,7 @@ fn cover_up_clues(state: &GameState) -> u8 {
     state.investigators[&INV]
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == cover_up::CODE)
+        .find(|c| c.code == cover_up::CODE)
         .expect("Cover Up is in the threat area")
         .clues
 }
@@ -74,15 +74,12 @@ fn revelation_puts_cover_up_in_threat_area_with_three_clues() {
     let placed: Vec<_> = state.investigators[&INV]
         .threat_area
         .iter()
-        .filter(|c| c.code.as_str() == cover_up::CODE)
+        .filter(|c| c.code == cover_up::CODE)
         .collect();
     assert_eq!(placed.len(), 1, "exactly one Cover Up in the threat area");
     assert_eq!(placed[0].clues, 3, "enters with 3 clues");
     assert!(
-        !state
-            .encounter_discard
-            .iter()
-            .any(|c| c.as_str() == cover_up::CODE),
+        !state.encounter_discard.contains(&cover_up::CODE),
         "persistent treachery is not auto-discarded after its Revelation"
     );
 }

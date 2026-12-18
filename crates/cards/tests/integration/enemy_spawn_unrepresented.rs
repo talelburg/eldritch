@@ -23,7 +23,8 @@
 use cards::codes;
 use cards::TEST_REGISTRIES;
 use game_core::state::{
-    GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
+    CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
+    MythosResume, Phase,
 };
 use game_core::test_support::{self, seat, TestSession};
 
@@ -36,7 +37,7 @@ const HERE: LocationId = LocationId(20);
 
 /// Mythos step 1.4: one investigator in the Study to draw, with `top` on top
 /// of the encounter deck.
-fn state_with_top_encounter(top: &str) -> GameState {
+fn state_with_top_encounter(top: &CardCode) -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
@@ -46,7 +47,7 @@ fn state_with_top_encounter(top: &str) -> GameState {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining([INV])
-        .with_encounter_deck([top])
+        .with_encounter_deck([top.clone()])
         .build()
 }
 
@@ -57,7 +58,7 @@ fn reveal_top(state: GameState) -> TestSession {
 
 #[test]
 fn acolyte_refuses_rather_than_spawning_at_the_drawers_location() {
-    let session = reveal_top(state_with_top_encounter(codes::ACOLYTE));
+    let session = reveal_top(state_with_top_encounter(&codes::ACOLYTE));
 
     let reason = session.expect_rejected();
     assert!(
@@ -80,7 +81,7 @@ fn acolyte_refuses_rather_than_spawning_at_the_drawers_location() {
 fn an_enemy_with_no_spawn_line_still_spawns_engaged_with_the_drawer() {
     // The other half of the distinction: refusing an unmodelled clause must
     // not turn the no-instruction rule into a refusal too.
-    let session = reveal_top(state_with_top_encounter(codes::GHOUL_MINION));
+    let session = reveal_top(state_with_top_encounter(&codes::GHOUL_MINION));
 
     // A card printing no Spawn line resolves normally: play runs on out of the
     // Mythos phase to the turn.

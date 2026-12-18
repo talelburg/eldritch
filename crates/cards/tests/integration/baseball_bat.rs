@@ -25,8 +25,8 @@ use cards::impls::{baseball_bat, machete};
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind, Zone,
+    ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};

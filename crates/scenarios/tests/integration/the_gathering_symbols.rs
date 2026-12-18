@@ -24,10 +24,10 @@ const HERE: LocationId = LocationId(1);
 /// `INV`'s open turn in a Gathering game at the Study `HERE`, with `ghouls`
 /// Ghoul Minions there, `in_play` in the play area, and a chaos bag holding
 /// only `token`.
-fn gathering_board(token: ChaosToken, ghouls: u8, in_play: &[&str]) -> GameState {
+fn gathering_board(token: ChaosToken, ghouls: u8, in_play: &[CardCode]) -> GameState {
     let mut builder = GameStateBuilder::new()
         .with_registries(scenarios::TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).in_play(in_play.iter().copied()))
+        .with_seat(seat(1).at(HERE).in_play(in_play.iter().cloned()))
         .with_location(location(HERE))
         .with_chaos_bag(ChaosBag::new([token]))
         .with_scenario_id(ScenarioId::new(the_gathering::ID));
@@ -402,7 +402,7 @@ fn cleared_revealed_victory_location_enters_victory_display() {
     );
     assert_event!(
         r.events,
-        Event::EnteredVictoryDisplay { code, victory: 1 } if code.as_str() == attic::CODE
+        Event::EnteredVictoryDisplay { code, victory: 1 } if *code == attic::CODE
     );
 }
 

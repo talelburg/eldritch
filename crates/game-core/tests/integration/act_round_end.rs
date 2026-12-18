@@ -15,7 +15,7 @@ use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries, Responder};
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{act, location, objective_act, seat, MockRegistry, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -32,13 +32,13 @@ const ACT_2: &str = "_round_end_act";
 /// The act after [`ACT_2`].
 const ACT_3: &str = "_round_end_next_act";
 /// The code of [`HERE`]: investigators there contribute the clues.
-const HALLWAY: &str = "_round_end_hallway";
+const HALLWAY: CardCode = CardCode::from_static("_round_end_hallway");
 
 /// The advance logic lives in the registry ([`ACT_2`]'s `When`-`RoundEnded`
 /// reaction native), so the coordinator fires it through the effect evaluator
 /// when its candidate is picked. A minimal mock registry stands in for `cards`.
 fn advance_native(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    cx.round_end_advance(ctx.controller, HALLWAY)
+    cx.round_end_advance(ctx.controller, &HALLWAY)
 }
 
 fn advance_reaction() -> Vec<Ability> {

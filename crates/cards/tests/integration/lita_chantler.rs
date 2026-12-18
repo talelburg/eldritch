@@ -67,8 +67,8 @@ use game_core::engine::modified_value::{self, ModifiedQuantity, ReadContext};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, ModifierTarget, Owner, SkillKind,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
+    InvestigatorId, LocationId, ModifierTarget, Owner, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, Share, TestSession};
 

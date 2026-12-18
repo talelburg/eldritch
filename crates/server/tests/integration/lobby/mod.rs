@@ -125,9 +125,19 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, scenario_id: &str) ->
 /// Sam's Daisy, then Tal's Roland and Agnes, every `Lobby` read on both
 /// sockets: Daisy leads, since she was picked first. Returns the last view.
 pub(crate) async fn daisy_roland_agnes(members: &mut TwoMembers) -> LobbyView {
-    take_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, daisy_walker::CODE).await;
-    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, roland_banks::CODE).await;
-    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, agnes_baker::CODE).await
+    take_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &daisy_walker::CODE,
+    )
+    .await;
+    take_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &roland_banks::CODE,
+    )
+    .await;
+    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &agnes_baker::CODE).await
 }
 
 /// Tal and Sam's lobby of The Gathering, served `registries`.
@@ -196,11 +206,11 @@ pub(crate) async fn assert_still_open(ws: &mut Client) {
 }
 
 /// Send a `Take` of `investigator` on `ws`.
-async fn take(ws: &mut Client, investigator: &str) {
+async fn take(ws: &mut Client, investigator: &CardCode) {
     common::send(
         ws,
         &ClientMessage::Take {
-            investigator: CardCode::new(investigator),
+            investigator: investigator.clone(),
         },
     )
     .await;
@@ -211,7 +221,7 @@ async fn take(ws: &mut Client, investigator: &str) {
 pub(crate) async fn take_seen_by_both(
     ws: &mut Client,
     other: &mut Client,
-    investigator: &str,
+    investigator: &CardCode,
 ) -> LobbyView {
     take(ws, investigator).await;
     let _ = recv_lobby(ws).await;
@@ -219,11 +229,11 @@ pub(crate) async fn take_seen_by_both(
 }
 
 /// Send a `MoveInSeating` of `investigator` on `ws`.
-async fn move_in_seating(ws: &mut Client, investigator: &str, direction: Direction) {
+async fn move_in_seating(ws: &mut Client, investigator: &CardCode, direction: Direction) {
     common::send(
         ws,
         &ClientMessage::MoveInSeating {
-            investigator: CardCode::new(investigator),
+            investigator: investigator.clone(),
             direction,
         },
     )
@@ -231,11 +241,11 @@ async fn move_in_seating(ws: &mut Client, investigator: &str, direction: Directi
 }
 
 /// Send a `SetLead` of `investigator` on `ws`.
-async fn set_lead(ws: &mut Client, investigator: &str) {
+async fn set_lead(ws: &mut Client, investigator: &CardCode) {
     common::send(
         ws,
         &ClientMessage::SetLead {
-            investigator: CardCode::new(investigator),
+            investigator: investigator.clone(),
         },
     )
     .await;
@@ -250,16 +260,16 @@ async fn recv_refusal(ws: &mut Client) -> LobbyRefusal {
 }
 
 /// A view's picks as `(investigator, account)`, in seating order.
-fn seating(view: &LobbyView) -> Vec<(&str, AccountId)> {
+fn seating(view: &LobbyView) -> Vec<(CardCode, AccountId)> {
     view.picks
         .iter()
-        .map(|pick| (pick.investigator.as_str(), pick.account))
+        .map(|pick| (pick.investigator.clone(), pick.account))
         .collect()
 }
 
 /// The lead a view names, by card code.
-fn lead(view: &LobbyView) -> Option<&str> {
-    view.lead.as_ref().map(CardCode::as_str)
+fn lead(view: &LobbyView) -> Option<CardCode> {
+    view.lead.clone()
 }
 
 #[tokio::test]

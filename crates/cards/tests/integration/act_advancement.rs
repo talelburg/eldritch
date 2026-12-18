@@ -17,7 +17,8 @@ use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
-    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    CardCode, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId,
 };
 use game_core::test_support::{self, seat, Seat, TestSession};
 
@@ -49,8 +50,10 @@ fn act3_state(
 /// with `damage` on it, one short of its printed health, and a Fight (combat
 /// 4 against a printed fight of at most 4, a `0` token, committing nothing)
 /// deals the last one.
-fn defeat(code: &str, damage: u8) -> TestSession {
-    let enemy = test_support::enemy(FOE).as_card(code).damage(damage);
+fn defeat(code: &CardCode, damage: u8) -> TestSession {
+    let enemy = test_support::enemy(FOE)
+        .as_card(code.clone())
+        .damage(damage);
     let session = TestSession::new(
         act3_state(seat(1).at(HERE).skill(SkillKind::Combat, 4), |b| {
             b.with_enemy(enemy.engaged_with(INV))
@@ -73,7 +76,7 @@ fn defeat(code: &str, damage: u8) -> TestSession {
 /// prompt its reverse suspends on.
 fn defeat_the_ghoul_priest() -> TestSession {
     // The Ghoul Priest: fight 4, 5 health per investigator.
-    defeat(codes::GHOUL_PRIEST, 4)
+    defeat(&codes::GHOUL_PRIEST, 4)
 }
 
 /// Regression for #775: the printed reverse offers both resolution points,
@@ -188,7 +191,7 @@ fn the_objective_resolves_in_the_at_cell_of_the_defeat() {
 fn defeating_other_enemy_does_not_advance_act_3() {
     // Some other enemy, not the Ghoul Priest.
     // The Stubborn Detective: fight 3, health 2.
-    let session = defeat(stubborn_detective::CODE, 1);
+    let session = defeat(&stubborn_detective::CODE, 1);
     session.assert_at_turn_menu(INV);
     assert!(
         session.state().ending.is_none(),

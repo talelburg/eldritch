@@ -22,8 +22,8 @@ const HERE: LocationId = LocationId(10);
 
 /// Investigator 1 at an open turn in the Study, with `hand` in hand and
 /// Leather Coat in play when `coat_in_play`.
-fn board(hand: &[&str], coat_in_play: bool) -> TestSession {
-    let seat = seat(1).at(HERE).resources(5).hand(hand.iter().copied());
+fn board(hand: &[CardCode], coat_in_play: bool) -> TestSession {
+    let seat = seat(1).at(HERE).resources(5).hand(hand.iter().cloned());
     let seat = if coat_in_play {
         seat.in_play([leather_coat::CODE])
     } else {
@@ -53,7 +53,7 @@ fn a_second_leather_coat_displaces_the_first_from_the_body_slot() {
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::InPlay, to: DiscardPile::Investigator(i) }
-            if *i == INV && code.as_str() == leather_coat::CODE
+            if *i == INV && *code == leather_coat::CODE
     );
 }
 

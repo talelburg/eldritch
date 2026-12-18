@@ -32,12 +32,12 @@ fn ghoul(id: u32, at: LocationId) -> StagedEnemy<Printed> {
 /// enemy's compelled step into it is blocked.
 fn gathering_location(
     id: LocationId,
-    code: &str,
+    code: &CardCode,
     connections: &[LocationId],
     barricaded: bool,
 ) -> StagedLocation<Printed> {
     let location = test_support::location(id)
-        .as_card(code)
+        .as_card(code.clone())
         .connections(connections.to_vec());
     if barricaded {
         // A seat cannot place a location attachment, so its id is named here.
@@ -59,10 +59,10 @@ fn star_board_barricading(builder: GameStateBuilder, barricaded: &[LocationId]) 
         gathering_location(id, code, connections, barricaded.contains(&id))
     };
     builder
-        .with_location(loc(HALL, codes::HALLWAY, &[ATTIC, CELLAR, PARLOR]))
-        .with_location(loc(ATTIC, attic::CODE, &[HALL]))
-        .with_location(loc(CELLAR, cellar::CODE, &[HALL]))
-        .with_location(loc(PARLOR, parlor::CODE, &[HALL]))
+        .with_location(loc(HALL, &codes::HALLWAY, &[ATTIC, CELLAR, PARLOR]))
+        .with_location(loc(ATTIC, &attic::CODE, &[HALL]))
+        .with_location(loc(CELLAR, &cellar::CODE, &[HALL]))
+        .with_location(loc(PARLOR, &parlor::CODE, &[HALL]))
         .build()
 }
 

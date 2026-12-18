@@ -71,7 +71,7 @@ fn warded(n: u32) -> Seat {
 /// the board. Rests at the first drawer's encounter-draw prompt.
 fn mythos_draw_with(
     seats: Vec<impl Into<Seat<AnyKind>>>,
-    encounter: &[&str],
+    encounter: &[CardCode],
     edit: impl FnOnce(GameStateBuilder) -> GameStateBuilder,
 ) -> TestSession {
     let ids: Vec<InvestigatorId> = (1..=seats.len())
@@ -91,11 +91,11 @@ fn mythos_draw_with(
         .with_mythos_draw_remaining(ids);
     edit(builder)
         .with_agenda_deck([whats_going_on::CODE])
-        .with_encounter_deck(encounter.iter().copied())
+        .with_encounter_deck(encounter.iter().cloned())
         .session()
 }
 
-fn mythos_draw(seats: Vec<impl Into<Seat<AnyKind>>>, encounter: &[&str]) -> TestSession {
+fn mythos_draw(seats: Vec<impl Into<Seat<AnyKind>>>, encounter: &[CardCode]) -> TestSession {
     mythos_draw_with(seats, encounter, |builder| builder)
 }
 
@@ -201,9 +201,7 @@ fn drawing_a_weakness_treachery_does_not_offer_ward() {
         "Ward was never played"
     );
     assert!(
-        inv.threat_area
-            .iter()
-            .any(|c| c.code.as_str() == cover_up::CODE),
+        inv.threat_area.iter().any(|c| c.code == cover_up::CODE),
         "its Revelation resolved",
     );
 }

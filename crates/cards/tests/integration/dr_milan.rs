@@ -11,8 +11,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId,
-    LocationId, Owner, SkillKind,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId,
+    Owner, SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, StagedLocation, TestSession};
 

@@ -56,7 +56,7 @@ const STUDY_ID: LocationId = LocationId(1);
 /// corpus rather than transcribed, so a snapshot refresh cannot silently
 /// invalidate the "the agenda never advances" premise above — and
 /// `encounter_deck` as the encounter deck.
-fn drawing(encounter_deck: &[&str]) -> TestSession {
+fn drawing(encounter_deck: &[CardCode]) -> TestSession {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(STUDY_ID).as_card(codes::STUDY))
@@ -67,7 +67,7 @@ fn drawing(encounter_deck: &[&str]) -> TestSession {
         })
         .with_mythos_draw_remaining([INV])
         .with_agenda_deck([rise_of_the_ghouls::CODE])
-        .with_encounter_deck(encounter_deck.iter().copied())
+        .with_encounter_deck(encounter_deck.iter().cloned())
         .with_starting_location(STUDY_ID)
         .build();
     TestSession::new(state, TEST_REGISTRIES)

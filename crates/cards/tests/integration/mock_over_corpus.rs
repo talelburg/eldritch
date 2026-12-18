@@ -36,8 +36,8 @@ fn a_mock_over_the_corpus_serves_a_real_card_and_a_probe() {
 
     let rosary = holy_rosary::CODE;
     assert_eq!(
-        cards.metadata_for(&rosary).map(|meta| meta.code.as_str()),
-        Some(holy_rosary::CODE),
+        cards.metadata_for(&rosary).map(|meta| &meta.code),
+        Some(&holy_rosary::CODE),
         "the real card's metadata falls through to the corpus"
     );
     assert_eq!(

@@ -4,7 +4,6 @@
 
 use cards::impls::{machete, parlor, whats_going_on};
 use cards::TEST_REGISTRIES;
-use game_core::state::CardCode;
 
 /// Agenda 01105 ("What's Going On?!") flips to "A Lapse in Time", whose
 /// reverse text starts the discard/horror choice. Confirms both back fields

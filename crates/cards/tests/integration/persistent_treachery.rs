@@ -35,7 +35,7 @@ const FOG_ATTACHMENT: CardInstanceId = CardInstanceId(1);
 /// The investigators `seats` at `HERE` at Mythos step 1.4, each about to draw
 /// in seat order, with `treacheries` on top of the encounter deck in draw
 /// order and a `Numeric(0)` bag.
-fn mythos_draw(seats: Vec<Seat>, treacheries: &[&str]) -> TestSession {
+fn mythos_draw(seats: Vec<Seat>, treacheries: &[CardCode]) -> TestSession {
     let ids: Vec<InvestigatorId> = (1..=seats.len())
         .map(|n| InvestigatorId(u32::try_from(n).expect("a handful of seats")))
         .collect();
@@ -51,7 +51,7 @@ fn mythos_draw(seats: Vec<Seat>, treacheries: &[&str]) -> TestSession {
             resume: MythosResume::AfterDraws,
         })
         .with_mythos_draw_remaining(ids)
-        .with_encounter_deck(treacheries.iter().copied())
+        .with_encounter_deck(treacheries.iter().cloned())
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .session()
 }
@@ -64,8 +64,8 @@ fn at_here() -> Seat {
 /// Investigator 1 draws `treachery` at Mythos step 1.4 and reveals it,
 /// committing no cards at any skill-test commit window that opens. The
 /// Mythos phase then ends into investigator 1's turn.
-fn reveal(treachery: &str) -> TestSession {
-    let session = mythos_draw(vec![at_here()], &[treachery]).confirm();
+fn reveal(treachery: &CardCode) -> TestSession {
+    let session = mythos_draw(vec![at_here()], std::slice::from_ref(treachery)).confirm();
     session.assert_at_turn_menu(INV);
     session
 }
@@ -76,26 +76,26 @@ fn reveal(treachery: &str) -> TestSession {
 /// attaches to a location, Frozen in Fear 01164 enters the threat area.
 #[test]
 fn a_revealed_persistent_treachery_is_owned_by_the_encounter_deck() {
-    let fog = reveal(obscuring_fog::CODE);
+    let fog = reveal(&obscuring_fog::CODE);
     assert_eq!(
         fog.state().locations[&HERE].attachments[0].owner,
         Owner::EncounterDeck,
     );
 
-    let fear = reveal(frozen_in_fear::CODE);
+    let fear = reveal(&frozen_in_fear::CODE);
     let in_threat_area = &fear.state().investigators[&INV].threat_area[0];
-    assert_eq!(in_threat_area.code.as_str(), frozen_in_fear::CODE);
+    assert_eq!(in_threat_area.code, frozen_in_fear::CODE);
     assert_eq!(in_threat_area.owner, Owner::EncounterDeck);
 }
 
 #[test]
 fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
     // Reveal: attaches to the investigator's location, not discarded.
-    let revealed = reveal(obscuring_fog::CODE);
+    let revealed = reveal(&obscuring_fog::CODE);
     let state = revealed.state();
     let loc = &state.locations[&HERE];
     assert_eq!(loc.attachments.len(), 1, "Obscuring Fog attached");
-    assert_eq!(loc.attachments[0].code.as_str(), obscuring_fog::CODE);
+    assert_eq!(loc.attachments[0].code, obscuring_fog::CODE);
     assert!(
         !state.encounter_discard.contains(&obscuring_fog::CODE),
         "a persistent treachery is not auto-discarded after its Revelation",
@@ -155,7 +155,7 @@ fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
             code,
             from: Zone::LocationAttachment,
             to: DiscardPile::Encounter,
-        } if code.as_str() == obscuring_fog::CODE
+        } if *code == obscuring_fog::CODE
     );
 }
 
@@ -193,7 +193,7 @@ fn obscuring_fog_stays_when_another_location_is_investigated() {
 /// Fog attached.
 #[test]
 fn obscuring_fog_stays_after_a_test_that_is_not_an_investigation() {
-    let session = reveal(obscuring_fog::CODE)
+    let session = reveal(&obscuring_fog::CODE)
         .test_skill(INV, SkillKind::Intellect, 2)
         .commit(&[]);
 
@@ -208,10 +208,10 @@ fn obscuring_fog_stays_after_a_test_that_is_not_an_investigation() {
 
 #[test]
 fn dissonant_voices_enters_threat_area_and_discards_on_round_end() {
-    let revealed = reveal(dissonant_voices::CODE);
+    let revealed = reveal(&dissonant_voices::CODE);
     let inv = &revealed.state().investigators[&INV];
     assert_eq!(inv.threat_area.len(), 1, "Dissonant Voices in threat area");
-    assert_eq!(inv.threat_area[0].code.as_str(), dissonant_voices::CODE);
+    assert_eq!(inv.threat_area[0].code, dissonant_voices::CODE);
     assert!(!revealed
         .state()
         .encounter_discard
@@ -598,7 +598,7 @@ fn obscuring_fog_limit_one_per_location_discards_the_second_copy() {
             code,
             from: Zone::LocationAttachment,
             to: DiscardPile::Encounter,
-        } if code.as_str() == obscuring_fog::CODE
+        } if *code == obscuring_fog::CODE
     );
 }
 

@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::Phase;
+use game_core::state::{CardCode, Phase};
 use game_core::test_support;
 use protocol::live::LiveSummary;
 use protocol::{
@@ -44,11 +44,11 @@ fn now_millis() -> i64 {
 }
 
 /// An entry's investigators as `(card code, holder, lead)`, in seating order.
-fn investigators(entry: &GameEntry) -> Vec<(&str, Option<AccountId>, bool)> {
+fn investigators(entry: &GameEntry) -> Vec<(CardCode, Option<AccountId>, bool)> {
     entry
         .investigators
         .iter()
-        .map(|i| (i.investigator.as_str(), i.holder, i.lead))
+        .map(|i| (i.investigator.clone(), i.holder, i.lead))
         .collect()
 }
 
@@ -56,8 +56,18 @@ fn investigators(entry: &GameEntry) -> Vec<(&str, Option<AccountId>, bool)> {
 async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_member_of() {
     let before = now_millis();
     let mut members = lobby::tal_and_sam().await;
-    lobby::take_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, daisy_walker::CODE).await;
-    lobby::take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, roland_banks::CODE).await;
+    lobby::take_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &daisy_walker::CODE,
+    )
+    .await;
+    lobby::take_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &roland_banks::CODE,
+    )
+    .await;
     let after = now_millis();
     // A second lobby of Tal's, whose link Sam never opens.
     let tal_only = lobby::create_lobby(members.addr, TEST_ACCOUNT).await;
@@ -126,11 +136,11 @@ fn summary(entry: &GameEntry) -> &LiveSummary {
 }
 
 /// The investigators a summary waits on, as `(card code, holder, yours)`.
-fn waited(summary: &LiveSummary) -> Vec<(&str, Option<AccountId>, bool)> {
+fn waited(summary: &LiveSummary) -> Vec<(CardCode, Option<AccountId>, bool)> {
     summary
         .waiting_on
         .iter()
-        .map(|waited| (waited.card.as_str(), waited.holder, waited.yours))
+        .map(|waited| (waited.card.clone(), waited.holder, waited.yours))
         .collect()
 }
 
@@ -270,7 +280,7 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     assert_eq!(entry.creator, Some(tester));
     assert_eq!(
         investigators(entry),
-        [(test_support::TEST_INV, Some(tester), true)]
+        [(test_support::TEST_INV.into(), Some(tester), true)]
     );
     assert_eq!(entry.name(tester), Some(TEST_ACCOUNT));
     assert!(
@@ -309,7 +319,10 @@ async fn an_unresumable_game_with_no_assignment_lists_its_investigators_with_no_
         panic!("the Tester is a member of one game: {listing:?}");
     };
     assert_eq!(entry.creator, Some(tester));
-    assert_eq!(investigators(entry), [(test_support::TEST_INV, None, true)]);
+    assert_eq!(
+        investigators(entry),
+        [(test_support::TEST_INV.into(), None, true)]
+    );
     let GameEntryState::Unresumable(summary) = &entry.state else {
         panic!("expected an Unresumable entry, got {:?}", entry.state);
     };

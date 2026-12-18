@@ -80,11 +80,11 @@ fn guard_dog_damage(state: &GameState, inst: CardInstanceId) -> u8 {
         .accumulated_damage
 }
 
-fn has_in_play(state: &GameState, code: &str) -> bool {
+fn has_in_play(state: &GameState, code: &CardCode) -> bool {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|c| c.code == CardCode::new(code))
+        .any(|c| c.code == code.clone())
 }
 
 /// The Goat Spawn's stand-in: ready, **2 damage already on it** and 3 health,
@@ -147,7 +147,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         "the Goat Spawn is untouched"
     );
     assert!(
-        !has_in_play(state, automatic_45::CODE),
+        !has_in_play(state, &automatic_45::CODE),
         "\"Before resolving the playing of Roland's .45 Automatic\""
     );
 
@@ -185,7 +185,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         "Roland's reaction has not resolved yet either"
     );
     assert!(
-        !has_in_play(state, automatic_45::CODE),
+        !has_in_play(state, &automatic_45::CODE),
         "and the original action is still parked beneath all of it"
     );
 
@@ -215,7 +215,7 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
     );
     // …and only then did the action that started everything complete.
     assert!(
-        has_in_play(state, automatic_45::CODE),
+        has_in_play(state, &automatic_45::CODE),
         "\"Finally […] Roland is able to put his .45 Automatic into play\""
     );
 

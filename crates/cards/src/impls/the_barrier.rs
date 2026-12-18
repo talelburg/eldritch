@@ -208,9 +208,7 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     };
     if !cx
         .state()
-        .set_aside_cards
-        .iter()
-        .any(|c| *c == codes::GHOUL_PRIEST)
+        .set_aside_cards.contains(&codes::GHOUL_PRIEST)
     {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Ghoul Priest (01116) is not set aside".into(),
@@ -218,9 +216,7 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     }
     if !cx
         .state()
-        .set_aside_cards
-        .iter()
-        .any(|c| *c == lita_chantler::CODE)
+        .set_aside_cards.contains(&lita_chantler::CODE)
     {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Lita Chantler (01117) is not set aside".into(),

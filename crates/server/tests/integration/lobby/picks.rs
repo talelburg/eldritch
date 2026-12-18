@@ -14,11 +14,11 @@ use super::{
 use crate::common::{self, Client};
 
 /// Send a `GiveUp` of `investigator` on `ws`.
-async fn give_up(ws: &mut Client, investigator: &str) {
+async fn give_up(ws: &mut Client, investigator: &CardCode) {
     common::send(
         ws,
         &ClientMessage::GiveUp {
-            investigator: CardCode::new(investigator),
+            investigator: investigator.clone(),
         },
     )
     .await;
@@ -33,7 +33,7 @@ async fn sams_take_reaches_tals_socket() {
         ..
     } = tal_and_sam().await;
 
-    take(&mut sam_ws, daisy_walker::CODE).await;
+    take(&mut sam_ws, &daisy_walker::CODE).await;
 
     let (_, view, joined) = recv_lobby(&mut tal_ws).await;
     assert_eq!(
@@ -60,9 +60,9 @@ async fn a_take_of_an_investigator_already_held_is_refused_to_its_sender_alone()
         mut sam_ws,
         ..
     } = tal_and_sam().await;
-    take_seen_by_both(&mut tal_ws, &mut sam_ws, roland_banks::CODE).await;
+    take_seen_by_both(&mut tal_ws, &mut sam_ws, &roland_banks::CODE).await;
 
-    take(&mut sam_ws, roland_banks::CODE).await;
+    take(&mut sam_ws, &roland_banks::CODE).await;
     assert_eq!(
         recv_refusal(&mut sam_ws).await,
         LobbyRefusal::Taken {
@@ -73,7 +73,7 @@ async fn a_take_of_an_investigator_already_held_is_refused_to_its_sender_alone()
 
     // Sam's next command is applied after the refused one, so a refusal sent
     // to Tal would reach Tal's socket before this change does.
-    take(&mut sam_ws, daisy_walker::CODE).await;
+    take(&mut sam_ws, &daisy_walker::CODE).await;
     let (_, view, _) = recv_lobby(&mut tal_ws).await;
     assert_eq!(
         seating(&view),
@@ -95,10 +95,10 @@ async fn a_fifth_take_is_refused() {
         skids_otoole::CODE,
         agnes_baker::CODE,
     ] {
-        take_seen_by_both(&mut tal_ws, &mut sam_ws, investigator).await;
+        take_seen_by_both(&mut tal_ws, &mut sam_ws, &investigator).await;
     }
 
-    take(&mut sam_ws, wendy_adams::CODE).await;
+    take(&mut sam_ws, &wendy_adams::CODE).await;
     assert_eq!(recv_refusal(&mut sam_ws).await, LobbyRefusal::LobbyFull);
 }
 
@@ -109,7 +109,7 @@ async fn a_take_of_an_investigator_with_no_default_deck_is_refused() {
     let TwoMembers { mut sam_ws, .. } = tal_and_sam().await;
 
     // .45 Automatic: a card, but no investigator with a default deck.
-    take(&mut sam_ws, automatic_45::CODE).await;
+    take(&mut sam_ws, &automatic_45::CODE).await;
     assert_eq!(
         recv_refusal(&mut sam_ws).await,
         LobbyRefusal::NotInPool {
@@ -126,11 +126,11 @@ async fn giving_up_the_lead_closes_the_gap_and_passes_the_lead_on() {
         mut sam_ws,
         ..
     } = tal_and_sam().await;
-    take_seen_by_both(&mut sam_ws, &mut tal_ws, daisy_walker::CODE).await;
-    take_seen_by_both(&mut tal_ws, &mut sam_ws, roland_banks::CODE).await;
-    take_seen_by_both(&mut tal_ws, &mut sam_ws, agnes_baker::CODE).await;
+    take_seen_by_both(&mut sam_ws, &mut tal_ws, &daisy_walker::CODE).await;
+    take_seen_by_both(&mut tal_ws, &mut sam_ws, &roland_banks::CODE).await;
+    take_seen_by_both(&mut tal_ws, &mut sam_ws, &agnes_baker::CODE).await;
 
-    give_up(&mut sam_ws, daisy_walker::CODE).await;
+    give_up(&mut sam_ws, &daisy_walker::CODE).await;
 
     let (_, view, _) = recv_lobby(&mut tal_ws).await;
     assert_eq!(
@@ -151,9 +151,9 @@ async fn giving_up_another_members_pick_is_refused() {
         mut sam_ws,
         ..
     } = tal_and_sam().await;
-    take_seen_by_both(&mut tal_ws, &mut sam_ws, roland_banks::CODE).await;
+    take_seen_by_both(&mut tal_ws, &mut sam_ws, &roland_banks::CODE).await;
 
-    give_up(&mut sam_ws, roland_banks::CODE).await;
+    give_up(&mut sam_ws, &roland_banks::CODE).await;
     assert_eq!(
         recv_refusal(&mut sam_ws).await,
         LobbyRefusal::NotYourPick {
@@ -173,15 +173,15 @@ async fn a_restart_mid_lobby_keeps_the_picks_their_seating_and_the_lead() {
         pool,
         ..
     } = tal_and_sam().await;
-    take_seen_by_both(&mut sam_ws, &mut tal_ws, daisy_walker::CODE).await;
-    take_seen_by_both(&mut tal_ws, &mut sam_ws, roland_banks::CODE).await;
-    take_seen_by_both(&mut tal_ws, &mut sam_ws, agnes_baker::CODE).await;
+    take_seen_by_both(&mut sam_ws, &mut tal_ws, &daisy_walker::CODE).await;
+    take_seen_by_both(&mut tal_ws, &mut sam_ws, &roland_banks::CODE).await;
+    take_seen_by_both(&mut tal_ws, &mut sam_ws, &agnes_baker::CODE).await;
     // Daisy's give-up passes the lead to Roland and shifts Agnes up a place,
     // so the stored positions and lead are both ones a command rewrote.
-    give_up(&mut sam_ws, daisy_walker::CODE).await;
+    give_up(&mut sam_ws, &daisy_walker::CODE).await;
     let _ = recv_lobby(&mut sam_ws).await;
     let _ = recv_lobby(&mut tal_ws).await;
-    take_seen_by_both(&mut sam_ws, &mut tal_ws, wendy_adams::CODE).await;
+    take_seen_by_both(&mut sam_ws, &mut tal_ws, &wendy_adams::CODE).await;
 
     // A fresh server with empty rooms over the same database.
     let restarted = common::spawn_server(pool).await;

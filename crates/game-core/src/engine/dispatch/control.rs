@@ -115,7 +115,7 @@ mod tests {
 
     const INV: InvestigatorId = InvestigatorId(1);
     const HERE: LocationId = LocationId(1);
-    const CODE: &str = "TAKECTRL";
+    const CODE: CardCode = CardCode::from_static("TAKECTRL");
     const INST: CardInstanceId = CardInstanceId(9);
 
     /// A board with one card in play *at* a location under nobody's control.
@@ -131,7 +131,7 @@ mod tests {
             .build()
     }
 
-    fn run(state: &mut GameState, code: &str) -> (EngineOutcome, Vec<Event>) {
+    fn run(state: &mut GameState, code: &CardCode) -> (EngineOutcome, Vec<Event>) {
         let mut events = Vec::new();
         let outcome = take_control(&mut Cx::for_test(state, &mut events), INV, code);
         (outcome, events)
@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn the_same_instance_moves_into_the_takers_play_area() {
         let mut state = board_with_uncontrolled_card();
-        let (outcome, events) = run(&mut state, CODE);
+        let (outcome, events) = run(&mut state, &CODE);
 
         assert_eq!(outcome, EngineOutcome::Done);
         assert!(state.locations[&HERE].cards_at_location.is_empty());
@@ -160,7 +160,7 @@ mod tests {
     #[test]
     fn taking_control_does_not_change_the_owner() {
         let mut state = board_with_uncontrolled_card();
-        let (outcome, _) = run(&mut state, CODE);
+        let (outcome, _) = run(&mut state, &CODE);
 
         assert_eq!(outcome, EngineOutcome::Done);
         assert_eq!(
@@ -175,9 +175,9 @@ mod tests {
     #[test]
     fn taking_control_of_a_card_you_already_control_is_a_no_op() {
         let mut state = board_with_uncontrolled_card();
-        let (first, _) = run(&mut state, CODE);
+        let (first, _) = run(&mut state, &CODE);
         assert_eq!(first, EngineOutcome::Done);
-        let (second, events) = run(&mut state, CODE);
+        let (second, events) = run(&mut state, &CODE);
 
         assert_eq!(second, EngineOutcome::Done);
         assert!(events.is_empty(), "nothing happened, got {events:?}");
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn taking_control_of_a_card_that_is_not_in_play_rejects() {
         let mut state = board_with_uncontrolled_card();
-        let (outcome, events) = run(&mut state, "NOTHERE");
+        let (outcome, events) = run(&mut state, &CardCode::new("NOTHERE"));
 
         assert!(matches!(outcome, EngineOutcome::Rejected { .. }));
         assert!(events.is_empty(), "a rejection mutates nothing");

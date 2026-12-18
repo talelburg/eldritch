@@ -11,7 +11,6 @@ use axum::http::{Request, StatusCode};
 use cards::decks::{self, WeaknessChoice};
 use cards::impls::dr_milan_christopher;
 use game_core::scenario::ScenarioId;
-use game_core::state::CardCode;
 use protocol::lobby::Start;
 use protocol::GameId;
 use scenarios::the_gathering::ID as GATHERING_SCENARIO_ID;

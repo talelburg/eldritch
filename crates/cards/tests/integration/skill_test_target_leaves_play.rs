@@ -65,14 +65,14 @@ const ENEMY: EnemyId = EnemyId(100);
 /// Board: Beat Cop in play under the active investigator at `HERE`, `hand` in
 /// hand, and a 1-health enemy there, engaged — so both Fight and Evade are
 /// legal against it, and one point of damage defeats it.
-fn board_with_hand(hand: &[&str]) -> TestSession {
+fn board_with_hand(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .at(HERE)
                 .in_play([beat_cop::CODE])
-                .hand(hand.iter().copied()),
+                .hand(hand.iter().cloned()),
         )
         .with_location(location(HERE))
         .with_enemy(enemy(ENEMY).health(1).engaged_with(INV))
@@ -89,7 +89,7 @@ fn board() -> TestSession {
 /// commit window, so the session rests at the test's **ST.2** player window —
 /// inside the test, after the commit window and before the token. Beat Cop's
 /// `[fast]` ability makes both windows open.
-fn to_st2(session: TestSession, action: &TurnAction, commit: &[&str]) -> TestSession {
+fn to_st2(session: TestSession, action: &TurnAction, commit: &[CardCode]) -> TestSession {
     session.take(action).skip().commit(commit)
 }
 
@@ -99,7 +99,7 @@ fn to_st2(session: TestSession, action: &TurnAction, commit: &[&str]) -> TestSes
 fn attack_then_kill_the_target_on(
     session: TestSession,
     action: &TurnAction,
-    commit: &[&str],
+    commit: &[CardCode],
 ) -> TestSession {
     let cop = session.state().card(INV, beat_cop::CODE);
     let at_st2 = to_st2(session, action, commit);

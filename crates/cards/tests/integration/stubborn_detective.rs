@@ -71,7 +71,7 @@ fn cards() -> &'static CardRegistry {
         MockRegistry::new()
             .with_abilities(GRANTS_ROLAND, || {
                 vec![dsl::constant(dsl::grant(
-                    GrantTarget::Card(roland_banks::CODE.into()),
+                    GrantTarget::Card(roland_banks::CODE),
                     None,
                     vec![dsl::activated(
                         1,
@@ -402,7 +402,7 @@ fn drawn_by_its_bearer_it_spawns_engaged_with_them() {
         .state()
         .enemies
         .values()
-        .filter(|e| e.code.as_str() == stubborn_detective::CODE);
+        .filter(|e| e.code == stubborn_detective::CODE);
     let detective = found.next().expect("Stubborn Detective is in play");
     assert!(found.next().is_none(), "one Stubborn Detective");
     assert_eq!(detective.current_location, Some(HERE));

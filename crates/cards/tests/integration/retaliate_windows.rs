@@ -40,8 +40,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, Continuation, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, SkillKind,
+    ChaosBag, ChaosToken, Continuation, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, Share, TestSession};
 use game_core::{assert_event, assert_no_event};

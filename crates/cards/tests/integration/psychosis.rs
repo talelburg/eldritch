@@ -20,7 +20,7 @@ use cards::impls::{agnes_baker, holy_rosary, leather_coat, psychosis};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
-use game_core::state::{CardCode, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Owner};
+use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId, LocationId, Owner};
 use game_core::test_support::{
     enemy, location, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession,
 };
@@ -68,10 +68,10 @@ fn drawn_from_the_deck_it_lands_in_the_drawers_threat_area() {
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code.as_str() == psychosis::CODE)
+        .find(|c| c.code == psychosis::CODE)
         .expect("Psychosis is in the threat area");
     assert_eq!(placed.owner, Owner::Investigator(INV));
-    assert!(!inv.hand.iter().any(|c| c.as_str() == psychosis::CODE));
+    assert!(!inv.hand.contains(&psychosis::CODE));
 }
 
 /// *"After you take 1 or more horror: Take 1 direct damage."*

@@ -11,9 +11,7 @@
 use cards::impls::{leather_coat, rabbits_foot};
 use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
-use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind,
-};
+use game_core::state::{ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, SkillKind};
 use game_core::test_support::{seat, BoardLookup as _, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

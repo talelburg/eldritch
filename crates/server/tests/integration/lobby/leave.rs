@@ -66,7 +66,7 @@ async fn assert_sam_is_gone(mut members: TwoMembers, mut sam_second: Client) {
         !view
             .picks
             .iter()
-            .any(|pick| pick.investigator.as_str() == daisy_walker::CODE),
+            .any(|pick| pick.investigator == daisy_walker::CODE),
         "rejoining doesn't bring Sam's pick back"
     );
     let (_, view, _) = recv_lobby(&mut members.tal_ws).await;

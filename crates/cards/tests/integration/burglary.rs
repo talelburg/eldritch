@@ -20,7 +20,8 @@ use cards::impls::{burglary, deduction, dr_milan_christopher};
 use cards::TEST_REGISTRIES;
 use game_core::event::Event;
 use game_core::state::{
-    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
+    CardCode, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    SkillKind,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_no_event};
@@ -54,7 +55,7 @@ fn board(investigator: Seat, clues: u8) -> TestSession {
 }
 
 /// Activate Burglary off the menu and commit `commits` to its investigation.
-fn burgle(session: TestSession, commits: &[&str]) -> TestSession {
+fn burgle(session: TestSession, commits: &[CardCode]) -> TestSession {
     session.activate(INV, burglary::CODE, 0).commit(commits)
 }
 
@@ -109,7 +110,7 @@ fn burglary_exhausts_and_costs_an_action() {
     let burglary = session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code.as_str() == burglary::CODE)
+        .find(|c| c.code == burglary::CODE)
         .expect("Burglary stays in play");
     assert!(burglary.exhausted, "Burglary exhausts");
 }

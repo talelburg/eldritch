@@ -440,12 +440,12 @@ mod tests {
     };
 
     /// The pool's codes and their counts, sorted by code.
-    fn counts() -> Vec<(String, usize)> {
-        let mut counts: Vec<(String, usize)> = Vec::new();
+    fn counts() -> Vec<(CardCode, usize)> {
+        let mut counts: Vec<(CardCode, usize)> = Vec::new();
         for code in weakness_pool() {
-            match counts.iter_mut().find(|(c, _)| c == code.as_str()) {
+            match counts.iter_mut().find(|(c, _)| c == code) {
                 Some((_, n)) => *n += 1,
-                None => counts.push((code.as_str().to_string(), 1)),
+                None => counts.push((code.clone(), 1)),
             }
         }
         counts.sort();
@@ -459,7 +459,7 @@ mod tests {
     /// and Stubborn Detective 01103 one each.
     #[test]
     fn the_pool_is_the_core_sets_ten_basic_weaknesses() {
-        let expected: Vec<(String, usize)> = [
+        let expected: Vec<(CardCode, usize)> = vec![
             (amnesia::CODE, 2),
             (paranoia::CODE, 2),
             (haunted::CODE, 1),
@@ -468,10 +468,7 @@ mod tests {
             (mob_enforcer::CODE, 1),
             (silver_twilight_acolyte::CODE, 1),
             (stubborn_detective::CODE, 1),
-        ]
-        .iter()
-        .map(|(c, n)| ((*c).to_string(), *n))
-        .collect();
+        ];
         assert_eq!(counts(), expected);
         assert_eq!(weakness_pool().len(), 10);
     }
@@ -480,9 +477,7 @@ mod tests {
     /// card a player can be dealt.
     #[test]
     fn the_pool_excludes_the_random_basic_weakness_placeholder() {
-        assert!(!weakness_pool()
-            .iter()
-            .any(|c| c.as_str() == codes::RANDOM_BASIC_WEAKNESS));
+        assert!(!weakness_pool().contains(&codes::RANDOM_BASIC_WEAKNESS));
     }
 
     /// Every pool card is implemented, so seating never deals a card that
@@ -504,15 +499,32 @@ mod tests {
     /// the primary and secondary class of each card back's *"Deckbuilding
     /// Options"*, plus Neutral. Hand-written, since nothing reads them from
     /// `back_text`. TODO(#783): read them in the deckbuilding validator.
-    fn allowed_classes(investigator: &str) -> [Class; 3] {
-        match investigator {
-            roland_banks::CODE => [Class::Guardian, Class::Seeker, Class::Neutral],
-            daisy_walker::CODE => [Class::Seeker, Class::Mystic, Class::Neutral],
-            skids_otoole::CODE => [Class::Rogue, Class::Guardian, Class::Neutral],
-            agnes_baker::CODE => [Class::Mystic, Class::Survivor, Class::Neutral],
-            wendy_adams::CODE => [Class::Survivor, Class::Rogue, Class::Neutral],
-            other => panic!("no default deck expected for {other}"),
-        }
+    fn allowed_classes(investigator: &CardCode) -> [Class; 3] {
+        [
+            (
+                roland_banks::CODE,
+                [Class::Guardian, Class::Seeker, Class::Neutral],
+            ),
+            (
+                daisy_walker::CODE,
+                [Class::Seeker, Class::Mystic, Class::Neutral],
+            ),
+            (
+                skids_otoole::CODE,
+                [Class::Rogue, Class::Guardian, Class::Neutral],
+            ),
+            (
+                agnes_baker::CODE,
+                [Class::Mystic, Class::Survivor, Class::Neutral],
+            ),
+            (
+                wendy_adams::CODE,
+                [Class::Survivor, Class::Rogue, Class::Neutral],
+            ),
+        ]
+        .into_iter()
+        .find_map(|(code, classes)| (code == *investigator).then_some(classes))
+        .unwrap_or_else(|| panic!("no default deck expected for {investigator}"))
     }
 
     /// A player card's level, read off its kind.
@@ -525,24 +537,24 @@ mod tests {
         }
     }
 
-    fn meta(code: &str) -> &'static CardMetadata {
+    fn meta(code: &CardCode) -> &'static CardMetadata {
         crate::REGISTRY
-            .metadata_for(&CardCode::new(code))
+            .metadata_for(code)
             .unwrap_or_else(|| panic!("{code} is not in the corpus"))
     }
 
     /// The lobby's pool offers the five core investigators, in card order.
     #[test]
     fn there_is_one_default_deck_per_core_investigator_in_pool_order() {
-        let investigators: Vec<&str> = DEFAULT_DECKS.iter().map(|d| d.investigator).collect();
+        let investigators: Vec<&CardCode> = DEFAULT_DECKS.iter().map(|d| &d.investigator).collect();
         assert_eq!(
             investigators,
             [
-                roland_banks::CODE,
-                daisy_walker::CODE,
-                skids_otoole::CODE,
-                agnes_baker::CODE,
-                wendy_adams::CODE,
+                &roland_banks::CODE,
+                &daisy_walker::CODE,
+                &skids_otoole::CODE,
+                &agnes_baker::CODE,
+                &wendy_adams::CODE,
             ]
         );
     }
@@ -554,7 +566,7 @@ mod tests {
     #[test]
     fn each_default_deck_counts_thirty_legal_cards() {
         for deck in DEFAULT_DECKS {
-            let who = deck.investigator;
+            let who = &deck.investigator;
             assert_eq!(deck.cards.len(), 30, "{who}: deck size");
             let mut titles: Vec<(&str, usize)> = Vec::new();
             for code in deck.cards {
@@ -606,8 +618,8 @@ mod tests {
             assert_eq!(deck.signatures, signatures, "{investigator}: signatures");
             for mode in [WeaknessChoice::Fixed, WeaknessChoice::Random] {
                 let entry = deck.roster_entry(mode);
-                for code in signatures {
-                    let copies = entry.deck.iter().filter(|c| c.as_str() == code).count();
+                for code in &signatures {
+                    let copies = entry.deck.iter().filter(|&c| c == code).count();
                     assert_eq!(copies, 1, "{investigator} {mode:?}: copies of {code}");
                 }
             }
@@ -619,7 +631,7 @@ mod tests {
     #[test]
     fn each_fixed_weakness_is_a_core_basic_weakness() {
         for deck in DEFAULT_DECKS {
-            let meta = meta(deck.weakness);
+            let meta = meta(&deck.weakness);
             assert_eq!(
                 meta.weakness,
                 Some(WeaknessKind::Basic),
@@ -627,7 +639,7 @@ mod tests {
                 deck.weakness
             );
             assert!(
-                weakness_pool().iter().any(|c| c.as_str() == deck.weakness),
+                weakness_pool().contains(&deck.weakness),
                 "{} is not in the weakness pool",
                 deck.weakness
             );
@@ -640,9 +652,9 @@ mod tests {
     fn a_fixed_roster_entry_seats_the_fixed_weakness_and_draws_none() {
         for deck in DEFAULT_DECKS {
             let entry = deck.roster_entry(WeaknessChoice::Fixed);
-            assert_eq!(entry.investigator, CardCode::new(deck.investigator));
+            assert_eq!(entry.investigator, deck.investigator);
             assert_eq!(entry.deck.len(), 30 + 2 + 1, "{}", deck.investigator);
-            assert!(entry.deck.contains(&CardCode::new(deck.weakness)));
+            assert!(entry.deck.contains(&deck.weakness));
             assert_eq!(entry.random_basic_weaknesses, 0);
         }
     }
@@ -654,7 +666,7 @@ mod tests {
         for deck in DEFAULT_DECKS {
             let entry = deck.roster_entry(WeaknessChoice::Random);
             assert_eq!(entry.deck.len(), 30 + 2, "{}", deck.investigator);
-            assert!(!entry.deck.contains(&CardCode::new(deck.weakness)));
+            assert!(!entry.deck.contains(&deck.weakness));
             assert_eq!(entry.random_basic_weaknesses, 1);
         }
     }

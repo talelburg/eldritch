@@ -19,9 +19,7 @@ use cards::impls::{abandoned_and_alone, guts, holy_rosary, lucky, psychosis};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::event::Event;
-use game_core::state::{
-    CardCode, DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Status, Zone,
-};
+use game_core::state::{DiscardPile, GameStateBuilder, InvestigatorId, LocationId, Status, Zone};
 use game_core::test_support::{self, seat, BoardLookup as _};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
@@ -73,14 +71,14 @@ fn drawn_it_takes_two_direct_horror_and_removes_the_discard_pile() {
     );
     assert_event_sequence!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == abandoned_and_alone::CODE,
+        Event::CardRevealed { code, .. } if *code == abandoned_and_alone::CODE,
         Event::HorrorPlacedOnInvestigator { .. },
         Event::DiscardPileRemovedFromGame { .. },
         Event::CardDiscarded {
             code,
             from: Zone::Deck,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == abandoned_and_alone::CODE && *to == INV,
+        } if *code == abandoned_and_alone::CODE && *to == INV,
     );
 }
 

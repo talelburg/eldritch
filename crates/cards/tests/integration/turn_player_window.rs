@@ -162,7 +162,7 @@ fn a_pass_leaves_the_others_open_and_a_play_asks_the_passer_again() {
     assert!(session.state().investigators[&DAISY]
         .cards_in_play
         .iter()
-        .any(|card| card.code.as_str() == magnifying_glass::CODE));
+        .any(|card| card.code == magnifying_glass::CODE));
     session.assert_at_player_window(PhaseStep::TurnPlayerWindow);
     assert_eq!(session.offered_to(), vec![Some(ROLAND)]);
 }
@@ -210,7 +210,7 @@ fn a_fast_play_or_a_zero_action_ability_from_the_menu_opens_no_window() {
     assert!(session.state().investigators[&DAISY]
         .cards_in_play
         .iter()
-        .any(|card| card.code.as_str() == magnifying_glass::CODE));
+        .any(|card| card.code == magnifying_glass::CODE));
 
     // Roland has a Beat Cop too, so Daisy's is named.
     let beat_cop = session.state().in_play(DAISY, beat_cop::CODE);

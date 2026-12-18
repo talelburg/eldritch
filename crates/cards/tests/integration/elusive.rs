@@ -22,9 +22,8 @@ use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    CardCode, CardInPlay, CardInstanceId, EnemyId, FastWindowKind, GameStateBuilder,
-    InvestigationPhaseFrame, InvestigationResume, InvestigatorId, LocationId, Owner, Phase,
-    PhaseStep,
+    CardInPlay, CardInstanceId, EnemyId, FastWindowKind, GameStateBuilder, InvestigationPhaseFrame,
+    InvestigationResume, InvestigatorId, LocationId, Owner, Phase, PhaseStep,
 };
 use game_core::test_support::{enemy, location, seat, StagedEnemy, StagedLocation, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
@@ -306,7 +305,7 @@ fn the_move_fires_leave_and_enter_timing() {
     assert_eq!(location_of(&session), Some(attic));
     assert_event_sequence!(
         session.events(),
-        Event::CardDiscarded { code, .. } if code.as_str() == barricade::CODE,
+        Event::CardDiscarded { code, .. } if *code == barricade::CODE,
         Event::InvestigatorMoved { to, .. } if *to == attic,
     );
     assert!(

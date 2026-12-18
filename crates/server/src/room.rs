@@ -583,7 +583,7 @@ pub(crate) fn lobby_message(you: AccountId, view: LobbyView, joined: bool) -> Se
 mod tests {
     use cards::impls::roland_banks;
     use game_core::scenario::ScenarioId;
-    use game_core::state::CardCode;
+
     use sqlx::sqlite::SqlitePoolOptions;
     use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 

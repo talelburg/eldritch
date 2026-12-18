@@ -11,9 +11,9 @@ use cards::codes;
 use cards::impls::{attic, cellar, mob_enforcer, silver_twilight_acolyte, stubborn_detective};
 use game_core::state::CardCode;
 
-fn enemy(code: &str) -> CardKind {
+fn enemy(code: &CardCode) -> CardKind {
     cards::REGISTRY
-        .metadata_for(&CardCode::new(code))
+        .metadata_for(&code.clone())
         .unwrap_or_else(|| panic!("enemy {code} in corpus"))
         .kind
         .clone()
@@ -32,7 +32,7 @@ fn ghoul_priest_full_profile() {
         retaliate,
         prey,
         ..
-    } = enemy(codes::GHOUL_PRIEST)
+    } = enemy(&codes::GHOUL_PRIEST)
     else {
         panic!("01116 is an enemy")
     };
@@ -82,7 +82,7 @@ fn flesh_eater_spawns_at_attic() {
         health,
         spawn,
         ..
-    } = enemy(codes::FLESH_EATER)
+    } = enemy(&codes::FLESH_EATER)
     else {
         panic!("enemy")
     };
@@ -91,7 +91,7 @@ fn flesh_eater_spawns_at_attic() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(attic::CODE.into()),
+            location: SpawnLocation::Specific(attic::CODE),
         }),
     );
 }
@@ -105,7 +105,7 @@ fn icy_ghoul_spawns_at_cellar() {
         horror,
         spawn,
         ..
-    } = enemy(codes::ICY_GHOUL)
+    } = enemy(&codes::ICY_GHOUL)
     else {
         panic!("enemy")
     };
@@ -113,7 +113,7 @@ fn icy_ghoul_spawns_at_cellar() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(cellar::CODE.into()),
+            location: SpawnLocation::Specific(cellar::CODE),
         }),
     );
 }
@@ -131,7 +131,7 @@ fn ghoul_minion_is_plain() {
         prey,
         quantity,
         ..
-    } = enemy(codes::GHOUL_MINION)
+    } = enemy(&codes::GHOUL_MINION)
     else {
         panic!("enemy")
     };
@@ -152,7 +152,7 @@ fn ravenous_ghoul_prey_lowest_remaining_health() {
         horror,
         prey,
         ..
-    } = enemy(codes::RAVENOUS_GHOUL)
+    } = enemy(&codes::RAVENOUS_GHOUL)
     else {
         panic!("enemy")
     };
@@ -176,7 +176,7 @@ fn swarm_of_rats_is_a_hunter() {
         hunter,
         quantity,
         ..
-    } = enemy(codes::SWARM_OF_RATS)
+    } = enemy(&codes::SWARM_OF_RATS)
     else {
         panic!("enemy")
     };
@@ -202,7 +202,7 @@ fn acolyte_carries_its_unmodelled_spawn_clause_not_a_missing_one() {
         codes::WIZARD_OF_THE_ORDER,
         codes::SERVANT_OF_MANY_MOUTHS,
     ] {
-        let CardKind::Enemy { spawn, .. } = enemy(code) else {
+        let CardKind::Enemy { spawn, .. } = enemy(&code) else {
             panic!("{code} is an enemy")
         };
         assert_eq!(
@@ -245,7 +245,7 @@ fn basic_weakness_enemies_hunt_their_bearer_only() {
         silver_twilight_acolyte::CODE,
         stubborn_detective::CODE,
     ] {
-        let CardKind::Enemy { prey, hunter, .. } = enemy(code) else {
+        let CardKind::Enemy { prey, hunter, .. } = enemy(&code) else {
             panic!("{code} is an enemy")
         };
         assert_eq!(prey, Prey::BearerOnly, "{code}");

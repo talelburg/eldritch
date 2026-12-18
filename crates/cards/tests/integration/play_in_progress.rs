@@ -56,20 +56,20 @@ fn dodge() -> OptionTarget {
 /// The controller's turn at `HERE` (connected to `HALLWAY`), holding `hand`,
 /// with `resources` to spend, engaged by one ready enemy — so a non-fast play
 /// provokes an attack of opportunity.
-fn board(hand: &[&str], resources: u8) -> TestSession {
+fn board(hand: &[CardCode], resources: u8) -> TestSession {
     board_attacked_for(hand, resources, 2)
 }
 
 /// [`board`] with an attacker dealing `attack_damage`. The attacker survives a
 /// Dynamite Blast (9 health) and deals no horror, so nothing but the play under
 /// test is in flight.
-fn board_attacked_for(hand: &[&str], resources: u8, attack_damage: u8) -> TestSession {
+fn board_attacked_for(hand: &[CardCode], resources: u8, attack_damage: u8) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
             seat(1)
                 .at(HERE)
-                .hand(hand.iter().copied())
+                .hand(hand.iter().cloned())
                 .resources(resources),
         )
         .with_location(location(HERE).connections([HALLWAY]))
@@ -226,7 +226,7 @@ fn a_hand_shifting_reaction_does_not_swap_the_asset_that_enters_play() {
     );
 
     let inv = &s.state().investigators[&INV];
-    let in_play: Vec<&str> = inv.cards_in_play.iter().map(|c| c.code.as_str()).collect();
+    let in_play: Vec<CardCode> = inv.cards_in_play.iter().map(|c| c.code.clone()).collect();
     assert_eq!(
         in_play,
         vec![machete::CODE],

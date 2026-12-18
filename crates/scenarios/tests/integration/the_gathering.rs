@@ -55,12 +55,8 @@ fn roster_seating_places_investigator_at_study() {
 }
 
 /// The set-aside zone as printed codes, in order.
-fn set_aside_codes(state: &GameState) -> Vec<String> {
-    state
-        .set_aside_cards
-        .iter()
-        .map(|c| c.as_str().to_owned())
-        .collect()
+fn set_aside_codes(state: &GameState) -> Vec<CardCode> {
+    state.set_aside_cards.clone()
 }
 
 /// Act 2's reverse leaves the Parlor (01115) revealed with Lita Chantler
@@ -70,14 +66,14 @@ fn assert_parlor_revealed_with_lita(state: &GameState) {
     let parlor = state
         .locations
         .values()
-        .find(|l| l.code.as_str() == parlor::CODE)
+        .find(|l| l.code == parlor::CODE)
         .expect("Parlor (01115) in play");
     assert!(parlor.revealed, "act 2's reverse reveals the Parlor");
     assert_eq!(
         parlor
             .cards_at_location
             .iter()
-            .map(|c| c.code.as_str())
+            .map(|c| c.code.clone())
             .collect::<Vec<_>>(),
         [lita_chantler::CODE],
         "Lita is put into play in the Parlor, under nobody's control",
@@ -117,7 +113,7 @@ fn drives_act_1_then_act_2_via_round_end_window() {
     // while the Attic and Cellar off the same Hallway stay reachable. Without
     // the barrier an investigator could walk in from round 1 and skip act 2's
     // gate entirely, which is exactly what this act-2 advance is.
-    let parlor_id = location_id(state, parlor::CODE);
+    let parlor_id = location_id(state, &parlor::CODE);
     assert!(
         !state.locations[&parlor_id].revealed,
         "the Parlor enters play unrevealed",
@@ -131,7 +127,7 @@ fn drives_act_1_then_act_2_via_round_end_window() {
         "the Parlor's barrier is up before act 2 advances; offered {offered:?}",
     );
     for code in [attic::CODE, cellar::CODE] {
-        let id = location_id(state, code);
+        let id = location_id(state, &code);
         assert!(
             offered.contains(&TurnAction::Move {
                 investigator: inv,
@@ -192,12 +188,12 @@ fn drives_act_1_then_act_2_via_round_end_window() {
     let priest = r
         .enemies
         .values()
-        .find(|e| e.code.as_str() == codes::GHOUL_PRIEST)
+        .find(|e| e.code == codes::GHOUL_PRIEST)
         .expect("Ghoul Priest (01116) spawned");
     let hallway_id = r
         .locations
         .values()
-        .find(|l| l.code.as_str() == codes::HALLWAY)
+        .find(|l| l.code == codes::HALLWAY)
         .unwrap()
         .id;
     assert_eq!(
@@ -214,18 +210,18 @@ fn drives_act_1_then_act_2_via_round_end_window() {
         engine::investigator_can_enter_location(
             r,
             scenarios::TEST_REGISTRIES.cards,
-            location_id(r, parlor::CODE)
+            location_id(r, &parlor::CODE)
         ),
         "the reveal lifts the barrier",
     );
 }
 
 /// The id of the in-play location with `code`.
-fn location_id(state: &GameState, code: &str) -> LocationId {
+fn location_id(state: &GameState, code: &CardCode) -> LocationId {
     state
         .locations
         .values()
-        .find(|l| l.code.as_str() == code)
+        .find(|l| l.code == *code)
         .unwrap_or_else(|| panic!("location {code} in play"))
         .id
 }
@@ -237,12 +233,12 @@ const ENTERED: LocationId = LocationId(20);
 
 /// `INV` moves from `HERE` into the room printed as `code`: the real Move
 /// whose arrival fires the room's `EnteredLocation` forced ability.
-fn move_into(code: &str) -> TestSession {
+fn move_into(code: &CardCode) -> TestSession {
     GameStateBuilder::new()
         .with_registries(scenarios::TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE))
         .with_location(location(HERE).connections([ENTERED]))
-        .with_location(location(ENTERED).as_card(code))
+        .with_location(location(ENTERED).as_card(code.clone()))
         .open_turn(INV)
         .session()
         .take(&TurnAction::Move {
@@ -254,7 +250,7 @@ fn move_into(code: &str) -> TestSession {
 /// Attic 01113: *"**Forced** - After you enter the Attic: Take 1 horror."*
 #[test]
 fn attic_forced_enter_deals_one_horror() {
-    let session = move_into(attic::CODE);
+    let session = move_into(&attic::CODE);
     session.assert_at_turn_menu(INV);
     let investigator = &session.state().investigators[&INV];
     assert_eq!(
@@ -272,7 +268,7 @@ fn attic_forced_enter_deals_one_horror() {
 /// Cellar 01114: *"**Forced** - After you enter the Cellar: Take 1 damage."*
 #[test]
 fn cellar_forced_enter_deals_one_damage() {
-    let session = move_into(cellar::CODE);
+    let session = move_into(&cellar::CODE);
     session.assert_at_turn_menu(INV);
     let investigator = &session.state().investigators[&INV];
     assert_eq!(
@@ -310,18 +306,15 @@ fn advancing_act_1_rebuilds_the_board() {
     let result = session.finish();
 
     // Board rebuilt: four locations in play, Study gone, set-aside empty.
-    let codes: BTreeSet<String> = result
+    let codes: BTreeSet<CardCode> = result
         .state
         .locations
         .values()
-        .map(|l| l.code.as_str().to_owned())
+        .map(|l| l.code.clone())
         .collect();
     assert_eq!(
         codes,
-        [codes::HALLWAY, attic::CODE, cellar::CODE, parlor::CODE]
-            .into_iter()
-            .map(String::from)
-            .collect()
+        BTreeSet::from([codes::HALLWAY, attic::CODE, cellar::CODE, parlor::CODE])
     );
     assert_eq!(
         set_aside_codes(&result.state),
@@ -333,12 +326,12 @@ fn advancing_act_1_rebuilds_the_board() {
     // The layout table wired the rooms as they entered: Hallway hub,
     // Attic/Cellar/Parlor spokes. Each id is minted at entry, so this is
     // the first moment any of these connections could exist.
-    let id_of = |code: &str| {
+    let id_of = |code: CardCode| {
         result
             .state
             .locations
             .values()
-            .find(|l| l.code.as_str() == code)
+            .find(|l| l.code == code)
             .unwrap_or_else(|| panic!("{code} in play"))
             .id
     };

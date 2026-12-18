@@ -22,7 +22,7 @@ const HERE: LocationId = LocationId(10);
 
 /// The bearer at `HERE` holding `hand`, Amnesia on top of their deck, drawing
 /// it with the Draw action.
-fn draw_holding(hand: &[&str]) -> TestSession {
+fn draw_holding(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
@@ -30,7 +30,7 @@ fn draw_holding(hand: &[&str]) -> TestSession {
             seat(1)
                 .at(HERE)
                 .actions(3)
-                .hand(hand.iter().copied())
+                .hand(hand.iter().cloned())
                 .deck([amnesia::CODE, holy_rosary::CODE]),
         )
         .open_turn(INV)
@@ -86,13 +86,13 @@ fn with_four_cards_it_keeps_the_chosen_one_and_discards_three() {
     );
     assert_event_sequence!(
         session.events(),
-        Event::CardRevealed { code, .. } if code.as_str() == amnesia::CODE,
+        Event::CardRevealed { code, .. } if *code == amnesia::CODE,
         Event::CardDiscarded { from: Zone::Hand, .. },
         Event::CardDiscarded {
             code,
             from: Zone::Deck,
             to: DiscardPile::Investigator(to),
-        } if code.as_str() == amnesia::CODE && *to == INV,
+        } if *code == amnesia::CODE && *to == INV,
     );
 }
 

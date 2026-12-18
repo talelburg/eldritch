@@ -40,8 +40,8 @@ use game_core::assert_event;
 use game_core::engine::TurnAction;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken,
-    GameState, GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, Zone,
+    AbilityAddress, AbilitySource, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, Zone,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
 
@@ -161,6 +161,6 @@ fn crypt_chill_removes_a_parleyed_lita_from_the_game() {
         Event::CardRemovedFromGame {
             code,
             from: Zone::InPlay,
-        } if code.as_str() == lita_chantler::CODE
+        } if *code == lita_chantler::CODE
     );
 }

@@ -21,7 +21,7 @@ const HERE: LocationId = LocationId(101);
 
 /// A one-investigator open turn with `hand` in hand, plenty of resources and
 /// actions.
-fn play_state(hand: &[&str]) -> TestSession {
+fn play_state(hand: &[CardCode]) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
@@ -29,7 +29,7 @@ fn play_state(hand: &[&str]) -> TestSession {
                 .at(HERE)
                 .resources(20)
                 .actions(6)
-                .hand(hand.iter().copied()),
+                .hand(hand.iter().cloned()),
         )
         .with_location(test_support::location(HERE))
         .open_turn(INV)
@@ -99,7 +99,7 @@ fn playing_a_second_ally_auto_discards_the_first() {
     assert_event!(
         r2.events,
         Event::CardDiscarded { code, from: Zone::InPlay, to: DiscardPile::Investigator(investigator) }
-            if *investigator == id && code.as_str() == beat_cop::CODE
+            if *investigator == id && *code == beat_cop::CODE
     );
 
     // Ordering: PlayCommenced (announcement) fires before CardDiscarded (make-room).
@@ -110,9 +110,7 @@ fn playing_a_second_ally_auto_discards_the_first() {
     let played_pos = r2
         .events
         .iter()
-        .position(
-            |e| matches!(e, Event::PlayCommenced { code, .. } if code.as_str() == guard_dog::CODE),
-        )
+        .position(|e| matches!(e, Event::PlayCommenced { code, .. } if *code == guard_dog::CODE))
         .expect("PlayCommenced Guard Dog not found");
     let discard_pos = r2
         .events
@@ -121,7 +119,7 @@ fn playing_a_second_ally_auto_discards_the_first() {
             matches!(
                 e,
                 Event::CardDiscarded { code, from: Zone::InPlay, .. }
-                    if code.as_str() == beat_cop::CODE
+                    if *code == beat_cop::CODE
             )
         })
         .expect("CardDiscarded Beat Cop not found");
@@ -143,7 +141,7 @@ fn third_hand_asset_prompts_to_choose_which_to_discard() {
     let session = session.pick(OptionTarget::CardInstance(machete));
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
-    let codes: Vec<&str> = inv.cards_in_play.iter().map(|c| c.code.as_str()).collect();
+    let codes: Vec<CardCode> = inv.cards_in_play.iter().map(|c| c.code.clone()).collect();
     assert_eq!(
         codes,
         vec![knife::CODE, flashlight::CODE],

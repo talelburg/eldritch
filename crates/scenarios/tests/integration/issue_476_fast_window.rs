@@ -11,7 +11,7 @@ use cards::impls::{magnifying_glass, roland_banks, rotting_remains};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget};
-use game_core::state::{CardCode, ChaosToken, InvestigatorId, Phase};
+use game_core::state::{ChaosToken, InvestigatorId, Phase};
 use game_core::test_support::{seat_roster, TestSession};
 use scenarios::the_gathering;
 

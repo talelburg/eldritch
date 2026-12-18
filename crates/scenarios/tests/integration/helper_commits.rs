@@ -14,7 +14,7 @@
 use cards::impls::{guts, unexpected_courage};
 use game_core::scenario::ScenarioId;
 use game_core::state::{
-    CardCode, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind, Status,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind, Status,
 };
 use game_core::test_support::{location, seat};
 use scenarios::the_gathering;

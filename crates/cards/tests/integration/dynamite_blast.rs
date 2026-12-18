@@ -18,9 +18,7 @@ use cards::TEST_REGISTRIES;
 use game_core::assert_event_sequence;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
-use game_core::state::{
-    CardCode, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
-};
+use game_core::state::{EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);

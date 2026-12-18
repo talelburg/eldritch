@@ -18,7 +18,7 @@ use cards::impls::{
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, ActionsAvailable};
-use game_core::state::{CardCode, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession};
 
 // Beat Cop 01018: a Guardian Ally, to fill the Ally slot ahead of Leo.
@@ -67,7 +67,7 @@ fn leo_in_play(state: &GameState) -> bool {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|card| card.code.as_str() == leo_de_luca::CODE)
+        .any(|card| card.code == leo_de_luca::CODE)
 }
 
 /// *"You may take an additional action during your turn."* Four actions, and
@@ -299,7 +299,7 @@ fn leo_takes_the_ally_slot() {
     assert_eq!(
         inv.cards_in_play
             .iter()
-            .map(|card| card.code.as_str())
+            .map(|card| card.code.clone())
             .collect::<Vec<_>>(),
         vec![leo_de_luca::CODE],
         "Beat Cop was displaced"

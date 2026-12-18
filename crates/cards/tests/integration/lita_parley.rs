@@ -57,7 +57,7 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, CardCode, CardInPlay, CardInstanceId, ChaosBag, ChaosToken,
+    AbilityAddress, AbilitySource, CardInPlay, CardInstanceId, ChaosBag, ChaosToken,
     GameStateBuilder, InvestigatorId, LocationId, Owner, Phase, SkillKind, Status, UsageClock,
     Zone,
 };
@@ -218,7 +218,7 @@ fn a_successful_parley_takes_control_of_lita() {
     assert_event!(
         result.events(),
         Event::ControlTaken { investigator, code, .. }
-            if *investigator == INV && code.as_str() == lita_chantler::CODE
+            if *investigator == INV && *code == lita_chantler::CODE
     );
     assert!(
         result.state().locations[&PARLOR_ID]
@@ -232,7 +232,7 @@ fn a_successful_parley_takes_control_of_lita() {
         1,
         "she is the one card in the investigator's play area"
     );
-    assert_eq!(in_play[0].code.as_str(), lita_chantler::CODE);
+    assert_eq!(in_play[0].code, lita_chantler::CODE);
 }
 
 /// A failed Parley costs the action and nothing else: intellect 4 minus the
@@ -318,7 +318,7 @@ fn taking_control_preserves_her_instance() {
 fn after_a_parley_she_is_still_scenario_owned() {
     let result = parley_on(board(ChaosToken::Numeric(0)));
     let lita = &result.state().investigators[&INV].cards_in_play[0];
-    assert_eq!(lita.code.as_str(), lita_chantler::CODE);
+    assert_eq!(lita.code, lita_chantler::CODE);
     assert_eq!(lita.owner, Owner::Scenario);
 }
 
@@ -341,7 +341,7 @@ fn taking_control_makes_room_in_the_ally_slot() {
         "the ally slot holds one ally, got {:?}",
         inv.cards_in_play,
     );
-    assert_eq!(inv.cards_in_play[0].code.as_str(), lita_chantler::CODE);
+    assert_eq!(inv.cards_in_play[0].code, lita_chantler::CODE);
     assert!(
         inv.discard.contains(&beat_cop::CODE),
         "Beat Cop is the investigator's own card, so it goes to their discard; got {:?}",
@@ -483,6 +483,6 @@ fn lita_leaving_play_while_controlled_is_removed_from_the_game() {
         Event::CardRemovedFromGame {
             code,
             from: Zone::InPlay,
-        } if code.as_str() == lita_chantler::CODE
+        } if *code == lita_chantler::CODE
     );
 }
