@@ -312,13 +312,13 @@ impl<'a> NativeCx<'a> {
     /// nothing, when the card is not set aside or cannot go where `at` says.
     pub fn put_set_aside_card_into_play(
         &mut self,
-        code: &str,
-        at: Option<&str>,
+        code: &CardCode,
+        at: Option<&CardCode>,
         owner: Owner,
     ) -> EngineOutcome {
         self.run_op(NativeOp::PutSetAsideCardIntoPlay {
-            code: CardCode::from(code),
-            at: at.map(CardCode::from),
+            code: code.clone(),
+            at: at.cloned(),
             owner,
         })
     }
@@ -332,7 +332,7 @@ impl<'a> NativeCx<'a> {
     /// has no metadata, or is not a location.
     pub fn put_set_aside_location_into_play(
         &mut self,
-        code: &str,
+        code: &CardCode,
     ) -> Result<LocationId, Cow<'static, str>> {
         self.value_exit(|cx| set_aside::put_set_aside_location_into_play(cx, code))
     }
@@ -698,11 +698,11 @@ impl<'a> NativeCx<'a> {
     pub fn round_end_advance(
         &mut self,
         initiator: InvestigatorId,
-        contributor_location_code: &str,
+        contributor_location_code: &CardCode,
     ) -> EngineOutcome {
         self.run_op(NativeOp::RoundEndAdvance {
             initiator,
-            contributor_location_code: CardCode::from(contributor_location_code),
+            contributor_location_code: contributor_location_code.clone(),
         })
     }
 

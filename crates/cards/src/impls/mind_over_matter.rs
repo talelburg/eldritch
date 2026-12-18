@@ -20,10 +20,10 @@ use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::SkillSubstitution;
+use game_core::state::{CardCode, SkillSubstitution};
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01036";
+pub const CODE: CardCode = CardCode::from_static("01036");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[(SUBSTITUTE, substitute)]);

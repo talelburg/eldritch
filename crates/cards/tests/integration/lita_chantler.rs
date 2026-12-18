@@ -94,7 +94,7 @@ const PARLOR_LITA: CardInstanceId = CardInstanceId(900);
 
 /// Lita, the scenario's card, as instance `id`.
 fn lita(id: CardInstanceId) -> CardInPlay {
-    CardInPlay::enter_play(CardCode::new(lita_chantler::CODE), id, Owner::Scenario)
+    CardInPlay::enter_play(lita_chantler::CODE, id, Owner::Scenario)
 }
 
 /// How the board is arranged for one case.

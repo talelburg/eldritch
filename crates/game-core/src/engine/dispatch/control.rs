@@ -28,7 +28,7 @@ use crate::engine::dispatch::slots;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{AssetEntry, CardInPlay, InvestigatorId};
+use crate::state::{AssetEntry, CardCode, CardInPlay, InvestigatorId};
 
 /// Resolve [`Effect::TakeControl`](card_dsl::dsl::Effect::TakeControl): move the
 /// in-play card printed with `code` into `investigator`'s play area.
@@ -44,7 +44,11 @@ use crate::state::{AssetEntry, CardInPlay, InvestigatorId};
 /// an asset would put an investigator above his or her slot limit for that type
 /// of asset, the investigator must choose and discard other assets under his or
 /// her control simultaneously with the new asset entering the slot."*
-pub(crate) fn take_control(cx: &mut Cx, investigator: InvestigatorId, code: &str) -> EngineOutcome {
+pub(crate) fn take_control(
+    cx: &mut Cx,
+    investigator: InvestigatorId,
+    code: &CardCode,
+) -> EngineOutcome {
     if !cx.state.investigators.contains_key(&investigator) {
         return EngineOutcome::Rejected {
             reason: format!("TakeControl: investigator {investigator:?} is not in state").into(),
@@ -54,7 +58,7 @@ pub(crate) fn take_control(cx: &mut Cx, investigator: InvestigatorId, code: &str
         .state
         .investigators
         .get(&investigator)
-        .is_some_and(|inv| inv.cards_in_play.iter().any(|c| c.code.as_str() == code))
+        .is_some_and(|inv| inv.cards_in_play.iter().any(|c| c.code == *code))
     {
         return EngineOutcome::Done;
     }
@@ -85,22 +89,18 @@ pub(crate) fn take_control(cx: &mut Cx, investigator: InvestigatorId, code: &str
 /// Attachments are deliberately not searched: `glossary/Attach_To.md` binds an
 /// attachment's lifetime to its host, and no card prints *"take control of"* an
 /// attached card.
-fn lift_in_play_card(cx: &mut Cx, code: &str) -> Option<CardInPlay> {
+fn lift_in_play_card(cx: &mut Cx, code: &CardCode) -> Option<CardInPlay> {
     for location in cx.state.locations.values_mut() {
         if let Some(pos) = location
             .cards_at_location
             .iter()
-            .position(|c| c.code.as_str() == code)
+            .position(|c| c.code == *code)
         {
             return Some(location.cards_at_location.remove(pos));
         }
     }
     for inv in cx.state.investigators.values_mut() {
-        if let Some(pos) = inv
-            .cards_in_play
-            .iter()
-            .position(|c| c.code.as_str() == code)
-        {
+        if let Some(pos) = inv.cards_in_play.iter().position(|c| c.code == *code) {
             return Some(inv.cards_in_play.remove(pos));
         }
     }
@@ -124,7 +124,7 @@ mod tests {
             .with_registries(TEST_REGISTRIES)
             .with_seat(test_support::seat(1).at(HERE))
             .with_location(location(HERE).cards_at_location([CardInPlay::enter_play(
-                CardCode::new(CODE),
+                CODE,
                 INST,
                 Owner::Scenario,
             )]))

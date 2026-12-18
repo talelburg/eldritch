@@ -71,7 +71,7 @@ fn playing_a_second_ally_auto_discards_the_first() {
     assert_eq!(session.state().investigators[&INV].cards_in_play.len(), 1);
     assert_eq!(
         session.state().investigators[&INV].cards_in_play[0].code,
-        CardCode::new(beat_cop::CODE)
+        beat_cop::CODE
     );
 
     // Guard Dog (the only card left in hand, index 0) — Ally slot full, single
@@ -87,10 +87,10 @@ fn playing_a_second_ally_auto_discards_the_first() {
         "only one Ally remains in play: {:?}",
         inv.cards_in_play
     );
-    assert_eq!(inv.cards_in_play[0].code, CardCode::new(guard_dog::CODE));
+    assert_eq!(inv.cards_in_play[0].code, guard_dog::CODE);
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(beat_cop::CODE)],
+        vec![beat_cop::CODE],
         "the displaced Ally went to discard"
     );
 
@@ -149,7 +149,7 @@ fn third_hand_asset_prompts_to_choose_which_to_discard() {
         vec![knife::CODE, flashlight::CODE],
         "Machete discarded, Knife + Flashlight in play"
     );
-    assert_eq!(inv.discard, vec![CardCode::new(machete::CODE)]);
+    assert_eq!(inv.discard, vec![machete::CODE]);
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn out_of_range_make_room_pick_is_rejected_and_keeps_the_prompt() {
     assert!(inv.discard.is_empty());
     assert_eq!(
         test_support::play_in_progress(session.state()).map(|(_, c)| c.clone()),
-        Some(CardCode::new(flashlight::CODE)),
+        Some(flashlight::CODE),
         "the mid-play asset rides the make-room prompt",
     );
 }

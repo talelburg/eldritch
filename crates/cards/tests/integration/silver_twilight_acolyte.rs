@@ -298,7 +298,7 @@ fn defeated_in_a_two_investigator_game_it_goes_to_its_bearers_discard() {
     assert!(!state.enemies.contains_key(&acolyte));
     assert_eq!(
         state.investigators[&bearer].discard,
-        vec![CardCode::new(silver_twilight_acolyte::CODE)],
+        vec![silver_twilight_acolyte::CODE],
         "its bearer's discard pile"
     );
     assert!(state.investigators[&fighter].discard.is_empty());

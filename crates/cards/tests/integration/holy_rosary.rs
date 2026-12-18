@@ -58,7 +58,7 @@ fn willpower_test_succeeds_at_difficulty_4_after_playing_holy_rosary() {
     let after_play = rosary_in_play();
     let in_play = &after_play.state().investigators[&INV].cards_in_play;
     assert_eq!(in_play.len(), 1);
-    assert_eq!(in_play[0].code, CardCode::new(holy_rosary::CODE));
+    assert_eq!(in_play[0].code, holy_rosary::CODE);
 
     // Difficulty-4 willpower test — +1 from the rosary should carry it.
     let result = test_committing_nothing(after_play, SkillKind::Willpower, 4);

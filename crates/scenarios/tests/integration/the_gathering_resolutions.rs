@@ -38,8 +38,8 @@ fn seated_roland() -> GameState {
     // contents). Eight copies of a real neutral event so the opening hand
     // of 5 draws cleanly.
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
-        deck: vec![CardCode::new(emergency_cache::CODE); 8],
+        investigator: roland_banks::CODE,
+        deck: vec![emergency_cache::CODE; 8],
         random_basic_weaknesses: 0,
     }];
     let session = seat_roster(state, &roster, scenarios::TEST_REGISTRIES, None);
@@ -189,9 +189,7 @@ fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
     // (01166), whose Revelation only places 1 doom (threshold 3, so it can't
     // advance to a loss), keeping the Mythos deterministic and harmless.
     state.encounter_deck.clear();
-    state
-        .encounter_deck
-        .push_back(CardCode::new(ancient_evils::CODE));
+    state.encounter_deck.push_back(ancient_evils::CODE);
 
     let mut state = advance_to_the_terminal_act(state);
 
@@ -305,9 +303,7 @@ fn interactive_ghoul_priest_defeat() -> TestSession {
         roland.clues = 5;
     }
     state.encounter_deck.clear();
-    state
-        .encounter_deck
-        .push_back(CardCode::new(ancient_evils::CODE));
+    state.encounter_deck.push_back(ancient_evils::CODE);
     let mut state = advance_to_the_terminal_act(state);
 
     state.interactive_acknowledge = true;
@@ -684,9 +680,7 @@ fn walk_start() -> GameState {
         .clues = 5;
     state.encounter_deck.clear();
     for _ in 0..4 {
-        state
-            .encounter_deck
-            .push_back(CardCode::new(ancient_evils::CODE));
+        state.encounter_deck.push_back(ancient_evils::CODE);
     }
     state
 }

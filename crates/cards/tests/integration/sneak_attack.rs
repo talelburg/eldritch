@@ -88,7 +88,7 @@ fn only_exhausted_enemies_at_your_location_are_offered_and_the_chosen_one_takes_
     assert_eq!(damage(&session, away), 0);
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.resources, 0, "cost 2 paid");
-    assert_eq!(inv.discard, vec![CardCode::new(sneak_attack::CODE)]);
+    assert_eq!(inv.discard, vec![sneak_attack::CODE]);
 }
 
 #[test]

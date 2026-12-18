@@ -450,13 +450,6 @@ fn the_elder_sign_counts_a_tome_that_is_a_weakness() {
 
     session.assert_at_turn_menu(INV);
     let daisy = &session.state().investigators[&INV];
-    assert_eq!(
-        daisy.threat_area[0].code,
-        CardCode::new(the_necronomicon::CODE)
-    );
-    assert_eq!(
-        daisy.hand,
-        [CardCode::new(knife::CODE)],
-        "one Tome, one draw"
-    );
+    assert_eq!(daisy.threat_area[0].code, the_necronomicon::CODE);
+    assert_eq!(daisy.hand, [knife::CODE], "one Tome, one draw");
 }

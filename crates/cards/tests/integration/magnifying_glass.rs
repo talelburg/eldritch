@@ -41,7 +41,7 @@ fn investigate_succeeds_at_shroud_4_after_playing_magnifying_glass() {
     after_play.assert_at_turn_menu(INV);
     assert_eq!(
         after_play.state().investigators[&INV].cards_in_play[0].code,
-        CardCode::new(magnifying_glass::CODE),
+        magnifying_glass::CODE,
     );
 
     let session = after_play

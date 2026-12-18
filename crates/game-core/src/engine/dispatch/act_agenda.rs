@@ -11,8 +11,8 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::{board, evaluator, Cx};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
-    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, GameState, InvestigatorId,
-    LocationId, Phase,
+    AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, CardCode, GameState,
+    InvestigatorId, LocationId, Phase,
 };
 
 /// Whether the current act advances *only* at the end of the round (its
@@ -220,7 +220,10 @@ pub(crate) fn clues_held(state: &GameState, ids: &[InvestigatorId]) -> u32 {
 /// clue objective, or the location isn't in play (the "investigators in the
 /// Hallway" condition is subsumed — 0 contributors ⇒ 0 clues ⇒ not affordable).
 #[must_use]
-pub fn round_end_advance_affordable(state: &GameState, contributor_location_code: &str) -> bool {
+pub fn round_end_advance_affordable(
+    state: &GameState,
+    contributor_location_code: &CardCode,
+) -> bool {
     let Some(act) = state.act_deck.get(state.act_index) else {
         return false;
     };
@@ -258,7 +261,7 @@ pub fn round_end_advance_affordable(state: &GameState, contributor_location_code
 pub(crate) fn round_end_advance(
     cx: &mut Cx,
     initiator: InvestigatorId,
-    contributor_location_code: &str,
+    contributor_location_code: &CardCode,
 ) -> EngineOutcome {
     if !round_end_advance_affordable(cx.state, contributor_location_code) {
         return EngineOutcome::Rejected {

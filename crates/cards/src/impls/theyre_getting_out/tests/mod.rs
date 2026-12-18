@@ -42,7 +42,7 @@ fn gathering_location(
     if barricaded {
         // A seat cannot place a location attachment, so its id is named here.
         location.attachments([CardInPlay::enter_play(
-            CardCode::new(barricade::CODE),
+            barricade::CODE,
             CardInstanceId(900 + id.0),
             Owner::Investigator(InvestigatorId(1)),
         )])

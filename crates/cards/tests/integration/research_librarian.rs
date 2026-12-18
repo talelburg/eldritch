@@ -59,11 +59,11 @@ fn entering_play_tutors_the_only_tome_asset() {
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.hand.contains(&CardCode::new(old_book_of_lore::CODE)),
+        inv.hand.contains(&old_book_of_lore::CODE),
         "the Tome asset was added to hand",
     );
     assert!(
-        !inv.deck.contains(&CardCode::new(old_book_of_lore::CODE)),
+        !inv.deck.contains(&old_book_of_lore::CODE),
         "and removed from the deck",
     );
     assert_event!(s.events(), Event::CardSearchedToHand { .. });
@@ -82,7 +82,7 @@ fn an_empty_deck_does_not_open_the_tutor_reaction() {
         s.state().investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(research_librarian::CODE)),
+            .any(|c| c.code == research_librarian::CODE),
         "Research Librarian still enters play — only its reaction is barred",
     );
     // No reaction offered for a search that cannot change the game state.
@@ -103,9 +103,7 @@ fn a_tomeless_but_non_empty_deck_still_offers_the_reaction() {
     let target = librarian(&s);
     let s = s.pick(target);
     assert!(
-        !s.state().investigators[&INV]
-            .hand
-            .contains(&CardCode::new(guts::CODE)),
+        !s.state().investigators[&INV].hand.contains(&guts::CODE),
         "no Tome to find, so nothing was tutored",
     );
     assert_event!(s.events(), Event::DeckShuffled { .. });
@@ -144,15 +142,15 @@ fn two_tome_assets_prompt_a_choice_then_tutor_the_pick() {
     let s = s.pick(card);
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.hand.contains(&CardCode::new(medical_texts::CODE)),
+        inv.hand.contains(&medical_texts::CODE),
         "the picked Tome was added to hand",
     );
     assert!(
-        !inv.deck.contains(&CardCode::new(medical_texts::CODE)),
+        !inv.deck.contains(&medical_texts::CODE),
         "and removed from the deck",
     );
     assert!(
-        inv.deck.contains(&CardCode::new(old_book_of_lore::CODE)),
+        inv.deck.contains(&old_book_of_lore::CODE),
         "the unpicked Tome stays in the deck",
     );
     assert_event!(s.events(), Event::DeckShuffled { .. });

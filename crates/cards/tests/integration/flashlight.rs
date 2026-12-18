@@ -159,7 +159,7 @@ const FOG_ID: CardInstanceId = CardInstanceId(7);
 /// [`board`], with Obscuring Fog attached to the location.
 fn fogged_board(intellect: i8, shroud: u8) -> GameStateBuilder {
     let location = study(shroud, true).attachments([CardInPlay::enter_play(
-        CardCode::new(obscuring_fog::CODE),
+        obscuring_fog::CODE,
         FOG_ID,
         Owner::EncounterDeck,
     )]);

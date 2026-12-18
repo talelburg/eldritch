@@ -83,7 +83,7 @@ const LITA_INST: CardInstanceId = CardInstanceId(50);
 /// where it appears, which is on Lita.
 fn parley_address() -> AbilityAddress {
     AbilityAddress::Granted {
-        granter: CardCode::new(parlor::CODE),
+        granter: parlor::CODE,
         ability: 1,
         sub: 0,
     }
@@ -106,11 +106,7 @@ fn sharp() -> Seat {
 /// Lita as she is put into play at the Parlor: the scenario's, under nobody's
 /// control.
 fn lita_at_the_parlor() -> CardInPlay {
-    CardInPlay::enter_play(
-        CardCode::new(lita_chantler::CODE),
-        LITA_INST,
-        Owner::Scenario,
-    )
+    CardInPlay::enter_play(lita_chantler::CODE, LITA_INST, Owner::Scenario)
 }
 
 /// The board: [`sharp`] in the revealed Parlor, Lita in play *at* the Parlor
@@ -347,7 +343,7 @@ fn taking_control_makes_room_in_the_ally_slot() {
     );
     assert_eq!(inv.cards_in_play[0].code.as_str(), lita_chantler::CODE);
     assert!(
-        inv.discard.contains(&CardCode::new(beat_cop::CODE)),
+        inv.discard.contains(&beat_cop::CODE),
         "Beat Cop is the investigator's own card, so it goes to their discard; got {:?}",
         inv.discard,
     );
@@ -402,13 +398,12 @@ fn lita_defeated_by_soaked_damage_is_removed_from_the_game() {
         inv.cards_in_play,
     );
     assert!(
-        !inv.discard.contains(&CardCode::new(lita_chantler::CODE)),
+        !inv.discard.contains(&lita_chantler::CODE),
         "she is not placed into any discard pile, got {:?}",
         inv.discard,
     );
     assert!(
-        r.removed_from_game
-            .contains(&CardCode::new(lita_chantler::CODE)),
+        r.removed_from_game.contains(&lita_chantler::CODE),
         "the soak-defeat exit removes her from the game too, got {:?}",
         r.removed_from_game,
     );
@@ -441,15 +436,12 @@ fn eliminating_her_controller_removes_her_to_the_scenarios_pile() {
         inv.cards_in_play,
     );
     assert!(
-        !inv.removed_from_game
-            .contains(&CardCode::new(lita_chantler::CODE)),
+        !inv.removed_from_game.contains(&lita_chantler::CODE),
         "she is not one of the eliminated investigator's own cards, got {:?}",
         inv.removed_from_game,
     );
     assert!(
-        state
-            .removed_from_game
-            .contains(&CardCode::new(lita_chantler::CODE)),
+        state.removed_from_game.contains(&lita_chantler::CODE),
         "she is removed to the scenario's pile, got {:?}",
         state.removed_from_game,
     );
@@ -474,7 +466,7 @@ fn lita_leaving_play_while_controlled_is_removed_from_the_game() {
 
     let inv = &result.state.investigators[&INV];
     assert!(
-        !inv.discard.contains(&CardCode::new(lita_chantler::CODE)),
+        !inv.discard.contains(&lita_chantler::CODE),
         "she is not placed into any discard pile, got {:?}",
         inv.discard,
     );
@@ -482,7 +474,7 @@ fn lita_leaving_play_while_controlled_is_removed_from_the_game() {
         result
             .state
             .removed_from_game
-            .contains(&CardCode::new(lita_chantler::CODE)),
+            .contains(&lita_chantler::CODE),
         "she is removed from the game, got {:?}",
         result.state.removed_from_game,
     );

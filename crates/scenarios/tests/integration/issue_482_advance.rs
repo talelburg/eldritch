@@ -22,7 +22,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// `EndTurn`.
 fn drive_to_mythos_advance(interactive: bool) -> TestSession {
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
+        investigator: roland_banks::CODE,
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -43,7 +43,7 @@ fn drive_to_mythos_advance(interactive: bool) -> TestSession {
         .get_mut(&INV)
         .unwrap()
         .hand
-        .push(CardCode::new(emergency_cache::CODE));
+        .push(emergency_cache::CODE);
     TestSession::new(state, scenarios::TEST_REGISTRIES).take(&TurnAction::EndTurn)
 }
 

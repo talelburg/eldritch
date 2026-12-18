@@ -90,7 +90,7 @@ fn a_played_event_goes_to_the_bottom_of_the_deck() {
     assert!(inv.discard.is_empty(), "instead of in the discard pile");
     assert_event!(
         s.events(),
-        Event::CardPlacedOnBottomOfDeck { investigator: INV, code } if code == &CardCode::new(emergency_cache::CODE)
+        Event::CardPlacedOnBottomOfDeck { investigator: INV, code } if code == &emergency_cache::CODE
     );
     assert_no_event!(s.events(), Event::CardDiscarded { .. });
     assert_event!(s.events(), Event::PlayCommenced { .. });
@@ -224,7 +224,7 @@ fn an_event_discarded_from_play_goes_to_the_bottom_of_the_deck() {
     assert!(s.state().locations[&HERE].attachments.is_empty());
     assert_event!(
         s.events(),
-        Event::CardPlacedOnBottomOfDeck { investigator: INV, code } if code == &CardCode::new(barricade::CODE)
+        Event::CardPlacedOnBottomOfDeck { investigator: INV, code } if code == &barricade::CODE
     );
     assert_no_event!(s.events(), Event::CardDiscarded { .. });
 }
@@ -296,7 +296,7 @@ fn in_her_turn_she_plays_the_top_event_of_her_discard_pile() {
     );
     assert_event!(
         s.events(),
-        Event::PlayCommenced { investigator: INV, code } if code == &CardCode::new(emergency_cache::CODE)
+        Event::PlayCommenced { investigator: INV, code } if code == &emergency_cache::CODE
     );
 }
 

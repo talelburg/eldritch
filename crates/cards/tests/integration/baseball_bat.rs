@@ -69,7 +69,7 @@ fn bat_in_play(state: &GameState) -> bool {
     state.investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|c| c.code == CardCode::new(baseball_bat::CODE))
+        .any(|c| c.code == baseball_bat::CODE)
 }
 
 #[test]
@@ -103,13 +103,13 @@ fn a_skull_discards_the_bat_after_the_attack_resolves() {
         },
         Event::EnemyDamaged { amount: 2, .. },
         Event::CardDiscarded { code, from: Zone::InPlay, to: DiscardPile::Investigator(INV) }
-            if *code == CardCode::new(baseball_bat::CODE),
+            if *code == baseball_bat::CODE,
         Event::SkillTestEnded { .. },
     );
     assert!(!bat_in_play(session.state()));
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(baseball_bat::CODE)]
+        vec![baseball_bat::CODE]
     );
 }
 
@@ -119,7 +119,7 @@ fn an_auto_fail_discards_the_bat_after_the_failed_attack() {
     assert_event_sequence!(
         session.events(),
         Event::SkillTestFailed { .. },
-        Event::CardDiscarded { code, .. } if *code == CardCode::new(baseball_bat::CODE),
+        Event::CardDiscarded { code, .. } if *code == baseball_bat::CODE,
         Event::SkillTestEnded { .. },
     );
     assert_no_event!(session.events(), Event::EnemyDamaged { .. });
@@ -165,5 +165,5 @@ fn the_bat_takes_both_hand_slots() {
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert!(bat_in_play(session.state()));
-    assert_eq!(inv.discard, vec![CardCode::new(machete::CODE)]);
+    assert_eq!(inv.discard, vec![machete::CODE]);
 }

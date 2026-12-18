@@ -22,9 +22,10 @@
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for the Attic.
-pub const CODE: &str = "01113";
+pub const CODE: CardCode = CardCode::from_static("01113");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

@@ -19,8 +19,8 @@ use crate::state::{
 };
 use crate::test_support::deal::{self, Share};
 use crate::test_support::options::{
-    self, card_codes, hand_options_of, is_turn_menu, options_at, resolve_commit_codes,
-    sole_option_at, turn_action_option,
+    self, hand_options_of, is_turn_menu, options_at, resolve_commit_codes, sole_option_at,
+    turn_action_option,
 };
 
 /// Step-wise test driver: drive the real engine one step at a time, reading the
@@ -344,7 +344,7 @@ impl TestSession {
     /// mulligan or hand-size discard is a `PickMultiple` too — answer it with
     /// [`choose_from_hand`](Self::choose_from_hand)), or if a code is not in
     /// the hand or the window does not offer it.
-    pub fn commit(self, codes: &[&str]) -> Self {
+    pub fn commit(self, codes: &[CardCode]) -> Self {
         self.assert_off_turn_menu("commit");
         let request = self.prompt();
         assert!(
@@ -354,12 +354,7 @@ impl TestSession {
              rests at {:?}",
             request.prompt,
         );
-        let selected = resolve_commit_codes(
-            &card_codes(codes),
-            &self.state,
-            request,
-            "TestSession::commit",
-        );
+        let selected = resolve_commit_codes(codes, &self.state, request, "TestSession::commit");
         self.respond(InputResponse::PickMultiple { selected })
     }
 
@@ -377,7 +372,7 @@ impl TestSession {
     /// Panics at the turn menu, at a skill test's commit window (commit cards
     /// with [`commit`](Self::commit)), at any other prompt, or if a code is not
     /// in the hand or the prompt does not offer it.
-    pub fn choose_from_hand(self, codes: &[&str]) -> Self {
+    pub fn choose_from_hand(self, codes: &[CardCode]) -> Self {
         self.assert_off_turn_menu("choose_from_hand");
         assert!(
             self.state.current_skill_test().is_none(),
@@ -395,7 +390,7 @@ impl TestSession {
             )
         };
         let selected = hand_options_of(
-            &card_codes(codes),
+            codes,
             &self.state,
             prompted,
             request,

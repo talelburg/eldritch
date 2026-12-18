@@ -33,9 +33,10 @@
 
 use card_dsl::dsl::{self, Ability, ActionDesignator, EnemySet, EnemyTarget};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Cunning Distraction.
-pub const CODE: &str = "01078";
+pub const CODE: CardCode = CardCode::from_static("01078");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

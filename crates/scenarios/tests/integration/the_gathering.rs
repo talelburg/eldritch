@@ -26,7 +26,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// mulligan, leaving him at his first turn menu.
 fn setup_and_seat() -> GameState {
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
+        investigator: roland_banks::CODE,
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -396,12 +396,12 @@ fn removing_the_study_discards_its_attachments_by_owner() {
     let barricade = state.card_instance_ids.mint();
     let attachments = &mut state.locations.get_mut(&study).unwrap().attachments;
     attachments.push(CardInPlay::enter_play(
-        CardCode::new(obscuring_fog::CODE),
+        obscuring_fog::CODE,
         fog,
         Owner::EncounterDeck,
     ));
     attachments.push(CardInPlay::enter_play(
-        CardCode::new(barricade::CODE),
+        barricade::CODE,
         barricade,
         Owner::Investigator(inv),
     ));
@@ -412,17 +412,14 @@ fn removing_the_study_discards_its_attachments_by_owner() {
     let result = session.finish();
 
     assert!(!result.state.locations.contains_key(&study), "Study gone");
-    assert_eq!(
-        result.state.encounter_discard,
-        vec![CardCode::new(obscuring_fog::CODE)]
-    );
+    assert_eq!(result.state.encounter_discard, vec![obscuring_fog::CODE]);
     assert_eq!(
         result.state.investigators[&inv].discard,
-        vec![CardCode::new(barricade::CODE)],
+        vec![barricade::CODE],
     );
     assert_eq!(
         result.state.removed_from_game,
-        vec![CardCode::new(codes::STUDY)],
+        vec![codes::STUDY],
         "the Study itself is removed from the game",
     );
     let leaving: Vec<&Event> = result
@@ -439,16 +436,16 @@ fn removing_the_study_discards_its_attachments_by_owner() {
         leaving,
         [
             &Event::CardRemovedFromGame {
-                code: CardCode::new(codes::STUDY),
+                code: codes::STUDY,
                 from: Zone::Location,
             },
             &Event::CardDiscarded {
-                code: CardCode::new(obscuring_fog::CODE),
+                code: obscuring_fog::CODE,
                 from: Zone::LocationAttachment,
                 to: DiscardPile::Encounter,
             },
             &Event::CardDiscarded {
-                code: CardCode::new(barricade::CODE),
+                code: barricade::CODE,
                 from: Zone::LocationAttachment,
                 to: DiscardPile::Investigator(inv),
             },

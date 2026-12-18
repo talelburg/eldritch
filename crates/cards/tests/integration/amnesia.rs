@@ -70,17 +70,12 @@ fn with_four_cards_it_keeps_the_chosen_one_and_discards_three() {
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(holy_rosary::CODE)]);
+    assert_eq!(inv.hand, vec![holy_rosary::CODE]);
     assert_eq!(
         sorted(&inv.discard),
-        sorted(&[
-            CardCode::new(guts::CODE),
-            CardCode::new(lucky::CODE),
-            CardCode::new(leather_coat::CODE),
-            CardCode::new(amnesia::CODE),
-        ])
+        sorted(&[guts::CODE, lucky::CODE, leather_coat::CODE, amnesia::CODE,])
     );
-    assert_eq!(inv.discard.last(), Some(&CardCode::new(amnesia::CODE)));
+    assert_eq!(inv.discard.last(), Some(&amnesia::CODE));
     assert_event_count!(
         session.events(),
         3,
@@ -110,14 +105,10 @@ fn with_dark_memory_in_hand_it_keeps_dark_memory_without_a_choice() {
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(dark_memory::CODE)]);
+    assert_eq!(inv.hand, vec![dark_memory::CODE]);
     assert_eq!(
         sorted(&inv.discard),
-        sorted(&[
-            CardCode::new(guts::CODE),
-            CardCode::new(lucky::CODE),
-            CardCode::new(amnesia::CODE),
-        ])
+        sorted(&[guts::CODE, lucky::CODE, amnesia::CODE,])
     );
 }
 
@@ -128,8 +119,8 @@ fn with_one_card_in_hand_it_discards_nothing() {
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(guts::CODE)]);
-    assert_eq!(inv.discard, vec![CardCode::new(amnesia::CODE)]);
+    assert_eq!(inv.hand, vec![guts::CODE]);
+    assert_eq!(inv.discard, vec![amnesia::CODE]);
     assert_event_count!(
         session.events(),
         0,
@@ -148,5 +139,5 @@ fn with_an_empty_hand_it_does_nothing_but_go_to_the_discard_pile() {
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert!(inv.hand.is_empty());
-    assert_eq!(inv.discard, vec![CardCode::new(amnesia::CODE)]);
+    assert_eq!(inv.discard, vec![amnesia::CODE]);
 }

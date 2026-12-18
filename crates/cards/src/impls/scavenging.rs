@@ -44,7 +44,7 @@ use game_core::state::{Answerer, CardCode, DiscardIndex, GameState, Investigator
 use crate::generated::traits::ITEM;
 
 /// `ArkhamDB` code for Scavenging (original-Core printing).
-pub const CODE: &str = "01073";
+pub const CODE: CardCode = CardCode::from_static("01073");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities)

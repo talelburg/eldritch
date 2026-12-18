@@ -179,7 +179,7 @@ fn playing_a_non_fast_card_with_no_actions_is_rejected() {
     assert!(
         result.state().investigators[&INV]
             .hand
-            .contains(&CardCode::new(emergency_cache::CODE)),
+            .contains(&emergency_cache::CODE),
         "the rejected play left the card in hand"
     );
 }
@@ -252,14 +252,14 @@ fn aoo_that_defeats_the_player_suppresses_the_event_effect() {
     assert!(
         !state.investigators[&INV]
             .discard
-            .contains(&CardCode::new(emergency_cache::CODE)),
+            .contains(&emergency_cache::CODE),
         "the mid-play event must not land in the drained discard pile of an \
          eliminated investigator"
     );
     assert!(
         state.investigators[&INV]
             .removed_from_game
-            .contains(&CardCode::new(emergency_cache::CODE)),
+            .contains(&emergency_cache::CODE),
         "the mid-play event was removed from the game with its owner (RR p.10 step 1)"
     );
     assert!(
@@ -296,14 +296,12 @@ fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
         "playing the asset spent one action before the AoO"
     );
     assert!(
-        !state.investigators[&INV]
-            .hand
-            .contains(&CardCode::new(machete::CODE)),
+        !state.investigators[&INV].hand.contains(&machete::CODE),
         "the asset left hand when the play commenced (RR Appendix I step 3)"
     );
     assert_eq!(
         test_support::play_in_progress(state).map(|(_, c)| c.clone()),
-        Some(CardCode::new(machete::CODE)),
+        Some(machete::CODE),
         "the asset rides its frame while the AoO window is open — no hand index \
          to go stale (#565)",
     );
@@ -316,13 +314,11 @@ fn playing_a_non_fast_asset_provokes_an_aoo_then_enters_play() {
         state.investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(machete::CODE)),
+            .any(|c| c.code == machete::CODE),
         "Machete entered play after the AoO soak window closed"
     );
     assert!(
-        !state.investigators[&INV]
-            .hand
-            .contains(&CardCode::new(machete::CODE)),
+        !state.investigators[&INV].hand.contains(&machete::CODE),
         "Machete left hand once it entered play"
     );
 }
@@ -353,19 +349,17 @@ fn aoo_that_defeats_the_player_mid_asset_play_leaves_no_asset_in_play() {
         !state.investigators[&INV]
             .cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(machete::CODE)),
+            .any(|c| c.code == machete::CODE),
         "Machete never entered play — the defeat suppressed the enter-play step"
     );
     assert!(
-        !state.investigators[&INV]
-            .hand
-            .contains(&CardCode::new(machete::CODE)),
+        !state.investigators[&INV].hand.contains(&machete::CODE),
         "the asset had already left hand when the play commenced"
     );
     assert!(
         state.investigators[&INV]
             .removed_from_game
-            .contains(&CardCode::new(machete::CODE)),
+            .contains(&machete::CODE),
         "elimination swept the un-entered asset off its frame and out of the game"
     );
     assert!(

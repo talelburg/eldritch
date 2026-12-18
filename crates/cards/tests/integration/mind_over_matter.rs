@@ -70,7 +70,7 @@ fn play_then_fight_substituting_succeeds_via_intellect() {
     assert!(
         s.state().investigators[&INV]
             .discard
-            .contains(&CardCode::new(mind_over_matter::CODE)),
+            .contains(&mind_over_matter::CODE),
         "event discarded after play",
     );
 

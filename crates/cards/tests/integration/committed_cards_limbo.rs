@@ -136,7 +136,7 @@ fn a_fast_play_in_the_st2_window_does_not_move_the_committed_card() {
     let inv = &r.state().investigators[&INV];
     assert!(inv.hand.is_empty(), "hand = {:?}", inv.hand);
     assert!(
-        inv.discard.contains(&CardCode::new(deduction::CODE)),
+        inv.discard.contains(&deduction::CODE),
         "committed Deduction discarded at ST.8; discard = {:?}",
         inv.discard,
     );
@@ -200,17 +200,10 @@ fn only_the_committed_copy_of_a_duplicated_card_is_discarded() {
         working_a_hunch::CODE,
     );
     let inv = &r.state().investigators[&INV];
-    assert_eq!(
-        inv.hand,
-        vec![CardCode::new(deduction::CODE)],
-        "one copy retained"
-    );
+    assert_eq!(inv.hand, vec![deduction::CODE], "one copy retained");
     assert_eq!(
         inv.discard,
-        vec![
-            CardCode::new(working_a_hunch::CODE),
-            CardCode::new(deduction::CODE)
-        ],
+        vec![working_a_hunch::CODE, deduction::CODE],
         "the played event, then the one committed copy",
     );
     // One for the played event, one for the committed copy — not two Deductions.
@@ -234,10 +227,6 @@ fn committing_both_copies_of_a_card_discards_both_after_a_hand_shift() {
     assert!(inv.hand.is_empty(), "hand = {:?}", inv.hand);
     assert_eq!(
         inv.discard,
-        vec![
-            CardCode::new(working_a_hunch::CODE),
-            CardCode::new(deduction::CODE),
-            CardCode::new(deduction::CODE),
-        ],
+        vec![working_a_hunch::CODE, deduction::CODE, deduction::CODE,],
     );
 }

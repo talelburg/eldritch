@@ -210,9 +210,12 @@ fn terminal_abilities<const N: u8>() -> Vec<Ability> {
 macro_rules! test_records {
     ($($n:literal),*) => {
         &[
-            CardRecord::new(TEST_ASSET, test_cardtype_abilities),
-            CardRecord::new(TEST_TREACHERY, test_cardtype_abilities),
-            $(CardRecord::new(concat!("_TEST_TERM_R", $n), terminal_abilities::<$n>),)*
+            CardRecord::new(CardCode::from_static(TEST_ASSET), test_cardtype_abilities),
+            CardRecord::new(CardCode::from_static(TEST_TREACHERY), test_cardtype_abilities),
+            $(CardRecord::new(
+                CardCode::from_static(concat!("_TEST_TERM_R", $n)),
+                terminal_abilities::<$n>,
+            ),)*
         ]
     };
 }

@@ -30,10 +30,10 @@ use card_dsl::dsl::{self, Ability, ChaosSymbol, RevealClause};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::SkillTestFollowUp;
+use game_core::state::{CardCode, SkillTestFollowUp};
 
 /// `ArkhamDB` code for Blinding Light.
-pub const CODE: &str = "01066";
+pub const CODE: CardCode = CardCode::from_static("01066");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities)

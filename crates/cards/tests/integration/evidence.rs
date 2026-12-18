@@ -70,7 +70,7 @@ fn defeat_the_enemy(board: GameStateBuilder) -> TestSession {
 fn evidence_in_hand() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(evidence::CODE),
+        code: evidence::CODE,
     }
 }
 
@@ -326,8 +326,5 @@ fn another_investigators_defeat_does_not_offer_evidence() {
         session.events(),
         Event::EnemyDefeated { enemy, by: Some(by) } if *enemy == ENEMY && *by == OTHER
     );
-    assert_eq!(
-        session.state().investigators[&INV].hand,
-        [CardCode::new(evidence::CODE)]
-    );
+    assert_eq!(session.state().investigators[&INV].hand, [evidence::CODE]);
 }

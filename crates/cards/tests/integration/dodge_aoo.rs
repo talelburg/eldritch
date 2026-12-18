@@ -55,7 +55,7 @@ const MOVE_TO_HALLWAY: TurnAction = TurnAction::Move {
 fn dodge_in_hand(investigator: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator,
-        code: CardCode::new(dodge::CODE),
+        code: dodge::CODE,
     }
 }
 
@@ -117,9 +117,7 @@ fn dodge_cancels_attack_of_opportunity_no_damage_move_completes_attacker_not_exh
     );
     // Dodge still in hand; not yet played.
     assert!(
-        state.investigators[&INV]
-            .hand
-            .contains(&CardCode::new(dodge::CODE)),
+        state.investigators[&INV].hand.contains(&dodge::CODE),
         "Dodge is still in hand before the window is resolved"
     );
 
@@ -172,15 +170,11 @@ fn dodge_cancels_attack_of_opportunity_no_damage_move_completes_attacker_not_exh
 
     // Dodge left hand and went to discard (a played Fast event).
     assert!(
-        !state.investigators[&INV]
-            .hand
-            .contains(&CardCode::new(dodge::CODE)),
+        !state.investigators[&INV].hand.contains(&dodge::CODE),
         "Dodge left hand after being played"
     );
     assert!(
-        state.investigators[&INV]
-            .discard
-            .contains(&CardCode::new(dodge::CODE)),
+        state.investigators[&INV].discard.contains(&dodge::CODE),
         "Dodge is in the discard pile after being played"
     );
 

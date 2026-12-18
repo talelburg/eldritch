@@ -26,9 +26,10 @@
 use card_dsl::card_data::CardType;
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, Restriction};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Dissonant Voices.
-pub const CODE: &str = "01165";
+pub const CODE: CardCode = CardCode::from_static("01165");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

@@ -128,7 +128,7 @@ fn a_cancelling_event_is_named_rather_than_the_treachery_it_cancels() {
     let session = drawn(ancient_evils::CODE, &[ward_of_protection::CODE]).pick(
         OptionTarget::HandCardByCode {
             investigator: INV,
-            code: CardCode::new(ward_of_protection::CODE),
+            code: ward_of_protection::CODE,
         },
     );
     assert_eq!(

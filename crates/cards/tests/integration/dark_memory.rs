@@ -74,7 +74,7 @@ fn playing_dark_memory_places_one_doom_on_the_current_agenda() {
     let inv = &state.investigators[&INV];
     assert_eq!(inv.resources, 0, "it costs 2");
     assert!(inv.hand.is_empty());
-    assert_eq!(inv.discard, vec![CardCode::new(dark_memory::CODE)]);
+    assert_eq!(inv.discard, vec![dark_memory::CODE]);
 }
 
 #[test]
@@ -102,7 +102,7 @@ fn holding_dark_memory_at_the_end_of_your_turn_deals_two_horror() {
     assert_eq!(inv.horror(), 2, "the forced ability takes 2 horror");
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(dark_memory::CODE)],
+        vec![dark_memory::CODE],
         "revealing it does not discard it: it stays in hand",
     );
     assert_event!(
@@ -175,13 +175,13 @@ fn dark_memory_beside_another_end_of_turn_forced_ability_fires_in_place() {
         .take(&TurnAction::EndTurn)
         .pick(OptionTarget::HandCardByCode {
             investigator: INV,
-            code: CardCode::new(dark_memory::CODE),
+            code: dark_memory::CODE,
         });
 
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.horror(), 2);
     assert_eq!(inv.resources, 2, "Dark Memory was not played");
-    assert_eq!(inv.hand, vec![CardCode::new(dark_memory::CODE)]);
+    assert_eq!(inv.hand, vec![dark_memory::CODE]);
     assert_eq!(session.state().agenda_doom, 0);
     assert_no_event!(session.events(), Event::PlayCommenced { .. });
 
@@ -252,8 +252,8 @@ fn the_hand_size_discard_takes_a_non_weakness_and_keeps_dark_memory() {
     session.assert_at_encounter_draw();
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.hand.len(), 8);
-    assert!(inv.hand.contains(&CardCode::new(dark_memory::CODE)));
-    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
+    assert!(inv.hand.contains(&dark_memory::CODE));
+    assert_eq!(inv.discard, vec![knife::CODE]);
 }
 
 #[test]
@@ -294,6 +294,6 @@ fn an_overflow_partly_of_weaknesses_discards_only_the_non_weaknesses() {
     let session = session.choose_from_hand(&[knife::CODE]);
     session.assert_at_encounter_draw();
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(dark_memory::CODE); 9]);
-    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
+    assert_eq!(inv.hand, vec![dark_memory::CODE; 9]);
+    assert_eq!(inv.discard, vec![knife::CODE]);
 }

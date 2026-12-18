@@ -87,10 +87,7 @@ fn barrier_table(
         .open_turn(last)
         .with_act_deck([the_barrier::CODE, what_have_you_done::CODE])
         .build();
-    state.set_aside_cards = vec![
-        CardCode::new(codes::GHOUL_PRIEST),
-        CardCode::new(lita_chantler::CODE),
-    ];
+    state.set_aside_cards = vec![codes::GHOUL_PRIEST, lita_chantler::CODE];
     TestSession::new(state, TEST_REGISTRIES)
 }
 

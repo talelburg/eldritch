@@ -130,7 +130,7 @@ fn guts_on_an_empty_deck_reshuffles_the_discard_and_takes_one_horror() {
     let inv = &r.state.investigators[&INV];
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(guts::CODE)],
+        vec![guts::CODE],
         "the two discarded cards shuffled back into the deck; only the \
          just-resolved Guts remains in the discard",
     );

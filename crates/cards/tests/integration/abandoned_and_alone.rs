@@ -64,11 +64,8 @@ fn drawn_it_takes_two_direct_horror_and_removes_the_discard_pile() {
         .find(|c| c.instance_id == rosary)
         .expect("the Rosary is in play");
     assert_eq!(rosary.accumulated_horror, 0, "the Rosary soaked nothing");
-    assert_eq!(
-        inv.removed_from_game,
-        vec![CardCode::new(guts::CODE), CardCode::new(lucky::CODE)]
-    );
-    assert_eq!(inv.discard, vec![CardCode::new(abandoned_and_alone::CODE)]);
+    assert_eq!(inv.removed_from_game, vec![guts::CODE, lucky::CODE]);
+    assert_eq!(inv.discard, vec![abandoned_and_alone::CODE]);
     assert_event!(
         session.events(),
         Event::DiscardPileRemovedFromGame { investigator, cards }
@@ -116,11 +113,7 @@ fn horror_that_defeats_the_bearer_leaves_nothing_in_their_discard_pile() {
     removed.sort();
     assert_eq!(
         removed,
-        vec![
-            CardCode::new(abandoned_and_alone::CODE),
-            CardCode::new(holy_rosary::CODE),
-            CardCode::new(guts::CODE),
-        ]
+        vec![abandoned_and_alone::CODE, holy_rosary::CODE, guts::CODE,]
     );
     assert_no_event!(session.events(), Event::DiscardPileRemovedFromGame { .. });
     assert_no_event!(session.events(), Event::CardDiscarded { .. });

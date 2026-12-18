@@ -241,7 +241,7 @@ fn guard_dog_retaliates_on_a_lethal_assignment_then_is_defeated() {
         session.events().iter().any(|e| matches!(
             e,
             Event::CardDiscarded { code, from, to }
-                if *code == CardCode::new(guard_dog::CODE)
+                if *code == guard_dog::CODE
                     && *from == Zone::InPlay
                     && *to == DiscardPile::Investigator(InvestigatorId(1))
         )),
@@ -256,7 +256,7 @@ fn guard_dog_retaliates_on_a_lethal_assignment_then_is_defeated() {
         .position(|e| matches!(e, Event::EnemyDamaged { enemy, .. } if *enemy == enemy_id));
     let discard_at = session.events().iter().position(|e| {
         matches!(e, Event::CardDiscarded { code, from, .. }
-            if *code == CardCode::new(guard_dog::CODE) && *from == Zone::InPlay)
+            if *code == guard_dog::CODE && *from == Zone::InPlay)
     });
     assert!(
         retaliate_at < discard_at,
@@ -356,7 +356,7 @@ fn guard_dog_defeated_on_overflow_is_discarded_from_play() {
         session.events().iter().any(|e| matches!(
             e,
             Event::CardDiscarded { code, from, to }
-                if *code == CardCode::new(guard_dog::CODE)
+                if *code == guard_dog::CODE
                     && *from == Zone::InPlay
                     && *to == DiscardPile::Investigator(InvestigatorId(1))
         )),
@@ -777,7 +777,7 @@ fn an_asset_soaks_first_then_the_investigator_card_takes_the_remainder() {
         session.events().iter().any(|e| matches!(
             e,
             Event::CardDiscarded { code, from, to }
-                if *code == CardCode::new(guard_dog::CODE)
+                if *code == guard_dog::CODE
                     && *from == Zone::InPlay
                     && *to == DiscardPile::Investigator(InvestigatorId(1))
         )),
@@ -915,14 +915,14 @@ fn co_overflowing_asset_is_removed_from_game_not_discarded_when_investigator_eli
     assert!(
         state.investigators[&inv_id]
             .removed_from_game
-            .contains(&CardCode::new(guard_dog::CODE)),
+            .contains(&guard_dog::CODE),
         "co-overflowing Guard Dog removed from game by elimination: {:?}",
         state.investigators[&inv_id].removed_from_game
     );
     assert!(
         !state.investigators[&inv_id]
             .discard
-            .contains(&CardCode::new(guard_dog::CODE)),
+            .contains(&guard_dog::CODE),
         "co-overflowing Guard Dog is NOT in the discard pile"
     );
     // Crucially: NO asset-defeat CardDiscarded for the Guard Dog. The asset
@@ -931,7 +931,7 @@ fn co_overflowing_asset_is_removed_from_game_not_discarded_when_investigator_eli
         !session.events().iter().any(|e| matches!(
             e,
             Event::CardDiscarded { code, from, .. }
-                if *code == CardCode::new(guard_dog::CODE) && *from == Zone::InPlay
+                if *code == guard_dog::CODE && *from == Zone::InPlay
         )),
         "no asset-defeat discard for the co-overflowing Guard Dog: {:?}",
         session.events()

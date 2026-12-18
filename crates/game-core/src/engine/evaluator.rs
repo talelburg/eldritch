@@ -1168,9 +1168,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
                      engine::abilities_in_effect, never executed"
                 .into(),
         },
-        Effect::TakeControl { code } => {
-            dispatch::take_control(cx, eval_ctx.controller, code.as_str())
-        }
+        Effect::TakeControl { code } => dispatch::take_control(cx, eval_ctx.controller, code),
         Effect::GainAdditionalAction { restriction } => {
             take::gain_additional_action(cx, eval_ctx.controller, restriction.clone());
             EngineOutcome::Done
@@ -1728,10 +1726,10 @@ fn discard_self(cx: &mut Cx, eval_ctx: &EvalContext) -> EngineOutcome {
 /// Lita sits in `Location::cards_at_location`, and false the instant her Parley
 /// moves her into a player's `cards_in_play`.
 #[must_use]
-pub(crate) fn card_control_status(state: &GameState, code: &str) -> ControlStatus {
-    let controlled = board::walk(state).iter().any(|card| {
-        matches!(card.placement, Placement::PlayArea(_)) && card.code().as_str() == code
-    });
+pub(crate) fn card_control_status(state: &GameState, code: &CardCode) -> ControlStatus {
+    let controlled = board::walk(state)
+        .iter()
+        .any(|card| matches!(card.placement, Placement::PlayArea(_)) && card.code() == code);
     if controlled {
         ControlStatus::ByAPlayer
     } else {
@@ -1761,9 +1759,7 @@ pub(crate) fn eval_condition(
     match condition {
         // Board-global: it reads no "you", which is what lets the grant sweep
         // ask it on behalf of a recipient nobody controls (ADR 0014).
-        Condition::ControlStatus { code, status } => {
-            card_control_status(state, code.as_str()) == *status
-        }
+        Condition::ControlStatus { code, status } => card_control_status(state, code) == *status,
         Condition::SkillTestKind(kind) => {
             state.current_skill_test().is_some_and(|t| t.kind == *kind)
         }
@@ -3096,11 +3092,11 @@ pub fn pending_action_surcharge(
 /// no in-play location carries it. Public so card-local
 /// [`Effect::Native`] handlers can resolve a board location by its
 /// printed code.
-pub fn location_id_by_code(state: &GameState, code: &str) -> Option<LocationId> {
+pub fn location_id_by_code(state: &GameState, code: &CardCode) -> Option<LocationId> {
     state
         .locations
         .iter()
-        .find(|(_, loc)| loc.code.as_str() == code)
+        .find(|(_, loc)| loc.code == *code)
         .map(|(id, _)| *id)
 }
 

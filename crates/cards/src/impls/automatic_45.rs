@@ -19,9 +19,10 @@
 use card_dsl::card_data::UseKind;
 use card_dsl::dsl::{self, Ability, Cost};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for the .45 Automatic (original-Core printing).
-pub const CODE: &str = "01016";
+pub const CODE: CardCode = CardCode::from_static("01016");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

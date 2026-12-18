@@ -232,7 +232,7 @@ fn dodge_cancels_retaliate_and_skill_test_ends() {
     let session = fight_committing_nothing(session);
     let dodge = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(dodge::CODE),
+        code: dodge::CODE,
     };
     assert_eq!(
         session.offered_at(&dodge),
@@ -255,9 +255,7 @@ fn dodge_cancels_retaliate_and_skill_test_ends() {
         "no horror before Dodge resolves"
     );
     assert!(
-        state.investigators[&INV]
-            .hand
-            .contains(&CardCode::new(dodge::CODE)),
+        state.investigators[&INV].hand.contains(&dodge::CODE),
         "Dodge is still in hand while the cancel window is open"
     );
 
@@ -293,15 +291,11 @@ fn dodge_cancels_retaliate_and_skill_test_ends() {
 
     // Dodge left the investigator's hand and went to discard.
     assert!(
-        !state.investigators[&INV]
-            .hand
-            .contains(&CardCode::new(dodge::CODE)),
+        !state.investigators[&INV].hand.contains(&dodge::CODE),
         "Dodge left hand after being played"
     );
     assert!(
-        state.investigators[&INV]
-            .discard
-            .contains(&CardCode::new(dodge::CODE)),
+        state.investigators[&INV].discard.contains(&dodge::CODE),
         "Dodge is in the discard pile after being played"
     );
 

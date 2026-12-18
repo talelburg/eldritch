@@ -85,7 +85,7 @@ fn play_holy_rosary_emits_card_played_and_lands_in_play() {
         1,
         "asset should land in cards_in_play"
     );
-    assert_eq!(inv.cards_in_play[0].code, CardCode::new(holy_rosary::CODE));
+    assert_eq!(inv.cards_in_play[0].code, holy_rosary::CODE);
     assert!(
         !inv.cards_in_play[0].exhausted,
         "asset enters play ready, not exhausted",
@@ -172,7 +172,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     );
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(working_a_hunch::CODE)],
+        vec![working_a_hunch::CODE],
         "event should land in discard after on-play",
     );
     assert_eq!(inv.clues, 1, "discovered 1 clue from location");
@@ -226,7 +226,7 @@ fn play_working_a_hunch_on_empty_location_is_rejected() {
     let inv = &result.state.investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(working_a_hunch::CODE)],
+        vec![working_a_hunch::CODE],
         "rejected play leaves the card in hand"
     );
     assert!(inv.discard.is_empty(), "rejected play discards nothing");
@@ -256,7 +256,7 @@ fn play_non_event_or_asset_card_is_rejected() {
     // Hand untouched.
     assert_eq!(
         result.state.investigators[&INV].hand,
-        vec![CardCode::new(roland_banks::CODE)],
+        vec![roland_banks::CODE],
     );
 }
 
@@ -286,7 +286,7 @@ fn normal_event_play_discards_exactly_once() {
     assert!(inv.cards_in_play.is_empty(), "event should not enter play");
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(emergency_cache::CODE)],
+        vec![emergency_cache::CODE],
         "event should be in discard"
     );
     // Resources gained.
@@ -324,7 +324,7 @@ fn asset_play_enters_play_through_the_frame() {
         1,
         "asset should land in cards_in_play"
     );
-    assert_eq!(inv.cards_in_play[0].code, CardCode::new(machete::CODE));
+    assert_eq!(inv.cards_in_play[0].code, machete::CODE);
     // No discard for assets.
     assert!(inv.discard.is_empty(), "asset should not land in discard");
     assert_no_event!(result.events, Event::CardDiscarded { .. });

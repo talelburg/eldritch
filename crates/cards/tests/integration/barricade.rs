@@ -61,7 +61,7 @@ fn ghoul(code: &str, at: LocationId) -> StagedEnemy<Printed> {
 /// `location` with a Barricade attached, played by `INV`, under instance `id`.
 fn barricaded(location: StagedLocation, id: CardInstanceId) -> StagedLocation {
     location.attachments([CardInPlay::enter_play(
-        CardCode::new(barricade::CODE),
+        barricade::CODE,
         id,
         Owner::Investigator(INV),
     )])
@@ -100,7 +100,7 @@ fn playing_barricade_attaches_one_card_and_does_not_discard_the_event() {
         r.state.locations[&A]
             .attachments
             .iter()
-            .filter(|c| c.code == CardCode::new(barricade::CODE))
+            .filter(|c| c.code == barricade::CODE)
             .count(),
         1,
         "attached once",
@@ -121,7 +121,7 @@ fn a_played_barricade_is_owned_by_its_player() {
     let barricade = r.state.locations[&A]
         .attachments
         .iter()
-        .find(|c| c.code == CardCode::new(barricade::CODE))
+        .find(|c| c.code == barricade::CODE)
         .expect("Barricade attached");
     assert_eq!(barricade.owner, Owner::Investigator(INV));
 }
@@ -294,7 +294,7 @@ fn leaving_the_barricaded_location_discards_barricade() {
     assert!(
         r.state.investigators[&INV]
             .discard
-            .contains(&CardCode::new(barricade::CODE)),
+            .contains(&barricade::CODE),
         "to the owner's player discard",
     );
 }
@@ -706,7 +706,7 @@ fn another_investigator_leaving_discards_barricade_to_the_player_who_played_it()
     assert!(r.state.locations[&A].attachments.is_empty(), "discarded");
     assert_eq!(
         r.state.investigators[&INV].discard,
-        vec![CardCode::new(barricade::CODE)],
+        vec![barricade::CODE],
         "in the discard of the player who played it",
     );
     assert!(

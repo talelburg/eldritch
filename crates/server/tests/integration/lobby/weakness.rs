@@ -67,7 +67,7 @@ async fn setting_the_weakness_of_another_members_pick_is_refused() {
     assert_eq!(
         recv_refusal(&mut tal_ws).await,
         LobbyRefusal::NotYourPick {
-            investigator: CardCode::new(daisy_walker::CODE),
+            investigator: daisy_walker::CODE,
         }
     );
 

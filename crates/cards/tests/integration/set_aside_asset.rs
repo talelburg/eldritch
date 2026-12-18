@@ -90,10 +90,7 @@ fn act_two_board(staged: GameStateBuilder) -> GameState {
         .with_location(location(PARLOR_ID).as_card(parlor::CODE).unrevealed())
         .with_act_deck([the_barrier::CODE, what_have_you_done::CODE])
         .build();
-    state.set_aside_cards = vec![
-        CardCode::new(codes::GHOUL_PRIEST),
-        CardCode::new(lita_chantler::CODE),
-    ];
+    state.set_aside_cards = vec![codes::GHOUL_PRIEST, lita_chantler::CODE];
     state
 }
 
@@ -131,7 +128,7 @@ fn a_set_aside_asset_enters_play_at_the_named_location() {
     assert_eq!(outcome, EngineOutcome::Done, "the asset entered play");
     assert_eq!(
         state.set_aside_cards,
-        vec![CardCode::new(codes::GHOUL_PRIEST)],
+        vec![codes::GHOUL_PRIEST],
         "Lita left the set-aside zone; the Priest is untouched",
     );
     let at_parlor = &state.locations[&PARLOR_ID].cards_at_location;
@@ -189,9 +186,7 @@ fn a_set_aside_asset_without_a_location_is_rejected() {
         "an asset with no target location must reject, got {outcome:?}",
     );
     assert!(
-        state
-            .set_aside_cards
-            .contains(&CardCode::new(lita_chantler::CODE)),
+        state.set_aside_cards.contains(&lita_chantler::CODE),
         "she stays set aside when the entry rejects",
     );
     assert!(events.is_empty(), "no event on reject, got {events:?}");
@@ -212,9 +207,7 @@ fn a_set_aside_asset_named_at_a_location_not_in_play_is_rejected() {
         "a location that isn't in play must reject, got {outcome:?}",
     );
     assert!(
-        state
-            .set_aside_cards
-            .contains(&CardCode::new(lita_chantler::CODE)),
+        state.set_aside_cards.contains(&lita_chantler::CODE),
         "she stays set aside when the entry rejects",
     );
     assert!(

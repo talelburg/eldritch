@@ -125,7 +125,7 @@ fn a_third_non_tome_hand_asset_forces_make_room_despite_the_tote_bag() {
     );
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(knife::CODE)]
+        vec![knife::CODE]
     );
 }
 
@@ -182,7 +182,7 @@ fn the_necronomicon_in_the_threat_area_counts_against_hand_capacity() {
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert_eq!(codes_in_play(&session), vec![flashlight::CODE]);
-    assert_eq!(inv.discard, vec![CardCode::new(knife::CODE)]);
+    assert_eq!(inv.discard, vec![knife::CODE]);
     assert_eq!(
         inv.threat_area
             .iter()

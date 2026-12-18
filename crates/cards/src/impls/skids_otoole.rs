@@ -44,10 +44,10 @@ use card_dsl::dsl::{
 };
 use game_core::card_registry::CardRecord;
 use game_core::engine::{self, evaluator::EvalContext};
-use game_core::state::GameState;
+use game_core::state::{CardCode, GameState};
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01003";
+pub const CODE: CardCode = CardCode::from_static("01003");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord =

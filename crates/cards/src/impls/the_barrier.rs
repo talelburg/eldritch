@@ -78,13 +78,13 @@ use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
-use game_core::state::{GameState, Owner};
+use game_core::state::{CardCode, GameState, Owner};
 
 use crate::codes;
 use crate::impls::{lita_chantler, parlor};
 
 /// `ArkhamDB` code for Act 2, "The Barrier".
-pub const CODE: &str = "01109";
+pub const CODE: CardCode = CardCode::from_static("01109");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 ///
@@ -161,14 +161,14 @@ pub fn abilities() -> Vec<Ability> {
 /// threshold — the affordability half is the offer-side gate shared with the
 /// resolve-side `round_end_advance`.
 fn can_advance(state: &GameState, ctx: &EvalContext) -> bool {
-    let Some(hallway) = evaluator::location_id_by_code(state, codes::HALLWAY) else {
+    let Some(hallway) = evaluator::location_id_by_code(state, &codes::HALLWAY) else {
         return false;
     };
     let first_in_hallway = engine::active_investigators_at(state, hallway)
         .first()
         .copied();
     first_in_hallway == Some(ctx.controller)
-        && engine::round_end_advance_affordable(state, codes::HALLWAY)
+        && engine::round_end_advance_affordable(state, &codes::HALLWAY)
 }
 
 /// Front-objective native: the Hallway (01112) investigators spend the act's
@@ -179,7 +179,7 @@ fn can_advance(state: &GameState, ctx: &EvalContext) -> bool {
 /// share. Delegates to the engine's generic group-spend entry, passing the
 /// printed contributor location.
 fn advance_via_clue_spend(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    cx.round_end_advance(ctx.controller, codes::HALLWAY)
+    cx.round_end_advance(ctx.controller, &codes::HALLWAY)
 }
 
 /// Resolve the reverse **in printed order**: reveal the Parlor (01115), put the
@@ -201,7 +201,7 @@ fn advance_via_clue_spend(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome
 /// Parlor's own printed grant is written against: *"While Lita Chantler is not
 /// controlled by a player, she gains: '\[action\]: **Parley.** …'"*.
 fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    let Some(parlor_id) = evaluator::location_id_by_code(cx.state(), parlor::CODE) else {
+    let Some(parlor_id) = evaluator::location_id_by_code(cx.state(), &parlor::CODE) else {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Parlor (01115) not in play".into(),
         };
@@ -210,7 +210,7 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
         .state()
         .set_aside_cards
         .iter()
-        .any(|c| c.as_str() == codes::GHOUL_PRIEST)
+        .any(|c| *c == codes::GHOUL_PRIEST)
     {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Ghoul Priest (01116) is not set aside".into(),
@@ -220,13 +220,13 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
         .state()
         .set_aside_cards
         .iter()
-        .any(|c| c.as_str() == lita_chantler::CODE)
+        .any(|c| *c == lita_chantler::CODE)
     {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Lita Chantler (01117) is not set aside".into(),
         };
     }
-    if evaluator::location_id_by_code(cx.state(), codes::HALLWAY).is_none() {
+    if evaluator::location_id_by_code(cx.state(), &codes::HALLWAY).is_none() {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Hallway (01112) not in play".into(),
         };
@@ -237,13 +237,13 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     // Priest is an encounter-set enemy, so he is the encounter deck's
     // (`GLOSSARY.md`, **Owner / Controller**).
     let lita =
-        cx.put_set_aside_card_into_play(lita_chantler::CODE, Some(parlor::CODE), Owner::Scenario);
+        cx.put_set_aside_card_into_play(&lita_chantler::CODE, Some(&parlor::CODE), Owner::Scenario);
     if !matches!(lita, EngineOutcome::Done) {
         return lita;
     }
     cx.put_set_aside_card_into_play(
-        codes::GHOUL_PRIEST,
-        Some(codes::HALLWAY),
+        &codes::GHOUL_PRIEST,
+        Some(&codes::HALLWAY),
         Owner::EncounterDeck,
     )
 }

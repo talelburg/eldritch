@@ -32,9 +32,10 @@
 use card_dsl::card_data::UseKind;
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for First Aid (original-Core printing).
-pub const CODE: &str = "01019";
+pub const CODE: CardCode = CardCode::from_static("01019");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

@@ -171,10 +171,7 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
     let state = session.state();
     assert_eq!(state.investigators[&NEIGHBOUR].actions_remaining, 1);
     assert!(state.investigators[&INV].threat_area.is_empty());
-    assert_eq!(
-        state.investigators[&INV].discard,
-        vec![CardCode::new(psychosis::CODE)]
-    );
+    assert_eq!(state.investigators[&INV].discard, vec![psychosis::CODE]);
 }
 
 /// Agnes Baker 01004's *"\[reaction\] After 1 or more horror is placed on Agnes

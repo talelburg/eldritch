@@ -31,9 +31,10 @@
 
 use card_dsl::dsl::{self, Ability, AbilityZone, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Dark Memory.
-pub const CODE: &str = "01013";
+pub const CODE: CardCode = CardCode::from_static("01013");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

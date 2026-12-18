@@ -75,7 +75,7 @@ fn committing_at_the_cap_is_allowed() {
     assert!(
         session.state().investigators[&INV]
             .discard
-            .contains(&CardCode::new(guts::CODE)),
+            .contains(&guts::CODE),
         "the committed Guts resolved and was discarded",
     );
 }

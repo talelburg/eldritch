@@ -105,7 +105,7 @@ fn it_evades_and_exhausts_every_enemy_at_your_location_engaged_or_not() {
     assert_event_count!(s.events(), 3, Event::EnemyEvaded { .. });
     assert_event!(
         s.events(),
-        Event::CardDiscarded { from: Zone::Hand, code, .. } if *code == CardCode::new(cunning_distraction::CODE)
+        Event::CardDiscarded { from: Zone::Hand, code, .. } if *code == cunning_distraction::CODE
     );
 }
 
@@ -188,8 +188,5 @@ fn pickpocketing_reacts_once_every_enemy_is_evaded() {
 
     let s = s.pick(pickpocketing);
     s.assert_at_turn_menu(INV);
-    assert_eq!(
-        s.state().investigators[&INV].hand,
-        [CardCode::new(guts::CODE)]
-    );
+    assert_eq!(s.state().investigators[&INV].hand, [guts::CODE]);
 }

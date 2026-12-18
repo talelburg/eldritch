@@ -138,7 +138,7 @@ fn defeated_ghoul_minion_is_drawn_again_once_the_encounter_deck_runs_out() {
 
     assert_eq!(
         after.state().encounter_discard,
-        vec![CardCode::new(codes::GHOUL_MINION)],
+        vec![codes::GHOUL_MINION],
         "a defeated non-weakness enemy is placed on the encounter discard pile"
     );
 
@@ -187,7 +187,7 @@ fn defeated_enemy_weakness_lands_in_its_owners_discard_pile() {
     let inv = &after.investigators[&INV];
     assert_eq!(
         inv.discard,
-        vec![CardCode::new(mob_enforcer::CODE)],
+        vec![mob_enforcer::CODE],
         "a defeated enemy weakness goes to its owner's discard pile, so it stays \
          part of that investigator's deck for the campaign"
     );
@@ -197,8 +197,7 @@ fn defeated_enemy_weakness_lands_in_its_owners_discard_pile() {
          the encounter deck on the next reshuffle"
     );
     assert!(
-        !inv.removed_from_game
-            .contains(&CardCode::new(mob_enforcer::CODE)),
+        !inv.removed_from_game.contains(&mob_enforcer::CODE),
         "…and NOT out of the game"
     );
     assert!(after.victory_display.is_empty());
@@ -214,10 +213,7 @@ fn defeated_victory_enemy_goes_to_the_victory_display_and_no_discard_pile() {
     ))
     .state;
 
-    assert_eq!(
-        after.victory_display,
-        vec![CardCode::new(codes::GHOUL_PRIEST)]
-    );
+    assert_eq!(after.victory_display, vec![codes::GHOUL_PRIEST]);
     assert!(
         after.encounter_discard.is_empty(),
         "the victory display is instead of the discard pile"
@@ -251,10 +247,7 @@ fn a_defeated_enemys_attachment_is_discarded_by_its_owner() {
     );
     let result = defeated(state);
 
-    assert_eq!(
-        result.state.encounter_discard,
-        vec![CardCode::new(codes::GHOUL_MINION)]
-    );
+    assert_eq!(result.state.encounter_discard, vec![codes::GHOUL_MINION]);
     assert_eq!(
         result.state.investigators[&INV].discard,
         vec![CardCode::new(ATTACHMENT)],
@@ -290,10 +283,7 @@ fn a_defeated_victory_enemys_attachment_is_discarded_by_its_owner() {
     );
     let result = defeated(state);
 
-    assert_eq!(
-        result.state.victory_display,
-        vec![CardCode::new(codes::GHOUL_PRIEST)]
-    );
+    assert_eq!(result.state.victory_display, vec![codes::GHOUL_PRIEST]);
     assert!(result.state.encounter_discard.is_empty());
     assert_eq!(
         result.state.investigators[&INV].discard,

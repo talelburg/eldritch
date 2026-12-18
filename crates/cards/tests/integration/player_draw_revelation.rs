@@ -125,7 +125,7 @@ fn a_weakness_resolving_when_its_bearer_is_defeated_is_removed_from_the_game() {
 
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.status, Status::Defeated);
-    assert_eq!(inv.removed_from_game, vec![CardCode::new(paranoia::CODE)]);
+    assert_eq!(inv.removed_from_game, vec![paranoia::CODE]);
     assert!(inv.discard.is_empty());
     assert!(inv.hand.is_empty());
     assert_no_event!(session.events(), Event::ResourcesDiscarded { .. });

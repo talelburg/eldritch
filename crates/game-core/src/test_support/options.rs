@@ -13,13 +13,6 @@ use crate::engine::enumerate::TurnAction;
 use crate::engine::{enumerate, ChoiceOption, InputRequest, OptionId, OptionTarget, Responder};
 use crate::state::{CardCode, GameState, InvestigatorId};
 
-/// The [`CardCode`]s a by-code hand step names. The steps take `&[&str]`
-/// rather than generic `Into<CardCode>` items so `&[]` (choose nothing) needs
-/// no type annotation.
-pub(super) fn card_codes(codes: &[&str]) -> Vec<CardCode> {
-    codes.iter().copied().map(CardCode::new).collect()
-}
-
 /// Translate the codes a `commit` step names to a commit prompt's options, for
 /// the investigator `request` asks (its [`Responder::Investigator`]; otherwise
 /// the in-flight skill test's performer) on `state`, through

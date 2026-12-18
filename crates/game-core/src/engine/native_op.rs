@@ -157,12 +157,7 @@ impl NativeOp {
                 combat::deal_damage_to_enemy(cx, enemy, amount, by);
             }
             Self::PutSetAsideCardIntoPlay { code, at, owner } => {
-                return set_aside::put_set_aside_card_into_play(
-                    cx,
-                    code.as_str(),
-                    at.as_ref().map(CardCode::as_str),
-                    owner,
-                );
+                return set_aside::put_set_aside_card_into_play(cx, &code, at.as_ref(), owner);
             }
             Self::RevealLocation { location } => reveal::reveal_location(cx, location),
             Self::RelocateEnemy { enemy, to } => hunters::relocate_enemy(cx, enemy, to),
@@ -225,11 +220,7 @@ impl NativeOp {
                 initiator,
                 contributor_location_code,
             } => {
-                return act_agenda::round_end_advance(
-                    cx,
-                    initiator,
-                    contributor_location_code.as_str(),
-                );
+                return act_agenda::round_end_advance(cx, initiator, &contributor_location_code);
             }
             Self::SubstituteSkillUntilEndOfRound { substitution } => {
                 skill_test::substitute_skill_until_end_of_round(cx, substitution);

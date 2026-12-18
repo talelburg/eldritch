@@ -127,10 +127,7 @@ fn moving_the_last_secret_discards_it() {
     assert_eq!(secrets(&session), None, "Forbidden Knowledge left play");
     let investigator = &session.state().investigators[&INV];
     assert_eq!(investigator.resources, 1);
-    assert_eq!(
-        investigator.discard,
-        vec![CardCode::new(forbidden_knowledge::CODE)]
-    );
+    assert_eq!(investigator.discard, vec![forbidden_knowledge::CODE]);
     assert_event_sequence!(
         session.events(),
         Event::UsesMovedToResourcePool {

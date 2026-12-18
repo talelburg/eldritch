@@ -140,7 +140,7 @@ fn each_drawer_resolves_their_own_card() {
 fn rotting_remains_is_shown_before_ward_of_protection_is_offered() {
     let ward = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(ward_of_protection::CODE),
+        code: ward_of_protection::CODE,
     };
     let seats = vec![seat(1)
         .at(HERE)

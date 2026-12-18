@@ -44,7 +44,7 @@ fn drawn_with_the_draw_action_it_discards_every_resource() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.resources, 0);
     assert!(inv.hand.is_empty(), "Paranoia does not stay in hand");
-    assert_eq!(inv.discard, vec![CardCode::new(paranoia::CODE)]);
+    assert_eq!(inv.discard, vec![paranoia::CODE]);
     assert_no_event!(session.events(), Event::ResourcesPaid { .. });
     assert_event_sequence!(
         session.events(),
@@ -67,7 +67,7 @@ fn drawn_in_upkeep_it_leaves_exactly_the_upkeep_resource() {
 
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.resources, 1);
-    assert_eq!(inv.discard, vec![CardCode::new(paranoia::CODE)]);
+    assert_eq!(inv.discard, vec![paranoia::CODE]);
     assert_event_sequence!(
         session.events(),
         Event::CardRevealed { code, .. } if code.as_str() == paranoia::CODE,

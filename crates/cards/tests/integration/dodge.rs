@@ -85,7 +85,7 @@ fn acolyte_session() -> TestSession {
 fn dodge_in_hand_of(holder: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: holder,
-        code: CardCode::new(dodge::CODE),
+        code: dodge::CODE,
     }
 }
 
@@ -176,12 +176,9 @@ fn dodge_cancels_enemy_phase_attack_no_damage_attacker_exhausts() {
         Event::EnemyExhausted { enemy } if *enemy == ATTACKER
     );
     // Dodge left hand and went to discard (a played event).
+    assert!(!inv.hand.contains(&dodge::CODE), "Dodge left hand");
     assert!(
-        !inv.hand.contains(&CardCode::new(dodge::CODE)),
-        "Dodge left hand"
-    );
-    assert!(
-        inv.discard.contains(&CardCode::new(dodge::CODE)),
+        inv.discard.contains(&dodge::CODE),
         "Dodge is in the discard pile after being played"
     );
 }
@@ -206,7 +203,7 @@ fn declining_the_before_attack_window_lets_the_attack_land() {
     );
     // Dodge was never played: still in hand, nothing in discard.
     assert!(
-        inv.hand.contains(&CardCode::new(dodge::CODE)),
+        inv.hand.contains(&dodge::CODE),
         "Dodge stays in hand when the window is declined"
     );
 }
@@ -243,7 +240,7 @@ fn dissonant_voices_keeps_dodge_out_of_the_attack_window() {
     assert!(
         session.state().investigators[&INV]
             .hand
-            .contains(&CardCode::new(dodge::CODE)),
+            .contains(&dodge::CODE),
         "Dodge was never offered, so it stays in hand",
     );
 }
@@ -272,11 +269,7 @@ fn dodge_lapses_when_dissonant_voices_arrives_before_the_pick() {
     let refused = offered_dodge
         .edit_state(|state| {
             let id = state.card_instance_ids.mint();
-            let voices = CardInPlay::enter_play(
-                CardCode::new(dissonant_voices::CODE),
-                id,
-                Owner::EncounterDeck,
-            );
+            let voices = CardInPlay::enter_play(dissonant_voices::CODE, id, Owner::EncounterDeck);
             state
                 .investigators
                 .get_mut(&INV)
@@ -293,7 +286,7 @@ fn dodge_lapses_when_dissonant_voices_arrives_before_the_pick() {
     assert!(
         refused.state().investigators[&INV]
             .hand
-            .contains(&CardCode::new(dodge::CODE)),
+            .contains(&dodge::CODE),
         "the refused pick left Dodge in hand",
     );
 

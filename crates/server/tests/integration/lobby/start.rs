@@ -137,7 +137,7 @@ async fn a_random_weakness_pick_is_stored_drawing_one_random_basic_weakness() {
     common::send(
         &mut members.tal_ws,
         &ClientMessage::SetWeakness {
-            investigator: CardCode::new(roland_banks::CODE),
+            investigator: roland_banks::CODE,
             choice: WeaknessChoice::Random,
         },
     )
@@ -152,9 +152,7 @@ async fn a_random_weakness_pick_is_stored_drawing_one_random_basic_weakness() {
     assert_eq!(roster[0].investigator.as_str(), roland_banks::CODE);
     assert_eq!(roster[0].random_basic_weaknesses, 1);
     assert!(
-        !roster[0]
-            .deck
-            .contains(&CardCode::new(silver_twilight_acolyte::CODE)),
+        !roster[0].deck.contains(&silver_twilight_acolyte::CODE),
         "his default deck's fixed weakness, Silver Twilight Acolyte 01102, is left out"
     );
 }
@@ -189,7 +187,7 @@ async fn a_start_the_engine_rejects_is_refused_and_the_lobby_is_unchanged() {
     common::send(
         &mut members.tal_ws,
         &ClientMessage::SetWeakness {
-            investigator: CardCode::new(roland_banks::CODE),
+            investigator: roland_banks::CODE,
             choice: WeaknessChoice::Random,
         },
     )
@@ -221,7 +219,7 @@ async fn a_start_the_engine_rejects_is_refused_and_the_lobby_is_unchanged() {
     common::send(
         &mut members.tal_ws,
         &ClientMessage::GiveUp {
-            investigator: CardCode::new(agnes_baker::CODE),
+            investigator: agnes_baker::CODE,
         },
     )
     .await;

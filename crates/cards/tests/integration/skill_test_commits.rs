@@ -87,16 +87,13 @@ fn committing_perception_contributes_two_intellect_icons() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![
-            CardCode::new(unexpected_courage::CODE),
-            CardCode::new("spare-1")
-        ],
+        vec![unexpected_courage::CODE, CardCode::new("spare-1")],
     );
-    assert_eq!(inv.discard, vec![CardCode::new(perception::CODE)]);
+    assert_eq!(inv.discard, vec![perception::CODE]);
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(investigator) }
-            if *investigator == INV && *code == CardCode::new(perception::CODE)
+            if *investigator == INV && *code == perception::CODE
     );
 }
 
@@ -115,7 +112,7 @@ fn committing_unexpected_courage_contributes_two_wild_icons() {
             if *investigator == INV
     );
     let inv = &session.state().investigators[&INV];
-    assert_eq!(inv.discard, vec![CardCode::new(unexpected_courage::CODE)]);
+    assert_eq!(inv.discard, vec![unexpected_courage::CODE]);
 }
 
 #[test]
@@ -146,10 +143,7 @@ fn committing_two_cards_sums_both_contributions_and_discards_both() {
     // committed (the same order the ST.7 result modifiers apply in).
     assert_eq!(
         inv.discard,
-        vec![
-            CardCode::new(perception::CODE),
-            CardCode::new(unexpected_courage::CODE),
-        ],
+        vec![perception::CODE, unexpected_courage::CODE,],
     );
     assert_event_count!(session.events(), 2, Event::CardDiscarded { .. });
 }

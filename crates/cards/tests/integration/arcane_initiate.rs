@@ -88,7 +88,7 @@ fn initiate_doom(session: &TestSession) -> Option<u8> {
     session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .find(|c| c.code == CardCode::new(arcane_initiate::CODE))
+        .find(|c| c.code == arcane_initiate::CODE)
         .map(|c| c.doom)
 }
 
@@ -117,15 +117,11 @@ fn held_in_hand_it_stays_inert_when_another_asset_enters_play() {
     .play(INV, shrivelling::CODE);
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
-    assert_eq!(
-        inv.hand,
-        vec![CardCode::new(arcane_initiate::CODE)],
-        "still in hand"
-    );
+    assert_eq!(inv.hand, vec![arcane_initiate::CODE], "still in hand");
     assert!(
         inv.cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(shrivelling::CODE)),
+            .any(|c| c.code == shrivelling::CODE),
         "Shrivelling entered play",
     );
     assert_eq!(board::doom_in_play(s.state()), 0, "no doom placed anywhere");
@@ -170,7 +166,7 @@ fn its_doom_leaves_play_with_it() {
     assert_eq!(initiate_doom(&s), None, "the Initiate left play");
     assert!(s.state().investigators[&INV]
         .discard
-        .contains(&CardCode::new(arcane_initiate::CODE)));
+        .contains(&arcane_initiate::CODE));
     assert_eq!(board::doom_in_play(s.state()), 5, "its doom left with it");
 }
 
@@ -190,7 +186,7 @@ fn the_search_must_take_dark_memory() {
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
     assert_eq!(inv.actions_remaining, actions_before, "[fast]: no action");
-    assert_eq!(inv.hand, vec![CardCode::new(dark_memory::CODE)]);
+    assert_eq!(inv.hand, vec![dark_memory::CODE]);
     assert!(
         inv.cards_in_play
             .iter()
@@ -228,10 +224,7 @@ fn two_spells_prompt_a_pick_that_cannot_be_declined() {
     let card = s.state().deck_card(INV, shrivelling::CODE);
     let s = s.pick(card);
     s.assert_at_turn_menu(INV);
-    assert_eq!(
-        s.state().investigators[&INV].hand,
-        vec![CardCode::new(shrivelling::CODE)],
-    );
+    assert_eq!(s.state().investigators[&INV].hand, vec![shrivelling::CODE],);
 }
 
 /// One Spell in the top 3, in interactive play, where a lone option is still
@@ -259,10 +252,7 @@ fn one_spell_in_interactive_play_is_offered_from_the_whole_top_three() {
     assert_eq!(s.prompt().responder, Responder::Investigator(INV));
     let s = s.pick(deck_card(1));
     s.assert_at_turn_menu(INV);
-    assert_eq!(
-        s.state().investigators[&INV].hand,
-        vec![CardCode::new(dark_memory::CODE)],
-    );
+    assert_eq!(s.state().investigators[&INV].hand, vec![dark_memory::CODE],);
 }
 
 /// The card `index` cards below the top of the initiate's deck.

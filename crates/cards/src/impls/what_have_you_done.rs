@@ -78,11 +78,12 @@
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 use crate::codes;
 
 /// `ArkhamDB` code for Act 3, "What Have You Done?".
-pub const CODE: &str = "01110";
+pub const CODE: CardCode = CardCode::from_static("01110");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

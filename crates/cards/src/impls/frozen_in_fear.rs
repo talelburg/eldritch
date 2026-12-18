@@ -61,9 +61,10 @@
 use card_dsl::card_data::SkillKind;
 use card_dsl::dsl::{self, Ability, ActionClass, EventPattern, EventTiming, Restriction};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Frozen in Fear.
-pub const CODE: &str = "01164";
+pub const CODE: CardCode = CardCode::from_static("01164");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

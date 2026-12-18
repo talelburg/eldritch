@@ -71,7 +71,7 @@ fn parlor_with_lita() -> (GameState, CardInstanceId) {
             test_support::location(PARLOR_ID)
                 .as_card(parlor::CODE)
                 .cards_at_location([CardInPlay::enter_play(
-                    CardCode::new(lita_chantler::CODE),
+                    lita_chantler::CODE,
                     LITA_ID,
                     Owner::Scenario,
                 )]),
@@ -91,7 +91,7 @@ fn parley(state: GameState, lita: CardInstanceId) -> TestSession {
         investigator: INV,
         source: AbilitySource::InPlay(lita),
         address: AbilityAddress::Granted {
-            granter: CardCode::new(parlor::CODE),
+            granter: parlor::CODE,
             ability: 1,
             sub: 0,
         },
@@ -142,21 +142,17 @@ fn crypt_chill_removes_a_parleyed_lita_from_the_game() {
     );
     assert_eq!(inv.damage(), 0, "an asset was discarded, so no damage");
     assert!(
-        !inv.discard.contains(&CardCode::new(lita_chantler::CODE)),
+        !inv.discard.contains(&lita_chantler::CODE),
         "she is not placed into the investigator's discard, got {:?}",
         inv.discard,
     );
     assert!(
-        !state
-            .encounter_discard
-            .contains(&CardCode::new(lita_chantler::CODE)),
+        !state.encounter_discard.contains(&lita_chantler::CODE),
         "nor into the encounter discard, got {:?}",
         state.encounter_discard,
     );
     assert!(
-        state
-            .removed_from_game
-            .contains(&CardCode::new(lita_chantler::CODE)),
+        state.removed_from_game.contains(&lita_chantler::CODE),
         "she is removed from the game, got {:?}",
         state.removed_from_game,
     );

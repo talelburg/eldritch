@@ -102,7 +102,7 @@ fn mythos_draw(seats: Vec<impl Into<Seat<AnyKind>>>, encounter: &[&str]) -> Test
 fn ward(investigator: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator,
-        code: CardCode::new(ward_of_protection::CODE),
+        code: ward_of_protection::CODE,
     }
 }
 
@@ -118,13 +118,13 @@ fn drawing_a_treachery_offers_ward_which_cancels_its_revelation_then_deals_1_hor
     assert_eq!(state.agenda_doom, 0, "the revelation was cancelled");
     assert_eq!(
         state.encounter_discard,
-        vec![CardCode::new(ancient_evils::CODE)],
+        vec![ancient_evils::CODE],
         "the cancelled treachery is still discarded",
     );
     let inv = &state.investigators[&INV];
     assert_eq!(inv.horror(), 1, "then, take 1 horror");
     assert_eq!(inv.resources, 4, "Ward costs 1");
-    assert_eq!(inv.discard, vec![CardCode::new(ward_of_protection::CODE)]);
+    assert_eq!(inv.discard, vec![ward_of_protection::CODE]);
 }
 
 #[test]
@@ -136,14 +136,11 @@ fn declining_ward_lets_the_revelation_resolve() {
     s.assert_at_turn_menu(INV);
     let state = s.state();
     assert_eq!(state.agenda_doom, 1, "Ancient Evils placed its doom");
-    assert_eq!(
-        state.encounter_discard,
-        vec![CardCode::new(ancient_evils::CODE)]
-    );
+    assert_eq!(state.encounter_discard, vec![ancient_evils::CODE]);
     let inv = &state.investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(ward_of_protection::CODE)],
+        vec![ward_of_protection::CODE],
         "Ward stays in hand"
     );
     assert_eq!(inv.horror(), 0);
@@ -163,10 +160,7 @@ fn a_cancelled_persistent_treachery_is_discarded_not_put_into_play() {
         state.investigators[&INV].threat_area.is_empty(),
         "Frozen in Fear is not in the threat area",
     );
-    assert_eq!(
-        state.encounter_discard,
-        vec![CardCode::new(frozen_in_fear::CODE)]
-    );
+    assert_eq!(state.encounter_discard, vec![frozen_in_fear::CODE]);
     assert_no_event!(s.events(), Event::CardEnteredThreatArea { .. });
 }
 
@@ -178,7 +172,7 @@ fn drawing_an_enemy_does_not_offer_ward() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(ward_of_protection::CODE)],
+        vec![ward_of_protection::CODE],
         "Ward was never played",
     );
     assert_eq!(s.state().enemies.len(), 1, "the enemy spawned");
@@ -203,7 +197,7 @@ fn drawing_a_weakness_treachery_does_not_offer_ward() {
     let inv = &s.state().investigators[&INV];
     assert_eq!(
         inv.hand,
-        vec![CardCode::new(ward_of_protection::CODE)],
+        vec![ward_of_protection::CODE],
         "Ward was never played"
     );
     assert!(
@@ -229,7 +223,7 @@ fn another_investigators_draw_does_not_offer_ward() {
     assert_eq!(s.state().agenda_doom, 1);
     assert_eq!(
         s.state().investigators[&INV2].hand,
-        vec![CardCode::new(ward_of_protection::CODE)]
+        vec![ward_of_protection::CODE]
     );
 }
 
@@ -259,10 +253,7 @@ fn agnes_reaction_is_offered_for_wards_horror() {
     assert_eq!(state.enemies[&ENEMY].damage, 1, "Agnes dealt 1 damage");
     assert_eq!(state.investigators[&INV].horror(), 1);
     assert_eq!(state.agenda_doom, 0, "the revelation stays cancelled");
-    assert_eq!(
-        state.encounter_discard,
-        vec![CardCode::new(ancient_evils::CODE)]
-    );
+    assert_eq!(state.encounter_discard, vec![ancient_evils::CODE]);
 }
 
 /// Ward is a Spell played from a reaction window, and that play path announces
@@ -281,13 +272,13 @@ fn heirloom_is_offered_after_ward_resolves() {
     assert_eq!(s.offered_at(&heirloom), 1, "Heirloom is offered");
     let inv = &s.state().investigators[&INV];
     assert_eq!(inv.horror(), 1, "Ward's horror is already taken");
-    assert_eq!(inv.discard, vec![CardCode::new(ward_of_protection::CODE)]);
+    assert_eq!(inv.discard, vec![ward_of_protection::CODE]);
 
     let s = s.pick(heirloom);
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(guts::CODE)],
+        vec![guts::CODE],
         "Heirloom drew 1 card",
     );
     assert_eq!(s.state().agenda_doom, 0, "the revelation stays cancelled");
@@ -317,10 +308,7 @@ fn ward_cancels_the_treachery_drawn_by_drawn_to_the_flame() {
     s.assert_at_turn_menu(INV);
     let state = s.state();
     assert_eq!(state.agenda_doom, 0, "the revelation was cancelled");
-    assert_eq!(
-        state.encounter_discard,
-        vec![CardCode::new(ancient_evils::CODE)]
-    );
+    assert_eq!(state.encounter_discard, vec![ancient_evils::CODE]);
     let inv = &state.investigators[&INV];
     assert_eq!(inv.horror(), 1);
     assert_eq!(inv.clues, 2, "Drawn to the Flame still discovers 2 clues");

@@ -35,11 +35,12 @@ use card_dsl::dsl::{
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
+use game_core::state::CardCode;
 
 use crate::generated::traits::SPELL;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01063";
+pub const CODE: CardCode = CardCode::from_static("01063");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[(PLACE_DOOM, place_doom)]);

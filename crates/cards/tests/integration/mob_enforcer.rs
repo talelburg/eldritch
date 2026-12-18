@@ -160,7 +160,7 @@ fn the_parley_spends_4_resources_and_discards_it_to_its_bearers_discard() {
     );
     assert_eq!(
         state.investigators[&BEARER].discard,
-        vec![CardCode::new(mob_enforcer::CODE)],
+        vec![mob_enforcer::CODE],
         "its bearer's discard pile"
     );
     assert!(state.encounter_discard.is_empty());

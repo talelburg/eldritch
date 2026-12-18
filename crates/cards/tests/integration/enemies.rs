@@ -58,7 +58,7 @@ fn ghoul_priest_carries_ghoul_and_elite_traits() {
     // as a trait, not a keyword — the Rules Reference has no standalone
     // Elite rule; card effects key off it as "non-Elite".
     let meta = cards::REGISTRY
-        .metadata_for(&CardCode::new(codes::GHOUL_PRIEST))
+        .metadata_for(&codes::GHOUL_PRIEST)
         .expect("Ghoul Priest in corpus");
     assert!(
         meta.traits.iter().any(|t| t == "Ghoul"),
@@ -221,7 +221,7 @@ fn ghoul_minion_prints_no_spawn_line_and_carries_none() {
     // Minion 01160's printed text bears no "Spawn" precursor, so `None` here
     // genuinely means "spawns engaged with the drawing investigator".
     let meta = cards::REGISTRY
-        .metadata_for(&CardCode::new(codes::GHOUL_MINION))
+        .metadata_for(&codes::GHOUL_MINION)
         .expect("Ghoul Minion in corpus");
     assert!(
         !meta.text.as_deref().unwrap_or_default().contains("Spawn"),

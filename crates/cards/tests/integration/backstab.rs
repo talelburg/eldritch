@@ -90,7 +90,7 @@ fn the_attack_tests_agility_against_fight_and_deals_two_extra_damage() {
     assert_no_event!(session.events(), Event::DamagePlacedOnInvestigator { .. });
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(backstab::CODE)]
+        vec![backstab::CODE]
     );
 }
 

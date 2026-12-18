@@ -165,7 +165,7 @@ mod tests {
         // original Core Set. Used here as a sanity-check that the generated
         // corpus is non-empty and indexable.
         let mag = REGISTRY
-            .metadata_for(&CardCode::new(magnifying_glass::CODE))
+            .metadata_for(&magnifying_glass::CODE)
             .expect("Magnifying Glass should exist");
         assert_eq!(mag.name, "Magnifying Glass");
         assert_eq!(mag.class(), Some(Class::Seeker));
@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn registry_constant_resolves_known_card() {
         let reg = REGISTRY;
-        let code = CardCode::new(holy_rosary::CODE);
+        let code = holy_rosary::CODE;
         let meta = reg
             .metadata_for(&code)
             .expect("Holy Rosary should be in the corpus");

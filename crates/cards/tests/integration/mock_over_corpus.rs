@@ -34,7 +34,7 @@ fn a_mock_over_the_corpus_serves_a_real_card_and_a_probe() {
         })
         .over(&TEST_REGISTRY);
 
-    let rosary = CardCode::new(holy_rosary::CODE);
+    let rosary = holy_rosary::CODE;
     assert_eq!(
         cards.metadata_for(&rosary).map(|meta| meta.code.as_str()),
         Some(holy_rosary::CODE),

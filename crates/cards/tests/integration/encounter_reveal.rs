@@ -90,7 +90,7 @@ fn revealing_ancient_evils_runs_revelation_and_discards() {
         session.events(),
         Event::CardRevealed { investigator, code, card_type }
             if *investigator == INV
-                && *code == CardCode::new(ancient_evils::CODE)
+                && *code == ancient_evils::CODE
                 && *card_type == CardType::Treachery
     );
 
@@ -112,9 +112,7 @@ fn revealing_ancient_evils_runs_revelation_and_discards() {
         "deck length should decrement by 1",
     );
     assert!(
-        state
-            .encounter_discard
-            .contains(&CardCode::new(ancient_evils::CODE)),
+        state.encounter_discard.contains(&ancient_evils::CODE),
         "Ancient Evils should be in discard after Revelation resolves",
     );
 }

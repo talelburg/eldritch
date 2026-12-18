@@ -34,10 +34,10 @@ use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
-use game_core::state::{GameState, InvestigatorId};
+use game_core::state::{CardCode, GameState, InvestigatorId};
 
 /// `ArkhamDB` code for Amnesia.
-pub const CODE: &str = "01096";
+pub const CODE: CardCode = CardCode::from_static("01096");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[(KEEP_ONE, keep_one)]);

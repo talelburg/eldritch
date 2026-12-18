@@ -62,8 +62,8 @@ use crate::state::{CardCode, GameState, LocationId, Owner};
 /// about precise reasons, not state safety.
 pub(crate) fn put_set_aside_card_into_play(
     cx: &mut Cx,
-    code: &str,
-    at: Option<&str>,
+    code: &CardCode,
+    at: Option<&CardCode>,
     owner: Owner,
 ) -> EngineOutcome {
     let (pos, metadata) = match find_set_aside(cx, code, "put_set_aside_card_into_play") {
@@ -104,7 +104,7 @@ pub(crate) fn put_set_aside_card_into_play(
             };
             // All checks passed — mutate.
             cx.state.set_aside_cards.remove(pos);
-            encounter::spawn_enemy_at(cx, CardCode::new(code), metadata, location_id, owner)
+            encounter::spawn_enemy_at(cx, code.clone(), metadata, location_id, owner)
         }
         CardKind::Asset { .. } => {
             let Some(location_code) = at else {
@@ -126,7 +126,7 @@ pub(crate) fn put_set_aside_card_into_play(
             };
             // All checks passed — mutate.
             cx.state.set_aside_cards.remove(pos);
-            threat_area::put_into_play_at_location(cx, location_id, CardCode::new(code), owner);
+            threat_area::put_into_play_at_location(cx, location_id, code.clone(), owner);
             EngineOutcome::Done
         }
         // TODO(#824): a set-aside card of any other kind needs a put-into-play
@@ -154,7 +154,7 @@ pub(crate) fn put_set_aside_card_into_play(
 /// location.
 pub(crate) fn put_set_aside_location_into_play(
     cx: &mut Cx,
-    code: &str,
+    code: &CardCode,
 ) -> Result<LocationId, Cow<'static, str>> {
     let (pos, metadata) = find_set_aside(cx, code, "put_set_aside_location_into_play")?;
     if !matches!(metadata.kind, CardKind::Location { .. }) {
@@ -171,18 +171,13 @@ pub(crate) fn put_set_aside_location_into_play(
 /// the zone or has no metadata. Mutates nothing.
 fn find_set_aside(
     cx: &Cx,
-    code: &str,
+    code: &CardCode,
     caller: &str,
 ) -> Result<(usize, &'static CardMetadata), Cow<'static, str>> {
-    let Some(pos) = cx
-        .state
-        .set_aside_cards
-        .iter()
-        .position(|c| c.as_str() == code)
-    else {
+    let Some(pos) = cx.state.set_aside_cards.iter().position(|c| c == code) else {
         return Err(format!("{caller}: {code} is not set aside").into());
     };
-    let Some(metadata) = cx.cards.metadata_for(&CardCode::new(code)) else {
+    let Some(metadata) = cx.cards.metadata_for(code) else {
         return Err(format!("{caller}: no metadata for {code}").into());
     };
     Ok((pos, metadata))
@@ -211,14 +206,14 @@ fn wire_layout_connections(
     scenario: Option<&ScenarioModule>,
     id: LocationId,
 ) {
-    let code = state.locations[&id].code.as_str().to_owned();
+    let code = state.locations[&id].code.clone();
     let layout = scenario::scenario_layout(scenario);
     let neighbours: Vec<LocationId> = layout
         .iter()
-        .filter_map(|&(a, b)| {
-            let other = if a == code {
+        .filter_map(|(a, b)| {
+            let other = if *a == code {
                 b
-            } else if b == code {
+            } else if *b == code {
                 a
             } else {
                 return None;

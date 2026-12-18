@@ -76,7 +76,7 @@ fn investigate_with_committed_deduction_succeeds_at_shroud_4_via_intellect_icon(
     );
     // Deduction discards after the test.
     let inv = &result.state.investigators[&INV];
-    assert_eq!(inv.discard, vec![CardCode::new(deduction::CODE)]);
+    assert_eq!(inv.discard, vec![deduction::CODE]);
     assert!(inv.hand.is_empty());
     assert_eq!(result.state.locations[&HERE].clues, 0);
     assert_eq!(inv.clues, 2);
@@ -133,7 +133,7 @@ fn failed_investigate_discovers_no_clues() {
     // discard regardless of outcome).
     assert_eq!(
         result.state.investigators[&INV].discard,
-        vec![CardCode::new(deduction::CODE)],
+        vec![deduction::CODE],
     );
     // Location's clues unchanged, controller has none.
     assert_eq!(result.state.locations[&HERE].clues, 2);
@@ -182,7 +182,7 @@ fn uncommitted_deduction_does_not_fire_its_bonus() {
     );
     assert_eq!(
         result.state.investigators[&INV].hand,
-        vec![CardCode::new(deduction::CODE)],
+        vec![deduction::CODE],
         "uncommitted card stays in hand",
     );
     assert_eq!(result.state.locations[&HERE].clues, 1);

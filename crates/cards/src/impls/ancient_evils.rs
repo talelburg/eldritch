@@ -29,9 +29,10 @@
 
 use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Ancient Evils.
-pub const CODE: &str = "01166";
+pub const CODE: CardCode = CardCode::from_static("01166");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

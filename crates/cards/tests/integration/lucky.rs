@@ -263,7 +263,7 @@ fn a_second_is_withdrawn_once_the_first_has_made_the_test_succeed() {
     assert_event!(done.events(), Event::SkillTestSucceeded { margin: 1, .. });
     assert_event!(
         done.events(),
-        Event::ReactionOptionLapsed { code, .. } if *code == CardCode::new(lucky::CODE)
+        Event::ReactionOptionLapsed { code, .. } if *code == lucky::CODE
     );
     assert_eq!(
         copies_in_hand(&done, lucky::CODE),

@@ -132,14 +132,14 @@ use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
-use game_core::state::{Enemy, EnemyId, GameState, LocationId, Status};
+use game_core::state::{CardCode, Enemy, EnemyId, GameState, LocationId, Status};
 
 use crate::codes;
 use crate::generated::traits::GHOUL;
 use crate::impls::parlor;
 
 /// `ArkhamDB` code for Agenda 3, "They're Getting Out!".
-pub const CODE: &str = "01107";
+pub const CODE: CardCode = CardCode::from_static("01107");
 
 /// This card's registration, listed in [`ALL`](super::ALL). Its act-three
 /// branch is one of the two [`CardRecord::conditions`] registrants.
@@ -255,7 +255,7 @@ fn is_ghoul(enemy: &Enemy) -> bool {
 /// scenario unplayable. Same reading as the barricaded first step
 /// below: no move available means no move, never an error.
 fn move_ghouls_toward_parlor(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    let Some(parlor_id) = evaluator::location_id_by_code(cx.state(), parlor::CODE) else {
+    let Some(parlor_id) = evaluator::location_id_by_code(cx.state(), &parlor::CODE) else {
         return EngineOutcome::Done;
     };
     // Scan first (shared borrows), then mutate. Deterministic lowest-

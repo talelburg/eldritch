@@ -42,7 +42,7 @@ fn roland_defeats_an_enemy(status: Status) -> TestSession {
         .fire_at(TimingEvent::EnemyDefeated {
             enemy: EnemyId(100),
             by: Some(SEAT_1),
-            code: CardCode::new(codes::GHOUL_MINION),
+            code: codes::GHOUL_MINION,
         })
 }
 

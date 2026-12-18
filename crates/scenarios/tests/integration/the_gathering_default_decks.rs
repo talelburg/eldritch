@@ -50,9 +50,7 @@ fn seated(deck: &DefaultDeck) -> TestSession {
     let mut state = the_gathering::setup();
     state.chaos_bag = ChaosBag::new([ChaosToken::Numeric(0)]);
     state.encounter_deck.clear();
-    state
-        .encounter_deck
-        .push_back(CardCode::new(ancient_evils::CODE));
+    state.encounter_deck.push_back(ancient_evils::CODE);
 
     let roster = [deck.roster_entry(WeaknessChoice::Fixed)];
     let session = seat_roster(state, &roster, REGISTRIES, None);
@@ -363,7 +361,7 @@ fn wendy_with_her_default_deck_plays_the_gathering_to_a_resolution() {
         investigated.events(),
         Event::ChaosTokenRevealed { .. },
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(INV) }
-            if *code == CardCode::new(backstab::CODE),
+            if *code == backstab::CODE,
         Event::ChaosTokenRevealed { .. },
         Event::SkillTestSucceeded { .. },
     );

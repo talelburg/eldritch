@@ -120,7 +120,7 @@ fn the_redraw_can_draw_the_same_token() {
             ..
         },
         Event::CardDiscarded { code, from: Zone::Hand, .. }
-            if *code == CardCode::new(emergency_cache::CODE),
+            if *code == emergency_cache::CODE,
         Event::ChaosTokenRevealed {
             token: ChaosToken::AutoFail,
             ..
@@ -158,7 +158,7 @@ fn the_reaction_discards_the_chosen_card_cancels_the_token_and_reveals_a_new_one
             ..
         },
         Event::CardDiscarded { code, from: Zone::Hand, to: DiscardPile::Investigator(INV) }
-            if *code == CardCode::new(guts::CODE),
+            if *code == guts::CODE,
         Event::ChaosTokenRevealed {
             token: ChaosToken::Numeric(0),
             ..
@@ -167,8 +167,8 @@ fn the_reaction_discards_the_chosen_card_cancels_the_token_and_reveals_a_new_one
     );
     assert_no_event!(session.events(), Event::SkillTestFailed { .. });
     let wendy = &session.state().investigators[&INV];
-    assert_eq!(wendy.hand, vec![CardCode::new(emergency_cache::CODE)]);
-    assert_eq!(wendy.discard, vec![CardCode::new(guts::CODE)]);
+    assert_eq!(wendy.hand, vec![emergency_cache::CODE]);
+    assert_eq!(wendy.discard, vec![guts::CODE]);
 }
 
 /// The Bat's ruling, through Wendy's: a cancelled `[skull]` is treated as never
@@ -207,12 +207,12 @@ fn a_cancelled_skull_does_not_discard_baseball_bat() {
     );
     assert_no_event!(
         session.events(),
-        Event::CardDiscarded { code, .. } if *code == CardCode::new(baseball_bat::CODE)
+        Event::CardDiscarded { code, .. } if *code == baseball_bat::CODE
     );
     assert!(session.state().investigators[&INV]
         .cards_in_play
         .iter()
-        .any(|c| c.code == CardCode::new(baseball_bat::CODE)));
+        .any(|c| c.code == baseball_bat::CODE));
 }
 
 /// Dark Memory 01013's ruling (<https://arkhamdb.com/card/01013>): *"You cannot
@@ -233,7 +233,7 @@ fn no_reaction_is_offered_with_a_hand_of_only_weaknesses() {
     assert_event!(session.events(), Event::SkillTestFailed { .. });
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(amnesia::CODE)]
+        vec![amnesia::CODE]
     );
 }
 
@@ -296,7 +296,7 @@ fn with_the_amulet_in_play_the_elder_sign_automatically_succeeds() {
     assert_no_event!(session.events(), Event::SkillTestFailed { .. });
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(emergency_cache::CODE)],
+        vec![emergency_cache::CODE],
         "Guts drew a card on the success"
     );
 }

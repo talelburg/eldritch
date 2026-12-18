@@ -22,9 +22,10 @@
 
 use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Physical Training (original-Core printing).
-pub const CODE: &str = "01017";
+pub const CODE: CardCode = CardCode::from_static("01017");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

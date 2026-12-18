@@ -114,7 +114,7 @@ fn playing_it_evades_testing_willpower() {
     assert_eq!(actions(session.state()), 2);
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(blinding_light::CODE)]
+        vec![blinding_light::CODE]
     );
 }
 

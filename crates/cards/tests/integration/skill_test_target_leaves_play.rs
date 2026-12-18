@@ -228,10 +228,7 @@ fn a_card_committed_to_the_abandoned_test_is_discarded_not_deleted() {
     assert_eq!(
         inv.discard,
         // Beat Cop paid its own discard as the ability's cost, and lands first.
-        vec![
-            CardCode::new(beat_cop::CODE),
-            CardCode::new(unexpected_courage::CODE)
-        ],
+        vec![beat_cop::CODE, unexpected_courage::CODE],
         "the abandoned teardown discards what the test held in limbo",
     );
     // `Zone::Hand` is the `from` the ST.8 teardown reports for a committed

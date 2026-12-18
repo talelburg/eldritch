@@ -52,9 +52,10 @@
 
 use card_dsl::dsl::{self, Ability, AttackerScope, EventPattern, EventTiming, TargetScope};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Silver Twilight Acolyte.
-pub const CODE: &str = "01102";
+pub const CODE: CardCode = CardCode::from_static("01102");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

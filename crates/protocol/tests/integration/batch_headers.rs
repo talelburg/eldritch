@@ -388,7 +388,7 @@ fn a_weakness_set_aside_in_a_mulligan_arrives_in_the_mulligans_batch() {
     assert!(
         applied.events.contains(&Event::WeaknessSetAside {
             investigator: INV,
-            code: CardCode::new(cover_up::CODE),
+            code: cover_up::CODE,
         }),
         "the batch sets Cover Up aside: {:?}",
         applied.events

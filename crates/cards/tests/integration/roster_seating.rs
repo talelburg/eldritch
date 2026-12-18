@@ -21,12 +21,9 @@ use game_core::test_support::{self, MockRegistry, TEST_INV};
 
 #[test]
 fn seats_roland_with_corpus_stats_and_payload_deck() {
-    let deck = vec![
-        CardCode::new(magnifying_glass::CODE),
-        CardCode::new(magnifying_glass::CODE),
-    ];
+    let deck = vec![magnifying_glass::CODE, magnifying_glass::CODE];
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
+        investigator: roland_banks::CODE,
         deck: deck.clone(),
         random_basic_weaknesses: 0,
     }];
@@ -69,12 +66,9 @@ fn seats_roland_with_corpus_stats_and_payload_deck() {
 /// Combat 2, Agility 3; health 6, sanity 8.
 #[test]
 fn seats_agnes_with_corpus_stats_and_payload_deck() {
-    let deck = vec![
-        CardCode::new(holy_rosary::CODE),
-        CardCode::new(emergency_cache::CODE),
-    ];
+    let deck = vec![holy_rosary::CODE, emergency_cache::CODE];
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(agnes_baker::CODE),
+        investigator: agnes_baker::CODE,
         deck: deck.clone(),
         random_basic_weaknesses: 0,
     }];
@@ -95,7 +89,7 @@ fn seats_agnes_with_corpus_stats_and_payload_deck() {
         .get(&InvestigatorId(1))
         .expect("Agnes seated at id 1");
     assert_eq!(inv.name, "Agnes Baker");
-    assert_eq!(inv.investigator_card.code, CardCode::new(agnes_baker::CODE));
+    assert_eq!(inv.investigator_card.code, agnes_baker::CODE);
     assert_eq!(
         inv.skills,
         Skills {
@@ -114,7 +108,7 @@ fn seats_agnes_with_corpus_stats_and_payload_deck() {
 fn rejects_non_investigator_code() {
     // 01030 (Magnifying Glass) is an Asset, not an investigator.
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(magnifying_glass::CODE),
+        investigator: magnifying_glass::CODE,
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -130,7 +124,7 @@ fn rejects_non_investigator_code() {
 #[test]
 fn seated_investigator_carries_its_card_code() {
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
+        investigator: roland_banks::CODE,
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
@@ -143,10 +137,7 @@ fn seated_investigator_carries_its_card_code() {
         .investigators
         .get(&InvestigatorId(1))
         .expect("Roland seated at id 1");
-    assert_eq!(
-        inv.investigator_card.code,
-        CardCode::new(roland_banks::CODE)
-    );
+    assert_eq!(inv.investigator_card.code, roland_banks::CODE);
 }
 
 /// Seat Roland 01001 with `deck` under [`REGISTRIES`], asserting the
@@ -162,7 +153,7 @@ fn refused_reason(deck: &[&str]) -> String {
         );
     }
     let roster = vec![RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
+        investigator: roland_banks::CODE,
         deck: deck.iter().map(|c| CardCode::new(*c)).collect(),
         random_basic_weaknesses: 0,
     }];
@@ -319,7 +310,7 @@ fn rejects_two_printings_of_the_same_investigator() {
 #[test]
 fn reports_a_repeated_investigator_before_an_unimplemented_card() {
     assert!(
-        !cards::REGISTRY.is_playable(&CardCode::new(codes::UNIMPLEMENTED_SHOTGUN)),
+        !cards::REGISTRY.is_playable(&codes::UNIMPLEMENTED_SHOTGUN),
         "{} is implemented now",
         codes::UNIMPLEMENTED_SHOTGUN
     );

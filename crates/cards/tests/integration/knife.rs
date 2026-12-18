@@ -65,10 +65,7 @@ fn the_plain_attack_gets_one_combat_and_keeps_knife() {
     assert_eq!(session.state().enemy(ENEMY).damage, 1, "base damage");
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.actions_remaining, 2, "1 of 3 actions spent");
-    assert!(inv
-        .cards_in_play
-        .iter()
-        .any(|c| c.code == CardCode::new(knife::CODE)));
+    assert!(inv.cards_in_play.iter().any(|c| c.code == knife::CODE));
     assert!(inv.discard.is_empty());
 }
 
@@ -83,7 +80,7 @@ fn discarding_knife_gets_two_combat_and_one_extra_damage() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.actions_remaining, 2, "1 of 3 actions spent");
     assert!(inv.cards_in_play.is_empty());
-    assert_eq!(inv.discard, [CardCode::new(knife::CODE)]);
+    assert_eq!(inv.discard, [knife::CODE]);
 }
 
 #[test]

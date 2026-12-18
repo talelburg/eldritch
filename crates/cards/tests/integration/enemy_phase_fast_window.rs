@@ -185,7 +185,7 @@ fn taking_the_fast_play_resolves_before_the_attack() {
         inv.cards_in_play
     );
     assert!(
-        inv.discard.contains(&CardCode::new(beat_cop::CODE)),
+        inv.discard.contains(&beat_cop::CODE),
         "…and landed in the discard pile; discard = {:?}",
         inv.discard
     );

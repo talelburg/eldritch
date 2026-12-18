@@ -276,7 +276,7 @@ fn a_barricaded_location_blocks_a_non_elite_enemy_and_not_an_investigator() {
     let state = board_with_attic(
         true,
         [CardInPlay::enter_play(
-            CardCode::new(barricade::CODE),
+            barricade::CODE,
             ATT_INST,
             Owner::Investigator(INV),
         )],

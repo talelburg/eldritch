@@ -124,7 +124,7 @@ fn at_luckys_window(copies: usize, token: ChaosToken) -> TestSession {
 fn lucky() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: ROLAND,
-        code: CardCode::new(lucky::CODE),
+        code: lucky::CODE,
     }
 }
 

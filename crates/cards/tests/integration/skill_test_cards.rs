@@ -269,7 +269,7 @@ fn a_knife_discarded_to_attack_is_named() {
 
     assert_eq!(
         session.state().investigators[&INV].discard,
-        [CardCode::new(knife::CODE)],
+        [knife::CODE],
         "the Knife has left play"
     );
     assert_names(&session, Some(knife::CODE), Some(codes::GHOUL_MINION));
@@ -345,7 +345,7 @@ fn a_granted_ability_that_paused_for_an_attack_of_opportunity_names_its_granter(
     );
     let dodge = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(dodge::CODE),
+        code: dodge::CODE,
     };
     let session = session.pick(dodge);
 

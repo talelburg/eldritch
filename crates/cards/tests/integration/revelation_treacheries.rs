@@ -78,9 +78,7 @@ fn grasping_hands_deals_one_damage_per_point_failed_then_discards() {
         "1 damage per point failed (failed by 2)",
     );
     assert!(
-        state
-            .encounter_discard
-            .contains(&CardCode::new(grasping_hands::CODE)),
+        state.encounter_discard.contains(&grasping_hands::CODE),
         "the treachery discards after its suspended Revelation resolves",
     );
     assert!(!state.has_skill_test_in_flight());
@@ -138,7 +136,7 @@ fn rotting_remains_is_discarded_to_the_encounter_discard_with_an_event() {
         reveal_committing_nothing(board_with(rotting_remains::CODE, ChaosToken::Numeric(0)));
     assert_eq!(
         session.state().encounter_discard,
-        vec![CardCode::new(rotting_remains::CODE)]
+        vec![rotting_remains::CODE]
     );
     assert_event_count!(
         session.events(),
@@ -171,10 +169,7 @@ fn crypt_chill_passed_with_willpower_4_does_nothing() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.cards_in_play.len(), 1);
     assert_eq!(inv.damage(), 0);
-    assert_eq!(
-        session.state().encounter_discard,
-        vec![CardCode::new(crypt_chill::CODE)]
-    );
+    assert_eq!(session.state().encounter_discard, vec![crypt_chill::CODE]);
 }
 
 #[test]
@@ -190,7 +185,7 @@ fn crypt_chill_with_no_asset_takes_two_damage_then_discards() {
     assert!(session
         .state()
         .encounter_discard
-        .contains(&CardCode::new(crypt_chill::CODE)));
+        .contains(&crypt_chill::CODE));
 }
 
 #[test]
@@ -210,12 +205,12 @@ fn crypt_chill_with_an_asset_discards_the_asset_not_damage() {
         inv.cards_in_play.is_empty(),
         "the asset was discarded out of play",
     );
-    assert!(inv.discard.contains(&CardCode::new(holy_rosary::CODE)));
+    assert!(inv.discard.contains(&holy_rosary::CODE));
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from, to: DiscardPile::Investigator(investigator) }
             if *investigator == INV
-                && *code == CardCode::new(holy_rosary::CODE)
+                && *code == holy_rosary::CODE
                 && *from == Zone::InPlay
     );
 }
@@ -276,7 +271,7 @@ fn crypt_chill_with_two_assets_suspends_and_discards_the_chosen_one() {
     );
     // The chosen asset (Magnifying Glass) is gone; the other stays in play.
     assert!(
-        inv.discard.contains(&CardCode::new(magnifying_glass::CODE)),
+        inv.discard.contains(&magnifying_glass::CODE),
         "the chosen asset was discarded",
     );
     assert_eq!(
@@ -286,7 +281,7 @@ fn crypt_chill_with_two_assets_suspends_and_discards_the_chosen_one() {
     );
     assert_eq!(
         inv.cards_in_play[0].code,
-        CardCode::new(holy_rosary::CODE),
+        holy_rosary::CODE,
         "the unchosen Holy Rosary stays",
     );
 }
@@ -313,7 +308,7 @@ fn ancient_evils_places_doom_on_the_current_agenda_then_discards() {
     assert!(session
         .state()
         .encounter_discard
-        .contains(&CardCode::new(ancient_evils::CODE)));
+        .contains(&ancient_evils::CODE));
 }
 
 /// *"This effect can cause the current agenda to advance."* With 2 doom on

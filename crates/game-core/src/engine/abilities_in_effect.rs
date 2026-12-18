@@ -710,7 +710,7 @@ fn try_condition(
         // uncontrolled recipient — which is the whole case the Parlor 01115's
         // grant serves.
         Condition::ControlStatus { code, status } => {
-            Some(evaluator::card_control_status(state, code.as_str()) == *status)
+            Some(evaluator::card_control_status(state, code) == *status)
         }
         other => {
             let you = you?;

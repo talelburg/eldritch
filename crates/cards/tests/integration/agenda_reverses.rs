@@ -110,7 +110,7 @@ fn agenda_01105_reverse_choice_random_discard_each() {
     assert!(lead_inv.hand.is_empty(), "the one hand card was discarded");
     assert_eq!(
         lead_inv.discard,
-        vec![CardCode::new(emergency_cache::CODE)],
+        vec![emergency_cache::CODE],
         "the discarded card landed in the discard pile",
     );
     assert_eq!(lead_inv.horror(), 0, "no horror branch");
@@ -159,12 +159,8 @@ fn agenda_01106_reverse_digs_until_a_ghoul_and_the_lead_draws_it() {
         .enemies
         .contains_key(&EnemyId(state.enemy_ids.peek() - 1)));
     // The Ghoul left both deck and discard (it was drawn into play).
-    assert!(!state
-        .encounter_deck
-        .contains(&CardCode::new(codes::GHOUL_MINION)));
-    assert!(!state
-        .encounter_discard
-        .contains(&CardCode::new(codes::GHOUL_MINION)));
+    assert!(!state.encounter_deck.contains(&codes::GHOUL_MINION));
+    assert!(!state.encounter_discard.contains(&codes::GHOUL_MINION));
     // Both non-Ghoul cards remain somewhere (deck if the Ghoul was above
     // them, discard if they were dug through).
     assert_eq!(
@@ -219,10 +215,7 @@ fn agenda_01106_reverse_discards_non_ghoul_cards() {
     discarded.sort_unstable();
     assert_eq!(
         discarded,
-        vec![
-            CardCode::new(codes::HUNTING_SHADOW),
-            CardCode::new(codes::FALSE_LEAD)
-        ],
+        vec![codes::HUNTING_SHADOW, codes::FALSE_LEAD],
         "both non-Ghoul cards are discarded",
     );
     assert_eq!(

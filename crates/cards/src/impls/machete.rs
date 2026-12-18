@@ -46,10 +46,10 @@
 use card_dsl::dsl::{self, Ability, IntExpr};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
-use game_core::state::GameState;
+use game_core::state::{CardCode, GameState};
 
 /// `ArkhamDB` code for Machete (original-Core printing).
-pub const CODE: &str = "01020";
+pub const CODE: CardCode = CardCode::from_static("01020");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord =

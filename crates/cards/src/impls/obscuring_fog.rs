@@ -39,7 +39,7 @@ use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::{CardCode, Owner, Zone};
 
 /// `ArkhamDB` code for Obscuring Fog.
-pub const CODE: &str = "01168";
+pub const CODE: CardCode = CardCode::from_static("01168");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord =
@@ -93,7 +93,7 @@ fn limit1_attach(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
         .state()
         .locations
         .get(&loc_id)
-        .is_some_and(|loc| loc.attachments.iter().any(|c| c.code.as_str() == CODE));
+        .is_some_and(|loc| loc.attachments.iter().any(|c| c.code == CODE));
     if already {
         // Limit 1 per location: this copy can't enter play, so discard it. It is
         // never in play, so it does not take a leave-play exit: it goes straight
@@ -101,10 +101,10 @@ fn limit1_attach(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
         // the event names (`glossary/Attach_To.md`: *"If the initial "attach
         // to" check does not pass, … If such a card cannot remain in its prior
         // state or game area, discard it."*).
-        cx.discard_encounter_card(CardCode::new(CODE), Zone::LocationAttachment);
+        cx.discard_encounter_card(CODE, Zone::LocationAttachment);
         return EngineOutcome::Done;
     }
     // Revealed from the encounter deck, so the encounter deck owns it.
-    cx.attach_to_location(loc_id, CardCode::new(CODE), Owner::EncounterDeck);
+    cx.attach_to_location(loc_id, CODE, Owner::EncounterDeck);
     EngineOutcome::Done
 }

@@ -153,10 +153,7 @@ fn spending_the_last_supply_discards_first_aid() {
         s.state().investigators[&INV].cards_in_play.is_empty(),
         "First Aid discarded when its last supply was spent",
     );
-    assert_eq!(
-        s.state().investigators[&INV].discard,
-        vec![CardCode::new(first_aid::CODE)],
-    );
+    assert_eq!(s.state().investigators[&INV].discard, vec![first_aid::CODE],);
     let spent = s
         .events()
         .iter()
@@ -165,9 +162,7 @@ fn spending_the_last_supply_discards_first_aid() {
     let discarded = s
         .events()
         .iter()
-        .position(
-            |e| matches!(e, Event::CardDiscarded { code, .. } if *code == CardCode::new(first_aid::CODE)),
-        )
+        .position(|e| matches!(e, Event::CardDiscarded { code, .. } if *code == first_aid::CODE))
         .expect("CardDiscarded emitted");
     assert!(
         spent < discarded,

@@ -36,9 +36,10 @@
 
 use card_dsl::dsl::{self, Ability, BlankTarget};
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for Stubborn Detective.
-pub const CODE: &str = "01103";
+pub const CODE: CardCode = CardCode::from_static("01103");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

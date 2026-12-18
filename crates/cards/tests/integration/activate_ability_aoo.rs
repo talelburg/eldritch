@@ -294,7 +294,7 @@ fn dodge_cancels_the_activations_aoo_then_the_ability_effect_resumes() {
         .activate(INV, first_aid::CODE, 0)
         .pick(OptionTarget::HandCardByCode {
             investigator: INV,
-            code: CardCode::new(dodge::CODE),
+            code: dodge::CODE,
         });
 
     // The AoO was cancelled — no damage — and the activation resumed into First

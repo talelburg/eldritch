@@ -50,11 +50,12 @@ use card_dsl::dsl::{
     TokenOutcome, UsageLimit, UsagePeriod,
 };
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 use crate::impls::wendys_amulet;
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01005";
+pub const CODE: CardCode = CardCode::from_static("01005");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

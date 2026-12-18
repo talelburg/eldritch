@@ -54,12 +54,12 @@ fn a_helpers_card_goes_to_the_helpers_discard_when_the_performer_is_eliminated()
     assert_eq!(state.investigators[&ROLAND].status, Status::Defeated);
     assert_eq!(
         state.investigators[&DAISY].discard,
-        vec![CardCode::new(unexpected_courage::CODE)],
+        vec![unexpected_courage::CODE],
         "Daisy's committed card is discarded to her pile",
     );
     assert_eq!(
         state.investigators[&ROLAND].removed_from_game,
-        vec![CardCode::new(guts::CODE)],
+        vec![guts::CODE],
         "Roland's own committed card is removed from the game, and Daisy's is not",
     );
     assert!(!state.has_skill_test_in_flight());

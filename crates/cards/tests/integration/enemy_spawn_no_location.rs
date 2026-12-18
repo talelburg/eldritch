@@ -59,7 +59,7 @@ fn enemy_with_offboard_spawn_location_is_discarded_not_rejected() {
         session
             .state()
             .encounter_discard
-            .contains(&CardCode::new(codes::FLESH_EATER)),
+            .contains(&codes::FLESH_EATER),
         "the enemy card is placed in the encounter discard pile (RR p.24)",
     );
 }

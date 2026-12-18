@@ -94,7 +94,7 @@ impl Lobby {
     /// [`LobbyRefusal::NotInPool`] if the investigator has no default deck:
     /// Start seats each pick with its default deck.
     pub fn take(&mut self, account: AccountId, investigator: CardCode) -> Result<(), LobbyRefusal> {
-        if decks::default_deck(investigator.as_str()).is_none() {
+        if decks::default_deck(&investigator).is_none() {
             return Err(LobbyRefusal::NotInPool { investigator });
         }
         if let Some(held) = self.pick_of(&investigator) {
@@ -305,7 +305,7 @@ impl Lobby {
             .picks
             .iter()
             .map(|pick| {
-                decks::default_deck(pick.investigator.as_str())
+                decks::default_deck(&pick.investigator)
                     .map(|deck| deck.roster_entry(pick.weakness))
                     .ok_or_else(|| LobbyRefusal::NotInPool {
                         investigator: pick.investigator.clone(),

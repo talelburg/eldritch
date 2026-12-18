@@ -125,10 +125,7 @@ fn a_co_located_investigator_discards_it_with_two_actions() {
     let state = session.state();
     assert_eq!(state.investigators[&NEIGHBOUR].actions_remaining, 1);
     assert!(state.investigators[&BEARER].threat_area.is_empty());
-    assert_eq!(
-        state.investigators[&BEARER].discard,
-        vec![CardCode::new(haunted::CODE)]
-    );
+    assert_eq!(state.investigators[&BEARER].discard, vec![haunted::CODE]);
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::ThreatArea, to: DiscardPile::Investigator(BEARER) }

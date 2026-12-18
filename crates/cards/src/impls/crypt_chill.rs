@@ -21,10 +21,10 @@ use game_core::card_registry::CardRecord;
 use game_core::engine::board::NotLeft;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
-use game_core::state::{CardInstanceId, GameState, InvestigatorId};
+use game_core::state::{CardCode, CardInstanceId, GameState, InvestigatorId};
 
 /// `ArkhamDB` code for Crypt Chill.
-pub const CODE: &str = "01167";
+pub const CODE: CardCode = CardCode::from_static("01167");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord =
@@ -154,7 +154,7 @@ mod tests {
         assert!(inv.cards_in_play.is_empty(), "the asset was discarded");
         assert_eq!(
             inv.discard,
-            vec![CardCode::new(machete::CODE)],
+            vec![machete::CODE],
             "asset moved to discard"
         );
     }

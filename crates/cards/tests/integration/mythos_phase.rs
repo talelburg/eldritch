@@ -179,9 +179,7 @@ fn mythos_phase_resolves_single_treachery() {
         "deck must be empty after draw"
     );
     assert!(
-        state
-            .encounter_discard
-            .contains(&CardCode::new(ancient_evils::CODE)),
+        state.encounter_discard.contains(&ancient_evils::CODE),
         "treachery must be in discard after Revelation resolves",
     );
     assert_eq!(
@@ -201,7 +199,7 @@ fn mythos_phase_resolves_single_treachery() {
         result.events,
         Event::CardRevealed { investigator, code, card_type }
             if *investigator == INV1
-                && *code == CardCode::new(ancient_evils::CODE)
+                && *code == ancient_evils::CODE
                 && *card_type == CardType::Treachery
     );
     // …and its Revelation actually ran: 1 doom from Mythos step 1.2, 1 more
@@ -240,9 +238,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     assert_eq!(enemy.current_location, Some(ATTIC_ID));
     assert_eq!(state.engaged_investigator(enemy.id), Some(INV1));
     assert!(
-        !state
-            .encounter_discard
-            .contains(&CardCode::new(codes::FLESH_EATER)),
+        !state.encounter_discard.contains(&codes::FLESH_EATER),
         "spawned enemy must not be in encounter_discard",
     );
     assert_eq!(state.phase, Phase::Investigation);
@@ -251,7 +247,7 @@ fn mythos_phase_resolves_single_spawn_enemy() {
     assert_event!(
         session.finish().events,
         Event::EnemySpawned { code, location, engaged_with, .. }
-            if *code == CardCode::new(codes::FLESH_EATER)
+            if *code == codes::FLESH_EATER
                 && *location == ATTIC_ID
                 && *engaged_with == Some(INV1)
     );
@@ -453,7 +449,7 @@ fn at_mythos_draw_with_beat_cop_in_play() -> TestSession {
             .expect("inv1 must be present")
             .cards_in_play
             .push(CardInPlay::enter_play(
-                CardCode::new(beat_cop::CODE),
+                beat_cop::CODE,
                 instance,
                 Owner::Investigator(INV1),
             ));

@@ -68,7 +68,7 @@ fn after_you_fail_a_test_exhausting_the_foot_draws_a_card() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(leather_coat::CODE)],
+        vec![leather_coat::CODE],
         "drew the top card",
     );
     assert!(foot_exhausted(&session), "exhausting it is the cost");
@@ -97,7 +97,7 @@ fn an_exhausted_foot_is_not_offered() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         session.state().investigators[&INV].hand,
-        vec![CardCode::new(leather_coat::CODE)],
+        vec![leather_coat::CODE],
         "only the first draw",
     );
 }

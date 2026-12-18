@@ -72,10 +72,7 @@ fn discards_self_and_deals_one_damage_to_the_co_located_enemy() {
         state.investigators[&INV].cards_in_play.is_empty(),
         "Beat Cop discarded itself",
     );
-    assert_eq!(
-        state.investigators[&INV].discard,
-        vec![CardCode::new(beat_cop::CODE)],
-    );
+    assert_eq!(state.investigators[&INV].discard, vec![beat_cop::CODE],);
 }
 
 #[test]

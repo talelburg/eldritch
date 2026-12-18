@@ -94,7 +94,7 @@ fn blasts_only_the_chosen_location_then_discards_the_event() {
     );
     assert_eq!(
         test_support::play_in_progress(s.state()).map(|(_, c)| c.clone()),
-        Some(CardCode::new(dynamite_blast::CODE)),
+        Some(dynamite_blast::CODE),
         "the event is mid-play, held by its frame",
     );
 
@@ -127,7 +127,7 @@ fn blasts_only_the_chosen_location_then_discards_the_event() {
     // Discard-on-completion (RR Appendix I step 4): the event is now discarded.
     assert_eq!(
         s.state().investigators[&INV].discard,
-        vec![CardCode::new(dynamite_blast::CODE)],
+        vec![dynamite_blast::CODE],
         "event discarded when its effect completed",
     );
     assert!(
@@ -164,7 +164,7 @@ fn auto_targets_and_discards_when_your_location_is_the_only_candidate() {
     );
     assert_eq!(
         s.state().investigators[&INV].discard,
-        vec![CardCode::new(dynamite_blast::CODE)],
+        vec![dynamite_blast::CODE],
         "event discarded",
     );
 }
@@ -191,7 +191,7 @@ fn blast_is_rejected_when_the_controller_has_no_location() {
     s.assert_at_turn_menu(INV);
     assert_eq!(
         s.state().investigators[&INV].hand,
-        vec![CardCode::new(dynamite_blast::CODE)],
+        vec![dynamite_blast::CODE],
         "event back in hand",
     );
     assert!(s.state().investigators[&INV].discard.is_empty());

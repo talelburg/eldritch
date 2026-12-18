@@ -564,8 +564,8 @@ fn every_known_failure_still_fails() {
 fn about_to_resolve_with_the_attic_cleared() -> GameState {
     const ROLAND: InvestigatorId = InvestigatorId(1);
     let roster = [RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
-        deck: vec![CardCode::new(emergency_cache::CODE); 8],
+        investigator: roland_banks::CODE,
+        deck: vec![emergency_cache::CODE; 8],
         random_basic_weaknesses: 0,
     }];
     let mut seated = seat_roster(the_gathering::setup(), &roster, REGISTRIES, None)

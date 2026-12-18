@@ -369,7 +369,7 @@ fn entering_over_the_hand_limit_asks_which_hand_asset_to_discard() {
     assert_eq!(codes_in_play(&session), vec![flashlight::CODE]);
     assert_eq!(
         session.state().investigators[&INV].discard,
-        vec![CardCode::new(magnifying_glass::CODE)],
+        vec![magnifying_glass::CODE],
     );
 }
 
@@ -530,7 +530,7 @@ fn with_no_horror_on_it_it_can_be_discarded() {
     assert_eq!(left, Ok(()));
     let inv = &state.investigators[&INV];
     assert!(inv.threat_area.is_empty());
-    assert_eq!(inv.discard, vec![CardCode::new(the_necronomicon::CODE)]);
+    assert_eq!(inv.discard, vec![the_necronomicon::CODE]);
 }
 
 /// Daisy's 5 damage defeats her (health 5). Elimination removes The
@@ -550,8 +550,7 @@ fn eliminating_daisy_removes_it_while_it_has_horror() {
     let inv = &session.state().investigators[&INV];
     assert!(inv.threat_area.is_empty(), "it left her threat area");
     assert!(
-        inv.removed_from_game
-            .contains(&CardCode::new(the_necronomicon::CODE)),
+        inv.removed_from_game.contains(&the_necronomicon::CODE),
         "removed from the game, to her pile: {:?}",
         inv.removed_from_game
     );
@@ -642,7 +641,7 @@ fn the_third_use_discards_it() {
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert!(inv.threat_area.is_empty(), "it left her threat area");
-    assert_eq!(inv.discard, vec![CardCode::new(the_necronomicon::CODE)]);
+    assert_eq!(inv.discard, vec![the_necronomicon::CODE]);
     assert_eq!(inv.horror(), 3, "all three horror moved to Daisy");
     assert_event!(
         session.events(),
@@ -741,7 +740,7 @@ fn a_move_that_defeats_daisy_beside_two_others_leaves_her_enemy_to_the_lead() {
     assert!(
         session.state().investigators[&INV]
             .removed_from_game
-            .contains(&CardCode::new(the_necronomicon::CODE)),
+            .contains(&the_necronomicon::CODE),
         "elimination removed it from the game, so nothing was discarded",
     );
     assert_no_event!(session.events(), Event::CardDiscarded { .. });

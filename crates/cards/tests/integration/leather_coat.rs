@@ -49,7 +49,7 @@ fn a_second_leather_coat_displaces_the_first_from_the_body_slot() {
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.cards_in_play.len(), 1, "one Body slot holds one coat");
-    assert_eq!(inv.discard, vec![CardCode::new(leather_coat::CODE)]);
+    assert_eq!(inv.discard, vec![leather_coat::CODE]);
     assert_event!(
         session.events(),
         Event::CardDiscarded { code, from: Zone::InPlay, to: DiscardPile::Investigator(i) }
@@ -71,7 +71,7 @@ fn leather_coat_soaks_damage_until_its_two_health_is_spent() {
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.damage(), 1, "the coat took two of the three");
     assert!(inv.cards_in_play.is_empty(), "the spent coat is discarded");
-    assert_eq!(inv.discard, vec![CardCode::new(leather_coat::CODE)]);
+    assert_eq!(inv.discard, vec![leather_coat::CODE]);
 }
 
 #[test]

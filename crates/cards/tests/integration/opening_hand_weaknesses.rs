@@ -81,7 +81,7 @@ fn board() -> GameState {
 /// Roland, seated with `deck` through the roster.
 fn roland_with(deck: Vec<CardCode>) -> Vec<RosterEntry> {
     vec![RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
+        investigator: roland_banks::CODE,
         deck,
         random_basic_weaknesses: 0,
     }]
@@ -104,7 +104,7 @@ fn roland_with(deck: Vec<CardCode>) -> Vec<RosterEntry> {
 #[test]
 fn opening_hand_weakness_set_aside_and_returned_to_deck() {
     let deck = vec![
-        CardCode::new(cover_up::CODE), // weakness
+        cover_up::CODE, // weakness
         filler(1),
         filler(2),
         filler(3),

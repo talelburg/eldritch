@@ -150,7 +150,7 @@ fn zeroed_by(determination: Determination, drawn: ChaosToken) -> Substitution {
 fn the_token_and_a_played_lucky_are_named() {
     let lucky = OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(lucky::CODE),
+        code: lucky::CODE,
     };
     let window = at_luckys_window(2, ChaosToken::Numeric(-1)).pick_nth_at(lucky.clone(), 0);
     assert_eq!(window.offered_at(&lucky), 1, "{:?}", window.prompt());
@@ -338,7 +338,7 @@ fn cards_in_play_committed_and_previewed_are_told_apart() {
     let session = session.take(&INVESTIGATE).commit(&[perception::CODE]);
     let in_play = Contribution {
         source: ContributionSource::Card {
-            code: CardCode::new(magnifying_glass::CODE),
+            code: magnifying_glass::CODE,
             instance: Some(glass),
         },
         delta: 1,
@@ -350,7 +350,7 @@ fn cards_in_play_committed_and_previewed_are_told_apart() {
 
     let previewed = Contribution {
         source: ContributionSource::Previewed {
-            code: CardCode::new(deduction::CODE),
+            code: deduction::CODE,
         },
         delta: 1,
     };
@@ -492,7 +492,7 @@ fn at_the_acknowledge_pause_the_stored_verdict_carries_its_breakdowns() {
             contributions: vec![
                 Contribution {
                     source: ContributionSource::Card {
-                        code: CardCode::new(magnifying_glass::CODE),
+                        code: magnifying_glass::CODE,
                         instance: Some(glass),
                     },
                     delta: 1,

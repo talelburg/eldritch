@@ -62,7 +62,7 @@ fn a_drawn_enemy_without_a_spawn_instruction_engages_its_drawer_whatever_its_pre
     assert_event_sequence!(
         session.events(),
         Event::EnemySpawned { code, engaged_with, .. }
-            if *code == CardCode::new(codes::RAVENOUS_GHOUL) && *engaged_with == Some(DRAWER),
+            if *code == codes::RAVENOUS_GHOUL && *engaged_with == Some(DRAWER),
         Event::EnemyEngaged { investigator, .. } if *investigator == DRAWER,
     );
     assert_no_event!(

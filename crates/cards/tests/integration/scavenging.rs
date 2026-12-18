@@ -122,10 +122,7 @@ fn succeeding_by_two_offers_scavenging_and_takes_the_chosen_item_to_hand() {
     let done = choice.pick(discarded(2));
     done.assert_at_turn_menu(INV);
     let inv = &done.state().investigators[&INV];
-    assert!(
-        inv.hand.contains(&CardCode::new(knife::CODE)),
-        "Knife to hand"
-    );
+    assert!(inv.hand.contains(&knife::CODE), "Knife to hand");
     assert_eq!(inv.discard, codes(&[flashlight::CODE, guts::CODE]));
     assert_event!(
         done.events(),
@@ -241,7 +238,7 @@ fn scavenging_is_offered_after_obscuring_fogs_forced_discard() {
         .with_registries(TEST_REGISTRIES)
         .with_seat(scavenger(6, &[flashlight::CODE]))
         .with_location(location(HERE).clues(1).attachments([CardInPlay::enter_play(
-            CardCode::new(obscuring_fog::CODE),
+            obscuring_fog::CODE,
             // A seat cannot attach a card to a location, so its id is named
             // here; seated cards are minted past it.
             CardInstanceId(2),

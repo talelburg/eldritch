@@ -48,10 +48,10 @@ use card_dsl::dsl::{self, Ability, EnemySet, EnemyTarget};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
-use game_core::state::{GameState, InvestigatorId, LocationId};
+use game_core::state::{CardCode, GameState, InvestigatorId, LocationId};
 
 /// `ArkhamDB` code for the original-Core printing.
-pub const CODE: &str = "01050";
+pub const CODE: CardCode = CardCode::from_static("01050");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities)

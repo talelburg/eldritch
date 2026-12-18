@@ -58,9 +58,10 @@ use game_core::card_registry::CardRecord;
 use game_core::engine::board::{self, NotLeft};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
+use game_core::state::CardCode;
 
 /// `ArkhamDB` code for The Necronomicon.
-pub const CODE: &str = "01009";
+pub const CODE: CardCode = CardCode::from_static("01009");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[

@@ -78,7 +78,7 @@ fn board(seed: u64) -> GameState {
 /// the session and the dealt code.
 fn seated(seed: u64) -> (TestSession, CardCode) {
     let roster = [RosterEntry {
-        investigator: CardCode::new(roland_banks::CODE),
+        investigator: roland_banks::CODE,
         deck: DECK.iter().map(|c| CardCode::new(*c)).collect(),
         random_basic_weaknesses: 1,
     }];

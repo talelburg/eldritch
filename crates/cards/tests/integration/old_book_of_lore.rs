@@ -125,11 +125,11 @@ fn action_searches_top_three_into_hand_then_shuffles() {
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
     assert!(
-        inv.hand.contains(&CardCode::new(overpower::CODE)),
+        inv.hand.contains(&overpower::CODE),
         "picked card moved to hand",
     );
     assert!(
-        !inv.deck.contains(&CardCode::new(overpower::CODE)),
+        !inv.deck.contains(&overpower::CODE),
         "picked card removed from deck",
     );
     assert_eq!(inv.deck.len(), 3, "one card left the deck");
@@ -197,13 +197,13 @@ fn a_weakness_found_resolves_as_if_drawn() {
     s.assert_at_turn_menu(INV);
     let inv = &s.state().investigators[&INV];
     assert!(
-        !inv.hand.contains(&CardCode::new(cover_up::CODE)),
+        !inv.hand.contains(&cover_up::CODE),
         "a found weakness does not stay in hand",
     );
     let placed = inv
         .threat_area
         .iter()
-        .find(|c| c.code == CardCode::new(cover_up::CODE))
+        .find(|c| c.code == cover_up::CODE)
         .expect("Cover Up resolved its Revelation into the threat area");
     assert_eq!(placed.clues, 3);
 }
@@ -244,7 +244,7 @@ fn a_search_of_another_investigators_deck_is_answered_by_that_investigator() {
     s.assert_at_turn_menu(INV);
     let roland = &s.state().investigators[&ROLAND];
     assert!(
-        roland.hand.contains(&CardCode::new(magnifying_glass::CODE)),
+        roland.hand.contains(&magnifying_glass::CODE),
         "Roland drew the card he picked",
     );
     assert_eq!(roland.deck.len(), 3, "one card left Roland's deck");

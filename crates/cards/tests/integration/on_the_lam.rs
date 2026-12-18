@@ -95,7 +95,7 @@ fn on_the_lam_played(enemies: Vec<StagedEnemy<Printed>>) -> TestSession {
 fn on_the_lam_of(who: InvestigatorId) -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: who,
-        code: CardCode::new(on_the_lam::CODE),
+        code: on_the_lam::CODE,
     }
 }
 

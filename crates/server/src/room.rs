@@ -699,7 +699,7 @@ mod tests {
     #[tokio::test]
     async fn a_started_game_resyncs_to_the_accounts_hello_on_an_empty_subscription() {
         let TalsLobby { room, tal, sam } = tals_lobby().await;
-        room.change_lobby(|lobby| lobby.take(tal, CardCode::new(roland_banks::CODE)))
+        room.change_lobby(|lobby| lobby.take(tal, roland_banks::CODE))
             .await
             .expect("Tal takes Roland");
         room.start(tal).await.expect("Tal starts the game");

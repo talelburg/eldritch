@@ -85,7 +85,7 @@ fn exhausted(session: &TestSession, holder: InvestigatorId) -> bool {
     session.state().investigators[&holder]
         .cards_in_play
         .iter()
-        .find(|c| c.code == CardCode::new(pickpocketing::CODE))
+        .find(|c| c.code == pickpocketing::CODE)
         .expect("Pickpocketing is in play")
         .exhausted
 }
@@ -112,7 +112,7 @@ fn a_successful_evade_offers_it_and_using_it_exhausts_it_and_draws_1() {
     let s = s.pick(target);
     s.assert_at_turn_menu(INV);
     assert!(exhausted(&s, INV), "the cost exhausted Pickpocketing");
-    assert_eq!(hand(&s, INV), [CardCode::new(guts::CODE)], "drew 1 card");
+    assert_eq!(hand(&s, INV), [guts::CODE], "drew 1 card");
     assert_event_sequence!(
         s.events(),
         Event::EnemyEvaded { enemy, investigator } if *enemy == GHOUL && *investigator == INV,
@@ -146,11 +146,7 @@ fn an_exhausted_pickpocketing_is_not_offered() {
 
     s.assert_at_turn_menu(INV);
     assert_eq!(s.state().engaged_investigator(RAT), None, "the rat evaded");
-    assert_eq!(
-        hand(&s, INV),
-        [CardCode::new(guts::CODE)],
-        "only the first draw"
-    );
+    assert_eq!(hand(&s, INV), [guts::CODE], "only the first draw");
 }
 
 #[test]
@@ -179,7 +175,7 @@ fn a_designated_evade_triggers_it_too() {
     let target = pickpocketing(&s, INV);
     let s = s.pick(target);
     s.assert_at_turn_menu(INV);
-    assert_eq!(hand(&s, INV), [CardCode::new(guts::CODE)]);
+    assert_eq!(hand(&s, INV), [guts::CODE]);
     // Blinding Light's "If you succeed, deal 1 damage to the enemy just
     // evaded" still lands.
     assert_eq!(s.state().enemies[&GHOUL].damage, 1);

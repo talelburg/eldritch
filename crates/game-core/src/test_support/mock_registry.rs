@@ -89,15 +89,10 @@ impl MockRegistry {
 
     /// The record for `code`, added if this mock has none yet.
     fn record_mut(&mut self, code: &CardCode) -> &mut CardRecord {
-        if let Some(i) = self
-            .records
-            .iter()
-            .position(|record| record.code == code.as_str())
-        {
+        if let Some(i) = self.records.iter().position(|record| record.code == *code) {
             return &mut self.records[i];
         }
-        self.records
-            .push(CardRecord::bare(String::leak(code.as_str().to_owned())));
+        self.records.push(CardRecord::bare(code.clone()));
         self.records.last_mut().expect("just pushed")
     }
 
@@ -229,7 +224,7 @@ impl MockRegistry {
         }
         for record in &self.records {
             assert!(
-                !base.has_record(&CardCode::new(record.code)),
+                !base.has_record(&record.code),
                 "MockRegistry: the base already has a record for `{}`; \
                  a probe never impersonates a card its base knows (ADR 0016)",
                 record.code

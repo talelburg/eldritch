@@ -300,7 +300,7 @@ fn an_ally_killed_by_the_symbol_damage_does_not_contribute_at_st5() {
         inv.cards_in_play,
     );
     assert!(
-        inv.discard.contains(&CardCode::new(beat_cop::CODE)),
+        inv.discard.contains(&beat_cop::CODE),
         "the discarded Beat Cop is in the discard pile; discard: {:?}",
         inv.discard,
     );
@@ -396,9 +396,7 @@ fn advance_to_resolution(state: GameState) -> ApplyResult {
 fn cleared_revealed_victory_location_enters_victory_display() {
     let r = advance_to_resolution(resolvable_state_with_attic(true, 0));
     assert!(
-        r.state
-            .victory_display
-            .contains(&CardCode::new(attic::CODE)),
+        r.state.victory_display.contains(&attic::CODE),
         "Attic (01113) should be in victory_display; got: {:?}",
         r.state.victory_display
     );
@@ -431,16 +429,12 @@ fn two_cleared_victory_locations_both_enter_display() {
         location(2).as_card(cellar::CODE),
     ]));
     assert!(
-        r.state
-            .victory_display
-            .contains(&CardCode::new(attic::CODE)),
+        r.state.victory_display.contains(&attic::CODE),
         "Attic (01113) should be in victory_display; got: {:?}",
         r.state.victory_display
     );
     assert!(
-        r.state
-            .victory_display
-            .contains(&CardCode::new(cellar::CODE)),
+        r.state.victory_display.contains(&cellar::CODE),
         "Cellar (01114) should be in victory_display; got: {:?}",
         r.state.victory_display
     );

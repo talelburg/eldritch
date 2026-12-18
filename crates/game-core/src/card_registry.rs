@@ -116,10 +116,10 @@ pub type NativeConditionFn = fn(&GameState, &EvalContext) -> bool;
 /// through separate lookups — an effect mutates, a condition only reads — so a
 /// tag listed in the wrong slice is never found. Build one with
 /// [`CardRecord::new`] and chain only the setters the card needs.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CardRecord {
     /// The card's `ArkhamDB` code.
-    pub code: &'static str,
+    pub code: CardCode,
     /// The abilities printed on the card's front. `None` only for a test
     /// probe that registers a reverse alone, so that
     /// [`CardRegistry::abilities_for`] reports "implements nothing" for its
@@ -137,10 +137,13 @@ pub struct CardRecord {
 impl CardRecord {
     /// A card with front abilities and nothing else registered.
     #[must_use]
-    pub const fn new(code: &'static str, abilities: fn() -> Vec<Ability>) -> Self {
+    pub const fn new(code: CardCode, abilities: fn() -> Vec<Ability>) -> Self {
         Self {
+            code,
             abilities: Some(abilities),
-            ..Self::bare(code)
+            back_abilities: None,
+            native_effects: &[],
+            native_conditions: &[],
         }
     }
 
@@ -148,7 +151,7 @@ impl CardRecord {
     /// natives. A test probe whose only abilities are on its reverse starts
     /// here and chains [`back`](Self::back).
     #[must_use]
-    pub const fn bare(code: &'static str) -> Self {
+    pub const fn bare(code: CardCode) -> Self {
         Self {
             code,
             abilities: None,
@@ -241,7 +244,7 @@ fn record_index(records: &'static [CardRecord]) -> &'static RecordIndex {
         || {
             let mut index = RecordIndex::with_capacity(records.len());
             for record in records {
-                index.entry(record.code).or_insert(record);
+                index.entry(record.code.as_str()).or_insert(record);
             }
             index
         },

@@ -30,11 +30,12 @@ use card_dsl::dsl::{
     self, Ability, CardFilter, Choose, Cost, EnemyScope, EnemyTarget, LocationSet,
 };
 use game_core::card_registry::CardRecord;
+use game_core::state::CardCode;
 
 use crate::generated::traits::ELITE;
 
 /// `ArkhamDB` code for Stray Cat.
-pub const CODE: &str = "01076";
+pub const CODE: CardCode = CardCode::from_static("01076");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities);

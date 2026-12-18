@@ -66,7 +66,7 @@ async fn a_take_of_an_investigator_already_held_is_refused_to_its_sender_alone()
     assert_eq!(
         recv_refusal(&mut sam_ws).await,
         LobbyRefusal::Taken {
-            investigator: CardCode::new(roland_banks::CODE),
+            investigator: roland_banks::CODE,
             by: tal,
         }
     );
@@ -113,7 +113,7 @@ async fn a_take_of_an_investigator_with_no_default_deck_is_refused() {
     assert_eq!(
         recv_refusal(&mut sam_ws).await,
         LobbyRefusal::NotInPool {
-            investigator: CardCode::new(automatic_45::CODE),
+            investigator: automatic_45::CODE,
         }
     );
 }
@@ -157,7 +157,7 @@ async fn giving_up_another_members_pick_is_refused() {
     assert_eq!(
         recv_refusal(&mut sam_ws).await,
         LobbyRefusal::NotYourPick {
-            investigator: CardCode::new(roland_banks::CODE),
+            investigator: roland_banks::CODE,
         }
     );
 }

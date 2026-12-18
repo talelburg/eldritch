@@ -65,7 +65,7 @@ fn state_with_window_of(
         bucket,
         mode,
         candidates: vec![ResolutionCandidate::new(
-            CardCode::new(CODE),
+            CODE,
             INV,
             AbilityAddress::Printed(0),
             CandidateSource::Ability(AbilitySource::InPlay(CardInstanceId(1))),

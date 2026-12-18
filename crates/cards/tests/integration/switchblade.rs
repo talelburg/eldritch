@@ -73,7 +73,7 @@ fn switchblade_plays_without_an_action() {
     assert!(
         inv.cards_in_play
             .iter()
-            .any(|c| c.code == CardCode::new(switchblade::CODE)),
+            .any(|c| c.code == switchblade::CODE),
         "Switchblade is in play",
     );
     assert_eq!(

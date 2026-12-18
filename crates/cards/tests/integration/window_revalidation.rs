@@ -84,7 +84,7 @@ fn defeat_the_enemy(state: GameState) -> TestSession {
 fn evidence_in_hand() -> OptionTarget {
     OptionTarget::HandCardByCode {
         investigator: INV,
-        code: CardCode::new(evidence::CODE),
+        code: evidence::CODE,
     }
 }
 

@@ -97,9 +97,7 @@ fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
     assert_eq!(loc.attachments.len(), 1, "Obscuring Fog attached");
     assert_eq!(loc.attachments[0].code.as_str(), obscuring_fog::CODE);
     assert!(
-        !state
-            .encounter_discard
-            .contains(&CardCode::new(obscuring_fog::CODE)),
+        !state.encounter_discard.contains(&obscuring_fog::CODE),
         "a persistent treachery is not auto-discarded after its Revelation",
     );
 
@@ -131,7 +129,7 @@ fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
                 .shroud(0)
                 .clues(1)
                 .attachments([CardInPlay::enter_play(
-                    CardCode::new(obscuring_fog::CODE),
+                    obscuring_fog::CODE,
                     FOG_ATTACHMENT,
                     Owner::EncounterDeck,
                 )]),
@@ -149,10 +147,7 @@ fn obscuring_fog_attaches_raises_shroud_and_discards_on_investigate() {
         "Obscuring Fog discards after its location is successfully investigated",
     );
     // Through the leave-play exit, filed by its owner: the encounter deck.
-    assert_eq!(
-        result.state.encounter_discard,
-        vec![CardCode::new(obscuring_fog::CODE)]
-    );
+    assert_eq!(result.state.encounter_discard, vec![obscuring_fog::CODE]);
     assert!(result.state.investigators[&INV].discard.is_empty());
     assert_event!(
         result.events,
@@ -172,7 +167,7 @@ fn obscuring_fog_stays_when_another_location_is_investigated() {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE).clues(1))
         .with_location(location(ELSEWHERE).attachments([CardInPlay::enter_play(
-            CardCode::new(obscuring_fog::CODE),
+            obscuring_fog::CODE,
             FOG_ATTACHMENT,
             Owner::EncounterDeck,
         )]))
@@ -220,7 +215,7 @@ fn dissonant_voices_enters_threat_area_and_discards_on_round_end() {
     assert!(!revealed
         .state()
         .encounter_discard
-        .contains(&CardCode::new(dissonant_voices::CODE)));
+        .contains(&dissonant_voices::CODE));
 
     // Forced — at the end of the round, discard Dissonant Voices. The solo
     // investigator ends the turn, and the round runs on through the Enemy and
@@ -233,9 +228,7 @@ fn dissonant_voices_enters_threat_area_and_discards_on_round_end() {
         state.investigators[&INV].threat_area.is_empty(),
         "Dissonant Voices discards at end of round",
     );
-    assert!(state
-        .encounter_discard
-        .contains(&CardCode::new(dissonant_voices::CODE)));
+    assert!(state.encounter_discard.contains(&dissonant_voices::CODE));
 }
 
 #[test]
@@ -271,7 +264,7 @@ fn dissonant_voices_forbids_playing_an_asset() {
     );
     // Validate-first: the asset stays in hand, nothing entered play.
     let inv = &result.state().investigators[&INV];
-    assert_eq!(inv.hand, vec![CardCode::new(holy_rosary::CODE)]);
+    assert_eq!(inv.hand, vec![holy_rosary::CODE]);
     assert!(inv.cards_in_play.is_empty());
 }
 
@@ -493,9 +486,7 @@ fn frozen_in_fear_end_of_turn_success_discards_and_turn_resumes() {
         state.investigators[&INV].threat_area.is_empty(),
         "succeeded willpower(3) test discards Frozen in Fear",
     );
-    assert!(state
-        .encounter_discard
-        .contains(&CardCode::new(frozen_in_fear::CODE)));
+    assert!(state.encounter_discard.contains(&frozen_in_fear::CODE));
     assert_eq!(
         state.active_investigator,
         Some(INV2),
@@ -516,9 +507,7 @@ fn frozen_in_fear_end_of_turn_failure_keeps_card_but_turn_still_resumes() {
         1,
         "failed test leaves Frozen in Fear in the threat area",
     );
-    assert!(!state
-        .encounter_discard
-        .contains(&CardCode::new(frozen_in_fear::CODE)));
+    assert!(!state.encounter_discard.contains(&frozen_in_fear::CODE));
     assert_eq!(state.active_investigator, Some(INV2));
     assert_no_turn_mid_end(state);
 }
@@ -563,7 +552,7 @@ fn two_frozen_in_fear_end_of_turn_tests_both_resolve_then_turn_resumes() {
         state
             .encounter_discard
             .iter()
-            .filter(|c| **c == CardCode::new(frozen_in_fear::CODE))
+            .filter(|c| **c == frozen_in_fear::CODE)
             .count(),
         2,
         "both copies land in the encounter discard",
@@ -598,7 +587,7 @@ fn obscuring_fog_limit_one_per_location_discards_the_second_copy() {
     assert!(
         done.state()
             .encounter_discard
-            .contains(&CardCode::new(obscuring_fog::CODE)),
+            .contains(&obscuring_fog::CODE),
         "the over-limit copy is discarded",
     );
     // An encounter card's discard names the encounter pile, not a stand-in

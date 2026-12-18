@@ -304,5 +304,5 @@ fn leo_takes_the_ally_slot() {
         vec![leo_de_luca::CODE],
         "Beat Cop was displaced"
     );
-    assert_eq!(inv.discard, vec![CardCode::new(beat_cop::CODE)]);
+    assert_eq!(inv.discard, vec![beat_cop::CODE]);
 }
