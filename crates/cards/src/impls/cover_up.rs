@@ -162,13 +162,12 @@ mod tests {
     use game_core::test_support::{clues, seat, BoardLookup as _};
 
     use super::*;
-    use crate::impls;
 
     /// The predicate both clue-conditional abilities gate on is true while the
     /// source instance holds clues, and false at 0.
     #[test]
     fn has_clues_predicate_gates_on_source_instance_clues() {
-        let pred = impls::native_condition_for("01007:has-clues").expect("registered");
+        let pred = crate::REGISTRY.native_condition_for("01007:has-clues").expect("registered");
         let mut state = GameStateBuilder::new()
             .with_registries(crate::TEST_REGISTRIES)
             .with_seat(seat(1).threat_area([(CODE, clues(3))]))

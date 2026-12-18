@@ -2,6 +2,7 @@
 //! them.
 
 use cards::decks;
+use game_core::state::CardCode;
 use wasm_bindgen_test::*;
 
 use super::{mount_lobby, tals_lobby_with_sam, texts};
@@ -15,7 +16,8 @@ async fn the_pool_lists_the_five_investigators_all_free() {
     let expected: Vec<String> = decks::DEFAULT_DECKS
         .iter()
         .map(|deck| {
-            cards::by_code(deck.investigator)
+            cards::REGISTRY
+                .metadata_for(&CardCode::new(deck.investigator))
                 .expect("a default deck's investigator is in the corpus")
                 .name
                 .clone()

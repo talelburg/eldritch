@@ -53,7 +53,7 @@ fn controlled_assets(state: &GameState, controller: InvestigatorId) -> Vec<CardI
         .iter()
         .filter(|c| {
             matches!(
-                crate::by_code(&c.code.0).map(|m| &m.kind),
+                crate::REGISTRY.metadata_for(&c.code).map(|m| &m.kind),
                 Some(CardKind::Asset { .. })
             )
         })

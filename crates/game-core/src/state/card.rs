@@ -13,9 +13,6 @@ use crate::state::{GameState, InvestigatorId, Phase, SkillTestId};
 /// Newtype over `String` so we can't accidentally pass arbitrary strings
 /// where a card code is expected. Serializes transparently as a string
 /// so the wire format matches the upstream JSON.
-///
-/// The cards crate's lookups (`cards::by_code`, `cards::abilities_for`)
-/// take `&str`; deref or call `.as_str()` to bridge.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct CardCode(pub String);
@@ -27,8 +24,7 @@ impl CardCode {
         Self(s.into())
     }
 
-    /// Borrow the inner string. Use this to bridge to `&str`-taking APIs
-    /// like `cards::by_code(code.as_str())`.
+    /// Borrow the inner string, to bridge to a `&str`-taking API.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0

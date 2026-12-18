@@ -9,9 +9,11 @@ use card_dsl::card_data::{
 };
 use cards::codes;
 use cards::impls::{attic, cellar, mob_enforcer, silver_twilight_acolyte, stubborn_detective};
+use game_core::state::CardCode;
 
 fn enemy(code: &str) -> CardKind {
-    cards::by_code(code)
+    cards::REGISTRY
+        .metadata_for(&CardCode::new(code))
         .unwrap_or_else(|| panic!("enemy {code} in corpus"))
         .kind
         .clone()
@@ -55,7 +57,9 @@ fn ghoul_priest_carries_ghoul_and_elite_traits() {
     // (the enemy keeps no copy). "Elite" is modeled
     // as a trait, not a keyword — the Rules Reference has no standalone
     // Elite rule; card effects key off it as "non-Elite".
-    let meta = cards::by_code(codes::GHOUL_PRIEST).expect("Ghoul Priest in corpus");
+    let meta = cards::REGISTRY
+        .metadata_for(&CardCode::new(codes::GHOUL_PRIEST))
+        .expect("Ghoul Priest in corpus");
     assert!(
         meta.traits.iter().any(|t| t == "Ghoul"),
         "{:?}",
@@ -216,7 +220,9 @@ fn ghoul_minion_prints_no_spawn_line_and_carries_none() {
     // The other half of the unmodelled-clause distinction: Ghoul
     // Minion 01160's printed text bears no "Spawn" precursor, so `None` here
     // genuinely means "spawns engaged with the drawing investigator".
-    let meta = cards::by_code(codes::GHOUL_MINION).expect("Ghoul Minion in corpus");
+    let meta = cards::REGISTRY
+        .metadata_for(&CardCode::new(codes::GHOUL_MINION))
+        .expect("Ghoul Minion in corpus");
     assert!(
         !meta.text.as_deref().unwrap_or_default().contains("Spawn"),
         "fixture assumption: 01160 prints no Spawn line, got {:?}",

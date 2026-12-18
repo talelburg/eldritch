@@ -157,7 +157,7 @@ fn refused_reason(deck: &[&str]) -> String {
         codes::UNIMPLEMENTED_HOT_STREAK,
     ] {
         assert!(
-            !cards::is_playable(code),
+            !cards::REGISTRY.is_playable(&CardCode::new(code)),
             "{code} is implemented now; pick another unimplemented card"
         );
     }
@@ -319,7 +319,7 @@ fn rejects_two_printings_of_the_same_investigator() {
 #[test]
 fn reports_a_repeated_investigator_before_an_unimplemented_card() {
     assert!(
-        !cards::is_playable(codes::UNIMPLEMENTED_SHOTGUN),
+        !cards::REGISTRY.is_playable(&CardCode::new(codes::UNIMPLEMENTED_SHOTGUN)),
         "{} is implemented now",
         codes::UNIMPLEMENTED_SHOTGUN
     );

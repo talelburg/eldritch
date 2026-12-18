@@ -238,7 +238,7 @@ fn defeated_with_trauma(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 /// Whether `enemy`'s printed card has the `Ghoul` trait.
 fn is_ghoul(enemy: &Enemy) -> bool {
-    crate::has_trait(enemy.code.as_str(), GHOUL)
+    crate::has_trait(&enemy.code, GHOUL)
 }
 
 /// Each unengaged Ghoul moves one location toward the Parlor (01115).

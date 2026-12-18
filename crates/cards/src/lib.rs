@@ -7,16 +7,16 @@
 //!   [`card_dsl::card_data::CardMetadata`]; the corpus is generated
 //!   by the [`card-data-pipeline`] CLI from the pinned `ArkhamDB`
 //!   snapshot at `data/arkhamdb-snapshot/`. The generated constants
-//!   live in [`generated`]; access them via [`all`] or [`by_code`].
+//!   live in [`generated`]; read them through [`REGISTRY`].
 //!
 //! - **Effects** — what a card *does* during play. Hand-written, one
 //!   submodule per card under [`impls`]. The DSL handles common
 //!   patterns; weird cards get a Rust trait impl.
 //!
-//! A card is *playable* iff it has an effect implementation. The
-//! [`is_playable`] check is the deck-import gate: through [`REGISTRY`],
-//! scenario start refuses a roster whose investigator or deck holds an
-//! unimplemented card.
+//! A card is *playable* iff it has an effect implementation.
+//! [`REGISTRY`]'s [`is_playable`](CardRegistry::is_playable) is the
+//! deck-import gate: scenario start refuses a roster whose investigator or
+//! deck holds an unimplemented card.
 //!
 //! # Engine integration
 //!
@@ -32,12 +32,12 @@
 use std::sync::OnceLock;
 
 use card_dsl::card_data::CardMetadata;
-use card_dsl::dsl::Ability;
 use game_core::card_registry::{CardRegistry, MetadataSource, Playability};
 #[cfg(feature = "test-support")]
 use game_core::engine::Registries;
 #[cfg(feature = "test-support")]
 use game_core::scenario::ScenarioRegistry;
+use game_core::state::CardCode;
 
 pub mod codes;
 pub mod decks;
@@ -51,45 +51,20 @@ pub fn all() -> &'static [CardMetadata] {
     ALL.get_or_init(generated::all_cards).as_slice()
 }
 
-/// Look up a card by its `ArkhamDB` code. O(log n) via binary search.
-#[must_use]
-pub fn by_code(code: &str) -> Option<&'static CardMetadata> {
-    all()
-        .binary_search_by(|c| c.code.as_str().cmp(code))
-        .ok()
-        .map(|i| &all()[i])
-}
-
-/// Whether the card with this `ArkhamDB` code prints `trait_name` — a
-/// [`CardMetadata::has_trait`] on the corpus entry, `false` for a code not in
-/// the corpus.
+/// Whether the card `code` prints `trait_name` — a
+/// [`CardMetadata::has_trait`] on [`REGISTRY`]'s metadata, `false` for a code
+/// not in the corpus.
 ///
 /// Spell the trait with a [`generated::traits`] constant.
 ///
-/// Reads the corpus directly, so card and scenario code asking about an
-/// entity's traits (an enemy's, through its code) needs no registry.
+/// Reads the production [`REGISTRY`], not one passed in, so card and scenario
+/// code asking about an entity's traits (an enemy's, through its code) needs
+/// no registry in hand.
 #[must_use]
-pub fn has_trait(code: &str, trait_name: &str) -> bool {
-    by_code(code).is_some_and(|m| m.has_trait(trait_name))
-}
-
-/// Look up a card's hand-implemented abilities by code. Returns
-/// `None` for unimplemented cards. Re-exported from
-/// [`impls::abilities_for`].
-#[must_use]
-pub fn abilities_for(code: &str) -> Option<Vec<Ability>> {
-    impls::abilities_for(code)
-}
-
-/// Whether a card has an effect implementation and can therefore be taken into
-/// a scenario: whether it has a record in [`impls::ALL`], the same list every
-/// registry lookup searches.
-///
-/// Cards without an implementation still appear in [`all`] (deckbuilding tools
-/// list them) but are refused by the deck-import gate.
-#[must_use]
-pub fn is_playable(code: &str) -> bool {
-    impls::record(code).is_some()
+pub fn has_trait(code: &CardCode, trait_name: &str) -> bool {
+    REGISTRY
+        .metadata_for(code)
+        .is_some_and(|m| m.has_trait(trait_name))
 }
 
 /// Ready-made [`CardRegistry`] backed by this crate's corpus and
@@ -97,7 +72,7 @@ pub fn is_playable(code: &str) -> bool {
 ///
 /// It holds the records of [`impls::ALL`] and the corpus metadata ([`all`]),
 /// with the [`HasRecord`](Playability::HasRecord) playability policy
-/// (the same rule as [`is_playable`]) and the real weakness pool
+/// (a card is playable iff it has a record) and the real weakness pool
 /// ([`decks::weakness_pool`]). The host passes it to every
 /// [`game_core::engine::apply`] inside a [`Registries`].
 pub const REGISTRY: CardRegistry = CardRegistry::EMPTY
@@ -158,9 +133,9 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use card_dsl::dsl::{ActionDesignator, Effect, NativeKind, Trigger};
+    use card_dsl::dsl::{Ability, ActionDesignator, Effect, NativeKind, Trigger};
     use game_core::card_registry::CardRecord;
-    use game_core::state::{Act, CardCode};
+    use game_core::state::Act;
 
     use super::*;
     use crate::impls::{
@@ -186,11 +161,13 @@ mod tests {
     }
 
     #[test]
-    fn by_code_finds_a_known_card() {
+    fn registry_finds_a_known_card() {
         // Magnifying Glass, the basic Seeker hand-slot tool from the
         // original Core Set. Used here as a sanity-check that the generated
         // corpus is non-empty and indexable.
-        let mag = by_code(magnifying_glass::CODE).expect("Magnifying Glass should exist");
+        let mag = REGISTRY
+            .metadata_for(&CardCode::new(magnifying_glass::CODE))
+            .expect("Magnifying Glass should exist");
         assert_eq!(mag.name, "Magnifying Glass");
         assert_eq!(mag.class(), Some(Class::Seeker));
         assert_eq!(mag.card_type(), CardType::Asset);
@@ -201,9 +178,13 @@ mod tests {
         // Trapped prints 2 per investigator, Finding A Way Inside a fixed 2
         // (`clues_fixed`), and What Have You Done? no clue value: it advances when the Ghoul Priest is defeated.
         let printed = |code| {
-            Act::from_metadata(by_code(code).expect("act in corpus"))
-                .expect("an act card")
-                .printed_clues
+            Act::from_metadata(
+                REGISTRY
+                    .metadata_for(&CardCode::new(code))
+                    .expect("act in corpus"),
+            )
+            .expect("an act card")
+            .printed_clues
         };
         assert_eq!(printed(trapped::CODE), Some(ClueValue::PerInvestigator(2)));
         assert_eq!(
@@ -214,29 +195,35 @@ mod tests {
     }
 
     #[test]
-    fn by_code_returns_none_for_unknown() {
-        assert!(by_code(UNKNOWN_CODE).is_none());
-    }
-
-    #[test]
     fn implemented_cards_are_playable() {
-        assert!(is_playable(working_a_hunch::CODE));
-        assert!(is_playable(holy_rosary::CODE));
-        assert!(is_playable(magnifying_glass::CODE));
-        assert!(is_playable(hyperawareness::CODE));
-        assert!(is_playable(deduction::CODE));
-        assert!(is_playable(roland_banks::CODE));
-        assert!(is_playable(automatic_45::CODE));
-        assert!(is_playable(physical_training::CODE));
-        assert!(is_playable(machete::CODE));
+        for code in [
+            working_a_hunch::CODE,
+            holy_rosary::CODE,
+            magnifying_glass::CODE,
+            hyperawareness::CODE,
+            deduction::CODE,
+            roland_banks::CODE,
+            automatic_45::CODE,
+            physical_training::CODE,
+            machete::CODE,
+        ] {
+            assert!(
+                REGISTRY.is_playable(&CardCode::new(code)),
+                "{code} should be playable"
+            );
+        }
     }
 
     #[test]
     fn unimplemented_cards_are_not_playable() {
         // Most of the corpus is unimplemented. Fire Axe is Dunwich content,
         // so it stays a stable unimplemented canary as Core assets land.
-        assert!(!is_playable(codes::UNIMPLEMENTED_FIRE_AXE));
-        assert!(!is_playable(UNKNOWN_CODE));
+        for code in [codes::UNIMPLEMENTED_FIRE_AXE, UNKNOWN_CODE] {
+            assert!(
+                !REGISTRY.is_playable(&CardCode::new(code)),
+                "{code} should not be playable"
+            );
+        }
     }
 
     #[test]
@@ -249,8 +236,9 @@ mod tests {
             deduction::CODE,
             holy_rosary::CODE,
         ] {
-            let abilities =
-                abilities_for(code).unwrap_or_else(|| panic!("expected abilities for {code}"));
+            let abilities = REGISTRY
+                .abilities_for(&CardCode::new(code))
+                .unwrap_or_else(|| panic!("expected abilities for {code}"));
             assert!(
                 !abilities.is_empty(),
                 "abilities for {code} should be non-empty"
@@ -258,14 +246,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn abilities_for_returns_none_for_unimplemented() {
-        assert!(abilities_for(UNKNOWN_CODE).is_none());
-    }
-
-    /// The `REGISTRY` constant must dispatch lookups to this crate's
-    /// `by_code` / `abilities_for` — the whole point of the bridge.
-    /// Holy Rosary is the canary because it has both metadata
+    /// The `REGISTRY` constant must serve this crate's corpus metadata and
+    /// card records — the whole point of the bridge. Holy Rosary is the canary because it has both metadata
     /// (Mystic asset) and an ability implementation.
     #[test]
     fn registry_constant_resolves_known_card() {
@@ -487,7 +469,9 @@ mod tests {
     /// although that text is printed on its back; no such ability carries a
     /// distinguisher, so the front text is the one checked.
     fn ability_lists(record: &CardRecord) -> Vec<AbilityList> {
-        let meta = by_code(record.code).expect("every implemented card has metadata");
+        let meta = REGISTRY
+            .metadata_for(&CardCode::new(record.code))
+            .expect("every implemented card has metadata");
         let mut sides = vec![("front", record.front_abilities(), meta.text.as_deref())];
         if let Some(back) = record.back_abilities {
             sides.push(("back", back(), meta.back_text.as_deref()));

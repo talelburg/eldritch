@@ -77,7 +77,11 @@ const ENCOUNTER_DECK_CODES: &[&str] = &[
 /// treacheries; anything else here is a coding error in
 /// [`ENCOUNTER_DECK_CODES`].
 fn encounter_quantity(code: &str) -> u8 {
-    match cards::by_code(code).expect("encounter card in corpus").kind {
+    match cards::REGISTRY
+        .metadata_for(&CardCode::new(code))
+        .expect("encounter card in corpus")
+        .kind
+    {
         CardKind::Enemy { quantity, .. } | CardKind::Treachery { quantity, .. } => quantity,
         ref k => panic!("{code} is not an encounter card (enemy/treachery): {k:?}"),
     }
@@ -121,7 +125,7 @@ fn ghoul_count_at_investigator_location(cx: &SymbolCtx) -> u8 {
         .state()
         .enemies
         .values()
-        .filter(|e| e.current_location == Some(loc) && cards::has_trait(e.code.as_str(), GHOUL))
+        .filter(|e| e.current_location == Some(loc) && cards::has_trait(&e.code, GHOUL))
         .count();
     u8::try_from(n).unwrap_or(u8::MAX)
 }
@@ -212,7 +216,11 @@ pub fn setup() -> GameState {
     // scenario looks up each card's metadata in the corpus and hands it to
     // the engine; stats (shroud/clues) come from the metadata. The Study
     // starts in play (isolated — Act 1 is "trapped in the Study").
-    let meta = |code: &str| cards::by_code(code).expect("Gathering card in corpus");
+    let meta = |code: &str| {
+        cards::REGISTRY
+            .metadata_for(&CardCode::new(code))
+            .expect("Gathering card in corpus")
+    };
     let study = state.add_location(meta(codes::STUDY));
     state.starting_location = Some(study);
 
@@ -306,7 +314,7 @@ mod tests {
     #[test]
     fn setup_reads_card_stats_from_corpus() {
         // The hardcoded literals are gone — these values now come from
-        // cards::by_code. Pinning them guards both the corpus data and
+        // cards::REGISTRY's metadata. Pinning them guards both the corpus data and
         // the reader helpers.
         let s = setup();
         let study = &s.locations[&s.starting_location.unwrap()];

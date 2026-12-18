@@ -54,7 +54,7 @@ use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::Zone;
+use game_core::state::{CardCode, Zone};
 
 use crate::generated::traits::GHOUL;
 
@@ -77,9 +77,11 @@ pub fn abilities() -> Vec<Ability> {
 }
 
 /// `true` if `code` is an encounter **enemy** carrying the `Ghoul` trait.
-fn is_ghoul_enemy(code: &str) -> bool {
+fn is_ghoul_enemy(code: &CardCode) -> bool {
     let ghoul_enemy = CardFilter::with_trait(GHOUL).and_kind(CardType::Enemy);
-    crate::by_code(code).is_some_and(|m| ghoul_enemy.matches(m))
+    crate::REGISTRY
+        .metadata_for(code)
+        .is_some_and(|m| ghoul_enemy.matches(m))
 }
 
 /// Shuffle the encounter discard into the deck, then dig from the top —
@@ -92,7 +94,7 @@ fn reverse(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     // not fed back into the dig. The deck is finite and shrinks by one each
     // iteration, so this terminates.
     while let Some(code) = cx.take_encounter_top() {
-        if is_ghoul_enemy(code.as_str()) {
+        if is_ghoul_enemy(&code) {
             return cx.resolve_encounter_card(ctx.controller, code);
         }
         cx.discard_encounter_card(code, Zone::EncounterDeck);
@@ -102,21 +104,23 @@ fn reverse(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 #[cfg(test)]
 mod tests {
+    use game_core::state::CardCode;
+
     use crate::codes;
     use crate::impls::whats_going_on;
 
     #[test]
     fn is_ghoul_enemy_recognises_ghoul_enemies_only() {
         assert!(
-            super::is_ghoul_enemy(codes::GHOUL_MINION),
+            super::is_ghoul_enemy(&CardCode::new(codes::GHOUL_MINION)),
             "Ghoul Minion is a Ghoul enemy"
         );
         assert!(
-            super::is_ghoul_enemy(codes::GHOUL_PRIEST),
+            super::is_ghoul_enemy(&CardCode::new(codes::GHOUL_PRIEST)),
             "Ghoul Priest is a Ghoul enemy",
         );
         assert!(
-            !super::is_ghoul_enemy(whats_going_on::CODE),
+            !super::is_ghoul_enemy(&CardCode::new(whats_going_on::CODE)),
             "an agenda is not a Ghoul enemy",
         );
     }

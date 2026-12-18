@@ -465,10 +465,9 @@ mod tests {
     /// instead.
     #[test]
     fn every_pool_card_is_playable() {
-        let unplayable: Vec<&str> = weakness_pool()
+        let unplayable: Vec<&CardCode> = weakness_pool()
             .iter()
-            .map(CardCode::as_str)
-            .filter(|code| !crate::is_playable(code))
+            .filter(|code| !crate::REGISTRY.is_playable(code))
             .collect();
         assert!(
             unplayable.is_empty(),
@@ -502,7 +501,9 @@ mod tests {
     }
 
     fn meta(code: &str) -> &'static CardMetadata {
-        crate::by_code(code).unwrap_or_else(|| panic!("{code} is not in the corpus"))
+        crate::REGISTRY
+            .metadata_for(&CardCode::new(code))
+            .unwrap_or_else(|| panic!("{code} is not in the corpus"))
     }
 
     /// The lobby's pool offers the five core investigators, in card order.
@@ -642,7 +643,7 @@ mod tests {
                 .roster_entry(WeaknessChoice::Fixed)
                 .deck
                 .into_iter()
-                .filter(|code| !crate::is_playable(code.as_str()))
+                .filter(|code| !crate::REGISTRY.is_playable(code))
                 .collect();
             assert!(
                 unplayable.is_empty(),
