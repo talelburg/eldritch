@@ -1,7 +1,7 @@
 //! The card registry: the engine ↔ cards crate lookup bridge.
 //!
 //! The engine (in `game-core`) needs to look up a card's metadata
-//! (type, class, traits, …) and abilities ([`Vec<Ability>`]) by
+//! (type, class, traits, …) and abilities ([`Ability`]) by
 //! [`CardCode`] when resolving actions like `PlayCard` or computing
 //! constant-modifier contributions during a skill test. The card
 //! corpus and ability implementations live in the `cards` crate, which
@@ -37,8 +37,33 @@
 //!   to it unchanged.
 //!
 //! A [`CardRecord`] keeps `fn` pointers for what a card *does* — abilities
-//! and natives are code, built fresh per lookup — so the data a layer holds is
-//! which code each card registers, not how it behaves.
+//! and natives are code — so the data a layer holds is which code each card
+//! registers, not how it behaves.
+//!
+//! # Lookup caches
+//!
+//! The engine asks for a card's abilities hundreds of thousands of times in
+//! one game, so two lookups are cached process-wide, beside the registry
+//! rather than on it: interior mutability on a layer would stop it being a
+//! `const` that `Registries` can hold by `&'static`.
+//!
+//! - **A record slice → a code → record index**, so finding a code's
+//!   [`CardRecord`] is a hash lookup rather than a scan of the slice.
+//! - **An abilities `fn` → the abilities it builds**, built once and leaked,
+//!   so [`CardRegistry::abilities_for`] lends a `&'static` slice rather than
+//!   building a fresh `Vec` per call.
+//!
+//! Both are keyed by identity — the slice's address and length, the `fn`'s
+//! address — and identity is all they rely on. Neither key is guaranteed
+//! unique: a `const` slice may be materialised at several addresses, and two
+//! identical `fn`s may be merged into one. A duplicate slice only builds a
+//! second identical index, and merged `fn`s build identical abilities, so
+//! either way a lookup answers as an uncached one would. The cached data is
+//! immutable and never freed, and a mock's leaked slices are never reused,
+//! so a key can't come to mean something else.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Mutex, PoisonError};
 
 use card_dsl::card_data::CardMetadata;
 use card_dsl::dsl::{Ability, CardFilter};
@@ -159,6 +184,54 @@ impl CardRecord {
     pub fn front_abilities(&self) -> Vec<Ability> {
         self.abilities.map(|front| front()).unwrap_or_default()
     }
+}
+
+/// A code → record index over one layer's records.
+type RecordIndex = HashMap<&'static str, &'static CardRecord>;
+
+/// Every record slice's index, keyed by the slice's address and length (see
+/// the module docs, "Lookup caches").
+static RECORD_INDEXES: Mutex<BTreeMap<(usize, usize), &'static RecordIndex>> =
+    Mutex::new(BTreeMap::new());
+
+/// Every abilities `fn`'s abilities, keyed by the `fn`'s address (see the
+/// module docs, "Lookup caches").
+static BUILT_ABILITIES: Mutex<BTreeMap<usize, &'static [Ability]>> = Mutex::new(BTreeMap::new());
+
+/// The code → record index over `records`, built on first use.
+///
+/// The first record for a code wins, as the linear search it replaces found
+/// it. The index is built outside the lock, so two threads may each build
+/// one; the first stored is kept.
+fn record_index(records: &'static [CardRecord]) -> &'static RecordIndex {
+    let key = (records.as_ptr() as usize, records.len());
+    if let Some(index) = lock(&RECORD_INDEXES).get(&key) {
+        return index;
+    }
+    let mut index = RecordIndex::with_capacity(records.len());
+    for record in records {
+        index.entry(record.code).or_insert(record);
+    }
+    let built: &'static RecordIndex = Box::leak(Box::new(index));
+    lock(&RECORD_INDEXES).entry(key).or_insert(built)
+}
+
+/// The abilities `abilities_fn` returns, built once and lent for the rest
+/// of the process. Built outside the lock, like [`record_index`].
+fn built_abilities(abilities_fn: fn() -> Vec<Ability>) -> &'static [Ability] {
+    let key = abilities_fn as usize;
+    if let Some(abilities) = lock(&BUILT_ABILITIES).get(&key) {
+        return abilities;
+    }
+    let built: &'static [Ability] = abilities_fn().leak();
+    lock(&BUILT_ABILITIES).entry(key).or_insert(built)
+}
+
+/// `cache` locked. A cache's entries are each inserted whole, so a panic
+/// elsewhere while it was held leaves nothing half-written: a poisoned lock is
+/// taken as it stands.
+fn lock<T>(cache: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    cache.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Where a [`CardRegistry`] layer's printed metadata comes from.
@@ -296,9 +369,10 @@ impl CardRegistry {
 
     /// This layer's record for `code`, not its base's.
     fn own_record(&self, code: &CardCode) -> Option<&'static CardRecord> {
-        self.records
-            .iter()
-            .find(|record| record.code == code.as_str())
+        if self.records.is_empty() {
+            return None;
+        }
+        record_index(self.records).get(code.as_str()).copied()
     }
 
     /// The record for `code` in this layer or any layer below it.
@@ -322,9 +396,12 @@ impl CardRegistry {
 
     /// The hand-implemented abilities printed on `code`'s front, or `None`
     /// for an unimplemented (or unknown) card.
+    ///
+    /// Built once per process and lent from then on (see the module docs,
+    /// "Lookup caches"); a caller that needs to own one clones it.
     #[must_use]
-    pub fn abilities_for(&self, code: &CardCode) -> Option<Vec<Ability>> {
-        self.record(code)?.abilities.map(|front| front())
+    pub fn abilities_for(&self, code: &CardCode) -> Option<&'static [Ability]> {
+        self.record(code)?.abilities.map(built_abilities)
     }
 
     /// The abilities printed on `code`'s **reverse side**, or `None` for a
@@ -344,8 +421,8 @@ impl CardRegistry {
     /// of the ability, and every non-location card in the corpus would carry
     /// a field that is always `Front`.
     #[must_use]
-    pub fn back_abilities_for(&self, code: &CardCode) -> Option<Vec<Ability>> {
-        self.record(code)?.back_abilities.map(|back| back())
+    pub fn back_abilities_for(&self, code: &CardCode) -> Option<&'static [Ability]> {
+        self.record(code)?.back_abilities.map(built_abilities)
     }
 
     /// The card-local Rust effect registered under an

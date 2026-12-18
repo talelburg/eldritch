@@ -250,9 +250,9 @@ pub(super) fn push_revelation(
         .cards
         .abilities_for(code)
         .unwrap_or_default()
-        .into_iter()
+        .iter()
         .filter(|a| a.trigger == Trigger::Revelation)
-        .map(|a| a.effect)
+        .map(|a| a.effect.clone())
         .collect();
     if !revelation_effects.is_empty() {
         let eval_ctx =
@@ -939,7 +939,7 @@ fn dispose_encounter_card_owned(
                 && cx
                     .cards
                     .abilities_for(&card)
-                    .is_some_and(|abilities| treachery_is_persistent(&abilities));
+                    .is_some_and(treachery_is_persistent);
             if !placed_itself {
                 board::discard_drawn_card(cx, card, owner, drawn_from(owner));
             }

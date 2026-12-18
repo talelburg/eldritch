@@ -1,6 +1,6 @@
 # A granted ability is a constant effect swept off the board
 
-`CardRegistry::abilities_for` is `fn(&CardCode) -> Option<Vec<Ability>>`. It takes a card code and nothing else, and #774 refined that to *"static per side"* — a location shows its back's abilities while unrevealed and its front's while revealed, one choice made in one place by `engine::abilities_in_effect`. Either way, what a card can do is a pure function of the card.
+`CardRegistry::abilities_for` is `fn(&CardCode) -> Option<&'static [Ability]>`. It takes a card code and nothing else, and #774 refined that to *"static per side"* — a location shows its back's abilities while unrevealed and its front's while revealed, one choice made in one place by `engine::abilities_in_effect`. Either way, what a card can do is a pure function of the card.
 
 The Gathering's Lita Chantler pair prints abilities that no card has. Parlor 01115, verbatim (`data/arkhamdb-snapshot/pack/core/core_encounter.json`):
 

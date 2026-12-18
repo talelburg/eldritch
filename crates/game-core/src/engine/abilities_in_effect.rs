@@ -141,7 +141,7 @@ pub(crate) fn location_abilities(
     state: &GameState,
     reg: &CardRegistry,
     id: LocationId,
-) -> Option<Vec<Ability>> {
+) -> Option<&'static [Ability]> {
     let location = state.locations.get(&id)?;
     if location.revealed {
         reg.abilities_for(&location.code)
@@ -151,13 +151,13 @@ pub(crate) fn location_abilities(
 }
 
 /// [`location_abilities`] with the "nothing to scan" cases folded into the
-/// empty vector, for callers that iterate rather than reject.
+/// empty slice, for callers that iterate rather than reject.
 #[must_use]
 pub(crate) fn location_abilities_or_empty(
     state: &GameState,
     reg: &CardRegistry,
     id: LocationId,
-) -> Vec<Ability> {
+) -> &'static [Ability] {
     location_abilities(state, reg, id).unwrap_or_default()
 }
 
@@ -210,7 +210,7 @@ struct Grant<'a> {
     ability: u8,
     to: GrantTarget,
     condition: Option<Condition>,
-    abilities: Vec<Ability>,
+    abilities: &'static [Ability],
 }
 
 impl<'a> AbilityView<'a> {
@@ -221,14 +221,14 @@ impl<'a> AbilityView<'a> {
         // Each card's front, read once: a blanker is recognised by its raw
         // front whatever its side (so a blank cannot be blanked, and the read
         // cannot recurse), and a card other than a location prints its front.
-        let fronts: Vec<Option<Vec<Ability>>> = active
+        let fronts: Vec<Option<&'static [Ability]>> = active
             .iter()
             .map(|card| reg.abilities_for(card.code()))
             .collect();
         let blanked_at = active
             .iter()
             .zip(&fronts)
-            .filter(|(_, front)| front.as_deref().is_some_and(blanks_text))
+            .filter(|(_, front)| front.is_some_and(blanks_text))
             .filter_map(|(card, _)| card.placement.location(state))
             .collect();
         let mut view = Self {
@@ -254,7 +254,7 @@ impl<'a> AbilityView<'a> {
                     to,
                     condition,
                     abilities,
-                } = ability.effect
+                } = &ability.effect
                 else {
                     continue;
                 };
@@ -262,8 +262,8 @@ impl<'a> AbilityView<'a> {
                     granter: card.source,
                     granter_code: card.code(),
                     ability: u8::try_from(idx).unwrap_or(u8::MAX),
-                    to,
-                    condition,
+                    to: to.clone(),
+                    condition: condition.clone(),
                     abilities,
                 });
             }
@@ -380,7 +380,11 @@ impl<'a> AbilityView<'a> {
     /// bounded fixed point and an address that can name a chain, and it wants
     /// a card that prints one.
     #[must_use]
-    fn printed_in_effect(&self, source: AbilitySource, code: &CardCode) -> Option<Vec<Ability>> {
+    fn printed_in_effect(
+        &self,
+        source: AbilitySource,
+        code: &CardCode,
+    ) -> Option<&'static [Ability]> {
         if let AbilitySource::Location(id) = source {
             return location_abilities(self.state, self.reg, id);
         }
@@ -389,7 +393,7 @@ impl<'a> AbilityView<'a> {
         // something, it is only blanked, so a caller rejecting on `None` would
         // give the wrong reason ("unimplemented card").
         if self.text_box_blanked(source) {
-            return Some(Vec::new());
+            return Some(&[]);
         }
         Some(printed)
     }
@@ -609,14 +613,14 @@ pub(crate) fn discard_play_permission(
 
 /// Pair each of a card's printed abilities with the address that names it.
 #[must_use]
-fn addressed_as_printed(abilities: Vec<Ability>) -> Vec<(AbilityAddress, Ability)> {
+fn addressed_as_printed(abilities: &[Ability]) -> Vec<(AbilityAddress, Ability)> {
     abilities
-        .into_iter()
+        .iter()
         .enumerate()
         .map(|(idx, ability)| {
             (
                 AbilityAddress::Printed(u8::try_from(idx).unwrap_or(u8::MAX)),
-                ability,
+                ability.clone(),
             )
         })
         .collect()

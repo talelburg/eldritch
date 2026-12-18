@@ -41,9 +41,7 @@ fn a_mock_over_the_corpus_serves_a_real_card_and_a_probe() {
         "the real card's metadata falls through to the corpus"
     );
     assert_eq!(
-        cards
-            .abilities_for(&rosary)
-            .map(|abilities| abilities.len()),
+        cards.abilities_for(&rosary).map(<[_]>::len),
         Some(holy_rosary::abilities().len()),
         "and so do its abilities"
     );
@@ -53,7 +51,7 @@ fn a_mock_over_the_corpus_serves_a_real_card_and_a_probe() {
         cards.metadata_for(&probe).map(|meta| meta.name.as_str()),
         Some("Corpus Probe")
     );
-    assert_eq!(cards.abilities_for(&probe).map(|a| a.len()), Some(1));
+    assert_eq!(cards.abilities_for(&probe).map(<[_]>::len), Some(1));
 
     assert!(
         cards.metadata_for(&CardCode::new(TEST_INV)).is_some(),

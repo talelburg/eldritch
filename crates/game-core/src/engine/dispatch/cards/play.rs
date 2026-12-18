@@ -70,7 +70,7 @@ pub(in crate::engine::dispatch) fn pay_play_cost(
 pub(in crate::engine::dispatch) fn resolve_play_target(
     registry: &CardRegistry,
     code: &CardCode,
-) -> Result<(PlayDestination, Vec<Ability>, bool, CardType), EngineOutcome> {
+) -> Result<(PlayDestination, &'static [Ability], bool, CardType), EngineOutcome> {
     let Some(metadata) = registry.metadata_for(code) else {
         return Err(EngineOutcome::Rejected {
             reason: format!("PlayCard: unknown card code {code}").into(),
@@ -203,7 +203,7 @@ pub(in crate::engine::dispatch) fn play_card(
     // and commences the play: `Event::PlayCommenced` is logged and the card leaves hand
     // to ride the frames until it is placed (RR Appendix I step 3 → 4). The
     // card itself rides the `ActionResolution` frame through the attacks.
-    let description = ActionDescription::play(code.clone(), play_designator(&abilities).cloned());
+    let description = ActionDescription::play(code.clone(), play_designator(abilities).cloned());
     take::take(cx, investigator, &description, |cx| {
         pay_play_cost(cx, investigator, &code);
         let card = commence_play(cx, investigator, source);
@@ -383,7 +383,7 @@ fn complete_play(cx: &mut Cx, investigator: InvestigatorId, card: CardCode) -> E
         .map(|a| a.effect.clone())
         .collect();
     let on_play = (!on_play_effects.is_empty()).then_some(Effect::Seq(on_play_effects));
-    evaluator::push_resolution(cx, play_designator(&abilities), on_play.as_ref(), eval_ctx);
+    evaluator::push_resolution(cx, play_designator(abilities), on_play.as_ref(), eval_ctx);
     EngineOutcome::Done
 }
 
