@@ -1,6 +1,5 @@
 //! Card identifiers and per-instance in-play state.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -11,29 +10,18 @@ use crate::state::{GameState, InvestigatorId, Phase, SkillTestId};
 
 /// `ArkhamDB` card code (e.g. `"01030"` for Magnifying Glass).
 ///
-/// Newtype over the code's string so we can't accidentally pass arbitrary
-/// strings where a card code is expected. Serializes transparently as a
-/// string so the wire format matches the upstream JSON.
-///
-/// A code written in source borrows its literal
-/// ([`from_static`](Self::from_static)), so it can be a `const`; one built at
-/// runtime or read off the wire owns its string. Either way it is the same
-/// code: equality, ordering and hashing compare the string alone.
+/// Newtype over `String` so we can't accidentally pass arbitrary strings
+/// where a card code is expected. Serializes transparently as a string
+/// so the wire format matches the upstream JSON.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct CardCode(Cow<'static, str>);
+pub struct CardCode(pub String);
 
 impl CardCode {
     /// Wrap a string into a [`CardCode`].
     #[must_use]
     pub fn new(s: impl Into<String>) -> Self {
-        Self(Cow::Owned(s.into()))
-    }
-
-    /// A code borrowed from a literal, for a `const`.
-    #[must_use]
-    pub const fn from_static(s: &'static str) -> Self {
-        Self(Cow::Borrowed(s))
+        Self(s.into())
     }
 
     /// Borrow the inner string, to bridge to a `&str`-taking API.
@@ -45,19 +33,19 @@ impl CardCode {
 
 impl From<&str> for CardCode {
     fn from(s: &str) -> Self {
-        Self::new(s)
+        Self(s.to_owned())
     }
 }
 
 impl From<String> for CardCode {
     fn from(s: String) -> Self {
-        Self::new(s)
+        Self(s)
     }
 }
 
 impl fmt::Display for CardCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(self.as_str(), f)
+        fmt::Display::fmt(&self.0, f)
     }
 }
 
@@ -591,38 +579,7 @@ impl CardInPlay {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use super::*;
-
-    /// A code written as a `const`.
-    const STATIC: CardCode = CardCode::from_static("_static");
-
-    /// A `const` code and one built at runtime from the same string are the
-    /// same code: equal, and keying the same map and set entry.
-    #[test]
-    fn a_const_code_is_the_same_code_as_one_built_at_runtime() {
-        let runtime = CardCode::new(String::from("_static"));
-        assert_eq!(STATIC, runtime);
-
-        let by_order = BTreeMap::from([(runtime.clone(), "probe")]);
-        assert_eq!(by_order.get(&STATIC), Some(&"probe"));
-
-        let by_hash = HashSet::from([runtime]);
-        assert!(by_hash.contains(&STATIC));
-    }
-
-    /// A `const` code goes over the wire as the bare string, and comes back
-    /// as the same code.
-    #[test]
-    fn a_const_code_round_trips_through_the_wire_as_its_string() {
-        let json = serde_json::to_value(&STATIC).expect("serialize");
-        assert_eq!(json, serde_json::json!("_static"));
-        assert_eq!(
-            serde_json::from_value::<CardCode>(json).expect("deserialize"),
-            STATIC,
-        );
-    }
 
     /// Every owner survives the wire.
     #[test]
@@ -632,7 +589,7 @@ mod tests {
             Owner::EncounterDeck,
             Owner::Scenario,
         ] {
-            let c = CardInPlay::enter_play(CardCode::new("_x"), CardInstanceId(1), owner);
+            let c = CardInPlay::enter_play(CardCode("_x".into()), CardInstanceId(1), owner);
             let json = serde_json::to_value(&c).expect("serialize");
             assert_eq!(
                 serde_json::from_value::<CardInPlay>(json).expect("deserialize"),
@@ -643,7 +600,7 @@ mod tests {
 
     #[test]
     fn enter_play_defaults_clues_to_zero() {
-        let c = CardInPlay::enter_play(CardCode::new("_x"), CardInstanceId(1), Owner::Scenario);
+        let c = CardInPlay::enter_play(CardCode("_x".into()), CardInstanceId(1), Owner::Scenario);
         assert_eq!(c.clues, 0);
     }
 
@@ -652,7 +609,7 @@ mod tests {
         // `clues`, `doom`, `resources`, `ability_usage` and `owner` are required on the
         // wire: a payload missing one fails loudly rather than
         // silently defaulting.
-        let c = CardInPlay::enter_play(CardCode::new("_x"), CardInstanceId(1), Owner::Scenario);
+        let c = CardInPlay::enter_play(CardCode("_x".into()), CardInstanceId(1), Owner::Scenario);
         let full = serde_json::to_value(&c).expect("serialize");
         serde_json::from_value::<CardInPlay>(full.clone()).expect("full object deserializes");
         for field in ["clues", "doom", "resources", "ability_usage", "owner"] {

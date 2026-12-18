@@ -128,13 +128,13 @@ pub fn test_investigator_card(code: &str) -> CardMetadata {
 ///
 /// - Shroud 2, a printed clue value of 0, 0 clues, revealed.
 /// - No connections, nothing attached and no cards at it.
-/// - `code` is `CardCode::new("_test_loc_{id}")` — underscore-prefixed so it
+/// - `code` is `CardCode("_test_loc_{id}")` — underscore-prefixed so it
 ///   can't collide with real `ArkhamDB` codes.
 #[must_use]
 pub(crate) fn test_location(id: u32, name: impl Into<String>) -> Location {
     Location {
         id: LocationId(id),
-        code: CardCode::new(format!("_test_loc_{id}")),
+        code: CardCode(format!("_test_loc_{id}")),
         name: name.into(),
         shroud: 2,
         clues: 0,
