@@ -88,7 +88,7 @@ impl MockRegistry {
     }
 
     /// The record for `code`, added if this mock has none yet.
-    fn record_mut(&mut self, code: CardCode) -> &mut CardRecord {
+    fn record_mut(&mut self, code: &CardCode) -> &mut CardRecord {
         if let Some(i) = self
             .records
             .iter()
@@ -112,7 +112,7 @@ impl MockRegistry {
         code: impl Into<CardCode>,
         abilities: fn() -> Vec<Ability>,
     ) -> Self {
-        let record = self.record_mut(code.into());
+        let record = self.record_mut(&code.into());
         assert!(
             record.abilities.is_none(),
             "MockRegistry: `{}` registers front abilities twice",
@@ -137,7 +137,7 @@ impl MockRegistry {
         code: impl Into<CardCode>,
         abilities: fn() -> Vec<Ability>,
     ) -> Self {
-        let record = self.record_mut(code.into());
+        let record = self.record_mut(&code.into());
         assert!(
             record.back_abilities.is_none(),
             "MockRegistry: `{}` registers reverse abilities twice",
