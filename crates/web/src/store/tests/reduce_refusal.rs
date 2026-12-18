@@ -62,6 +62,16 @@ fn an_unrecordable_refusal_shows_a_generic_error_not_a_retry() {
 }
 
 #[test]
+fn a_panicked_refusal_shows_a_generic_error_not_a_retry() {
+    let mut s = ClientState::default();
+    reduce(&mut s, ServerMessage::Rejected(Refusal::Panicked));
+    assert_eq!(
+        s.last_rejection.as_deref(),
+        Some("Something went wrong. Reload if it keeps happening.")
+    );
+}
+
+#[test]
 fn a_failed_lobby_refusal_shows_a_save_error() {
     let mut s = ClientState::default();
     reduce(

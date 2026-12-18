@@ -310,6 +310,10 @@ pub enum Refusal {
     /// Nothing changed. It is a bug, not a transient failure: retrying fails
     /// the same way.
     Unrecordable,
+    /// The engine panicked applying the answer. Nothing changed. It is a bug,
+    /// not a transient failure: retrying the same answer panics the same way.
+    /// The server logs the panic's message; none of it crosses the wire.
+    Panicked,
     /// A [`ClientMessage::Reassign`] was refused, for this reason. A client
     /// offers only the reassignments its account may make, so this is a
     /// client bug.

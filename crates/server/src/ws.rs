@@ -558,10 +558,19 @@ fn lobby_refused(reason: LobbyRefusal) -> Disposition {
 /// [`GameSession::apply`](crate::session::GameSession::apply) didn't apply to
 /// the game `game_id`. One the live game accepted but the store couldn't save
 /// is [`Refusal::Failed`]; one the action log can't record is
-/// [`Refusal::Unrecordable`]. Both are logged with their full cause, which the
-/// refusal doesn't carry.
+/// [`Refusal::Unrecordable`]; one the engine panicked on is
+/// [`Refusal::Panicked`]. Each is logged as an error with its full cause,
+/// which the refusal doesn't carry.
 fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
     match error {
+        ApplyError::Refused(panicked @ Refused::Panicked(_)) => {
+            tracing::error!(
+                game_id = game_id.as_str(),
+                error = %panicked,
+                "refusing an answer: the engine panicked applying it",
+            );
+            panicked.into()
+        }
         ApplyError::Refused(unrecordable @ Refused::Unrecordable(_)) => {
             tracing::error!(
                 game_id = game_id.as_str(),

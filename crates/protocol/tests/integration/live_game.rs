@@ -2,17 +2,20 @@
 //! prompt, then submitted to and committed.
 
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
+use card_dsl::dsl;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
-    ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, Responder,
+    ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, Registries, Responder,
 };
 use game_core::event::Event;
 use game_core::rng::RngState;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
-use game_core::test_support::{self, location, seat, TEST_REGISTRIES};
+use game_core::test_support::{self, location, seat, MockRegistry, TEST_REGISTRIES};
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::{LoggedResponse, Unrecordable};
@@ -279,6 +282,105 @@ fn an_unrecordable_answer_is_refused_as_unrecordable_not_failed() {
     let refused = Refused::Unrecordable(Unrecordable::NotOffered(OptionId(999)));
 
     assert_eq!(Refusal::from(refused), Refusal::Unrecordable);
+}
+
+/// The probe: a mock event whose play runs [`PANIC_TAG`]'s native effect,
+/// which panics, as an engine handler a deploy broke would.
+const PROBE: CardCode = CardCode::from_static("LIVE-PROBE");
+
+/// The native effect [`PROBE`]'s play runs.
+const PANIC_TAG: &str = "live:panic";
+
+/// [`PROBE`]'s metadata: a free event, so the turn menu offers its play.
+fn probe_metadata() -> CardMetadata {
+    CardMetadata {
+        code: PROBE,
+        name: "Mock Probe".to_owned(),
+        traits: Vec::new(),
+        text: None,
+        back_name: None,
+        back_text: None,
+        pack_code: "_mock".to_owned(),
+        weakness: None,
+        kind: CardKind::Event {
+            class: Class::Neutral,
+            cost: Some(0),
+            xp: Some(0),
+            skill_icons: SkillIcons::default(),
+            is_fast: false,
+            deck_limit: 2,
+            play_only_during_turn: false,
+        },
+    }
+}
+
+/// The registries [`PROBE`]'s play panics under.
+fn panicking() -> Registries {
+    static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
+        cards: MockRegistry::new()
+            .with_card(probe_metadata())
+            .with_abilities(PROBE, || vec![dsl::on_play(dsl::native(PANIC_TAG))])
+            .with_native_effect(PANIC_TAG, |_, _| panic!("the probe panics"))
+            .build(),
+        ..TEST_REGISTRIES
+    });
+    *REGISTRIES
+}
+
+/// [`at_turn_menu`]'s game, with [`PROBE`] in hand under [`panicking`].
+fn probe_in_hand() -> LiveGame {
+    let session = GameStateBuilder::new()
+        .with_registries(panicking())
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE).resources(3).hand([PROBE]))
+        .open_turn(INV)
+        .session();
+    let outcome = test_support::awaiting_request(session.prompt().clone());
+    LiveGame::new(
+        session.state().clone(),
+        outcome,
+        setup_log(),
+        TURN_MENU,
+        holder_holds_inv(),
+        HOLDER,
+        panicking(),
+    )
+}
+
+#[test]
+fn an_answer_the_engine_panics_on_is_refused_and_the_game_goes_on() {
+    let mut live = probe_in_hand();
+    let before = live.state().clone();
+    let play = common::prompt_request(&live)
+        .options
+        .iter()
+        .find(|option| option.label == "Play Mock Probe")
+        .expect("the turn menu offers the probe's play")
+        .id;
+
+    let refused = live
+        .submit(
+            HOLDER,
+            TURN_MENU,
+            PlayerAction::ResolveInput {
+                investigator: INV,
+                response: InputResponse::PickSingle(play),
+            },
+        )
+        .expect_err("the probe's play panics");
+
+    assert!(
+        matches!(&refused, Refused::Panicked(message) if message == "the probe panics"),
+        "got {refused:?}"
+    );
+    assert_eq!(Refusal::from(refused), Refusal::Panicked);
+    assert_eq!(live.state(), &before, "the game is unchanged");
+    assert_eq!(live.prompt(), TURN_MENU, "the game awaits the same prompt");
+    let accepted = live
+        .submit(HOLDER, TURN_MENU, take_a_resource(live.state()))
+        .expect("a different answer is accepted");
+    let _ = live.commit(accepted);
+    assert_eq!(resources(live.state()), 4);
 }
 
 #[test]
