@@ -29,10 +29,36 @@
 //! [`KNOWN_FAILURES`], naming the promise it breaks, which the cell skips.
 //! [`every_known_failure_still_fails`] fails once a listed playout passes or
 //! breaks a different promise, so the list can't go stale.
+//!
+//! # The playout sweep
+//!
+//! The cells above are the playout net: fixed seeds, sized for every PR, a
+//! regression check. The sweep searches instead. Its cells, one `#[ignore]`d
+//! `sweep_*` test per start, play random seeds in a release build for a time
+//! budget, and `.github/workflows/playout-sweep.yml` runs each daily on its
+//! own runner, listing the cells by that name prefix. Each seed also draws its
+//! seat count, 1 to 4, so every cell plays every table size. A cell plays on
+//! past a failure, and at the end fails naming every broken promise, with a
+//! few example seeds each. Nothing it finds goes into [`KNOWN_FAILURES`]: a
+//! seed replays its game only at the commit it ran on.
+//!
+//! Run it locally with
+//! `cargo test --profile sweep -p scenarios --test integration -- --ignored sweep_ --nocapture`,
+//! shaped by these variables:
+//!
+//! - `PLAYOUT_SWEEP_SECS`: each cell's budget in seconds (default 60).
+//! - `PLAYOUT_SWEEP_BASE`: the base seed (default random, always printed).
+//! - `PLAYOUT_SWEEP_REPLAY=<seed>`: play just that seed and print its log.
+//! - `PLAYOUT_SWEEP_SUMMARY=<path>`: append a markdown summary there, naming
+//!   the commit from `GITHUB_SHA` when it is set.
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::time::Instant;
+use std::fs::OpenOptions;
+use std::hash::{BuildHasher, RandomState};
+use std::io::Write;
+use std::panic::{self, AssertUnwindSafe};
+use std::time::{Duration, Instant, SystemTime};
 
 use cards::codes::{GHOUL_PRIEST, HALLWAY, STUDY};
 use cards::decks::{WeaknessChoice, DEFAULT_DECKS};
@@ -594,4 +620,243 @@ fn the_apply_that_resolves_the_scenario_is_not_checked_for_conservation() {
             "seed {seed}: the Attic is both in the victory display and in play"
         );
     }
+}
+
+/// The most seats a sweep seed draws.
+const SWEEP_MAX_SEATS: usize = 4;
+
+/// Mixed into a sweep seed for its seat count, so the count draws a different
+/// stream from the seat choice.
+const SEATS_STREAM: u64 = 0x2545_F491_4F6C_DD1D;
+
+/// How many seeds the sweep's summary names for each broken promise.
+const SWEEP_EXAMPLES: usize = 5;
+
+/// The seat count a sweep seed draws, uniformly from 1 to [`SWEEP_MAX_SEATS`].
+fn sweep_seats(seed: u64) -> usize {
+    pick_distinct(seed ^ SEATS_STREAM, 1, SWEEP_MAX_SEATS)[0] + 1
+}
+
+/// "1 seat", "2 seats", and so on.
+fn seats_label(seats: usize) -> String {
+    let plural = if seats == 1 { "" } else { "s" };
+    format!("{seats} seat{plural}")
+}
+
+/// The number the environment variable `name` holds, if it is set.
+fn env_u64(name: &str) -> Option<u64> {
+    let value = std::env::var(name).ok()?;
+    Some(
+        value
+            .parse()
+            .unwrap_or_else(|_| panic!("{name}={value:?} is not a number")),
+    )
+}
+
+/// A base seed no earlier run is likely to have used.
+fn random_base() -> u64 {
+    RandomState::new().hash_one(SystemTime::now())
+}
+
+/// A sweep playout that broke a promise.
+struct Finding {
+    seed: u64,
+    seats: usize,
+    /// The log that shows it: the playout's report, or the staging panic.
+    report: String,
+}
+
+/// Play the sweep seed `seed` from `start`, adding it to its seat count's
+/// reach table. A panic while staging is caught, so a start found unreachable
+/// costs the cell one seed rather than every finding so far; it is grouped
+/// under the promise `staging`.
+fn sweep_one(
+    start: Start,
+    seed: u64,
+    tables: &mut BTreeMap<usize, ReachTable>,
+) -> Option<(String, Finding)> {
+    let seats = sweep_seats(seed);
+    let finding = |promise: String, report: String| {
+        Some((
+            promise,
+            Finding {
+                seed,
+                seats,
+                report,
+            },
+        ))
+    };
+    match panic::catch_unwind(AssertUnwindSafe(|| playout(start, seats, seed))) {
+        Ok(playout) => {
+            tables.entry(seats).or_default().add(&playout);
+            match &playout.ending {
+                Ok(_) => None,
+                Err(failure) => finding(format!("{:?}", failure.invariant), playout.report()),
+            }
+        }
+        Err(payload) => {
+            let message = payload
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_else(|| "a panic with no message".to_owned());
+            finding("staging".to_owned(), message)
+        }
+    }
+}
+
+/// What a sweep cell ran and found.
+struct Sweep {
+    start: Start,
+    /// The test's path in the binary, for the command that replays a seed.
+    test: String,
+    base: u64,
+    played: u64,
+    elapsed: Duration,
+    tables: BTreeMap<usize, ReachTable>,
+    /// Every failing seed, by the promise it broke.
+    findings: BTreeMap<String, Vec<Finding>>,
+}
+
+impl fmt::Display for Sweep {
+    /// The cell's summary in markdown: what ran, the reach tables by seat
+    /// count, and each broken promise with example seeds and how to replay
+    /// one.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let commit = std::env::var("GITHUB_SHA").ok();
+        writeln!(f, "## Playout sweep: The Gathering from {}\n", self.start)?;
+        writeln!(
+            f,
+            "{} playouts in {:.0?} from base seed `{}`, at commit `{}`.\n",
+            self.played,
+            self.elapsed,
+            self.base,
+            commit.as_deref().unwrap_or("(the working tree)"),
+        )?;
+        writeln!(f, "```text")?;
+        for (seats, table) in &self.tables {
+            writeln!(f, "{}:\n{table}", seats_label(*seats))?;
+        }
+        writeln!(f, "```\n")?;
+        if self.findings.is_empty() {
+            return writeln!(f, "No promise broken.");
+        }
+        writeln!(f, "### Broken promises\n")?;
+        for (promise, findings) in &self.findings {
+            let examples: Vec<String> = findings
+                .iter()
+                .take(SWEEP_EXAMPLES)
+                .map(|finding| format!("`{}` ({})", finding.seed, seats_label(finding.seats)))
+                .collect();
+            writeln!(
+                f,
+                "- **{promise}**: {} playouts, e.g. {}",
+                findings.len(),
+                examples.join(", ")
+            )?;
+        }
+        writeln!(f, "\nReplay a seed:\n\n```sh")?;
+        if let Some(commit) = &commit {
+            writeln!(f, "git checkout {commit}")?;
+        }
+        writeln!(
+            f,
+            "PLAYOUT_SWEEP_REPLAY=<seed> cargo test --profile sweep -p scenarios --test integration \
+             -- --ignored --exact {} --nocapture\n```",
+            self.test,
+        )
+    }
+}
+
+/// Replay the sweep seed `seed` from `start`: print its log, and fail if it
+/// broke a promise.
+fn replay_sweep_seed(start: Start, seed: u64) {
+    let seats = sweep_seats(seed);
+    let playout = playout(start, seats, seed);
+    println!(
+        "The Gathering from {start}, {}, seed {seed}:\n{}",
+        seats_label(seats),
+        playout.report()
+    );
+    assert!(playout.ending.is_ok(), "seed {seed} broke a promise");
+}
+
+/// Sweep The Gathering from `start` as the module docs describe; `cell` is
+/// the calling test's name.
+fn sweep_cell(start: Start, cell: &str) {
+    if let Some(seed) = env_u64("PLAYOUT_SWEEP_REPLAY") {
+        replay_sweep_seed(start, seed);
+        return;
+    }
+    let budget = Duration::from_secs(env_u64("PLAYOUT_SWEEP_SECS").unwrap_or(60));
+    let base = env_u64("PLAYOUT_SWEEP_BASE").unwrap_or_else(random_base);
+    println!("Sweeping The Gathering from {start} for {budget:?} from base seed {base}");
+    let module = module_path!()
+        .split_once("::")
+        .map_or(module_path!(), |(_, module)| module);
+    let mut sweep = Sweep {
+        start,
+        test: format!("{module}::{cell}"),
+        base,
+        played: 0,
+        elapsed: Duration::ZERO,
+        tables: BTreeMap::new(),
+        findings: BTreeMap::new(),
+    };
+    let began = Instant::now();
+    while began.elapsed() < budget {
+        let seed = base.wrapping_add(sweep.played);
+        sweep.played += 1;
+        if let Some((promise, finding)) = sweep_one(start, seed, &mut sweep.tables) {
+            sweep.findings.entry(promise).or_default().push(finding);
+        }
+    }
+    sweep.elapsed = began.elapsed();
+    let summary = sweep.to_string();
+    println!("{summary}");
+    if let Ok(path) = std::env::var("PLAYOUT_SWEEP_SUMMARY") {
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .and_then(|mut file| writeln!(file, "{summary}"))
+            .unwrap_or_else(|error| panic!("writing the summary to {path}: {error}"));
+    }
+    let first_logs: Vec<String> = sweep
+        .findings
+        .iter()
+        .map(|(promise, findings)| {
+            let first = &findings[0];
+            format!(
+                "{promise}, seed {} at {}:\n{}",
+                first.seed,
+                seats_label(first.seats),
+                first.report
+            )
+        })
+        .collect();
+    assert!(
+        sweep.findings.is_empty(),
+        "the sweep broke {} promise(s); the first playout of each:\n\n{}",
+        sweep.findings.len(),
+        first_logs.join("\n\n"),
+    );
+}
+
+#[test]
+#[ignore = "the playout sweep: run by .github/workflows/playout-sweep.yml"]
+fn sweep_from_the_opening() {
+    sweep_cell(Start::Opening, "sweep_from_the_opening");
+}
+
+#[test]
+#[ignore = "the playout sweep: run by .github/workflows/playout-sweep.yml"]
+fn sweep_from_act_2() {
+    sweep_cell(Start::Act2, "sweep_from_act_2");
+}
+
+#[test]
+#[ignore = "the playout sweep: run by .github/workflows/playout-sweep.yml"]
+fn sweep_from_act_3() {
+    sweep_cell(Start::Act3, "sweep_from_act_3");
 }

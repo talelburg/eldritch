@@ -80,3 +80,15 @@ allow_attributes_without_reason = "warn"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# The playout sweep's build (.github/workflows/playout-sweep.yml): release
+# speed with the debug checks kept, since an overflow or a failed
+# `debug_assert!` is exactly what the sweep hunts. LTO off and the default
+# codegen units, because the sweep builds once per run and a faster build
+# outweighs the runtime LTO buys.
+[profile.sweep]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true
+lto = false
+codegen-units = 16
