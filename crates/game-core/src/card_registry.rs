@@ -306,11 +306,11 @@ impl MetadataSource {
         match self {
             Self::Lazy(all) => {
                 let all = all();
-                all.binary_search_by(|meta| meta.code.as_str().cmp(code.as_str()))
+                all.binary_search_by(|meta| meta.code.cmp(code))
                     .ok()
                     .map(|i| &all[i])
             }
-            Self::Slice(slice) => slice.iter().find(|meta| meta.code == code.as_str()),
+            Self::Slice(slice) => slice.iter().find(|meta| meta.code == *code),
         }
     }
 }
@@ -599,7 +599,7 @@ mod tests {
     /// Build a hand-rolled `CardMetadata` for a fake test card.
     fn fake_metadata() -> CardMetadata {
         CardMetadata {
-            code: "TEST1".to_string(),
+            code: "TEST1".into(),
             name: "Test Card".to_string(),
             text: None,
             traits: vec![],
@@ -644,7 +644,7 @@ mod tests {
         let reg = fake_registry();
         let code = CardCode::new("TEST1");
         let meta = reg.metadata_for(&code).expect("known code should resolve");
-        assert_eq!(meta.code, "TEST1");
+        assert_eq!(meta.code, code);
         assert_eq!(meta.card_type(), CardType::Asset);
     }
 

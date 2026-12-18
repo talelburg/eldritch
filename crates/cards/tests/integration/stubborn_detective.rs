@@ -71,7 +71,7 @@ fn cards() -> &'static CardRegistry {
         MockRegistry::new()
             .with_abilities(GRANTS_ROLAND, || {
                 vec![dsl::constant(dsl::grant(
-                    GrantTarget::Card(roland_banks::CODE.to_owned()),
+                    GrantTarget::Card(roland_banks::CODE.into()),
                     None,
                     vec![dsl::activated(
                         1,

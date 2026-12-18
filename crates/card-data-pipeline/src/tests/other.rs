@@ -103,7 +103,7 @@ fn spawn_lit_separates_no_instruction_from_unrepresented_one() {
     // A resolved clause → the location code.
     assert_eq!(
         spawn_lit(Some("Attic"), Some("01113")),
-        "Some(Spawn { location: SpawnLocation::Specific(\"01113\".to_owned()) })",
+        "Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static(\"01113\")) })",
     );
     // A printed clause we could not resolve → an explicit marker the
     // engine refuses on, carrying the clause for the rejection message.

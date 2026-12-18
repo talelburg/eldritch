@@ -112,7 +112,7 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         // for that card's controller.
         .with_abilities("grants-combat-to-recipient", || {
             vec![dsl::constant(dsl::grant(
-                GrantTarget::Card("grant-recipient".to_owned()),
+                GrantTarget::Card("grant-recipient".into()),
                 None,
                 vec![dsl::constant(dsl::modify(
                     Stat::Combat,
@@ -138,7 +138,7 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         // granted elder sign can be told from the printed one.
         .with_abilities("grants-elder-sign", || {
             vec![dsl::constant(dsl::grant(
-                GrantTarget::Card("elder-sign-clues-here".to_owned()),
+                GrantTarget::Card("elder-sign-clues-here".into()),
                 None,
                 vec![dsl::elder_sign(IntExpr::Lit(5))],
             ))]

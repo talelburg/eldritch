@@ -74,7 +74,7 @@ fn on_placed(timing: EventTiming, amount: u8) -> Ability {
 /// offered to it and its horror point is not.
 fn soaker_metadata(code: &str) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: "Soaker Probe".to_string(),
         text: None,
         traits: vec![],

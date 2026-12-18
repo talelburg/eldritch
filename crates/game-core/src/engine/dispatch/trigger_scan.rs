@@ -552,7 +552,7 @@ pub(super) fn trigger_matches(
                 )
             };
             (!*by_controller || *by == Some(controller))
-                && narrow.as_deref().is_none_or(|c| c == code.as_str())
+                && narrow.as_ref().is_none_or(|c| c == code)
         }
         TimingEvent::PhaseStarted { phase } => {
             matches!(pattern, EventPattern::PhaseStarted { phase: p } if *p == dsl_phase(*phase))

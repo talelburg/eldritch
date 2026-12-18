@@ -72,7 +72,7 @@ const PROBE_LOCATION: &str = "_mpp_location";
 
 fn treachery_metadata(code: &str, name: &str, text: &str, surge: bool) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: name.to_owned(),
         text: Some(text.to_owned()),
         traits: Vec::new(),

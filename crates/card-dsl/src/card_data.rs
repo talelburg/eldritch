@@ -172,18 +172,16 @@ pub enum SkillKind {
 /// to be empty. Keeping the two apart lets the engine refuse loudly on
 /// unmodelled content, the way `PlayCard` refuses an unimplemented card.
 ///
-/// **Why a [`String`] code rather than a `LocationCode` newtype.**
+/// **Why a [`CardCode`] rather than a `LocationCode` newtype.**
 /// Locations in Arkham are cards with `ArkhamDB` codes; the namespace
 /// is shared at the data level. Introducing a distinct
 /// `LocationCode` newtype would block accidental cross-use at the
 /// engine level without a concrete consumer asking for that
-/// distinction. Reuse `CardCode` (which is a [`String`] newtype in
-/// `game-core::state::card`) by passing the bare string here; the
-/// engine's spawn handler wraps it on lookup.
+/// distinction.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SpawnLocation {
     /// Fixed-location spawn — the named location's printed code.
-    Specific(String),
+    Specific(CardCode),
     /// The card prints a spawn instruction the pipeline could not model,
     /// carrying the clause as the pipeline parsed it (e.g. `"Any empty
     /// location"`) so the refusal names what is missing.
@@ -286,7 +284,7 @@ pub struct CardMetadata {
     /// double-sided scenario cards use a letter-suffixed form for the
     /// second side (e.g. `"01121a"` / `"01121b"`) — don't assume fixed
     /// width. Identity and the registry's binary-search / sort key.
-    pub code: String,
+    pub code: CardCode,
     /// Display name.
     pub name: String,
     /// Traits (Item, Tool, Ghoul, …). Empty when the card has none.

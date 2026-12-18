@@ -99,7 +99,7 @@ pub const TEST_TREACHERY: &str = "TEST_TREACHERY";
 fn test_cardtype_metadata() -> [CardMetadata; 2] {
     fn card(code: &str, name: &str, kind: CardKind) -> CardMetadata {
         CardMetadata {
-            code: code.to_owned(),
+            code: code.into(),
             name: name.to_owned(),
             traits: vec![],
             text: None,

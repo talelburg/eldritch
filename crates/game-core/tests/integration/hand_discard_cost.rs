@@ -66,7 +66,7 @@ fn mark_count(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 fn weakness_metadata() -> CardMetadata {
     CardMetadata {
-        code: WEAKNESS.to_owned(),
+        code: WEAKNESS.into(),
         name: "Mock weakness".to_owned(),
         traits: vec![],
         text: None,

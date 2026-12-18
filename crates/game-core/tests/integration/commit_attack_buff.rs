@@ -29,7 +29,7 @@ const SKILL: &str = "VBLOW-MOCK";
 
 fn skill_metadata() -> CardMetadata {
     CardMetadata {
-        code: SKILL.to_owned(),
+        code: SKILL.into(),
         name: "Mock Vicious Blow".to_owned(),
         traits: vec!["Practiced".to_owned()],
         text: Some(

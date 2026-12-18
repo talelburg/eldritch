@@ -76,7 +76,7 @@ const FAST_REACT_ON_DEFEAT: &str = "_ts_fast_react_on_defeat";
 
 fn treachery(code: &'static str, weakness: bool) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         traits: vec![],
         text: None,
@@ -94,7 +94,7 @@ fn treachery(code: &'static str, weakness: bool) -> CardMetadata {
 
 fn fast_event(code: &'static str) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         traits: vec![],
         text: None,

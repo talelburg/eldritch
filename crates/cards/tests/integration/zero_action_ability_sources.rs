@@ -156,7 +156,7 @@ fn probe_abilities() -> Vec<Ability> {
 /// as an encounter card, so the registry has to know it is a treachery.
 fn ward_metadata() -> CardMetadata {
     CardMetadata {
-        code: WARD.to_owned(),
+        code: WARD.into(),
         name: WARD.to_owned(),
         traits: vec![],
         text: None,

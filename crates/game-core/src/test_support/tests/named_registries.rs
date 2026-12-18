@@ -37,7 +37,7 @@ const PROBE_SKILLS: Skills = Skills {
 
 fn probe(code: &str, name: &str, kind: CardKind) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: name.to_owned(),
         traits: vec![],
         text: None,

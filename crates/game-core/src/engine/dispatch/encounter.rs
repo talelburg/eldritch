@@ -383,7 +383,7 @@ fn spawn_enemy(
                 .state
                 .locations
                 .iter()
-                .find(|(_, loc)| loc.code.as_str() == loc_code.as_str())
+                .find(|(_, loc)| loc.code == *loc_code)
             {
                 (*id, SpawnEngagement::Prey)
             } else {

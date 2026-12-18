@@ -49,7 +49,7 @@ const HERE: LocationId = LocationId(10);
 
 fn asset(code: &str, sanity: Option<u8>) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         traits: vec![],
         text: None,

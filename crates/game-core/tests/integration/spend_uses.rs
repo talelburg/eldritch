@@ -48,7 +48,7 @@ const OWNER: InvestigatorId = InvestigatorId(2);
 
 fn pouch_metadata() -> CardMetadata {
     CardMetadata {
-        code: POUCH.to_string(),
+        code: POUCH.into(),
         name: "Pouch".to_string(),
         text: None,
         traits: vec![],

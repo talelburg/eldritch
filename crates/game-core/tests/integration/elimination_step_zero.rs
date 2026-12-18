@@ -58,7 +58,7 @@ const TRAUMA_TAG: &str = "test:game-end-trauma";
 
 fn metadata(code: &'static str, weakness: bool) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         traits: vec![],
         text: None,

@@ -86,7 +86,7 @@ fn registries() -> Registries {
                     horror: 0,
                 };
                 vec![dsl::constant(dsl::grant(
-                    GrantTarget::Card(RECIPIENT.to_owned()),
+                    GrantTarget::Card(RECIPIENT.into()),
                     Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
                     vec![
                         dsl::activated(1, vec![], test()),

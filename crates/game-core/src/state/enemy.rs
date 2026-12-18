@@ -141,7 +141,7 @@ impl Enemy {
         Some(Self {
             id,
             name: metadata.name.clone(),
-            code: CardCode::new(metadata.code.clone()),
+            code: metadata.code.clone(),
             fight: i8::try_from(*fight).unwrap_or(i8::MAX),
             evade: i8::try_from(*evade).unwrap_or(i8::MAX),
             max_health,

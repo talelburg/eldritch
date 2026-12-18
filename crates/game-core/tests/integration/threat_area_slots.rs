@@ -33,7 +33,7 @@ const HERE: LocationId = LocationId(101);
 
 fn one_hand_asset(code: &str) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: code.to_string(),
         text: None,
         traits: vec![],

@@ -19,7 +19,7 @@ const PROBE: &str = "ROLLBACK1";
 
 fn probe_metadata() -> CardMetadata {
     CardMetadata {
-        code: PROBE.to_string(),
+        code: PROBE.into(),
         name: "Rollback Probe".to_string(),
         text: None,
         traits: vec![],

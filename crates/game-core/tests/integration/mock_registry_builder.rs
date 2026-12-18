@@ -25,7 +25,7 @@ const CONDITION_TAG: &str = "_mrb:condition";
 
 fn probe_metadata(code: &str) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: format!("Probe {code}"),
         traits: vec![],
         text: None,
@@ -92,7 +92,7 @@ fn registered_card_metadata_resolves() {
     let meta = registry()
         .metadata_for(&CardCode::new(PROBE))
         .expect("probe is registered");
-    assert_eq!(meta.code, PROBE);
+    assert_eq!(meta.code.as_str(), PROBE);
     assert_eq!(meta.name, format!("Probe {PROBE}"));
 }
 
@@ -112,7 +112,7 @@ fn build_composes_the_test_investigator_lookup() {
     let meta = registry()
         .metadata_for(&CardCode::new(TEST_INV))
         .expect("TEST_INV is composed in by build");
-    assert_eq!(meta.code, TEST_INV);
+    assert_eq!(meta.code.as_str(), TEST_INV);
 }
 
 /// And `TEST_REGISTRY` holds the terminal records, so an act/agenda deck ending in a

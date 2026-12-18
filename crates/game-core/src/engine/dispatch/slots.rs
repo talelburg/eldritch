@@ -500,7 +500,7 @@ mod tests {
 
     fn asset(code: &str, slots: &[Slot], traits: &[&str]) -> CardMetadata {
         CardMetadata {
-            code: code.to_owned(),
+            code: code.into(),
             name: code.to_owned(),
             traits: traits.iter().map(|t| (*t).to_owned()).collect(),
             text: None,
