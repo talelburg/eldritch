@@ -31,7 +31,7 @@ const HIDDEN_ROOM: &str = "_lc_hidden_room";
 
 fn hidden_room_metadata() -> CardMetadata {
     CardMetadata {
-        code: HIDDEN_ROOM.to_owned(),
+        code: HIDDEN_ROOM.into(),
         name: "Hidden Room".to_owned(),
         traits: vec![],
         text: Some("<b>Forced</b> - After you enter this location: Take 1 horror.".to_owned()),
