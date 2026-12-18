@@ -5,6 +5,8 @@
 //! wasm32-only (browser DOM).
 #![cfg(target_arch = "wasm32")]
 
+use std::thread;
+
 use card_dsl::card_data::SkillKind;
 use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
 use game_core::event::{Event, SuccessReason};
@@ -481,7 +483,7 @@ async fn a_log_unmounted_before_its_scroll_frame_reads_nothing_of_it() {
     next_animation_frame().await;
 
     assert!(
-        !std::thread::panicking(),
+        !thread::panicking(),
         "a callback panicked after the log was unmounted"
     );
 }

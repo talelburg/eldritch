@@ -492,7 +492,7 @@ pub(crate) async fn in_a_window<T>(
         header.inner_html(),
         board.root.inner_html(),
     );
-    // Copied, the header is done with: unmounted, so its reactive work ends
+    // The header's markup is copied, so unmount it: its reactive work ends
     // with this window rather than running for the rest of the suite.
     drop(mounted);
     frame.set_attribute("srcdoc", &page).expect("fill it");

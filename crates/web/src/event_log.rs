@@ -39,7 +39,7 @@ pub fn EventLogView() -> impl IntoView {
     // `scroll_height` *after* the new rows are laid out (reading it inline races
     // the reactive DOM update and lands short of the true bottom). The frame is
     // cancelled when the effect re-runs or the view is unmounted, so it never
-    // reads `scroll_ref` after the view has disposed it (#1543).
+    // reads `scroll_ref` after the view has disposed it.
     #[cfg(target_arch = "wasm32")]
     {
         Effect::new(move |_| {
