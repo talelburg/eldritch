@@ -20,7 +20,7 @@
 //! ability names resolves in its own namespace, every registered native is
 //! referenced, no code or tag is listed twice, and the `cards!` list names
 //! exactly the module files here, alphabetically.
-//! [`is_playable`](super::is_playable) is membership in `ALL`, so
+//! [`REGISTRY`](crate::REGISTRY)'s playability is membership in `ALL`, so
 //! playability and registration cannot disagree.
 //!
 //! # Module-naming convention
@@ -32,8 +32,7 @@
 //! are the disambiguator at the registry level; filenames just stay
 //! greppable.
 
-use card_dsl::dsl::Ability;
-use game_core::card_registry::{CardRecord, NativeConditionFn, NativeEffectFn};
+use game_core::card_registry::CardRecord;
 
 /// Declares every card module, and builds [`ALL`] and `MODULES` from the same
 /// list, so a module name is written once.
@@ -151,57 +150,4 @@ cards! {
     what_have_you_done,
     whats_going_on,
     working_a_hunch,
-}
-
-/// The record registered for `code`.
-pub(crate) fn record(code: &str) -> Option<&'static CardRecord> {
-    ALL.iter().find(|record| record.code == code)
-}
-
-/// Look up a card's hand-implemented abilities by code. Returns `None` for
-/// unimplemented cards.
-#[must_use]
-pub fn abilities_for(code: &str) -> Option<Vec<Ability>> {
-    record(code)?.abilities.map(|front| front())
-}
-
-/// Look up the abilities printed on a card's **reverse side** by code. Returns
-/// `None` for a card with no implemented back-side abilities.
-///
-/// A separate lookup from [`abilities_for`], not a second arm of it: which
-/// side is in effect is the engine's question (for a location, its `revealed`
-/// flag — `game_core::engine::abilities_in_effect`), and a card declares only
-/// what each side says. The Parlor 01115 is the sole card with a back today;
-/// its back carries the barrier that blocks investigators until act 01109b
-/// reveals the location.
-#[must_use]
-pub fn back_abilities_for(code: &str) -> Option<Vec<Ability>> {
-    record(code)?.back_abilities.map(|back| back())
-}
-
-/// The fn registered under `tag` in the namespace `namespace` picks out of
-/// each record.
-fn registered_native<F: Copy>(
-    tag: &str,
-    namespace: fn(&CardRecord) -> &'static [(&'static str, F)],
-) -> Option<F> {
-    ALL.iter()
-        .flat_map(namespace)
-        .find(|(registered, _)| *registered == tag)
-        .map(|(_, f)| *f)
-}
-
-/// Resolve an [`Effect::Native`](card_dsl::dsl::Effect::Native) tag to the
-/// card-local Rust fn that implements it; returns `None` for unregistered tags.
-#[must_use]
-pub fn native_effect_for(tag: &str) -> Option<NativeEffectFn> {
-    registered_native(tag, |record| record.native_effects)
-}
-
-/// Resolve a [`Condition::Native`](card_dsl::dsl::Condition::Native) tag to its
-/// card-local predicate; returns `None` for unregistered tags. See
-/// [`CardRecord::conditions`] before registering one.
-#[must_use]
-pub fn native_condition_for(tag: &str) -> Option<NativeConditionFn> {
-    registered_native(tag, |record| record.native_conditions)
 }

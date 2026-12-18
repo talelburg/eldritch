@@ -101,8 +101,8 @@ hand-written probes — `timing_cells.rs` (`_tc_when` / `_tc_at` / `_tc_after`),
 (`SRCCTL01`…), `zero_action_ability_sources.rs` — and never touch the corpus. Each
 probe exists to make one cell fire in isolation, which no printed card does
 cleanly. Most of the rest name the real corpus (`cards::TEST_REGISTRIES`), and
-`enemies.rs` and `registry_smoke.rs` read it directly through `cards::by_code`
-without a registry. That split is the posture
+`enemies.rs` and `registry_smoke.rs` read its metadata directly through
+`cards::REGISTRY`, without a game. That split is the posture
 already working; this ADR names it rather than inventing it.
 
 **The toy scenario splits at the seam where sharing is real.** The

@@ -217,7 +217,7 @@ fn monster_attacked_here(state: &GameState, ctx: &EvalContext) -> bool {
     state
         .enemies
         .get(&enemy)
-        .is_some_and(|e| crate::has_trait(e.code.as_str(), MONSTER))
+        .is_some_and(|e| crate::has_trait(&e.code, MONSTER))
 }
 
 fn investigator_location(state: &GameState, id: InvestigatorId) -> Option<LocationId> {
@@ -308,8 +308,9 @@ mod tests {
     }
 
     fn eligible(state: &GameState) -> bool {
-        let pred =
-            impls::native_condition_for(super::MONSTER_ATTACKED_HERE_TAG).expect("registered");
+        let pred = crate::REGISTRY
+            .native_condition_for(super::MONSTER_ATTACKED_HERE_TAG)
+            .expect("registered");
         pred(
             state,
             &EvalContext::for_controller_with_source(

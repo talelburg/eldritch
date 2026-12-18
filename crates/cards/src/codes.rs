@@ -5,7 +5,8 @@
 //! code is written as a literal. Each constant's code and name are the pinned
 //! snapshot's, `data/arkhamdb-snapshot/pack/`.
 //!
-//! A player card here is not playable: [`is_playable`](crate::is_playable)
+//! A player card here is not playable: [`REGISTRY`](crate::REGISTRY)'s
+//! [`is_playable`](game_core::card_registry::CardRegistry::is_playable)
 //! refuses it, and scenario start refuses a deck that holds it. The constants
 //! a test uses *because* a card is unimplemented carry an `UNIMPLEMENTED_`
 //! prefix, so none reads as a supported card.

@@ -86,7 +86,7 @@ fn items_in_discard(state: &GameState, investigator: InvestigatorId) -> Vec<(usi
             inv.discard
                 .iter()
                 .enumerate()
-                .filter(|(_, code)| crate::has_trait(code.as_str(), ITEM))
+                .filter(|(_, code)| crate::has_trait(code, ITEM))
                 .map(|(i, code)| (i, code.clone()))
                 .collect()
         })
