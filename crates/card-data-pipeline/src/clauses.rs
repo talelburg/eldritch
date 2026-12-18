@@ -1,7 +1,8 @@
 //! Reading the keywords and instructions out of a card's printed text.
 //!
 //! [`PrintedLines::read`] is the one reader. Each keyword or instruction is an
-//! [`Entry`] here, so reading another one means adding its entry.
+//! [`Entry`] in the `entries!` list, so reading another one means adding its
+//! entry.
 
 use card_dsl::card_data::{Prey, PreyDirection, PreyMeasure, SkillKind, UseKind, Uses};
 
@@ -65,73 +66,92 @@ const fn lost_keyword(word: &'static str) -> Entry<()> {
     }
 }
 
-// The gameplay keywords of `glossary/Keywords.md`, less Uses, which has a value
-// of its own below. The two deckbuilding keywords, exceptional and permanent,
-// are fields of the snapshot entry rather than text to parse.
+/// Declares the entries, and [`FORMS`] from the same list, so that an entry is
+/// also one the reader looks past for the next keyword on its line.
+macro_rules! entries {
+    ($(
+        $(#[$attr:meta])*
+        pub(crate) const $name:ident: Entry<$value:ty> = $entry:expr;
+    )+) => {
+        $(
+            $(#[$attr])*
+            pub(crate) const $name: Entry<$value> = $entry;
+        )+
 
-// TODO(#653): model the aloof keyword.
-pub(crate) const ALOOF: Entry<()> = lost_keyword("Aloof");
-pub(crate) const FAST: Entry<()> = keyword("Fast");
-pub(crate) const HUNTER: Entry<()> = keyword("Hunter");
-// TODO(#652): model the massive keyword.
-pub(crate) const MASSIVE: Entry<()> = lost_keyword("Massive");
-// TODO(#138): ingest the peril and surge keywords.
-pub(crate) const PERIL: Entry<()> = lost_keyword("Peril");
-pub(crate) const SURGE: Entry<()> = lost_keyword("Surge");
-pub(crate) const RETALIATE: Entry<()> = keyword("Retaliate");
+        /// How each entry is printed.
+        const FORMS: &[Form] = &[$($name.form),+];
+    };
+}
 
-/// `Uses (N <kind>)`.
-pub(crate) const USES: Entry<Uses> = Entry {
-    label: "uses",
-    form: Form::Clause {
-        before: "Uses ",
-        after: "",
-    },
-    value: parse_uses,
-};
+entries! {
+    // The gameplay keywords of `glossary/Keywords.md`, less Uses, which has a value
+    // of its own below. The two deckbuilding keywords, exceptional and permanent,
+    // are fields of the snapshot entry rather than text to parse.
 
-/// An enemy's `Prey - <clause>` line.
-pub(crate) const PREY: Entry<Prey> = Entry {
-    label: "prey",
-    form: Form::Clause {
-        before: "Prey - ",
-        after: "",
-    },
-    value: parse_prey,
-};
+    // TODO(#653): model the aloof keyword.
+    pub(crate) const ALOOF: Entry<()> = lost_keyword("Aloof");
+    pub(crate) const FAST: Entry<()> = keyword("Fast");
+    pub(crate) const HUNTER: Entry<()> = keyword("Hunter");
+    // TODO(#652): model the massive keyword.
+    pub(crate) const MASSIVE: Entry<()> = lost_keyword("Massive");
+    // TODO(#138): ingest the peril and surge keywords.
+    pub(crate) const PERIL: Entry<()> = lost_keyword("Peril");
+    pub(crate) const SURGE: Entry<()> = lost_keyword("Surge");
+    pub(crate) const RETALIATE: Entry<()> = keyword("Retaliate");
 
-/// An enemy's `Spawn - <clause>` line. The value is the clause: what it names
-/// is for the caller to resolve, since that takes the whole corpus.
-// TODO(#575): a location name with a period in it (St. Mary's Hospital) is cut
-// at the period.
-pub(crate) const SPAWN: Entry<String> = Entry {
-    label: "spawn",
-    form: Form::Clause {
-        before: "Spawn - ",
-        after: "",
-    },
-    value: |clause, _| Some(clause.to_owned()),
-};
+    /// `Uses (N <kind>)`.
+    pub(crate) const USES: Entry<Uses> = Entry {
+        label: "uses",
+        form: Form::Clause {
+            before: "Uses ",
+            after: "",
+        },
+        value: parse_uses,
+    };
 
-/// `Max N committed per skill test`.
-pub(crate) const COMMIT_LIMIT: Entry<u8> = Entry {
-    label: "commit limit",
-    form: Form::Clause {
-        before: "Max ",
-        after: " committed per skill test",
-    },
-    value: |clause, _| clause.parse().ok(),
-};
+    /// An enemy's `Prey - <clause>` line.
+    pub(crate) const PREY: Entry<Prey> = Entry {
+        label: "prey",
+        form: Form::Clause {
+            before: "Prey - ",
+            after: "",
+        },
+        value: parse_prey,
+    };
 
-/// *"Commit only to a skill test you are performing."* (Opportunist 01053).
-pub(crate) const COMMIT_ONLY: Entry<()> = Entry {
-    label: "commit only",
-    form: Form::Clause {
-        before: "Commit only ",
-        after: "",
-    },
-    value: |clause, _| (clause == TO_OWN_TEST).then_some(()),
-};
+    /// An enemy's `Spawn - <clause>` line. The value is the clause: what it names
+    /// is for the caller to resolve, since that takes the whole corpus.
+    // TODO(#575): a location name with a period in it (St. Mary's Hospital) is cut
+    // at the period.
+    pub(crate) const SPAWN: Entry<String> = Entry {
+        label: "spawn",
+        form: Form::Clause {
+            before: "Spawn - ",
+            after: "",
+        },
+        value: |clause, _| Some(clause.to_owned()),
+    };
+
+    /// `Max N committed per skill test`.
+    pub(crate) const COMMIT_LIMIT: Entry<u8> = Entry {
+        label: "commit limit",
+        form: Form::Clause {
+            before: "Max ",
+            after: " committed per skill test",
+        },
+        value: |clause, _| clause.parse().ok(),
+    };
+
+    /// *"Commit only to a skill test you are performing."* (Opportunist 01053).
+    pub(crate) const COMMIT_ONLY: Entry<()> = Entry {
+        label: "commit only",
+        form: Form::Clause {
+            before: "Commit only ",
+            after: "",
+        },
+        value: |clause, _| (clause == TO_OWN_TEST).then_some(()),
+    };
+}
 
 /// The one restriction of a [`COMMIT_ONLY`] clause that the corpus carries.
 pub(crate) const TO_OWN_TEST: &str = "to a skill test you are performing";
@@ -162,10 +182,15 @@ impl PrintedLines {
         Self { text, sentences }
     }
 
+    /// The printed clause of `entry`, if the card prints one.
+    pub(crate) fn clause<T>(&self, entry: &Entry<T>) -> Option<&str> {
+        self.sentences.iter().find_map(|s| entry.form.find(s))
+    }
+
     /// Read `entry`. With no `field` for it on the card's type, a printed one is
     /// [`Reading::Unrepresented`] whatever it says.
     pub(crate) fn read<T>(&self, entry: &Entry<T>, field: bool) -> Reading<T> {
-        let Some(clause) = self.sentences.iter().find_map(|s| entry.form.find(s)) else {
+        let Some(clause) = self.clause(entry) else {
             return Reading::Absent;
         };
         match (entry.value)(clause, &self.text) {
@@ -180,14 +205,12 @@ impl PrintedLines {
 /// True after a one-word sentence, which is a keyword whether or not it has an
 /// entry here (Strange Solution 02262, *"Researched. Uses (4 supplies)."*),
 /// after a deck restriction (Jenny's Twin .45s 02010, *"Jenny Barnes deck only.
-/// Uses (X ammo)."*), and after an instruction.
+/// Uses (X ammo)."*), and after anything that has an entry.
 fn keywords_may_follow(sentence: &str) -> bool {
     let one_word = !sentence.is_empty() && !sentence.contains(char::is_whitespace);
     one_word
         || sentence.ends_with(" deck only")
-        || ["Uses ", "Prey - ", "Spawn - ", "Max ", "Commit only "]
-            .iter()
-            .any(|opening| sentence.starts_with(opening))
+        || FORMS.iter().any(|form| form.find(sentence).is_some())
 }
 
 /// Read the `(N <kind>)` of a Uses keyword.

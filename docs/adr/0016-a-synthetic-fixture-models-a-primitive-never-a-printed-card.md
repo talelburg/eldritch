@@ -148,15 +148,16 @@ relocation existed to buy.
 ## One probe is transitional, and carries its terminal condition
 
 The surge probe, `_mpp_surge_treachery` in
-`crates/cards/tests/integration/mythos_phase_probes.rs`, is scaffolding. The corpus has no Surge card because
-`crates/card-data-pipeline/src/corpus.rs` emits `surge: false` for every card that
-can carry it, a stub its `TODO(#138)` names. The snapshot has 156 cards whose text
-carries Surge, including False Lead 01136 in the Core set. That parsing is
+`crates/cards/tests/integration/mythos_phase_probes.rs`, is scaffolding. No
+corpus card has `surge: true`: the pipeline reads a printed Surge, records it as an
+ingestion note and emits `surge: false`, under the `TODO(#138)` in
+`crates/card-data-pipeline/src/clauses.rs`. The snapshot has 156 cards whose text
+carries Surge, including False Lead 01136 in the Core set. Carrying it is
 [#138](https://github.com/talelburg/eldritch/issues/138), milestoned to phase 9.
 **When #138 lands, the surge probe and its two tests flip to a real card unless
 the probe is better tailored to what the test asks** — the criterion above, not an
-automatic sweep. `peril` is stubbed at the same site and inherits the same clause,
-and has no probe to retire because nothing tests it.
+automatic sweep. `peril` is read, noted and emitted as `false` in the same way. It
+inherits the same clause, and has no probe to retire because nothing tests it.
 
 The choice-Revelation probe, `_mpp_choice_treachery` in the same file, is not
 transitional. No implemented card has a top-level choice Revelation: Crypt Chill

@@ -10,8 +10,9 @@ use crate::raw::RawPack;
 /// Pack files we read: the player files plus their `*_encounter.json`
 /// companions (the in-scope Core + Dunwich snapshot). Encounter
 /// `scenario`/`story`-type cards have no `CardKind` variant and are
-/// skipped in `process_raw`; everything else (locations/acts/agendas/
-/// enemies/treacheries/story-assets) is ingested.
+/// skipped in [`build_corpus`](crate::corpus::build_corpus); everything
+/// else (locations/acts/agendas/enemies/treacheries/story-assets) is
+/// ingested.
 pub(crate) const PACK_FILES: &[&str] = &[
     "pack/core/core.json",
     "pack/dwl/dwl.json",

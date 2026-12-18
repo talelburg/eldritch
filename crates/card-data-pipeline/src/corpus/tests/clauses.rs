@@ -104,6 +104,17 @@ fn a_skills_commit_clauses_are_read() {
     }
 }
 
+/// Synthetic: no corpus card prints a second instruction on one line.
+#[test]
+fn an_instruction_after_another_on_its_line_is_read() {
+    assert_eq!(
+        commit_of(
+            "Max 1 committed per skill test. Commit only to a skill test you are performing."
+        ),
+        ((Some(1), true), vec![])
+    );
+}
+
 /// The commit fields of a skill printing `text`, and the notes.
 fn commit_of(text: &str) -> ((Option<u8>, bool), Vec<String>) {
     let (card, notes) = build_with_notes(raw_with_text("TEST01", "skill", text));

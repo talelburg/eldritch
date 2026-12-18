@@ -2,7 +2,7 @@
 //!
 //! Reads the pinned `ArkhamDB` snapshot at `data/arkhamdb-snapshot/`,
 //! builds it into [`CardMetadata`](card_dsl::card_data::CardMetadata) values
-//! ([`build_corpus`]), and emits those as Rust source
+//! ([`build_corpus`](corpus::build_corpus)), and emits those as Rust source
 //! ([`emit`](emit::emit)).
 //!
 //! # Determinism
@@ -25,7 +25,7 @@
 //! Output:
 //! - `crates/cards/src/generated/cards.rs`
 //! - `crates/cards/src/generated/traits.rs`: one constant per distinct
-//!   corpus trait (see [`render_traits`])
+//!   corpus trait (see [`render_traits`](emit::render_traits))
 //! - `crates/cards/src/generated/ingestion-notes.txt`: one line per printed fact
 //!   the corpus doesn't carry (see [`IngestionNote`](notes::IngestionNote))
 //!
@@ -36,17 +36,15 @@
 //! Everything else is pinned as planning input, so that decisions about
 //! the DSL and the engine can be made against the full set of cards
 //! Eldritch will eventually support. [`PACK_FILES`] is what decides
-//! which of it gets compiled; [`classify`] only checks that every
-//! vendored file has been deliberately sorted into one of the three
-//! lists, and fails on any that has not.
+//! which of it gets compiled; [`classify`](manifest::classify) only
+//! checks that every vendored file has been deliberately sorted into one
+//! of the three lists, and fails on any that has not.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
 
-use crate::corpus::build_corpus;
-use crate::emit::{emit, render_notes, render_traits};
-use crate::manifest::{classify, read_packs, vendored_pack_files, PACK_FILES};
+use crate::manifest::PACK_FILES;
 use crate::raw::RawCard;
 
 mod clauses;
@@ -121,9 +119,9 @@ fn write_files(repo_root: &Path, files: &[GeneratedFile]) -> Result<(), String> 
 fn generate(repo_root: &Path) -> Result<Generated, String> {
     let snapshot = repo_root.join(SNAPSHOT_DIR);
 
-    let vendored = vendored_pack_files(&snapshot)?;
-    let packs = read_packs(&snapshot)?;
-    classify(&vendored, &packs).map_err(|ds| {
+    let vendored = manifest::vendored_pack_files(&snapshot)?;
+    let packs = manifest::read_packs(&snapshot)?;
+    manifest::classify(&vendored, &packs).map_err(|ds| {
         let lines: Vec<String> = ds.iter().map(|d| format!("  - {d}")).collect();
         format!(
             "snapshot and manifest disagree ({} discrepancies):\n{}",
@@ -141,7 +139,7 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
             serde_json::from_str(&raw).map_err(|e| format!("parsing {}: {e}", path.display()))?;
         raw_cards.extend(cards);
     }
-    let corpus = build_corpus(raw_cards)?;
+    let corpus = corpus::build_corpus(raw_cards)?;
 
     Ok(Generated {
         card_count: corpus.cards.len(),
@@ -149,15 +147,15 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
         files: vec![
             GeneratedFile {
                 path: OUTPUT_PATH,
-                contents: emit(&corpus.cards),
+                contents: emit::emit(&corpus.cards),
             },
             GeneratedFile {
                 path: TRAITS_OUTPUT_PATH,
-                contents: render_traits(&corpus.cards)?,
+                contents: emit::render_traits(&corpus.cards)?,
             },
             GeneratedFile {
                 path: NOTES_OUTPUT_PATH,
-                contents: render_notes(&corpus.notes),
+                contents: emit::render_notes(&corpus.notes),
             },
         ],
     })

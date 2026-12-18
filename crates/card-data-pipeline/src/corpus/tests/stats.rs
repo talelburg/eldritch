@@ -182,8 +182,7 @@ fn absent_skill_icons_are_zero() {
 
 #[test]
 fn a_cost_out_of_range_is_refused() {
-    // i8 max is 127; upstream cost is read as i32, so 200 is a valid input
-    // that doesn't fit.
+    // i8 max is 127.
     let mut raw = raw_card("01001");
     raw.cost = Some(200);
     let err = build_error(raw);

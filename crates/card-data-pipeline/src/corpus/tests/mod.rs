@@ -38,7 +38,7 @@ fn raw_card(code: &str) -> RawCard {
         quantity: Some(1),
         back_name: None,
         back_text: None,
-        pack_code: "core".to_owned(),
+        pack_code: Some("core".to_owned()),
         faction_code: Some("seeker".to_owned()),
         type_code: Some("asset".to_owned()),
         skill_willpower: None,

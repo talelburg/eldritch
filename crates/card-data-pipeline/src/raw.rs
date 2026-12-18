@@ -51,6 +51,12 @@ pub(crate) struct RawPack {
     pub(crate) cycle_code: String,
 }
 
+/// One entry of a pack file.
+///
+/// A number is wider than any card needs, and a field every card has is still an
+/// `Option`, so that [`build_corpus`](crate::corpus::build_corpus) sees a bad
+/// entry and refuses it naming the card. A failure to deserialize names only the
+/// file.
 #[derive(Debug, Deserialize)]
 pub(crate) struct RawCard {
     pub(crate) code: String,
@@ -60,30 +66,30 @@ pub(crate) struct RawCard {
     pub(crate) back_text: Option<String>,
     pub(crate) traits: Option<String>,
     pub(crate) slot: Option<String>,
-    pub(crate) cost: Option<i32>,
-    pub(crate) xp: Option<i32>,
-    pub(crate) health: Option<u8>,
-    pub(crate) sanity: Option<u8>,
-    pub(crate) deck_limit: Option<u8>,
-    pub(crate) quantity: Option<u8>,
-    pub(crate) pack_code: String,
+    pub(crate) cost: Option<i64>,
+    pub(crate) xp: Option<i64>,
+    pub(crate) health: Option<i64>,
+    pub(crate) sanity: Option<i64>,
+    pub(crate) deck_limit: Option<i64>,
+    pub(crate) quantity: Option<i64>,
+    pub(crate) pack_code: Option<String>,
     pub(crate) faction_code: Option<String>,
     pub(crate) type_code: Option<String>,
-    pub(crate) skill_willpower: Option<u8>,
-    pub(crate) skill_intellect: Option<u8>,
-    pub(crate) skill_combat: Option<u8>,
-    pub(crate) skill_agility: Option<u8>,
-    pub(crate) skill_wild: Option<u8>,
+    pub(crate) skill_willpower: Option<i64>,
+    pub(crate) skill_intellect: Option<i64>,
+    pub(crate) skill_combat: Option<i64>,
+    pub(crate) skill_agility: Option<i64>,
+    pub(crate) skill_wild: Option<i64>,
     // Encounter-card stats (locations / acts / agendas / enemies).
-    pub(crate) shroud: Option<u8>,
-    pub(crate) clues: Option<u8>,
+    pub(crate) shroud: Option<i64>,
+    pub(crate) clues: Option<i64>,
     pub(crate) clues_fixed: Option<bool>,
-    pub(crate) victory: Option<u8>,
-    pub(crate) doom: Option<u8>,
-    pub(crate) enemy_fight: Option<u8>,
-    pub(crate) enemy_evade: Option<u8>,
-    pub(crate) enemy_damage: Option<u8>,
-    pub(crate) enemy_horror: Option<u8>,
+    pub(crate) victory: Option<i64>,
+    pub(crate) doom: Option<i64>,
+    pub(crate) enemy_fight: Option<i64>,
+    pub(crate) enemy_evade: Option<i64>,
+    pub(crate) enemy_damage: Option<i64>,
+    pub(crate) enemy_horror: Option<i64>,
     pub(crate) health_per_investigator: Option<bool>,
     pub(crate) subtype_code: Option<String>,
     /// The encounter set the card belongs to. Read only to tell a card the

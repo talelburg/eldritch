@@ -1,5 +1,5 @@
-//! The facts an entry can't leave out. No card prints a blank there, so an
-//! entry without one is malformed upstream.
+//! The facts an entry can't leave out, and the numbers that can't be right.
+//! An entry with either is malformed upstream.
 
 use super::*;
 
@@ -9,6 +9,21 @@ fn assert_missing(raw: RawCard, field: &str) {
     let err = build_error(raw);
     assert!(err.contains(&format!("missing {field} ")), "{field}: {err}");
     assert!(err.contains(&code), "{field}: {err}");
+}
+
+/// Building `raw` fails, naming `field`, its `value` and the card.
+fn assert_out_of_range(raw: RawCard, field: &str, value: i64) {
+    let code = raw.code.clone();
+    let err = build_error(raw);
+    assert!(err.contains(&format!("{field} {value} ")), "{field}: {err}");
+    assert!(err.contains(&code), "{field}: {err}");
+}
+
+#[test]
+fn every_card_needs_its_pack() {
+    let mut raw = raw_card("01030");
+    raw.pack_code = None;
+    assert_missing(raw, "pack_code");
 }
 
 #[test]
@@ -90,23 +105,52 @@ fn an_encounter_set_asset_has_no_deck_limit() {
 }
 
 #[test]
+fn a_number_out_of_range_is_refused() {
+    type Set = fn(&mut RawCard, i64);
+    let numbers: [(&str, &str, Set); 18] = [
+        ("asset", "xp", |raw, n| raw.xp = Some(n)),
+        ("asset", "health", |raw, n| raw.health = Some(n)),
+        ("asset", "sanity", |raw, n| raw.sanity = Some(n)),
+        ("asset", "deck_limit", |raw, n| raw.deck_limit = Some(n)),
+        ("skill", "skill_willpower", |raw, n| {
+            raw.skill_willpower = Some(n);
+        }),
+        ("skill", "skill_intellect", |raw, n| {
+            raw.skill_intellect = Some(n);
+        }),
+        ("skill", "skill_combat", |raw, n| raw.skill_combat = Some(n)),
+        ("skill", "skill_agility", |raw, n| {
+            raw.skill_agility = Some(n);
+        }),
+        ("skill", "skill_wild", |raw, n| raw.skill_wild = Some(n)),
+        ("treachery", "quantity", |raw, n| raw.quantity = Some(n)),
+        ("location", "shroud", |raw, n| raw.shroud = Some(n)),
+        ("location", "clues", |raw, n| raw.clues = Some(n)),
+        ("location", "victory", |raw, n| raw.victory = Some(n)),
+        ("agenda", "doom", |raw, n| raw.doom = Some(n)),
+        ("enemy", "enemy_fight", |raw, n| raw.enemy_fight = Some(n)),
+        ("enemy", "enemy_evade", |raw, n| raw.enemy_evade = Some(n)),
+        ("enemy", "enemy_damage", |raw, n| raw.enemy_damage = Some(n)),
+        ("enemy", "enemy_horror", |raw, n| raw.enemy_horror = Some(n)),
+    ];
+    for (type_code, field, set) in numbers {
+        for value in [-1, 300] {
+            let mut raw = raw_of_type("TEST01", type_code);
+            set(&mut raw, value);
+            assert_out_of_range(raw, field, value);
+        }
+    }
+
+    // -2 is upstream's X as a cost, and nothing as a health.
+    let mut raw = raw_of_type("TEST01", "enemy");
+    raw.health = Some(-2);
+    assert_out_of_range(raw, "health", -2);
+}
+
+/// 200 fits an icon count, and not an investigator's `i8` skill.
+#[test]
 fn an_investigator_skill_out_of_range_is_refused() {
     let mut raw = raw_of_type("01001", "investigator");
     raw.skill_combat = Some(200);
-    let err = build_error(raw);
-    assert!(err.contains("skill_combat"), "{err}");
-    assert!(err.contains("200"), "{err}");
-    assert!(err.contains("01001"), "{err}");
-}
-
-#[test]
-fn an_xp_out_of_range_is_refused() {
-    for xp in [300, -1] {
-        let mut raw = raw_card("01001");
-        raw.xp = Some(xp);
-        let err = build_error(raw);
-        assert!(err.contains("xp"), "{err}");
-        assert!(err.contains(&xp.to_string()), "{err}");
-        assert!(err.contains("01001"), "{err}");
-    }
+    assert_out_of_range(raw, "skill_combat", 200);
 }
