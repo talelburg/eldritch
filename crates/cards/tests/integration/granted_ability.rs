@@ -35,7 +35,7 @@ use game_core::state::{
     AbilityAddress, AbilitySource, CardCode, CardInPlay, CardInstanceId, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Owner,
 };
-use game_core::test_support::{self, seat, MockRegistry, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 use std::sync::LazyLock;
 
 /// The **granter**: a location whose printed text grants an ability to
@@ -357,4 +357,86 @@ fn resolving_a_grant_as_an_effect_rejects() {
         });
     // A Grant is a constant marker; running it is a misuse.
     let _ = session.expect_rejected();
+}
+
+// ---- a grant printed on a back side ------------------------------------
+
+/// A granter whose grant is printed on its **back**: a location that grants
+/// [`RECIPIENT`] an ability while it is unrevealed, and prints no front at
+/// all. Museum Halls 02127's back has the shape, granting to a different
+/// card: *"Museum Entrance gains: …"*.
+const BACK_GRANTER: &str = "GRANTBCK";
+
+/// "RECIPIENT gains: <activation>." — printed on [`BACK_GRANTER`]'s back.
+fn back_granter_abilities() -> Vec<Ability> {
+    vec![dsl::constant(dsl::grant(
+        GrantTarget::Card(RECIPIENT.to_owned()),
+        None,
+        vec![granted_activation()],
+    ))]
+}
+
+/// This module's mock with [`BACK_GRANTER`]'s back registered and no front.
+fn back_side_registries() -> Registries {
+    static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
+        cards: MockRegistry::new()
+            .with_back_abilities(BACK_GRANTER, back_granter_abilities)
+            .build(),
+        scenarios: &ScenarioRegistry::EMPTY,
+    });
+    *REGISTRIES
+}
+
+/// **A grant printed on a back side applies while that side is in effect.** A
+/// location's back is in effect while it is unrevealed, so the granted
+/// activation is on the recipient's controller's turn menu while the granter
+/// is face down, and gone once entering the granter reveals it, since its
+/// front prints nothing.
+///
+/// The recipient sits in the investigator's play area, where she can reach
+/// it from anywhere, so the move changes nothing about reach: only the
+/// granter's side changes.
+#[test]
+fn a_grant_on_an_unrevealed_locations_back_applies_until_it_is_revealed() {
+    let cards = back_side_registries().cards;
+    let state = GameStateBuilder::new()
+        .with_registries(back_side_registries())
+        .with_seat(seat(1).at(HERE).in_play([RECIPIENT]))
+        .with_location(test_support::location(HERE).connections([THERE]))
+        .with_location(
+            test_support::location(THERE)
+                .code(BACK_GRANTER)
+                .unrevealed()
+                .connections([HERE]),
+        )
+        .open_turn(MINE)
+        .build();
+    let recipient = state.in_play(MINE, RECIPIENT);
+    let back_granted = activation(
+        recipient,
+        AbilityAddress::Granted {
+            granter: CardCode::new(BACK_GRANTER),
+            ability: 0,
+            sub: 0,
+        },
+    );
+    assert!(
+        enumerate::legal_actions(&state, cards).contains(&back_granted),
+        "the unrevealed granter's back grants the activation, got {:?}",
+        enumerate::legal_actions(&state, cards),
+    );
+
+    let session = TestSession::new(state, back_side_registries()).take(&TurnAction::Move {
+        investigator: MINE,
+        destination: THERE,
+    });
+    assert!(
+        session.state().location(THERE).revealed,
+        "precondition: entering the granter reveals it",
+    );
+    assert!(
+        !enumerate::legal_actions(session.state(), cards).contains(&back_granted),
+        "the revealed granter's front grants nothing, got {:?}",
+        enumerate::legal_actions(session.state(), cards),
+    );
 }
