@@ -94,7 +94,7 @@ use card_dsl::dsl::{
 use serde::{Deserialize, Serialize};
 
 use crate::card_registry::CardRegistry;
-use crate::engine::abilities_in_effect;
+use crate::engine::abilities_in_effect::{self, AbilityView};
 use crate::engine::board::{self, Placement};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::state::{
@@ -557,7 +557,7 @@ fn base_value(
 /// # A granted modifier is a modifier
 ///
 /// The abilities a card sits behind here come from an
-/// [`AbilityView`](abilities_in_effect::AbilityView), the same funnel every
+/// [`AbilityView`], the same funnel every
 /// *ability* path uses — so they are the printed ones on the side in effect
 /// **plus** whatever the board grants (ADR 0014). Lita Chantler 01117's
 /// *"Each investigator at your location gets +1 \[combat\]"* is granted to her
@@ -584,7 +584,7 @@ fn sweep(
     context: ReadContext,
     out: &mut Vec<Contribution>,
 ) {
-    let view = abilities_in_effect::AbilityView::new(state, registry);
+    let view = AbilityView::new(state, registry);
     let mut visit = |code: &CardCode,
                      instance: Option<&CardInPlay>,
                      placement: Placement,

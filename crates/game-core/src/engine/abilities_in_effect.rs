@@ -105,13 +105,11 @@
 //! so answering one card means looking at all of them. The [`AbilityView`]
 //! does that look once: it walks the board, keeps every grant and every
 //! blanker's location, and then answers any card from what it kept. A reader
-//! that asks about many cards — [`constants_of`], `modified_value::sweep`,
-//! the turn menu's and the Fast-window menu's listing loops, and the timing
-//! coordinator's per-cell trigger scans — builds one view and asks it per
-//! card, so the read is linear in the board rather than quadratic. A reader
-//! that asks once calls [`for_source`], which builds a view for the one
-//! question; so do the per-candidate and per-action checks (initiation,
-//! the legality validators), each of which asks about one card.
+//! that asks about many cards builds one view with [`AbilityView::new`] and
+//! asks it per card, so the read is linear in the board rather than
+//! quadratic; that constructor's callers are those readers. A reader that
+//! asks about one card calls a free function such as [`for_source`], which
+//! builds a view for the one question.
 //!
 //! The view borrows the state, so the borrow checker will not let it outlive a
 //! mutation, and nothing it holds is stored on `GameState` (ADR 0005).
@@ -197,19 +195,20 @@ pub(crate) struct AbilityView<'a> {
     /// The locations an in-play `Effect::BlankText` card stands at.
     blanked_at: Vec<LocationId>,
     /// Every grant printed on a card in play, in walk order.
-    grants: Vec<Grant<'a>>,
+    grants: Vec<CollectedGrant<'a>>,
 }
 
-/// One `Constant` `Effect::Grant` printed on a card in play.
-struct Grant<'a> {
+/// One `Constant` `Effect::Grant` printed on a card in play, as the view
+/// collected it.
+struct CollectedGrant<'a> {
     /// The card it is printed on.
     granter: AbilitySource,
     /// That card's code, which an [`AbilityAddress::Granted`] names.
     granter_code: &'a CardCode,
     /// Its index among the granter's printed abilities.
     ability: u8,
-    to: GrantTarget,
-    condition: Option<Condition>,
+    to: &'static GrantTarget,
+    condition: Option<&'static Condition>,
     abilities: &'static [Ability],
 }
 
@@ -238,14 +237,10 @@ impl<'a> AbilityView<'a> {
             grants: Vec::new(),
         };
         for (card, front) in active.iter().zip(fronts) {
-            // The granter's printed abilities in effect, as
-            // `printed_in_effect` reads them. A blanked granter grants
-            // nothing, since its grant is printed text.
-            let printed = match card.source {
-                AbilitySource::Location(id) => location_abilities(state, reg, id),
-                source if view.text_box_blanked(source) => None,
-                _ => front,
-            };
+            // The granter's printed abilities in effect, its front already
+            // read above. A blanked granter grants nothing, since its grant
+            // is printed text.
+            let printed = view.printed_side(card.source, || front);
             for (idx, ability) in printed.into_iter().flatten().enumerate() {
                 if ability.trigger != Trigger::Constant {
                     continue;
@@ -258,12 +253,12 @@ impl<'a> AbilityView<'a> {
                 else {
                     continue;
                 };
-                view.grants.push(Grant {
+                view.grants.push(CollectedGrant {
                     granter: card.source,
                     granter_code: card.code(),
                     ability: u8::try_from(idx).unwrap_or(u8::MAX),
-                    to: to.clone(),
-                    condition: condition.clone(),
+                    to,
+                    condition: condition.as_ref(),
                     abilities,
                 });
             }
@@ -313,7 +308,12 @@ impl<'a> AbilityView<'a> {
         self.reg
     }
 
-    /// [`for_candidate_source`], read from this view.
+    /// [`for_source`](Self::for_source) for a [`CandidateSource`]. A play
+    /// source — a card in hand or on top of the discard pile
+    /// ([`CandidateSource::is_play`]) — is a card being *played*, never a
+    /// board card with two faces, so it reads the front — and nothing grants
+    /// to a card out of play, so every address it yields is
+    /// [`AbilityAddress::Printed`].
     #[must_use]
     pub(crate) fn for_candidate_source(
         &self,
@@ -326,7 +326,14 @@ impl<'a> AbilityView<'a> {
         }
     }
 
-    /// [`discard_play_permission`], read from this view.
+    /// The card instance whose in-effect
+    /// [`Effect::PlayTopmostEventInDiscardPile`] lets `investigator` play the
+    /// topmost event of their discard pile, if they control one: Wendy's
+    /// Amulet 01014's *"You may play the topmost event in your discard pile as
+    /// if it were in your hand."* The first in sweep order when several would
+    /// (no corpus deck can hold two: the Amulet is a signature card). Whether
+    /// the top card is an event is the play paths' question
+    /// (`legality::play_source_available`), not this reader's.
     #[must_use]
     pub(crate) fn discard_play_permission(
         &self,
@@ -338,7 +345,25 @@ impl<'a> AbilityView<'a> {
             .map(|(instance, _)| instance)
     }
 
-    /// [`constants_of`], read from this view.
+    /// Every in-effect [`Trigger::Constant`] ability on the cards
+    /// `investigator` controls (their investigator card, their play area,
+    /// their threat area), each paired with the instance it is on, so a
+    /// constant the board grants one of those cards counts as one printed on
+    /// it.
+    ///
+    /// The constant sweep over everything an investigator controls. The other
+    /// constant read, [`cannot_leave_play`], asks one card rather than an
+    /// investigator. This sweep's readers each match their own [`Effect`]
+    /// shape: the additional-action sweep
+    /// (`Effect::AdditionalActionWhileInPlay`), the skill test's token
+    /// substitution (`Effect::TreatRevealedToken`), `slots::slot_grants`
+    /// (`Effect::AdditionalSlots`), [`events_go_to_bottom_of_deck`]
+    /// (`Effect::PlaceEventsOnBottomOfDeck`),
+    /// [`discard_play_permission`](Self::discard_play_permission)
+    /// (`Effect::PlayTopmostEventInDiscardPile`),
+    /// `evaluator::pending_action_surcharge` (`Restriction::ExtraActionCost`)
+    /// and `evaluator::play_is_prohibited` (`Restriction::CannotPlay`). Empty
+    /// for an investigator not in state.
     #[must_use]
     pub(crate) fn constants_of(
         &self,
@@ -385,10 +410,23 @@ impl<'a> AbilityView<'a> {
         source: AbilitySource,
         code: &CardCode,
     ) -> Option<&'static [Ability]> {
+        self.printed_side(source, || self.reg.abilities_for(code))
+    }
+
+    /// [`printed_in_effect`](Self::printed_in_effect) with the card's front
+    /// supplied by the caller, read only for a card that is not a location:
+    /// the one place the side in effect and the blank are chosen. Building
+    /// the view reads it with the fronts it has already looked up.
+    #[must_use]
+    fn printed_side(
+        &self,
+        source: AbilitySource,
+        front: impl FnOnce() -> Option<&'static [Ability]>,
+    ) -> Option<&'static [Ability]> {
         if let AbilitySource::Location(id) = source {
             return location_abilities(self.state, self.reg, id);
         }
-        let printed = self.reg.abilities_for(code)?;
+        let printed = front()?;
         // `Some(empty)` rather than `None`: the card still implements
         // something, it is only blanked, so a caller rejecting on `None` would
         // give the wrong reason ("unimplemented card").
@@ -459,14 +497,14 @@ impl<'a> AbilityView<'a> {
         let mut you: Option<Option<InvestigatorId>> = None;
         let mut out = Vec::new();
         for grant in &self.grants {
-            let addressed = match &grant.to {
+            let addressed = match grant.to {
                 GrantTarget::SelfCard => grant.granter == recipient,
                 GrantTarget::Card(code) => code.as_str() == recipient_code.as_str(),
             };
             if !addressed {
                 continue;
             }
-            if let Some(condition) = &grant.condition {
+            if let Some(condition) = grant.condition {
                 let you = *you.get_or_insert_with(|| controller_of(self.state, recipient));
                 if !condition_holds(self.state, self.reg, condition, you, recipient) {
                     continue;
@@ -499,11 +537,7 @@ fn blanks_text(abilities: &[Ability]) -> bool {
     })
 }
 
-/// [`for_source`] for a [`CandidateSource`]. A play source — a card in hand or
-/// on top of the discard pile ([`CandidateSource::is_play`]) — is a card being
-/// *played*, never a board card with two faces, so it reads the front — and
-/// nothing grants to a card out of play, so every address it yields is
-/// [`AbilityAddress::Printed`].
+/// [`AbilityView::for_candidate_source`] on a view built for the one question.
 #[must_use]
 pub(crate) fn for_candidate_source(
     state: &GameState,
@@ -514,23 +548,7 @@ pub(crate) fn for_candidate_source(
     AbilityView::new(state, reg).for_candidate_source(source, code)
 }
 
-/// Every in-effect [`Trigger::Constant`] ability on the cards `investigator`
-/// controls (their investigator card, their play area, their threat area),
-/// each paired with the instance it is on. Read through one [`AbilityView`],
-/// so a constant the board grants one of those cards counts as one printed on
-/// it.
-///
-/// The constant sweep over everything an investigator controls. The other
-/// constant read, [`cannot_leave_play`], asks one card rather than an
-/// investigator. This sweep's readers each match their own [`Effect`] shape:
-/// the additional-action sweep (`Effect::AdditionalActionWhileInPlay`), the
-/// skill test's token substitution (`Effect::TreatRevealedToken`),
-/// `slots::slot_grants` (`Effect::AdditionalSlots`),
-/// [`events_go_to_bottom_of_deck`] (`Effect::PlaceEventsOnBottomOfDeck`),
-/// [`discard_play_permission`] (`Effect::PlayTopmostEventInDiscardPile`),
-/// `evaluator::pending_action_surcharge` (`Restriction::ExtraActionCost`) and
-/// `evaluator::play_is_prohibited` (`Restriction::CannotPlay`). Empty for an
-/// investigator not in state.
+/// [`AbilityView::constants_of`] on a view built for the one question.
 #[must_use]
 pub(crate) fn constants_of(
     state: &GameState,
@@ -595,13 +613,8 @@ pub(crate) fn events_go_to_bottom_of_deck(
         .any(|(_, ability)| ability.effect == Effect::PlaceEventsOnBottomOfDeck)
 }
 
-/// The card instance whose in-effect [`Effect::PlayTopmostEventInDiscardPile`]
-/// lets `investigator` play the topmost event of their discard pile, if they
-/// control one: Wendy's Amulet 01014's *"You may play the topmost event in
-/// your discard pile as if it were in your hand."* The first in sweep order
-/// when several would (no corpus deck can hold two: the Amulet is a signature
-/// card). Whether the top card is an event is the play paths' question
-/// (`legality::play_source_available`), not this reader's.
+/// [`AbilityView::discard_play_permission`] on a view built for the one
+/// question.
 #[must_use]
 pub(crate) fn discard_play_permission(
     state: &GameState,

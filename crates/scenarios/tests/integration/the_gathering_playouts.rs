@@ -15,10 +15,10 @@
 //! pool to draw a random basic weakness from.
 //!
 //! One `#[test]` per (start, seat count) cell, so the cells run in parallel.
-//! Each cell's seed count ([`ci_seeds`]) was first sized to at most 5 s of a
-//! local debug run on one thread, then raised where CI's debug `test` job
-//! measured slack, keeping every cell under about 8 s on the slowest runner
-//! seen, inside a budget of about 10 s; a 4-seat cell plays at least 3 seeds.
+//! Each cell's seed count ([`ci_seeds`]) fits at most 5 s of a local debug run
+//! on one thread, and is held to under about 8 s on the slowest runner CI's
+//! debug `test` job has been timed on, inside a budget of about 10 s; a 4-seat
+//! cell plays at least 3 seeds.
 //! CI's runners vary about twofold in speed, so a cell takes 3–5 s on most.
 //! `PLAYOUT_SEEDS=<n>` widens every cell to at least `n` seeds locally, never
 //! fewer than CI plays. Each cell prints a reach table (acts and agendas

@@ -49,8 +49,8 @@
 //!
 //! - **A record slice → a code → record index**, so finding a code's
 //!   [`CardRecord`] is a hash lookup rather than a scan of the slice.
-//! - **An abilities `fn` → the abilities it builds**, built once per thread
-//!   and leaked, so [`CardRegistry::abilities_for`] lends a `&'static` slice
+//! - **An abilities `fn` → the abilities it builds**, built once and
+//!   leaked, so [`CardRegistry::abilities_for`] lends a `&'static` slice
 //!   rather than building a fresh `Vec` per call.
 //!
 //! Both are keyed by identity — the slice's address and length, the `fn`'s
@@ -59,20 +59,24 @@
 //! identical `fn`s may be merged into one. A duplicate slice only builds a
 //! second identical index, and merged `fn`s build identical abilities, so
 //! either way a lookup answers as an uncached one would. The cached data is
-//! immutable and never freed — not even when its thread exits, which is what
-//! lets a lookup lend it as `&'static` — and a mock's leaked slices are
-//! never reused, so a key can't come to mean something else.
+//! immutable and never freed, which is what lets a lookup lend it as
+//! `&'static`, and a mock's leaked slices are never reused, so a key can't
+//! come to mean something else.
 //!
-//! Each thread keeps its own caches (`thread_local!`), so a lookup takes no
-//! shared lock. A process-wide `Mutex` was tried first, and the lookups are
-//! so frequent that parallel games queued on it: the playout test cells ran
-//! 3.3× slower in parallel than with no cache at all. The cost of per-thread
-//! caches is that each thread builds and leaks its own copy of what it looks
-//! up. That is bounded by the threads times the card definitions, and a game
-//! server's worker pool or the test harness's threads are few.
+//! Each cache has two tiers. A thread first reads its own map
+//! (`thread_local!`), which takes no shared lock: the lookups are frequent
+//! enough that parallel games would queue on one. Only on a miss does the
+//! thread lock the process-wide map, which owns the one leaked index or
+//! slice per key; a key absent there too is built outside the lock, and the
+//! first build stored wins. The thread then copies the `&'static` reference
+//! into its own map. So the leak is bounded by the distinct keys — the card
+//! definitions and record slices looked up — however many threads come and
+//! go, and a thread's own map, holding only references, is freed with the
+//! thread.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{Mutex, PoisonError};
 
 use card_dsl::card_data::CardMetadata;
 use card_dsl::dsl::{Ability, CardFilter};
@@ -198,47 +202,91 @@ impl CardRecord {
 /// A code → record index over one layer's records.
 type RecordIndex = HashMap<&'static str, &'static CardRecord>;
 
+/// A record slice's cache key: its address and length.
+type SliceKey = (usize, usize);
+
 thread_local! {
-    /// This thread's index of every record slice, keyed by the slice's
-    /// address and length (see the module docs, "Lookup caches").
-    static RECORD_INDEXES: RefCell<BTreeMap<(usize, usize), &'static RecordIndex>> =
+    /// This thread's references to the record indexes it has looked up (see
+    /// the module docs, "Lookup caches").
+    static RECORD_INDEXES: RefCell<BTreeMap<SliceKey, &'static RecordIndex>> =
         const { RefCell::new(BTreeMap::new()) };
 
-    /// This thread's abilities of every abilities `fn`, keyed by the `fn`'s
-    /// address (see the module docs, "Lookup caches").
+    /// This thread's references to the abilities it has looked up, keyed by
+    /// the abilities `fn`'s address (see the module docs, "Lookup caches").
     static BUILT_ABILITIES: RefCell<BTreeMap<usize, &'static [Ability]>> =
         const { RefCell::new(BTreeMap::new()) };
 }
 
-/// The code → record index over `records`, built on this thread's first use.
+/// The process's one leaked index per record slice, read on a thread's miss.
+static SHARED_RECORD_INDEXES: Mutex<BTreeMap<SliceKey, &'static RecordIndex>> =
+    Mutex::new(BTreeMap::new());
+
+/// The process's one leaked abilities slice per abilities `fn`, read on a
+/// thread's miss.
+static SHARED_BUILT_ABILITIES: Mutex<BTreeMap<usize, &'static [Ability]>> =
+    Mutex::new(BTreeMap::new());
+
+/// The code → record index over `records`, built once per process.
 ///
-/// The first record for a code wins, as the linear search it replaces found
-/// it.
+/// The first record for a code wins, as a scan of the slice in order would
+/// find it.
 fn record_index(records: &'static [CardRecord]) -> &'static RecordIndex {
     let key = (records.as_ptr() as usize, records.len());
     if let Some(index) = RECORD_INDEXES.with_borrow(|cache| cache.get(&key).copied()) {
         return index;
     }
-    let mut index = RecordIndex::with_capacity(records.len());
-    for record in records {
-        index.entry(record.code).or_insert(record);
-    }
-    let built: &'static RecordIndex = Box::leak(Box::new(index));
-    RECORD_INDEXES.with_borrow_mut(|cache| *cache.entry(key).or_insert(built))
+    let index = shared_entry(
+        &SHARED_RECORD_INDEXES,
+        key,
+        || {
+            let mut index = RecordIndex::with_capacity(records.len());
+            for record in records {
+                index.entry(record.code).or_insert(record);
+            }
+            index
+        },
+        |index| &*Box::leak(Box::new(index)),
+    );
+    RECORD_INDEXES.with_borrow_mut(|cache| cache.insert(key, index));
+    index
 }
 
-/// The abilities `abilities_fn` returns, built once per thread and lent for
-/// the rest of the process.
-///
-/// Built outside the cache's borrow, so an abilities `fn` that itself looks
-/// up abilities can't find the cache already borrowed.
+/// The abilities `abilities_fn` returns, built once per process and lent from
+/// then on.
 fn built_abilities(abilities_fn: fn() -> Vec<Ability>) -> &'static [Ability] {
     let key = abilities_fn as usize;
     if let Some(abilities) = BUILT_ABILITIES.with_borrow(|cache| cache.get(&key).copied()) {
         return abilities;
     }
-    let built: &'static [Ability] = abilities_fn().leak();
-    BUILT_ABILITIES.with_borrow_mut(|cache| *cache.entry(key).or_insert(built))
+    let abilities = shared_entry(&SHARED_BUILT_ABILITIES, key, abilities_fn, |built| {
+        &*built.leak()
+    });
+    BUILT_ABILITIES.with_borrow_mut(|cache| cache.insert(key, abilities));
+    abilities
+}
+
+/// The process-wide entry for `key` in `shared`, building and leaking it if
+/// no thread has yet.
+///
+/// `build` runs outside the lock (and outside every thread-local borrow), so
+/// an abilities `fn` that itself looks up abilities can't deadlock on the
+/// lock or find a cache already borrowed. Two threads that miss together may
+/// both build; the first to store its build wins, and only that one is
+/// leaked. The map is only ever inserted into, so a panic while it is locked
+/// leaves it whole and a poisoned lock is safe to read through.
+fn shared_entry<K: Ord, B, T: ?Sized>(
+    shared: &Mutex<BTreeMap<K, &'static T>>,
+    key: K,
+    build: impl FnOnce() -> B,
+    leak: impl FnOnce(B) -> &'static T,
+) -> &'static T {
+    let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(&stored) = lock().get(&key) {
+        return stored;
+    }
+    let fresh = build();
+    let stored: &'static T = lock().entry(key).or_insert_with(|| leak(fresh));
+    stored
 }
 
 /// Where a [`CardRegistry`] layer's printed metadata comes from.
@@ -376,6 +424,9 @@ impl CardRegistry {
 
     /// This layer's record for `code`, not its base's.
     fn own_record(&self, code: &CardCode) -> Option<&'static CardRecord> {
+        // An empty slice's address is a dangling placeholder that every empty
+        // slice may share, so it is no identity to key a cache on; and with
+        // nothing to index there is nothing to look up.
         if self.records.is_empty() {
             return None;
         }
