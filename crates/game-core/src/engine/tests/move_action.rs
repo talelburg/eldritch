@@ -136,7 +136,7 @@ fn move_to_a_location_that_is_not_in_play_is_rejected() {
     // A set-aside location is a bare code — it has no LocationId at all
     // until it enters play, so the destination below names nothing in
     // `state.locations`.
-    state.set_aside_cards.push(CardCode::new("setaside"));
+    state.set_aside_cards.push(CardCode("setaside".into()));
     // A dangling connection is out of play → Move to it is not legal.
     assert!(
         !offers_move(&state, INV, LocationId(99)),

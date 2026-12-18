@@ -135,7 +135,7 @@ mod location_code_tests {
     #[test]
     fn location_carries_code_field() {
         let loc = location(1).code("_hallway").mint(TEST_REGISTRIES);
-        assert_eq!(loc.code, CardCode::new("_hallway"));
+        assert_eq!(loc.code, CardCode("_hallway".into()));
     }
 
     #[test]
@@ -146,7 +146,7 @@ mod location_code_tests {
             .clues(2)
             .mint(TEST_REGISTRIES);
         assert_eq!(loc.id, LocationId(3));
-        assert_eq!(loc.code, CardCode::new("_study"));
+        assert_eq!(loc.code, CardCode("_study".into()));
         assert_eq!(loc.name, "Study");
         assert_eq!(loc.shroud, 2);
         assert_eq!(loc.clues, 2);

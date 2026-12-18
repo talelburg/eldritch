@@ -952,7 +952,7 @@ mod enemy_spawned_event_tests {
     fn enemy_spawned_with_engagement_serde_roundtrip() {
         let ev = Event::EnemySpawned {
             enemy: EnemyId(7),
-            code: CardCode::new("_synth_enemy"),
+            code: CardCode("_synth_enemy".into()),
             location: LocationId(10),
             engaged_with: Some(InvestigatorId(1)),
         };
@@ -965,7 +965,7 @@ mod enemy_spawned_event_tests {
     fn enemy_spawned_without_engagement_serde_roundtrip() {
         let ev = Event::EnemySpawned {
             enemy: EnemyId(8),
-            code: CardCode::new("_synth_enemy"),
+            code: CardCode("_synth_enemy".into()),
             location: LocationId(10),
             engaged_with: None,
         };
@@ -996,7 +996,7 @@ mod card_revealed_event_tests {
     fn card_revealed_event_serde_roundtrip() {
         let ev = Event::CardRevealed {
             investigator: InvestigatorId(1),
-            code: CardCode::new("_synth_treachery"),
+            code: CardCode("_synth_treachery".into()),
             card_type: CardType::Treachery,
         };
         let json = serde_json::to_string(&ev).expect("serialize");

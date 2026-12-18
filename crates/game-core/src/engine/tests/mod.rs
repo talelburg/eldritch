@@ -76,9 +76,7 @@ fn investigate_board(investigator: Seat, clues: u8, shroud: u8) -> GameStateBuil
 /// Build a deck of `n` cards with codes "test-001", "test-002",
 /// etc. so tests can identify exact ordering.
 fn make_test_deck(n: usize) -> Vec<CardCode> {
-    (1..=n)
-        .map(|i| CardCode::new(format!("test-{i:03}")))
-        .collect()
+    (1..=n).map(|i| CardCode(format!("test-{i:03}"))).collect()
 }
 
 /// `mover`'s open turn, with `HERE` connected to `CONNECTED` (one way:

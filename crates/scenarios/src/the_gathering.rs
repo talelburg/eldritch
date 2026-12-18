@@ -283,7 +283,7 @@ pub fn setup() -> GameState {
     // before the shuffle.
     for &code in ENCOUNTER_DECK_CODES {
         for _ in 0..encounter_quantity(code) {
-            state.encounter_deck.push_back(CardCode::new(code));
+            state.encounter_deck.push_back(CardCode(code.into()));
         }
     }
 
@@ -352,7 +352,7 @@ mod tests {
         // In play: only the Study (Act-1 board).
         assert_eq!(s.locations.len(), 1);
         let study = &s.locations[&s.starting_location.unwrap()];
-        assert_eq!(study.code, CardCode::new(codes::STUDY));
+        assert_eq!(study.code, CardCode(codes::STUDY.into()));
         assert!(study.connections.is_empty(), "Study is isolated");
         // Set aside: the four rooms, the Ghoul Priest and Lita Chantler,
         // codes only. No LocationId is minted for a room until it enters play,
@@ -528,13 +528,13 @@ mod tests {
         assert!(
             !state
                 .encounter_deck
-                .contains(&CardCode::new(codes::GHOUL_PRIEST)),
+                .contains(&CardCode(codes::GHOUL_PRIEST.into())),
             "Ghoul Priest (01116) is set aside",
         );
         assert!(
             !state
                 .encounter_deck
-                .contains(&CardCode::new(lita_chantler::CODE)),
+                .contains(&CardCode(lita_chantler::CODE.into())),
             "Lita Chantler (01117) is set aside",
         );
     }

@@ -242,7 +242,7 @@ const HALLWAY_ATTACHMENT_ID: CardInstanceId = CardInstanceId(7);
 /// The [`hallway`] with `attachment` attached as a location attachment.
 fn hallway_with(attachment: &str) -> StagedLocation {
     hallway().attachments([CardInPlay::enter_play(
-        CardCode::new(attachment),
+        CardCode(attachment.into()),
         HALLWAY_ATTACHMENT_ID,
         Owner::EncounterDeck,
     )])

@@ -479,7 +479,7 @@ mod advance_act_tests {
     #[test]
     fn round_end_advance_affordable_tracks_hallway_clues_vs_threshold() {
         // A location coded "HALL"; the investigator stands on it.
-        let hall = location(1).code(CardCode::new("HALL"));
+        let hall = location(1).code(CardCode("HALL".into()));
         let mut state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_location(hall)
@@ -509,7 +509,7 @@ mod advance_act_tests {
 
     #[test]
     fn round_end_advance_is_unaffordable_for_an_act_with_no_clue_objective() {
-        let hall = location(1).code(CardCode::new("HALL"));
+        let hall = location(1).code(CardCode("HALL".into()));
         let state = GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
             .with_location(hall)

@@ -4,18 +4,18 @@ use crate::state::GameStateBuilder;
 #[test]
 fn encounter_deck_and_discard_serde_roundtrip() {
     let state = GameStateBuilder::new()
-        .with_encounter_deck([CardCode::new("filler1"), CardCode::new("filler2")])
-        .with_encounter_discard([CardCode::new("filler99")])
+        .with_encounter_deck([CardCode("filler1".into()), CardCode("filler2".into())])
+        .with_encounter_discard([CardCode("filler99".into())])
         .build();
 
     let json = serde_json::to_string(&state).expect("serialize");
     let back: GameState = serde_json::from_str(&json).expect("deserialize");
 
     assert_eq!(back.encounter_deck.len(), 2);
-    assert_eq!(back.encounter_deck[0], CardCode::new("filler1"));
-    assert_eq!(back.encounter_deck[1], CardCode::new("filler2"));
+    assert_eq!(back.encounter_deck[0], CardCode("filler1".into()));
+    assert_eq!(back.encounter_deck[1], CardCode("filler2".into()));
     assert_eq!(back.encounter_discard.len(), 1);
-    assert_eq!(back.encounter_discard[0], CardCode::new("filler99"));
+    assert_eq!(back.encounter_discard[0], CardCode("filler99".into()));
 }
 
 #[test]

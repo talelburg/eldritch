@@ -71,7 +71,7 @@ fn over_cap_investigators_lists_only_over_eight_in_player_order() {
     assert_eq!(over_cap_investigators(&state), vec![inv1]);
 
     // Push inv2 over too: order must follow player order (inv2 then inv1).
-    state.investigators.get_mut(&inv2).unwrap().hand = vec![CardCode::new("x"); 10];
+    state.investigators.get_mut(&inv2).unwrap().hand = vec![CardCode("x".into()); 10];
     assert_eq!(over_cap_investigators(&state), vec![inv2, inv1]);
 }
 
@@ -193,7 +193,7 @@ fn resume_hand_size_discard_discards_overflow_and_advances_to_mythos() {
     );
     assert_eq!(
         state.investigators[&id].discard,
-        vec![CardCode::new("c0"), CardCode::new("c1")],
+        vec![CardCode("c0".into()), CardCode("c1".into())],
         "the chosen cards must be the ones discarded",
     );
 }

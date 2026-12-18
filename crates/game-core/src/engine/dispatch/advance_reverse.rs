@@ -202,7 +202,7 @@ mod tests {
         state.continuations.push(AdvanceReverseFrame {
             deck: AdvanceDeck::Agenda,
             from: 0,
-            leaving_code: CardCode::new("_a1"),
+            leaving_code: CardCode("_a1".into()),
             step: AdvanceStep::Announce,
             trigger: AdvanceTrigger::Forced,
         });
@@ -221,7 +221,7 @@ mod tests {
         state.continuations.push(AdvanceReverseFrame {
             deck: AdvanceDeck::Act,
             from: 0,
-            leaving_code: CardCode::new("_c1"),
+            leaving_code: CardCode("_c1".into()),
             step: AdvanceStep::Announce,
             trigger,
         });
