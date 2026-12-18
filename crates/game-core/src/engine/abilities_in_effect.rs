@@ -499,7 +499,7 @@ impl<'a> AbilityView<'a> {
         for grant in &self.grants {
             let addressed = match grant.to {
                 GrantTarget::SelfCard => grant.granter == recipient,
-                GrantTarget::Card(code) => code.as_str() == recipient_code.as_str(),
+                GrantTarget::Card(code) => code == recipient_code,
             };
             if !addressed {
                 continue;
@@ -710,7 +710,7 @@ fn try_condition(
         // uncontrolled recipient — which is the whole case the Parlor 01115's
         // grant serves.
         Condition::ControlStatus { code, status } => {
-            Some(evaluator::card_control_status(state, code) == *status)
+            Some(evaluator::card_control_status(state, code.as_str()) == *status)
         }
         other => {
             let you = you?;

@@ -60,7 +60,7 @@ fn build_weakness_pool(corpus: &[CardMetadata]) -> Vec<CardCode> {
                 && meta.pack_code == POOL_PACK
                 // The placeholder is printed as a `"basicweakness"`
                 // treachery with quantity 15, but no player is dealt it.
-                && meta.code != codes::RANDOM_BASIC_WEAKNESS
+                && meta.code.as_str() != codes::RANDOM_BASIC_WEAKNESS
         })
         .flat_map(|meta| {
             let (CardKind::Enemy { quantity, .. } | CardKind::Treachery { quantity, .. }) =
@@ -71,7 +71,7 @@ fn build_weakness_pool(corpus: &[CardMetadata]) -> Vec<CardCode> {
                     meta.code, meta.name
                 );
             };
-            iter::repeat_n(CardCode::new(&meta.code), usize::from(quantity))
+            iter::repeat_n(meta.code.clone(), usize::from(quantity))
         })
         .collect()
 }

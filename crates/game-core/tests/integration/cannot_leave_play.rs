@@ -43,7 +43,7 @@ const HERE: LocationId = LocationId(10);
 
 fn hand_asset(code: &str, slots: Vec<Slot>, weakness: bool) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: code.to_string(),
         text: None,
         traits: vec![],

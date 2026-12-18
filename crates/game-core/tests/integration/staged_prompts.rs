@@ -74,7 +74,7 @@ const RAT: EnemyId = EnemyId(8);
 /// the code where it should show the name is caught.
 fn asset(code: &str, name: &str, slots: Vec<Slot>, health: Option<u8>) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: name.to_owned(),
         text: None,
         traits: vec![],

@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn spawn_specific_round_trips_through_serde_json() {
     let original = Spawn {
-        location: SpawnLocation::Specific("01112".to_owned()),
+        location: SpawnLocation::Specific("01112".into()),
     };
     let json = serde_json::to_string(&original).expect("serialize");
     let recovered: Spawn = serde_json::from_str(&json).expect("deserialize");

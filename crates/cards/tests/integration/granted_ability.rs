@@ -76,14 +76,14 @@ fn granted_activation() -> Ability {
 fn granter_abilities() -> Vec<Ability> {
     vec![
         dsl::constant(dsl::grant(
-            GrantTarget::Card(RECIPIENT.to_owned()),
+            GrantTarget::Card(RECIPIENT.into()),
             Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
             vec![
                 granted_activation(),
                 // A **granted grant**. The sweep reads printed abilities only,
                 // so this one never reaches SECOND_HAND.
                 dsl::constant(dsl::grant(
-                    GrantTarget::Card(SECOND_HAND.to_owned()),
+                    GrantTarget::Card(SECOND_HAND.into()),
                     None,
                     vec![granted_activation()],
                 )),
@@ -103,7 +103,7 @@ fn granter_abilities() -> Vec<Ability> {
 /// that needs a "you", which an uncontrolled recipient has not got.
 fn needs_you_abilities() -> Vec<Ability> {
     vec![dsl::constant(dsl::grant(
-        GrantTarget::Card(RECIPIENT.to_owned()),
+        GrantTarget::Card(RECIPIENT.into()),
         Some(Condition::Compare {
             quantity: Quantity::CluesAtControllerLocation,
             op: CmpOp::Gt,
@@ -370,7 +370,7 @@ const BACK_GRANTER: &str = "GRANTBCK";
 /// "RECIPIENT gains: <activation>." — printed on [`BACK_GRANTER`]'s back.
 fn back_granter_abilities() -> Vec<Ability> {
     vec![dsl::constant(dsl::grant(
-        GrantTarget::Card(RECIPIENT.to_owned()),
+        GrantTarget::Card(RECIPIENT.into()),
         None,
         vec![granted_activation()],
     ))]

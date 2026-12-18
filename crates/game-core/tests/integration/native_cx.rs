@@ -76,7 +76,7 @@ fn forced_native(tag: &'static str) -> Vec<Ability> {
 /// [`SOAKER`]: an ally with 2 health and no other text.
 fn soaking_ally() -> CardMetadata {
     CardMetadata {
-        code: SOAKER.to_owned(),
+        code: SOAKER.into(),
         name: "Soaker".to_owned(),
         text: None,
         traits: vec![],

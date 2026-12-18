@@ -60,7 +60,7 @@ fn probe_abilities() -> Vec<Ability> {
 
 fn probe_card(code: &str, weakness: bool) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: "Probe".to_string(),
         text: None,
         traits: vec![],

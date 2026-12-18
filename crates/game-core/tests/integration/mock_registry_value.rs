@@ -26,7 +26,7 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_card(CardMetadata {
-                code: PROBE_INV.to_owned(),
+                code: PROBE_INV.into(),
                 name: "Value Probe".to_owned(),
                 traits: vec![],
                 text: None,
@@ -75,7 +75,7 @@ fn two_mocks_in_one_process_each_serve_their_own_probe() {
     let first = registries().cards;
     let second = MockRegistry::new()
         .with_card(CardMetadata {
-            code: "_mrv_other".to_owned(),
+            code: "_mrv_other".into(),
             name: "Other Probe".to_owned(),
             ..first
                 .metadata_for(&PROBE_INV.into())

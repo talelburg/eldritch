@@ -64,7 +64,7 @@ fn mark_attacker(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 fn fast_event_metadata() -> CardMetadata {
     CardMetadata {
-        code: NAMES_ATTACKER.to_owned(),
+        code: NAMES_ATTACKER.into(),
         name: "Mock attacker-naming Fast event".to_owned(),
         traits: vec![],
         text: None,

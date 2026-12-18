@@ -47,7 +47,7 @@ const HERE: LocationId = LocationId(1);
 
 fn treachery(code: &str) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: "Probe".to_string(),
         text: None,
         traits: vec![],
@@ -65,7 +65,7 @@ fn treachery(code: &str) -> CardMetadata {
 
 fn soaker() -> CardMetadata {
     CardMetadata {
-        code: SOAKER.to_string(),
+        code: SOAKER.into(),
         name: "Soaker Probe".to_string(),
         text: None,
         traits: vec![],

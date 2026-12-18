@@ -10,8 +10,9 @@
 )]
 
 use card_dsl::card_data::{
-    CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey, PreyDirection, PreyMeasure,
-    SkillIcons, SkillKind, Skills, Slot, Spawn, SpawnLocation, UseKind, Uses, WeaknessKind,
+    CardCode, CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey, PreyDirection,
+    PreyMeasure, SkillIcons, SkillKind, Skills, Slot, Spawn, SpawnLocation, UseKind, Uses,
+    WeaknessKind,
 };
 
 /// Every card from the pinned snapshot, sorted by code.
@@ -19,7 +20,7 @@ use card_dsl::card_data::{
 pub fn all_cards() -> Vec<CardMetadata> {
     vec![
         CardMetadata {
-            code: "01000".to_owned(),
+            code: CardCode::from_static("01000"),
             name: "Random Basic Weakness".to_owned(),
             traits: Vec::new(),
             text: Some("This is a placeholder random basic weakness\n You can replace it with a specific weakness using the Special tab or click the random button to replace it with a random weakness from your collection.".to_owned()),
@@ -30,7 +31,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 15 },
         },
         CardMetadata {
-            code: "01001".to_owned(),
+            code: CardCode::from_static("01001"),
             name: "Roland Banks".to_owned(),
             traits: vec!["Agency".to_owned(), "Detective".to_owned()],
             text: Some("[reaction] After you defeat an enemy: Discover 1 clue at your location. (Limit once per round.)\n[elder_sign] effect: +1 for each clue on your location.".to_owned()),
@@ -41,7 +42,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Guardian, skills: Skills { willpower: 3, intellect: 3, combat: 4, agility: 2 }, health: 9, sanity: 5 },
         },
         CardMetadata {
-            code: "01002".to_owned(),
+            code: CardCode::from_static("01002"),
             name: "Daisy Walker".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("You may take an additional action during your turn, which can only be used on [[Tome]] [action] abilities.\n[elder_sign] effect: +0. If you succeed, draw 1 card for each [[Tome]] you control.".to_owned()),
@@ -52,7 +53,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Seeker, skills: Skills { willpower: 3, intellect: 5, combat: 2, agility: 2 }, health: 5, sanity: 9 },
         },
         CardMetadata {
-            code: "01003".to_owned(),
+            code: CardCode::from_static("01003"),
             name: "\"Skids\" O'Toole".to_owned(),
             traits: vec!["Criminal".to_owned()],
             text: Some("[fast] During your turn, spend 2 resources: You may take an additional action this turn. (Limit once per turn.)\n[elder_sign] effect: +2. If you succeed, gain 2 resources.".to_owned()),
@@ -63,7 +64,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Rogue, skills: Skills { willpower: 2, intellect: 3, combat: 3, agility: 4 }, health: 8, sanity: 6 },
         },
         CardMetadata {
-            code: "01004".to_owned(),
+            code: CardCode::from_static("01004"),
             name: "Agnes Baker".to_owned(),
             traits: vec!["Sorcerer".to_owned()],
             text: Some("[reaction] After 1 or more horror is placed on Agnes Baker: Deal 1 damage to an enemy at your location. (Limit once per phase.)\n[elder_sign] effect: +1 for each horror on Agnes Baker.".to_owned()),
@@ -74,7 +75,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Mystic, skills: Skills { willpower: 5, intellect: 2, combat: 2, agility: 3 }, health: 6, sanity: 8 },
         },
         CardMetadata {
-            code: "01005".to_owned(),
+            code: CardCode::from_static("01005"),
             name: "Wendy Adams".to_owned(),
             traits: vec!["Drifter".to_owned()],
             text: Some("[reaction] When you reveal a chaos token, choose and discard 1 card from your hand: Cancel that chaos token and return it to the bag. Reveal a new chaos token. (Limit once per test/ability.)\n[elder_sign] effect: +0. If Wendy's Amulet is in play, you automatically succeed instead.".to_owned()),
@@ -85,7 +86,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Survivor, skills: Skills { willpower: 4, intellect: 3, combat: 1, agility: 4 }, health: 7, sanity: 7 },
         },
         CardMetadata {
-            code: "01006".to_owned(),
+            code: CardCode::from_static("01006"),
             name: "Roland's .38 Special".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned()],
             text: Some("Roland Banks deck only.\nUses (4 ammo).\n[action] Spend 1 ammo: <b>Fight.</b> You get +1 [combat] for this attack (if there are 1 or more clues on your location, you get +3 [combat], instead). This attack deals +1 damage.".to_owned()),
@@ -96,7 +97,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(3), xp: None, slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 1 }, is_fast: false, deck_limit: 1, uses: Some(Uses { kind: UseKind::Ammo, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01007".to_owned(),
+            code: CardCode::from_static("01007"),
             name: "Cover Up".to_owned(),
             traits: vec!["Task".to_owned()],
             text: Some("<b>Revelation</b> - Put Cover Up into play in your threat area, with 3 clues on it.\n[reaction] When you would discover 1 or more clues at your location: Discard that many clues from Cover Up instead.\n<b>Forced</b> - When the game ends, if there are any clues on Cover Up: You suffer 1 mental trauma.".to_owned()),
@@ -107,7 +108,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "01008".to_owned(),
+            code: CardCode::from_static("01008"),
             name: "Daisy's Tote Bag".to_owned(),
             traits: vec!["Item".to_owned()],
             text: Some("Daisy Walker deck only.\nYou have 2 additional hand slots, which can only be used to hold [[Tome]] assets.".to_owned()),
@@ -118,7 +119,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: None, slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01009".to_owned(),
+            code: CardCode::from_static("01009"),
             name: "The Necronomicon".to_owned(),
             traits: vec!["Item".to_owned(), "Tome".to_owned()],
             text: Some("<b>Revelation</b> - Put The Necronomicon into play in your threat area, with 3 horror on it. It cannot leave play while it has 1 or more horror on it.\nTreat each [elder_sign] you reveal on a chaos token as a [auto_fail].\n[action]: Move 1 horror from The Necronomicon to Daisy Walker. Then, if The Necronomicon has no horror on it, discard it.".to_owned()),
@@ -129,7 +130,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: None, xp: None, slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01010".to_owned(),
+            code: CardCode::from_static("01010"),
             name: "On the Lam".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("\"Skids\" O'Toole deck only.\nFast. Play after your turn begins.\nUntil the end of the round, non-[[Elite]] enemies cannot attack you.".to_owned()),
@@ -140,7 +141,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Neutral, cost: Some(1), xp: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 2 }, is_fast: true, deck_limit: 1, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01011".to_owned(),
+            code: CardCode::from_static("01011"),
             name: "Hospital Debts".to_owned(),
             traits: vec!["Task".to_owned()],
             text: Some("<b>Revelation</b> - Put Hospital Debts into play in your threat area.\n[fast]: Move 1 resource from your resource pool to Hospital Debts. (Limit twice per round.)\n<b>Forced</b> - When the game ends, if Hospital Debts has fewer than 6 resources on it: You earn 2 fewer experience for this scenario.".to_owned()),
@@ -151,7 +152,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "01012".to_owned(),
+            code: CardCode::from_static("01012"),
             name: "Heirloom of Hyperborea".to_owned(),
             traits: vec!["Item".to_owned(), "Relic".to_owned()],
             text: Some("Agnes Baker deck only.\n[reaction] After you play a [[Spell]] card: Draw 1 card.".to_owned()),
@@ -162,7 +163,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(3), xp: None, slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 1, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01013".to_owned(),
+            code: CardCode::from_static("01013"),
             name: "Dark Memory".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Place 1 doom on the current agenda. This effect can cause the current agenda to advance.\n<b>Forced</b> - If Dark Memory is in your hand at the end of your turn, reveal it and take 2 horror.".to_owned()),
@@ -173,7 +174,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Neutral, cost: Some(2), xp: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 1, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01014".to_owned(),
+            code: CardCode::from_static("01014"),
             name: "Wendy's Amulet".to_owned(),
             traits: vec!["Item".to_owned(), "Relic".to_owned()],
             text: Some("Wendy Adams deck only.\nYou may play the topmost event in your discard pile as if it were in your hand.\n<b>Forced</b> - After you play an event or discard an event from play: Place it on the bottom of your deck instead of in your discard pile.".to_owned()),
@@ -184,7 +185,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: None, slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 2 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01015".to_owned(),
+            code: CardCode::from_static("01015"),
             name: "Abandoned and Alone".to_owned(),
             traits: vec!["Madness".to_owned()],
             text: Some("<b>Revelation</b> - Take 2 direct horror and remove all cards in your discard pile from the game.".to_owned()),
@@ -195,7 +196,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "01016".to_owned(),
+            code: CardCode::from_static("01016"),
             name: ".45 Automatic".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned()],
             text: Some("Uses (4 ammo).\n[action] Spend 1 ammo: <b>Fight.</b> You get +1 [combat] for this attack. This attack deals +1 damage.".to_owned()),
@@ -206,7 +207,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(4), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Ammo, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01017".to_owned(),
+            code: CardCode::from_static("01017"),
             name: "Physical Training".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("[fast] Spend 1 resource: You get +1 [willpower] for this skill test.\n[fast] Spend 1 resource: You get +1 [combat] for this skill test.".to_owned()),
@@ -217,7 +218,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(2), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01018".to_owned(),
+            code: CardCode::from_static("01018"),
             name: "Beat Cop".to_owned(),
             traits: vec!["Ally".to_owned(), "Police".to_owned()],
             text: Some("You get +1 [combat].\n[fast] Discard Beat Cop: Deal 1 damage to an enemy at your location.".to_owned()),
@@ -228,7 +229,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(4), xp: Some(0), slots: vec![Slot::Ally], health: Some(2), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01019".to_owned(),
+            code: CardCode::from_static("01019"),
             name: "First Aid".to_owned(),
             traits: vec!["Talent".to_owned(), "Science".to_owned()],
             text: Some("Uses (3 supplies). If First Aid has no supplies, discard it.\n[action] Spend 1 supply: Heal 1 damage or horror from an investigator at your location.".to_owned()),
@@ -239,7 +240,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(2), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Supplies, count: 3, discard_when_empty: true }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01020".to_owned(),
+            code: CardCode::from_static("01020"),
             name: "Machete".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Melee".to_owned()],
             text: Some("[action]: <b>Fight.</b> You get +1 [combat] for this attack. If the attacked enemy is the only enemy engaged with you, this attack deals +1 damage.".to_owned()),
@@ -250,7 +251,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(3), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01021".to_owned(),
+            code: CardCode::from_static("01021"),
             name: "Guard Dog".to_owned(),
             traits: vec!["Ally".to_owned(), "Creature".to_owned()],
             text: Some("[reaction] When an enemy attack deals damage to Guard Dog: Deal 1 damage to the attacking enemy.".to_owned()),
@@ -261,7 +262,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(3), xp: Some(0), slots: vec![Slot::Ally], health: Some(3), sanity: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01022".to_owned(),
+            code: CardCode::from_static("01022"),
             name: "Evidence!".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("Fast. Play after you defeat an enemy.\nDiscover 1 clue at your location.".to_owned()),
@@ -272,7 +273,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 2, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01023".to_owned(),
+            code: CardCode::from_static("01023"),
             name: "Dodge".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Fast. Play when an enemy attacks an investigator at your location.\nCancel that attack.".to_owned()),
@@ -283,7 +284,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01024".to_owned(),
+            code: CardCode::from_static("01024"),
             name: "Dynamite Blast".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Choose either your location or a connecting location. Deal 3 damage to each enemy and to each investigator at the chosen location.".to_owned()),
@@ -294,7 +295,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(5), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01025".to_owned(),
+            code: CardCode::from_static("01025"),
             name: "Vicious Blow".to_owned(),
             traits: vec!["Practiced".to_owned()],
             text: Some("If this skill test is successful during an attack, that attack deals +1 damage.".to_owned()),
@@ -305,7 +306,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Guardian, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01026".to_owned(),
+            code: CardCode::from_static("01026"),
             name: "Extra Ammunition".to_owned(),
             traits: vec!["Supply".to_owned()],
             text: Some("Place 3 ammo tokens on a [[Firearm]] asset controlled by an investigator at your location.".to_owned()),
@@ -316,7 +317,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(2), xp: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01027".to_owned(),
+            code: CardCode::from_static("01027"),
             name: "Police Badge".to_owned(),
             traits: vec!["Item".to_owned()],
             text: Some("You get +1 [willpower].\n[fast] While an investigator at your location is taking his or her turn, discard Police Badge: That investigator may take 2 additional actions this turn.".to_owned()),
@@ -327,7 +328,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(3), xp: Some(2), slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01028".to_owned(),
+            code: CardCode::from_static("01028"),
             name: "Beat Cop".to_owned(),
             traits: vec!["Ally".to_owned(), "Police".to_owned()],
             text: Some("You get +1 [combat].\n[fast] Exhaust Beat Cop and deal 1 damage to it: Deal 1 damage to an enemy at your location.".to_owned()),
@@ -338,7 +339,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(4), xp: Some(2), slots: vec![Slot::Ally], health: Some(3), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01029".to_owned(),
+            code: CardCode::from_static("01029"),
             name: "Shotgun".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned()],
             text: Some("Uses (2 ammo).\n[action] Spend 1 ammo: <b>Fight.</b> You get +3 [combat] for this attack. Instead of its standard damage, this attack deals 1 damage for each point you succeed by (to a minimum of 1, to a maximum of 5). If you fail and would damage another investigator, this attack deals 1 damage for each point you fail by (to a minimum of 1, to a maximum of 5).".to_owned()),
@@ -349,7 +350,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(5), xp: Some(4), slots: vec![Slot::Hand, Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 2, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Ammo, count: 2, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01030".to_owned(),
+            code: CardCode::from_static("01030"),
             name: "Magnifying Glass".to_owned(),
             traits: vec!["Item".to_owned(), "Tool".to_owned()],
             text: Some("Fast.\nYou get +1 [intellect] while investigating.".to_owned()),
@@ -360,7 +361,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(1), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01031".to_owned(),
+            code: CardCode::from_static("01031"),
             name: "Old Book of Lore".to_owned(),
             traits: vec!["Item".to_owned(), "Tome".to_owned()],
             text: Some("[action] Exhaust Old Book of Lore: Choose an investigator at your location. That investigator searches the top 3 cards of his or her deck for a card, draws it, and shuffles the remaining cards into his or her deck.".to_owned()),
@@ -371,7 +372,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(3), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01032".to_owned(),
+            code: CardCode::from_static("01032"),
             name: "Research Librarian".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("[reaction] After Research Librarian enters play: Search your deck for a [[Tome]] asset and add it to your hand. Shuffle your deck.".to_owned()),
@@ -382,7 +383,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(2), xp: Some(0), slots: vec![Slot::Ally], health: Some(1), sanity: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01033".to_owned(),
+            code: CardCode::from_static("01033"),
             name: "Dr. Milan Christopher".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("You get +1 [intellect].\n[reaction] After you successfully investigate: Gain 1 resource.".to_owned()),
@@ -393,7 +394,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(4), xp: Some(0), slots: vec![Slot::Ally], health: Some(1), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01034".to_owned(),
+            code: CardCode::from_static("01034"),
             name: "Hyperawareness".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("[fast] Spend 1 resource: You get +1 [intellect] for this skill test.\n[fast] Spend 1 resource: You get +1 [agility] for this skill test.".to_owned()),
@@ -404,7 +405,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(2), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01035".to_owned(),
+            code: CardCode::from_static("01035"),
             name: "Medical Texts".to_owned(),
             traits: vec!["Item".to_owned(), "Tome".to_owned()],
             text: Some("[action] Choose an investigator at your location and test [intellect] (2). If you succeed, heal 1 damage from that investigator. If you fail, deal 1 damage to that investigator.".to_owned()),
@@ -415,7 +416,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(2), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01036".to_owned(),
+            code: CardCode::from_static("01036"),
             name: "Mind over Matter".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("Fast. Play only during your turn.\nUntil the end of the round, you may use your [intellect] in place of your [combat] and [agility].".to_owned()),
@@ -426,7 +427,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "01037".to_owned(),
+            code: CardCode::from_static("01037"),
             name: "Working a Hunch".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("Fast. Play only during your turn.\nDiscover 1 clue at your location.".to_owned()),
@@ -437,7 +438,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(2), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 2, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "01038".to_owned(),
+            code: CardCode::from_static("01038"),
             name: "Barricade".to_owned(),
             traits: vec!["Insight".to_owned(), "Tactic".to_owned()],
             text: Some("Attach to your location.\nNon-[[Elite]] enemies cannot move into attached location.\n<b>Forced</b> - When an investigator leaves attached location: Discard Barricade.".to_owned()),
@@ -448,7 +449,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(0), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01039".to_owned(),
+            code: CardCode::from_static("01039"),
             name: "Deduction".to_owned(),
             traits: vec!["Practiced".to_owned()],
             text: Some("If this skill test is successful while investigating a location, discover 1 additional clue at that location.".to_owned()),
@@ -459,7 +460,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Seeker, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01040".to_owned(),
+            code: CardCode::from_static("01040"),
             name: "Magnifying Glass".to_owned(),
             traits: vec!["Item".to_owned(), "Tool".to_owned()],
             text: Some("Fast.\nYou get +1 [intellect] while investigating.\n[fast] If there are no clues on your location: Return Magnifying Glass to your hand.".to_owned()),
@@ -470,7 +471,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(0), xp: Some(1), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01041".to_owned(),
+            code: CardCode::from_static("01041"),
             name: "Disc of Itzamna".to_owned(),
             traits: vec!["Item".to_owned(), "Relic".to_owned()],
             text: Some("[reaction] When a non-[[Elite]] enemy spawns at your location, discard Disc of Itzamna: Discard that enemy.".to_owned()),
@@ -481,7 +482,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(3), xp: Some(2), slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01042".to_owned(),
+            code: CardCode::from_static("01042"),
             name: "Encyclopedia".to_owned(),
             traits: vec!["Item".to_owned(), "Tome".to_owned()],
             text: Some("[action] Exhaust Encyclopedia: Choose an investigator at your location. That investigator gets +2 to a skill of your choice until the end of the phase.".to_owned()),
@@ -492,7 +493,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(2), xp: Some(2), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01043".to_owned(),
+            code: CardCode::from_static("01043"),
             name: "Cryptic Research".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("Fast. Play only during your turn.\nChoose an investigator at your location. That investigator draws 3 cards.".to_owned()),
@@ -503,7 +504,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(0), xp: Some(4), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "01044".to_owned(),
+            code: CardCode::from_static("01044"),
             name: "Switchblade".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Melee".to_owned(), "Illicit".to_owned()],
             text: Some("Fast.\n[action]: <b>Fight.</b> If you succeed by 2 or more, this attack deals +1 damage.".to_owned()),
@@ -514,7 +515,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(1), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01045".to_owned(),
+            code: CardCode::from_static("01045"),
             name: "Burglary".to_owned(),
             traits: vec!["Talent".to_owned(), "Illicit".to_owned()],
             text: Some("[action] Exhaust Burglary: <b>Investigate.</b> If you succeed, instead of discovering clues, gain 3 resources.".to_owned()),
@@ -525,7 +526,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(1), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01046".to_owned(),
+            code: CardCode::from_static("01046"),
             name: "Pickpocketing".to_owned(),
             traits: vec!["Talent".to_owned(), "Illicit".to_owned()],
             text: Some("[reaction] After you evade an enemy, exhaust Pickpocketing: Draw 1 card.".to_owned()),
@@ -536,7 +537,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(2), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01047".to_owned(),
+            code: CardCode::from_static("01047"),
             name: ".41 Derringer".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned(), "Illicit".to_owned()],
             text: Some("Uses (3 ammo).\n[action] Spend 1 ammo: <b>Fight.</b> You get +2 [combat] for this attack. If you succeed by 2 or more, this attack deals +1 damage.".to_owned()),
@@ -547,7 +548,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(3), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Ammo, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01048".to_owned(),
+            code: CardCode::from_static("01048"),
             name: "Leo De Luca".to_owned(),
             traits: vec!["Ally".to_owned(), "Criminal".to_owned()],
             text: Some("You may take an additional action during your turn.".to_owned()),
@@ -558,7 +559,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(6), xp: Some(0), slots: vec![Slot::Ally], health: Some(2), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01049".to_owned(),
+            code: CardCode::from_static("01049"),
             name: "Hard Knocks".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("[fast] Spend 1 resource: You get +1 [combat] for this skill test.\n[fast] Spend 1 resource: You get +1 [agility] for this skill test.".to_owned()),
@@ -569,7 +570,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(2), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01050".to_owned(),
+            code: CardCode::from_static("01050"),
             name: "Elusive".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Fast. Play only during your turn.\nDisengage from each enemy engaged with you and move to a revealed location with no enemies.".to_owned()),
@@ -580,7 +581,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(2), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "01051".to_owned(),
+            code: CardCode::from_static("01051"),
             name: "Backstab".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("<b>Fight.</b> This attack uses [agility] instead of [combat]. This attack deals +2 damage.".to_owned()),
@@ -591,7 +592,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(3), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01052".to_owned(),
+            code: CardCode::from_static("01052"),
             name: "Sneak Attack".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Deal 2 damage to an exhausted enemy at your location.".to_owned()),
@@ -602,7 +603,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(2), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01053".to_owned(),
+            code: CardCode::from_static("01053"),
             name: "Opportunist".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("Commit only to a skill test you are performing.\nIf you succeed by 3 or more, return Opportunist to your hand after this test instead of discarding it.".to_owned()),
@@ -613,7 +614,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Rogue, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: true },
         },
         CardMetadata {
-            code: "01054".to_owned(),
+            code: CardCode::from_static("01054"),
             name: "Leo De Luca".to_owned(),
             traits: vec!["Ally".to_owned(), "Criminal".to_owned()],
             text: Some("You may take an additional action during your turn.".to_owned()),
@@ -624,7 +625,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(5), xp: Some(1), slots: vec![Slot::Ally], health: Some(2), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01055".to_owned(),
+            code: CardCode::from_static("01055"),
             name: "Cat Burglar".to_owned(),
             traits: vec!["Ally".to_owned(), "Criminal".to_owned()],
             text: Some("You get +1 [agility].\n[action] Exhaust Cat Burglar: Disengage from each enemy engaged with you and move to a connecting location. This action does not provoke attacks of opportunity.".to_owned()),
@@ -635,7 +636,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(4), xp: Some(1), slots: vec![Slot::Ally], health: Some(2), sanity: Some(2), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01056".to_owned(),
+            code: CardCode::from_static("01056"),
             name: "Sure Gamble".to_owned(),
             traits: vec!["Fortune".to_owned(), "Insight".to_owned()],
             text: Some("Fast. Play after you reveal a chaos token with a negative modifier.\nSwitch that token's \"-\" to a \"+\".".to_owned()),
@@ -646,7 +647,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(2), xp: Some(3), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01057".to_owned(),
+            code: CardCode::from_static("01057"),
             name: "Hot Streak".to_owned(),
             traits: vec!["Fortune".to_owned()],
             text: Some("Gain 10 resources.".to_owned()),
@@ -657,7 +658,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(3), xp: Some(4), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01058".to_owned(),
+            code: CardCode::from_static("01058"),
             name: "Forbidden Knowledge".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Uses (4 secrets). If Forbidden Knowledge has no secrets, discard it.\n[fast] Exhaust Forbidden Knowledge and take 1 horror: Move 1 secret from Forbidden Knowledge to your resource pool, as a resource.".to_owned()),
@@ -668,7 +669,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(0), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Secrets, count: 4, discard_when_empty: true }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01059".to_owned(),
+            code: CardCode::from_static("01059"),
             name: "Holy Rosary".to_owned(),
             traits: vec!["Item".to_owned(), "Charm".to_owned()],
             text: Some("You get +1 [willpower].".to_owned()),
@@ -679,7 +680,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(2), xp: Some(0), slots: vec![Slot::Accessory], health: None, sanity: Some(2), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01060".to_owned(),
+            code: CardCode::from_static("01060"),
             name: "Shrivelling".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Uses (4 charges).\n[action] Spend 1 charge: <b>Fight.</b> This attack uses [willpower] instead of [combat] and deals +1 damage. If a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during this attack, take 1 horror.".to_owned()),
@@ -690,7 +691,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(3), xp: Some(0), slots: vec![Slot::Arcane], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01061".to_owned(),
+            code: CardCode::from_static("01061"),
             name: "Scrying".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Uses (3 charges).\n[action] Exhaust Scrying and spend 1 charge: Look at the top 3 cards of any investigator's deck or the encounter deck. Return them to the top of that deck in any order.".to_owned()),
@@ -701,7 +702,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(1), xp: Some(0), slots: vec![Slot::Arcane], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01062".to_owned(),
+            code: CardCode::from_static("01062"),
             name: "Arcane Studies".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("[fast] Spend 1 resource: You get +1 [willpower] for this skill test.\n[fast] Spend 1 resource: You get +1 [intellect] for this skill test.".to_owned()),
@@ -712,7 +713,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(2), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01063".to_owned(),
+            code: CardCode::from_static("01063"),
             name: "Arcane Initiate".to_owned(),
             traits: vec!["Ally".to_owned(), "Sorcerer".to_owned()],
             text: Some("<b>Forced</b> - After Arcane Initiate enters play: Place 1 doom on it.\n[fast] Exhaust Arcane Initiate: Search the top 3 cards of your deck for a [[Spell]] card and draw it. Shuffle your deck.".to_owned()),
@@ -723,7 +724,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(1), xp: Some(0), slots: vec![Slot::Ally], health: Some(1), sanity: Some(2), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01064".to_owned(),
+            code: CardCode::from_static("01064"),
             name: "Drawn to the Flame".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("Draw the top card of the encounter deck. Then, discover 2 clues at your location.".to_owned()),
@@ -734,7 +735,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(0), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01065".to_owned(),
+            code: CardCode::from_static("01065"),
             name: "Ward of Protection".to_owned(),
             traits: vec!["Spell".to_owned(), "Spirit".to_owned()],
             text: Some("Fast. Play when you draw a non-weakness treachery card.\nCancel that card's revelation effect. Then, take 1 horror.".to_owned()),
@@ -745,7 +746,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01066".to_owned(),
+            code: CardCode::from_static("01066"),
             name: "Blinding Light".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("<b>Evade.</b> This evasion attempt uses [willpower] instead of [agility]. If you succeed, deal 1 damage to the enemy just evaded. If a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during this evasion attempt, lose 1 action this turn.".to_owned()),
@@ -756,7 +757,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(2), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01067".to_owned(),
+            code: CardCode::from_static("01067"),
             name: "Fearless".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("If this skill test is successful, heal 1 horror.".to_owned()),
@@ -767,7 +768,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Mystic, xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01068".to_owned(),
+            code: CardCode::from_static("01068"),
             name: "Mind Wipe".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Fast. Play after a phase begins.\nChoose a non-[[Elite]] enemy at your location. Treat the chosen enemy's printed text box as if it were blank (except for [[Traits]]) until the end of the phase.".to_owned()),
@@ -778,7 +779,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(1), xp: Some(1), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01069".to_owned(),
+            code: CardCode::from_static("01069"),
             name: "Blinding Light".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("<b>Evade.</b> This evasion attempt uses [willpower] instead of [agility]. If you succeed, deal 2 damage to the enemy just evaded. If a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during this evasion attempt, lose 1 action this turn and take 1 horror.".to_owned()),
@@ -789,7 +790,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(1), xp: Some(2), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01070".to_owned(),
+            code: CardCode::from_static("01070"),
             name: "Book of Shadows".to_owned(),
             traits: vec!["Item".to_owned(), "Tome".to_owned()],
             text: Some("You have 1 additional arcane slot.\n[action] Exhaust Book of Shadows: Add 1 charge to a [[Spell]] asset you control.".to_owned()),
@@ -800,7 +801,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(4), xp: Some(3), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01071".to_owned(),
+            code: CardCode::from_static("01071"),
             name: "Grotesque Statue".to_owned(),
             traits: vec!["Item".to_owned(), "Relic".to_owned()],
             text: Some("Uses (4 charges). If Grotesque Statue has no charges, discard it.\n[reaction] When you would reveal a chaos token, spend 1 charge: Reveal 2 chaos tokens instead of 1. Choose 1 of those tokens to resolve, and ignore the other.".to_owned()),
@@ -811,7 +812,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(2), xp: Some(4), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 4, discard_when_empty: true }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01072".to_owned(),
+            code: CardCode::from_static("01072"),
             name: "Leather Coat".to_owned(),
             traits: vec!["Item".to_owned(), "Armor".to_owned()],
             text: None,
@@ -822,7 +823,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(0), xp: Some(0), slots: vec![Slot::Body], health: Some(2), sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01073".to_owned(),
+            code: CardCode::from_static("01073"),
             name: "Scavenging".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("[reaction] After you successfully investigate by 2 or more, exhaust Scavenging: Choose an [[Item]] card in your discard pile and add it to your hand.".to_owned()),
@@ -833,7 +834,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(1), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01074".to_owned(),
+            code: CardCode::from_static("01074"),
             name: "Baseball Bat".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Melee".to_owned()],
             text: Some("[action]: <b>Fight.</b> You get +2 [combat] for this attack. This attack deals +1 damage. If a [skull] or [auto_fail] symbol is revealed during this attack, discard Baseball Bat after the attack resolves.".to_owned()),
@@ -844,7 +845,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(2), xp: Some(0), slots: vec![Slot::Hand, Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01075".to_owned(),
+            code: CardCode::from_static("01075"),
             name: "Rabbit's Foot".to_owned(),
             traits: vec!["Item".to_owned(), "Charm".to_owned()],
             text: Some("[reaction] After you fail a skill test, exhaust Rabbit's Foot: Draw 1 card.".to_owned()),
@@ -855,7 +856,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(1), xp: Some(0), slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01076".to_owned(),
+            code: CardCode::from_static("01076"),
             name: "Stray Cat".to_owned(),
             traits: vec!["Ally".to_owned(), "Creature".to_owned()],
             text: Some("[fast] Discard Stray Cat: Automatically evade a non-[[Elite]] enemy at your location.".to_owned()),
@@ -866,7 +867,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(1), xp: Some(0), slots: vec![Slot::Ally], health: Some(1), sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01077".to_owned(),
+            code: CardCode::from_static("01077"),
             name: "Dig Deep".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("[fast] Spend 1 resource: You get +1 [willpower] for this skill test.\n[fast] Spend 1 resource: You get +1 [agility] for this skill test.".to_owned()),
@@ -877,7 +878,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(2), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01078".to_owned(),
+            code: CardCode::from_static("01078"),
             name: "Cunning Distraction".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("<b>Evade.</b> Automatically evade all enemies at your location.".to_owned()),
@@ -888,7 +889,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(5), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01079".to_owned(),
+            code: CardCode::from_static("01079"),
             name: "\"Look what I found!\"".to_owned(),
             traits: vec!["Fortune".to_owned()],
             text: Some("Fast. Play after you fail a skill test by 2 or less while investigating.\nDiscover 2 clues in your location.".to_owned()),
@@ -899,7 +900,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(2), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 2, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01080".to_owned(),
+            code: CardCode::from_static("01080"),
             name: "Lucky!".to_owned(),
             traits: vec!["Fortune".to_owned()],
             text: Some("Fast. Play when you would fail a skill test.\nGet +2 to your skill value for that test.".to_owned()),
@@ -910,7 +911,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01081".to_owned(),
+            code: CardCode::from_static("01081"),
             name: "Survival Instinct".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("If this skill test is successful during an evasion attempt, the evading investigator may immediately disengage from each other enemy engaged with him or her, and may move to a connecting location.".to_owned()),
@@ -921,7 +922,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Survivor, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01082".to_owned(),
+            code: CardCode::from_static("01082"),
             name: "Aquinnah".to_owned(),
             traits: vec!["Ally".to_owned()],
             text: Some("[reaction] When an enemy attacks you, exhaust Aquinnah and deal 1 horror to her: Deal that enemy's damage to another enemy at your location, instead. (You still take horror dealt by the attack.)".to_owned()),
@@ -932,7 +933,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(5), xp: Some(1), slots: vec![Slot::Ally], health: Some(1), sanity: Some(4), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01083".to_owned(),
+            code: CardCode::from_static("01083"),
             name: "Close Call".to_owned(),
             traits: vec!["Fortune".to_owned()],
             text: Some("Fast. Play after a non-weakness, non-[[Elite]] enemy at your location is evaded.\nShuffle that enemy into the encounter deck.".to_owned()),
@@ -943,7 +944,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(2), xp: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01084".to_owned(),
+            code: CardCode::from_static("01084"),
             name: "Lucky!".to_owned(),
             traits: vec!["Fortune".to_owned()],
             text: Some("Fast. Play when you would fail a skill test.\nGet +2 to your skill value for that test. Draw 1 card.".to_owned()),
@@ -954,7 +955,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(1), xp: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01085".to_owned(),
+            code: CardCode::from_static("01085"),
             name: "Will to Survive".to_owned(),
             traits: vec!["Spirit".to_owned()],
             text: Some("Fast. Play only during your turn.\nUntil the end of your turn, do not reveal chaos tokens for any skill tests you perform.".to_owned()),
@@ -965,7 +966,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(4), xp: Some(3), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 1 }, is_fast: true, deck_limit: 2, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "01086".to_owned(),
+            code: CardCode::from_static("01086"),
             name: "Knife".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Melee".to_owned()],
             text: Some("[action]: <b>Fight.</b> You get +1 [combat] for this attack.\n[action] Discard Knife: <b>Fight.</b> You get +2 [combat] for this attack. This attack deals +1 damage.".to_owned()),
@@ -976,7 +977,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(1), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01087".to_owned(),
+            code: CardCode::from_static("01087"),
             name: "Flashlight".to_owned(),
             traits: vec!["Item".to_owned(), "Tool".to_owned()],
             text: Some("Uses (3 supplies).\n[action] Spend 1 supply: <b>Investigate.</b> Your location gets -2 shroud for this investigation.".to_owned()),
@@ -987,7 +988,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Supplies, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01088".to_owned(),
+            code: CardCode::from_static("01088"),
             name: "Emergency Cache".to_owned(),
             traits: vec!["Supply".to_owned()],
             text: Some("Gain 3 resources.".to_owned()),
@@ -998,7 +999,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Neutral, cost: Some(0), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01089".to_owned(),
+            code: CardCode::from_static("01089"),
             name: "Guts".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("Max 1 committed per skill test.\nIf this test is successful, draw 1 card.".to_owned()),
@@ -1009,7 +1010,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Neutral, xp: Some(0), skill_icons: SkillIcons { willpower: 2, intellect: 0, combat: 0, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: Some(1), commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01090".to_owned(),
+            code: CardCode::from_static("01090"),
             name: "Perception".to_owned(),
             traits: vec!["Practiced".to_owned()],
             text: Some("Max 1 committed per skill test.\nIf this test is successful, draw 1 card.".to_owned()),
@@ -1020,7 +1021,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Neutral, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 2, combat: 0, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: Some(1), commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01091".to_owned(),
+            code: CardCode::from_static("01091"),
             name: "Overpower".to_owned(),
             traits: vec!["Practiced".to_owned()],
             text: Some("Max 1 committed per skill test.\nIf this test is successful, draw 1 card.".to_owned()),
@@ -1031,7 +1032,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Neutral, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 2, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: Some(1), commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01092".to_owned(),
+            code: CardCode::from_static("01092"),
             name: "Manual Dexterity".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("Max 1 committed per skill test.\nIf this test is successful, draw 1 card.".to_owned()),
@@ -1042,7 +1043,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Neutral, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 2, wild: 0 }, deck_limit: 2, commit_limit: Some(1), commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01093".to_owned(),
+            code: CardCode::from_static("01093"),
             name: "Unexpected Courage".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("Max 1 committed per skill test.".to_owned()),
@@ -1053,7 +1054,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Neutral, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 2 }, deck_limit: 2, commit_limit: Some(1), commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "01094".to_owned(),
+            code: CardCode::from_static("01094"),
             name: "Bulletproof Vest".to_owned(),
             traits: vec!["Item".to_owned(), "Armor".to_owned()],
             text: None,
@@ -1064,7 +1065,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: Some(3), slots: vec![Slot::Body], health: Some(4), sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01095".to_owned(),
+            code: CardCode::from_static("01095"),
             name: "Elder Sign Amulet".to_owned(),
             traits: vec!["Item".to_owned(), "Relic".to_owned()],
             text: None,
@@ -1075,7 +1076,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: Some(3), slots: vec![Slot::Accessory], health: None, sanity: Some(4), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01096".to_owned(),
+            code: CardCode::from_static("01096"),
             name: "Amnesia".to_owned(),
             traits: vec!["Madness".to_owned()],
             text: Some("<b>Revelation</b> - Choose and discard all but 1 card from your hand.".to_owned()),
@@ -1086,7 +1087,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01097".to_owned(),
+            code: CardCode::from_static("01097"),
             name: "Paranoia".to_owned(),
             traits: vec!["Madness".to_owned()],
             text: Some("<b>Revelation</b> - Discard all your resources.".to_owned()),
@@ -1097,7 +1098,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01098".to_owned(),
+            code: CardCode::from_static("01098"),
             name: "Haunted".to_owned(),
             traits: vec!["Curse".to_owned()],
             text: Some("<b>Revelation</b> - Add Haunted to your threat area.\nYou get -1 to each of your skills.\n[action] [action]: Discard Haunted.".to_owned()),
@@ -1108,7 +1109,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "01099".to_owned(),
+            code: CardCode::from_static("01099"),
             name: "Psychosis".to_owned(),
             traits: vec!["Madness".to_owned()],
             text: Some("<b>Revelation</b> - Add Psychosis to your threat area.\n<b>Forced</b> - After you take 1 or more horror: Take 1 direct damage.\n[action] [action]: Discard Psychosis.".to_owned()),
@@ -1119,7 +1120,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "01100".to_owned(),
+            code: CardCode::from_static("01100"),
             name: "Hypochondria".to_owned(),
             traits: vec!["Madness".to_owned()],
             text: Some("<b>Revelation</b> - Add Hypochondria to your threat area.\n<b>Forced</b> - After you take 1 or more damage: Take 1 direct horror.\n[action] [action]: Discard Hypochondria.".to_owned()),
@@ -1130,7 +1131,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "01101".to_owned(),
+            code: CardCode::from_static("01101"),
             name: "Mob Enforcer".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Criminal".to_owned()],
             text: Some("<b>Prey</b> - Bearer only.\nHunter.\n[action] Spend 4 resources: <b>Parley.</b> Discard Mob Enforcer.".to_owned()),
@@ -1141,7 +1142,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 3, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::BearerOnly, quantity: 1 },
         },
         CardMetadata {
-            code: "01102".to_owned(),
+            code: CardCode::from_static("01102"),
             name: "Silver Twilight Acolyte".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned(), "Silver Twilight".to_owned()],
             text: Some("<b>Prey</b> - Bearer only.\nHunter.\n<b>Forced</b> - After Silver Twilight Acolyte attacks: Place 1 doom on the current agenda.".to_owned()),
@@ -1152,7 +1153,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 2, evade: 3, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::BearerOnly, quantity: 1 },
         },
         CardMetadata {
-            code: "01103".to_owned(),
+            code: CardCode::from_static("01103"),
             name: "Stubborn Detective".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Detective".to_owned()],
             text: Some("<b>Prey</b> - Bearer only.\nHunter.\nWhile Stubborn Detective is at your location, treat your investigator as if his or her printed text box were blank (except for [[Traits]]).".to_owned()),
@@ -1163,7 +1164,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::BearerOnly, quantity: 1 },
         },
         CardMetadata {
-            code: "01105".to_owned(),
+            code: CardCode::from_static("01105"),
             name: "What's Going On?!".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -1174,7 +1175,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 3 },
         },
         CardMetadata {
-            code: "01106".to_owned(),
+            code: CardCode::from_static("01106"),
             name: "Rise of the Ghouls".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -1185,7 +1186,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 7 },
         },
         CardMetadata {
-            code: "01107".to_owned(),
+            code: CardCode::from_static("01107"),
             name: "They're Getting Out!".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - At the end of the enemy phase: Each unengaged [[Ghoul]] enemy moves 1 location towards the Parlor.\n<b>Forced</b> - At the end of the round: Place 1 doom on this agenda for each [[Ghoul]] enemy in the Hallway or Parlor.".to_owned()),
@@ -1196,7 +1197,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 10 },
         },
         CardMetadata {
-            code: "01108".to_owned(),
+            code: CardCode::from_static("01108"),
             name: "Trapped".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -1207,7 +1208,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(2)), victory: None },
         },
         CardMetadata {
-            code: "01109".to_owned(),
+            code: CardCode::from_static("01109"),
             name: "The Barrier".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - When the round ends, investigators in the hallway may, as a group, spend the requisite number of clues to advance.".to_owned()),
@@ -1218,7 +1219,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(3)), victory: None },
         },
         CardMetadata {
-            code: "01110".to_owned(),
+            code: CardCode::from_static("01110"),
             name: "What Have You Done?".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - If the Ghoul Priest is Defeated, advance.".to_owned()),
@@ -1229,7 +1230,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "01111".to_owned(),
+            code: CardCode::from_static("01111"),
             name: "Study".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -1240,7 +1241,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "01112".to_owned(),
+            code: CardCode::from_static("01112"),
             name: "Hallway".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -1251,7 +1252,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "01113".to_owned(),
+            code: CardCode::from_static("01113"),
             name: "Attic".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - After you enter the Attic: Take 1 horror.".to_owned()),
@@ -1262,7 +1263,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "01114".to_owned(),
+            code: CardCode::from_static("01114"),
             name: "Cellar".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - After you enter the Cellar: Take 1 damage.".to_owned()),
@@ -1273,7 +1274,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "01115".to_owned(),
+            code: CardCode::from_static("01115"),
             name: "Parlor".to_owned(),
             traits: Vec::new(),
             text: Some("[action] <b>Resign.</b> \"This is too much for me!\" You run out the front door, fleeing in panic.\nWhile Lita Chantler is not controlled by a player, she gains: \"[action]: <b>Parley.</b> Test [intellect] (4). If you succeed, take control of Lita Chantler.\"".to_owned()),
@@ -1284,7 +1285,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "01116".to_owned(),
+            code: CardCode::from_static("01116"),
             name: "Ghoul Priest".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Monster".to_owned(), "Ghoul".to_owned(), "Elite".to_owned()],
             text: Some("<b>Prey</b> - Highest [combat].\nHunter. Retaliate.".to_owned()),
@@ -1295,7 +1296,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 4, damage: 2, horror: 2, health: Some(HealthValue::PerInvestigator(5)), victory: Some(2), spawn: None, surge: false, peril: false, hunter: true, retaliate: true, prey: Prey::Ranked { direction: PreyDirection::Highest, measure: PreyMeasure::Skill(SkillKind::Combat) }, quantity: 1 },
         },
         CardMetadata {
-            code: "01117".to_owned(),
+            code: CardCode::from_static("01117"),
             name: "Lita Chantler".to_owned(),
             traits: vec!["Ally".to_owned()],
             text: Some("While you control Lita Chantler, she gains:\n\"Each investigator at your location gets +1 [combat].\n[reaction] When an investigator at your location successfully attacks a [[Monster]] enemy: That investigator deals +1 damage.\"".to_owned()),
@@ -1306,7 +1307,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: vec![Slot::Ally], health: Some(3), sanity: Some(3), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "01118".to_owned(),
+            code: CardCode::from_static("01118"),
             name: "Flesh-Eater".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Monster".to_owned(), "Ghoul".to_owned()],
             text: Some("<b>Spawn</b> - Attic.".to_owned()),
@@ -1314,10 +1315,10 @@ pub fn all_cards() -> Vec<CardMetadata> {
             back_text: None,
             pack_code: "core".to_owned(),
             weakness: None,
-            kind: CardKind::Enemy { fight: 4, evade: 1, damage: 1, horror: 2, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific("01113".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 4, evade: 1, damage: 1, horror: 2, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01113")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01119".to_owned(),
+            code: CardCode::from_static("01119"),
             name: "Icy Ghoul".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Monster".to_owned(), "Ghoul".to_owned()],
             text: Some("<b>Spawn</b> - Cellar.".to_owned()),
@@ -1325,10 +1326,10 @@ pub fn all_cards() -> Vec<CardMetadata> {
             back_text: None,
             pack_code: "core".to_owned(),
             weakness: None,
-            kind: CardKind::Enemy { fight: 3, evade: 4, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific("01114".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 3, evade: 4, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01114")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01121a".to_owned(),
+            code: CardCode::from_static("01121a"),
             name: "Predator or Prey?".to_owned(),
             traits: Vec::new(),
             text: Some("[action]: <b>Resign.</b> You don't want to risk taking too long, so you head to safety with the information you've gathered.".to_owned()),
@@ -1339,7 +1340,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 6 },
         },
         CardMetadata {
-            code: "01121b".to_owned(),
+            code: CardCode::from_static("01121b"),
             name: "The Masked Hunter".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned(), "Elite".to_owned()],
             text: Some("<b>Spawn</b> - Engaged with Prey.\n<b>Prey</b> - Most clues.\nHunter.\nThe Masked Hunter gets +2 health per investigator.\nWhile you are engaged with The Masked Hunter, you cannot discover or spend clues.".to_owned()),
@@ -1350,7 +1351,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(2), spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Engaged with Prey".to_owned()) }), surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01122".to_owned(),
+            code: CardCode::from_static("01122"),
             name: "Time Is Running Short".to_owned(),
             traits: Vec::new(),
             text: Some("[action]: <b>Resign.</b> You don't want to risk taking too long, so you head to safety with the information you've gathered.".to_owned()),
@@ -1361,7 +1362,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 8 },
         },
         CardMetadata {
-            code: "01123".to_owned(),
+            code: CardCode::from_static("01123"),
             name: "Uncovering the Conspiracy".to_owned(),
             traits: Vec::new(),
             text: Some("[action] The investigators spend 2 clues per investigator, as a group: Draw the top card of the Cultist\u{a0}deck.\n<b>Objective</b> - Find as many unique [[Cultist]] enemies as you can and add them to the victory display. If there are 6 unique [[Cultist]] enemies in the victory display, advance. (Note: Not all 6 of them are in the Cultist deck.)".to_owned()),
@@ -1372,7 +1373,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "01124".to_owned(),
+            code: CardCode::from_static("01124"),
             name: "Your House".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("<b>Forced</b> - When the Ghoul Priest spawns: Spawn it here instead of at its normal location.\n[action]: Draw 1 card and gain 1 resource. (Limit once per turn.)".to_owned()),
@@ -1383,7 +1384,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01125".to_owned(),
+            code: CardCode::from_static("01125"),
             name: "Rivertown".to_owned(),
             traits: vec!["Arkham".to_owned(), "Central".to_owned()],
             text: None,
@@ -1394,7 +1395,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01126".to_owned(),
+            code: CardCode::from_static("01126"),
             name: "Southside".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("[action]: Draw 3 cards. (Limit once per game.)".to_owned()),
@@ -1405,7 +1406,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01127".to_owned(),
+            code: CardCode::from_static("01127"),
             name: "Southside".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("[action]: Search your deck for an [[Ally]] asset and add it to your hand. Shuffle your deck. (Limit once per game.)".to_owned()),
@@ -1416,7 +1417,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01128".to_owned(),
+            code: CardCode::from_static("01128"),
             name: "St. Mary's Hospital".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("[action]: Heal 3 damage. (Limit once per game.)".to_owned()),
@@ -1427,7 +1428,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01129".to_owned(),
+            code: CardCode::from_static("01129"),
             name: "Miskatonic University".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("[action]: Search the top 6 cards of your deck for a [[Tome]] or [[Spell]] card and add it to your hand. Shuffle your deck.".to_owned()),
@@ -1438,7 +1439,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "01130".to_owned(),
+            code: CardCode::from_static("01130"),
             name: "Downtown".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("[action]: Gain 3 resources. (Limit once per game.)".to_owned()),
@@ -1449,7 +1450,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01131".to_owned(),
+            code: CardCode::from_static("01131"),
             name: "Downtown".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("[action]: Heal 3 horror. (Limit once per game.)".to_owned()),
@@ -1460,7 +1461,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "01132".to_owned(),
+            code: CardCode::from_static("01132"),
             name: "Easttown".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("While you are in Easttown, reduce the cost of each [[Ally]] asset you play by 2.".to_owned()),
@@ -1471,7 +1472,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01133".to_owned(),
+            code: CardCode::from_static("01133"),
             name: "Graveyard".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("<b>Forced</b> - After you enter the Graveyard: Test [willpower] (3). If you fail, you must either take 2 horror or move to Rivertown.".to_owned()),
@@ -1482,7 +1483,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "01134".to_owned(),
+            code: CardCode::from_static("01134"),
             name: "Northside".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("[action] Spend 5 resources: Gain 2 clues from the token pool. (Group limit once per game.)".to_owned()),
@@ -1493,7 +1494,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "01135".to_owned(),
+            code: CardCode::from_static("01135"),
             name: "Hunting Shadow".to_owned(),
             traits: vec!["Curse".to_owned()],
             text: Some("Peril.\n<b>Revelation</b> - You must either (choose one): Spend 1 clue or take 2 damage.".to_owned()),
@@ -1504,7 +1505,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "01136".to_owned(),
+            code: CardCode::from_static("01136"),
             name: "False Lead".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Revelation</b> - If you have no clues, False Lead gains surge. If you have 1 or more clues, test [intellect] (4). For each point you fail by, place 1 of your clues on your location.".to_owned()),
@@ -1515,7 +1516,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01137".to_owned(),
+            code: CardCode::from_static("01137"),
             name: "\"Wolf-Man\" Drew".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned()],
             text: Some("<b>Spawn</b> - Downtown.\n<b>Forced</b> - When \"Wolf-Man\" Drew attacks: Heal 1 damage from him.".to_owned()),
@@ -1523,10 +1524,10 @@ pub fn all_cards() -> Vec<CardMetadata> {
             back_text: None,
             pack_code: "core".to_owned(),
             weakness: None,
-            kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 0, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific("01131".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 0, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01131")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01138".to_owned(),
+            code: CardCode::from_static("01138"),
             name: "Herman Collins".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned()],
             text: Some("<b>Spawn</b> - Graveyard.\n[action] Choose and discard 4 cards from your hand: <b>Parley.</b> Add Herman Collins to the victory display.".to_owned()),
@@ -1534,10 +1535,10 @@ pub fn all_cards() -> Vec<CardMetadata> {
             back_text: None,
             pack_code: "core".to_owned(),
             weakness: None,
-            kind: CardKind::Enemy { fight: 3, evade: 4, damage: 1, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific("01133".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 3, evade: 4, damage: 1, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01133")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01139".to_owned(),
+            code: CardCode::from_static("01139"),
             name: "Peter Warren".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned()],
             text: Some("<b>Spawn</b> - Miskatonic University.\n[action] Spend 2 clues: <b>Parley.</b> Add Peter Warren to the victory display.".to_owned()),
@@ -1545,10 +1546,10 @@ pub fn all_cards() -> Vec<CardMetadata> {
             back_text: None,
             pack_code: "core".to_owned(),
             weakness: None,
-            kind: CardKind::Enemy { fight: 2, evade: 3, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific("01129".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 2, evade: 3, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01129")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01140".to_owned(),
+            code: CardCode::from_static("01140"),
             name: "Victoria Devereux".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned()],
             text: Some("<b>Spawn</b> - Northside.\n[action] Spend 5 resources: <b>Parley.</b> Add Victoria Devereux to the victory display.".to_owned()),
@@ -1556,10 +1557,10 @@ pub fn all_cards() -> Vec<CardMetadata> {
             back_text: None,
             pack_code: "core".to_owned(),
             weakness: None,
-            kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific("01134".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01134")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01141".to_owned(),
+            code: CardCode::from_static("01141"),
             name: "Ruth Turner".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned()],
             text: Some("<b>Spawn</b> - St. Mary's Hospital.\n<b>Forced</b> - After Ruth Turner is evaded: Add her to the victory display.".to_owned()),
@@ -1570,7 +1571,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 2, evade: 5, damage: 1, horror: 0, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Unrepresented("St".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01143".to_owned(),
+            code: CardCode::from_static("01143"),
             name: "The Arkham Woods".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -1581,7 +1582,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 4 },
         },
         CardMetadata {
-            code: "01144".to_owned(),
+            code: CardCode::from_static("01144"),
             name: "The Ritual Begins".to_owned(),
             traits: Vec::new(),
             text: Some("Each enemy gets +1 fight and +1 evade.".to_owned()),
@@ -1592,7 +1593,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 5 },
         },
         CardMetadata {
-            code: "01145".to_owned(),
+            code: CardCode::from_static("01145"),
             name: "Vengeance Awaits".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - When this agenda advances:\n- If the investigators are at Act 1, put the set-aside Ritual Site into play and spawn the set-aside Umôrdhoth there.\n- If the investigators are at Act 2 or 3, discard all enemies at the Ritual Site and spawn the set-aside Umôrdhoth there.".to_owned()),
@@ -1603,7 +1604,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 5 },
         },
         CardMetadata {
-            code: "01146".to_owned(),
+            code: CardCode::from_static("01146"),
             name: "Investigating the Trail".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -1614,7 +1615,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(3)), victory: None },
         },
         CardMetadata {
-            code: "01147".to_owned(),
+            code: CardCode::from_static("01147"),
             name: "Into the Darkness".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - If an investigator enters the Ritual Site, advance.".to_owned()),
@@ -1625,7 +1626,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "01148".to_owned(),
+            code: CardCode::from_static("01148"),
             name: "Disrupting the Ritual".to_owned(),
             traits: Vec::new(),
             text: Some("[action] Spend 1 clue: Test [willpower] (3) or [agility] (3). If you succeed, place 1 clue on this Act.\n<b>Objective</b> - If there are 2 clues per investigator on this Act, advance.".to_owned()),
@@ -1636,7 +1637,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "01149".to_owned(),
+            code: CardCode::from_static("01149"),
             name: "Main Path".to_owned(),
             traits: vec!["Woods".to_owned()],
             text: Some("The Main Path is connected to each other [[Woods]] location.\n[action]: <b>Resign.</b> \"There's nothing we can do to stop them!\" You flee from the woods, leaving Arkham to its grisly fate.".to_owned()),
@@ -1647,7 +1648,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "01150".to_owned(),
+            code: CardCode::from_static("01150"),
             name: "Arkham Woods".to_owned(),
             traits: vec!["Woods".to_owned()],
             text: Some("<b>Forced</b> - After you enter this location: Test [willpower] (4). If you fail, take 1 horror and 1 damage.".to_owned()),
@@ -1658,7 +1659,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01151".to_owned(),
+            code: CardCode::from_static("01151"),
             name: "Arkham Woods".to_owned(),
             traits: vec!["Woods".to_owned()],
             text: Some("<b>Forced</b> - When you move out of this location: Test [intellect] (3). If you fail, cancel the effects of the move.".to_owned()),
@@ -1669,7 +1670,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01152".to_owned(),
+            code: CardCode::from_static("01152"),
             name: "Arkham Woods".to_owned(),
             traits: vec!["Woods".to_owned()],
             text: Some("This location is investigated using [willpower] instead of the skill indicated by the investigation attempt.".to_owned()),
@@ -1680,7 +1681,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01153".to_owned(),
+            code: CardCode::from_static("01153"),
             name: "Arkham Woods".to_owned(),
             traits: vec!["Woods".to_owned()],
             text: Some("This location is investigated using [agility] instead of the skill indicated by the investigation attempt.".to_owned()),
@@ -1691,7 +1692,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01154".to_owned(),
+            code: CardCode::from_static("01154"),
             name: "Arkham Woods".to_owned(),
             traits: vec!["Woods".to_owned()],
             text: Some("This location is investigated using [combat] instead of the skill indicated by the investigation attempt.".to_owned()),
@@ -1702,7 +1703,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "01155".to_owned(),
+            code: CardCode::from_static("01155"),
             name: "Arkham Woods".to_owned(),
             traits: vec!["Woods".to_owned()],
             text: Some("[action]: Heal 1 damage or heal 1 horror. (Limit once per turn.)".to_owned()),
@@ -1713,7 +1714,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "01156".to_owned(),
+            code: CardCode::from_static("01156"),
             name: "Ritual Site".to_owned(),
             traits: vec!["Cave".to_owned()],
             text: Some("<b>Forced</b> - At the end of the round, if there are fewer than 2 clues per investigator on Ritual Site: Add clues to it until it has 2 clues per investigator on it.".to_owned()),
@@ -1724,7 +1725,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "01157".to_owned(),
+            code: CardCode::from_static("01157"),
             name: "Umôrdhoth".to_owned(),
             traits: vec!["Ancient One".to_owned(), "Elite".to_owned()],
             text: Some("Hunter. Massive.\nUmôrdhoth gets +4 health per investigator.\n<b>Forced</b> - At the end of each investigator's turn: Ready Umôrdhoth.\n[action] If you control Lita Chantler: \"It's only after her!\" You throw Lita to Umôrdhoth in order to spare your lives. <b>(→R3)</b>".to_owned()),
@@ -1735,7 +1736,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 5, evade: 6, damage: 3, horror: 3, health: Some(HealthValue::Fixed(6)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01158".to_owned(),
+            code: CardCode::from_static("01158"),
             name: "Umôrdhoth's Wrath".to_owned(),
             traits: vec!["Curse".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (5). For each point you fail by, you must either (choose one): Choose and discard a card from your hand, or take 1 damage and 1 horror.".to_owned()),
@@ -1746,7 +1747,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01159".to_owned(),
+            code: CardCode::from_static("01159"),
             name: "Swarm of Rats".to_owned(),
             traits: vec!["Creature".to_owned()],
             text: Some("Hunter.".to_owned()),
@@ -1757,7 +1758,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 1, evade: 3, damage: 1, horror: 0, health: Some(HealthValue::Fixed(1)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
-            code: "01160".to_owned(),
+            code: CardCode::from_static("01160"),
             name: "Ghoul Minion".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Monster".to_owned(), "Ghoul".to_owned()],
             text: None,
@@ -1768,7 +1769,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 2, evade: 2, damage: 1, horror: 1, health: Some(HealthValue::Fixed(2)), victory: None, spawn: None, surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
-            code: "01161".to_owned(),
+            code: CardCode::from_static("01161"),
             name: "Ravenous Ghoul".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Monster".to_owned(), "Ghoul".to_owned()],
             text: Some("<b>Prey</b> - Lowest remaining health.".to_owned()),
@@ -1779,7 +1780,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 3, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: None, surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Ranked { direction: PreyDirection::Lowest, measure: PreyMeasure::RemainingHealth }, quantity: 1 },
         },
         CardMetadata {
-            code: "01162".to_owned(),
+            code: CardCode::from_static("01162"),
             name: "Grasping Hands".to_owned(),
             traits: vec!["Hazard".to_owned()],
             text: Some("<b>Revelation</b> - Test [agility] (3). For each point you fail by, take 1 damage.".to_owned()),
@@ -1790,7 +1791,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "01163".to_owned(),
+            code: CardCode::from_static("01163"),
             name: "Rotting Remains".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (3). For each point you fail by, take 1 horror.".to_owned()),
@@ -1801,7 +1802,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "01164".to_owned(),
+            code: CardCode::from_static("01164"),
             name: "Frozen in Fear".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("<b>Revelation</b> - Put Frozen in Fear into play in your threat area.\nThe first time you perform one of the following actions (move, fight, or evade) each round, it costs 1 additional action.\n<b>Forced</b> - At the end of your turn: Test [willpower] (3). If you succeed, discard Frozen in Fear.".to_owned()),
@@ -1812,7 +1813,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01165".to_owned(),
+            code: CardCode::from_static("01165"),
             name: "Dissonant Voices".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("<b>Revelation</b> - Put Dissonant Voices into play in your threat area.\nYou cannot play assets or events.\n<b>Forced</b> - At the end of the round: Discard Dissonant Voices.".to_owned()),
@@ -1823,7 +1824,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01166".to_owned(),
+            code: CardCode::from_static("01166"),
             name: "Ancient Evils".to_owned(),
             traits: vec!["Omen".to_owned()],
             text: Some("<b>Revelation</b> - Place 1 doom on the current agenda. This effect can cause the current agenda to advance.".to_owned()),
@@ -1834,7 +1835,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "01167".to_owned(),
+            code: CardCode::from_static("01167"),
             name: "Crypt Chill".to_owned(),
             traits: vec!["Hazard".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (4). If you fail, choose and discard 1 asset you control (if you cannot, take 2 damage instead).".to_owned()),
@@ -1845,7 +1846,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01168".to_owned(),
+            code: CardCode::from_static("01168"),
             name: "Obscuring Fog".to_owned(),
             traits: vec!["Hazard".to_owned()],
             text: Some("<b>Revelation</b> - Attach to your location. Limit 1 per location.\nAttached location gets +2 shroud.\n<b>Forced</b> - After attached location is successfully investigated: Discard Obscuring Fog.".to_owned()),
@@ -1856,7 +1857,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01169".to_owned(),
+            code: CardCode::from_static("01169"),
             name: "Acolyte".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned()],
             text: Some("<b>Spawn</b> - Any empty location.\n<b>Forced</b> - After Acolyte enters play: Place 1 doom on it.".to_owned()),
@@ -1867,7 +1868,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(1)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Any empty location".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
-            code: "01170".to_owned(),
+            code: CardCode::from_static("01170"),
             name: "Wizard of the Order".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Cultist".to_owned()],
             text: Some("<b>Spawn</b> - Any empty location.\nRetaliate.\n<b>Forced</b> - At the end of the mythos phase: Place 1 doom on Wizard of the Order.".to_owned()),
@@ -1878,7 +1879,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Any empty location".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01171".to_owned(),
+            code: CardCode::from_static("01171"),
             name: "Mysterious Chanting".to_owned(),
             traits: vec!["Hex".to_owned()],
             text: Some("<b>Revelation</b> - Place 2 doom on the nearest [[Cultist]] enemy. If there are no [[Cultist]] enemies in play, search the encounter deck and discard pile for a [[Cultist]] enemy and draw it. Shuffle the encounter deck.".to_owned()),
@@ -1889,7 +1890,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01172".to_owned(),
+            code: CardCode::from_static("01172"),
             name: "Hunting Nightgaunt".to_owned(),
             traits: vec!["Monster".to_owned(), "Nightgaunt".to_owned()],
             text: Some("Hunter.\nWhile attempting to evade Hunting Nightgaunt, double the negative modifier of each revealed chaos token.".to_owned()),
@@ -1900,7 +1901,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 1, damage: 1, horror: 1, health: Some(HealthValue::Fixed(4)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "01173".to_owned(),
+            code: CardCode::from_static("01173"),
             name: "On Wings of Darkness".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Revelation</b> - Test [agility] (4). If you fail, take 1 horror and 1 damage. Then, disengage with each non-[[Nightgaunt]] enemy engaged with you and move to a [[Central]] location.".to_owned()),
@@ -1911,7 +1912,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01174".to_owned(),
+            code: CardCode::from_static("01174"),
             name: "Locked Door".to_owned(),
             traits: vec!["Obstacle".to_owned()],
             text: Some("<b>Revelation</b> - Attach to the location in play with the most clues, and without a Locked Door attached.\nThe attached location cannot be investigated.\n[action]: Test [combat] (4) to break down the door or [agility] (4) to pick the lock. If you succeed, discard Locked Door.".to_owned()),
@@ -1922,7 +1923,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01175".to_owned(),
+            code: CardCode::from_static("01175"),
             name: "Screeching Byakhee".to_owned(),
             traits: vec!["Monster".to_owned(), "Byakhee".to_owned()],
             text: Some("<b>Prey</b> - Lowest remaining sanity.\nHunter.\nWhile engaged with an investigator with remaining sanity 4 or fewer, Screeching Byakhee gets +1 fight and +1 evade.".to_owned()),
@@ -1933,7 +1934,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 3, damage: 1, horror: 2, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "01176".to_owned(),
+            code: CardCode::from_static("01176"),
             name: "The Yellow Sign".to_owned(),
             traits: vec!["Omen".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (4). If you fail, take 2 horror and search your deck for a [[Madness]] weakness. Draw that card and shuffle your deck.".to_owned()),
@@ -1944,7 +1945,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01177".to_owned(),
+            code: CardCode::from_static("01177"),
             name: "Yithian Observer".to_owned(),
             traits: vec!["Monster".to_owned(), "Yithian".to_owned()],
             text: Some("<b>Prey</b> - Fewest cards in hand.\n<b>Forced</b> - When Yithian Observer attacks you: Discard 1 card at random from your hand. If you cannot, Yithian Observer deals +1 damage and +1 horror for this attack.".to_owned()),
@@ -1955,7 +1956,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 3, damage: 1, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: None, surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "01178".to_owned(),
+            code: CardCode::from_static("01178"),
             name: "Offer of Power".to_owned(),
             traits: vec!["Pact".to_owned()],
             text: Some("Peril.\n<b>Revelation</b> - You must either (choose one): draw 2 cards and place 2 doom on the current agenda (this effect can cause the current agenda to advance), or take 2 horror.".to_owned()),
@@ -1966,7 +1967,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "01179".to_owned(),
+            code: CardCode::from_static("01179"),
             name: "Relentless Dark Young".to_owned(),
             traits: vec!["Monster".to_owned(), "Dark Young".to_owned()],
             text: Some("<b>Prey</b> - Lowest [agility].\n<b>Forced</b> - At the end of the round: Heal 2 damage from Relentless Dark Young.".to_owned()),
@@ -1977,7 +1978,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 1, health: Some(HealthValue::Fixed(5)), victory: Some(1), spawn: None, surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "01180".to_owned(),
+            code: CardCode::from_static("01180"),
             name: "Goat Spawn".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Monster".to_owned()],
             text: Some("Hunter. Retaliate.\n<b>Forced</b> - When Goat Spawn is defeated: Each investigator at this location takes 1 horror.".to_owned()),
@@ -1988,7 +1989,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: true, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
-            code: "01181".to_owned(),
+            code: CardCode::from_static("01181"),
             name: "Young Deep One".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Monster".to_owned(), "Deep One".to_owned()],
             text: Some("<b>Prey</b> - Lowest [combat].\nHunter.\n<b>Forced</b> - After Young Deep One engages you: Take 1 horror.".to_owned()),
@@ -1999,7 +2000,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 3, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "01182".to_owned(),
+            code: CardCode::from_static("01182"),
             name: "Dreams of R'lyeh".to_owned(),
             traits: vec!["Omen".to_owned()],
             text: Some("<b>Revelation</b> - Put Dreams of R'lyeh into play in your threat area.\nYou get -1 [willpower] and -1 sanity.\n[action]: Test [willpower] (3). If you succeed, Discard Dreams of R'lyeh.".to_owned()),
@@ -2010,7 +2011,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02001".to_owned(),
+            code: CardCode::from_static("02001"),
             name: "Zoey Samaras".to_owned(),
             traits: vec!["Believer".to_owned(), "Hunter".to_owned()],
             text: Some("[reaction] After you become engaged with an enemy: Gain 1 resource.\n[elder_sign] effect: +1. If this skill test is successful during an attack, that attack deals +1 damage.".to_owned()),
@@ -2021,7 +2022,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Guardian, skills: Skills { willpower: 4, intellect: 2, combat: 4, agility: 2 }, health: 9, sanity: 6 },
         },
         CardMetadata {
-            code: "02002".to_owned(),
+            code: CardCode::from_static("02002"),
             name: "Rex Murphy".to_owned(),
             traits: vec!["Reporter".to_owned()],
             text: Some("[reaction] After you succeed at a skill test by 2 or more while investigating: Discover 1 clue at your location.\n[elder_sign] effect: +2. You may instead choose to automatically fail this skill test to draw 3 cards.".to_owned()),
@@ -2032,7 +2033,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Seeker, skills: Skills { willpower: 3, intellect: 4, combat: 2, agility: 3 }, health: 6, sanity: 9 },
         },
         CardMetadata {
-            code: "02003".to_owned(),
+            code: CardCode::from_static("02003"),
             name: "Jenny Barnes".to_owned(),
             traits: vec!["Drifter".to_owned()],
             text: Some("You collect 1 additional resource during each upkeep phase.\n[elder_sign] effect: +1 for each resource you have.".to_owned()),
@@ -2043,7 +2044,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Rogue, skills: Skills { willpower: 3, intellect: 3, combat: 3, agility: 3 }, health: 8, sanity: 7 },
         },
         CardMetadata {
-            code: "02004".to_owned(),
+            code: CardCode::from_static("02004"),
             name: "Jim Culver".to_owned(),
             traits: vec!["Performer".to_owned()],
             text: Some("Treat the modifier on [skull] tokens you reveal as \"0.\"\nAnytime you reveal a [elder_sign] token, you may choose to instead treat it as a [skull] token.\n[elder_sign] effect: +1.".to_owned()),
@@ -2054,7 +2055,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Mystic, skills: Skills { willpower: 4, intellect: 3, combat: 3, agility: 2 }, health: 7, sanity: 8 },
         },
         CardMetadata {
-            code: "02005".to_owned(),
+            code: CardCode::from_static("02005"),
             name: "\"Ashcan\" Pete".to_owned(),
             traits: vec!["Drifter".to_owned()],
             text: Some("You begin the game with Duke in play.\n[fast] Discard a card from your hand: Ready an asset you control. (Limit once per round.)\n[elder_sign] effect: +2. Ready Duke.".to_owned()),
@@ -2065,7 +2066,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Investigator { class: Class::Survivor, skills: Skills { willpower: 4, intellect: 2, combat: 2, agility: 3 }, health: 6, sanity: 5 },
         },
         CardMetadata {
-            code: "02006".to_owned(),
+            code: CardCode::from_static("02006"),
             name: "Zoey's Cross".to_owned(),
             traits: vec!["Item".to_owned(), "Charm".to_owned()],
             text: Some("Zoey Samaras deck only.\n[reaction] After an enemy becomes engaged with you, exhaust Zoey's Cross and spend 1 resource: Deal 1 damage to that enemy.".to_owned()),
@@ -2076,7 +2077,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(1), xp: None, slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 2, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02007".to_owned(),
+            code: CardCode::from_static("02007"),
             name: "Smite the Wicked".to_owned(),
             traits: vec!["Task".to_owned()],
             text: Some("<b>Revelation</b> - Discard cards from the top of the encounter deck until an enemy is discarded. Attach Smite the Wicked to that enemy and spawn it at the location farthest from you.\n<b>Forced</b> - When the game ends, if attached enemy is in play: Zoey Samaras suffers 1 mental trauma.".to_owned()),
@@ -2087,7 +2088,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "02008".to_owned(),
+            code: CardCode::from_static("02008"),
             name: "Search for the Truth".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("Rex Murphy deck only.\nDraw X cards, where X is the number of clues on Rex Murphy (to a maximum of 5).".to_owned()),
@@ -2098,7 +2099,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Neutral, cost: Some(1), xp: None, skill_icons: SkillIcons { willpower: 0, intellect: 2, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02009".to_owned(),
+            code: CardCode::from_static("02009"),
             name: "Rex's Curse".to_owned(),
             traits: vec!["Curse".to_owned()],
             text: Some("<b>Revelation</b> - Put Rex's Curse into play in your threat area.\n<b>Forced</b> - When you would succeed at a skill test: Return the revealed chaos token to the bag and reveal a new chaos token. If this effect causes you to fail the test, shuffle Rex's Curse into your deck. (Limit once per test.)".to_owned()),
@@ -2109,7 +2110,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "02010".to_owned(),
+            code: CardCode::from_static("02010"),
             name: "Jenny's Twin .45s".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned()],
             text: Some("Jenny Barnes deck only. Uses (X ammo).\n[action] Spend 1 ammo: <b>Fight.</b> You get +2 [combat] for this attack. This attack deals +1 damage.".to_owned()),
@@ -2120,7 +2121,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(-2), xp: None, slots: vec![Slot::Hand, Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 2, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02011".to_owned(),
+            code: CardCode::from_static("02011"),
             name: "Searching for Izzie".to_owned(),
             traits: vec!["Task".to_owned()],
             text: Some("<b>Revelation</b> - Attach Searching for Izzie to the location farthest from you.\n[action] [action]: <b>Investigate.</b> If you succeed, instead of discovering clues, discard Searching for Izzie.\n<b>Forced</b> - When the game ends, if Searching for Izzie is in play: Jenny Barnes suffers 1 mental trauma.".to_owned()),
@@ -2131,7 +2132,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "02012".to_owned(),
+            code: CardCode::from_static("02012"),
             name: "Jim's Trumpet".to_owned(),
             traits: vec!["Item".to_owned(), "Instrument".to_owned(), "Relic".to_owned()],
             text: Some("Jim Culver deck only.\n[reaction] When a [skull] token is revealed during a skill test, exhaust Jim's Trumpet: Heal 1 horror from an investigator at your location or a connecting location.".to_owned()),
@@ -2142,7 +2143,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: None, slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 2, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02013".to_owned(),
+            code: CardCode::from_static("02013"),
             name: "Final Rhapsody".to_owned(),
             traits: vec!["Endtimes".to_owned()],
             text: Some("<b>Revelation</b> - Reveal 5 chaos tokens from the chaos bag. For each [skull] and [auto_fail] token revealed, take 1 damage and 1 horror.".to_owned()),
@@ -2153,7 +2154,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "02014".to_owned(),
+            code: CardCode::from_static("02014"),
             name: "Duke".to_owned(),
             traits: vec!["Ally".to_owned(), "Creature".to_owned()],
             text: Some("\"Ashcan\" Pete deck only.\n[action] Exhaust Duke: <b>Fight.</b> You attack with a base [combat] skill of 4. This attack deals +1 damage.\n[action] Exhaust Duke: <b>Investigate.</b> You investigate with a base [intellect] skill of 4. You may move to a connecting location immediately before investigating with this effect.".to_owned()),
@@ -2164,7 +2165,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: None, slots: Vec::new(), health: Some(2), sanity: Some(3), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02015".to_owned(),
+            code: CardCode::from_static("02015"),
             name: "Wracked by Nightmares".to_owned(),
             traits: vec!["Madness".to_owned()],
             text: Some("<b>Revelation</b> - Exhaust all assets you control and put Wracked by Nightmares into play in your threat area.\nAssets you control cannot ready.\n[action] [action]: Discard Wracked by Nightmares.".to_owned()),
@@ -2175,7 +2176,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "02016".to_owned(),
+            code: CardCode::from_static("02016"),
             name: "Blackjack".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Melee".to_owned()],
             text: Some("[action]: <b>Fight.</b> You get +1 [combat] for this attack. If you perform this attack against an enemy engaged with another investigator and you fail, you deal no damage.".to_owned()),
@@ -2186,7 +2187,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(1), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02017".to_owned(),
+            code: CardCode::from_static("02017"),
             name: "Taunt".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Fast. Play only during your turn.\nEngage any number of enemies at your location.".to_owned()),
@@ -2197,7 +2198,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "02018".to_owned(),
+            code: CardCode::from_static("02018"),
             name: "Teamwork".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Investigators at your location may give or trade any number of [[Item]] assets, [[Ally]] assets, or resources among one another.".to_owned()),
@@ -2208,7 +2209,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(0), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02019".to_owned(),
+            code: CardCode::from_static("02019"),
             name: "Taunt".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Fast. Play only during your turn.\nEngage any number of enemies at your location. Draw 1 card for each enemy engaged in this way.".to_owned()),
@@ -2219,7 +2220,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(1), xp: Some(2), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "02020".to_owned(),
+            code: CardCode::from_static("02020"),
             name: "Laboratory Assistant".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned(), "Science".to_owned()],
             text: Some("Your maximum hand size is increased by 2.\n[reaction] After Laboratory Assistant enters play: Draw 2 cards.".to_owned()),
@@ -2230,7 +2231,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(2), xp: Some(0), slots: vec![Slot::Ally], health: Some(1), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02021".to_owned(),
+            code: CardCode::from_static("02021"),
             name: "Strange Solution".to_owned(),
             traits: vec!["Item".to_owned(), "Science".to_owned()],
             text: Some("[action] Test [intellect] (4). If you succeed, discard Strange Solution and draw 2 cards. Record in your Campaign Log that \"you have identified the solution.\"".to_owned()),
@@ -2241,7 +2242,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(1), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02022".to_owned(),
+            code: CardCode::from_static("02022"),
             name: "Shortcut".to_owned(),
             traits: vec!["Insight".to_owned(), "Tactic".to_owned()],
             text: Some("Fast. Play only during your turn.\nChoose an investigator at your location. Move that investigator to a connecting location.".to_owned()),
@@ -2252,7 +2253,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(0), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "02023".to_owned(),
+            code: CardCode::from_static("02023"),
             name: "Seeking Answers".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("<b>Investigate.</b> If you succeed, instead of discovering a clue at your location, discover a clue at a connecting location.".to_owned()),
@@ -2263,7 +2264,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02024".to_owned(),
+            code: CardCode::from_static("02024"),
             name: "Liquid Courage".to_owned(),
             traits: vec!["Item".to_owned(), "Illicit".to_owned()],
             text: Some("Uses (4 supplies).\n[action] Spend 1 supply: Choose an investigator at your location to heal 1 horror. Then, that investigator tests [willpower] (2). If the test succeeds, he or she heals 1 additional horror. If the test fails, he or she discards 1 card at random from his or her hand.".to_owned()),
@@ -2274,7 +2275,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(1), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Supplies, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02025".to_owned(),
+            code: CardCode::from_static("02025"),
             name: "Think on Your Feet".to_owned(),
             traits: vec!["Trick".to_owned()],
             text: Some("Fast. Play when an enemy would spawn at your location.\nImmediately move to a connecting location. (The enemy still spawns at your previous location.)".to_owned()),
@@ -2285,7 +2286,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02026".to_owned(),
+            code: CardCode::from_static("02026"),
             name: "Double or Nothing".to_owned(),
             traits: vec!["Fortune".to_owned()],
             text: Some("Max 1 committed per skill test.\nDouble the difficulty of this skill test. If this skill test is successful, resolve the effects of the successful test twice.".to_owned()),
@@ -2296,7 +2297,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Rogue, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, deck_limit: 2, commit_limit: Some(1), commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02027".to_owned(),
+            code: CardCode::from_static("02027"),
             name: "Hired Muscle".to_owned(),
             traits: vec!["Ally".to_owned(), "Criminal".to_owned()],
             text: Some("You get +1 [combat].\n<b>Forced</b> - At the end of the upkeep phase: You must either pay 1 resource or discard Hired Muscle.".to_owned()),
@@ -2307,7 +2308,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(1), xp: Some(1), slots: vec![Slot::Ally], health: Some(3), sanity: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02028".to_owned(),
+            code: CardCode::from_static("02028"),
             name: "Rite of Seeking".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Uses (3 charges).\n[action] Spend 1 charge: <b>Investigate.</b> Investigate using [willpower] instead of [intellect]. If you succeed, discover 1 additional clue at this location. If a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during this test, after this test resolves lose all remaining actions and immediately end your turn.".to_owned()),
@@ -2318,7 +2319,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(4), xp: Some(0), slots: vec![Slot::Arcane], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02029".to_owned(),
+            code: CardCode::from_static("02029"),
             name: "Ritual Candles".to_owned(),
             traits: vec!["Item".to_owned()],
             text: Some("[reaction] After a [skull], [cultist], [tablet], or [elder_thing] symbol is revealed during a test you are performing: You get +1 skill value for this test.".to_owned()),
@@ -2329,7 +2330,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(1), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02030".to_owned(),
+            code: CardCode::from_static("02030"),
             name: "Clarity of Mind".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Uses (3 charges).\n[action] Spend 1 charge: Heal 1 horror from an investigator at your location.".to_owned()),
@@ -2340,7 +2341,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(2), xp: Some(0), slots: vec![Slot::Arcane], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02031".to_owned(),
+            code: CardCode::from_static("02031"),
             name: "Bind Monster".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("<b>Evade.</b> This evasion attempt uses [willpower] instead of [agility]. If you succeed and the enemy is non‑[[Elite]], evade it and attach Bind Monster to it.\n[reaction] When attached enemy would ready: Test [willpower] (3). If you succeed, attached enemy does not ready. If you fail, discard Bind Monster.".to_owned()),
@@ -2351,7 +2352,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(3), xp: Some(2), skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02032".to_owned(),
+            code: CardCode::from_static("02032"),
             name: "Fire Axe".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Melee".to_owned()],
             text: Some("[action]: <b>Fight.</b> If you have no resources in your resource pool, this attack deals +1 damage.\n[fast] During an attack using Fire Axe, spend 1 resource: You get +2 [combat] for this skill test. (Limit three times per attack.)".to_owned()),
@@ -2362,7 +2363,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(1), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02033".to_owned(),
+            code: CardCode::from_static("02033"),
             name: "Peter Sylvestre".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("You get +1 [agility].\n[reaction] After your turn ends: Heal 1 horror from Peter Sylvestre.".to_owned()),
@@ -2373,7 +2374,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(3), xp: Some(0), slots: vec![Slot::Ally], health: Some(1), sanity: Some(2), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02034".to_owned(),
+            code: CardCode::from_static("02034"),
             name: "Bait and Switch".to_owned(),
             traits: vec!["Trick".to_owned()],
             text: Some("<b>Evade.</b> If you succeed, if the enemy is non-[[Elite]], evade the enemy and move it to a connecting location.".to_owned()),
@@ -2384,7 +2385,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02035".to_owned(),
+            code: CardCode::from_static("02035"),
             name: "Peter Sylvestre".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("You get +1 [agility] and +1 [willpower].\n[reaction] After your turn ends: Heal 1 horror from Peter Sylvestre.".to_owned()),
@@ -2395,7 +2396,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(3), xp: Some(2), slots: vec![Slot::Ally], health: Some(1), sanity: Some(3), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02036".to_owned(),
+            code: CardCode::from_static("02036"),
             name: "Kukri".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Melee".to_owned()],
             text: Some("[action]: <b>Fight.</b> You get +1 [combat] for this attack. If you succeed, you may spend 1 additional action to deal +1 damage for this attack.".to_owned()),
@@ -2406,7 +2407,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02037".to_owned(),
+            code: CardCode::from_static("02037"),
             name: "Indebted".to_owned(),
             traits: vec!["Flaw".to_owned()],
             text: Some("Permanent.\nYou start each game with 2 fewer resources.".to_owned()),
@@ -2417,7 +2418,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02038".to_owned(),
+            code: CardCode::from_static("02038"),
             name: "Internal Injury".to_owned(),
             traits: vec!["Injury".to_owned()],
             text: Some("<b>Revelation</b> - Place Internal Injury into play in your threat area.\n<b>Forced</b> - At the end of your turn: Take 1 direct damage.\n[action] [action]: Discard Internal Injury.".to_owned()),
@@ -2428,7 +2429,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02039".to_owned(),
+            code: CardCode::from_static("02039"),
             name: "Chronophobia".to_owned(),
             traits: vec!["Madness".to_owned()],
             text: Some("<b>Revelation</b> - Place Chronophobia into play in your threat area.\n<b>Forced</b> - At the end of your turn: Take 1 direct horror.\n[action] [action]: Discard Chronophobia.".to_owned()),
@@ -2439,7 +2440,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02040".to_owned(),
+            code: CardCode::from_static("02040"),
             name: "Dr. Henry Armitage".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("[reaction] After you draw a non-weakness card, discard that card and exhaust Dr. Henry Armitage: Gain 3 resources.".to_owned()),
@@ -2450,7 +2451,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: None, slots: vec![Slot::Ally], health: Some(2), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 2 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02042".to_owned(),
+            code: CardCode::from_static("02042"),
             name: "Quiet Halls".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -2461,7 +2462,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 7 },
         },
         CardMetadata {
-            code: "02043".to_owned(),
+            code: CardCode::from_static("02043"),
             name: "Dead of Night".to_owned(),
             traits: Vec::new(),
             text: Some("Each investigator's maximum hand size is reduced by 3 while checking his or her hand size during the upkeep phase.".to_owned()),
@@ -2472,7 +2473,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 3 },
         },
         CardMetadata {
-            code: "02044".to_owned(),
+            code: CardCode::from_static("02044"),
             name: "The Beast Unleashed".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - When this agenda would advance by reaching its doom threshold: Instead, remove all doom in play and move The Experiment 1 location toward the Dormitories.\n<b>Objective</b> - If The Experiment enters the Dormitories, advance.".to_owned()),
@@ -2483,7 +2484,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 2 },
         },
         CardMetadata {
-            code: "02045".to_owned(),
+            code: CardCode::from_static("02045"),
             name: "After Hours".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -2494,7 +2495,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(3)), victory: None },
         },
         CardMetadata {
-            code: "02046".to_owned(),
+            code: CardCode::from_static("02046"),
             name: "Rice's Whereabouts".to_owned(),
             traits: Vec::new(),
             text: Some("[action] Spend 1 clue: Discard the top 5 cards of the encounter deck (top 10 instead if there is only 1 player in the game).\n<b>Forced</b> - If you discard \"Jazz\" Mulligan for any reason, resolve his revelation effect.\n<b>Objective</b> - When you take control of \"Jazz\" Mulligan, advance.".to_owned()),
@@ -2505,7 +2506,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02047".to_owned(),
+            code: CardCode::from_static("02047"),
             name: "Campus Safety".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - Find and complete an objective on another encounter card.".to_owned()),
@@ -2516,7 +2517,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02048".to_owned(),
+            code: CardCode::from_static("02048"),
             name: "Miskatonic Quad".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("[action]: <b>Resign.</b> \"We can't find Rice anywhere...\" You leave the campus, hoping Armitage will forgive you.".to_owned()),
@@ -2527,7 +2528,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02049".to_owned(),
+            code: CardCode::from_static("02049"),
             name: "Humanities Building".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("<b>Forced</b> - At the end of your turn, if you are in the Humanities Building: Discard the top X cards of your deck, where X is the amount of horror on you.".to_owned()),
@@ -2538,7 +2539,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02050".to_owned(),
+            code: CardCode::from_static("02050"),
             name: "Orne Library".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("You must spend 1 additional action to investigate the Orne Library.".to_owned()),
@@ -2549,7 +2550,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: Some(1) },
         },
         CardMetadata {
-            code: "02051".to_owned(),
+            code: CardCode::from_static("02051"),
             name: "Student Union".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("<b>Forced</b> - After Student Union is revealed: Put the set-aside Dormitories into play.\n[action] [action]: Heal 1 damage and 1 horror.".to_owned()),
@@ -2560,7 +2561,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::Fixed(2), victory: None },
         },
         CardMetadata {
-            code: "02052".to_owned(),
+            code: CardCode::from_static("02052"),
             name: "Dormitories".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("<b>Objective</b> - If investigators in the Dormitories spend 3 [per_investigator] clues, as a group: <b>(→R2)</b>".to_owned()),
@@ -2571,7 +2572,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(3), victory: Some(1) },
         },
         CardMetadata {
-            code: "02053".to_owned(),
+            code: CardCode::from_static("02053"),
             name: "Administration Building".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("<b>Forced</b> - After Administration Building is revealed: Put the set-aside Faculty Offices into play.\n<b>Forced</b> - At the end of your turn, if you are in the Administration Building: Discard the top card of your deck.".to_owned()),
@@ -2582,7 +2583,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02054".to_owned(),
+            code: CardCode::from_static("02054"),
             name: "Faculty Offices".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("<b>Forced</b> - After Faculty Offices is revealed: Search the encounter deck and discard pile for a [[Humanoid]] enemy and spawn it here. Shuffle the encounter deck.\n<b>Objective</b> - If investigators in the Faculty Offices spend 2 [per_investigator] clues, as a group: <b>(→R1)</b>".to_owned()),
@@ -2593,7 +2594,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "02055".to_owned(),
+            code: CardCode::from_static("02055"),
             name: "Faculty Offices".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: None,
@@ -2604,7 +2605,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02056".to_owned(),
+            code: CardCode::from_static("02056"),
             name: "Science Building".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("<b>Forced</b> - After Science Building is revealed: Put the set-aside Alchemy Labs into play.\n<b>Forced</b> - When you fail a [willpower] test in the Science Building: Take 1 damage.".to_owned()),
@@ -2615,7 +2616,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02057".to_owned(),
+            code: CardCode::from_static("02057"),
             name: "Alchemy Labs".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("[action]: <b>Investigate.</b> If you are successful, instead of discovering clues, take the Alchemical Concoction from underneath this location if able.".to_owned()),
@@ -2626,7 +2627,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 5, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02058".to_owned(),
+            code: CardCode::from_static("02058"),
             name: "The Experiment".to_owned(),
             traits: vec!["Monster".to_owned(), "Abomination".to_owned(), "Elite".to_owned()],
             text: Some("Massive.\nThe Experiment gets +3 [per_investigator] health.\n<b>Forced</b> - When the enemy phase begins: Ready The Experiment.\n<b>Objective</b> - If The Experiment is defeated, advance to act 3b.".to_owned()),
@@ -2637,7 +2638,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 2, health: Some(HealthValue::Fixed(7)), victory: Some(2), spawn: None, surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "02059".to_owned(),
+            code: CardCode::from_static("02059"),
             name: "Alchemical Concoction".to_owned(),
             traits: vec!["Item".to_owned(), "Science".to_owned()],
             text: Some("[action]: <b>Fight.</b> This attack uses [intellect] instead of [combat]. If used to attack The Experiment, this attack deals +6 damage. If you succeed, remove Alchemical Concoction from the game.".to_owned()),
@@ -2648,7 +2649,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 0, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02060".to_owned(),
+            code: CardCode::from_static("02060"),
             name: "\"Jazz\" Mulligan".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("<b>Revelation</b> - Put \"Jazz\" Mulligan into play at your location.\nWhile \"Jazz\" Mulligan is not controlled by a player, he gains: \"[action]: <b>Parley.</b> Test [intellect] (3). If successful, take control of \"Jazz\" Mulligan.\"\nWhile you control \"Jazz\" Mulligan, you ignore the text on each unrevealed [[Miskatonic]] location.".to_owned()),
@@ -2659,7 +2660,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: Some(2), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 0, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02061".to_owned(),
+            code: CardCode::from_static("02061"),
             name: "Professor Warren Rice".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("You get +1 [intellect].\n[reaction] After you discover the last remaining clue in your location, exhaust Professor Warren Rice: Draw 1 card.".to_owned()),
@@ -2670,7 +2671,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(3), xp: None, slots: vec![Slot::Ally], health: Some(2), sanity: Some(3), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02063".to_owned(),
+            code: CardCode::from_static("02063"),
             name: "The Clover Club".to_owned(),
             traits: Vec::new(),
             text: Some("Each [[Criminal]] enemy gains Aloof.\n<b>Forced</b> - If an investigator deals damage to a [[Criminal]] enemy: Immediately advance.".to_owned()),
@@ -2681,7 +2682,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 4 },
         },
         CardMetadata {
-            code: "02064".to_owned(),
+            code: CardCode::from_static("02064"),
             name: "Underground Muscle".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -2692,7 +2693,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 3 },
         },
         CardMetadata {
-            code: "02065".to_owned(),
+            code: CardCode::from_static("02065"),
             name: "Chaos in the Clover Club".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - At the start of the enemy phase: Discard each [[Criminal]] enemy in the same location as an [[Abomination]] enemy.".to_owned()),
@@ -2703,7 +2704,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 7 },
         },
         CardMetadata {
-            code: "02066".to_owned(),
+            code: CardCode::from_static("02066"),
             name: "Beginner's Luck".to_owned(),
             traits: Vec::new(),
             text: Some("[reaction] When you reveal a chaos token: You may treat that token as if it were any other token in the chaos bag. If you do, remember that you have \"cheated.\" (Group limit once per round.)\n<b>Objective</b> - When the investigators have collected the requisite number of clues, they must immediately spend them and advance.".to_owned()),
@@ -2714,7 +2715,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(4)), victory: None },
         },
         CardMetadata {
-            code: "02067".to_owned(),
+            code: CardCode::from_static("02067"),
             name: "Skin Game".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - Only investigators in the VIP Area may spend the requisite number of clues, as a group, to advance.".to_owned()),
@@ -2725,7 +2726,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(2)), victory: None },
         },
         CardMetadata {
-            code: "02068".to_owned(),
+            code: CardCode::from_static("02068"),
             name: "All In".to_owned(),
             traits: Vec::new(),
             text: Some("While Dr. Morgan is not controlled by a player, he gains \"[action]: <b>Parley.</b> Test [willpower] (3) to shake Dr. Morgan out of his daze. If you succeed, place 1 clue from the token bank on him. If there are 1 [per_investigator] clues on Dr. Morgan, take control of him.\"\n<b>Objective</b> - If each undefeated investigator has resigned, advance.".to_owned()),
@@ -2736,7 +2737,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02069".to_owned(),
+            code: CardCode::from_static("02069"),
             name: "Fold".to_owned(),
             traits: Vec::new(),
             text: Some("While Peter Clover is not controlled by a player, he gains \"[action]: <b>Parley.</b> Test [willpower] (3) to convince Peter to follow you. If you succeed, place 1 clue from the token bank on him. If there are 1 [per_investigator] clues on Peter Clover, take control of him.\"\n<b>Objective</b> - If each undefeated investigator has resigned, advance.".to_owned()),
@@ -2747,7 +2748,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02070".to_owned(),
+            code: CardCode::from_static("02070"),
             name: "La Bella Luna".to_owned(),
             traits: vec!["Arkham".to_owned()],
             text: Some("[action]: <b>Resign.</b> This was a bust.".to_owned()),
@@ -2758,7 +2759,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02071".to_owned(),
+            code: CardCode::from_static("02071"),
             name: "Clover Club Lounge".to_owned(),
             traits: vec!["Clover Club".to_owned()],
             text: Some("While it is Act 1, Clover Club Lounge gains:\n\"[action] Discard an [[Ally]] asset from your hand: Gain 2 clues from the token pool. (Limit once per game.)\"".to_owned()),
@@ -2769,7 +2770,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02072".to_owned(),
+            code: CardCode::from_static("02072"),
             name: "Clover Club Bar".to_owned(),
             traits: vec!["Clover Club".to_owned()],
             text: Some("While it is Act 1, Clover Club Bar gains:\n\"[action] Spend 2 resources: Gain 2 clues from the token pool and draw 2 cards. Remember that you have 'had a drink.' (Limit once per game.)\"".to_owned()),
@@ -2780,7 +2781,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02073".to_owned(),
+            code: CardCode::from_static("02073"),
             name: "Clover Club Cardroom".to_owned(),
             traits: vec!["Clover Club".to_owned()],
             text: Some("While it is Act 1, Clover Club Cardroom gains:\n\"[action] Spend 2 resources: Reveal a random chaos token.\nIf it is a [elder_sign] symbol, gain 2 clues and 2 resources from the token bank.\nIf it is an even number, gain 2 clues from the token bank.\nIf it is an odd number or a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol, nothing happens.\"".to_owned()),
@@ -2791,7 +2792,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02074".to_owned(),
+            code: CardCode::from_static("02074"),
             name: "Darkened Hall".to_owned(),
             traits: vec!["Clover Club".to_owned()],
             text: Some("<b>Forced</b> - When Darkened Hall is revealed: Put into play the 3 set-aside Back Hall Doorway locations.".to_owned()),
@@ -2802,7 +2803,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02075".to_owned(),
+            code: CardCode::from_static("02075"),
             name: "Art Gallery".to_owned(),
             traits: vec!["Clover Club".to_owned()],
             text: Some("<b>Forced</b> - After you fail a skill test while investigating the Art Gallery: Lose 2 resources.".to_owned()),
@@ -2813,7 +2814,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: Some(1) },
         },
         CardMetadata {
-            code: "02076".to_owned(),
+            code: CardCode::from_static("02076"),
             name: "VIP Area".to_owned(),
             traits: vec!["Clover Club".to_owned()],
             text: Some("While you are in the VIP Area, you cannot draw cards or gain resources during the upkeep phase.".to_owned()),
@@ -2824,7 +2825,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: Some(1) },
         },
         CardMetadata {
-            code: "02077".to_owned(),
+            code: CardCode::from_static("02077"),
             name: "Back Alley".to_owned(),
             traits: vec!["Clover Club".to_owned()],
             text: Some("[action]: <b>Resign.</b> We can get out this way!".to_owned()),
@@ -2835,7 +2836,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(1), victory: Some(1) },
         },
         CardMetadata {
-            code: "02078".to_owned(),
+            code: CardCode::from_static("02078"),
             name: "Clover Club Pit Boss".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Criminal".to_owned(), "Elite".to_owned()],
             text: Some("<b>Prey</b> - Highest [intellect].\nHunter.\n<b>Forced</b> - After an investigator at Clover Club Pit Boss's location gains any number of clues: Clover Club Pit Boss readies, engages that investigator, and makes an immediate attack.".to_owned()),
@@ -2846,7 +2847,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 3, damage: 2, horror: 0, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Ranked { direction: PreyDirection::Highest, measure: PreyMeasure::Skill(SkillKind::Intellect) }, quantity: 1 },
         },
         CardMetadata {
-            code: "02079".to_owned(),
+            code: CardCode::from_static("02079"),
             name: "Peter Clover".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Criminal".to_owned()],
             text: Some("<b>Forced</b> - At the start of the enemy phase, if no investigator controls Peter Clover: Deal 1 damage to him.\n[fast] Exhaust Peter Clover: Automatically evade a [[Criminal]] enemy in your location.".to_owned()),
@@ -2857,7 +2858,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: Some(3), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 0, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02080".to_owned(),
+            code: CardCode::from_static("02080"),
             name: "Dr. Francis Morgan".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("You get +1 [combat].\n[reaction] After you defeat an enemy, exhaust Dr. Francis Morgan: Draw 1 card.".to_owned()),
@@ -2868,7 +2869,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(3), xp: None, slots: vec![Slot::Ally], health: Some(4), sanity: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02081".to_owned(),
+            code: CardCode::from_static("02081"),
             name: "Something in the Drinks".to_owned(),
             traits: vec!["Poison".to_owned(), "Illicit".to_owned()],
             text: Some("Surge.\n<b>Revelation</b> - Each player who has \"had a drink\" loses 1 action.".to_owned()),
@@ -2879,7 +2880,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02082".to_owned(),
+            code: CardCode::from_static("02082"),
             name: "Arousing Suspicions".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Revelation</b> - Place 1 doom on each [[Criminal]] enemy at your location. If no doom was placed by this effect, lose 2 resources.".to_owned()),
@@ -2890,7 +2891,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02083".to_owned(),
+            code: CardCode::from_static("02083"),
             name: "Visions of Futures Past".to_owned(),
             traits: vec!["Hex".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (5). For each point you fail by, discard the top card of your deck.".to_owned()),
@@ -2901,7 +2902,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02084".to_owned(),
+            code: CardCode::from_static("02084"),
             name: "Beyond the Veil".to_owned(),
             traits: vec!["Hex".to_owned()],
             text: Some("Surge.\n<b>Revelation</b> - Put Beyond the Veil into play in your threat area if there is no copy of Beyond the Veil in your threat area.\n<b>Forced</b> - If your deck has no cards in it: Take 10 damage and discard Beyond the Veil.".to_owned()),
@@ -2912,7 +2913,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02085".to_owned(),
+            code: CardCode::from_static("02085"),
             name: "Light of Aforgomon".to_owned(),
             traits: vec!["Pact".to_owned(), "Power".to_owned()],
             text: Some("Peril.\n<b>Revelation</b> - You must attach Light of Aforgomon to either the current agenda or the current act.\nLimit 1 per agenda/act. Treat all damage as direct damage and all horror as direct horror.".to_owned()),
@@ -2923,7 +2924,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02086".to_owned(),
+            code: CardCode::from_static("02086"),
             name: "Thrall".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Monster".to_owned(), "Abomination".to_owned()],
             text: Some("<b>Spawn</b> - Location with the most clues.\nRetaliate.".to_owned()),
@@ -2934,7 +2935,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 2, evade: 2, damage: 1, horror: 1, health: Some(HealthValue::Fixed(2)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Location with the most clues".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
-            code: "02087".to_owned(),
+            code: CardCode::from_static("02087"),
             name: "Wizard of Yog-Sothoth".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Sorcerer".to_owned()],
             text: Some("<b>Prey</b> - Least cards in hand.\nHunter.\n<b>Forced</b> - When the engaged investigator draws a [[Hex]] or [[Pact]] card: Wizard of Yog-Sothoth attacks that investigator.".to_owned()),
@@ -2945,7 +2946,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 3, damage: 1, horror: 2, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "02088".to_owned(),
+            code: CardCode::from_static("02088"),
             name: "Unhallowed Country".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("<b>Revelation</b> - Put Unhallowed Country into play in your threat area.\nYou cannot play [[Ally]] assets. Treat the printed text box of each [[Ally]] asset you control as if it were blank.\n<b>Forced</b> - At the end of your turn: Test [willpower] (3). If you succeed, discard Unhallowed Country.".to_owned()),
@@ -2956,7 +2957,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02089".to_owned(),
+            code: CardCode::from_static("02089"),
             name: "Sordid and Silent".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("<b>Revelation</b> - Attach Sordid and Silent to your location.\n<b>Forced</b> - At the end of the round: Each investigator at attached location takes 1 horror.\n<b>Forced</b> - When the agenda advances: Discard Sordid and Silent.".to_owned()),
@@ -2967,7 +2968,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02090".to_owned(),
+            code: CardCode::from_static("02090"),
             name: "Whippoorwill".to_owned(),
             traits: vec!["Creature".to_owned()],
             text: Some("Aloof. Hunter.\nEach investigator at Whippoorwill's location gets -1 [willpower], -1 [intellect], -1 [combat], and -1 [agility].".to_owned()),
@@ -2978,7 +2979,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 2, evade: 4, damage: 0, horror: 1, health: Some(HealthValue::Fixed(1)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
-            code: "02091".to_owned(),
+            code: CardCode::from_static("02091"),
             name: "Eager for Death".to_owned(),
             traits: vec!["Omen".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (2). Increase this skill test's difficulty by 1 for each damage on you. If you fail, take 2 horror.".to_owned()),
@@ -2989,7 +2990,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02092".to_owned(),
+            code: CardCode::from_static("02092"),
             name: "Cursed Luck".to_owned(),
             traits: vec!["Omen".to_owned()],
             text: Some("<b>Revelation</b> - Put Cursed Luck into play in your threat area.\nYou get -1 skill value during skill tests.\n<b>Forced</b> - After you succeed at a skill test by 1 or more: Discard Cursed Luck.".to_owned()),
@@ -3000,7 +3001,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02093".to_owned(),
+            code: CardCode::from_static("02093"),
             name: "Twist of Fate".to_owned(),
             traits: vec!["Omen".to_owned()],
             text: Some("<b>Revelation</b> - Reveal a random token from the chaos bag.\nIf you reveal a [elder_sign] symbol or positive number, nothing happens.\nIf you reveal any other number, take 1 damage.\nIf you reveal a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol, take 2 horror.".to_owned()),
@@ -3011,7 +3012,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02094".to_owned(),
+            code: CardCode::from_static("02094"),
             name: "Avian Thrall".to_owned(),
             traits: vec!["Creature".to_owned(), "Monster".to_owned(), "Abomination".to_owned()],
             text: Some("<b>Prey</b> - Lowest [intellect].\nHunter.\nWhile Avian Thrall is being attacked using a [[Ranged]], [[Firearm]], or [[Spell]] asset, it gets -3 fight.".to_owned()),
@@ -3022,7 +3023,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 5, evade: 3, damage: 1, horror: 1, health: Some(HealthValue::Fixed(4)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02095".to_owned(),
+            code: CardCode::from_static("02095"),
             name: "Lupine Thrall".to_owned(),
             traits: vec!["Creature".to_owned(), "Monster".to_owned(), "Abomination".to_owned()],
             text: Some("<b>Spawn</b> - Farthest location from you.\n<b>Prey</b> - Lowest [agility].\nHunter. Retaliate.".to_owned()),
@@ -3033,7 +3034,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 4, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Farthest location from you".to_owned()) }), surge: false, peril: false, hunter: true, retaliate: true, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02096".to_owned(),
+            code: CardCode::from_static("02096"),
             name: "Altered Beast".to_owned(),
             traits: vec!["Power".to_owned()],
             text: Some("<b>Revelation</b> - If there are no [[Abomination]] enemies in play, Altered Beast gains surge. Otherwise, choose an [[Abomination]] enemy. Heal all damage from that enemy and attached Altered Beast to it.\n<b>Forced</b> - When you enter attached enemy's location (or vice-versa): Take 1 horror.".to_owned()),
@@ -3044,7 +3045,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02097".to_owned(),
+            code: CardCode::from_static("02097"),
             name: "O'Bannion's Thug".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Criminal".to_owned(), "Syndicate".to_owned()],
             text: Some("While O'Bannion's Thug is engaged with you, you cannot gain resources.".to_owned()),
@@ -3055,7 +3056,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: None, surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02098".to_owned(),
+            code: CardCode::from_static("02098"),
             name: "Mobster".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Criminal".to_owned(), "Syndicate".to_owned()],
             text: Some("Retaliate.\n<b>Forced</b> - After Mobster attacks you: Lose 1 resource.".to_owned()),
@@ -3066,7 +3067,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 2, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: None, surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02099".to_owned(),
+            code: CardCode::from_static("02099"),
             name: "Hunted Down".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("<b>Revelation</b> - If there are no unengaged [[Criminal]] enemies in play, Hunted Down gains surge. If there are 1 or more unengaged [[Criminal]] enemies in play, each of them moves 1 location toward you. Each [[Criminal]] enemy that engages you as a result of this effect makes an immediate attack.".to_owned()),
@@ -3077,7 +3078,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02100".to_owned(),
+            code: CardCode::from_static("02100"),
             name: "Pushed into the Beyond".to_owned(),
             traits: vec!["Hex".to_owned()],
             text: Some("<b>Revelation</b> - Choose and shuffle a non-story asset you control into your deck and discard the top 3 cards of your deck. If a copy of that asset is discarded, take 2 horror.".to_owned()),
@@ -3088,7 +3089,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02101".to_owned(),
+            code: CardCode::from_static("02101"),
             name: "Terror from Beyond".to_owned(),
             traits: vec!["Hex".to_owned(), "Terror".to_owned()],
             text: Some("Peril.\n<b>Revelation</b> - Choose one of the following cardtypes (asset, event, or skill). Each player must discard each card in his or her hand that is of the chosen cardtype. If this is not the first copy of Terror from Beyond drawn this phase, choose two cardtypes instead.".to_owned()),
@@ -3099,7 +3100,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02102".to_owned(),
+            code: CardCode::from_static("02102"),
             name: "Arcane Barrier".to_owned(),
             traits: vec!["Hex".to_owned(), "Obstacle".to_owned()],
             text: Some("<b>Revelation</b> - Attach to your location.\nAs an additional cost to move into or out of attached location, test [willpower] (4). If successful, discard Arcane Barrier. Otherwise, you must either cancel the effects of the move or discard the top 5 cards of your deck.".to_owned()),
@@ -3110,7 +3111,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02103".to_owned(),
+            code: CardCode::from_static("02103"),
             name: "Conglomeration of Spheres".to_owned(),
             traits: vec!["Monster".to_owned(), "Abomination".to_owned()],
             text: Some("<b>Prey</b> - Lowest [willpower].\nHunter.\n<b>Forced</b> - After you perform an attack against the Conglomeration of Spheres using a [[Melee]] card: Discard that card.".to_owned()),
@@ -3121,7 +3122,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 1, evade: 4, damage: 1, horror: 1, health: Some(HealthValue::Fixed(6)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02104".to_owned(),
+            code: CardCode::from_static("02104"),
             name: "Servant of the Lurker".to_owned(),
             traits: vec!["Monster".to_owned(), "Abomination".to_owned()],
             text: Some("<b>Prey</b> - Lowest [agility].\nHunter.\n<b>Forced</b> - When Servant of the Lurker attacks you: Discard the top 2 cards of your deck.".to_owned()),
@@ -3132,7 +3133,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 2, health: Some(HealthValue::Fixed(5)), victory: Some(1), spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "02105".to_owned(),
+            code: CardCode::from_static("02105"),
             name: "Emergency Aid".to_owned(),
             traits: vec!["Insight".to_owned(), "Science".to_owned()],
             text: Some("Choose an investigator at your location. Heal 2 damage from that investigator or from an [[Ally]] asset he or she controls.".to_owned()),
@@ -3143,7 +3144,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(2), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02106".to_owned(),
+            code: CardCode::from_static("02106"),
             name: "Brother Xavier".to_owned(),
             traits: vec!["Ally".to_owned()],
             text: Some("You get +1 [willpower].\nBrother Xavier may be assigned damage and/or horror dealt to other investigators at your location.\n[reaction] When Brother Xavier is defeated: Deal 2 damage to an enemy at your location.".to_owned()),
@@ -3154,7 +3155,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(5), xp: Some(1), slots: vec![Slot::Ally], health: Some(3), sanity: Some(3), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02107".to_owned(),
+            code: CardCode::from_static("02107"),
             name: "\"I've got a plan!\"".to_owned(),
             traits: vec!["Insight".to_owned(), "Tactic".to_owned()],
             text: Some("<b>Fight.</b> This attack uses [intellect]. You deal +1 damage for this attack for each clue you have (max +3 damage).".to_owned()),
@@ -3165,7 +3166,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(3), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02108".to_owned(),
+            code: CardCode::from_static("02108"),
             name: "Pathfinder".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("[fast] During your turn, if you are not engaged with any enemies, exhaust Pathfinder: Move to a connecting location.".to_owned()),
@@ -3176,7 +3177,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(3), xp: Some(1), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02109".to_owned(),
+            code: CardCode::from_static("02109"),
             name: "Contraband".to_owned(),
             traits: vec!["Supply".to_owned(), "Illicit".to_owned()],
             text: Some("Choose an asset controlled by an investigator at your location. Double the number of ammo or supply tokens on that asset.".to_owned()),
@@ -3187,7 +3188,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(4), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02110".to_owned(),
+            code: CardCode::from_static("02110"),
             name: "Adaptable".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Permanent.\nIn between each game of a campaign, you may swap up to two level 0 cards out of your deck in exchange for an equal number of level 0 cards. (You must still follow all deckbuilding rules for your investigator).".to_owned()),
@@ -3198,7 +3199,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: None, xp: Some(1), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02111".to_owned(),
+            code: CardCode::from_static("02111"),
             name: "Delve Too Deep".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("In player order, each investigator draws 1 card from the top of the encounter deck. Then, add Delve Too Deep to the victory display.".to_owned()),
@@ -3209,7 +3210,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02112".to_owned(),
+            code: CardCode::from_static("02112"),
             name: "Song of the Dead".to_owned(),
             traits: vec!["Spell".to_owned(), "Song".to_owned()],
             text: Some("Uses (5 charges).\n[action] Spend 1 charge: <b>Fight.</b> This attack uses [willpower] instead of [combat]. You get +1 [willpower] for this attack. If a [skull] symbol is revealed during this attack, this attack deals +2 damage.".to_owned()),
@@ -3220,7 +3221,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(2), xp: Some(2), slots: vec![Slot::Arcane], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 5, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02113".to_owned(),
+            code: CardCode::from_static("02113"),
             name: "Oops!".to_owned(),
             traits: vec!["Fortune".to_owned()],
             text: Some("Fast. Play after you fail a skill test by 2 or less while attacking an enemy engaged with you.\nDeal this attack's damage to a different enemy at your location.".to_owned()),
@@ -3231,7 +3232,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(2), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 2, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02114".to_owned(),
+            code: CardCode::from_static("02114"),
             name: "Fire Extinguisher".to_owned(),
             traits: vec!["Item".to_owned(), "Tool".to_owned(), "Melee".to_owned()],
             text: Some("[action]: <b>Fight.</b> You get +1 [combat] for this attack.\n[action] Exile Fire Extinguisher: <b>Evade.</b> You get +3 [agility] for this test. If you are successful, evade each other enemy engaged with you, as well.".to_owned()),
@@ -3242,7 +3243,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(2), xp: Some(1), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02115".to_owned(),
+            code: CardCode::from_static("02115"),
             name: "Flare".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Either (choose one):\n- <b>Fight.</b> You get +3 [combat] and deal +2 damage for this attack. Exile Flare.\n- Search the top 9 cards of any investigator's deck for an [[Ally]] asset and put it into play under your control. Then, exile Flare. Shuffle the searched deck.".to_owned()),
@@ -3253,7 +3254,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(2), xp: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02116".to_owned(),
+            code: CardCode::from_static("02116"),
             name: "Smoking Pipe".to_owned(),
             traits: vec!["Item".to_owned()],
             text: Some("Uses (3 supplies).\n[fast] Spend 1 supply, exhaust Smoking Pipe, and take 1 damage: Heal 1 horror.".to_owned()),
@@ -3264,7 +3265,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(1), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Supplies, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02117".to_owned(),
+            code: CardCode::from_static("02117"),
             name: "Painkillers".to_owned(),
             traits: vec!["Item".to_owned()],
             text: Some("Uses (3 supplies).\n[fast] Spend 1 supply, exhaust Painkillers, and take 1 horror: Heal 1 damage.".to_owned()),
@@ -3275,7 +3276,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(1), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Supplies, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02119".to_owned(),
+            code: CardCode::from_static("02119"),
             name: "Restricted Access".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - When Hunting Horror enters play: Attach the set-aside copy of Shadow-spawned to it, or add 1 resource to Shadow-spawned if it is already attached.".to_owned()),
@@ -3286,7 +3287,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 5 },
         },
         CardMetadata {
-            code: "02120".to_owned(),
+            code: CardCode::from_static("02120"),
             name: "Shadows Deepen".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - When Hunting Horror enters play: Attach the set-aside copy of Shadow-spawned to it, or add 1 resource to Shadow-spawned if it is already attached.".to_owned()),
@@ -3297,7 +3298,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 7 },
         },
         CardMetadata {
-            code: "02121".to_owned(),
+            code: CardCode::from_static("02121"),
             name: "In Every Shadow".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - When Hunting Horror enters play: Attach the set-aside copy of Shadow-spawned to it, or add 1 resource to Shadow-spawned if it is already attached.".to_owned()),
@@ -3308,7 +3309,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 7 },
         },
         CardMetadata {
-            code: "02122".to_owned(),
+            code: CardCode::from_static("02122"),
             name: "Finding A Way Inside".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -3319,7 +3320,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::Fixed(2)), victory: None },
         },
         CardMetadata {
-            code: "02123".to_owned(),
+            code: CardCode::from_static("02123"),
             name: "Night at the Museum".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - If an investigator enters the Exhibit Hall (<i>Restricted Hall</i>), advance.".to_owned()),
@@ -3330,7 +3331,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02124".to_owned(),
+            code: CardCode::from_static("02124"),
             name: "Breaking and Entering".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - If an investigator enters the Exhibit Hall (<i>Restricted Hall</i>), advance.".to_owned()),
@@ -3341,7 +3342,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02125".to_owned(),
+            code: CardCode::from_static("02125"),
             name: "Searching for the Tome".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - If there are no clues remaining in the Exhibit Hall <i>(Restricted Hall)</i>, advance.".to_owned()),
@@ -3352,7 +3353,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02126".to_owned(),
+            code: CardCode::from_static("02126"),
             name: "Museum Entrance".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("Investigators at the Museum Entrance cannot gain resources.\n[action] <b>Resign.</b> \"Eh. How important can a book really be, anyway?\"".to_owned()),
@@ -3363,7 +3364,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::Fixed(2), victory: None },
         },
         CardMetadata {
-            code: "02127".to_owned(),
+            code: CardCode::from_static("02127"),
             name: "Museum Halls".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("Museum Halls is connected to each copy of Exhibit Hall.\n[action] Investigators in the Museum Halls spend 1 [per_investigator] clues, as a group: Put the top card of the Exhibit deck into play, unrevealed.".to_owned()),
@@ -3374,7 +3375,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02128".to_owned(),
+            code: CardCode::from_static("02128"),
             name: "Security Office".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("[action] [action]: Search the top 6 cards of your deck for a card and add it to your hand. Shuffle the rest back into your deck. (Limit once per turn.)".to_owned()),
@@ -3385,7 +3386,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02129".to_owned(),
+            code: CardCode::from_static("02129"),
             name: "Security Office".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("[action] [action]: Look at the revealed side of an Exhibit Hall in play, or the top card of the Exhibit deck. (Limit once per turn.)".to_owned()),
@@ -3396,7 +3397,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02130".to_owned(),
+            code: CardCode::from_static("02130"),
             name: "Administration Office".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("You cannot investigate Administration Office while you have 4 or fewer resources.".to_owned()),
@@ -3407,7 +3408,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02131".to_owned(),
+            code: CardCode::from_static("02131"),
             name: "Administration Office".to_owned(),
             traits: vec!["Miskatonic".to_owned()],
             text: Some("You cannot investigate Administration Office while you have 4 or fewer cards in your hand.".to_owned()),
@@ -3418,7 +3419,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02132".to_owned(),
+            code: CardCode::from_static("02132"),
             name: "Exhibit Hall".to_owned(),
             traits: vec!["Miskatonic".to_owned(), "Exhibit".to_owned()],
             text: Some("<b>Forced</b> - After you enter this location: Lose all of your remaining actions and immediately end your turn.\nWhile you are in this location, you get +2 [agility].".to_owned()),
@@ -3429,7 +3430,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02133".to_owned(),
+            code: CardCode::from_static("02133"),
             name: "Exhibit Hall".to_owned(),
             traits: vec!["Miskatonic".to_owned(), "Exhibit".to_owned()],
             text: Some("<b>Forced</b> - After you fail a skill test while investigating this location: Discard an asset you control.".to_owned()),
@@ -3440,7 +3441,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: Some(1) },
         },
         CardMetadata {
-            code: "02134".to_owned(),
+            code: CardCode::from_static("02134"),
             name: "Exhibit Hall".to_owned(),
             traits: vec!["Miskatonic".to_owned(), "Exhibit".to_owned()],
             text: Some("<b>Forced</b> - After you enter this location: Discard 2 cards from your hand at random.".to_owned()),
@@ -3451,7 +3452,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(1), victory: Some(1) },
         },
         CardMetadata {
-            code: "02135".to_owned(),
+            code: CardCode::from_static("02135"),
             name: "Exhibit Hall".to_owned(),
             traits: vec!["Miskatonic".to_owned(), "Exhibit".to_owned()],
             text: Some("<b>Forced</b> - After you fail a skill test while investigating this location: Lose 1 action.".to_owned()),
@@ -3462,7 +3463,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "02136".to_owned(),
+            code: CardCode::from_static("02136"),
             name: "Exhibit Hall".to_owned(),
             traits: vec!["Miskatonic".to_owned(), "Exhibit".to_owned()],
             text: Some("<b>Forced</b> - After you fail a skill test while investigating this location: Take 1 horror.".to_owned()),
@@ -3473,7 +3474,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "02137".to_owned(),
+            code: CardCode::from_static("02137"),
             name: "Exhibit Hall".to_owned(),
             traits: vec!["Miskatonic".to_owned(), "Exhibit".to_owned()],
             text: Some("While Hunting Horror is at this location, this location cannot be investigated.".to_owned()),
@@ -3484,7 +3485,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "02138".to_owned(),
+            code: CardCode::from_static("02138"),
             name: "Harold Walsted".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("You get +2 [intellect] while investigating [[Miskatonic]] locations.\n<b>Forced</b> - When Harold Walsted leaves play: Remove him from the game and add 1 [tablet] token to the chaos bag for the remainder of the campaign.".to_owned()),
@@ -3495,7 +3496,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: Some(1), sanity: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 0, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02139".to_owned(),
+            code: CardCode::from_static("02139"),
             name: "Adam Lynch".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("While you control Adam Lynch, treat the \"[action] [action]\" ability on the Security Office as if it were an \"[action]\" ability.\n<b>Forced</b> - When Adam Lynch leaves play: Remove him from the game and add 1 [tablet] token to the chaos bag for the remainder of the campaign.".to_owned()),
@@ -3506,7 +3507,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: Some(1), sanity: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 0, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02140".to_owned(),
+            code: CardCode::from_static("02140"),
             name: "The Necronomicon".to_owned(),
             traits: vec!["Item".to_owned(), "Tome".to_owned()],
             text: Some("You get +1 [intellect].\n[action]: Gain 2 resources.".to_owned()),
@@ -3517,7 +3518,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: None, slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02141".to_owned(),
+            code: CardCode::from_static("02141"),
             name: "Hunting Horror".to_owned(),
             traits: vec!["Monster".to_owned(), "Elite".to_owned()],
             text: Some("Hunter. Retaliate.\n<b>Forced</b> - At the start of the enemy phase: Reveal a random token from the chaos bag. If the revealed token has a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol, ready Hunting Horror.\n<b>Forced</b> - When Hunting Horror leaves play, place it in the void.".to_owned()),
@@ -3528,7 +3529,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 2, evade: 2, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: true, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "02142".to_owned(),
+            code: CardCode::from_static("02142"),
             name: "Shadow-spawned".to_owned(),
             traits: vec!["Power".to_owned()],
             text: Some("Shadow-spawned remains attached to Hunting Horror if it enters the void.\nHunting Horror gets +1 fight, +1 health, and +1 evade for each resource on Shadow-spawned. If there are 3 resources on Shadow-spawned, Hunting Horror also gains Massive.".to_owned()),
@@ -3539,7 +3540,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 1 },
         },
         CardMetadata {
-            code: "02143".to_owned(),
+            code: CardCode::from_static("02143"),
             name: "Stalked in the Dark".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("<b>Revelation</b> - If Hunting Horror is in play, it readies, engages you, and attacks each investigator at your location. Otherwise, Stalked in the Dark gains surge.".to_owned()),
@@ -3550,7 +3551,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02144".to_owned(),
+            code: CardCode::from_static("02144"),
             name: "Passage into the Veil".to_owned(),
             traits: vec!["Power".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (3). This test has +2 difficulty if Hunting Horror is at your location. If you fail you must either (choose one): discard the top 5 cards of your deck, or take 1 direct damage and deal 1 damage to each of your [[Ally]] assets.".to_owned()),
@@ -3561,7 +3562,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02145".to_owned(),
+            code: CardCode::from_static("02145"),
             name: "Ephemeral Exhibits".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("<b>Revelation</b> - Test [intellect] (3). If you fail, lose 1 action for each point you failed by.".to_owned()),
@@ -3572,7 +3573,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02146".to_owned(),
+            code: CardCode::from_static("02146"),
             name: "Slithering Behind You".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Revelation</b> - If Hunting Horror is in play, add 1 doom to it. If Hunting Horror is not in play, search the encounter deck, discard pile, and the void for Hunting Horror and spawn it at your location, engaged with you. Shuffle the encounter deck.".to_owned()),
@@ -3583,7 +3584,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02147".to_owned(),
+            code: CardCode::from_static("02147"),
             name: "Bandolier".to_owned(),
             traits: vec!["Item".to_owned()],
             text: Some("You have 1 additional hand slot, which can only be used to hold a [[Weapon]] asset.".to_owned()),
@@ -3594,7 +3595,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(2), xp: Some(0), slots: vec![Slot::Body], health: Some(1), sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02148".to_owned(),
+            code: CardCode::from_static("02148"),
             name: "Stand Together".to_owned(),
             traits: vec!["Spirit".to_owned()],
             text: Some("Choose another investigator at your location. Both you and that investigator draw 2 cards and gain 2 resources.".to_owned()),
@@ -3605,7 +3606,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(0), xp: Some(3), skill_icons: SkillIcons { willpower: 2, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02149".to_owned(),
+            code: CardCode::from_static("02149"),
             name: "Art Student".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("[reaction] After Art Student enters play: Discover 1 clue at your location.".to_owned()),
@@ -3616,7 +3617,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(2), xp: Some(0), slots: vec![Slot::Ally], health: Some(1), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02150".to_owned(),
+            code: CardCode::from_static("02150"),
             name: "Deduction".to_owned(),
             traits: vec!["Practiced".to_owned(), "Expert".to_owned()],
             text: Some("If this skill test is successful while investigating a location, discover 1 additional clue at that location (2 additional clues instead if it succeeds by 2 or more).".to_owned()),
@@ -3627,7 +3628,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Seeker, xp: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 2, combat: 0, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02151".to_owned(),
+            code: CardCode::from_static("02151"),
             name: "\"I'm outta here!\"".to_owned(),
             traits: vec!["Trick".to_owned(), "Spirit".to_owned()],
             text: Some("Play only if there is a scenario card with a 'resign' ability in play.\n<b>Resign.</b> You get the hell out of here.".to_owned()),
@@ -3638,7 +3639,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(0), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 2, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02152".to_owned(),
+            code: CardCode::from_static("02152"),
             name: "Switchblade".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Melee".to_owned(), "Illicit".to_owned()],
             text: Some("Fast.\n[action] <b>Fight.</b> You get +2 [combat] for this attack. If you succeed by 2 or more, this attack deals +1 damage.".to_owned()),
@@ -3649,7 +3650,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(1), xp: Some(2), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02153".to_owned(),
+            code: CardCode::from_static("02153"),
             name: "Hypnotic Gaze".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Fast. Play when an enemy attacks an investigator at your location.\nCancel that attack. Then, reveal a random token from the chaos bag. If it has a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol, deal the attacking enemy's damage to itself. ".to_owned()),
@@ -3660,7 +3661,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(3), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02154".to_owned(),
+            code: CardCode::from_static("02154"),
             name: "Shrivelling".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Uses (4 charges).\n[action] Spend one charge: <b>Fight.</b> This attack uses [willpower] instead of [combat]. You get +2 [willpower] and deal +1 damage for this attack. If a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during this attack, take 1 horror. ".to_owned()),
@@ -3671,7 +3672,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(3), xp: Some(3), slots: vec![Slot::Arcane], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02155".to_owned(),
+            code: CardCode::from_static("02155"),
             name: "Newspaper".to_owned(),
             traits: vec!["Item".to_owned()],
             text: Some("You get +2 [intellect] while investigating if you have no clues.".to_owned()),
@@ -3682,7 +3683,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(1), xp: Some(0), slots: vec![Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02156".to_owned(),
+            code: CardCode::from_static("02156"),
             name: "Lure".to_owned(),
             traits: vec!["Trick".to_owned()],
             text: Some("Attach to your location.\n During the enemy phase, each enemy that moves does so along the shortest path toward the attached location, instead of to where it would normally move.\n <b>Forced</b> - While attached, at the end of the round: Discard Lure. ".to_owned()),
@@ -3693,7 +3694,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(1), xp: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 2, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02157".to_owned(),
+            code: CardCode::from_static("02157"),
             name: "Relic Hunter".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Permanent.\nYou have 1 additional accessory slot.".to_owned()),
@@ -3704,7 +3705,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: None, xp: Some(3), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02158".to_owned(),
+            code: CardCode::from_static("02158"),
             name: "Charisma".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Permanent.\nYou have 1 additional ally slot.".to_owned()),
@@ -3715,7 +3716,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: None, xp: Some(3), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02160".to_owned(),
+            code: CardCode::from_static("02160"),
             name: "A Tear in Reality".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -3726,7 +3727,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 4 },
         },
         CardMetadata {
-            code: "02161".to_owned(),
+            code: CardCode::from_static("02161"),
             name: "The Maw Widens".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -3737,7 +3738,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 3 },
         },
         CardMetadata {
-            code: "02162".to_owned(),
+            code: CardCode::from_static("02162"),
             name: "Rolling Backwards".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -3748,7 +3749,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 4 },
         },
         CardMetadata {
-            code: "02163".to_owned(),
+            code: CardCode::from_static("02163"),
             name: "Drawn In".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -3759,7 +3760,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 3 },
         },
         CardMetadata {
-            code: "02164".to_owned(),
+            code: CardCode::from_static("02164"),
             name: "Out of Time".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -3770,7 +3771,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 3 },
         },
         CardMetadata {
-            code: "02165".to_owned(),
+            code: CardCode::from_static("02165"),
             name: "Run!".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - If an investigator enters the Engine Car, immediately advance.".to_owned()),
@@ -3781,7 +3782,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02166".to_owned(),
+            code: CardCode::from_static("02166"),
             name: "Get the Engine Running!".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - If there are no clues in the Engine Car, immediately advance.".to_owned()),
@@ -3792,7 +3793,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02167".to_owned(),
+            code: CardCode::from_static("02167"),
             name: "Passenger Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Passenger Car is connected to the locations to the left and right of it.\n<b>Forced</b> - After you enter Passenger Car: You must either discard cards from your hand with at least 2 total [agility] icons or take 2 damage.".to_owned()),
@@ -3803,7 +3804,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(3), victory: None },
         },
         CardMetadata {
-            code: "02168".to_owned(),
+            code: CardCode::from_static("02168"),
             name: "Passenger Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Passenger Car is connected to the locations to the left and right of it.\n<b>Forced</b> - After you enter Passenger Car: You must either discard cards from your hand with at least 2 total [combat] icons or take 2 damage.".to_owned()),
@@ -3814,7 +3815,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02169".to_owned(),
+            code: CardCode::from_static("02169"),
             name: "Passenger Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Passenger Car is connected to the locations to the left and right of it.\n<b>Forced</b> - After you enter Passenger Car: You must either discard cards from your hand with at least 2 total [willpower] icons or take 2 horror.".to_owned()),
@@ -3825,7 +3826,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02170".to_owned(),
+            code: CardCode::from_static("02170"),
             name: "Passenger Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Passenger Car is connected to the locations to the left and right of it.\n<b>Forced</b> - After you enter Passenger Car: You must either discard cards from your hand with at least 2 total [intellect] icons or take 2 horror.".to_owned()),
@@ -3836,7 +3837,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02171".to_owned(),
+            code: CardCode::from_static("02171"),
             name: "Passenger Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Passenger Car is connected to the locations to the left and right of it.\n<b>Forced</b> - After you enter Passenger Car: You must either discard a card from your hand with at least 1 [wild] icon or take 1 damage and 1 horror.".to_owned()),
@@ -3847,7 +3848,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02172".to_owned(),
+            code: CardCode::from_static("02172"),
             name: "Sleeping Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Sleeping Car is connected to the locations to the left and right of it.\n[action]: Gain 3 resources. Remember that you have \"stolen a passenger's luggage.\" (Group limit once per game).".to_owned()),
@@ -3858,7 +3859,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::Fixed(1), victory: None },
         },
         CardMetadata {
-            code: "02173".to_owned(),
+            code: CardCode::from_static("02173"),
             name: "Dining Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Dining Car is connected to the locations to the left and right of it.\n<b>Forced</b> - After you reveal Dining Car: Search the encounter deck and discard pile for a Grappling Horror and draw it.".to_owned()),
@@ -3869,7 +3870,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02174".to_owned(),
+            code: CardCode::from_static("02174"),
             name: "Parlor Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Parlor Car is connected to the locations to the left and right of it.\nParlor Car cannot be investigated.\n[action] Spend 3 resources: Discover 1 clue in the Parlor Car.".to_owned()),
@@ -3880,7 +3881,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: Some(1) },
         },
         CardMetadata {
-            code: "02175".to_owned(),
+            code: CardCode::from_static("02175"),
             name: "Engine Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Engine Car is connected to the location to the left of it.".to_owned()),
@@ -3891,7 +3892,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "02176".to_owned(),
+            code: CardCode::from_static("02176"),
             name: "Engine Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Engine Car is connected to the location to the left of it.\n<b>Forced</b> - After you reveal Engine Car: Search the encounter deck and discard pile for a Grappling Horror and draw it. Shuffle the encounter deck.".to_owned()),
@@ -3902,7 +3903,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "02177".to_owned(),
+            code: CardCode::from_static("02177"),
             name: "Engine Car".to_owned(),
             traits: vec!["Train".to_owned()],
             text: Some("Engine Car is connected to the location to the left of it.\n<b>Forced</b> - After you reveal Engine Car: Draw the top 3 cards of the encounter deck.".to_owned()),
@@ -3913,7 +3914,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(2), victory: Some(1) },
         },
         CardMetadata {
-            code: "02178".to_owned(),
+            code: CardCode::from_static("02178"),
             name: "Across Space and Time".to_owned(),
             traits: vec!["Madness".to_owned()],
             text: Some("<b>Revelation</b> - Discard the top 3 cards of your deck.".to_owned()),
@@ -3924,7 +3925,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 4 },
         },
         CardMetadata {
-            code: "02179".to_owned(),
+            code: CardCode::from_static("02179"),
             name: "Helpless Passenger".to_owned(),
             traits: vec!["Ally".to_owned(), "Bystander".to_owned()],
             text: Some("Surge.\n<b>Revelation</b> - Put Helpless Passenger into play at the location to your left (or at your location if you cannot).\n[action] <b>Parley.</b> Take control of Helpless Passenger.\n<b>Forced</b> - If Helpless Passenger leaves play: Each investigator takes 1 horror.".to_owned()),
@@ -3935,7 +3936,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: Some(1), sanity: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 0, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02180".to_owned(),
+            code: CardCode::from_static("02180"),
             name: "Claws of Steam".to_owned(),
             traits: vec!["Power".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (3). If you fail, take 2 damage and you cannot move from this location this round. Damage from this effect must be assigned to your assets first, if able.".to_owned()),
@@ -3946,7 +3947,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02181".to_owned(),
+            code: CardCode::from_static("02181"),
             name: "Broken Rails".to_owned(),
             traits: vec!["Hazard".to_owned()],
             text: Some("<b>Revelation</b> - Each investigator at your location loses 1 action. Each investigator at your location with 4 or more damage must also discard an asset he or she controls.".to_owned()),
@@ -3957,7 +3958,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02182".to_owned(),
+            code: CardCode::from_static("02182"),
             name: "Grappling Horror".to_owned(),
             traits: vec!["Monster".to_owned(), "Abomination".to_owned()],
             text: Some("Hunter.\nWhile you are engaged with Grappling Horror, you cannot move.".to_owned()),
@@ -3968,7 +3969,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02183".to_owned(),
+            code: CardCode::from_static("02183"),
             name: "Emergent Monstrosity".to_owned(),
             traits: vec!["Monster".to_owned(), "Abomination".to_owned()],
             text: Some("<b>Spawn</b> - The location to your right (or your location if there is no location to your right).\nEmergent Monstrosity enters play exhausted.".to_owned()),
@@ -3979,7 +3980,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 3, damage: 2, horror: 2, health: Some(HealthValue::Fixed(5)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Unrepresented("The location to your right (or your location if there is no location to your right)".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02184".to_owned(),
+            code: CardCode::from_static("02184"),
             name: "Prepared for the Worst".to_owned(),
             traits: vec!["Tactic".to_owned()],
             text: Some("Search the top 9 cards of your deck for a [[Weapon]] asset and add it to your hand. Shuffle your deck.".to_owned()),
@@ -3990,7 +3991,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02185".to_owned(),
+            code: CardCode::from_static("02185"),
             name: "Keen Eye".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Permanent.\n[fast] Spend 2 resources: You get +1 [intellect] until the end of the phase.\n[fast] Spend 2 resources: You get +1 [combat] until the end of the phase.".to_owned()),
@@ -4001,7 +4002,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: None, xp: Some(3), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02186".to_owned(),
+            code: CardCode::from_static("02186"),
             name: "Preposterous Sketches".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("Play only if there is a clue on your location.\nDraw 3 cards.".to_owned()),
@@ -4012,7 +4013,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(2), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02187".to_owned(),
+            code: CardCode::from_static("02187"),
             name: "Higher Education".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Permanent.\nWhile you have 5 or more cards in your hand, Higher Education gains:\n\"[fast] Spend 1 resource: You get +2 [willpower] for this skill test.\n[fast] Spend 1 resource: You get +2 [intellect] for this skill test.\"".to_owned()),
@@ -4023,7 +4024,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: None, xp: Some(3), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02188".to_owned(),
+            code: CardCode::from_static("02188"),
             name: "Lone Wolf".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Limit 1 per investigator.\n[reaction] When your turn begins, if there are no other investigators at your location: Gain 1 resource.".to_owned()),
@@ -4034,7 +4035,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(1), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02189".to_owned(),
+            code: CardCode::from_static("02189"),
             name: "Streetwise".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Permanent.\n[fast] Spend 2 resources: You get +3 [intellect] for this skill test.\n[fast] Spend 2 resources: You get +3 [agility] for this skill test.".to_owned()),
@@ -4045,7 +4046,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: None, xp: Some(3), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02190".to_owned(),
+            code: CardCode::from_static("02190"),
             name: "Defiance".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("Before revealing chaos tokens for this test, choose one of the following symbols: ([skull], [cultist], [tablet], or [elder_thing]). Ignore the effects of the chosen symbol during this test (including its modifier).".to_owned()),
@@ -4056,7 +4057,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Mystic, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02191".to_owned(),
+            code: CardCode::from_static("02191"),
             name: "Blood Pact".to_owned(),
             traits: vec!["Spell".to_owned(), "Pact".to_owned()],
             text: Some("Permanent.\n[fast] Add 1 doom to Blood Pact: You get +3 [willpower] for this skill test. (Limit once per test.)\n[fast] Add 1 doom to Blood Pact: You get +3 [combat] for this skill test. (Limit once per test.)".to_owned()),
@@ -4067,7 +4068,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: None, xp: Some(3), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02192".to_owned(),
+            code: CardCode::from_static("02192"),
             name: "Rise to the Occasion".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("Commit only to a skill test you are performing, and only if the difficulty of that test is at least 2 higher than your base skill value.".to_owned()),
@@ -4078,7 +4079,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Survivor, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 3 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: true },
         },
         CardMetadata {
-            code: "02193".to_owned(),
+            code: CardCode::from_static("02193"),
             name: "Scrapper".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("Permanent.\n[fast] Spend 1 resource: You get +1 [combat] for this skill test.\n[fast] Spend 1 resource: You get +1 [agility] for this skill test.".to_owned()),
@@ -4089,7 +4090,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: None, xp: Some(3), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02194".to_owned(),
+            code: CardCode::from_static("02194"),
             name: "Emergency Cache".to_owned(),
             traits: vec!["Supply".to_owned()],
             text: Some("Gain 3 resources and draw 1 card.".to_owned()),
@@ -4100,7 +4101,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Neutral, cost: Some(0), xp: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02196".to_owned(),
+            code: CardCode::from_static("02196"),
             name: "Strange Disappearances".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -4111,7 +4112,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 6 },
         },
         CardMetadata {
-            code: "02197".to_owned(),
+            code: CardCode::from_static("02197"),
             name: "The Old Ones Hunger".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -4122,7 +4123,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 6 },
         },
         CardMetadata {
-            code: "02198".to_owned(),
+            code: CardCode::from_static("02198"),
             name: "Feed the Beast".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -4133,7 +4134,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 7 },
         },
         CardMetadata {
-            code: "02199".to_owned(),
+            code: CardCode::from_static("02199"),
             name: "Searching for Answers".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - When an investigator enters The Hidden Chamber, advance.".to_owned()),
@@ -4144,7 +4145,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02200".to_owned(),
+            code: CardCode::from_static("02200"),
             name: "The Chamber of the Beast".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - If Silas Bishop is defeated: <b>(→R1)\nObjective</b> - If there are no clues in the Hidden Chamber, advance.".to_owned()),
@@ -4155,7 +4156,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02201".to_owned(),
+            code: CardCode::from_static("02201"),
             name: "Village Commons".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Central".to_owned()],
             text: Some("[action] <b>Resign.</b> \"This is suicide! We're better off hiding out the night.\"".to_owned()),
@@ -4166,7 +4167,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02202".to_owned(),
+            code: CardCode::from_static("02202"),
             name: "Bishop's Brook".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("Each enemy at Bishop's Brook deals +1 horror while it is attacking.\n[fast] If there are no clues here: Draw the encounter card underneath Bishop's Brook. (Group limit once per game).".to_owned()),
@@ -4177,7 +4178,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::Fixed(2), victory: None },
         },
         CardMetadata {
-            code: "02203".to_owned(),
+            code: CardCode::from_static("02203"),
             name: "Bishop's Brook".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("If there is an investigator at Bishop's Brook, other investigators cannot enter Bishop's Brook.\n[fast] If there are no clues here: Draw the encounter card underneath Bishop's Brook. (Group limit once per game).".to_owned()),
@@ -4188,7 +4189,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::Fixed(2), victory: None },
         },
         CardMetadata {
-            code: "02204".to_owned(),
+            code: CardCode::from_static("02204"),
             name: "Burned Ruins".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("Each enemy in the Burned Ruins gets +1 evade.\n[fast] If there are no clues here: Draw the encounter card underneath Burned Ruins. (Group limit once per game).".to_owned()),
@@ -4199,7 +4200,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::Fixed(3), victory: None },
         },
         CardMetadata {
-            code: "02205".to_owned(),
+            code: CardCode::from_static("02205"),
             name: "Burned Ruins".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("<b>Forced</b> - After you fail a skill test while investigating the Burned Ruins: Flip 1 clue token on the Burned Ruins to its doom side.\n[fast] If there are no clues here: Draw the encounter card underneath Burned Ruins. (Group limit once per game).".to_owned()),
@@ -4210,7 +4211,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::Fixed(3), victory: None },
         },
         CardMetadata {
-            code: "02206".to_owned(),
+            code: CardCode::from_static("02206"),
             name: "Osborn's General Store".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("You cannot gain resources while you are in Osborn's General Store.\n[fast] If there are no clues here: Draw the encounter card underneath Osborn's General Store. (Group limit once per game).".to_owned()),
@@ -4221,7 +4222,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02207".to_owned(),
+            code: CardCode::from_static("02207"),
             name: "Osborn's General Store".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[action]Spend 1 resource: Search the top 3 cards of your deck for an [[Item]] card and add it to your hand. Shuffle your deck.\n[fast] If there are no clues here: Draw the encounter card underneath Osborn's General Store. (Group limit once per game).".to_owned()),
@@ -4232,7 +4233,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02208".to_owned(),
+            code: CardCode::from_static("02208"),
             name: "Congregational Church".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("<b>Forced</b> - After Congregational Church is revealed: Search the encounter deck for a [[Humanoid]] enemy and spawn it at the Village Commons. Shuffle the encounter deck.\n[fast] If there are no clues here: Draw the encounter card underneath Congregational Church. (Group limit once per game).".to_owned()),
@@ -4243,7 +4244,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02209".to_owned(),
+            code: CardCode::from_static("02209"),
             name: "Congregational Church".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[action] Choose and discard a card from your hand: Gain 2 resources.\n[fast] If there are no clues here: Draw the encounter card underneath Congregational Church. (Group limit once per game).".to_owned()),
@@ -4254,7 +4255,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02210".to_owned(),
+            code: CardCode::from_static("02210"),
             name: "House in the Reeds".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("While you are in the House in the Reeds, you cannot play events.\n[fast] If there are no clues here: Draw the encounter card underneath House in the Reeds. (Group limit once per game).".to_owned()),
@@ -4265,7 +4266,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02211".to_owned(),
+            code: CardCode::from_static("02211"),
             name: "House in the Reeds".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("<b>Forced</b> - After House in the Reeds is revealed: Search the encounter deck for a [[Nightgaunt]] enemy and spawn it in the Village Commons. Shuffle the encounter deck.\n[fast] If there are no clues here: Draw the encounter card underneath House in the Reeds. (Group limit once per game).".to_owned()),
@@ -4276,7 +4277,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02212".to_owned(),
+            code: CardCode::from_static("02212"),
             name: "Schoolhouse".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("While you are in the Schoolhouse, you cannot commit skill cards to skill tests.\n[fast] If there are no clues here: Draw the encounter card underneath Schoolhouse. (Group limit once per game).".to_owned()),
@@ -4287,7 +4288,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::Fixed(1), victory: None },
         },
         CardMetadata {
-            code: "02213".to_owned(),
+            code: CardCode::from_static("02213"),
             name: "Schoolhouse".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("You cannot discover clues here except by investigating.\n[fast] If there are no clues here: Draw the encounter card underneath Schoolhouse. (Group limit once per game).".to_owned()),
@@ -4298,7 +4299,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::Fixed(1), victory: None },
         },
         CardMetadata {
-            code: "02214".to_owned(),
+            code: CardCode::from_static("02214"),
             name: "The Hidden Chamber".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("<b>Revelation</b> - Put The Hidden Chamber into play.\nThe Hidden Chamber and the location from which it was drawn are connected to one another.\nThe door to The Hidden Chamber is locked. You cannot enter The Hidden Chamber unless Key to the Chamber is attached to The Hidden Chamber.".to_owned()),
@@ -4309,7 +4310,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(0), victory: Some(2) },
         },
         CardMetadata {
-            code: "02215".to_owned(),
+            code: CardCode::from_static("02215"),
             name: "Key to the Chamber".to_owned(),
             traits: vec!["Item".to_owned(), "Key".to_owned()],
             text: Some("<b>Revelation</b> - Take control of Key to the Chamber.\n[fast] If The Hidden Chamber is connected to your location: Attach Key to the Chamber to The Hidden Chamber.".to_owned()),
@@ -4320,7 +4321,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 0, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02216".to_owned(),
+            code: CardCode::from_static("02216"),
             name: "Silas Bishop".to_owned(),
             traits: vec!["Monster".to_owned(), "Abomination".to_owned(), "Elite".to_owned()],
             text: Some("Massive.\nSilas Bishop cannot make attacks of opportunity.".to_owned()),
@@ -4331,7 +4332,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 7, damage: 2, horror: 2, health: Some(HealthValue::PerInvestigator(6)), victory: Some(2), spawn: None, surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "02217".to_owned(),
+            code: CardCode::from_static("02217"),
             name: "Zebulon Whateley".to_owned(),
             traits: vec!["Ally".to_owned(), "Dunwich".to_owned()],
             text: Some("You get +1 [willpower].\n[reaction] After you succeed at a [willpower] test on a treachery card, exhaust Zebulon Whateley: Draw 1 card.".to_owned()),
@@ -4342,7 +4343,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(3), xp: None, slots: vec![Slot::Ally], health: Some(1), sanity: Some(4), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02218".to_owned(),
+            code: CardCode::from_static("02218"),
             name: "Earl Sawyer".to_owned(),
             traits: vec!["Ally".to_owned(), "Dunwich".to_owned()],
             text: Some("You get +1 [agility].\n[reaction] After you evade an enemy, exhaust Earl Sawyer: Draw 1 card.".to_owned()),
@@ -4353,7 +4354,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(3), xp: None, slots: vec![Slot::Ally], health: Some(3), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02219".to_owned(),
+            code: CardCode::from_static("02219"),
             name: "Powder of Ibn Ghazi".to_owned(),
             traits: vec!["Item".to_owned()],
             text: Some("Powder of Ibn Ghazi enters play with X clues on it, where X is the number of characters who \"survived the Dunwich Legacy\" in your Campaign Log.\n[fast]: Move 1 clue from Powder of Ibn Ghazi to an exhausted Brood of Yog-Sothoth at your location.".to_owned()),
@@ -4364,7 +4365,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02220".to_owned(),
+            code: CardCode::from_static("02220"),
             name: "Kidnapped!".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Revelation</b> - Test [willpower] (4) or [agility] (4). If you fail, add an [[Ally]] asset you control to the pool of potential sacrifices. Then, attach Kidnapped! to the current agenda. If you have no [[Ally]] assets, take 2 damage and discard Kidnapped! instead.\n<b>Forced</b> - When attached agenda advances: Choose a potential sacrifice at random and place it underneath the agenda deck.".to_owned()),
@@ -4375,7 +4376,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02221".to_owned(),
+            code: CardCode::from_static("02221"),
             name: "Psychopomp's Song".to_owned(),
             traits: vec!["Omen".to_owned()],
             text: Some("Surge. Peril.\n<b>Revelation</b> - Add Psychopomp's Song to any investigator's threat area.\n<b>Forced</b> - When you would take 1 or more damage: Take 2 additional damage and discard Psychopomp's Song.".to_owned()),
@@ -4386,7 +4387,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02222".to_owned(),
+            code: CardCode::from_static("02222"),
             name: "Strange Signs".to_owned(),
             traits: vec!["Omen".to_owned()],
             text: Some("<b>Revelation</b> - Test [intellect] (3). If you fail, add 1 clue from the token pool to your location (2 clues instead if there are 3 or 4 investigators in the game).".to_owned()),
@@ -4397,7 +4398,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02223".to_owned(),
+            code: CardCode::from_static("02223"),
             name: "Rotting Remains".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("<b>Revelation</b> - Test [willpower] (3). For each point you fail by, take 1 horror.\n".to_owned()),
@@ -4408,7 +4409,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02224".to_owned(),
+            code: CardCode::from_static("02224"),
             name: "Servant of Many Mouths".to_owned(),
             traits: vec!["Humanoid".to_owned()],
             text: Some("<b>Spawn</b> - Any empty location.\nRetaliate.\n[reaction] After you defeat Servant of Many Mouths: Discover 1 clue at any location.".to_owned()),
@@ -4419,7 +4420,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 1, damage: 2, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Any empty location".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
-            code: "02225".to_owned(),
+            code: CardCode::from_static("02225"),
             name: "\"If it bleeds...\"".to_owned(),
             traits: Vec::new(),
             text: Some("Fast. Play after you defeat a [[Monster]] enemy.\nEach investigator at your location heals horror equal to that enemy's horror value.".to_owned()),
@@ -4430,7 +4431,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 1, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02226".to_owned(),
+            code: CardCode::from_static("02226"),
             name: "Springfield M1903".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned()],
             text: Some("Uses (3 ammo).\n[action] Spend 1 ammo: <b>Fight.</b> You get +3 [combat] and deal +2 damage for this attack. Cannot be used to attack enemies engaged with you.".to_owned()),
@@ -4441,7 +4442,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(4), xp: Some(4), slots: vec![Slot::Hand, Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Ammo, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02227".to_owned(),
+            code: CardCode::from_static("02227"),
             name: "Inquiring Mind".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("Commit to a skill test only if there is a clue at your location.".to_owned()),
@@ -4452,7 +4453,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Seeker, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 3 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02228".to_owned(),
+            code: CardCode::from_static("02228"),
             name: "Expose Weakness".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("Fast. Play during any [fast] player window.\nChoose an enemy at your location. Test [intellect] (X), where X is that enemy's fight value. For each point you succeed by, reduce that enemy's fight value by 1 for the next attack performed against it this phase.".to_owned()),
@@ -4463,7 +4464,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(0), xp: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 2, agility: 0, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02229".to_owned(),
+            code: CardCode::from_static("02229"),
             name: "Quick Thinking".to_owned(),
             traits: vec!["Innate".to_owned()],
             text: Some("If this skill test is successful by 2 or more, after it resolves, you may immediately take an action as if it were your turn (this action does not count toward the number of actions you can take each turn).".to_owned()),
@@ -4474,7 +4475,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Rogue, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02230".to_owned(),
+            code: CardCode::from_static("02230"),
             name: "Lucky Dice".to_owned(),
             traits: vec!["Item".to_owned(), "Relic".to_owned()],
             text: Some("Exceptional.\n[reaction] When you reveal a non-[auto_fail] chaos token, spend 2 resources: Ignore that chaos token and reveal another one to resolve. If that token has a [auto_fail] symbol, remove Lucky Dice from the game (cannot be ignored/canceled).".to_owned()),
@@ -4485,7 +4486,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(2), xp: Some(2), slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02231".to_owned(),
+            code: CardCode::from_static("02231"),
             name: "Opportunist".to_owned(),
             traits: vec!["Innate".to_owned(), "Developed".to_owned()],
             text: Some("Commit only to a skill test you are performing.\nIf you succeed by 2 or more, return Opportunist to your hand after this test instead of discarding it.".to_owned()),
@@ -4496,7 +4497,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Rogue, xp: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: true },
         },
         CardMetadata {
-            code: "02232".to_owned(),
+            code: CardCode::from_static("02232"),
             name: "Alyssa Graham".to_owned(),
             traits: vec!["Ally".to_owned(), "Sorcerer".to_owned()],
             text: Some("You get +1 [intellect].\n[fast] Exhaust Alyssa Graham: Look at the top card of either the encounter deck or any player deck. You may then add 1 doom to Alyssa Graham to place the looked-at card on the bottom of its deck.".to_owned()),
@@ -4507,7 +4508,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(4), xp: Some(0), slots: vec![Slot::Ally], health: Some(1), sanity: Some(3), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02233".to_owned(),
+            code: CardCode::from_static("02233"),
             name: "Rite of Seeking".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Uses (3 charges).\n[action] Spend 1 charge: <b>Investigate.</b> Investigate using [willpower] instead of [intellect]. You get +2 [willpower] for this test. If successful, you discover 2 additional clues at this location. If a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during this test, after this test resolves lose all remaining actions and immediately end your turn.".to_owned()),
@@ -4518,7 +4519,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(5), xp: Some(4), slots: vec![Slot::Arcane], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 2, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02234".to_owned(),
+            code: CardCode::from_static("02234"),
             name: "Dark Horse".to_owned(),
             traits: vec!["Condition".to_owned()],
             text: Some("Limit 1 per investigator.\nDuring the upkeep phase, you may choose to not gain resources.\nWhile you have no resources in your resource pool, you get +1 [willpower], +1 [intellect], +1 [combat], and +1 [agility].".to_owned()),
@@ -4529,7 +4530,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(3), xp: Some(0), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02235".to_owned(),
+            code: CardCode::from_static("02235"),
             name: "Survival Instinct".to_owned(),
             traits: vec!["Innate".to_owned(), "Developed".to_owned()],
             text: Some("If this test is successful during an evasion attempt, the evading investigator may immediately evade each other enemy engaged with him or her, and may move to a connecting location.".to_owned()),
@@ -4540,7 +4541,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Survivor, xp: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 2, wild: 0 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02237".to_owned(),
+            code: CardCode::from_static("02237"),
             name: "Rampaging Creatures".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - At the end of the enemy phase: Move each Brood of Yog-Sothoth enemy once toward a random location.".to_owned()),
@@ -4551,7 +4552,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 5 },
         },
         CardMetadata {
-            code: "02238".to_owned(),
+            code: CardCode::from_static("02238"),
             name: "Biding Its Time".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - At the end of the enemy phase: Move each Brood of Yog-Sothoth enemy once toward a random location.".to_owned()),
@@ -4562,7 +4563,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 6 },
         },
         CardMetadata {
-            code: "02239".to_owned(),
+            code: CardCode::from_static("02239"),
             name: "Horrors Unleashed".to_owned(),
             traits: Vec::new(),
             text: Some("Each [[Abomination]] enemy gets +1 fight and +1 evade.\n<b>Forced</b> - At the end of the enemy phase: Move each Brood of Yog-Sothoth enemy once toward a random location.".to_owned()),
@@ -4573,7 +4574,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 7 },
         },
         CardMetadata {
-            code: "02240".to_owned(),
+            code: CardCode::from_static("02240"),
             name: "Saracenic Script".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - Only investigators at Whateley Ruins may spend the requisite number of clues, as a group, to advance.".to_owned()),
@@ -4584,7 +4585,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(2)), victory: None },
         },
         CardMetadata {
-            code: "02241".to_owned(),
+            code: CardCode::from_static("02241"),
             name: "They Must Be Destroyed!".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - Defeat as many Brood of Yog-Sothoth enemies as you can. If there are no copies of Brood of Yog-Sothoth in play or set aside, advance.".to_owned()),
@@ -4595,7 +4596,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02242".to_owned(),
+            code: CardCode::from_static("02242"),
             name: "Dunwich Village".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[action]: <b>Resign.</b> You hide from the rampaging creatures.\n[fast]: You borrow some hounds to track the creatures by scent. An investigator in Dunwich Village may place 1 of his or her clues on any [[Abomination]] enemy in play. (Group limit once per game).".to_owned()),
@@ -4606,7 +4607,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::Fixed(1), victory: None },
         },
         CardMetadata {
-            code: "02243".to_owned(),
+            code: CardCode::from_static("02243"),
             name: "Dunwich Village".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[action]: <b>Resign.</b> You hide from the rampaging creatures.\n[action]: Move a Brood of Yog-Sothoth enemy once toward Dunwich Village.".to_owned()),
@@ -4617,7 +4618,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::Fixed(3), victory: None },
         },
         CardMetadata {
-            code: "02244".to_owned(),
+            code: CardCode::from_static("02244"),
             name: "Cold Spring Glen".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("Each enemy in Cold Spring Glen gets -1 evade.\n[fast]: You lure the creature into the dense tree cover, and it becomes tangled. Investigators in Cold Spring Glen may, as a group, place up to 2 of their clues on an [[Abomination]] enemy in Cold Spring Glen. (Group limit once per game).".to_owned()),
@@ -4628,7 +4629,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::Fixed(2), victory: None },
         },
         CardMetadata {
-            code: "02245".to_owned(),
+            code: CardCode::from_static("02245"),
             name: "Cold Spring Glen".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("Each enemy in Cold Spring Glen gets -1 evade.\n[reaction] After Cold Spring Glen is chosen as a random location: An investigator in Cold Spring Glen tests [agility] (3). If successful, choose a different random location.".to_owned()),
@@ -4639,7 +4640,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02246".to_owned(),
+            code: CardCode::from_static("02246"),
             name: "Ten-Acre Meadow".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[fast]: You lure the monster into the rain. Place 1 clue from the token bank on an [[Abomination]] enemy in Ten-Acre Meadow. At the end of the round, remove 1 clue from that enemy. (Group limit once per game).".to_owned()),
@@ -4650,7 +4651,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::Fixed(1), victory: None },
         },
         CardMetadata {
-            code: "02247".to_owned(),
+            code: CardCode::from_static("02247"),
             name: "Ten-Acre Meadow".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[fast]: You set a bait using a live animal. Each investigator in Ten-Acre Meadow may place 1 of his or her clues on an [[Abomination]] enemy in Ten-Acre Meadow. (Group limit once per game).".to_owned()),
@@ -4661,7 +4662,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::Fixed(3), victory: None },
         },
         CardMetadata {
-            code: "02248".to_owned(),
+            code: CardCode::from_static("02248"),
             name: "Blasted Heath".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[fast]: You lure the creature into a patch of sand. Investigators in Blasted Heath may, as a group, place up to 2 of their clues on an [[Abomination]] enemy in Blasted Heath. (Group limit once per game).".to_owned()),
@@ -4672,7 +4673,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::Fixed(3), victory: None },
         },
         CardMetadata {
-            code: "02249".to_owned(),
+            code: CardCode::from_static("02249"),
             name: "Blasted Heath".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("<b>Forced</b> - At the end of your turn, if you are in Blasted Heath: Take 1 damage.".to_owned()),
@@ -4683,7 +4684,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::Fixed(2), victory: None },
         },
         CardMetadata {
-            code: "02250".to_owned(),
+            code: CardCode::from_static("02250"),
             name: "Whateley Ruins".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("Each investigator in Whateley Ruins gets -1 [willpower].\n[fast]: You hurl a nearby canister of paint at the monster. An investigator in Whateley Ruins may place up to 3 of his or her clues on an [[Abomination]] enemy in Whateley Ruins. (Group limit once per game).".to_owned()),
@@ -4694,7 +4695,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02251".to_owned(),
+            code: CardCode::from_static("02251"),
             name: "Whateley Ruins".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("Each investigator in Whateley Ruins gets -1 [willpower].\n[action]: Test [intellect] (4). If you are successful, move a Brood of Yog-Sothoth enemy 1 location in any direction.".to_owned()),
@@ -4705,7 +4706,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02252".to_owned(),
+            code: CardCode::from_static("02252"),
             name: "Devil's Hop Yard".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[fast]: You lure the creature into the thick fog. An investigator in Devil's Hop Yard may place up to 2 of his or her clues on an [[Abomination]] enemy in Devil's Hop Yard. (Group limit once per game).".to_owned()),
@@ -4716,7 +4717,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::Fixed(2), victory: None },
         },
         CardMetadata {
-            code: "02253".to_owned(),
+            code: CardCode::from_static("02253"),
             name: "Devil's Hop Yard".to_owned(),
             traits: vec!["Dunwich".to_owned()],
             text: Some("[fast]: The creature follows you into the mud. Each investigator in Devil's Hop Yard may place 1 of his or her clues on an [[Abomination]] enemy in Devil's Hop Yard. (Group limit once per game).".to_owned()),
@@ -4727,7 +4728,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02254".to_owned(),
+            code: CardCode::from_static("02254"),
             name: "Esoteric Formula".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("[action] <b>Fight.</b> This attack uses [willpower] instead of [combat]. You get +2 [willpower] for this attack for each clue on the attacked enemy. Use this ability only on an [[Abomination]] enemy.".to_owned()),
@@ -4738,7 +4739,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(0), xp: None, slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 0, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02255".to_owned(),
+            code: CardCode::from_static("02255"),
             name: "Brood of Yog-Sothoth".to_owned(),
             traits: vec!["Monster".to_owned(), "Abomination".to_owned()],
             text: Some("Massive.\nBrood of Yog-Sothoth gets +1 [per_investigator] health and cannot be damaged or attacked except using the ability on Esoteric Formula.".to_owned()),
@@ -4749,7 +4750,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 6, evade: 3, damage: 2, horror: 2, health: Some(HealthValue::Fixed(1)), victory: Some(1), spawn: None, surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 5 },
         },
         CardMetadata {
-            code: "02256".to_owned(),
+            code: CardCode::from_static("02256"),
             name: "Towering Beasts".to_owned(),
             traits: Vec::new(),
             text: Some("Peril.\n<b>Revelation</b> - Attach to a Brood of Yog-Sothoth enemy in play. If that enemy is at your location, take 1 damage.\nAttached enemy gets +1 fight and +1 health.".to_owned()),
@@ -4760,7 +4761,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 4 },
         },
         CardMetadata {
-            code: "02257".to_owned(),
+            code: CardCode::from_static("02257"),
             name: "Ruin and Destruction".to_owned(),
             traits: vec!["Hazard".to_owned()],
             text: Some("<b>Revelation</b> - If there are no investigators at the same location as a Brood of Yog-Sothoth, Ruin and Destruction gains surge. Otherwise, each investigator at the same location as a Brood of Yog-Sothoth tests [agility] (3). For each point he or she fails by, he or she takes 1 damage.".to_owned()),
@@ -4771,7 +4772,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02258".to_owned(),
+            code: CardCode::from_static("02258"),
             name: "Attracting Attention".to_owned(),
             traits: Vec::new(),
             text: Some("Surge.\n<b>Revelation</b> - Each Brood of Yog-Sothoth enemy in play moves once toward you.".to_owned()),
@@ -4782,7 +4783,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02259".to_owned(),
+            code: CardCode::from_static("02259"),
             name: "The Creatures' Tracks".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("Peril.\n<b>Revelation</b> - You must either (choose one): Take 2 horror, or spawn a set aside Brood of Yog-Sothoth at a random location.".to_owned()),
@@ -4793,7 +4794,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02260".to_owned(),
+            code: CardCode::from_static("02260"),
             name: "Leadership".to_owned(),
             traits: vec!["Practiced".to_owned()],
             text: Some("While Leadership is committed to a skill test being performed by another investigator, Leadership gains [willpower] [wild].".to_owned()),
@@ -4804,7 +4805,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Guardian, xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02261".to_owned(),
+            code: CardCode::from_static("02261"),
             name: "\"I've had worse…\"".to_owned(),
             traits: vec!["Spirit".to_owned()],
             text: Some("Fast. Play when you are dealt damage and/or horror.\nCancel up to 5 damage and/or horror just dealt to you. Then, gain that many resources.".to_owned()),
@@ -4815,7 +4816,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(0), xp: Some(4), skill_icons: SkillIcons { willpower: 2, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02262".to_owned(),
+            code: CardCode::from_static("02262"),
             name: "Strange Solution".to_owned(),
             traits: vec!["Item".to_owned(), "Science".to_owned()],
             text: Some("Researched. Uses (4 supplies).\n[action] Spend 1 supply: Heal 2 damage from an investigator at your location.".to_owned()),
@@ -4826,7 +4827,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(1), xp: Some(4), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 2, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Supplies, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02263".to_owned(),
+            code: CardCode::from_static("02263"),
             name: "Strange Solution".to_owned(),
             traits: vec!["Item".to_owned(), "Science".to_owned()],
             text: Some("Researched. Uses (3 supplies).\n[action] Spend 1 supply: <b>Fight.</b> Attack with a base [combat] skill of 6. This attack deals +2 damage.".to_owned()),
@@ -4837,7 +4838,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(1), xp: Some(4), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 2, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Supplies, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02264".to_owned(),
+            code: CardCode::from_static("02264"),
             name: "Strange Solution".to_owned(),
             traits: vec!["Item".to_owned(), "Science".to_owned()],
             text: Some("Researched. Uses (4 supplies).\n[action] Spend 1 supply: <b>Evade.</b> Evade with a base [agility] skill of 6.".to_owned()),
@@ -4848,7 +4849,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(1), xp: Some(4), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 2, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Supplies, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02265".to_owned(),
+            code: CardCode::from_static("02265"),
             name: "Joey \"The Rat\" Vigil".to_owned(),
             traits: vec!["Ally".to_owned(), "Criminal".to_owned()],
             text: Some("[fast] Spend 1 resource: Choose an [[Item]] asset from your hand and play it (paying its cost).".to_owned()),
@@ -4859,7 +4860,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(4), xp: Some(0), slots: vec![Slot::Ally], health: Some(3), sanity: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02266".to_owned(),
+            code: CardCode::from_static("02266"),
             name: "Ace in the Hole".to_owned(),
             traits: vec!["Trick".to_owned()],
             text: Some("Exceptional. Fast. Play only during your turn.\nYou may take an additional 3 actions this turn.".to_owned()),
@@ -4870,7 +4871,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Rogue, cost: Some(0), xp: Some(3), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: true, deck_limit: 1, play_only_during_turn: true },
         },
         CardMetadata {
-            code: "02267".to_owned(),
+            code: CardCode::from_static("02267"),
             name: "Moonlight Ritual".to_owned(),
             traits: vec!["Spell".to_owned(), "Insight".to_owned()],
             text: Some("Remove all doom from 1 card you control.".to_owned()),
@@ -4881,7 +4882,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(0), xp: Some(0), skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02268".to_owned(),
+            code: CardCode::from_static("02268"),
             name: "Fearless".to_owned(),
             traits: vec!["Innate".to_owned(), "Developed".to_owned()],
             text: Some("If this skill test is successful, heal 1 horror (2 horror instead if it succeeds by 2 or more).".to_owned()),
@@ -4892,7 +4893,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Mystic, xp: Some(2), skill_icons: SkillIcons { willpower: 2, intellect: 0, combat: 0, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02269".to_owned(),
+            code: CardCode::from_static("02269"),
             name: "Jewel of Aureolus".to_owned(),
             traits: vec!["Item".to_owned(), "Relic".to_owned()],
             text: Some("[reaction] After a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during a skill test at your location, exhaust Jewel of Aureolus: Draw 1 card or gain 2 resources.".to_owned()),
@@ -4903,7 +4904,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(3), xp: Some(3), slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02270".to_owned(),
+            code: CardCode::from_static("02270"),
             name: "A Chance Encounter".to_owned(),
             traits: vec!["Fortune".to_owned()],
             text: Some("Choose an [[Ally]] asset in any player's discard pile. Put that asset into play under your control. At the end of the round, if that asset is still in play, discard it.".to_owned()),
@@ -4914,7 +4915,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Survivor, cost: Some(1), xp: Some(0), skill_icons: SkillIcons { willpower: 1, intellect: 1, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02271".to_owned(),
+            code: CardCode::from_static("02271"),
             name: "Stroke of Luck".to_owned(),
             traits: vec!["Innate".to_owned(), "Fortune".to_owned()],
             text: Some("Commit only to a skill test you are performing.\nAfter revealing chaos tokens for this test, you may choose to exile Stroke of Luck. If you do, this test is automatically successful (unless a [auto_fail] token was revealed).".to_owned()),
@@ -4925,7 +4926,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Survivor, xp: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: true },
         },
         CardMetadata {
-            code: "02272".to_owned(),
+            code: CardCode::from_static("02272"),
             name: "Fine Clothes".to_owned(),
             traits: vec!["Item".to_owned(), "Clothing".to_owned()],
             text: Some("Reduce the difficulty of skill tests you perform during 'parley' actions by 2.".to_owned()),
@@ -4936,7 +4937,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(1), xp: Some(0), slots: vec![Slot::Body], health: Some(1), sanity: Some(1), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02273".to_owned(),
+            code: CardCode::from_static("02273"),
             name: "Moment of Respite".to_owned(),
             traits: vec!["Spirit".to_owned()],
             text: Some("Play only if there are no enemies at your location.\nHeal 3 horror and draw 1 card.".to_owned()),
@@ -4947,7 +4948,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Neutral, cost: Some(3), xp: Some(3), skill_icons: SkillIcons { willpower: 2, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02275".to_owned(),
+            code: CardCode::from_static("02275"),
             name: "Calling Forth the Old Ones".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -4958,7 +4959,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 12 },
         },
         CardMetadata {
-            code: "02276".to_owned(),
+            code: CardCode::from_static("02276"),
             name: "Beckoning for Power".to_owned(),
             traits: Vec::new(),
             text: None,
@@ -4969,7 +4970,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 10 },
         },
         CardMetadata {
-            code: "02277".to_owned(),
+            code: CardCode::from_static("02277"),
             name: "The Path to the Hill".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - When the investigators have collected the requisite number of clues, they must immediately spend them and advance.".to_owned()),
@@ -4980,7 +4981,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(2)), victory: None },
         },
         CardMetadata {
-            code: "02278".to_owned(),
+            code: CardCode::from_static("02278"),
             name: "Ascending the Hill (v. I)".to_owned(),
             traits: Vec::new(),
             text: Some("Clues cannot be placed on non-[[Altered]] locations.\n<b>Objective</b> - When an investigator enters Sentinel Peak, advance.".to_owned()),
@@ -4991,7 +4992,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02279".to_owned(),
+            code: CardCode::from_static("02279"),
             name: "Ascending the Hill (v. II)".to_owned(),
             traits: Vec::new(),
             text: Some("Clues cannot be placed on non-[[Altered]] locations.\n<b>Objective</b> - When an investigator enters Sentinel Peak, advance.".to_owned()),
@@ -5002,7 +5003,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02280".to_owned(),
+            code: CardCode::from_static("02280"),
             name: "Ascending the Hill (v. III)".to_owned(),
             traits: Vec::new(),
             text: Some("Clues cannot be placed on non-[[Altered]] locations.\n<b>Objective</b> - When an investigator enters Sentinel Peak, advance.".to_owned()),
@@ -5013,7 +5014,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02281".to_owned(),
+            code: CardCode::from_static("02281"),
             name: "The Gate Opens".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Objective</b> - Only investigators at Sentinel Peak may spend the requisite number of clues, as a group, to advance.".to_owned()),
@@ -5024,7 +5025,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(2)), victory: None },
         },
         CardMetadata {
-            code: "02282".to_owned(),
+            code: CardCode::from_static("02282"),
             name: "Base of the Hill".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Sentinel Hill".to_owned()],
             text: Some("Base of the Hill is connected to each copy of Diverging Path.\n[action]: <b>Investigate.</b> If you succeed, instead of discovering clues, put a random set-aside Diverging Path into play. (Limit once per round.)\n[action]: <b>Resign.</b> \"This is more than I signed up for!\"".to_owned()),
@@ -5035,7 +5036,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02283".to_owned(),
+            code: CardCode::from_static("02283"),
             name: "Ascending Path".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Sentinel Hill".to_owned()],
             text: Some("Ascending Path is connected to each copy of Altered Path.\n[action]: <b>Investigate.</b> If you succeed, instead of discovering clues, put a random set-aside Altered Path into play. (Limit once per round.)".to_owned()),
@@ -5046,7 +5047,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02284".to_owned(),
+            code: CardCode::from_static("02284"),
             name: "Sentinel Peak".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Sentinel Hill".to_owned()],
             text: Some("<b>Forced</b> - When an investigator at this location draws a [[Hex]] card: That investigator takes 1 damage.".to_owned()),
@@ -5057,7 +5058,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(2), victory: Some(2) },
         },
         CardMetadata {
-            code: "02285".to_owned(),
+            code: CardCode::from_static("02285"),
             name: "Slaughtered Woods".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Woods".to_owned()],
             text: Some("<b>Forced</b> - After you reveal Slaughtered Woods: Take 2 horror if you have no actions remaining.".to_owned()),
@@ -5068,7 +5069,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02286".to_owned(),
+            code: CardCode::from_static("02286"),
             name: "Eerie Glade".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Woods".to_owned()],
             text: Some("<b>Forced</b> - After you reveal Eerie Glade: Discard the top 2 cards of your deck for each action you have remaining.".to_owned()),
@@ -5079,7 +5080,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02287".to_owned(),
+            code: CardCode::from_static("02287"),
             name: "Destroyed Path".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Woods".to_owned()],
             text: Some("<b>Forced</b> - After you reveal Destroyed Path: Place 1 [per_investigator] doom on it.\n[action]: <b>Investigate.</b> If you succeed, instead of discovering clues, remove 1 doom from Destroyed Path.".to_owned()),
@@ -5090,7 +5091,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02288".to_owned(),
+            code: CardCode::from_static("02288"),
             name: "Frozen Spring".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Woods".to_owned()],
             text: Some("<b>Forced</b> - After you reveal Frozen Spring: Lose the remainder of your actions and immediately end your turn.".to_owned()),
@@ -5101,7 +5102,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02289".to_owned(),
+            code: CardCode::from_static("02289"),
             name: "Dimensional Gap".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Woods".to_owned(), "Altered".to_owned()],
             text: Some("<b>Forced</b> - After you reveal Dimensional Gap: Discard cards from the top of the encounter deck until an enemy is discarded. Spawn that enemy here (instead of its normal spawn location).".to_owned()),
@@ -5112,7 +5113,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02290".to_owned(),
+            code: CardCode::from_static("02290"),
             name: "A Tear in the Path".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Woods".to_owned(), "Altered".to_owned()],
             text: Some("<b>Forced</b> - After you reveal A Tear in the Path: Take 2 damage if you have no actions remaining.".to_owned()),
@@ -5123,7 +5124,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02291".to_owned(),
+            code: CardCode::from_static("02291"),
             name: "Uprooted Woods".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Woods".to_owned(), "Altered".to_owned()],
             text: Some("<b>Forced</b> - After you reveal Uprooted Woods: Discard the top 5 cards of your deck if you have no actions remaining.".to_owned()),
@@ -5134,7 +5135,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02292".to_owned(),
+            code: CardCode::from_static("02292"),
             name: "Lost Memories".to_owned(),
             traits: vec!["Dunwich".to_owned(), "Woods".to_owned(), "Altered".to_owned()],
             text: Some("<b>Forced</b> - After you reveal Lost Memories: Take 1 horror for each action you have remaining.".to_owned()),
@@ -5145,7 +5146,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02293".to_owned(),
+            code: CardCode::from_static("02293"),
             name: "Seth Bishop".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Sorcerer".to_owned(), "Elite".to_owned()],
             text: Some("Retaliate.".to_owned()),
@@ -5156,7 +5157,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 5, evade: 5, damage: 1, horror: 1, health: Some(HealthValue::PerInvestigator(3)), victory: Some(1), spawn: None, surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "02294".to_owned(),
+            code: CardCode::from_static("02294"),
             name: "Devotee of the Key".to_owned(),
             traits: vec!["Humanoid".to_owned(), "Sorcerer".to_owned()],
             text: Some("<b>Spawn</b> - Base of the Hill.\n<b>Forced</b> - At the end of the enemy phase, Devotee of the Key moves once toward Sentinel Peak. If Devotee of the Key is already at Sentinel Peak, discard it and add 2 doom to the current agenda, instead.".to_owned()),
@@ -5164,10 +5165,10 @@ pub fn all_cards() -> Vec<CardMetadata> {
             back_text: None,
             pack_code: "wda".to_owned(),
             weakness: None,
-            kind: CardKind::Enemy { fight: 3, evade: 3, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Specific("02282".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 2 },
+            kind: CardKind::Enemy { fight: 3, evade: 3, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("02282")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02295".to_owned(),
+            code: CardCode::from_static("02295"),
             name: "Crazed Shoggoth".to_owned(),
             traits: vec!["Monster".to_owned(), "Shoggoth".to_owned()],
             text: Some("<b>Spawn</b> - Nearest [[Altered]] location.\n<b>Forced</b> - When Crazed Shoggoth attacks: If this attack would defeat an investigator, that investigator is instead killed.".to_owned()),
@@ -5178,7 +5179,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 3, evade: 4, damage: 2, horror: 2, health: Some(HealthValue::Fixed(6)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Nearest [[Altered]] location".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "02296".to_owned(),
+            code: CardCode::from_static("02296"),
             name: "Rites Howled".to_owned(),
             traits: vec!["Hex".to_owned()],
             text: Some("<b>Revelation</b> - Discard the top 3 cards of each investigator's deck. Each investigator at an [[Altered]] location shuffles each weakness in his or her discard pile into his or her deck.".to_owned()),
@@ -5189,7 +5190,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02297".to_owned(),
+            code: CardCode::from_static("02297"),
             name: "Spaces Between".to_owned(),
             traits: vec!["Hex".to_owned(), "Hazard".to_owned()],
             text: Some("<b>Revelation</b> - Flip each non-[[Sentinel Hill]] location in play to its unrevealed side, removing all clues from it. Each investigator and enemy at a location flipped in this way immediately moves to the nearest [[Sentinel Hill]] location. Shuffle each non-<i>Sentinel Hill </i>location, so the players do not know which is which.".to_owned()),
@@ -5200,7 +5201,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02298".to_owned(),
+            code: CardCode::from_static("02298"),
             name: "Vortex of Time".to_owned(),
             traits: vec!["Hex".to_owned(), "Hazard".to_owned()],
             text: Some("<b>Revelation</b> - Each investigator at a [[Sentinel Hill]] location tests [willpower] (4). Each investigator who fails takes 2 damage.".to_owned()),
@@ -5211,7 +5212,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02299".to_owned(),
+            code: CardCode::from_static("02299"),
             name: "Vicious Blow".to_owned(),
             traits: vec!["Practiced".to_owned(), "Expert".to_owned()],
             text: Some("If this skill test is successful during an attack, that attack deals +1 damage (+2 damage instead if it succeeds by 2 or more).".to_owned()),
@@ -5222,7 +5223,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Skill { class: Class::Guardian, xp: Some(2), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 2, agility: 0, wild: 0 }, deck_limit: 2, commit_limit: None, commit_only_to_own_test: false },
         },
         CardMetadata {
-            code: "02300".to_owned(),
+            code: CardCode::from_static("02300"),
             name: "Monster Slayer".to_owned(),
             traits: vec!["Spirit".to_owned()],
             text: Some("<b>Fight.</b> If this attack succeeds against a non-[[Elite]] enemy, defeat that enemy.".to_owned()),
@@ -5233,7 +5234,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Guardian, cost: Some(1), xp: Some(5), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 1, agility: 0, wild: 1 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02301".to_owned(),
+            code: CardCode::from_static("02301"),
             name: "Lightning Gun".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned()],
             text: Some("Uses (3 ammo).\n[action] Spend 1 ammo: <b>Fight.</b> You get +5 [combat] for this attack. This attack deals +2 damage.".to_owned()),
@@ -5244,7 +5245,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Guardian, cost: Some(6), xp: Some(5), slots: vec![Slot::Hand, Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 1, combat: 1, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Ammo, count: 3, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02302".to_owned(),
+            code: CardCode::from_static("02302"),
             name: "Dr. William T. Maleson".to_owned(),
             traits: vec!["Ally".to_owned(), "Miskatonic".to_owned()],
             text: Some("[reaction] When you draw an encounter card from the encounter deck, exhaust Dr. William T. Maleson and place 1 of your clues on your location: Cancel the drawing of that card and shuffle it back into the encounter deck. Then, draw a new card from the top of the encounter deck.".to_owned()),
@@ -5255,7 +5256,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Seeker, cost: Some(1), xp: Some(0), slots: vec![Slot::Ally], health: Some(2), sanity: Some(2), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02303".to_owned(),
+            code: CardCode::from_static("02303"),
             name: "Deciphered Reality".to_owned(),
             traits: vec!["Insight".to_owned()],
             text: Some("<b>Investigate.</b> The difficulty of this skill test is equal to the highest shroud value among revealed locations in play. If you succeed, discover 1 clue from each revealed location in play.".to_owned()),
@@ -5266,7 +5267,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Seeker, cost: Some(4), xp: Some(5), skill_icons: SkillIcons { willpower: 1, intellect: 2, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02304".to_owned(),
+            code: CardCode::from_static("02304"),
             name: "Chicago Typewriter".to_owned(),
             traits: vec!["Item".to_owned(), "Weapon".to_owned(), "Firearm".to_owned(), "Illicit".to_owned()],
             text: Some("Uses (4 ammo).\n[action] Spend 1 ammo: <b>Fight.</b> You may spend any number of additional actions when you perform this attack. You get +2 [combat] for this attack for each action being spent (including this ability's [action] cost). This attack deals +2 damage.".to_owned()),
@@ -5277,7 +5278,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(5), xp: Some(4), slots: vec![Slot::Hand, Slot::Hand], health: None, sanity: None, skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 2, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Ammo, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02305".to_owned(),
+            code: CardCode::from_static("02305"),
             name: "The Gold Pocket Watch".to_owned(),
             traits: vec!["Item".to_owned(), "Relic".to_owned()],
             text: Some("Exceptional.\n[reaction] When a phase begins, remove The Gold Pocket Watch from the game: Skip this phase.\n[reaction] After a phase ends, remove The Gold Pocket Watch from the game: Repeat that phase.".to_owned()),
@@ -5288,7 +5289,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Rogue, cost: Some(2), xp: Some(4), slots: vec![Slot::Accessory], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: false, deck_limit: 1, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02306".to_owned(),
+            code: CardCode::from_static("02306"),
             name: "Shrivelling".to_owned(),
             traits: vec!["Spell".to_owned()],
             text: Some("Uses (4 charges).\n[action] Spend 1 charge: <b>Fight.</b> This attack uses [willpower] instead of [combat]. You get +3 [willpower] and deal +2 damage for this attack. If a [skull], [cultist], [tablet], [elder_thing], or [auto_fail] symbol is revealed during this attack, take 2 horror.".to_owned()),
@@ -5299,7 +5300,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Mystic, cost: Some(3), xp: Some(5), slots: vec![Slot::Arcane], health: None, sanity: None, skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 2, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: Some(Uses { kind: UseKind::Charges, count: 4, discard_when_empty: false }), play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02307".to_owned(),
+            code: CardCode::from_static("02307"),
             name: "Ward of Protection".to_owned(),
             traits: vec!["Spell".to_owned(), "Spirit".to_owned()],
             text: Some("Fast. Play when you draw a non-weakness encounter card. \nCancel all of that card's effects and discard it. Then, take 1 horror.".to_owned()),
@@ -5310,7 +5311,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Event { class: Class::Mystic, cost: Some(1), xp: Some(5), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: true, deck_limit: 2, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02308".to_owned(),
+            code: CardCode::from_static("02308"),
             name: "Aquinnah".to_owned(),
             traits: vec!["Ally".to_owned()],
             text: Some("[reaction] When an enemy attacks you, exhaust Aquinnah and deal 1 horror to her: Deal that enemy's damage to any enemy at your location, instead. (You still take horror dealt by the attack.)".to_owned()),
@@ -5321,7 +5322,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(4), xp: Some(3), slots: vec![Slot::Ally], health: Some(1), sanity: Some(4), skill_icons: SkillIcons { willpower: 1, intellect: 0, combat: 0, agility: 1, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02309".to_owned(),
+            code: CardCode::from_static("02309"),
             name: "Try and Try Again".to_owned(),
             traits: vec!["Talent".to_owned()],
             text: Some("[reaction] After a skill test is failed, if a skill card you own is committed to that test, exhaust Try and Try Again: Return that skill card to your hand.".to_owned()),
@@ -5332,7 +5333,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Survivor, cost: Some(2), xp: Some(3), slots: Vec::new(), health: None, sanity: None, skill_icons: SkillIcons { willpower: 2, intellect: 0, combat: 0, agility: 0, wild: 0 }, is_fast: false, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02310".to_owned(),
+            code: CardCode::from_static("02310"),
             name: "The Red-Gloved Man".to_owned(),
             traits: vec!["Ally".to_owned(), "Conspirator".to_owned()],
             text: Some("Fast.\n[reaction] After The Red-Gloved Man enters play: Choose two of your skills. While The Red-Gloved Man is in play, raise the base value of each of those skills to 6.\n<b>Forced</b> - At the end of the mythos phase: Discard The Red-Gloved Man.".to_owned()),
@@ -5343,7 +5344,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Asset { class: Class::Neutral, cost: Some(2), xp: Some(5), slots: vec![Slot::Ally], health: Some(4), sanity: Some(4), skill_icons: SkillIcons { willpower: 0, intellect: 0, combat: 0, agility: 0, wild: 1 }, is_fast: true, deck_limit: 2, uses: None, play_only_during_turn: false },
         },
         CardMetadata {
-            code: "02312".to_owned(),
+            code: CardCode::from_static("02312"),
             name: "All is One".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - After you are moved to a location by an encounter card effect: Take 1 horror.".to_owned()),
@@ -5354,7 +5355,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 4 },
         },
         CardMetadata {
-            code: "02313".to_owned(),
+            code: CardCode::from_static("02313"),
             name: "Past, Present and Future".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - After you are moved to a location by an encounter card effect: Take 1 horror.".to_owned()),
@@ -5365,7 +5366,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 4 },
         },
         CardMetadata {
-            code: "02314".to_owned(),
+            code: CardCode::from_static("02314"),
             name: "Breaking Through".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - After you are moved to a location by an encounter card effect: Take 1 horror.".to_owned()),
@@ -5376,7 +5377,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 6 },
         },
         CardMetadata {
-            code: "02315".to_owned(),
+            code: CardCode::from_static("02315"),
             name: "The End of All Things".to_owned(),
             traits: Vec::new(),
             text: Some("<b>Forced</b> - After you are moved by an encounter card effect: Take 1 horror.\n<b>Forced</b> - If Yog-Sothoth is defeated, <b>(→R3)</b>.".to_owned()),
@@ -5387,7 +5388,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Agenda { doom_threshold: 2 },
         },
         CardMetadata {
-            code: "02316".to_owned(),
+            code: CardCode::from_static("02316"),
             name: "Out of this World".to_owned(),
             traits: Vec::new(),
             text: Some("[action]: Discard the top 3 cards of the encounter deck. Choose a location discarded by this effect and resolve its 'revelation' ability.".to_owned()),
@@ -5398,7 +5399,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(2)), victory: None },
         },
         CardMetadata {
-            code: "02317".to_owned(),
+            code: CardCode::from_static("02317"),
             name: "Into the Beyond".to_owned(),
             traits: Vec::new(),
             text: Some("[action]: Discard the top 3 cards of the encounter deck. Choose a location discarded by this effect and resolve its 'revelation' ability.\n<b>Objective</b> - If an investigator enters The Edge of the Universe, advance.".to_owned()),
@@ -5409,7 +5410,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02318".to_owned(),
+            code: CardCode::from_static("02318"),
             name: "Close the Rift".to_owned(),
             traits: Vec::new(),
             text: Some("[action]: Discard the top 3 cards of the encounter deck. Choose a location discarded by this effect and resolve its 'revelation' ability.\n<b>Objective</b> - Only investigators at The Edge of the Universe may spend the requisite number of clues, as a group, to advance.".to_owned()),
@@ -5420,7 +5421,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: Some(ClueValue::PerInvestigator(3)), victory: None },
         },
         CardMetadata {
-            code: "02319".to_owned(),
+            code: CardCode::from_static("02319"),
             name: "Finding a New Way".to_owned(),
             traits: Vec::new(),
             text: Some("[action]: Discard the top 3 cards of the encounter deck. Choose a location discarded by this effect and resolve its 'revelation' ability.\n<b>Objective</b> - If each undefeated investigator has resigned, advance.".to_owned()),
@@ -5431,7 +5432,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Act { printed_clues: None, victory: None },
         },
         CardMetadata {
-            code: "02320".to_owned(),
+            code: CardCode::from_static("02320"),
             name: "Another Dimension".to_owned(),
             traits: vec!["Otherworld".to_owned()],
             text: Some("<b>Forced</b> - When a location leaves play: Move each investigator and unengaged enemy at that location to Another Dimension. Cannot be canceled.".to_owned()),
@@ -5442,7 +5443,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 6, printed_clues: ClueValue::PerInvestigator(0), victory: None },
         },
         CardMetadata {
-            code: "02321".to_owned(),
+            code: CardCode::from_static("02321"),
             name: "The Edge of the Universe".to_owned(),
             traits: vec!["Otherworld".to_owned()],
             text: Some("You must have at least 2 clues in order to move to The Edge of the Universe.\nInvestigators at The Edge of the Universe cannot draw cards during the upkeep phase.".to_owned()),
@@ -5453,7 +5454,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02322".to_owned(),
+            code: CardCode::from_static("02322"),
             name: "Tear Through Time".to_owned(),
             traits: vec!["Otherworld".to_owned()],
             text: Some("[action] Spend 2 clues: <b>Resign.</b> You find a new path and hope that it leads back to safety.".to_owned()),
@@ -5464,7 +5465,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(2), victory: None },
         },
         CardMetadata {
-            code: "02323".to_owned(),
+            code: CardCode::from_static("02323"),
             name: "Yog-Sothoth".to_owned(),
             traits: vec!["Ancient One".to_owned(), "Elite".to_owned()],
             text: Some("Massive. Hunter. Retaliate.\nYog-Sothoth gets +6 [per_investigator] health.\nYog-Sothoth cannot be evaded and cannot make attacks of opportunity.\n[reaction] When Yog-Sothoth attacks you: Instead of taking up to X horror, you may discard the top X cards from your deck. Then, if you have no cards in your deck, you are driven insane.".to_owned()),
@@ -5475,7 +5476,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 0, damage: 1, horror: 5, health: Some(HealthValue::Fixed(4)), victory: None, spawn: None, surge: false, peril: false, hunter: true, retaliate: true, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
-            code: "02324".to_owned(),
+            code: CardCode::from_static("02324"),
             name: "Tear Through Space".to_owned(),
             traits: vec!["Otherworld".to_owned(), "Extradimensional".to_owned()],
             text: Some("Surge.\n<b>Revelation</b> - Put Tear Through Space into play.\n<b>Forced</b> - At the end of the round: Either place 1 doom on Tear Through Space, or discard it.".to_owned()),
@@ -5486,7 +5487,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 1, printed_clues: ClueValue::Fixed(1), victory: None },
         },
         CardMetadata {
-            code: "02325".to_owned(),
+            code: CardCode::from_static("02325"),
             name: "Prismatic Cascade".to_owned(),
             traits: vec!["Otherworld".to_owned(), "Extradimensional".to_owned()],
             text: Some("<b>Revelation</b> - Put Prismatic Cascade into play and discard a random card from your hand.\n<b>Forced</b> - After the last clue on Prismatic Cascade is removed: Discard Prismatic Cascade.".to_owned()),
@@ -5497,7 +5498,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::Fixed(3), victory: None },
         },
         CardMetadata {
-            code: "02326".to_owned(),
+            code: CardCode::from_static("02326"),
             name: "Endless Bridge".to_owned(),
             traits: vec!["Otherworld".to_owned(), "Extradimensional".to_owned()],
             text: Some("<b>Revelation</b> - Put Endless Bridge into play and lose 2 resources.\n<b>Forced</b> - After an investigator leaves Endless Bridge: Either place 1 doom on Endless Bridge, or discard it.".to_owned()),
@@ -5508,7 +5509,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 4, printed_clues: ClueValue::Fixed(2), victory: None },
         },
         CardMetadata {
-            code: "02327".to_owned(),
+            code: CardCode::from_static("02327"),
             name: "Steps of Y'hagharl".to_owned(),
             traits: vec!["Otherworld".to_owned(), "Extradimensional".to_owned()],
             text: Some("<b>Revelation</b> - Put Steps of Y'hagharl into play. Then, draw the topmost [[Madness]] card in your discard pile.\n<b>Forced</b> - When you would leave Steps of Y'hagharl: Test [willpower] (2). If you fail, shuffle Steps of Y'hagharl into the encounter deck instead of moving to your original destination.".to_owned()),
@@ -5519,7 +5520,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 3, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02328".to_owned(),
+            code: CardCode::from_static("02328"),
             name: "Dimensional Doorway".to_owned(),
             traits: vec!["Otherworld".to_owned(), "Extradimensional".to_owned()],
             text: Some("<b>Revelation</b> - Put Dimensional Doorway into play. Then, draw the topmost [[Hex]] card in the encounter discard pile.\n<b>Forced</b> - At the end of your turn, if you are at Dimensional Doorway: You must either spend 2 resources or shuffle Dimensional Doorway into the encounter deck.".to_owned()),
@@ -5530,7 +5531,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Location { shroud: 2, printed_clues: ClueValue::PerInvestigator(1), victory: None },
         },
         CardMetadata {
-            code: "02329".to_owned(),
+            code: CardCode::from_static("02329"),
             name: "Interstellar Traveler".to_owned(),
             traits: vec!["Monster".to_owned(), "Yithian".to_owned()],
             text: Some("<b>Spawn</b> - Any [[Extradimensional]] location.\nHunter.\n<b>Forced</b> - When Interstellar Traveler enters a location: Flip 1 clue on that location to its doom side and place it on Interstellar Traveler, or place 1 doom on Interstellar Traveler if there are no clues on that location.".to_owned()),
@@ -5541,7 +5542,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Enemy { fight: 4, evade: 2, damage: 1, horror: 2, health: Some(HealthValue::Fixed(3)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Any [[Extradimensional]] location".to_owned()) }), surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
-            code: "02330".to_owned(),
+            code: CardCode::from_static("02330"),
             name: "Yithian Starseeker".to_owned(),
             traits: vec!["Monster".to_owned(), "Yithian".to_owned()],
             text: Some("<b>Spawn</b> - Another Dimension.\nRetaliate.\n<b>Forced</b> - When Yithian Starseeker attacks an investigator with more than 10 cards in his or her discard pile: Place 1 doom on Yithian Starseeker.".to_owned()),
@@ -5549,10 +5550,10 @@ pub fn all_cards() -> Vec<CardMetadata> {
             back_text: None,
             pack_code: "litas".to_owned(),
             weakness: None,
-            kind: CardKind::Enemy { fight: 3, evade: 5, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Specific("02320".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 2 },
+            kind: CardKind::Enemy { fight: 3, evade: 5, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("02320")) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
-            code: "02331".to_owned(),
+            code: CardCode::from_static("02331"),
             name: "Collapsing Reality".to_owned(),
             traits: vec!["Hazard".to_owned()],
             text: Some("<b>Revelation</b> - If you are at an [[Extradimensional]] location, discard it and take 1 damage. Otherwise, take 2 damage.".to_owned()),
@@ -5563,7 +5564,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
         },
         CardMetadata {
-            code: "02332".to_owned(),
+            code: CardCode::from_static("02332"),
             name: "Wormhole".to_owned(),
             traits: vec!["Hazard".to_owned()],
             text: Some("<b>Revelation</b> - Discard cards from the top of the encounter deck until a location is discarded. Resolve that location's 'revelation' ability, then move to that location.".to_owned()),
@@ -5574,7 +5575,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
         },
         CardMetadata {
-            code: "02333".to_owned(),
+            code: CardCode::from_static("02333"),
             name: "Vast Expanse".to_owned(),
             traits: vec!["Terror".to_owned()],
             text: Some("<b>Revelation</b> - If there are no [[Extradimensional]] locations in play, Vast Expanse gains surge. Otherwise, test [willpower] (X), where X is the number of [[Extradimensional]] locations in play (max 5). For each point you fail by, take 1 horror.".to_owned()),

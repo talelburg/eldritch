@@ -51,7 +51,7 @@ const ENEMY: EnemyId = EnemyId(100);
 
 fn weapon_metadata(code: &str) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: "Mock Weapon".to_owned(),
         traits: vec!["Item".to_owned(), "Weapon".to_owned()],
         text: None,

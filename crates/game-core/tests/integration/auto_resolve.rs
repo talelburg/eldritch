@@ -93,7 +93,7 @@ const SYMBOL_SCENARIO: &str = "_mock_symbols";
 /// abilities for.
 fn play_auto_succeed_metadata() -> CardMetadata {
     CardMetadata {
-        code: PLAY_AUTO_SUCCEED.to_owned(),
+        code: PLAY_AUTO_SUCCEED.into(),
         name: "Mock Stroke of Luck".to_owned(),
         traits: vec!["Fortune".to_owned()],
         text: Some("This test is automatically successful.".to_owned()),

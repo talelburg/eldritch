@@ -216,8 +216,7 @@ impl MockRegistry {
     pub fn over(self, base: &'static CardRegistry) -> &'static CardRegistry {
         for metadata in &self.metadata {
             assert!(
-                base.metadata_for(&CardCode::new(metadata.code.as_str()))
-                    .is_none(),
+                base.metadata_for(&metadata.code).is_none(),
                 "MockRegistry: the base already serves `{}`'s metadata; \
                  a probe never impersonates a card its base knows (ADR 0016)",
                 metadata.code

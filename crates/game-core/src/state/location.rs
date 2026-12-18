@@ -113,7 +113,7 @@ impl Location {
         };
         Some(Self {
             id,
-            code: CardCode::new(metadata.code.clone()),
+            code: metadata.code.clone(),
             name: metadata.name.clone(),
             shroud: *shroud,
             clues: 0,

@@ -6,7 +6,7 @@ use crate::test_support::location;
 
 fn location_meta(code: &str, name: &str, shroud: u8, clues: u8) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: name.to_string(),
         traits: vec![],
         text: None,
@@ -54,7 +54,7 @@ fn add_set_aside_card_records_a_location_by_code_only() {
 
 fn enemy_meta(code: &str, name: &str) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: name.to_string(),
         traits: vec![],
         text: None,
@@ -99,7 +99,7 @@ fn add_set_aside_card_holds_locations_and_enemies_in_one_zone() {
 fn add_location_panics_on_non_location_metadata() {
     let mut state = GameStateBuilder::new().build();
     let meta = CardMetadata {
-        code: "_trapped".to_string(),
+        code: "_trapped".into(),
         name: "Trapped".to_string(),
         traits: vec![],
         text: None,

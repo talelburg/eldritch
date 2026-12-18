@@ -79,7 +79,7 @@ const SECOND: EnemyId = EnemyId(8);
 /// An asset costing 0 with `health` and `sanity` and no other text.
 fn asset(code: &str, health: Option<u8>, sanity: Option<u8>) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         text: None,
         traits: vec![],

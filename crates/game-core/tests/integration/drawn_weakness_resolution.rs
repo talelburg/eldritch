@@ -35,7 +35,7 @@ const HERE: LocationId = LocationId(10);
 
 fn metadata(code: &str, weakness: Option<WeaknessKind>, kind: CardKind) -> CardMetadata {
     CardMetadata {
-        code: code.to_string(),
+        code: code.into(),
         name: code.to_string(),
         text: None,
         traits: vec![],

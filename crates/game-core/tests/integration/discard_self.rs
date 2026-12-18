@@ -41,7 +41,7 @@ fn kit_metadata(code: &str, name: &str, discard_when_empty: bool) -> CardMetadat
 
 fn asset_metadata(code: &str, name: &str, text: &str) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: name.to_owned(),
         traits: vec!["Item".to_owned()],
         text: Some(text.to_owned()),

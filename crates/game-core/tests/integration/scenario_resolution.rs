@@ -46,7 +46,7 @@ const TREACHERY: &str = "_sr_treachery";
 
 fn treachery_metadata() -> CardMetadata {
     CardMetadata {
-        code: TREACHERY.to_owned(),
+        code: TREACHERY.into(),
         name: "Probe Treachery".to_owned(),
         text: Some("Revelation - You gain 1 resource.".to_owned()),
         traits: Vec::new(),

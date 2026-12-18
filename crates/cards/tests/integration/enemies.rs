@@ -91,7 +91,7 @@ fn flesh_eater_spawns_at_attic() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(attic::CODE.to_owned()),
+            location: SpawnLocation::Specific(attic::CODE.into()),
         }),
     );
 }
@@ -113,7 +113,7 @@ fn icy_ghoul_spawns_at_cellar() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(cellar::CODE.to_owned()),
+            location: SpawnLocation::Specific(cellar::CODE.into()),
         }),
     );
 }

@@ -156,7 +156,7 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
 /// Event metadata for `code` at printed `cost`.
 fn event_metadata(code: &str, cost: i8) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         traits: vec![],
         text: None,

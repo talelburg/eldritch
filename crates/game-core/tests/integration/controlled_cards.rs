@@ -39,7 +39,7 @@ const HERE: LocationId = LocationId(10);
 
 fn asset(code: &str, traits: &[&str]) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: code.to_owned(),
         traits: traits.iter().map(|t| (*t).to_owned()).collect(),
         text: None,

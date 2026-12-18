@@ -149,14 +149,13 @@ mod tests {
     #[test]
     fn corpus_is_sorted_by_code() {
         let cards = all();
-        let mut prev = "";
-        for c in cards {
+        for pair in cards.windows(2) {
             assert!(
-                c.code.as_str() > prev,
-                "cards must be sorted unique by code; saw {prev:?} then {:?}",
-                c.code
+                pair[0].code < pair[1].code,
+                "cards must be sorted unique by code; saw {:?} then {:?}",
+                pair[0].code,
+                pair[1].code
             );
-            prev = c.code.as_str();
         }
     }
 
@@ -257,7 +256,7 @@ mod tests {
         let meta = reg
             .metadata_for(&code)
             .expect("Holy Rosary should be in the corpus");
-        assert_eq!(meta.code, holy_rosary::CODE);
+        assert_eq!(meta.code, code);
         assert_eq!(meta.name, "Holy Rosary");
 
         let abilities = reg

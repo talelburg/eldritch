@@ -1152,7 +1152,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             threat_area::put_into_threat_area(
                 cx,
                 eval_ctx.controller,
-                CardCode::new(code.clone()),
+                code.clone(),
                 owner,
                 *clues,
                 *horror,
@@ -1168,7 +1168,9 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
                      engine::abilities_in_effect, never executed"
                 .into(),
         },
-        Effect::TakeControl { code } => dispatch::take_control(cx, eval_ctx.controller, code),
+        Effect::TakeControl { code } => {
+            dispatch::take_control(cx, eval_ctx.controller, code.as_str())
+        }
         Effect::GainAdditionalAction { restriction } => {
             take::gain_additional_action(cx, eval_ctx.controller, restriction.clone());
             EngineOutcome::Done
@@ -1759,7 +1761,9 @@ pub(crate) fn eval_condition(
     match condition {
         // Board-global: it reads no "you", which is what lets the grant sweep
         // ask it on behalf of a recipient nobody controls (ADR 0014).
-        Condition::ControlStatus { code, status } => card_control_status(state, code) == *status,
+        Condition::ControlStatus { code, status } => {
+            card_control_status(state, code.as_str()) == *status
+        }
         Condition::SkillTestKind(kind) => {
             state.current_skill_test().is_some_and(|t| t.kind == *kind)
         }

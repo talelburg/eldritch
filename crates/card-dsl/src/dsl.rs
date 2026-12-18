@@ -30,7 +30,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::card_data::{CardMetadata, CardType, SkillKind, Slot, UseKind};
+use crate::card_data::{CardCode, CardMetadata, CardType, SkillKind, Slot, UseKind};
 
 // ---- triggers --------------------------------------------------
 
@@ -770,7 +770,7 @@ pub enum EventPattern {
         /// Narrow the match to a specific defeated enemy printed code
         /// (e.g. the Ghoul Priest's `"01116"` for Act 3's objective).
         /// `None` matches any enemy's defeat (e.g. Roland's reaction).
-        code: Option<String>,
+        code: Option<CardCode>,
     },
     /// An investigator entered the location this ability is printed on
     /// (Forced "after you enter \<location\>" effects: Attic `01113`
@@ -2417,7 +2417,7 @@ pub enum Effect {
     /// its own answer.
     PutIntoThreatArea {
         /// Printed `ArkhamDB` code of the card to place.
-        code: String,
+        code: CardCode,
         /// Clues to seed on the placed instance ("with 3 clues on it",
         /// Cover Up 01007). `0` for cards that enter clue-less.
         clues: u8,
@@ -2675,7 +2675,7 @@ pub enum Effect {
     /// on …"* (03076a), a different verb on a different noun.
     TakeControl {
         /// Printed `ArkhamDB` code of the card to take control of.
-        code: String,
+        code: CardCode,
     },
     /// **Grant an additional action this turn** (see **Standard action /
     /// additional action** in `GLOSSARY.md`): one more action the investigator
@@ -2738,10 +2738,7 @@ pub enum GrantTarget {
     /// The in-play card printed with this code — the Parlor 01115's *"While
     /// Lita Chantler is not controlled by a player, **she** gains …"*, printed
     /// on the Parlor and naming a different card.
-    ///
-    /// A `CardCode` in spirit; a bare `String` because `card-dsl` is the bottom
-    /// of the crate stack and the newtype lives in `game-core`.
-    Card(String),
+    Card(CardCode),
 }
 
 /// Which region of a deck an [`Effect::SearchDeck`] looks at.
@@ -3480,7 +3477,7 @@ pub enum Condition {
     ControlStatus {
         /// Printed `ArkhamDB` code of the card whose control is being asked
         /// about.
-        code: String,
+        code: CardCode,
         /// The status the card must be in for the condition to hold.
         status: ControlStatus,
     },
@@ -4355,7 +4352,7 @@ pub fn blank_text(target: BlankTarget) -> Effect {
 
 /// Build an [`Effect::PutIntoThreatArea`] that enters clue-less.
 #[must_use]
-pub fn put_into_threat_area(code: impl Into<String>) -> Effect {
+pub fn put_into_threat_area(code: impl Into<CardCode>) -> Effect {
     Effect::PutIntoThreatArea {
         code: code.into(),
         clues: 0,
@@ -4367,7 +4364,7 @@ pub fn put_into_threat_area(code: impl Into<String>) -> Effect {
 /// instance (Cover Up 01007: "Put Cover Up into play in your threat area,
 /// with 3 clues on it").
 #[must_use]
-pub fn put_into_threat_area_with_clues(code: impl Into<String>, clues: u8) -> Effect {
+pub fn put_into_threat_area_with_clues(code: impl Into<CardCode>, clues: u8) -> Effect {
     Effect::PutIntoThreatArea {
         code: code.into(),
         clues,
@@ -4379,7 +4376,7 @@ pub fn put_into_threat_area_with_clues(code: impl Into<String>, clues: u8) -> Ef
 /// instance (The Necronomicon 01009: "Put The Necronomicon into play in your
 /// threat area, with 3 horror on it").
 #[must_use]
-pub fn put_into_threat_area_with_horror(code: impl Into<String>, horror: u8) -> Effect {
+pub fn put_into_threat_area_with_horror(code: impl Into<CardCode>, horror: u8) -> Effect {
     Effect::PutIntoThreatArea {
         code: code.into(),
         clues: 0,
@@ -4463,14 +4460,14 @@ pub fn grant(to: GrantTarget, condition: Option<Condition>, abilities: Vec<Abili
 
 /// Build an [`Effect::TakeControl`] of the in-play card printed with `code`.
 #[must_use]
-pub fn take_control(code: impl Into<String>) -> Effect {
+pub fn take_control(code: impl Into<CardCode>) -> Effect {
     Effect::TakeControl { code: code.into() }
 }
 
 /// Build a [`Condition::ControlStatus`] asking whether the card printed with
 /// `code` is in `status`.
 #[must_use]
-pub fn control_status(code: impl Into<String>, status: ControlStatus) -> Condition {
+pub fn control_status(code: impl Into<CardCode>, status: ControlStatus) -> Condition {
     Condition::ControlStatus {
         code: code.into(),
         status,

@@ -119,7 +119,7 @@ pub fn abilities() -> Vec<Ability> {
     vec![
         dsl::activated_as(ActionDesignator::Resign, 1, vec![], dsl::seq([])),
         dsl::constant(dsl::grant(
-            GrantTarget::Card(lita_chantler::CODE.to_owned()),
+            GrantTarget::Card(lita_chantler::CODE.into()),
             Some(dsl::control_status(
                 lita_chantler::CODE,
                 ControlStatus::ByNoPlayer,

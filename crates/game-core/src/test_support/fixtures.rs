@@ -87,7 +87,7 @@ pub fn test_investigator(id: u32) -> Investigator {
 #[must_use]
 pub fn test_card_metadata(code: &str, name: &str, kind: CardKind) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into(),
         name: name.to_owned(),
         traits: vec![],
         text: None,
@@ -165,9 +165,8 @@ pub(crate) fn test_location(id: u32, name: impl Into<String>) -> Location {
 /// Never: the metadata it builds is an enemy card's.
 #[must_use]
 pub(crate) fn test_enemy(id: u32, name: impl Into<String>) -> Enemy {
-    let code = format!("_test_enemy_{id}");
     let metadata = CardMetadata {
-        code: code.clone(),
+        code: format!("_test_enemy_{id}").into(),
         name: name.into(),
         traits: vec![],
         text: None,
