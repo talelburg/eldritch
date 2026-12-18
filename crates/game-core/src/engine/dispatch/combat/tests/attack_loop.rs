@@ -65,6 +65,62 @@ fn drive_parked_attack_loop_exhausts_the_head_then_advances_the_cursor() {
     let _ = outcome;
 }
 
+/// `Appendix_II_Timing_and_Gameplay.md` 3.3: *"Each ready, engaged enemy
+/// makes an attack against the investigator to which it is engaged."* The head
+/// has attacked, and of the four attackers waiting behind it, abilities that
+/// resolved during the head's attack have defeated one, exhausted one and
+/// disengaged one. Only the fourth is left: it attacks next, without an order
+/// pick, and the other three neither attack nor exhaust.
+#[test]
+fn a_waiting_attacker_no_longer_ready_and_engaged_drops_out_of_the_loop() {
+    const INV: InvestigatorId = InvestigatorId(1);
+    const HERE: LocationId = LocationId(10);
+    const HEAD: EnemyId = EnemyId(2);
+    const DEFEATED: EnemyId = EnemyId(3);
+    const EXHAUSTED: EnemyId = EnemyId(4);
+    const DISENGAGED: EnemyId = EnemyId(5);
+    const LEFT: EnemyId = EnemyId(6);
+
+    let mut state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(test_support::seat(1).at(HERE))
+        .with_enemy(enemy(HEAD).engaged_with(INV))
+        .with_enemy(enemy(EXHAUSTED).engaged_with(INV).exhausted())
+        .with_enemy(enemy(DISENGAGED).at(HERE))
+        .with_enemy(enemy(LEFT).engaged_with(INV))
+        .with_phase_anchor(EnemyPhaseFrame {
+            resume: EnemyResume::BeforeInvestigatorAttacked(INV),
+        })
+        .build();
+    state.continuations.push(AttackLoopFrame {
+        investigator: INV,
+        remaining_attackers: vec![HEAD, DEFEATED, EXHAUSTED, DISENGAGED, LEFT],
+        source: EnemyAttackSource::EnemyPhase,
+        stage: AttackLoopStage::Attacking,
+    });
+
+    let mut events = Vec::new();
+    let mut cx = Cx::for_test(&mut state, &mut events);
+    let _ = drive_parked_attack_loop(&mut cx);
+
+    let parked = state
+        .continuations
+        .iter()
+        .find_map(|c| match c {
+            Continuation::AttackLoop(frame) => Some(frame),
+            _ => None,
+        })
+        .expect("the loop parks on the next attack");
+    assert_eq!(parked.stage, AttackLoopStage::Attacking, "no order pick");
+    assert_eq!(parked.remaining_attackers, vec![LEFT]);
+    assert!(
+        !state.enemies[&DISENGAGED].exhausted,
+        "a dropped attacker does not exhaust"
+    );
+    assert_no_event!(events, Event::EnemyExhausted { enemy } if *enemy == EXHAUSTED);
+}
+
 /// The exhaust is the *enemy phase's* step, not the attack's impact, so it
 /// runs whether or not the attack dealt anything — `data/arkhamdb-faq/core/01023.md`:
 /// *"If an attack was cancelled during the Enemy phase, the attacking enemy

@@ -73,8 +73,9 @@ pub(in crate::engine::dispatch) fn drive_retaliate(
 /// "resolve their attacks in the order of the attacked investigator's
 /// choosing"), one at a time between attacks; a single attacker resolves
 /// inline. The attacker set is snapshotted here in [`EnemyId`] order (the
-/// option order) and frozen for the sequence — the pick reorders the stored
-/// list, never re-scanning state.
+/// option order) and only ever shrinks: the pick reorders the stored list,
+/// [`drive_attack_loop`] drops an attacker that can no longer attack, and an
+/// enemy that engages the investigator partway through is never added.
 pub(in crate::engine::dispatch) fn resolve_attacks_for_investigator(
     cx: &mut Cx,
     investigator: InvestigatorId,
@@ -94,10 +95,51 @@ fn ready_engaged_attackers(
 ) -> Vec<EnemyId> {
     state
         .enemies_engaged_with(investigator)
-        .filter(|(_, e)| !e.exhausted)
-        .filter(|(_, e)| enemy_may_attack(state, cards, e, investigator))
+        .filter(|(_, e)| can_attack(state, cards, e, investigator))
         .map(|(id, _)| id)
         .collect()
+}
+
+/// Whether the engaged `enemy` is one that attacks `investigator` now: ready
+/// and not protected against by [`enemy_may_attack`]. `Appendix_II_Timing_and_Gameplay.md` 3.3:
+/// *"Each ready, engaged enemy makes an attack against the investigator to
+/// which it is engaged."*
+fn can_attack(
+    state: &GameState,
+    cards: &CardRegistry,
+    enemy: &Enemy,
+    investigator: InvestigatorId,
+) -> bool {
+    !enemy.exhausted && enemy_may_attack(state, cards, enemy, investigator)
+}
+
+/// Whether `enemy_id`, snapshotted as an attacker when the loop began, still
+/// attacks `investigator`. A reaction or forced ability that resolved during an
+/// earlier attack of the loop can defeat, disengage or exhaust a waiting
+/// attacker (Agnes Baker 01004 dealing her 1 damage to one), and it then makes
+/// no attack.
+///
+/// An Enemy-phase attacker or an attack of opportunity must still be engaged
+/// with them and [`can_attack`], the condition its snapshot was taken on. A
+/// Retaliate attacker must only still be in play: `glossary/Retaliate.md`,
+/// *"This attack occurs whether the enemy is engaged with the attacking
+/// investigator or not."* Its readiness and protection were checked by the
+/// Fight that fired it, and a Retaliate loop has no earlier attack to have
+/// changed them.
+fn still_attacks(
+    state: &GameState,
+    cards: &CardRegistry,
+    enemy_id: EnemyId,
+    investigator: InvestigatorId,
+    source: EnemyAttackSource,
+) -> bool {
+    match source {
+        EnemyAttackSource::Retaliate => state.enemies.contains_key(&enemy_id),
+        EnemyAttackSource::EnemyPhase | EnemyAttackSource::AttackOfOpportunity => {
+            state.is_engaged_with(enemy_id, investigator)
+                && can_attack(state, cards, &state.enemies[&enemy_id], investigator)
+        }
+    }
 }
 
 /// Whether `enemy` may attack `investigator`: false while a lasting
@@ -352,6 +394,12 @@ pub(in crate::engine::dispatch) fn order_pick_request(
 ///   is not "engaged"). `apply_investigator_elimination` also clears
 ///   `engaged_with`, so this is the simpler local form of a condition that holds
 ///   anyway.
+/// - **A waiting attacker can no longer attack** — a reaction or forced ability
+///   that resolved during an earlier attack defeated, disengaged or exhausted
+///   it ([`still_attacks`]). It is dropped before the count below, so it is
+///   neither offered in the order pick nor attacks, and it does not exhaust:
+///   `Appendix_II_Timing_and_Gameplay.md` 3.3 attacks with *"Each ready, engaged enemy"* and exhausts
+///   one only *"Upon completion of dealing the attack"*.
 /// - **None left** — run the source-keyed tail ([`finish_attack_loop`]).
 /// - **One left** — begin its attack ([`begin_head_attack`]).
 /// - **Two or more** — suspend on the attacked investigator's order pick (RR
@@ -364,9 +412,10 @@ pub(in crate::engine::dispatch) fn order_pick_request(
 fn drive_attack_loop(
     cx: &mut Cx,
     investigator: InvestigatorId,
-    attackers: Vec<EnemyId>,
+    mut attackers: Vec<EnemyId>,
     source: EnemyAttackSource,
 ) -> EngineOutcome {
+    attackers.retain(|&enemy| still_attacks(cx.state, cx.cards, enemy, investigator, source));
     let active = cx
         .state
         .investigators

@@ -313,3 +313,33 @@ fn dodge_cancels_retaliate_and_skill_test_ends() {
     );
     assert_nothing_stranded(&state);
 }
+
+/// `glossary/Retaliate.md`: *"that enemy performs an attack against the
+/// attacking investigator. … This attack occurs whether the enemy is engaged
+/// with the attacking investigator or not."* Fighting an unengaged retaliate
+/// enemy at your location and failing still deals its attack.
+#[test]
+fn an_unengaged_retaliate_enemy_still_attacks() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(fighter())
+        .open_turn(INV)
+        .with_enemy(
+            enemy(RETALIATOR)
+                .retaliate()
+                .fight(5)
+                .health(5)
+                .attack_damage(1)
+                .attack_horror(0)
+                .at(HERE),
+        )
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .session();
+    let session = fight_committing_nothing(session);
+
+    assert_event!(
+        session.events(),
+        Event::DamagePlacedOnInvestigator { investigator, amount: 1, .. } if *investigator == INV
+    );
+}

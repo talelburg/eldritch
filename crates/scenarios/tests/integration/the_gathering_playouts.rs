@@ -91,43 +91,7 @@ struct KnownFailure {
 }
 
 /// Every playout known to fail, with the issue that tracks it.
-const KNOWN_FAILURES: &[KnownFailure] = &[
-    KnownFailure {
-        start: Start::Opening,
-        seats: 2,
-        seed: 1,
-        invariant: Invariant::NoPanic,
-        issue: 1592,
-    },
-    KnownFailure {
-        start: Start::Opening,
-        seats: 2,
-        seed: 9,
-        invariant: Invariant::NoPanic,
-        issue: 1592,
-    },
-    KnownFailure {
-        start: Start::Act2,
-        seats: 4,
-        seed: 3,
-        invariant: Invariant::NoPanic,
-        issue: 1592,
-    },
-    KnownFailure {
-        start: Start::Act3,
-        seats: 4,
-        seed: 8,
-        invariant: Invariant::NoPanic,
-        issue: 1592,
-    },
-    KnownFailure {
-        start: Start::Act3,
-        seats: 4,
-        seed: 14,
-        invariant: Invariant::NoPanic,
-        issue: 1592,
-    },
-];
+const KNOWN_FAILURES: &[KnownFailure] = &[];
 
 /// How many seeds the cell (`start`, `seats`) plays in CI, sized to about
 /// 10 s of the debug `test` job each. A game's applies cost more the more
