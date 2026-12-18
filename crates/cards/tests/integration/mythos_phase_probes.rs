@@ -11,7 +11,7 @@
 //!
 //! **The surge pair — provisional.** The corpus
 //! contains no Surge card *at all*, and not because the content lacks one:
-//! `crates/card-data-pipeline/src/main.rs` hardcodes `surge: false` in both
+//! `crates/card-data-pipeline/src/corpus.rs` hardcodes `surge: false` in both
 //! arms that can carry it, an unparsed stub. The snapshot has 156 cards whose
 //! printed text carries Surge, including False Lead 01136 in the Core set —
 //! *"**Revelation** - If you have no clues, False Lead gains surge. …"*

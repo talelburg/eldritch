@@ -6,13 +6,13 @@ How this repo is put together: what each crate may depend on, how state changes,
 
 ```
 card-dsl  ←  game-core   ←  cards          ←  scenarios
-                ↑              ↑                  ↑
-                └───────  protocol (consumes game-core, cards)  ←  server, web
-                └───────  server (consumes all three), web (consumes game-core, cards)
-                └───────  card-data-pipeline (depends on no workspace crate — emits cards/src/generated/, which uses card-dsl)
+   ↑            ↑              ↑                  ↑
+   │            └───────  protocol (consumes game-core, cards)  ←  server, web
+   │            └───────  server (consumes all three), web (consumes game-core, cards)
+   └────────────────────  card-data-pipeline (depends on card-dsl and no other workspace crate — emits cards/src/generated/)
 ```
 
-- `card-dsl` — pure data types: the effect DSL (`Ability`, `Effect`, `Trigger`, builders) and static metadata (`CardMetadata`, `CardType`, `Class`, …). No I/O, state, or engine behavior. Both `game-core` and `cards` depend on it.
+- `card-dsl` — pure data types: the effect DSL (`Ability`, `Effect`, `Trigger`, builders) and static metadata (`CardMetadata`, `CardType`, `Class`, …). No I/O, state, or engine behavior. `game-core`, `cards` and `card-data-pipeline` depend on it.
 - `game-core` — the **kernel**: state, action/event enums, apply loop, evaluator. No I/O, no async, compiles to `wasm32`. Never depends on `cards`, `scenarios`, or anything above it.
 - `cards` — **content**: pipeline-generated corpus + hand-written `Ability` declarations.
 - `protocol` — what `server` and `web` share: the wire messages, and the pure cores behind them, the **live game** (`live.rs`) and the **lobby** (`lobby.rs`). It depends on `game-core` and `cards`, and does no I/O, so the web test harnesses run the same game the server does.

@@ -12,5 +12,6 @@ description = "Eldritch card-data ingestion CLI: arkhamdb-json-data → generate
 workspace = true
 
 [dependencies]
+card-dsl = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

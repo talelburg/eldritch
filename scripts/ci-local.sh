@@ -38,7 +38,8 @@
 # The scoping rule is written against the reverse-dependency closure, not the
 # touched paths. `web` sits downstream of `game-core`, `protocol`, and `cards`:
 #
-#     card-dsl -> game-core -> { cards, protocol }
+#     card-dsl -> { game-core, cards, card-data-pipeline }
+#                 game-core -> { cards, protocol }
 #                              cards -> scenarios
 #        web <- game-core, protocol, cards
 #     server <- game-core, protocol, cards, scenarios

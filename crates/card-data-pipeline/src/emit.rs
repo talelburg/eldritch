@@ -1,12 +1,19 @@
 //! Emitting the corpus as Rust source.
+//!
+//! Every struct and [`CardKind`] variant is destructured in full, with no `..`
+//! and no wildcard arm, so a field or variant added to the DSL's card data
+//! doesn't compile here until it is emitted.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use crate::clauses::PreyParse;
-use crate::corpus::{NormalizedCard, WeaknessKind};
+use card_dsl::card_data::{
+    CardCode, CardKind, CardMetadata, ClueValue, HealthValue, Prey, PreyMeasure, SkillIcons,
+    Skills, Slot, Spawn, SpawnLocation, Uses,
+};
 
-pub(crate) fn render(all: &BTreeMap<String, NormalizedCard>) -> String {
+/// Render the corpus module: one literal per card, in the order given.
+pub(crate) fn emit(cards: &[CardMetadata]) -> String {
     let mut out = String::new();
     out.push_str(GENERATED_HEADER);
     out.push_str(
@@ -18,15 +25,15 @@ pub(crate) fn render(all: &BTreeMap<String, NormalizedCard>) -> String {
          #[must_use]\n\
          pub fn all_cards() -> Vec<CardMetadata> {\n    vec![\n",
     );
-    for card in all.values() {
-        render_card(&mut out, card);
+    for card in cards {
+        emit_card(&mut out, card);
     }
     out.push_str("    ]\n}\n");
     out
 }
 
 /// Render the trait-constants module: one `pub const` per distinct
-/// trait across `all`, named by [`trait_constant_name`] and holding the
+/// trait across `cards`, named by [`trait_constant_name`] and holding the
 /// exact parsed trait string, sorted by name.
 ///
 /// The constants come out of the same pass as the card data, so a
@@ -36,9 +43,9 @@ pub(crate) fn render(all: &BTreeMap<String, NormalizedCard>) -> String {
 ///
 /// A trait the naming rule refuses, or two traits that map to one
 /// constant name.
-pub(crate) fn render_traits(all: &BTreeMap<String, NormalizedCard>) -> Result<String, String> {
-    let traits: BTreeSet<&str> = all
-        .values()
+pub(crate) fn render_traits(cards: &[CardMetadata]) -> Result<String, String> {
+    let traits: BTreeSet<&str> = cards
+        .iter()
         .flat_map(|c| c.traits.iter().map(String::as_str))
         .collect();
     let mut by_name: BTreeMap<String, &str> = BTreeMap::new();
@@ -72,7 +79,7 @@ pub(crate) fn render_traits(all: &BTreeMap<String, NormalizedCard>) -> Result<St
 ///
 /// An empty trait, one that does not start with a letter, or one with
 /// a character outside `[A-Za-z ]`.
-pub(crate) fn trait_constant_name(t: &str) -> Result<String, String> {
+fn trait_constant_name(t: &str) -> Result<String, String> {
     if !t.starts_with(|c: char| c.is_ascii_alphabetic()) {
         return Err(format!(
             "trait {t:?} has no constant name: it must start with an ASCII letter"
@@ -88,292 +95,263 @@ pub(crate) fn trait_constant_name(t: &str) -> Result<String, String> {
 }
 
 /// Write a single [`CardMetadata`] literal into `out`.
-///
-/// Split out from [`render_card`] so the snapshot test can call it
-/// against a synthetic [`NormalizedCard`] without running the full
-/// pipeline.
-#[cfg(test)]
-pub(crate) fn emit_card(out: &mut String, c: &NormalizedCard) {
-    render_card(out, c);
+fn emit_card(out: &mut String, card: &CardMetadata) {
+    let CardMetadata {
+        code,
+        name,
+        traits,
+        text,
+        back_name,
+        back_text,
+        pack_code,
+        weakness,
+        kind,
+    } = card;
+    let weakness = opt_lit(weakness.as_ref(), |w| format!("WeaknessKind::{w:?}"));
+    let fields = [
+        ("code", code_lit(code)),
+        ("name", owned_str_lit(name)),
+        ("traits", vec_lit(traits, |t| owned_str_lit(t))),
+        ("text", opt_lit(text.as_deref(), owned_str_lit)),
+        ("back_name", opt_lit(back_name.as_deref(), owned_str_lit)),
+        ("back_text", opt_lit(back_text.as_deref(), owned_str_lit)),
+        ("pack_code", owned_str_lit(pack_code)),
+        ("weakness", weakness),
+        ("kind", kind_lit(kind)),
+    ];
+    out.push_str("        CardMetadata {\n");
+    for (field, value) in fields {
+        let _ = writeln!(out, "            {field}: {value},");
+    }
+    out.push_str("        },\n");
 }
 
-pub(crate) fn render_card(out: &mut String, c: &NormalizedCard) {
-    let _ = writeln!(out, "        CardMetadata {{");
-    let _ = writeln!(
-        out,
-        "            code: CardCode::from_static({}),",
-        str_lit(&c.code)
-    );
-    let _ = writeln!(out, "            name: {}.to_owned(),", str_lit(&c.name));
-    let _ = writeln!(out, "            traits: {},", string_vec(&c.traits));
-    let _ = writeln!(
-        out,
-        "            text: {},",
-        opt_owned_str(c.text.as_deref())
-    );
-    let _ = writeln!(
-        out,
-        "            back_name: {},",
-        opt_owned_str(c.back_name.as_deref())
-    );
-    let _ = writeln!(
-        out,
-        "            back_text: {},",
-        opt_owned_str(c.back_text.as_deref())
-    );
-    let _ = writeln!(
-        out,
-        "            pack_code: {}.to_owned(),",
-        str_lit(&c.pack_code)
-    );
-    let _ = writeln!(
-        out,
-        "            weakness: {},",
-        render_weakness(c.weakness)
-    );
-    let _ = writeln!(out, "            kind: {},", render_kind(c));
-    let _ = writeln!(out, "        }},");
-}
+// The `Debug` form of a number, a `bool`, an `Option` of a number or a fieldless
+// enum variant is its Rust literal, less the enum's name, so those are written
+// with `{:?}`.
 
-/// Render the `CardKind` literal for `c`, dispatched on its card type.
-///
-/// Enemy `hunter`/`retaliate`/`prey`/`spawn`/`health` are parsed from card
-/// text; `surge`/`peril` emit a `false` default (TODO(#138): parse the surge
-/// and peril keywords).
-pub(crate) fn render_kind(c: &NormalizedCard) -> String {
-    let icons = format!(
-        "SkillIcons {{ willpower: {}, intellect: {}, combat: {}, agility: {}, wild: {} }}",
-        c.skill_willpower, c.skill_intellect, c.skill_combat, c.skill_agility, c.skill_wild,
-    );
-    match c.card_type {
-        "Investigator" => format!(
-            "CardKind::Investigator {{ class: Class::{}, \
-             skills: Skills {{ willpower: {}, intellect: {}, combat: {}, agility: {} }}, \
-             health: {}, sanity: {} }}",
-            c.class,
-            i8::try_from(c.skill_willpower).unwrap_or(0),
-            i8::try_from(c.skill_intellect).unwrap_or(0),
-            i8::try_from(c.skill_combat).unwrap_or(0),
-            i8::try_from(c.skill_agility).unwrap_or(0),
-            c.health.unwrap_or(0),
-            c.sanity.unwrap_or(0),
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per card kind, each naming every field"
+)]
+fn kind_lit(kind: &CardKind) -> String {
+    match kind {
+        CardKind::Investigator {
+            class,
+            skills,
+            health,
+            sanity,
+        } => format!(
+            "CardKind::Investigator {{ class: Class::{class:?}, skills: {}, \
+             health: {health}, sanity: {sanity} }}",
+            skills_lit(*skills),
         ),
-        "Asset" => format!(
-            "CardKind::Asset {{ class: Class::{}, cost: {}, xp: {}, slots: {}, \
-             health: {}, sanity: {}, skill_icons: {}, is_fast: {}, deck_limit: {}, uses: {}, \
-             play_only_during_turn: {} }}",
-            c.class,
-            opt_i8(c.cost),
-            opt_u8(c.xp),
-            slot_vec(&c.slots),
-            opt_u8(c.health),
-            opt_u8(c.sanity),
-            icons,
-            c.is_fast,
-            c.deck_limit,
-            uses_lit(c.uses),
-            c.play_only_during_turn,
+        CardKind::Asset {
+            class,
+            cost,
+            xp,
+            slots,
+            health,
+            sanity,
+            skill_icons,
+            is_fast,
+            deck_limit,
+            uses,
+            play_only_during_turn,
+        } => format!(
+            "CardKind::Asset {{ class: Class::{class:?}, cost: {cost:?}, xp: {xp:?}, slots: {}, \
+             health: {health:?}, sanity: {sanity:?}, skill_icons: {}, is_fast: {is_fast}, \
+             deck_limit: {deck_limit}, uses: {}, \
+             play_only_during_turn: {play_only_during_turn} }}",
+            vec_lit(slots, |s: &Slot| format!("Slot::{s:?}")),
+            skill_icons_lit(*skill_icons),
+            opt_lit(*uses, uses_lit),
         ),
-        "Event" => format!(
-            "CardKind::Event {{ class: Class::{}, cost: {}, xp: {}, \
-             skill_icons: {}, is_fast: {}, deck_limit: {}, play_only_during_turn: {} }}",
-            c.class,
-            opt_i8(c.cost),
-            opt_u8(c.xp),
-            icons,
-            c.is_fast,
-            c.deck_limit,
-            c.play_only_during_turn,
+        CardKind::Event {
+            class,
+            cost,
+            xp,
+            skill_icons,
+            is_fast,
+            deck_limit,
+            play_only_during_turn,
+        } => format!(
+            "CardKind::Event {{ class: Class::{class:?}, cost: {cost:?}, xp: {xp:?}, \
+             skill_icons: {}, is_fast: {is_fast}, deck_limit: {deck_limit}, \
+             play_only_during_turn: {play_only_during_turn} }}",
+            skill_icons_lit(*skill_icons),
         ),
-        "Skill" => format!(
-            "CardKind::Skill {{ class: Class::{}, xp: {}, skill_icons: {}, deck_limit: {}, \
-             commit_limit: {}, commit_only_to_own_test: {} }}",
-            c.class,
-            opt_u8(c.xp),
-            icons,
-            c.deck_limit,
-            opt_u8(c.commit_limit),
-            c.commit_only_to_own_test,
+        CardKind::Skill {
+            class,
+            xp,
+            skill_icons,
+            deck_limit,
+            commit_limit,
+            commit_only_to_own_test,
+        } => format!(
+            "CardKind::Skill {{ class: Class::{class:?}, xp: {xp:?}, skill_icons: {}, \
+             deck_limit: {deck_limit}, commit_limit: {commit_limit:?}, \
+             commit_only_to_own_test: {commit_only_to_own_test} }}",
+            skill_icons_lit(*skill_icons),
         ),
-        "Enemy" => format!(
-            "CardKind::Enemy {{ fight: {}, evade: {}, damage: {}, horror: {}, \
-             health: {}, victory: {}, spawn: {}, surge: false, peril: false, \
-             hunter: {}, retaliate: {}, prey: {}, quantity: {} }}",
-            c.enemy_fight.unwrap_or(0),
-            c.enemy_evade.unwrap_or(0),
-            c.enemy_damage.unwrap_or(0),
-            c.enemy_horror.unwrap_or(0),
-            health_value_opt_lit(c.health, c.health_per_investigator),
-            opt_u8(c.victory),
-            spawn_lit(c.spawn_name.as_deref(), c.spawn_code.as_deref()),
-            c.hunter,
-            c.retaliate,
-            prey_lit(&c.prey),
-            c.quantity,
+        CardKind::Enemy {
+            fight,
+            evade,
+            damage,
+            horror,
+            health,
+            victory,
+            spawn,
+            surge,
+            peril,
+            hunter,
+            retaliate,
+            prey,
+            quantity,
+        } => format!(
+            "CardKind::Enemy {{ fight: {fight}, evade: {evade}, damage: {damage}, \
+             horror: {horror}, health: {}, victory: {victory:?}, spawn: {}, surge: {surge}, \
+             peril: {peril}, hunter: {hunter}, retaliate: {retaliate}, prey: {}, \
+             quantity: {quantity} }}",
+            opt_lit(*health, health_value_lit),
+            opt_lit(spawn.as_ref(), spawn_lit),
+            prey_lit(*prey),
         ),
-        "Treachery" => format!(
-            "CardKind::Treachery {{ surge: false, peril: false, quantity: {} }}",
-            c.quantity,
+        CardKind::Treachery {
+            surge,
+            peril,
+            quantity,
+        } => format!(
+            "CardKind::Treachery {{ surge: {surge}, peril: {peril}, quantity: {quantity} }}"
         ),
-        "Location" => format!(
-            "CardKind::Location {{ shroud: {}, printed_clues: {}, victory: {} }}",
-            c.shroud.unwrap_or(0),
-            clue_value_lit(c.clues.unwrap_or(0), c.clues_fixed),
-            opt_u8(c.victory),
+        CardKind::Location {
+            shroud,
+            printed_clues,
+            victory,
+        } => format!(
+            "CardKind::Location {{ shroud: {shroud}, printed_clues: {}, victory: {victory:?} }}",
+            clue_value_lit(*printed_clues),
         ),
-        "Act" => format!(
-            "CardKind::Act {{ printed_clues: {}, victory: {} }}",
-            opt_clue_value_lit(c.clues, c.clues_fixed),
-            opt_u8(c.victory),
+        CardKind::Act {
+            printed_clues,
+            victory,
+        } => format!(
+            "CardKind::Act {{ printed_clues: {}, victory: {victory:?} }}",
+            opt_lit(*printed_clues, clue_value_lit),
         ),
-        "Agenda" => format!(
-            "CardKind::Agenda {{ doom_threshold: {} }}",
-            c.doom.unwrap_or(0),
-        ),
-        other => panic!(
-            "card {}: card_type {other:?} has no CardKind variant \
-             (`scenario`/`story` are skipped in process_raw)",
-            c.code
-        ),
+        CardKind::Agenda { doom_threshold } => {
+            format!("CardKind::Agenda {{ doom_threshold: {doom_threshold} }}")
+        }
     }
 }
 
-/// Render a weakness kind as the `CardMetadata.weakness` field literal.
-pub(crate) fn render_weakness(weakness: Option<WeaknessKind>) -> &'static str {
-    match weakness {
-        None => "None",
-        Some(WeaknessKind::Basic) => "Some(WeaknessKind::Basic)",
-        Some(WeaknessKind::Other) => "Some(WeaknessKind::Other)",
+fn skills_lit(skills: Skills) -> String {
+    let Skills {
+        willpower,
+        intellect,
+        combat,
+        agility,
+    } = skills;
+    format!(
+        "Skills {{ willpower: {willpower}, intellect: {intellect}, combat: {combat}, \
+         agility: {agility} }}"
+    )
+}
+
+fn skill_icons_lit(icons: SkillIcons) -> String {
+    let SkillIcons {
+        willpower,
+        intellect,
+        combat,
+        agility,
+        wild,
+    } = icons;
+    format!(
+        "SkillIcons {{ willpower: {willpower}, intellect: {intellect}, combat: {combat}, \
+         agility: {agility}, wild: {wild} }}"
+    )
+}
+
+fn uses_lit(uses: Uses) -> String {
+    let Uses {
+        kind,
+        count,
+        discard_when_empty,
+    } = uses;
+    format!(
+        "Uses {{ kind: UseKind::{kind:?}, count: {count}, \
+         discard_when_empty: {discard_when_empty} }}"
+    )
+}
+
+fn clue_value_lit(clues: ClueValue) -> String {
+    match clues {
+        ClueValue::PerInvestigator(n) => format!("ClueValue::PerInvestigator({n})"),
+        ClueValue::Fixed(n) => format!("ClueValue::Fixed({n})"),
     }
 }
 
-pub(crate) fn str_lit(s: &str) -> String {
+fn health_value_lit(health: HealthValue) -> String {
+    match health {
+        HealthValue::PerInvestigator(n) => format!("HealthValue::PerInvestigator({n})"),
+        HealthValue::Fixed(n) => format!("HealthValue::Fixed({n})"),
+    }
+}
+
+fn spawn_lit(spawn: &Spawn) -> String {
+    let Spawn { location } = spawn;
+    let location = match location {
+        SpawnLocation::Specific(code) => format!("Specific({})", code_lit(code)),
+        SpawnLocation::Unrepresented(clause) => {
+            format!("Unrepresented({})", owned_str_lit(clause))
+        }
+    };
+    format!("Spawn {{ location: SpawnLocation::{location} }}")
+}
+
+fn prey_lit(prey: Prey) -> String {
+    match prey {
+        Prey::Default => "Prey::Default".to_owned(),
+        Prey::Ranked { direction, measure } => {
+            let measure = match measure {
+                PreyMeasure::Skill(skill) => format!("Skill(SkillKind::{skill:?})"),
+                PreyMeasure::RemainingHealth => "RemainingHealth".to_owned(),
+            };
+            format!(
+                "Prey::Ranked {{ direction: PreyDirection::{direction:?}, \
+                 measure: PreyMeasure::{measure} }}"
+            )
+        }
+        Prey::BearerOnly => "Prey::BearerOnly".to_owned(),
+    }
+}
+
+fn code_lit(code: &CardCode) -> String {
+    format!("CardCode::from_static({})", str_lit(code.as_str()))
+}
+
+fn owned_str_lit(s: &str) -> String {
+    format!("{}.to_owned()", str_lit(s))
+}
+
+fn str_lit(s: &str) -> String {
     // Use Rust's debug formatting which produces a properly escaped
     // double-quoted string literal for arbitrary unicode.
     format!("{s:?}")
 }
 
-pub(crate) fn opt_owned_str(s: Option<&str>) -> String {
-    match s {
-        Some(text) => format!("Some({}.to_owned())", str_lit(text)),
-        None => "None".into(),
-    }
+/// An `Option` literal, its value written by `lit`.
+fn opt_lit<T>(value: Option<T>, lit: impl Fn(T) -> String) -> String {
+    value.map_or_else(|| "None".to_owned(), |v| format!("Some({})", lit(v)))
 }
 
-pub(crate) fn opt_i8(v: Option<i8>) -> String {
-    match v {
-        Some(n) => format!("Some({n})"),
-        None => "None".into(),
+/// A `Vec` literal, each item written by `lit`.
+fn vec_lit<T>(items: &[T], lit: impl Fn(&T) -> String) -> String {
+    if items.is_empty() {
+        return "Vec::new()".to_owned();
     }
-}
-
-pub(crate) fn opt_u8(v: Option<u8>) -> String {
-    match v {
-        Some(n) => format!("Some({n})"),
-        None => "None".into(),
-    }
-}
-
-/// Emit the `Option<Uses>` literal for an asset's parsed `uses`.
-pub(crate) fn uses_lit(uses: Option<(u8, &'static str, bool)>) -> String {
-    match uses {
-        Some((count, variant, discard_when_empty)) => format!(
-            "Some(Uses {{ kind: UseKind::{variant}, count: {count}, \
-             discard_when_empty: {discard_when_empty} }})"
-        ),
-        None => "None".into(),
-    }
-}
-
-/// Emit the `ClueValue` literal for a location's or an act's clues.
-pub(crate) fn clue_value_lit(clues: u8, fixed: bool) -> String {
-    if fixed {
-        format!("ClueValue::Fixed({clues})")
-    } else {
-        format!("ClueValue::PerInvestigator({clues})")
-    }
-}
-
-/// Emit the `Option<ClueValue>` literal for an act's clues: `None` when the
-/// act prints no clue value (it advances on a non-clue objective).
-pub(crate) fn opt_clue_value_lit(clues: Option<u8>, fixed: bool) -> String {
-    match clues {
-        Some(n) => format!("Some({})", clue_value_lit(n, fixed)),
-        None => "None".into(),
-    }
-}
-
-/// Emit the `Prey` literal for a parsed prey line.
-pub(crate) fn prey_lit(p: &PreyParse) -> String {
-    match p {
-        // TODO(#1131): an unrecognised clause should not ingest as `Default`.
-        PreyParse::None | PreyParse::Unrecognized(_) => "Prey::Default".to_owned(),
-        PreyParse::HighestSkill(skill) => format!(
-            "Prey::Ranked {{ direction: PreyDirection::Highest, \
-             measure: PreyMeasure::Skill(SkillKind::{skill}) }}"
-        ),
-        PreyParse::LowestRemainingHealth => "Prey::Ranked { direction: PreyDirection::Lowest, \
-             measure: PreyMeasure::RemainingHealth }"
-            .to_owned(),
-        PreyParse::BearerOnly => "Prey::BearerOnly".to_owned(),
-    }
-}
-
-/// Emit the `Option<Spawn>` literal for an enemy's spawn instruction.
-///
-/// Three cases, and the middle one is the point: `spawn: None` is the
-/// *positive* rule "this card prints no Spawn line", so it is emitted only
-/// when `spawn_name` is absent. A printed clause we could not resolve to a
-/// location code becomes `SpawnLocation::Unrepresented`, which the engine
-/// refuses on, rather than collapsing into the no-instruction rule and
-/// spawning the enemy engaged with the drawer.
-pub(crate) fn spawn_lit(spawn_name: Option<&str>, spawn_code: Option<&str>) -> String {
-    match (spawn_name, spawn_code) {
-        (None, _) => "None".to_owned(),
-        (Some(_), Some(code)) => format!(
-            "Some(Spawn {{ location: SpawnLocation::Specific(CardCode::from_static({})) }})",
-            str_lit(code)
-        ),
-        (Some(name), None) => format!(
-            "Some(Spawn {{ location: SpawnLocation::Unrepresented({}.to_owned()) }})",
-            str_lit(name)
-        ),
-    }
-}
-
-/// Emit the `Option<HealthValue>` literal for an enemy's health, mirroring
-/// `clue_value_lit`. Polarity is the opposite of clues: per-investigator
-/// only when `ArkhamDB`'s `health_per_investigator` is set.
-pub(crate) fn health_value_opt_lit(health: Option<u8>, per_investigator: bool) -> String {
-    match health {
-        None => "None".to_owned(),
-        Some(n) if per_investigator => format!("Some(HealthValue::PerInvestigator({n}))"),
-        Some(n) => format!("Some(HealthValue::Fixed({n}))"),
-    }
-}
-
-pub(crate) fn string_vec(xs: &[String]) -> String {
-    if xs.is_empty() {
-        return "Vec::new()".into();
-    }
-    let inner = xs
-        .iter()
-        .map(|s| format!("{}.to_owned()", str_lit(s)))
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!("vec![{inner}]")
-}
-
-pub(crate) fn slot_vec(xs: &[&str]) -> String {
-    if xs.is_empty() {
-        return "Vec::new()".into();
-    }
-    let inner = xs
-        .iter()
-        .map(|s| format!("Slot::{s}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!("vec![{inner}]")
+    let items: Vec<String> = items.iter().map(lit).collect();
+    format!("vec![{}]", items.join(", "))
 }
 
 const GENERATED_HEADER: &str = "\
@@ -399,3 +377,6 @@ const TRAITS_HEADER: &str = "\
 //! carries. Unused constants are expected.
 
 ";
+
+#[cfg(test)]
+mod tests;

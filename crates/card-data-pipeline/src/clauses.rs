@@ -1,7 +1,13 @@
 //! Reading clauses and keywords out of a card's printed text.
+//!
+//! A reader of a clause the DSL may have no value for returns
+//! `Result<Option<_>, String>`: `Ok(None)` when the text prints no such clause,
+//! `Err` with the printed wording when it prints one the DSL doesn't model.
+
+use card_dsl::card_data::{Prey, PreyDirection, PreyMeasure, SkillKind, UseKind, Uses};
 
 /// Strip `ArkhamDB` bold markup so keyword lines can be matched plainly.
-pub(crate) fn strip_html_bold(s: &str) -> String {
+fn strip_html_bold(s: &str) -> String {
     s.replace("<b>", "").replace("</b>", "")
 }
 
@@ -26,28 +32,19 @@ pub(crate) fn has_keyword(text: &str, keyword: &str) -> bool {
     strip_html_bold(text).contains(&format!("{keyword}."))
 }
 
-/// Parse a printed `Uses (N <kind>)` clause into `(count, variant)`, where
-/// `variant` is the `UsesKind` Rust variant name for code emission. Returns
-/// `None` when absent; warns + returns `None` for an unmodeled kind rather
-/// than silently approximating.
-pub(crate) fn parse_uses(text: &str) -> Option<(u8, &'static str, bool)> {
+/// Read a printed `Uses (N <kind>)` clause. `Err` holds a kind that has no
+/// [`UseKind`].
+pub(crate) fn parse_uses(text: &str) -> Result<Option<Uses>, String> {
     let plain = strip_html_bold(text);
-    let start = plain.find("Uses (")? + "Uses (".len();
-    let inner = &plain[start..];
-    let end = inner.find(')')?;
-    let body = inner[..end].trim(); // e.g. "4 ammo"
-    let (num, kind) = body.split_once(' ')?;
-    let count: u8 = num.trim().parse().ok()?;
-    let kind_word = kind.trim().to_ascii_lowercase();
-    let variant = match kind_word.as_str() {
-        "ammo" => "Ammo",
-        "charges" => "Charges",
-        "secrets" => "Secrets",
-        "supplies" => "Supplies",
-        other => {
-            eprintln!("warning: unmodeled Uses kind {other:?}; emitting uses: None");
-            return None;
-        }
+    let Some((count, kind_word)) = uses_clause(&plain) else {
+        return Ok(None);
+    };
+    let kind = match kind_word.as_str() {
+        "ammo" => UseKind::Ammo,
+        "charges" => UseKind::Charges,
+        "secrets" => UseKind::Secrets,
+        "supplies" => UseKind::Supplies,
+        _ => return Err(kind_word),
     };
     // "If <name> has no <kind>, discard it." — a templated depletion clause
     // (RR p.27); tie it to this card's own uses-kind so an unrelated "discard
@@ -55,7 +52,23 @@ pub(crate) fn parse_uses(text: &str) -> Option<(u8, &'static str, bool)> {
     let lower = plain.to_ascii_lowercase();
     let discard_when_empty =
         lower.contains(&format!("has no {kind_word}")) && lower.contains("discard");
-    Some((count, variant, discard_when_empty))
+    Ok(Some(Uses {
+        kind,
+        count,
+        discard_when_empty,
+    }))
+}
+
+/// The count and lower-cased kind word of a `Uses (N <kind>)` clause. `None`
+/// when there is no clause, or its count is not a number.
+fn uses_clause(plain: &str) -> Option<(u8, String)> {
+    let start = plain.find("Uses (")? + "Uses (".len();
+    let inner = &plain[start..];
+    let end = inner.find(')')?;
+    let body = inner[..end].trim(); // e.g. "4 ammo"
+    let (num, kind) = body.split_once(' ')?;
+    let count = num.trim().parse().ok()?;
+    Some((count, kind.trim().to_ascii_lowercase()))
 }
 
 /// Parse a printed `Max N committed per skill test` clause into the cap
@@ -75,38 +88,30 @@ pub(crate) fn is_commit_only_to_own_test(text: &str) -> bool {
     strip_html_bold(text).contains("Commit only to a skill test you are performing")
 }
 
-/// Parsed Prey line. `None` = no printed prey (emit `Prey::Default`);
-/// `Unrecognized` = a "Prey - …" form we don't model yet (emit
-/// `Prey::Default` + warn, matching `surge`/`peril`'s default-stub).
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum PreyParse {
-    None,
-    /// `Prey - Highest [<skill>]`; payload is the `SkillKind` ident.
-    HighestSkill(&'static str),
-    /// `Prey - Lowest remaining health`.
-    LowestRemainingHealth,
-    /// `Prey - Bearer only` (the basic weaknesses 01101–01103).
-    BearerOnly,
-    /// A "Prey - …" clause not yet modeled (the clause text, trimmed).
-    Unrecognized(String),
-}
-
-/// Parse an enemy's Prey line out of `text`.
-pub(crate) fn parse_prey(text: &str) -> PreyParse {
+/// Read an enemy's `Prey - <clause>.` line. `Err` holds a clause that has no
+/// [`Prey`] value.
+pub(crate) fn parse_prey(text: &str) -> Result<Option<Prey>, String> {
     let stripped = strip_html_bold(text);
     let Some(rest) = stripped.split("Prey - ").nth(1) else {
-        return PreyParse::None;
+        return Ok(None);
     };
     // The clause runs to the next period.
     let clause = rest.split('.').next().unwrap_or("").trim();
+    let highest = |skill| Prey::Ranked {
+        direction: PreyDirection::Highest,
+        measure: PreyMeasure::Skill(skill),
+    };
     match clause {
-        "Highest [willpower]" => PreyParse::HighestSkill("Willpower"),
-        "Highest [intellect]" => PreyParse::HighestSkill("Intellect"),
-        "Highest [combat]" => PreyParse::HighestSkill("Combat"),
-        "Highest [agility]" => PreyParse::HighestSkill("Agility"),
-        "Lowest remaining health" => PreyParse::LowestRemainingHealth,
-        "Bearer only" => PreyParse::BearerOnly,
-        other => PreyParse::Unrecognized(other.to_owned()),
+        "Highest [willpower]" => Ok(Some(highest(SkillKind::Willpower))),
+        "Highest [intellect]" => Ok(Some(highest(SkillKind::Intellect))),
+        "Highest [combat]" => Ok(Some(highest(SkillKind::Combat))),
+        "Highest [agility]" => Ok(Some(highest(SkillKind::Agility))),
+        "Lowest remaining health" => Ok(Some(Prey::Ranked {
+            direction: PreyDirection::Lowest,
+            measure: PreyMeasure::RemainingHealth,
+        })),
+        "Bearer only" => Ok(Some(Prey::BearerOnly)),
+        other => Err(other.to_owned()),
     }
 }
 
