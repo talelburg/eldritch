@@ -88,11 +88,16 @@ impl MockRegistry {
     }
 
     /// The record for `code`, added if this mock has none yet.
-    fn record_mut(&mut self, code: String) -> &mut CardRecord {
-        if let Some(i) = self.records.iter().position(|record| record.code == code) {
+    fn record_mut(&mut self, code: CardCode) -> &mut CardRecord {
+        if let Some(i) = self
+            .records
+            .iter()
+            .position(|record| record.code == code.as_str())
+        {
             return &mut self.records[i];
         }
-        self.records.push(CardRecord::bare(String::leak(code)));
+        self.records
+            .push(CardRecord::bare(String::leak(code.as_str().to_owned())));
         self.records.last_mut().expect("just pushed")
     }
 
@@ -104,7 +109,7 @@ impl MockRegistry {
     #[must_use]
     pub fn with_abilities(
         mut self,
-        code: impl Into<String>,
+        code: impl Into<CardCode>,
         abilities: fn() -> Vec<Ability>,
     ) -> Self {
         let record = self.record_mut(code.into());
@@ -129,7 +134,7 @@ impl MockRegistry {
     #[must_use]
     pub fn with_back_abilities(
         mut self,
-        code: impl Into<String>,
+        code: impl Into<CardCode>,
         abilities: fn() -> Vec<Ability>,
     ) -> Self {
         let record = self.record_mut(code.into());

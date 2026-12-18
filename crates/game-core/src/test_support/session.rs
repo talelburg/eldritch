@@ -12,9 +12,9 @@ use crate::engine::{
 };
 use crate::event::Event;
 use crate::state::{
-    AbilityAddress, AbilitySource, CardInstanceId, Continuation, DamageSource, DealDamageFrame,
-    DealDamageStep, EmitEventFrame, EmitStep, FastWindowFrame, FastWindowKind, GameState,
-    GameStateBuilder, InvestigatorId, PhaseStep, SkillKind, TimingPointFrame,
+    AbilityAddress, AbilitySource, CardCode, CardInstanceId, Continuation, DamageSource,
+    DealDamageFrame, DealDamageStep, EmitEventFrame, EmitStep, FastWindowFrame, FastWindowKind,
+    GameState, GameStateBuilder, InvestigatorId, PhaseStep, SkillKind, TimingPointFrame,
     TimingPointWindowFrame,
 };
 use crate::test_support::deal::{self, Share};
@@ -461,7 +461,8 @@ impl TestSession {
     /// Panics if the session is not at the turn menu (which is only ever the
     /// active investigator's), if `code` is not in `investigator`'s hand, or
     /// if the turn menu does not offer the play.
-    pub fn play(self, investigator: InvestigatorId, code: &str) -> Self {
+    pub fn play(self, investigator: InvestigatorId, code: impl Into<CardCode>) -> Self {
+        let code = code.into();
         self.assert_at_turn_menu_for("play");
         let hand = &self
             .state
@@ -471,7 +472,7 @@ impl TestSession {
             .hand;
         let index = hand
             .iter()
-            .position(|card| card.as_str() == code)
+            .position(|card| *card == code)
             .unwrap_or_else(|| {
                 panic!(
                     "TestSession::play: {code} is not in {investigator:?}'s hand; the hand is \
@@ -502,7 +503,8 @@ impl TestSession {
     /// active investigator's), if no investigator controls a card with `code`
     /// or several do (name the copy with [`activate_on`](Self::activate_on)),
     /// or if the turn menu does not offer the activation.
-    pub fn activate(self, activator: InvestigatorId, code: &str, n: u8) -> Self {
+    pub fn activate(self, activator: InvestigatorId, code: impl Into<CardCode>, n: u8) -> Self {
+        let code = code.into();
         self.assert_at_turn_menu_for("activate");
         let copies: Vec<CardInstanceId> = self
             .state
@@ -515,7 +517,7 @@ impl TestSession {
                     .chain(&investigator.threat_area)
                     .chain([&investigator.investigator_card])
             })
-            .filter(|card| card.code.as_str() == code)
+            .filter(|card| card.code == code)
             .map(|card| card.instance_id)
             .collect();
         let instance = match copies[..] {

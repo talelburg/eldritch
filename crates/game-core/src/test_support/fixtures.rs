@@ -85,9 +85,9 @@ pub fn test_investigator(id: u32) -> Investigator {
 /// not a probe card: the abilities a probe exists for stay in the test file
 /// that reads them.
 #[must_use]
-pub fn test_card_metadata(code: &str, name: &str, kind: CardKind) -> CardMetadata {
+pub fn test_card_metadata(code: impl Into<CardCode>, name: &str, kind: CardKind) -> CardMetadata {
     CardMetadata {
-        code: code.to_owned(),
+        code: code.into().as_str().to_owned(),
         name: name.to_owned(),
         traits: vec![],
         text: None,
@@ -106,10 +106,11 @@ pub fn test_card_metadata(code: &str, name: &str, kind: CardKind) -> CardMetadat
 /// on a [`MockRegistry`](crate::test_support::MockRegistry), each modelling
 /// one ability shape on otherwise identical printed stats.
 #[must_use]
-pub fn test_investigator_card(code: &str) -> CardMetadata {
+pub fn test_investigator_card(code: impl Into<CardCode>) -> CardMetadata {
+    let code = code.into();
     test_card_metadata(
-        code,
-        code,
+        code.clone(),
+        code.as_str(),
         CardKind::Investigator {
             class: Class::Neutral,
             skills: Skills {
@@ -471,14 +472,14 @@ pub fn awaiting_skippable_pick_single_with(
 /// card `code`, used from `instance` or, with `None`, played from hand.
 #[must_use]
 pub fn effect_contribution(
-    code: &str,
+    code: impl Into<CardCode>,
     instance: Option<CardInstanceId>,
     delta: i8,
 ) -> Contribution {
     Contribution {
         source: ContributionSource::Recorded {
             origin: Some(EffectOrigin::Card {
-                code: CardCode::new(code),
+                code: code.into(),
                 instance,
             }),
         },
