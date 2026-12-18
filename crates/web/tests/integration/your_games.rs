@@ -371,7 +371,7 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
         stale("g-1", 9_000, replay(0, option(2))),
         stale("g-2", 8_000, replay(1, ReplayCause::PromptChanged)),
         stale("g-3", 7_000, replay(2, ReplayCause::Rejected)),
-        stale("g-3p", 6_500, replay(4, ReplayCause::Panicked)),
+        stale("g-9", 6_500, replay(4, ReplayCause::Panicked)),
         stale("g-4", 6_000, replay(3, ReplayCause::Draws)),
         stale("g-5", 5_000, UnresumableCause::Fingerprint),
         stale(
