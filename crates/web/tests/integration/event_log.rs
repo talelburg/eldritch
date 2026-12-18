@@ -463,3 +463,25 @@ async fn the_scroll_to_the_newest_line_logs_no_untracked_read_warning() {
 
     assert_eq!(warnings.untracked_reads(), Vec::<String>::new());
 }
+
+/// Regression for #1543: a log unmounted in the frame it grew in takes its
+/// pending scroll with it, rather than leaving the scroll to read the log's
+/// disposed node reference on the next frame.
+///
+/// A panic in an animation-frame callback belongs to no test, so the runner
+/// fails none for it. Under wasm's abort-on-panic it never unwinds either: the
+/// page's one thread stays panicking for the rest of the suite, which is what
+/// this asserts against.
+#[wasm_bindgen_test]
+async fn a_log_unmounted_before_its_scroll_frame_reads_nothing_of_it() {
+    let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
+    store.update(|s| s.log.push(moved_to_cellar()));
+    task::tick().await;
+    drop(container);
+    next_animation_frame().await;
+
+    assert!(
+        !std::thread::panicking(),
+        "a callback panicked after the log was unmounted"
+    );
+}

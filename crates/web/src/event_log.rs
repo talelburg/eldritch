@@ -37,19 +37,24 @@ pub fn EventLogView() -> impl IntoView {
     // Keep the panel pinned to the newest line. Re-runs whenever a batch is
     // appended; the scroll is deferred to the next animation frame so it reads
     // `scroll_height` *after* the new rows are laid out (reading it inline races
-    // the reactive DOM update and lands short of the true bottom).
+    // the reactive DOM update and lands short of the true bottom). The frame is
+    // cancelled when the effect re-runs or the view is unmounted, so it never
+    // reads `scroll_ref` after the view has disposed it (#1543).
     #[cfg(target_arch = "wasm32")]
     {
         Effect::new(move |_| {
             let _ = rows.get();
             open.track();
-            request_animation_frame(move || {
+            let frame = request_animation_frame_with_handle(move || {
                 // Untracked: a DOM handle, read outside any reactive scope, that
                 // nothing should react to.
                 if let Some(el) = scroll_ref.get_untracked() {
                     el.set_scroll_top(el.scroll_height());
                 }
             });
+            if let Ok(frame) = frame {
+                on_cleanup(move || frame.cancel());
+            }
         });
     }
 
