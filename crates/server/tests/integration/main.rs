@@ -22,6 +22,7 @@ mod provider_sign_in;
 mod registries;
 mod resume;
 mod setup_events;
+mod setup_panic;
 mod static_files;
 mod stored_game;
 mod ws;
