@@ -16,12 +16,11 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, PromptNature};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ResolutionId, ScenarioEnding};
-use game_core::state::{
-    ChaosBag, ChaosToken, EliminationCause, GameState, InvestigatorId, Phase, Status,
-};
-use game_core::test_support::{enemy, seat_roster, seed_engagement, TestSession};
+use game_core::state::{EliminationCause, GameState, InvestigatorId, Phase, Status};
+use game_core::test_support::{enemy, seed_engagement, start_keeping_hands, TestSession};
 use game_core::{assert_event, assert_no_event};
-use scenarios::the_gathering;
+
+use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -30,10 +29,6 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// Standard bag (which contains `AutoFail`) is replaced with a single-token
 /// `Numeric(0)` bag so skill tests resolve predictably.
 fn seated_roland() -> GameState {
-    let mut state = the_gathering::setup();
-    // Stand-in: deterministic chaos bag (production serves Standard).
-    state.chaos_bag = ChaosBag::new([ChaosToken::Numeric(0)]);
-
     // Stand-in: a minimal deck (the resolution paths don't read deck
     // contents). Eight copies of a real neutral event so the opening hand
     // of 5 draws cleanly.
@@ -41,8 +36,8 @@ fn seated_roland() -> GameState {
         investigator: roland_banks::CODE,
         deck: vec![emergency_cache::CODE; 8],
     }];
-    let study = state.starting_location;
-    let session = seat_roster(state, study, &roster, scenarios::TEST_REGISTRIES, None);
+    let inputs = common::gathering_inputs_with_a_zero_bag(roster);
+    let session = start_keeping_hands(&inputs, scenarios::TEST_REGISTRIES);
     session.assert_at_turn_menu(INV);
     session.finish().state
 }

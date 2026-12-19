@@ -20,9 +20,8 @@ pub(crate) fn random_game_id() -> GameId {
 /// dependency for [`random_game_id`]) and take the high 64 bits of its 122
 /// random bits. The fixed 4-bit version nibble sits in that high word, so the
 /// seed carries ~60 uniformly-random bits — ample for per-game uniqueness
-/// (collision ≈ 2⁻⁶⁰). The seed need not be recorded separately: the server
-/// bakes it into the game's setup state, whose post-shuffle `RngState` is
-/// persisted as the frozen seed, so replay stays deterministic.
+/// (collision ≈ 2⁻⁶⁰). The seed is one of the game's creation inputs, which
+/// are stored, so a reload deals the same game.
 #[must_use]
 pub(crate) fn random_seed() -> u64 {
     Uuid::new_v4().as_u64_pair().0

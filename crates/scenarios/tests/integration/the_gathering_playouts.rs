@@ -71,16 +71,17 @@ use cards::codes::{GHOUL_PRIEST, HALLWAY, STUDY};
 use cards::decks::{self, WeaknessChoice, DEFAULT_DECKS};
 use cards::impls::{attic, cellar, emergency_cache, parlor, roland_banks};
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
+use game_core::creation::CreationInputs;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, EngineOutcome, InputKind, InputRequest, OptionTarget, Registries};
-use game_core::rng::RngState;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{GameState, InvestigatorId};
 use game_core::test_support::{
-    index_source, pick_distinct, play, seat_roster, seat_to_mulligan, Invariant, Playout,
-    PlayoutConfig, PlayoutStart, SetupInputs, TestSession,
+    index_source, pick_distinct, play, start_keeping_hands, Invariant, Playout, PlayoutConfig,
+    PlayoutStart, TestSession,
 };
-use scenarios::the_gathering;
+
+use crate::common;
 
 /// The production registries: the real corpus, whose weakness pool the
 /// random basic weaknesses are drawn from, and the real scenario modules.
@@ -92,7 +93,7 @@ const REGISTRIES: Registries = Registries {
 /// Where in The Gathering a playout starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Start {
-    /// The scenario as set up, the roster seated through `seat_and_open`.
+    /// The start of the game, from its creation inputs.
     Opening,
     /// Act 2, The Barrier (01109), current: clues seeded, then act 1,
     /// Trapped (01108), advanced for real, since the rooms enter play only
@@ -178,10 +179,10 @@ fn json_round_trip(state: &GameState) -> GameState {
     serde_json::from_str(&json).expect("a serialized state deserializes")
 }
 
-/// The setup inputs `seed` chooses at `seats` seats: distinct default-deck
+/// The creation inputs `seed` chooses at `seats` seats: distinct default-deck
 /// investigators, each with a random basic weakness drawn, the first chosen
 /// leading, and the game's `rng` seeded.
-fn setup_inputs(seats: usize, seed: u64) -> SetupInputs {
+fn creation_inputs(seats: usize, seed: u64) -> CreationInputs {
     let picked = pick_distinct(seed, seats, DEFAULT_DECKS.len())
         .into_iter()
         .map(|i| DEFAULT_DECKS[i].picked(WeaknessChoice::Random))
@@ -192,26 +193,24 @@ fn setup_inputs(seats: usize, seed: u64) -> SetupInputs {
         index_source(seed ^ WEAKNESS_STREAM),
     )
     .expect("the pool holds a weakness for every seat");
-    let mut setup = the_gathering::setup();
-    setup.rng = RngState::new(seed ^ GAME_STREAM);
-    SetupInputs {
-        setup,
-        roster: completed.roster,
-        lead: 0,
+    CreationInputs {
+        seed: seed ^ GAME_STREAM,
+        remaining_weakness_pool: completed.remaining_pool,
+        ..common::gathering_inputs(completed.roster)
     }
 }
 
 /// Where the playout of `start` at `seats` seats under `seed` begins: the
-/// setup inputs for the opening, the staged state otherwise. A staged start
+/// creation inputs for the opening, the staged state otherwise. A staged start
 /// is replayed and round-tripped from the staged state.
 fn playout_start(start: Start, seats: usize, seed: u64) -> PlayoutStart {
     match start {
-        Start::Opening => PlayoutStart::Setup(setup_inputs(seats, seed)),
+        Start::Opening => PlayoutStart::Inputs(creation_inputs(seats, seed)),
         Start::Act2 | Start::Act3 => PlayoutStart::Seated(stage(start, seats, seed)),
     }
 }
 
-/// The Gathering seated as [`setup_inputs`] chooses, then played by real
+/// The Gathering started as [`creation_inputs`] chooses, then played by real
 /// engine actions to `start`, which is staged: [`Start::Act2`] or
 /// [`Start::Act3`]. The state rests at the first prompt after the last act
 /// advance the start needs, and the driver takes over from there.
@@ -237,17 +236,11 @@ fn stage(start: Start, seats: usize, seed: u64) -> GameState {
         Start::Act3 => 2,
     };
     let context = format!("staging {start} at {seats} seats, seed {seed}");
-    let inputs = setup_inputs(seats, seed);
-    // Not `seat_roster`: the clues must be on the table before the mulligans
-    // close, or the first turn menu is built without Trapped's advance.
-    let study = inputs.setup.starting_location;
-    let mut result = seat_to_mulligan(
-        inputs.setup,
-        study,
-        &inputs.roster,
-        REGISTRIES,
-        Some(inputs.lead),
-    );
+    // Not `start_keeping_hands`: the clues must be on the table before the
+    // mulligans close, or the first turn menu is built without Trapped's
+    // advance.
+    let mut result = engine::start_game(&creation_inputs(seats, seed), REGISTRIES)
+        .unwrap_or_else(|refusal| panic!("{context}: {refusal}"));
     seed_clues(&mut result.state, TRAPPED_CLUES_PER_INVESTIGATOR);
     let mut barrier_clues_seeded = false;
     loop {
@@ -580,13 +573,11 @@ fn every_known_failure_still_fails() {
 /// nothing.
 fn about_to_resolve_with_the_attic_cleared() -> GameState {
     const ROLAND: InvestigatorId = InvestigatorId(1);
-    let roster = [RosterEntry {
+    let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck: vec![emergency_cache::CODE; 8],
     }];
-    let setup = the_gathering::setup();
-    let study = setup.starting_location;
-    let mut seated = seat_roster(setup, study, &roster, REGISTRIES, None)
+    let mut seated = start_keeping_hands(&common::gathering_inputs(roster), REGISTRIES)
         .finish()
         .state;
     seated

@@ -34,7 +34,7 @@ fn deck_code(i: u32) -> CardCode {
 /// The locally-built scenario shell's state: one revealed location to seat onto,
 /// a chaos bag so a skill test could be taken, and two-card act/agenda decks
 /// ending in a terminal card. Phase = Mythos, round = 0 — ready for
-/// [`engine::seat_and_open`], with no investigator pre-seated (callers pass a roster).
+/// `seat_to_mulligan`, with no investigator pre-seated (callers pass a roster).
 ///
 /// The thresholds are set high enough that a single round's doom placement never
 /// advances the terminal agenda: these tests are about Upkeep, and a scenario
@@ -59,7 +59,7 @@ fn setup() -> GameState {
         .build()
 }
 
-/// A one-investigator roster holding 6 cards: `seat_and_open` draws 5 for the
+/// A one-investigator roster holding 6 cards: seating draws 5 for the
 /// opening hand, leaving 1 in the deck for the Upkeep step-4.4 draw.
 fn roster() -> Vec<RosterEntry> {
     vec![roster_entry(TEST_INV, (0..6u32).map(deck_code).collect())]

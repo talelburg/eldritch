@@ -81,6 +81,7 @@ async fn every_default_deck_seats_in_both_weakness_modes() {
                     lead: 0,
                     assignment: common::assign_all(creator, &roster),
                 },
+                common::new_record(),
             );
 
             assert!(

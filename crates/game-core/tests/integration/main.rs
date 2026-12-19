@@ -60,6 +60,7 @@ mod skill_test_outcome_timing;
 mod skill_test_record;
 mod spend_uses;
 mod staged_prompts;
+mod start_game;
 mod test_session;
 mod threat_area_slots;
 mod timing_resolve_step;

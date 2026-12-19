@@ -126,7 +126,7 @@ fn roster() -> Vec<RosterEntry> {
 
 const INV: InvestigatorId = InvestigatorId(1);
 
-/// The scenario seated and opened through `seat_and_open`, with the mulligan
+/// The scenario seated and opened through `seat_roster`, with the mulligan
 /// window it opens closed keeping the whole hand: Investigation, round 1, at
 /// `INV`'s turn menu. Neither test asserts on the events the close emits.
 fn opened() -> TestSession {

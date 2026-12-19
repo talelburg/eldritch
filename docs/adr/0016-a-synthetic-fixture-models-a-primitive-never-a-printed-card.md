@@ -112,8 +112,8 @@ so where several tests in one crate need it, it is shared *there*, in that crate
 own `tests/common/`. The `setup()` *state* is local, composed per test with
 `GameStateBuilder`. `crates/server/tests/integration/common/mod.rs` demonstrates this: a
 ten-line mock scenario, with a comment naming exactly where the shared
-fixture's shape was wrong for it — *"`seat_and_open` seats the investigators at creation,
-so neither the pre-seeded investigator nor the seating is injected here."*
+fixture's shape was wrong for it — *"An empty board: the creation inputs bring the
+investigators, the chaos bag and the seed."*
 
 ## The `test_fixtures` feature is deleted, not narrowed
 

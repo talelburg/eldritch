@@ -19,8 +19,9 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{GameState, InvestigatorId};
-use game_core::test_support::{seat_roster, TestSession};
-use scenarios::the_gathering;
+use game_core::test_support::{start_keeping_hands, TestSession};
+
+use crate::common;
 
 const ROLAND: InvestigatorId = InvestigatorId(1);
 const DAISY: InvestigatorId = InvestigatorId(2);
@@ -36,12 +37,13 @@ fn seated_pair() -> GameState {
             deck: vec![],
         })
         .collect();
-    let setup = the_gathering::setup();
-    let study = setup.starting_location;
-    seat_roster(setup, study, &roster, scenarios::TEST_REGISTRIES, None)
-        .choose_turn(ROLAND)
-        .finish()
-        .state
+    start_keeping_hands(
+        &common::gathering_inputs(roster),
+        scenarios::TEST_REGISTRIES,
+    )
+    .choose_turn(ROLAND)
+    .finish()
+    .state
 }
 
 fn give_clues(state: &mut GameState, investigator: InvestigatorId, clues: u8) {

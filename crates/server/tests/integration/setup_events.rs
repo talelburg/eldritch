@@ -1,5 +1,4 @@
-//! Regression for #512: the events emitted during scenario setup
-//! (`seat_and_open`) are delivered in the reconnect baseline `Hello`, as the
+//! Regression for #512: the events emitted when a game starts are delivered in the reconnect baseline `Hello`, as the
 //! event log's first batch, so the client's event log can show the opening
 //! draws / shuffles / weakness set-aside.
 //!

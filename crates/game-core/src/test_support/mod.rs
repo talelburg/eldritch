@@ -21,7 +21,6 @@ use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget
 
 use crate::card_registry::{CardRecord, CardRegistry, MetadataSource};
 use crate::engine::Registries;
-use crate::scenario::ScenarioRegistry;
 
 pub mod assertions;
 mod deal;
@@ -250,11 +249,11 @@ pub const TEST_REGISTRY: CardRegistry = CardRegistry::EMPTY
     .with_records(TEST_RECORDS)
     .with_metadata(MetadataSource::Lazy(test_metadata));
 
-/// The registries a game-core test runs against: [`TEST_REGISTRY`] and no
-/// scenarios. Name this rather than hand-building the pair.
+/// The registries a game-core test runs against: [`TEST_REGISTRY`] and
+/// [`TEST_SCENARIOS`]. Name this rather than hand-building the pair.
 pub const TEST_REGISTRIES: Registries = Registries {
     cards: &TEST_REGISTRY,
-    scenarios: &ScenarioRegistry::EMPTY,
+    scenarios: &TEST_SCENARIOS,
 };
 
 pub use deal::{assert_deal, assign_by_id, Share};
@@ -272,9 +271,12 @@ pub use mock_registry::MockRegistry;
 pub use native::run_native;
 pub use playout::{
     index_source, pick_distinct, play, Failure, Invariant, Playout, PlayoutConfig, PlayoutStart,
-    Reach, SetupInputs,
+    Reach,
 };
-pub use scenario::{roster_entry, seat_roster, seat_to_mulligan};
+pub use scenario::{
+    roster_entry, seat_roster, seat_to_mulligan, start_keeping_hands, stock_inputs, STOCK_SCENARIO,
+    TEST_SCENARIOS,
+};
 pub use seat::{clues, damage, doom, exhausted, horror, seat, uses, CardSetup, Seat, SeatCard};
 pub use session::TestSession;
 pub use stage::{

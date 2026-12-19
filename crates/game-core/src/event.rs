@@ -25,8 +25,8 @@ use crate::state::{
 /// Which trauma track an [`Event::TraumaSuffered`] applies to.
 ///
 /// The [campaign record](crate::state::GameState::campaign_record) keeps the
-/// totals. TODO(#1659): what they do to the next scenario's start
-/// (`glossary/Campaign_Play.md`).
+/// totals, and [`Event::TraumaPlaced`] is what they do to the next scenario's
+/// start (`glossary/Campaign_Play.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TraumaKind {
     /// *"For each physical trauma an investigator has, that investigator begins
@@ -122,6 +122,22 @@ pub enum Event {
         investigator: InvestigatorId,
         /// Amount of horror placed.
         amount: u8,
+    },
+    /// An investigator with trauma started the scenario with it on their
+    /// investigator card. Appendix III step 2: *"each player places damage
+    /// equal to his or her physical trauma, and horror equal to his or her
+    /// mental trauma, on his or her investigator card."*
+    ///
+    /// Deliberately neither [`Event::DamagePlacedOnInvestigator`] nor
+    /// [`Event::HorrorPlacedOnInvestigator`]: it is no deal, so no ability
+    /// answers to it.
+    TraumaPlaced {
+        /// Whose investigator card it was placed on.
+        investigator: InvestigatorId,
+        /// Damage placed, for their physical trauma.
+        damage: u8,
+        /// Horror placed, for their mental trauma.
+        horror: u8,
     },
     /// An investigator suffered trauma, which is now in their entry in the
     /// [campaign record](crate::state::GameState::campaign_record).

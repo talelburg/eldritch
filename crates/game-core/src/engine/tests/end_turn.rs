@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::{seat_to_mulligan, TEST_REGISTRIES, TEST_REGISTRY};
+use crate::test_support::{stock_inputs, TEST_REGISTRIES, TEST_REGISTRY};
 
 /// Whether `state`'s menu offers an `EndTurn`.
 fn offers_end_turn(state: &GameState) -> bool {
@@ -8,19 +8,10 @@ fn offers_end_turn(state: &GameState) -> bool {
         .any(|a| matches!(a, TurnAction::EndTurn))
 }
 
-/// `roster` seated through real setup, settled at its mulligan.
+/// A game started with `roster`, settled at its first mulligan.
 fn seated_at_mulligan(roster: &[RosterEntry]) -> TestSession {
-    TestSession::new(
-        seat_to_mulligan(
-            GameStateBuilder::new().build(),
-            None,
-            roster,
-            TEST_REGISTRIES,
-            None,
-        )
-        .state,
-        TEST_REGISTRIES,
-    )
+    let started = start_game(&stock_inputs(roster.to_vec()), TEST_REGISTRIES);
+    TestSession::new(started.expect("the game starts").state, TEST_REGISTRIES)
 }
 
 #[test]
@@ -97,7 +88,7 @@ fn last_end_turn_advances_to_mythos_and_pauses_for_draw_two_investigators() {
         deck: vec![],
     });
 
-    // seat_and_open: round 0 → 1, phase Investigation (mulligan window
+    // The game starts in round 1, phase Investigation (mulligan window
     // open). The Investigation phase does NOT begin until the last
     // investigator mulligans — active_investigator is None here.
     let session = seated_at_mulligan(&roster);
@@ -107,7 +98,7 @@ fn last_end_turn_advances_to_mythos_and_pauses_for_draw_two_investigators() {
     assert_eq!(
         state.current_mulligan(),
         Some(inv1),
-        "mulligan loop must prompt the first investigator after seat_and_open"
+        "the mulligan loop must prompt the first investigator first"
     );
     assert_eq!(
         state.active_investigator, None,
@@ -207,7 +198,7 @@ fn last_end_turn_advances_to_mythos_and_pauses_for_draw_solo() {
         investigator: CardCode::new(test_support::TEST_INV),
         deck: vec![],
     }];
-    // seat_and_open: round 0 → 1, mulligan window opens.
+    // The game starts in round 1, with the mulligan window open.
     // active_investigator is None until mulligan completion.
     let session = seated_at_mulligan(&roster);
     assert_eq!(session.state().round, 1);

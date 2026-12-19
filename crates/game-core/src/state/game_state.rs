@@ -61,8 +61,8 @@ pub struct GameState {
     /// [`put_set_aside_location_into_play`]: crate::engine::NativeCx::put_set_aside_location_into_play
     pub set_aside_cards: Vec<CardCode>,
     /// Where roster-seated investigators are placed at scenario start.
-    /// `setup()` sets it (e.g. The Gathering -> the Study); the
-    /// scenario setup (via `seat_and_open`) reads it. `None` leaves seated
+    /// `setup()` sets it (e.g. The Gathering -> the Study); seating reads
+    /// it. `None` leaves seated
     /// investigators unplaced (`current_location: None`) — the
     /// pre-seated test path, where `setup()` already placed them.
     pub starting_location: Option<LocationId>,

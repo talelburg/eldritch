@@ -1,7 +1,7 @@
 //! Upkeep step 4.5 discards down to the hand-size cap.
 //!
 //! Drives a full apply cycle through a locally-built scenario shell (via
-//! `seat_and_open`) → `Mulligan` → `EndTurn`, padding the sole investigator's
+//! `seat_roster`) → `Mulligan` → `EndTurn`, padding the sole investigator's
 //! hand so that — after the step-4.4 draw — they hold more than the cap at step
 //! 4.5. The round-ending `EndTurn` must cascade into upkeep and pause at the
 //! discard prompt; choosing the discards must land the hand
@@ -60,7 +60,7 @@ fn setup() -> GameState {
         .build()
 }
 
-/// A one-investigator roster holding 6 cards: `seat_and_open` draws 5 for the
+/// A one-investigator roster holding 6 cards: seating draws 5 for the
 /// opening hand, leaving 1 for the step-4.4 upkeep draw.
 fn roster() -> Vec<RosterEntry> {
     vec![roster_entry(

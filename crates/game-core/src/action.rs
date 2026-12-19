@@ -25,7 +25,7 @@ pub enum Action {
 ///
 /// The action log is `ResolveInput`-only. Session setup
 /// (seating investigators, starting the scenario) is handled by the
-/// non-logged `seat_and_open` entry point and never appears here.
+/// non-logged [`start_game`](crate::engine::start_game) and never appears here.
 /// Open-turn gameplay flows through `ResolveInput(PickSingle(OptionId))`
 /// against the `InvestigatorTurn` menu, dispatched internally via the
 /// `TurnAction` id→action map.
@@ -54,9 +54,9 @@ pub enum PlayerAction {
 
 /// One seat in a scenario: an investigator and their complete deck.
 ///
-/// The host seats it through `engine::seat_and_open`. Seating is not a logged
-/// action: the host stores the roster with the game's RNG seed and re-runs
-/// seating on load, so the shuffles replay deterministically.
+/// Seating is not a logged action: the roster is one of a game's
+/// [`CreationInputs`](crate::creation::CreationInputs), and creating the game
+/// from them again reproduces its shuffles.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RosterEntry {
     /// Investigator card code (e.g. `"01001"` for Roland Banks).

@@ -14,10 +14,24 @@ use std::sync::LazyLock;
 use card_dsl::card_data::{CardCode, CardMetadata};
 use cards::{REGISTRIES, TEST_REGISTRIES};
 use game_core::action::RosterEntry;
-use game_core::engine::{self, EngineOutcome, Registries};
-use game_core::scenario::ScenarioRegistry;
-use game_core::state::{GameStateBuilder, InvestigatorId, Skills};
-use game_core::test_support::{self, MockRegistry, TEST_INV};
+use game_core::creation::StartRefusal;
+use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
+use game_core::state::{InvestigatorId, Skills};
+use game_core::test_support::{self, stock_inputs, MockRegistry, TEST_INV, TEST_SCENARIOS};
+
+/// A game started with `roster`, at its first mulligan.
+fn started(roster: Vec<RosterEntry>) -> ApplyResult {
+    engine::start_game(&stock_inputs(roster), TEST_REGISTRIES).expect("the game starts")
+}
+
+/// Start a game with `roster` (lead 0) under `registries` and return why it is
+/// refused.
+fn refused_roster(roster: &[RosterEntry], registries: Registries) -> String {
+    match engine::start_game(&stock_inputs(roster.to_vec()), registries) {
+        Err(StartRefusal::Seating(reason)) => reason,
+        other => panic!("expected the roster refused, got {other:?}"),
+    }
+}
 
 #[test]
 fn seats_roland_with_corpus_stats_and_payload_deck() {
@@ -26,17 +40,14 @@ fn seats_roland_with_corpus_stats_and_payload_deck() {
         investigator: roland_banks::CODE,
         deck: deck.clone(),
     }];
-    let state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .build();
 
-    let result = engine::seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let result = started(roster);
 
-    // seat_and_open seats the roster and opens the setup mulligan prompt
-    // (AwaitingInput) for the first investigator.
+    // The game opens at the first investigator's mulligan prompt
+    // (AwaitingInput).
     assert!(
         matches!(result.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seat_and_open opens the mulligan prompt, got {:?}",
+        "the game opens at the mulligan prompt, got {:?}",
         result.outcome
     );
     let inv = result
@@ -70,15 +81,12 @@ fn seats_agnes_with_corpus_stats_and_payload_deck() {
         investigator: agnes_baker::CODE,
         deck: deck.clone(),
     }];
-    let state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .build();
 
-    let result = engine::seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let result = started(roster);
 
     assert!(
         matches!(result.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seat_and_open opens the mulligan prompt, got {:?}",
+        "the game opens at the mulligan prompt, got {:?}",
         result.outcome
     );
     let inv = result
@@ -109,13 +117,11 @@ fn rejects_non_investigator_code() {
         investigator: magnifying_glass::CODE,
         deck: vec![],
     }];
-    let state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .build();
-    let result = engine::seat_and_open(state, &roster, 0, TEST_REGISTRIES);
-    assert!(matches!(result.outcome, EngineOutcome::Rejected { .. }));
-    assert_eq!(result.state.round, 0);
-    assert!(result.events.is_empty());
+    let refusal = refused_roster(&roster, TEST_REGISTRIES);
+    assert!(
+        refusal.contains("is not a seatable investigator"),
+        "{refusal}"
+    );
 }
 
 #[test]
@@ -124,10 +130,7 @@ fn seated_investigator_carries_its_card_code() {
         investigator: roland_banks::CODE,
         deck: vec![],
     }];
-    let state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .build();
-    let result = engine::seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let result = started(roster);
     let inv = result
         .state
         .investigators
@@ -136,8 +139,8 @@ fn seated_investigator_carries_its_card_code() {
     assert_eq!(inv.investigator_card.code, roland_banks::CODE);
 }
 
-/// Seat Roland 01001 with `deck` under [`REGISTRIES`], asserting the
-/// seating is refused with state unchanged, and return the reason.
+/// Why starting a game with Roland 01001 and `deck` is refused under
+/// [`REGISTRIES`].
 fn refused_reason(deck: &[CardCode]) -> String {
     for code in [
         codes::UNIMPLEMENTED_SHOTGUN,
@@ -152,20 +155,7 @@ fn refused_reason(deck: &[CardCode]) -> String {
         investigator: roland_banks::CODE,
         deck: deck.to_vec(),
     }];
-    let state = GameStateBuilder::new().with_registries(REGISTRIES).build();
-    let result = engine::seat_and_open(state.clone(), &roster, 0, REGISTRIES);
-    let EngineOutcome::Rejected { reason } = result.outcome else {
-        panic!(
-            "a deck with unimplemented cards is refused, got {:?}",
-            result.outcome
-        );
-    };
-    assert_eq!(
-        result.state, state,
-        "a refused seating leaves state unchanged"
-    );
-    assert!(result.events.is_empty());
-    reason.to_string()
+    refused_roster(&roster, REGISTRIES)
 }
 
 #[test]
@@ -214,17 +204,11 @@ fn rejects_unknown_code() {
         investigator: CardCode::new(UNKNOWN_CODE),
         deck: vec![],
     }];
-    let state = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .build();
-    let result = engine::seat_and_open(state, &roster, 0, TEST_REGISTRIES);
-    assert!(matches!(result.outcome, EngineOutcome::Rejected { .. }));
-    assert_eq!(result.state.round, 0);
-    assert!(result.events.is_empty());
+    let refusal = refused_roster(&roster, TEST_REGISTRIES);
+    assert!(refusal.contains(UNKNOWN_CODE), "{refusal}");
 }
 
-/// One roster entry per `(investigator, deck)` pick, with no random basic
-/// weaknesses.
+/// One roster entry per `(investigator, deck)` pick.
 fn roster_of(picks: &[(CardCode, &[CardCode])]) -> Vec<RosterEntry> {
     picks
         .iter()
@@ -233,23 +217,6 @@ fn roster_of(picks: &[(CardCode, &[CardCode])]) -> Vec<RosterEntry> {
             deck: deck.to_vec(),
         })
         .collect()
-}
-
-/// Seat `roster` (lead 0) under `registries` and return the refusal's
-/// reason, asserting the state and events are untouched.
-fn refused_roster(roster: &[RosterEntry], registries: Registries) -> String {
-    let state = GameStateBuilder::new().with_registries(registries).build();
-    let result = engine::seat_and_open(state, roster, 0, registries);
-    let EngineOutcome::Rejected { reason } = result.outcome else {
-        panic!("expected the roster refused, got {:?}", result.outcome);
-    };
-    assert_eq!(result.state.round, 0, "state unchanged on reject");
-    assert!(
-        result.state.investigators.is_empty(),
-        "nobody seated on reject"
-    );
-    assert!(result.events.is_empty(), "no events on reject");
-    reason.to_string()
 }
 
 /// Appendix III step 1: *"Each player chooses a different investigator"*.
@@ -279,7 +246,7 @@ fn twin_printings() -> Registries {
                 .with_card(printing(PRINTING_A))
                 .with_card(printing(PRINTING_B))
                 .build(),
-            scenarios: &ScenarioRegistry::EMPTY,
+            scenarios: &TEST_SCENARIOS,
         }
     });
     *REGISTRIES

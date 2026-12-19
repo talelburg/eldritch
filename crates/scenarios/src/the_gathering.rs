@@ -2,15 +2,15 @@
 //! tokens of its reference card, 01104.
 //!
 //! `setup()` builds the **Act-1 board**. Only the Study (01111) is in play,
-//! and the scenario setup (`seat_and_open`) seats the investigators there, at
+//! and seating places the investigators there, at
 //! `GameState.starting_location`. The Hallway, Attic, Cellar and Parlor are
 //! set aside by code (`set_aside_cards`). They enter play through act 01108's
 //! Forced on-advance reverse, which also places each investigator in the
 //! Hallway and removes the Study. Their connections come from [`LAYOUT`],
 //! wired as each room enters. The agenda doom and act clue thresholds are read
-//! from the corpus, and the chaos bag is the campaign's Standard one
-//! ([`night_of_the_zealot`]). It starts a new campaign record. TODO(#1659): take
-//! the campaign's own.
+//! from the corpus. Setup also builds the campaign's Standard bag
+//! ([`night_of_the_zealot`]) and a new campaign record, which a game's creation
+//! inputs replace with their own. TODO(#1699): build neither here.
 //!
 //! `resolve_symbol` implements 01104's Easy / Standard face. Its doc carries
 //! the Hard / Expert face, which waits on difficulty selection.
@@ -37,9 +37,7 @@ use cards::impls::{
 };
 use game_core::event::Event;
 use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioId, ScenarioModule, SymbolCtx};
-use game_core::state::{
-    Act, Agenda, CampaignRecord, ChaosBag, ChaosToken, Difficulty, GameState, GameStateBuilder,
-};
+use game_core::state::{Act, Agenda, ChaosToken, GameState, GameStateBuilder};
 
 use crate::night_of_the_zealot;
 
@@ -178,8 +176,9 @@ pub const LAYOUT: LocationLayout = &[
 /// The state holds the Study in play (isolated), the four set-aside rooms
 /// (Hallway/Attic/Cellar/Parlor, by code), the set-aside Ghoul Priest, the
 /// act/agenda decks, the Standard chaos bag, a new campaign record with the same
-/// bag, and `starting_location`. The
-/// investigators are seated via `seat_and_open` at scenario setup.
+/// bag, and `starting_location`. A game's bag and record are its creation
+/// inputs' ([`start_game`](game_core::engine::start_game)), which also seats
+/// the investigators.
 ///
 /// # Panics
 ///
@@ -187,15 +186,10 @@ pub const LAYOUT: LocationLayout = &[
 /// the card corpus — a build-time invariant (the scenario and the pinned
 /// snapshot ship together).
 pub fn setup() -> GameState {
-    let bag = ChaosBag::new(
-        night_of_the_zealot::CAMPAIGN
-            .standard_chaos_bag
-            .iter()
-            .copied(),
-    );
+    let record = night_of_the_zealot::CAMPAIGN.new_standard_record();
     let mut state = GameStateBuilder::new()
-        .with_chaos_bag(bag.clone())
-        .with_campaign_record(CampaignRecord::new(Difficulty::Standard, bag))
+        .with_chaos_bag(record.chaos_bag().clone())
+        .with_campaign_record(record)
         .with_scenario_id(ScenarioId::new(ID))
         .build();
 
@@ -264,8 +258,8 @@ pub fn setup() -> GameState {
     .into();
 
     // Encounter deck: each gathered set's enemy/treachery cards at their
-    // printed quantity, in deterministic construction order. The scenario
-    // setup (via `seat_and_open`) shuffles it with the scenario-start RNG
+    // printed quantity, in deterministic construction order. Seating
+    // shuffles it with the game's RNG
     // (Rules Reference: the encounter deck is shuffled at setup), so this
     // seeding order isn't load-bearing for play — only for replay determinism
     // before the shuffle.
@@ -296,10 +290,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use card_dsl::card_data::ClueValue;
-    use game_core::action::RosterEntry;
+    use game_core::creation::CreationInputs;
     use game_core::engine;
-    use game_core::state::InvestigatorRecord;
-    use game_core::test_support::{test_inv, TEST_INV};
+    use game_core::state::{Difficulty, InvestigatorRecord};
+    use game_core::test_support::{roster_entry, stock_inputs, test_inv, TEST_INV};
 
     use super::*;
 
@@ -489,11 +483,15 @@ mod tests {
     #[test]
     fn seating_gives_each_investigator_a_blank_entry() {
         let codes = [TEST_INV.into(), test_inv(2)];
-        let roster = codes.clone().map(|investigator| RosterEntry {
-            investigator,
-            deck: vec![],
-        });
-        let seated = engine::seat_and_open(setup(), &roster, 0, crate::TEST_REGISTRIES).state;
+        let roster = codes.clone().map(|code| roster_entry(code, vec![]));
+        let inputs = CreationInputs {
+            scenario_id: ScenarioId::new(ID),
+            campaign_record: night_of_the_zealot::CAMPAIGN.new_standard_record(),
+            ..stock_inputs(roster.into())
+        };
+        let seated = engine::start_game(&inputs, crate::TEST_REGISTRIES)
+            .expect("the game starts")
+            .state;
         assert_eq!(
             seated.campaign_record().investigators(),
             &BTreeMap::from(codes.map(|code| (code, InvestigatorRecord::default()))),

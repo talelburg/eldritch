@@ -18,12 +18,13 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::{ChaosBag, ChaosToken, GameState, GameStateBuilder};
+use game_core::state::{CampaignRecord, GameState, GameStateBuilder};
 use game_core::test_support;
 use protocol::lobby::Start;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, ServerMessage};
 use reqwest::redirect::Policy;
 use reqwest::{Client as HttpClient, RequestBuilder, Response};
+use scenarios::night_of_the_zealot;
 use serde::Serialize;
 use server::accounts::{self, AccountsError};
 use server::auth;
@@ -47,13 +48,8 @@ use url::Url;
 pub(crate) const TEST_SCENARIO_ID: &str = "test-scenario";
 
 fn test_setup() -> GameState {
-    // Bare scenario seed — `seat_and_open` seats the investigators at creation,
-    // so neither the pre-seeded investigator nor the seating is injected here.
-    GameStateBuilder::new()
-        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .with_scenario_id(ScenarioId::new(TEST_SCENARIO_ID))
-        .with_rng_seed(42)
-        .build()
+    // An empty board: the creation inputs bring the investigators, the chaos bag and the seed.
+    GameStateBuilder::new().build()
 }
 
 fn noop_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
@@ -111,6 +107,11 @@ pub(crate) fn solo_start(account: AccountId) -> Start {
     }
 }
 
+/// The campaign record the lobby's Start passes: a new Standard campaign's.
+pub(crate) fn new_record() -> CampaignRecord {
+    night_of_the_zealot::CAMPAIGN.new_standard_record()
+}
+
 /// Create a game of the mock scenario with [`roster`], led by its one
 /// investigator, created by the [`TEST_ACCOUNT`], who holds it, and return
 /// the live session at the mulligan prompt.
@@ -129,8 +130,14 @@ pub(crate) async fn start_game(
     creator: AccountId,
     start: Start,
 ) -> GameSession {
-    let new_game = GameSession::set_up(registries, GameId::new(game_id), creator, start)
-        .unwrap_or_else(|error| panic!("set up {game_id}: {error}"));
+    let new_game = GameSession::set_up(
+        registries,
+        GameId::new(game_id),
+        creator,
+        start,
+        new_record(),
+    )
+    .unwrap_or_else(|error| panic!("set up {game_id}: {error}"));
     let mut tx = pool.begin().await.expect("begin a transaction");
     new_game.store(&mut tx).await.expect("store the game");
     tx.commit().await.expect("commit the game");

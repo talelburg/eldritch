@@ -139,7 +139,7 @@ pub(crate) fn dispatch_turn_action(cx: &mut Cx, action: &TurnAction) -> EngineOu
 /// [`ResolveInput`](PlayerAction::ResolveInput) — the open-turn action menu and
 /// every framework suspension (mulligan, encounter draw, skill-test commit,
 /// reaction/Fast windows, choices, soak distribution) all round-trip through
-/// this one channel. Session setup is the non-logged `seat_and_open` entry
+/// this one channel. Creating a game is the non-logged `start_game` entry
 /// point; it never crosses this function.
 ///
 /// Pending-prompt protection is structural: `resolve_input` validates the
@@ -528,10 +528,9 @@ fn resume_action_resolution_owned(
 }
 
 /// Seat a roster and drive to the first `AwaitingInput` (the setup mulligan),
-/// without going through a logged `PlayerAction`. The engine entry point
+/// without going through a logged `PlayerAction`.
 /// [`crate::engine::seat_and_open`] wraps this in the shared `apply_via` scaffolding.
-/// Used when a game is created, as the lobby's Start seats its picks; the
-/// action log that follows is `ResolveInput`-only.
+/// The action log that follows is `ResolveInput`-only.
 pub(crate) fn seat_and_open(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -> EngineOutcome {
     let outcome = phases::start_scenario(cx, roster, lead);
     drive(cx, outcome)

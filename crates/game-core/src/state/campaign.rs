@@ -3,7 +3,9 @@
 //! [`GameState`](crate::state::GameState) holds one and changes it in place.
 //! Everyone reads it, through
 //! [`campaign_record`](crate::state::GameState::campaign_record), and only the
-//! engine's exits write it, so the mutators here are crate-private.
+//! engine's exits write it, so the mutators here are crate-private. A record no
+//! game holds is built by value, with [`CampaignRecord::with_investigator`] and
+//! [`CampaignRecord::with_note`], and starts the next game.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -220,6 +222,26 @@ impl CampaignRecord {
             investigators: BTreeMap::new(),
             log: CampaignLog::default(),
         }
+    }
+
+    /// This record with `entry` as the investigator `code`'s, in place of any
+    /// they had.
+    #[must_use]
+    pub fn with_investigator(
+        mut self,
+        code: impl Into<CardCode>,
+        entry: InvestigatorRecord,
+    ) -> Self {
+        self.investigators.insert(code.into(), entry);
+        self
+    }
+
+    /// This record with `note` in its log. A note already recorded is not
+    /// recorded twice.
+    #[must_use]
+    pub fn with_note(mut self, note: CampaignNote) -> Self {
+        self.log.record(note);
+        self
     }
 
     /// The difficulty the campaign is played at.

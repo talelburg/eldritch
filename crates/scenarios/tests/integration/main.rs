@@ -5,6 +5,7 @@
 //! module here like any other.
 
 mod act_clues_per_investigator;
+mod common;
 mod helper_commits;
 mod issue_476_fast_window;
 mod issue_482_advance;

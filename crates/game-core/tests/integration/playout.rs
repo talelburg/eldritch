@@ -15,8 +15,8 @@ use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioRegistry};
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
 use game_core::test_support::{
-    agenda, play, seat, terminal_code, Invariant, MockRegistry, PlayoutConfig, PlayoutStart,
-    StagedAgenda,
+    agenda, play, seat, stock_inputs, terminal_code, Invariant, MockRegistry, PlayoutConfig,
+    PlayoutStart, StagedAgenda, TEST_REGISTRIES,
 };
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -133,6 +133,20 @@ fn a_game_that_reaches_a_resolution_is_reported_resolved() {
             playout.report(),
         );
     }
+}
+
+#[test]
+fn inputs_the_engine_refuses_are_a_started_failure_before_any_answer() {
+    let playout = play(
+        PlayoutStart::Inputs(stock_inputs(vec![])),
+        &PlayoutConfig {
+            registries: TEST_REGISTRIES,
+            ..config(0)
+        },
+    );
+    let failure = playout.ending.expect_err("an empty roster can't start");
+    assert_eq!(failure.invariant, Invariant::Started, "{failure}");
+    assert_eq!(failure.step, 0);
 }
 
 #[test]

@@ -18,17 +18,29 @@ use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, PickCount};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
-    CardInPlay, Continuation, DiscardPile, EncounterDrawFrame, EnemyId, EnemyPhaseFrame,
-    EnemyResume, FastWindowKind, GameState, HandSizeDiscard, InvestigationPhaseFrame,
-    InvestigationResume, Investigator, InvestigatorId, InvestigatorTurnFrame, Lifetime,
-    MythosPhaseFrame, MythosResume, Owner, Phase, PhaseStep, RoundPosition, Skills, Status,
-    TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume, Zone,
+    CampaignRecord, CardInPlay, Continuation, DiscardPile, EncounterDrawFrame, EnemyId,
+    EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState, HandSizeDiscard,
+    InvestigationPhaseFrame, InvestigationResume, Investigator, InvestigatorFate, InvestigatorId,
+    InvestigatorTurnFrame, Lifetime, MythosPhaseFrame, MythosResume, Owner, Phase, PhaseStep,
+    RoundPosition, Skills, Status, TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume, Zone,
 };
 
 /// Action points granted to an investigator at the start of their
 /// turn during the Investigation phase. Per the Arkham Horror LCG
 /// rulebook.
 pub(super) const ACTIONS_PER_TURN: u8 = 3;
+
+/// A roster entry with what seating reads off its investigator card.
+struct Pick {
+    code: CardCode,
+    name: String,
+    skills: Skills,
+    /// Printed health.
+    health: u8,
+    /// Printed sanity.
+    sanity: u8,
+    deck: Vec<CardCode>,
+}
 
 /// The playable gate: the rejection reason for a roster whose investigator or
 /// deck holds a code `reg` refuses as unplayable, naming each offending code
@@ -55,21 +67,62 @@ fn unplayable_roster_cards(reg: &CardRegistry, roster: &[RosterEntry]) -> Option
 /// pick is a different investigator.
 ///
 /// Appendix III step 1: *"Each player chooses a different investigator"*.
-/// `picks` is each roster entry's resolved `(name, code)`, in roster order.
-///
 /// **"The same investigator" is the same card name, not the same code**, so a
 /// core and a parallel printing of one investigator count as one pick. No
 /// vendored source rules on whether two printings are "different
 /// investigators"; this follows the nearest analogue, `Limits and Maximums`,
 /// which counts copies of a card *"(by title)"*. An analogy, not a ruling.
-fn duplicate_investigator<'a>(picks: &[(&'a str, &'a CardCode)]) -> Option<String> {
-    picks.iter().find_map(|&(name, _)| {
+fn duplicate_investigator(picks: &[Pick]) -> Option<String> {
+    picks.iter().find_map(|pick| {
         let codes: Vec<&str> = picks
             .iter()
-            .filter(|&&(other, _)| other == name)
-            .map(|&(_, code)| code.as_str())
+            .filter(|other| other.name == pick.name)
+            .map(|other| other.code.as_str())
             .collect();
-        (codes.len() > 1).then(|| format!("{name} is chosen more than once ({})", codes.join(", ")))
+        (codes.len() > 1).then(|| {
+            format!(
+                "{} is chosen more than once ({})",
+                pick.name,
+                codes.join(", ")
+            )
+        })
+    })
+}
+
+/// Why the campaign `record` rules out one of `picks`, or `None` when every
+/// one can be played. An investigator new to the campaign always can.
+///
+/// `glossary/Killed_Insane_Investigators.md`: *"investigators who are killed or
+/// driven insane must be recorded in your campaign log and cannot be used for
+/// the remainder of the campaign."* Trauma says it on its own, whatever fate is
+/// recorded: *"An investigator with physical trauma equal to or higher than his
+/// or her printed health is killed."*, and the same for mental trauma, printed
+/// sanity and insane.
+fn lost_investigator(record: &CampaignRecord, picks: &[Pick]) -> Option<String> {
+    picks.iter().find_map(|pick| {
+        let entry = record.investigators().get(&pick.code)?;
+        let name = &pick.name;
+        match entry.fate {
+            InvestigatorFate::Alive => {}
+            InvestigatorFate::Killed => {
+                return Some(format!("{name} was killed earlier in this campaign"))
+            }
+            InvestigatorFate::Insane => {
+                return Some(format!("{name} was driven insane earlier in this campaign"))
+            }
+        }
+        if entry.physical_trauma >= pick.health {
+            return Some(format!(
+                "{name} is killed: {} physical trauma against a printed health of {}",
+                entry.physical_trauma, pick.health
+            ));
+        }
+        (entry.mental_trauma >= pick.sanity).then(|| {
+            format!(
+                "{name} is insane: {} mental trauma against a printed sanity of {}",
+                entry.mental_trauma, pick.sanity
+            )
+        })
     })
 }
 
@@ -89,10 +142,77 @@ fn unseatable_lead(seats: usize, lead: usize) -> Option<String> {
         .then(|| format!("lead index {lead} names no investigator in a roster of {seats}"))
 }
 
-/// Internal scenario setup: seat the roster, shuffle decks, push the initial
-/// phase anchors. Called by [`super::seat_and_open`] (the non-logged engine
-/// entry point); never reached via a `PlayerAction` — the action log is
-/// `ResolveInput`-only.
+/// `roster` resolved against the card registry, or why it can't be seated with
+/// the lead at roster index `lead`. Reads only, so a refusal leaves no trace.
+fn resolve_roster(cx: &Cx, roster: &[RosterEntry], lead: usize) -> Result<Vec<Pick>, String> {
+    let mut picks = Vec::with_capacity(roster.len());
+    for entry in roster {
+        let code = &entry.investigator;
+        let meta = cx
+            .cards
+            .metadata_for(code)
+            .ok_or_else(|| format!("unknown investigator code {code}"))?;
+        let CardKind::Investigator {
+            skills,
+            health,
+            sanity,
+            ..
+        } = meta.kind
+        else {
+            return Err(format!("card {code} is not a seatable investigator"));
+        };
+        picks.push(Pick {
+            code: code.clone(),
+            name: meta.name.clone(),
+            skills,
+            health,
+            sanity,
+            deck: entry.deck.clone(),
+        });
+    }
+    // Who is playing is reported ahead of what they bring: a repeated or lost
+    // investigator is an identity fault, like an unknown code.
+    let refusal = duplicate_investigator(&picks)
+        .or_else(|| lost_investigator(&cx.state.campaign_record, &picks))
+        .or_else(|| unplayable_roster_cards(cx.cards, roster))
+        .or_else(|| unseatable_lead(roster.len(), lead));
+    match refusal {
+        Some(reason) => Err(reason),
+        None => Ok(picks),
+    }
+}
+
+/// Take starting trauma, Appendix III step 2: *"In campaign play, each player
+/// places damage equal to his or her physical trauma, and horror equal to his
+/// or her mental trauma, on his or her investigator card."*
+///
+/// Placed, not dealt: the tokens go straight onto the card, so nobody assigns
+/// them and no timing point opens for an ability to answer to.
+fn place_trauma(cx: &mut Cx) {
+    let record = &cx.state.campaign_record;
+    for (&id, investigator) in &mut cx.state.investigators {
+        let card = &mut investigator.investigator_card;
+        let entry = record
+            .investigators()
+            .get(&card.code)
+            .expect("place_trauma: seating gives every investigator an entry");
+        let (damage, horror) = (entry.physical_trauma, entry.mental_trauma);
+        if damage == 0 && horror == 0 {
+            continue;
+        }
+        card.accumulated_damage = damage;
+        card.accumulated_horror = horror;
+        cx.events.push(Event::TraumaPlaced {
+            investigator: id,
+            damage,
+            horror,
+        });
+    }
+}
+
+/// Seat the roster, place its trauma, shuffle decks, deal opening hands and
+/// open the mulligans. Called by [`super::seat_and_open`]; never reached via a
+/// `PlayerAction` — the action log is `ResolveInput`-only.
 pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -> EngineOutcome {
     // Replaying on an already-started state is a bug, not a no-op — reject so
     // callers notice rather than silently double-emitting `ScenarioStarted`.
@@ -101,50 +221,14 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
             reason: "start_scenario called on a state that is already in progress".into(),
         };
     }
-
-    // Validate-first: resolve every roster entry's stats from card data
-    // before mutating anything. Any failure rejects with state unchanged.
-    // Capacity (health/sanity) is not copied into Investigator fields — the
-    // accessors read it from the registry through `Investigator::capacity`.
-    // We still validate that the code resolves to a `CardKind::Investigator`
-    // here so seating rejects non-investigators.
-    let reg = cx.cards;
-    let mut resolved: Vec<(Skills, String, Vec<CardCode>, CardCode)> =
-        Vec::with_capacity(roster.len());
-    for entry in roster {
-        let Some(meta) = reg.metadata_for(&entry.investigator) else {
+    let picks = match resolve_roster(cx, roster, lead) {
+        Ok(picks) => picks,
+        Err(reason) => {
             return EngineOutcome::Rejected {
-                reason: format!("unknown investigator code {}", entry.investigator).into(),
-            };
-        };
-        let CardKind::Investigator { skills, .. } = meta.kind else {
-            return EngineOutcome::Rejected {
-                reason: format!("card {} is not a seatable investigator", entry.investigator)
-                    .into(),
-            };
-        };
-        resolved.push((
-            skills,
-            meta.name.clone(),
-            entry.deck.clone(),
-            entry.investigator.clone(),
-        ));
-    }
-
-    // A repeated investigator is an identity fault, like an unknown code: it
-    // is reported ahead of the roster's implementation gaps.
-    let picks: Vec<(&str, &CardCode)> = resolved
-        .iter()
-        .map(|(_, name, _, code)| (name.as_str(), code))
-        .collect();
-    if let Some(reason) = duplicate_investigator(&picks)
-        .or_else(|| unplayable_roster_cards(reg, roster))
-        .or_else(|| unseatable_lead(roster.len(), lead))
-    {
-        return EngineOutcome::Rejected {
-            reason: reason.into(),
-        };
-    }
+                reason: reason.into(),
+            }
+        }
+    };
 
     // --- mutate (all validations passed) ---
     // Seat resolved investigators. Ids are sequential (1-based) in roster
@@ -152,7 +236,16 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
     // (set by setup()). None leaves them unplaced.
     let start = cx.state.starting_location;
 
-    for (idx, (skills, name, deck, card_code)) in resolved.into_iter().enumerate() {
+    for (idx, pick) in picks.into_iter().enumerate() {
+        // Health and sanity are not copied onto the investigator: the
+        // accessors read them from the registry.
+        let Pick {
+            code: card_code,
+            name,
+            skills,
+            deck,
+            ..
+        } = pick;
         let id = InvestigatorId(u32::try_from(idx).unwrap_or(0) + 1);
         cx.state.campaign_record.add_investigator(&card_code);
         let inv_card_id = cx.state.card_instance_ids.mint();
@@ -203,6 +296,7 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
     cx.state.round = 1;
     cx.state.phase = Phase::Investigation;
     cx.events.push(Event::ScenarioStarted);
+    place_trauma(cx);
 
     // For each investigator (sorted by id for determinism), shuffle
     // their deck, deal an initial hand of up to 5, then set aside any

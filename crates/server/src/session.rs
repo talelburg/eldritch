@@ -14,13 +14,13 @@
 //! [`SessionError::Unresumable`] and its rows are kept.
 
 use cards::decks::{self, CompletedDecks};
-use game_core::action::{Action, PlayerAction, RosterEntry};
+use game_core::action::{Action, PlayerAction};
+use game_core::creation::{CreationInputs, StartRefusal};
 use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::event::Event;
-use game_core::rng::RngState;
 use game_core::scenario::ScenarioId;
 use game_core::state::game_state::GameState;
-use game_core::state::InvestigatorId;
+use game_core::state::{CampaignRecord, InvestigatorId};
 use protocol::event_log::{Answered, LogBatch};
 use protocol::live::{catch_panic, Committed, LiveGame, Refused};
 use protocol::lobby::{Member, Start};
@@ -28,6 +28,7 @@ use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
 use protocol::{
     AccountId, Assignment, GameId, LogPosition, ReassignRefusal, ServerMessage, UnresumableCause,
 };
+use scenarios::night_of_the_zealot;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::fingerprint::{FingerprintMismatch, SetupFingerprint};
@@ -55,9 +56,8 @@ pub enum SessionError {
     #[error("unknown scenario: {}", .0.as_str())]
     UnknownScenario(ScenarioId),
     /// The picks can't be seated at creation: the weakness pool holds too few
-    /// cards for the random basic weaknesses they need, or the engine rejected
-    /// the roster (empty roster, unknown/non-investigator code, an
-    /// unimplemented card in the roster, or an already-started seed).
+    /// cards for the random basic weaknesses they need, or the engine refused
+    /// the roster ([`StartRefusal::Seating`]).
     #[error("seating rejected: {0}")]
     Seating(String),
     /// The scenario's setup, or seating the roster into it, panicked: a bug
@@ -260,105 +260,88 @@ pub(crate) struct StoredGame {
     actions: Vec<ActionRow>,
 }
 
-/// Why setup didn't run from a game's creation inputs.
-enum SetupFailure {
-    UnknownScenario(ScenarioId),
-    Seating(String),
+/// Why no game started from its creation inputs.
+enum OpenFailure {
+    /// The engine refused them.
+    Refused(StartRefusal),
     /// The scenario's setup or seating panicked, with the panic's message.
     Panicked(String),
 }
 
-/// A stored game's **creation inputs**: everything its setup runs from.
-struct CreationInputs {
-    scenario_id: ScenarioId,
-    roster: Vec<RosterEntry>,
-    /// The roster index of the lead investigator.
-    lead: usize,
-    /// The game's RNG seed, which replaces the scenario setup's builder seed.
-    seed: u64,
-    interactive_acknowledge: bool,
-}
-
-impl CreationInputs {
-    /// The `games` row that stores these inputs for a game `creator` created,
-    /// with what setup decided from them.
-    fn to_row(
-        &self,
-        creator: AccountId,
-        setup_fingerprint: &SetupFingerprint,
-    ) -> Result<GameRow, serde_json::Error> {
-        // Seating accepted `lead`, so it indexes the roster and fits.
-        let lead = i64::try_from(self.lead).map_err(|_| {
-            <serde_json::Error as serde::ser::Error>::custom(format!(
-                "lead {} doesn't fit its column",
-                self.lead
-            ))
-        })?;
-        Ok(GameRow {
-            format_version: FORMAT_VERSION,
-            creator: Some(creator),
-            scenario_id: self.scenario_id.as_str().to_owned(),
-            roster: serde_json::to_string(&self.roster)?,
-            lead,
-            rng_seed: to_sql_integer(self.seed),
-            interactive_acknowledge: self.interactive_acknowledge,
-            setup_fingerprint: serde_json::to_string(setup_fingerprint)?,
-        })
-    }
-
-    /// The inputs `row` stores. Its format version must already have been
-    /// checked: the columns are read in the current version's shape.
-    fn from_row(row: GameRow) -> Result<Self, serde_json::Error> {
-        let lead = usize::try_from(row.lead).map_err(|_| {
-            <serde_json::Error as serde::de::Error>::custom(format!(
-                "stored lead {} is not a roster index",
-                row.lead
-            ))
-        })?;
-        Ok(Self {
-            scenario_id: ScenarioId::new(row.scenario_id),
-            roster: serde_json::from_str(&row.roster)?,
-            lead,
-            seed: from_sql_integer(row.rng_seed),
-            interactive_acknowledge: row.interactive_acknowledge,
-        })
-    }
-}
-
-/// Run scenario setup from a game's creation inputs. `set_up` and `load` both
-/// set a game up through here, so a reload re-runs exactly what creation ran.
-/// A panic in setup or seating is caught and reported as a failure, so that
-/// neither a Start nor a reload dies with it.
-fn open(registries: Registries, inputs: &CreationInputs) -> Result<Opened, SetupFailure> {
-    let module = (registries.scenarios.module_for)(&inputs.scenario_id)
-        .ok_or_else(|| SetupFailure::UnknownScenario(inputs.scenario_id.clone()))?;
-    let result = catch_panic(|| {
-        let mut setup = (module.setup)();
-        // The scenario's setup() builds with a fixed builder seed (game-core
-        // is no-I/O, so it can't source randomness itself); the game's own
-        // seed replaces it, so every game gets its own shuffle and draw order.
-        setup.rng = RngState::new(inputs.seed);
-        setup.interactive_acknowledge = inputs.interactive_acknowledge;
-        engine::seat_and_open(setup, &inputs.roster, inputs.lead, registries)
+/// The `games` row that stores `inputs` for a game `creator` created, with
+/// what setup decided from them.
+///
+/// TODO(#1698): the campaign record and the remaining weakness pool have no
+/// column yet, so they aren't stored.
+fn to_row(
+    inputs: &CreationInputs,
+    creator: AccountId,
+    setup_fingerprint: &SetupFingerprint,
+) -> Result<GameRow, serde_json::Error> {
+    // Seating accepted `lead`, so it indexes the roster and fits.
+    let lead = i64::try_from(inputs.lead).map_err(|_| {
+        <serde_json::Error as serde::ser::Error>::custom(format!(
+            "lead {} doesn't fit its column",
+            inputs.lead
+        ))
+    })?;
+    Ok(GameRow {
+        format_version: FORMAT_VERSION,
+        creator: Some(creator),
+        scenario_id: inputs.scenario_id.as_str().to_owned(),
+        roster: serde_json::to_string(&inputs.roster)?,
+        lead,
+        rng_seed: to_sql_integer(inputs.seed),
+        interactive_acknowledge: inputs.interactive_acknowledge,
+        setup_fingerprint: serde_json::to_string(setup_fingerprint)?,
     })
-    .map_err(SetupFailure::Panicked)?;
-    match result.outcome {
-        EngineOutcome::Rejected { reason } => Err(SetupFailure::Seating(reason.to_string())),
-        outcome => Ok(Opened {
-            state: result.state,
-            outcome,
-            events: result.events,
-        }),
-    }
+}
+
+/// The creation inputs `row` stores. Its format version must already have been
+/// checked: the columns are read in the current version's shape.
+fn from_row(row: GameRow) -> Result<CreationInputs, serde_json::Error> {
+    let lead = usize::try_from(row.lead).map_err(|_| {
+        <serde_json::Error as serde::de::Error>::custom(format!(
+            "stored lead {} is not a roster index",
+            row.lead
+        ))
+    })?;
+    Ok(CreationInputs {
+        scenario_id: ScenarioId::new(row.scenario_id),
+        seed: from_sql_integer(row.rng_seed),
+        roster: serde_json::from_str(&row.roster)?,
+        lead,
+        interactive_acknowledge: row.interactive_acknowledge,
+        // TODO(#1698): read the stored record and pool. Until then a reload
+        // assumes the record every Start passes, and no pool.
+        campaign_record: night_of_the_zealot::CAMPAIGN.new_standard_record(),
+        remaining_weakness_pool: Vec::new(),
+    })
+}
+
+/// Start a game from its creation inputs. `set_up` and `load` both go through
+/// here, so a reload re-runs exactly what creation ran. A panic in setup or
+/// seating is caught and reported as a failure, so that neither a Start nor a
+/// reload dies with it.
+fn open(registries: Registries, inputs: &CreationInputs) -> Result<Opened, OpenFailure> {
+    let started = catch_panic(|| engine::start_game(inputs, registries))
+        .map_err(OpenFailure::Panicked)?
+        .map_err(OpenFailure::Refused)?;
+    Ok(Opened {
+        state: started.state,
+        outcome: started.outcome,
+        events: started.events,
+    })
 }
 
 impl GameSession {
     /// Set up a new game for `creator`: draw the random basic weaknesses
-    /// `start`'s picks still need from the registry's weakness pool, seat the
-    /// completed roster into its scenario's `setup()` state and check that
-    /// `start`'s assignment holds exactly the seated investigators, storing
-    /// nothing. The returned [`NewGame`] carries the game's creation inputs, its setup fingerprint,
-    /// its creator and the assignment. The caller [stores](NewGame::store) it
+    /// `start`'s picks still need from the registry's weakness pool, start its
+    /// scenario with the completed roster in the campaign `campaign_record`
+    /// records, and check that `start`'s assignment holds exactly the seated
+    /// investigators, storing nothing. The returned [`NewGame`] carries the
+    /// game's creation inputs, its setup fingerprint, its creator and the
+    /// assignment. The caller [stores](NewGame::store) it
     /// inside a transaction of its own, so it can write other rows in the same
     /// one, as the lobby's Start deletes the lobby's; then
     /// [`NewGame::into_session`] gives the live session at the mulligan prompt.
@@ -371,9 +354,8 @@ impl GameSession {
     /// - [`SessionError::UnknownScenario`] if no module is registered for
     ///   `start`'s scenario.
     /// - [`SessionError::Seating`] if the weakness pool holds too few cards
-    ///   for the picks, or the engine rejects the roster (empty roster, a lead
-    ///   index past its end, unknown investigator code, unimplemented deck
-    ///   card, etc.).
+    ///   for the picks, or the engine refuses the roster
+    ///   ([`StartRefusal::Seating`]).
     /// - [`SessionError::SetupPanicked`] if the scenario's setup or seating
     ///   panics.
     /// - [`SessionError::AssignmentMismatch`] if the assignment doesn't give
@@ -385,6 +367,7 @@ impl GameSession {
         game_id: GameId,
         creator: AccountId,
         start: Start,
+        campaign_record: CampaignRecord,
     ) -> Result<NewGame, SessionError> {
         let Start {
             scenario_id,
@@ -394,10 +377,11 @@ impl GameSession {
         } = start;
         // Drawn with randomness of its own, not the game's seed: the stored
         // roster holds the result, so a reload never draws again.
-        // TODO(#1697): the remaining pool joins the creation inputs.
-        let CompletedDecks { roster, .. } =
-            decks::complete_decks(registries.cards.weakness_pool(), roster, id::random_index)
-                .map_err(|shortfall| SessionError::Seating(shortfall.to_string()))?;
+        let CompletedDecks {
+            roster,
+            remaining_pool,
+        } = decks::complete_decks(registries.cards.weakness_pool(), roster, id::random_index)
+            .map_err(|shortfall| SessionError::Seating(shortfall.to_string()))?;
         let inputs = CreationInputs {
             scenario_id,
             roster,
@@ -408,11 +392,15 @@ impl GameSession {
             // engine gates those pauses on this flag (default off for tests
             // and non-interactive consumers).
             interactive_acknowledge: true,
+            campaign_record,
+            remaining_weakness_pool: remaining_pool,
         };
         let opened = open(registries, &inputs).map_err(|failure| match failure {
-            SetupFailure::UnknownScenario(id) => SessionError::UnknownScenario(id),
-            SetupFailure::Seating(reason) => SessionError::Seating(reason),
-            SetupFailure::Panicked(message) => SessionError::SetupPanicked(message),
+            OpenFailure::Refused(StartRefusal::UnknownScenario(id)) => {
+                SessionError::UnknownScenario(id)
+            }
+            OpenFailure::Refused(StartRefusal::Seating(reason)) => SessionError::Seating(reason),
+            OpenFailure::Panicked(message) => SessionError::SetupPanicked(message),
         })?;
         let seated: Vec<InvestigatorId> = opened.state.investigators.keys().copied().collect();
         let assigned: Vec<InvestigatorId> = assignment
@@ -422,7 +410,7 @@ impl GameSession {
         if assigned != seated {
             return Err(SessionError::AssignmentMismatch { seated, assigned });
         }
-        let row = inputs.to_row(creator, &SetupFingerprint::of(&opened.state))?;
+        let row = to_row(&inputs, creator, &SetupFingerprint::of(&opened.state))?;
         Ok(NewGame {
             game_id,
             creator,
@@ -621,14 +609,11 @@ impl GameSession {
             ))
         })?;
         let stored_fingerprint: SetupFingerprint = serde_json::from_str(&row.setup_fingerprint)?;
-        let inputs = CreationInputs::from_row(row)?;
+        let inputs = from_row(row)?;
         let opened = open(registries, &inputs).map_err(|failure| {
             unresumable(UnresumableReason::Setup(match failure {
-                SetupFailure::UnknownScenario(id) => {
-                    format!("unknown scenario: {}", id.as_str())
-                }
-                SetupFailure::Seating(reason) => format!("seating rejected: {reason}"),
-                SetupFailure::Panicked(message) => format!("setup panicked: {message}"),
+                OpenFailure::Refused(refusal) => refusal.to_string(),
+                OpenFailure::Panicked(message) => format!("setup panicked: {message}"),
             }))
         })?;
         if let Some(mismatch) =

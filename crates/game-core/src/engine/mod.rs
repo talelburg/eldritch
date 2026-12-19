@@ -69,7 +69,9 @@ use card_dsl::card_data::{CardCode, CardKind};
 
 use crate::action::{Action, RosterEntry};
 use crate::card_registry::CardRegistry;
+use crate::creation::{CreationInputs, StartRefusal};
 use crate::event::Event;
+use crate::rng::RngState;
 use crate::scenario::ScenarioRegistry;
 use crate::state::{Continuation, GameState, ScenarioEndFrame, ScenarioEndStep};
 
@@ -155,24 +157,58 @@ pub fn apply(state: GameState, action: Action, registries: Registries) -> ApplyR
     })
 }
 
-/// Create a freshly seated game: run scenario setup's roster seating over
-/// `setup_state` and drive to the first `AwaitingInput` (the setup mulligan).
+/// Create a game from `inputs`, and return it resting at the first mulligan:
+/// the one way a host starts a game.
 ///
-/// This is the non-logged seating path. The returned
-/// [`ApplyResult::state`] is already seated, shuffled, and mulligan-pending,
-/// so the action log is `ResolveInput`-only. A host that stores the roster and
-/// the RNG seed re-runs this to rebuild the game before replaying its log.
-/// Validation mirrors a player action: an empty roster, an
-/// unknown/non-investigator code, an investigator or deck code the registry's
-/// [`is_playable`](crate::card_registry::CardRegistry::is_playable)
-/// refuses (the reason names every such code), or an
-/// already-started state rejects with state unchanged, as does a `lead` that
-/// is not an index into `roster`.
+/// The scenario's setup builds the board, and the inputs' roster is seated on
+/// it: trauma placed, decks shuffled and opening hands drawn. The game's RNG,
+/// chaos bag and campaign record are the inputs', whatever the setup built.
+/// Creating a game is not a logged action, so the action log is
+/// `ResolveInput`-only, and a host rebuilds a game by creating it from the
+/// same inputs and replaying its log.
 ///
-/// `lead` is the roster index of the lead investigator, Appendix III step 3:
-/// *"Choose one of those investigators to be the lead investigator for this
-/// game."* Player order starts there.
-pub fn seat_and_open(
+/// # Errors
+///
+/// - [`StartRefusal::UnknownScenario`] if `registries` hold no module for the
+///   inputs' scenario.
+/// - [`StartRefusal::Seating`] if the roster is empty; if it names a code
+///   that is no investigator, or one investigator twice; if it holds a card
+///   the registry's [`is_playable`](CardRegistry::is_playable) refuses; if the
+///   lead is no index into it; or if the campaign record says an investigator
+///   is killed or insane, or gives them trauma at or above their printed
+///   health or sanity.
+///
+/// # Panics
+///
+/// If the scenario's setup panics.
+pub fn start_game(
+    inputs: &CreationInputs,
+    registries: Registries,
+) -> Result<ApplyResult, StartRefusal> {
+    let module = (registries.scenarios.module_for)(&inputs.scenario_id)
+        .ok_or_else(|| StartRefusal::UnknownScenario(inputs.scenario_id.clone()))?;
+    // TODO(#1699): the engine builds the state, and setup runs on it once the
+    // mulligans are done.
+    let mut state = (module.setup)();
+    state.scenario_id = Some(inputs.scenario_id.clone());
+    state.rng = RngState::new(inputs.seed);
+    state.interactive_acknowledge = inputs.interactive_acknowledge;
+    state.chaos_bag = inputs.campaign_record.chaos_bag().clone();
+    state.campaign_record = inputs.campaign_record.clone();
+    let started = seat_and_open(state, &inputs.roster, inputs.lead, registries);
+    match started.outcome {
+        EngineOutcome::Rejected { reason } => Err(StartRefusal::Seating(reason.to_string())),
+        _ => Ok(started),
+    }
+}
+
+/// Seat `roster` on `setup_state`, led by the investigator at the index
+/// `lead`, and drive to the first mulligan: the seating [`start_game`] and
+/// `test_support`'s staged seated start share.
+///
+/// A roster that can't be seated, as [`start_game`] lists, or a state already
+/// in progress, is `Rejected` with the state unchanged.
+pub(crate) fn seat_and_open(
     setup_state: GameState,
     roster: &[RosterEntry],
     lead: usize,

@@ -1,13 +1,78 @@
-//! The scenario stager: seat a roster on a setup state and open the session.
+//! Seated starts: a game from its creation inputs, and a roster seated on a
+//! board the test staged.
 
 use card_dsl::card_data::CardCode;
 
 use crate::action::RosterEntry;
+use crate::creation::CreationInputs;
 use crate::engine::{self, ApplyResult, EngineOutcome, Registries};
-use crate::state::{GameState, LocationId};
+use crate::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
+use crate::state::{CampaignRecord, ChaosBag, Difficulty, GameState, GameStateBuilder, LocationId};
 use crate::test_support::TestSession;
 
-/// Seat `roster` on `setup` and keep every opening hand: a seated start.
+/// The id of the stock scenario, whose setup does nothing: the scenario a test
+/// of seating or the mulligans starts, through [`stock_inputs`].
+pub const STOCK_SCENARIO: &str = "_TEST_SCENARIO";
+
+static STOCK_MODULE: ScenarioModule = ScenarioModule {
+    resolve_symbol: None,
+    setup: || GameStateBuilder::new().build(),
+    apply_resolution: |_, _, _| {},
+    layout: &[],
+};
+
+/// The scenario registry of the kernel's test registries: [`STOCK_SCENARIO`]
+/// and no other.
+pub const TEST_SCENARIOS: ScenarioRegistry = ScenarioRegistry {
+    module_for: |id| (id.as_str() == STOCK_SCENARIO).then_some(&STOCK_MODULE),
+};
+
+/// The creation inputs that start [`STOCK_SCENARIO`] with `roster`: seed 0, the
+/// first seat leading, the acknowledge flag off, no weakness left over, and a
+/// new Standard campaign whose chaos bag is empty.
+///
+/// A test names what it is about and takes the rest from here:
+/// `CreationInputs { seed: 42, ..stock_inputs(roster) }`.
+pub fn stock_inputs(roster: Vec<RosterEntry>) -> CreationInputs {
+    CreationInputs {
+        scenario_id: ScenarioId::new(STOCK_SCENARIO),
+        seed: 0,
+        roster,
+        lead: 0,
+        interactive_acknowledge: false,
+        campaign_record: CampaignRecord::new(Difficulty::Standard, ChaosBag::new([])),
+        remaining_weakness_pool: Vec::new(),
+    }
+}
+
+/// Start a game from `inputs` and keep every opening hand.
+///
+/// The session rests where the engine rests after the mulligans, and its
+/// [`events`](TestSession::events) start at them. A test that answers the
+/// mulligans itself, or reads the start's own events, calls
+/// [`start_game`](engine::start_game).
+///
+/// # Panics
+///
+/// Panics if the start is refused, with the refusal.
+pub fn start_keeping_hands(inputs: &CreationInputs, registries: Registries) -> TestSession {
+    let started = engine::start_game(inputs, registries)
+        .unwrap_or_else(|refusal| panic!("start_keeping_hands: {refusal}"));
+    keep_every_hand(started.state, registries)
+}
+
+/// Answer every mulligan `state` is waiting on by keeping the hand.
+fn keep_every_hand(state: GameState, registries: Registries) -> TestSession {
+    let mut session = TestSession::new(state, registries);
+    while session.state().current_mulligan().is_some() {
+        session = session.choose_from_hand(&[]);
+    }
+    session
+}
+
+/// Seat `roster` on the staged board `setup` and keep every opening hand: a
+/// staged seated start. A test of a scenario, or of seating itself, starts from
+/// inputs instead ([`start_keeping_hands`]).
 ///
 /// Seats through [`seat_to_mulligan`], keeps every investigator's hand at the
 /// mulligan, and returns the session resting where the engine rests after it:
@@ -18,8 +83,7 @@ use crate::test_support::TestSession;
 /// `starting_location` is where every investigator begins, which seating
 /// reveals. `None` leaves them unplaced, for a board with no location.
 /// `lead` is the lead's index in `roster`, the first seat when `None`.
-/// `setup` is any setup state, a scenario module's `setup()` or a
-/// [`GameStateBuilder`](crate::state::GameStateBuilder) board. A test wanting
+/// `setup` is a [`GameStateBuilder`] board. A test wanting
 /// a fixed chaos bag or encounter deck sets it on `setup` first.
 ///
 /// The session's [`events`](TestSession::events) start at the mulligans:
@@ -37,23 +101,19 @@ pub fn seat_roster(
     lead: Option<usize>,
 ) -> TestSession {
     let opened = seat_to_mulligan(setup, starting_location, roster, registries, lead);
-    let mut session = TestSession::new(opened.state, registries);
-    while session.state().current_mulligan().is_some() {
-        session = session.choose_from_hand(&[]);
-    }
-    session
+    keep_every_hand(opened.state, registries)
 }
 
 /// Seat `roster` on `setup` and stop at the first mulligan, for a test that
 /// answers the mulligans itself or reads seating's events.
 ///
 /// Takes what [`seat_roster`] takes, and returns what
-/// [`seat_and_open`](engine::seat_and_open) returns.
+/// [`start_game`](engine::start_game) returns.
 ///
 /// # Panics
 ///
-/// Panics if `starting_location` is not on the board, or if `seat_and_open`
-/// rejects the roster, with its reason.
+/// Panics if `starting_location` is not on the board, or if the engine rejects
+/// the roster, with its reason.
 pub fn seat_to_mulligan(
     mut setup: GameState,
     starting_location: Option<LocationId>,
@@ -70,14 +130,12 @@ pub fn seat_to_mulligan(
     setup.starting_location = starting_location;
     let opened = engine::seat_and_open(setup, roster, lead.unwrap_or(0), registries);
     if let EngineOutcome::Rejected { reason } = &opened.outcome {
-        panic!("seat_to_mulligan: seat_and_open rejected the roster: {reason}");
+        panic!("seat_to_mulligan: the engine rejected the roster: {reason}");
     }
     opened
 }
 
-/// A roster entry seating `investigator` with `deck` and no random basic
-/// weaknesses, the shape most rosters a test hands [`seat_roster`] or
-/// [`seat_and_open`](engine::seat_and_open) take.
+/// A roster entry seating `investigator` with `deck`.
 pub fn roster_entry(investigator: impl Into<CardCode>, deck: Vec<CardCode>) -> RosterEntry {
     RosterEntry {
         investigator: investigator.into(),

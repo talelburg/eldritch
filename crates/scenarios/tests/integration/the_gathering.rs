@@ -1,4 +1,4 @@
-//! End to end: the-gathering `setup()` seats a roster at the Study and
+//! End to end: The Gathering starts its roster at the Study and
 //! reaches a resolution; the Attic/Cellar forced-on-enter abilities fire
 //! through the real card registry, named as `scenarios::TEST_REGISTRIES` (the
 //! real `cards` corpus with the synthetic test cards, plus this crate's
@@ -18,8 +18,9 @@ use game_core::state::{
     Status, Zone,
 };
 use game_core::test_support;
-use game_core::test_support::{location, seat, seat_roster, TestSession};
-use scenarios::the_gathering;
+use game_core::test_support::{location, seat, start_keeping_hands, TestSession};
+
+use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -30,9 +31,10 @@ fn setup_and_seat() -> GameState {
         investigator: roland_banks::CODE,
         deck: vec![],
     }];
-    let setup = the_gathering::setup();
-    let study = setup.starting_location;
-    let session = seat_roster(setup, study, &roster, scenarios::TEST_REGISTRIES, None);
+    let session = start_keeping_hands(
+        &common::gathering_inputs(roster),
+        scenarios::TEST_REGISTRIES,
+    );
     session.assert_at_turn_menu(INV);
     session.finish().state
 }
