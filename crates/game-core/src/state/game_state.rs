@@ -79,9 +79,10 @@ pub struct GameState {
     pub phase: Phase,
     /// 1-based round counter, incremented on each Mythos phase entry.
     pub round: u32,
-    /// Where the round stands, for display: the Appendix II step or player
-    /// window the game is in. `None` during setup, before the round begins.
-    /// See [`RoundPosition`].
+    /// Where the round stands: the Appendix II step or player window the game
+    /// is in. `None` until the scenario's setup, and everything it raised, has
+    /// resolved and round 1 begins, and never again after, so a host reads
+    /// *"setup has finished"* from it. See [`RoundPosition`].
     pub round_position: Option<RoundPosition>,
     /// Whose turn it is during the [`Investigation`] phase, if any.
     /// `None` outside of Investigation.

@@ -7,10 +7,12 @@
 //! which account holds each investigator (ADR 0024). No engine state is
 //! stored. The session keeps the live game in memory and appends each answer
 //! it accepts to the log as a [`LoggedAnswer`] with the RNG checkpoint after
-//! it, before committing it; [`GameSession::load`] re-runs setup from the
-//! inputs, checks it against the stored [`SetupFingerprint`], and replays the
-//! log, checking each answer, reproducing state bit-for-bit. A stored game that
-//! fails a check is an **unresumable game**: the load fails with
+//! it, before committing it. It also stores the **setup fingerprint**, what
+//! Start decided with the game and what the scenario's setup decided with the
+//! answer that finishes it. [`GameSession::load`] starts the game again from
+//! the inputs and replays the log, checking each answer and both
+//! [parts](FingerprintPart) of the fingerprint, reproducing state
+//! bit-for-bit. A stored game that fails a check is an **unresumable game**: the load fails with
 //! [`SessionError::Unresumable`] and its rows are kept.
 
 use cards::decks::{self, CompletedDecks};
@@ -30,7 +32,7 @@ use protocol::{
 };
 use sqlx::{SqliteConnection, SqlitePool};
 
-use crate::fingerprint::{FingerprintMismatch, SetupFingerprint};
+use crate::fingerprint::{self, FingerprintMismatch, FingerprintPart};
 use crate::store::{self, ActionRow, GameRow};
 use crate::{db, id, lobby};
 
@@ -60,10 +62,10 @@ pub enum SessionError {
     #[error("seating rejected: {0}")]
     Seating(String),
     /// Seating the roster panicked: a bug in this build, not something the
-    /// creator can change. Carries the panic's message. The scenario's own
-    /// setup runs later, in the answer with which the lead starts it.
-    #[error("setup panicked: {0}")]
-    SetupPanicked(String),
+    /// creator can change. Carries the panic's message. The scenario's setup
+    /// runs later, in an answer, so a panic in it is never this.
+    #[error("seating panicked: {0}")]
+    SeatingPanicked(String),
     /// The assignment a game was to be created with doesn't hold exactly the
     /// investigators seating seated: one would have no holder, so nobody could
     /// answer its prompts, or a holder would hold an investigator not in the
@@ -132,14 +134,20 @@ pub enum UnresumableReason {
     /// Nothing falls back to the creator holding everyone (ADR 0024).
     #[error("the game records no assignment")]
     NoAssignment,
-    /// Setup no longer runs from the stored inputs: the scenario is no longer
-    /// registered, the engine now rejects the roster, or seating now panics.
-    #[error("setup no longer runs from the stored inputs: {0}")]
-    Setup(String),
-    /// Setup runs but now decides something different from what it decided
-    /// when the game was created.
+    /// The game no longer starts from the stored inputs: the scenario is no
+    /// longer registered, the engine now rejects the roster, or seating now
+    /// panics. The scenario's setup runs in a logged answer, so one that now
+    /// panics is a [`Replay`](Self::Replay) failure.
+    #[error("the game no longer starts from the stored inputs: {0}")]
+    Start(String),
+    /// Start or the scenario's setup runs, but now decides something different
+    /// from what it decided when the game was played.
     #[error("setup now decides differently: {0}")]
     Fingerprint(FingerprintMismatch),
+    /// The scenario's setup had finished, and its log now ends before it does:
+    /// setup now waits for an answer it didn't ask for.
+    #[error("setup now decides differently: it had finished, and now waits for another answer")]
+    SetupUnfinished,
     /// A logged answer fails a replay check.
     #[error("action {seq} no longer replays: {reason}")]
     Replay {
@@ -157,8 +165,8 @@ impl UnresumableReason {
         match self {
             Self::Version { .. } => UnresumableCause::Version,
             Self::NoAssignment => UnresumableCause::NoAssignment,
-            Self::Setup(message) => UnresumableCause::Setup(message.clone()),
-            Self::Fingerprint(_) => UnresumableCause::Fingerprint,
+            Self::Start(message) => UnresumableCause::Start(message.clone()),
+            Self::Fingerprint(_) | Self::SetupUnfinished => UnresumableCause::Fingerprint,
             Self::Replay { seq, reason } => UnresumableCause::Replay {
                 seq: *seq,
                 cause: reason.into(),
@@ -177,8 +185,8 @@ pub struct GameSession {
     db: SqlitePool,
 }
 
-/// What a game's creation inputs set up: the seated, mulligan-pending state,
-/// its outcome, and the events setup emitted.
+/// What a game's creation inputs start: the seated, mulligan-pending state,
+/// its outcome, and the events Start emitted.
 struct Opened {
     state: GameState,
     outcome: EngineOutcome,
@@ -186,7 +194,7 @@ struct Opened {
 }
 
 impl Opened {
-    /// The event log's first batch: the events setup emitted.
+    /// The event log's first batch: the events Start emitted.
     fn setup_batch(&self) -> LogBatch {
         LogBatch::setup(self.events.clone())
     }
@@ -285,8 +293,8 @@ impl GameSession {
     /// scenario with the completed roster in the campaign `campaign_record`
     /// records, and check that `start`'s assignment holds exactly the seated
     /// investigators, storing nothing. The returned [`NewGame`] carries the
-    /// game's creation inputs, its setup fingerprint, its creator and the
-    /// assignment. The caller [stores](NewGame::store) it
+    /// game's creation inputs, Start's part of its setup fingerprint, its
+    /// creator and the assignment. The caller [stores](NewGame::store) it
     /// inside a transaction of its own, so it can write other rows in the same
     /// one, as the lobby's Start deletes the lobby's; then
     /// [`NewGame::into_session`] gives the live session at the mulligan prompt.
@@ -301,7 +309,7 @@ impl GameSession {
     /// - [`SessionError::Seating`] if the weakness pool holds too few cards
     ///   for the picks, or the engine refuses the roster
     ///   ([`StartRefusal::Seating`]).
-    /// - [`SessionError::SetupPanicked`] if seating panics.
+    /// - [`SessionError::SeatingPanicked`] if seating panics.
     /// - [`SessionError::AssignmentMismatch`] if the assignment doesn't give
     ///   exactly the seated investigators a holder.
     /// - [`SessionError::Serde`] if the creation inputs or the setup
@@ -344,7 +352,7 @@ impl GameSession {
                 SessionError::UnknownScenario(id)
             }
             OpenFailure::Refused(StartRefusal::Seating(reason)) => SessionError::Seating(reason),
-            OpenFailure::Panicked(message) => SessionError::SetupPanicked(message),
+            OpenFailure::Panicked(message) => SessionError::SeatingPanicked(message),
         })?;
         let seated: Vec<InvestigatorId> = opened.state.investigators.keys().copied().collect();
         let assigned: Vec<InvestigatorId> = assignment
@@ -358,7 +366,8 @@ impl GameSession {
             format_version: FORMAT_VERSION,
             creator,
             inputs: serde_json::to_string(&inputs)?,
-            setup_fingerprint: serde_json::to_string(&SetupFingerprint::of(&opened.state))?,
+            start_fingerprint: serde_json::to_string(&FingerprintPart::start(&opened.state))?,
+            setup_fingerprint: None,
         };
         Ok(NewGame {
             game_id,
@@ -387,15 +396,20 @@ impl GameSession {
     /// the [`Committed`] answer, from which each connection is sent the
     /// `Applied` for its own account.
     ///
+    /// The answer that finishes the scenario's setup also stores what setup
+    /// decided, setup's part of the setup fingerprint, in one transaction with
+    /// the answer.
+    ///
     /// A refused action stores nothing and leaves the game unchanged, and so
-    /// does a failed write: the live game is committed only once the row is
+    /// does a failed write: the live game is committed only once everything is
     /// stored.
     ///
     /// # Errors
     ///
     /// [`ApplyError::Refused`] if the live game refuses the action, or
     /// [`ApplyError::Session`] wrapping [`SessionError::Serde`] if the answer
-    /// fails to serialize or [`SessionError::Db`] if persisting it fails.
+    /// or setup's part fails to serialize or [`SessionError::Db`] if
+    /// persisting either fails.
     pub async fn apply(
         &mut self,
         account: AccountId,
@@ -407,16 +421,35 @@ impl GameSession {
             answer: serde_json::to_string(accepted.answer()).map_err(SessionError::from)?,
             draws: to_sql_integer(accepted.draws()),
         };
-        store::insert_action(
-            &self.db,
-            &self.game_id,
-            self.live.prompt().0,
-            &row,
-            db::unix_millis(),
-        )
-        .await
-        .map_err(SessionError::from)?;
+        // Setup's part, if this is the answer that finishes setup.
+        let setup_fingerprint = if fingerprint::setup_has_finished(self.live.state()) {
+            None
+        } else {
+            FingerprintPart::setup(accepted.state())
+                .map(|part| serde_json::to_string(&part))
+                .transpose()
+                .map_err(SessionError::from)?
+        };
+        self.store_answer(&row, setup_fingerprint.as_deref())
+            .await?;
         Ok(self.live.commit(accepted))
+    }
+
+    /// Append `row` to the action log at the live prompt, and store
+    /// `setup_fingerprint` if there is one, in one transaction.
+    async fn store_answer(
+        &self,
+        row: &ActionRow,
+        setup_fingerprint: Option<&str>,
+    ) -> Result<(), SessionError> {
+        let mut tx = self.db.begin().await?;
+        let seq = self.live.prompt().0;
+        store::insert_action(&mut tx, &self.game_id, seq, row, db::unix_millis()).await?;
+        if let Some(fingerprint) = setup_fingerprint {
+            store::store_setup_fingerprint(&mut tx, &self.game_id, fingerprint).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// **Reassign** `investigator` to the member `to`, as `by` asks: the live
@@ -449,17 +482,19 @@ impl GameSession {
         Ok(self.live.commit_reassignment(reassigned))
     }
 
-    /// Rebuild a stored game against `registries`: re-run setup from its
-    /// creation inputs, check what setup decided against the stored setup
-    /// fingerprint, and replay its action log, running the replay checks on
-    /// each logged answer. Returns `None` if no game with `game_id` exists.
-    /// It is `read` followed by `rebuild`: both reads happen before setup
-    /// runs, and every check runs after them.
+    /// Rebuild a stored game against `registries`: start it again from its
+    /// creation inputs, check what Start decided against its part of the
+    /// stored setup fingerprint, and replay its action log, running the replay
+    /// checks on each logged answer. The answer that finishes the scenario's
+    /// setup has what setup decided checked against the other part. Returns
+    /// `None` if no game with `game_id` exists. It is `read` followed by
+    /// `rebuild`: every read happens before the game starts, and every check
+    /// runs after them.
     ///
     /// Each replayed answer overwrites `outcome`; with an empty log the
-    /// session is at setup's outcome, the mulligan prompt. Setup is re-run
+    /// session is at Start's outcome, the mulligan prompt. Start is re-run
     /// and every answer replayed, so a reloaded session carries the same
-    /// **event log** as when it was played: setup's batch, then each
+    /// **event log** as when it was played: Start's batch, then each
     /// answer's events under the header decided from the state and outcome
     /// before it. Nothing beyond the action rows is stored for it.
     ///
@@ -467,11 +502,12 @@ impl GameSession {
     ///
     /// - [`SessionError::Unresumable`] if the game exists but can't be
     ///   rebuilt as it was played: it was stored in another format version,
-    ///   it records no assignment, setup no longer runs from its inputs or
-    ///   decides differently, or a logged answer fails a replay check
+    ///   it records no assignment, it no longer starts from its inputs, Start
+    ///   or setup decides differently, or a logged answer fails a replay check
     ///   ([`ReplayFailure`]). Its rows are left untouched.
     /// - [`SessionError::Db`] if a query fails, or [`SessionError::Serde`] if
-    ///   a stored column or a logged answer fails to deserialize.
+    ///   a stored column or a logged answer fails to deserialize, or the game
+    ///   is past setup and stores no setup's part.
     pub async fn load(
         db: SqlitePool,
         registries: Registries,
@@ -517,8 +553,11 @@ impl GameSession {
     ///
     /// The checks run in this order, and the first to fail is reported:
     /// format version, the assignment, the deserialization of the stored
-    /// fingerprint and of the creation inputs, setup, the fingerprint
-    /// comparison, then each logged answer's deserialization and replay.
+    /// fingerprint's parts and of the creation inputs, Start, the comparison
+    /// of its part, then each logged answer's deserialization and replay. The
+    /// comparison of setup's part follows the replay checks of the answer that
+    /// finishes setup. Last, a game that stores setup's part must have reached
+    /// that answer.
     ///
     /// # Errors
     ///
@@ -548,16 +587,21 @@ impl GameSession {
         if assignment.is_empty() {
             return Err(unresumable(UnresumableReason::NoAssignment));
         }
-        let stored_fingerprint: SetupFingerprint = serde_json::from_str(&row.setup_fingerprint)?;
+        let stored_start: FingerprintPart = serde_json::from_str(&row.start_fingerprint)?;
+        let stored_setup: Option<FingerprintPart> = row
+            .setup_fingerprint
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?;
         let inputs: CreationInputs = serde_json::from_str(&row.inputs)?;
         let opened = open(registries, &inputs).map_err(|failure| {
-            unresumable(UnresumableReason::Setup(match failure {
+            unresumable(UnresumableReason::Start(match failure {
                 OpenFailure::Refused(refusal) => refusal.to_string(),
-                OpenFailure::Panicked(message) => format!("setup panicked: {message}"),
+                OpenFailure::Panicked(message) => format!("seating panicked: {message}"),
             }))
         })?;
         if let Some(mismatch) =
-            stored_fingerprint.first_difference(&SetupFingerprint::of(&opened.state))
+            stored_start.first_difference(&FingerprintPart::start(&opened.state))
         {
             return Err(unresumable(UnresumableReason::Fingerprint(mismatch)));
         }
@@ -574,6 +618,7 @@ impl GameSession {
             ))
         })?;
         let mut seq: u32 = 0;
+        let mut setup_finished = false;
         for action in actions {
             let answer: LoggedAnswer = serde_json::from_str(&action.answer)?;
             let draws = from_sql_integer(action.draws);
@@ -590,6 +635,23 @@ impl GameSession {
             state = result.state;
             outcome = result.outcome;
             seq += 1;
+            if setup_finished {
+                continue;
+            }
+            if let Some(now) = FingerprintPart::setup(&state) {
+                setup_finished = true;
+                let stored = stored_setup.as_ref().ok_or_else(|| {
+                    <serde_json::Error as serde::de::Error>::custom(
+                        "the game is past setup and stores no record of what setup decided",
+                    )
+                })?;
+                if let Some(mismatch) = stored.first_difference(&now) {
+                    return Err(unresumable(UnresumableReason::Fingerprint(mismatch)));
+                }
+            }
+        }
+        if stored_setup.is_some() && !setup_finished {
+            return Err(unresumable(UnresumableReason::SetupUnfinished));
         }
 
         Ok(Self {

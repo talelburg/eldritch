@@ -1,9 +1,9 @@
 //! Reconnect + restart resume: a game paused at an in-flight
 //! `AwaitingInput` is delivered to a reconnecting client (and rebuilt
-//! by re-running setup after a restart), and can be resolved over the wire.
+//! by starting it again after a restart), and can be resolved over the wire.
 //!
 //! These are acceptance tests: the mechanics fall out of the generic
-//! outcome handling (`load` starts from setup's outcome, replayed
+//! outcome handling (`load` starts from Start's outcome, replayed
 //! actions overwrite; `Hello`/`Applied` carry the outcome,
 //! `ResolveInput` is just another `Submit`). No new server code
 //! is needed — these prove the pieces compose.

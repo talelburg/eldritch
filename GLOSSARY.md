@@ -323,7 +323,7 @@ Moving an investigator, while the game is in progress, from the account that hol
 _Avoid_: Bare "reassign", which **Assign / Place** already uses for damage and horror. Always give it an investigator as its object: "reassign Wendy". Also avoid "transfer" and "kick".
 
 **Stored game**:
-What the server keeps of a game: its creation inputs, stored as one value (the scenario, the roster with complete decks, the lead, the RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged, the campaign record and the remaining weakness pool), and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0024). Never its state. Loading re-runs setup and replays the log, checking each step.
+What the server keeps of a game: its creation inputs, stored as one value (the scenario, the roster with complete decks, the lead, the RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged, the campaign record and the remaining weakness pool), and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0024), and the setup fingerprint it is checked against. Never its state. Loading starts the game again from the inputs and replays the log, which runs the scenario's setup where it ran before, checking each step.
 _Avoid_: "Save" or "snapshot" for it. A saved state is exactly what a stored game isn't, and **Snapshot** already names the vendored card data.
 
 **Live game**:
@@ -335,15 +335,15 @@ The place in a game's action log that the next answer will occupy. It names the 
 _Avoid_: "Resume token" (the engine kept a placeholder by that name that nothing read). Also avoid "prompt id", which reads as something the engine assigns. And avoid "turn", which is a game concept.
 
 **Event log**:
-What every account is shown of a game's play: setup's events, then one batch per applied answer, naming who answered, what they answered, and the events it caused. The live game rebuilds it when it loads a stored game, and sends all of it to every connection that attaches; it is never stored itself.
+What every account is shown of a game's play: Start's events, then one batch per applied answer, naming who answered, what they answered, and the events it caused. The scenario's setup is in the batch of the answer that ran it. The live game rebuilds it when it loads a stored game, and sends all of it to every connection that attaches; it is never stored itself.
 _Avoid_: "Action log" for it, which is the stored answers it is rebuilt from. Also avoid "history".
 
 **Setup fingerprint**:
-The record, made when a game is created, of what setup decided: every hand, every deck's order, the encounter deck's order and the chaos bag, as card codes. A load whose re-run setup decides differently fails.
-_Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what setup produced from it.
+The record of what was decided before round 1, as card codes and counts, in two parts. **Start's part**, stored when the game is created, holds every hand, every deck's order, the weaknesses set aside and the chaos bag. **Setup's part**, stored with the answer that finishes the scenario's setup, holds everything then on the table: every zone's cards, where everyone stands, the chaos bag and the tokens on cards. A load that decides either differently fails.
+_Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what Start and setup produced from it.
 
 **Unresumable game**:
-A stored game whose load fails: an unknown format version, no recorded assignment, a setup that no longer runs from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
+A stored game whose load fails: an unknown format version, no recorded assignment, a game that no longer starts from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
 _Avoid_: "Corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:

@@ -26,7 +26,8 @@ pub struct LogBatch {
 }
 
 impl LogBatch {
-    /// The event log's first batch: the `events` scenario setup emitted.
+    /// The event log's first batch: the `events` Start emitted. Those of the
+    /// scenario's setup are in the batch of the answer that ran it.
     #[must_use]
     pub fn setup(events: Vec<Event>) -> Self {
         Self {
@@ -48,11 +49,11 @@ impl LogBatch {
     }
 }
 
-/// What caused a [`LogBatch`]: setup, or an answer.
+/// What caused a [`LogBatch`]: Start, or an answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BatchHeader {
-    /// Scenario setup.
+    /// Start: seating, trauma and the opening hands.
     Setup,
     /// An answer `by` gave to a prompt.
     Answer {

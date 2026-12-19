@@ -223,7 +223,7 @@ pub(crate) fn unresumable_status(summary: &UnresumableSummary) -> String {
             replay_words(cause)
         ),
         UnresumableCause::Fingerprint => "Setup now deals differently".to_owned(),
-        UnresumableCause::Setup(message) => format!("Setup no longer runs: {message}"),
+        UnresumableCause::Start(message) => format!("The game no longer starts: {message}"),
         UnresumableCause::Version | UnresumableCause::NoAssignment => {
             "Stored by an older version of the server".to_owned()
         }

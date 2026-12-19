@@ -90,6 +90,12 @@ impl Accepted {
     pub fn draws(&self) -> u64 {
         self.draws
     }
+
+    /// The game after the answer applied.
+    #[must_use]
+    pub fn state(&self) -> &GameState {
+        &self.state
+    }
 }
 
 /// A **reassignment** [`LiveGame::reassign`] accepted: what a host stores,

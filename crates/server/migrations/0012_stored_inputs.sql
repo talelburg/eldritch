@@ -23,6 +23,10 @@ CREATE TABLE games (
     -- JSON of the creation inputs. Read it in Rust, never with json_extract:
     -- the seed in it is a u64, and SQLite gives one past i64 as a REAL.
     inputs            TEXT NOT NULL,
-    setup_fingerprint TEXT NOT NULL,   -- JSON of card codes
+    -- The setup fingerprint's two parts, each JSON of card codes and counts:
+    -- what Start decided, and what the scenario's setup decided, which the
+    -- answer that finishes setup stores. NULL until then.
+    start_fingerprint TEXT NOT NULL,
+    setup_fingerprint TEXT,
     created_at        INTEGER NOT NULL -- unix millis
 );

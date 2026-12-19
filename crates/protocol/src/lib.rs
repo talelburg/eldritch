@@ -655,10 +655,10 @@ pub enum UnresumableCause {
     Version,
     /// It records no assignment, so nobody holds its investigators.
     NoAssignment,
-    /// Setup no longer runs from its stored inputs, for this reason.
-    Setup(String),
-    /// Setup runs, but now decides something different from what it decided
-    /// when the game was created.
+    /// It no longer starts from its stored inputs, for this reason.
+    Start(String),
+    /// Start or the scenario's setup runs, but now decides something different
+    /// from what it decided when the game was played.
     Fingerprint,
     /// A logged answer no longer replays.
     Replay {

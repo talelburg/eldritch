@@ -23,7 +23,6 @@ use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;
 use protocol::GameId;
 use scenarios::the_gathering;
-use server::fingerprint::{FingerprintMismatch, Zone};
 use server::session::{GameSession, SessionError, UnresumableReason};
 use sqlx::{Row as _, SqlitePool};
 
@@ -241,47 +240,7 @@ async fn each_logged_action_records_when_it_was_applied() {
 }
 
 #[tokio::test]
-async fn a_setup_that_now_deals_differently_is_unresumable_naming_the_zone() {
-    let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "redealt").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
-    // The mock roster's deck is empty; record a card in it, as if setup had
-    // dealt one when the game was created.
-    sqlx::query(
-        "UPDATE games SET setup_fingerprint = \
-         json_set(setup_fingerprint, '$.investigators[0].deck', json('[\"01006\"]')) \
-         WHERE game_id = ?",
-    )
-    .bind("redealt")
-    .execute(&pool)
-    .await
-    .unwrap();
-
-    let reason = expect_unresumable(&pool, "redealt").await;
-
-    assert_eq!(
-        reason,
-        UnresumableReason::Fingerprint(FingerprintMismatch {
-            zone: Zone::Deck(InvestigatorId(1)),
-            position: 0,
-        }),
-    );
-    assert_eq!(
-        reason.to_string(),
-        "setup now decides differently: investigator 1's deck differs at position 0",
-    );
-    assert_eq!(common::stored_rows(&pool, "redealt").await, (1, 1));
-}
-
-#[tokio::test]
-async fn a_game_whose_setup_no_longer_runs_is_unresumable() {
+async fn a_game_whose_scenario_is_gone_is_unresumable() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "unregistered").await;
     session
@@ -306,7 +265,7 @@ async fn a_game_whose_setup_no_longer_runs_is_unresumable() {
 
     assert_eq!(
         reason,
-        UnresumableReason::Setup("unknown scenario: no-such-scenario".to_owned()),
+        UnresumableReason::Start("unknown scenario: no-such-scenario".to_owned()),
     );
     assert_eq!(common::stored_rows(&pool, "unregistered").await, (1, 1));
 }

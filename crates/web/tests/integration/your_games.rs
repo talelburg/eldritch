@@ -377,7 +377,7 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
         stale(
             "g-6",
             4_000,
-            UnresumableCause::Setup("unknown scenario: the-gathering".to_string()),
+            UnresumableCause::Start("unknown scenario: the-gathering".to_string()),
         ),
         stale("g-7", 3_000, UnresumableCause::Version),
         stale("g-8", 2_000, UnresumableCause::NoAssignment),
@@ -393,7 +393,7 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
             "Stopped at action 5 of 340: this build crashes on that answer",
             "Stopped at action 4 of 340: the shuffle now comes out differently",
             "Setup now deals differently",
-            "Setup no longer runs: unknown scenario: the-gathering",
+            "The game no longer starts: unknown scenario: the-gathering",
             "Stored by an older version of the server",
             "Stored by an older version of the server",
         ]

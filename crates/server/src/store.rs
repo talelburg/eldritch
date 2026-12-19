@@ -9,8 +9,8 @@ use protocol::{AccountId, Assignment, GameId};
 use sqlx::{Error, SqliteConnection, SqlitePool};
 
 /// What a `games` row holds to rebuild its game: the creation inputs as
-/// one JSON value, the record of what setup decided, and the account that
-/// created it. No serialized engine state (ADR 0022), and not who holds each
+/// one JSON value, the two parts of the record of what was decided from them,
+/// and the account that created it. No serialized engine state (ADR 0022), and not who holds each
 /// investigator, which is stored beside it (ADR 0024). The row's
 /// `created_build` and `created_at` are written beside it, and
 /// [`started_games_of`] reads both back: `created_at` as a game's last
@@ -23,8 +23,11 @@ pub(crate) struct GameRow {
     pub(crate) creator: AccountId,
     /// JSON of the creation inputs.
     pub(crate) inputs: String,
-    /// JSON of the setup fingerprint.
-    pub(crate) setup_fingerprint: String,
+    /// JSON of the setup fingerprint's first part, what Start decided.
+    pub(crate) start_fingerprint: String,
+    /// JSON of its second part, what the scenario's setup decided: `None`
+    /// until an answer finishes setup.
+    pub(crate) setup_fingerprint: Option<String>,
 }
 
 /// Insert a new game's row, created by build `created_build` at `created_at`
@@ -38,13 +41,14 @@ pub(crate) async fn insert_game(
 ) -> Result<(), Error> {
     sqlx::query(
         "INSERT INTO games (game_id, format_version, created_build, creator, inputs, \
-         setup_fingerprint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+         start_fingerprint, setup_fingerprint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(game_id.as_str())
     .bind(row.format_version)
     .bind(created_build)
     .bind(row.creator.0)
     .bind(&row.inputs)
+    .bind(&row.start_fingerprint)
     .bind(&row.setup_fingerprint)
     .bind(created_at)
     .execute(db)
@@ -170,7 +174,7 @@ pub(crate) struct ActionRow {
 
 /// Append one action row at `seq` for a game, applied at `at` (unix millis).
 pub(crate) async fn insert_action(
-    db: &SqlitePool,
+    db: &mut SqliteConnection,
     game_id: &GameId,
     seq: i64,
     row: &ActionRow,
@@ -185,6 +189,25 @@ pub(crate) async fn insert_action(
         .execute(db)
         .await?;
     Ok(())
+}
+
+/// Store `fingerprint`, JSON of what the scenario's setup decided, on the row
+/// of the game `game_id`, which must already be inserted.
+pub(crate) async fn store_setup_fingerprint(
+    db: &mut SqliteConnection,
+    game_id: &GameId,
+    fingerprint: &str,
+) -> Result<(), Error> {
+    let updated = sqlx::query("UPDATE games SET setup_fingerprint = ? WHERE game_id = ?")
+        .bind(fingerprint)
+        .bind(game_id.as_str())
+        .execute(db)
+        .await?;
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(Error::RowNotFound)
+    }
 }
 
 /// A started game an account is a member of, as "Your games" lists it.
@@ -240,21 +263,23 @@ pub(crate) async fn started_games_of(
 }
 
 /// The columns [`load_game`] selects, in order.
-type GameColumns = (i64, i64, String, String);
+type GameColumns = (i64, i64, String, String, Option<String>);
 
 /// Fetch a game's row, or `None`.
 pub(crate) async fn load_game(db: &SqlitePool, game_id: &GameId) -> Result<Option<GameRow>, Error> {
     let row: Option<GameColumns> = sqlx::query_as(
-        "SELECT format_version, creator, inputs, setup_fingerprint FROM games WHERE game_id = ?",
+        "SELECT format_version, creator, inputs, start_fingerprint, setup_fingerprint \
+         FROM games WHERE game_id = ?",
     )
     .bind(game_id.as_str())
     .fetch_optional(db)
     .await?;
     Ok(row.map(
-        |(format_version, creator, inputs, setup_fingerprint)| GameRow {
+        |(format_version, creator, inputs, start_fingerprint, setup_fingerprint)| GameRow {
             format_version,
             creator: AccountId(creator),
             inputs,
+            start_fingerprint,
             setup_fingerprint,
         },
     ))
