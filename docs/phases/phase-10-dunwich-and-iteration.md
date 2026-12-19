@@ -20,8 +20,12 @@ Full Core + Dunwich coverage; ongoing polish.
 | — | [#673](https://github.com/talelburg/eldritch/issues/673) — base-value replacement (Duke 02014, Strange Solution 02263/02264) | ⏳ unblocked by ADR 0005 |
 | — | [#821](https://github.com/talelburg/eldritch/issues/821) — a constant `Restrict` cannot carry a condition, so every conditional movement block is inexpressible (the Train Car and Engine Car backs, 02167–02177) | ⏳ needs-design |
 | — | [#577](https://github.com/talelburg/eldritch/issues/577) — play-cost representation conflates X cost, no cost and negatives (02010) | ⏳ |
-| — | [#1026](https://github.com/talelburg/eldritch/issues/1026) — a simultaneous `ForEach`: choices in player order, one resolution moment (Dynamite Blast) | ⏳ |
 | — | [#1087](https://github.com/talelburg/eldritch/issues/1087) — enemy engagement as a settle check, not a trigger list (Aloof) | ⏳ |
+| — | [#574](https://github.com/talelburg/eldritch/issues/574) — enemy fight/evade `—` ingested as 0 (Yog-Sothoth 02323) | ⏳ |
+| — | [#579](https://github.com/talelburg/eldritch/issues/579) — the rest of the corpus ingestion-gaps umbrella | ⏳ |
+| — | [#648](https://github.com/talelburg/eldritch/issues/648) — a victory-point card that is neither an enemy nor a location | ⏳ |
+| — | [#1133](https://github.com/talelburg/eldritch/issues/1133) — Amnesia 01096 with two weaknesses in hand (a rules call) | ⏳ |
+| — | [#1691](https://github.com/talelburg/eldritch/issues/1691) — vendor the Dunwich Legacy campaign guide, before the phase is scoped | ⏳ |
 
 ## Open questions
 

@@ -22,7 +22,7 @@ When starting work on a new issue, read the relevant phase doc first. It's faste
 | 7 | The Gathering | ✅ closed | [phase-7-the-gathering.md](phase-7-the-gathering.md) |
 | 7.5 | Investigator breadth | ✅ closed | [phase-7.5-investigator-breadth.md](phase-7.5-investigator-breadth.md) |
 | 8 | Multiplayer + auth | ✅ closed | [phase-8-multiplayer-and-auth.md](phase-8-multiplayer-and-auth.md) |
-| 9 | Campaign + Night of the Zealot | ⏳ planned | [phase-9-campaign-and-night-of-the-zealot.md](phase-9-campaign-and-night-of-the-zealot.md) |
+| 9 | Campaign + Night of the Zealot | 🟡 in progress | [phase-9-campaign-and-night-of-the-zealot.md](phase-9-campaign-and-night-of-the-zealot.md) |
 | 10 | Dunwich + iteration | ⏳ planned | [phase-10-dunwich-and-iteration.md](phase-10-dunwich-and-iteration.md) |
 
 **7.5 is a decimal on purpose.** Renumbering 8, 9 and 10 — plus every

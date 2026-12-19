@@ -2,7 +2,7 @@
 
 The standing product, legal, and hosting posture. `CLAUDE.md` covers how the code is built; this covers what the project *is*, which is what makes a decision here expensive to reverse.
 
-Everything below was settled during the 2026-05 strategy phase and has held since. Proposing something that crosses one of these is fine — noticing that it crosses one is the point.
+Everything below was settled during the 2026-05 strategy phase and has held since, unless it carries a later date. The import rules were reworked on 2026-12-19, when phase 9 was planned. Proposing something that crosses one of these is fine — noticing that it crosses one is the point.
 
 ## A full rules engine, not a virtual tabletop
 
@@ -39,13 +39,23 @@ The smallest thing that works: one small VM ($5–10/month), set up as [`deploy.
 
 Auth is **invite-only** — GitHub or Google OAuth against a hand-maintained email allowlist. No signup flow, no password reset, no email verification, no abuse handling. Those are the first things to build if scope ever expands, and deliberately the first things skipped until then.
 
+## Every game belongs to a campaign
+
+There is no standalone play, The Gathering included. Someone who only wants one scenario starts a campaign and stops after it. Settled on 2026-12-19, before any campaign code: a standalone game would need its own lobby, its own link and choices for scenarios nobody played, for a group that plays campaigns.
+
 ## Decks are imported, not built
 
-**Don't build a deckbuilder.** Deckbuilding rules — class restrictions, level caps, taboo, customizable cards, parallel investigators — are [arkham.build](https://arkham.build)'s problem, and the group already uses it.
+**Don't build a deckbuilder.** Deckbuilding rules, such as class restrictions, level caps, customizable cards and parallel investigators, are [arkham.build](https://arkham.build)'s problem, and the group already uses it.
 
-Eldritch imports a deck by URL, validates that **every card in it has an implementation** (this is where the playability bar is enforced), and stores a snapshot. From import onward **Eldritch's snapshot is canonical**: story modifications — Lita joining, a story weakness added — are applied to it directly and never round-tripped back out. Between scenarios players re-import an updated URL, and Eldritch diffs it against the old deck plus its persistent story modifications.
+**arkham.build is the only import source**, by link or by its exported JSON. It also serves ArkhamDB's published decklists, so importing from ArkhamDB directly isn't needed. There are no default decks: whoever doesn't want to build one imports an existing one.
 
-**XP costs are not validated.** Players are trusted to upgrade honestly, exactly as at a physical table. An audience-and-scale decision, not an oversight.
+**Import checks that every card has an implementation, and nothing else refuses a deck.** This is where the playability bar is enforced. The legality problem arkham.build reports about a deck is shown as a warning, as are decks on different taboo lists.
+
+**Taboo lists are played.** A deck on a taboo list gets the taboo text of its cards, so implementing a card means implementing every taboo version of its text.
+
+**The campaign keeps the list as imported, and beside it every weakness and earned card.** A re-import replaces the ordinary cards only, so Lita or a drawn weakness stays whatever the new list says. Nothing is pushed back to arkham.build.
+
+**XP costs are not validated, and unspent experience is not tracked.** Players are trusted to upgrade honestly, exactly as at a physical table, and arkham.build's upgrade already carries the leftover. Eldritch shows what each scenario earned. An audience-and-scale decision, not an oversight.
 
 ## The frontend has an exit ramp; the engine doesn't
 

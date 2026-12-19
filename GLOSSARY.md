@@ -216,6 +216,26 @@ _Avoid_: Bare "prey tie" when you mean the engagement case: a hunter's choice of
 The clockwise order the investigators sit in around the table. It is fixed at creation and never rotates, and it includes eliminated investigators. **Player order** is derived from it: `glossary/In_Player_Order.md` says *"the lead investigator performs his or her part of the sequence first, followed by the other players in clockwise order"*, and the clockwise part of that is the seating.
 _Avoid_: "Turn order". The seating is not the order turns are taken in: the lead chooses who takes each Investigation turn. Bare "seating" means the order. Name the act of placing the investigators at creation as an act instead: "seating the investigators", or `seat_and_open`.
 
+**Campaign log**:
+What a campaign has recorded: notes, and named lists of cards. Night of the Zealot's lists are "Cultists We Interrogated" and "Cultists Who Got Away". An entry is the printed phrase, *"recorded as it appears, without alteration"* (`data/official-faq/Definitions_and_Terms.md`). A crossed-out note is kept and marked, and asking whether it is recorded answers no: *"the crossed-off note is ignored for the remainder of the campaign"* (the **Campaign guide**).
+_Avoid_: The bare "log", which already means the event log or the action log. Also avoid it for an investigator's trauma and experience: the printed sheet has boxes for them, but here they are kept per investigator, beside the log.
+
+**Trauma**:
+Lasting harm an investigator carries through a campaign, physical or mental. It is **starting harm**: *"For each physical trauma an investigator has, that investigator begins each subsequent scenario in the campaign with 1 damage"*, and mental trauma is the same with horror (`glossary/Campaign_Play.md`). Trauma equal to the printed health or sanity kills the investigator or drives them insane.
+_Avoid_: Reading it as a lower maximum. Roland with 1 mental trauma still has 5 sanity, with 1 horror on him, and it can be healed during the scenario. Also avoid "dealt" for it at setup: it is placed, so nothing reacts to it.
+
+**Experience**:
+What an investigator earns from a scenario, to buy cards with: the victory display's total, plus or minus what a resolution or a card adds. Eldritch records what each scenario earned. What is unspent is arkham.build's to track.
+_Avoid_: "XP" for both that and a card's level. A card's **cost in experience** is printed on it, and an investigator's experience is earned.
+
+**Story asset**:
+A card an investigator earns during a campaign rather than buys, such as Lita Chantler 01117. It stays in the deck without counting toward its size. An earned weakness is kept the same way, and **earned card** covers both.
+_Avoid_: Expecting the decklist to say so: a list from arkham.build can hold Lita with nothing marking her as earned, so the campaign's own record is what counts.
+
+**Difficulty (campaign)**:
+Easy, Standard, Hard or Expert, chosen once and kept *"for the duration of the campaign"* (the **Campaign guide**). It sets the starting chaos bag and which face of each scenario's reference card is used.
+_Avoid_: The bare word beside a skill test, whose difficulty is the number to reach. Say "the campaign's difficulty" or "the test's difficulty" where both could be meant.
+
 ## Project vocabulary
 
 **Project phase**:
@@ -254,32 +274,48 @@ _Avoid_: "Warning", which is a message somebody has to be running the pipeline t
 The ArkhamDB code that identifies a printed card, such as `01030` for Magnifying Glass: the pack's two digits followed by the card's number in that pack. It names the card's definition, never one copy of it. Two Machetes in play share a code and are told apart by their card instances.
 _Avoid_: "Card id", which reads as one copy of a card (a card instance). Also avoid "card number" for the whole code: that is only the part printed on the card.
 
+**Taboo version**:
+A printed card with the text a taboo list gives it, as its own card with its own code and the printed card's name and picture. A deck on that list is seated with it. In Core only Elusive 01050 and Dr. Milan Christopher 01033 have one.
+_Avoid_: Applying it to a change of experience cost, which has no version of its own: costs aren't validated.
+
 **Default deck**:
-The deck Start seats a pick with when the player brings none of their own: printed signatures plus a 30-card deck, legal under that investigator's deckbuilding requirements, and one basic weakness **fixed in the list** where the requirements say *"1 random basic weakness"*, as the 2016 Learn to Play's decks do. One per investigator the lobby's pool offers. Decklist import (phase 9) is what supersedes it.
+The deck Start seats a pick with when the player brings none of their own: printed signatures plus a 30-card deck, legal under that investigator's deckbuilding requirements, and one basic weakness **fixed in the list** where the requirements say *"1 random basic weakness"*, as the 2016 Learn to Play's decks do. One per investigator the lobby's pool offers. Decklist import replaces them, and #1662 deletes both the default decks and this entry.
 _Avoid_: "Starter deck", which names two other things. The 2016 Learn to Play's *"Investigator Starter Decks"* sidebar is what all five default decks are **inspired by**, not the concept (it gives only Roland's and Wendy's, and ours change Roland's), and **Investigator Starter Decks** are also an FFG product line (Nathaniel Cho, Harvey Walters, …; `data/official-faq/Starter_Deck_Product_Icons.md`), which decklist import will someday have to name without colliding. Also avoid "scaffold deck" for it: that was the non-legal placeholder it replaced. And avoid "seeded weakness" for the fixed one: the *random* draw is the seeded one (it reads the game's seeded RNG). Say **fixed weakness** vs **random basic weakness**; a pick offers both.
 
 **Account**:
 A person's identity on the server: an allowlist entry with a stable id, a display name the host sets, and one or more emails. Any sign-in whose provider-verified email matches the entry is that account, through GitHub or Google alike. It outlives any game. In a game, each investigator is **assigned to** exactly one account, and one account may hold several investigators: a solo game is one account holding two. Control follows the account, so every machine and tab signed in as it answers its investigators' prompts. The engine never sees an account. A prompt names an investigator (ADR 0019), and the server maps that investigator to an account.
 _Avoid_: "Player" for an account. The rules' player is the person behind one investigator (`glossary/Lead_Investigator.md` speaks of *"the remaining players"*), and an account holding two investigators is two players to the rules. Also avoid "seat": **Seating** is the clockwise order of investigators, not a slot an account claims. And avoid "user", which says nothing about the allowlist.
 
+**Campaign**:
+A group's playthrough of the scenarios in order, and what a link opens. It has members, a creator, its investigators and their decks, a difficulty, and the record carried from one scenario to the next. Each scenario played is an ordinary **game** under it. Every game belongs to one; there is no standalone play. Built by #1661: until then a game stands alone, with its own link and lobby.
+_Avoid_: "Game" for it, which is one play of one scenario. "Session" too.
+
 **Lobby**:
-A game before it starts. Creating a game picks the scenario and yields a link. Each **member** adds and removes their own investigators, a pick already taken is refused (Appendix III step 1: *"Each player chooses a different investigator"*), and the **creator** orders the seating, picks the lead and presses Start. Start seats the roster and freezes it. Nobody joins as a new investigator after that, though the creator, or the account holding an investigator, can reassign it to another member mid-game.
+A game before it starts. Creating a game picks the scenario and yields a link. Each **member** adds and removes their own investigators, a pick already taken is refused (Appendix III step 1: *"Each player chooses a different investigator"*), and the **creator** orders the seating, picks the lead and presses Start. Start seats the roster and freezes it. Nobody joins as a new investigator after that, though the creator, or the account holding an investigator, can reassign it to another member mid-game. **#1661 changes this:** a campaign has one lobby, once, before it begins. It shares the link, gathers investigators and their decks, and sets the difficulty, and **Begin campaign** ends it. Seating, the lead and Start move to the **campaign page**. This note then replaces the entry.
 _Avoid_: "Table", which is the in-game board each account sees. "Session" too, which is the sign-in session and `GameSession`'s live game. A play of a scenario is a **game**. And "group": there is no persistent set of friends. Who you play with is whoever is a member of your games.
 
+**Campaign page**:
+Where a campaign is between Begin campaign and its end, whenever no game is being played: what the last scenario did, the next one with what it still waits for, and a row per investigator. Decks are updated, investigators sit out, join or change hands, and Lita is taken or declined here, through commands rather than prompts. Comes with #1661 and #1664.
+_Avoid_: "Lobby", which is over once the campaign begins.
+
+**Ready**:
+An investigator's holder saying their deck is settled for the next scenario. Importing a deck takes it back. Begin campaign and Start wait until every investigator playing is ready. Comes with #1664.
+_Avoid_: Reading it as a rules term: a card in play that isn't exhausted is also **ready**.
+
 **Pick**:
-An investigator a member has taken in a lobby, with its default deck and whether its basic weakness is fixed or random. It belongs to the member who took it, and only they can give it up. At Start the picks, in seating order, become the game's investigators, and each pick's member becomes the account assigned to that investigator.
+An investigator a member has taken in a lobby, with its default deck and whether its basic weakness is fixed or random. It belongs to the member who took it, and only they can give it up. At Start the picks, in seating order, become the game's investigators, and each pick's member becomes the account assigned to that investigator. **#1661 and #1662 change this:** a pick is an investigator not yet used in the campaign, made by importing a deck for them, and only its member can give it up. Once the investigator has played, the creator can hand them to someone else too. This note then replaces the entry.
 _Avoid_: "Seat" for a pick, which **Seating** and **Account** both rule out. "Claim" too.
 
 **Creator**:
-The account that created a game. Only the creator orders the seating, picks the lead investigator, presses Start, removes a member from the lobby, and deletes the game. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed.
+The account that created a game. Only the creator orders the seating, picks the lead investigator, presses Start, removes a member from the lobby, and deletes the game. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. **#1661 changes this:** the creator is a campaign's, also presses Begin campaign and End campaign and abandons an unfinished game, and can hand the role to another member (#1664).
 _Avoid_: "Host", which already names whoever runs the server and keeps the allowlist. And avoid "owner": the creator holds an investigator only by assignment, never by virtue of creating.
 
 **Member**:
-An account that has opened a game's link; the link is the invitation, and the allowlist is the only gate. Membership is recorded separately from assignment, so "your games" lists every game you're a member of. A member holding no investigator is a read-only **viewer**.
+An account that has opened a game's link; the link is the invitation, and the allowlist is the only gate. Membership is recorded separately from assignment, so "your games" lists every game you're a member of. A member holding no investigator is a read-only **viewer**. **#1661 changes this:** membership is of a campaign, gained by opening its link, and covers every game in it.
 _Avoid_: Reading membership as control. A member answers prompts only for investigators assigned to them.
 
 **Reassignment**:
-Moving an investigator, while the game is in progress, from the account that holds it to another member. The creator or the current holder does it, and it takes effect at once, so the new holder answers the prompt that is already waiting. It changes who answers, never what happens in the game. Leaving or being removed applies only in the lobby. After Start, an account steps away by reassigning its investigators and stays a member.
+Moving an investigator, while the game is in progress, from the account that holds it to another member. The creator or the current holder does it, and it takes effect at once, so the new holder answers the prompt that is already waiting. It changes who answers, never what happens in the game. Leaving or being removed applies only in the lobby. After Start, an account steps away by reassigning its investigators and stays a member. **#1664 widens this** to a campaign between scenarios, by the same rule.
 _Avoid_: Bare "reassign", which **Assign / Place** already uses for damage and horror. Always give it an investigator as its object: "reassign Wendy". Also avoid "transfer" and "kick".
 
 **Stored game**:
@@ -303,11 +339,11 @@ The record, made when a game is created, of what setup decided: every hand, ever
 _Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what setup produced from it.
 
 **Unresumable game**:
-A stored game whose load fails: an unknown format version, no recorded assignment, a setup that no longer runs from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it.
+A stored game whose load fails: an unknown format version, no recorded assignment, a setup that no longer runs from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
 _Avoid_: "Corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:
-A game whose scenario reached an ending and finished resolving it, "No resolution reached" included. Nothing in it waits on anyone, so opening it shows its final board with nothing to answer.
+A game whose scenario reached an ending and finished resolving it, "No resolution reached" included. Nothing in it waits on anyone, so opening it shows its final board with nothing to answer. **#1671 changes this:** a finished game's board can't be opened again. The campaign's page tells what happened in it, and only the players connected as it ends can still look at the board.
 _Avoid_: "Won" or "lost", which are a standalone-mode reading of the ending, not whether the game is over. Also avoid "ended" for a game still resolving its ending: it has an ending but isn't finished.
 
 ## UI vocabulary
