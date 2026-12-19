@@ -66,12 +66,17 @@ main{flex:1 1 auto;min-height:0;position:relative;display:flex;flex-direction:co
 /* switcher */
 .sw{position:fixed;bottom:.5rem;left:50%;transform:translateX(-50%);z-index:99;background:#f5f5f5;color:#111;border-radius:2rem;padding:.3rem .8rem;display:flex;gap:.55rem;align-items:center;font:13px system-ui;box-shadow:0 3px 16px #000;white-space:nowrap}
 .sw button,.sw select{font:13px system-ui;color:#111;background:#ddd;border:0;border-radius:1rem;padding:.25rem .6rem;color-scheme:light}.sw button.on{background:#222;color:#fff}
+.th{position:relative;display:inline-block}.th>img.s{height:5.4rem;border-radius:4px;display:block;box-shadow:var(--card-shadow)}
+.th>img.b{display:none;position:fixed;height:24rem;border-radius:12px;z-index:80;top:22%;left:40%;box-shadow:0 8px 40px #000}.th:hover>img.b{display:block}
+.guide li{margin:.3rem 0}.happened{border-top:1px solid var(--accent-line);margin-top:.8rem;padding-top:.6rem}
+.roadD{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-bottom:.8rem}.roadD .next{border-color:var(--accent);background:var(--prompt-bg)}
+.hubD{flex:1 1 auto;min-height:0;overflow:auto}.irow.d{grid-template-columns:4.6rem 13rem 1fr auto}
 </style></head><body><div id="app" style="display:contents"></div>
 <script>
 const q=new URLSearchParams(location.search);
-const V={A:'The log sheet',B:'One step at a time',C:'The road'};
+const V={A:'The log sheet',B:'One step at a time',C:'The road',D:'Merged, round 2'};
 const S={1:'The Gathering ends (R1)',2:'Campaign page, right after',3:'Updating a deck',4:'A week later',5:'After R3: everyone died',6:'Before scenario 1',7:'Opening hands, no map yet',8:'The introduction',9:'Campaign log during a game'};
-let v=V[q.get('variant')]?q.get('variant'):'A', as=q.get('as')==='sam'?'sam':'tal', s=+q.get('s')||1, st;
+let v=V[q.get('variant')]?q.get('variant'):'D', as=q.get('as')==='sam'?'sam':'tal', s=+q.get('s')||1, st;
 const N={tal:'Tal',sam:'Sam',alex:'Alex'};
 const R1=`You nod and allow the red-haired woman to set the walls and floor of your house ablaze. The fire spreads quickly, and you run out the front door to avoid being caught in the inferno. From the sidewalk, you watch as everything you own is consumed by the flames. “Come with me,” the woman says. “You must be told of the threat that lurks below. Alone, we are surely doomed…but together, we can stop it.”`;
 const R3=`You run to the hallway to try to find a way to escape the house, but the burning-hot barrier still blocks your path. Trapped, the horde of feral creatures that have invaded your home close in, and you have nowhere to run.`;
@@ -172,10 +177,37 @@ function pageC(){
    <div class="irow" style="display:block;border-style:dashed"><div class="row"><b>Add an investigator</b><span class="sm mut">Not used yet: ${pool()}</span><span class="right"></span><button onclick="go('deck')">Import a deck…</button></div></div></div>
    <div class="box"><h3>Campaign log</h3>${notes()}</div></div></main>`;
 }
+/* ---------- D: round 2, merged from the first verdict ---------- */
+const thumb=c=>`<span class="th"><img class="s" src="${img(c)}"><img class="b" src="${img(c)}"></span>`;
+const WK={Paranoia:'01097',Amnesia:'01096',Haunted:'01098',Hypochondria:'01100'};
+const XP='Each investigator earns experience equal to the Victory X value of each card in the victory display (remember to add eligible locations to the victory display). Each investigator earns 2 bonus experience as he or she gains insight into the hidden world of the Mythos.';
+const GUIDE={1:['In your Campaign Log, record that your house has burned to the ground.','The lead investigator earns the Lita Chantler card and may include it in his or her deck. This card does not count toward that investigator’s deck size.','The lead investigator suffers 1 mental trauma from watching his or her home become a smoldering ruin.',XP],
+ 3:['In your Campaign Log, record that Lita was forced to find others to help her cause.','In your Campaign Log, record that your house is still standing.','In your Campaign Log, record that the Ghoul Priest is still alive.','Each investigator who has not resigned is killed. If there are not enough investigators to continue the campaign, the campaign is over and the players lose. Otherwise, advance to the next scenario. (Each player whose investigator has been killed must choose a new investigator from the pool of available investigators. Refer to page 13 of the Rules Reference for the full rules on killed investigators.)','If the lead investigator was killed, choose an investigator to earn the Lita Chantler card. That investigator may include this card in his or her deck. It does not count toward that investigator’s deck size.']};
+const SETUP=['Gather all cards from the following encounter sets: The Midnight Masks, Chilling Cold, Nightgaunts, Dark Cult, and Locked Doors.','Set the Cult of Umôrdhoth encounter set aside as a separate “Cultist deck,” and shuffle it.','Choose one of the two Downtown locations and one of the two Southside locations at random and put them into play. Remove the other versions of Downtown and Southside from the game. Then, put the Northside, Easttown, Rivertown, St. Mary’s Hospital, Graveyard, Miskatonic University, and Your House locations into play.','Based on the number of players in the game:<ul><li>If there is exactly 1 player in the game, no changes are made.</li><li>If there are exactly 2 players in the game, search the gathered encounter sets for 1 copy of Acolyte and spawn it at Southside.</li><li>If there are exactly 3 players in the game, search the gathered encounter sets for 2 copies of Acolyte. Spawn 1 at Southside and 1 at Downtown.</li><li>If there are exactly 4 players in the game, search the gathered encounter sets for 3 copies of Acolyte. Spawn 1 at Southside, 1 at Downtown, and 1 at the Graveyard.</li></ul>','Check Campaign Log. If your house has burned to the ground: Remove Your House from the game. Each investigator begins play at Rivertown.','Check Campaign Log. If your house is still standing: Each investigator begins play at Your House.','Shuffle the remainder of the encounter cards to form the encounter deck.','Check Campaign Log. If the Ghoul Priest is still alive: Shuffle it into the encounter deck.'];
+const SUM=()=>st.r===3?['Campaign log: Lita was forced to find others to help her cause.','Campaign log: Your house is still standing.','Campaign log: The Ghoul Priest is still alive.','<span class="bad">Killed: Roland Banks, Daisy Walker.</span>']:['Campaign log: Your house has burned to the ground.','Roland Banks: 1 mental trauma.','Experience: 6 each (Ghoul Priest 2, Attic 1, Cellar 1, bonus 2).'];
+const happened=l=>`<div class="happened"><div class="lbl">What happened</div><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+const resultD=()=>`<div class="lbl">The Gathering</div><h2>Resolution ${st.r}</h2><p class="story">${storyTxt()}</p><ul class="guide">${GUIDE[st.r].map(l=>`<li>${l}</li>`).join('')}</ul>${happened(SUM())}`;
+const introD=()=>`${intro()}<h3 style="margin-top:.8rem">Setup</h3><ul class="guide">${SETUP.map(l=>`<li>${l}</li>`).join('')}</ul>${happened(['Downtown: First Bank of Arkham. Southside: Historical Society.','Acolyte spawned at Southside, with 1 doom.','Your House was removed. Everyone begins at Rivertown.'])}`;
+const deckState=i=>i.last>0?(i.upd?'<span class="ok">Deck updated since The Gathering</span>':'<span class="warn">Deck not updated since The Gathering</span>'):'';
+function pageD(){
+  const isNew=i=>st.fresh||(i.joined&&i.ready);
+  return header().replace('<span class="right">',`<button onclick="go('log')">Campaign log</button><span class="right">`)+`<main><div class="roadD" ${st.fresh?'style="grid-template-columns:1fr"':''}>${st.fresh?'':`<div class="box"><div class="lbl">Last scenario · Resolution ${st.r}</div><h3>The Gathering</h3><ul class="sm">${SUM().map(l=>`<li>${l}</li>`).join('')}</ul><button class="link" onclick="go('read')">Read the resolution</button></div>`}
+   <div class="box next"><div class="lbl">Next</div><h2>${st.next}</h2><div style="margin:.5rem 0">${blockers().map(b=>`<div class="sm">☐ ${b}</div>`).join('')||'<div class="sm ok">✓ Everyone is ready.</div>'}</div>${startBtn()}</div></div>
+   <div class="hubD">${offer()?`<div style="margin-bottom:.5rem">${offer()}</div>`:''}${st.party.map(i=>`<div class="irow d ${i.holder===as?'mine':''}">${port(i)}<div><b>${i.name}</b><div class="sm mut">${N[i.holder]}</div>${stateP(i)}</div>
+    <div class="row">${i.state==='killed'?'':`${isNew(i)?`${thumb(WK[i.weak])}<span class="sm">Drew a basic weakness:<br><b>${i.weak}</b></span>`:''}${st.lita===i.code?`${thumb('01117')}<span class="sm">Joins the deck:<br><b>Lita Chantler</b></span>`:''}<span class="sm">${trauma(i)!=='None'?`<div>${trauma(i)} trauma</div>`:''}${deckState(i)}</span>`}</div>
+    <div class="row" style="justify-content:flex-end;max-width:21rem">${seatCtl(i)} ${controls(i)}</div></div>`).join('')}
+   <div class="irow" style="display:block;border-style:dashed"><div class="row"><b>Add an investigator</b><span class="sm mut">Not used yet: ${pool()}</span><span class="right"></span><button onclick="go('deck')">Import a deck…</button></div></div></div></main>`;
+}
+function histD(){
+  return `<div class="drawer"><div class="row"><h2>Campaign log</h2><span class="right"></span><button onclick="go('log')">Close</button></div>
+   ${st.notes.length?`<h3 style="margin-top:.6rem">Campaign notes</h3>${notes()}`:''}
+   <h3 style="margin-top:.8rem">Investigators</h3>${st.party.map(i=>`<p><b>${i.name}</b>${i.state==='killed'?' <span class="bad">killed</span>':''}${trauma(i)!=='None'?`, ${trauma(i)} trauma`:''}${st.lita===i.code?', Lita Chantler':''}</p>`).join('')}
+   <h3 style="margin-top:.8rem">History</h3>${st.r?`<p><b>The Gathering: Resolution ${st.r}</b></p><ul class="sm">${SUM().map(l=>`<li>${l}</li>`).join('')}</ul>`:''}<p><b>Campaign began</b></p><div class="row">${st.party.filter(i=>!i.joined).map(i=>`${thumb(WK[i.weak])}<span class="sm">${i.name}<br>drew ${i.weak}</span>`).join('')}</div></div>`;
+}
 /* ---------- dialogs ---------- */
 let dk='ok';
 function dialog(){
-  if(st.dlg==='read') return `<div class="scrim"><div class="dialog">${result()}<div class="row"><span class="right"></span><button class="main" onclick="go('close')">Close</button></div></div></div>`;
+  if(st.dlg==='read') return `<div class="scrim"><div class="dialog">${v==='D'?resultD():result()}<div class="row"><span class="right"></span><button class="main" onclick="go('close')">Close</button></div></div></div>`;
   if(st.dlg!=='deck') return '';
   const tab=(k,n)=>`<button class="${dk===k?'main':''}" onclick="dk='${k}';draw()">${n}</button>`;
   const b={ok:`<p>Newest version on arkham.build, saved today at 19:04.</p><div class="two"><div><div class="lbl">Added</div><p class="add">+ 2× Magnifying Glass (1)</p><p class="add">+ 2× Encyclopedia (2)</p></div><div><div class="lbl">Removed</div><p class="rem">− 2× Magnifying Glass</p><p class="rem">− 2× Old Book of Lore</p></div></div><p class="sm mut">Kept by the campaign whatever the list says: Amnesia, Daisy’s Tote Bag, The Necronomicon.</p>`,
@@ -195,7 +227,7 @@ const intro=()=>`<div class="lbl">Introduction</div><h2>The Midnight Masks</h2><
 const strip=(t,b)=>`<div class="offer row" style="margin-bottom:.5rem">${t}<span class="right"></span>${b}</div>`;
 function ends(){
   const h=header('The Gathering');
-  if(v==='A') return h+board(gathering,'<span class="mut">The board stays as it ended, behind the resolution.</span>',`<div class="scrim"><div class="dialog">${result()}<div class="row"><button onclick="go('peek')">Look at the board</button><span class="right"></span><button class="main" onclick="go('page')">Continue to the campaign page</button></div></div></div>`);
+  if(v==='A'||v==='D') return h+board(gathering,'<span class="mut">The board stays as it ended, behind the resolution.</span>',`<div class="scrim"><div class="dialog">${v==='D'?resultD():result()}<div class="row"><button onclick="go('peek')">Look at the board</button><span class="right"></span><button class="main" onclick="go('page')">Continue to the campaign page</button></div></div></div>`);
   if(v==='B'){return pageB().replace('<div class="steps">','<div class="sm mut" style="text-align:center">The board closed by itself when the scenario ended. <button class="link">See the final board</button></div><div class="steps">');}
   return h+board(gathering,'<span class="mut">The board stays until you leave it.</span>','',strip('<b>The Gathering is over: Resolution 1.</b> <span class="sm">Your house has burned to the ground.</span>',`<button onclick="go('read')">Read the resolution</button><button class="main" onclick="go('page')">Campaign page</button>`));
 }
@@ -204,12 +236,12 @@ function mull(){
   const dock=st.kept?`<b>You kept your hand.</b><span class="mut">Waiting for the others.</span>${hand()}`:`<div class="offer row"><b>${as==='tal'?'Roland Banks':'Daisy Walker'}: choose cards to mulligan, or keep.</b><span class="right"></span><button class="main" onclick="go('keep')">Keep</button></div>${hand()}`;
   const m={A:`<div style="text-align:center"><h2 style="font-size:2rem">The Midnight Masks</h2><p class="mut">The city is laid out after everyone’s opening hand.</p></div>`,
    B:`<div style="max-width:52rem;max-height:100%;overflow:auto;padding:1rem">${intro()}<p class="sm warn">Out of the printed order: the guide is read after the mulligans. It closes itself when the last player answers.</p></div>`,
-   C:`<div class="two" style="width:44rem"><div class="box"><h3>Campaign log</h3>${notes()}</div><div class="box"><h3>The party</h3>${playing().map(i=>`<p><b>${i.name}</b> <span class="sm">starts with ${i.ment?i.ment+' horror':'no harm'}</span></p>`).join('')}<p class="sm mut">The city is laid out after everyone’s opening hand.</p></div></div>`}[v];
+   C:`<div class="two" style="width:44rem"><div class="box"><h3>Campaign log</h3>${notes()}</div><div class="box"><h3>The party</h3>${playing().map(i=>`<p><b>${i.name}</b> <span class="sm">starts with ${i.ment?i.ment+' horror':'no harm'}</span></p>`).join('')}<p class="sm mut">The city is laid out after everyone’s opening hand.</p></div></div>`}[v]||'';
   return h+board(m,dock);
 }
 function introS(){
   const h=header('The Midnight Masks');
-  if(v==='A') return h+board(masks,hand(),`<div class="scrim"><div class="dialog">${intro()}<div class="row"><span class="sm mut">Each player closes their own. Read it again from ⋯.</span><span class="right"></span><button class="main" onclick="go('board')">Begin</button></div></div></div>`);
+  if(v==='A'||v==='D') return h+board(masks,hand(),`<div class="scrim"><div class="dialog">${v==='D'?introD():intro()}<div class="row"><span class="sm mut">Each player closes their own. Read it again from ⋯.</span><span class="right"></span><button class="main" onclick="go('board')">Begin</button></div></div></div>`);
   if(v==='B') return h+board(masks,hand(),'',`<p class="sm mut">In this design it was shown in the empty map during the mulligans, so the board opens directly. Read it again from ⋯.</p>`);
   return h+board(masks,hand(),'',strip('<b>The Midnight Masks begins.</b>',`<button onclick="go('intro')">Read the introduction</button><button onclick="go('board')">Dismiss</button>`));
 }
@@ -217,7 +249,7 @@ const logBody=()=>`<h3>Campaign notes</h3><p>Your house has burned to the ground
 function logS(){
   const h=header('The Midnight Masks').replace('<span class="right">',`<button onclick="go('log')">${v==='C'?'Log':'Campaign log'}</button><span class="right">`);
   let o='';
-  if(st.log) o=v==='A'?`<div class="drawer"><div class="row"><h2>Campaign log</h2><span class="right"></span><button onclick="go('log')">Close</button></div>${logBody()}</div>`
+  if(st.log&&v==='D') o=histD(); else if(st.log) o=v==='A'?`<div class="drawer"><div class="row"><h2>Campaign log</h2><span class="right"></span><button onclick="go('log')">Close</button></div>${logBody()}</div>`
    :v==='B'?`<div class="scrim"><div class="dialog"><div class="row"><h2>Campaign log</h2><span class="right"></span><button onclick="go('log')">Close</button></div>${logBody()}</div></div>`
    :`<div class="drawer"><div class="row"><button>Events</button><button class="main">Campaign</button><span class="right"></span><button onclick="go('log')">Close</button></div>${logBody()}</div>`;
   return h+board(masks,hand(),o);
@@ -229,15 +261,16 @@ function go(a,x){const i=st.party.find(i=>i.code===x);
   if(a==='keep'){st.kept=true;draw();setTimeout(()=>{if(s===7&&st.kept){s=8;draw();}},1400);return;}
   if(a==='board'){s=9;reset();st.log=false;} if(a==='peek'){st.peek=true;} if(a==='intro')st.dlg='intro'; if(a==='log')st.log=!st.log; draw();}
 function draw(){
-  const pg={A:pageA,B:pageB,C:pageC}[v];
+  const pg={A:pageA,B:pageB,C:pageC,D:pageD}[v];
   let h=s===1?ends():s===7?mull():s===8?introS():s===9?logS():pg();
-  if(s===1&&v==='A'&&st.peek) h=header('The Gathering')+board(gathering,'','',strip('<b>The Gathering is over: Resolution 1.</b>','<button class="main" onclick="go(\'page\')">Continue to the campaign page</button>'));
+  if(v==='D'&&st.log&&s!==9) h=h.replace('</main>',histD()+'</main>');
+  if(s===1&&(v==='A'||v==='D')&&st.peek) h=header('The Gathering')+board(gathering,'','',strip('<b>The Gathering is over: Resolution 1.</b>','<button class="main" onclick="go(\'page\')">Continue to the campaign page</button>'));
   if(st.dlg==='intro') h=h.replace('</main>',`<div class="scrim"><div class="dialog">${intro()}<button class="main" onclick="go('close')">Close</button></div></div></main>`);
   else if(st.dlg) h=h.replace('</main>',dialog()+'</main>');
   document.getElementById('app').innerHTML=h+`<div class="sw"><button onclick="cyc(-1)">←</button><b>${v}: ${V[v]}</b><button onclick="cyc(1)">→</button>|<select onchange="s=+this.value;reset();draw()">${Object.entries(S).map(([k,n])=>`<option value="${k}" ${+k===s?'selected':''}>${k}. ${n}</option>`).join('')}</select>|<button class="${as==='tal'?'on':''}" onclick="as='tal';draw()">Tal (creator)</button><button class="${as==='sam'?'on':''}" onclick="as='sam';draw()">Sam</button></div>`;
   history.replaceState(null,'',`?variant=${v}&as=${as}&s=${s}`);
 }
-function cyc(d){const k=Object.keys(V);v=k[(k.indexOf(v)+d+3)%3];draw();}
+function cyc(d){const k=Object.keys(V);v=k[(k.indexOf(v)+d+k.length)%k.length];draw();}
 addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')cyc(-1);if(e.key==='ArrowRight')cyc(1);});
 reset();draw();
 </script></body></html>
