@@ -24,9 +24,9 @@ pub(crate) mod actions;
 // pub(super): the resumable act/agenda-advance sub-process; driven by the
 // `drive` loop and resumed via `resolve_input`.
 pub(super) mod advance_reverse;
+pub(crate) mod campaign_log;
 // pub(super): engine/mod.rs re-exports `resolve_grounded_choice` (pub) for
 // the `cards` crate's native picks (Crypt Chill 01167, Dynamite Blast 01024).
-pub(crate) mod campaign_log;
 pub(super) mod choice;
 mod clue_allocation;
 // pub(super): evaluator reaches grant_resources via the full path

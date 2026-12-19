@@ -33,8 +33,8 @@ use game_core::test_support::{location, objective_act, seat, MockRegistry, TestS
 /// The act carrying one marker forced ability per phase boundary.
 const ACT: &str = "TEST-BOUNDARIES";
 
-/// A boundary marker: two `TraumaSuffered` events, through the exit that only
-/// announces, the first naming the boundary that fired it and the second the
+/// A boundary marker: two `TraumaSuffered` events, through an exit that
+/// leaves the board alone, the first naming the boundary that fired it and the second the
 /// `state.phase` it observed while firing. Amounts start at 10, as they did
 /// when the marker was a resource gain, to stay clear of the upkeep step 4.4
 /// gain of 1.

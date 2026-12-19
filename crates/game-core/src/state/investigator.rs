@@ -352,8 +352,8 @@ pub enum Status {
 }
 
 /// Why an investigator was eliminated from the scenario. Carried on
-/// [`Event::InvestigatorEliminated`] so consumers (the campaign record's trauma,
-/// after-elimination triggers) know the cause without re-reading state.
+/// [`Event::InvestigatorEliminated`] so consumers
+/// know the cause without re-reading state.
 ///
 /// Three of the four causes are defeats; [`Resigned`](Self::Resigned) is not
 /// (`glossary/Resign.md`: *"An investigator who resigns is not considered to

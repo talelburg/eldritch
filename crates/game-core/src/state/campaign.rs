@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 use crate::event::TraumaKind;
 use crate::state::ChaosBag;
 
-/// The difficulty a campaign is played at, chosen once for all of it. Campaign
-/// guide, Campaign Setup: *"There are four levels of difficulty in Arkham
+/// The difficulty a campaign is played at, chosen once for all of it.
+///
+/// Campaign guide, Campaign Setup: *"There are four levels of difficulty in Arkham
 /// Horror: The Card Game: Easy, Standard, Hard, and Expert. The players decide
 /// which difficulty best suits their group, and they keep this difficulty for
 /// the duration of the campaign."*
@@ -56,10 +57,10 @@ pub struct InvestigatorRecord {
     pub physical_trauma: u8,
     /// Mental trauma: the horror they begin each later scenario with.
     pub mental_trauma: u8,
-    /// All the experience they have earned, spent or not.
+    /// All the experience they have earned, spent or not. TODO(#766): count it.
     pub experience_earned: u32,
-    /// The story assets and weaknesses they have earned, in that order of
-    /// earning.
+    /// The story assets and weaknesses they have earned, in the order earned.
+    /// TODO(#766): grant them.
     pub earned_cards: Vec<CardCode>,
     /// Alive, killed or insane.
     pub fate: InvestigatorFate,

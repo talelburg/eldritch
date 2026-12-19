@@ -738,12 +738,11 @@ impl GameStateBuilder {
         for frame in self.frames {
             continuations.push(frame);
         }
-        let mut campaign_record = self
-            .campaign_record
-            .unwrap_or_else(|| CampaignRecord::new(Difficulty::Standard, self.chaos_bag.clone()));
-        for investigator in self.investigators.values() {
-            campaign_record.add_investigator(&investigator.investigator_card.code);
-        }
+        let campaign_record = seated_record(
+            self.campaign_record,
+            &self.chaos_bag,
+            self.investigators.values(),
+        );
         GameState {
             investigators: self.investigators,
             locations,
@@ -781,6 +780,22 @@ impl GameStateBuilder {
             interactive_acknowledge: self.interactive_acknowledge,
         }
     }
+}
+
+/// The staged campaign record, or a new Standard one over `chaos_bag`, with an
+/// entry for each of `investigators`
+/// ([`GameStateBuilder::with_campaign_record`]).
+fn seated_record<'a>(
+    staged: Option<CampaignRecord>,
+    chaos_bag: &ChaosBag,
+    investigators: impl Iterator<Item = &'a Investigator>,
+) -> CampaignRecord {
+    let mut record =
+        staged.unwrap_or_else(|| CampaignRecord::new(Difficulty::Standard, chaos_bag.clone()));
+    for investigator in investigators {
+        record.add_investigator(&investigator.investigator_card.code);
+    }
+    record
 }
 
 /// The staged phase anchor with the staged record of who has taken a turn

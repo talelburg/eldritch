@@ -1,4 +1,5 @@
-//! The Gathering (Night of the Zealot, scenario 1): its setup and the symbol tokens of its reference card, 01104.
+//! The Gathering (Night of the Zealot, scenario 1): its setup and the symbol
+//! tokens of its reference card, 01104.
 //!
 //! `setup()` builds the **Act-1 board**. Only the Study (01111) is in play,
 //! and the scenario setup (`seat_and_open`) seats the investigators there, at
@@ -295,10 +296,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use card_dsl::card_data::ClueValue;
-    use cards::impls::{daisy_walker, roland_banks};
     use game_core::action::RosterEntry;
     use game_core::engine;
     use game_core::state::InvestigatorRecord;
+    use game_core::test_support::{test_inv, TEST_INV};
 
     use super::*;
 
@@ -487,19 +488,16 @@ mod tests {
 
     #[test]
     fn seating_gives_each_investigator_a_blank_entry() {
-        let roster = [roland_banks::CODE, daisy_walker::CODE].map(|investigator| RosterEntry {
+        let codes = [TEST_INV.into(), test_inv(2)];
+        let roster = codes.clone().map(|investigator| RosterEntry {
             investigator,
             deck: vec![],
             random_basic_weaknesses: 0,
         });
         let seated = engine::seat_and_open(setup(), &roster, 0, crate::TEST_REGISTRIES).state;
-        let blank = InvestigatorRecord::default();
         assert_eq!(
             seated.campaign_record().investigators(),
-            &BTreeMap::from([
-                (roland_banks::CODE, blank.clone()),
-                (daisy_walker::CODE, blank)
-            ]),
+            &BTreeMap::from(codes.map(|code| (code, InvestigatorRecord::default()))),
         );
     }
 

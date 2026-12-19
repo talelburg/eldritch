@@ -153,8 +153,8 @@ pub(crate) fn add_discarded_card_to_hand(
 /// The removal lasts only for the scenario. The ruling
 /// (<https://arkhamdb.com/card/01015>): *"Remove cards from the game for the
 /// duration of the current scenario only. They're still part of your deck
-/// during this campaign."* Nothing carries a deck between scenarios: campaign
-/// play is not modelled.
+/// during this campaign."* Each game starts from a complete deck, so nothing has
+/// to return them.
 pub(crate) fn remove_discard_pile_from_game(cx: &mut Cx, investigator: InvestigatorId) {
     let Some(inv) = cx.state.investigators.get_mut(&investigator) else {
         return;
