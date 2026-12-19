@@ -356,9 +356,8 @@ impl GameSession {
     /// Set up a new game for `creator`: draw the random basic weaknesses
     /// `start`'s picks still need from the registry's weakness pool, seat the
     /// completed roster into its scenario's `setup()` state and check that
-    /// `start`'s assignment holds
-    /// exactly the seated investigators, storing nothing. The returned
-    /// [`NewGame`] carries the game's creation inputs, its setup fingerprint,
+    /// `start`'s assignment holds exactly the seated investigators, storing
+    /// nothing. The returned [`NewGame`] carries the game's creation inputs, its setup fingerprint,
     /// its creator and the assignment. The caller [stores](NewGame::store) it
     /// inside a transaction of its own, so it can write other rows in the same
     /// one, as the lobby's Start deletes the lobby's; then
