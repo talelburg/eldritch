@@ -563,7 +563,14 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             }),
             profile(DRIVEN, COMPLETE),
         ),
-        // Setup still to run or to finish: what follows the mulligans.
+        // Setup awaiting the lead, still to run, or to finish: what follows the
+        // mulligans.
+        (
+            Continuation::ScenarioSetup(ScenarioSetupFrame {
+                step: ScenarioSetupStep::AwaitConfirm,
+            }),
+            profile(PROMPT, CANCEL),
+        ),
         (
             Continuation::ScenarioSetup(ScenarioSetupFrame {
                 step: ScenarioSetupStep::Run,

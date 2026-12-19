@@ -492,8 +492,8 @@ fn perform_mulligan_redraw(cx: &mut Cx, investigator: InvestigatorId, sorted: &[
 /// into the player's deck." — so a mulliganed card can never turn up among its
 /// own replacements. The cards go back to the deck, never through the
 /// discard pile. Then emit [`Event::MulliganPerformed`] and pop the queue
-/// front. When the queue drains, [`phases::after_mulligans`] runs the scenario's
-/// setup, or begins round 1 where none is to run.
+/// front. When the queue drains, [`phases::after_mulligans`] leads on to the
+/// scenario's setup, or begins round 1 where none is to run.
 /// Otherwise re-prompt the next investigator. Rejections leave state and events
 /// untouched.
 pub(in crate::engine::dispatch) fn resume_mulligan(

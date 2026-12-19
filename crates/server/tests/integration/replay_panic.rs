@@ -84,8 +84,8 @@ fn panicking() -> Registries {
 }
 
 /// A game of the mock scenario the [`TEST_ACCOUNT`] created, holds and is a
-/// member of, played under [`harmless`]: the mulligan kept (seq 0), then
-/// [`PROBE`] played (seq 1).
+/// member of, played under [`harmless`]: the mulligan kept (seq 0), setup
+/// started (seq 1), then [`PROBE`] played (seq 2).
 async fn probe_played(pool: &SqlitePool, game_id: &str) {
     let tester = common::test_account(pool).await;
     let start = protocol::lobby::Start {
@@ -101,6 +101,10 @@ async fn probe_played(pool: &SqlitePool, game_id: &str) {
         )
         .await
         .expect("the mulligan is accepted");
+    session
+        .apply(tester, session.live().prompt(), common::start_setup())
+        .await
+        .expect("the lead starts setup");
     let EngineOutcome::AwaitingInput { request, .. } = session.live().outcome() else {
         panic!("expected the turn menu, got {:?}", session.live().outcome());
     };
@@ -146,7 +150,7 @@ async fn a_game_whose_replay_panics_is_unresumable_at_the_answer_that_panics() {
             assert_eq!(
                 *reason,
                 UnresumableReason::Replay {
-                    seq: 1,
+                    seq: 2,
                     reason: ReplayFailure::Panicked(PANIC_MESSAGE.to_owned()),
                 },
             );
@@ -154,7 +158,7 @@ async fn a_game_whose_replay_panics_is_unresumable_at_the_answer_that_panics() {
         Err(other) => panic!("expected an unresumable game, got {other:?}"),
         Ok(_) => panic!("expected an unresumable game, but it loaded"),
     }
-    assert_eq!(common::stored_rows(&pool, "broken").await, (1, 2));
+    assert_eq!(common::stored_rows(&pool, "broken").await, (1, 3));
 }
 
 /// Beside a game that still loads, so the panicking one is seen not to fail
@@ -182,11 +186,11 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
     assert_eq!(
         summary.reason,
         UnresumableCause::Replay {
-            seq: 1,
+            seq: 2,
             cause: ReplayCause::Panicked,
         }
     );
-    assert_eq!(summary.logged_answers, 2);
+    assert_eq!(summary.logged_answers, 3);
     assert!(
         matches!(state("intact"), GameEntryState::Live(_)),
         "the other game still loads: {listing:?}"

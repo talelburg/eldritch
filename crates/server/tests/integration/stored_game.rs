@@ -52,6 +52,14 @@ async fn a_played_game_resumes_at_the_same_state_and_outcome() {
         .apply(
             common::test_account(&pool).await,
             session.live().prompt(),
+            common::start_setup(),
+        )
+        .await
+        .expect("accepted");
+    session
+        .apply(
+            common::test_account(&pool).await,
+            session.live().prompt(),
             pick(turn_option(&session, "Gain resource")),
         )
         .await
@@ -76,6 +84,10 @@ async fn a_played_game_resumes_at_the_same_state_and_outcome() {
                     labels: Vec::new(),
                     hidden: true,
                 },
+            },
+            &BatchHeader::Answer {
+                by: InvestigatorId(1),
+                what: Answered::Confirm,
             },
             &BatchHeader::Answer {
                 by: InvestigatorId(1),
@@ -366,6 +378,14 @@ async fn a_logged_pick_finds_its_option_by_label_not_by_id() {
         )
         .await
         .expect("accepted");
+    session
+        .apply(
+            common::test_account(&pool).await,
+            session.live().prompt(),
+            common::start_setup(),
+        )
+        .await
+        .expect("accepted");
     let gain = turn_option(&session, "Gain resource");
     let end_turn = turn_option(&session, "End turn");
     session
@@ -381,7 +401,7 @@ async fn a_logged_pick_finds_its_option_by_label_not_by_id() {
     common::set_logged(
         &pool,
         "reordered",
-        1,
+        2,
         "$.response.PickSingle.option.id",
         end_turn.0,
     )
@@ -412,6 +432,14 @@ async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
         .apply(
             common::test_account(&pool).await,
             session.live().prompt(),
+            common::start_setup(),
+        )
+        .await
+        .expect("accepted");
+    session
+        .apply(
+            common::test_account(&pool).await,
+            session.live().prompt(),
             pick(turn_option(&session, "Gain resource")),
         )
         .await
@@ -420,7 +448,7 @@ async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
     common::set_logged(
         &pool,
         "renamed",
-        1,
+        2,
         "$.response.PickSingle.option.label",
         "Take a resource",
     )
@@ -432,13 +460,13 @@ async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
         matches!(
             &reason,
             UnresumableReason::Replay {
-                seq: 1,
+                seq: 2,
                 reason: ReplayFailure::OptionNotFound { option, matches: 0 },
             } if option.label == "Take a resource"
         ),
-        "the pick finds no option at seq 1, got {reason:?}",
+        "the pick finds no option at seq 2, got {reason:?}",
     );
-    assert_eq!(common::stored_rows(&pool, "renamed").await, (1, 2));
+    assert_eq!(common::stored_rows(&pool, "renamed").await, (1, 3));
 }
 
 #[tokio::test]
@@ -457,6 +485,14 @@ async fn an_answer_to_a_changed_prompt_is_unresumable() {
         .apply(
             common::test_account(&pool).await,
             session.live().prompt(),
+            common::start_setup(),
+        )
+        .await
+        .expect("accepted");
+    session
+        .apply(
+            common::test_account(&pool).await,
+            session.live().prompt(),
             pick(turn_option(&session, "Gain resource")),
         )
         .await
@@ -465,7 +501,7 @@ async fn an_answer_to_a_changed_prompt_is_unresumable() {
     common::set_logged(
         &pool,
         "reprompted",
-        1,
+        2,
         "$.prompt.responder",
         Responder::Investigator(InvestigatorId(2)),
     )
@@ -477,14 +513,14 @@ async fn an_answer_to_a_changed_prompt_is_unresumable() {
         matches!(
             &reason,
             UnresumableReason::Replay {
-                seq: 1,
+                seq: 2,
                 reason: ReplayFailure::PromptChanged { recorded, now: Some(now) },
             } if recorded.responder == Responder::Investigator(InvestigatorId(2))
                 && now.responder == Responder::Investigator(InvestigatorId(1))
         ),
-        "the prompt differs at seq 1, got {reason:?}",
+        "the prompt differs at seq 2, got {reason:?}",
     );
-    assert_eq!(common::stored_rows(&pool, "reprompted").await, (1, 2));
+    assert_eq!(common::stored_rows(&pool, "reprompted").await, (1, 3));
 }
 
 #[tokio::test]
@@ -503,6 +539,14 @@ async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumab
         .apply(
             common::test_account(&pool).await,
             session.live().prompt(),
+            common::start_setup(),
+        )
+        .await
+        .expect("accepted");
+    session
+        .apply(
+            common::test_account(&pool).await,
+            session.live().prompt(),
             pick(turn_option(&session, "Gain resource")),
         )
         .await
@@ -511,7 +555,7 @@ async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumab
     common::set_logged(
         &pool,
         "misattributed",
-        1,
+        2,
         "$.investigator",
         InvestigatorId(99),
     )
@@ -523,13 +567,13 @@ async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumab
         matches!(
             &reason,
             UnresumableReason::Replay {
-                seq: 1,
+                seq: 2,
                 reason: ReplayFailure::Rejected(_),
             }
         ),
-        "the engine rejects the answer at seq 1, got {reason:?}",
+        "the engine rejects the answer at seq 2, got {reason:?}",
     );
-    assert_eq!(common::stored_rows(&pool, "misattributed").await, (1, 2));
+    assert_eq!(common::stored_rows(&pool, "misattributed").await, (1, 3));
 }
 
 #[tokio::test]
@@ -548,13 +592,21 @@ async fn an_action_that_now_draws_differently_is_unresumable() {
         .apply(
             common::test_account(&pool).await,
             session.live().prompt(),
+            common::start_setup(),
+        )
+        .await
+        .expect("accepted");
+    session
+        .apply(
+            common::test_account(&pool).await,
+            session.live().prompt(),
             pick(turn_option(&session, "Gain resource")),
         )
         .await
         .expect("accepted");
     let draws = session.live().state().rng.draws;
     // As if the action had drawn once more when it was logged.
-    sqlx::query("UPDATE actions SET draws = draws + 1 WHERE game_id = ? AND seq = 1")
+    sqlx::query("UPDATE actions SET draws = draws + 1 WHERE game_id = ? AND seq = 2")
         .bind("redrawn")
         .execute(&pool)
         .await
@@ -565,14 +617,14 @@ async fn an_action_that_now_draws_differently_is_unresumable() {
     assert_eq!(
         reason,
         UnresumableReason::Replay {
-            seq: 1,
+            seq: 2,
             reason: ReplayFailure::Draws {
                 recorded: draws + 1,
                 now: draws,
             },
         },
     );
-    assert_eq!(common::stored_rows(&pool, "redrawn").await, (1, 2));
+    assert_eq!(common::stored_rows(&pool, "redrawn").await, (1, 3));
 }
 
 #[tokio::test]

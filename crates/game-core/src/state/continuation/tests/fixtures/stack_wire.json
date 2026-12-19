@@ -529,6 +529,11 @@
   },
   {
     "ScenarioSetup": {
+      "step": "AwaitConfirm"
+    }
+  },
+  {
+    "ScenarioSetup": {
       "step": "Run"
     }
   },

@@ -61,7 +61,7 @@ pub enum SessionError {
     Seating(String),
     /// Seating the roster panicked: a bug in this build, not something the
     /// creator can change. Carries the panic's message. The scenario's own
-    /// setup runs later, in the answer to the last mulligan.
+    /// setup runs later, in the answer with which the lead starts it.
     #[error("setup panicked: {0}")]
     SetupPanicked(String),
     /// The assignment a game was to be created with doesn't hold exactly the

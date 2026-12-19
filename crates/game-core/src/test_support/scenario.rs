@@ -47,7 +47,9 @@ pub fn stock_inputs(roster: Vec<RosterEntry>) -> CreationInputs {
 
 /// Start a game from `inputs` and keep every opening hand.
 ///
-/// The session rests where the engine rests after the mulligans, and its
+/// The session rests where the engine rests after the mulligans: past setup, or
+/// with [`CreationInputs::interactive_acknowledge`] on, at the lead's prompt to
+/// start it, which [`confirm`](TestSession::confirm) answers. Its
 /// [`events`](TestSession::events) start at them. A test that answers the
 /// mulligans itself, or reads the start's own events, calls
 /// [`start_game`](engine::start_game).

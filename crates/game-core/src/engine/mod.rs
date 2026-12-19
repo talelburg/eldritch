@@ -164,8 +164,10 @@ pub fn apply(state: GameState, action: Action, registries: Registries) -> ApplyR
 /// the one way a host starts a game.
 ///
 /// The inputs' roster is seated with no board in front of it: trauma placed,
-/// decks shuffled and opening hands drawn. The scenario's setup runs in the
-/// answer that closes the last mulligan, and round 1 follows it.
+/// decks shuffled and opening hands drawn. The scenario's setup follows the last
+/// mulligan, and round 1 follows setup. With
+/// [`CreationInputs::interactive_acknowledge`] on, the lead is asked to start
+/// setup first.
 ///
 /// Creating a game is not a logged action, so the action log is
 /// `ResolveInput`-only, and a host rebuilds a game by creating it from the

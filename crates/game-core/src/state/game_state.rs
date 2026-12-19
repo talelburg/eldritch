@@ -278,7 +278,10 @@ pub struct GameState {
     /// It also gates the one-option "Resolve" pauses: a lone forced ability's
     /// ([`AcknowledgeForcedFrame`](crate::state::AcknowledgeForcedFrame)) and a
     /// drawn encounter card's
-    /// ([`AcknowledgeDrawFrame`](crate::state::AcknowledgeDrawFrame)).
+    /// ([`AcknowledgeDrawFrame`](crate::state::AcknowledgeDrawFrame)). And it
+    /// gates the `Confirm` with which the lead starts the scenario's setup once
+    /// the mulligans are done
+    /// ([`ScenarioSetupFrame`](crate::state::ScenarioSetupFrame)).
     pub interactive_acknowledge: bool,
 }
 

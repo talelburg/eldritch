@@ -15,11 +15,12 @@ use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
 use cards::decks::PickedDeck;
 use futures_util::{SinkExt as _, StreamExt as _};
+use game_core::action::{InputResponse, PlayerAction};
 use game_core::creation::CreationInputs;
 use game_core::engine::{EngineOutcome, Registries, SetupCx};
 use game_core::event::Event;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::{CampaignRecord, GameState};
+use game_core::state::{CampaignRecord, GameState, InvestigatorId};
 use game_core::test_support;
 use protocol::lobby::Start;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, ServerMessage};
@@ -147,6 +148,15 @@ pub(crate) async fn store_game(pool: &SqlitePool, new_game: NewGame) -> GameSess
     // Stored without a lobby, so no member row either: the first account to
     // open its link joins it.
     new_game.into_session(pool.clone(), Vec::new())
+}
+
+/// The lead of a one-investigator game starting the scenario's setup: the
+/// answer after the mulligan.
+pub(crate) fn start_setup() -> PlayerAction {
+    PlayerAction::ResolveInput {
+        investigator: InvestigatorId(1),
+        response: InputResponse::Confirm,
+    }
 }
 
 /// The creation inputs stored for the game `game_id`, for an input no board

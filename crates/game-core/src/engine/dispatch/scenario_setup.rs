@@ -3,12 +3,36 @@
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
 
+use crate::action::InputResponse;
 use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{engagement, phases, placement, set_aside};
-use crate::engine::outcome::EngineOutcome;
+use crate::engine::outcome::{EngineOutcome, InputRequest};
 use crate::engine::setup_cx::SetupCx;
 use crate::engine::{evaluator, Cx};
 use crate::state::{Act, Agenda, LocationId, ScenarioSetupFrame, ScenarioSetupStep, TailSource};
+
+/// What the [`ScenarioSetup`](crate::state::Continuation::ScenarioSetup) frame
+/// asks the lead before it runs setup. One of the
+/// [prompt table](super::prompt::request)'s helpers.
+pub(super) fn start_request() -> InputRequest {
+    InputRequest::confirm("Set up the scenario.")
+}
+
+/// Resume the [`ScenarioSetup`](crate::state::Continuation::ScenarioSetup)
+/// frame awaiting the lead: a `Confirm` has the `drive` loop run setup next.
+pub(super) fn resume(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
+    if !matches!(response, InputResponse::Confirm) {
+        return EngineOutcome::Rejected {
+            reason: format!(
+                "ResolveInput: starting the scenario's setup expects InputResponse::Confirm, \
+                 got {response:?}",
+            )
+            .into(),
+        };
+    }
+    cx.state.continuations.top_mut::<ScenarioSetupFrame>().step = ScenarioSetupStep::Run;
+    EngineOutcome::Done
+}
 
 /// Step the [`ScenarioSetup`](crate::state::Continuation::ScenarioSetup) frame
 /// on top.
@@ -22,6 +46,7 @@ pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
 /// begins when all of that has resolved.
 fn drive_owned(cx: &mut Cx, mut frame: ScenarioSetupFrame) -> Step<ScenarioSetupFrame> {
     match frame.step {
+        ScenarioSetupStep::AwaitConfirm => Step::Suspend(frame),
         ScenarioSetupStep::Run => match run_setup(cx) {
             EngineOutcome::Done => {
                 frame.step = ScenarioSetupStep::BeginRoundOne;

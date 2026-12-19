@@ -317,9 +317,12 @@ pub(super) fn start_scenario(
     reset_actions(cx);
 
     if matches!(board, StartingBoard::SetUpByScenario) {
-        cx.state.continuations.push(ScenarioSetupFrame {
-            step: ScenarioSetupStep::Run,
-        });
+        let step = if cx.state.interactive_acknowledge {
+            ScenarioSetupStep::AwaitConfirm
+        } else {
+            ScenarioSetupStep::Run
+        };
+        cx.state.continuations.push(ScenarioSetupFrame { step });
     }
 
     // Begin the setup mulligan loop. Each Active investigator submits a single

@@ -86,7 +86,7 @@ async fn phase_5_closing_demo() {
     );
 
     // (2) A client reconnecting after the mulligan receives the in-flight
-    // `AwaitingInput` (the open-turn action menu) in its Hello.
+    // `AwaitingInput` (the lead's prompt to start setup) in its Hello.
     let mut latecomer = common::connect(addr, "demo").await;
     assert!(
         matches!(

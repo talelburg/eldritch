@@ -424,6 +424,10 @@ pub enum EliminationStep {
 /// Step cursor for the [`ScenarioSetup`](Continuation::ScenarioSetup) frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScenarioSetupStep {
+    /// The lead is asked to start setup. Taken only with
+    /// [`GameState::interactive_acknowledge`](crate::state::GameState::interactive_acknowledge)
+    /// on; a game with it off begins at [`Run`](Self::Run).
+    AwaitConfirm,
     /// Run the scenario module's setup. Its frames resolve above this one.
     Run,
     /// Setup and everything it raised have resolved: pop the frame and begin
@@ -855,13 +859,20 @@ impl Continuation {
             ),
             // A surge chain is framework sequence; any prompt it opens (a
             // spawn-engagement tie) sits above it.
-            //
-            // Setup's frame only says what follows: setup itself, then round 1,
-            // neither of which happens once the scenario has ended. What a
-            // running setup still owes sits above it and completes.
-            Continuation::PlayerDraw(_) | Continuation::ScenarioSetup(_) => {
-                (FrameActivity::Driven, ScenarioEndDisposition::Cancel)
-            }
+            Continuation::PlayerDraw(_) => (FrameActivity::Driven, ScenarioEndDisposition::Cancel),
+            // Setup's frame asks the lead to start it, then only says what
+            // follows: setup itself, then round 1, neither of which happens
+            // once the scenario has ended. What a running setup still owes sits
+            // above it and completes.
+            Continuation::ScenarioSetup(ScenarioSetupFrame { step }) => (
+                match step {
+                    ScenarioSetupStep::AwaitConfirm => FrameActivity::Prompt,
+                    ScenarioSetupStep::Run | ScenarioSetupStep::BeginRoundOne => {
+                        FrameActivity::Driven
+                    }
+                },
+                ScenarioEndDisposition::Cancel,
+            ),
             // Internal sequencing that pushes the prompt above itself rather
             // than being it: the `when → at → after` coordinators, and the
             // frames awaiting the framework's disposal of a card in no zone (ADR
@@ -3215,21 +3226,27 @@ pub struct EliminationFrame {
 }
 
 /// What a game started from creation inputs does once its mulligans are done:
-/// run the scenario's setup, then begin round 1.
+/// ask the lead to start the scenario's setup, run it, then begin round 1.
+///
+/// The lead is asked only with
+/// [`GameState::interactive_acknowledge`](crate::state::GameState::interactive_acknowledge)
+/// on.
 ///
 /// Placed beneath the [`Mulligan`](Continuation::Mulligan) frame when the game
 /// starts, so it is exposed once the last hand is answered. Rules Reference,
-/// `Appendix_III_Setting_Up_The_Game.md`: opening hands are step 8, and *"Perform
-/// the scenario setup instructions indicated by the campaign guide."* step 10. A
-/// seated start on a board a test staged has no such frame, and goes from its
-/// mulligans straight to round 1.
+/// `Appendix_III_Setting_Up_The_Game.md`: opening hands are step 8, *"Read the
+/// scenario introduction in the campaign guide."* step 9, where the lead is
+/// asked, and *"Perform the scenario setup instructions indicated by the campaign
+/// guide."* step 10. A seated start on a board a test staged has no such frame,
+/// and goes from its mulligans straight to round 1.
 ///
 /// Setup is one effect (ADR 0021): it resolves above an
 /// [`EffectBase`](Continuation::EffectBase) marker, so every *"after…"* ability
 /// it raises waits for the whole of it, and this frame is exposed again once
 /// those have resolved too. Only frames setup's exits pushed can pause it, so a
-/// paused setup is never run again (ADR 0020). Driven, and cancelled by a
-/// latched resolution: a scenario that ended during setup has no round 1.
+/// paused setup is never run again (ADR 0020). A prompt while it awaits the lead
+/// and Driven after, and cancelled by a latched resolution: a scenario that ended
+/// during setup has no round 1.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScenarioSetupFrame {
     /// What happens when the frame is next on top.

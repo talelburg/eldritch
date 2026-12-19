@@ -11,9 +11,11 @@ use card_dsl::card_data::{
     CardCode, CardKind, CardMetadata, ClueValue, HealthValue, Prey, WeaknessKind,
 };
 use card_dsl::dsl::{self, EventPattern, EventTiming};
-use game_core::action::RosterEntry;
+use game_core::action::{InputResponse, RosterEntry};
 use game_core::creation::CreationInputs;
-use game_core::engine::{self, EngineOutcome, OptionTarget, Registries, Responder, SetupCx};
+use game_core::engine::{
+    self, EngineOutcome, InputKind, OptionTarget, Registries, Responder, SetupCx,
+};
 use game_core::event::Event;
 use game_core::scenario::{LocationLayout, ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
@@ -341,6 +343,52 @@ fn an_enemy_setup_spawns_resolves_its_own_ability_after_the_rest_of_setup() {
     session.assert_at_turn_menu(FIRST);
 }
 
+/// `Appendix_III_Setting_Up_The_Game.md` puts *"Read the scenario introduction in
+/// the campaign guide."* (step 9) between the opening hands and setup, so human
+/// play stops there. The lead is seat 2, so nobody is asked for being first.
+#[test]
+fn the_lead_starts_setup_once_every_hand_is_settled() {
+    let interactive = CreationInputs {
+        interactive_acknowledge: true,
+        lead: 1,
+        ..inputs("street-then-decks", 2)
+    };
+    let mut session = start_keeping_hands(&interactive, registries());
+
+    let prompt = session.prompt();
+    assert_eq!(prompt.kind, InputKind::Confirm);
+    assert_eq!(prompt.responder, Responder::Lead(SECOND));
+    assert!(!prompt.skippable, "setup can't be declined");
+    let waiting = session.state().clone();
+    assert!(waiting.locations.is_empty());
+    assert!(waiting.act_deck.is_empty() && waiting.encounter_deck.is_empty());
+    assert_eq!(waiting.round_position, None);
+
+    for (who, response) in [
+        (FIRST, InputResponse::Confirm),
+        (SECOND, InputResponse::Skip),
+        (SECOND, InputResponse::PickMultiple { selected: vec![] }),
+    ] {
+        let resting = TestSession::new(waiting.clone(), registries());
+        resting.assert_rejects(|session| session.answer_as(who, response));
+    }
+
+    session = session.answer_as(SECOND, InputResponse::Confirm);
+    assert_eq!(locations(session.state()), [&STREET]);
+    session.choose_turn(FIRST).assert_at_turn_menu(FIRST);
+}
+
+#[test]
+fn with_the_acknowledge_flag_off_setup_follows_the_last_mulligan_unasked() {
+    let opened =
+        engine::start_game(&inputs("street-then-decks", 1), registries()).expect("the game starts");
+
+    let session = TestSession::new(opened.state, registries()).choose_from_hand(&[]);
+
+    assert_eq!(locations(session.state()), [&STREET]);
+    session.assert_at_turn_menu(FIRST);
+}
+
 #[test]
 fn a_spawned_enemys_ability_waits_to_be_acknowledged_and_round_one_waits_for_it() {
     let interactive = CreationInputs {
@@ -348,7 +396,7 @@ fn a_spawned_enemys_ability_waits_to_be_acknowledged_and_round_one_waits_for_it(
         lead: 1,
         ..inputs("spawns-a-herald", 2)
     };
-    let session = start_keeping_hands(&interactive, registries());
+    let session = start_keeping_hands(&interactive, registries()).confirm();
 
     let state = session.state();
     let (&enemy, _) = state.enemies.first_key_value().expect("the herald");

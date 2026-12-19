@@ -77,9 +77,9 @@ async fn resolve_input_resumes_and_completes() {
     let _ = common::recv(&mut a).await; // Hello (AwaitingInput — mulligan already pending)
 
     // Resolve: keep the whole hand (empty redraw). The mulligan completes and
-    // the engine drives forward into the Investigation phase, surfacing the
-    // open-turn action menu (`AwaitingInput`) — i.e. the resolve is accepted and
-    // makes progress, not rejected.
+    // the engine goes on to ask the lead to start the scenario's setup
+    // (`AwaitingInput`) — i.e. the resolve is accepted and makes progress, not
+    // rejected.
     common::send(
         &mut a,
         &ClientMessage::Submit {

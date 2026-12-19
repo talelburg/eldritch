@@ -413,9 +413,9 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // has resolved: close it, releasing the coordinators parked on it
             // (ADR 0021).
             Continuation::EffectBase(_) => evaluator::close_effect_base(cx),
-            // What follows the mulligans of a game started from its inputs: run
-            // the scenario's setup, then, re-exposed once all of it has
-            // resolved, begin round 1.
+            // What follows the mulligans of a game started from its inputs: ask
+            // the lead to start the scenario's setup, run it, then, re-exposed
+            // once all of it has resolved, begin round 1.
             Continuation::ScenarioSetup(_) => scenario_setup::drive(cx),
             // The ending at rest (Inert at `Finalize`): the loop has nothing to
             // drive, and leaves the frame to the apply boundary
@@ -755,6 +755,8 @@ pub(crate) fn resolve_input(
         Continuation::AdditionalActionChoice(_) => {
             actions::take::resume_additional_action_choice(cx, response)
         }
+        // The lead's go-ahead to run the scenario's setup.
+        Continuation::ScenarioSetup(_) => scenario_setup::resume(cx, response),
         // Open-turn OptionId dispatch: `ResolveInput(PickSingle(OptionId))`
         // at the open turn re-enumerates `legal_actions`, indexes by the submitted
         // `OptionId`, and forwards to `dispatch_turn_action`.
@@ -789,7 +791,6 @@ pub(crate) fn resolve_input(
         | Continuation::Elimination(_)
         | Continuation::NativeTail(_)
         | Continuation::EffectBase(_)
-        | Continuation::ScenarioSetup(_)
         | Continuation::ScenarioEnd(_)
         | Continuation::MythosPhase(_)
         | Continuation::InvestigationPhase(_)
