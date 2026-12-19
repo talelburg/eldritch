@@ -497,7 +497,9 @@ pub(super) fn spawn_enemy_at(
 
 /// Mint an enemy from `metadata` at `location_id` and engage it as
 /// `engages` says: with its drawer, or by prey among the investigators
-/// there. The body of [`spawn_enemy`] and [`spawn_enemy_at`].
+/// there. The body of [`spawn_enemy`] and [`spawn_enemy_at`], and so the one
+/// place an enemy entering play is announced
+/// ([`TimingEvent::EnemyEnteredPlay`]).
 fn spawn_enemy_engaging(
     cx: &mut Cx,
     code: CardCode,
@@ -543,23 +545,22 @@ fn spawn_enemy_engaging(
         location: location_id,
         engaged_with,
     });
-    match resolution {
-        PreyResolution::None => EngineOutcome::Done,
-        PreyResolution::One(target) => {
-            engagement::engage(cx, enemy_id, target);
-            EngineOutcome::Done
-        }
-        PreyResolution::Tie(tied) => {
-            // The surge/chain state lives on the drawer's `PlayerDraw` frame
-            // beneath; this frame holds only the engagement pick. Its resume
-            // engages + pops, and the loop continues the chain through the
-            // exposed `PlayerDraw`. Pushed and returned from: the `drive` loop
-            // surfaces it, so a native whose exit spawned the enemy just
-            // returns and the prompt follows it.
-            engagement::push_engagement_ties(cx, vec![TiedEngagement::new(enemy_id, tied)]);
-            EngineOutcome::Done
-        }
+    if let PreyResolution::One(target) = resolution {
+        engagement::engage(cx, enemy_id, target);
     }
+    // Queued beneath a tied engagement, so the lead settles whom the enemy
+    // engages before its own "after … enters play" abilities resolve.
+    emit::queue_event(cx, &TimingEvent::EnemyEnteredPlay { enemy: enemy_id });
+    if let PreyResolution::Tie(tied) = resolution {
+        // The surge/chain state lives on the drawer's `PlayerDraw` frame
+        // beneath; this frame holds only the engagement pick. Its resume
+        // engages + pops, and the loop continues the chain through the
+        // exposed `PlayerDraw`. Pushed and returned from: the `drive` loop
+        // surfaces it, so a native whose exit spawned the enemy just
+        // returns and the prompt follows it.
+        engagement::push_engagement_ties(cx, vec![TiedEngagement::new(enemy_id, tied)]);
+    }
+    EngineOutcome::Done
 }
 
 /// Fisher-Yates shuffle of the shared encounter deck using the

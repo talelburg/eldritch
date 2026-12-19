@@ -649,8 +649,9 @@ pub(super) fn trigger_matches(
         // The condition is the whole of what the event says. Every scope these
         // patterns carry is about where the card is, in [`scope_matches`]:
         // the attacker and the target, the entered and the left location, the
-        // advancing card, elimination's weaknesses.
+        // advancing card, elimination's weaknesses, the spawned enemy.
         TimingEvent::EnemyAttacks { .. }
+        | TimingEvent::EnemyEnteredPlay { .. }
         | TimingEvent::RoundEnded
         | TimingEvent::EnteredLocation { .. }
         | TimingEvent::ActAdvanced { .. }
@@ -714,6 +715,10 @@ fn damage_dealt_matches(
 ///
 /// Exhaustive on the event, like [`trigger_matches`]; it assumes that function
 /// has already paired the pattern with the event's condition.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one exhaustive match arm per `TimingEvent` variant"
+)]
 fn scope_matches(
     state: &GameState,
     cards: &CardRegistry,
@@ -828,6 +833,10 @@ fn scope_matches(
         // instance itself.
         TimingEvent::EnteredPlay { instance, .. } => {
             self_scoped(source, |candidate| candidate == *instance)
+        }
+        // The same wording on an enemy: the spawned enemy itself.
+        TimingEvent::EnemyEnteredPlay { enemy } => {
+            source == CandidateSource::Ability(AbilitySource::Enemy(*enemy))
         }
         // "When you would discover 1 or more clues **at your location**" (Cover
         // Up 01007).

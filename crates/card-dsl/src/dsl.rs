@@ -1047,8 +1047,10 @@ pub enum EventPattern {
     /// The card this ability is printed on entered play (Research Librarian
     /// 01032: "`[reaction]` After Research Librarian enters play: …"). Bare and
     /// **self-referential** — the engine's matcher hears it only on the
-    /// just-entered instance, binding *you* = the controller. A general "after
-    /// any card enters play" reaction is out of scope.
+    /// just-entered card. On a played card *you* is its controller. On an enemy,
+    /// drawn or spawned by a card effect, nobody is: the lead investigator
+    /// resolves a forced ability. A general "after any card enters play"
+    /// reaction is out of scope.
     EnteredPlay,
     /// An investigator left the location this ability's source is attached to
     /// (Barricade 01038's "Forced — When an investigator leaves attached
