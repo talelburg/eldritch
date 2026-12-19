@@ -77,8 +77,8 @@ use game_core::rng::RngState;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{GameState, InvestigatorId};
 use game_core::test_support::{
-    pick_distinct, play, seat_roster, Invariant, Playout, PlayoutConfig, PlayoutStart, SetupInputs,
-    TestSession,
+    pick_distinct, play, seat_roster, seat_to_mulligan, Invariant, Playout, PlayoutConfig,
+    PlayoutStart, SetupInputs, TestSession,
 };
 use scenarios::the_gathering;
 
@@ -231,7 +231,14 @@ fn stage(start: Start, seats: usize, seed: u64) -> GameState {
     let inputs = setup_inputs(seats, seed);
     // Not `seat_roster`: the clues must be on the table before the mulligans
     // close, or the first turn menu is built without Trapped's advance.
-    let mut result = engine::seat_and_open(inputs.setup, &inputs.roster, inputs.lead, REGISTRIES);
+    let study = inputs.setup.starting_location;
+    let mut result = seat_to_mulligan(
+        inputs.setup,
+        study,
+        &inputs.roster,
+        REGISTRIES,
+        Some(inputs.lead),
+    );
     seed_clues(&mut result.state, TRAPPED_CLUES_PER_INVESTIGATOR);
     let mut barrier_clues_seeded = false;
     loop {
@@ -569,7 +576,9 @@ fn about_to_resolve_with_the_attic_cleared() -> GameState {
         deck: vec![emergency_cache::CODE; 8],
         random_basic_weaknesses: 0,
     }];
-    let mut seated = seat_roster(the_gathering::setup(), &roster, REGISTRIES, None)
+    let setup = the_gathering::setup();
+    let study = setup.starting_location;
+    let mut seated = seat_roster(setup, study, &roster, REGISTRIES, None)
         .finish()
         .state;
     seated

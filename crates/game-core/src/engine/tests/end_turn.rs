@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::{TEST_REGISTRIES, TEST_REGISTRY};
+use crate::test_support::{seat_to_mulligan, TEST_REGISTRIES, TEST_REGISTRY};
 
 /// Whether `state`'s menu offers an `EndTurn`.
 fn offers_end_turn(state: &GameState) -> bool {
@@ -11,7 +11,14 @@ fn offers_end_turn(state: &GameState) -> bool {
 /// `roster` seated through real setup, settled at its mulligan.
 fn seated_at_mulligan(roster: &[RosterEntry]) -> TestSession {
     TestSession::new(
-        seat_and_open(GameStateBuilder::new().build(), roster, 0, TEST_REGISTRIES).state,
+        seat_to_mulligan(
+            GameStateBuilder::new().build(),
+            None,
+            roster,
+            TEST_REGISTRIES,
+            None,
+        )
+        .state,
         TEST_REGISTRIES,
     )
 }

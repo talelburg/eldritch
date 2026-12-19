@@ -102,9 +102,6 @@ fn setup() -> GameState {
             act(format!("{PREFIX}act_1"), 2),
             act(test_support::terminal_code(1), 2),
         ])
-        // `seat_and_open` places roster investigators here and reveals it;
-        // point it at the already-revealed location above.
-        .with_starting_location(LocationId(10))
         .build()
 }
 
@@ -133,7 +130,8 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// window it opens closed keeping the whole hand: Investigation, round 1, at
 /// `INV`'s turn menu. Neither test asserts on the events the close emits.
 fn opened() -> TestSession {
-    let session = test_support::seat_roster(setup(), &roster(), registries(), None);
+    let session =
+        test_support::seat_roster(setup(), Some(LocationId(10)), &roster(), registries(), None);
     assert_eq!(session.state().phase, Phase::Investigation);
     session
 }

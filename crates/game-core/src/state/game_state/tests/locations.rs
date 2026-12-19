@@ -1,6 +1,5 @@
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue, Prey};
 
-use super::*;
 use crate::state::{GameStateBuilder, LocationId};
 use crate::test_support::location;
 
@@ -139,17 +138,4 @@ fn connect_panics_on_a_location_that_is_not_in_play() {
     // one zone to search. Layout wiring happens at entry instead.
     let mut state = GameStateBuilder::new().with_location(location(1)).build();
     state.connect(LocationId(2), LocationId(1));
-}
-
-#[test]
-fn game_state_starting_location_defaults_to_none_and_roundtrips() {
-    let state = GameStateBuilder::new().build();
-    assert_eq!(state.starting_location, None, "default must be None");
-
-    let state = GameStateBuilder::new()
-        .with_starting_location(LocationId(7))
-        .build();
-    let json = serde_json::to_string(&state).expect("serialize");
-    let back: GameState = serde_json::from_str(&json).expect("deserialize");
-    assert_eq!(back.starting_location, Some(LocationId(7)));
 }
