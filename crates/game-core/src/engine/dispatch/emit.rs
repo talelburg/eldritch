@@ -203,14 +203,29 @@ pub enum TimingEvent {
         /// quantity, not the requested one.
         count: u8,
     },
-    /// A card entered play (After). Opens the `AfterEnteredPlay` window —
-    /// Research Librarian 01032's tutor (a reaction) and Arcane Initiate
-    /// 01063's doom (a forced).
+    /// A played card entered play under an investigator's control (After).
+    /// Opens the `AfterEnteredPlay` window — Research Librarian 01032's tutor
+    /// (a reaction) and Arcane Initiate 01063's doom (a forced). An enemy's
+    /// entry is [`EnemyEnteredPlay`](Self::EnemyEnteredPlay).
     EnteredPlay {
         /// The card instance that entered play (self-binding scope).
         instance: CardInstanceId,
         /// The investigator who controls it.
         controller: InvestigatorId,
+    },
+    /// An enemy entered play: announced by `encounter::spawn_enemy_engaging`,
+    /// which every spawn goes through, drawn or put into play by a card effect.
+    /// The same [`TriggeringCondition::EnteredPlay`] as a played card's entry,
+    /// in a variant of its own because an enemy is no card instance and nobody
+    /// controls it. An ability hears it only on the spawned enemy itself, and a
+    /// forced one is the lead investigator's to resolve.
+    ///
+    /// **Caller-owned**, like [`EnteredPlay`](Self::EnteredPlay): the enemy is
+    /// on the board before this is announced. So it starts no deferral, and an
+    /// exit a native calls after the spawn still runs at once (ADR 0020).
+    EnemyEnteredPlay {
+        /// The enemy that entered play (self-binding scope).
+        enemy: EnemyId,
     },
     /// An investigator left a location — Barricade 01038's self-discard, heard
     /// on the left location's attachments.
@@ -351,8 +366,8 @@ impl TimingEvent {
     /// The investigator this condition is **about** — who entered, left, was
     /// attacked, tested, discovered, was dealt harm, ended their turn, was
     /// eliminated, or defeated the enemy. `None` for the board-wide conditions:
-    /// phase boundaries, advances, the round's and the game's end, and an
-    /// enemy defeat no investigator is credited with.
+    /// phase boundaries, advances, the round's and the game's end, an enemy
+    /// defeat no investigator is credited with, and an enemy entering play.
     ///
     /// The forced-binding rule's third arm (ADR 0018): a forced ability on an
     /// uncontrolled card other than the act or agenda — a location, an enemy,
@@ -381,6 +396,7 @@ impl TimingEvent {
             | TimingEvent::PhaseEnded { .. }
             | TimingEvent::ActAdvanced { .. }
             | TimingEvent::AgendaAdvanced { .. }
+            | TimingEvent::EnemyEnteredPlay { .. }
             | TimingEvent::RoundEnded
             | TimingEvent::GameEnd => None,
         }
@@ -412,7 +428,11 @@ impl TimingEvent {
             TimingEvent::SkillTestResolved { .. } => TriggeringCondition::SkillTestResolved,
             TimingEvent::EnemyAttacks { .. } => TriggeringCondition::EnemyAttacks,
             TimingEvent::DiscoverClues { .. } => TriggeringCondition::DiscoverClues,
-            TimingEvent::EnteredPlay { .. } => TriggeringCondition::EnteredPlay,
+            // One card-facing condition with two events: a card prints one
+            // *"after … enters play"*, whether it is a played card or an enemy.
+            TimingEvent::EnteredPlay { .. } | TimingEvent::EnemyEnteredPlay { .. } => {
+                TriggeringCondition::EnteredPlay
+            }
             TimingEvent::LeftLocation { .. } => TriggeringCondition::LeftLocation,
             TimingEvent::CardPlayed { .. } => TriggeringCondition::CardPlayed,
             TimingEvent::EncounterCardDrawn { .. } => TriggeringCondition::EncounterCardDrawn,
@@ -591,7 +611,8 @@ impl TimingEvent {
             | TimingEvent::AgendaAdvanced { .. }
             | TimingEvent::EnemyDefeated { .. }
             | TimingEvent::EndOfTurn { .. }
-            | TimingEvent::EnteredPlay { .. } => ConditionResolution::Caller,
+            | TimingEvent::EnteredPlay { .. }
+            | TimingEvent::EnemyEnteredPlay { .. } => ConditionResolution::Caller,
         }
     }
 }
@@ -635,8 +656,10 @@ pub(crate) enum ConditionResolution {
     ///
     /// **This arm exists to migrate existing callers, not to accommodate new
     /// ones.** A new timing event has no emit site to invert, so it starts as
-    /// `Coordinator`. When the last member migrates, this arm — and the
-    /// classification, and the reject — are deleted together.
+    /// `Coordinator`. One that announces a condition already caller-owned is
+    /// not new in that sense: `EnemyEnteredPlay` shares `EnteredPlay`'s
+    /// condition, and the two migrate together. When the last member migrates,
+    /// this arm — and the classification, and the reject — are deleted together.
     Caller,
 }
 

@@ -23,6 +23,7 @@ mod elder_sign_effects;
 mod elder_sign_horror;
 mod elimination_step_zero;
 mod enemy_encounter_spawn;
+mod enemy_enters_play;
 mod events_to_bottom_of_deck;
 mod fire_at;
 mod for_each;
