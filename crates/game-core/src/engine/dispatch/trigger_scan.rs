@@ -715,6 +715,10 @@ fn damage_dealt_matches(
 ///
 /// Exhaustive on the event, like [`trigger_matches`]; it assumes that function
 /// has already paired the pattern with the event's condition.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one exhaustive match arm per `TimingEvent` variant"
+)]
 fn scope_matches(
     state: &GameState,
     cards: &CardRegistry,
