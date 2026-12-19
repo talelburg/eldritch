@@ -274,7 +274,7 @@ pub use playout::{
     index_source, pick_distinct, play, Failure, Invariant, Playout, PlayoutConfig, PlayoutStart,
     Reach, SetupInputs,
 };
-pub use scenario::{roster_entry, seat_roster};
+pub use scenario::{roster_entry, seat_roster, seat_to_mulligan};
 pub use seat::{clues, damage, doom, exhausted, horror, seat, uses, CardSetup, Seat, SeatCard};
 pub use session::TestSession;
 pub use stage::{

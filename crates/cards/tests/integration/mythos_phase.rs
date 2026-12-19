@@ -77,12 +77,11 @@ const ATTIC_ID: LocationId = LocationId(10);
 const INV1: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
 
-/// The board every test starts from: the Attic in play as the starting
-/// location, a +0 chaos bag, `encounter` as the encounter deck, and a one-card
-/// agenda deck — Rise of the Ghouls, whose printed doom threshold is read from
-/// the corpus rather than transcribed, so a snapshot refresh cannot silently
-/// invalidate the "no agenda ever advances" premise in the module docs. No
-/// investigators — callers supply the roster to
+/// The board every test starts from: the Attic in play, a +0 chaos bag,
+/// `encounter` as the encounter deck, and a one-card agenda deck — Rise of the
+/// Ghouls, whose printed doom threshold is read from the corpus rather than
+/// transcribed, so a snapshot refresh cannot silently invalidate the "no agenda
+/// ever advances" premise in the module docs. No investigators — callers supply the roster to
 /// [`seat_and_open`](game_core::engine::seat_and_open), whose setup shuffles the
 /// encounter deck. The Attic is [`ATTIC_ID`], unrevealed until
 /// `seat_and_open` places the roster there.
@@ -104,12 +103,11 @@ fn board(encounter: &[CardCode]) -> GameState {
                 .as_card(attic::CODE)
                 .unrevealed(),
         )
-        .with_starting_location(ATTIC_ID)
         .build()
 }
 
-/// Seat `investigators` on `state` with empty decks, keeping every opening
-/// hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which
+/// Seat `investigators` at the Attic on `state` with empty decks, keeping every
+/// opening hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which
 /// leaves the session at step 2.2: the sole investigator's turn menu, or with
 /// more seated the lead's choice of who goes first.
 fn seat_keeping_hands(state: GameState, investigators: &[CardCode]) -> TestSession {
@@ -120,7 +118,7 @@ fn seat_keeping_hands(state: GameState, investigators: &[CardCode]) -> TestSessi
             deck: vec![],
         })
         .collect();
-    test_support::seat_roster(state, &roster, TEST_REGISTRIES, None)
+    test_support::seat_roster(state, Some(ATTIC_ID), &roster, TEST_REGISTRIES, None)
 }
 
 /// Build the standard single-investigator sequence up to the point
@@ -217,7 +215,7 @@ fn mythos_phase_resolves_single_treachery() {
 #[test]
 fn mythos_phase_resolves_single_spawn_enemy() {
     // seat_and_open (called inside setup_at_mythos_draw) places the investigator
-    // at starting_location = the Attic, which is where Flesh-Eater spawns, so
+    // at the starting location, the Attic, which is where Flesh-Eater spawns, so
     // the spawned enemy engages them.
     let base = board(&[codes::FLESH_EATER]);
 
@@ -259,7 +257,7 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
     // Resolving the pick engages the chosen investigator and
     // resumes inv1's Mythos draw chain — which, the enemy being non-surge,
     // advances the cursor to inv2 and stays in Mythos.
-    // Both investigators are seated at the Attic (starting_location) by
+    // Both investigators are seated at the Attic (the starting location) by
     // seat_and_open; no pre-seating needed.
     let drawing = setup_two_investigators_at_mythos_draw(board(&[]))
         // Seed the controlled draw order *after* seat_and_open's shuffle:

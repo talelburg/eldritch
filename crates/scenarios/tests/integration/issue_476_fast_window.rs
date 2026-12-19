@@ -25,14 +25,11 @@ fn to_fast_window() -> TestSession {
         investigator: roland_banks::CODE,
         deck: vec![],
     }];
-    let mut state = seat_roster(
-        the_gathering::setup(),
-        &roster,
-        scenarios::TEST_REGISTRIES,
-        None,
-    )
-    .finish()
-    .state;
+    let setup = the_gathering::setup();
+    let study = setup.starting_location;
+    let mut state = seat_roster(setup, study, &roster, scenarios::TEST_REGISTRIES, None)
+        .finish()
+        .state;
     state.encounter_deck = vec![rotting_remains::CODE].into();
     state.encounter_discard.clear();
     state.chaos_bag.tokens = vec![ChaosToken::Cultist];

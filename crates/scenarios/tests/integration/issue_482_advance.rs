@@ -25,14 +25,11 @@ fn drive_to_mythos_advance(interactive: bool) -> TestSession {
         investigator: roland_banks::CODE,
         deck: vec![],
     }];
-    let mut state = seat_roster(
-        the_gathering::setup(),
-        &roster,
-        scenarios::TEST_REGISTRIES,
-        None,
-    )
-    .finish()
-    .state;
+    let setup = the_gathering::setup();
+    let study = setup.starting_location;
+    let mut state = seat_roster(setup, study, &roster, scenarios::TEST_REGISTRIES, None)
+        .finish()
+        .state;
     let threshold = state.agenda_deck[state.agenda_index].doom_threshold;
     state.agenda_doom = threshold - 1;
     state.encounter_discard.clear();

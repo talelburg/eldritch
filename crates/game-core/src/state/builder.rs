@@ -97,7 +97,6 @@ pub struct GameStateBuilder {
     hand_size_discard_pending: Option<HandSizeDiscard>,
     open_windows: Vec<Continuation>,
     phase_anchor: Option<Continuation>,
-    starting_location: Option<LocationId>,
     interactive_acknowledge: bool,
     /// Who has taken a turn this Investigation phase
     /// ([`turns_taken`](Self::turns_taken)). Kept apart from `phase_anchor`
@@ -150,7 +149,6 @@ impl GameStateBuilder {
             hand_size_discard_pending: None,
             open_windows: Vec::new(),
             phase_anchor: None,
-            starting_location: None,
             interactive_acknowledge: false,
             turns_taken: Vec::new(),
             investigator_turn: None,
@@ -262,14 +260,6 @@ impl GameStateBuilder {
     /// [`GameState::agenda_index`]. Defaults to 0, the deck's first agenda.
     pub fn with_current_agenda(mut self, index: usize) -> Self {
         self.agenda_index = index;
-        self
-    }
-
-    /// Name the location `seat_and_open` places the roster at,
-    /// [`GameState::starting_location`]. Defaults to none, which leaves a
-    /// roster seated unplaced.
-    pub fn with_starting_location(mut self, id: LocationId) -> Self {
-        self.starting_location = Some(id);
         self
     }
 
@@ -747,7 +737,7 @@ impl GameStateBuilder {
             investigators: self.investigators,
             locations,
             set_aside_cards: Vec::new(),
-            starting_location: self.starting_location,
+            starting_location: None,
             enemies,
             chaos_bag: self.chaos_bag,
             campaign_record,
@@ -914,37 +904,14 @@ mod with_open_window_tests {
 
 #[cfg(test)]
 mod setter_tests {
-    use card_dsl::card_data::CardCode;
-
     use super::*;
-    use crate::action::RosterEntry;
     use crate::engine::enumerate::TurnAction;
-    use crate::engine::{seat_and_open, InputKind};
+    use crate::engine::InputKind;
     use crate::state::{ChaosToken, InvestigatorId, LocationId};
-    use crate::test_support::{location, seat, TEST_INV, TEST_REGISTRIES};
+    use crate::test_support::{location, seat, TEST_REGISTRIES};
 
     const HERE: LocationId = LocationId(10);
     const INV: InvestigatorId = InvestigatorId(1);
-
-    /// `seat_and_open` places the roster at the starting location the builder
-    /// named.
-    #[test]
-    fn with_starting_location_is_where_seat_and_open_places_the_roster() {
-        let setup = GameStateBuilder::new()
-            .with_registries(TEST_REGISTRIES)
-            .with_location(location(HERE))
-            .with_starting_location(HERE)
-            .build();
-        let roster = [RosterEntry {
-            investigator: CardCode::new(TEST_INV),
-            deck: vec![],
-        }];
-
-        let opened = seat_and_open(setup, &roster, 0, TEST_REGISTRIES).state;
-
-        let seated = opened.investigators.values().next().expect("one seat");
-        assert_eq!(seated.current_location, Some(HERE));
-    }
 
     /// With the interactive acknowledge on, an investigation pauses at the
     /// skill test's result for the tester to confirm, and confirming it

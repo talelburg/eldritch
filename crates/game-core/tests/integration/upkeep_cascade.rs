@@ -56,9 +56,6 @@ fn setup() -> GameState {
             // Terminal: last in the deck. Its reverse reaches R1.
             act(test_support::terminal_code(1), 2),
         ])
-        // `seat_and_open` places roster investigators here and reveals it;
-        // point it at the already-revealed location above.
-        .with_starting_location(LocationId(10))
         .build()
 }
 
@@ -70,12 +67,18 @@ fn roster() -> Vec<RosterEntry> {
 
 const INV: InvestigatorId = InvestigatorId(1);
 
-/// Seat the roster with `seat_and_open`, put one exhausted asset into the
+/// Seat the roster with `seat_to_mulligan`, put one exhausted asset into the
 /// seated investigator's play area — so the step-4.3 ready-all has something
 /// to ready — and close the mulligan keeping the hand: Investigation, round 1,
 /// at the turn menu.
 fn opened_with_an_exhausted_asset() -> TestSession {
-    let opened = game_core::engine::seat_and_open(setup(), &roster(), 0, TEST_REGISTRIES);
+    let opened = test_support::seat_to_mulligan(
+        setup(),
+        Some(LocationId(10)),
+        &roster(),
+        TEST_REGISTRIES,
+        None,
+    );
     // The roster seats the investigator, so the asset goes onto the seated
     // board, with an id minted from the state's counter.
     let mut state = opened.state;

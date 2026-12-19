@@ -65,7 +65,6 @@ fn board() -> GameState {
     GameStateBuilder::new()
         .with_registries(REGISTRIES)
         .with_location(location(STUDY_ID).as_card(codes::STUDY).unrevealed())
-        .with_starting_location(STUDY_ID)
         .build()
 }
 
@@ -76,7 +75,7 @@ fn seated(code: &CardCode) -> TestSession {
         investigator: roland_banks::CODE,
         deck: DECK.iter().chain([code]).cloned().collect(),
     }];
-    let session = seat_roster(board(), &roster, REGISTRIES, None);
+    let session = seat_roster(board(), Some(STUDY_ID), &roster, REGISTRIES, None);
     session.assert_at_turn_menu(BEARER);
     assert_eq!(
         session.state().investigators[&BEARER].deck,

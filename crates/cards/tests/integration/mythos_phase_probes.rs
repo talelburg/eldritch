@@ -103,9 +103,9 @@ fn choice_revelation() -> Vec<Ability> {
     ]))]
 }
 
-/// The board every test starts from: one probe location, set as the starting
-/// location, and a +0 chaos bag. No investigators — callers supply the roster
-/// to [`seat_and_open`](game_core::engine::seat_and_open). No act or agenda deck: nothing
+/// The board every test starts from: one probe location and a +0 chaos bag.
+/// No investigators — callers supply the roster to
+/// [`seat_and_open`](game_core::engine::seat_and_open). No act or agenda deck: nothing
 /// here discovers a clue or places doom.
 fn board() -> GameState {
     let location = test_support::location(HERE).code(PROBE_LOCATION);
@@ -114,7 +114,6 @@ fn board() -> GameState {
         .with_registries(registries())
         .with_location(location)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .with_starting_location(HERE)
         .build()
 }
 
@@ -141,7 +140,7 @@ fn at_mythos_draw(seats: usize) -> TestSession {
             deck: vec![],
         })
         .collect();
-    let session = test_support::seat_roster(board(), &roster, registries(), None);
+    let session = test_support::seat_roster(board(), Some(HERE), &roster, registries(), None);
     let in_seat_order = (1..).map(InvestigatorId).take(seats);
     in_seat_order
         .enumerate()

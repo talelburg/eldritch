@@ -30,12 +30,9 @@ fn setup_and_seat() -> GameState {
         investigator: roland_banks::CODE,
         deck: vec![],
     }];
-    let session = seat_roster(
-        the_gathering::setup(),
-        &roster,
-        scenarios::TEST_REGISTRIES,
-        None,
-    );
+    let setup = the_gathering::setup();
+    let study = setup.starting_location;
+    let session = seat_roster(setup, study, &roster, scenarios::TEST_REGISTRIES, None);
     session.assert_at_turn_menu(INV);
     session.finish().state
 }

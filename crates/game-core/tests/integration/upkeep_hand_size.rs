@@ -39,7 +39,7 @@ const PADDED_HAND: usize = 11;
 
 /// The locally-built scenario shell's state: one revealed location to seat onto,
 /// a chaos bag, and two-card act/agenda decks ending in a terminal card. Phase =
-/// Mythos, round = 0 — ready for [`engine::seat_and_open`].
+/// Mythos, round = 0 — ready for `seat_roster`.
 fn setup() -> GameState {
     GameStateBuilder::new()
         .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
@@ -57,7 +57,6 @@ fn setup() -> GameState {
             // Terminal: last in the deck. Its reverse reaches R1.
             act(test_support::terminal_code(1), 2),
         ])
-        .with_starting_location(LocationId(10))
         .build()
 }
 
@@ -79,9 +78,15 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// Investigation, round 1, at the turn menu. The padding has no step that
 /// makes it, so the opened state is edited and settled again.
 fn opened_with_a_padded_hand() -> TestSession {
-    let mut state = test_support::seat_roster(setup(), &roster(), TEST_REGISTRIES, None)
-        .finish()
-        .state;
+    let mut state = test_support::seat_roster(
+        setup(),
+        Some(LocationId(10)),
+        &roster(),
+        TEST_REGISTRIES,
+        None,
+    )
+    .finish()
+    .state;
     let inv = state.investigators.get_mut(&INV).unwrap();
     while inv.hand.len() < PADDED_HAND {
         inv.hand.push(CardCode::new(format!("{PREFIX}filler")));
