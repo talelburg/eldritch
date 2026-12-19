@@ -1,0 +1,243 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway (#1643). Question: what do Tal and Sam see from The Gathering's end to The
+     Midnight Masks' board? Three designs (?variant=A|B|C), either account's view (?as=tal|sam), nine
+     moments (?s=1..9). State is in memory; nothing here is the app's code. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>PROTOTYPE: between scenarios</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+body{display:flex;flex-direction:column;height:100vh}
+button{padding:.25rem .7rem;font-size:.9rem;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.main{background:var(--accent);color:var(--on-accent);font-weight:bold;border-color:var(--accent)}
+button.link{background:none;border:none;color:var(--accent);padding:0;text-decoration:underline}
+h2,h3{margin:0;color:var(--accent);font-weight:600} h2{font-size:1.35rem} h3{font-size:1.02rem}
+p{margin:.35rem 0;line-height:1.45}
+ul{margin:.3rem 0;padding-left:1.1rem}
+.sc{font-variant:small-caps;letter-spacing:.05em}
+.mut{color:var(--muted)} .sm{font-size:.82rem} .bad{color:var(--weakness)} .ok{color:var(--active)} .warn{color:var(--exhausted)}
+.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap} .grow{flex:1 1 0;min-width:0} .right{margin-left:auto}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:.8rem 1rem}
+.lbl{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--faint)}
+.pill{border:1px solid var(--line-strong);border-radius:1rem;padding:.05rem .6rem;font-size:.78rem;white-space:nowrap}
+.pill.ok{border-color:var(--active)} .pill.need{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+.pill.bad{border-color:var(--weakness)}
+s{color:var(--faint)}
+header.top{flex:none;display:flex;gap:1rem;align-items:baseline;margin:.5rem 1rem;padding-bottom:.35rem;border-bottom:1px solid var(--accent-line)}
+header.top h1{margin:0;font-size:1.4rem;color:var(--accent)}
+main{flex:1 1 auto;min-height:0;position:relative;display:flex;flex-direction:column;padding:0 1rem 3.6rem;overflow:hidden}
+.offer{border:1px solid var(--accent);background:var(--prompt-bg);border-radius:4px;padding:.6rem .9rem}
+.port{width:4.6rem;height:4.6rem;flex:none;border-radius:4px;border:1px solid var(--accent-line);background:var(--surface-2) center 18%/185% no-repeat}
+.port.dead{filter:grayscale(1) brightness(.55)}
+.footer{flex:none;display:flex;gap:1rem;align-items:center;padding:.7rem 1rem;margin-top:.7rem;border:1px solid var(--accent-line);background:var(--band-bg);border-radius:4px}
+.start{font-size:1.1rem;padding:.5rem 1.4rem}
+.scrim{position:absolute;inset:0;background:var(--scrim-dialog);display:flex;align-items:center;justify-content:center;z-index:50;padding-bottom:3rem}
+.dialog{background:var(--surface);border:1px solid var(--accent-line);border-radius:6px;padding:1.2rem 1.6rem;max-width:46rem;width:80%;max-height:80%;overflow:auto;box-shadow:0 8px 40px #000}
+.story{font-style:italic;line-height:1.55;color:var(--text)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.add{color:var(--active)} .rem{color:var(--weakness)}
+/* A: the log sheet */
+.sheet{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:13rem 1fr 17rem;gap:.8rem}
+.sheet>*{overflow:auto}
+.panels{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;align-content:stretch}
+.panel{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--accent-line);border-radius:4px;padding:.6rem .7rem;display:flex;flex-direction:column;gap:.45rem}
+.panel.mine{border-top-color:var(--active)} .panel.empty{border-style:dashed;align-items:center;justify-content:center;color:var(--muted);text-align:center}
+.field{border-bottom:1px solid var(--line-soft);padding-bottom:.3rem}
+.check{padding:.55rem .6rem;border:1px solid var(--line);border-radius:3px;margin-bottom:.5rem;background:var(--surface)} .check.next{border-color:var(--accent)}
+.latest{flex:none;margin-bottom:.7rem;display:flex;gap:1rem;align-items:center}
+/* B: steps */
+.steps{flex:none;display:flex;justify-content:center;gap:.4rem;margin:.4rem 0 1rem}
+.pstep{padding:.35rem 1.1rem;border:1px solid var(--line);border-radius:2rem;color:var(--muted);background:var(--surface)} .pstep.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.stage{flex:1 1 auto;min-height:0;overflow:auto;width:min(58rem,100%);align-self:center}
+.nav{flex:none;display:flex;justify-content:space-between;align-items:center;width:min(58rem,100%);align-self:center;padding:.7rem 0}
+/* C: the road */
+.road{flex:none;display:grid;grid-template-columns:1fr 1.7fr .7fr;gap:.8rem;margin-bottom:.8rem}
+.road .box{position:relative} .road .next{border-color:var(--accent);background:var(--prompt-bg)}
+.hub{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:1fr 20rem;gap:.8rem}.hub>*{overflow:auto}
+.irow{display:grid;grid-template-columns:4.6rem 12rem 1fr auto;gap:.9rem;align-items:center;padding:.6rem;border:1px solid var(--line);border-radius:4px;background:var(--surface);margin-bottom:.5rem} .irow.mine{border-left:3px solid var(--active)}
+/* board stand-in */
+.bd{flex:1;min-height:0;display:flex;flex-direction:column;gap:.5rem;position:relative}
+.bd .m{flex:1;min-height:0;border:1px solid var(--line);border-radius:3px;background:radial-gradient(ellipse at center,var(--map-glow),var(--bg) 75%);display:flex;align-items:center;justify-content:center;gap:2rem;position:relative;overflow:auto}
+.loc{width:8rem;height:5.5rem;border:1px solid var(--accent-line);background:var(--surface);border-radius:4px;display:flex;align-items:center;justify-content:center;text-align:center}
+.mapgrid{display:grid;grid-template-columns:repeat(3,9.5rem);gap:.7rem}.mapgrid .loc{height:4.2rem;width:auto}
+.dk{flex:none;height:30vh;border:1px solid var(--accent-line);background:var(--surface);border-radius:4px;padding:.7rem;display:flex;flex-direction:column;gap:.5rem}
+.hand{display:flex;gap:.5rem}.hc{height:17vh;border-radius:5px}
+.drawer{position:absolute;right:0;top:0;bottom:0;width:25rem;background:var(--surface);border-left:1px solid var(--accent-line);padding:1rem;overflow:auto;z-index:40;box-shadow:-6px 0 20px #000a}
+/* switcher */
+.sw{position:fixed;bottom:.5rem;left:50%;transform:translateX(-50%);z-index:99;background:#f5f5f5;color:#111;border-radius:2rem;padding:.3rem .8rem;display:flex;gap:.55rem;align-items:center;font:13px system-ui;box-shadow:0 3px 16px #000;white-space:nowrap}
+.sw button,.sw select{font:13px system-ui;color:#111;background:#ddd;border:0;border-radius:1rem;padding:.25rem .6rem;color-scheme:light}.sw button.on{background:#222;color:#fff}
+</style></head><body><div id="app" style="display:contents"></div>
+<script>
+const q=new URLSearchParams(location.search);
+const V={A:'The log sheet',B:'One step at a time',C:'The road'};
+const S={1:'The Gathering ends (R1)',2:'Campaign page, right after',3:'Updating a deck',4:'A week later',5:'After R3: everyone died',6:'Before scenario 1',7:'Opening hands, no map yet',8:'The introduction',9:'Campaign log during a game'};
+let v=V[q.get('variant')]?q.get('variant'):'A', as=q.get('as')==='sam'?'sam':'tal', s=+q.get('s')||1, st;
+const N={tal:'Tal',sam:'Sam',alex:'Alex'};
+const R1=`You nod and allow the red-haired woman to set the walls and floor of your house ablaze. The fire spreads quickly, and you run out the front door to avoid being caught in the inferno. From the sidewalk, you watch as everything you own is consumed by the flames. “Come with me,” the woman says. “You must be told of the threat that lurks below. Alone, we are surely doomed…but together, we can stop it.”`;
+const R3=`You run to the hallway to try to find a way to escape the house, but the burning-hot barrier still blocks your path. Trapped, the horde of feral creatures that have invaded your home close in, and you have nowhere to run.`;
+const I2=`In the wake of the disaster at your home, Lita Chantler, the red‑haired woman from your parlor, lays out a tale that—even in light of what you have just witnessed—strains the limits of your belief. “The creatures in your home,” she claims, “are called ghouls—cruel beings who plague the crypts, caverns, and tunnels beneath the city of Arkham…”`;
+const I3=[`“These creatures feed on the corpses of humans, and they are served by a dark cult within Arkham whose members have inexplicably come to worship the ancient master of the ghouls. This cult has been killing innocent people and feeding them to the ghouls, satiating a monstrous hunger. A dark balance was maintained. Until now. Recently,” Lita continues, “one of their lairs, where the corpses were stored, was destroyed. Since then, the ghouls have been more active than usual. I have tracked their movements and tried my best to stop them from running amok throughout the city. But I think there is something worse going on. The cult has been planning something darker, and more ominous, than anything I have yet observed. Indications are that this plan shall come to fruition tonight, shortly after midnight. Beyond that, I cannot fathom what to expect.`,`“Many of the cultists,” Lita continues, “will seem like everyday people, despite their foul intentions. Whenever the cult meets, its members don masks shaped like the skulls of various animals to protect their identities from one another. These masks are our mark. Symbols of death and decay. We must unmask the cultists to expose and derail their plans. We have but a few hours. The more cultists we find before midnight, the better.”`];
+const inv=(code,name,holder,o={})=>({code,name,holder,xp:6,last:6,phys:0,ment:0,weak:'',story:[],ready:false,state:'playing',deck:'',...o});
+function reset(){
+  st={step:0,dlg:null,log:false,lita:undefined,party:[
+    inv('01001','Roland Banks','tal',{ment:1,weak:'Paranoia',deck:'Roland, house on fire'}),
+    inv('01002','Daisy Walker','sam',{weak:'Amnesia',deck:'Daisy reads everything'})],
+    lead:'01001',played:[['The Gathering','Resolution 1']],next:'The Midnight Masks',notes:['Your house has burned to the ground.'],r:1};
+  if(s===3) st.dlg='deck';
+  if(s===4){ st.party[1].ready=true; st.party[1].upd='3 cards changed Friday'; st.party.push(inv('01005','Wendy Adams','alex',{xp:0,last:null,weak:'Haunted',deck:'Wendy, first steps',ready:true,joined:true})); }
+  if(s===5){ st.r=3; st.party.forEach(i=>{i.state='killed';i.ment=0;}); st.notes=['Lita was forced to find others to help her cause.','Your house is still standing.','The Ghoul Priest is still alive.']; st.played=[['The Gathering','Resolution 3']];
+    st.party.push(inv('01004','Agnes Baker','tal',{xp:0,last:null,weak:'Hypochondria',deck:'Agnes serves coffee',joined:true})); st.lead='01004'; }
+  if(s===6){ st.played=[];st.next='The Gathering';st.notes=[];st.r=0; st.party.forEach(i=>{i.ment=0;i.xp=0;i.last=null;}); st.fresh=true; }
+  if(s===7) st.kept=false;
+  if(s===9) st.log=true;
+}
+const me=()=>N[as], creator=()=>as==='tal', playing=()=>st.party.filter(i=>i.state==='playing');
+const img=c=>`https://arkhamdb.com/bundles/cards/${c}.png`;
+const port=i=>`<div class="port ${i.state!=='playing'?'dead':''}" style="background-image:url(${img(i.code)})"></div>`;
+const xpLine=i=>i.last==null?'New to the campaign':`<b>+${i.last}</b> from The Gathering`+(i.xp!==i.last?` · ${i.xp} in all`:'');
+const trauma=i=>(i.phys?`${i.phys} physical`:'')+(i.ment?`${i.ment} mental`:'')||'None';
+const story=i=>[...(st.lita===i.code?['Lita Chantler']:[])].join(', ')||'—';
+const needLita=()=>st.r===1||st.r===3;
+const stateP=i=>i.state==='killed'?'<span class="pill bad">Killed</span>':i.state==='out'?'<span class="pill">Sitting out</span>':i.ready?'<span class="pill ok">✓ Ready</span>':i.holder===as?'<span class="pill need">Not ready</span>':`<span class="pill">Waiting for ${N[i.holder]}</span>`;
+function controls(i){
+  if(i.state==='killed') return `<span class="mut sm">Can't play in this campaign again.</span>`;
+  if(i.state==='out') return (i.holder===as||creator())?`<button onclick="go('in','${i.code}')">Play again</button>`:'';
+  let h='';
+  if(i.holder===as) h+=`<button onclick="go('deck')">Update deck…</button> <button class="${i.ready?'':'main'}" onclick="go('ready','${i.code}')">${i.ready?'Not ready after all':"I'm ready"}</button>`;
+  if(i.holder===as||creator()) h+=` <button title="Sit out, hand over" onclick="go('out','${i.code}')">⋯ Sit out</button>`;
+  return h;
+}
+function offer(){
+  if(!needLita()) return '';
+  const L=st.party.find(i=>i.code===st.lita), who=st.r===1?'tal':'tal';
+  if(st.r===1){
+    if(as!=='tal') return `<div class="offer sm">${st.lita===undefined?'Tal is deciding whether Lita Chantler joins Roland’s deck.':st.lita?'Lita Chantler joined Roland’s deck.':'Tal left Lita Chantler out.'}</div>`;
+    return `<div class="offer"><div class="row"><b>Lita Chantler can join Roland’s deck.</b><span class="sm mut">She doesn't count toward deck size. You can change this until Start.</span><span class="right"></span>
+      <button class="${st.lita==='01001'?'main':''}" onclick="go('lita','01001')">Add her</button><button class="${st.lita===null?'main':''}" onclick="go('lita',null)">Leave her out</button></div></div>`;
+  }
+  if(as!=='tal') return `<div class="offer sm">${L?`Lita Chantler joins ${L.name}.`:'Tal is choosing who Lita Chantler joins.'}</div>`;
+  return `<div class="offer"><div class="row"><b>Who does Lita Chantler join?</b><span class="right"></span>${playing().map(i=>`<button class="${st.lita===i.code?'main':''}" onclick="go('lita','${i.code}')">${i.name}</button>`).join('')}<button class="${st.lita===null?'main':''}" onclick="go('lita',null)">Nobody</button></div></div>`;
+}
+function blockers(){const b=[];const p=playing();
+  if(!p.length)b.push('Nobody is playing');
+  p.filter(i=>!i.ready).forEach(i=>b.push(`${i.name} isn't ready (${N[i.holder]})`));
+  if(needLita()&&st.lita===undefined)b.push('Lita’s offer is unanswered (Tal)');return b;}
+const startBtn=()=>{const b=blockers();return creator()?`<button class="start ${b.length?'':'main'}" ${b.length?'disabled':''} onclick="go('start')">Start ${st.next}</button>`:`<span class="mut">${b.length?'':'Everyone is ready. '}Tal starts the scenario</span>`;};
+const waitList=()=>{const b=blockers();return b.length?`<span class="sm mut">Waiting on: ${b.join(' · ')}</span>`:'<span class="sm ok">Everyone is ready.</span>';};
+const notes=()=>`${st.notes.length?st.notes.map(n=>`<p>${n}</p>`).join(''):'<p class="mut">Nothing recorded yet.</p>'}`;
+const storyTxt=()=>st.r===3?R3:R1;
+const resultLines=()=>st.r===3?['Recorded: Lita was forced to find others to help her cause.','Recorded: your house is still standing.','Recorded: the Ghoul Priest is still alive.','<span class="bad">Roland Banks and Daisy Walker were killed.</span>']
+  :['Recorded: your house has burned to the ground.','Roland Banks suffers 1 mental trauma (0 → 1).','Each investigator earns 6 experience: Ghoul Priest 2, Attic 1, Cellar 1, bonus 2.'];
+const result=()=>`<div class="lbl">The Gathering · Resolution ${st.r}</div><p class="story">${storyTxt()}</p><ul>${resultLines().map(l=>`<li>${l}</li>`).join('')}</ul>`;
+const pool=()=>{const used=st.party.map(i=>i.code);return [['01001','Roland'],['01002','Daisy'],['01003','“Skids”'],['01004','Agnes'],['01005','Wendy']].filter(p=>!used.includes(p[0])).map(p=>p[1]).join(', ');};
+const addBox=()=>`<b>Add an investigator</b><div class="sm mut" style="margin:.3rem 0">Not used yet: ${pool()}</div><button onclick="go('deck')">Import a deck…</button>`;
+const seatCtl=i=>creator()&&i.state==='playing'?`<button class="sm" title="Move earlier">◀</button><button class="sm" title="Lead" onclick="go('lead','${i.code}')" style="color:var(--gold)">${st.lead===i.code?'★':'☆'}</button><button class="sm" title="Move later">▶</button>`:(st.lead===i.code&&i.state==='playing'?'<span style="color:var(--gold)">★ lead</span>':'');
+const header=t=>`<header class="top"><h1 class="sc">Eldritch</h1><b>${t||'Night of the Zealot'}</b><span class="mut sm">Standard · Tal, Sam${st.party.some(i=>i.holder==='alex')?', Alex':''}</span><span class="right"></span><button>⋯</button><span class="sm mut">signed in as ${me()}</span></header>`;
+/* ---------- A ---------- */
+function pageA(){
+  const seated=st.party.filter(i=>i.state!=='killed'),dead=st.party.filter(i=>i.state==='killed');
+  const panels=seated.map(i=>`<div class="panel ${i.holder===as?'mine':''}"><div class="row">${port(i)}<div><b>${i.name}</b><div class="sm mut">${N[i.holder]}</div>${stateP(i)}</div></div>
+   <div class="field"><div class="lbl">Experience</div>${xpLine(i)}</div><div class="field"><div class="lbl">Trauma</div>${trauma(i)}</div>
+   <div class="field"><div class="lbl">Story cards</div>${story(i)}</div><div class="field"><div class="lbl">Weakness${st.fresh?' · just drawn':''}</div>${i.weak}</div>
+   <div class="field"><div class="lbl">Deck</div>${i.deck}${i.upd?`<div class="sm mut">${i.upd}</div>`:''}</div>
+   <div class="row" style="margin-top:auto">${seatCtl(i)}</div><div class="row">${controls(i)}</div></div>`);
+  while(panels.length<4)panels.push(panels.length===seated.length?`<div class="panel empty">${addBox()}</div>`:'<div class="panel empty">Empty seat</div>');
+  return header()+`<main>${st.r?`<div class="latest box"><div class="grow"><div class="lbl">Last time · The Gathering</div><b>Resolution ${st.r}.</b> ${resultLines().slice(-2).join(' ')}</div><button onclick="go('read')">Read it again</button></div>`:''}${offer()?`<div style="margin-bottom:.7rem">${offer()}</div>`:''}
+  <div class="sheet"><div><div class="lbl" style="margin-bottom:.4rem">Scenarios</div>${['The Gathering','The Midnight Masks','The Devourer Below'].map(n=>{const p=st.played.find(x=>x[0]===n);return `<div class="check ${st.next===n?'next':''}">${p?'☑':'☐'} ${n}<div class="sm mut">${p?p[1]:st.next===n?'Next':''}</div></div>`;}).join('')}${dead.length?`<div class="lbl" style="margin:1rem 0 .4rem">Killed and insane</div>${dead.map(i=>`<div class="check row">${port(i)}<div>${i.name}<div class="sm mut">${N[i.holder]}</div>${stateP(i)}</div></div>`).join('')}`:''}</div>
+  <div class="panels">${panels.slice(0,4).join('')}</div>
+  <div class="box"><h3>Campaign notes</h3>${notes()}<hr style="border-color:var(--line-soft)"><h3>Cultists we interrogated</h3><p class="mut">—</p><h3>Cultists who got away</h3><p class="mut">—</p></div></div>
+  <div class="footer">${waitList()}<span class="right"></span>${startBtn()}</div></main>`;
+}
+/* ---------- B ---------- */
+function pageB(){
+  const names=['What happened','Your investigators','The party',st.next];
+  if(st.fresh)names[0]='Campaign begins';
+  const mine=st.party.filter(i=>i.holder===as&&i.state!=='killed');
+  const body=[
+   ()=>st.r?`<div class="box">${result()}</div><div style="margin-top:.8rem">${offer()}</div>`:`<div class="box"><h2>Night of the Zealot</h2><p>The weaknesses are drawn.</p>${st.party.map(i=>`<p><b>${i.name}</b> (${N[i.holder]}) drew <b class="bad">${i.weak}</b>.</p>`).join('')}</div>`,
+   ()=>mine.map(i=>`<div class="box" style="margin-bottom:.8rem"><div class="row">${port(i)}<div class="grow"><h2>${i.name}</h2><div>${stateP(i)}</div></div>${controls(i)}</div>
+     <div class="two" style="margin-top:.8rem"><div><div class="lbl">Experience</div><p>${xpLine(i)}</p><p class="sm mut">Enter it in arkham.build’s upgrade, then update the deck here.</p></div><div><div class="lbl">Carries on</div><p>Trauma: ${trauma(i)}</p><p>Weakness: ${i.weak}</p><p>Story cards: ${story(i)}</p></div></div></div>`).join('')+(st.r===3||st.party.length<4?`<div class="box">${addBox()}</div>`:''),
+   ()=>`<div class="box">${st.party.map((i,n)=>`<div class="row" style="padding:.5rem 0;border-bottom:1px solid var(--line-soft)"><b>${n+1}</b>${port(i)}<div class="grow"><b>${i.name}</b> <span class="mut">${N[i.holder]}</span><div class="sm">${i.state==='killed'?'Killed in The Gathering':(trauma(i)==='None'?'No trauma':trauma(i)+' trauma')+' · '+xpLine(i)}</div></div>${stateP(i)} ${seatCtl(i)}</div>`).join('')}</div><div class="box" style="margin-top:.8rem"><h3>Campaign log</h3>${notes()}</div>`,
+   ()=>`<div class="box" style="text-align:center;padding:2.5rem"><div class="lbl">Scenario ${st.played.length+1} of 3</div><h2 style="font-size:2rem;margin:.4rem">${st.next}</h2><p>${playing().map(i=>i.name).join(', ')}</p><p>${waitList()}</p><p>${startBtn()}</p></div>`];
+  return header()+`<main><div class="steps">${names.map((n,k)=>`<button class="pstep ${k===st.step?'on':''}" onclick="go('step',${k})">${k+1}. ${n}</button>`).join('')}</div><div class="stage">${body[st.step]()}</div>
+   <div class="nav"><button ${st.step?'':'disabled'} onclick="go('step',${st.step-1})">← Back</button>${waitList()}<button class="main" ${st.step<3?'':'disabled'} onclick="go('step',${st.step+1})">Continue →</button></div></main>`;
+}
+/* ---------- C ---------- */
+function pageC(){
+  const first=st.fresh;
+  return header()+`<main><div class="road" ${first?'style="grid-template-columns:1.7fr .7fr .7fr"':''}>${first?'':`<div class="box"><div class="lbl">Played · Resolution ${st.r}</div><h3>The Gathering</h3><ul class="sm">${resultLines().map(l=>`<li>${l}</li>`).join('')}</ul><button class="link" onclick="go('read')">Read the resolution</button></div>`}
+   <div class="box next"><div class="lbl">Next</div><h2>${st.next}</h2><div style="margin:.5rem 0">${blockers().map(b=>`<div class="sm">☐ ${b}</div>`).join('')||'<div class="sm ok">✓ Everyone is ready.</div>'}</div>${startBtn()}</div>
+   ${first?'<div class="box mut"><div class="lbl">Later</div><h3>The Midnight Masks</h3></div>':''}<div class="box mut"><div class="lbl">Later</div><h3>The Devourer Below</h3></div></div>
+   <div class="hub"><div>${offer()?`<div style="margin-bottom:.5rem">${offer()}</div>`:''}${st.party.map(i=>`<div class="irow ${i.holder===as?'mine':''}">${port(i)}<div><b>${i.name}</b><div class="sm mut">${N[i.holder]}</div>${stateP(i)}</div><div class="sm">${i.state==='killed'?'Killed in The Gathering':`<div>Experience: ${xpLine(i)}</div><div>Trauma: ${trauma(i)} · Weakness: ${i.weak}${first?' <b>(just drawn)</b>':''}</div><div>Deck: ${i.deck}${i.upd?` <span class="mut">(${i.upd})</span>`:''}${story(i)!=='—'?' + '+story(i):''}</div>`}</div><div class="row" style="justify-content:flex-end;max-width:21rem">${seatCtl(i)} ${controls(i)}</div></div>`).join('')}
+   <div class="irow" style="display:block;border-style:dashed"><div class="row"><b>Add an investigator</b><span class="sm mut">Not used yet: ${pool()}</span><span class="right"></span><button onclick="go('deck')">Import a deck…</button></div></div></div>
+   <div class="box"><h3>Campaign log</h3>${notes()}</div></div></main>`;
+}
+/* ---------- dialogs ---------- */
+let dk='ok';
+function dialog(){
+  if(st.dlg==='read') return `<div class="scrim"><div class="dialog">${result()}<div class="row"><span class="right"></span><button class="main" onclick="go('close')">Close</button></div></div></div>`;
+  if(st.dlg!=='deck') return '';
+  const tab=(k,n)=>`<button class="${dk===k?'main':''}" onclick="dk='${k}';draw()">${n}</button>`;
+  const b={ok:`<p>Newest version on arkham.build, saved today at 19:04.</p><div class="two"><div><div class="lbl">Added</div><p class="add">+ 2× Magnifying Glass (1)</p><p class="add">+ 2× Encyclopedia (2)</p></div><div><div class="lbl">Removed</div><p class="rem">− 2× Magnifying Glass</p><p class="rem">− 2× Old Book of Lore</p></div></div><p class="sm mut">Kept by the campaign whatever the list says: Amnesia, Daisy’s Tote Bag, The Necronomicon.</p>`,
+   warn:`<p>Newest version on arkham.build, saved today at 19:04.</p><p class="warn">⚠ arkham.build says this deck has too few cards. It may be a half-finished upgrade.</p><p class="warn">⚠ This deck uses a taboo list and Roland’s doesn't.</p><p class="warn">⚠ Lita Chantler is in the list, but nobody has earned her for Daisy. She is ignored.</p><div class="two"><div><div class="lbl">Added</div><p class="add">+ 2× Magnifying Glass (1)</p></div><div><div class="lbl">Removed</div><p class="rem">− 2× Magnifying Glass</p><p class="rem">− 2× Old Book of Lore</p></div></div>`,
+   no:`<p class="bad"><b>This deck can't be played here yet.</b> Daisy keeps the deck she has.</p><p>These cards aren't implemented:</p><ul><li>2× Deciphered Reality</li><li>1× Pathfinder</li></ul>`}[dk];
+  return `<div class="scrim"><div class="dialog"><h2>Update Daisy Walker’s deck</h2><div class="row" style="margin:.6rem 0"><input style="flex:1;font:inherit;padding:.3rem;background:var(--bg);color:var(--text);border:1px solid var(--line-strong)" value="https://arkham.build/share/daisy-reads-everything"><button>Check</button></div>${b}
+   <div class="row" style="margin-top:.8rem"><span class="sm mut">mock-up:</span>${tab('ok','fine')}${tab('warn','with warnings')}${tab('no','refused')}<span class="right"></span><button onclick="go('close')">Cancel</button><button class="main" ${dk==='no'?'disabled':''} onclick="go('close')">${dk==='warn'?'Use it anyway':'Use this deck'}</button></div></div></div>`;
+}
+/* ---------- the board's moments ---------- */
+const tabs=()=>`<div class="inv-tabs">${playing().map(i=>`<span class="inv-tab ${i.holder===as?'held open':''}">${i.name}${st.lead===i.code?' ★':''}</span>`).join('')}</div>`;
+const hands={tal:['01006','01016','01020','01024','01087'],sam:['01030','01031','01037','01039','01087']};
+const hand=()=>`<div class="hand">${hands[as].map(c=>`<img class="hc" src="${img(c)}" alt="${c}">`).join('')}</div>`;
+const gathering=`<div class="loc">Attic</div><div class="loc">Hallway</div><div class="loc">Cellar</div><div class="loc" style="border-color:var(--accent)">Parlor</div>`;
+const masks=`<div class="mapgrid">${['Northside','Downtown','Easttown','Miskatonic University','Rivertown','Graveyard','St. Mary’s Hospital','Southside'].map(l=>`<div class="loc" ${l==='Rivertown'?'style="border-color:var(--accent)"':''}>${l}${l==='Rivertown'?'<br>R · D':''}</div>`).join('')}</div>`;
+const board=(m,dock,over='',strip='',right='')=>`<main>${strip}<div class="bd"><div class="m">${m}</div>${tabs()}<div class="dk">${dock}</div>${over}</div></main>`;
+const intro=()=>`<div class="lbl">Introduction</div><h2>The Midnight Masks</h2><p class="story">${I2}</p>${I3.map(p=>`<p class="story">${p}</p>`).join('')}`;
+const strip=(t,b)=>`<div class="offer row" style="margin-bottom:.5rem">${t}<span class="right"></span>${b}</div>`;
+function ends(){
+  const h=header('The Gathering');
+  if(v==='A') return h+board(gathering,'<span class="mut">The board stays as it ended, behind the resolution.</span>',`<div class="scrim"><div class="dialog">${result()}<div class="row"><button onclick="go('peek')">Look at the board</button><span class="right"></span><button class="main" onclick="go('page')">Continue to the campaign page</button></div></div></div>`);
+  if(v==='B'){return pageB().replace('<div class="steps">','<div class="sm mut" style="text-align:center">The board closed by itself when the scenario ended. <button class="link">See the final board</button></div><div class="steps">');}
+  return h+board(gathering,'<span class="mut">The board stays until you leave it.</span>','',strip('<b>The Gathering is over: Resolution 1.</b> <span class="sm">Your house has burned to the ground.</span>',`<button onclick="go('read')">Read the resolution</button><button class="main" onclick="go('page')">Campaign page</button>`));
+}
+function mull(){
+  const h=header('The Midnight Masks');
+  const dock=st.kept?`<b>You kept your hand.</b><span class="mut">Waiting for the others.</span>${hand()}`:`<div class="offer row"><b>${as==='tal'?'Roland Banks':'Daisy Walker'}: choose cards to mulligan, or keep.</b><span class="right"></span><button class="main" onclick="go('keep')">Keep</button></div>${hand()}`;
+  const m={A:`<div style="text-align:center"><h2 style="font-size:2rem">The Midnight Masks</h2><p class="mut">The city is laid out after everyone’s opening hand.</p></div>`,
+   B:`<div style="max-width:52rem;max-height:100%;overflow:auto;padding:1rem">${intro()}<p class="sm warn">Out of the printed order: the guide is read after the mulligans. It closes itself when the last player answers.</p></div>`,
+   C:`<div class="two" style="width:44rem"><div class="box"><h3>Campaign log</h3>${notes()}</div><div class="box"><h3>The party</h3>${playing().map(i=>`<p><b>${i.name}</b> <span class="sm">starts with ${i.ment?i.ment+' horror':'no harm'}</span></p>`).join('')}<p class="sm mut">The city is laid out after everyone’s opening hand.</p></div></div>`}[v];
+  return h+board(m,dock);
+}
+function introS(){
+  const h=header('The Midnight Masks');
+  if(v==='A') return h+board(masks,hand(),`<div class="scrim"><div class="dialog">${intro()}<div class="row"><span class="sm mut">Each player closes their own. Read it again from ⋯.</span><span class="right"></span><button class="main" onclick="go('board')">Begin</button></div></div></div>`);
+  if(v==='B') return h+board(masks,hand(),'',`<p class="sm mut">In this design it was shown in the empty map during the mulligans, so the board opens directly. Read it again from ⋯.</p>`);
+  return h+board(masks,hand(),'',strip('<b>The Midnight Masks begins.</b>',`<button onclick="go('intro')">Read the introduction</button><button onclick="go('board')">Dismiss</button>`));
+}
+const logBody=()=>`<h3>Campaign notes</h3><p>Your house has burned to the ground. <span class="sm mut">The Gathering</span></p><p><s>The Ghoul Priest is still alive.</s> <span class="sm mut">shown only to demonstrate a crossed-out note</span></p><h3>Cultists we interrogated</h3><p class="mut">—</p><h3>Cultists who got away</h3><p class="mut">—</p><h3>Investigators</h3>${st.party.map(i=>`<p><b>${i.name}</b>: trauma ${trauma(i).toLowerCase()}, weakness ${i.weak}</p>`).join('')}`;
+function logS(){
+  const h=header('The Midnight Masks').replace('<span class="right">',`<button onclick="go('log')">${v==='C'?'Log':'Campaign log'}</button><span class="right">`);
+  let o='';
+  if(st.log) o=v==='A'?`<div class="drawer"><div class="row"><h2>Campaign log</h2><span class="right"></span><button onclick="go('log')">Close</button></div>${logBody()}</div>`
+   :v==='B'?`<div class="scrim"><div class="dialog"><div class="row"><h2>Campaign log</h2><span class="right"></span><button onclick="go('log')">Close</button></div>${logBody()}</div></div>`
+   :`<div class="drawer"><div class="row"><button>Events</button><button class="main">Campaign</button><span class="right"></span><button onclick="go('log')">Close</button></div>${logBody()}</div>`;
+  return h+board(masks,hand(),o);
+}
+function go(a,x){const i=st.party.find(i=>i.code===x);
+  if(a==='ready')i.ready=!i.ready; if(a==='out')i.state='out'; if(a==='in'){i.state='playing';i.ready=false;}
+  if(a==='lita')st.lita=x; if(a==='lead')st.lead=x; if(a==='step')st.step=x; if(a==='read'||a==='deck')st.dlg=a; if(a==='close')st.dlg=null;
+  if(a==='page'){s=2;reset();} if(a==='start'){s=7;const p=st;reset();st.party=p.party;st.lead=p.lead;}
+  if(a==='keep'){st.kept=true;draw();setTimeout(()=>{if(s===7&&st.kept){s=8;draw();}},1400);return;}
+  if(a==='board'){s=9;reset();st.log=false;} if(a==='peek'){st.peek=true;} if(a==='intro')st.dlg='intro'; if(a==='log')st.log=!st.log; draw();}
+function draw(){
+  const pg={A:pageA,B:pageB,C:pageC}[v];
+  let h=s===1?ends():s===7?mull():s===8?introS():s===9?logS():pg();
+  if(s===1&&v==='A'&&st.peek) h=header('The Gathering')+board(gathering,'','',strip('<b>The Gathering is over: Resolution 1.</b>','<button class="main" onclick="go(\'page\')">Continue to the campaign page</button>'));
+  if(st.dlg==='intro') h=h.replace('</main>',`<div class="scrim"><div class="dialog">${intro()}<button class="main" onclick="go('close')">Close</button></div></div></main>`);
+  else if(st.dlg) h=h.replace('</main>',dialog()+'</main>');
+  document.getElementById('app').innerHTML=h+`<div class="sw"><button onclick="cyc(-1)">←</button><b>${v}: ${V[v]}</b><button onclick="cyc(1)">→</button>|<select onchange="s=+this.value;reset();draw()">${Object.entries(S).map(([k,n])=>`<option value="${k}" ${+k===s?'selected':''}>${k}. ${n}</option>`).join('')}</select>|<button class="${as==='tal'?'on':''}" onclick="as='tal';draw()">Tal (creator)</button><button class="${as==='sam'?'on':''}" onclick="as='sam';draw()">Sam</button></div>`;
+  history.replaceState(null,'',`?variant=${v}&as=${as}&s=${s}`);
+}
+function cyc(d){const k=Object.keys(V);v=k[(k.indexOf(v)+d+3)%3];draw();}
+addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')cyc(-1);if(e.key==='ArrowRight')cyc(1);});
+reset();draw();
+</script></body></html>
