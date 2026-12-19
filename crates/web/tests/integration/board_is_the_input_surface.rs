@@ -312,3 +312,33 @@ async fn a_mulligan_selects_from_the_responders_hand_alone() {
         "seat 1 is asked next"
     );
 }
+
+/// The mulligans come before the scenario's setup, so the table holds the
+/// seated investigators and nothing else: the page still shows the hand, and
+/// takes the answer.
+#[wasm_bindgen_test]
+async fn a_mulligan_is_answered_before_anything_is_set_up() {
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seated(1, ROLAND, &["01020", "01021"]))
+        .with_seat(seated(2, DAISY, &["01022", "01023"]))
+        .with_mulligan_remaining([INV, INV2])
+        .build();
+    assert!(state.locations.is_empty());
+    assert!(state.act_deck.is_empty() && state.agenda_deck.is_empty());
+    let seeded = test_support::TestSession::new(state, cards::TEST_REGISTRIES);
+    let outcome = test_support::awaiting_request(seeded.prompt().clone());
+    let mut h = Harness::mount(seeded.state().clone(), outcome).await;
+
+    assert!(
+        common::absent(&h.board.root, ".map-location"),
+        "no location"
+    );
+    assert_eq!(
+        common::hand_slots(&h.board.root, ".hand-slot.selectable").len(),
+        2
+    );
+    h.find(".dock .prompt-strip .confirm").click();
+    h.pump().await;
+    assert_eq!(h.state().current_mulligan(), Some(INV2));
+}

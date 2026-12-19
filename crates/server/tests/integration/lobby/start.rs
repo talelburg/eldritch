@@ -11,9 +11,8 @@ use cards::impls::{
     wendy_adams,
 };
 use game_core::action::RosterEntry;
-use game_core::card_registry::CardRegistry;
+use game_core::card_registry::{CardRegistry, MetadataSource};
 use game_core::engine::Registries;
-use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::investigator::InvestigatorId;
 use protocol::lobby::{Direction, LobbyRefusal, Member};
 use protocol::{AccountId, Assignment, ClientMessage, GameId, Refusal, ServerMessage};
@@ -25,7 +24,7 @@ use super::{
     recv_lobby, recv_refusal, set_lead, started_by_tal_and_sam, take, take_seen_by_both,
     tal_and_sam_at_the_gathering, JO,
 };
-use crate::common::{self, Client, OTHER_ACCOUNT, SETUP_PANICS, TEST_ACCOUNT};
+use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
 
 /// The production card registry with an empty weakness pool, so no random
 /// basic weakness can be drawn.
@@ -50,16 +49,11 @@ const TWO_WEAKNESSES: Registries = Registries {
     ..server::REGISTRIES
 };
 
-/// Serves [`SETUP_PANICS`] for The Gathering.
-fn setup_panics_for_the_gathering(id: &ScenarioId) -> Option<&'static ScenarioModule> {
-    (id.as_str() == scenarios::the_gathering::ID).then_some(&SETUP_PANICS)
-}
-
-/// The production registries, but The Gathering's setup panics.
-const SETUP_PANICKING: Registries = Registries {
-    scenarios: &ScenarioRegistry {
-        module_for: setup_panics_for_the_gathering,
-    },
+/// The production registries, but reading a card's metadata panics, as seating
+/// an investigator does.
+const SEATING_PANICS: Registries = Registries {
+    cards: &cards::REGISTRY
+        .with_metadata(MetadataSource::Lazy(|| panic!("the probe's corpus panics"))),
     ..server::REGISTRIES
 };
 
@@ -368,8 +362,8 @@ async fn opening_a_started_games_link_again_as_a_member_sends_no_members() {
 }
 
 #[tokio::test]
-async fn a_start_whose_setup_panics_is_refused_and_the_lobby_is_unchanged() {
-    let mut members = tal_and_sam_at_the_gathering(SETUP_PANICKING).await;
+async fn a_start_that_panics_is_refused_and_the_lobby_is_unchanged() {
+    let mut members = tal_and_sam_at_the_gathering(SEATING_PANICS).await;
     let before = daisy_roland_agnes(&mut members).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;

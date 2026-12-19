@@ -492,9 +492,8 @@ fn perform_mulligan_redraw(cx: &mut Cx, investigator: InvestigatorId, sorted: &[
 /// into the player's deck." — so a mulliganed card can never turn up among its
 /// own replacements. The cards go back to the deck, never through the
 /// discard pile. Then emit [`Event::MulliganPerformed`] and pop the queue
-/// front. When the queue drains, setup ends — "the game begins"
-/// (Rules Reference p.27): round 1 skips Mythos (p.24), so
-/// [`investigation_phase`](crate::engine::dispatch::phases::investigation_phase) begins here.
+/// front. When the queue drains, [`phases::after_mulligans`] runs the scenario's
+/// setup, or begins round 1 where none is to run.
 /// Otherwise re-prompt the next investigator. Rejections leave state and events
 /// untouched.
 pub(in crate::engine::dispatch) fn resume_mulligan(
@@ -572,16 +571,7 @@ pub(in crate::engine::dispatch) fn resume_mulligan(
             shuffle_player_deck(cx, id);
         }
 
-        // Setup complete — "the game begins" (Rules Reference p.27). Round 1
-        // skips Mythos (p.24), so the first phase to begin is Investigation.
-        // Begin it HERE (the kickoff moved off `apply_player_action`): setup has
-        // "no action windows" (p.27), so the post-2.1 player window only opens
-        // now that mulligans are done. `investigation_phase` may leave an
-        // `InvestigationBegins` window open (a Fast-eligible play exists); we
-        // still return `Done`, so this is one of the few paths where `Done`
-        // accompanies a non-empty continuation stack — hosts present
-        // `ResolveInput::Skip` to close it, as for any phase-transition window.
-        phases::investigation_phase(cx)
+        phases::after_mulligans(cx)
     } else {
         prompt_mulligan(cx, remaining)
     }

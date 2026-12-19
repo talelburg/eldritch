@@ -7,9 +7,7 @@ use crate::engine::Responder;
 use crate::state::{
     GameStateBuilder, LastingEffect, LastingEffectKind, Lifetime, SkillSubstitution,
 };
-use crate::test_support::{
-    roster_entry, seat_to_mulligan, stock_inputs, TestSession, TEST_INV, TEST_REGISTRIES,
-};
+use crate::test_support::{stock_inputs, TestSession, TEST_INV, TEST_REGISTRIES};
 use crate::{engine, test_support};
 
 /// Why starting a game from `inputs` is refused for its roster.
@@ -61,32 +59,6 @@ fn round_end_clears_round_lifetime_lasting_effects() {
         session.state().lasting_effects.is_empty(),
         "round end (step 4.6) clears round-scoped substitutions",
     );
-}
-
-/// Seating shuffles the shared encounter deck (like the player decks) with
-/// the game's RNG: the deck's multiset is preserved and
-/// `EncounterDeckShuffled` fires.
-#[test]
-fn start_scenario_shuffles_the_encounter_deck() {
-    let codes = ["e1", "e2", "e3", "e4", "e5"];
-    let state = GameStateBuilder::new().with_encounter_deck(codes).build();
-    let roster = [roster_entry(TEST_INV, vec![])];
-
-    let result = seat_to_mulligan(state, None, &roster, TEST_REGISTRIES, None);
-
-    assert!(matches!(
-        result.outcome,
-        EngineOutcome::AwaitingInput { .. }
-    ));
-    crate::assert_event!(result.events, Event::EncounterDeckShuffled);
-    let mut after: Vec<&str> = result
-        .state
-        .encounter_deck
-        .iter()
-        .map(CardCode::as_str)
-        .collect();
-    after.sort_unstable();
-    assert_eq!(after, codes, "shuffle preserves the deck's contents");
 }
 
 /// Two different investigators, `TEST_INV` and `test_inv(2)`, with empty decks.

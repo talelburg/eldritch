@@ -14,7 +14,7 @@
 //! TODO(#1159): "Discard each enemy in the Study" is not modelled: an enemy
 //! in the Study when the act advances is left at the removed location.
 //!
-//! The four rooms are set aside by the scenario's `setup()` as bare card
+//! The four rooms are set aside by the scenario's setup as bare card
 //! codes. This ability puts each into play through
 //! [`put_set_aside_location_into_play`](NativeCx::put_set_aside_location_into_play),
 //! which mints its `LocationId`, wires its printed connections from the

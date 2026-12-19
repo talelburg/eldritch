@@ -11,7 +11,7 @@ use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::enumerate::TurnAction;
 use crate::engine::outcome::EngineOutcome;
-use crate::engine::{enumerate, evaluator, native_tail, Cx};
+use crate::engine::{enumerate, evaluator, native_tail, Cx, StartingBoard};
 use crate::state::{
     ActionResolutionFrame, ActionResume, Continuation, EffectFrame, FastWindowFrame, FrameActivity,
     GameState, InvestigatorId, ScenarioEndFrame, ScenarioEndStep, Status,
@@ -78,6 +78,8 @@ pub(crate) mod prompt;
 // items stay `pub(super)`-to-dispatch.
 pub(crate) mod reaction_windows;
 pub(crate) mod reveal;
+// `SetupCx`'s setup-only exits forward to it.
+pub(crate) mod scenario_setup;
 // pub(super): engine::evaluator reaches start_skill_test for Effect::SkillTest.
 pub(super) mod skill_test;
 // pub(super): slot-capacity table + deficit math for asset slot enforcement.
@@ -411,6 +413,10 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // has resolved: close it, releasing the coordinators parked on it
             // (ADR 0021).
             Continuation::EffectBase(_) => evaluator::close_effect_base(cx),
+            // What follows the mulligans of a game started from its inputs: run
+            // the scenario's setup, then, re-exposed once all of it has
+            // resolved, begin round 1.
+            Continuation::ScenarioSetup(_) => scenario_setup::drive(cx),
             // The ending at rest (Inert at `Finalize`): the loop has nothing to
             // drive, and leaves the frame to the apply boundary
             // (`finalize_scenario_end`).
@@ -531,8 +537,13 @@ fn resume_action_resolution_owned(
 /// without going through a logged `PlayerAction`.
 /// [`crate::engine::seat_and_open`] wraps this in the shared `apply_via` scaffolding.
 /// The action log that follows is `ResolveInput`-only.
-pub(crate) fn seat_and_open(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -> EngineOutcome {
-    let outcome = phases::start_scenario(cx, roster, lead);
+pub(crate) fn seat_and_open(
+    cx: &mut Cx,
+    roster: &[RosterEntry],
+    lead: usize,
+    board: StartingBoard,
+) -> EngineOutcome {
+    let outcome = phases::start_scenario(cx, roster, lead, board);
     drive(cx, outcome)
 }
 
@@ -778,6 +789,7 @@ pub(crate) fn resolve_input(
         | Continuation::Elimination(_)
         | Continuation::NativeTail(_)
         | Continuation::EffectBase(_)
+        | Continuation::ScenarioSetup(_)
         | Continuation::ScenarioEnd(_)
         | Continuation::MythosPhase(_)
         | Continuation::InvestigationPhase(_)

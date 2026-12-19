@@ -267,6 +267,7 @@ fn table(
         | Continuation::ActionResolution(_)
         | Continuation::Elimination(_)
         | Continuation::NativeTail(_)
+        | Continuation::ScenarioSetup(_)
         | Continuation::EffectBase(_)
         | Continuation::ScenarioEnd(_)
         | Continuation::MythosPhase(_)

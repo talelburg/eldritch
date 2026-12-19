@@ -568,7 +568,7 @@ fn spawn_enemy_engaging(
 ///
 /// Emits [`Event::EncounterDeckShuffled`] iff the deck had at least
 /// 2 cards (a 0- or 1-card deck has nothing to permute).
-pub(super) fn shuffle_encounter_deck(cx: &mut Cx) {
+pub(crate) fn shuffle_encounter_deck(cx: &mut Cx) {
     if cx
         .state
         .rng

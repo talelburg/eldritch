@@ -12,10 +12,10 @@ use game_core::action::RosterEntry;
 use game_core::creation::{CreationInputs, StartRefusal};
 use game_core::engine::{self, OptionTarget, Registries};
 use game_core::event::Event;
-use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
+use game_core::scenario::ScenarioId;
 use game_core::state::{
-    CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, GameState, GameStateBuilder,
-    InvestigatorFate, InvestigatorId, InvestigatorRecord,
+    CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, GameState, InvestigatorFate,
+    InvestigatorId, InvestigatorRecord,
 };
 use game_core::test_support::{
     roster_entry, start_keeping_hands, stock_inputs, test_inv, test_investigator_card,
@@ -286,35 +286,11 @@ fn the_inputs_survive_a_json_round_trip() {
     assert_eq!(back, inputs);
 }
 
-/// A scenario whose setup makes every choice the inputs also make.
-const OPINIONATED: &str = "_sg_opinionated";
-
-static OPINIONATED_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    setup: || {
-        GameStateBuilder::new()
-            .with_chaos_bag(ChaosBag::new([ChaosToken::AutoFail]))
-            .with_rng_seed(7)
-            .build()
-    },
-    apply_resolution: |_, _, _| {},
-    layout: &[],
-};
-
 #[test]
 fn the_game_takes_its_seed_flag_bag_and_record_from_the_inputs() {
-    let registries = Registries {
-        scenarios: &ScenarioRegistry {
-            module_for: |id| (id.as_str() == OPINIONATED).then_some(&OPINIONATED_MODULE),
-        },
-        ..TEST_REGISTRIES
-    };
-    let inputs = CreationInputs {
-        scenario_id: ScenarioId::new(OPINIONATED),
-        ..full_inputs()
-    };
+    let inputs = full_inputs();
 
-    let state = engine::start_game(&inputs, registries)
+    let state = engine::start_game(&inputs, TEST_REGISTRIES)
         .expect("the game starts")
         .state;
 

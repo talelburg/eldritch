@@ -454,7 +454,7 @@ fn the_terminal_agendas_ghoul_move_is_a_no_op_when_the_parlor_is_not_in_play() {
 ///
 /// Here rather than in `crates/cards/tests/` — which is where the rest of 01107's
 /// integration coverage lives — because reaching agenda 3 needs
-/// `the_gathering::setup()`, and `scenarios` depends on `cards`, not the
+/// The Gathering's setup, and `scenarios` depends on `cards`, not the
 /// other way round. This target names `cards::REGISTRY` too (in
 /// `scenarios::TEST_REGISTRIES`), so it is the same
 /// real-corpus seam.

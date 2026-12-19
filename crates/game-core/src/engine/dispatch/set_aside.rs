@@ -5,8 +5,8 @@
 //! by a card ability."*
 //!
 //! The zone is [`GameState::set_aside_cards`](crate::state::GameState::set_aside_cards)
-//! — printed codes, one collection for every cardtype. Nothing is built at
-//! `setup()`, because nothing *can* be: an enemy's per-investigator health
+//! — printed codes, one collection for every cardtype. Nothing is built when
+//! a card is set aside, because nothing *can* be: an enemy's per-investigator health
 //! needs the live investigator count, and a location's [`LocationId`] is
 //! minted on entry. [`put_set_aside_card_into_play`] brings back a card of
 //! any cardtype, dispatching on the metadata's
@@ -82,7 +82,8 @@ pub(crate) fn put_set_aside_card_into_play(
                 };
             }
             // All checks passed — mutate.
-            enter_location(cx, pos, metadata);
+            cx.state.set_aside_cards.remove(pos);
+            enter_location(cx, metadata);
             EngineOutcome::Done
         }
         CardKind::Enemy { .. } => {
@@ -161,7 +162,8 @@ pub(crate) fn put_set_aside_location_into_play(
         return Err(format!("put_set_aside_location_into_play: {code} is not a location").into());
     }
     // All checks passed — mutate.
-    Ok(enter_location(cx, pos, metadata))
+    cx.state.set_aside_cards.remove(pos);
+    Ok(enter_location(cx, metadata))
 }
 
 /// Find the set-aside card `code`: its position in the set-aside zone and
@@ -183,11 +185,10 @@ fn find_set_aside(
     Ok((pos, metadata))
 }
 
-/// Move the set-aside location at `pos` into play, mint its [`LocationId`],
-/// and wire it to its in-play neighbours. The caller has already validated
-/// that `metadata` is a location's.
-fn enter_location(cx: &mut Cx, pos: usize, metadata: &CardMetadata) -> LocationId {
-    cx.state.set_aside_cards.remove(pos);
+/// Put a location into play, unrevealed: mint its [`LocationId`] and wire it to
+/// its in-play neighbours. The caller has already validated that `metadata` is a
+/// location's, and taken the card out of whatever zone it was in.
+pub(super) fn enter_location(cx: &mut Cx, metadata: &CardMetadata) -> LocationId {
     let id = cx.state.add_location(metadata);
     wire_layout_connections(cx.state, cx.scenario, id);
     id

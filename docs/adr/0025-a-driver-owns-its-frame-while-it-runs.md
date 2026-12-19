@@ -19,11 +19,12 @@ An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - W
 
 **Owned drivers keep a one-line adapter with the stack-side signature**, `fn(&mut Cx) -> EngineOutcome { step_owned(cx, <adapter>_owned) }`, whose body is the adapter's name with `_owned` appended (`drive_elimination` → `drive_elimination_owned`, `resume` → `resume_owned`), so every `drive_frames` arm and every `resolve_input` arm calls a driver the same way whichever convention it is on.
 
-Fourteen drivers take their frame owned:
+Fifteen drivers take their frame owned:
 
 - the eight that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop` (with its order pick's resume), `drive_native_tail`, `resume_action_resolution` and `dispose_encounter_card`. `step_effect_frame` keeps a `Seq` or `ForEach` beneath the child it pushes, and suspends a designated **Fight** or **Evade** on its target pick; an effect node's pick goes through it too;
 - elimination, the deal of damage and the hand-discard cost (`drive_elimination`, `drive_deal_damage`, `hand_discard_cost::drive`), with their resumes;
-- clue allocation, the act/agenda advance and a player's encounter draw (`clue_allocation::drive`, `advance_reverse::drive`, `drive_player_draw`), with their resumes.
+- clue allocation, the act/agenda advance and a player's encounter draw (`clue_allocation::drive`, `advance_reverse::drive`, `drive_player_draw`), with their resumes;
+- the scenario's setup (`scenario_setup::drive`), which keeps its frame beneath whatever setup pushed and begins round 1 from it.
 
 `drive_native_tail` takes its frame owned but keeps its own re-park and returns `Done`. Its remainder goes beneath the first frame it pushed that starts a deferral, which can be *above* a caller-owned emit it pushed earlier in the same call; the generic `Keep` slot would put it beneath that emit and change the order.
 

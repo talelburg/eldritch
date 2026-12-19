@@ -45,7 +45,7 @@ use card_dsl::dsl::{
     TokenOutcome,
 };
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{OptionTarget, Registries};
+use game_core::engine::{EngineOutcome, OptionTarget, Registries};
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::{
     ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx,
@@ -130,15 +130,11 @@ fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
     }
 }
 
-fn mock_setup() -> GameState {
-    GameStateBuilder::new().build()
-}
-
 fn mock_apply_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
 
 static SYMBOL_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(mock_resolve_symbol),
-    setup: mock_setup,
+    setup: |_| EngineOutcome::Done,
     apply_resolution: mock_apply_resolution,
     layout: &[],
 };

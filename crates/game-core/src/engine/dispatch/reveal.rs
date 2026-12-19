@@ -1,11 +1,11 @@
-//! Location reveal-on-entry (Rules Reference p.14): the first time an
+//! Location reveal-on-entry (`glossary/Location_Cards.md`): the first time an
 //! investigator enters a location it is revealed and clues are placed
 //! (`PerInvestigator(n) → n × #investigators`, or `Fixed(n)`), *added* to
 //! any clues already sitting on the location rather than replacing them.
 //!
 //! Enemy movement does not reveal — only the investigator-entry call sites
-//! (seating, the Move action, and act-1's board-build native effect) call
-//! this.
+//! (where a scenario begins, the Move action, and act-1's board-build native
+//! effect) call this.
 //!
 //! A two-sided location that flips without leaving play must **not** be
 //! modelled as `revealed = false` plus a re-reveal: the glossary is

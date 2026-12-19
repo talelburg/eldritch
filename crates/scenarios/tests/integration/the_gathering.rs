@@ -8,7 +8,10 @@ use std::collections::BTreeSet;
 
 use card_dsl::card_data::CardCode;
 use cards::codes;
-use cards::impls::{attic, barricade, cellar, lita_chantler, obscuring_fog, parlor, roland_banks};
+use cards::impls::{
+    agnes_baker, attic, barricade, cellar, daisy_walker, lita_chantler, obscuring_fog, parlor,
+    roland_banks, skids_otoole,
+};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, OptionTarget};
@@ -39,18 +42,62 @@ fn setup_and_seat() -> GameState {
     session.finish().state
 }
 
+/// The mulligans are answered before anything is set up, and setup leaves the
+/// Act-1 board however many play: the Study revealed with its 2 clues per
+/// investigator, everyone in it, and Act 1's 2 clues per investigator to spend.
 #[test]
-fn roster_seating_places_investigator_at_study() {
-    let state = setup_and_seat();
-    let roland = state.investigators.get(&INV).expect("Roland seated");
-    let study = state.starting_location;
-    assert_eq!(
-        roland.current_location, study,
-        "seating must place investigators at setup()'s starting_location",
-    );
-    let study_loc = &state.locations[&state.starting_location.unwrap()];
-    assert!(study_loc.revealed, "seating reveals the starting location");
-    assert_eq!(study_loc.clues, 2, "1 investigator × 2 per-investigator");
+fn the_board_is_set_up_after_the_mulligans_at_every_player_count() {
+    let everyone = [
+        roland_banks::CODE,
+        daisy_walker::CODE,
+        skids_otoole::CODE,
+        agnes_baker::CODE,
+    ];
+    for seats in 1..=4u8 {
+        let roster = everyone[..usize::from(seats)].iter();
+        let inputs = common::gathering_inputs(
+            roster
+                .map(|code| test_support::roster_entry(code.clone(), vec![]))
+                .collect(),
+        );
+
+        let opened =
+            engine::start_game(&inputs, scenarios::TEST_REGISTRIES).expect("the game starts");
+        let state = &opened.state;
+        assert_eq!(state.current_mulligan(), Some(INV));
+        assert!(state.locations.is_empty() && state.set_aside_cards.is_empty());
+        assert!(state.act_deck.is_empty() && state.agenda_deck.is_empty());
+        assert!(state.encounter_deck.is_empty());
+
+        let session = start_keeping_hands(&inputs, scenarios::TEST_REGISTRIES);
+        let state = session.state();
+        assert_eq!(state.locations.len(), 1);
+        let study_id = location_id(state, &codes::STUDY);
+        let study = &state.locations[&study_id];
+        assert!(study.revealed, "the Study is where everyone begins");
+        assert_eq!(study.clues, 2 * seats, "2 clues per investigator");
+        assert_eq!(state.investigators.len(), usize::from(seats));
+        assert!(state
+            .investigators
+            .values()
+            .all(|i| i.current_location == Some(study_id)));
+        assert_eq!(
+            state.set_aside_cards,
+            [
+                codes::HALLWAY,
+                attic::CODE,
+                cellar::CODE,
+                parlor::CODE,
+                codes::GHOUL_PRIEST,
+                lita_chantler::CODE
+            ]
+        );
+        assert_eq!(state.encounter_deck.len(), 26);
+        let act = &state.act_deck[0];
+        assert_eq!(act.clues_to_advance(state), Some(2 * seats));
+        assert_eq!(state.agenda_deck[0].doom_threshold, 3);
+        assert!(state.round_position.is_some(), "round 1 has begun");
+    }
 }
 
 /// The set-aside zone as printed codes, in order.
@@ -381,7 +428,7 @@ fn advancing_act_1_rebuilds_the_board() {
 fn removing_the_study_discards_its_attachments_by_owner() {
     let inv = INV;
     let mut state = act_1_ready_to_advance();
-    let study = state.starting_location.expect("the Study is in play");
+    let study = location_id(&state, &codes::STUDY);
     // No seat places a location attachment: attach both to the Study by hand,
     // with ids minted from the state's own counter.
     let fog = state.card_instance_ids.mint();

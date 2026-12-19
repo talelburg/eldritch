@@ -15,10 +15,10 @@ use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
 use cards::decks::PickedDeck;
 use futures_util::{SinkExt as _, StreamExt as _};
-use game_core::engine::Registries;
+use game_core::engine::{EngineOutcome, Registries, SetupCx};
 use game_core::event::Event;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::{CampaignRecord, GameState, GameStateBuilder};
+use game_core::state::{CampaignRecord, GameState};
 use game_core::test_support;
 use protocol::lobby::Start;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, ServerMessage};
@@ -47,14 +47,9 @@ use url::Url;
 
 pub(crate) const TEST_SCENARIO_ID: &str = "test-scenario";
 
-fn test_setup() -> GameState {
-    // An empty board: the creation inputs bring the investigators, the chaos bag and the seed.
-    GameStateBuilder::new().build()
-}
-
 fn noop_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
 
-fn setup_panics() -> GameState {
+fn setup_panics(_: &mut SetupCx) -> EngineOutcome {
     panic!("the probe's setup panics")
 }
 
@@ -70,7 +65,8 @@ pub(crate) static SETUP_PANICS: ScenarioModule = ScenarioModule {
 
 static TEST_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
-    setup: test_setup,
+    // An empty board: the creation inputs bring the investigators, the chaos bag and the seed.
+    setup: |_| EngineOutcome::Done,
     apply_resolution: noop_resolution,
     layout: &[],
 };

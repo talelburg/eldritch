@@ -486,7 +486,9 @@
   },
   {
     "NativeTail": {
-      "native": "test:native",
+      "source": {
+        "Native": "test:native"
+      },
       "ops": [
         {
           "ResolveEncounterCard": {
@@ -504,6 +506,17 @@
     }
   },
   {
+    "NativeTail": {
+      "source": "Setup",
+      "ops": [
+        {
+          "Setup": "ShuffleEncounterDeck"
+        }
+      ],
+      "next": 0
+    }
+  },
+  {
     "EffectBase": {
       "parked": [
         {
@@ -512,6 +525,16 @@
           "prevented": false
         }
       ]
+    }
+  },
+  {
+    "ScenarioSetup": {
+      "step": "Run"
+    }
+  },
+  {
+    "ScenarioSetup": {
+      "step": "BeginRoundOne"
     }
   },
   {

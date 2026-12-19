@@ -118,8 +118,7 @@ fn board() -> GameState {
 }
 
 /// Seed the encounter deck in draw order (top of deck = index 0), replacing
-/// whatever is there. Where the order matters, call this *after*
-/// `seat_roster` — seating shuffles the deck.
+/// whatever is there.
 fn with_encounter_deck(state: &mut GameState, codes: &[&str]) {
     state.encounter_deck = codes.iter().map(|c| CardCode::new(*c)).collect();
 }

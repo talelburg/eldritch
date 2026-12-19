@@ -31,7 +31,7 @@ pub fn run_native(
 ) -> (EngineOutcome, Vec<Event>) {
     let mut events = Vec::new();
     let node = dsl::native("test_support::run_native");
-    let mut cx = NativeCx::new(
+    let mut cx = NativeCx::for_native(
         Cx {
             state,
             events: &mut events,

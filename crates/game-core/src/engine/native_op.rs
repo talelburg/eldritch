@@ -1,5 +1,5 @@
-//! [`NativeOp`]: a [`NativeCx`](crate::engine::NativeCx) exit that returns
-//! nothing a native reads, held as data and run against the engine.
+//! [`NativeOp`]: an [`ExitCx`](crate::engine::ExitCx) exit that returns nothing
+//! its caller reads, held as data and run against the engine.
 //!
 //! An op's arguments are owned and serializable, so an op can wait on a
 //! continuation frame and survive an `apply` boundary. Running it calls the
@@ -17,6 +17,7 @@ use crate::engine::dispatch::{
     placement, reveal, set_aside, skill_test,
 };
 use crate::engine::outcome::EngineOutcome;
+use crate::engine::setup_cx::SetupOp;
 use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
 use crate::state::{
@@ -24,7 +25,7 @@ use crate::state::{
     Owner, SkillSubstitution, Zone,
 };
 
-/// One call of a `NativeCx` exit that returns `()` or an [`EngineOutcome`],
+/// One call of an `ExitCx` exit that returns `()` or an [`EngineOutcome`],
 /// one variant per exit, holding that call's arguments.
 ///
 /// Each variant is documented on the exit of the same name, which builds it.
@@ -124,6 +125,9 @@ pub enum NativeOp {
     ReturnCommittedCardToHand { index: u8 },
     /// [`NativeCx::discard_after_this_test`](crate::engine::NativeCx::discard_after_this_test).
     DiscardAfterThisTest { card: CardInstanceId },
+    /// A setup-only exit of [`SetupCx`](crate::engine::SetupCx), which no card's
+    /// native can call.
+    Setup(SetupOp),
 }
 
 impl NativeOp {
@@ -240,6 +244,7 @@ impl NativeOp {
                 skill_test::return_committed_card_to_hand(cx, index);
             }
             Self::DiscardAfterThisTest { card } => skill_test::discard_after_this_test(cx, card),
+            Self::Setup(op) => op.run(cx),
         }
         EngineOutcome::Done
     }

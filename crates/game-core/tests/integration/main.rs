@@ -54,6 +54,7 @@ mod round_ended;
 mod round_lifetime;
 mod round_position;
 mod scenario_resolution;
+mod scenario_setup;
 mod seat;
 mod skill_test_margin;
 mod skill_test_outcome_timing;

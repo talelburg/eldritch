@@ -92,7 +92,13 @@ fn start_scenario_on_already_started_state_is_rejected() {
     // No creation inputs reach this: only a staged board can be in progress.
     // The roster check never runs, so an empty slice is enough.
     let state = GameStateBuilder::new().with_round(7).build();
-    let result = seat_and_open(state, &[], 0, TEST_REGISTRIES);
+    let result = seat_and_open(
+        state,
+        &[],
+        0,
+        StartingBoard::SetUpByScenario,
+        TEST_REGISTRIES,
+    );
 
     assert!(matches!(result.outcome, EngineOutcome::Rejected { .. }));
     assert_eq!(result.state.round, 7);

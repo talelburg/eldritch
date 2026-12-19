@@ -2,10 +2,10 @@
 //!
 //! The cross-crate constructor for [`GameState`] (which is
 //! `#[non_exhaustive]`, so it can't be struct-literalled outside this
-//! crate). Scenario `setup()` functions use it to build the initial
-//! board, and it is also the single most-used piece of engine test
-//! infrastructure — every card, scenario, and engine test depends on it,
-//! so if the API is awkward, every caller pays. Keep it ergonomic.
+//! crate). The engine starts a game from it, and it is also the single
+//! most-used piece of engine test infrastructure — every card, scenario, and
+//! engine test depends on it, so if the API is awkward, every caller pays. Keep
+//! it ergonomic.
 //!
 //! # Example
 //!
@@ -737,7 +737,6 @@ impl GameStateBuilder {
             investigators: self.investigators,
             locations,
             set_aside_cards: Vec::new(),
-            starting_location: None,
             enemies,
             chaos_bag: self.chaos_bag,
             campaign_record,

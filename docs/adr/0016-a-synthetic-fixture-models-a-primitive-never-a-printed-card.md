@@ -109,8 +109,9 @@ already working; this ADR names it rather than inventing it.
 `ScenarioModule` shell — a no-op `apply_resolution`, `resolve_symbol: None`,
 `layout: &[]`, and the local scenario registry — is identical across every reader,
 so where several tests in one crate need it, it is shared *there*, in that crate's
-own `tests/common/`. The `setup()` *state* is local, composed per test with
-`GameStateBuilder`. `crates/server/tests/integration/common/mod.rs` demonstrates this: a
+own `tests/common/`. The *board* is local, composed per test with
+`GameStateBuilder`, or by a setup function of the test's own where setup is
+the subject. `crates/server/tests/integration/common/mod.rs` demonstrates this: a
 ten-line mock scenario, with a comment naming exactly where the shared
 fixture's shape was wrong for it — *"An empty board: the creation inputs bring the
 investigators, the chaos bag and the seed."*

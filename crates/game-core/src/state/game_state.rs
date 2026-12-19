@@ -43,7 +43,7 @@ pub struct GameState {
     /// Cards set aside, out of play (Rules Reference p.3, "set aside"),
     /// recorded by printed code only — one zone for every cardtype that
     /// can be set aside, because a card's stats are minted when it enters
-    /// play, not at `setup()`. An enemy's per-investigator health depends
+    /// play, not when it is set aside. An enemy's per-investigator health depends
     /// on the live investigator count, and a location's [`LocationId`] is
     /// minted at entry, so nothing here can be pre-built.
     ///
@@ -60,12 +60,6 @@ pub struct GameState {
     /// [`put_set_aside_card_into_play`]: crate::engine::NativeCx::put_set_aside_card_into_play
     /// [`put_set_aside_location_into_play`]: crate::engine::NativeCx::put_set_aside_location_into_play
     pub set_aside_cards: Vec<CardCode>,
-    /// Where roster-seated investigators are placed at scenario start.
-    /// `setup()` sets it (e.g. The Gathering -> the Study); seating reads
-    /// it. `None` leaves seated
-    /// investigators unplaced (`current_location: None`) — the
-    /// pre-seated test path, where `setup()` already placed them.
-    pub starting_location: Option<LocationId>,
     /// All enemies currently in play, keyed by ID. Defeated enemies are
     /// removed; the map is the source of truth for "this enemy exists."
     pub enemies: BTreeMap<EnemyId, Enemy>,
@@ -330,8 +324,7 @@ pub struct Act {
     pub code: CardCode,
     /// The clue value the act prints, unscaled: per investigator, fixed, or
     /// `None` for an act that advances on a non-clue objective. Stored as
-    /// printed because a scenario builds its act deck before the roster is
-    /// seated; [`Act::clues_to_advance`] scales it on read.
+    /// printed; [`Act::clues_to_advance`] scales it on read.
     pub printed_clues: Option<ClueValue>,
 }
 
@@ -340,8 +333,9 @@ impl Agenda {
     /// when `metadata` is not an agenda card.
     ///
     /// The one place an agenda's threshold is read from its card: a
-    /// scenario's `setup()` builds its agenda deck with it, and so does the
-    /// test-only `with_agenda_deck`.
+    /// scenario's setup builds its agenda deck with it, through
+    /// [`SetupCx::set_agenda_deck`](crate::engine::SetupCx::set_agenda_deck),
+    /// and so does the test-only `with_agenda_deck`.
     #[must_use]
     pub fn from_metadata(metadata: &CardMetadata) -> Option<Self> {
         let CardKind::Agenda { doom_threshold } = metadata.kind else {
@@ -360,8 +354,9 @@ impl Act {
     /// when `metadata` is not an act card.
     ///
     /// The one place an act's threshold is read from its card: a scenario's
-    /// `setup()` builds its act deck with it, and so does the test-only
-    /// `with_act_deck`.
+    /// setup builds its act deck with it, through
+    /// [`SetupCx::set_act_deck`](crate::engine::SetupCx::set_act_deck), and so
+    /// does the test-only `with_act_deck`.
     #[must_use]
     pub fn from_metadata(metadata: &CardMetadata) -> Option<Self> {
         let CardKind::Act { printed_clues, .. } = metadata.kind else {

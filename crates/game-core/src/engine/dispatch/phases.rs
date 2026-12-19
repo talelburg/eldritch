@@ -11,18 +11,19 @@ use crate::card_registry::CardRegistry;
 use crate::engine::dispatch;
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::{
-    act_agenda, cards, choice, combat, cursor, emit, encounter, engagement, hand_pick, hunters,
-    prompt, reaction_windows, reveal,
+    act_agenda, cards, choice, combat, cursor, emit, engagement, hand_pick, hunters, placement,
+    prompt, reaction_windows,
 };
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, PickCount};
-use crate::engine::Cx;
+use crate::engine::{Cx, StartingBoard};
 use crate::event::Event;
 use crate::state::{
     CampaignRecord, CardInPlay, Continuation, DiscardPile, EncounterDrawFrame, EnemyId,
     EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState, HandSizeDiscard,
     InvestigationPhaseFrame, InvestigationResume, Investigator, InvestigatorFate, InvestigatorId,
     InvestigatorTurnFrame, Lifetime, MythosPhaseFrame, MythosResume, Owner, Phase, PhaseStep,
-    RoundPosition, Skills, Status, TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume, Zone,
+    RoundPosition, ScenarioSetupFrame, ScenarioSetupStep, Skills, Status, TurnChoiceFrame,
+    UpkeepPhaseFrame, UpkeepResume, Zone,
 };
 
 /// Action points granted to an investigator at the start of their
@@ -211,9 +212,16 @@ fn place_trauma(cx: &mut Cx) {
 }
 
 /// Seat the roster, place its trauma, shuffle decks, deal opening hands and
-/// open the mulligans. Called by [`super::seat_and_open`]; never reached via a
+/// open the mulligans, beneath which `board` leaves a
+/// [`ScenarioSetup`](Continuation::ScenarioSetup) frame if the scenario has yet
+/// to set up. Called by [`super::seat_and_open`]; never reached via a
 /// `PlayerAction` — the action log is `ResolveInput`-only.
-pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -> EngineOutcome {
+pub(super) fn start_scenario(
+    cx: &mut Cx,
+    roster: &[RosterEntry],
+    lead: usize,
+    board: StartingBoard,
+) -> EngineOutcome {
     // Replaying on an already-started state is a bug, not a no-op — reject so
     // callers notice rather than silently double-emitting `ScenarioStarted`.
     if cx.state.round != 0 {
@@ -232,10 +240,7 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
 
     // --- mutate (all validations passed) ---
     // Seat resolved investigators. Ids are sequential (1-based) in roster
-    // order. Seated investigators start at the scenario's starting location
-    // (set by setup()). None leaves them unplaced.
-    let start = cx.state.starting_location;
-
+    // order. Nobody has a location until the board places them.
     for (idx, pick) in picks.into_iter().enumerate() {
         // Health and sanity are not copied onto the investigator: the
         // accessors read them from the registry.
@@ -256,7 +261,7 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
             Investigator {
                 id,
                 name,
-                current_location: start,
+                current_location: None,
                 skills,
                 clues: 0,
                 resources: 5,
@@ -280,12 +285,11 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
             cx.state.lead = Some(id);
         }
     }
-    // Reveal the starting location on first entry (Rules Reference p.14).
-    // investigators.len() is now final (all roster entries seated), so
-    // per-investigator clue counts are correct. No-op when start is None
-    // (pre-seated test path) or already revealed.
-    if let Some(loc) = start {
-        reveal::reveal_location(cx, loc);
+    if let StartingBoard::Staged {
+        starting_location: Some(location),
+    } = board
+    {
+        placement::start_investigators_at(cx, location);
     }
 
     // Round 1: scenario starts directly in Investigation phase —
@@ -308,29 +312,44 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
         cards::replace_opening_hand_weaknesses(cx, inv_id);
     }
 
-    // Shuffle the shared encounter deck with the same scenario-start RNG
-    // (Rules Reference p.21: the encounter deck is shuffled during setup).
-    // `setup()` seeds it in deterministic construction order; this is the
-    // single randomizing step. A <2-card deck (the synthetic test fixture)
-    // shuffles to a no-op (no event).
-    encounter::shuffle_encounter_deck(cx);
-
     // Round-1 action seed: round 1 skips Mythos, so there's no Upkeep 4.2
     // to grant the first round's actions. Every Active investigator → ACTIONS_PER_TURN.
     reset_actions(cx);
 
+    if matches!(board, StartingBoard::SetUpByScenario) {
+        cx.state.continuations.push(ScenarioSetupFrame {
+            step: ScenarioSetupStep::Run,
+        });
+    }
+
     // Begin the setup mulligan loop. Each Active investigator submits a single
     // mulligan (a `ResolveInput(PickMultiple)`) in player order; the loop
-    // advances after each and drains once all have gone, at which point setup
-    // ends and the Investigation phase begins (see `resume_mulligan`). While
-    // the `Mulligan` frame is on the stack, every non-`ResolveInput` action is
-    // rejected. An empty/all-eliminated `seating` skips the loop entirely:
-    // setup ends immediately and we begin Investigation here.
+    // advances after each and drains once all have gone, and
+    // `after_mulligans` follows (see `resume_mulligan`). While the `Mulligan`
+    // frame is on the stack, every non-`ResolveInput` action is rejected. An
+    // empty/all-eliminated `seating` skips the loop entirely.
     let remaining = cursor::player_order(cx.state);
     if remaining.is_empty() {
-        return investigation_phase(cx);
+        return after_mulligans(cx);
     }
     cards::prompt_mulligan(cx, remaining)
+}
+
+/// What follows the last mulligan: the scenario's setup, if the
+/// [`ScenarioSetup`](Continuation::ScenarioSetup) frame beneath it is there for
+/// the `drive` loop to step, else round 1 at once. Round 1 skips the Mythos
+/// phase (`Appendix_II_Timing_and_Gameplay.md`), so it begins at the
+/// Investigation phase.
+pub(super) fn after_mulligans(cx: &mut Cx) -> EngineOutcome {
+    if cx
+        .state
+        .continuations
+        .top_of::<ScenarioSetupFrame>()
+        .is_some()
+    {
+        return EngineOutcome::Done;
+    }
+    investigation_phase(cx)
 }
 
 pub(super) fn end_turn(cx: &mut Cx) -> EngineOutcome {
@@ -553,7 +572,8 @@ pub(super) fn resume_turn_choice(cx: &mut Cx, response: &InputResponse) -> Engin
 }
 
 /// Entered by [`advance_phase_entry`] on any-to-Investigation transition, and
-/// by the mulligan's completion (`cards::resume_mulligan`) for round 1.
+/// for round 1 by the end of the scenario's setup (`scenario_setup::drive`), or
+/// of the mulligans where no setup is to run ([`after_mulligans`]).
 /// Owns the `PhaseStarted(Investigation)` emit (Rules Reference p.24 step 2.1)
 /// and queues its forced abilities; [`investigation_after_phase_start`] opens
 /// the post-2.1 player window once they have resolved. Step 2.2, the choice of

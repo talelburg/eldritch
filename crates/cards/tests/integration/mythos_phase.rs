@@ -82,8 +82,7 @@ const INV2: InvestigatorId = InvestigatorId(2);
 /// Ghouls, whose printed doom threshold is read from the corpus rather than
 /// transcribed, so a snapshot refresh cannot silently invalidate the "no agenda
 /// ever advances" premise in the module docs. No investigators — callers supply the roster to
-/// [`seat_roster`](test_support::seat_roster), whose seating shuffles the
-/// encounter deck. The Attic is [`ATTIC_ID`], unrevealed until
+/// [`seat_roster`](test_support::seat_roster). The Attic is [`ATTIC_ID`], unrevealed until
 /// `seat_roster` places the roster there.
 ///
 /// The Attic is staged **printed**, from its own corpus metadata: shroud,

@@ -5,9 +5,9 @@ use card_dsl::card_data::CardCode;
 
 use crate::action::RosterEntry;
 use crate::creation::CreationInputs;
-use crate::engine::{self, ApplyResult, EngineOutcome, Registries};
+use crate::engine::{self, ApplyResult, EngineOutcome, Registries, StartingBoard};
 use crate::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
-use crate::state::{CampaignRecord, ChaosBag, Difficulty, GameState, GameStateBuilder, LocationId};
+use crate::state::{CampaignRecord, ChaosBag, Difficulty, GameState, LocationId};
 use crate::test_support::TestSession;
 
 /// The id of the stock scenario, whose setup does nothing: the scenario a test
@@ -16,7 +16,7 @@ pub const STOCK_SCENARIO: &str = "_TEST_SCENARIO";
 
 static STOCK_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
-    setup: || GameStateBuilder::new().build(),
+    setup: |_| EngineOutcome::Done,
     apply_resolution: |_, _, _| {},
     layout: &[],
 };
@@ -83,7 +83,7 @@ fn keep_every_hand(state: GameState, registries: Registries) -> TestSession {
 /// `starting_location` is where every investigator begins, which seating
 /// reveals. `None` leaves them unplaced, for a board with no location.
 /// `lead` is the lead's index in `roster`, the first seat when `None`.
-/// `setup` is a [`GameStateBuilder`] board. A test wanting
+/// `setup` is a [`GameStateBuilder`](crate::state::GameStateBuilder) board. A test wanting
 /// a fixed chaos bag or encounter deck sets it on `setup` first.
 ///
 /// The session's [`events`](TestSession::events) start at the mulligans:
@@ -115,7 +115,7 @@ pub fn seat_roster(
 /// Panics if `starting_location` is not on the board, or if the engine rejects
 /// the roster, with its reason.
 pub fn seat_to_mulligan(
-    mut setup: GameState,
+    setup: GameState,
     starting_location: Option<LocationId>,
     roster: &[RosterEntry],
     registries: Registries,
@@ -127,8 +127,8 @@ pub fn seat_to_mulligan(
             "seat_to_mulligan: starting location {id:?} is not on the board",
         );
     }
-    setup.starting_location = starting_location;
-    let opened = engine::seat_and_open(setup, roster, lead.unwrap_or(0), registries);
+    let board = StartingBoard::Staged { starting_location };
+    let opened = engine::seat_and_open(setup, roster, lead.unwrap_or(0), board, registries);
     if let EngineOutcome::Rejected { reason } = &opened.outcome {
         panic!("seat_to_mulligan: the engine rejected the roster: {reason}");
     }

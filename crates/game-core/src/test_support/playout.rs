@@ -77,7 +77,8 @@ pub enum Invariant {
     /// stopped only because it ended.
     Resolved,
     /// No apply creates or destroys a card: the codes across every zone,
-    /// counted with their copies, are the ones seating left. The apply that
+    /// counted with their copies, are the ones on the table once setup has
+    /// finished, which brings the encounter cards out. The apply that
     /// resolves the scenario is exempt, since resolution copies
     /// victory-point locations into the victory display and leaves them in
     /// play.
@@ -304,7 +305,7 @@ fn draw_distinct(rng: &mut RngState, k: usize, n: usize) -> Vec<usize> {
 /// random from the request alone, and check the engine's promises.
 ///
 /// After every apply: an answer is never `Rejected`, never panics, conserves
-/// the cards seating left (bar the resolving apply), and a `Done` leaves the
+/// the cards setup left (bar the resolving apply), and a `Done` leaves the
 /// stack empty and resolves the scenario. The playout ends
 /// at a `Done` with `ScenarioResolved` among that apply's events, or at the
 /// first broken promise. A resolved playout then checks
@@ -346,7 +347,8 @@ pub fn play(start: PlayoutStart, config: &PlayoutConfig) -> Playout {
     };
 
     let start = opened.state.clone();
-    let run = driver.run(opened, config);
+    let table = inputs.is_none().then(|| cards_of(&opened.state));
+    let run = driver.run(opened, table, config);
     let mut playout = Playout {
         inputs,
         start,
@@ -430,14 +432,15 @@ enum Verdict {
 
 impl Step {
     /// The per-apply checks, read off the apply's result: a new check is one
-    /// more clause here. `seated` is the cards seating left.
-    fn verdict(&self, state: &GameState, seated: &Cards) -> Verdict {
+    /// more clause here. `table` is the cards the game is played with, or
+    /// `None` while setup has yet to finish.
+    fn verdict(&self, state: &GameState, table: Option<&Cards>) -> Verdict {
         let resolved = self.events.iter().find_map(|event| match event {
             Event::ScenarioResolved { ending } => Some(*ending),
             _ => None,
         });
-        if resolved.is_none() {
-            if let Some(breach) = conservation_breach(seated, &cards_of(state)) {
+        if let (None, Some(table)) = (resolved, table) {
+            if let Some(breach) = conservation_breach(table, &cards_of(state)) {
                 return Verdict::Broken(Invariant::Conservation, breach);
             }
         }
@@ -511,17 +514,26 @@ struct Driver {
 
 impl Driver {
     /// Answer from `opened` until the game resolves or a promise breaks.
-    fn run(&mut self, opened: ApplyResult, config: &PlayoutConfig) -> Run {
+    /// `table` is the cards the game is played with, or `None` for a game whose
+    /// setup has yet to finish, where they are counted once it has.
+    fn run(
+        &mut self,
+        opened: ApplyResult,
+        mut table: Option<Cards>,
+        config: &PlayoutConfig,
+    ) -> Run {
         let mut log = Vec::new();
         let mut asked = Vec::new();
-        let seated = cards_of(&opened.state);
         let mut state = opened.state;
         let mut last = Step {
             outcome: opened.outcome,
             events: opened.events,
         };
         let ending = loop {
-            let request = match last.verdict(&state, &seated) {
+            if table.is_none() && state.round_position.is_some() {
+                table = Some(cards_of(&state));
+            }
+            let request = match last.verdict(&state, table.as_ref()) {
                 Verdict::Resolved(ending) => break Ok(ending),
                 Verdict::Broken(invariant, detail) => {
                     break Err(Failure {

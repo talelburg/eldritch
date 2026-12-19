@@ -1,5 +1,10 @@
-//! The context a card-local native effect resolves in: read the whole state,
-//! change the game only through the engine's exits.
+//! The context code outside the engine resolves an effect in: read the whole
+//! state, change the game only through the engine's exits.
+//!
+//! [`ExitCx`] holds the state and the exits every such effect may call. A
+//! card-local native gets it as a [`NativeCx`], which can also suspend for a
+//! choice, and a scenario's setup as a
+//! [`SetupCx`](crate::engine::SetupCx), which has the setup-only exits instead.
 
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -22,19 +27,16 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::TraumaKind;
 use crate::state::{
-    CampaignNote, CardInstanceId, Deck, EnemyId, GameState, InvestigatorId, LocationId,
-    NativeTailFrame, Owner, SkillSubstitution, UseKind, Zone,
+    CampaignNote, CardInstanceId, Deck, EffectOrigin, EnemyId, GameState, InvestigatorId,
+    LocationId, NativeTailFrame, Owner, SkillSubstitution, TailSource, UseKind, Zone,
 };
 
-/// What a [`NativeEffectFn`](crate::card_registry::NativeEffectFn) gets: full
-/// read access to the game, and a fixed set of **exits** as its only way to
-/// change it.
+/// What a [`NativeEffectFn`](crate::card_registry::NativeEffectFn) gets: the
+/// game and the [exits](ExitCx) to change it through, and a way to
+/// [ask for a choice](Self::suspend).
 ///
-/// Each exit owns the rules a raw write would have to remember: a card that
-/// leaves play goes where its owner says, one move emits one event, doom is
-/// not placed on an empty agenda deck, a card with uses is discarded once they
-/// run out. There is no mutable state accessor and no way to push an event, so
-/// a native that writes around an exit doesn't compile:
+/// There is no mutable state accessor and no way to push an event, so a native
+/// that writes around an exit doesn't compile:
 ///
 /// ```compile_fail,E0594
 /// # use game_core::engine::{EngineOutcome, NativeCx};
@@ -45,7 +47,7 @@ use crate::state::{
 /// }
 /// ```
 ///
-/// A new way for a native to change the game is a new exit here.
+/// A new way for a native to change the game is a new exit on [`ExitCx`].
 ///
 /// # Choose before you write
 ///
@@ -60,37 +62,62 @@ use crate::state::{
 /// [`resolve_grounded_choice`](crate::engine::resolve_grounded_choice),
 /// [`resolve_card_choice`](crate::engine::resolve_card_choice) and
 /// [`enemy_can_enter_location`](crate::engine::enemy_can_enter_location), are
-/// free functions called on [`state`](Self::state), so asking never counts as
+/// free functions called on [`state`](ExitCx::state), so asking never counts as
 /// writing. No exit suspends by itself: one that needs a later step, such as an
 /// encounter card's resolution or a spawned enemy's engagement tie, defers it
 /// through a continuation frame and returns, and the frame's prompt surfaces
 /// after the native.
+pub type NativeCx<'a> = ExitCx<'a, CardNative<'a>>;
+
+/// The marker that makes an [`ExitCx`] a [`NativeCx`]: the card-local native
+/// being resolved.
+pub struct CardNative<'a> {
+    /// The `Effect::Native` node being resolved and the context it resolves
+    /// in: what [`suspend`](NativeCx::suspend) re-pushes as the effect frame
+    /// the native's prompt rests on.
+    node: &'a Effect,
+    eval_ctx: EvalContext,
+    /// Set when the native suspended through [`suspend`](NativeCx::suspend).
+    suspended: bool,
+}
+
+/// Full read access to the game, and a fixed set of **exits** as the only way
+/// to change it.
 ///
-/// # A native resolves in the order it is written
+/// `K` says whose effect is resolving, and so what else the context offers: a
+/// card-local native's [`NativeCx`], or a scenario's setup's
+/// [`SetupCx`](crate::engine::SetupCx). The exits here are both's.
+///
+/// Each exit owns the rules a raw write would have to remember: a card that
+/// leaves play goes where its owner says, one move emits one event, doom is
+/// not placed on an empty agenda deck, a card with uses is discarded once they
+/// run out.
+///
+/// # An effect resolves in the order it is written
 ///
 /// Some exits leave work pending: [`deal_harm`](Self::deal_harm) pushes the
 /// deal and returns before the harm lands, and a move, an encounter card's
 /// resolution, a spawned enemy's engagement tie or an elimination does the
-/// same. From the first such exit on, every exit the native calls is
-/// **deferred**: held as an op on a tail frame beneath the pending work, and run
-/// in call order once that work has resolved. A deferred exit returns `Done`,
-/// meaning queued (ADR 0003); if its op is `Rejected` when it runs, the whole
-/// apply is rejected and rolls back.
+/// same. From the first such exit on, every exit called is **deferred**: held
+/// as an op on a tail frame beneath the pending work, and run in call order once
+/// that work has resolved. A deferred exit returns `Done`, meaning queued (ADR
+/// 0003); if its op is `Rejected` when it runs, the whole apply is rejected and
+/// rolls back.
 ///
 /// An exit that only queues the timing cells of a change it has already made
 /// (an enemy defeat's `EnemyDefeated`) leaves nothing of the effect pending, so
 /// the exits after it still run at once.
 ///
-/// After a deferral the native can no longer see the board as it will be, so
-/// a [`state`](Self::state) read, or an exit that returns a value
+/// After a deferral the board is no longer the one that will be, so a
+/// [`state`](Self::state) read, or an exit that returns a value
 /// ([`take_encounter_top`](Self::take_encounter_top),
-/// [`discard_from_play`](Self::discard_from_play), ...), makes the native
+/// [`discard_from_play`](Self::discard_from_play), ...), makes the effect
 /// `Rejected`, and the apply rolls back. See
 /// `docs/adr/0020-a-native-resolves-in-program-order.md`.
-pub struct NativeCx<'a> {
+pub struct ExitCx<'a, K> {
     cx: Cx<'a>,
     written: bool,
-    /// The stack as it stood when the native was entered, so the frames its
+    /// The stack as it stood when the effect was entered, so the frames its
     /// exits push can be found.
     entry: StackMark,
     /// Set once an exit has left work pending: every exit after it is
@@ -98,72 +125,38 @@ pub struct NativeCx<'a> {
     deferred: bool,
     /// The deferred exit calls, in call order.
     tail: Vec<NativeOp>,
-    /// Set when the native read the game after the deferral began.
+    /// Set when the effect read the game after the deferral began.
     read_after_deferral: Cell<bool>,
-    /// The `Effect::Native` node being resolved and the context it resolves
-    /// in: what [`suspend`](Self::suspend) re-pushes as the effect frame the
-    /// native's prompt rests on.
-    node: &'a Effect,
-    eval_ctx: EvalContext,
-    /// Set when the native suspended through [`suspend`](Self::suspend).
-    suspended: bool,
+    /// The effect's [origin](EvalContext::origin), which the harm it deals
+    /// names.
+    origin: Option<EffectOrigin>,
+    kind: K,
 }
 
 impl<'a> NativeCx<'a> {
     /// Wrap `cx` for one call of the native `node` resolves to, in
     /// `eval_ctx`, not yet written to.
-    pub(crate) fn new(cx: Cx<'a>, node: &'a Effect, eval_ctx: EvalContext) -> Self {
-        let entry = StackMark::of(cx.state);
-        Self {
-            cx,
-            written: false,
-            entry,
-            deferred: false,
-            tail: Vec::new(),
-            read_after_deferral: Cell::new(false),
+    pub(crate) fn for_native(cx: Cx<'a>, node: &'a Effect, eval_ctx: EvalContext) -> Self {
+        let origin = eval_ctx.origin.clone();
+        let native = CardNative {
             node,
             eval_ctx,
             suspended: false,
-        }
+        };
+        Self::new(cx, origin, native)
     }
 
-    /// Whether any exit has been called since [`new`](Self::new).
-    pub(crate) fn written(&self) -> bool {
-        self.written
+    /// [`park_tail_of`](Self::park_tail_of) this native.
+    pub(crate) fn park_tail(self) {
+        let Effect::Native { tag } = self.kind.node else {
+            unreachable!("a NativeCx resolves an Effect::Native node");
+        };
+        self.park_tail_of(TailSource::Native(tag.clone()));
     }
 
     /// Whether the native suspended through [`suspend`](Self::suspend).
     pub(crate) fn suspended(&self) -> bool {
-        self.suspended
-    }
-
-    /// Whether the native read the game, through [`state`](Self::state) or an
-    /// exit that returns a value, after an exit had left work pending.
-    pub(crate) fn read_after_deferral(&self) -> bool {
-        self.read_after_deferral.get()
-    }
-
-    /// Park the deferred exit calls, if any, as a tail frame directly beneath
-    /// the frame that started the deferral. Called once the native has
-    /// returned.
-    pub(crate) fn park_tail(self) {
-        if self.tail.is_empty() {
-            return;
-        }
-        let Some(at) = self.entry.deferral_start(self.cx.state) else {
-            unreachable!("a deferred exit was called with no deferral started");
-        };
-        let Effect::Native { tag } = self.node else {
-            unreachable!("a NativeCx resolves an Effect::Native node");
-        };
-        self.cx.state.continuations.insert_beneath(
-            at,
-            NativeTailFrame {
-                native: tag.clone(),
-                ops: self.tail,
-                next: 0,
-            },
-        );
+        self.kind.suspended
     }
 
     /// Suspend the native on what a grounding helper could not settle: the
@@ -179,20 +172,69 @@ impl<'a> NativeCx<'a> {
     pub fn suspend(&mut self, suspension: Suspension) -> EngineOutcome {
         match suspension.into_prompt() {
             Ok(prompt) => {
-                self.suspended = true;
+                self.kind.suspended = true;
                 evaluator::suspend_leaf_in_place(
                     &mut self.cx,
-                    self.node,
-                    self.eval_ctx.clone(),
+                    self.kind.node,
+                    self.kind.eval_ctx.clone(),
                     prompt,
                 )
             }
             Err(rejected) => rejected,
         }
     }
+}
+
+impl<'a, K> ExitCx<'a, K> {
+    /// Wrap `cx` for one run of the effect `kind` marks, named after `origin`,
+    /// not yet written to.
+    pub(crate) fn new(cx: Cx<'a>, origin: Option<EffectOrigin>, kind: K) -> Self {
+        let entry = StackMark::of(cx.state);
+        Self {
+            cx,
+            written: false,
+            entry,
+            deferred: false,
+            tail: Vec::new(),
+            read_after_deferral: Cell::new(false),
+            origin,
+            kind,
+        }
+    }
+
+    /// Whether any exit has been called since [`new`](Self::new).
+    pub(crate) fn written(&self) -> bool {
+        self.written
+    }
+
+    /// Whether the effect read the game, through [`state`](Self::state) or an
+    /// exit that returns a value, after an exit had left work pending.
+    pub(crate) fn read_after_deferral(&self) -> bool {
+        self.read_after_deferral.get()
+    }
+
+    /// Park the deferred exit calls, if any, as a tail frame directly beneath
+    /// the frame that started the deferral, naming `source` as what called
+    /// them. Called once the effect has returned.
+    pub(crate) fn park_tail_of(self, source: TailSource) {
+        if self.tail.is_empty() {
+            return;
+        }
+        let Some(at) = self.entry.deferral_start(self.cx.state) else {
+            unreachable!("a deferred exit was called with no deferral started");
+        };
+        self.cx.state.continuations.insert_beneath(
+            at,
+            NativeTailFrame {
+                source,
+                ops: self.tail,
+                next: 0,
+            },
+        );
+    }
 
     /// The game state, read-only. A read after an exit left work pending makes
-    /// the native `Rejected`: the board it shows is not yet the board the
+    /// the effect `Rejected`: the board it shows is not yet the board the
     /// pending work will leave.
     #[must_use]
     pub fn state(&self) -> &GameState {
@@ -210,10 +252,10 @@ impl<'a> NativeCx<'a> {
 
     /// Call an exit that returns a value: run `exit` on the inner `Cx` and
     /// note whether it left work pending. After a deferral the call is a read
-    /// as much as a write, so it makes the native `Rejected`. The refused exit
+    /// as much as a write, so it makes the effect `Rejected`. The refused exit
     /// still runs, so it can return a real value rather than a placeholder,
     /// and the apply's rollback undoes what it changed.
-    fn value_exit<R>(&mut self, exit: impl FnOnce(&mut Cx<'a>) -> R) -> R {
+    pub(in crate::engine) fn value_exit<R>(&mut self, exit: impl FnOnce(&mut Cx<'a>) -> R) -> R {
         self.written = true;
         self.note_read();
         let value = exit(&mut self.cx);
@@ -233,7 +275,7 @@ impl<'a> NativeCx<'a> {
     /// [`EngineOutcome`], or defer it if an earlier exit left work pending.
     /// What an op of a `()` exit returns is always `Done`, and so is a deferred
     /// op's: queued.
-    fn run_op(&mut self, op: NativeOp) -> EngineOutcome {
+    pub(in crate::engine) fn run_op(&mut self, op: NativeOp) -> EngineOutcome {
         self.written = true;
         if self.deferred {
             self.tail.push(op);
@@ -265,8 +307,8 @@ impl<'a> NativeCx<'a> {
     /// `Done`**: a deal deferred behind earlier work returns `Done`, meaning
     /// queued (ADR 0003).
     ///
-    /// The assign prompt names the native's own effect's
-    /// [`origin`](EvalContext::origin).
+    /// The assign prompt names a native's own effect's
+    /// [`origin`](EvalContext::origin), and nothing for a scenario's setup.
     #[must_use = "deal_harm may be Rejected: propagate an outcome that is not Done"]
     pub fn deal_harm(
         &mut self,
@@ -274,7 +316,7 @@ impl<'a> NativeCx<'a> {
         damage: u8,
         horror: u8,
     ) -> EngineOutcome {
-        let origin = self.eval_ctx.origin.clone();
+        let origin = self.origin.clone();
         self.run_op(NativeOp::DealHarm {
             investigator,
             damage,

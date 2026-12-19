@@ -32,7 +32,7 @@ fn act3_state(
     investigator: Seat,
     board: impl FnOnce(GameStateBuilder) -> GameStateBuilder,
 ) -> GameState {
-    // Act 3 is current and terminal-Won (mirrors the_gathering setup()).
+    // Act 3 is current and terminal-Won (mirrors The Gathering's setup).
     board(
         GameStateBuilder::new()
             .with_registries(TEST_REGISTRIES)
