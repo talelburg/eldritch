@@ -1,10 +1,9 @@
 use super::*;
 
-fn card_with_traits(code: &str, traits: &str) -> (String, NormalizedCard) {
-    let mut raw = raw_card(code);
-    raw.traits = Some(traits.to_owned());
-    let card = normalize(raw).expect("fixture normalizes");
-    (code.to_owned(), card)
+fn card_with_traits(code: &'static str, traits: &[&str]) -> CardMetadata {
+    let mut card = card(code, CardKind::Agenda { doom_threshold: 1 });
+    card.traits = traits.iter().map(|&t| t.to_owned()).collect();
+    card
 }
 
 #[test]
@@ -35,17 +34,13 @@ fn empty_or_leading_digit_trait_is_refused() {
 }
 
 #[test]
-fn each_constant_holds_the_exact_parsed_trait_string() {
-    // Parsed through the same `normalize` the corpus goes through, so
-    // the constant's value is whatever the card data carries.
-    let all: BTreeMap<String, NormalizedCard> = [
-        card_with_traits("90001", "Ancient One. Elite."),
-        card_with_traits("90002", "Item. Tome."),
-    ]
-    .into_iter()
-    .collect();
+fn each_constant_holds_the_exact_trait_string() {
+    let cards = [
+        card_with_traits("90001", &["Ancient One", "Elite"]),
+        card_with_traits("90002", &["Item", "Tome"]),
+    ];
 
-    let out = render_traits(&all).expect("corpus traits all map");
+    let out = render_traits(&cards).expect("corpus traits all map");
 
     for line in [
         "pub const ANCIENT_ONE: &str = \"Ancient One\";",
@@ -59,27 +54,23 @@ fn each_constant_holds_the_exact_parsed_trait_string() {
 
 #[test]
 fn a_trait_shared_by_several_cards_is_emitted_once() {
-    let all: BTreeMap<String, NormalizedCard> = [
-        card_with_traits("90001", "Item. Tome."),
-        card_with_traits("90002", "Item. Weapon."),
-    ]
-    .into_iter()
-    .collect();
+    let cards = [
+        card_with_traits("90001", &["Item", "Tome"]),
+        card_with_traits("90002", &["Item", "Weapon"]),
+    ];
 
-    let out = render_traits(&all).expect("corpus traits all map");
+    let out = render_traits(&cards).expect("corpus traits all map");
 
     assert_eq!(out.matches("pub const ITEM:").count(), 1);
 }
 
 #[test]
 fn two_traits_mapping_to_one_constant_is_refused() {
-    let all: BTreeMap<String, NormalizedCard> = [
-        card_with_traits("90001", "Deep One."),
-        card_with_traits("90002", "Deep one."),
-    ]
-    .into_iter()
-    .collect();
+    let cards = [
+        card_with_traits("90001", &["Deep One"]),
+        card_with_traits("90002", &["Deep one"]),
+    ];
 
-    let err = render_traits(&all).expect_err("collision");
+    let err = render_traits(&cards).expect_err("collision");
     assert!(err.contains("DEEP_ONE"), "error names the constant: {err}");
 }

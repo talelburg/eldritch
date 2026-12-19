@@ -31,13 +31,15 @@
 #     or `firefox` skips `wasm-test` without running anything, and a
 #     geckodriver that fails to start leaves `wasm-test`'s tests compiled but
 #     not run.
-#   * `classify` is not a CI job. It is a subset of `test`, offered on its own
-#     for snapshot-only changes where the rest of `test` cannot be affected.
+#   * `pipeline` is not a CI job. It is the card-data-pipeline crate's share of
+#     `test`, offered on its own for changes to the snapshot or to the generated
+#     files alone.
 #
 # The scoping rule is written against the reverse-dependency closure, not the
 # touched paths. `web` sits downstream of `game-core`, `protocol`, and `cards`:
 #
-#     card-dsl -> game-core -> { cards, protocol }
+#     card-dsl -> { game-core, cards, card-data-pipeline }
+#                 game-core -> { cards, protocol }
 #                              cards -> scenarios
 #        web <- game-core, protocol, cards
 #     server <- game-core, protocol, cards, scenarios
@@ -185,8 +187,8 @@ if [ -n "$ONLY" ]; then
   # bypassed entirely, CI-only jobs included when named.
   IFS=, read -ra ONLY_JOBS <<<"$ONLY"
   for j in "${ONLY_JOBS[@]}"; do
-    if [[ " ${ALL_JOBS[*]} classify " != *" $j "* ]]; then
-      echo "unknown job: $j (jobs: ${ALL_JOBS[*]} classify)" >&2
+    if [[ " ${ALL_JOBS[*]} pipeline " != *" $j "* ]]; then
+      echo "unknown job: $j (jobs: ${ALL_JOBS[*]} pipeline)" >&2
       exit 2
     fi
     select_job "$j" "--only"
@@ -224,13 +226,19 @@ else
     select_job wasm-clippy "$wasm_why"
   fi
 
-  # The pipeline's `classify` tests are what catch a mis-vendored snapshot bump.
+  # The pipeline crate's tests are what catch a mis-vendored snapshot bump, and a
+  # bump whose corpus was not regenerated. They also catch a hand edit to a
+  # generated file, and one to `ingestion-notes.txt` alone doesn't select `test`.
   # They already run under `test`; only add them when nothing else pulled it in.
-  # Gated on `data/` alone, not on the docs-and-markdown case too: a change under
-  # `docs/` cannot move a vendored pack file, so there is nothing for classify
-  # to catch there.
-  if diff_touches '^data/' && ! planned test; then
-    select_job classify "data/ changed"
+  # The docs-and-markdown case is left out: a change under `docs/` cannot alter a
+  # vendored pack file or a generated one, so there is nothing for them to catch
+  # there.
+  if ! planned test; then
+    if diff_touches '^data/'; then
+      select_job pipeline "data/ changed"
+    elif diff_touches '^crates/cards/src/generated/'; then
+      select_job pipeline "generated files changed"
+    fi
   fi
 
   # Whatever the mapping implicated among CI_ONLY_JOBS is set aside for CI.
@@ -270,7 +278,7 @@ run_job() {
     clippy)      cargo clippy --locked --all-targets --all-features -- -D warnings ;;
     test)        cargo test --locked --all --all-features ;;
     doc)         RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps --all-features ;;
-    classify)    cargo test --locked -p card-data-pipeline classify ;;
+    pipeline)    cargo test --locked -p card-data-pipeline ;;
     wasm-clippy) cargo clippy --locked -p web --all-targets --target wasm32-unknown-unknown --all-features -- -D warnings ;;
     wasm-test)
       # A machine without the browser toolchain cannot run the tests at all.
@@ -325,15 +333,15 @@ LOG_DIR="$CARGO_TARGET_DIR/logs"
 mkdir -p "$LOG_DIR"
 
 # The parts of a failing job's log worth reading: compiler and lint
-# diagnostics, test failure sections, panics, and rustfmt diffs. Falls back to
-# the log's tail when none of those patterns match.
+# diagnostics, test failure sections, panics with their messages, and rustfmt
+# diffs. Falls back to the log's tail when none of those patterns match.
 excerpt() {
   local out
   out=$(awk '
     /^(error|warning)(\[|:)/                 { blk = 1 }
     /^---- .* stdout ----$/ || /^failures:$/ { blk = 1 }
     /^Diff in /                              { blk = 1 }
-    /panicked at/                            { print; next }
+    /panicked at/                            { blk = 1 }
     blk                                      { print }
     blk && /^$/                              { blk = 0 }
   ' "$1" | head -n 150)

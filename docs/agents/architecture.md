@@ -6,13 +6,13 @@ How this repo is put together: what each crate may depend on, how state changes,
 
 ```
 card-dsl  ←  game-core   ←  cards          ←  scenarios
-                ↑              ↑                  ↑
-                └───────  protocol (consumes game-core, cards)  ←  server, web
-                └───────  server (consumes all three), web (consumes game-core, cards)
-                └───────  card-data-pipeline (depends on no workspace crate — emits cards/src/generated/, which uses card-dsl)
+   ↑            ↑              ↑                  ↑
+   │            └───────  protocol (consumes game-core, cards)  ←  server, web
+   │            └───────  server (consumes all three), web (consumes game-core, cards)
+   └────────────────────  card-data-pipeline (depends on card-dsl and no other workspace crate — emits cards/src/generated/)
 ```
 
-- `card-dsl` — pure data types: the effect DSL (`Ability`, `Effect`, `Trigger`, builders) and static metadata (`CardMetadata`, `CardType`, `Class`, …). No I/O, state, or engine behavior. Both `game-core` and `cards` depend on it.
+- `card-dsl` — pure data types: the effect DSL (`Ability`, `Effect`, `Trigger`, builders) and static metadata (`CardMetadata`, `CardType`, `Class`, …). No I/O, state, or engine behavior. `game-core`, `cards` and `card-data-pipeline` depend on it.
 - `game-core` — the **kernel**: state, action/event enums, apply loop, evaluator. No I/O, no async, compiles to `wasm32`. Never depends on `cards`, `scenarios`, or anything above it.
 - `cards` — **content**: pipeline-generated corpus + hand-written `Ability` declarations.
 - `protocol` — what `server` and `web` share: the wire messages, and the pure cores behind them, the **live game** (`live.rs`) and the **lobby** (`lobby.rs`). It depends on `game-core` and `cards`, and does no I/O, so the web test harnesses run the same game the server does.
@@ -59,8 +59,12 @@ A card is **playable** iff it has a record in `cards::impls::ALL` (`cards::REGIS
 
 `data/arkhamdb-snapshot/` is a manually-pinned subset of upstream `Kamalisk/arkhamdb-json-data`. **Never auto-sync** — a malformed upstream entry can't surprise the build. What it holds versus what the build compiles is the **Snapshot** / **Corpus** distinction in [`GLOSSARY.md`](../../GLOSSARY.md).
 
-Every vendored pack file is sorted into `PACK_FILES` / `REFERENCE_FILES` / `OUT_OF_SCOPE_FILES`, and `classify` (`crates/card-data-pipeline/src/main.rs`) fails on any file in none of them *and* on any in-scope pack from `packs.json` with no vendored file. It runs both in the pipeline and as a test, so CI catches a mis-vendored bump. See `data/arkhamdb-snapshot/SOURCE.md`.
+Every vendored pack file is sorted into `PACK_FILES` / `REFERENCE_FILES` / `OUT_OF_SCOPE_FILES`, and `classify` (`crates/card-data-pipeline/src/manifest.rs`) fails on any file in none of them *and* on any in-scope pack from `packs.json` with no vendored file. It runs both in the pipeline and as a test, so CI catches a mis-vendored bump. See `data/arkhamdb-snapshot/SOURCE.md`.
 
 Ingestion translates ArkhamDB's `faction` field to `Class`, which is why nothing downstream of the pipeline says *faction*.
 
-Making a pack playable: (1) move its files from `REFERENCE_FILES` to `PACK_FILES` (bumping the snapshot first only if you need fresher data), (2) `cargo run -p card-data-pipeline` regenerates `crates/cards/src/generated/cards.rs`, emitting unplayable stubs for cards without impls, (3) replace stubs with DSL/Rust impls, (4) write tests.
+The pipeline writes three files under `crates/cards/src/generated/`: `cards.rs` (the corpus), `traits.rs` (a constant per trait) and `ingestion-notes.txt`. The last has a line for each **ingestion note** ([`GLOSSARY.md`](../../GLOSSARY.md)), a printed fact the corpus doesn't carry. Look a card up there before implementing it, or you build on a wrong printed value: Screeching Byakhee 01175's prey ships as `Prey::Default`.
+
+When ingestion (`crates/card-data-pipeline/src/corpus.rs`) meets a fact that is missing or that it can't read, it does one of three things: gives the value absence means, with the reason in the code; fails, naming the card; or records an ingestion note. A field that is neither read nor on one of the two ignored lists in `raw.rs` fails too.
+
+Making a pack playable: (1) move its files from `REFERENCE_FILES` to `PACK_FILES` (bumping the snapshot first only if you need fresher data), (2) `cargo run -p card-data-pipeline` regenerates the files under `crates/cards/src/generated/`, emitting unplayable stubs for cards without impls, (3) read the lines added to `ingestion-notes.txt`, then replace stubs with DSL/Rust impls, (4) write tests.

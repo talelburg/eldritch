@@ -9,17 +9,12 @@
 //!
 //! # Why each probe is not a real card
 //!
-//! **The surge pair — provisional.** The corpus
-//! contains no Surge card *at all*, and not because the content lacks one:
-//! `crates/card-data-pipeline/src/main.rs` hardcodes `surge: false` in both
-//! arms that can carry it, an unparsed stub. The snapshot has 156 cards whose
-//! printed text carries Surge, including False Lead 01136 in the Core set —
-//! *"**Revelation** - If you have no clues, False Lead gains surge. …"*
-//! (`data/arkhamdb-snapshot/pack/core/core_encounter.json`; no rulings, per
-//! `data/arkhamdb-faq/no-rulings.txt`). TODO(#138): once the pipeline parses
-//! surge, **flip these two to a real card unless the probe is better tailored
-//! to what the test asks** — ADR 0016's substrate criterion, applied per test,
-//! not an automatic sweep.
+//! **The surge pair — provisional.** No corpus card has `surge: true`. The
+//! pipeline reads a printed Surge, as on Beyond the Veil 02084, and records it as
+//! an ingestion note, and the card still says `surge: false`. TODO(#138): once the
+//! corpus carries it, **flip these two to a real card unless the probe is better
+//! tailored to what the test asks** — ADR 0016's substrate criterion, applied per
+//! test, not an automatic sweep.
 //!
 //! **The choice Revelation — not provisional.** No implemented card has a
 //! top-level choice Revelation. The nearest is Crypt Chill 01167 —
@@ -207,10 +202,10 @@ fn registries() -> Registries {
 
 #[test]
 fn mythos_phase_surge_chains_into_next_card() {
-    // TODO(#138): the pipeline hardcodes `surge: false` for every treachery, so
-    // no corpus card can carry the keyword. Once it parses surge, flip this
-    // test to a real Surge card — False Lead 01136 is the Core one — unless the
-    // probe is better tailored to what the test asks (ADR 0016).
+    // TODO(#138): the pipeline notes a printed Surge and emits `surge: false`, so
+    // no corpus card has the keyword. Once the corpus carries it, flip this test
+    // to a real Surge card, such as Beyond the Veil 02084, unless the probe is
+    // better tailored to what the test asks (ADR 0016).
     //
     // Surge treachery on top, plain treachery below.
     let drawing = at_mythos_draw_of(1, &[PROBE_SURGE_TREACHERY, PROBE_TREACHERY]);
@@ -247,10 +242,10 @@ fn mythos_phase_surge_chains_into_next_card() {
 
 #[test]
 fn mythos_phase_multi_investigator_surge_does_not_spill() {
-    // TODO(#138): the pipeline hardcodes `surge: false` for every treachery, so
-    // no corpus card can carry the keyword. Once it parses surge, flip this
-    // test to a real Surge card — False Lead 01136 is the Core one — unless the
-    // probe is better tailored to what the test asks (ADR 0016).
+    // TODO(#138): the pipeline notes a printed Surge and emits `surge: false`, so
+    // no corpus card has the keyword. Once the corpus carries it, flip this test
+    // to a real Surge card, such as Beyond the Veil 02084, unless the probe is
+    // better tailored to what the test asks (ADR 0016).
     //
     // Verifies that a surge in inv1's draw chain resolves entirely within
     // inv1's encounter draw — consuming two cards from the shared encounter
