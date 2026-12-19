@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- PROTOTYPE, throwaway (#1645). Question: what does each campaign's row say on the home page, what opens
-     when a finished one is clicked, and where is a stranded game abandoned? Three designs (?variant=A|B|C),
+     when a finished one is clicked, and where is a stranded game abandoned? Three designs (?variant=A|B|C) and the merge of round 2 (D),
      either account's view (?as=tal|sam), six pages (?p=list|won|lost|survived|ended|stuck).
      State is in memory; nothing here is the app's code. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -44,6 +44,7 @@ main{flex:1 1 auto;min-height:0;position:relative;overflow:auto;padding:.4rem 1r
 .hero{text-align:center;padding:1.6rem 3rem;margin-bottom:1rem;border-color:var(--accent-line);background:var(--band-bg)} .hero h1{font-size:2.1rem}
 .ev{border-left:2px solid var(--accent-line);padding:0 0 1.1rem 1.2rem;margin-left:.5rem;position:relative}
 .ev::before{content:"";position:absolute;left:-.42rem;top:.35rem;width:.7rem;height:.7rem;border-radius:50%;background:var(--accent)}
+.dr{display:grid;grid-template-columns:19rem 1fr auto 2.4rem;gap:1rem;align-items:center;padding:.6rem .9rem;margin-bottom:.45rem} .dr.need{border-color:var(--accent);background:var(--prompt-bg)}
 /* C: table and sheet */
 table{border-collapse:collapse;width:100%} th{text-align:left;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);font-weight:400;padding:.3rem .6rem}
 td{border-top:1px solid var(--line);padding:.6rem;vertical-align:top} tr.click:hover td{background:var(--surface)} td.cur{background:var(--prompt-bg)} td.curbad{background:var(--chip-keyword-bg)}
@@ -55,9 +56,9 @@ td{border-top:1px solid var(--line);padding:.6rem;vertical-align:top} tr.click:h
 </style></head><body><div id="app" style="display:contents"></div>
 <script>
 const q=new URLSearchParams(location.search);
-const V={A:"Today's rows, the campaign page",B:'Case cards, a chronicle',C:'A table, the log sheet'};
+const V={A:"Today's rows, the campaign page",B:'Case cards, a chronicle',C:'A table, the log sheet',D:'Merged, round 2'};
 const P={list:'The list',won:'Finished: won',lost:'Finished: lost',survived:'Finished: survived (R3)',ended:'Finished: ended by the players',stuck:"Can't resume"};
-let v=V[q.get('variant')]?q.get('variant'):'A', as=q.get('as')==='sam'?'sam':'tal', p=P[q.get('p')]?q.get('p'):'list', dlg=null, drawer=null, abandoned=false;
+let v=V[q.get('variant')]?q.get('variant'):'D', as=q.get('as')==='sam'?'sam':'tal', p=P[q.get('p')]?q.get('p'):'list', dlg=null, drawer=null, abandoned=false;
 const N={tal:'Tal',sam:'Sam',alex:'Alex'}, SC=['The Gathering','The Midnight Masks','The Devourer Below'];
 const img=c=>`https://arkhamdb.com/bundles/cards/${c}.png`;
 const I=(code,name,holder,o={})=>({code,name,holder,state:'playing',t:'',...o});
@@ -136,7 +137,7 @@ function overB(c){
   const l=c.hist.at(-1),byEnd=c.id==='ended';
   return header('Night of the Zealot',sub(c))+`<main><div class="page"><div class="box hero"><div class="lbl">${c.hist[0].when} to ${l.when}</div><h1 class="${c.cls}">${c.out}</h1><p class="story">${byEnd?'Nobody took up the fight after The Gathering.':l.story}</p></div>
    <div class="chron"><div><div class="ev"><b>The campaign began</b> <span class="sm mut">${c.diff}</span><div class="sm">${c.inv.filter(i=>!(c.id==='lost'&&i.at===2)).map(i=>`${i.name} drew ${i.wk.split(',')[0]}`).join(' · ')}</div></div>
-   ${c.hist.map((h,k)=>`${c.id==='lost'&&k===1?'<div class="ev"><b>New investigators</b><div class="sm">Agnes Baker drew Hypochondria · Wendy Adams drew Haunted · Lita Chantler joined Agnes Baker</div></div>':''}<div class="ev"><div class="row"><h3>${SC[h.n]}</h3><span class="pill">${h.end}</span><span class="sm mut">${h.when}</span></div>${sumUl(h)}<div class="row">${read(h)}${k===c.hist.length-1?'<button class="link sm" onclick="dlg=\'board\';draw()">Open the final board</button>':'<span class="sm mut">Its board no longer opens: the server changed since.</span>'}</div></div>`).join('')}
+   ${c.hist.map((h,k)=>`${c.id==='lost'&&k===1?'<div class="ev"><b>New investigators</b><div class="sm">Agnes Baker drew Hypochondria · Wendy Adams drew Haunted · Lita Chantler joined Agnes Baker</div></div>':''}<div class="ev"><div class="row"><h3>${SC[h.n]}</h3><span class="pill">${h.end}</span><span class="sm mut">${h.when}</span></div>${sumUl(h)}<div class="row">${read(h)}${v==='D'?'':k===c.hist.length-1?'<button class="link sm" onclick="dlg=\'board\';draw()">Open the final board</button>':'<span class="sm mut">Its board no longer opens: the server changed since.</span>'}</div></div>`).join('')}
    <div class="ev" style="border-color:transparent"><b>${byEnd?'Tal ended the campaign':'The campaign ended'}</b></div></div>
    <div>${c.inv.map(i=>`<div class="row" style="margin-bottom:.7rem;flex-wrap:nowrap">${port(i)}<div class="sm"><b>${i.name}</b><div class="mut">${N[i.holder]}</div>${i.state==='killed'?`<span class="bad">Killed in ${SC[i.at]}</span>`:`${i.t} trauma${i.card?'<br>'+i.card:''}`}</div></div>`).join('')}</div></div></div></main>`;
 }
@@ -162,6 +163,15 @@ function overC(c){
 function stuckC(c){
   return listC().replace('</main>',`<div class="scrim"><div class="dialog"><h2 class="bad">The Midnight Masks can’t be resumed</h2><p>${WHY}</p><p class="sm mut">${BUILD} The game is kept as it was: if the server rolls back to its build, it opens again.</p><p>Nothing else opens for this campaign until it is abandoned or the server rolls back.</p><div class="row">${abandonBtn(c)}<span class="right"></span><button onclick="go('list')">Close</button></div></div></div></main>`);
 }
+/* ================= D: round 2. A's list in three groups, B's chronicle without boards, A's stranded page ================= */
+function listD(){
+  const L=listed().sort((a,b)=>!!b.need[as]-!!a.need[as]);
+  const where=c=>c.g==='over'?(c.hist.length===3?'All 3 scenarios played':`Stopped after ${SC[c.hist.length-1]}`):c.g==='lobby'?'In the lobby':c.g==='mid'?`Between scenarios · ${SC[c.cur]} is next`:c.g==='stuck'?SC[c.cur]:`${SC[c.cur]} · ${c.st}`;
+  const state=c=>c.g==='over'?`<b class="${c.cls}">${c.out}</b>`:c.g==='stuck'?'<span class="bad">Can’t be resumed</span>':needPill(c)||`<span class="mut">Waiting for ${c.wait}</span>`;
+  const r=c=>`<div class="box dr click ${c.need[as]?'need':''}" onclick="go('${c.id}')"><div><b>Night of the Zealot</b> <span class="sm mut">${c.diff}</span><div class="sm">${where(c)}</div></div><div class="names">${c.inv.map(i=>`<span>${invName(i)} <span class="mut sm">${N[i.holder]}</span></span>`).join('')}</div><div style="text-align:right">${state(c)}<div class="sm mut">${c.at}</div></div>${mine(c)?`<button title="Delete" onclick="event.stopPropagation()">⋯</button>`:'<span></span>'}</div>`;
+  const pick=f=>L.filter(f).map(r).join('');
+  return header()+`<main><div class="page">${heading}${group('In progress',pick(c=>c.g!=='over'&&c.g!=='stuck'))}${group('Finished',pick(c=>c.g==='over'))}${group("Can't resume",pick(c=>c.g==='stuck'))}</div></main>`;
+}
 /* ---- shared overlays ---- */
 function drawerH(c){
   if(!drawer)return '';const tb=(k,n)=>`<button class="${drawer===k?'main':''}" onclick="drawer='${k}';draw()">${n}</button>`;
@@ -177,7 +187,7 @@ function dialog(){
 }
 function go(x){dlg=null;drawer=null;if(P[x]&&!(x==='stuck'&&abandoned))p=x;else dlg='info';draw();}
 function draw(){
-  const F={A:[listA,overA,stuckA],B:[listB,overB,stuckB],C:[listC,overC,stuckC]}[v];
+  const F={A:[listA,overA,stuckA],B:[listB,overB,stuckB],C:[listC,overC,stuckC],D:[listD,overB,stuckA]}[v];
   const h=p==='list'?F[0]():p==='stuck'?F[2](camp(p)):F[1](camp(p));
   document.getElementById('app').innerHTML=h+dialog()+`<div class="sw"><button onclick="cyc(-1)">←</button><b>${v}: ${V[v]}</b><button onclick="cyc(1)">→</button>|<select onchange="abandoned=false;go(this.value)">${Object.entries(P).map(([k,n])=>`<option value="${k}" ${k===p?'selected':''}>${n}</option>`).join('')}</select>|<button class="${as==='tal'?'on':''}" onclick="as='tal';draw()">Tal</button><button class="${as==='sam'?'on':''}" onclick="as='sam';draw()">Sam</button></div>`;
   history.replaceState(null,'',`?variant=${v}&as=${as}&p=${p}`);
