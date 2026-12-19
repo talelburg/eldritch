@@ -84,7 +84,6 @@ fn roland_with(deck: Vec<CardCode>) -> Vec<RosterEntry> {
     vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck,
-        random_basic_weaknesses: 0,
     }]
 }
 

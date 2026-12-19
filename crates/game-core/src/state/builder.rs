@@ -938,7 +938,6 @@ mod setter_tests {
         let roster = [RosterEntry {
             investigator: CardCode::new(TEST_INV),
             deck: vec![],
-            random_basic_weaknesses: 0,
         }];
 
         let opened = seat_and_open(setup, &roster, 0, TEST_REGISTRIES).state;

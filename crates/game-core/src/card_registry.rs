@@ -356,7 +356,7 @@ impl CardRegistry {
     /// It also refuses nothing: [`is_playable`](Self::is_playable) accepts
     /// every code ([`Playability::AnyCode`]), so a deck of synthetic codes
     /// seats under it. Its [`weakness_pool`](Self::weakness_pool) is empty,
-    /// so a roster seated under it can ask for no random basic weakness.
+    /// so no random basic weakness can be drawn from it.
     ///
     /// The start of every layer: chain the `with_*` setters for what the layer
     /// serves.
@@ -542,11 +542,9 @@ impl CardRegistry {
     /// from, one entry per physical copy. This layer's own; it does not fall
     /// through to the base.
     ///
-    /// Scenario start draws each roster entry's
-    /// [`random_basic_weaknesses`](crate::action::RosterEntry::random_basic_weaknesses)
-    /// from it, without replacement, and refuses a roster asking for more than
-    /// it holds. Drawn codes skip [`is_playable`](Self::is_playable): the pool
-    /// is trusted, and `cards`' pool test guards it.
+    /// The engine never draws from it: a host completes every deck before
+    /// seating, with `cards::decks::complete_decks`. The pool lives here so
+    /// that a test can swap it along with the cards.
     ///
     /// The production registry serves `cards::decks::weakness_pool`; test
     /// registries serve an empty pool unless a test sets one.

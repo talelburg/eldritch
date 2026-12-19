@@ -20,7 +20,7 @@
 
 use card_dsl::card_data::CardCode;
 use cards::codes;
-use cards::decks::{self, DefaultDeck, WeaknessChoice};
+use cards::decks::{self, DefaultDeck};
 use cards::impls::{ancient_evils, backstab, elusive, knife, mind_over_matter, wendys_amulet};
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{OptionTarget, Registries};
@@ -52,7 +52,7 @@ fn seated(deck: &DefaultDeck) -> TestSession {
     state.encounter_deck.clear();
     state.encounter_deck.push_back(ancient_evils::CODE);
 
-    let roster = [deck.roster_entry(WeaknessChoice::Fixed)];
+    let roster = [deck.roster_entry()];
     let session = seat_roster(state, &roster, REGISTRIES, None);
     // The module doc's claim: the shuffle leaves the fixed weakness deep in the
     // deck, below the one upkeep draw a walk makes.

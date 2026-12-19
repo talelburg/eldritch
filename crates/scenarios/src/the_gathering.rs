@@ -492,7 +492,6 @@ mod tests {
         let roster = codes.clone().map(|investigator| RosterEntry {
             investigator,
             deck: vec![],
-            random_basic_weaknesses: 0,
         });
         let seated = engine::seat_and_open(setup(), &roster, 0, crate::TEST_REGISTRIES).state;
         assert_eq!(

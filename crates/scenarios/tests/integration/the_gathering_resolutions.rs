@@ -40,7 +40,6 @@ fn seated_roland() -> GameState {
     let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck: vec![emergency_cache::CODE; 8],
-        random_basic_weaknesses: 0,
     }];
     let session = seat_roster(state, &roster, scenarios::TEST_REGISTRIES, None);
     session.assert_at_turn_menu(INV);

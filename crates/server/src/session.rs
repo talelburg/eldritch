@@ -13,6 +13,7 @@
 //! fails a check is an **unresumable game**: the load fails with
 //! [`SessionError::Unresumable`] and its rows are kept.
 
+use cards::decks::{self, CompletedDecks};
 use game_core::action::{Action, PlayerAction, RosterEntry};
 use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::event::Event;
@@ -53,10 +54,10 @@ pub enum SessionError {
     /// No scenario module is registered for the requested id.
     #[error("unknown scenario: {}", .0.as_str())]
     UnknownScenario(ScenarioId),
-    /// Seating the roster at creation was rejected by the engine (empty
-    /// roster, unknown/non-investigator code, an unimplemented card in the
-    /// roster, more random basic weaknesses than the weakness pool holds, or
-    /// an already-started seed).
+    /// The picks can't be seated at creation: the weakness pool holds too few
+    /// cards for the random basic weaknesses they need, or the engine rejected
+    /// the roster (empty roster, unknown/non-investigator code, an
+    /// unimplemented card in the roster, or an already-started seed).
     #[error("seating rejected: {0}")]
     Seating(String),
     /// The scenario's setup, or seating the roster into it, panicked: a bug
@@ -352,8 +353,10 @@ fn open(registries: Registries, inputs: &CreationInputs) -> Result<Opened, Setup
 }
 
 impl GameSession {
-    /// Set up a new game for `creator`: seat `start`'s roster into its
-    /// scenario's `setup()` state and check that `start`'s assignment holds
+    /// Set up a new game for `creator`: draw the random basic weaknesses
+    /// `start`'s picks still need from the registry's weakness pool, seat the
+    /// completed roster into its scenario's `setup()` state and check that
+    /// `start`'s assignment holds
     /// exactly the seated investigators, storing nothing. The returned
     /// [`NewGame`] carries the game's creation inputs, its setup fingerprint,
     /// its creator and the assignment. The caller [stores](NewGame::store) it
@@ -368,10 +371,10 @@ impl GameSession {
     ///
     /// - [`SessionError::UnknownScenario`] if no module is registered for
     ///   `start`'s scenario.
-    /// - [`SessionError::Seating`] if the engine rejects the roster (empty
-    ///   roster, a lead index past its end, unknown investigator code,
-    ///   unimplemented deck card, more random basic weaknesses than the
-    ///   weakness pool holds, etc.).
+    /// - [`SessionError::Seating`] if the weakness pool holds too few cards
+    ///   for the picks, or the engine rejects the roster (empty roster, a lead
+    ///   index past its end, unknown investigator code, unimplemented deck
+    ///   card, etc.).
     /// - [`SessionError::SetupPanicked`] if the scenario's setup or seating
     ///   panics.
     /// - [`SessionError::AssignmentMismatch`] if the assignment doesn't give
@@ -390,6 +393,12 @@ impl GameSession {
             lead,
             assignment,
         } = start;
+        // Drawn with randomness of its own, not the game's seed: the stored
+        // roster holds the result, so a reload never draws again.
+        // TODO(#1697): the remaining pool joins the creation inputs.
+        let CompletedDecks { roster, .. } =
+            decks::complete_decks(registries.cards.weakness_pool(), roster, id::random_index)
+                .map_err(|shortfall| SessionError::Seating(shortfall.to_string()))?;
         let inputs = CreationInputs {
             scenario_id,
             roster,

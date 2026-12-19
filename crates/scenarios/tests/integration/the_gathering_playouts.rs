@@ -12,7 +12,7 @@
 //!
 //! Each seed chooses who sits down (distinct default-deck investigators, each
 //! with a random basic weakness), the game's own `rng` seed, and the driver's
-//! answers, from three separate streams. The registries are the production
+//! answers, from separate streams. The registries are the production
 //! pair, as the server's, because `scenarios::TEST_REGISTRIES` has no weakness
 //! pool to draw a random basic weakness from.
 //!
@@ -68,7 +68,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use card_dsl::card_data::CardCode;
 use cards::codes::{GHOUL_PRIEST, HALLWAY, STUDY};
-use cards::decks::{WeaknessChoice, DEFAULT_DECKS};
+use cards::decks::{self, WeaknessChoice, DEFAULT_DECKS};
 use cards::impls::{attic, cellar, emergency_cache, parlor, roland_banks};
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::engine::enumerate::{self, TurnAction};
@@ -77,8 +77,8 @@ use game_core::rng::RngState;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{GameState, InvestigatorId};
 use game_core::test_support::{
-    pick_distinct, play, seat_roster, Invariant, Playout, PlayoutConfig, PlayoutStart, SetupInputs,
-    TestSession,
+    index_source, pick_distinct, play, seat_roster, Invariant, Playout, PlayoutConfig,
+    PlayoutStart, SetupInputs, TestSession,
 };
 use scenarios::the_gathering;
 
@@ -158,6 +158,9 @@ const STEP_CAP: usize = 2_000;
 /// a different stream from the seat choice.
 const GAME_STREAM: u64 = 0x9E37_79B9_7F4A_7C15;
 
+/// Mixed into the seed for the random basic weaknesses.
+const WEAKNESS_STREAM: u64 = 0xA076_1D64_78BD_642F;
+
 /// Mixed into the seed for the driver's answers.
 const CHOICE_STREAM: u64 = 0xD1B5_4A32_D192_ED03;
 
@@ -176,18 +179,24 @@ fn json_round_trip(state: &GameState) -> GameState {
 }
 
 /// The setup inputs `seed` chooses at `seats` seats: distinct default-deck
-/// investigators, each asking for a random basic weakness, the first chosen
+/// investigators, each with a random basic weakness drawn, the first chosen
 /// leading, and the game's `rng` seeded.
 fn setup_inputs(seats: usize, seed: u64) -> SetupInputs {
-    let roster = pick_distinct(seed, seats, DEFAULT_DECKS.len())
+    let picked = pick_distinct(seed, seats, DEFAULT_DECKS.len())
         .into_iter()
-        .map(|i| DEFAULT_DECKS[i].roster_entry(WeaknessChoice::Random))
+        .map(|i| DEFAULT_DECKS[i].picked(WeaknessChoice::Random))
         .collect();
+    let completed = decks::complete_decks(
+        REGISTRIES.cards.weakness_pool(),
+        picked,
+        index_source(seed ^ WEAKNESS_STREAM),
+    )
+    .expect("the pool holds a weakness for every seat");
     let mut setup = the_gathering::setup();
     setup.rng = RngState::new(seed ^ GAME_STREAM);
     SetupInputs {
         setup,
-        roster,
+        roster: completed.roster,
         lead: 0,
     }
 }
@@ -567,7 +576,6 @@ fn about_to_resolve_with_the_attic_cleared() -> GameState {
     let roster = [RosterEntry {
         investigator: roland_banks::CODE,
         deck: vec![emergency_cache::CODE; 8],
-        random_basic_weaknesses: 0,
     }];
     let mut seated = seat_roster(the_gathering::setup(), &roster, REGISTRIES, None)
         .finish()

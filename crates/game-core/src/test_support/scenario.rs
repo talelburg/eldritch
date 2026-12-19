@@ -53,7 +53,6 @@ pub fn roster_entry(investigator: impl Into<CardCode>, deck: Vec<CardCode>) -> R
     RosterEntry {
         investigator: investigator.into(),
         deck,
-        random_basic_weaknesses: 0,
     }
 }
 

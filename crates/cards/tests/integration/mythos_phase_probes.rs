@@ -139,7 +139,6 @@ fn at_mythos_draw(seats: usize) -> TestSession {
         .map(|investigator| RosterEntry {
             investigator,
             deck: vec![],
-            random_basic_weaknesses: 0,
         })
         .collect();
     let session = test_support::seat_roster(board(), &roster, registries(), None);

@@ -6,7 +6,10 @@
 
 use card_dsl::card_data::CardCode;
 use cards::decks::WeaknessChoice;
-use cards::impls::{agnes_baker, daisy_walker, roland_banks, silver_twilight_acolyte, wendy_adams};
+use cards::impls::{
+    agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, silver_twilight_acolyte,
+    wendy_adams,
+};
 use game_core::action::RosterEntry;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
@@ -24,8 +27,8 @@ use super::{
 };
 use crate::common::{self, Client, OTHER_ACCOUNT, SETUP_PANICS, TEST_ACCOUNT};
 
-/// The production card registry with an empty weakness pool, so the engine
-/// refuses to seat any pick whose weakness is random.
+/// The production card registry with an empty weakness pool, so no random
+/// basic weakness can be drawn.
 const NO_WEAKNESS_POOL: CardRegistry = cards::REGISTRY.with_weakness_pool(|| &[]);
 
 /// The production registries, but with [`NO_WEAKNESS_POOL`].
@@ -35,6 +38,17 @@ fn no_random_weakness() -> Registries {
         ..server::REGISTRIES
     }
 }
+
+/// The production registries, but with two cards in the weakness pool: the
+/// fixed weakness of Roland's default deck, Silver Twilight Acolyte 01102, and
+/// Amnesia 01096.
+const TWO_WEAKNESSES: Registries = Registries {
+    cards: &cards::REGISTRY.with_weakness_pool(|| {
+        const POOL: &[CardCode] = &[silver_twilight_acolyte::CODE, amnesia::CODE];
+        POOL
+    }),
+    ..server::REGISTRIES
+};
 
 /// Serves [`SETUP_PANICS`] for The Gathering.
 fn setup_panics_for_the_gathering(id: &ScenarioId) -> Option<&'static ScenarioModule> {
@@ -150,19 +164,18 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
     );
 }
 
+/// Roland holds the pool's one Silver Twilight Acolyte 01102 as his fixed
+/// weakness, so the random one Daisy asks for can only be Amnesia 01096.
 #[tokio::test]
-async fn a_random_weakness_pick_is_stored_drawing_one_random_basic_weakness() {
-    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
-    take_seen_by_both(
-        &mut members.tal_ws,
-        &mut members.sam_ws,
-        &roland_banks::CODE,
-    )
-    .await;
+async fn a_drawn_weakness_is_stored_as_a_card_of_the_deck_and_a_reload_keeps_it() {
+    let mut members = tal_and_sam_at_the_gathering(TWO_WEAKNESSES).await;
+    for investigator in [roland_banks::CODE, daisy_walker::CODE] {
+        take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &investigator).await;
+    }
     common::send(
         &mut members.tal_ws,
         &ClientMessage::SetWeakness {
-            investigator: roland_banks::CODE,
+            investigator: daisy_walker::CODE,
             choice: WeaknessChoice::Random,
         },
     )
@@ -173,13 +186,35 @@ async fn a_random_weakness_pick_is_stored_drawing_one_random_basic_weakness() {
     let _ = recv_hello(&mut members.tal_ws).await;
 
     let (roster, _) = stored_inputs(&members.pool, &members.game_id).await;
-    assert_eq!(roster.len(), 1);
-    assert_eq!(roster[0].investigator, roland_banks::CODE);
-    assert_eq!(roster[0].random_basic_weaknesses, 1);
-    assert!(
-        !roster[0].deck.contains(&silver_twilight_acolyte::CODE),
-        "his default deck's fixed weakness, Silver Twilight Acolyte 01102, is left out"
+    let copies = |seat: usize, code: CardCode| {
+        let deck = &roster[seat].deck;
+        deck.iter().filter(|&card| *card == code).count()
+    };
+    assert_eq!(roster.len(), 2);
+    assert_eq!(copies(0, silver_twilight_acolyte::CODE), 1, "Roland's own");
+    assert_eq!(copies(0, amnesia::CODE), 0, "Roland draws none");
+    assert_eq!(copies(1, amnesia::CODE), 1, "Daisy's draw");
+    assert_eq!(copies(1, silver_twilight_acolyte::CODE), 0);
+    assert_eq!(
+        copies(1, paranoia::CODE),
+        0,
+        "Paranoia 01097, her default deck's fixed weakness, is left out"
     );
+    assert_eq!(
+        roster[1].deck.len(),
+        33,
+        "her 30 cards, two signatures and the drawn weakness"
+    );
+
+    // With the pool emptied, a reload that drew again would fail.
+    GameSession::load(
+        members.pool.clone(),
+        no_random_weakness(),
+        &GameId::new(&members.game_id),
+    )
+    .await
+    .expect("the started game loads")
+    .expect("Start stored the game");
 }
 
 #[tokio::test]
@@ -206,7 +241,7 @@ async fn after_start_sam_answers_for_daisy_and_is_refused_for_roland() {
 }
 
 #[tokio::test]
-async fn a_start_the_engine_rejects_is_refused_and_the_lobby_is_unchanged() {
+async fn a_start_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_is_unchanged() {
     let mut members = tal_and_sam_at_the_gathering(no_random_weakness()).await;
     daisy_roland_agnes(&mut members).await;
     common::send(

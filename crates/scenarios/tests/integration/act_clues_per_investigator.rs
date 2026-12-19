@@ -34,7 +34,6 @@ fn seated_pair() -> GameState {
         .map(|code| RosterEntry {
             investigator: code,
             deck: vec![],
-            random_basic_weaknesses: 0,
         })
         .collect();
     seat_roster(

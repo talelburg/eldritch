@@ -25,7 +25,6 @@ fn seats_roland_with_corpus_stats_and_payload_deck() {
     let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck: deck.clone(),
-        random_basic_weaknesses: 0,
     }];
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -70,7 +69,6 @@ fn seats_agnes_with_corpus_stats_and_payload_deck() {
     let roster = vec![RosterEntry {
         investigator: agnes_baker::CODE,
         deck: deck.clone(),
-        random_basic_weaknesses: 0,
     }];
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -110,7 +108,6 @@ fn rejects_non_investigator_code() {
     let roster = vec![RosterEntry {
         investigator: magnifying_glass::CODE,
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -126,7 +123,6 @@ fn seated_investigator_carries_its_card_code() {
     let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -155,7 +151,6 @@ fn refused_reason(deck: &[CardCode]) -> String {
     let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck: deck.to_vec(),
-        random_basic_weaknesses: 0,
     }];
     let state = GameStateBuilder::new().with_registries(REGISTRIES).build();
     let result = engine::seat_and_open(state.clone(), &roster, 0, REGISTRIES);
@@ -218,7 +213,6 @@ fn rejects_unknown_code() {
     let roster = vec![RosterEntry {
         investigator: CardCode::new(UNKNOWN_CODE),
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -237,7 +231,6 @@ fn roster_of(picks: &[(CardCode, &[CardCode])]) -> Vec<RosterEntry> {
         .map(|(investigator, deck)| RosterEntry {
             investigator: investigator.clone(),
             deck: deck.to_vec(),
-            random_basic_weaknesses: 0,
         })
         .collect()
 }

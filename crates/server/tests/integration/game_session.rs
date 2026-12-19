@@ -7,7 +7,8 @@
 //! selecting a non-existent card is rejected).
 
 use card_dsl::card_data::CardCode;
-use game_core::action::{InputResponse, PlayerAction, RosterEntry};
+use cards::decks::PickedDeck;
+use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, OptionId};
 use game_core::scenario::ScenarioId;
 use game_core::state::InvestigatorId;
@@ -128,10 +129,10 @@ fn set_up_refuses_an_assignment_that_is_not_the_seated_investigators() {
 fn set_up_rejects_bad_roster() {
     // Use an obviously-unknown investigator code; the synthetic registry
     // resolves nothing for it, so seating rejects.
-    let bad_roster = vec![RosterEntry {
+    let bad_roster = vec![PickedDeck {
         investigator: CardCode::new(UNKNOWN_CODE),
         deck: vec![],
-        random_basic_weaknesses: 0,
+        needs_weakness: false,
     }];
 
     let assignment = common::assign_all(CREATOR, &bad_roster);

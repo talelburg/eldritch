@@ -1,8 +1,7 @@
 //! Every card the weakness pool can deal resolves when its bearer draws it.
 //!
-//! A seeded game under the production [`cards::REGISTRIES`] seats
-//! Roland with one random basic weakness, and the Draw action brings it into
-//! play. Seeds are walked until each of the pool's eight titles has been dealt.
+//! A game under the production [`cards::REGISTRIES`] seats Roland with each of
+//! the pool's eight titles in turn, and the Draw action brings it into play.
 //!
 //! `glossary/Weakness.md`: *"When an investigator draws a weakness with an
 //! encounter cardtype (for example, an enemy or a treachery weakness), resolve
@@ -23,7 +22,7 @@
 //!   him/her, unless it is aloof."*
 //!
 //! Each card's own file pins what its effect does; this one pins that the
-//! pool deals nothing the draw path leaves stranded in hand.
+//! pool holds nothing the draw path leaves stranded in hand.
 
 use card_dsl::card_data::CardCode;
 use cards::impls::{
@@ -43,7 +42,7 @@ use game_core::test_support::{location, seat_roster, TestSession};
 
 const STUDY_ID: LocationId = LocationId(10);
 /// Four skills to fill out the deck: Guts 01089 and Unexpected Courage 01093,
-/// two each. With the dealt weakness that is five cards, so the opening hand
+/// two each. With the weakness that is five cards, so the opening hand
 /// draws every one of them, sets the weakness aside (setup step 8), and the
 /// mulligan's close shuffles it back as the deck's only card.
 const DECK: [CardCode; 4] = [
@@ -62,46 +61,38 @@ const ENEMY_WEAKNESSES: [CardCode; 3] = [
 
 const BEARER: InvestigatorId = InvestigatorId(1);
 
-/// Seeds to walk before giving up on seeing every title dealt.
-const SEEDS: u64 = 500;
-
-fn board(seed: u64) -> GameState {
+fn board() -> GameState {
     GameStateBuilder::new()
         .with_registries(REGISTRIES)
-        .with_rng_seed(seed)
         .with_location(location(STUDY_ID).as_card(codes::STUDY).unrevealed())
         .with_starting_location(STUDY_ID)
         .build()
 }
 
-/// Roland seated under `seed` with one random basic weakness, the mulligan
-/// kept, at his turn menu with the dealt weakness alone in his deck. Returns
-/// the session and the dealt code.
-fn seated(seed: u64) -> (TestSession, CardCode) {
+/// Roland seated with the basic weakness `code`, the mulligan kept, at his turn
+/// menu with the weakness alone in his deck.
+fn seated(code: &CardCode) -> TestSession {
     let roster = [RosterEntry {
         investigator: roland_banks::CODE,
-        deck: DECK.to_vec(),
-        random_basic_weaknesses: 1,
+        deck: DECK.iter().chain([code]).cloned().collect(),
     }];
-    let session = seat_roster(board(seed), &roster, REGISTRIES, None);
+    let session = seat_roster(board(), &roster, REGISTRIES, None);
     session.assert_at_turn_menu(BEARER);
-    let deck = &session.state().investigators[&BEARER].deck;
-    assert_eq!(deck.len(), 1, "seed {seed}: the weakness alone is left");
-    let dealt = deck[0].clone();
-    assert!(
-        decks::weakness_pool().contains(&dealt),
-        "seed {seed}: {dealt:?} is a pool card"
+    assert_eq!(
+        session.state().investigators[&BEARER].deck,
+        std::slice::from_ref(code),
+        "the weakness alone is left"
     );
-    (session, dealt)
+    session
 }
 
-/// Draw the dealt weakness and answer the one prompt a pool card raises here:
+/// Draw the weakness `code` and answer the one prompt a pool card raises here:
 /// Amnesia's choice of the hand card to keep.
-fn draw(session: TestSession, dealt: &CardCode) -> TestSession {
+fn draw(session: TestSession, code: &CardCode) -> TestSession {
     let session = session.take(&TurnAction::Draw {
         investigator: BEARER,
     });
-    if *dealt == amnesia::CODE {
+    if *code == amnesia::CODE {
         session.pick(OptionTarget::HandCard {
             investigator: BEARER,
             hand_index: 0,
@@ -111,76 +102,44 @@ fn draw(session: TestSession, dealt: &CardCode) -> TestSession {
     }
 }
 
-/// `dealt` has resolved: it left the hand for where its card text puts it.
-fn assert_resolved(seed: u64, session: &TestSession, dealt: &CardCode) {
+/// `code` has resolved: it left the hand for where its card text puts it.
+fn assert_resolved(session: &TestSession, code: &CardCode) {
     session.assert_at_turn_menu(BEARER);
     let state = session.state();
     let inv = &state.investigators[&BEARER];
-    let code = dealt;
-    assert!(
-        !inv.hand.contains(dealt),
-        "seed {seed}: {code} left the hand"
-    );
+    assert!(!inv.hand.contains(code), "{code} left the hand");
     if *code == amnesia::CODE {
         // Kept one of the four skills and discarded the other three, then
         // Amnesia itself.
-        assert_eq!(inv.hand.len(), 1, "seed {seed}: Amnesia keeps one card");
-        assert_eq!(
-            inv.discard.len(),
-            4,
-            "seed {seed}: three skills and Amnesia"
-        );
-        assert_eq!(inv.discard.last(), Some(dealt), "seed {seed}");
+        assert_eq!(inv.hand.len(), 1, "Amnesia keeps one card");
+        assert_eq!(inv.discard.len(), 4, "three skills and Amnesia");
+        assert_eq!(inv.discard.last(), Some(code), "{code}");
     } else if *code == paranoia::CODE {
-        assert_eq!(inv.discard, vec![dealt.clone()], "seed {seed}");
+        assert_eq!(inv.discard, vec![code.clone()], "{code}");
     } else if THREAT_AREA_WEAKNESSES.contains(code) {
         let placed = inv
             .threat_area
             .iter()
-            .find(|c| &c.code == dealt)
-            .unwrap_or_else(|| panic!("seed {seed}: {code} is in the threat area"));
+            .find(|c| &c.code == code)
+            .unwrap_or_else(|| panic!("{code} is in the threat area"));
         assert_eq!(placed.owner, Owner::Investigator(BEARER));
     } else if ENEMY_WEAKNESSES.contains(code) {
         let enemy = state
             .enemies
             .values()
-            .find(|e| &e.code == dealt)
-            .unwrap_or_else(|| panic!("seed {seed}: {code} is in play"));
-        assert_eq!(
-            state.engaged_investigator(enemy.id),
-            Some(BEARER),
-            "seed {seed}: {code}"
-        );
-        assert_eq!(
-            enemy.owner,
-            Owner::Investigator(BEARER),
-            "seed {seed}: {code}"
-        );
+            .find(|e| &e.code == code)
+            .unwrap_or_else(|| panic!("{code} is in play"));
+        assert_eq!(state.engaged_investigator(enemy.id), Some(BEARER), "{code}");
+        assert_eq!(enemy.owner, Owner::Investigator(BEARER), "{code}");
     } else {
-        panic!("seed {seed}: {code} is not one of the pool's eight titles");
+        panic!("{code} is not one of the pool's eight titles");
     }
 }
 
 #[test]
 fn every_pool_card_resolves_when_its_bearer_draws_it() {
-    let titles: BTreeSet<&str> = decks::weakness_pool()
-        .iter()
-        .map(CardCode::as_str)
-        .collect();
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-
-    for seed in 0..SEEDS {
-        let (session, dealt) = seated(seed);
-        let session = draw(session, &dealt);
-        assert_resolved(seed, &session, &dealt);
-        let title = titles
-            .get(dealt.as_str())
-            .expect("the dealt code is a pool title");
-        seen.insert(title);
-        if seen == titles {
-            return;
-        }
+    let titles: BTreeSet<&CardCode> = decks::weakness_pool().iter().collect();
+    for code in titles {
+        assert_resolved(&draw(seated(code), code), code);
     }
-    let missing: Vec<&&str> = titles.difference(&seen).collect();
-    panic!("{SEEDS} seeds never dealt {missing:?}");
 }

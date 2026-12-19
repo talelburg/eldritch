@@ -291,6 +291,14 @@ pub fn pick_distinct(seed: u64, k: usize, n: usize) -> Vec<usize> {
     draw_distinct(&mut RngState::new(seed), k, n)
 }
 
+/// A source of indices for a caller outside the engine that draws at random:
+/// each call with `n` draws an index into `0..n` from one stream seeded by
+/// `seed`. It panics if `n` is 0.
+pub fn index_source(seed: u64) -> impl FnMut(usize) -> usize {
+    let mut rng = RngState::new(seed);
+    move |n| rng.next_index(n)
+}
+
 /// `k` distinct indices into `0..n`, drawn uniformly from `rng` in order;
 /// `k` is at most `n`.
 fn draw_distinct(rng: &mut RngState, k: usize, n: usize) -> Vec<usize> {

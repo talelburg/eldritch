@@ -118,7 +118,6 @@ fn seat_keeping_hands(state: GameState, investigators: &[CardCode]) -> TestSessi
         .map(|code| RosterEntry {
             investigator: code.clone(),
             deck: vec![],
-            random_basic_weaknesses: 0,
         })
         .collect();
     test_support::seat_roster(state, &roster, TEST_REGISTRIES, None)

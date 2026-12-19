@@ -165,8 +165,7 @@ pub fn apply(state: GameState, action: Action, registries: Registries) -> ApplyR
 /// Validation mirrors a player action: an empty roster, an
 /// unknown/non-investigator code, an investigator or deck code the registry's
 /// [`is_playable`](crate::card_registry::CardRegistry::is_playable)
-/// refuses (the reason names every such code), a roster whose total
-/// `random_basic_weaknesses` exceeds the registry's weakness pool, or an
+/// refuses (the reason names every such code), or an
 /// already-started state rejects with state unchanged, as does a `lead` that
 /// is not an index into `roster`.
 ///

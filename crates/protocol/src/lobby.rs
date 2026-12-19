@@ -11,8 +11,7 @@
 //! refuses it with a [`LobbyRefusal`] and changes nothing.
 
 use card_dsl::card_data::CardCode;
-use cards::decks::{self, WeaknessChoice};
-use game_core::action::RosterEntry;
+use cards::decks::{self, PickedDeck, WeaknessChoice};
 use game_core::scenario::ScenarioId;
 use serde::{Deserialize, Serialize};
 
@@ -284,7 +283,7 @@ impl Lobby {
             })
     }
 
-    /// `account` starts the game: what it is seated with. The picks, in
+    /// `account` starts the game: what it starts from. The picks, in
     /// seating order, become the roster, each with its default deck and its
     /// weakness choice; the lead is the lead pick's position in the seating;
     /// and each pick's member holds the investigator seated from it. The lobby
@@ -306,7 +305,7 @@ impl Lobby {
             .iter()
             .map(|pick| {
                 decks::default_deck(&pick.investigator)
-                    .map(|deck| deck.roster_entry(pick.weakness))
+                    .map(|deck| deck.picked(pick.weakness))
                     .ok_or_else(|| LobbyRefusal::NotInPool {
                         investigator: pick.investigator.clone(),
                     })
@@ -346,14 +345,16 @@ impl Lobby {
     }
 }
 
-/// What [`Lobby::start`] seats the game with: the creation inputs the lobby
-/// decides, and who holds each investigator.
+/// What [`Lobby::start`] starts the game from: the creation inputs the lobby
+/// decides, before any random basic weakness is drawn, and who holds each
+/// investigator.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Start {
     /// The scenario the lobby was created for.
     pub scenario_id: ScenarioId,
-    /// The picks, in seating order, each with its default deck.
-    pub roster: Vec<RosterEntry>,
+    /// The picks, in seating order, each with its default deck. The host
+    /// draws the random basic weaknesses they still need.
+    pub roster: Vec<PickedDeck>,
     /// The lead investigator, as an index into [`roster`](Self::roster).
     pub lead: usize,
     /// Each seated investigator held by the member who picked it: the roster
@@ -409,8 +410,10 @@ pub enum LobbyRefusal {
     Started,
     /// Start needs at least one pick.
     NoPicks,
-    /// The engine refused to seat the picks, for this reason: the game was
-    /// not started, and the lobby is unchanged.
+    /// The picks couldn't be seated, for this reason: the engine refused them,
+    /// or the weakness pool holds too few cards for the random basic
+    /// weaknesses they need. The game was not started, and the lobby is
+    /// unchanged.
     Seating(String),
     /// The lobby accepted the command but it couldn't be saved. Nothing
     /// changed, and the member may try again. The server logs the cause;
@@ -677,7 +680,7 @@ mod tests {
                     .expect("a default deck's investigator");
                 (
                     entry.investigator.clone(),
-                    entry.random_basic_weaknesses == 0 && entry.deck.contains(&deck.weakness),
+                    !entry.needs_weakness && entry.deck.contains(&deck.weakness),
                 )
             })
             .collect()
@@ -704,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn start_seats_a_random_weakness_for_a_pick_that_chose_one() {
+    fn start_asks_for_a_random_weakness_for_a_pick_that_chose_one() {
         let mut lobby = three_picked();
         lobby
             .set_weakness(AccountId(1), &roland_banks::CODE, WeaknessChoice::Random)
@@ -719,7 +722,7 @@ mod tests {
             ],
             "Roland's fixed weakness is gone"
         );
-        assert_eq!(start.roster[1].random_basic_weaknesses, 1);
+        assert!(start.roster[1].needs_weakness);
     }
 
     #[test]

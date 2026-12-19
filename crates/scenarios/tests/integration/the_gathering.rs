@@ -29,7 +29,6 @@ fn setup_and_seat() -> GameState {
     let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
     let session = seat_roster(
         the_gathering::setup(),

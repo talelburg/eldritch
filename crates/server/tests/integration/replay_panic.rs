@@ -89,10 +89,7 @@ fn panicking() -> Registries {
 async fn probe_played(pool: &SqlitePool, game_id: &str) {
     let tester = common::test_account(pool).await;
     let start = protocol::lobby::Start {
-        roster: vec![test_support::roster_entry(
-            test_support::TEST_INV,
-            vec![PROBE],
-        )],
+        roster: vec![test_support::roster_entry(test_support::TEST_INV, vec![PROBE]).into()],
         ..common::solo_start(tester)
     };
     let mut session = common::start_game(pool, harmless(), game_id, tester, start).await;

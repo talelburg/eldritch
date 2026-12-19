@@ -93,8 +93,8 @@ pub const REGISTRY: CardRegistry = CardRegistry::EMPTY
 /// next to the corpus without borrowing a real investigator's code.
 ///
 /// It accepts every code ([`AnyCode`](Playability::AnyCode)), so a test deck
-/// may hold synthetic probe cards, and its weakness pool is empty. A test of
-/// the playable gate or of the random basic weakness draw names [`REGISTRY`],
+/// may hold synthetic probe cards, and its weakness pool is empty. A test of the
+/// playable gate, or of a game seated from real decks, names [`REGISTRY`],
 /// through [`REGISTRIES`].
 ///
 /// The value a real-card test names, and the base a test's
@@ -117,9 +117,8 @@ pub const TEST_REGISTRIES: Registries = Registries {
 
 /// [`REGISTRY`] with no scenario modules.
 ///
-/// These are the registries a test of the playable gate or of the random basic
-/// weakness draw runs against, since [`TEST_REGISTRIES`] accepts every code and
-/// has an empty weakness pool.
+/// These are the registries a test of the playable gate runs against, since
+/// [`TEST_REGISTRIES`] accepts every code.
 #[cfg(feature = "test-support")]
 pub const REGISTRIES: Registries = Registries {
     cards: &REGISTRY,
