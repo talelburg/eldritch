@@ -2,7 +2,8 @@
 //! action log.
 //!
 //! A **stored game** is its [creation inputs](CreationInputs), stored as one
-//! JSON value, plus an ordered log of its answers (ADR 0022), the account that created it, and beside them its assignment:
+//! JSON value, plus an ordered log of its answers (ADR 0022), the account that
+//! created it, and beside them its assignment:
 //! which account holds each investigator (ADR 0024). No engine state is
 //! stored. The session keeps the live game in memory and appends each answer
 //! it accepts to the log as a [`LoggedAnswer`] with the RNG checkpoint after
