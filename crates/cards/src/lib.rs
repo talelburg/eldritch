@@ -42,6 +42,7 @@ pub mod codes;
 pub mod decks;
 pub mod generated;
 pub mod impls;
+pub mod night_of_the_zealot_log;
 
 /// All card metadata in the Eldritch corpus, lazily initialized on
 /// first access. Sorted by [`CardMetadata::code`].

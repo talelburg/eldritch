@@ -2,7 +2,7 @@
 
 ## Status
 
-🟡 **in progress** (2026-12-19): planned, no slice started. The plan came out of the phase's wayfinder ([#1629](https://github.com/talelburg/eldritch/issues/1629)), whose closed tickets hold the reasoning behind every decision. The [milestone query](https://github.com/talelburg/eldritch/milestone/10) is authoritative for what is open.
+🟡 **in progress** (2026-12-19): step 1 is under way. The plan came out of the phase's wayfinder ([#1629](https://github.com/talelburg/eldritch/issues/1629)), whose closed tickets hold the reasoning behind every decision. The [milestone query](https://github.com/talelburg/eldritch/milestone/10) is authoritative for what is open.
 
 ## Goal
 
@@ -18,7 +18,7 @@ First, because The Midnight Masks' setup reads the log, and because the one `FOR
 
 | Issue | State |
 |---|---|
-| [#75](https://github.com/talelburg/eldritch/issues/75) — the campaign record: log, trauma, experience, bag, and the next scenario | ⏳ |
+| [#75](https://github.com/talelburg/eldritch/issues/75) — the campaign record: log, trauma, experience, bag, and the next scenario | ✅ PR #1693 |
 | [#1659](https://github.com/talelburg/eldritch/issues/1659) — a scenario starts from one inputs value, and the engine runs its setup; the format bump | ⏳ |
 | [#766](https://github.com/talelburg/eldritch/issues/766) — the engine runs a resolution and counts experience; The Gathering's are recorded | ⏳ |
 | [#1141](https://github.com/talelburg/eldritch/issues/1141) — lethal damage and horror at once: the investigator chooses the trauma | ⏳ |

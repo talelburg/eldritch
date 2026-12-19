@@ -71,7 +71,7 @@ impl ScenarioId {
 ///
 /// The meaning of a given number is scenario-local: the campaign guide's
 /// "do not read until end of game" section is what interprets it.
-/// TODO(#766): the campaign log, which looks the ending up by it.
+/// TODO(#766): the engine runs the resolution it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ResolutionId(u8);
 
@@ -230,9 +230,10 @@ pub struct ScenarioModule {
     /// victory-point locations are in the victory display. Receives the events
     /// buffer so changes are observable to clients.
     ///
-    /// The one shipped scenario's is a no-op, so no experience, trauma or
-    /// campaign log is applied. TODO(#766): record each resolution in the
-    /// campaign log.
+    /// The one shipped scenario's is a no-op, so no resolution's experience,
+    /// trauma or notes reach the campaign record. The state it is handed lets
+    /// it read the record and not write it. TODO(#766): give a resolution the
+    /// engine's exits.
     pub apply_resolution: fn(ScenarioEnding, &mut GameState, &mut Vec<Event>),
     /// This scenario's [`LocationLayout`]. Read when a set-aside location
     /// enters play, which is the only moment both of a connection's

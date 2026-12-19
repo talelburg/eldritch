@@ -572,6 +572,12 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
         Event::TraumaSuffered { investigator, kind, amount }
             if *investigator == INV && *kind == TraumaKind::Physical && *amount == 1
     );
+    let recorded = &result.state.campaign_record().investigators()[&roland_banks::CODE];
+    assert_eq!(
+        (recorded.physical_trauma, recorded.mental_trauma),
+        (1, 0),
+        "the trauma outlasts the scenario, and it alone",
+    );
     assert_event!(result.events, Event::AllInvestigatorsEliminated);
     assert_eq!(
         result.state.ending,

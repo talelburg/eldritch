@@ -56,7 +56,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
 /// Marks the bound clue-discovery count as one `TraumaSuffered`, an exit that
-/// only announces; 0 when nothing was bound.
+/// leaves the board alone; 0 when nothing was bound.
 fn mark_count(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     let amount = ctx.clue_discovery_count().unwrap_or(0);
     cx.suffer_trauma(ctx.controller, TraumaKind::Physical, amount);

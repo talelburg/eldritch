@@ -41,7 +41,7 @@ const NAMES_ATTACKER: &str = "_ti_fast_names_attacker";
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// A marker that names what its context bound: one `TraumaSuffered`, an exit
-/// that only announces, whose amount is the bound value. A marker with a
+/// that leaves the board alone, whose amount is the bound value. A marker with a
 /// constant amount is a plain `gain_resources` effect instead.
 fn mark(cx: &mut NativeCx, ctx: &EvalContext, amount: u8) -> EngineOutcome {
     cx.suffer_trauma(ctx.controller, TraumaKind::Physical, amount);

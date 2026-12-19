@@ -207,6 +207,7 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
 
     for (idx, (skills, name, deck, card_code)) in resolved.into_iter().enumerate() {
         let id = InvestigatorId(u32::try_from(idx).unwrap_or(0) + 1);
+        cx.state.campaign_record.add_investigator(&card_code);
         let inv_card_id = cx.state.card_instance_ids.mint();
         let investigator_card =
             CardInPlay::enter_play(card_code, inv_card_id, Owner::Investigator(id));

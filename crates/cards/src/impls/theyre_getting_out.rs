@@ -84,9 +84,9 @@
 //! [`game_core::state::Status::Defeated`], both distinct from the damage
 //! and horror values.
 //!
-//! **The physical trauma is announced, not recorded.** `Event::TraumaSuffered`
-//! is emitted per defeated investigator, following Cover Up 01007's
-//! mental-trauma precedent.
+//! **The physical trauma goes into the campaign record** of each defeated
+//! investigator, through [`NativeCx::suffer_trauma`], which takes an eliminated
+//! investigator as readily as an active one.
 //!
 //! **Cell: the `after` cell of the `AgendaAdvanced` condition**, for the
 //! reverse. The reverse prints no trigger word, because it is not a triggered
@@ -119,9 +119,6 @@
 //! all affected entities."*), while the walk defeats one investigator at a time,
 //! so the lead investigator and the step-6 check above see a table that
 //! is part defeated.
-//!
-//! TODO(#766): the physical trauma is announced but not recorded in the
-//! campaign log.
 //!
 //! A tie between first steps toward the Parlor is broken by the lowest
 //! `LocationId`, where the rules have the controlling player choose (RR p.12).
@@ -231,8 +228,6 @@ fn defeated_with_trauma(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
         return EngineOutcome::Done;
     }
     cx.defeat_investigator(investigator);
-    // Announced, not recorded: nothing persists trauma (TODO(#766): record it
-    // in the campaign log). Cover Up 01007's mental trauma is the precedent.
     cx.suffer_trauma(investigator, TraumaKind::Physical, 1);
     EngineOutcome::Done
 }

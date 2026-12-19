@@ -17,14 +17,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::scenario::ScenarioEnding;
 use crate::state::{
-    AbilityAddress, AbilitySource, CardInstanceId, ChaosToken, DiscardPile, EliminationCause,
-    EnemyId, InvestigatorId, LocationId, Phase, SkillKind, TokenResolution, UseKind, Zone,
+    AbilityAddress, AbilitySource, CampaignNote, CardInstanceId, ChaosToken, DiscardPile,
+    EliminationCause, EnemyId, InvestigatorId, LocationId, Phase, SkillKind, TokenResolution,
+    UseKind, Zone,
 };
 
 /// Which trauma track an [`Event::TraumaSuffered`] applies to.
 ///
-/// The engine keeps no trauma state, so the event is the whole record: what
-/// trauma does in campaign play (`glossary/Campaign_Play.md`) is not modelled.
+/// The [campaign record](crate::state::GameState::campaign_record) keeps the
+/// totals. TODO(#1659): what they do to the next scenario's start
+/// (`glossary/Campaign_Play.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TraumaKind {
     /// *"For each physical trauma an investigator has, that investigator begins
@@ -121,9 +123,8 @@ pub enum Event {
         /// Amount of horror placed.
         amount: u8,
     },
-    /// An investigator suffered trauma. Emitted by Cover Up 01007's
-    /// game-end Forced ability. Observable and replay-visible, with no state
-    /// mutation. TODO(#766): record it in the campaign log.
+    /// An investigator suffered trauma, which is now in their entry in the
+    /// [campaign record](crate::state::GameState::campaign_record).
     TraumaSuffered {
         /// Who suffered the trauma.
         investigator: InvestigatorId,
@@ -131,6 +132,16 @@ pub enum Event {
         kind: TraumaKind,
         /// How many trauma.
         amount: u8,
+    },
+    /// A note was recorded in the campaign log.
+    CampaignNoteRecorded {
+        /// The note.
+        note: CampaignNote,
+    },
+    /// A recorded note was crossed out of the campaign log.
+    CampaignNoteCrossedOut {
+        /// The note.
+        note: CampaignNote,
     },
     /// An investigator gained resources.
     ResourcesGained {

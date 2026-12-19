@@ -51,10 +51,10 @@ The act-3 branch then reaches its ending by the rules' own route rather than by 
 
 **The mechanism changes nothing but the advance-flip.** Everything else above that touches the defeat cause, the status, or trauma belongs to 01107's reverse, the `Effect::If` in `crates/cards/src/impls/theyre_getting_out.rs`, so a card's ending changes in that card's module, never in the mechanism.
 
-**Physical trauma is announced, not recorded.** The act-3 branch emits `Event::TraumaSuffered { kind: Physical, amount: 1 }` per investigator, following Cover Up 01007's mental-trauma precedent; nothing persists it until the phase-9 campaign log (#766). An ending that announced nothing would leave #766 nothing to log.
+**Physical trauma is the card's to give, not the ending's.** The act-3 branch calls the engine's trauma exit once per investigator, as Cover Up 01007 does for mental trauma. The exit adds it to the investigator's entry in the campaign record and emits `Event::TraumaSuffered`, whether or not they are still in the scenario. So an ending that reaches no resolution point still leaves its trauma behind.
 
 ADR 0012's substance is untouched — the ending shape, the `u8`, and the deliberate omission of the invoking deck all stand — so this ADR refines it rather than superseding it.
 
 ---
 
-*Folded: #1038, #1067.*
+*Folded: #1038, #1067, #75.*

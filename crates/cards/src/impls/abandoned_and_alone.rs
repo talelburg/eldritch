@@ -23,9 +23,8 @@
 //!
 //! The ruling (<https://arkhamdb.com/card/01015>): *"Remove cards from the game
 //! for the duration of the current scenario only. They're still part of your
-//! deck during this campaign."* Nothing carries a deck from one scenario to the
-//! next, so the removal is the scenario's. TODO(#75): return the cards to the
-//! deck between scenarios once scenarios are sequenced.
+//! deck during this campaign."* Each game starts from a complete deck, so the
+//! removal is the scenario's and nothing has to return the cards.
 
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
 use card_dsl::card_data::CardCode;
