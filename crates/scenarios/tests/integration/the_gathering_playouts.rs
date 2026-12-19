@@ -206,7 +206,7 @@ fn creation_inputs(seats: usize, seed: u64) -> CreationInputs {
 fn playout_start(start: Start, seats: usize, seed: u64) -> PlayoutStart {
     match start {
         Start::Opening => PlayoutStart::Inputs(creation_inputs(seats, seed)),
-        Start::Act2 | Start::Act3 => PlayoutStart::Seated(stage(start, seats, seed)),
+        Start::Act2 | Start::Act3 => PlayoutStart::Seated(Box::new(stage(start, seats, seed))),
     }
 }
 
@@ -613,7 +613,7 @@ fn about_to_resolve_with_the_attic_cleared() -> GameState {
 fn the_apply_that_resolves_the_scenario_is_not_checked_for_conservation() {
     for seed in 0..4 {
         let playout = play(
-            PlayoutStart::Seated(about_to_resolve_with_the_attic_cleared()),
+            PlayoutStart::Seated(Box::new(about_to_resolve_with_the_attic_cleared())),
             &config(seed),
         );
         assert_eq!(

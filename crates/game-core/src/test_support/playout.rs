@@ -36,7 +36,7 @@ use crate::state::{GameState, GameStateBuilder, InvestigatorId, Status};
 pub enum PlayoutStart {
     /// A game already seated. The driver settles it to where the engine would
     /// rest and plays from there.
-    Seated(GameState),
+    Seated(Box<GameState>),
     /// A game to start from its creation inputs through
     /// [`engine::start_game`], as a host does.
     Inputs(CreationInputs),
@@ -317,6 +317,7 @@ pub fn play(start: PlayoutStart, config: &PlayoutConfig) -> Playout {
     };
     let (inputs, opened) = match start {
         PlayoutStart::Seated(state) => {
+            let state = *state;
             let settled = match settle(state.clone(), config.registries) {
                 Ok(ApplyResult {
                     outcome: EngineOutcome::Rejected { reason },

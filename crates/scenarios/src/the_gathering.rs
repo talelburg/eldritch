@@ -2,8 +2,8 @@
 //! tokens of its reference card, 01104.
 //!
 //! `setup()` builds the **Act-1 board**. Only the Study (01111) is in play,
-//! and seating places the investigators there, at
-//! `GameState.starting_location`. The Hallway, Attic, Cellar and Parlor are
+//! and seating places the investigators there, at `GameState.starting_location`.
+//! The Hallway, Attic, Cellar and Parlor are
 //! set aside by code (`set_aside_cards`). They enter play through act 01108's
 //! Forced on-advance reverse, which also places each investigator in the
 //! Hallway and removes the Study. Their connections come from [`LAYOUT`],
@@ -258,9 +258,8 @@ pub fn setup() -> GameState {
     .into();
 
     // Encounter deck: each gathered set's enemy/treachery cards at their
-    // printed quantity, in deterministic construction order. Seating
-    // shuffles it with the game's RNG
-    // (Rules Reference: the encounter deck is shuffled at setup), so this
+    // printed quantity, in deterministic construction order. Seating shuffles
+    // it with the game's RNG (Rules Reference: the encounter deck is shuffled at setup), so this
     // seeding order isn't load-bearing for play — only for replay determinism
     // before the shuffle.
     for code in ENCOUNTER_DECK_CODES {

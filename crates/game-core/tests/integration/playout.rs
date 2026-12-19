@@ -123,7 +123,7 @@ fn doomed_to_resolution_two() -> GameState {
 fn a_game_that_reaches_a_resolution_is_reported_resolved() {
     for seed in 0..4 {
         let playout = play(
-            PlayoutStart::Seated(doomed_to_resolution_two()),
+            PlayoutStart::Seated(Box::new(doomed_to_resolution_two())),
             &config(seed),
         );
         assert_eq!(
@@ -153,7 +153,7 @@ fn inputs_the_engine_refuses_are_a_started_failure_before_any_answer() {
 fn a_conforming_answer_the_engine_rejects_is_an_accepted_failure_at_its_step() {
     for seed in 0..4 {
         let playout = play(
-            PlayoutStart::Seated(open_turn_under(agenda(REJECTING_AGENDA, 10))),
+            PlayoutStart::Seated(Box::new(open_turn_under(agenda(REJECTING_AGENDA, 10)))),
             &config(seed),
         );
         let failure = playout
@@ -176,7 +176,10 @@ fn a_conforming_answer_the_engine_rejects_is_an_accepted_failure_at_its_step() {
 
 #[test]
 fn a_log_replayed_against_a_different_start_is_a_replay_failure() {
-    let mut playout = play(PlayoutStart::Seated(doomed_to_resolution_two()), &config(0));
+    let mut playout = play(
+        PlayoutStart::Seated(Box::new(doomed_to_resolution_two())),
+        &config(0),
+    );
     assert!(playout.ending.is_ok(), "{}", playout.report());
     playout
         .start
@@ -194,7 +197,7 @@ fn a_log_replayed_against_a_different_start_is_a_replay_failure() {
 #[test]
 fn a_playout_past_its_step_cap_fails() {
     let playout = play(
-        PlayoutStart::Seated(doomed_to_resolution_two()),
+        PlayoutStart::Seated(Box::new(doomed_to_resolution_two())),
         &PlayoutConfig {
             step_cap: 0,
             ..config(0)
@@ -208,7 +211,7 @@ fn a_playout_past_its_step_cap_fails() {
 fn a_card_that_leaves_every_zone_is_a_conservation_failure_at_its_step() {
     for seed in 0..4 {
         let playout = play(
-            PlayoutStart::Seated(open_turn_under(agenda(VANISHING_AGENDA, 10))),
+            PlayoutStart::Seated(Box::new(open_turn_under(agenda(VANISHING_AGENDA, 10)))),
             &config(seed),
         );
         let failure = playout

@@ -2,7 +2,7 @@
 //! comes next.
 //!
 //! The engine knows no campaign. What one carries between its scenarios is
-//! [`CampaignRecord`](game_core::state::CampaignRecord)'s.
+//! [`CampaignRecord`]'s.
 
 use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::{CampaignLog, CampaignRecord, ChaosBag, ChaosToken, Difficulty};
