@@ -1,9 +1,9 @@
 //! `GameSession`: the host wrapper pairing a [`LiveGame`] with the `SQLite`
 //! action log.
 //!
-//! A **stored game** is its creation inputs (scenario, roster, lead, RNG seed,
-//! the `interactive_acknowledge` flag) plus an ordered log of its answers
-//! (ADR 0022), the account that created it, and beside them its assignment:
+//! A **stored game** is its [creation inputs](CreationInputs), stored as one
+//! JSON value, plus an ordered log of its answers (ADR 0022), the account that
+//! created it, and beside them its assignment:
 //! which account holds each investigator (ADR 0024). No engine state is
 //! stored. The session keeps the live game in memory and appends each answer
 //! it accepts to the log as a [`LoggedAnswer`] with the RNG checkpoint after
@@ -28,7 +28,6 @@ use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
 use protocol::{
     AccountId, Assignment, GameId, LogPosition, ReassignRefusal, ServerMessage, UnresumableCause,
 };
-use scenarios::night_of_the_zealot;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::fingerprint::{FingerprintMismatch, SetupFingerprint};
@@ -41,7 +40,7 @@ use crate::{db, id, lobby};
 /// unresumable ([`UnresumableReason::Version`]). Adding a form of answer to
 /// `protocol::logged_answer::LoggedResponse` is not a change of shape: every
 /// stored entry still reads as it did.
-pub const FORMAT_VERSION: i64 = 3;
+pub const FORMAT_VERSION: i64 = 4;
 
 /// Errors from [`GameSession`] persistence operations.
 #[derive(Debug, thiserror::Error)]
@@ -60,9 +59,9 @@ pub enum SessionError {
     /// the roster ([`StartRefusal::Seating`]).
     #[error("seating rejected: {0}")]
     Seating(String),
-    /// The scenario's setup, or seating the roster into it, panicked: a bug
-    /// in this build, not something the creator can change. Carries the
-    /// panic's message.
+    /// Seating the roster panicked: a bug in this build, not something the
+    /// creator can change. Carries the panic's message. The scenario's own
+    /// setup runs later, in the answer to the last mulligan.
     #[error("setup panicked: {0}")]
     SetupPanicked(String),
     /// The assignment a game was to be created with doesn't hold exactly the
@@ -130,12 +129,11 @@ pub enum UnresumableReason {
         found: i64,
     },
     /// The game records no assignment, so nobody holds its investigators.
-    /// Every game stored before the assignment was stored beside it has none,
-    /// and nothing falls back to the creator holding everyone (ADR 0024).
+    /// Nothing falls back to the creator holding everyone (ADR 0024).
     #[error("the game records no assignment")]
     NoAssignment,
     /// Setup no longer runs from the stored inputs: the scenario is no longer
-    /// registered, the engine now rejects the roster, or setup now panics.
+    /// registered, the engine now rejects the roster, or seating now panics.
     #[error("setup no longer runs from the stored inputs: {0}")]
     Setup(String),
     /// Setup runs but now decides something different from what it decided
@@ -198,8 +196,6 @@ impl Opened {
 /// [store](Self::store) it, then [open its session](Self::into_session).
 pub struct NewGame {
     game_id: GameId,
-    /// The account that created it, which its row stores.
-    creator: AccountId,
     row: GameRow,
     opened: Opened,
     assignment: Assignment,
@@ -240,7 +236,7 @@ impl NewGame {
                 log,
                 LogPosition::default(),
                 self.assignment,
-                self.creator,
+                self.row.creator,
                 self.registries,
             )
             .with_members(members),
@@ -264,63 +260,12 @@ pub(crate) struct StoredGame {
 enum OpenFailure {
     /// The engine refused them.
     Refused(StartRefusal),
-    /// The scenario's setup or seating panicked, with the panic's message.
+    /// Seating panicked, with the panic's message.
     Panicked(String),
 }
 
-/// The `games` row that stores `inputs` for a game `creator` created, with
-/// what setup decided from them.
-///
-/// TODO(#1698): the campaign record and the remaining weakness pool have no
-/// column yet, so they aren't stored.
-fn to_row(
-    inputs: &CreationInputs,
-    creator: AccountId,
-    setup_fingerprint: &SetupFingerprint,
-) -> Result<GameRow, serde_json::Error> {
-    // Seating accepted `lead`, so it indexes the roster and fits.
-    let lead = i64::try_from(inputs.lead).map_err(|_| {
-        <serde_json::Error as serde::ser::Error>::custom(format!(
-            "lead {} doesn't fit its column",
-            inputs.lead
-        ))
-    })?;
-    Ok(GameRow {
-        format_version: FORMAT_VERSION,
-        creator: Some(creator),
-        scenario_id: inputs.scenario_id.as_str().to_owned(),
-        roster: serde_json::to_string(&inputs.roster)?,
-        lead,
-        rng_seed: to_sql_integer(inputs.seed),
-        interactive_acknowledge: inputs.interactive_acknowledge,
-        setup_fingerprint: serde_json::to_string(setup_fingerprint)?,
-    })
-}
-
-/// The creation inputs `row` stores. Its format version must already have been
-/// checked: the columns are read in the current version's shape.
-fn from_row(row: GameRow) -> Result<CreationInputs, serde_json::Error> {
-    let lead = usize::try_from(row.lead).map_err(|_| {
-        <serde_json::Error as serde::de::Error>::custom(format!(
-            "stored lead {} is not a roster index",
-            row.lead
-        ))
-    })?;
-    Ok(CreationInputs {
-        scenario_id: ScenarioId::new(row.scenario_id),
-        seed: from_sql_integer(row.rng_seed),
-        roster: serde_json::from_str(&row.roster)?,
-        lead,
-        interactive_acknowledge: row.interactive_acknowledge,
-        // TODO(#1698): read the stored record and pool. Until then a reload
-        // assumes the record every Start passes, and no pool.
-        campaign_record: night_of_the_zealot::CAMPAIGN.new_standard_record(),
-        remaining_weakness_pool: Vec::new(),
-    })
-}
-
 /// Start a game from its creation inputs. `set_up` and `load` both go through
-/// here, so a reload re-runs exactly what creation ran. A panic in setup or
+/// here, so a reload re-runs exactly what creation ran. A panic in
 /// seating is caught and reported as a failure, so that neither a Start nor a
 /// reload dies with it.
 fn open(registries: Registries, inputs: &CreationInputs) -> Result<Opened, OpenFailure> {
@@ -356,8 +301,7 @@ impl GameSession {
     /// - [`SessionError::Seating`] if the weakness pool holds too few cards
     ///   for the picks, or the engine refuses the roster
     ///   ([`StartRefusal::Seating`]).
-    /// - [`SessionError::SetupPanicked`] if the scenario's setup or seating
-    ///   panics.
+    /// - [`SessionError::SetupPanicked`] if seating panics.
     /// - [`SessionError::AssignmentMismatch`] if the assignment doesn't give
     ///   exactly the seated investigators a holder.
     /// - [`SessionError::Serde`] if the creation inputs or the setup
@@ -410,10 +354,14 @@ impl GameSession {
         if assigned != seated {
             return Err(SessionError::AssignmentMismatch { seated, assigned });
         }
-        let row = to_row(&inputs, creator, &SetupFingerprint::of(&opened.state))?;
+        let row = GameRow {
+            format_version: FORMAT_VERSION,
+            creator,
+            inputs: serde_json::to_string(&inputs)?,
+            setup_fingerprint: serde_json::to_string(&SetupFingerprint::of(&opened.state))?,
+        };
         Ok(NewGame {
             game_id,
-            creator,
             row,
             opened,
             assignment,
@@ -568,9 +516,9 @@ impl GameSession {
     /// session's later writes.
     ///
     /// The checks run in this order, and the first to fail is reported:
-    /// format version, the assignment, the creator, the stored fingerprint's
-    /// deserialization, setup, the fingerprint comparison, then each logged
-    /// answer's deserialization and replay.
+    /// format version, the assignment, the deserialization of the stored
+    /// fingerprint and of the creation inputs, setup, the fingerprint
+    /// comparison, then each logged answer's deserialization and replay.
     ///
     /// # Errors
     ///
@@ -600,16 +548,8 @@ impl GameSession {
         if assignment.is_empty() {
             return Err(unresumable(UnresumableReason::NoAssignment));
         }
-        // Every game of this format version was stored with its creator, so a
-        // row without one is corrupt, as a column that fails to parse is.
-        let creator = row.creator.ok_or_else(|| {
-            <serde_json::Error as serde::de::Error>::custom(format!(
-                "game {} of format version {FORMAT_VERSION} stores no creator",
-                game_id.as_str()
-            ))
-        })?;
         let stored_fingerprint: SetupFingerprint = serde_json::from_str(&row.setup_fingerprint)?;
-        let inputs = from_row(row)?;
+        let inputs: CreationInputs = serde_json::from_str(&row.inputs)?;
         let opened = open(registries, &inputs).map_err(|failure| {
             unresumable(UnresumableReason::Setup(match failure {
                 OpenFailure::Refused(refusal) => refusal.to_string(),
@@ -634,9 +574,9 @@ impl GameSession {
             ))
         })?;
         let mut seq: u32 = 0;
-        for row in actions {
-            let answer: LoggedAnswer = serde_json::from_str(&row.answer)?;
-            let draws = from_sql_integer(row.draws);
+        for action in actions {
+            let answer: LoggedAnswer = serde_json::from_str(&action.answer)?;
+            let draws = from_sql_integer(action.draws);
             // Decided before the step, which consumes `state`: the header
             // reads the game and the prompt the answer was given to, as
             // `LiveGame::commit` does.
@@ -660,7 +600,7 @@ impl GameSession {
                 log,
                 LogPosition(i64::from(seq)),
                 assignment,
-                creator,
+                row.creator,
                 registries,
             )
             .with_members(members),

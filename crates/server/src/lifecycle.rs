@@ -18,7 +18,7 @@ use crate::auth::SignedInAccount;
 use crate::room::{DeleteError, RoomGame};
 use crate::rooms::LoadFailure;
 use crate::session::{SessionError, UnresumableReason};
-use crate::store::{self, StartedGame, StoredCreator};
+use crate::store::{self, StartedGame};
 use crate::{auth, db, id, lobby, AppState};
 
 /// `POST /games`: create a game of a scenario as a lobby, with the signed-in
@@ -150,7 +150,7 @@ pub(crate) async fn delete_game(
 }
 
 /// Delete the unresumable game `game_id`'s rows if `account` created it, as
-/// its stored row says. A row with no creator can't be deleted by anyone.
+/// its stored row says.
 ///
 /// # Errors
 ///
@@ -165,13 +165,11 @@ async fn delete_unresumable(
         .await
         .map_err(|error| auth::internal_error("reading a game's creator", &error))?
     {
-        StoredCreator::NoGame => Err(StatusCode::NOT_FOUND),
-        StoredCreator::Account(creator) if creator == account => {
-            store::delete_game(&state.db, game_id)
-                .await
-                .map_err(|error| auth::internal_error("deleting a game", &error))
-        }
-        StoredCreator::Account(_) | StoredCreator::Unrecorded => Err(StatusCode::FORBIDDEN),
+        None => Err(StatusCode::NOT_FOUND),
+        Some(creator) if creator == account => store::delete_game(&state.db, game_id)
+            .await
+            .map_err(|error| auth::internal_error("deleting a game", &error)),
+        Some(_) => Err(StatusCode::FORBIDDEN),
     }
 }
 
@@ -205,19 +203,20 @@ async fn started_entry(
     let members = lobby::named_members(&state.db, &game.game_id)
         .await
         .map_err(|error| auth::internal_error("reading a game's members", &error))?;
+    let inputs = ListedInputs::read(&game.inputs);
     let room_state = connection.room().state.lock().await;
     let RoomGame::Live(session) = &room_state.game else {
         return Ok(None);
     };
     Ok(Some(GameEntry::of_live(
-        listed(game, members),
+        listed(game, inputs.scenario_id, members),
         session.live(),
         account,
     )))
 }
 
 /// The entry for the started game `game`, which this build can't replay for
-/// `reason`. Its investigators come from its stored roster and assignment,
+/// `reason`. Its investigators come from its stored inputs and assignment,
 /// so the row reads like any other.
 ///
 /// # Errors
@@ -234,7 +233,8 @@ async fn unresumable_entry(
     let assignment = store::load_assignment(&state.db, &game.game_id)
         .await
         .map_err(|error| auth::internal_error("reading a game's assignment", &error))?;
-    let investigators = stored_investigators(&game.roster, game.lead, &assignment);
+    let inputs = ListedInputs::read(&game.inputs);
+    let investigators = inputs.investigators(&assignment);
     let summary = UnresumableSummary {
         reason: reason.cause(),
         logged_answers: game.logged_answers,
@@ -242,48 +242,79 @@ async fn unresumable_entry(
         server_build: protocol::build_id().to_owned(),
     };
     Ok(GameEntry::of_unresumable(
-        listed(game, members),
+        listed(game, inputs.scenario_id, members),
         investigators,
         summary,
     ))
 }
 
-/// The started game `game` as its entry lists it, with its `members`.
-fn listed(game: StartedGame, members: Vec<Member>) -> ListedGame {
+/// The started game `game` of `scenario_id` as its entry lists it, with its
+/// `members`.
+fn listed(game: StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> ListedGame {
     ListedGame {
         game_id: game.game_id,
-        scenario_id: ScenarioId::new(game.scenario_id),
-        creator: game.creator,
+        scenario_id,
+        creator: Some(game.creator),
         members,
         last_activity: game.last_activity,
     }
 }
 
-/// The investigators of the stored `roster` JSON, in seating order, the one
-/// at roster index `lead` leading, each held as `assignment` says.
+/// The scenario id listed for a game whose inputs name none. The client shows
+/// an id it doesn't know as it stands, so it reads as words.
+const UNKNOWN_SCENARIO: &str = "unknown scenario";
+
+/// What "Your games" shows of a started game's creation inputs.
 ///
 /// Read leniently, since an unresumable game may be stored in another shape:
-/// each roster entry's `investigator` field, and no investigators at all if
-/// the roster isn't an array of entries carrying one.
-fn stored_investigators(
-    roster: &str,
-    lead: i64,
-    assignment: &Assignment,
-) -> Vec<EntryInvestigator> {
-    let Ok(Value::Array(entries)) = serde_json::from_str(roster) else {
-        return Vec::new();
-    };
-    let codes: Option<Vec<&str>> = entries
-        .iter()
-        .map(|entry| entry.get("investigator")?.as_str())
-        .collect();
-    // Seating gives the entry at roster index `i` `InvestigatorId(i + 1)`.
-    (1..)
-        .zip(codes.unwrap_or_default())
-        .map(|(id, code)| EntryInvestigator {
-            investigator: CardCode::new(code),
-            holder: assignment.holder(InvestigatorId(id)),
-            lead: i64::from(id) - 1 == lead,
-        })
-        .collect()
+/// each part is read on its own, so one that is missing or of another shape
+/// doesn't hide the rest.
+struct ListedInputs {
+    /// The scenario, or [`UNKNOWN_SCENARIO`].
+    scenario_id: ScenarioId,
+    /// Each roster entry's investigator, in seating order. Empty if the roster
+    /// isn't an array of entries each naming one.
+    investigators: Vec<CardCode>,
+    /// The roster index of the lead investigator.
+    lead: Option<u64>,
+}
+
+impl ListedInputs {
+    /// Read the stored `inputs` JSON.
+    fn read(inputs: &str) -> Self {
+        // Text that isn't JSON reads as `null`, which holds no part.
+        let inputs: Value = serde_json::from_str(inputs).unwrap_or_default();
+        let scenario_id = inputs
+            .get("scenario_id")
+            .and_then(Value::as_str)
+            .unwrap_or(UNKNOWN_SCENARIO);
+        let investigators: Option<Vec<CardCode>> = inputs
+            .get("roster")
+            .and_then(Value::as_array)
+            .and_then(|entries| {
+                entries
+                    .iter()
+                    .map(|entry| entry.get("investigator")?.as_str().map(CardCode::new))
+                    .collect()
+            });
+        Self {
+            scenario_id: ScenarioId::new(scenario_id),
+            investigators: investigators.unwrap_or_default(),
+            lead: inputs.get("lead").and_then(Value::as_u64),
+        }
+    }
+
+    /// The investigators as an entry lists them, each held as `assignment`
+    /// says.
+    fn investigators(&self, assignment: &Assignment) -> Vec<EntryInvestigator> {
+        // Seating gives the entry at roster index `i` `InvestigatorId(i + 1)`.
+        (1..)
+            .zip(&self.investigators)
+            .map(|(id, code)| EntryInvestigator {
+                investigator: code.clone(),
+                holder: assignment.holder(InvestigatorId(id)),
+                lead: self.lead == Some(u64::from(id) - 1),
+            })
+            .collect()
+    }
 }

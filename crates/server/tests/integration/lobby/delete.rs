@@ -136,3 +136,25 @@ async fn an_unresumable_game_is_deleted_and_its_link_then_finds_no_game() {
     let mut again = common::connect(addr, "stale").await;
     common::assert_closed_with(&mut again, CLOSE_GAME_NOT_FOUND).await;
 }
+
+/// Nothing about a delete reads the creation inputs.
+#[tokio::test]
+async fn a_game_of_another_format_with_unreadable_inputs_is_deleted_by_its_creator_alone() {
+    let pool = common::memory_pool().await;
+    your_games::played_by_an_older_build(&pool, "later").await;
+    common::add_account(&pool, OTHER_ACCOUNT).await;
+    common::set_format_version(&pool, "later", 99).await;
+    common::set_inputs(&pool, "later", "not JSON").await;
+    let addr = common::spawn_server(pool).await;
+
+    assert_eq!(
+        delete_as(addr, "later", Some(OTHER_ACCOUNT)).await,
+        StatusCode::FORBIDDEN
+    );
+    assert!(listed_for(addr, "later", TEST_ACCOUNT).await);
+    assert_eq!(
+        delete_as(addr, "later", Some(TEST_ACCOUNT)).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(!listed_for(addr, "later", TEST_ACCOUNT).await);
+}

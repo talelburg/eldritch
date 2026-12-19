@@ -481,8 +481,8 @@ pub struct GameEntry {
     pub game_id: GameId,
     /// The scenario it plays.
     pub scenario_id: ScenarioId,
-    /// The account that created it; `None` for a game stored before the
-    /// creator was.
+    /// The account that created it. The server stores one with every game;
+    /// `None` names no creator.
     pub creator: Option<AccountId>,
     /// Its investigators in seating order, each with its holder.
     pub investigators: Vec<EntryInvestigator>,
@@ -600,8 +600,8 @@ pub struct ListedGame {
     pub game_id: GameId,
     /// The scenario it plays.
     pub scenario_id: ScenarioId,
-    /// The account that created it; `None` for a game stored before the
-    /// creator was.
+    /// The account that created it. The server stores one with every game;
+    /// `None` names no creator.
     pub creator: Option<AccountId>,
     /// Every account the game has, each with its display name.
     pub members: Vec<Member>,

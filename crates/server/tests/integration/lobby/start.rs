@@ -10,14 +10,12 @@ use cards::impls::{
     agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, silver_twilight_acolyte,
     wendy_adams,
 };
-use game_core::action::RosterEntry;
 use game_core::card_registry::{CardRegistry, MetadataSource};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use protocol::lobby::{Direction, LobbyRefusal, Member};
 use protocol::{AccountId, Assignment, ClientMessage, GameId, Refusal, ServerMessage};
 use server::session::GameSession;
-use sqlx::SqlitePool;
 
 use super::{
     assert_still_open, daisy_roland_agnes, keep_opening_hand, move_in_seating, recv_hello,
@@ -56,21 +54,6 @@ const SEATING_PANICS: Registries = Registries {
         .with_metadata(MetadataSource::Lazy(|| panic!("the probe's corpus panics"))),
     ..server::REGISTRIES
 };
-
-/// The roster and lead index stored as the creation inputs of the game
-/// `game_id`.
-async fn stored_inputs(pool: &SqlitePool, game_id: &str) -> (Vec<RosterEntry>, i64) {
-    let (roster, lead): (String, i64) =
-        sqlx::query_as("SELECT roster, lead FROM games WHERE game_id = ?")
-            .bind(game_id)
-            .fetch_one(pool)
-            .await
-            .expect("Start stored the game's creation inputs");
-    (
-        serde_json::from_str(&roster).expect("the stored roster parses"),
-        lead,
-    )
-}
 
 #[tokio::test]
 async fn only_the_creator_may_start() {
@@ -138,8 +121,9 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
     assert_eq!(names, ["Roland Banks", "Daisy Walker", "Agnes Baker"]);
     assert_eq!(state.lead, Some(InvestigatorId(3)), "Agnes leads");
     assert_eq!(stored.live().assignment(), &seated);
-    let (roster, lead) = stored_inputs(&members.pool, &members.game_id).await;
-    let investigators: Vec<CardCode> = roster
+    let inputs = common::stored_inputs(&members.pool, &members.game_id).await;
+    let investigators: Vec<CardCode> = inputs
+        .roster
         .iter()
         .map(|entry| entry.investigator.clone())
         .collect();
@@ -148,7 +132,7 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
         [roland_banks::CODE, daisy_walker::CODE, agnes_baker::CODE],
         "the stored roster"
     );
-    assert_eq!(lead, 2, "the stored lead indexes Agnes");
+    assert_eq!(inputs.lead, 2, "the stored lead indexes Agnes");
 
     // The roster is frozen.
     take(&mut members.sam_ws, &wendy_adams::CODE).await;
@@ -179,7 +163,9 @@ async fn a_drawn_weakness_is_stored_as_a_card_of_the_deck_and_a_reload_keeps_it(
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_hello(&mut members.tal_ws).await;
 
-    let (roster, _) = stored_inputs(&members.pool, &members.game_id).await;
+    let roster = common::stored_inputs(&members.pool, &members.game_id)
+        .await
+        .roster;
     let copies = |seat: usize, code: CardCode| {
         let deck = &roster[seat].deck;
         deck.iter().filter(|&card| *card == code).count()
