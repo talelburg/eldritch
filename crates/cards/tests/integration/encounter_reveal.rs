@@ -68,7 +68,6 @@ fn drawing(encounter_deck: &[CardCode]) -> TestSession {
         .with_mythos_draw_remaining([INV])
         .with_agenda_deck([rise_of_the_ghouls::CODE])
         .with_encounter_deck(encounter_deck.iter().cloned())
-        .with_starting_location(STUDY_ID)
         .build();
     TestSession::new(state, TEST_REGISTRIES)
 }

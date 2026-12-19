@@ -26,7 +26,7 @@ use game_core::state::{
     RoundPosition,
 };
 use game_core::test_support::{
-    location, objective_act, roster_entry, MockRegistry, TestSession, TEST_INV,
+    location, objective_act, roster_entry, seat_to_mulligan, MockRegistry, TestSession, TEST_INV,
 };
 
 /// `[free]: Gain 1 resource.` — a 0-action ability, so every player window has
@@ -132,7 +132,6 @@ fn setup() -> GameState {
         .with_location(location(HERE))
         .with_encounter_deck([TREACHERY])
         .with_act_deck([objective_act(ACT)])
-        .with_starting_location(HERE)
         .build()
 }
 
@@ -147,16 +146,16 @@ fn roster() -> Vec<RosterEntry> {
     )]
 }
 
-/// Seat the roster through `seat_and_open`, put the free-ability probe into
+/// Seat the roster through `seat_to_mulligan`, put the free-ability probe into
 /// play, and settle: the game rests at the setup mulligan.
 ///
-/// Seated through `seat_and_open` rather than staged with `with_seat`, because
+/// Seated through `seat_to_mulligan` rather than staged with `with_seat`, because
 /// the subject starts at setup: the position must still be unset at the
 /// mulligan that `start_scenario` opens, and the replay test re-drives from
 /// these creation inputs. The probe is pushed by hand since a roster seats
 /// decks, not cards in play.
 fn the_states_at_the_mulligan() -> GameState {
-    let mut state = engine::seat_and_open(setup(), &roster(), 0, registries()).state;
+    let mut state = seat_to_mulligan(setup(), Some(HERE), &roster(), registries(), None).state;
     let id = state.card_instance_ids.mint();
     state
         .investigators

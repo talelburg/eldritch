@@ -29,7 +29,7 @@
 //!   location. (Limit once per round.)"* has no trigger here — nothing is
 //!   defeated — and both his rulings (<https://arkhamdb.com/card/01001>) scope
 //!   that same reaction.
-//! - **Study 01111** — the starting location, so `seat_and_open` has somewhere
+//! - **Study 01111** — the starting location, so `seat_to_mulligan` has somewhere
 //!   to place the roster. No printed ability text and no rulings
 //!   (`data/arkhamdb-faq/no-rulings.txt`), so nothing on the board reacts to the
 //!   opening draw. Built through the engine from its own corpus metadata rather
@@ -50,10 +50,10 @@ use cards::codes;
 use cards::impls::{cover_up, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::action::RosterEntry;
-use game_core::engine::{self, EngineOutcome};
+use game_core::engine::EngineOutcome;
 use game_core::event::Event;
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
-use game_core::test_support::{location, seat, TestSession};
+use game_core::test_support::{location, seat, seat_to_mulligan, TestSession};
 use game_core::{assert_event, assert_no_event};
 
 const STUDY_ID: LocationId = LocationId(10);
@@ -69,13 +69,12 @@ const INV: InvestigatorId = InvestigatorId(1);
 
 // ---- helpers ---------------------------------------------------------------
 
-/// The board the `seat_and_open` tests start from: the Study in play as the
-/// starting location and no investigators — callers supply the roster.
+/// The board the `seat_to_mulligan` tests start from: the Study in play
+/// and no investigators — callers supply the roster.
 fn board() -> GameState {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(STUDY_ID).as_card(codes::STUDY).unrevealed())
-        .with_starting_location(STUDY_ID)
         .build()
 }
 
@@ -112,15 +111,21 @@ fn opening_hand_weakness_set_aside_and_returned_to_deck() {
         filler(4),
     ];
 
-    // seat_and_open → initial draw + weakness set-aside, then mulligan prompt.
-    let r1 = engine::seat_and_open(board(), &roland_with(deck), 0, TEST_REGISTRIES);
+    // seat_to_mulligan → initial draw + weakness set-aside, then mulligan prompt.
+    let r1 = seat_to_mulligan(
+        board(),
+        Some(STUDY_ID),
+        &roland_with(deck),
+        TEST_REGISTRIES,
+        None,
+    );
     assert!(
         matches!(r1.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seat_and_open opens the mulligan prompt, got {:?}",
+        "seat_to_mulligan opens the mulligan prompt, got {:?}",
         r1.outcome,
     );
 
-    // The opening-hand weakness-set-aside events fire during seat_and_open.
+    // The opening-hand weakness-set-aside events fire during seat_to_mulligan.
     assert_event!(
         r1.events,
         Event::WeaknessSetAside { investigator: INV, code } if *code == cover_up::CODE
@@ -261,10 +266,16 @@ fn mulligan_redraw_weakness_is_set_aside() {
 fn non_weakness_deck_produces_no_weakness_events() {
     let deck: Vec<CardCode> = (1u8..=5).map(filler).collect();
 
-    let r1 = engine::seat_and_open(board(), &roland_with(deck), 0, TEST_REGISTRIES);
+    let r1 = seat_to_mulligan(
+        board(),
+        Some(STUDY_ID),
+        &roland_with(deck),
+        TEST_REGISTRIES,
+        None,
+    );
     assert!(
         matches!(r1.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seat_and_open opens the mulligan prompt",
+        "seat_to_mulligan opens the mulligan prompt",
     );
 
     // No WeaknessSetAside events during initial draw.

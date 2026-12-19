@@ -31,12 +31,9 @@ fn setup_and_seat() -> GameState {
         deck: vec![],
         random_basic_weaknesses: 0,
     }];
-    let session = seat_roster(
-        the_gathering::setup(),
-        &roster,
-        scenarios::TEST_REGISTRIES,
-        None,
-    );
+    let setup = the_gathering::setup();
+    let study = setup.starting_location;
+    let session = seat_roster(setup, study, &roster, scenarios::TEST_REGISTRIES, None);
     session.assert_at_turn_menu(INV);
     session.finish().state
 }

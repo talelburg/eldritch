@@ -70,7 +70,6 @@ fn board(seed: u64) -> GameState {
         .with_registries(REGISTRIES)
         .with_rng_seed(seed)
         .with_location(location(STUDY_ID).as_card(codes::STUDY).unrevealed())
-        .with_starting_location(STUDY_ID)
         .build()
 }
 
@@ -83,7 +82,7 @@ fn seated(seed: u64) -> (TestSession, CardCode) {
         deck: DECK.to_vec(),
         random_basic_weaknesses: 1,
     }];
-    let session = seat_roster(board(seed), &roster, REGISTRIES, None);
+    let session = seat_roster(board(seed), Some(STUDY_ID), &roster, REGISTRIES, None);
     session.assert_at_turn_menu(BEARER);
     let deck = &session.state().investigators[&BEARER].deck;
     assert_eq!(deck.len(), 1, "seed {seed}: the weakness alone is left");

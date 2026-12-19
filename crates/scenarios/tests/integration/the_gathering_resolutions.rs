@@ -42,7 +42,8 @@ fn seated_roland() -> GameState {
         deck: vec![emergency_cache::CODE; 8],
         random_basic_weaknesses: 0,
     }];
-    let session = seat_roster(state, &roster, scenarios::TEST_REGISTRIES, None);
+    let study = state.starting_location;
+    let session = seat_roster(state, study, &roster, scenarios::TEST_REGISTRIES, None);
     session.assert_at_turn_menu(INV);
     session.finish().state
 }

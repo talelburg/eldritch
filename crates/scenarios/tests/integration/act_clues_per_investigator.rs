@@ -37,15 +37,12 @@ fn seated_pair() -> GameState {
             random_basic_weaknesses: 0,
         })
         .collect();
-    seat_roster(
-        the_gathering::setup(),
-        &roster,
-        scenarios::TEST_REGISTRIES,
-        None,
-    )
-    .choose_turn(ROLAND)
-    .finish()
-    .state
+    let setup = the_gathering::setup();
+    let study = setup.starting_location;
+    seat_roster(setup, study, &roster, scenarios::TEST_REGISTRIES, None)
+        .choose_turn(ROLAND)
+        .finish()
+        .state
 }
 
 fn give_clues(state: &mut GameState, investigator: InvestigatorId, clues: u8) {

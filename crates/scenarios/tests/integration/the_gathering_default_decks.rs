@@ -53,7 +53,8 @@ fn seated(deck: &DefaultDeck) -> TestSession {
     state.encounter_deck.push_back(ancient_evils::CODE);
 
     let roster = [deck.roster_entry(WeaknessChoice::Fixed)];
-    let session = seat_roster(state, &roster, REGISTRIES, None);
+    let study = state.starting_location;
+    let session = seat_roster(state, study, &roster, REGISTRIES, None);
     // The module doc's claim: the shuffle leaves the fixed weakness deep in the
     // deck, below the one upkeep draw a walk makes.
     let weakness = &deck.weakness;
