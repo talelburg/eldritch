@@ -92,8 +92,8 @@ static HERALDED: ScenarioModule = module(|cx| set_up_with_a_herald(cx, [FILLER, 
 static HERALDED_CHANGED_DECK: ScenarioModule =
     module(|cx| set_up_with_a_herald(cx, [FILLER, OTHER, FILLER]));
 
-/// The probes, with the mock scenario served from `scenarios`.
-fn registries(scenarios: &'static ScenarioRegistry) -> Registries {
+/// The probes, over the mock scenario.
+fn probes() -> Registries {
     static CARDS: LazyLock<Registries> = LazyLock::new(|| {
         let location = || CardKind::Location {
             shroud: 2,
@@ -135,34 +135,43 @@ fn registries(scenarios: &'static ScenarioRegistry) -> Registries {
             ..common::REGISTRIES
         }
     });
-    Registries {
-        scenarios,
-        ..*CARDS
-    }
+    *CARDS
 }
 
 fn fillers() -> Registries {
-    registries(&ScenarioRegistry {
-        module_for: |_| Some(&FILLERS),
-    })
+    Registries {
+        scenarios: &ScenarioRegistry {
+            module_for: |_| Some(&FILLERS),
+        },
+        ..probes()
+    }
 }
 
 fn changed_deck() -> Registries {
-    registries(&ScenarioRegistry {
-        module_for: |_| Some(&CHANGED_DECK),
-    })
+    Registries {
+        scenarios: &ScenarioRegistry {
+            module_for: |_| Some(&CHANGED_DECK),
+        },
+        ..probes()
+    }
 }
 
 fn heralded() -> Registries {
-    registries(&ScenarioRegistry {
-        module_for: |_| Some(&HERALDED),
-    })
+    Registries {
+        scenarios: &ScenarioRegistry {
+            module_for: |_| Some(&HERALDED),
+        },
+        ..probes()
+    }
 }
 
 fn heralded_changed_deck() -> Registries {
-    registries(&ScenarioRegistry {
-        module_for: |_| Some(&HERALDED_CHANGED_DECK),
-    })
+    Registries {
+        scenarios: &ScenarioRegistry {
+            module_for: |_| Some(&HERALDED_CHANGED_DECK),
+        },
+        ..probes()
+    }
 }
 
 /// A one-investigator game at its mulligan, with three cards left in its
@@ -395,12 +404,9 @@ async fn a_changed_deal_at_start_is_unresumable_naming_the_zone() {
     assert_eq!(common::stored_rows(&pool, "g").await, (1, 1));
 }
 
-/// Each thing setup's part holds, changed on its own.
 #[tokio::test]
-async fn each_thing_setup_places_is_unresumable_by_name_when_only_it_differs() {
-    // In play, in order: the investigator, the street, the cellar, the herald,
-    // the agenda.
-    let changes: [Change; 33] = [
+async fn a_card_changed_in_any_zone_after_setup_is_unresumable_naming_the_zone() {
+    let changes: [Change; 21] = [
         (|table| one(table).hand[2] = OTHER, Zone::Hand(ONE), 2),
         (|table| one(table).deck[1] = OTHER, Zone::Deck(ONE), 1),
         (
@@ -478,6 +484,20 @@ async fn each_thing_setup_places_is_unresumable_by_name_when_only_it_differs() {
             0,
         ),
         (
+            |table| table.encounter_deck.push_back(OTHER),
+            Zone::EncounterDeck,
+            3,
+        ),
+    ];
+    assert_each_named(&changes).await;
+}
+
+#[tokio::test]
+async fn a_changed_place_bag_or_token_after_setup_is_unresumable_naming_it() {
+    // In play, in order: the investigator, the street, the cellar, the herald,
+    // the agenda.
+    let changes: [Change; 12] = [
+        (
             |table| one(table).current_location = Some(LocationId(1)),
             Zone::InvestigatorPlaces,
             0,
@@ -521,17 +541,18 @@ async fn each_thing_setup_places_is_unresumable_by_name_when_only_it_differs() {
             Zone::Horror,
             0,
         ),
-        (
-            |table| table.encounter_deck.push_back(OTHER),
-            Zone::EncounterDeck,
-            3,
-        ),
     ];
+    assert_each_named(&changes).await;
+}
+
+/// Record what setup would have decided had it left the table with each of
+/// `changes` alone, and require the reload to name that change.
+async fn assert_each_named(changes: &[Change]) {
     let pool = common::memory_pool().await;
     let session = past_setup(&pool, heralded()).await;
     let placed = session.live().state().clone();
 
-    for (change, zone, position) in changes {
+    for &(change, zone, position) in changes {
         let mut then = placed.clone();
         change(&mut then);
         let part = FingerprintPart::setup(&then).expect("setup has finished");
