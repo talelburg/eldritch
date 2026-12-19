@@ -323,7 +323,7 @@ Moving an investigator, while the game is in progress, from the account that hol
 _Avoid_: Bare "reassign", which **Assign / Place** already uses for damage and horror. Always give it an investigator as its object: "reassign Wendy". Also avoid "transfer" and "kick".
 
 **Stored game**:
-What the server keeps of a game: its creation inputs (scenario, roster, lead, RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged) and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0024). Never its state. Loading re-runs setup and replays the log, checking each step.
+What the server keeps of a game: its creation inputs, stored as one value (the scenario, the roster with complete decks, the lead, the RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged, the campaign record and the remaining weakness pool), and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0024). Never its state. Loading re-runs setup and replays the log, checking each step.
 _Avoid_: "Save" or "snapshot" for it. A saved state is exactly what a stored game isn't, and **Snapshot** already names the vendored card data.
 
 **Live game**:

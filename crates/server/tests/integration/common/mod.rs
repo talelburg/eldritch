@@ -15,6 +15,7 @@ use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
 use cards::decks::PickedDeck;
 use futures_util::{SinkExt as _, StreamExt as _};
+use game_core::creation::CreationInputs;
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
@@ -32,7 +33,7 @@ use server::auth::provider::{
     AuthorizeFuture, ExchangeFuture, IdentityProvider, PendingSignIn, ProviderError, ReportedEmail,
 };
 use server::db::MIGRATOR;
-use server::session::GameSession;
+use server::session::{GameSession, NewGame};
 use server::AppState;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
@@ -138,12 +139,41 @@ pub(crate) async fn start_game(
         new_record(),
     )
     .unwrap_or_else(|error| panic!("set up {game_id}: {error}"));
+    store_game(pool, new_game).await
+}
+
+/// Store `new_game` in a transaction of its own, and return its live session
+/// at the mulligan prompt.
+pub(crate) async fn store_game(pool: &SqlitePool, new_game: NewGame) -> GameSession {
     let mut tx = pool.begin().await.expect("begin a transaction");
     new_game.store(&mut tx).await.expect("store the game");
     tx.commit().await.expect("commit the game");
     // Stored without a lobby, so no member row either: the first account to
     // open its link joins it.
     new_game.into_session(pool.clone(), Vec::new())
+}
+
+/// The creation inputs stored for the game `game_id`, for an input no board
+/// shows.
+pub(crate) async fn stored_inputs(pool: &SqlitePool, game_id: &str) -> CreationInputs {
+    let (inputs,): (String,) = sqlx::query_as("SELECT inputs FROM games WHERE game_id = ?")
+        .bind(game_id)
+        .fetch_one(pool)
+        .await
+        .expect("the game is stored");
+    serde_json::from_str(&inputs).expect("the stored inputs parse")
+}
+
+/// Replace the stored creation inputs of `game_id` with `inputs`: how a test
+/// stores a game whose inputs this build can't read.
+pub(crate) async fn set_inputs(pool: &SqlitePool, game_id: &str, inputs: &str) {
+    let edited = sqlx::query("UPDATE games SET inputs = ? WHERE game_id = ?")
+        .bind(inputs)
+        .bind(game_id)
+        .execute(pool)
+        .await
+        .expect("edit the stored inputs");
+    assert_eq!(edited.rows_affected(), 1, "one game's inputs are edited");
 }
 
 /// A migrated single-connection in-memory pool.
