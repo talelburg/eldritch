@@ -1,0 +1,188 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway (#1645). Question: what does each campaign's row say on the home page, what opens
+     when a finished one is clicked, and where is a stranded game abandoned? Three designs (?variant=A|B|C),
+     either account's view (?as=tal|sam), six pages (?p=list|won|lost|survived|ended|stuck).
+     State is in memory; nothing here is the app's code. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>PROTOTYPE: campaign list</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+button{padding:.25rem .7rem;font-size:.9rem;cursor:pointer}
+button.main{background:var(--accent);color:var(--on-accent);font-weight:bold;border-color:var(--accent)}
+button.link{background:none;border:none;color:var(--accent);padding:0;text-decoration:underline}
+h1,h2,h3{margin:0;color:var(--accent);font-weight:600} h1{font-size:1.5rem} h2{font-size:1.35rem} h3{font-size:1.02rem}
+p{margin:.35rem 0;line-height:1.45} ul{margin:.3rem 0;padding-left:1.1rem} s{color:var(--faint)}
+.mut{color:var(--muted)} .sm{font-size:.82rem} .bad{color:var(--weakness)} .ok{color:var(--active)} .warn{color:var(--exhausted)}
+.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap} .right{margin-left:auto} .grow{flex:1 1 0;min-width:0}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:.8rem 1rem}
+.lbl{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--faint)}
+.pill{border:1px solid var(--line-strong);border-radius:1rem;padding:.05rem .6rem;font-size:.78rem;white-space:nowrap}
+.pill.need{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600} .pill.bad{border-color:var(--weakness)}
+.pill.ok{border-color:var(--active)}
+header.top{flex:none;display:flex;gap:1rem;align-items:baseline;margin:.5rem 1rem;padding-bottom:.35rem;border-bottom:1px solid var(--accent-line)}
+main{flex:1 1 auto;min-height:0;position:relative;overflow:auto;padding:.4rem 1rem 4.5rem}
+.page{max-width:72rem;margin:0 auto}
+.port{width:4.6rem;height:4.6rem;flex:none;border-radius:4px;border:1px solid var(--accent-line);background:var(--surface-2) center 18%/185% no-repeat}
+.port.s{width:2.6rem;height:2.6rem} .port.dead{filter:grayscale(1) brightness(.55)} .port.out{opacity:.45}
+.click{cursor:pointer} .click:hover{border-color:var(--accent)}
+.story{font-style:italic;line-height:1.55}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.irow{display:grid;grid-template-columns:4.6rem 13rem 1fr;gap:.9rem;align-items:center;padding:.6rem;border:1px solid var(--line);border-radius:4px;background:var(--surface);margin-bottom:.5rem}
+.drawer{position:fixed;right:0;top:3rem;bottom:0;width:25rem;background:var(--surface);border-left:1px solid var(--accent-line);padding:1rem;overflow:auto;z-index:40;box-shadow:-6px 0 20px #000a}
+.scrim{position:fixed;inset:0;background:var(--scrim-dialog);display:flex;align-items:center;justify-content:center;z-index:50}
+.dialog{background:var(--surface);border:1px solid var(--accent-line);border-radius:6px;padding:1.2rem 1.6rem;max-width:44rem;width:80%;max-height:80%;overflow:auto;box-shadow:0 8px 40px #000}
+/* A: today's rows */
+.ar{display:grid;grid-template-columns:15rem 1fr auto 2.4rem;gap:1rem;align-items:center;padding:.55rem .9rem;margin-bottom:.45rem}
+.names>span+span::before{content:" · ";color:var(--faint)}
+/* B: case cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(21rem,1fr));gap:.8rem;margin-bottom:1rem}
+.case{display:flex;flex-direction:column;gap:.6rem} .case.need{border-color:var(--accent);background:var(--prompt-bg)}
+.track{display:grid;grid-template-columns:repeat(3,1fr);gap:.3rem;font-size:.74rem}
+.track div{border-top:3px solid var(--line-strong);padding-top:.2rem;color:var(--muted)} .track .done{border-color:var(--accent)} .track .now{border-color:var(--active);color:var(--text)} .track .stuck{border-color:var(--weakness);color:var(--text)}
+.chron{display:grid;grid-template-columns:1fr 17rem;gap:1.2rem}
+.hero{text-align:center;padding:1.6rem 3rem;margin-bottom:1rem;border-color:var(--accent-line);background:var(--band-bg)} .hero h1{font-size:2.1rem}
+.ev{border-left:2px solid var(--accent-line);padding:0 0 1.1rem 1.2rem;margin-left:.5rem;position:relative}
+.ev::before{content:"";position:absolute;left:-.42rem;top:.35rem;width:.7rem;height:.7rem;border-radius:50%;background:var(--accent)}
+/* C: table and sheet */
+table{border-collapse:collapse;width:100%} th{text-align:left;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);font-weight:400;padding:.3rem .6rem}
+td{border-top:1px solid var(--line);padding:.6rem;vertical-align:top} tr.click:hover td{background:var(--surface)} td.cur{background:var(--prompt-bg)} td.curbad{background:var(--chip-keyword-bg)}
+.sheet{display:grid;grid-template-columns:1fr 18rem;gap:.8rem}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem;margin-bottom:.8rem}
+.field{border-bottom:1px solid var(--line-soft);padding:.3rem 0}
+.sw{position:fixed;bottom:.5rem;left:50%;transform:translateX(-50%);z-index:99;background:#f5f5f5;color:#111;border-radius:2rem;padding:.3rem .8rem;display:flex;gap:.55rem;align-items:center;font:13px system-ui;box-shadow:0 3px 16px #000;white-space:nowrap}
+.sw button,.sw select{font:13px system-ui;color:#111;background:#ddd;border:0;border-radius:1rem;padding:.25rem .6rem;color-scheme:light}.sw button.on{background:#222;color:#fff}
+</style></head><body><div id="app" style="display:contents"></div>
+<script>
+const q=new URLSearchParams(location.search);
+const V={A:"Today's rows, the campaign page",B:'Case cards, a chronicle',C:'A table, the log sheet'};
+const P={list:'The list',won:'Finished: won',lost:'Finished: lost',survived:'Finished: survived (R3)',ended:'Finished: ended by the players',stuck:"Can't resume"};
+let v=V[q.get('variant')]?q.get('variant'):'A', as=q.get('as')==='sam'?'sam':'tal', p=P[q.get('p')]?q.get('p'):'list', dlg=null, drawer=null, abandoned=false;
+const N={tal:'Tal',sam:'Sam',alex:'Alex'}, SC=['The Gathering','The Midnight Masks','The Devourer Below'];
+const img=c=>`https://arkhamdb.com/bundles/cards/${c}.png`;
+const I=(code,name,holder,o={})=>({code,name,holder,state:'playing',t:'',...o});
+const roland=o=>I('01001','Roland Banks','tal',o), daisy=o=>I('01002','Daisy Walker','sam',o), skids=o=>I('01003','“Skids” O’Toole','alex',o), agnes=o=>I('01004','Agnes Baker','tal',o), wendy=o=>I('01005','Wendy Adams','sam',o);
+/* ---- what each scenario left behind ---- */
+const G1={n:0,end:'Resolution 1',when:'Thu 5 Nov',sum:['Campaign log: Your house has burned to the ground.','Roland Banks: 1 mental trauma.','Experience: 6 each (Ghoul Priest 2, Attic 1, Cellar 1, bonus 2).','Lita Chantler joined Roland Banks.']};
+const G3={n:0,end:'Resolution 3',when:'Sun 4 Oct',sum:['Campaign log: Lita was forced to find others to help her cause.','Campaign log: Your house is still standing.','Campaign log: The Ghoul Priest is still alive.','<span class="bad">Killed: Roland Banks, Daisy Walker.</span>']};
+const M1={n:1,end:'Resolution 1',when:'Thu 12 Nov',sum:['Interrogated: Victoria Devereux, Ruth Turner, “Wolf-Man” Drew.','Got away: Herman Collins, Peter Warren, The Masked Hunter.','Experience: 4 each (Victoria Devereux 1, Ruth Turner 1, “Wolf-Man” Drew 1, Downtown 1).']};
+const M2={n:1,end:'Resolution 2',when:'Sun 18 Oct',sum:['Interrogated: Peter Warren.','Got away: “Wolf-Man” Drew, Herman Collins, Victoria Devereux, Ruth Turner, The Masked Hunter.','Campaign log: It is past midnight.','Experience: 1 each (Peter Warren 1).']};
+const D1={n:2,end:'Resolution 1',when:'Thu 26 Nov',sum:['Campaign log: The ritual to summon Umôrdhoth was broken.','Roland Banks, Daisy Walker: 2 mental trauma each.','Experience: 6 each (Screeching Byakhee 1, bonus 5).'],
+ story:'You have managed to prevent the cult from summoning its master. Although you’re unsure what would have happened had the cult succeeded, you’re relieved that—at least for the time being—Arkham is safe. You capture as many cultists as you can find, but very few townspeople believe your tale. Perhaps it was all in your head, after all.'};
+const D0={n:2,end:'No resolution reached',when:'Sun 1 Nov',sum:['Campaign log: Arkham succumbed to Umôrdhoth’s terrible vengeance.','<span class="bad">Killed: Agnes Baker, Wendy Adams.</span>'],
+ story:'Too frightened to face her fate, Lita flees into the night. She realizes that she has failed and Umôrdhoth’s vengeance will pursue her wherever she goes. The creature’s tendrils spread throughout the city of Arkham, searching for her. It lurks in the darkness of every corner, tugging at the seams of reality. But Lita is nowhere to be found, so the creature dwells in the shadows to this day, searching…killing.'};
+const D3={n:2,end:'Resolution 3',when:'Thu 26 Nov',sum:['Campaign log: The investigators sacrificed Lita Chantler to Umôrdhoth.','Roland Banks, Daisy Walker: 2 physical and 2 mental trauma each.','Roland Banks: Amnesia joins the deck. Daisy Walker: Psychosis joins the deck.','Experience: 1 each (Screeching Byakhee 1).'],
+ story:'In the face of this horror, you don’t believe there is anything you can do to stop it. You have but one hope if you are to survive. You turn on Lita and throw her at the terrible monstrosity, watching in dread as its swirling void-like mass consumes her. […] The swirling mass vanishes, and warmth and light return to the woods. The cultists slink away, leaving you alive. Lita’s last moments are forever etched upon your memory.'};
+const gstory={'Resolution 1':'You nod and allow the red-haired woman to set the walls and floor of your house ablaze. The fire spreads quickly, and you run out the front door to avoid being caught in the inferno. […]','Resolution 3':'You run to the hallway to try to find a way to escape the house, but the burning-hot barrier still blocks your path. Trapped, the horde of feral creatures that have invaded your home close in, and you have nowhere to run.'};
+G1.story=gstory['Resolution 1'];G3.story=gstory['Resolution 3'];
+M1.story='You’ve managed to obtain some useful information about the cult and its plans. You can only hope it’s enough.';
+M2.story='Twelve bells ring out, signaling midnight. You’re out of time; the cult’s ritual will begin shortly. You’ve managed to obtain some useful information about the cult and its plans. You can only hope it’s enough.';
+const intA=['Victoria Devereux','Ruth Turner','“Wolf-Man” Drew'], gotA=['Herman Collins','Peter Warren','The Masked Hunter'];
+/* ---- the campaigns ---- */
+const C=[
+ {id:'play',g:'go',diff:'Standard',by:'tal',cur:1,inv:[roland({t:'1 mental',lead:1}),daisy()],hist:[G1],need:{tal:'Roland Banks needs you'},st:'Round 4 · Enemy',wait:'Tal',at:'Today, 21:14'},
+ {id:'between',g:'mid',diff:'Hard',by:'sam',cur:1,inv:[agnes({lead:1}),wendy(),skids({state:'out'})],hist:[G1],need:{tal:'Agnes Baker isn’t ready'},st:'Before The Midnight Masks',wait:'Tal',at:'Sunday, 23:02'},
+ {id:'lob',g:'lobby',diff:'Easy',by:'sam',cur:0,inv:[daisy()],hist:[],need:{},st:'Not begun',wait:'Sam to begin',at:'Yesterday, 18:40'},
+ {id:'theirs',g:'go',diff:'Expert',by:'tal',cur:0,inv:[skids({holder:'alex',lead:1}),wendy()],hist:[],need:{sam:'Wendy Adams needs you'},st:'Round 2 · Investigation',wait:'Sam',at:'Friday, 22:30'},
+ {id:'stuck',g:'stuck',diff:'Standard',by:'tal',cur:1,inv:[roland({t:'1 mental',lead:1}),agnes({holder:'sam'})],hist:[G1],need:{},st:'Can’t resume',at:'10 Dec, 23:47'},
+ {id:'won',g:'over',out:'Won',cls:'ok',line:'The ritual to summon Umôrdhoth was broken.',diff:'Standard',by:'tal',cur:null,inv:[roland({t:'3 mental',lead:1,card:'Lita Chantler',wk:'Paranoia'}),daisy({t:'2 mental',wk:'Amnesia'})],hist:[G1,M1,D1],need:{},at:'26 Nov',notes:['Your house has burned to the ground.','The ritual to summon Umôrdhoth was broken.'],int:intA,got:gotA},
+ {id:'survived',g:'over',hideable:1,out:'Survived',cls:'warn',line:'The investigators sacrificed Lita Chantler to Umôrdhoth.',diff:'Standard',by:'tal',cur:null,inv:[roland({t:'2 physical, 3 mental',lead:1,card:'Lita Chantler',wk:'Paranoia, Amnesia'}),daisy({t:'2 physical, 2 mental',wk:'Hypochondria, Psychosis'})],hist:[G1,M1,D3],need:{},at:'26 Nov',notes:['Your house has burned to the ground.','The investigators sacrificed Lita Chantler to Umôrdhoth.'],int:intA,got:gotA},
+ {id:'lost',g:'over',out:'Lost',cls:'bad',line:'Arkham succumbed to Umôrdhoth’s terrible vengeance.',diff:'Hard',by:'sam',cur:null,inv:[agnes({state:'killed',at:2,card:'Lita Chantler',wk:'Hypochondria',lead:1}),wendy({state:'killed',at:2,wk:'Haunted'}),roland({state:'killed',at:0,wk:'Paranoia'}),daisy({state:'killed',at:0,wk:'Amnesia'})],hist:[G3,M2,D0],need:{},at:'1 Nov',notes:['Lita was forced to find others to help her cause.','Your house is still standing.','The Ghoul Priest is still alive.','It is past midnight.','Arkham succumbed to Umôrdhoth’s terrible vengeance.'],int:['Peter Warren'],got:['“Wolf-Man” Drew','Herman Collins','Victoria Devereux','Ruth Turner','The Masked Hunter']},
+ {id:'ended',g:'over',out:'Ended by the players',cls:'mut',line:'Ended after The Gathering.',diff:'Standard',by:'tal',cur:null,inv:[roland({state:'killed',at:0,wk:'Paranoia'}),daisy({state:'killed',at:0,wk:'Amnesia'})],hist:[{...G3,when:'Sat 19 Sep'}],need:{},at:'19 Sep',notes:['Lita was forced to find others to help her cause.','Your house is still standing.','The Ghoul Priest is still alive.'],int:[],got:[]},
+];
+const camp=id=>C.find(c=>c.id===id), mine=c=>c.by===as;
+const WHY='Stopped at action 212 of 340: no option labelled “Evade”', BUILD='It started on build dd0c571, and the server runs build 31ed761.';
+const port=(i,s)=>`<div class="port ${s||''} ${i.state==='killed'?'dead':i.state==='out'?'out':''}" title="${i.name}${i.state==='killed'?' (killed)':i.state==='out'?' (sitting out)':''}" style="background-image:url(${img(i.code)})"></div>`;
+const invName=i=>(i.state==='killed'?`<s>${i.name}</s> <span class="bad sm">killed</span>`:i.state==='out'?`<span class="mut">${i.name} (sitting out)</span>`:i.name)+(i.lead&&i.state==='playing'?' <span style="color:var(--gold)">★</span>':'');
+const needPill=c=>c.need[as]?`<span class="pill need">${c.need[as]}</span>`:'';
+const outP=c=>`<span class="pill ${c.cls}">${c.out}</span>`;
+const header=(t,x='')=>`<header class="top"><button class="link" style="font-size:1.4rem;text-decoration:none;font-variant:small-caps" onclick="go('list')">Eldritch</button>${t?`<b>${t}</b>`:''}${x}<span class="right"></span>${t?'<button>⋯</button>':''}<span class="sm mut">signed in as ${N[as]}</span></header>`;
+const sub=c=>`<span class="mut sm">${c.diff} · ${[...new Set(c.inv.map(i=>N[i.holder]))].join(', ')}</span>`;
+const abandonBtn=c=>mine(c)?`<button onclick="event.stopPropagation();dlg='abandon';draw()">Abandon The Midnight Masks…</button>`:`<span class="sm mut">${N[c.by]} can abandon it and go back.</span>`;
+const sumUl=h=>`<ul class="sm">${h.sum.map(l=>`<li>${l}</li>`).join('')}</ul>`;
+const read=h=>`<button class="link sm" onclick="dlg=['read',${h.n}];draw()">Read the resolution</button>`;
+const heading=`<div class="row" style="margin:.5rem 0 .8rem"><h1>Your campaigns</h1><span class="right"></span><button class="main">New campaign</button></div>`;
+const listed=()=>C.filter(c=>!c.hideable).map(c=>c.id==='stuck'&&abandoned?{...c,g:'mid',st:'Before The Midnight Masks',need:{tal:'Roland Banks isn’t ready',sam:'Agnes Baker isn’t ready'}}:c);
+const group=(t,h)=>h?`<div class="lbl" style="margin:.9rem 0 .4rem;font-size:.8rem">${t}</div>${h}`:'';
+/* ================= A: today's rows; a finished campaign is the campaign page without its controls ================= */
+function listA(){
+  const L=listed();
+  const status=c=>c.g==='over'?`<b class="${c.cls}">${c.out}</b><div class="sm mut">${c.out==='Ended by the players'?'after The Gathering':c.line}</div>`:c.g==='stuck'?`<span class="bad">${SC[1]} can’t be resumed</span><div class="sm mut">${WHY}</div>`:needPill(c)||`<i>${c.st}</i><div class="sm mut">waiting for ${c.wait}</div>`;
+  const r=c=>`<div class="box ar click" onclick="go('${c.id}')"><div><b>${c.g==='over'?'Night of the Zealot':c.g==='lobby'?'New campaign':SC[c.cur]}</b><div class="sm mut">${c.diff}${c.g==='over'||c.g==='lobby'?'':` · scenario ${c.cur+1} of 3`}</div></div><div class="names">${c.inv.map(i=>`<span>${invName(i)} <span class="mut sm">${N[i.holder]}</span></span>`).join('')}</div><div style="text-align:right">${status(c)}<div class="sm mut">${c.at}</div></div>${mine(c)?`<button title="Delete" onclick="event.stopPropagation()">⋯</button>`:'<span></span>'}</div>`;
+  const pick=f=>L.filter(f).map(r).join('');
+  return header()+`<main><div class="page">${heading}${group('Needs you',pick(c=>c.need[as]))}${group('Lobby',pick(c=>c.g==='lobby'))}${group('In progress',pick(c=>(c.g==='go'||c.g==='mid')&&!c.need[as]))}${group('Finished',pick(c=>c.g==='over'))}${group("Can't resume on this build",pick(c=>c.g==='stuck'))}</div></main>`;
+}
+const irow=(c,i)=>`<div class="irow">${port(i)}<div><b>${i.name}</b><div class="sm mut">${N[i.holder]}</div>${i.state==='killed'?`<span class="pill bad">Killed in ${SC[i.at]}</span>`:c.g==='over'?'<span class="pill ok">Alive</span>':''}</div><div class="sm">${i.t?`<div>${i.t} trauma</div>`:''}${i.card?`<div>Story card: ${i.card}</div>`:''}</div></div>`;
+const logBtn=`<button onclick="drawer=drawer?null:'log';draw()">Campaign log</button>`;
+function overA(c){
+  const l=c.hist.at(-1);
+  return header('Night of the Zealot',sub(c)+logBtn)+`<main><div class="page"><div class="two" style="margin-bottom:.8rem"><div class="box"><div class="lbl">Last scenario · ${l.end}</div><h3>${SC[l.n]}</h3>${sumUl(l)}${read(l)}</div>
+   <div class="box" style="border-color:var(--accent)"><div class="lbl">The campaign is over</div><h2 class="${c.cls}">${c.out}</h2><p>${c.line}</p><p class="sm mut">${c.hist[0].when} to ${l.when} · ${c.hist.length} of 3 scenarios played</p></div></div>${c.inv.map(i=>irow(c,i)).join('')}</div></main>`+drawerH(c);
+}
+function stuckA(c){
+  return header('Night of the Zealot',sub(c)+logBtn)+`<main><div class="page"><div class="two" style="margin-bottom:.8rem"><div class="box"><div class="lbl">Last scenario · ${c.hist[0].end}</div><h3>The Gathering</h3>${sumUl(c.hist[0])}${read(c.hist[0])}</div>
+   <div class="box" style="border-color:var(--weakness)"><div class="lbl">Now</div><h2 class="bad">The Midnight Masks can’t be resumed</h2><p>${WHY}</p><p class="sm mut">${BUILD} The game is kept as it was: if the server rolls back to its build, it opens again.</p>${abandonBtn(c)}</div></div>${c.inv.map(i=>irow(c,i)).join('')}</div></main>`+drawerH(c);
+}
+/* ================= B: case cards with a three-scenario track; a finished campaign is a chronicle ================= */
+const track=c=>`<div class="track">${SC.map((n,k)=>{const h=c.hist[k],cur=c.cur===k&&c.g!=='lobby';return `<div class="${h?'done':cur?(c.g==='stuck'?'stuck':'now'):''}">${n}<br>${h?h.end:cur?(c.g==='stuck'?'can’t resume':c.g==='mid'?'next':c.st):'&nbsp;'}</div>`;}).join('')}</div>`;
+function listB(){
+  const L=listed();
+  const r=c=>`<div class="box case click ${c.need[as]?'need':''}" onclick="go('${c.id}')"><div class="row">${c.inv.map(i=>port(i,'s')).join('')}<span class="right"></span>${c.g==='over'?outP(c):''}${mine(c)?'<button onclick="event.stopPropagation()">⋯</button>':''}</div>
+   <div>${c.g==='over'?`<i>${c.line}</i>`:needPill(c)||(c.g==='stuck'?`<span class="bad">${WHY}</span>`:`Waiting for ${c.wait}`)}</div>${track(c)}${c.g==='stuck'?`<div>${abandonBtn(c)}</div>`:''}<div class="sm mut">${c.diff} · ${[...new Set(c.inv.map(i=>N[i.holder]))].join(', ')} · ${c.at}</div></div>`;
+  const pick=f=>{const h=L.filter(f).map(r).join('');return h&&`<div class="cards">${h}</div>`;};
+  return header()+`<main><div class="page">${heading}${group('At the table',pick(c=>c.g==='go'))}${group('Between scenarios',pick(c=>c.g==='mid'))}${group('Lobby',pick(c=>c.g==='lobby'))}${group("Can't resume",pick(c=>c.g==='stuck'))}${group('Finished',pick(c=>c.g==='over'))}</div></main>`;
+}
+function overB(c){
+  const l=c.hist.at(-1),byEnd=c.id==='ended';
+  return header('Night of the Zealot',sub(c))+`<main><div class="page"><div class="box hero"><div class="lbl">${c.hist[0].when} to ${l.when}</div><h1 class="${c.cls}">${c.out}</h1><p class="story">${byEnd?'Nobody took up the fight after The Gathering.':l.story}</p></div>
+   <div class="chron"><div><div class="ev"><b>The campaign began</b> <span class="sm mut">${c.diff}</span><div class="sm">${c.inv.filter(i=>!(c.id==='lost'&&i.at===2)).map(i=>`${i.name} drew ${i.wk.split(',')[0]}`).join(' · ')}</div></div>
+   ${c.hist.map((h,k)=>`${c.id==='lost'&&k===1?'<div class="ev"><b>New investigators</b><div class="sm">Agnes Baker drew Hypochondria · Wendy Adams drew Haunted · Lita Chantler joined Agnes Baker</div></div>':''}<div class="ev"><div class="row"><h3>${SC[h.n]}</h3><span class="pill">${h.end}</span><span class="sm mut">${h.when}</span></div>${sumUl(h)}<div class="row">${read(h)}${k===c.hist.length-1?'<button class="link sm" onclick="dlg=\'board\';draw()">Open the final board</button>':'<span class="sm mut">Its board no longer opens: the server changed since.</span>'}</div></div>`).join('')}
+   <div class="ev" style="border-color:transparent"><b>${byEnd?'Tal ended the campaign':'The campaign ended'}</b></div></div>
+   <div>${c.inv.map(i=>`<div class="row" style="margin-bottom:.7rem;flex-wrap:nowrap">${port(i)}<div class="sm"><b>${i.name}</b><div class="mut">${N[i.holder]}</div>${i.state==='killed'?`<span class="bad">Killed in ${SC[i.at]}</span>`:`${i.t} trauma${i.card?'<br>'+i.card:''}`}</div></div>`).join('')}</div></div></div></main>`;
+}
+function stuckB(c){
+  return header('The Midnight Masks',sub(c))+`<main style="display:flex;align-items:center;justify-content:center"><div class="box" style="max-width:36rem;text-align:center;padding:2rem"><h2 class="bad">This game can’t be resumed on this server version</h2><p>${WHY}</p><p class="sm mut">${BUILD} The game is kept as it was: if the server rolls back to its build, it opens again.</p><p>${abandonBtn(c)} <button onclick="go('list')">Your campaigns</button></p></div></main>`;
+}
+/* ================= C: one table, a column per scenario; a finished campaign is its filled-in log sheet ================= */
+function listC(){
+  const L=listed().sort((a,b)=>(a.g==='over')-(b.g==='over')||!!b.need[as]-!!a.need[as]);
+  const cell=(c,k)=>{const h=c.hist[k];if(h)return `<td>${h.end}<div class="sm mut">${h.when}</div></td>`;
+    if(c.cur===k)return c.g==='stuck'?`<td class="curbad">Can’t resume<div class="sm">${WHY}</div></td>`:`<td class="cur">${c.g==='mid'?'Next':c.st}<div class="sm">${needPill(c)||`<span class="mut">waiting for ${c.wait}</span>`}</div></td>`;
+    return '<td class="mut">—</td>';};
+  const tr=c=>`<tr class="click" onclick="go('${c.id}')"><td>${c.inv.map(i=>`<div>${invName(i)} <span class="sm mut">${N[i.holder]}</span></div>`).join('')}</td><td>${c.diff}</td>${[0,1,2].map(k=>cell(c,k)).join('')}<td>${c.g==='over'?`<b class="${c.cls}">${c.out}</b><br>`:''}<span class="sm mut">${c.at}</span></td><td>${mine(c)?'<button onclick="event.stopPropagation()">⋯</button>':''}</td></tr>`;
+  const sep='<tr><td colspan="7" class="lbl" style="padding-top:1.4rem">Finished</td></tr>';
+  return header()+`<main><div class="page">${heading}<table><tr><th>Investigators</th><th>Difficulty</th>${SC.map(s=>`<th>${s}</th>`).join('')}<th></th><th></th></tr>${L.filter(c=>c.g!=='over').map(tr).join('')}${sep}${L.filter(c=>c.g==='over').map(tr).join('')}</table></div></main>`;
+}
+const noteBox=c=>`<div class="box"><h3>Campaign notes</h3>${c.notes.map(n=>`<p>${n}</p>`).join('')}${c.int.length?`<h3 style="margin-top:.8rem">Cultists we interrogated</h3>${c.int.map(n=>`<div class="sm">${n}</div>`).join('')}`:''}${c.got.length?`<h3 style="margin-top:.8rem">Cultists who got away</h3>${c.got.map(n=>`<div class="sm">${n}</div>`).join('')}`:''}</div>`;
+function overC(c){
+  return header('Night of the Zealot',sub(c))+`<main><div class="page"><div class="row" style="margin:.3rem 0 .8rem"><h1 class="${c.cls}">${c.out}</h1><span>${c.line}</span></div><div class="sheet"><div><div class="panels">${c.inv.map(i=>`<div class="box"><div class="row" style="flex-wrap:nowrap">${port(i,'s')}<div><b>${i.name}</b><div class="sm mut">${N[i.holder]}</div></div></div>
+    ${i.state==='killed'?`<div class="field bad">Killed in ${SC[i.at]}</div>`:`<div class="field"><div class="lbl">Trauma</div>${i.t}</div>`}${i.card?`<div class="field"><div class="lbl">Story cards</div>${i.card}</div>`:''}<div class="field"><div class="lbl">Weakness</div>${i.wk}</div></div>`).join('')}</div>
+    <table><tr><th>Scenario</th><th>Ended</th><th>What happened</th></tr>${SC.map((n,k)=>{const h=c.hist[k];return `<tr><td>${h?'☑':'☐'} <b>${n}</b></td><td>${h?`${h.end}<div class="sm mut">${h.when}</div>`:'<span class="mut">Not played</span>'}</td><td>${h?sumUl(h)+read(h):''}</td></tr>`;}).join('')}</table></div>${noteBox(c)}</div></div></main>`;
+}
+function stuckC(c){
+  return listC().replace('</main>',`<div class="scrim"><div class="dialog"><h2 class="bad">The Midnight Masks can’t be resumed</h2><p>${WHY}</p><p class="sm mut">${BUILD} The game is kept as it was: if the server rolls back to its build, it opens again.</p><p>Nothing else opens for this campaign until it is abandoned or the server rolls back.</p><div class="row">${abandonBtn(c)}<span class="right"></span><button onclick="go('list')">Close</button></div></div></div></main>`);
+}
+/* ---- shared overlays ---- */
+function drawerH(c){
+  if(!drawer)return '';const tb=(k,n)=>`<button class="${drawer===k?'main':''}" onclick="drawer='${k}';draw()">${n}</button>`;
+  return `<div class="drawer"><div class="row" style="margin-bottom:.6rem">${tb('log','Log')}${tb('hist','History')}<span class="right"></span><button onclick="drawer=null;draw()">Close</button></div>${drawer==='log'?noteBox({notes:['Your house has burned to the ground.'],int:[],got:[],...c}):[...c.hist].reverse().map(h=>`<p><b>${SC[h.n]}: ${h.end}</b></p>${sumUl(h)}${read(h)}`).join('')+'<p><b>Campaign began</b></p>'+c.inv.filter(i=>i.wk).map(i=>`<div class="sm">${i.name} drew ${i.wk.split(',')[0]}</div>`).join('')}</div>`;
+}
+function dialog(){
+  if(!dlg)return '';let b;const close=`<div class="row"><span class="right"></span><button class="main" onclick="dlg=null;draw()">Close</button></div>`;
+  if(dlg==='abandon')b=`<h2>Abandon The Midnight Masks?</h2><p>The campaign goes back to just before it, with trauma, experience and the campaign log as they were. The unfinished game is deleted for everyone.</p><div class="row"><span class="right"></span><button onclick="dlg=null;draw()">Cancel</button><button class="main" onclick="abandoned=true;go('list')">Abandon</button></div>`;
+  else if(dlg==='board')b=`<h2>The final board</h2><p class="mut">The finished game's board, with nothing to answer. It opens only while this build can still replay the game's log.</p>${close}`;
+  else if(dlg==='info')b=`<p>That campaign opens its lobby, its campaign page or its board. All three are settled already, so the mock-up stops here.</p>${close}`;
+  else{const h=camp(p).hist.find(h=>h.n===dlg[1]);b=`<div class="lbl">${SC[h.n]}</div><h2>${h.end}</h2><p class="story">${h.story}</p><p class="sm mut">(then the guide's instructions, verbatim, as on the campaign page)</p>${sumUl(h)}${close}`;}
+  return `<div class="scrim"><div class="dialog">${b}</div></div>`;
+}
+function go(x){dlg=null;drawer=null;if(P[x]&&!(x==='stuck'&&abandoned))p=x;else dlg='info';draw();}
+function draw(){
+  const F={A:[listA,overA,stuckA],B:[listB,overB,stuckB],C:[listC,overC,stuckC]}[v];
+  const h=p==='list'?F[0]():p==='stuck'?F[2](camp(p)):F[1](camp(p));
+  document.getElementById('app').innerHTML=h+dialog()+`<div class="sw"><button onclick="cyc(-1)">←</button><b>${v}: ${V[v]}</b><button onclick="cyc(1)">→</button>|<select onchange="abandoned=false;go(this.value)">${Object.entries(P).map(([k,n])=>`<option value="${k}" ${k===p?'selected':''}>${n}</option>`).join('')}</select>|<button class="${as==='tal'?'on':''}" onclick="as='tal';draw()">Tal</button><button class="${as==='sam'?'on':''}" onclick="as='sam';draw()">Sam</button></div>`;
+  history.replaceState(null,'',`?variant=${v}&as=${as}&p=${p}`);
+}
+function cyc(d){const k=Object.keys(V);v=k[(k.indexOf(v)+d+k.length)%k.length];draw();}
+addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')cyc(-1);if(e.key==='ArrowRight')cyc(1);});
+draw();
+</script></body></html>
