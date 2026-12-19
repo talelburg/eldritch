@@ -1,0 +1,109 @@
+//! The Night of the Zealot campaign: its Standard chaos bag and the order of its
+//! three scenarios.
+//!
+//! What it can record in its log is in [`cards::night_of_the_zealot_log`],
+//! where the cards can name it too.
+
+use game_core::scenario::ScenarioId;
+use game_core::state::{CampaignLog, ChaosToken};
+
+use crate::campaign::{Campaign, PlayedScenario};
+use crate::the_gathering;
+
+/// The Night of the Zealot.
+pub const CAMPAIGN: Campaign = Campaign {
+    id: "night-of-the-zealot",
+    name: "Night of the Zealot",
+    standard_chaos_bag: STANDARD_CHAOS_BAG,
+    next_scenario,
+};
+
+/// The id of Part II, The Midnight Masks. TODO(#1684): its module.
+const THE_MIDNIGHT_MASKS: &str = "the-midnight-masks";
+
+/// The id of Part III, The Devourer Below. TODO(#1689): its module.
+const THE_DEVOURER_BELOW: &str = "the-devourer-below";
+
+/// The scenarios in the order they are played. Campaign guide, *The Ghouls
+/// Hunger…*: *"While playing a campaign, the players advance from one scenario
+/// to the next in sequential order"*.
+const SCENARIOS: [&str; 3] = [the_gathering::ID, THE_MIDNIGHT_MASKS, THE_DEVOURER_BELOW];
+
+/// The first scenario not yet played. No ending and no note changes the order.
+fn next_scenario(played: &[PlayedScenario], _log: &CampaignLog) -> Option<ScenarioId> {
+    SCENARIOS
+        .into_iter()
+        .find(|id| played.iter().all(|p| p.scenario.as_str() != *id))
+        .map(ScenarioId::new)
+}
+
+/// The Standard bag. Campaign guide, Campaign Setup step 4: *"Standard (I want a
+/// challenge): +1, 0, 0, –1, –1, –1, –2, –2, –3, –4, \[skull\], \[skull\],
+/// \[cultist\], \[tablet\], \[auto_fail\], \[elder_sign\]."*
+const STANDARD_CHAOS_BAG: &[ChaosToken] = &[
+    ChaosToken::Numeric(1),
+    ChaosToken::Numeric(0),
+    ChaosToken::Numeric(0),
+    ChaosToken::Numeric(-1),
+    ChaosToken::Numeric(-1),
+    ChaosToken::Numeric(-1),
+    ChaosToken::Numeric(-2),
+    ChaosToken::Numeric(-2),
+    ChaosToken::Numeric(-3),
+    ChaosToken::Numeric(-4),
+    ChaosToken::Skull,
+    ChaosToken::Skull,
+    ChaosToken::Cultist,
+    ChaosToken::Tablet,
+    ChaosToken::AutoFail,
+    ChaosToken::ElderSign,
+];
+
+#[cfg(test)]
+mod tests {
+    use game_core::scenario::{ResolutionId, ScenarioEnding};
+
+    use super::*;
+
+    /// The next scenario once `played` have been, in order.
+    fn next(played: &[(&str, ScenarioEnding)]) -> Option<String> {
+        let played: Vec<PlayedScenario> = played
+            .iter()
+            .map(|&(id, ending)| PlayedScenario {
+                scenario: ScenarioId::new(id),
+                ending,
+            })
+            .collect();
+        (CAMPAIGN.next_scenario)(&played, &CampaignLog::default()).map(|id| id.as_str().to_owned())
+    }
+
+    #[test]
+    fn the_three_scenarios_follow_each_other_and_then_the_campaign_is_over() {
+        let r1 = ScenarioEnding::Resolution(ResolutionId::new(1));
+        let none = ScenarioEnding::NoResolution;
+        assert_eq!(next(&[]).as_deref(), Some("the-gathering"));
+        assert_eq!(
+            next(&[("the-gathering", none)]).as_deref(),
+            Some("the-midnight-masks")
+        );
+        assert_eq!(
+            next(&[("the-gathering", none), ("the-midnight-masks", r1)]).as_deref(),
+            Some("the-devourer-below")
+        );
+        assert_eq!(
+            next(&[
+                ("the-gathering", none),
+                ("the-midnight-masks", r1),
+                ("the-devourer-below", r1)
+            ]),
+            None
+        );
+    }
+
+    /// A scenario the sequence names can be started only once it has a module.
+    #[test]
+    fn only_the_gathering_can_be_started() {
+        let known = SCENARIOS.map(|id| crate::module_for(&ScenarioId::new(id)).is_some());
+        assert_eq!(known, [true, false, false]);
+    }
+}

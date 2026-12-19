@@ -13,15 +13,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::dispatch::actions::{r#move, take};
 use crate::engine::dispatch::{
-    act_agenda, cards, combat, elimination, encounter, engagement, hunters, placement, reveal,
-    set_aside, skill_test,
+    act_agenda, campaign_log, cards, combat, elimination, encounter, engagement, hunters,
+    placement, reveal, set_aside, skill_test,
 };
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
 use crate::state::{
-    CardInstanceId, DamageSource, EffectOrigin, EnemyId, InvestigatorId, LocationId, Owner,
-    SkillSubstitution, Zone,
+    CampaignNote, CardInstanceId, DamageSource, EffectOrigin, EnemyId, InvestigatorId, LocationId,
+    Owner, SkillSubstitution, Zone,
 };
 
 /// One call of a `NativeCx` exit that returns `()` or an [`EngineOutcome`],
@@ -46,6 +46,10 @@ pub enum NativeOp {
         kind: TraumaKind,
         amount: u8,
     },
+    /// [`NativeCx::record_note`](crate::engine::NativeCx::record_note).
+    RecordNote { note: CampaignNote },
+    /// [`NativeCx::cross_out_note`](crate::engine::NativeCx::cross_out_note).
+    CrossOutNote { note: CampaignNote },
     /// [`NativeCx::deal_damage_to_enemy`](crate::engine::NativeCx::deal_damage_to_enemy).
     DealDamageToEnemy {
         enemy: EnemyId,
@@ -154,6 +158,8 @@ impl NativeOp {
                 kind,
                 amount,
             } => elimination::suffer_trauma(cx, investigator, kind, amount),
+            Self::RecordNote { note } => campaign_log::record_note(cx, note),
+            Self::CrossOutNote { note } => campaign_log::cross_out_note(cx, note),
             Self::DealDamageToEnemy { enemy, amount, by } => {
                 combat::deal_damage_to_enemy(cx, enemy, amount, by);
             }

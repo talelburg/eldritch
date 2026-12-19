@@ -27,11 +27,11 @@ use crate::state::{LocationId, Phase};
 /// only once.
 ///
 /// **The three defeat causes all land on [`Status::Defeated`]**. Killed
-/// and driven insane are campaign-log states derived from accumulated trauma
+/// and driven insane are campaign states derived from accumulated trauma
 /// totals, not from how one scenario defeat happened —
 /// `glossary/Campaign_Play.md`: *"If an investigator has physical trauma equal
 /// to his or her printed health, the investigator is killed."* The cause is not
-/// lost: it rides `cause` on the event, which is the campaign log's input.
+/// lost: it rides `cause` on the event, which is what decides the trauma it owes.
 ///
 /// **Elimination, not defeat.** `glossary/Elimination.md` opens *"A player is
 /// eliminated from a scenario any time his or her investigator is defeated, **or
@@ -535,19 +535,28 @@ pub(crate) fn defeat_investigator(cx: &mut Cx, investigator: InvestigatorId) {
     apply_investigator_elimination(cx, investigator, EliminationCause::CardAbility);
 }
 
-/// `investigator` suffers `amount` trauma of `kind`: emits
+/// `investigator` suffers `amount` trauma of `kind`, whether or not they are
+/// still active: adds it to their entry in the
+/// [campaign record](crate::state::GameState::campaign_record) and emits
 /// [`Event::TraumaSuffered`]. Card-local natives (They're Getting Out 01107,
 /// Cover Up 01007) reach it as
 /// [`NativeCx::suffer_trauma`](crate::engine::NativeCx::suffer_trauma).
-///
-/// **Announced, not recorded.** Nothing persists trauma yet, and this is the
-/// one place it will be recorded. TODO(#766): record it in the campaign log.
 pub(crate) fn suffer_trauma(
     cx: &mut Cx,
     investigator: InvestigatorId,
     kind: TraumaKind,
     amount: u8,
 ) {
+    let code = &cx
+        .state
+        .investigators
+        .get(&investigator)
+        .unwrap_or_else(|| {
+            unreachable!("suffer_trauma: {investigator:?} must be seated in this game")
+        })
+        .investigator_card
+        .code;
+    cx.state.campaign_record.add_trauma(code, kind, amount);
     cx.events.push(Event::TraumaSuffered {
         investigator,
         kind,

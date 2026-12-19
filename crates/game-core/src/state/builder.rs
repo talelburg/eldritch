@@ -40,11 +40,11 @@ use crate::rng::RngState;
 use crate::scenario::ScenarioId;
 use crate::state::staged::{Reprint, Staged};
 use crate::state::{
-    Act, Agenda, CardInstanceId, ChaosBag, Continuation, ContinuationStack, Counter,
-    EncounterDrawFrame, Enemy, EnemyId, EnemyPhaseFrame, EnemyResume, FastWindowFrame,
-    FastWindowKind, GameState, HandSizeDiscard, InvestigationPhaseFrame, InvestigationResume,
-    Investigator, InvestigatorId, InvestigatorTurnFrame, Location, LocationId, MulliganFrame,
-    Phase, RoundPosition, TokenModifiers, UpkeepPhaseFrame, UpkeepResume,
+    Act, Agenda, CampaignRecord, CardInstanceId, ChaosBag, Continuation, ContinuationStack,
+    Counter, Difficulty, EncounterDrawFrame, Enemy, EnemyId, EnemyPhaseFrame, EnemyResume,
+    FastWindowFrame, FastWindowKind, GameState, HandSizeDiscard, InvestigationPhaseFrame,
+    InvestigationResume, Investigator, InvestigatorId, InvestigatorTurnFrame, Location, LocationId,
+    MulliganFrame, Phase, RoundPosition, TokenModifiers, UpkeepPhaseFrame, UpkeepResume,
 };
 
 /// Fluent builder for a [`GameState`].
@@ -83,6 +83,7 @@ pub struct GameStateBuilder {
     encounter_deck: VecDeque<CardCode>,
     encounter_discard: Vec<CardCode>,
     chaos_bag: ChaosBag,
+    campaign_record: Option<CampaignRecord>,
     token_modifiers: TokenModifiers,
     phase: Phase,
     round: u32,
@@ -135,6 +136,7 @@ impl GameStateBuilder {
             encounter_deck: VecDeque::new(),
             encounter_discard: Vec::new(),
             chaos_bag: ChaosBag::new([]),
+            campaign_record: None,
             token_modifiers: TokenModifiers::default(),
             phase: Phase::Mythos,
             round: 0,
@@ -311,6 +313,15 @@ impl GameStateBuilder {
     /// Set the chaos bag. Replaces any prior bag.
     pub fn with_chaos_bag(mut self, chaos_bag: ChaosBag) -> Self {
         self.chaos_bag = chaos_bag;
+        self
+    }
+
+    /// Set the campaign record, [`GameState::campaign_record`]. Defaults to a
+    /// new Standard campaign's, whose bag holds the game's tokens. Either way
+    /// [`build`](Self::build) adds a blank entry for each investigator who has
+    /// none.
+    pub fn with_campaign_record(mut self, record: CampaignRecord) -> Self {
+        self.campaign_record = Some(record);
         self
     }
 
@@ -727,6 +738,12 @@ impl GameStateBuilder {
         for frame in self.frames {
             continuations.push(frame);
         }
+        let mut campaign_record = self
+            .campaign_record
+            .unwrap_or_else(|| CampaignRecord::new(Difficulty::Standard, self.chaos_bag.clone()));
+        for investigator in self.investigators.values() {
+            campaign_record.add_investigator(&investigator.investigator_card.code);
+        }
         GameState {
             investigators: self.investigators,
             locations,
@@ -734,6 +751,7 @@ impl GameStateBuilder {
             starting_location: self.starting_location,
             enemies,
             chaos_bag: self.chaos_bag,
+            campaign_record,
             token_modifiers: self.token_modifiers,
             phase: self.phase,
             round: self.round,

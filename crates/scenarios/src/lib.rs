@@ -1,7 +1,8 @@
-//! Scenarios for Eldritch.
+//! Scenarios and campaigns for Eldritch.
 //!
 //! Each scenario is a Rust module exposing `setup` and
-//! `apply_resolution`. Nothing links one scenario to the next.
+//! `apply_resolution`. A [`Campaign`](campaign::Campaign) says which scenario
+//! comes next, and [`night_of_the_zealot`] is the one campaign.
 //!
 //! # Engine integration
 //!
@@ -21,6 +22,8 @@
 //!
 //! [ADR 0016]: https://github.com/talelburg/eldritch/blob/main/docs/adr/0016-a-synthetic-fixture-models-a-primitive-never-a-printed-card.md
 
+pub mod campaign;
+pub mod night_of_the_zealot;
 pub mod the_gathering;
 
 #[cfg(feature = "test-support")]

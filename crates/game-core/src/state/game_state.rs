@@ -14,8 +14,8 @@ use crate::state::continuation::{
     InFlightSkillTest, MulliganFrame,
 };
 use crate::state::{
-    CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator, InvestigatorId,
-    Location, LocationId, Phase, RoundPosition, TokenModifiers,
+    CampaignRecord, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator,
+    InvestigatorId, Location, LocationId, Phase, RoundPosition, TokenModifiers,
 };
 
 /// The full state of a scenario at a single point in time.
@@ -24,8 +24,8 @@ use crate::state::{
 /// In the event-sourced model, the canonical state is *derived* by
 /// replaying the action log; `GameState` is the materialized cache.
 ///
-/// It holds one scenario. TODO(#766): the campaign log and trauma that
-/// outlast it.
+/// It holds one scenario, and the [campaign record](Self::campaign_record)
+/// that outlasts it.
 ///
 /// Investigators and locations are stored in [`BTreeMap`]s keyed by ID
 /// rather than [`Vec`]s. This makes iteration order deterministic
@@ -69,8 +69,14 @@ pub struct GameState {
     /// All enemies currently in play, keyed by ID. Defeated enemies are
     /// removed; the map is the source of truth for "this enemy exists."
     pub enemies: BTreeMap<EnemyId, Enemy>,
-    /// The chaos bag at this scenario's difficulty.
+    /// The chaos bag this scenario draws from. The campaign's own is in the
+    /// [campaign record](Self::campaign_record).
     pub chaos_bag: ChaosBag,
+    /// What the campaign carries from one scenario to the next, with an entry
+    /// for every seated investigator. Crate-private, so that only the engine's
+    /// exits write it; read it through
+    /// [`campaign_record`](Self::campaign_record). Required on the wire.
+    pub(crate) campaign_record: CampaignRecord,
     /// Per-scenario numeric values for the four symbol tokens
     /// (Skull/Cultist/Tablet/ElderThing). Set at scenario setup,
     /// immutable for the scenario.
@@ -860,6 +866,33 @@ impl RecordedModifier {
 }
 
 impl GameState {
+    /// The campaign record: what the campaign carries from one scenario to the
+    /// next, with an entry for every seated investigator.
+    ///
+    /// A state is built with a record
+    /// ([`with_campaign_record`](crate::state::GameStateBuilder::with_campaign_record)),
+    /// and from then on only the engine's exits write it. Holding the state
+    /// mutably, as a scenario's `apply_resolution` does, isn't enough:
+    ///
+    /// ```compile_fail,E0616
+    /// # use game_core::state::{CampaignRecord, GameState};
+    /// fn replace_it(state: &mut GameState, record: CampaignRecord) {
+    ///     state.campaign_record = record;
+    /// }
+    /// ```
+    ///
+    /// ```compile_fail,E0594
+    /// # use card_dsl::card_data::CardCode;
+    /// # use game_core::state::GameState;
+    /// fn write_an_entry(state: &mut GameState, code: &CardCode) {
+    ///     state.campaign_record().investigators()[code].mental_trauma = 1;
+    /// }
+    /// ```
+    #[must_use]
+    pub fn campaign_record(&self) -> &CampaignRecord {
+        &self.campaign_record
+    }
+
     /// The skill test currently in flight, if any; `None` outside a test. Reads
     /// the topmost `Continuation::SkillTest` frame — the continuation stack is
     /// the single source of truth for "a test is mid-resolution". Topmost

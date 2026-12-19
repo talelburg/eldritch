@@ -22,8 +22,8 @@ use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::TraumaKind;
 use crate::state::{
-    CardInstanceId, Deck, EnemyId, GameState, InvestigatorId, LocationId, NativeTailFrame, Owner,
-    SkillSubstitution, UseKind, Zone,
+    CampaignNote, CardInstanceId, Deck, EnemyId, GameState, InvestigatorId, LocationId,
+    NativeTailFrame, Owner, SkillSubstitution, UseKind, Zone,
 };
 
 /// What a [`NativeEffectFn`](crate::card_registry::NativeEffectFn) gets: full
@@ -289,9 +289,9 @@ impl<'a> NativeCx<'a> {
         self.run_op(NativeOp::DefeatInvestigator { investigator });
     }
 
-    /// `investigator` suffers `amount` trauma of `kind`. Emits
-    /// [`Event::TraumaSuffered`](crate::event::Event::TraumaSuffered); nothing
-    /// records it yet. TODO(#766): record it in the campaign log.
+    /// `investigator` suffers `amount` trauma of `kind`, even once eliminated.
+    /// Adds it to their entry in the campaign record and emits
+    /// [`Event::TraumaSuffered`](crate::event::Event::TraumaSuffered).
     pub fn suffer_trauma(&mut self, investigator: InvestigatorId, kind: TraumaKind, amount: u8) {
         self.run_op(NativeOp::SufferTrauma {
             investigator,
@@ -304,6 +304,23 @@ impl<'a> NativeCx<'a> {
     /// names the investigator dealing it, if any.
     pub fn deal_damage_to_enemy(&mut self, enemy: EnemyId, amount: u8, by: Option<InvestigatorId>) {
         self.run_op(NativeOp::DealDamageToEnemy { enemy, amount, by });
+    }
+
+    // --- The campaign log ---
+
+    /// Record `note` in the campaign log. Emits
+    /// [`Event::CampaignNoteRecorded`](crate::event::Event::CampaignNoteRecorded),
+    /// or changes nothing and emits nothing when the note is already recorded.
+    pub fn record_note(&mut self, note: CampaignNote) {
+        self.run_op(NativeOp::RecordNote { note });
+    }
+
+    /// Cross `note` out of the campaign log: it stays there to be read, and no
+    /// longer counts as recorded. Emits
+    /// [`Event::CampaignNoteCrossedOut`](crate::event::Event::CampaignNoteCrossedOut),
+    /// or changes nothing and emits nothing when the note isn't recorded.
+    pub fn cross_out_note(&mut self, note: CampaignNote) {
+        self.run_op(NativeOp::CrossOutNote { note });
     }
 
     // --- Cards entering play ---

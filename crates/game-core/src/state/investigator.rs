@@ -26,7 +26,8 @@ pub struct InvestigatorId(pub u32);
 
 /// An investigator's full state during a scenario.
 ///
-/// TODO(#766): trauma carried in from the campaign log.
+/// TODO(#1659): the damage and horror they start with from the trauma in their
+/// entry in the [campaign record](crate::state::GameState::campaign_record).
 ///
 /// # Invariants
 ///
@@ -298,14 +299,15 @@ pub struct Capacity {
 /// [`EliminationCause`] on [`Event::InvestigatorEliminated`] rather than
 /// fragmenting this enum.
 ///
-/// **Killed and driven insane are not on this axis.** They are campaign-log
-/// states derived from accumulated trauma totals against *printed*
+/// **Killed and driven insane are not on this axis.** They are
+/// [`InvestigatorFate`](crate::state::InvestigatorFate) in the campaign record,
+/// derived from accumulated trauma totals against *printed*
 /// health/sanity — `glossary/Campaign_Play.md`: *"If an investigator has
 /// physical trauma equal to his or her printed health, the investigator is
 /// **killed**."* An investigator defeated by damage at zero prior trauma is
 /// defeated and owes 1 physical trauma; they are not killed. The derivation
-/// belongs to the campaign log, which reads the recorded totals — not
-/// to the defeat that ended the scenario. TODO(#766): the campaign log.
+/// reads the recorded totals, not the defeat that ended the scenario.
+/// TODO(#766): derive it.
 ///
 /// Nor does the corpus ask for it. Cards read *eliminated* (33 cards, e.g.
 /// Threads of Time 04315) and *undefeated* (38, e.g. All In 02068 *"If each
@@ -328,7 +330,7 @@ pub enum Status {
     /// `glossary/Resign.md`: *"When an investigator resigns, the investigator
     /// is eliminated by resignation … An investigator who resigns is not
     /// considered to have been defeated."* So this is the one non-`Active`
-    /// status that carries no defeat, and the campaign log reads that
+    /// status that carries no defeat, and the campaign needs that
     /// distinction — trauma is owed for defeat, not for walking out.
     Resigned,
     /// Investigator was defeated — however it happened.
@@ -350,7 +352,7 @@ pub enum Status {
 }
 
 /// Why an investigator was eliminated from the scenario. Carried on
-/// [`Event::InvestigatorEliminated`] so consumers (campaign log,
+/// [`Event::InvestigatorEliminated`] so consumers (the campaign record's trauma,
 /// after-elimination triggers) know the cause without re-reading state.
 ///
 /// Three of the four causes are defeats; [`Resigned`](Self::Resigned) is not

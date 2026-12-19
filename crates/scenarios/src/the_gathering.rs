@@ -1,5 +1,4 @@
-//! The Gathering (Night of the Zealot, scenario 1): its setup, its chaos bag,
-//! and the symbol tokens of its reference card, 01104.
+//! The Gathering (Night of the Zealot, scenario 1): its setup and the symbol tokens of its reference card, 01104.
 //!
 //! `setup()` builds the **Act-1 board**. Only the Study (01111) is in play,
 //! and the scenario setup (`seat_and_open`) seats the investigators there, at
@@ -8,7 +7,9 @@
 //! Forced on-advance reverse, which also places each investigator in the
 //! Hallway and removes the Study. Their connections come from [`LAYOUT`],
 //! wired as each room enters. The agenda doom and act clue thresholds are read
-//! from the corpus, and the chaos bag is the verified Standard bag.
+//! from the corpus, and the chaos bag is the campaign's Standard one
+//! ([`night_of_the_zealot`]). It starts a new campaign record. TODO(#1659): take
+//! the campaign's own.
 //!
 //! `resolve_symbol` implements 01104's Easy / Standard face. Its doc carries
 //! the Hard / Expert face, which waits on difficulty selection.
@@ -21,8 +22,8 @@
 //! 01107's reverse branches on the current act, and 01110's offers its choice
 //! to the lead investigator.
 //!
-//! TODO(#766): apply what each ending means. The trauma, the campaign log, and
-//! Lita Chantler at R1 are campaign machinery, and the cards record each gap.
+//! TODO(#766): apply what each ending means. The notes, the trauma, the
+//! experience and Lita Chantler are the resolutions' to record.
 
 use card_dsl::card_data::{CardCode, CardKind};
 use card_dsl::dsl::{self, IntExpr, InvestigatorTarget, TokenOutcome};
@@ -35,7 +36,11 @@ use cards::impls::{
 };
 use game_core::event::Event;
 use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioId, ScenarioModule, SymbolCtx};
-use game_core::state::{Act, Agenda, ChaosBag, ChaosToken, GameState, GameStateBuilder};
+use game_core::state::{
+    Act, Agenda, CampaignRecord, ChaosBag, ChaosToken, Difficulty, GameState, GameStateBuilder,
+};
+
+use crate::night_of_the_zealot;
 
 /// The encounter-deck card codes for The Gathering, grouped by the six
 /// encounter sets the campaign guide gathers (Night of the Zealot guide
@@ -89,32 +94,6 @@ fn encounter_quantity(code: &CardCode) -> u8 {
 
 /// String id used to look this module up in [`crate::REGISTRY`].
 pub const ID: &str = "the-gathering";
-
-/// The verified Standard-difficulty Night of the Zealot chaos bag (16
-/// tokens). Source: `data/campaign-guides/night-of-the-zealot/campaign_setup.md`,
-/// Campaign Setup step 4, "Assemble the campaign chaos bag", Standard: *"+1,
-/// 0, 0, –1, –1, –1, –2, –2, –3, –4, \[skull\], \[skull\], \[cultist\], \[tablet\],
-/// \[auto_fail\], \[elder_sign\]."*
-fn standard_chaos_bag() -> ChaosBag {
-    ChaosBag::new([
-        ChaosToken::Numeric(1),
-        ChaosToken::Numeric(0),
-        ChaosToken::Numeric(0),
-        ChaosToken::Numeric(-1),
-        ChaosToken::Numeric(-1),
-        ChaosToken::Numeric(-1),
-        ChaosToken::Numeric(-2),
-        ChaosToken::Numeric(-2),
-        ChaosToken::Numeric(-3),
-        ChaosToken::Numeric(-4),
-        ChaosToken::Skull,
-        ChaosToken::Skull,
-        ChaosToken::Cultist,
-        ChaosToken::Tablet,
-        ChaosToken::AutoFail,
-        ChaosToken::ElderSign,
-    ])
-}
 
 /// Number of Ghoul-trait enemies at the testing investigator's location.
 fn ghoul_count_at_investigator_location(cx: &SymbolCtx) -> u8 {
@@ -197,7 +176,8 @@ pub const LAYOUT: LocationLayout = &[
 ///
 /// The state holds the Study in play (isolated), the four set-aside rooms
 /// (Hallway/Attic/Cellar/Parlor, by code), the set-aside Ghoul Priest, the
-/// act/agenda decks, the Standard chaos bag, and `starting_location`. The
+/// act/agenda decks, the Standard chaos bag, a new campaign record with the same
+/// bag, and `starting_location`. The
 /// investigators are seated via `seat_and_open` at scenario setup.
 ///
 /// # Panics
@@ -206,8 +186,15 @@ pub const LAYOUT: LocationLayout = &[
 /// the card corpus — a build-time invariant (the scenario and the pinned
 /// snapshot ship together).
 pub fn setup() -> GameState {
+    let bag = ChaosBag::new(
+        night_of_the_zealot::CAMPAIGN
+            .standard_chaos_bag
+            .iter()
+            .copied(),
+    );
     let mut state = GameStateBuilder::new()
-        .with_chaos_bag(standard_chaos_bag())
+        .with_chaos_bag(bag.clone())
+        .with_campaign_record(CampaignRecord::new(Difficulty::Standard, bag))
         .with_scenario_id(ScenarioId::new(ID))
         .build();
 
@@ -291,7 +278,7 @@ pub fn setup() -> GameState {
 }
 
 /// A no-op: no ending records anything yet. TODO(#766): apply the
-/// resolutions' trauma, campaign log and Lita Chantler.
+/// resolutions' notes, trauma, experience and Lita Chantler.
 pub fn apply_resolution(_ending: ScenarioEnding, _state: &mut GameState, _events: &mut Vec<Event>) {
 }
 
@@ -308,6 +295,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use card_dsl::card_data::ClueValue;
+    use cards::impls::{daisy_walker, roland_banks};
+    use game_core::action::RosterEntry;
+    use game_core::engine;
+    use game_core::state::InvestigatorRecord;
 
     use super::*;
 
@@ -480,6 +471,36 @@ mod tests {
         tokens.sort_by_key(|t| format!("{t:?}"));
         expected.sort_by_key(|t| format!("{t:?}"));
         assert_eq!(tokens, expected, "Standard NotZ bag is 16 tokens");
+    }
+
+    /// The campaign's bag and the game's are two bags with the same tokens.
+    #[test]
+    fn setup_starts_a_standard_campaign_with_the_games_tokens() {
+        let s = setup();
+        let record = s.campaign_record();
+        assert_eq!(record.difficulty(), Difficulty::Standard);
+        assert_eq!(record.chaos_bag(), &s.chaos_bag);
+        assert!(record.log().notes().is_empty());
+        assert!(record.log().lists().is_empty());
+        assert!(record.investigators().is_empty(), "setup() seats no one");
+    }
+
+    #[test]
+    fn seating_gives_each_investigator_a_blank_entry() {
+        let roster = [roland_banks::CODE, daisy_walker::CODE].map(|investigator| RosterEntry {
+            investigator,
+            deck: vec![],
+            random_basic_weaknesses: 0,
+        });
+        let seated = engine::seat_and_open(setup(), &roster, 0, crate::TEST_REGISTRIES).state;
+        let blank = InvestigatorRecord::default();
+        assert_eq!(
+            seated.campaign_record().investigators(),
+            &BTreeMap::from([
+                (roland_banks::CODE, blank.clone()),
+                (daisy_walker::CODE, blank)
+            ]),
+        );
     }
 
     /// The encounter deck is the six gathered sets' enemy/treachery cards

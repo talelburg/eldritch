@@ -69,8 +69,8 @@
 //! # Module gap
 //!
 //! **What each ending *means* is not modelled.** Both branches end the scenario
-//! at their printed point and nothing else: the trauma, the campaign log, and
-//! the Lita Chantler card earned at R1 are campaign machinery, which is why
+//! at their printed point and nothing else: the trauma, the campaign notes and
+//! the Lita Chantler card earned at R1 are the resolution's, and
 //! `apply_resolution` is a stub. TODO(#766): record what each resolution
 //! awards. The board tells the two apart today — ADR 0012 put the win/loss
 //! projection at the display boundary, so the banner reads *"Scenario ended —

@@ -9,6 +9,7 @@ mod action_designator_aoo;
 mod activate_ability;
 mod auto_resolve;
 mod board_stagers;
+mod campaign_record;
 mod cancellable_reveal;
 mod cannot_leave_play;
 mod choose_one_dead_modes;

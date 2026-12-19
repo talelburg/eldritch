@@ -7,6 +7,7 @@
 
 pub mod ability_source;
 pub mod builder;
+pub mod campaign;
 pub mod card;
 pub mod chaos_bag;
 pub mod continuation;
@@ -21,6 +22,10 @@ pub(crate) mod staged;
 
 pub use ability_source::{AbilityAddress, AbilitySource};
 pub use builder::GameStateBuilder;
+pub use campaign::{
+    CampaignListName, CampaignLog, CampaignNote, CampaignRecord, Difficulty, InvestigatorFate,
+    InvestigatorRecord, LoggedList, LoggedNote,
+};
 pub use card::{
     AbilityUsageRecord, CardInPlay, CardInstanceId, Deck, DeckIndex, DiscardIndex, DiscardPile,
     Owner, UsageClock, UseKind, Zone,
