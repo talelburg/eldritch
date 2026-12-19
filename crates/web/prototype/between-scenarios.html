@@ -198,11 +198,12 @@ function pageD(){
     <div class="row" style="justify-content:flex-end;max-width:21rem">${seatCtl(i)} ${controls(i)}</div></div>`).join('')}
    <div class="irow" style="display:block;border-style:dashed"><div class="row"><b>Add an investigator</b><span class="sm mut">Not used yet: ${pool()}</span><span class="right"></span><button onclick="go('deck')">Import a deck…</button></div></div></div></main>`;
 }
+let dt='log';
 function histD(){
-  return `<div class="drawer"><div class="row"><h2>Campaign log</h2><span class="right"></span><button onclick="go('log')">Close</button></div>
-   ${st.notes.length?`<h3 style="margin-top:.6rem">Campaign notes</h3>${notes()}`:''}
-   <h3 style="margin-top:.8rem">Investigators</h3>${st.party.map(i=>`<p><b>${i.name}</b>${i.state==='killed'?' <span class="bad">killed</span>':''}${trauma(i)!=='None'?`, ${trauma(i)} trauma`:''}${st.lita===i.code?', Lita Chantler':''}</p>`).join('')}
-   <h3 style="margin-top:.8rem">History</h3>${st.r?`<p><b>The Gathering: Resolution ${st.r}</b></p><ul class="sm">${SUM().map(l=>`<li>${l}</li>`).join('')}</ul>`:''}<p><b>Campaign began</b></p><div class="row">${st.party.filter(i=>!i.joined).map(i=>`${thumb(WK[i.weak])}<span class="sm">${i.name}<br>drew ${i.weak}</span>`).join('')}</div></div>`;
+  const tb=(k,n)=>`<button class="${dt===k?'main':''}" onclick="dt='${k}';draw()">${n}</button>`;
+  return `<div class="drawer"><div class="row">${tb('log','Log')}${tb('hist','History')}<span class="right"></span><button onclick="go('log')">Close</button></div>
+   ${dt==='log'?`${st.notes.length?`<h3 style="margin-top:.6rem">Campaign notes</h3>${notes()}`:''}
+   <h3 style="margin-top:.8rem">Investigators</h3>${st.party.map(i=>`<p><b>${i.name}</b>${i.state==='killed'?' <span class="bad">killed</span>':''}${trauma(i)!=='None'?`, ${trauma(i)} trauma`:''}${st.lita===i.code?', Lita Chantler':''}</p>`).join('')}`:`${st.r?`<p><b>The Gathering: Resolution ${st.r}</b></p><ul class="sm">${SUM().map(l=>`<li>${l}</li>`).join('')}</ul><button class="link" onclick="go('read')">Read the resolution</button>`:''}<p><b>Campaign began</b></p><div class="row">${st.party.filter(i=>!i.joined).map(i=>`${thumb(WK[i.weak])}<span class="sm">${i.name}<br>drew ${i.weak}</span>`).join('')}</div>`}</div>`;
 }
 /* ---------- dialogs ---------- */
 let dk='ok';
@@ -259,7 +260,7 @@ function go(a,x){const i=st.party.find(i=>i.code===x);
   if(a==='lita')st.lita=x; if(a==='lead')st.lead=x; if(a==='step')st.step=x; if(a==='read'||a==='deck')st.dlg=a; if(a==='close')st.dlg=null;
   if(a==='page'){s=2;reset();} if(a==='start'){s=7;const p=st;reset();st.party=p.party;st.lead=p.lead;}
   if(a==='keep'){st.kept=true;draw();setTimeout(()=>{if(s===7&&st.kept){s=8;draw();}},1400);return;}
-  if(a==='board'){s=9;reset();st.log=false;} if(a==='peek'){st.peek=true;} if(a==='intro')st.dlg='intro'; if(a==='log')st.log=!st.log; draw();}
+  if(a==='board'){s=9;reset();st.log=false;} if(a==='peek'){st.peek=true;} if(a==='intro')st.dlg='intro'; if(a==='log'){st.log=!st.log;dt='log';} draw();}
 function draw(){
   const pg={A:pageA,B:pageB,C:pageC,D:pageD}[v];
   let h=s===1?ends():s===7?mull():s===8?introS():s===9?logS():pg();
