@@ -3,6 +3,8 @@
 //! The tests of a module's resolution live in
 //! `tests/integration/resolution_module.rs`, which names its own.
 
+use std::slice;
+
 use card_dsl::dsl;
 
 use super::*;
@@ -95,7 +97,7 @@ fn a_cards_adjustment_made_during_the_game_is_counted_under_its_name() {
         amount: 3,
     };
     let earned = &session.state().scenario_result().experience()[&INV];
-    assert_eq!(earned.lines, [line.clone()]);
+    assert_eq!(earned.lines, slice::from_ref(&line));
     assert_eq!(earned.total, 0, "not counted yet");
 
     let result = session.take(&ADVANCE_ACT).finish();

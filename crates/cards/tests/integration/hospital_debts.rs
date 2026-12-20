@@ -19,11 +19,11 @@
 //! player-specific, so another investigator will trigger the ability even if
 //! you have already triggered it this round."*
 //!
-//! Ruling on the Forced (same page):
+//! Ruling on the Forced (<https://arkhamdb.com/card/01011>):
 //! > If "Skids" is eliminated (by being defeated or taking a **resign** action)
 //! > while Hospital Debts is in play, Hospital Debts' **Forced** effect
-//! > triggers, as per the FAQ [V1.0, section 'Rulebook errata', topic
-//! > "Elimination"].
+//! > triggers, as per the FAQ \[V1.0, section 'Rulebook errata', topic
+//! > "Elimination"\].
 
 use card_dsl::dsl::EventTiming;
 use cards::impls::{attic, dissonant_voices, hospital_debts, parlor};
