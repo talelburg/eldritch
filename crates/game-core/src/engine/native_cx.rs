@@ -293,6 +293,15 @@ impl<'a, K> ExitCx<'a, K> {
         outcome
     }
 
+    /// [`run_op`](Self::run_op) for an op that can't be refused: a setup-only or
+    /// resolution-only exit's, which panics on what it can't do.
+    pub(in crate::engine) fn run_infallible_op(&mut self, op: NativeOp) {
+        match self.run_op(op) {
+            EngineOutcome::Done => {}
+            outcome => unreachable!("run_infallible_op: the op must return Done, got {outcome:?}"),
+        }
+    }
+
     /// Start the deferral if an exit has pushed a frame that leaves work
     /// pending.
     fn note_deferral(&mut self) {

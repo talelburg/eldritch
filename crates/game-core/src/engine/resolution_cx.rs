@@ -4,10 +4,9 @@
 use card_dsl::card_data::CardCode;
 use serde::{Deserialize, Serialize};
 
-use crate::engine::dispatch::{elimination, experience};
+use crate::engine::dispatch::{cursor, elimination, experience};
 use crate::engine::native_cx::ExitCx;
 use crate::engine::native_op::NativeOp;
-use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::state::{AdjustmentSource, InvestigatorFate, InvestigatorId, Offer};
 
@@ -116,7 +115,10 @@ impl ResolutionCx<'_> {
     ///
     /// Panics if `investigator` is not seated in this game.
     pub fn offer_card(&mut self, card: CardCode, investigator: Option<InvestigatorId>) {
-        self.run_resolution_op(ResolutionOp::OfferCard(Offer { card, investigator }));
+        self.run_infallible_op(NativeOp::Resolution(ResolutionOp::OfferCard(Offer {
+            card,
+            investigator,
+        })));
     }
 
     /// Kill `investigator`: sets that in their entry in the
@@ -129,7 +131,9 @@ impl ResolutionCx<'_> {
     ///
     /// Panics if `investigator` is not seated in this game.
     pub fn kill_investigator(&mut self, investigator: InvestigatorId) {
-        self.run_resolution_op(ResolutionOp::KillInvestigator { investigator });
+        self.run_infallible_op(NativeOp::Resolution(ResolutionOp::KillInvestigator {
+            investigator,
+        }));
     }
 
     /// Adjust the experience `investigator` earns from this scenario by
@@ -143,19 +147,10 @@ impl ResolutionCx<'_> {
     ///
     /// Panics if `investigator` is not seated in this game.
     pub fn adjust_experience(&mut self, investigator: InvestigatorId, amount: i8) {
-        self.run_resolution_op(ResolutionOp::AdjustExperience {
+        self.run_infallible_op(NativeOp::Resolution(ResolutionOp::AdjustExperience {
             investigator,
             amount,
-        });
-    }
-
-    /// Run or defer `op`, which only ever comes back `Done`.
-    fn run_resolution_op(&mut self, op: ResolutionOp) {
-        let outcome = self.run_op(NativeOp::Resolution(op));
-        debug_assert!(
-            matches!(outcome, EngineOutcome::Done),
-            "run_resolution_op: a resolution-only op returns Done, got {outcome:?}"
-        );
+        }));
     }
 }
 
@@ -200,9 +195,7 @@ impl ResolutionOp {
 /// Keep `offer` in the scenario result.
 fn offer_card(cx: &mut Cx, offer: Offer) {
     if let Some(investigator) = offer.investigator {
-        if !cx.state.investigators.contains_key(&investigator) {
-            unreachable!("offer_card: {investigator:?} must be seated in this game");
-        }
+        cursor::expect_seated(&cx.state.investigators, investigator, "offer_card");
     }
     cx.state.scenario_result.add_offer(offer);
 }

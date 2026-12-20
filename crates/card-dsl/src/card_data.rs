@@ -722,8 +722,9 @@ impl CardMetadata {
         )
     }
 
-    /// The printed Victory X. Only an enemy, a location and an act carry one;
-    /// everything else is `None`.
+    /// The printed Victory X, as far as the card's [`kind`](Self::kind) records
+    /// it: only [`CardKind::Enemy`], [`CardKind::Location`] and [`CardKind::Act`]
+    /// do. Any other cardtype is `None`, whatever it prints.
     #[must_use]
     pub fn victory(&self) -> Option<u8> {
         match self.kind {

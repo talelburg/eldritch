@@ -601,13 +601,7 @@ pub(crate) fn suffer_trauma(
     kind: TraumaKind,
     amount: u8,
 ) {
-    let sufferer = cx
-        .state
-        .investigators
-        .get(&investigator)
-        .unwrap_or_else(|| {
-            unreachable!("suffer_trauma: {investigator:?} must be seated in this game")
-        });
+    let sufferer = cursor::expect_seated(&cx.state.investigators, investigator, "suffer_trauma");
     let (printed, fate) = match kind {
         TraumaKind::Physical => (sufferer.max_health(cx.cards), InvestigatorFate::Killed),
         TraumaKind::Mental => (sufferer.max_sanity(cx.cards), InvestigatorFate::Insane),
@@ -626,7 +620,7 @@ pub(crate) fn suffer_trauma(
     }
 }
 
-/// Set `investigator`'s `fate` in the
+/// Set `investigator`'s `fate`, killed or insane, in the
 /// [campaign record](crate::state::GameState::campaign_record) and emit
 /// [`Event::InvestigatorFateSet`]. Once killed or insane they stay as they are,
 /// so for such an investigator this changes and announces nothing.
@@ -636,13 +630,11 @@ pub(crate) fn suffer_trauma(
 /// [`ResolutionCx::kill_investigator`](crate::engine::ResolutionCx::kill_investigator),
 /// which adds no trauma.
 pub(crate) fn set_fate(cx: &mut Cx, investigator: InvestigatorId, fate: InvestigatorFate) {
-    let code = &cx
-        .state
-        .investigators
-        .get(&investigator)
-        .unwrap_or_else(|| unreachable!("set_fate: {investigator:?} must be seated in this game"))
-        .investigator_card
-        .code;
+    if fate == InvestigatorFate::Alive {
+        unreachable!("set_fate: a fate is only ever set to Killed or Insane");
+    }
+    let seated = cursor::expect_seated(&cx.state.investigators, investigator, "set_fate");
+    let code = &seated.investigator_card.code;
     if cx.state.campaign_record.set_fate(code, fate) {
         cx.events
             .push(Event::InvestigatorFateSet { investigator, fate });
@@ -680,7 +672,7 @@ pub(crate) fn resign_investigator(cx: &mut Cx, investigator: InvestigatorId) {
 }
 
 /// Emit [`Event::AllInvestigatorsEliminated`] when no `Active`
-/// investigator remains — Rules Reference p.10 Elimination step 6,
+/// investigator remains — `glossary/Elimination.md` step 6,
 /// *"If there are no remaining players, the scenario ends."*
 ///
 /// The question is *remaining*, not *defeated*: an investigator who resigned is
@@ -707,7 +699,7 @@ pub(crate) fn resign_investigator(cx: &mut Cx, investigator: InvestigatorId) {
 /// Mutates `state` via the scenario-ending latch (below): on the no-active-
 /// investigator transition it requests
 /// [`ScenarioEnding::NoResolution`](crate::scenario::ScenarioEnding::NoResolution)
-/// per Rules Reference p.10 step 6 — the scenario ended without reaching a
+/// per `glossary/Elimination.md` step 6 — the scenario ended without reaching a
 /// resolution point, which is not the same thing as losing it. The frame that
 /// latch pushes emits [`Event::ScenarioResolved`] and runs the scenario's
 /// resolution once everything under way has resolved.
@@ -722,7 +714,7 @@ pub(super) fn check_all_eliminated(cx: &mut Cx) {
     // was nobody in the scenario in the first place.
     if !any_active && !cx.state.investigators.is_empty() {
         cx.events.push(Event::AllInvestigatorsEliminated);
-        // Rules Reference p.10 step 6: "If there are no remaining players,
+        // `glossary/Elimination.md` step 6: "If there are no remaining players,
         // the scenario ends. Refer to 'no resolution was reached' entry
         // for that scenario in the campaign guide." That is the third
         // ending, not a loss: in campaign play the players "proceed to the

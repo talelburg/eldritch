@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
+use card_dsl::card_data::{CardCode, CardMetadata};
 use cards::codes;
 use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
@@ -341,10 +341,7 @@ fn location_popover(
     let text = meta
         .and_then(|m| m.text.as_deref())
         .map(|t| card::render_segments(card::parse_card_text(t)));
-    let victory = meta.and_then(|m| match &m.kind {
-        CardKind::Location { victory, .. } => *victory,
-        _ => None,
-    });
+    let victory = meta.and_then(CardMetadata::victory);
     view! {
         <div class="popover-title">
             {name.to_owned()}

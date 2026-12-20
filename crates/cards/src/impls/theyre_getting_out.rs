@@ -61,7 +61,7 @@
 //! the next investigator.
 //!
 //! **The ending is reached by the rules' route, not latched.** Each defeat runs
-//! Rules Reference p.10 Elimination, and step 6 — *"If there are no remaining
+//! Elimination (`glossary/Elimination.md`), whose step 6 — *"If there are no remaining
 //! players, the scenario ends. Refer to "no resolution was reached" entry for
 //! that scenario in the campaign guide."* — is what produces
 //! [`ScenarioEnding::NoResolution`](game_core::scenario::ScenarioEnding::NoResolution).
@@ -74,12 +74,12 @@
 //! that the trauma announcement fires only for someone this card actually
 //! defeated.
 //!
-//! **A defeat by a card ability is neither killed nor driven insane.**
+//! **The defeat itself neither kills nor drives insane.**
 //! `glossary/Defeat.md`: *"An investigator might also be defeated by a card
 //! ability."* The same entry makes killed and insane consequences of **trauma**
 //! — *"Taking trauma may cause an investigator to be killed or driven insane"* —
-//! and these investigators take one physical trauma, the first step on that
-//! track rather than its end. So the defeat carries
+//! so whether one of these investigators is killed is decided by their recorded
+//! total, once this card's 1 physical trauma is added to it. The defeat carries
 //! [`game_core::state::EliminationCause::CardAbility`] and leaves
 //! [`game_core::state::Status::Defeated`], both distinct from the damage
 //! and horror values.

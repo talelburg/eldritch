@@ -28,8 +28,8 @@ use game_core::state::{
     Offer, Phase, Status,
 };
 use game_core::test_support::{
-    act, enemy, location, roster_entry, seat, seed_engagement, start_keeping_hands, terminal_code,
-    Printed, Seat, TestSession,
+    enemy, location, roster_entry, seat, seed_engagement, start_keeping_hands, Printed, Seat,
+    TestSession,
 };
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 use scenarios::the_gathering;
@@ -688,16 +688,13 @@ fn table_reaching(
     lead: InvestigatorId,
     seats: impl IntoIterator<Item = Seat<Printed>>,
 ) -> TestSession {
-    let board = GameStateBuilder::new()
-        .with_registries(scenarios::TEST_REGISTRIES)
-        .with_location(location(1).as_card(attic::CODE))
-        .with_scenario_id(ScenarioId::new(the_gathering::ID))
-        .with_act_deck([act(terminal_code(reached), 1)]);
+    const ATTIC: LocationId = LocationId(1);
+    let board =
+        common::terminal_act_board(reached).with_location(location(ATTIC).as_card(attic::CODE));
     let mut state = seats
         .into_iter()
         .fold(board, GameStateBuilder::with_seat)
         .with_lead(lead)
-        .open_turn(INV)
         .build();
     state.victory_display.push(codes::GHOUL_PRIEST);
     TestSession::new(state, scenarios::TEST_REGISTRIES)
@@ -986,13 +983,7 @@ fn lita_is_offered_to_whoever_led_when_the_terminal_agenda_defeated_both() {
 /// fourth, so a synthetic terminal act does.
 #[test]
 fn a_resolution_the_guide_does_not_print_is_rejected() {
-    let reason = GameStateBuilder::new()
-        .with_registries(scenarios::TEST_REGISTRIES)
-        .with_seat(seat(1).clues(1))
-        .with_scenario_id(ScenarioId::new(the_gathering::ID))
-        .with_act_deck([act(terminal_code(4), 1)])
-        .open_turn(INV)
-        .session()
+    let reason = table_reaching(4, INV, [roland()])
         .assert_rejects(|session| session.take(&TurnAction::AdvanceAct { investigator: INV }));
 
     assert!(

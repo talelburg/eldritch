@@ -4,7 +4,24 @@
 //! These are pure lookup functions with no side effects; they call only into
 //! `crate::state` / `card_dsl::dsl` and are called by multiple dispatch handlers.
 
-use crate::state::{GameState, InvestigatorId, InvestigatorTurnFrame, LocationId, Phase, Status};
+use std::collections::BTreeMap;
+
+use crate::state::{
+    GameState, Investigator, InvestigatorId, InvestigatorTurnFrame, LocationId, Phase, Status,
+};
+
+/// The seated investigator `id`, whom `caller` is only ever handed seated. It
+/// takes [`GameState::investigators`] alone, so the rest of the state can be
+/// written while the answer is held.
+pub(crate) fn expect_seated<'a>(
+    investigators: &'a BTreeMap<InvestigatorId, Investigator>,
+    id: InvestigatorId,
+    caller: &str,
+) -> &'a Investigator {
+    investigators
+        .get(&id)
+        .unwrap_or_else(|| unreachable!("{caller}: {id:?} must be seated in this game"))
+}
 
 /// Investigators (Active, on the map) at `loc`, in [`player_order`], so a
 /// prey tie's candidate list starts at the lead.

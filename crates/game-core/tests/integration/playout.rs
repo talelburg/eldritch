@@ -24,6 +24,8 @@ use game_core::test_support::{
 
 const INV: InvestigatorId = InvestigatorId(1);
 
+const HERE: LocationId = LocationId(10);
+
 /// An agenda whose Forced ability, at the end of the Enemy phase, runs a
 /// native that rejects whatever the board.
 const REJECTING_AGENDA: &str = "_po_rejecting_agenda";
@@ -195,7 +197,7 @@ fn a_game_that_reaches_a_resolution_is_reported_resolved() {
 #[test]
 fn a_game_whose_resolution_pauses_is_reported_resolved() {
     let state = open_turn_of(seat(1).in_play([SOAKER]), agenda(terminal_code(2), 1))
-        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .with_location(location(HERE).as_card(VICTORY_LOCATION))
         .with_scenario_id(ScenarioId::new(PAUSES))
         .build();
 

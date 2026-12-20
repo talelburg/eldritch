@@ -1,10 +1,12 @@
 //! A scenario's resolution, run by the engine as the scenario's last step.
 //!
-//! Each test ends a synthetic scenario, by advancing a terminal act whose
-//! reverse latches `Resolution(1)`, and reads what its resolution left. Each
+//! Each test ends a synthetic scenario and reads what its resolution left. Most
+//! advance a terminal act whose reverse latches `Resolution(1)`; the tests of who
+//! led last eliminate everyone instead, which latches `NoResolution`. Each
 //! scenario here has one resolution function, named after it. The `_rm_*` cards
-//! are probes: a location worth a victory point, an ally that can take damage,
-//! and an asset that answers to horror.
+//! are probes: a location worth a victory point, an ally that can take damage, an
+//! asset that answers to horror, a treachery that deals lethal damage, and story
+//! assets to offer.
 
 use std::sync::LazyLock;
 
@@ -40,28 +42,24 @@ const OTHER: InvestigatorId = InvestigatorId(2);
 /// A third investigator, for a test that seats one.
 const THIRD: InvestigatorId = InvestigatorId(3);
 
+/// Where a test puts a [`VICTORY_LOCATION`] with no clues on it.
+const CLEARED: LocationId = LocationId(10);
+
+/// Where a test puts one that still holds a clue.
+const CLUED: LocationId = LocationId(11);
+
 const ADVANCE_ACT: TurnAction = TurnAction::AdvanceAct { investigator: INV };
 
-/// The scenario whose resolution is [`notes`].
+// The scenarios. [`SCENARIOS`] pairs each with its resolution.
 const NOTES: &str = "notes";
-/// The scenario whose resolution is [`harm_then_notes`].
 const HARM_THEN_NOTES: &str = "harm-then-notes";
-/// The scenario whose resolution is [`reads_past_pending_work`].
 const READS_PAST_PENDING_WORK: &str = "reads-past-pending-work";
-/// The scenario whose resolution is [`asks_for_input`].
 const ASKS_FOR_INPUT: &str = "asks-for-input";
-
-/// The scenario whose resolution is [`adjusts`].
 const ADJUSTS: &str = "adjusts";
-/// The scenario whose resolution is [`penalizes`].
 const PENALIZES: &str = "penalizes";
-/// The scenario whose resolution is [`harm_then_bonus`].
 const HARM_THEN_BONUS: &str = "harm-then-bonus";
-/// The scenario whose resolution is [`offers`].
 const OFFERS: &str = "offers";
-/// The scenario whose resolution is [`harm_then_offer`].
 const HARM_THEN_OFFER: &str = "harm-then-offer";
-/// The scenario whose resolution is [`kills`].
 const KILLS: &str = "kills";
 /// A scenario no module answers to.
 const NO_MODULE: &str = "no-module";
@@ -180,31 +178,23 @@ const fn module(
     }
 }
 
-static NOTES_MODULE: ScenarioModule = module(notes);
-static HARM_THEN_NOTES_MODULE: ScenarioModule = module(harm_then_notes);
-static ADJUSTS_MODULE: ScenarioModule = module(adjusts);
-static PENALIZES_MODULE: ScenarioModule = module(penalizes);
-static HARM_THEN_BONUS_MODULE: ScenarioModule = module(harm_then_bonus);
-static OFFERS_MODULE: ScenarioModule = module(offers);
-static HARM_THEN_OFFER_MODULE: ScenarioModule = module(harm_then_offer);
-static KILLS_MODULE: ScenarioModule = module(kills);
-static READS_PAST_PENDING_WORK_MODULE: ScenarioModule = module(reads_past_pending_work);
-static ASKS_FOR_INPUT_MODULE: ScenarioModule = module(asks_for_input);
+/// Each scenario and its module.
+static SCENARIOS: [(&str, ScenarioModule); 10] = [
+    (NOTES, module(notes)),
+    (HARM_THEN_NOTES, module(harm_then_notes)),
+    (ADJUSTS, module(adjusts)),
+    (PENALIZES, module(penalizes)),
+    (HARM_THEN_BONUS, module(harm_then_bonus)),
+    (OFFERS, module(offers)),
+    (HARM_THEN_OFFER, module(harm_then_offer)),
+    (KILLS, module(kills)),
+    (READS_PAST_PENDING_WORK, module(reads_past_pending_work)),
+    (ASKS_FOR_INPUT, module(asks_for_input)),
+];
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
-    match id.as_str() {
-        NOTES => Some(&NOTES_MODULE),
-        HARM_THEN_NOTES => Some(&HARM_THEN_NOTES_MODULE),
-        ADJUSTS => Some(&ADJUSTS_MODULE),
-        PENALIZES => Some(&PENALIZES_MODULE),
-        HARM_THEN_BONUS => Some(&HARM_THEN_BONUS_MODULE),
-        OFFERS => Some(&OFFERS_MODULE),
-        HARM_THEN_OFFER => Some(&HARM_THEN_OFFER_MODULE),
-        KILLS => Some(&KILLS_MODULE),
-        READS_PAST_PENDING_WORK => Some(&READS_PAST_PENDING_WORK_MODULE),
-        ASKS_FOR_INPUT => Some(&ASKS_FOR_INPUT_MODULE),
-        _ => None,
-    }
+    let (_, module) = SCENARIOS.iter().find(|(known, _)| *known == id.as_str())?;
+    Some(module)
 }
 
 fn asset(code: CardCode, health: Option<u8>) -> CardMetadata {
@@ -402,7 +392,7 @@ fn resolution_places_no_victory_without_qualifying_locations() {
 #[test]
 fn the_ending_is_announced_then_victory_locations_are_placed_then_the_resolution_runs() {
     let session = terminal_act_board(NOTES, seat(1).clues(1))
-        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .with_location(location(CLEARED).as_card(VICTORY_LOCATION))
         .session()
         .take(&ADVANCE_ACT);
 
@@ -517,8 +507,8 @@ const fn by_the_resolution(amount: i8) -> ExperienceLine {
 #[test]
 fn a_cleared_victory_location_is_counted_as_experience_and_one_with_clues_is_not() {
     let ended = terminal_act_board(NOTES, seat(1).clues(1))
-        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
-        .with_location(location(LocationId(11)).as_card(VICTORY_LOCATION).clues(1))
+        .with_location(location(CLEARED).as_card(VICTORY_LOCATION))
+        .with_location(location(CLUED).as_card(VICTORY_LOCATION).clues(1))
         .session()
         .take(&ADVANCE_ACT)
         .finish();
@@ -544,7 +534,7 @@ fn a_cleared_victory_location_is_counted_as_experience_and_one_with_clues_is_not
 fn each_adjustment_is_a_line_after_the_victory_cards() {
     let ended = terminal_act_board(ADJUSTS, seat(1).clues(1))
         .with_seat(seat(2))
-        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .with_location(location(CLEARED).as_card(VICTORY_LOCATION))
         .session()
         .take(&ADVANCE_ACT)
         .finish();
@@ -573,7 +563,7 @@ fn a_total_below_0_earns_0_and_takes_nothing_earned_before() {
         .with_investigator(test_support::TEST_INV, earlier);
     let ended = terminal_act_board(PENALIZES, seat(1).clues(1))
         .with_campaign_record(record)
-        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .with_location(location(CLEARED).as_card(VICTORY_LOCATION))
         .session()
         .take(&ADVANCE_ACT)
         .finish();
@@ -592,7 +582,7 @@ fn a_total_below_0_earns_0_and_takes_nothing_earned_before() {
 fn experience_is_counted_once_what_the_resolution_raised_is_answered() {
     let seat = seat(1).clues(1).in_play([SOAKER]);
     let paused = terminal_act_board(HARM_THEN_BONUS, seat)
-        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .with_location(location(CLEARED).as_card(VICTORY_LOCATION))
         .session()
         .take(&ADVANCE_ACT);
 
@@ -615,7 +605,7 @@ fn experience_is_counted_once_what_the_resolution_raised_is_answered() {
 #[test]
 fn a_scenario_with_no_module_still_counts_the_victory_display() {
     let ended = terminal_act_board(NO_MODULE, seat(1).clues(1))
-        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .with_location(location(CLEARED).as_card(VICTORY_LOCATION))
         .session()
         .take(&ADVANCE_ACT)
         .finish();

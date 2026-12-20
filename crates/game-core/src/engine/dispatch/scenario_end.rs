@@ -63,8 +63,10 @@ fn drive_owned(cx: &mut Cx, mut frame: ScenarioEndFrame) -> Step<ScenarioEndFram
 /// place each victory point location that is in play, revealed, and with no
 /// clues on it in the victory display."*
 ///
-/// They stay on the board too. A code the card registry doesn't know has no
-/// victory value and is not placed.
+/// They stay on the board too. A location the card registry doesn't know is
+/// skipped, not a fault as it is in [`experience::count_experience`]: a setup
+/// puts a location into play from its metadata, so only a test's stock location,
+/// whose synthetic code is in no registry, gets here without any.
 fn place_victory_locations(cx: &mut Cx) {
     let cards = cx.cards;
     let placed: Vec<(CardCode, u8)> = cx

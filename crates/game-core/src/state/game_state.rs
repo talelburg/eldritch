@@ -258,8 +258,8 @@ pub struct GameState {
     /// resolved and experience is counted. See
     /// `docs/adr/0004-a-latched-resolution-cancels-opportunities-not-resolutions.md`.
     pub ending: Option<ScenarioEnding>,
-    /// The victory display (Rules Reference p.21): an out-of-play zone of
-    /// cards worth experience. Victory-point locations are placed here when
+    /// The victory display (`glossary/Victory_Display_Victory_Points.md`): an
+    /// out-of-play zone of cards worth experience. Victory-point locations are placed here when
     /// the scenario resolves (in play + revealed + no clues); victory-point
     /// enemies enter as they are defeated. The scenario's last step counts them
     /// as experience, into the [scenario result](Self::scenario_result).
