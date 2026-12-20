@@ -3,7 +3,7 @@
 //! classifiers.
 
 use std::collections::BTreeMap;
-use std::{iter, mem};
+use std::{fmt, iter, mem};
 
 use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{
@@ -365,6 +365,8 @@ pub enum Continuation {
     NativeTail(NativeTailFrame),
     /// See [`EffectBaseFrame`].
     EffectBase(EffectBaseFrame),
+    /// See [`ScenarioSetupFrame`].
+    ScenarioSetup(ScenarioSetupFrame),
 }
 
 // One `impl_frame!` per variant, in declaration order: the `Frame` downcasts
@@ -405,6 +407,7 @@ impl_frame!(ScenarioEnd, ScenarioEndFrame);
 impl_frame!(Elimination, EliminationFrame);
 impl_frame!(NativeTail, NativeTailFrame);
 impl_frame!(EffectBase, EffectBaseFrame);
+impl_frame!(ScenarioSetup, ScenarioSetupFrame);
 
 /// Step cursor for the [`Elimination`](Continuation::Elimination) frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,6 +419,20 @@ pub enum EliminationStep {
     /// Step 0's abilities have drained. Run Elimination steps 1–6 (which remove
     /// those same weaknesses from the game) and pop the frame.
     RunSteps,
+}
+
+/// Step cursor for the [`ScenarioSetup`](Continuation::ScenarioSetup) frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScenarioSetupStep {
+    /// The lead is asked to start setup. Taken only with
+    /// [`GameState::interactive_acknowledge`](crate::state::GameState::interactive_acknowledge)
+    /// on; a game with it off begins at [`Run`](Self::Run).
+    AwaitConfirm,
+    /// Run the scenario module's setup. Its frames resolve above this one.
+    Run,
+    /// Setup and everything it raised have resolved: pop the frame and begin
+    /// round 1.
+    BeginRoundOne,
 }
 
 /// Step cursor for the [`ScenarioEnd`](Continuation::ScenarioEnd) frame.
@@ -701,6 +718,8 @@ impl Continuation {
                 // Marks an effect that is still resolving above it, so it is
                 // owed work exactly as that effect's frames are.
                 | Continuation::EffectBase(_)
+                // Owes the scenario's setup, or the start of round 1.
+                | Continuation::ScenarioSetup(_)
         )
     }
 
@@ -841,6 +860,19 @@ impl Continuation {
             // A surge chain is framework sequence; any prompt it opens (a
             // spawn-engagement tie) sits above it.
             Continuation::PlayerDraw(_) => (FrameActivity::Driven, ScenarioEndDisposition::Cancel),
+            // Setup's frame asks the lead to start it, then only says what
+            // follows: setup itself, then round 1, neither of which happens
+            // once the scenario has ended. What a running setup still owes sits
+            // above it and completes.
+            Continuation::ScenarioSetup(ScenarioSetupFrame { step }) => (
+                match step {
+                    ScenarioSetupStep::AwaitConfirm => FrameActivity::Prompt,
+                    ScenarioSetupStep::Run | ScenarioSetupStep::BeginRoundOne => {
+                        FrameActivity::Driven
+                    }
+                },
+                ScenarioEndDisposition::Cancel,
+            ),
             // Internal sequencing that pushes the prompt above itself rather
             // than being it: the `when → at → after` coordinators, and the
             // frames awaiting the framework's disposal of a card in no zone (ADR
@@ -1066,7 +1098,8 @@ impl Continuation {
             | Continuation::ScenarioEnd(_)
             | Continuation::Elimination(_)
             | Continuation::NativeTail(_)
-            | Continuation::EffectBase(_) => None,
+            | Continuation::EffectBase(_)
+            | Continuation::ScenarioSetup(_) => None,
         };
         held.into_iter().collect()
     }
@@ -3192,9 +3225,56 @@ pub struct EliminationFrame {
     pub step: EliminationStep,
 }
 
-/// The rest of a card-local native's effect: the exits it called after an
-/// earlier exit left work pending, held as ops to run in the order it called
-/// them (ADR 0020).
+/// What a game started from creation inputs does once its mulligans are done:
+/// ask the lead to start the scenario's setup, run it, then begin round 1.
+///
+/// The lead is asked only with
+/// [`GameState::interactive_acknowledge`](crate::state::GameState::interactive_acknowledge)
+/// on.
+///
+/// Placed beneath the [`Mulligan`](Continuation::Mulligan) frame when the game
+/// starts, so it is exposed once the last hand is answered. Rules Reference,
+/// `Appendix_III_Setting_Up_The_Game.md`: opening hands are step 8, *"Read the
+/// scenario introduction in the campaign guide."* step 9, where the lead is
+/// asked, and *"Perform the scenario setup instructions indicated by the campaign
+/// guide."* step 10. A seated start on a board a test staged has no such frame,
+/// and goes from its mulligans straight to round 1.
+///
+/// Setup is one effect (ADR 0021): it resolves above an
+/// [`EffectBase`](Continuation::EffectBase) marker, so every *"after…"* ability
+/// it raises waits for the whole of it, and this frame is exposed again once
+/// those have resolved too. Only frames setup's exits pushed can pause it, so a
+/// paused setup is never run again (ADR 0020). A prompt while it awaits the lead
+/// and Driven after, and cancelled by a latched resolution: a scenario that ended
+/// during setup has no round 1.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScenarioSetupFrame {
+    /// What happens when the frame is next on top.
+    pub step: ScenarioSetupStep,
+}
+
+/// Whose exits a [`NativeTail`](Continuation::NativeTail) frame holds. Displayed
+/// as a rejection names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TailSource {
+    /// The card-local native with this tag.
+    Native(String),
+    /// The scenario's setup.
+    Setup,
+}
+
+impl fmt::Display for TailSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Native(tag) => write!(f, "Native effect {tag:?}"),
+            Self::Setup => write!(f, "The scenario's setup"),
+        }
+    }
+}
+
+/// The rest of a card-local native's effect, or of a scenario's setup: the exits
+/// it called after an earlier exit left work pending, held as ops to run in the
+/// order it called them (ADR 0020).
 ///
 /// Sits directly beneath the frame that started the deferral, so it is
 /// re-exposed once that work has resolved. The `drive` loop then runs the ops
@@ -3204,8 +3284,8 @@ pub struct EliminationFrame {
 /// 0004).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NativeTailFrame {
-    /// The native's tag, for a rejection to name.
-    pub native: String,
+    /// Whose exits these are, for a rejection to name.
+    pub source: TailSource,
     /// The deferred exit calls, in call order.
     pub ops: Vec<NativeOp>,
     /// The index in `ops` of the next one to run.

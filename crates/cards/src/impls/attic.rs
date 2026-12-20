@@ -8,7 +8,7 @@
 //! Forced-on-enter at the `EnteredLocation` condition, heard only on the
 //! entered location's own card; the controller binding is the
 //! entering investigator ("you"). The Victory 1 and Clues 2 are location
-//! *state* set by the scenario's `setup()`, not ability data — only the
+//! *state* set as the location enters play, not ability data — only the
 //! Forced horror lives here.
 //!
 //! **Cell: the `after` cell of the `EnteredLocation` condition.** The printed

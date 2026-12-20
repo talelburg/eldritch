@@ -31,6 +31,7 @@ use card_dsl::card_data::CardCode;
 use card_dsl::dsl::TokenOutcome;
 use serde::{Deserialize, Serialize};
 
+use crate::engine::{EngineOutcome, SetupCx};
 use crate::event::Event;
 use crate::state::{ChaosToken, GameState, InvestigatorId, LocationId};
 
@@ -220,10 +221,15 @@ pub struct ScenarioModule {
     /// So the hook must be a pure function of its token and the board it is
     /// handed.
     pub resolve_symbol: Option<fn(ChaosToken, &SymbolCtx) -> TokenOutcome>,
-    /// Build the scenario's initial [`GameState`]. Places locations,
-    /// populates encounter / act / agenda decks, sets chaos-bag
-    /// modifiers, etc.
-    pub setup: fn() -> GameState,
+    /// Set the scenario up, in the order its campaign guide prints: put
+    /// locations into play, set cards aside, build the encounter, act and
+    /// agenda decks, start the investigators somewhere.
+    ///
+    /// Run once per game, when the mulligans are done, on a table that holds
+    /// the seated investigators and nothing else. Round 1 begins when it and
+    /// everything it raised has resolved. See [`SetupCx`] for what it may read
+    /// and call.
+    pub setup: fn(&mut SetupCx) -> EngineOutcome,
     /// The scenario's own hook on its ending. Called by
     /// [`apply`](crate::engine::apply) exactly once, when the ending finishes:
     /// after the "when the game ends" abilities have resolved and the
@@ -235,11 +241,10 @@ pub struct ScenarioModule {
     /// it read the record and not write it. TODO(#766): give a resolution the
     /// engine's exits.
     pub apply_resolution: fn(ScenarioEnding, &mut GameState, &mut Vec<Event>),
-    /// This scenario's [`LocationLayout`]. Read when a set-aside location
-    /// enters play, which is the only moment both of a connection's
-    /// [`LocationId`]s exist. `&[]` for a scenario whose locations are all
-    /// laid out by `setup()` (test fixtures, and any board with no
-    /// deferred rooms).
+    /// This scenario's [`LocationLayout`]. Read when a location enters
+    /// play, in setup or later, which is the only moment both of a connection's
+    /// [`LocationId`]s exist. `&[]` for a scenario with no connected
+    /// locations (test fixtures).
     pub layout: LocationLayout,
 }
 
@@ -272,9 +277,7 @@ impl ScenarioRegistry {
 /// `scenario` is the module the apply resolved once from `state.scenario_id`;
 /// mirrors [`resolve_symbol_token`].
 ///
-/// An absent layout is not an error: a board with no set-aside locations
-/// never asks, and a scenario that laid its whole board out in `setup()`
-/// has already wired it.
+/// An absent layout is not an error: it connects nothing.
 #[must_use]
 pub fn scenario_layout(scenario: Option<&ScenarioModule>) -> LocationLayout {
     scenario.map_or(&[], |module| module.layout)
@@ -306,15 +309,11 @@ mod tests {
     use super::*;
     use crate::state::GameStateBuilder;
 
-    fn empty_state() -> GameState {
-        GameStateBuilder::new().build()
-    }
-
     fn no_op_apply(_ending: ScenarioEnding, _state: &mut GameState, _events: &mut Vec<Event>) {}
 
     static FAKE_MODULE: ScenarioModule = ScenarioModule {
         resolve_symbol: None,
-        setup: empty_state,
+        setup: |_| EngineOutcome::Done,
         apply_resolution: no_op_apply,
         layout: &[],
     };

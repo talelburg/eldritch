@@ -62,6 +62,7 @@ const STANDARD_CHAOS_BAG: &[ChaosToken] = &[
 #[cfg(test)]
 mod tests {
     use game_core::scenario::{ResolutionId, ScenarioEnding};
+    use game_core::state::Difficulty;
 
     use super::*;
 
@@ -98,6 +99,28 @@ mod tests {
             ]),
             None
         );
+    }
+
+    /// The bag's tokens in the order the guide prints them.
+    #[test]
+    fn a_new_standard_campaign_holds_the_printed_bag_and_an_empty_log() {
+        let record = CAMPAIGN.new_standard_record();
+        assert_eq!(record.difficulty(), Difficulty::Standard);
+        let numbers = [1, 0, 0, -1, -1, -1, -2, -2, -3, -4].map(ChaosToken::Numeric);
+        let symbols = [
+            ChaosToken::Skull,
+            ChaosToken::Skull,
+            ChaosToken::Cultist,
+            ChaosToken::Tablet,
+            ChaosToken::AutoFail,
+            ChaosToken::ElderSign,
+        ];
+        assert_eq!(
+            record.chaos_bag().tokens,
+            [numbers.as_slice(), symbols.as_slice()].concat()
+        );
+        assert!(record.log().notes().is_empty() && record.log().lists().is_empty());
+        assert!(record.investigators().is_empty());
     }
 
     /// A scenario the sequence names can be started only once it has a module.

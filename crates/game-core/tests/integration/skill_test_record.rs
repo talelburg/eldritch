@@ -14,7 +14,7 @@
 use std::sync::LazyLock;
 
 use card_dsl::dsl::{self, Determination, IntExpr, Quantity, TokenOutcome};
-use game_core::engine::Registries;
+use game_core::engine::{EngineOutcome, Registries};
 use game_core::event::Event;
 use game_core::scenario::{
     ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx,
@@ -40,15 +40,11 @@ fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
     }
 }
 
-fn mock_setup() -> GameState {
-    GameStateBuilder::new().build()
-}
-
 fn mock_apply_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
 
 static MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(mock_resolve_symbol),
-    setup: mock_setup,
+    setup: |_| EngineOutcome::Done,
     apply_resolution: mock_apply_resolution,
     layout: &[],
 };

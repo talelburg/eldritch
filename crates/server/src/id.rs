@@ -20,17 +20,40 @@ pub(crate) fn random_game_id() -> GameId {
 /// dependency for [`random_game_id`]) and take the high 64 bits of its 122
 /// random bits. The fixed 4-bit version nibble sits in that high word, so the
 /// seed carries ~60 uniformly-random bits — ample for per-game uniqueness
-/// (collision ≈ 2⁻⁶⁰). The seed need not be recorded separately: the server
-/// bakes it into the game's setup state, whose post-shuffle `RngState` is
-/// persisted as the frozen seed, so replay stays deterministic.
+/// (collision ≈ 2⁻⁶⁰). The seed is one of the game's creation inputs, which
+/// are stored, so a reload deals the same game.
 #[must_use]
 pub(crate) fn random_seed() -> u64 {
     Uuid::new_v4().as_u64_pair().0
 }
 
+/// A random index below `bound`, from entropy of its own rather than a game's
+/// seed. For a draw whose result is stored, so no reload repeats it.
+///
+/// The low 62 bits of a v4 UUID are random, so the modulo's bias is on the
+/// order of `bound` in 2⁶².
+///
+/// # Panics
+///
+/// If `bound` is 0.
+#[must_use]
+pub(crate) fn random_index(bound: usize) -> usize {
+    let low = Uuid::new_v4().as_u64_pair().1;
+    let bound = u64::try_from(bound).expect("a usize fits u64");
+    usize::try_from(low % bound).expect("an index below a usize fits usize")
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
+
+    #[test]
+    fn random_indices_reach_every_index_below_the_bound() {
+        let drawn: BTreeSet<usize> = (0..1_000).map(|_| random_index(10)).collect();
+        assert_eq!(drawn, (0..10).collect());
+    }
 
     #[test]
     fn random_ids_are_distinct() {

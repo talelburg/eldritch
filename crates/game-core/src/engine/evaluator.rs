@@ -590,8 +590,9 @@ fn push_effect_frame(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) {
         .push(Continuation::Effect(frame_of(effect, eval_ctx)));
 }
 
-/// Push the marker for the bottom of one effect, beneath its root frame.
-fn push_effect_base(cx: &mut Cx) {
+/// Push the marker for the bottom of one effect, beneath its root frame, or
+/// beneath whatever a scenario's setup pushes.
+pub(crate) fn push_effect_base(cx: &mut Cx) {
     cx.state
         .continuations
         .push(EffectBaseFrame { parked: Vec::new() });
@@ -1391,7 +1392,7 @@ fn step_native(cx: &mut Cx, tag: &str, eval_ctx: &EvalContext, node: &Effect) ->
             reason: format!("Native effect {tag:?}: no handler registered").into(),
         };
     };
-    let mut native_cx = NativeCx::new(
+    let mut native_cx = NativeCx::for_native(
         Cx {
             state: &mut *cx.state,
             events: &mut *cx.events,

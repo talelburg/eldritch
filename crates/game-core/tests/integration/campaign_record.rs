@@ -100,7 +100,7 @@ fn resolve_symbol(_token: ChaosToken, cx: &SymbolCtx) -> TokenOutcome {
 
 static MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(resolve_symbol),
-    setup: || GameStateBuilder::new().build(),
+    setup: |_| EngineOutcome::Done,
     apply_resolution: |_, _, _| {},
     layout: &[],
 };

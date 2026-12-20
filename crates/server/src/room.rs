@@ -14,6 +14,7 @@ use protocol::lobby::{Lobby, LobbyRefusal, LobbyView, Member};
 use protocol::{
     AccountId, GameId, Refusal, ServerMessage, CLOSE_GAME_DELETED, CLOSE_NO_LONGER_A_MEMBER,
 };
+use scenarios::night_of_the_zealot;
 use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
@@ -452,8 +453,17 @@ impl GameRoom {
             return Err(LobbyRefusal::Started);
         };
         let start = lobby.start(account)?;
-        let new_game = GameSession::set_up(self.registries, self.game_id.clone(), account, start)
-            .map_err(|error| match error {
+        // Every game starts a new campaign. TODO(#1663): pass the record the
+        // campaign's last scenario left.
+        let record = night_of_the_zealot::CAMPAIGN.new_standard_record();
+        let new_game = GameSession::set_up(
+            self.registries,
+            self.game_id.clone(),
+            account,
+            start,
+            record,
+        )
+        .map_err(|error| match error {
             SessionError::Seating(reason) => LobbyRefusal::Seating(reason),
             error => {
                 tracing::error!(

@@ -41,7 +41,7 @@ fn lobby(game_id: &str, creator: AccountId, creator_name: &str, created_at: i64)
     GameEntry {
         game_id: GameId::new(game_id),
         scenario_id: ScenarioId::new("the-gathering"),
-        creator: Some(creator),
+        creator,
         investigators: vec![EntryInvestigator {
             investigator: CardCode::new(DAISY),
             holder: Some(SAM),
@@ -377,7 +377,7 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
         stale(
             "g-6",
             4_000,
-            UnresumableCause::Setup("unknown scenario: the-gathering".to_string()),
+            UnresumableCause::Start("unknown scenario: the-gathering".to_string()),
         ),
         stale("g-7", 3_000, UnresumableCause::Version),
         stale("g-8", 2_000, UnresumableCause::NoAssignment),
@@ -392,8 +392,8 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
             "Stopped at action 3 of 340: the engine now refuses that answer",
             "Stopped at action 5 of 340: this build crashes on that answer",
             "Stopped at action 4 of 340: the shuffle now comes out differently",
-            "Setup now deals differently",
-            "Setup no longer runs: unknown scenario: the-gathering",
+            "The start or setup now comes out differently",
+            "The game no longer starts: unknown scenario: the-gathering",
             "Stored by an older version of the server",
             "Stored by an older version of the server",
         ]
@@ -401,9 +401,8 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn an_unresumable_game_with_no_creator_or_holders_still_lists_its_investigators() {
+async fn an_unresumable_game_with_no_holders_still_lists_its_investigators() {
     let mut entry = stale("g-old", 1_000, UnresumableCause::NoAssignment);
-    entry.creator = None;
     for seat in &mut entry.investigators {
         seat.holder = None;
     }
@@ -415,7 +414,6 @@ async fn an_unresumable_game_with_no_creator_or_holders_still_lists_its_investig
     );
     let text = texts(&handle, ".game-row").concat();
     assert!(text.contains("Daisy Walker"), "{text}");
-    assert!(!text.contains("Created by"), "no creator is named: {text}");
 }
 
 /// One game of every kind Tal created, and a lobby Alex did.

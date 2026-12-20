@@ -103,9 +103,9 @@ fn choice_revelation() -> Vec<Ability> {
     ]))]
 }
 
-/// The board every test starts from: one probe location, set as the starting
-/// location, and a +0 chaos bag. No investigators — callers supply the roster
-/// to [`seat_and_open`](game_core::engine::seat_and_open). No act or agenda deck: nothing
+/// The board every test starts from: one probe location and a +0 chaos bag.
+/// No investigators — callers supply the roster to
+/// `seat_roster`. No act or agenda deck: nothing
 /// here discovers a clue or places doom.
 fn board() -> GameState {
     let location = test_support::location(HERE).code(PROBE_LOCATION);
@@ -114,18 +114,16 @@ fn board() -> GameState {
         .with_registries(registries())
         .with_location(location)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .with_starting_location(HERE)
         .build()
 }
 
 /// Seed the encounter deck in draw order (top of deck = index 0), replacing
-/// whatever is there. Where the order matters, call this *after*
-/// `seat_and_open` — its setup shuffles the deck.
+/// whatever is there.
 fn with_encounter_deck(state: &mut GameState, codes: &[&str]) {
     state.encounter_deck = codes.iter().map(|c| CardCode::new(*c)).collect();
 }
 
-/// Seat `seats` test investigators through `seat_and_open`, keep every opening
+/// Seat `seats` test investigators through `seat_roster`, keep every opening
 /// hand at the mulligan, and end every turn, the lead choosing them in seat
 /// order while two or more are waiting. The last `EndTurn` ticks through
 /// Investigation → Enemy → Upkeep into Mythos (round 2), pausing with the
@@ -139,10 +137,9 @@ fn at_mythos_draw(seats: usize) -> TestSession {
         .map(|investigator| RosterEntry {
             investigator,
             deck: vec![],
-            random_basic_weaknesses: 0,
         })
         .collect();
-    let session = test_support::seat_roster(board(), &roster, registries(), None);
+    let session = test_support::seat_roster(board(), Some(HERE), &roster, registries(), None);
     let in_seat_order = (1..).map(InvestigatorId).take(seats);
     in_seat_order
         .enumerate()
@@ -157,9 +154,8 @@ fn at_mythos_draw(seats: usize) -> TestSession {
         })
 }
 
-/// [`at_mythos_draw`] with the encounter deck then seeded to `codes`, *after*
-/// `seat_and_open`'s shuffle. The draw prompt does not depend on the deck, so it
-/// stands.
+/// [`at_mythos_draw`] with the encounter deck then seeded to `codes`. The draw
+/// prompt does not depend on the deck, so it stands.
 fn at_mythos_draw_of(seats: usize, codes: &[&str]) -> TestSession {
     at_mythos_draw(seats).edit_state(|state| with_encounter_deck(state, codes))
 }
@@ -254,7 +250,7 @@ fn mythos_phase_multi_investigator_surge_does_not_spill() {
     // Encounter deck (top → bottom):
     //   [PROBE_SURGE_TREACHERY, PROBE_TREACHERY, PROBE_TREACHERY]
     //
-    // Drive: seat_and_open → mulligans → EndTurn(inv1) → EndTurn(inv2)
+    // Drive: seat_roster → mulligans → EndTurn(inv1) → EndTurn(inv2)
     //        → draw (inv1) → draw (inv2)
     //
     // Expected:

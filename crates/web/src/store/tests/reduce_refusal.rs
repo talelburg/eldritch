@@ -32,7 +32,7 @@ fn a_stale_prompt_refusal_pushes_nothing() {
     let mut s = ClientState::default();
     reduce(
         &mut s,
-        hello_at(4, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
+        hello_at(4, vec![LogBatch::start(vec![Event::ScenarioStarted])]),
     );
     let before = s.clone();
 

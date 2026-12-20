@@ -315,7 +315,7 @@ async fn log_drawer_starts_closed_and_opens_from_its_toggle() {
 }
 
 /// The event log's text after a socket hands the store a `Hello` from
-/// `build` whose event log is setup's batch.
+/// `build` whose event log is Start's batch.
 async fn log_after_a_hello_from(build: &str) -> String {
     let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
     let frame = common::hello_frame(
@@ -324,7 +324,7 @@ async fn log_after_a_hello_from(build: &str) -> String {
             .with_investigator(test_support::test_investigator(1))
             .build(),
         EngineOutcome::Done,
-        vec![LogBatch::setup(vec![Event::ScenarioStarted])],
+        vec![LogBatch::start(vec![Event::ScenarioStarted])],
     );
     store.update(|s| {
         store::receive(s, &cards::TEST_REGISTRY, &frame);
@@ -434,10 +434,13 @@ async fn the_log_and_its_toggle_sit_above_a_decisions_scrim() {
 }
 
 #[wasm_bindgen_test]
-async fn a_hello_from_this_build_logs_its_setup() {
+async fn a_hello_from_this_build_logs_its_start() {
     let text = log_after_a_hello_from(protocol::build_id()).await;
-    assert!(text.contains("Setup"), "setup batch header: {text}");
-    assert!(text.contains("ScenarioStarted"), "setup event: {text}");
+    // The header is followed by its event, whose name also holds "Start".
+    assert!(
+        text.contains("▸ StartScenarioStarted"),
+        "Start's header, then its event: {text}"
+    );
 }
 
 /// Resolve on the next animation frame, after every callback the page queued

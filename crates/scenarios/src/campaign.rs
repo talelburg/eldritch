@@ -2,10 +2,10 @@
 //! comes next.
 //!
 //! The engine knows no campaign. What one carries between its scenarios is
-//! [`CampaignRecord`](game_core::state::CampaignRecord)'s.
+//! [`CampaignRecord`]'s.
 
 use game_core::scenario::{ScenarioEnding, ScenarioId};
-use game_core::state::{CampaignLog, ChaosToken};
+use game_core::state::{CampaignLog, CampaignRecord, ChaosBag, ChaosToken, Difficulty};
 
 /// One campaign, as a constant of its own module.
 #[derive(Debug, Clone, Copy)]
@@ -22,6 +22,16 @@ pub struct Campaign {
     /// names may have no module yet, and then
     /// [`module_for`](crate::module_for) doesn't know it.
     pub next_scenario: fn(&[PlayedScenario], &CampaignLog) -> Option<ScenarioId>,
+}
+
+impl Campaign {
+    /// The record of this campaign before anyone has played it, at Standard
+    /// difficulty: the Standard bag, an empty log and no investigator.
+    #[must_use]
+    pub fn new_standard_record(&self) -> CampaignRecord {
+        let bag = ChaosBag::new(self.standard_chaos_bag.iter().copied());
+        CampaignRecord::new(Difficulty::Standard, bag)
+    }
 }
 
 /// A scenario a campaign has finished.

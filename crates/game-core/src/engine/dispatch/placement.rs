@@ -6,6 +6,7 @@
 //! move trigger fires. The Move action's own relocation lives in
 //! `actions/move.rs`.
 
+use crate::engine::dispatch::{cursor, reveal};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{InvestigatorId, LocationId};
@@ -31,4 +32,25 @@ pub(crate) fn place_investigator(cx: &mut Cx, investigator: InvestigatorId, loca
             to: location,
         });
     }
+}
+
+/// Place every investigator still in the game at `location`, then reveal it:
+/// the start of a scenario, whose instructions say *"Each investigator begins
+/// play in"* a place. Everyone stands there before its clues are placed.
+/// Engaging an enemy already there is the caller's: a scenario's setup does
+/// it, and a test's staged start doesn't.
+///
+/// # Panics
+///
+/// Panics if `location` is not in play: whoever sets up the board names one
+/// they put there.
+pub(crate) fn start_investigators_at(cx: &mut Cx, location: LocationId) {
+    assert!(
+        cx.state.locations.contains_key(&location),
+        "start_investigators_at: {location:?} is not in play",
+    );
+    for investigator in cursor::player_order(cx.state) {
+        place_investigator(cx, investigator, location);
+    }
+    reveal::reveal_location(cx, location);
 }

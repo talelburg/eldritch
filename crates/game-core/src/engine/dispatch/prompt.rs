@@ -23,7 +23,8 @@ use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::actions::take;
 use crate::engine::dispatch::{
     advance_reverse, cards, choice, clue_allocation, combat, cursor, encounter, engagement,
-    forced_triggers, hand_discard_cost, hunters, phases, reaction_windows, skill_test, slots,
+    forced_triggers, hand_discard_cost, hunters, phases, reaction_windows, scenario_setup,
+    skill_test, slots,
 };
 use crate::engine::enumerate;
 use crate::engine::outcome::{
@@ -31,7 +32,8 @@ use crate::engine::outcome::{
 };
 use crate::state::{
     Answerer, AttackLoopFrame, AttackLoopStage, Continuation, DealDamageFrame, DealDamageStep,
-    EffectFrame, FastWindowFrame, GameState, InvestigatorId, SkillTestStep, TimingPointWindowFrame,
+    EffectFrame, FastWindowFrame, GameState, InvestigatorId, ScenarioSetupFrame, ScenarioSetupStep,
+    SkillTestStep, TimingPointWindowFrame,
 };
 
 /// What `frame` asks when it rests on top of `state`, answered by whom ADR
@@ -193,6 +195,11 @@ fn table(
             phases::turn_choice_request(state, cards, choice),
             lead(state),
         )),
+        // Starting setup is done for the whole table, so it is the lead's.
+        Continuation::ScenarioSetup(ScenarioSetupFrame { step }) => match step {
+            ScenarioSetupStep::AwaitConfirm => Some((scenario_setup::start_request(), lead(state))),
+            ScenarioSetupStep::Run | ScenarioSetupStep::BeginRoundOne => None,
+        },
         Continuation::HandSizeDiscard(queue) => queue.remaining.first().map(|&head| {
             (
                 phases::hand_size_discard_request(state, cards, head),

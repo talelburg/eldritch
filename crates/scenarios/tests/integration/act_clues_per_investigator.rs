@@ -19,8 +19,9 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{GameState, InvestigatorId};
-use game_core::test_support::{seat_roster, TestSession};
-use scenarios::the_gathering;
+use game_core::test_support::{start_keeping_hands, TestSession};
+
+use crate::common;
 
 const ROLAND: InvestigatorId = InvestigatorId(1);
 const DAISY: InvestigatorId = InvestigatorId(2);
@@ -34,14 +35,11 @@ fn seated_pair() -> GameState {
         .map(|code| RosterEntry {
             investigator: code,
             deck: vec![],
-            random_basic_weaknesses: 0,
         })
         .collect();
-    seat_roster(
-        the_gathering::setup(),
-        &roster,
+    start_keeping_hands(
+        &common::gathering_inputs(roster),
         scenarios::TEST_REGISTRIES,
-        None,
     )
     .choose_turn(ROLAND)
     .finish()

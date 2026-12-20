@@ -1,6 +1,6 @@
-//! A native's tail: the exits it called after an earlier exit left work
-//! pending, deferred until that work has resolved, so a native resolves in
-//! the order its author wrote it.
+//! A native's or a scenario setup's tail: the exits it called after an earlier
+//! exit left work pending, deferred until that work has resolved, so it
+//! resolves in the order its author wrote it.
 //!
 //! See `docs/adr/0020-a-native-resolves-in-program-order.md`.
 
@@ -69,7 +69,7 @@ fn starts_deferral(frame: &Continuation) -> bool {
 
 /// Step the [`NativeTail`](Continuation::NativeTail) frame on top: run its ops
 /// in order until one leaves work pending, then re-park the rest beneath that
-/// work. `Rejected` naming the native if an op is.
+/// work. `Rejected` naming the tail's source if an op is.
 pub(crate) fn drive_native_tail(cx: &mut Cx) -> EngineOutcome {
     step_owned(cx, drive_native_tail_owned)
 }
@@ -83,7 +83,7 @@ pub(crate) fn drive_native_tail(cx: &mut Cx) -> EngineOutcome {
 /// it beneath everything pushed, that emit included, and change the order.
 fn drive_native_tail_owned(cx: &mut Cx, frame: NativeTailFrame) -> Step<NativeTailFrame> {
     let NativeTailFrame {
-        native,
+        source,
         ops,
         mut next,
     } = frame;
@@ -93,7 +93,7 @@ fn drive_native_tail_owned(cx: &mut Cx, frame: NativeTailFrame) -> Step<NativeTa
         let outcome = op.run(cx);
         if let EngineOutcome::Rejected { reason } = outcome {
             return Step::Done(EngineOutcome::Rejected {
-                reason: format!("Native effect {native:?}, a deferred exit: {reason}").into(),
+                reason: format!("{source}, a deferred exit: {reason}").into(),
             });
         }
         debug_assert!(
@@ -104,7 +104,7 @@ fn drive_native_tail_owned(cx: &mut Cx, frame: NativeTailFrame) -> Step<NativeTa
             if next < ops.len() {
                 cx.state
                     .continuations
-                    .insert_beneath(at, NativeTailFrame { native, ops, next });
+                    .insert_beneath(at, NativeTailFrame { source, ops, next });
             }
             return Step::Done(EngineOutcome::Done);
         }

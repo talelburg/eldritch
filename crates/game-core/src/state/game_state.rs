@@ -40,10 +40,10 @@ pub struct GameState {
     pub investigators: BTreeMap<InvestigatorId, Investigator>,
     /// All locations laid out (revealed and unrevealed alike), keyed by ID.
     pub locations: BTreeMap<LocationId, Location>,
-    /// Cards set aside, out of play (Rules Reference p.3, "set aside"),
+    /// Cards set aside, out of play (`glossary/Set_Aside.md`),
     /// recorded by printed code only — one zone for every cardtype that
     /// can be set aside, because a card's stats are minted when it enters
-    /// play, not at `setup()`. An enemy's per-investigator health depends
+    /// play, not when it is set aside. An enemy's per-investigator health depends
     /// on the live investigator count, and a location's [`LocationId`] is
     /// minted at entry, so nothing here can be pre-built.
     ///
@@ -60,12 +60,6 @@ pub struct GameState {
     /// [`put_set_aside_card_into_play`]: crate::engine::NativeCx::put_set_aside_card_into_play
     /// [`put_set_aside_location_into_play`]: crate::engine::NativeCx::put_set_aside_location_into_play
     pub set_aside_cards: Vec<CardCode>,
-    /// Where roster-seated investigators are placed at scenario start.
-    /// `setup()` sets it (e.g. The Gathering -> the Study); the
-    /// scenario setup (via `seat_and_open`) reads it. `None` leaves seated
-    /// investigators unplaced (`current_location: None`) — the
-    /// pre-seated test path, where `setup()` already placed them.
-    pub starting_location: Option<LocationId>,
     /// All enemies currently in play, keyed by ID. Defeated enemies are
     /// removed; the map is the source of truth for "this enemy exists."
     pub enemies: BTreeMap<EnemyId, Enemy>,
@@ -85,9 +79,11 @@ pub struct GameState {
     pub phase: Phase,
     /// 1-based round counter, incremented on each Mythos phase entry.
     pub round: u32,
-    /// Where the round stands, for display: the Appendix II step or player
-    /// window the game is in. `None` during setup, before the round begins.
-    /// See [`RoundPosition`].
+    /// Where the round stands: the Appendix II step or player window the game
+    /// is in. `None` until the scenario's setup, and everything it raised, has
+    /// resolved and round 1 begins, and never again after: what
+    /// [`setup_has_finished`](Self::setup_has_finished) reads. See
+    /// [`RoundPosition`].
     pub round_position: Option<RoundPosition>,
     /// Whose turn it is during the [`Investigation`] phase, if any.
     /// `None` outside of Investigation.
@@ -284,7 +280,10 @@ pub struct GameState {
     /// It also gates the one-option "Resolve" pauses: a lone forced ability's
     /// ([`AcknowledgeForcedFrame`](crate::state::AcknowledgeForcedFrame)) and a
     /// drawn encounter card's
-    /// ([`AcknowledgeDrawFrame`](crate::state::AcknowledgeDrawFrame)).
+    /// ([`AcknowledgeDrawFrame`](crate::state::AcknowledgeDrawFrame)). And it
+    /// gates the `Confirm` with which the lead starts the scenario's setup once
+    /// the mulligans are done
+    /// ([`ScenarioSetupFrame`](crate::state::ScenarioSetupFrame)).
     pub interactive_acknowledge: bool,
 }
 
@@ -330,8 +329,7 @@ pub struct Act {
     pub code: CardCode,
     /// The clue value the act prints, unscaled: per investigator, fixed, or
     /// `None` for an act that advances on a non-clue objective. Stored as
-    /// printed because a scenario builds its act deck before the roster is
-    /// seated; [`Act::clues_to_advance`] scales it on read.
+    /// printed; [`Act::clues_to_advance`] scales it on read.
     pub printed_clues: Option<ClueValue>,
 }
 
@@ -340,8 +338,9 @@ impl Agenda {
     /// when `metadata` is not an agenda card.
     ///
     /// The one place an agenda's threshold is read from its card: a
-    /// scenario's `setup()` builds its agenda deck with it, and so does the
-    /// test-only `with_agenda_deck`.
+    /// scenario's setup builds its agenda deck with it, through
+    /// [`SetupCx::set_agenda_deck`](crate::engine::SetupCx::set_agenda_deck),
+    /// and so does the test-only `with_agenda_deck`.
     #[must_use]
     pub fn from_metadata(metadata: &CardMetadata) -> Option<Self> {
         let CardKind::Agenda { doom_threshold } = metadata.kind else {
@@ -360,8 +359,9 @@ impl Act {
     /// when `metadata` is not an act card.
     ///
     /// The one place an act's threshold is read from its card: a scenario's
-    /// `setup()` builds its act deck with it, and so does the test-only
-    /// `with_act_deck`.
+    /// setup builds its act deck with it, through
+    /// [`SetupCx::set_act_deck`](crate::engine::SetupCx::set_act_deck), and so
+    /// does the test-only `with_act_deck`.
     #[must_use]
     pub fn from_metadata(metadata: &CardMetadata) -> Option<Self> {
         let CardKind::Act { printed_clues, .. } = metadata.kind else {
@@ -866,6 +866,14 @@ impl RecordedModifier {
 }
 
 impl GameState {
+    /// Whether the scenario's setup, and everything it raised, has resolved and
+    /// round 1 has begun, which gives the game its first
+    /// [`round_position`](Self::round_position).
+    #[must_use]
+    pub fn setup_has_finished(&self) -> bool {
+        self.round_position.is_some()
+    }
+
     /// The campaign record: what the campaign carries from one scenario to the
     /// next, with an entry for every seated investigator.
     ///

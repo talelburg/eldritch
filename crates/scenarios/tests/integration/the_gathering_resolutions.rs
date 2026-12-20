@@ -16,12 +16,11 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, PromptNature};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ResolutionId, ScenarioEnding};
-use game_core::state::{
-    ChaosBag, ChaosToken, EliminationCause, GameState, InvestigatorId, Phase, Status,
-};
-use game_core::test_support::{enemy, seat_roster, seed_engagement, TestSession};
+use game_core::state::{EliminationCause, GameState, InvestigatorId, Phase, Status};
+use game_core::test_support::{enemy, seed_engagement, start_keeping_hands, TestSession};
 use game_core::{assert_event, assert_no_event};
-use scenarios::the_gathering;
+
+use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -30,19 +29,15 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// Standard bag (which contains `AutoFail`) is replaced with a single-token
 /// `Numeric(0)` bag so skill tests resolve predictably.
 fn seated_roland() -> GameState {
-    let mut state = the_gathering::setup();
-    // Stand-in: deterministic chaos bag (production serves Standard).
-    state.chaos_bag = ChaosBag::new([ChaosToken::Numeric(0)]);
-
     // Stand-in: a minimal deck (the resolution paths don't read deck
     // contents). Eight copies of a real neutral event so the opening hand
     // of 5 draws cleanly.
     let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck: vec![emergency_cache::CODE; 8],
-        random_basic_weaknesses: 0,
     }];
-    let session = seat_roster(state, &roster, scenarios::TEST_REGISTRIES, None);
+    let inputs = common::gathering_inputs_with_a_zero_bag(roster);
+    let session = start_keeping_hands(&inputs, scenarios::TEST_REGISTRIES);
     session.assert_at_turn_menu(INV);
     session.finish().state
 }
@@ -459,7 +454,7 @@ fn the_terminal_agendas_ghoul_move_is_a_no_op_when_the_parlor_is_not_in_play() {
 ///
 /// Here rather than in `crates/cards/tests/` — which is where the rest of 01107's
 /// integration coverage lives — because reaching agenda 3 needs
-/// `the_gathering::setup()`, and `scenarios` depends on `cards`, not the
+/// The Gathering's setup, and `scenarios` depends on `cards`, not the
 /// other way round. This target names `cards::REGISTRY` too (in
 /// `scenarios::TEST_REGISTRIES`), so it is the same
 /// real-corpus seam.

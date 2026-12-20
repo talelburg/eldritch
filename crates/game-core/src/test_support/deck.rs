@@ -4,7 +4,7 @@
 //!
 //! A card in a deck is **printed** or **stock**. A printed card is its code,
 //! and its threshold is the card's, read at [`build`] through the constructor
-//! a scenario's `setup()` uses ([`Act::from_metadata`],
+//! a scenario's setup goes through ([`Act::from_metadata`],
 //! [`Agenda::from_metadata`]). A stock card ([`act`], [`agenda`]) is a
 //! synthetic primitive with the threshold the test states, for a test that
 //! can't reach the corpus — ADR 0016's *"It may not impersonate a printed
@@ -173,7 +173,8 @@ impl GameStateBuilder {
     /// two names its printed cards with `StagedAct::from(code)`.
     ///
     /// Test-only, like [`with_seat`](Self::with_seat): a scenario's
-    /// `setup()` builds its deck with [`Act::from_metadata`].
+    /// setup sets its deck with
+    /// [`SetupCx::set_act_deck`](crate::engine::SetupCx::set_act_deck).
     ///
     /// # Panics
     ///
@@ -196,7 +197,8 @@ impl GameStateBuilder {
     /// cards with `StagedAgenda::from(code)`.
     ///
     /// Test-only, like [`with_seat`](Self::with_seat): a scenario's
-    /// `setup()` builds its deck with [`Agenda::from_metadata`].
+    /// setup sets its deck with
+    /// [`SetupCx::set_agenda_deck`](crate::engine::SetupCx::set_agenda_deck).
     ///
     /// # Panics
     ///

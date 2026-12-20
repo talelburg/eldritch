@@ -541,7 +541,7 @@ impl<K> Place for StagedLocation<K> {
 impl GameState {
     /// Put the enemy or location `piece` stages onto this already-built
     /// board — a test that adds a piece mid-scenario, or to a board a
-    /// scenario's `setup()` built. A printed piece reads its card from
+    /// scenario's setup built. A printed piece reads its card from
     /// `registries` (a state carries none), scaled to the investigators on
     /// this board; an engaged enemy takes its investigator's location. The
     /// matching id counter advances past the piece's id, so nothing the

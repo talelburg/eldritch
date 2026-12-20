@@ -15,8 +15,8 @@ use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioRegistry};
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
 use game_core::test_support::{
-    agenda, play, seat, terminal_code, Invariant, MockRegistry, PlayoutConfig, PlayoutStart,
-    StagedAgenda,
+    agenda, play, seat, stock_inputs, terminal_code, Invariant, MockRegistry, PlayoutConfig,
+    PlayoutStart, StagedAgenda, TEST_REGISTRIES,
 };
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -123,7 +123,7 @@ fn doomed_to_resolution_two() -> GameState {
 fn a_game_that_reaches_a_resolution_is_reported_resolved() {
     for seed in 0..4 {
         let playout = play(
-            PlayoutStart::Seated(doomed_to_resolution_two()),
+            PlayoutStart::Seated(Box::new(doomed_to_resolution_two())),
             &config(seed),
         );
         assert_eq!(
@@ -136,10 +136,24 @@ fn a_game_that_reaches_a_resolution_is_reported_resolved() {
 }
 
 #[test]
+fn inputs_the_engine_refuses_are_a_started_failure_before_any_answer() {
+    let playout = play(
+        PlayoutStart::Inputs(stock_inputs(vec![])),
+        &PlayoutConfig {
+            registries: TEST_REGISTRIES,
+            ..config(0)
+        },
+    );
+    let failure = playout.ending.expect_err("an empty roster can't start");
+    assert_eq!(failure.invariant, Invariant::Started, "{failure}");
+    assert_eq!(failure.step, 0);
+}
+
+#[test]
 fn a_conforming_answer_the_engine_rejects_is_an_accepted_failure_at_its_step() {
     for seed in 0..4 {
         let playout = play(
-            PlayoutStart::Seated(open_turn_under(agenda(REJECTING_AGENDA, 10))),
+            PlayoutStart::Seated(Box::new(open_turn_under(agenda(REJECTING_AGENDA, 10)))),
             &config(seed),
         );
         let failure = playout
@@ -162,7 +176,10 @@ fn a_conforming_answer_the_engine_rejects_is_an_accepted_failure_at_its_step() {
 
 #[test]
 fn a_log_replayed_against_a_different_start_is_a_replay_failure() {
-    let mut playout = play(PlayoutStart::Seated(doomed_to_resolution_two()), &config(0));
+    let mut playout = play(
+        PlayoutStart::Seated(Box::new(doomed_to_resolution_two())),
+        &config(0),
+    );
     assert!(playout.ending.is_ok(), "{}", playout.report());
     playout
         .start
@@ -180,7 +197,7 @@ fn a_log_replayed_against_a_different_start_is_a_replay_failure() {
 #[test]
 fn a_playout_past_its_step_cap_fails() {
     let playout = play(
-        PlayoutStart::Seated(doomed_to_resolution_two()),
+        PlayoutStart::Seated(Box::new(doomed_to_resolution_two())),
         &PlayoutConfig {
             step_cap: 0,
             ..config(0)
@@ -194,7 +211,7 @@ fn a_playout_past_its_step_cap_fails() {
 fn a_card_that_leaves_every_zone_is_a_conservation_failure_at_its_step() {
     for seed in 0..4 {
         let playout = play(
-            PlayoutStart::Seated(open_turn_under(agenda(VANISHING_AGENDA, 10))),
+            PlayoutStart::Seated(Box::new(open_turn_under(agenda(VANISHING_AGENDA, 10)))),
             &config(seed),
         );
         let failure = playout

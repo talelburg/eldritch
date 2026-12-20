@@ -70,7 +70,7 @@ async fn every_default_deck_seats_in_both_weakness_modes() {
 
     for (n, deck) in decks::DEFAULT_DECKS.iter().enumerate() {
         for choice in [WeaknessChoice::Fixed, WeaknessChoice::Random] {
-            let roster = vec![deck.roster_entry(choice)];
+            let roster = vec![deck.picked(choice)];
             let created = GameSession::set_up(
                 server::REGISTRIES,
                 GameId::new(format!("g-{n}-{choice:?}")),
@@ -81,6 +81,7 @@ async fn every_default_deck_seats_in_both_weakness_modes() {
                     lead: 0,
                     assignment: common::assign_all(creator, &roster),
                 },
+                common::new_record(),
             );
 
             assert!(

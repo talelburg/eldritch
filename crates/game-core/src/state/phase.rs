@@ -54,7 +54,7 @@ impl Phase {
 /// until the next one is entered, so whatever pauses inside a step (a reaction
 /// window, a skill test, an agenda's reverse, a tie) reads as that step. Stored
 /// rather than derived from the continuation stack: a phase anchor's resume
-/// names what runs *next*, not where play is. Display-only; no rule reads it.
+/// names what runs *next*, not where play is. No rule reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RoundPosition {
     /// 1.1 Round begins. Mythos phase begins.

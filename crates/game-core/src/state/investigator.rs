@@ -26,7 +26,7 @@ pub struct InvestigatorId(pub u32);
 
 /// An investigator's full state during a scenario.
 ///
-/// TODO(#1659): the damage and horror they start with from the trauma in their
+/// They start a scenario with damage and horror equal to the trauma in their
 /// entry in the [campaign record](crate::state::GameState::campaign_record).
 ///
 /// # Invariants

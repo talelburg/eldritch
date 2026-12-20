@@ -46,13 +46,9 @@ fn stamp_apply(_ending: ScenarioEnding, state: &mut GameState, _events: &mut Vec
     }
 }
 
-fn unused_setup() -> GameState {
-    GameStateBuilder::new().build()
-}
-
 static STAMP_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
-    setup: unused_setup,
+    setup: |_| EngineOutcome::Done,
     apply_resolution: stamp_apply,
     layout: &[],
 };

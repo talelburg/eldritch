@@ -12,8 +12,9 @@ use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{InputKind, OptionTarget};
 use game_core::state::{ChaosToken, InvestigatorId, Phase};
-use game_core::test_support::{seat_roster, TestSession};
-use scenarios::the_gathering;
+use game_core::test_support::{start_keeping_hands, TestSession};
+
+use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -24,13 +25,10 @@ fn to_fast_window() -> TestSession {
     let roster = vec![RosterEntry {
         investigator: roland_banks::CODE,
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
-    let mut state = seat_roster(
-        the_gathering::setup(),
-        &roster,
+    let mut state = start_keeping_hands(
+        &common::gathering_inputs(roster),
         scenarios::TEST_REGISTRIES,
-        None,
     )
     .finish()
     .state;

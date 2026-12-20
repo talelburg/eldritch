@@ -21,12 +21,14 @@ pub mod enumerate;
 pub mod evaluator;
 pub mod modified_value;
 mod native_cx;
-pub use native_cx::NativeCx;
+pub use native_cx::{CardNative, ExitCx, NativeCx};
 mod native_op;
 pub use native_op::NativeOp;
 mod native_tail;
 mod outcome;
 pub(crate) mod pathfinding;
+mod setup_cx;
+pub use setup_cx::{SetupCx, SetupOp, SetupRun};
 
 // The read-only helpers a card-local native calls on `NativeCx::state`. The
 // exits that change the game are crate-private: natives reach them as
@@ -69,9 +71,12 @@ use card_dsl::card_data::{CardCode, CardKind};
 
 use crate::action::{Action, RosterEntry};
 use crate::card_registry::CardRegistry;
+use crate::creation::{CreationInputs, StartRefusal};
 use crate::event::Event;
 use crate::scenario::ScenarioRegistry;
-use crate::state::{Continuation, GameState, ScenarioEndFrame, ScenarioEndStep};
+use crate::state::{
+    Continuation, GameState, GameStateBuilder, LocationId, ScenarioEndFrame, ScenarioEndStep,
+};
 
 /// The card and scenario registries one [`apply`] runs against.
 ///
@@ -155,32 +160,80 @@ pub fn apply(state: GameState, action: Action, registries: Registries) -> ApplyR
     })
 }
 
-/// Create a freshly seated game: run scenario setup's roster seating over
-/// `setup_state` and drive to the first `AwaitingInput` (the setup mulligan).
+/// Create a game from `inputs`, and return it resting at the first mulligan:
+/// the one way a host starts a game.
 ///
-/// This is the non-logged seating path. The returned
-/// [`ApplyResult::state`] is already seated, shuffled, and mulligan-pending,
-/// so the action log is `ResolveInput`-only. A host that stores the roster and
-/// the RNG seed re-runs this to rebuild the game before replaying its log.
-/// Validation mirrors a player action: an empty roster, an
-/// unknown/non-investigator code, an investigator or deck code the registry's
-/// [`is_playable`](crate::card_registry::CardRegistry::is_playable)
-/// refuses (the reason names every such code), a roster whose total
-/// `random_basic_weaknesses` exceeds the registry's weakness pool, or an
-/// already-started state rejects with state unchanged, as does a `lead` that
-/// is not an index into `roster`.
+/// The inputs' roster is seated with no board in front of it: trauma placed,
+/// decks shuffled and opening hands drawn. The scenario's setup follows the last
+/// mulligan, and round 1 follows setup. With
+/// [`CreationInputs::interactive_acknowledge`] on, the lead is asked to start
+/// setup first.
 ///
-/// `lead` is the roster index of the lead investigator, Appendix III step 3:
-/// *"Choose one of those investigators to be the lead investigator for this
-/// game."* Player order starts there.
-pub fn seat_and_open(
-    setup_state: GameState,
+/// Creating a game is not a logged action, so the action log is
+/// `ResolveInput`-only, and a host rebuilds a game by creating it from the
+/// same inputs and replaying its log.
+///
+/// # Errors
+///
+/// - [`StartRefusal::UnknownScenario`] if `registries` hold no module for the
+///   inputs' scenario.
+/// - [`StartRefusal::Seating`] if the roster is empty; if it names a code
+///   that is no investigator, or one investigator twice; if it holds a card
+///   the registry's [`is_playable`](CardRegistry::is_playable) refuses; if the
+///   lead is no index into it; or if the campaign record says an investigator
+///   is killed or insane, or gives them trauma at or above their printed
+///   health or sanity.
+pub fn start_game(
+    inputs: &CreationInputs,
+    registries: Registries,
+) -> Result<ApplyResult, StartRefusal> {
+    if (registries.scenarios.module_for)(&inputs.scenario_id).is_none() {
+        return Err(StartRefusal::UnknownScenario(inputs.scenario_id.clone()));
+    }
+    let mut state = GameStateBuilder::new()
+        .with_scenario_id(inputs.scenario_id.clone())
+        .with_rng_seed(inputs.seed)
+        .with_chaos_bag(inputs.campaign_record.chaos_bag().clone())
+        .with_campaign_record(inputs.campaign_record.clone())
+        .build();
+    state.interactive_acknowledge = inputs.interactive_acknowledge;
+    let board = StartingBoard::SetUpByScenario;
+    let started = seat_and_open(state, &inputs.roster, inputs.lead, board, registries);
+    match started.outcome {
+        EngineOutcome::Rejected { reason } => Err(StartRefusal::Seating(reason.to_string())),
+        _ => Ok(started),
+    }
+}
+
+/// What an opened game's mulligans lead to.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum StartingBoard {
+    /// Nothing is on the table yet: the scenario's setup runs once the
+    /// mulligans are done.
+    SetUpByScenario,
+    /// A test staged the board. Everyone starts at `starting_location`, which
+    /// is revealed, or nowhere, and round 1 follows the mulligans. An enemy
+    /// staged there isn't engaged, as one a scenario's setup put there is.
+    Staged {
+        starting_location: Option<LocationId>,
+    },
+}
+
+/// Seat `roster` in `state`, led by the investigator at the index `lead`, and
+/// drive to the first mulligan, after which `board` is played on: the seating
+/// [`start_game`] and `test_support`'s staged seated start share.
+///
+/// A roster that can't be seated, as [`start_game`] lists, or a state already
+/// in progress, is `Rejected` with the state unchanged.
+pub(crate) fn seat_and_open(
+    state: GameState,
     roster: &[RosterEntry],
     lead: usize,
+    board: StartingBoard,
     registries: Registries,
 ) -> ApplyResult {
-    apply_via(setup_state, registries, |cx| {
-        dispatch::seat_and_open(cx, roster, lead)
+    apply_via(state, registries, |cx| {
+        dispatch::seat_and_open(cx, roster, lead, board)
     })
 }
 

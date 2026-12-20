@@ -1,9 +1,9 @@
 //! Reconnect + restart resume: a game paused at an in-flight
 //! `AwaitingInput` is delivered to a reconnecting client (and rebuilt
-//! by re-running setup after a restart), and can be resolved over the wire.
+//! by starting it again after a restart), and can be resolved over the wire.
 //!
 //! These are acceptance tests: the mechanics fall out of the generic
-//! outcome handling (`load` starts from setup's outcome, replayed
+//! outcome handling (`load` starts from Start's outcome, replayed
 //! actions overwrite; `Hello`/`Applied` carry the outcome,
 //! `ResolveInput` is just another `Submit`). No new server code
 //! is needed — these prove the pieces compose.
@@ -47,20 +47,20 @@ async fn reconnect_delivers_in_flight_awaiting_input() {
 }
 
 #[tokio::test]
-async fn restart_restores_awaiting_input_by_rerunning_setup() {
+async fn restart_restores_awaiting_input_by_starting_the_game_again() {
     let pool = common::memory_pool().await;
     common::create_game(&pool, "g-restart").await;
 
     // "Restart": a fresh server with empty rooms over the same database.
-    // The game has zero logged actions; AwaitingInput is setup's own
-    // outcome, restored by re-running setup from the stored inputs.
+    // The game has zero logged actions; AwaitingInput is Start's own
+    // outcome, restored by starting the game again from the stored inputs.
     let addr = common::spawn_server(pool).await;
     let mut c = common::connect(addr, "g-restart").await;
     match common::recv(&mut c).await {
         ServerMessage::Hello { outcome, .. } => {
             assert!(
                 matches!(outcome, EngineOutcome::AwaitingInput { .. }),
-                "restart must restore setup's AwaitingInput, got {outcome:?}"
+                "restart must restore Start's AwaitingInput, got {outcome:?}"
             );
         }
         other => panic!("expected Hello(AwaitingInput), got {other:?}"),
@@ -77,9 +77,9 @@ async fn resolve_input_resumes_and_completes() {
     let _ = common::recv(&mut a).await; // Hello (AwaitingInput — mulligan already pending)
 
     // Resolve: keep the whole hand (empty redraw). The mulligan completes and
-    // the engine drives forward into the Investigation phase, surfacing the
-    // open-turn action menu (`AwaitingInput`) — i.e. the resolve is accepted and
-    // makes progress, not rejected.
+    // the engine goes on to ask the lead to start the scenario's setup
+    // (`AwaitingInput`) — i.e. the resolve is accepted and makes progress, not
+    // rejected.
     common::send(
         &mut a,
         &ClientMessage::Submit {

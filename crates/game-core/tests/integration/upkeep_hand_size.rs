@@ -1,7 +1,7 @@
 //! Upkeep step 4.5 discards down to the hand-size cap.
 //!
 //! Drives a full apply cycle through a locally-built scenario shell (via
-//! `seat_and_open`) → `Mulligan` → `EndTurn`, padding the sole investigator's
+//! `seat_roster`) → `Mulligan` → `EndTurn`, padding the sole investigator's
 //! hand so that — after the step-4.4 draw — they hold more than the cap at step
 //! 4.5. The round-ending `EndTurn` must cascade into upkeep and pause at the
 //! discard prompt; choosing the discards must land the hand
@@ -39,10 +39,10 @@ const PADDED_HAND: usize = 11;
 
 /// The locally-built scenario shell's state: one revealed location to seat onto,
 /// a chaos bag, and two-card act/agenda decks ending in a terminal card. Phase =
-/// Mythos, round = 0 — ready for [`engine::seat_and_open`].
+/// Mythos, round = 0 — ready for `seat_roster`.
 fn setup() -> GameState {
     GameStateBuilder::new()
-        .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
+        .with_location(test_support::location(HERE).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         // Something for the Mythos step-1.4 prompt to be pending over; these tests
         // stop at that prompt and never resolve it, so it is never drawn.
@@ -57,11 +57,10 @@ fn setup() -> GameState {
             // Terminal: last in the deck. Its reverse reaches R1.
             act(test_support::terminal_code(1), 2),
         ])
-        .with_starting_location(LocationId(10))
         .build()
 }
 
-/// A one-investigator roster holding 6 cards: `seat_and_open` draws 5 for the
+/// A one-investigator roster holding 6 cards: seating draws 5 for the
 /// opening hand, leaving 1 for the step-4.4 upkeep draw.
 fn roster() -> Vec<RosterEntry> {
     vec![roster_entry(
@@ -73,15 +72,18 @@ fn roster() -> Vec<RosterEntry> {
 }
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// Where the roster is seated.
+const HERE: LocationId = LocationId(10);
 
 /// Seat the roster keeping the hand (`seat_roster`),
 /// and pad the sole investigator's hand to [`PADDED_HAND`] with opaque filler:
 /// Investigation, round 1, at the turn menu. The padding has no step that
 /// makes it, so the opened state is edited and settled again.
 fn opened_with_a_padded_hand() -> TestSession {
-    let mut state = test_support::seat_roster(setup(), &roster(), TEST_REGISTRIES, None)
-        .finish()
-        .state;
+    let mut state =
+        test_support::seat_roster(setup(), Some(HERE), &roster(), TEST_REGISTRIES, None)
+            .finish()
+            .state;
     let inv = state.investigators.get_mut(&INV).unwrap();
     while inv.hand.len() < PADDED_HAND {
         inv.hand.push(CardCode::new(format!("{PREFIX}filler")));

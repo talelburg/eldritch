@@ -26,7 +26,9 @@ After the deferral, the board the native can see is not the board the pending fr
 
 **A deferred exit returns `Done`, meaning queued**, in the sense [ADR 0003](0003-emitting-a-timing-point-queues-abilities.md) gives the word. Op preconditions are not checked up front. An op that turns out `Rejected` when the tail runs it rejects the whole apply, which rolls back cleanly. Choose-before-write is unchanged: a suspend after the deferral is a suspend after a write.
 
-The tail frame is Driven and completes under a latched ending, because it is mandatory resolution already under way. It also counts as a queued ability for the phase-anchor assertion. It holds the native's tag, its ops and a cursor, and serializes like every other frame.
+The tail frame is Driven and completes under a latched ending, because it is mandatory resolution already under way. It also counts as a queued ability for the phase-anchor assertion. It holds its source, its ops and a cursor, and serializes like every other frame.
+
+**A scenario's setup resolves the same way.** It is one function in the campaign guide's order, over a context with the same exits, so its tail is the same frame, whose source is the setup rather than a native's tag. The exits only a setup may call are `NativeOp`s too.
 
 ## What it changes in the corpus
 
@@ -42,4 +44,4 @@ The tail frame is Driven and completes under a latched ending, because it is man
 
 **(C) Keep #1189's refusal.** It catches the bug, but it leaves two clocks. The next card that prints "take harm, then X" would have to be written in reverse order or split into two natives.
 
-*Folded: #1205, #151, #1309, #1486.*
+*Folded: #1205, #151, #1309, #1486, #1699.*

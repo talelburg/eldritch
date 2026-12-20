@@ -17,6 +17,7 @@ use protocol::{
 };
 use reqwest::StatusCode;
 use scenarios::the_gathering::ID as GATHERING;
+use serde_json::json;
 use sqlx::SqlitePool;
 
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
@@ -80,7 +81,7 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_mem
     };
     assert_eq!(entry.game_id, GameId::new(members.game_id.as_str()));
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
-    assert_eq!(entry.creator, Some(members.tal));
+    assert_eq!(entry.creator, members.tal);
     assert_eq!(entry.state, GameEntryState::Lobby);
     assert_eq!(
         investigators(entry),
@@ -164,7 +165,7 @@ async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
     };
     assert_eq!(entry.game_id, GameId::new(members.game_id.as_str()));
     assert_eq!(entry.scenario_id.as_str(), GATHERING);
-    assert_eq!(entry.creator, Some(members.tal));
+    assert_eq!(entry.creator, members.tal);
     assert_eq!(
         investigators(entry),
         [
@@ -278,7 +279,7 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     };
     assert_eq!(entry.game_id, GameId::new("stale"));
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
-    assert_eq!(entry.creator, Some(tester));
+    assert_eq!(entry.creator, tester);
     assert_eq!(
         investigators(entry),
         [(test_support::TEST_INV.into(), Some(tester), true)]
@@ -319,7 +320,7 @@ async fn an_unresumable_game_with_no_assignment_lists_its_investigators_with_no_
     let [entry] = listing.as_slice() else {
         panic!("the Tester is a member of one game: {listing:?}");
     };
-    assert_eq!(entry.creator, Some(tester));
+    assert_eq!(entry.creator, tester);
     assert_eq!(
         investigators(entry),
         [(test_support::TEST_INV.into(), None, true)]
@@ -328,4 +329,55 @@ async fn an_unresumable_game_with_no_assignment_lists_its_investigators_with_no_
         panic!("expected an Unresumable entry, got {:?}", entry.state);
     };
     assert_eq!(summary.reason, UnresumableCause::NoAssignment);
+}
+
+/// The one game listed to the [`TEST_ACCOUNT`] after its stored format
+/// version became 99 and its creation inputs `inputs`.
+async fn listed_from_another_format(inputs: &str) -> GameEntry {
+    let pool = common::memory_pool().await;
+    played_by_an_older_build(&pool, "other-format").await;
+    common::set_format_version(&pool, "other-format", 99).await;
+    common::set_inputs(&pool, "other-format", inputs).await;
+    let addr = common::spawn_server(pool).await;
+    let mut listing = listing_for(addr, TEST_ACCOUNT).await;
+    assert_eq!(listing.len(), 1, "the game is listed: {listing:?}");
+    let entry = listing.remove(0);
+    let GameEntryState::Unresumable(summary) = &entry.state else {
+        panic!("expected an Unresumable entry, got {:?}", entry.state);
+    };
+    assert_eq!(summary.reason, UnresumableCause::Version);
+    entry
+}
+
+/// Inputs that lack most fields and carry one this build doesn't know, but
+/// still name the scenario, the investigators and the lead as this build does.
+#[tokio::test]
+async fn a_game_of_another_format_is_listed_with_what_its_inputs_still_say() {
+    let inputs = json!({
+        "scenario_id": "a-later-scenario",
+        "roster": [{"investigator": roland_banks::CODE}, {"investigator": daisy_walker::CODE}],
+        "lead": 1,
+        "later": true,
+    });
+    let entry = listed_from_another_format(&inputs.to_string()).await;
+
+    assert_eq!(entry.scenario_id.as_str(), "a-later-scenario");
+    let codes: Vec<(CardCode, bool)> = investigators(&entry)
+        .into_iter()
+        .map(|(code, _, lead)| (code, lead))
+        .collect();
+    assert_eq!(
+        codes,
+        [(roland_banks::CODE, false), (daisy_walker::CODE, true)]
+    );
+}
+
+#[tokio::test]
+async fn a_game_whose_inputs_say_nothing_is_still_listed() {
+    for inputs in ["not JSON", "[]", r#"{"scenario_id": 7, "roster": "none"}"#] {
+        let entry = listed_from_another_format(inputs).await;
+
+        assert_eq!(entry.scenario_id.as_str(), "unknown scenario", "{inputs}");
+        assert!(entry.investigators.is_empty(), "{inputs}");
+    }
 }

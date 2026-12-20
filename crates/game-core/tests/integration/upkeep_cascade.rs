@@ -4,11 +4,11 @@
 //! Nothing here depends on a card: what the tests need is a *scenario module*,
 //! and under ADR 0016 that is a locally-built shell rather than a shared
 //! fixture. The
-//! `setup()` below is that shell's state, composed with `GameStateBuilder`.
+//! `setup()` below is that shell's board, composed with `GameStateBuilder`.
 //!
-//! The registries name no scenario module — the resolution hook treats `None`
-//! as "no scenario behavior wired up; skip", which is what these tests want: the round
-//! must not resolve out from under the cascade.
+//! The board names no scenario, so no module is looked up and the resolution
+//! hook has none to run, which is what these tests want: the round must not
+//! resolve out from under the cascade.
 
 use card_dsl::card_data::CardCode;
 use game_core::action::RosterEntry;
@@ -34,14 +34,14 @@ fn deck_code(i: u32) -> CardCode {
 /// The locally-built scenario shell's state: one revealed location to seat onto,
 /// a chaos bag so a skill test could be taken, and two-card act/agenda decks
 /// ending in a terminal card. Phase = Mythos, round = 0 — ready for
-/// [`engine::seat_and_open`], with no investigator pre-seated (callers pass a roster).
+/// `seat_to_mulligan`, with no investigator pre-seated (callers pass a roster).
 ///
 /// The thresholds are set high enough that a single round's doom placement never
 /// advances the terminal agenda: these tests are about Upkeep, and a scenario
 /// that ends mid-cascade would test something else.
 fn setup() -> GameState {
     GameStateBuilder::new()
-        .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
+        .with_location(test_support::location(HERE).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         // Something for the Mythos step-1.4 prompt to be pending over. These tests
         // pause at that prompt and never resolve it, so the card is never drawn.
@@ -56,26 +56,26 @@ fn setup() -> GameState {
             // Terminal: last in the deck. Its reverse reaches R1.
             act(test_support::terminal_code(1), 2),
         ])
-        // `seat_and_open` places roster investigators here and reveals it;
-        // point it at the already-revealed location above.
-        .with_starting_location(LocationId(10))
         .build()
 }
 
-/// A one-investigator roster holding 6 cards: `seat_and_open` draws 5 for the
+/// A one-investigator roster holding 6 cards: seating draws 5 for the
 /// opening hand, leaving 1 in the deck for the Upkeep step-4.4 draw.
 fn roster() -> Vec<RosterEntry> {
     vec![roster_entry(TEST_INV, (0..6u32).map(deck_code).collect())]
 }
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// Where the roster is seated.
+const HERE: LocationId = LocationId(10);
 
-/// Seat the roster with `seat_and_open`, put one exhausted asset into the
+/// Seat the roster with `seat_to_mulligan`, put one exhausted asset into the
 /// seated investigator's play area — so the step-4.3 ready-all has something
 /// to ready — and close the mulligan keeping the hand: Investigation, round 1,
 /// at the turn menu.
 fn opened_with_an_exhausted_asset() -> TestSession {
-    let opened = game_core::engine::seat_and_open(setup(), &roster(), 0, TEST_REGISTRIES);
+    let opened =
+        test_support::seat_to_mulligan(setup(), Some(HERE), &roster(), TEST_REGISTRIES, None);
     // The roster seats the investigator, so the asset goes onto the seated
     // board, with an id minted from the state's counter.
     let mut state = opened.state;

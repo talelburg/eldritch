@@ -1,6 +1,6 @@
 //! Mythos phase content, driven against real Core Set cards.
 //!
-//! Drives full apply cycles through `seat_and_open` → `Mulligan` →
+//! Drives full apply cycles through `seat_roster` → `Mulligan` →
 //! `EndTurn` → `DrawEncounterCard`, verifying the per-card 5-step
 //! sub-sequence and the post-1.4 Fast window end-to-end.
 //!
@@ -77,21 +77,19 @@ const ATTIC_ID: LocationId = LocationId(10);
 const INV1: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
 
-/// The board every test starts from: the Attic in play as the starting
-/// location, a +0 chaos bag, `encounter` as the encounter deck, and a one-card
-/// agenda deck — Rise of the Ghouls, whose printed doom threshold is read from
-/// the corpus rather than transcribed, so a snapshot refresh cannot silently
-/// invalidate the "no agenda ever advances" premise in the module docs. No
-/// investigators — callers supply the roster to
-/// [`seat_and_open`](game_core::engine::seat_and_open), whose setup shuffles the
-/// encounter deck. The Attic is [`ATTIC_ID`], unrevealed until
-/// `seat_and_open` places the roster there.
+/// The board every test starts from: the Attic in play, a +0 chaos bag,
+/// `encounter` as the encounter deck, and a one-card agenda deck — Rise of the
+/// Ghouls, whose printed doom threshold is read from the corpus rather than
+/// transcribed, so a snapshot refresh cannot silently invalidate the "no agenda
+/// ever advances" premise in the module docs. No investigators — callers supply
+/// the roster to [`seat_roster`](test_support::seat_roster). The Attic is
+/// [`ATTIC_ID`], unrevealed until `seat_roster` places the roster there.
 ///
 /// The Attic is staged **printed**, from its own corpus metadata: shroud,
 /// printed clues and victory come off card 01113 rather than from a fixture
 /// wearing its code, which is the impersonation ADR 0016 forbids. Its *"**Forced** - After you enter the
 /// Attic: Take 1 horror."* is live in the registry and simply never
-/// fires — only the Move action emits `EnteredLocation`, and `seat_and_open`
+/// fires — only the Move action emits `EnteredLocation`, and `seat_roster`
 /// *places* the roster rather than moving it.
 fn board(encounter: &[CardCode]) -> GameState {
     GameStateBuilder::new()
@@ -104,12 +102,11 @@ fn board(encounter: &[CardCode]) -> GameState {
                 .as_card(attic::CODE)
                 .unrevealed(),
         )
-        .with_starting_location(ATTIC_ID)
         .build()
 }
 
-/// Seat `investigators` on `state` with empty decks, keeping every opening
-/// hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which
+/// Seat `investigators` at the Attic on `state` with empty decks, keeping every
+/// opening hand at the mulligan ([`seat_roster`](test_support::seat_roster)), which
 /// leaves the session at step 2.2: the sole investigator's turn menu, or with
 /// more seated the lead's choice of who goes first.
 fn seat_keeping_hands(state: GameState, investigators: &[CardCode]) -> TestSession {
@@ -118,10 +115,9 @@ fn seat_keeping_hands(state: GameState, investigators: &[CardCode]) -> TestSessi
         .map(|code| RosterEntry {
             investigator: code.clone(),
             deck: vec![],
-            random_basic_weaknesses: 0,
         })
         .collect();
-    test_support::seat_roster(state, &roster, TEST_REGISTRIES, None)
+    test_support::seat_roster(state, Some(ATTIC_ID), &roster, TEST_REGISTRIES, None)
 }
 
 /// Build the standard single-investigator sequence up to the point
@@ -137,7 +133,7 @@ fn setup_at_mythos_draw(state: GameState) -> TestSession {
 }
 
 /// The two-investigator equivalent: Roland and the test investigator, both seated at the
-/// Attic by `seat_and_open`, both mulliganed, both turns ended — which ticks
+/// Attic by `seat_roster`, both mulliganed, both turns ended — which ticks
 /// through the phases into Mythos with the cursor on inv1.
 fn setup_two_investigators_at_mythos_draw(state: GameState) -> TestSession {
     seat_keeping_hands(state, &[roland_banks::CODE, test_support::TEST_INV.into()])
@@ -217,8 +213,8 @@ fn mythos_phase_resolves_single_treachery() {
 
 #[test]
 fn mythos_phase_resolves_single_spawn_enemy() {
-    // seat_and_open (called inside setup_at_mythos_draw) places the investigator
-    // at starting_location = the Attic, which is where Flesh-Eater spawns, so
+    // seat_roster (called inside setup_at_mythos_draw) places the investigator
+    // at the starting location, the Attic, which is where Flesh-Eater spawns, so
     // the spawned enemy engages them.
     let base = board(&[codes::FLESH_EATER]);
 
@@ -260,12 +256,12 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
     // Resolving the pick engages the chosen investigator and
     // resumes inv1's Mythos draw chain — which, the enemy being non-surge,
     // advances the cursor to inv2 and stays in Mythos.
-    // Both investigators are seated at the Attic (starting_location) by
-    // seat_and_open; no pre-seating needed.
+    // Both investigators are seated at the Attic (the starting location) by
+    // seat_roster; no pre-seating needed.
     let drawing = setup_two_investigators_at_mythos_draw(board(&[]))
-        // Seed the controlled draw order *after* seat_and_open's shuffle:
-        // inv1 draws the enemy; inv2 draws a plain treachery afterward. The
-        // draw prompt does not depend on the deck, so it stands.
+        // Seed the controlled draw order at the draw prompt, which does not
+        // depend on the deck, so it stands: inv1 draws the enemy; inv2 draws
+        // a plain treachery afterward.
         .edit_state(|state| {
             state.encounter_deck = [codes::FLESH_EATER, ancient_evils::CODE].into();
         });
@@ -429,13 +425,13 @@ fn mythos_draw_rejects_when_initial_deck_and_discard_both_empty() {
 
 /// The board for the `MythosAfterDraws` pair: the standard solo setup, with
 /// Beat Cop put into play afterwards (so it does not interact with
-/// `seat_and_open`'s opening-hand draw) and Flesh-Eater on top of the
+/// seating's opening-hand draw) and Flesh-Eater on top of the
 /// encounter deck. The draw spawns the enemy at the investigator's own
 /// location, which is what makes Beat Cop's `[fast]` ability pass its pre-cost
 /// target check and hold the window open.
 fn at_mythos_draw_with_beat_cop_in_play() -> TestSession {
     // No step puts a card into play at the encounter-draw prompt, so Beat Cop
-    // arrives by a state edit. Minted rather than hand-picked: `seat_and_open`
+    // arrives by a state edit. Minted rather than hand-picked: `seat_roster`
     // already gave the seated investigator card instance 0, and a second card
     // sharing that id resolves to the investigator instead — the ability
     // lookup then finds no printed index 1 and the window silently auto-skips.

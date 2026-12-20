@@ -1,7 +1,7 @@
 //! The playout driver: a game played to its end by seeded uniform answers,
 //! with the engine's standing promises checked along the way.
 //!
-//! [`play`] seats a game (or takes one already seated), then answers every
+//! [`play`] starts a game (or takes one already seated), then answers every
 //! [`InputRequest`] it is asked with a uniformly random answer built from the
 //! request alone. It knows no rules: an answer that conforms to the request
 //! but is `Rejected` is a finding against the request, not something to retry
@@ -20,7 +20,8 @@ use std::panic::{self, AssertUnwindSafe};
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::HarmKind;
 
-use crate::action::{Action, AssignedShare, InputResponse, PlayerAction, RosterEntry};
+use crate::action::{Action, AssignedShare, InputResponse, PlayerAction};
+use crate::creation::CreationInputs;
 use crate::engine::{
     self, board, ApplyResult, EngineOutcome, HarmAmount, InputKind, InputRequest, Registries,
     Responder,
@@ -28,29 +29,17 @@ use crate::engine::{
 use crate::event::Event;
 use crate::rng::RngState;
 use crate::scenario::ScenarioEnding;
-use crate::state::{GameState, InvestigatorId, Status};
+use crate::state::{GameState, GameStateBuilder, InvestigatorId, Status};
 
 /// Where a playout starts.
 #[derive(Debug, Clone)]
 pub enum PlayoutStart {
     /// A game already seated. The driver settles it to where the engine would
     /// rest and plays from there.
-    Seated(GameState),
-    /// A setup state and a roster, seated through
-    /// [`engine::seat_and_open`], the path a host's game creation takes.
-    Setup(SetupInputs),
-}
-
-/// What a host stores to rebuild a game before replaying its log: the setup
-/// state (its `rng` already the game's seed), the roster and the lead.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SetupInputs {
-    /// The scenario's setup state, with the game's own `rng` seed set.
-    pub setup: GameState,
-    /// Who sits down, with which decks.
-    pub roster: Vec<RosterEntry>,
-    /// The roster index of the lead investigator.
-    pub lead: usize,
+    Seated(Box<GameState>),
+    /// A game to start from its creation inputs through
+    /// [`engine::start_game`], as a host does.
+    Inputs(CreationInputs),
 }
 
 /// How a playout is run.
@@ -72,8 +61,9 @@ pub struct PlayoutConfig {
 /// One promise the engine makes, which a playout checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Invariant {
-    /// The setup start seats: `seat_and_open` does not reject it.
-    Seated,
+    /// The start stands: creation inputs are not refused, and a seated game
+    /// settles without a rejection.
+    Started,
     /// Every request can be answered from what it carries: an option to pick,
     /// a count the options can meet, room for the whole deal.
     Answerable,
@@ -87,7 +77,8 @@ pub enum Invariant {
     /// stopped only because it ended.
     Resolved,
     /// No apply creates or destroys a card: the codes across every zone,
-    /// counted with their copies, are the ones seating left. The apply that
+    /// counted with their copies, are the ones on the table once setup has
+    /// finished, which brings the encounter cards out. The apply that
     /// resolves the scenario is exempt, since resolution copies
     /// victory-point locations into the victory display and leaves them in
     /// play.
@@ -165,9 +156,11 @@ impl Reach {
 /// A played game: everything needed to reproduce it, and how it ended.
 #[derive(Debug, Clone)]
 pub struct Playout {
-    /// The setup inputs, when the driver seated the game.
-    pub setup: Option<SetupInputs>,
+    /// The creation inputs, when the driver started the game.
+    pub inputs: Option<CreationInputs>,
     /// The state the log replays from: seated and settled, before any answer.
+    /// An empty board when the start was refused or panicked, since no game
+    /// exists then.
     pub start: GameState,
     /// Every answer the engine accepted, in order.
     pub log: Vec<Action>,
@@ -265,9 +258,9 @@ impl Playout {
     }
 
     /// A playout that never got past its start.
-    fn unstarted(setup: Option<SetupInputs>, start: GameState, failure: Failure) -> Self {
+    fn unstarted(inputs: Option<CreationInputs>, start: GameState, failure: Failure) -> Self {
         Self {
-            setup,
+            inputs,
             reach: Reach::of(&start),
             end_state: start.clone(),
             start,
@@ -291,6 +284,14 @@ pub fn pick_distinct(seed: u64, k: usize, n: usize) -> Vec<usize> {
     draw_distinct(&mut RngState::new(seed), k, n)
 }
 
+/// A source of indices for a caller outside the engine that draws at random:
+/// each call with `n` draws an index into `0..n` from one stream seeded by
+/// `seed`. It panics if `n` is 0.
+pub fn index_source(seed: u64) -> impl FnMut(usize) -> usize {
+    let mut rng = RngState::new(seed);
+    move |n| rng.next_index(n)
+}
+
 /// `k` distinct indices into `0..n`, drawn uniformly from `rng` in order;
 /// `k` is at most `n`.
 fn draw_distinct(rng: &mut RngState, k: usize, n: usize) -> Vec<usize> {
@@ -304,7 +305,7 @@ fn draw_distinct(rng: &mut RngState, k: usize, n: usize) -> Vec<usize> {
 /// random from the request alone, and check the engine's promises.
 ///
 /// After every apply: an answer is never `Rejected`, never panics, conserves
-/// the cards seating left (bar the resolving apply), and a `Done` leaves the
+/// the cards setup left (bar the resolving apply), and a `Done` leaves the
 /// stack empty and resolves the scenario. The playout ends
 /// at a `Done` with `ScenarioResolved` among that apply's events, or at the
 /// first broken promise. A resolved playout then checks
@@ -315,35 +316,41 @@ pub fn play(start: PlayoutStart, config: &PlayoutConfig) -> Playout {
     let mut driver = Driver {
         rng: RngState::new(config.choice_seed),
     };
-    let (setup, given, opened) = match start {
-        PlayoutStart::Seated(state) => (None, state.clone(), settle(state, config.registries)),
-        PlayoutStart::Setup(inputs) => {
-            let seated = guarded(|| {
-                engine::seat_and_open(
-                    inputs.setup.clone(),
-                    &inputs.roster,
-                    inputs.lead,
-                    config.registries,
-                )
-            });
-            (Some(inputs.clone()), inputs.setup, seated)
+    let (inputs, opened) = match start {
+        PlayoutStart::Seated(state) => {
+            let state = *state;
+            let settled = match settle(state.clone(), config.registries) {
+                Ok(ApplyResult {
+                    outcome: EngineOutcome::Rejected { reason },
+                    ..
+                }) => Err((state, Invariant::Started, reason.to_string())),
+                Ok(opened) => Ok(opened),
+                Err(panicked) => Err((state, Invariant::NoPanic, panicked)),
+            };
+            (None, settled)
+        }
+        PlayoutStart::Inputs(inputs) => {
+            let no_game = || GameStateBuilder::new().build();
+            let started = match guarded(|| engine::start_game(&inputs, config.registries)) {
+                Ok(Ok(opened)) => Ok(opened),
+                Ok(Err(refusal)) => Err((no_game(), Invariant::Started, refusal.to_string())),
+                Err(panicked) => Err((no_game(), Invariant::NoPanic, panicked)),
+            };
+            (Some(inputs), started)
         }
     };
     let opened = match opened {
-        Ok(result) => result,
-        Err(panicked) => {
-            return Playout::unstarted(setup, given, start_failure(Invariant::NoPanic, panicked))
+        Ok(opened) => opened,
+        Err((given, invariant, detail)) => {
+            return Playout::unstarted(inputs, given, start_failure(invariant, detail))
         }
     };
-    if let EngineOutcome::Rejected { reason } = &opened.outcome {
-        let failure = start_failure(Invariant::Seated, reason.to_string());
-        return Playout::unstarted(setup, given, failure);
-    }
 
     let start = opened.state.clone();
-    let run = driver.run(opened, config);
+    let table = inputs.is_none().then(|| cards_of(&opened.state));
+    let run = driver.run(opened, table, config);
     let mut playout = Playout {
-        setup,
+        inputs,
         start,
         log: run.log,
         asked: run.asked,
@@ -425,14 +432,15 @@ enum Verdict {
 
 impl Step {
     /// The per-apply checks, read off the apply's result: a new check is one
-    /// more clause here. `seated` is the cards seating left.
-    fn verdict(&self, state: &GameState, seated: &Cards) -> Verdict {
+    /// more clause here. `table` is the cards the game is played with, or
+    /// `None` while setup has yet to finish.
+    fn verdict(&self, state: &GameState, table: Option<&Cards>) -> Verdict {
         let resolved = self.events.iter().find_map(|event| match event {
             Event::ScenarioResolved { ending } => Some(*ending),
             _ => None,
         });
-        if resolved.is_none() {
-            if let Some(breach) = conservation_breach(seated, &cards_of(state)) {
+        if let (None, Some(table)) = (resolved, table) {
+            if let Some(breach) = conservation_breach(table, &cards_of(state)) {
                 return Verdict::Broken(Invariant::Conservation, breach);
             }
         }
@@ -506,17 +514,26 @@ struct Driver {
 
 impl Driver {
     /// Answer from `opened` until the game resolves or a promise breaks.
-    fn run(&mut self, opened: ApplyResult, config: &PlayoutConfig) -> Run {
+    /// `table` is the cards the game is played with, or `None` for a game whose
+    /// setup has yet to finish, where they are counted once it has.
+    fn run(
+        &mut self,
+        opened: ApplyResult,
+        mut table: Option<Cards>,
+        config: &PlayoutConfig,
+    ) -> Run {
         let mut log = Vec::new();
         let mut asked = Vec::new();
-        let seated = cards_of(&opened.state);
         let mut state = opened.state;
         let mut last = Step {
             outcome: opened.outcome,
             events: opened.events,
         };
         let ending = loop {
-            let request = match last.verdict(&state, &seated) {
+            if table.is_none() && state.setup_has_finished() {
+                table = Some(cards_of(&state));
+            }
+            let request = match last.verdict(&state, table.as_ref()) {
                 Verdict::Resolved(ending) => break Ok(ending),
                 Verdict::Broken(invariant, detail) => {
                     break Err(Failure {

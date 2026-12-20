@@ -8,7 +8,7 @@
 //!
 //! What these tests need is a two-card act deck that ends in a couple of clicks
 //! and a scenario module to hang `apply_resolution` off — no scenario *content*
-//! at all — so under ADR 0016 the module shell and its `setup()` state are built
+//! at all — so under ADR 0016 the module shell and its board are built
 //! here rather than pulled from a shared fixture, and the registry named is
 //! this file's rather than the `scenarios` crate's. Building it locally also
 //! makes it structural that nothing under `src/` can start a toy scenario.
@@ -90,7 +90,7 @@ fn registries() -> Registries {
 /// synthetic terminal card (ADR 0013) — act → R1, agenda → R2.
 fn setup() -> GameState {
     GameStateBuilder::new()
-        .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
+        .with_location(test_support::location(HERE).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_scenario_id(ScenarioId::new(SCENARIO_ID))
         .with_encounter_deck([TREACHERY])
@@ -102,9 +102,6 @@ fn setup() -> GameState {
             act(format!("{PREFIX}act_1"), 2),
             act(test_support::terminal_code(1), 2),
         ])
-        // `seat_and_open` places roster investigators here and reveals it;
-        // point it at the already-revealed location above.
-        .with_starting_location(LocationId(10))
         .build()
 }
 
@@ -114,7 +111,7 @@ fn apply_resolution(_ending: ScenarioEnding, _state: &mut GameState, _events: &m
 
 static MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
-    setup,
+    setup: |_| EngineOutcome::Done,
     apply_resolution,
     layout: &[],
 };
@@ -128,12 +125,14 @@ fn roster() -> Vec<RosterEntry> {
 }
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// Where the roster is seated.
+const HERE: LocationId = LocationId(10);
 
-/// The scenario seated and opened through `seat_and_open`, with the mulligan
+/// The scenario seated and opened through `seat_roster`, with the mulligan
 /// window it opens closed keeping the whole hand: Investigation, round 1, at
 /// `INV`'s turn menu. Neither test asserts on the events the close emits.
 fn opened() -> TestSession {
-    let session = test_support::seat_roster(setup(), &roster(), registries(), None);
+    let session = test_support::seat_roster(setup(), Some(HERE), &roster(), registries(), None);
     assert_eq!(session.state().phase, Phase::Investigation);
     session
 }

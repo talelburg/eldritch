@@ -1,16 +1,13 @@
 //! The Gathering (Night of the Zealot, scenario 1): its setup and the symbol
 //! tokens of its reference card, 01104.
 //!
-//! `setup()` builds the **Act-1 board**. Only the Study (01111) is in play,
-//! and the scenario setup (`seat_and_open`) seats the investigators there, at
-//! `GameState.starting_location`. The Hallway, Attic, Cellar and Parlor are
+//! [`setup`] builds the **Act-1 board**. Only the Study (01111) is in play,
+//! and the investigators start there. The Hallway, Attic, Cellar and Parlor are
 //! set aside by code (`set_aside_cards`). They enter play through act 01108's
 //! Forced on-advance reverse, which also places each investigator in the
 //! Hallway and removes the Study. Their connections come from [`LAYOUT`],
 //! wired as each room enters. The agenda doom and act clue thresholds are read
-//! from the corpus, and the chaos bag is the campaign's Standard one
-//! ([`night_of_the_zealot`]). It starts a new campaign record. TODO(#1659): take
-//! the campaign's own.
+//! from the corpus.
 //!
 //! `resolve_symbol` implements 01104's Easy / Standard face. Its doc carries
 //! the Hard / Expert face, which waits on difficulty selection.
@@ -26,6 +23,8 @@
 //! TODO(#766): apply what each ending means. The notes, the trauma, the
 //! experience and Lita Chantler are the resolutions' to record.
 
+use std::iter;
+
 use card_dsl::card_data::{CardCode, CardKind};
 use card_dsl::dsl::{self, IntExpr, InvestigatorTarget, TokenOutcome};
 use cards::codes;
@@ -35,18 +34,16 @@ use cards::impls::{
     lita_chantler, obscuring_fog, parlor, rise_of_the_ghouls, rotting_remains, the_barrier,
     theyre_getting_out, trapped, what_have_you_done, whats_going_on,
 };
+use game_core::engine::{EngineOutcome, SetupCx};
 use game_core::event::Event;
-use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioId, ScenarioModule, SymbolCtx};
-use game_core::state::{
-    Act, Agenda, CampaignRecord, ChaosBag, ChaosToken, Difficulty, GameState, GameStateBuilder,
-};
-
-use crate::night_of_the_zealot;
+use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioModule, SymbolCtx};
+use game_core::state::{ChaosToken, GameState};
 
 /// The encounter-deck card codes for The Gathering, grouped by the six
-/// encounter sets the campaign guide gathers (Night of the Zealot guide
-/// p.2: "The Gathering, Rats, Ghouls, Striking Fear, Ancient Evils, and
-/// Chilling Cold"). Listed by distinct code; each is pushed at its printed
+/// encounter sets the campaign guide gathers
+/// (`data/campaign-guides/night-of-the-zealot/the_gathering.md`: *"The
+/// Gathering, Rats, Ghouls, Striking Fear, Ancient Evils, and Chilling
+/// Cold"*). Listed by distinct code; each is pushed at its printed
 /// corpus quantity. The set membership is hand-transcribed from the guide
 /// because the *generated* corpus does not carry `encounter_code` — the
 /// snapshot JSON does, one hop upstream; the pipeline drops it. TODO(#579):
@@ -173,109 +170,55 @@ pub const LAYOUT: LocationLayout = &[
     (codes::HALLWAY, parlor::CODE),
 ];
 
-/// Build The Gathering's initial [`GameState`], with no investigators seated.
+/// Set The Gathering up, in the order the campaign guide prints.
 ///
-/// The state holds the Study in play (isolated), the four set-aside rooms
-/// (Hallway/Attic/Cellar/Parlor, by code), the set-aside Ghoul Priest, the
-/// act/agenda decks, the Standard chaos bag, a new campaign record with the same
-/// bag, and `starting_location`. The
-/// investigators are seated via `seat_and_open` at scenario setup.
+/// The guide's *Setup* is in
+/// `data/campaign-guides/night-of-the-zealot/the_gathering.md`. The agenda and
+/// act decks come after it, as
+/// `data/rules-reference/rules/Appendix_III_Setting_Up_The_Game.md` orders them.
 ///
 /// # Panics
 ///
-/// Panics if any of The Gathering's location/act/agenda codes is missing from
-/// the card corpus — a build-time invariant (the scenario and the pinned
-/// snapshot ship together).
-pub fn setup() -> GameState {
-    let bag = ChaosBag::new(
-        night_of_the_zealot::CAMPAIGN
-            .standard_chaos_bag
-            .iter()
-            .copied(),
-    );
-    let mut state = GameStateBuilder::new()
-        .with_chaos_bag(bag.clone())
-        .with_campaign_record(CampaignRecord::new(Difficulty::Standard, bag))
-        .with_scenario_id(ScenarioId::new(ID))
-        .build();
-
-    // The Gathering board. Ids are minted by `add_location` (deterministic,
-    // construction order), so no hand-assigned LocationId literals. The
-    // scenario looks up each card's metadata in the corpus and hands it to
-    // the engine; stats (shroud/clues) come from the metadata. The Study
-    // starts in play (isolated — Act 1 is "trapped in the Study").
-    let meta = |code: &CardCode| {
-        cards::REGISTRY
-            .metadata_for(code)
-            .expect("Gathering card in corpus")
-    };
-    let study = state.add_location(meta(&codes::STUDY));
-    state.starting_location = Some(study);
-
-    // Set aside by code only, in one zone: the Hallway hub +
-    // Attic/Cellar/Parlor spokes until Act 1's (01108) Forced on-advance
-    // reverse puts them into play (each minting its id and wiring LAYOUT
-    // as it enters), then the Ghoul Priest (01116) until Act 2's (01109)
-    // reverse spawns it in the Hallway (cards::the_barrier), where its
-    // per-investigator health is minted with the investigator count known,
-    // then Lita Chantler (01117), whom the same reverse puts into play in the
-    // Parlor under no investigator's control.
-    for code in [
-        codes::HALLWAY,
-        attic::CODE,
-        cellar::CODE,
-        parlor::CODE,
-        codes::GHOUL_PRIEST,
-        lita_chantler::CODE,
-    ] {
-        state.add_set_aside_card(meta(&code));
+/// Panics if the card registry lacks one of The Gathering's cards. The scenario
+/// and the pinned snapshot ship together, and
+/// `the_board_is_set_up_after_the_mulligans_at_every_player_count` runs
+/// this setup, which reads every one of them.
+pub fn setup(cx: &mut SetupCx) -> EngineOutcome {
+    // "Put the Study location into play. Set each other location aside, out of
+    // play. Each investigator begins play in the Study."
+    //
+    // Act 1's reverse (cards::trapped) puts the four rooms into play.
+    let study = cx.put_location_into_play(&codes::STUDY);
+    for room in [codes::HALLWAY, attic::CODE, cellar::CODE, parlor::CODE] {
+        cx.set_aside(&room);
     }
+    cx.start_investigators_at(study);
 
-    // Act deck 01108 -> 01109 -> 01110. Clue thresholds read from the
-    // corpus by `Act::from_metadata`. 01109 advances on its objective, *"When
-    // the round ends, investigators in the hallway may, as a group, spend the
-    // requisite number of clues to advance."* 01110 advances via its Forced
-    // EnemyDefeated objective (01116; in cards::what_have_you_done), not a
-    // clue spend — it prints no clue value, so it carries none. It
-    // is terminal because it is last here; its reverse — *"The lead
-    // investigator must decide (choose one):"* between R1 and R2 — is an
-    // ability on the card (cards::what_have_you_done).
-    // Act-2 (01109) reverse — reveals the Parlor, puts Lita Chantler (01117)
-    // into play there and spawns the set-aside Ghoul Priest (01116) in the
-    // Hallway — is cards::the_barrier. The Parlor's barrier is its own
-    // unrevealed back (cards::parlor).
-    // Agenda reverses (01105 discard/horror, 01106 dig-until-Ghoul) are
-    // the agendas' own `AgendaAdvanced` forced abilities (cards::whats_going_on,
-    // cards::rise_of_the_ghouls).
-    state.act_deck = [trapped::CODE, the_barrier::CODE, what_have_you_done::CODE]
-        .map(|code| Act::from_metadata(meta(&code)).expect("Gathering act code is an act"))
-        .into();
+    // "Set the Ghoul Priest and Lita Chantler cards aside, out of play."
+    //
+    // Act 2's reverse (cards::the_barrier) puts both into play.
+    cx.set_aside(&codes::GHOUL_PRIEST);
+    cx.set_aside(&lita_chantler::CODE);
 
-    // Agenda deck 01105 -> 01106 -> 01107. Doom thresholds read from the
-    // corpus. 01107 is terminal because it is last; its reverse branches on
-    // the current act: (→R3) at acts 1-2, and no resolution point at act 3
-    // (cards::theyre_getting_out).
-    state.agenda_deck = [
+    // "Shuffle the remainder of the encounter cards (from the previously
+    // gathered encounter sets) to form the encounter deck."
+    cx.add_to_encounter_deck(ENCOUNTER_DECK_CODES.iter().flat_map(|code| {
+        let copies = usize::from(encounter_quantity(code));
+        iter::repeat_n(code.clone(), copies)
+    }));
+    cx.shuffle_encounter_deck();
+
+    // 01107 is terminal because it is last; its reverse branches on the current
+    // act: (→R3) at acts 1-2, and no resolution point at act 3.
+    cx.set_agenda_deck([
         whats_going_on::CODE,
         rise_of_the_ghouls::CODE,
         theyre_getting_out::CODE,
-    ]
-    .map(|code| Agenda::from_metadata(meta(&code)).expect("Gathering agenda code is an agenda"))
-    .into();
-
-    // Encounter deck: each gathered set's enemy/treachery cards at their
-    // printed quantity, in deterministic construction order. The scenario
-    // setup (via `seat_and_open`) shuffles it with the scenario-start RNG
-    // (Rules Reference: the encounter deck is shuffled at setup), so this
-    // seeding order isn't load-bearing for play — only for replay determinism
-    // before the shuffle.
-    for code in ENCOUNTER_DECK_CODES {
-        for _ in 0..encounter_quantity(code) {
-            state.encounter_deck.push_back(code.clone());
-        }
-    }
-
-    state
+    ]);
+    // 01110 advances when the Ghoul Priest is defeated, not by a clue spend, so
+    // it carries no threshold. It is terminal because it is last.
+    cx.set_act_deck([trapped::CODE, the_barrier::CODE, what_have_you_done::CODE]);
+    EngineOutcome::Done
 }
 
 /// A no-op: no ending records anything yet. TODO(#766): apply the
@@ -296,23 +239,43 @@ mod tests {
     use std::collections::BTreeMap;
 
     use card_dsl::card_data::ClueValue;
-    use game_core::action::RosterEntry;
+    use game_core::creation::CreationInputs;
     use game_core::engine;
+    use game_core::scenario::ScenarioId;
     use game_core::state::InvestigatorRecord;
-    use game_core::test_support::{test_inv, TEST_INV};
+    use game_core::test_support::{
+        roster_entry, start_keeping_hands, stock_inputs, test_inv, TEST_INV,
+    };
 
     use super::*;
+    use crate::night_of_the_zealot;
+
+    /// The inputs that start The Gathering with the investigators `codes`.
+    fn inputs(codes: impl IntoIterator<Item = CardCode>) -> CreationInputs {
+        let roster = codes.into_iter().map(|code| roster_entry(code, vec![]));
+        CreationInputs {
+            scenario_id: ScenarioId::new(ID),
+            campaign_record: night_of_the_zealot::CAMPAIGN.new_standard_record(),
+            ..stock_inputs(roster.collect())
+        }
+    }
+
+    /// The board as setup leaves it for one investigator, whose round 1 has
+    /// just begun.
+    fn set_up() -> GameState {
+        start_keeping_hands(&inputs([TEST_INV.into()]), crate::TEST_REGISTRIES)
+            .finish()
+            .state
+    }
 
     #[test]
     fn setup_reads_card_stats_from_corpus() {
         // The hardcoded literals are gone — these values now come from
         // cards::REGISTRY's metadata. Pinning them guards both the corpus
         // data and the reader helpers.
-        let s = setup();
-        let study = &s.locations[&s.starting_location.unwrap()];
+        let s = set_up();
+        let (_, study) = s.locations.first_key_value().expect("the Study");
         assert_eq!(study.shroud, 2, "Study 01111 shroud");
-        assert_eq!(study.clues, 0, "Study enters unrevealed with no clues");
-        assert!(!study.revealed, "Study enters unrevealed");
         assert_eq!(
             study.printed_clues,
             ClueValue::PerInvestigator(2),
@@ -340,10 +303,10 @@ mod tests {
 
     #[test]
     fn setup_places_study_in_play_and_the_rest_set_aside_by_code() {
-        let s = setup();
+        let s = set_up();
         // In play: only the Study (Act-1 board).
         assert_eq!(s.locations.len(), 1);
-        let study = &s.locations[&s.starting_location.unwrap()];
+        let (_, study) = s.locations.first_key_value().expect("the Study");
         assert_eq!(study.code, codes::STUDY);
         assert!(study.connections.is_empty(), "Study is isolated");
         // Set aside: the four rooms, the Ghoul Priest and Lita Chantler,
@@ -365,7 +328,6 @@ mod tests {
             1,
             "only the Study has minted an id at setup",
         );
-        assert!(s.investigators.is_empty(), "setup() seats no one");
     }
 
     #[test]
@@ -392,7 +354,7 @@ mod tests {
 
     #[test]
     fn act_three_advances_on_objective_not_clues() {
-        let s = setup();
+        let s = set_up();
         assert_eq!(s.act_deck[2].code, what_have_you_done::CODE);
         assert_eq!(
             s.act_deck[2].printed_clues, None,
@@ -407,7 +369,7 @@ mod tests {
 
     #[test]
     fn setup_seeds_act_and_agenda_decks_ending_in_their_terminal_cards() {
-        let s = setup();
+        let s = set_up();
         let act_codes: Vec<_> = s.act_deck.iter().map(|a| a.code.clone()).collect();
         assert_eq!(
             act_codes,
@@ -448,53 +410,11 @@ mod tests {
     }
 
     #[test]
-    fn setup_seeds_verified_standard_chaos_bag() {
-        let s = setup();
-        let mut tokens = s.chaos_bag.tokens.clone();
-        let mut expected = vec![
-            ChaosToken::Numeric(1),
-            ChaosToken::Numeric(0),
-            ChaosToken::Numeric(0),
-            ChaosToken::Numeric(-1),
-            ChaosToken::Numeric(-1),
-            ChaosToken::Numeric(-1),
-            ChaosToken::Numeric(-2),
-            ChaosToken::Numeric(-2),
-            ChaosToken::Numeric(-3),
-            ChaosToken::Numeric(-4),
-            ChaosToken::Skull,
-            ChaosToken::Skull,
-            ChaosToken::Cultist,
-            ChaosToken::Tablet,
-            ChaosToken::AutoFail,
-            ChaosToken::ElderSign,
-        ];
-        tokens.sort_by_key(|t| format!("{t:?}"));
-        expected.sort_by_key(|t| format!("{t:?}"));
-        assert_eq!(tokens, expected, "Standard NotZ bag is 16 tokens");
-    }
-
-    /// The campaign's bag and the game's are two bags with the same tokens.
-    #[test]
-    fn setup_starts_a_standard_campaign_with_the_games_tokens() {
-        let s = setup();
-        let record = s.campaign_record();
-        assert_eq!(record.difficulty(), Difficulty::Standard);
-        assert_eq!(record.chaos_bag(), &s.chaos_bag);
-        assert!(record.log().notes().is_empty());
-        assert!(record.log().lists().is_empty());
-        assert!(record.investigators().is_empty(), "setup() seats no one");
-    }
-
-    #[test]
     fn seating_gives_each_investigator_a_blank_entry() {
         let codes = [TEST_INV.into(), test_inv(2)];
-        let roster = codes.clone().map(|investigator| RosterEntry {
-            investigator,
-            deck: vec![],
-            random_basic_weaknesses: 0,
-        });
-        let seated = engine::seat_and_open(setup(), &roster, 0, crate::TEST_REGISTRIES).state;
+        let seated = engine::start_game(&inputs(codes.clone()), crate::TEST_REGISTRIES)
+            .expect("the game starts")
+            .state;
         assert_eq!(
             seated.campaign_record().investigators(),
             &BTreeMap::from(codes.map(|code| (code, InvestigatorRecord::default()))),
@@ -503,11 +423,10 @@ mod tests {
 
     /// The encounter deck is the six gathered sets' enemy/treachery cards
     /// at their printed quantities, minus the set-aside Ghoul Priest and
-    /// Lita. Sets (campaign guide p.2): The Gathering, Rats, Ghouls,
-    /// Striking Fear, Ancient Evils, Chilling Cold.
+    /// Lita.
     #[test]
     fn setup_assembles_encounter_deck_from_the_six_sets() {
-        let state = setup();
+        let state = set_up();
         let mut counts: BTreeMap<&CardCode, usize> = BTreeMap::new();
         for code in &state.encounter_deck {
             *counts.entry(code).or_default() += 1;

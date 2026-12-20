@@ -11,9 +11,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl;
-use game_core::action::{InputResponse, PlayerAction};
+use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, Registries};
-use game_core::state::investigator::InvestigatorId;
 use game_core::test_support::{self, MockRegistry};
 use protocol::logged_answer::ReplayFailure;
 use protocol::{GameEntryState, GameId, ReplayCause, UnresumableCause, CLOSE_GAME_NOT_FOUND};
@@ -84,26 +83,17 @@ fn panicking() -> Registries {
 }
 
 /// A game of the mock scenario the [`TEST_ACCOUNT`] created, holds and is a
-/// member of, played under [`harmless`]: the mulligan kept (seq 0), then
-/// [`PROBE`] played (seq 1).
+/// member of, played under [`harmless`]: the mulligan kept (seq 0), setup
+/// started (seq 1), then [`PROBE`] played (seq 2).
 async fn probe_played(pool: &SqlitePool, game_id: &str) {
     let tester = common::test_account(pool).await;
     let start = protocol::lobby::Start {
-        roster: vec![test_support::roster_entry(
-            test_support::TEST_INV,
-            vec![PROBE],
-        )],
+        roster: vec![test_support::roster_entry(test_support::TEST_INV, vec![PROBE]).into()],
         ..common::solo_start(tester)
     };
     let mut session = common::start_game(pool, harmless(), game_id, tester, start).await;
-    session
-        .apply(
-            tester,
-            session.live().prompt(),
-            answer(InputResponse::PickMultiple { selected: vec![] }),
-        )
-        .await
-        .expect("the mulligan is accepted");
+    common::keep_hand(pool, &mut session).await;
+    common::start_setup(pool, &mut session).await;
     let EngineOutcome::AwaitingInput { request, .. } = session.live().outcome() else {
         panic!("expected the turn menu, got {:?}", session.live().outcome());
     };
@@ -113,12 +103,7 @@ async fn probe_played(pool: &SqlitePool, game_id: &str) {
         .find(|option| option.label == "Play Replay Probe")
         .unwrap_or_else(|| panic!("the turn menu offers the probe: {:?}", request.options))
         .id;
-    session
-        .apply(
-            tester,
-            session.live().prompt(),
-            answer(InputResponse::PickSingle(play)),
-        )
+    common::answer(pool, &mut session, InputResponse::PickSingle(play))
         .await
         .expect("the probe's play is accepted");
     sqlx::query("INSERT INTO game_members (game_id, account_id) VALUES (?, ?)")
@@ -127,13 +112,6 @@ async fn probe_played(pool: &SqlitePool, game_id: &str) {
         .execute(pool)
         .await
         .expect("add the Tester as a member");
-}
-
-fn answer(response: InputResponse) -> PlayerAction {
-    PlayerAction::ResolveInput {
-        investigator: InvestigatorId(1),
-        response,
-    }
 }
 
 #[tokio::test]
@@ -149,7 +127,7 @@ async fn a_game_whose_replay_panics_is_unresumable_at_the_answer_that_panics() {
             assert_eq!(
                 *reason,
                 UnresumableReason::Replay {
-                    seq: 1,
+                    seq: 2,
                     reason: ReplayFailure::Panicked(PANIC_MESSAGE.to_owned()),
                 },
             );
@@ -157,7 +135,7 @@ async fn a_game_whose_replay_panics_is_unresumable_at_the_answer_that_panics() {
         Err(other) => panic!("expected an unresumable game, got {other:?}"),
         Ok(_) => panic!("expected an unresumable game, but it loaded"),
     }
-    assert_eq!(common::stored_rows(&pool, "broken").await, (1, 2));
+    assert_eq!(common::stored_rows(&pool, "broken").await, (1, 3));
 }
 
 /// Beside a game that still loads, so the panicking one is seen not to fail
@@ -185,11 +163,11 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
     assert_eq!(
         summary.reason,
         UnresumableCause::Replay {
-            seq: 1,
+            seq: 2,
             cause: ReplayCause::Panicked,
         }
     );
-    assert_eq!(summary.logged_answers, 2);
+    assert_eq!(summary.logged_answers, 3);
     assert!(
         matches!(state("intact"), GameEntryState::Live(_)),
         "the other game still loads: {listing:?}"

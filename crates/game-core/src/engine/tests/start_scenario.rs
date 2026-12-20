@@ -1,29 +1,27 @@
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
+use crate::test_support::{stock_inputs, TEST_REGISTRIES};
 
 #[test]
 fn start_scenario_advances_to_investigation_with_round_one() {
-    // seat_and_open opens the mulligan window; the Investigation phase
-    // does NOT begin until the last mulligan completes (Rules Reference
-    // p.27: no action windows during setup; the game begins after
-    // mulligans). After seat_and_open alone, active_investigator is
+    // Starting a game opens the mulligan window; the Investigation phase
+    // does NOT begin until the last mulligan completes and the scenario is
+    // set up (`Appendix_III_Setting_Up_The_Game.md`: "There are no action
+    // windows during setup."). Before any mulligan, active_investigator is
     // None and no PhaseStarted(Investigation) fires yet.
     //
     // The full round-1 kickoff (active investigator set, PhaseStarted
-    // fired) is covered by
-    // `investigation_phase_tests::mulligan_completion_kicks_off_investigation_phase`.
-    let state = GameStateBuilder::new().build();
+    // fired) is covered by `mulligan_completion_kicks_off_investigation_phase`
+    // in `dispatch/phases/tests/investigation_phase.rs`.
     let roster = vec![RosterEntry {
         investigator: CardCode::new(test_support::TEST_INV),
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
-    let start_result = seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let start_result = start_game(&stock_inputs(roster), TEST_REGISTRIES).expect("the game starts");
     let id = InvestigatorId(1);
 
     assert!(
         matches!(start_result.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seat_and_open opens the mulligan prompt (AwaitingInput), got {:?}",
+        "the game opens at the mulligan prompt (AwaitingInput), got {:?}",
         start_result.outcome
     );
     assert_eq!(start_result.state.round, 1);
@@ -32,7 +30,7 @@ fn start_scenario_advances_to_investigation_with_round_one() {
     assert_eq!(
         start_result.state.current_mulligan(),
         Some(id),
-        "mulligan loop must prompt the first investigator after seat_and_open"
+        "the mulligan loop must prompt the first investigator first"
     );
     assert_eq!(
         start_result.state.active_investigator, None,
@@ -42,8 +40,9 @@ fn start_scenario_advances_to_investigation_with_round_one() {
 
     assert_event!(start_result.events, Event::ScenarioStarted);
     // Round 1: Mythos is skipped entirely — no PhaseStarted(Mythos) or
-    // PhaseEnded(Mythos) fire (Rules Reference p.24: first round skips
-    // the Mythos phase; the phase doesn't happen, not "runs empty").
+    // PhaseEnded(Mythos) fire (`Appendix_II_Timing_and_Gameplay.md`: "During
+    // the first round of the game, skip the mythos phase."; the phase
+    // doesn't happen, rather than running empty).
     assert_no_event!(
         start_result.events,
         Event::PhaseStarted {
@@ -91,10 +90,16 @@ fn start_scenario_advances_to_investigation_with_round_one() {
 
 #[test]
 fn start_scenario_on_already_started_state_is_rejected() {
-    // seat_and_open calls start_scenario which rejects when round != 0;
-    // the roster check never runs, so an empty slice is enough.
+    // No creation inputs reach this: only a staged board can be in progress.
+    // The roster check never runs, so an empty slice is enough.
     let state = GameStateBuilder::new().with_round(7).build();
-    let result = seat_and_open(state, &[], 0, TEST_REGISTRIES);
+    let result = seat_and_open(
+        state,
+        &[],
+        0,
+        StartingBoard::SetUpByScenario,
+        TEST_REGISTRIES,
+    );
 
     assert!(matches!(result.outcome, EngineOutcome::Rejected { .. }));
     assert_eq!(result.state.round, 7);
@@ -103,17 +108,21 @@ fn start_scenario_on_already_started_state_is_rejected() {
 
 #[test]
 fn start_scenario_shuffles_each_deck_and_deals_initial_hand() {
-    let state = GameStateBuilder::new().with_rng_seed(42).build();
     let roster = vec![RosterEntry {
         investigator: CardCode::new(test_support::TEST_INV),
         deck: make_test_deck(10),
-        random_basic_weaknesses: 0,
     }];
-    let result = seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let result = start_game(
+        &CreationInputs {
+            seed: 42,
+            ..stock_inputs(roster)
+        },
+        TEST_REGISTRIES,
+    )
+    .expect("the game starts");
     let id = InvestigatorId(1);
 
-    // seat_and_open deals hands, then opens the mulligan prompt
-    // (AwaitingInput) — the deal happens before the prompt.
+    // The deal happens before the mulligan prompt (AwaitingInput).
     assert!(matches!(
         result.outcome,
         EngineOutcome::AwaitingInput { .. }
@@ -143,13 +152,11 @@ fn start_scenario_shuffles_each_deck_and_deals_initial_hand() {
 
 #[test]
 fn start_scenario_with_empty_deck_yields_empty_hand_and_no_events() {
-    let state = GameStateBuilder::new().build();
     let roster = vec![RosterEntry {
         investigator: CardCode::new(test_support::TEST_INV),
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
-    let result = seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let result = start_game(&stock_inputs(roster), TEST_REGISTRIES).expect("the game starts");
     let id = InvestigatorId(1);
 
     assert!(matches!(
@@ -172,13 +179,18 @@ fn start_scenario_with_empty_deck_yields_empty_hand_and_no_events() {
 fn start_scenario_with_short_deck_draws_only_what_remains() {
     // Deck of 3, INITIAL_HAND_SIZE is 5: draw 3, deck empties, no
     // panic.
-    let state = GameStateBuilder::new().with_rng_seed(7).build();
     let roster = vec![RosterEntry {
         investigator: CardCode::new(test_support::TEST_INV),
         deck: make_test_deck(3),
-        random_basic_weaknesses: 0,
     }];
-    let result = seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let result = start_game(
+        &CreationInputs {
+            seed: 7,
+            ..stock_inputs(roster)
+        },
+        TEST_REGISTRIES,
+    )
+    .expect("the game starts");
     let id = InvestigatorId(1);
 
     assert!(matches!(
@@ -199,7 +211,6 @@ fn start_scenario_handles_multiple_investigators_deterministically() {
     // id assignment (1, 2, 3 sequentially); each gets their own deck +
     // hand independently. BTreeMap iteration is sorted so shuffle order
     // is deterministic.
-    let state = GameStateBuilder::new().with_rng_seed(2026).build();
     let roster: Vec<RosterEntry> = [
         CardCode::new(test_support::TEST_INV),
         test_support::test_inv(2),
@@ -209,10 +220,16 @@ fn start_scenario_handles_multiple_investigators_deterministically() {
     .map(|investigator| RosterEntry {
         investigator,
         deck: make_test_deck(8),
-        random_basic_weaknesses: 0,
     })
     .collect();
-    let result = seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let result = start_game(
+        &CreationInputs {
+            seed: 2026,
+            ..stock_inputs(roster)
+        },
+        TEST_REGISTRIES,
+    )
+    .expect("the game starts");
     assert!(matches!(
         result.outcome,
         EngineOutcome::AwaitingInput { .. }
@@ -230,19 +247,17 @@ fn start_scenario_handles_multiple_investigators_deterministically() {
 }
 
 #[test]
-fn seat_and_open_opens_mulligan_for_a_synthetic_roster() {
-    let setup = GameStateBuilder::new().build(); // round 0, no investigators
+fn a_game_opens_at_its_first_mulligan_in_round_one() {
     let roster = vec![RosterEntry {
         investigator: CardCode::new(test_support::TEST_INV),
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
 
-    let result = seat_and_open(setup, &roster, 0, TEST_REGISTRIES);
+    let result = start_game(&stock_inputs(roster), TEST_REGISTRIES).expect("the game starts");
 
     assert!(
         matches!(result.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seat_and_open opens the mulligan prompt, got {:?}",
+        "the game opens at the mulligan prompt, got {:?}",
         result.outcome
     );
     assert_eq!(result.state.round, 1);
@@ -250,19 +265,16 @@ fn seat_and_open_opens_mulligan_for_a_synthetic_roster() {
 }
 
 #[test]
-fn seat_and_open_rejects_an_unknown_investigator_code() {
-    let setup = GameStateBuilder::new().build();
+fn an_unknown_investigator_code_is_refused() {
     let roster = vec![RosterEntry {
         investigator: CardCode::new("99999"),
         deck: vec![],
-        random_basic_weaknesses: 0,
     }];
 
-    let result = seat_and_open(setup, &roster, 0, TEST_REGISTRIES);
+    let refusal = start_game(&stock_inputs(roster), TEST_REGISTRIES).expect_err("refused");
 
-    assert!(matches!(result.outcome, EngineOutcome::Rejected { .. }));
     assert_eq!(
-        result.state.round, 0,
-        "rejected seating leaves state unchanged"
+        refusal,
+        StartRefusal::Seating("unknown investigator code 99999".to_owned())
     );
 }

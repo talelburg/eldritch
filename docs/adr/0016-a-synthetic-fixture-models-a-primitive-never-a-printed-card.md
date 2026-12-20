@@ -109,11 +109,10 @@ already working; this ADR names it rather than inventing it.
 `ScenarioModule` shell — a no-op `apply_resolution`, `resolve_symbol: None`,
 `layout: &[]`, and the local scenario registry — is identical across every reader,
 so where several tests in one crate need it, it is shared *there*, in that crate's
-own `tests/common/`. The `setup()` *state* is local, composed per test with
-`GameStateBuilder`. `crates/server/tests/integration/common/mod.rs` demonstrates this: a
-ten-line mock scenario, with a comment naming exactly where the shared
-fixture's shape was wrong for it — *"`seat_and_open` seats the investigators at creation,
-so neither the pre-seeded investigator nor the seating is injected here."*
+own `tests/common/`. The *board* is local, composed per test with
+`GameStateBuilder`, or by a setup function of the test's own where setup is
+the subject. `crates/server/tests/integration/common/mod.rs` demonstrates this with a
+ten-line mock scenario.
 
 ## The `test_fixtures` feature is deleted, not narrowed
 
@@ -237,4 +236,4 @@ compile rather than because of `default-features = false`.
 
 ---
 
-*Folded: #868, #878, #1038, #1234, #1244, #1536.*
+*Folded: #868, #878, #1038, #1234, #1244, #1536, #1699.*

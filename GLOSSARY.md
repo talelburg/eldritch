@@ -214,7 +214,7 @@ _Avoid_: Bare "prey tie" when you mean the engagement case: a hunter's choice of
 
 **Seating**:
 The clockwise order the investigators sit in around the table. It is fixed at creation and never rotates, and it includes eliminated investigators. **Player order** is derived from it: `glossary/In_Player_Order.md` says *"the lead investigator performs his or her part of the sequence first, followed by the other players in clockwise order"*, and the clockwise part of that is the seating.
-_Avoid_: "Turn order". The seating is not the order turns are taken in: the lead chooses who takes each Investigation turn. Bare "seating" means the order. Name the act of placing the investigators at creation as an act instead: "seating the investigators", or `seat_and_open`.
+_Avoid_: "Turn order". The seating is not the order turns are taken in: the lead chooses who takes each Investigation turn. Bare "seating" means the order. Name the act of placing the investigators at creation as an act instead: "seating the investigators", or `start_game`.
 
 **Campaign record**:
 Everything a campaign carries from one scenario to the next: the **campaign log**, the chaos bag and the difficulty, and for each investigator their trauma, experience, earned cards, and whether they are alive, killed or insane. A game starts with it and changes it in place.
@@ -284,7 +284,7 @@ _Avoid_: Applying it to a change of experience cost, which has no version of its
 
 **Default deck**:
 The deck Start seats a pick with when the player brings none of their own: printed signatures plus a 30-card deck, legal under that investigator's deckbuilding requirements, and one basic weakness **fixed in the list** where the requirements say *"1 random basic weakness"*, as the 2016 Learn to Play's decks do. One per investigator the lobby's pool offers. Decklist import replaces them, and #1662 deletes both the default decks and this entry.
-_Avoid_: "Starter deck", which names two other things. The 2016 Learn to Play's *"Investigator Starter Decks"* sidebar is what all five default decks are **inspired by**, not the concept (it gives only Roland's and Wendy's, and ours change Roland's), and **Investigator Starter Decks** are also an FFG product line (Nathaniel Cho, Harvey Walters, …; `data/official-faq/Starter_Deck_Product_Icons.md`), which decklist import will someday have to name without colliding. Also avoid "scaffold deck" for it: that was the non-legal placeholder it replaced. And avoid "seeded weakness" for the fixed one: the *random* draw is the seeded one (it reads the game's seeded RNG). Say **fixed weakness** vs **random basic weakness**; a pick offers both.
+_Avoid_: "Starter deck", which names two other things. The 2016 Learn to Play's *"Investigator Starter Decks"* sidebar is what all five default decks are **inspired by**, not the concept (it gives only Roland's and Wendy's, and ours change Roland's), and **Investigator Starter Decks** are also an FFG product line (Nathaniel Cho, Harvey Walters, …; `data/official-faq/Starter_Deck_Product_Icons.md`), which decklist import will someday have to name without colliding. Also avoid "scaffold deck" for it: that was the non-legal placeholder it replaced. And avoid "seeded weakness" for either one: the random draw happens at Start, before the engine sees the deck, with randomness of its own rather than the game's seed. Say **fixed weakness** vs **random basic weakness**; a pick offers both.
 
 **Account**:
 A person's identity on the server: an allowlist entry with a stable id, a display name the host sets, and one or more emails. Any sign-in whose provider-verified email matches the entry is that account, through GitHub or Google alike. It outlives any game. In a game, each investigator is **assigned to** exactly one account, and one account may hold several investigators: a solo game is one account holding two. Control follows the account, so every machine and tab signed in as it answers its investigators' prompts. The engine never sees an account. A prompt names an investigator (ADR 0019), and the server maps that investigator to an account.
@@ -323,7 +323,7 @@ Moving an investigator, while the game is in progress, from the account that hol
 _Avoid_: Bare "reassign", which **Assign / Place** already uses for damage and horror. Always give it an investigator as its object: "reassign Wendy". Also avoid "transfer" and "kick".
 
 **Stored game**:
-What the server keeps of a game: its creation inputs (scenario, roster, lead, RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged) and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0024). Never its state. Loading re-runs setup and replays the log, checking each step.
+What the server keeps of a game: its creation inputs, stored as one value (the scenario, the roster with complete decks, the lead, the RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged, the campaign record and the remaining weakness pool), and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0024), and the setup fingerprint it is checked against. Never its state. Loading starts the game again from the inputs and replays the log, which runs the scenario's setup where it ran before, checking each step.
 _Avoid_: "Save" or "snapshot" for it. A saved state is exactly what a stored game isn't, and **Snapshot** already names the vendored card data.
 
 **Live game**:
@@ -335,15 +335,15 @@ The place in a game's action log that the next answer will occupy. It names the 
 _Avoid_: "Resume token" (the engine kept a placeholder by that name that nothing read). Also avoid "prompt id", which reads as something the engine assigns. And avoid "turn", which is a game concept.
 
 **Event log**:
-What every account is shown of a game's play: setup's events, then one batch per applied answer, naming who answered, what they answered, and the events it caused. The live game rebuilds it when it loads a stored game, and sends all of it to every connection that attaches; it is never stored itself.
+What every account is shown of a game's play: Start's events, then one batch per applied answer, naming who answered, what they answered, and the events it caused. The scenario's setup is in the batch of the answer that ran it. The live game rebuilds it when it loads a stored game, and sends all of it to every connection that attaches; it is never stored itself.
 _Avoid_: "Action log" for it, which is the stored answers it is rebuilt from. Also avoid "history".
 
 **Setup fingerprint**:
-The record, made when a game is created, of what setup decided: every hand, every deck's order, the encounter deck's order and the chaos bag, as card codes. A load whose re-run setup decides differently fails.
-_Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what setup produced from it.
+The record of what was decided before round 1, as card codes and counts, in two parts. **Start's part**, stored when the game is created, holds every hand, every deck's order, the weaknesses set aside and the chaos bag. **Setup's part**, stored with the answer that finishes the scenario's setup, holds everything then on the table: every zone's cards, where everyone stands, the chaos bag and the tokens on cards. A load that decides either differently fails.
+_Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what Start and setup produced from it.
 
 **Unresumable game**:
-A stored game whose load fails: an unknown format version, no recorded assignment, a setup that no longer runs from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
+A stored game whose load fails: an unknown format version, no recorded assignment, a game that no longer starts from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
 _Avoid_: "Corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:

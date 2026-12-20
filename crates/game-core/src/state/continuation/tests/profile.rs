@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::SetupOp;
 use crate::state::{ChaosToken, TokenResolution};
 use crate::test_support;
 
@@ -532,7 +533,7 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         ),
         (
             Continuation::NativeTail(NativeTailFrame {
-                native: "test:native".to_owned(),
+                source: TailSource::Native("test:native".to_owned()),
                 ops: vec![
                     NativeOp::ResolveEncounterCard {
                         investigator: InvestigatorId(1),
@@ -545,6 +546,14 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             profile(DRIVEN, COMPLETE),
         ),
         (
+            Continuation::NativeTail(NativeTailFrame {
+                source: TailSource::Setup,
+                ops: vec![NativeOp::Setup(SetupOp::ShuffleEncounterDeck)],
+                next: 0,
+            }),
+            profile(DRIVEN, COMPLETE),
+        ),
+        (
             Continuation::EffectBase(EffectBaseFrame {
                 parked: vec![EmitEventFrame {
                     event: TimingEvent::RoundEnded,
@@ -553,6 +562,26 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
                 }],
             }),
             profile(DRIVEN, COMPLETE),
+        ),
+        // Setup awaiting the lead, still to run, or to finish: what follows the
+        // mulligans.
+        (
+            Continuation::ScenarioSetup(ScenarioSetupFrame {
+                step: ScenarioSetupStep::AwaitConfirm,
+            }),
+            profile(PROMPT, CANCEL),
+        ),
+        (
+            Continuation::ScenarioSetup(ScenarioSetupFrame {
+                step: ScenarioSetupStep::Run,
+            }),
+            profile(DRIVEN, CANCEL),
+        ),
+        (
+            Continuation::ScenarioSetup(ScenarioSetupFrame {
+                step: ScenarioSetupStep::BeginRoundOne,
+            }),
+            profile(DRIVEN, CANCEL),
         ),
         (
             Continuation::ScenarioEnd(ScenarioEndFrame {

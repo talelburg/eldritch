@@ -7,7 +7,7 @@
 //!
 //! Forced-on-enter via the `EnteredLocation` dispatch path; the
 //! controller binding is the entering investigator ("you"). Shroud /
-//! Clues / Victory are location state set by `setup()`.
+//! Clues / Victory are location state, set as the location enters play.
 //!
 //! **Cell: the `after` cell of the `EnteredLocation` condition.** The printed
 //! word is *"After"* — *"**Forced** - After you enter the Cellar: Take 1

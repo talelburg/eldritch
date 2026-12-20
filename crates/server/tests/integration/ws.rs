@@ -106,7 +106,7 @@ async fn accepted_action_broadcasts_applied_to_all_clients() {
                 assert!(!matches!(outcome, EngineOutcome::Rejected { .. }));
                 assert!(
                     matches!(outcome, EngineOutcome::AwaitingInput { .. } | EngineOutcome::Done),
-                    "resolving the mulligan advances to the open-turn menu or completes, got {outcome:?}"
+                    "resolving the mulligan advances to the next prompt or completes, got {outcome:?}"
                 );
                 assert!(!events.is_empty(), "resolving the mulligan emits events");
             }

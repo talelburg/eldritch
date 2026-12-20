@@ -36,7 +36,7 @@ use game_core::card_registry::{CardRegistry, MetadataSource, Playability};
 #[cfg(feature = "test-support")]
 use game_core::engine::Registries;
 #[cfg(feature = "test-support")]
-use game_core::scenario::ScenarioRegistry;
+use game_core::test_support::TEST_SCENARIOS;
 
 pub mod codes;
 pub mod decks;
@@ -93,8 +93,8 @@ pub const REGISTRY: CardRegistry = CardRegistry::EMPTY
 /// next to the corpus without borrowing a real investigator's code.
 ///
 /// It accepts every code ([`AnyCode`](Playability::AnyCode)), so a test deck
-/// may hold synthetic probe cards, and its weakness pool is empty. A test of
-/// the playable gate or of the random basic weakness draw names [`REGISTRY`],
+/// may hold synthetic probe cards, and its weakness pool is empty. A test of the
+/// playable gate, or of a game seated from real decks, names [`REGISTRY`],
 /// through [`REGISTRIES`].
 ///
 /// The value a real-card test names, and the base a test's
@@ -107,23 +107,22 @@ pub const TEST_REGISTRY: CardRegistry = game_core::test_support::TEST_REGISTRY
     .with_playability(Playability::AnyCode)
     .with_weakness_pool(|| &[]);
 
-/// [`TEST_REGISTRY`] with no scenario modules: the registries a card test runs
-/// against, since no card test needs a scenario module.
+/// [`TEST_REGISTRY`] with game-core's stock scenario, whose setup does nothing:
+/// the registries a card test runs against. No card test needs a real scenario.
 #[cfg(feature = "test-support")]
 pub const TEST_REGISTRIES: Registries = Registries {
     cards: &TEST_REGISTRY,
-    scenarios: &ScenarioRegistry::EMPTY,
+    scenarios: &TEST_SCENARIOS,
 };
 
-/// [`REGISTRY`] with no scenario modules.
+/// [`REGISTRY`] with game-core's stock scenario.
 ///
-/// These are the registries a test of the playable gate or of the random basic
-/// weakness draw runs against, since [`TEST_REGISTRIES`] accepts every code and
-/// has an empty weakness pool.
+/// These are the registries a test of the playable gate runs against, since
+/// [`TEST_REGISTRIES`] accepts every code.
 #[cfg(feature = "test-support")]
 pub const REGISTRIES: Registries = Registries {
     cards: &REGISTRY,
-    scenarios: &ScenarioRegistry::EMPTY,
+    scenarios: &TEST_SCENARIOS,
 };
 
 #[cfg(test)]

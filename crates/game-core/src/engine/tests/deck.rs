@@ -1,22 +1,24 @@
 use super::*;
 use crate::engine::dispatch::cards;
-use crate::test_support::TEST_REGISTRIES;
+use crate::test_support::{stock_inputs, TEST_REGISTRIES};
 
 #[test]
 fn deck_shuffle_is_deterministic_across_replay() {
     let deck = make_test_deck(20);
-    let state_a = GameStateBuilder::new().with_rng_seed(123).build();
-    let state_b = GameStateBuilder::new().with_rng_seed(123).build();
-    let make_roster = || {
-        vec![RosterEntry {
+    let start = || {
+        let roster = vec![RosterEntry {
             investigator: CardCode::new(test_support::TEST_INV),
             deck: deck.clone(),
-            random_basic_weaknesses: 0,
-        }]
+        }];
+        let inputs = CreationInputs {
+            seed: 123,
+            ..stock_inputs(roster)
+        };
+        start_game(&inputs, TEST_REGISTRIES).expect("the game starts")
     };
 
-    let result_a = seat_and_open(state_a, &make_roster(), 0, TEST_REGISTRIES);
-    let result_b = seat_and_open(state_b, &make_roster(), 0, TEST_REGISTRIES);
+    let result_a = start();
+    let result_b = start();
     let id = InvestigatorId(1);
 
     assert_eq!(

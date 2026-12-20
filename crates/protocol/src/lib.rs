@@ -7,8 +7,8 @@
 //! I/O-free, so the web crate's tests run the server's exact submit path.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::time::Duration;
+use std::{fmt, iter};
 
 use card_dsl::card_data::CardCode;
 use cards::decks::WeaknessChoice;
@@ -162,7 +162,7 @@ pub enum ServerMessage {
         state: Box<GameState>,
         /// Outcome of the most recent apply.
         outcome: EngineOutcome,
-        /// The whole **event log**: setup's batch (the opening draws,
+        /// The whole **event log**: Start's batch (the opening draws,
         /// shuffles and weakness set-aside), then one batch per applied
         /// answer, each under its header. The client installs it in place of
         /// the log it held, so a reconnect, a reload or a second tab shows
@@ -481,9 +481,8 @@ pub struct GameEntry {
     pub game_id: GameId,
     /// The scenario it plays.
     pub scenario_id: ScenarioId,
-    /// The account that created it; `None` for a game stored before the
-    /// creator was.
-    pub creator: Option<AccountId>,
+    /// The account that created it.
+    pub creator: AccountId,
     /// Its investigators in seating order, each with its holder.
     pub investigators: Vec<EntryInvestigator>,
     /// The display name of every account the entry mentions: its creator and
@@ -510,11 +509,11 @@ impl GameEntry {
                 lead: view.lead.as_ref() == Some(&pick.investigator),
             })
             .collect();
-        let names = mentioned_names(Some(view.creator), &investigators, &[], &view.members);
+        let names = mentioned_names(view.creator, &investigators, &[], &view.members);
         Self {
             game_id,
             scenario_id: view.scenario_id.clone(),
-            creator: Some(view.creator),
+            creator: view.creator,
             investigators,
             names,
             last_activity: created_at,
@@ -600,9 +599,8 @@ pub struct ListedGame {
     pub game_id: GameId,
     /// The scenario it plays.
     pub scenario_id: ScenarioId,
-    /// The account that created it; `None` for a game stored before the
-    /// creator was.
-    pub creator: Option<AccountId>,
+    /// The account that created it.
+    pub creator: AccountId,
     /// Every account the game has, each with its display name.
     pub members: Vec<Member>,
     /// When the game last moved, in unix millis.
@@ -655,10 +653,10 @@ pub enum UnresumableCause {
     Version,
     /// It records no assignment, so nobody holds its investigators.
     NoAssignment,
-    /// Setup no longer runs from its stored inputs, for this reason.
-    Setup(String),
-    /// Setup runs, but now decides something different from what it decided
-    /// when the game was created.
+    /// It no longer starts from its stored inputs, for this reason.
+    Start(String),
+    /// Start or the scenario's setup runs, but now decides something different
+    /// from what it decided when the game was played.
     Fingerprint,
     /// A logged answer no longer replays.
     Replay {
@@ -711,7 +709,7 @@ impl From<&ReplayFailure> for ReplayCause {
 /// `members`: its creator, each investigator's holder, then each account
 /// in `also`.
 fn mentioned_names(
-    creator: Option<AccountId>,
+    creator: AccountId,
     investigators: &[EntryInvestigator],
     also: &[AccountId],
     members: &[Member],
@@ -720,8 +718,7 @@ fn mentioned_names(
     let holders = investigators
         .iter()
         .filter_map(|investigator| investigator.holder);
-    for account in creator
-        .into_iter()
+    for account in iter::once(creator)
         .chain(holders)
         .chain(also.iter().copied())
     {
@@ -869,7 +866,7 @@ mod tests {
             .build();
         let log = vec![
             LogBatch {
-                header: BatchHeader::Setup,
+                header: BatchHeader::Start,
                 events: vec![Event::ScenarioStarted],
             },
             LogBatch {

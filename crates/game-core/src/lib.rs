@@ -15,6 +15,8 @@
 //! - [`state`] — pure data: [`GameState`](state::GameState) and the entities it contains.
 //! - [`action`] — the [`Action`](action::Action) enum (the alphabet of the action log),
 //!   which wraps a [`PlayerAction`](action::PlayerAction) (human input).
+//! - [`creation`] — what a game is created from, which
+//!   [`start_game`](engine::start_game) takes.
 //! - [`event`] — the [`Event`](event::Event) enum (state-change records emitted by the
 //!   engine as actions resolve).
 //! - [`engine`] — the [`apply`](engine::apply) loop and
@@ -28,6 +30,7 @@
 
 pub mod action;
 pub mod card_registry;
+pub mod creation;
 pub mod engine;
 pub mod event;
 pub mod rng;

@@ -9,7 +9,7 @@ use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Skills};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::enumerate::TurnAction;
-use crate::engine::Registries;
+use crate::engine::{EngineOutcome, Registries};
 use crate::event::Event;
 use crate::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
 use crate::state::{GameState, GameStateBuilder, InvestigatorId, Owner};
@@ -106,13 +106,9 @@ fn stamp_apply(_ending: ScenarioEnding, state: &mut GameState, _events: &mut Vec
     }
 }
 
-fn unused_setup() -> GameState {
-    GameStateBuilder::new().build()
-}
-
 static STAMP_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
-    setup: unused_setup,
+    setup: |_| EngineOutcome::Done,
     apply_resolution: stamp_apply,
     layout: &[],
 };

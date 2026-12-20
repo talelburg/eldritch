@@ -11,24 +11,37 @@ use crate::card_registry::CardRegistry;
 use crate::engine::dispatch;
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::{
-    act_agenda, cards, choice, combat, cursor, emit, encounter, engagement, hand_pick, hunters,
-    prompt, reaction_windows, reveal,
+    act_agenda, cards, choice, combat, cursor, emit, engagement, hand_pick, hunters, placement,
+    prompt, reaction_windows,
 };
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, PickCount};
-use crate::engine::Cx;
+use crate::engine::{Cx, StartingBoard};
 use crate::event::Event;
 use crate::state::{
-    CardInPlay, Continuation, DiscardPile, EncounterDrawFrame, EnemyId, EnemyPhaseFrame,
-    EnemyResume, FastWindowKind, GameState, HandSizeDiscard, InvestigationPhaseFrame,
-    InvestigationResume, Investigator, InvestigatorId, InvestigatorTurnFrame, Lifetime,
-    MythosPhaseFrame, MythosResume, Owner, Phase, PhaseStep, RoundPosition, Skills, Status,
-    TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume, Zone,
+    CampaignRecord, CardInPlay, Continuation, DiscardPile, EncounterDrawFrame, EnemyId,
+    EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState, HandSizeDiscard,
+    InvestigationPhaseFrame, InvestigationResume, Investigator, InvestigatorFate, InvestigatorId,
+    InvestigatorTurnFrame, Lifetime, MythosPhaseFrame, MythosResume, Owner, Phase, PhaseStep,
+    RoundPosition, ScenarioSetupFrame, ScenarioSetupStep, Skills, Status, TurnChoiceFrame,
+    UpkeepPhaseFrame, UpkeepResume, Zone,
 };
 
 /// Action points granted to an investigator at the start of their
 /// turn during the Investigation phase. Per the Arkham Horror LCG
 /// rulebook.
 pub(super) const ACTIONS_PER_TURN: u8 = 3;
+
+/// A roster entry with what seating reads off its investigator card.
+struct Pick {
+    code: CardCode,
+    name: String,
+    skills: Skills,
+    /// Printed health.
+    health: u8,
+    /// Printed sanity.
+    sanity: u8,
+    deck: Vec<CardCode>,
+}
 
 /// The playable gate: the rejection reason for a roster whose investigator or
 /// deck holds a code `reg` refuses as unplayable, naming each offending code
@@ -51,70 +64,66 @@ fn unplayable_roster_cards(reg: &CardRegistry, roster: &[RosterEntry]) -> Option
     })
 }
 
-/// The rejection reason for a roster asking for more random basic weaknesses,
-/// in total, than the weakness pool holds. Draws are without replacement from
-/// one pool shared across the roster, so such a roster can't be dealt; it is
-/// refused rather than short-drawn. `None` when the pool suffices.
-fn weakness_pool_shortfall(reg: &CardRegistry, roster: &[RosterEntry]) -> Option<String> {
-    let requested: usize = roster
-        .iter()
-        .map(|entry| usize::from(entry.random_basic_weaknesses))
-        .sum();
-    let available = reg.weakness_pool().len();
-    (requested > available).then(|| {
-        format!(
-            "the roster asks for {requested} random basic weaknesses, \
-             but the weakness pool holds {available}"
-        )
-    })
-}
-
-/// Draw each roster entry's random basic weaknesses from the weakness pool,
-/// with the game's RNG: one list of drawn codes per entry, parallel to
-/// `roster`, for seating to add to that entry's deck ahead of the setup
-/// shuffle.
-///
-/// Draws go in roster order, from one pool shared across the roster, without
-/// replacement (the Official FAQ's pool, `Frequently_Asked_Questions.md` lines
-/// 59-61: *"This leaves a pool of 8 weaknesses remaining"* once two players
-/// have drawn). Drawn codes skip the playable gate: the pool is trusted, and
-/// `cards`' pool test guards it. No event is emitted, since deck contents are
-/// hidden. A roster asking for none draws nothing from the RNG, so its seating
-/// is exactly what it was before the draw existed.
-///
-/// The caller has already refused a roster asking for more than the pool
-/// holds ([`weakness_pool_shortfall`]).
-fn draw_random_basic_weaknesses(cx: &mut Cx, roster: &[RosterEntry]) -> Vec<Vec<CardCode>> {
-    let mut pool: Vec<CardCode> = cx.cards.weakness_pool().to_vec();
-    roster
-        .iter()
-        .map(|entry| {
-            (0..entry.random_basic_weaknesses)
-                .map(|_| pool.swap_remove(cx.state.rng.next_index(pool.len())))
-                .collect()
-        })
-        .collect()
-}
-
 /// Why a roster names one investigator more than once, or `None` when every
 /// pick is a different investigator.
 ///
 /// Appendix III step 1: *"Each player chooses a different investigator"*.
-/// `picks` is each roster entry's resolved `(name, code)`, in roster order.
-///
 /// **"The same investigator" is the same card name, not the same code**, so a
 /// core and a parallel printing of one investigator count as one pick. No
 /// vendored source rules on whether two printings are "different
 /// investigators"; this follows the nearest analogue, `Limits and Maximums`,
 /// which counts copies of a card *"(by title)"*. An analogy, not a ruling.
-fn duplicate_investigator<'a>(picks: &[(&'a str, &'a CardCode)]) -> Option<String> {
-    picks.iter().find_map(|&(name, _)| {
+fn duplicate_investigator(picks: &[Pick]) -> Option<String> {
+    picks.iter().find_map(|pick| {
         let codes: Vec<&str> = picks
             .iter()
-            .filter(|&&(other, _)| other == name)
-            .map(|&(_, code)| code.as_str())
+            .filter(|other| other.name == pick.name)
+            .map(|other| other.code.as_str())
             .collect();
-        (codes.len() > 1).then(|| format!("{name} is chosen more than once ({})", codes.join(", ")))
+        (codes.len() > 1).then(|| {
+            format!(
+                "{} is chosen more than once ({})",
+                pick.name,
+                codes.join(", ")
+            )
+        })
+    })
+}
+
+/// Why the campaign `record` rules out one of `picks`, or `None` when every
+/// one can be played. An investigator new to the campaign always can.
+///
+/// `glossary/Killed_Insane_Investigators.md`: *"investigators who are killed or
+/// driven insane must be recorded in your campaign log and cannot be used for
+/// the remainder of the campaign."* Trauma says it on its own, whatever fate is
+/// recorded: *"An investigator with physical trauma equal to or higher than his
+/// or her printed health is killed."*, and the same for mental trauma, printed
+/// sanity and insane.
+fn lost_investigator(record: &CampaignRecord, picks: &[Pick]) -> Option<String> {
+    picks.iter().find_map(|pick| {
+        let entry = record.investigators().get(&pick.code)?;
+        let name = &pick.name;
+        match entry.fate {
+            InvestigatorFate::Alive => {}
+            InvestigatorFate::Killed => {
+                return Some(format!("{name} was killed earlier in this campaign"))
+            }
+            InvestigatorFate::Insane => {
+                return Some(format!("{name} was driven insane earlier in this campaign"))
+            }
+        }
+        if entry.physical_trauma >= pick.health {
+            return Some(format!(
+                "{name} is killed: {} physical trauma against a printed health of {}",
+                entry.physical_trauma, pick.health
+            ));
+        }
+        (entry.mental_trauma >= pick.sanity).then(|| {
+            format!(
+                "{name} is insane: {} mental trauma against a printed sanity of {}",
+                entry.mental_trauma, pick.sanity
+            )
+        })
     })
 }
 
@@ -134,11 +143,85 @@ fn unseatable_lead(seats: usize, lead: usize) -> Option<String> {
         .then(|| format!("lead index {lead} names no investigator in a roster of {seats}"))
 }
 
-/// Internal scenario setup: seat the roster, shuffle decks, push the initial
-/// phase anchors. Called by [`super::seat_and_open`] (the non-logged engine
-/// entry point); never reached via a `PlayerAction` — the action log is
-/// `ResolveInput`-only.
-pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -> EngineOutcome {
+/// `roster` resolved against the card registry, or why it can't be seated with
+/// the lead at roster index `lead`. Reads only, so a refusal leaves no trace.
+fn resolve_roster(cx: &Cx, roster: &[RosterEntry], lead: usize) -> Result<Vec<Pick>, String> {
+    let mut picks = Vec::with_capacity(roster.len());
+    for entry in roster {
+        let code = &entry.investigator;
+        let meta = cx
+            .cards
+            .metadata_for(code)
+            .ok_or_else(|| format!("unknown investigator code {code}"))?;
+        let CardKind::Investigator {
+            skills,
+            health,
+            sanity,
+            ..
+        } = meta.kind
+        else {
+            return Err(format!("card {code} is not a seatable investigator"));
+        };
+        picks.push(Pick {
+            code: code.clone(),
+            name: meta.name.clone(),
+            skills,
+            health,
+            sanity,
+            deck: entry.deck.clone(),
+        });
+    }
+    // Who is playing is reported ahead of what they bring: a repeated or lost
+    // investigator is an identity fault, like an unknown code.
+    let refusal = duplicate_investigator(&picks)
+        .or_else(|| lost_investigator(&cx.state.campaign_record, &picks))
+        .or_else(|| unplayable_roster_cards(cx.cards, roster))
+        .or_else(|| unseatable_lead(roster.len(), lead));
+    match refusal {
+        Some(reason) => Err(reason),
+        None => Ok(picks),
+    }
+}
+
+/// Take starting trauma, Appendix III step 2: *"In campaign play, each player
+/// places damage equal to his or her physical trauma, and horror equal to his
+/// or her mental trauma, on his or her investigator card."*
+///
+/// Placed, not dealt: the tokens go straight onto the card, so nobody assigns
+/// them and no timing point opens for an ability to answer to.
+fn place_trauma(cx: &mut Cx) {
+    let record = &cx.state.campaign_record;
+    for (&id, investigator) in &mut cx.state.investigators {
+        let card = &mut investigator.investigator_card;
+        let entry = record
+            .investigators()
+            .get(&card.code)
+            .expect("place_trauma: seating gives every investigator an entry");
+        let (damage, horror) = (entry.physical_trauma, entry.mental_trauma);
+        if damage == 0 && horror == 0 {
+            continue;
+        }
+        card.accumulated_damage = damage;
+        card.accumulated_horror = horror;
+        cx.events.push(Event::TraumaPlaced {
+            investigator: id,
+            damage,
+            horror,
+        });
+    }
+}
+
+/// Seat the roster, place its trauma, shuffle decks, deal opening hands and
+/// open the mulligans, beneath which `board` leaves a
+/// [`ScenarioSetup`](Continuation::ScenarioSetup) frame if the scenario has yet
+/// to set up. Called by [`super::seat_and_open`]; never reached via a
+/// `PlayerAction` — the action log is `ResolveInput`-only.
+pub(super) fn start_scenario(
+    cx: &mut Cx,
+    roster: &[RosterEntry],
+    lead: usize,
+    board: StartingBoard,
+) -> EngineOutcome {
     // Replaying on an already-started state is a bug, not a no-op — reject so
     // callers notice rather than silently double-emitting `ScenarioStarted`.
     if cx.state.round != 0 {
@@ -146,66 +229,28 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
             reason: "start_scenario called on a state that is already in progress".into(),
         };
     }
-
-    // Validate-first: resolve every roster entry's stats from card data
-    // before mutating anything. Any failure rejects with state unchanged.
-    // Capacity (health/sanity) is not copied into Investigator fields — the
-    // accessors read it from the registry through `Investigator::capacity`.
-    // We still validate that the code resolves to a `CardKind::Investigator`
-    // here so seating rejects non-investigators.
-    let reg = cx.cards;
-    let mut resolved: Vec<(Skills, String, Vec<CardCode>, CardCode)> =
-        Vec::with_capacity(roster.len());
-    for entry in roster {
-        let Some(meta) = reg.metadata_for(&entry.investigator) else {
+    let picks = match resolve_roster(cx, roster, lead) {
+        Ok(picks) => picks,
+        Err(reason) => {
             return EngineOutcome::Rejected {
-                reason: format!("unknown investigator code {}", entry.investigator).into(),
-            };
-        };
-        let CardKind::Investigator { skills, .. } = meta.kind else {
-            return EngineOutcome::Rejected {
-                reason: format!("card {} is not a seatable investigator", entry.investigator)
-                    .into(),
-            };
-        };
-        resolved.push((
-            skills,
-            meta.name.clone(),
-            entry.deck.clone(),
-            entry.investigator.clone(),
-        ));
-    }
-
-    // A repeated investigator is an identity fault, like an unknown code: it
-    // is reported ahead of the roster's implementation gaps.
-    let picks: Vec<(&str, &CardCode)> = resolved
-        .iter()
-        .map(|(_, name, _, code)| (name.as_str(), code))
-        .collect();
-    if let Some(reason) = duplicate_investigator(&picks)
-        .or_else(|| unplayable_roster_cards(reg, roster))
-        .or_else(|| weakness_pool_shortfall(reg, roster))
-        .or_else(|| unseatable_lead(roster.len(), lead))
-    {
-        return EngineOutcome::Rejected {
-            reason: reason.into(),
-        };
-    }
+                reason: reason.into(),
+            }
+        }
+    };
 
     // --- mutate (all validations passed) ---
-    // Each required random basic weakness joins its deck before the setup
-    // shuffle mixes it in.
-    let drawn = draw_random_basic_weaknesses(cx, roster);
-    for ((_, _, deck, _), weaknesses) in resolved.iter_mut().zip(drawn) {
-        deck.extend(weaknesses);
-    }
-
     // Seat resolved investigators. Ids are sequential (1-based) in roster
-    // order. Seated investigators start at the scenario's starting location
-    // (set by setup()). None leaves them unplaced.
-    let start = cx.state.starting_location;
-
-    for (idx, (skills, name, deck, card_code)) in resolved.into_iter().enumerate() {
+    // order. Nobody has a location until the board places them.
+    for (idx, pick) in picks.into_iter().enumerate() {
+        // Health and sanity are not copied onto the investigator: the
+        // accessors read them from the registry.
+        let Pick {
+            code: card_code,
+            name,
+            skills,
+            deck,
+            ..
+        } = pick;
         let id = InvestigatorId(u32::try_from(idx).unwrap_or(0) + 1);
         cx.state.campaign_record.add_investigator(&card_code);
         let inv_card_id = cx.state.card_instance_ids.mint();
@@ -216,7 +261,7 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
             Investigator {
                 id,
                 name,
-                current_location: start,
+                current_location: None,
                 skills,
                 clues: 0,
                 resources: 5,
@@ -240,22 +285,22 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
             cx.state.lead = Some(id);
         }
     }
-    // Reveal the starting location on first entry (Rules Reference p.14).
-    // investigators.len() is now final (all roster entries seated), so
-    // per-investigator clue counts are correct. No-op when start is None
-    // (pre-seated test path) or already revealed.
-    if let Some(loc) = start {
-        reveal::reveal_location(cx, loc);
+    if let StartingBoard::Staged {
+        starting_location: Some(location),
+    } = board
+    {
+        placement::start_investigators_at(cx, location);
     }
 
     // Round 1: scenario starts directly in Investigation phase —
-    // Mythos is skipped entirely per Rules Reference p.24 "During
-    // the first round of the game, skip the mythos phase." No
+    // Mythos is skipped entirely (`Appendix_II_Timing_and_Gameplay.md`:
+    // "During the first round of the game, skip the mythos phase."). No
     // PhaseStarted(Mythos) / PhaseEnded(Mythos) fire — the phase
     // doesn't happen.
     cx.state.round = 1;
     cx.state.phase = Phase::Investigation;
     cx.events.push(Event::ScenarioStarted);
+    place_trauma(cx);
 
     // For each investigator (sorted by id for determinism), shuffle
     // their deck, deal an initial hand of up to 5, then set aside any
@@ -267,29 +312,47 @@ pub(super) fn start_scenario(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -
         cards::replace_opening_hand_weaknesses(cx, inv_id);
     }
 
-    // Shuffle the shared encounter deck with the same scenario-start RNG
-    // (Rules Reference p.21: the encounter deck is shuffled during setup).
-    // `setup()` seeds it in deterministic construction order; this is the
-    // single randomizing step. A <2-card deck (the synthetic test fixture)
-    // shuffles to a no-op (no event).
-    encounter::shuffle_encounter_deck(cx);
-
     // Round-1 action seed: round 1 skips Mythos, so there's no Upkeep 4.2
     // to grant the first round's actions. Every Active investigator → ACTIONS_PER_TURN.
     reset_actions(cx);
 
+    if matches!(board, StartingBoard::SetUpByScenario) {
+        let step = if cx.state.interactive_acknowledge {
+            ScenarioSetupStep::AwaitConfirm
+        } else {
+            ScenarioSetupStep::Run
+        };
+        cx.state.continuations.push(ScenarioSetupFrame { step });
+    }
+
     // Begin the setup mulligan loop. Each Active investigator submits a single
     // mulligan (a `ResolveInput(PickMultiple)`) in player order; the loop
-    // advances after each and drains once all have gone, at which point setup
-    // ends and the Investigation phase begins (see `resume_mulligan`). While
-    // the `Mulligan` frame is on the stack, every non-`ResolveInput` action is
-    // rejected. An empty/all-eliminated `seating` skips the loop entirely:
-    // setup ends immediately and we begin Investigation here.
+    // advances after each and drains once all have gone, and
+    // `after_mulligans` follows (see `resume_mulligan`). While the `Mulligan`
+    // frame is on the stack, every non-`ResolveInput` action is rejected. An
+    // empty/all-eliminated `seating` skips the loop entirely.
     let remaining = cursor::player_order(cx.state);
     if remaining.is_empty() {
-        return investigation_phase(cx);
+        return after_mulligans(cx);
     }
     cards::prompt_mulligan(cx, remaining)
+}
+
+/// What follows the last mulligan: the scenario's setup, if the
+/// [`ScenarioSetup`](Continuation::ScenarioSetup) frame beneath it is there for
+/// the `drive` loop to step, else round 1 at once. Round 1 skips the Mythos
+/// phase (`Appendix_II_Timing_and_Gameplay.md`), so it begins at the
+/// Investigation phase.
+pub(super) fn after_mulligans(cx: &mut Cx) -> EngineOutcome {
+    if cx
+        .state
+        .continuations
+        .top_of::<ScenarioSetupFrame>()
+        .is_some()
+    {
+        return EngineOutcome::Done;
+    }
+    investigation_phase(cx)
 }
 
 pub(super) fn end_turn(cx: &mut Cx) -> EngineOutcome {
@@ -512,10 +575,12 @@ pub(super) fn resume_turn_choice(cx: &mut Cx, response: &InputResponse) -> Engin
 }
 
 /// Entered by [`advance_phase_entry`] on any-to-Investigation transition, and
-/// by the mulligan's completion (`cards::resume_mulligan`) for round 1.
-/// Owns the `PhaseStarted(Investigation)` emit (Rules Reference p.24 step 2.1)
-/// and queues its forced abilities; [`investigation_after_phase_start`] opens
-/// the post-2.1 player window once they have resolved. Step 2.2, the choice of
+/// for round 1 by the end of the scenario's setup (`scenario_setup::drive`), or
+/// of the mulligans where no setup is to run ([`after_mulligans`]).
+/// Owns the `PhaseStarted(Investigation)` emit
+/// (`Appendix_II_Timing_and_Gameplay.md` step 2.1) and queues its forced
+/// abilities; [`investigation_after_phase_start`] opens the post-2.1 player
+/// window once they have resolved. Step 2.2, the choice of
 /// who takes the first turn ([`next_investigator_turn`]), runs in that
 /// window's continuation.
 pub(super) fn investigation_phase(cx: &mut Cx) -> EngineOutcome {

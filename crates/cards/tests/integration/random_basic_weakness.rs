@@ -1,195 +1,151 @@
-//! The random basic weakness draw at scenario start: a roster entry's
-//! `random_basic_weaknesses` count draws that many cards from the weakness
-//! pool, without replacement and shared across the roster, and shuffles them
-//! into that investigator's deck.
+//! The random basic weakness draw: [`decks::complete_decks`] draws one for
+//! each deck that needs it, from the core pool less every copy already in a
+//! deck, and returns what is left.
 //!
-//! Runs under the production [`cards::REGISTRY`], the only registry with a
-//! non-empty weakness pool. Rules: `glossary/Deckbuilding.md`, *"Each required
-//! random basic weakness is added to a player's deck at the end of the
-//! deckbuilding process."*
+//! Rules: `glossary/Deckbuilding.md`, *"Each required random basic weakness is
+//! added to a player's deck at the end of the deckbuilding process."* The pool
+//! is the Official FAQ's, `Frequently_Asked_Questions.md` lines 59-61.
+
+use std::collections::BTreeSet;
 
 use card_dsl::card_data::CardCode;
+use cards::decks::{self, CompletedDecks, PickedDeck, PoolShortfall};
 use cards::impls::{
-    daisy_walker, emergency_cache, guts, knife, magnifying_glass, roland_banks, unexpected_courage,
+    amnesia, daisy_walker, guts, knife, paranoia, roland_banks, silver_twilight_acolyte,
 };
-use cards::{decks, REGISTRIES};
 use game_core::action::RosterEntry;
-use game_core::card_registry::Playability;
-use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
-use game_core::scenario::ScenarioRegistry;
-use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
-use game_core::test_support::MockRegistry;
+use game_core::test_support::index_source;
 
-/// A ten-card deck of implemented core cards: Magnifying Glass 01030 ×2,
-/// Emergency Cache 01088 ×2, Guts 01089 ×2, Unexpected Courage 01093 ×2 and
-/// Knife 01086 ×2.
-const DECK: [CardCode; 10] = [
-    magnifying_glass::CODE,
-    magnifying_glass::CODE,
-    emergency_cache::CODE,
-    emergency_cache::CODE,
-    guts::CODE,
-    guts::CODE,
-    unexpected_courage::CODE,
-    unexpected_courage::CODE,
-    knife::CODE,
-    knife::CODE,
-];
+/// Enough seeds that a pair of draws from the ten-card pool gives every pair
+/// it can: the two Amnesias come up once in 45.
+const SEEDS: u64 = 1_000;
 
-fn entry(investigator: &CardCode, random_basic_weaknesses: u8) -> RosterEntry {
-    RosterEntry {
-        investigator: investigator.clone(),
-        deck: DECK.to_vec(),
-        random_basic_weaknesses,
+fn picked(investigator: CardCode, deck: &[CardCode], needs_weakness: bool) -> PickedDeck {
+    PickedDeck {
+        investigator,
+        deck: deck.to_vec(),
+        needs_weakness,
     }
 }
 
-fn setup(seed: u64, registries: Registries) -> GameState {
-    GameStateBuilder::new()
-        .with_registries(registries)
-        .with_rng_seed(seed)
-        .build()
+fn complete(picked: Vec<PickedDeck>, seed: u64) -> Result<CompletedDecks, PoolShortfall> {
+    decks::complete_decks(decks::weakness_pool(), picked, index_source(seed))
 }
 
-fn seat(seed: u64, roster: &[RosterEntry]) -> ApplyResult {
-    let result = engine::seat_and_open(setup(seed, REGISTRIES), roster, 0, REGISTRIES);
-    assert!(
-        matches!(result.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seating opens the mulligan prompt, got {:?}",
-        result.outcome
-    );
-    result
+fn copies(cards: &[CardCode], code: &CardCode) -> usize {
+    cards.iter().filter(|card| *card == code).count()
 }
 
-/// Every card investigator `id` was seated with, sorted: after seating they
-/// are split across the deck, the opening hand, and the set-aside zone (a
-/// weakness dealt into the opening hand waits there until the mulligan ends).
-fn seated_cards(state: &GameState, id: InvestigatorId) -> Vec<CardCode> {
-    let inv = state.investigators.get(&id).expect("investigator seated");
-    let mut cards: Vec<CardCode> = inv
-        .deck
-        .iter()
-        .chain(&inv.hand)
-        .chain(&inv.setaside)
-        .cloned()
-        .collect();
-    cards.sort();
-    cards
-}
-
-/// The cards investigator `id` was seated with beyond [`DECK`].
-fn drawn_weaknesses(state: &GameState, id: InvestigatorId) -> Vec<CardCode> {
-    let mut extra = seated_cards(state, id);
-    for code in DECK {
-        let at = extra
-            .iter()
-            .position(|c| *c == code)
-            .expect("every roster deck card is seated");
-        extra.remove(at);
-    }
-    extra
-}
-
-fn in_pool(code: &CardCode) -> bool {
-    decks::weakness_pool().iter().any(|c| c == code)
-}
-
-fn pool_copies(code: &CardCode) -> usize {
-    decks::weakness_pool().iter().filter(|c| *c == code).count()
-}
-
+/// Roland holds the pool's only Silver Twilight Acolyte 01102, so Daisy can't
+/// draw it, and eight of the ten cards are left.
 #[test]
-fn a_count_of_one_seats_one_pool_card_more_than_the_roster_deck() {
-    let result = seat(7, &[entry(&roland_banks::CODE, 1)]);
-
-    assert_eq!(
-        seated_cards(&result.state, InvestigatorId(1)).len(),
-        DECK.len() + 1
-    );
-    let drawn = drawn_weaknesses(&result.state, InvestigatorId(1));
-    assert_eq!(drawn.len(), 1);
-    assert!(in_pool(&drawn[0]), "{} is in the weakness pool", drawn[0]);
-}
-
-#[test]
-fn two_seats_drawing_two_each_never_draw_more_copies_than_the_pool_holds() {
-    for seed in 0..20 {
-        let result = seat(
+fn a_draw_never_copies_a_fixed_weakness_the_pool_holds_once() {
+    for seed in 0..SEEDS {
+        let completed = complete(
+            vec![
+                picked(
+                    roland_banks::CODE,
+                    &[guts::CODE, silver_twilight_acolyte::CODE],
+                    false,
+                ),
+                picked(daisy_walker::CODE, &[knife::CODE], true),
+            ],
             seed,
-            &[entry(&roland_banks::CODE, 2), entry(&daisy_walker::CODE, 2)],
-        );
+        )
+        .expect("the pool holds a weakness for Daisy");
 
-        let mut drawn: Vec<CardCode> = Vec::new();
-        for id in [InvestigatorId(1), InvestigatorId(2)] {
-            let mine = drawn_weaknesses(&result.state, id);
-            assert_eq!(
-                mine.len(),
-                2,
-                "seed {seed}: investigator {} draws two",
-                id.0
+        let [roland, daisy] = &completed.roster[..] else {
+            panic!("seed {seed}: two decks go in and {completed:?} came out");
+        };
+        assert_eq!(
+            *roland,
+            RosterEntry {
+                investigator: roland_banks::CODE,
+                deck: vec![guts::CODE, silver_twilight_acolyte::CODE],
+            },
+            "seed {seed}: a deck that needs nothing is unchanged"
+        );
+        assert_eq!(daisy.investigator, daisy_walker::CODE);
+        let [kept, drawn] = &daisy.deck[..] else {
+            panic!(
+                "seed {seed}: Daisy draws one weakness, got {:?}",
+                daisy.deck
             );
-            drawn.extend(mine);
-        }
-        for code in &drawn {
-            assert!(in_pool(code), "seed {seed}: {code} is in the weakness pool");
-            let times = drawn.iter().filter(|c| *c == code).count();
-            assert!(
-                times <= pool_copies(code),
-                "seed {seed}: {code} drawn {times} times, the pool holds {}",
-                pool_copies(code)
-            );
-        }
+        };
+        assert_eq!(*kept, knife::CODE, "seed {seed}");
+        assert_ne!(*drawn, silver_twilight_acolyte::CODE, "seed {seed}");
+        assert_eq!(completed.remaining_pool.len(), 8, "seed {seed}");
+        // Every copy is in a deck or still in the pool.
+        let mut all = completed.remaining_pool.clone();
+        all.extend([silver_twilight_acolyte::CODE, drawn.clone()]);
+        all.sort();
+        let mut pool = decks::weakness_pool().to_vec();
+        pool.sort();
+        assert_eq!(all, pool, "seed {seed}");
     }
 }
 
-/// A count of 0 seats exactly as a registry with no weakness pool at all
-/// does: the pool is never drawn from, and the game's RNG is left as the
-/// setup shuffle alone leaves it.
+/// The box holds two copies each of Amnesia 01096 and Paranoia 01097, and one
+/// of every other weakness.
 #[test]
-fn a_count_of_zero_seats_exactly_as_with_no_pool() {
-    let no_pool = MockRegistry::new()
-        .with_playability(Playability::HasRecord)
-        .over(&cards::REGISTRY);
-    let no_pool_registries = Registries {
-        cards: no_pool,
-        scenarios: &ScenarioRegistry::EMPTY,
-    };
-    let roster = [entry(&roland_banks::CODE, 0), entry(&daisy_walker::CODE, 0)];
+fn two_draws_repeat_only_the_weaknesses_the_pool_holds_twice() {
+    let mut repeated: BTreeSet<CardCode> = BTreeSet::new();
+    for seed in 0..SEEDS {
+        let completed = complete(
+            vec![
+                picked(roland_banks::CODE, &[], true),
+                picked(daisy_walker::CODE, &[], true),
+            ],
+            seed,
+        )
+        .expect("the pool holds two weaknesses");
 
-    let with_pool = seat(3, &roster);
-    let without_pool =
-        engine::seat_and_open(setup(3, no_pool_registries), &roster, 0, no_pool_registries);
-
-    assert_eq!(with_pool.state, without_pool.state);
-    assert_eq!(with_pool.events, without_pool.events);
+        let [roland, daisy] = &completed.roster[..] else {
+            panic!("seed {seed}: two decks go in and {completed:?} came out");
+        };
+        assert_eq!(roland.deck.len(), 1, "seed {seed}");
+        assert_eq!(daisy.deck.len(), 1, "seed {seed}");
+        if roland.deck == daisy.deck {
+            repeated.insert(roland.deck[0].clone());
+        }
+    }
     assert_eq!(
-        seated_cards(&with_pool.state, InvestigatorId(1)).len(),
-        DECK.len()
+        repeated,
+        BTreeSet::from([amnesia::CODE, paranoia::CODE]),
+        "the weaknesses both investigators drew"
     );
 }
 
-/// The pool holds ten cards, so a two-seat roster asking for six each is
-/// refused rather than short-drawn.
+/// Only the copy that is in a deck leaves the pool: Amnesia 01096's second one
+/// can still be drawn.
 #[test]
-fn a_roster_asking_for_more_weaknesses_than_the_pool_holds_is_refused() {
-    let state = setup(0, REGISTRIES);
-    let roster = [entry(&roland_banks::CODE, 6), entry(&daisy_walker::CODE, 6)];
+fn a_fixed_copy_leaves_the_pools_other_copy_in_it() {
+    let amnesia_fixed = picked(roland_banks::CODE, &[amnesia::CODE], false);
 
-    let result = engine::seat_and_open(state.clone(), &roster, 0, REGISTRIES);
+    let completed = complete(vec![amnesia_fixed], 0).expect("nothing is drawn");
 
-    let EngineOutcome::Rejected { reason } = &result.outcome else {
-        panic!(
-            "an over-large weakness count is refused, got {:?}",
-            result.outcome
-        );
-    };
-    assert!(
-        reason.contains("random basic weaknesses, but the weakness pool holds"),
-        "the reason names the pool shortfall, got {reason:?}"
+    assert_eq!(completed.remaining_pool.len(), 9);
+    assert_eq!(copies(&completed.remaining_pool, &amnesia::CODE), 1);
+}
+
+/// The copies already in a deck count against the pool: one card is in it, and
+/// it is Roland's.
+#[test]
+fn a_pool_with_too_few_cards_left_is_a_shortfall() {
+    let result = decks::complete_decks(
+        &[paranoia::CODE],
+        vec![
+            picked(roland_banks::CODE, &[paranoia::CODE], false),
+            picked(daisy_walker::CODE, &[], true),
+        ],
+        index_source(0),
     );
+
     assert_eq!(
-        result.state, state,
-        "a refused seating leaves state unchanged"
+        result,
+        Err(PoolShortfall {
+            needed: 1,
+            available: 0
+        })
     );
-    assert!(result.events.is_empty());
 }

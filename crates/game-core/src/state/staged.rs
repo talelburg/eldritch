@@ -159,7 +159,7 @@ impl Reprint for Act {
     const STAGER: &'static str = "with_act_deck";
 
     /// The printed act, through [`Act::from_metadata`] — the constructor a
-    /// scenario's `setup()` uses. An act in a deck carries no board state.
+    /// scenario's setup goes through. An act in a deck carries no board state.
     fn reprint(self, metadata: &CardMetadata, _investigator_count: u8) -> Option<Self> {
         Self::from_metadata(metadata)
     }
@@ -170,7 +170,7 @@ impl Reprint for Agenda {
     const STAGER: &'static str = "with_agenda_deck";
 
     /// The printed agenda, through [`Agenda::from_metadata`] — the
-    /// constructor a scenario's `setup()` uses. An agenda in a deck carries
+    /// constructor a scenario's setup goes through. An agenda in a deck carries
     /// no board state: the doom on it is the board's
     /// ([`agenda_doom`](crate::state::GameState::agenda_doom)).
     fn reprint(self, metadata: &CardMetadata, _investigator_count: u8) -> Option<Self> {

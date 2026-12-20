@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::{TEST_REGISTRIES, TEST_REGISTRY};
+use crate::test_support::{stock_inputs, TEST_REGISTRIES, TEST_REGISTRY};
 
 /// A raw setup-mulligan answer: `indices` are the ids of the options to
 /// redraw (empty = keep the hand). The mulligan offers the whole hand in
@@ -17,8 +17,8 @@ fn mulligan_resolve(indices: &[u32]) -> Action {
 }
 
 /// A Mulligan board: one investigator with a known hand of 5 cards + a
-/// remaining deck of 5, the `Mulligan` frame staged. Bypasses scenario
-/// setup (via `seat_and_open`) so tests can control the exact hand
+/// remaining deck of 5, the `Mulligan` frame staged. Bypasses seating,
+/// so tests can control the exact hand
 /// composition.
 fn mulligan_board() -> GameStateBuilder {
     GameStateBuilder::new()
@@ -314,16 +314,14 @@ fn mulligan_with_duplicate_indices_is_rejected() {
 
 #[test]
 fn start_scenario_seeds_mulligan_loop() {
-    let state = GameStateBuilder::new().build();
     let roster = vec![RosterEntry {
         investigator: CardCode::new(test_support::TEST_INV),
         deck: make_test_deck(10),
-        random_basic_weaknesses: 0,
     }];
-    let result = seat_and_open(state, &roster, 0, TEST_REGISTRIES);
+    let result = start_game(&stock_inputs(roster), TEST_REGISTRIES).expect("the game starts");
     assert!(
         matches!(result.outcome, EngineOutcome::AwaitingInput { .. }),
-        "seat_and_open opens the mulligan prompt, got {:?}",
+        "the game opens at the mulligan prompt, got {:?}",
         result.outcome
     );
     assert_eq!(result.state.current_mulligan(), Some(INV));

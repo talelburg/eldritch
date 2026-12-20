@@ -2,20 +2,18 @@ use card_dsl::card_data::{CardCode, SkillKind};
 
 use super::*;
 use crate::action::RosterEntry;
+use crate::creation::CreationInputs;
 use crate::engine::Responder;
 use crate::state::{
     GameStateBuilder, LastingEffect, LastingEffectKind, Lifetime, SkillSubstitution,
 };
-use crate::test_support::{TestSession, TEST_INV, TEST_REGISTRIES};
+use crate::test_support::{seating_refusal, stock_inputs, TestSession, TEST_INV, TEST_REGISTRIES};
 use crate::{engine, test_support};
 
 #[test]
-fn start_scenario_rejects_when_roster_would_seat_zero_investigators() {
-    let state = GameStateBuilder::new().build();
-    let result = engine::seat_and_open(state, &[], 0, TEST_REGISTRIES);
-    assert!(matches!(result.outcome, EngineOutcome::Rejected { .. }));
-    assert_eq!(result.state.round, 0, "state unchanged on reject");
-    assert!(result.events.is_empty(), "no events on reject");
+fn an_empty_roster_is_refused() {
+    let reason = seating_refusal(&stock_inputs(vec![]), TEST_REGISTRIES);
+    assert!(reason.contains("non-empty roster"), "{reason}");
 }
 
 #[test]
@@ -55,67 +53,6 @@ fn round_end_clears_round_lifetime_lasting_effects() {
     );
 }
 
-#[test]
-fn seat_and_open_rejects_an_empty_roster() {
-    let state = GameStateBuilder::new().build();
-    let result = engine::seat_and_open(state, &[], 0, TEST_REGISTRIES);
-    assert!(
-        matches!(result.outcome, EngineOutcome::Rejected { .. }),
-        "an empty roster must reject, got {:?}",
-        result.outcome
-    );
-}
-
-// A non-empty roster whose entry cannot be resolved to investigator
-// stats rejects with state unchanged. game-core unit tests run against
-// the synthetic test registry, which knows no "01001", so resolution
-// fails on the unknown-code path. The registry-backed happy path is
-// pinned by the `crates/cards` integration test, which names
-// `cards::TEST_REGISTRIES`.
-/// `seat_and_open` shuffles the shared encounter deck (like the player
-/// decks) with the scenario-start RNG: the deck's multiset is preserved
-/// and `EncounterDeckShuffled` fires.
-#[test]
-fn start_scenario_shuffles_the_encounter_deck() {
-    let codes = ["e1", "e2", "e3", "e4", "e5"];
-    let state = GameStateBuilder::new().with_encounter_deck(codes).build();
-    let roster = vec![RosterEntry {
-        investigator: CardCode::new(TEST_INV),
-        deck: vec![],
-        random_basic_weaknesses: 0,
-    }];
-
-    let result = engine::seat_and_open(state, &roster, 0, TEST_REGISTRIES);
-
-    assert!(matches!(
-        result.outcome,
-        EngineOutcome::AwaitingInput { .. }
-    ));
-    crate::assert_event!(result.events, Event::EncounterDeckShuffled);
-    let mut after: Vec<&str> = result
-        .state
-        .encounter_deck
-        .iter()
-        .map(CardCode::as_str)
-        .collect();
-    after.sort_unstable();
-    assert_eq!(after, codes, "shuffle preserves the deck's contents");
-}
-
-#[test]
-fn start_scenario_rejects_unresolvable_roster_entry() {
-    let state = GameStateBuilder::new().build();
-    let roster = vec![RosterEntry {
-        investigator: CardCode::new("01001"),
-        deck: vec![],
-        random_basic_weaknesses: 0,
-    }];
-    let result = engine::seat_and_open(state, &roster, 0, TEST_REGISTRIES);
-    assert!(matches!(result.outcome, EngineOutcome::Rejected { .. }));
-    assert_eq!(result.state.round, 0, "state unchanged on reject");
-    assert!(result.events.is_empty());
-}
-
 /// Two different investigators, `TEST_INV` and `test_inv(2)`, with empty decks.
 fn two_seat_roster() -> Vec<RosterEntry> {
     [CardCode::new(TEST_INV), test_support::test_inv(2)]
@@ -123,7 +60,6 @@ fn two_seat_roster() -> Vec<RosterEntry> {
         .map(|investigator| RosterEntry {
             investigator,
             deck: vec![],
-            random_basic_weaknesses: 0,
         })
         .collect()
 }
@@ -135,12 +71,11 @@ fn two_seat_roster() -> Vec<RosterEntry> {
 /// the lead first and the first seat second.
 #[test]
 fn seating_with_the_second_seat_as_lead_mulligans_it_first() {
-    let result = engine::seat_and_open(
-        GameStateBuilder::new().build(),
-        &two_seat_roster(),
-        1,
-        TEST_REGISTRIES,
-    );
+    let inputs = CreationInputs {
+        lead: 1,
+        ..stock_inputs(two_seat_roster())
+    };
+    let result = engine::start_game(&inputs, TEST_REGISTRIES).expect("the game starts");
 
     assert_eq!(result.state.lead, Some(InvestigatorId(2)));
     let session = TestSession::new(result.state, TEST_REGISTRIES);
@@ -155,22 +90,13 @@ fn seating_with_the_second_seat_as_lead_mulligans_it_first() {
     );
 }
 
-/// A lead index past the roster's end names no investigator: seating rejects
-/// with the state unchanged.
+/// A lead index past the roster's end names no investigator.
 #[test]
-fn seating_rejects_a_lead_index_past_the_roster() {
-    let result = engine::seat_and_open(
-        GameStateBuilder::new().build(),
-        &two_seat_roster(),
-        2,
-        TEST_REGISTRIES,
-    );
-
-    let EngineOutcome::Rejected { reason } = &result.outcome else {
-        panic!("expected a rejection, got {:?}", result.outcome);
+fn a_lead_index_past_the_roster_is_refused() {
+    let inputs = CreationInputs {
+        lead: 2,
+        ..stock_inputs(two_seat_roster())
     };
-    assert!(reason.contains("lead"), "rejected for its lead: {reason}");
-    assert_eq!(result.state.round, 0, "state unchanged on reject");
-    assert_eq!(result.state.lead, None);
-    assert!(result.events.is_empty());
+    let reason = seating_refusal(&inputs, TEST_REGISTRIES);
+    assert!(reason.contains("lead"), "refused for its lead: {reason}");
 }

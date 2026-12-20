@@ -1,5 +1,6 @@
-//! Shared helpers for server integration tests: the mock registries, an in-memory pool, a temporary database file, a
-//! spawned server, and a websocket client.
+//! Shared helpers for server integration tests: the mock registries, an
+//! in-memory pool, a temporary database file, a spawned server, and a websocket
+//! client.
 //!
 //! Declared once, in the integration root, so a helper no test uses is flagged as dead code.
 
@@ -13,17 +14,20 @@ use std::{env, fs, future, iter};
 use axum::body::{self, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
+use cards::decks::PickedDeck;
 use futures_util::{SinkExt as _, StreamExt as _};
-use game_core::action::RosterEntry;
-use game_core::engine::Registries;
+use game_core::action::{InputResponse, PlayerAction};
+use game_core::creation::CreationInputs;
+use game_core::engine::{EngineOutcome, Registries, SetupCx};
 use game_core::event::Event;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::{ChaosBag, ChaosToken, GameState, GameStateBuilder};
+use game_core::state::{CampaignRecord, GameState, InvestigatorId};
 use game_core::test_support;
 use protocol::lobby::Start;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, ServerMessage};
 use reqwest::redirect::Policy;
 use reqwest::{Client as HttpClient, RequestBuilder, Response};
+use scenarios::night_of_the_zealot;
 use serde::Serialize;
 use server::accounts::{self, AccountsError};
 use server::auth;
@@ -31,7 +35,7 @@ use server::auth::provider::{
     AuthorizeFuture, ExchangeFuture, IdentityProvider, PendingSignIn, ProviderError, ReportedEmail,
 };
 use server::db::MIGRATOR;
-use server::session::GameSession;
+use server::session::{ApplyError, GameSession, NewGame};
 use server::AppState;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
@@ -46,19 +50,9 @@ use url::Url;
 
 pub(crate) const TEST_SCENARIO_ID: &str = "test-scenario";
 
-fn test_setup() -> GameState {
-    // Bare scenario seed — `seat_and_open` seats the investigators at creation,
-    // so neither the pre-seeded investigator nor the seating is injected here.
-    GameStateBuilder::new()
-        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
-        .with_scenario_id(ScenarioId::new(TEST_SCENARIO_ID))
-        .with_rng_seed(42)
-        .build()
-}
-
 fn noop_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
 
-fn setup_panics() -> GameState {
+fn setup_panics(_: &mut SetupCx) -> EngineOutcome {
     panic!("the probe's setup panics")
 }
 
@@ -72,9 +66,26 @@ pub(crate) static SETUP_PANICS: ScenarioModule = ScenarioModule {
     layout: &[],
 };
 
+fn setup_rejects(_: &mut SetupCx) -> EngineOutcome {
+    EngineOutcome::Rejected {
+        reason: "the probe's setup rejects".into(),
+    }
+}
+
+/// [`SETUP_PANICS`]'s twin, whose setup is rejected, with the reason "the
+/// probe's setup rejects".
+pub(crate) static SETUP_REJECTS: ScenarioModule = ScenarioModule {
+    resolve_symbol: None,
+    setup: setup_rejects,
+    apply_resolution: noop_resolution,
+    layout: &[],
+};
+
 static TEST_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
-    setup: test_setup,
+    // An empty board: the creation inputs bring the investigators, the chaos bag
+    // and the seed.
+    setup: |_| EngineOutcome::Done,
     apply_resolution: noop_resolution,
     layout: &[],
 };
@@ -91,12 +102,12 @@ pub(crate) const REGISTRIES: Registries = Registries {
 };
 
 /// A one-investigator roster using the synthetic `TEST_INV` code.
-pub(crate) fn roster() -> Vec<RosterEntry> {
-    vec![test_support::roster_entry(test_support::TEST_INV, vec![])]
+pub(crate) fn roster() -> Vec<PickedDeck> {
+    vec![test_support::roster_entry(test_support::TEST_INV, vec![]).into()]
 }
 
 /// The assignment in which `account` holds every investigator `roster` seats.
-pub(crate) fn assign_all(account: AccountId, roster: &[RosterEntry]) -> Assignment {
+pub(crate) fn assign_all(account: AccountId, roster: &[PickedDeck]) -> Assignment {
     Assignment::in_seating_order(iter::repeat_n(account, roster.len()))
 }
 
@@ -109,6 +120,11 @@ pub(crate) fn solo_start(account: AccountId) -> Start {
         lead: 0,
         assignment: assign_all(account, &roster()),
     }
+}
+
+/// The campaign record the lobby's Start passes: a new Standard campaign's.
+pub(crate) fn new_record() -> CampaignRecord {
+    night_of_the_zealot::CAMPAIGN.new_standard_record()
 }
 
 /// Create a game of the mock scenario with [`roster`], led by its one
@@ -129,14 +145,82 @@ pub(crate) async fn start_game(
     creator: AccountId,
     start: Start,
 ) -> GameSession {
-    let new_game = GameSession::set_up(registries, GameId::new(game_id), creator, start)
-        .unwrap_or_else(|error| panic!("set up {game_id}: {error}"));
+    let new_game = GameSession::set_up(
+        registries,
+        GameId::new(game_id),
+        creator,
+        start,
+        new_record(),
+    )
+    .unwrap_or_else(|error| panic!("set up {game_id}: {error}"));
+    store_game(pool, new_game).await
+}
+
+/// Store `new_game` in a transaction of its own, and return its live session
+/// at the mulligan prompt.
+pub(crate) async fn store_game(pool: &SqlitePool, new_game: NewGame) -> GameSession {
     let mut tx = pool.begin().await.expect("begin a transaction");
     new_game.store(&mut tx).await.expect("store the game");
     tx.commit().await.expect("commit the game");
     // Stored without a lobby, so no member row either: the first account to
     // open its link joins it.
     new_game.into_session(pool.clone(), Vec::new())
+}
+
+/// Answer `session`'s live prompt with `response`, as the [`TEST_ACCOUNT`] for
+/// the game's first investigator.
+pub(crate) async fn answer(
+    pool: &SqlitePool,
+    session: &mut GameSession,
+    response: InputResponse,
+) -> Result<(), ApplyError> {
+    let tester = test_account(pool).await;
+    let prompt = session.live().prompt();
+    let action = PlayerAction::ResolveInput {
+        investigator: InvestigatorId(1),
+        response,
+    };
+    session.apply(tester, prompt, action).await.map(|_| ())
+}
+
+/// Keep the opening hand in a one-investigator game, which leaves it waiting
+/// for its lead to start the scenario's setup.
+pub(crate) async fn keep_hand(pool: &SqlitePool, session: &mut GameSession) {
+    let keep = InputResponse::PickMultiple { selected: vec![] };
+    answer(pool, session, keep)
+        .await
+        .expect("the mulligan is accepted");
+}
+
+/// Start the scenario's setup as the lead of a one-investigator game, which
+/// runs it: the answer after the mulligan.
+pub(crate) async fn start_setup(pool: &SqlitePool, session: &mut GameSession) {
+    answer(pool, session, InputResponse::Confirm)
+        .await
+        .expect("the lead starts setup");
+}
+
+/// The creation inputs stored for the game `game_id`, for an input no board
+/// shows.
+pub(crate) async fn stored_inputs(pool: &SqlitePool, game_id: &str) -> CreationInputs {
+    let (inputs,): (String,) = sqlx::query_as("SELECT inputs FROM games WHERE game_id = ?")
+        .bind(game_id)
+        .fetch_one(pool)
+        .await
+        .expect("the game is stored");
+    serde_json::from_str(&inputs).expect("the stored inputs parse")
+}
+
+/// Replace the stored creation inputs of `game_id` with `inputs`: how a test
+/// stores a game whose inputs this build can't read.
+pub(crate) async fn set_inputs(pool: &SqlitePool, game_id: &str, inputs: &str) {
+    let edited = sqlx::query("UPDATE games SET inputs = ? WHERE game_id = ?")
+        .bind(inputs)
+        .bind(game_id)
+        .execute(pool)
+        .await
+        .expect("edit the stored inputs");
+    assert_eq!(edited.rows_affected(), 1, "one game's inputs are edited");
 }
 
 /// A migrated single-connection in-memory pool.

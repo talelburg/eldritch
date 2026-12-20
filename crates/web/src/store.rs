@@ -168,7 +168,7 @@ pub struct ClientState {
     /// reassignment took them from this account lost a race, not a bug.
     pub last_submit: Option<InvestigatorId>,
     pub last_rejection: Option<String>,
-    /// The **event log**: setup's batch, then one batch per applied answer,
+    /// The **event log**: Start's batch, then one batch per applied answer,
     /// oldest first. Replaced by `Hello`'s, then extended by each `Applied`.
     /// The event-log panel renders this.
     pub log: Vec<LogBatch>,
@@ -831,7 +831,7 @@ pub enum LogLine {
 }
 
 impl ClientState {
-    /// `header` as this account's event log prints it: "Setup", or who
+    /// `header` as this account's event log prints it: "Start", or who
     /// answered then what they answered, e.g. "Agnes Baker: Fight: Ghoul
     /// Priest".
     ///
@@ -842,7 +842,7 @@ impl ClientState {
     #[must_use]
     pub fn log_header(&self, header: &BatchHeader) -> String {
         match header {
-            BatchHeader::Setup => "Setup".into(),
+            BatchHeader::Start => "Start".into(),
             BatchHeader::Answer { by, what } => format!(
                 "{}: {}",
                 self.investigator_name(*by),

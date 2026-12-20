@@ -230,7 +230,8 @@ fn limbo(frame: &Continuation) -> Vec<(&CardCode, Whereabouts)> {
         | Continuation::Effect(_)
         | Continuation::ScenarioEnd(_)
         | Continuation::Elimination(_)
-        | Continuation::EffectBase(_) => return Vec::new(),
+        | Continuation::EffectBase(_)
+        | Continuation::ScenarioSetup(_) => return Vec::new(),
     };
     held.into_iter()
         .map(|code| (code, Whereabouts::Limbo(kind)))
@@ -270,7 +271,10 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::SubstituteSkillUntilEndOfRound { .. }
         | NativeOp::RestrictUntilEndOfRound { .. }
         | NativeOp::ReturnCommittedCardToHand { .. }
-        | NativeOp::DiscardAfterThisTest { .. } => None,
+        | NativeOp::DiscardAfterThisTest { .. }
+        // A setup's op names cards that come out of the box when it runs, so
+        // no zone or frame holds them before that.
+        | NativeOp::Setup(_) => None,
     }
 }
 
@@ -281,7 +285,8 @@ mod tests {
     use super::*;
     use crate::state::{
         AssetEntry, CardInPlay, CardInstanceId, CommittedCard, EncounterDisposition, EnemyId,
-        GameStateBuilder, Investigator, LocationId, Owner, SkillKind, SkillTestId, Zone,
+        GameStateBuilder, Investigator, LocationId, Owner, SkillKind, SkillTestId, TailSource,
+        Zone,
     };
     use crate::test_support::{
         act, agenda, enemy, from_frames_unchecked, location, seat, test_skill_test, TEST_INV,
@@ -641,7 +646,7 @@ mod tests {
     #[test]
     fn an_encounter_card_a_deferred_op_has_yet_to_place_is_walked_in_limbo() {
         let state = in_limbo(Continuation::NativeTail(NativeTailFrame {
-            native: "_native".into(),
+            source: TailSource::Native("_native".to_owned()),
             ops: vec![
                 NativeOp::DiscardEncounterCard {
                     code: CardCode::new("_already_discarded"),

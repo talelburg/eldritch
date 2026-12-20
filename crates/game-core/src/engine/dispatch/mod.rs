@@ -11,7 +11,7 @@ use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::enumerate::TurnAction;
 use crate::engine::outcome::EngineOutcome;
-use crate::engine::{enumerate, evaluator, native_tail, Cx};
+use crate::engine::{enumerate, evaluator, native_tail, Cx, StartingBoard};
 use crate::state::{
     ActionResolutionFrame, ActionResume, Continuation, EffectFrame, FastWindowFrame, FrameActivity,
     GameState, InvestigatorId, ScenarioEndFrame, ScenarioEndStep, Status,
@@ -78,6 +78,8 @@ pub(crate) mod prompt;
 // items stay `pub(super)`-to-dispatch.
 pub(crate) mod reaction_windows;
 pub(crate) mod reveal;
+// `SetupCx`'s setup-only exits forward to it.
+pub(crate) mod scenario_setup;
 // pub(super): engine::evaluator reaches start_skill_test for Effect::SkillTest.
 pub(super) mod skill_test;
 // pub(super): slot-capacity table + deficit math for asset slot enforcement.
@@ -139,7 +141,7 @@ pub(crate) fn dispatch_turn_action(cx: &mut Cx, action: &TurnAction) -> EngineOu
 /// [`ResolveInput`](PlayerAction::ResolveInput) — the open-turn action menu and
 /// every framework suspension (mulligan, encounter draw, skill-test commit,
 /// reaction/Fast windows, choices, soak distribution) all round-trip through
-/// this one channel. Session setup is the non-logged `seat_and_open` entry
+/// this one channel. Creating a game is the non-logged `start_game` entry
 /// point; it never crosses this function.
 ///
 /// Pending-prompt protection is structural: `resolve_input` validates the
@@ -411,6 +413,10 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // has resolved: close it, releasing the coordinators parked on it
             // (ADR 0021).
             Continuation::EffectBase(_) => evaluator::close_effect_base(cx),
+            // What follows the mulligans of a game started from its inputs: ask
+            // the lead to start the scenario's setup, run it, then, re-exposed
+            // once all of it has resolved, begin round 1.
+            Continuation::ScenarioSetup(_) => scenario_setup::drive(cx),
             // The ending at rest (Inert at `Finalize`): the loop has nothing to
             // drive, and leaves the frame to the apply boundary
             // (`finalize_scenario_end`).
@@ -528,12 +534,16 @@ fn resume_action_resolution_owned(
 }
 
 /// Seat a roster and drive to the first `AwaitingInput` (the setup mulligan),
-/// without going through a logged `PlayerAction`. The engine entry point
+/// without going through a logged `PlayerAction`.
 /// [`crate::engine::seat_and_open`] wraps this in the shared `apply_via` scaffolding.
-/// Used when a game is created, as the lobby's Start seats its picks; the
-/// action log that follows is `ResolveInput`-only.
-pub(crate) fn seat_and_open(cx: &mut Cx, roster: &[RosterEntry], lead: usize) -> EngineOutcome {
-    let outcome = phases::start_scenario(cx, roster, lead);
+/// The action log that follows is `ResolveInput`-only.
+pub(crate) fn seat_and_open(
+    cx: &mut Cx,
+    roster: &[RosterEntry],
+    lead: usize,
+    board: StartingBoard,
+) -> EngineOutcome {
+    let outcome = phases::start_scenario(cx, roster, lead, board);
     drive(cx, outcome)
 }
 
@@ -745,6 +755,8 @@ pub(crate) fn resolve_input(
         Continuation::AdditionalActionChoice(_) => {
             actions::take::resume_additional_action_choice(cx, response)
         }
+        // The lead's go-ahead to run the scenario's setup.
+        Continuation::ScenarioSetup(_) => scenario_setup::resume(cx, response),
         // Open-turn OptionId dispatch: `ResolveInput(PickSingle(OptionId))`
         // at the open turn re-enumerates `legal_actions`, indexes by the submitted
         // `OptionId`, and forwards to `dispatch_turn_action`.

@@ -116,7 +116,7 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
         assert!(text.contains(shown), "the card shows {shown}: {text}");
     }
     assert!(
-        !text.contains("Setup now deals differently"),
+        !text.contains("now comes out differently"),
         "only this game's reason: {text}"
     );
     assert!(

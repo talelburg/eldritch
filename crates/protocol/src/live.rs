@@ -45,10 +45,10 @@ use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusa
 #[derive(Debug, Clone)]
 pub struct LiveGame {
     state: GameState,
-    /// The outcome of the last apply, or setup's for a game with no answers
+    /// The outcome of the last apply, or Start's for a game with no answers
     /// yet: the prompt the game awaits, if any.
     outcome: EngineOutcome,
-    /// The **event log**: setup's batch, then one batch per applied answer,
+    /// The **event log**: Start's batch, then one batch per applied answer,
     /// carried whole in every `Hello`.
     log: Vec<LogBatch>,
     /// The log position of the prompt the game awaits: the number of answers
@@ -89,6 +89,12 @@ impl Accepted {
     #[must_use]
     pub fn draws(&self) -> u64 {
         self.draws
+    }
+
+    /// The game after the answer applied.
+    #[must_use]
+    pub fn state(&self) -> &GameState {
+        &self.state
     }
 }
 
@@ -182,9 +188,9 @@ pub fn catch_panic<T>(f: impl FnOnce() -> T) -> Result<T, String> {
 
 impl LiveGame {
     /// The live game `creator` created, at `state`, whose last apply (or
-    /// setup) left `outcome`, awaiting the answer at log position `prompt`,
+    /// Start) left `outcome`, awaiting the answer at log position `prompt`,
     /// and each investigator answered for by the account `assignment` gives
-    /// them to. `log` is its **event log** so far: setup's batch first, then
+    /// them to. `log` is its **event log** so far: Start's batch first, then
     /// one batch per answer already applied. It has no members until
     /// [`with_members`](Self::with_members) gives it them.
     #[must_use]
@@ -257,7 +263,7 @@ impl LiveGame {
         &self.outcome
     }
 
-    /// The **event log**: setup's batch, then one batch per applied answer,
+    /// The **event log**: Start's batch, then one batch per applied answer,
     /// in order.
     #[must_use]
     pub fn log(&self) -> &[LogBatch] {

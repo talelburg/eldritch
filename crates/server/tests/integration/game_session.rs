@@ -7,15 +7,20 @@
 //! selecting a non-existent card is rejected).
 
 use card_dsl::card_data::CardCode;
-use game_core::action::{InputResponse, PlayerAction, RosterEntry};
+use cards::decks::PickedDeck;
+use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, OptionId};
 use game_core::scenario::ScenarioId;
-use game_core::state::InvestigatorId;
+use game_core::state::{
+    CampaignRecord, ChaosBag, ChaosToken, Difficulty, InvestigatorFate, InvestigatorId,
+    InvestigatorRecord,
+};
+use game_core::test_support::TEST_INV;
 use protocol::live::Refused;
 use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;
 use protocol::{AccountId, Assignment, GameId};
-use server::session::{ApplyError, GameSession, SessionError, UnresumableReason};
+use server::session::{ApplyError, GameSession, NewGame, SessionError, UnresumableReason};
 
 use crate::common::{self, TEST_SCENARIO_ID};
 
@@ -47,11 +52,11 @@ async fn load_restores_awaiting_input_seed_with_empty_log() {
     assert_eq!(
         loaded.live().state(),
         session.live().state(),
-        "load reproduces the state setup left"
+        "load reproduces the state Start left"
     );
     assert!(
         matches!(loaded.live().outcome(), EngineOutcome::AwaitingInput { .. }),
-        "load must restore setup's AwaitingInput outcome from an empty log, got {:?}",
+        "load must restore Start's AwaitingInput outcome from an empty log, got {:?}",
         loaded.live().outcome()
     );
 }
@@ -96,6 +101,7 @@ fn set_up_rejects_unknown_scenario() {
             lead: 0,
             assignment: common::assign_all(CREATOR, &[]),
         },
+        common::new_record(),
     );
 
     assert!(matches!(result, Err(SessionError::UnknownScenario(_))));
@@ -116,6 +122,7 @@ fn set_up_refuses_an_assignment_that_is_not_the_seated_investigators() {
             lead: 0,
             assignment: Assignment::in_seating_order([CREATOR, CREATOR]),
         },
+        common::new_record(),
     );
 
     assert!(
@@ -128,10 +135,10 @@ fn set_up_refuses_an_assignment_that_is_not_the_seated_investigators() {
 fn set_up_rejects_bad_roster() {
     // Use an obviously-unknown investigator code; the synthetic registry
     // resolves nothing for it, so seating rejects.
-    let bad_roster = vec![RosterEntry {
+    let bad_roster = vec![PickedDeck {
         investigator: CardCode::new(UNKNOWN_CODE),
         deck: vec![],
-        random_basic_weaknesses: 0,
+        needs_weakness: false,
     }];
 
     let assignment = common::assign_all(CREATOR, &bad_roster);
@@ -145,12 +152,56 @@ fn set_up_rejects_bad_roster() {
             lead: 0,
             assignment,
         },
+        common::new_record(),
     );
 
     assert!(
         matches!(result, Err(SessionError::Seating(_))),
         "unknown investigator code must produce SessionError::Seating"
     );
+}
+
+/// The mock scenario's one investigator, set up in a campaign that gives them
+/// `entry` and whose chaos bag is one token.
+fn set_up_in_campaign(entry: InvestigatorRecord) -> Result<NewGame, SessionError> {
+    let bag = ChaosBag::new([ChaosToken::Numeric(0)]);
+    GameSession::set_up(
+        common::REGISTRIES,
+        GameId::new("campaign"),
+        CREATOR,
+        common::solo_start(CREATOR),
+        CampaignRecord::new(Difficulty::Standard, bag).with_investigator(TEST_INV, entry),
+    )
+}
+
+/// A game starts from the campaign record it is set up with: its bag, and the
+/// trauma of whoever plays.
+#[tokio::test]
+async fn set_up_starts_the_game_from_the_campaign_record() {
+    let new_game = set_up_in_campaign(InvestigatorRecord {
+        mental_trauma: 1,
+        ..InvestigatorRecord::default()
+    })
+    .expect("the game is set up");
+
+    let session = new_game.into_session(common::memory_pool().await, Vec::new());
+
+    let state = session.live().state();
+    assert_eq!(state.chaos_bag.tokens, [ChaosToken::Numeric(0)]);
+    assert_eq!(state.investigators[&InvestigatorId(1)].horror(), 1);
+}
+
+#[test]
+fn set_up_refuses_a_killed_investigator_as_a_seating_fault() {
+    let result = set_up_in_campaign(InvestigatorRecord {
+        fate: InvestigatorFate::Killed,
+        ..InvestigatorRecord::default()
+    });
+
+    let Err(SessionError::Seating(reason)) = result else {
+        panic!("a killed investigator must produce SessionError::Seating");
+    };
+    assert!(reason.contains("Test Investigator"), "{reason}");
 }
 
 #[tokio::test]
@@ -314,9 +365,8 @@ async fn load_fails_loudly_on_a_log_it_cannot_replay() {
 /// shuffle/draw order differs across games.
 #[tokio::test]
 async fn create_randomizes_the_setup_seed_per_game() {
-    // The mock scenario's setup() pins a fixed
-    // builder seed (42); set_up must override it with host entropy, so two
-    // games created from the same module hold distinct seeds.
+    // set_up seeds each game with host entropy, so two games of one scenario
+    // hold distinct seeds.
     let pool = common::memory_pool().await;
     let one = common::create_game(&pool, "g1").await;
     let two = common::create_game(&pool, "g2").await;

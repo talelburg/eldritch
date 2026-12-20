@@ -12,7 +12,7 @@
 //! (production serves the random Standard bag), and an encounter deck of one
 //! Ancient Evils 01166, whose Revelation only places 1 doom, too little to
 //! advance the agenda, so round 2's Mythos draw is deterministic. The player deck
-//! is the real one, and the fixed `rng` seed `setup()` builds with makes its
+//! is the real one, and the creation inputs' fixed seed makes its
 //! shuffle deterministic: each walk scripts the windows that shuffle's hand
 //! opens. That shuffle leaves every deck's fixed weakness at the same depth,
 //! below anything a walk draws, so no walk meets it; seating it is covered by
@@ -20,18 +20,19 @@
 
 use card_dsl::card_data::CardCode;
 use cards::codes;
-use cards::decks::{self, DefaultDeck, WeaknessChoice};
+use cards::decks::{self, DefaultDeck};
 use cards::impls::{ancient_evils, backstab, elusive, knife, mind_over_matter, wendys_amulet};
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
-use game_core::state::{
-    ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, InvestigatorId, Phase, SkillKind, Zone,
+use game_core::state::{DiscardPile, EnemyId, GameState, InvestigatorId, Phase, SkillKind, Zone};
+use game_core::test_support::{
+    seed_engagement, start_keeping_hands, BoardLookup as _, TestSession,
 };
-use game_core::test_support::{seat_roster, seed_engagement, BoardLookup as _, TestSession};
 use game_core::{assert_event, assert_event_sequence};
-use scenarios::the_gathering;
+
+use crate::common;
 
 /// What the server passes to every `apply`: the real corpus and the real
 /// scenario modules, with no synthetic test cards composed in. Not
@@ -47,13 +48,9 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// The Gathering set up and `deck`'s investigator seated solo with the roster
 /// entry the lobby's Start seats a new pick with, at the mulligan, which keeps the hand.
 fn seated(deck: &DefaultDeck) -> TestSession {
-    let mut state = the_gathering::setup();
-    state.chaos_bag = ChaosBag::new([ChaosToken::Numeric(0)]);
-    state.encounter_deck.clear();
-    state.encounter_deck.push_back(ancient_evils::CODE);
-
-    let roster = [deck.roster_entry(WeaknessChoice::Fixed)];
-    let session = seat_roster(state, &roster, REGISTRIES, None);
+    let inputs = common::gathering_inputs_with_a_zero_bag(vec![deck.roster_entry()]);
+    let session = start_keeping_hands(&inputs, REGISTRIES)
+        .edit_state(|state| state.encounter_deck = [ancient_evils::CODE].into());
     // The module doc's claim: the shuffle leaves the fixed weakness deep in the
     // deck, below the one upkeep draw a walk makes.
     let weakness = &deck.weakness;
