@@ -92,8 +92,9 @@ else
   STREAM=0
 fi
 export RUSTFLAGS="-D warnings"
-# Set in every CI job by actions-rust-lang/setup-rust-toolchain. Without it a
-# debug test .wasm is ~20x larger and wasm-bindgen spends ~11s on each one.
+# Set in every CI job by actions-rust-lang/setup-rust-toolchain. It overrides
+# the workspace's `debug = "line-tables-only"` (Cargo.toml), under which web's
+# test wasm is 98 MB rather than 39 MB.
 export CARGO_PROFILE_DEV_DEBUG=0
 # Absolute, because wasm-build runs trunk from crates/web.
 export CARGO_TARGET_DIR="$ROOT/target/ci-local"
@@ -329,6 +330,24 @@ run_job() {
   esac
 }
 
+# One run at a time per machine, across every worktree. Two concurrent runs
+# stack their peaks: 24 parallel rustcs each, plus a wasm-bindgen test runner,
+# on 15 GB. Two worktree implementers running wasm tests at once, beside two
+# rust-analyzers, filled RAM and swap and froze WSL for 18 minutes before the
+# OOM killer fired (#1724). The lock is per-user in /tmp, not per-checkout,
+# since each worktree has its own target directory. `--list` above never takes it.
+LOCK="/tmp/eldritch-ci-local-$(id -u).lock"
+if command -v flock >/dev/null; then
+  exec 9>"$LOCK"
+  if ! flock -n 9; then
+    echo "waiting for another ci-local.sh run to finish (lock: $LOCK)..."
+    flock 9
+    echo "lock acquired."
+  fi
+else
+  echo "!! flock not installed — runs are not serialised across worktrees." >&2
+fi
+
 LOG_DIR="$CARGO_TARGET_DIR/logs"
 mkdir -p "$LOG_DIR"
 
@@ -356,13 +375,14 @@ for j in "${PLAN[@]}"; do
   log="$LOG_DIR/$j.log"
   start=$(date +%s)
   # run_job stays in this shell (no pipe) so wasm-build and wasm-test can
-  # record DEGRADED.
+  # record DEGRADED. `9>&-` keeps the lock's descriptor out of the jobs' child
+  # processes, so a straggler such as geckodriver can't hold it past our exit.
   if [ "$STREAM" -eq 1 ]; then
-    run_job "$j" > >(tee "$log") 2>&1
+    run_job "$j" 9>&- > >(tee "$log") 2>&1
     status=$?
     wait $!
   else
-    run_job "$j" >"$log" 2>&1
+    run_job "$j" 9>&- >"$log" 2>&1
     status=$?
   fi
   if [ "$status" -eq 0 ]; then

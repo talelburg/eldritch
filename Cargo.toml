@@ -77,6 +77,17 @@ allow_attributes_without_reason = "warn"
 # - The restriction set as policy: `allow_attributes` and
 #   `allow_attributes_without_reason` are the only restriction lints adopted.
 
+# Line tables only, not full DWARF (#1724). With full debug info, web's
+# headless test wasm is 548 MB, and wasm-bindgen-test-runner peaks above
+# 6 GB processing it. That OOM-froze WSL more than once whenever `wasm-pack
+# test` ran outside `scripts/ci-local.sh`. With line tables the wasm is 98 MB
+# and the run peaks at about 2 GB, and native panic backtraces keep their
+# file:line. A profile can't be scoped to one target, so native dev builds
+# give up variable inspection in a debugger. CI and the script still set
+# CARGO_PROFILE_DEV_DEBUG=0, which overrides this.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
