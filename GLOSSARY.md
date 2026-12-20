@@ -301,7 +301,7 @@ A person's identity on the server: an allowlist entry with a stable id, a displa
 _Avoid_: "Player" for an account. The rules' player is the person behind one investigator (`glossary/Lead_Investigator.md` speaks of *"the remaining players"*), and an account holding two investigators is two players to the rules. Also avoid "seat": **Seating** is the clockwise order of investigators, not a slot an account claims. And avoid "user", which says nothing about the allowlist.
 
 **Campaign**:
-A group's playthrough of the scenarios in order, and what a link opens. It has members, a creator, its investigators and their decks, a difficulty, and the record carried from one scenario to the next. Each scenario played is an ordinary **game** under it. Every game belongs to one; there is no standalone play. Built by #1661: until then a game stands alone, with its own link and lobby.
+A group's playthrough of the scenarios in order, and what a link opens. It has members, a creator, its investigators and their decks, a difficulty, and the record carried from one scenario to the next. Each scenario played is an ordinary **game** under it, with an id of its own. Every game belongs to one; there is no standalone play.
 _Avoid_: "Game" for it, which is one play of one scenario. "Session" too.
 
 **Lobby**:
@@ -321,11 +321,11 @@ An investigator a member has taken in a lobby, with its default deck and whether
 _Avoid_: "Seat" for a pick, which **Seating** and **Account** both rule out. "Claim" too.
 
 **Creator**:
-The account that created a game. Only the creator orders the seating, picks the lead investigator, presses Start, removes a member from the lobby, and deletes the game. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. **#1661 changes this:** the creator is a campaign's, also presses Begin campaign and End campaign and abandons an unfinished game, and can hand the role to another member (#1664).
+The account that created a campaign. Only the creator orders the seating, picks the lead investigator, presses Begin campaign and Start, removes a member from the lobby, and deletes the campaign with its games. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. #1664 and #1665 add End campaign, abandoning an unfinished game, and handing the role to another member.
 _Avoid_: "Host", which already names whoever runs the server and keeps the allowlist. And avoid "owner": the creator holds an investigator only by assignment, never by virtue of creating.
 
 **Member**:
-An account that has opened a game's link; the link is the invitation, and the allowlist is the only gate. Membership is recorded separately from assignment, so "your games" lists every game you're a member of. A member holding no investigator is a read-only **viewer**. **#1661 changes this:** membership is of a campaign, gained by opening its link, and covers every game in it.
+An account that has opened a campaign's link; the link is the invitation, and the allowlist is the only gate. Membership is of the campaign and covers every game in it. It is recorded separately from assignment, so "your campaigns" lists every campaign you're a member of. A member holding no investigator is a read-only **viewer**.
 _Avoid_: Reading membership as control. A member answers prompts only for investigators assigned to them.
 
 **Reassignment**:
@@ -333,7 +333,7 @@ Moving an investigator, while the game is in progress, from the account that hol
 _Avoid_: Bare "reassign", which **Assign / Place** already uses for damage and horror. Always give it an investigator as its object: "reassign Wendy". Also avoid "transfer" and "kick".
 
 **Stored game**:
-What the server keeps of a game: its creation inputs, stored as one value (the scenario, the roster with complete decks, the lead, the RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged, the campaign record and the remaining weakness pool), and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0024), and the setup fingerprint it is checked against. Never its state. Loading starts the game again from the inputs and replays the log, which runs the scenario's setup where it ran before, checking each step.
+What the server keeps of a game: its creation inputs, stored as one value (the scenario, the roster with complete decks, the lead, the RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged, the campaign record and the remaining weakness pool), and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0026), and the setup fingerprint it is checked against. Never its state. Loading starts the game again from the inputs and replays the log, which runs the scenario's setup where it ran before, checking each step.
 _Avoid_: "Save" or "snapshot" for it. A saved state is exactly what a stored game isn't, and **Snapshot** already names the vendored card data.
 
 **Live game**:
