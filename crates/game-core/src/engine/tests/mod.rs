@@ -1,4 +1,4 @@
-use card_dsl::card_data::ClueValue;
+use card_dsl::card_data::{CardCode, ClueValue};
 use card_dsl::dsl::{IntExpr, Stat};
 
 use super::*;
@@ -6,7 +6,7 @@ use crate::action::{InputResponse, PlayerAction};
 use crate::event::{FailureReason, SuccessReason};
 use crate::scenario::ScenarioId;
 use crate::state::{
-    AbilityAddress, AbilitySource, CardInstanceId, ChaosBag, ChaosToken, DiscardPile,
+    AbilityAddress, AbilitySource, CardInstanceId, ChaosBag, ChaosToken, Continuation, DiscardPile,
     EliminationCause, EnemyId, GameStateBuilder, InvestigatorId, Lifetime, LocationId, Phase,
     RecordedModifier, SkillKind, SkillTestId, Status, TokenModifiers, TokenResolution, Zone,
 };

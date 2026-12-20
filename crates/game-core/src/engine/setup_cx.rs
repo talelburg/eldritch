@@ -66,12 +66,14 @@ pub type SetupCx<'a> = ExitCx<'a, SetupRun>;
 /// setup.
 pub struct SetupRun(());
 
-impl<'a> SetupCx<'a> {
-    /// Wrap `cx` for one run of a scenario's setup.
-    pub(crate) fn for_setup(cx: Cx<'a>) -> Self {
-        Self::new(cx, None, SetupRun(()))
+impl SetupRun {
+    /// Mark one run of a scenario's setup.
+    pub(crate) fn new() -> Self {
+        Self(())
     }
+}
 
+impl SetupCx<'_> {
     /// Put the location `code` into play, unrevealed, and return its minted
     /// id. It is connected to its in-play neighbours from the scenario's
     /// [layout](crate::scenario::LocationLayout).

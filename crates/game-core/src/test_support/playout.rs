@@ -73,15 +73,15 @@ pub enum Invariant {
     NoPanic,
     /// An apply that returns `Done` leaves the continuation stack empty.
     StackDiscipline,
-    /// A `Done` comes with `ScenarioResolved` among its events: the game
-    /// stopped only because it ended.
+    /// A `Done` comes with or after `ScenarioResolved`: the game stopped only
+    /// because it ended.
     Resolved,
     /// No apply creates or destroys a card: the codes across every zone,
     /// counted with their copies, are the ones on the table once setup has
     /// finished, which brings the encounter cards out. The apply that
-    /// resolves the scenario is exempt, since resolution copies
-    /// victory-point locations into the victory display and leaves them in
-    /// play.
+    /// announces the scenario's ending is exempt, and any after it, since the
+    /// ending copies victory-point locations into the victory display and
+    /// leaves them in play.
     Conservation,
     /// The game ends within the step cap.
     StepCap,
@@ -305,10 +305,10 @@ fn draw_distinct(rng: &mut RngState, k: usize, n: usize) -> Vec<usize> {
 /// random from the request alone, and check the engine's promises.
 ///
 /// After every apply: an answer is never `Rejected`, never panics, conserves
-/// the cards setup left (bar the resolving apply), and a `Done` leaves the
-/// stack empty and resolves the scenario. The playout ends
-/// at a `Done` with `ScenarioResolved` among that apply's events, or at the
-/// first broken promise. A resolved playout then checks
+/// the cards setup left until the ending is announced, and a `Done` leaves the
+/// stack empty and resolves the scenario. The playout ends at a `Done` with
+/// `ScenarioResolved` among the game's events, which is an earlier apply's when
+/// the scenario's resolution paused, or at the first broken promise. A resolved playout then checks
 /// [`check_replay`](Playout::check_replay), round-tripping at a step its rng
 /// picks.
 #[must_use]
@@ -418,10 +418,13 @@ fn conservation_breach(then: &Cards, now: &Cards) -> Option<String> {
     ))
 }
 
-/// The outcome and events of the last apply, which say what comes next.
+/// The outcome of the last apply and the ending announced by then, which say
+/// what comes next.
 struct Step {
     outcome: EngineOutcome,
-    events: Vec<Event>,
+    /// The scenario's ending, once an apply has announced it. A resolution can
+    /// pause, so the game may go on from there.
+    announced: Option<ScenarioEnding>,
 }
 
 enum Verdict {
@@ -431,15 +434,23 @@ enum Verdict {
 }
 
 impl Step {
+    /// The step an apply came to, after the ending `announced` before it.
+    fn after(announced: Option<ScenarioEnding>, outcome: EngineOutcome, events: &[Event]) -> Self {
+        let announced_now = events.iter().find_map(|event| match event {
+            Event::ScenarioResolved { ending } => Some(*ending),
+            _ => None,
+        });
+        Self {
+            outcome,
+            announced: announced.or(announced_now),
+        }
+    }
+
     /// The per-apply checks, read off the apply's result: a new check is one
     /// more clause here. `table` is the cards the game is played with, or
     /// `None` while setup has yet to finish.
     fn verdict(&self, state: &GameState, table: Option<&Cards>) -> Verdict {
-        let resolved = self.events.iter().find_map(|event| match event {
-            Event::ScenarioResolved { ending } => Some(*ending),
-            _ => None,
-        });
-        if let (None, Some(table)) = (resolved, table) {
+        if let (None, Some(table)) = (self.announced, table) {
             if let Some(breach) = conservation_breach(table, &cards_of(state)) {
                 return Verdict::Broken(Invariant::Conservation, breach);
             }
@@ -456,7 +467,7 @@ impl Step {
                         format!("`Done` with {top:?} on top of the continuation stack"),
                     );
                 }
-                match resolved {
+                match self.announced {
                     Some(ending) => Verdict::Resolved(ending),
                     None => Verdict::Broken(
                         Invariant::Resolved,
@@ -525,10 +536,7 @@ impl Driver {
         let mut log = Vec::new();
         let mut asked = Vec::new();
         let mut state = opened.state;
-        let mut last = Step {
-            outcome: opened.outcome,
-            events: opened.events,
-        };
+        let mut last = Step::after(None, opened.outcome, &opened.events);
         let ending = loop {
             if table.is_none() && state.setup_has_finished() {
                 table = Some(cards_of(&state));
@@ -581,10 +589,7 @@ impl Driver {
                     log.push(action);
                     asked.push(request.prompt.clone());
                     state = result.state;
-                    last = Step {
-                        outcome: result.outcome,
-                        events: result.events,
-                    };
+                    last = Step::after(last.announced, result.outcome, &result.events);
                 }
             }
         };

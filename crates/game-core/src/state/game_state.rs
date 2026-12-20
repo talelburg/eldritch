@@ -168,11 +168,9 @@ pub struct GameState {
     /// Identifier of the scenario this state belongs to, if any.
     ///
     /// `None` for tests and fixtures that don't care about scenario
-    /// resolution; in that case the engine's post-apply resolution
-    /// hook short-circuits. `Some(id)` is the normal case: when the
-    /// [`ScenarioEnd`](Continuation::ScenarioEnd) frame reaches its finalize
-    /// step the engine runs the `apply_resolution` of the module the apply's
-    /// scenario registry gives for this id.
+    /// resolution; in that case none runs. `Some(id)` is the normal case: when
+    /// the scenario ends, the engine runs the resolution of the module the
+    /// apply's scenario registry gives for this id.
     ///
     /// Serializable so action-log replay reproduces the lookup
     /// deterministically across host restarts.
@@ -241,9 +239,9 @@ pub struct GameState {
     /// opportunity or a framework step
     /// ([`cancelled_by_scenario_end`](Continuation::cancelled_by_scenario_end))
     /// and lets mandatory resolution finish. *Has the ending finished?* is the
-    /// `ScenarioEnd` frame's question, not this field's: the apply boundary pops
-    /// that frame as it emits `Event::ScenarioResolved` and runs
-    /// `apply_resolution`, exactly once. See
+    /// `ScenarioEnd` frame's question, not this field's: that frame leaves the
+    /// stack once the scenario's resolution, and everything it raised, has
+    /// resolved. See
     /// `docs/adr/0004-a-latched-resolution-cancels-opportunities-not-resolutions.md`.
     pub ending: Option<ScenarioEnding>,
     /// The victory display (Rules Reference p.21): an out-of-play zone of
@@ -880,7 +878,7 @@ impl GameState {
     /// A state is built with a record
     /// ([`with_campaign_record`](crate::state::GameStateBuilder::with_campaign_record)),
     /// and from then on only the engine's exits write it. Holding the state
-    /// mutably, as a scenario's `apply_resolution` does, isn't enough:
+    /// mutably isn't enough:
     ///
     /// ```compile_fail,E0616
     /// # use game_core::state::{CampaignRecord, GameState};

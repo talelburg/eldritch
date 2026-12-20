@@ -463,13 +463,12 @@ impl TimingEvent {
             //   round ends"* objective resolves in the `when` cell. "Until the
             //   end of the round" lasting effects expire just ahead of the emit,
             //   so no cell sees them.
-            // - `GameEnd` — the victory-display scan and `apply_resolution` run
-            //   at the apply boundary, once the `ScenarioEnd` frame is re-exposed
-            //   at `ScenarioEndStep::Finalize`. The frame advances its own
-            //   cursor before emitting, so the emit is in tail position and the
-            //   ending finishes only after every ability it queued has drained —
-            //   which is why Cover Up 01007's trauma, with its interactive
-            //   acknowledge, can span `apply` calls.
+            // - `GameEnd` — the victory-display scan and the scenario's
+            //   resolution run once the `ScenarioEnd` frame is re-exposed at
+            //   `ScenarioEndStep::Resolve`. The frame is kept beneath what it
+            //   emitted, so the resolution runs only after every ability the
+            //   emit queued has drained — which is why Cover Up 01007's trauma,
+            //   with its interactive acknowledge, can span `apply` calls.
             // - `EliminationGameEnd` — Rules Reference p.10 Elimination steps
             //   1–6 run on the re-exposed `Elimination` frame at
             //   `EliminationStep::RunSteps`, again after a tail-position emit.

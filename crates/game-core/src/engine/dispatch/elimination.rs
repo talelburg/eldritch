@@ -517,8 +517,8 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
 
     // Step 6 (no remaining players => scenario ends) is signaled by
     // `check_all_eliminated` (caller) emitting AllInvestigatorsEliminated
-    // and latching ScenarioEnding::NoResolution; the `apply` hook turns that latch
-    // into ScenarioResolved + apply_resolution.
+    // and latching ScenarioEnding::NoResolution; the frame that latch pushes
+    // runs the scenario's resolution (`scenario_end::drive`).
 
     // The investigator has left play — clear their location last, after
     // step 2 deposited clues using `last_location` (step 3 reads
@@ -686,9 +686,9 @@ pub(crate) fn resign_investigator(cx: &mut Cx, investigator: InvestigatorId) {
 /// investigator transition it requests
 /// [`ScenarioEnding::NoResolution`](crate::scenario::ScenarioEnding::NoResolution)
 /// per Rules Reference p.10 step 6 — the scenario ended without reaching a
-/// resolution point, which is not the same thing as losing it. The `apply`
-/// hook turns that latch into [`Event::ScenarioResolved`] +
-/// `apply_resolution`.
+/// resolution point, which is not the same thing as losing it. The frame that
+/// latch pushes emits [`Event::ScenarioResolved`] and runs the scenario's
+/// resolution once everything under way has resolved.
 pub(super) fn check_all_eliminated(cx: &mut Cx) {
     let any_active = cx
         .state

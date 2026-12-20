@@ -106,7 +106,7 @@ cleanly. Most of the rest name the real corpus (`cards::TEST_REGISTRIES`), and
 already working; this ADR names it rather than inventing it.
 
 **The toy scenario splits at the seam where sharing is real.** The
-`ScenarioModule` shell — a no-op `apply_resolution`, `resolve_symbol: None`,
+`ScenarioModule` shell — a no-op `resolution`, `resolve_symbol: None`,
 `layout: &[]`, and the local scenario registry — is identical across every reader,
 so where several tests in one crate need it, it is shared *there*, in that crate's
 own `tests/common/`. The *board* is local, composed per test with
@@ -126,7 +126,7 @@ The feature existed because cargo compiles integration-test binaries without
 `cfg(test)` on their own crate, so a `#[cfg(any(test, feature = "test_fixtures"))]`
 gate is inactive there. Every reader instead builds the `ScenarioModule` shell it
 needs locally — the pattern `crates/server/tests/integration/common/mod.rs` already uses — which
-is the more honest thing for them to do: they test the engine's resolution hook,
+is the more honest thing for them to do: they test the engine's running of a resolution,
 not the crate's routing table. **The fixture is deleted, and the feature with it.**
 
 This makes one property structural rather than maintained. `module_for`

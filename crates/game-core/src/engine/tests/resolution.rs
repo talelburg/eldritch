@@ -1,7 +1,7 @@
 //! Resolution with no scenario module registered.
 //!
-//! The tests that need a module's `apply_resolution` hook live in
-//! `tests/integration/resolution_module.rs`, which names one.
+//! The tests of a module's resolution live in
+//! `tests/integration/resolution_module.rs`, which names its own.
 
 use super::*;
 use crate::test_support::TEST_REGISTRIES;
@@ -28,7 +28,7 @@ fn terminal_act_state() -> GameState {
 #[test]
 fn resolution_event_fires_without_a_registered_module() {
     // No module registered for the scenario: the event still fires
-    // (resolution is engine state), but apply_resolution can't run.
+    // (the ending is engine state), and there is no resolution to run.
     let result = TestSession::new(terminal_act_state(), TEST_REGISTRIES)
         .take(&ADVANCE_ACT)
         .finish();

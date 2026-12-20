@@ -1,5 +1,5 @@
-//! The Gathering (Night of the Zealot, scenario 1): its setup and the symbol
-//! tokens of its reference card, 01104.
+//! The Gathering (Night of the Zealot, scenario 1): its setup, its endings and
+//! the symbol tokens of its reference card, 01104.
 //!
 //! [`setup`] builds the **Act-1 board**. Only the Study (01111) is in play,
 //! and the investigators start there. The Hallway, Attic, Cellar and Parlor are
@@ -20,8 +20,7 @@
 //! 01107's reverse branches on the current act, and 01110's offers its choice
 //! to the lead investigator.
 //!
-//! TODO(#766): apply what each ending means. The notes, the trauma, the
-//! experience and Lita Chantler are the resolutions' to record.
+//! [`resolution`] carries out the four endings the guide prints.
 
 use std::iter;
 
@@ -34,10 +33,12 @@ use cards::impls::{
     lita_chantler, obscuring_fog, parlor, rise_of_the_ghouls, rotting_remains, the_barrier,
     theyre_getting_out, trapped, what_have_you_done, whats_going_on,
 };
-use game_core::engine::{EngineOutcome, SetupCx};
-use game_core::event::Event;
+use cards::night_of_the_zealot_log::{
+    GHOUL_PRIEST_ALIVE, HOUSE_BURNED, HOUSE_STANDING, LITA_FORCED_TO_FIND_OTHERS,
+};
+use game_core::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioModule, SymbolCtx};
-use game_core::state::{ChaosToken, GameState};
+use game_core::state::ChaosToken;
 
 /// The encounter-deck card codes for The Gathering, grouped by the six
 /// encounter sets the campaign guide gathers
@@ -221,16 +222,46 @@ pub fn setup(cx: &mut SetupCx) -> EngineOutcome {
     EngineOutcome::Done
 }
 
-/// A no-op: no ending records anything yet. TODO(#766): apply the
-/// resolutions' notes, trauma, experience and Lita Chantler.
-pub fn apply_resolution(_ending: ScenarioEnding, _state: &mut GameState, _events: &mut Vec<Event>) {
+/// Carry out The Gathering's ending, in the order the campaign guide prints it.
+///
+/// The guide's endings are in
+/// `data/campaign-guides/night-of-the-zealot/the_gathering.md`. `Rejected` for
+/// a resolution it doesn't print.
+///
+/// TODO(#766): what the endings do beyond their notes: Resolution 1's mental
+/// trauma, Resolution 3's killed investigators, the experience, and Lita
+/// Chantler.
+pub fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    match ending {
+        // "If no resolution was reached (each investigator resigned or was
+        // defeated)"
+        ScenarioEnding::NoResolution => {
+            cx.record_note(HOUSE_STANDING);
+            cx.record_note(GHOUL_PRIEST_ALIVE);
+        }
+        ScenarioEnding::Resolution(printed) => match printed.number() {
+            1 => cx.record_note(HOUSE_BURNED),
+            2 => cx.record_note(HOUSE_STANDING),
+            3 => {
+                cx.record_note(LITA_FORCED_TO_FIND_OTHERS);
+                cx.record_note(HOUSE_STANDING);
+                cx.record_note(GHOUL_PRIEST_ALIVE);
+            }
+            _ => {
+                return EngineOutcome::Rejected {
+                    reason: format!("The Gathering prints no {printed}").into(),
+                }
+            }
+        },
+    }
+    EngineOutcome::Done
 }
 
 /// The [`ScenarioModule`] value for The Gathering.
 pub const MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(resolve_symbol),
     setup,
-    apply_resolution,
+    resolution,
     layout: LAYOUT,
 };
 
@@ -242,7 +273,7 @@ mod tests {
     use game_core::creation::CreationInputs;
     use game_core::engine;
     use game_core::scenario::ScenarioId;
-    use game_core::state::InvestigatorRecord;
+    use game_core::state::{GameState, InvestigatorRecord};
     use game_core::test_support::{
         roster_entry, start_keeping_hands, stock_inputs, test_inv, TEST_INV,
     };

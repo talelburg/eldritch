@@ -210,9 +210,8 @@ fn coordinator_owned_condition_walks_its_when_cell_before_its_at_cell() {
 /// Cover Up 01007's *"**Forced** - When the game ends, if there are any clues on
 /// Cover Up: You suffer 1 mental trauma."* is the card that demanded it. What
 /// makes the milestone bare is that the ending's own teardown — the
-/// victory-display scan and `apply_resolution` — is not this condition's impact:
-/// the `ScenarioEnd` frame emits in tail position and finalizes at the apply
-/// boundary, after the whole sequence has drained.
+/// victory-display scan and the scenario's resolution — is not this condition's
+/// impact: the `ScenarioEnd` frame runs it after the whole sequence has drained.
 #[test]
 fn the_game_ending_is_a_bare_milestone_that_walks_its_when_cell() {
     // The game really ends: the investigator spends a clue to advance the

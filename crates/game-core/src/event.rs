@@ -802,11 +802,10 @@ pub enum Event {
         /// Which ability fired, named by where it is printed.
         address: AbilityAddress,
     },
-    /// A scenario ended — at a resolution point, or at none. Emitted by
-    /// [`apply`](crate::engine::apply) when the scenario's *ending* finishes —
-    /// not when the resolution latches. A dispatch site latches at a discrete
-    /// trigger (act/agenda resolution point, or last-investigator elimination),
-    /// which arms a
+    /// A scenario ended — at a resolution point, or at none. Emitted as the
+    /// scenario's resolution is about to run, not when the ending latches. A
+    /// dispatch site latches at a discrete trigger (act/agenda resolution point,
+    /// or last-investigator elimination), which arms a
     /// [`ScenarioEnd`](crate::state::Continuation::ScenarioEnd) frame; the
     /// engine then cancels the opportunities and framework steps still on the
     /// continuation stack, runs the game-end Forced abilities (Cover Up 01007's
@@ -814,12 +813,13 @@ pub enum Event {
     /// *later* apply than the latch — the interactive acknowledge of a game-end
     /// forced ability spans an apply boundary.
     ///
-    /// Followed immediately by any events the scenario's `apply_resolution`
-    /// pushes.
+    /// Followed by the victory-point locations'
+    /// [`EnteredVictoryDisplay`](Self::EnteredVictoryDisplay) events and then
+    /// those of the scenario's resolution. It can pause for a player, so the game
+    /// may still be waiting for input when this event is sent.
     ///
     /// Fire-once: the latch is first-writer-wins and pushes the `ScenarioEnd`
-    /// frame with it, and the apply boundary pops that frame as it finalizes —
-    /// so this event fires exactly once per scenario.
+    /// frame with it, whose steps each run once.
     ScenarioResolved {
         /// How the scenario ended. Carries no win/loss verdict: that is a
         /// standalone-mode projection for the client to compute, not

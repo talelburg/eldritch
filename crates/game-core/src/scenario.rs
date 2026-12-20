@@ -7,8 +7,9 @@
 //! [`ScenarioRegistry`] of function pointers, and the host hands it to
 //! every [`apply`](crate::engine::apply) inside a
 //! [`Registries`](crate::engine::Registries).
-//! Each apply looks the active scenario's module up once. When the scenario's
-//! ending finishes, the engine runs that module's `apply_resolution`.
+//! Each apply looks the active scenario's module up once. The engine runs that
+//! module's setup when the mulligans are done, and its resolution when the
+//! scenario ends.
 //!
 //! # Why function pointers, not `dyn Trait`?
 //!
@@ -31,8 +32,7 @@ use card_dsl::card_data::CardCode;
 use card_dsl::dsl::TokenOutcome;
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{EngineOutcome, SetupCx};
-use crate::event::Event;
+use crate::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use crate::state::{ChaosToken, GameState, InvestigatorId, LocationId};
 
 /// Stable, serializable identifier for a scenario module.
@@ -71,8 +71,8 @@ impl ScenarioId {
 /// `end_scenario`.
 ///
 /// The meaning of a given number is scenario-local: the campaign guide's
-/// "do not read until end of game" section is what interprets it.
-/// TODO(#766): the engine runs the resolution it names.
+/// "do not read until end of game" section is what interprets it, and the
+/// scenario's [`resolution`](ScenarioModule::resolution) carries it out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ResolutionId(u8);
 
@@ -230,17 +230,15 @@ pub struct ScenarioModule {
     /// everything it raised has resolved. See [`SetupCx`] for what it may read
     /// and call.
     pub setup: fn(&mut SetupCx) -> EngineOutcome,
-    /// The scenario's own hook on its ending. Called by
-    /// [`apply`](crate::engine::apply) exactly once, when the ending finishes:
-    /// after the "when the game ends" abilities have resolved and the
-    /// victory-point locations are in the victory display. Receives the events
-    /// buffer so changes are observable to clients.
+    /// Carry out the ending the scenario reached, in the order its campaign
+    /// guide prints it: what the campaign log records, the trauma suffered.
     ///
-    /// The one shipped scenario's is a no-op, so no resolution's experience,
-    /// trauma or notes reach the campaign record. The state it is handed lets
-    /// it read the record and not write it. TODO(#766): give a resolution the
-    /// engine's exits.
-    pub apply_resolution: fn(ScenarioEnding, &mut GameState, &mut Vec<Event>),
+    /// Run once per game, as the scenario's last step: after the "when the
+    /// game ends" abilities have resolved and the victory-point locations are
+    /// in the victory display. The game is over when it and everything it
+    /// raised has resolved. An ending that names a resolution the guide doesn't
+    /// print is `Rejected`. See [`ResolutionCx`] for what it may read and call.
+    pub resolution: fn(ScenarioEnding, &mut ResolutionCx) -> EngineOutcome,
     /// This scenario's [`LocationLayout`]. Read when a location enters
     /// play, in setup or later, which is the only moment both of a connection's
     /// [`LocationId`]s exist. `&[]` for a scenario with no connected
@@ -309,12 +307,10 @@ mod tests {
     use super::*;
     use crate::state::GameStateBuilder;
 
-    fn no_op_apply(_ending: ScenarioEnding, _state: &mut GameState, _events: &mut Vec<Event>) {}
-
     static FAKE_MODULE: ScenarioModule = ScenarioModule {
         resolve_symbol: None,
         setup: |_| EngineOutcome::Done,
-        apply_resolution: no_op_apply,
+        resolution: |_, _| EngineOutcome::Done,
         layout: &[],
     };
 

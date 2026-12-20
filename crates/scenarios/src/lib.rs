@@ -1,8 +1,8 @@
 //! Scenarios and campaigns for Eldritch.
 //!
-//! Each scenario is a Rust module exposing `setup` and
-//! `apply_resolution`. A [`Campaign`](campaign::Campaign) says which scenario
-//! comes next, and [`night_of_the_zealot`] is the one campaign.
+//! Each scenario is a Rust module exposing `setup` and `resolution`. A
+//! [`Campaign`](campaign::Campaign) says which scenario comes next, and
+//! [`night_of_the_zealot`] is the one campaign.
 //!
 //! # Engine integration
 //!

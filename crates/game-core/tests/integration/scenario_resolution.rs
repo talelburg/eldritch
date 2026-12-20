@@ -1,4 +1,4 @@
-//! The scenario-resolution hook, against a locally-built scenario registry.
+//! A scenario reaching its ending, against a locally-built scenario registry.
 //!
 //! Two ways a scenario ends, both latched by the push model: walking the act
 //! deck past its terminal card latches `GameState.ending = Resolution(R1)` and
@@ -7,7 +7,7 @@
 //! draw prompt is cancelled rather than surfaced.
 //!
 //! What these tests need is a two-card act deck that ends in a couple of clicks
-//! and a scenario module to hang `apply_resolution` off — no scenario *content*
+//! and a scenario module whose resolution does nothing — no scenario *content*
 //! at all — so under ADR 0016 the module shell and its board are built
 //! here rather than pulled from a shared fixture, and the registry named is
 //! this file's rather than the `scenarios` crate's. Building it locally also
@@ -105,14 +105,12 @@ fn setup() -> GameState {
         .build()
 }
 
-/// No-op: these tests assert on the ending being latched and the event emitted,
-/// not on what a campaign log does with it.
-fn apply_resolution(_ending: ScenarioEnding, _state: &mut GameState, _events: &mut Vec<Event>) {}
-
+/// Its resolution does nothing: these tests assert on the ending being latched
+/// and the event emitted, not on what a campaign log does with it.
 static MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
     setup: |_| EngineOutcome::Done,
-    apply_resolution,
+    resolution: |_, _| EngineOutcome::Done,
     layout: &[],
 };
 

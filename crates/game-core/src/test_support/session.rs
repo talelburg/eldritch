@@ -182,7 +182,7 @@ impl TestSession {
     ///
     /// The event's coordinator is pushed on top of the resting stack and driven
     /// through the production `apply` scaffolding, so a rejection restores the
-    /// state and an ending latched along the way is finalized. The coordinator
+    /// state, and an ending latched along the way is carried out. The coordinator
     /// walks the condition's whole sequence, as `glossary/Nested_Sequences.md`
     /// puts it: *"1) execute “when...” effects that interrupt that triggering
     /// condition, (2) resolve the triggering condition, and then, (3) execute

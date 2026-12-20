@@ -591,7 +591,7 @@ fn push_effect_frame(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) {
 }
 
 /// Push the marker for the bottom of one effect, beneath its root frame, or
-/// beneath whatever a scenario's setup pushes.
+/// beneath whatever a scenario's setup or resolution pushes.
 pub(crate) fn push_effect_base(cx: &mut Cx) {
     cx.state
         .continuations
