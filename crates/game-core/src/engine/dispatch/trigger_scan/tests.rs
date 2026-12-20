@@ -138,6 +138,8 @@ fn soak_event_matches_only_the_self_soak_pattern() {
     let defeat = TimingEvent::EnemyDefeated {
         enemies: vec![(EnemyId(1), CardCode::new("01000"))],
         by: Some(controller),
+        investigators: vec![],
+        assets: vec![],
     };
     assert!(!trigger_matches(
         &defeat,

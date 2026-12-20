@@ -31,7 +31,7 @@ This is the mechanism both branches needed, built once. On it, 01107's reverse i
 
 **What stays native, and why.** 01107's act-3 branch is a card-local native: a defeat-and-trauma effect has exactly one consumer, so it fails the DSL-primitive threshold. It defeats *"Each investigator that has not resigned"* with one exit, `NativeCx::defeat_investigators`, then has each suffer the trauma in player order.
 
-**Everyone a moment defeats is defeated together**, enemies and investigators alike, through one engine function, `defeat::defeat_together`: a deal's defeats, a card ability's, and a lone enemy's or investigator's. `glossary/Priority_of_Simultaneous_Resolution.md`: *"the effect resolves simultaneously upon all affected entities."* The enemies leave play, every investigator's status changes, and only then do the investigators' elimination steps run, in player order, with step 6's no-remaining-players check once at the end. So the lead passes once, to someone the moment leaves in the game, and a freed enemy never engages someone it took out.
+**Everyone a moment defeats is defeated together**, enemies, investigators and assets alike, through one engine function, `defeat::defeat_together`: a deal's defeats, a card ability's, and a lone enemy's, investigator's or asset's. `glossary/Priority_of_Simultaneous_Resolution.md`: *"the effect resolves simultaneously upon all affected entities."* With an enemy among them it first announces the defeat, whose `when` cell finds them all still there ([ADR 0008](0008-a-triggering-condition-resolves-inside-its-own-sequence.md)). Then the enemies leave play, every investigator's status changes, and only then do the investigators' elimination steps run, in player order, with step 6's no-remaining-players check once at the end. The surviving investigators' assets go last. So the lead passes once, to someone the moment leaves in the game, and a freed enemy never engages someone it took out.
 
 **`Effect::ForEach` stays a one-after-another walk**, for bodies whose intermediate state nobody can observe. The two that can be observed are resolved together by what owns them: simultaneous harm is the deal's ([ADR 0009](0009-damage-is-assigned-then-placed.md)), and simultaneous defeat is the defeat's.
 
@@ -80,4 +80,4 @@ ADR 0012's substance is untouched — the ending shape, the `u8`, and the delibe
 
 ---
 
-*Folded: #1038, #1067, #75, #1704, #1705, #1706, #1709.*
+*Folded: #1038, #1067, #75, #1704, #1705, #1706, #1709, #1710.*

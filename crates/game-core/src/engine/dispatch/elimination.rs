@@ -49,7 +49,8 @@ use crate::state::{LocationId, Phase};
 /// the caller finds everyone's status flipped but some of their cards still in
 /// play, and no `AllInvestigatorsEliminated` or `ScenarioEnding` yet. So work
 /// after this call reads [`Status`], never a zone having been drained;
-/// [`super::combat::place_deal`]'s asset sweep is the one such caller.
+/// [`resolve_defeats`](super::defeat::resolve_defeats), which discards the
+/// survivors' assets next, is the one such caller.
 ///
 /// **The three defeat causes all land on [`Status::Defeated`]**. Killed
 /// and driven insane are campaign states set from accumulated trauma totals

@@ -7,15 +7,16 @@
 //! condition, (2) resolve the triggering condition, and then, (3) execute
 //! "after..." effects in response to that triggering condition."*
 //!
-//! Two arms. A **coordinator-owned** condition walks its `when` cell; the two
-//! walked here are `RoundEnded` and `GameEnd`, both **bare milestones** with
-//! nothing to resolve between the cells. A **caller-owned** condition has
+//! Two arms. A **coordinator-owned** condition walks its `when` cell. Three are
+//! walked here: `RoundEnded` and `GameEnd`, both **bare milestones** with
+//! nothing to resolve between the cells, and `EnemyDefeated`, whose resolve step
+//! takes the enemy out of play. A **caller-owned** condition has
 //! already been resolved by its emitting call site, so its `when` cell is not
 //! walked and an ability declaring interrupt timing on it is rejected rather
 //! than silently dropped.
 //!
-//! Driven through the real moments — the Upkeep phase's end and a terminal
-//! act's advance — against a mock registry: the point under test is which cells the coordinator walks for a given
+//! Driven through the real moments — the Upkeep phase's end, a terminal
+//! act's advance and an enemy's defeat — against a mock registry: the point under test is which cells the coordinator walks for a given
 //! classification, so the abilities are mock declarations that mark the cell
 //! they fired in rather than real cards. The corpus-level counterpart for
 //! `GameEnd` is `cards::tests::cover_up`, which drives the real 01007 through a
@@ -23,16 +24,20 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget};
-use game_core::assert_event;
+use card_dsl::dsl::{
+    self, Ability, Effect, EnemyTarget, EventPattern, EventTiming, InvestigatorTarget,
+};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{self, EmitStep, GameState, GameStateBuilder, InvestigatorId};
+use game_core::state::{
+    self, EmitStep, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
+};
 use game_core::test_support::{
     self, act, objective_act, seat, MockRegistry, StagedAct, TestSession,
 };
+use game_core::{assert_event, assert_event_sequence};
 
 /// Declares a `when`-timed forced on `PhaseEnded { Upkeep }` — a caller-owned
 /// condition, so the coordinator must reject rather than resolve it.
@@ -47,6 +52,10 @@ const ROUND_ACT: &str = "TESTROUND";
 /// bare milestone. Held in an investigator's threat area rather than on the act, since
 /// the `GameEnd` forced scan reads the cards each active investigator controls.
 const GAME_END_CARD: &str = "TESTGAMEEND";
+
+/// Declares `when`- and `at`-timed forceds on `EnemyDefeated`, a
+/// coordinator-owned condition with an impact of its own.
+const DEFEAT_ACT: &str = "TESTDEFEAT";
 
 /// A cell marker: one `ResourcesGained` whose amount names the cell that fired
 /// it, so a test can assert *which* cells ran and *in what order*.
@@ -98,6 +107,12 @@ fn registries() -> Registries {
             })
             .with_abilities(ROUND_ACT, || both_cells(EventPattern::RoundEnded))
             .with_abilities(GAME_END_CARD, || both_cells(EventPattern::GameEnd))
+            .with_abilities(DEFEAT_ACT, || {
+                both_cells(EventPattern::EnemyDefeated {
+                    by_controller: false,
+                    code: None,
+                })
+            })
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,
     });
@@ -105,6 +120,8 @@ fn registries() -> Registries {
 }
 
 const INV: InvestigatorId = InvestigatorId(1);
+const HERE: LocationId = LocationId(10);
+const FOE: EnemyId = EnemyId(100);
 
 /// The investigator, alone.
 fn lead_alone() -> GameStateBuilder {
@@ -245,6 +262,30 @@ fn the_game_ending_is_a_bare_milestone_that_walks_its_when_cell() {
         vec![1, 2],
         "the `when` cell is walked and precedes the `at` cell, with the no-op resolve step \
          between them leaving the order undisturbed"
+    );
+}
+
+/// An enemy's defeat takes it out of play between its `when` and `at` cells.
+/// `glossary/When.md`: *"before its impact upon the game state resolves"*.
+#[test]
+fn a_defeated_enemy_leaves_play_between_the_when_and_at_cells_of_its_defeat() {
+    let board = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(INV.0).at(HERE))
+        .with_location(test_support::location(HERE))
+        .with_enemy(test_support::enemy(FOE).health(1).at(HERE))
+        .open_turn(INV);
+    let session = TestSession::new(with_act(board, objective_act(DEFEAT_ACT)), registries())
+        .resolve(
+            INV,
+            &dsl::deal_damage_to_enemy(EnemyTarget::chosen_at_your_location(), 1),
+        );
+
+    assert_event_sequence!(
+        session.events(),
+        Event::ResourcesGained { amount: 1, .. },
+        Event::EnemyDefeated { enemy: FOE, .. },
+        Event::ResourcesGained { amount: 2, .. },
     );
 }
 

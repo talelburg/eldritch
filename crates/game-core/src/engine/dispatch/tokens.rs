@@ -48,7 +48,7 @@ pub enum MoveHorrorError {
 /// eliminated with [`EliminationCause::Horror`] (`combat::sanity_reached`, so
 /// an investigator no longer active is not defeated again), and an asset
 /// reaching its sanity *"is defeated and placed on its owner's discard pile"*
-/// (`combat::defeat_asset`). The Necronomicon 01009, the one corpus caller,
+/// ([`defeat_together`]). The Necronomicon 01009, the one corpus caller,
 /// only ever moves onto Daisy Walker's investigator card; the asset branch is
 /// the rule for a general exit, not a card's need.
 ///
@@ -111,7 +111,13 @@ pub(in crate::engine) fn move_horror(
         let defeated = find_instance(cx.state, to)
             .is_some_and(|(dest, _)| combat::asset_overflowed(cx.cards, dest));
         if defeated {
-            combat::defeat_asset(cx, to);
+            defeat_together(
+                cx,
+                Defeats {
+                    assets: vec![to],
+                    ..Defeats::default()
+                },
+            );
         }
     }
     Ok(())

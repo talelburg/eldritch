@@ -188,6 +188,10 @@ const TWO: InvestigatorId = InvestigatorId(2);
 const STUDY: LocationId = LocationId(10);
 const HALLWAY: LocationId = LocationId(11);
 
+/// The enemy [`defeat`] defeats, in the Hallway.
+const DOOMED: EnemyId = EnemyId(9);
+const DOOMED_CODE: &str = "test-defeated-enemy";
+
 /// Location and enemy attachments: a seat cannot place them, so each has one
 /// named id.
 const STUDY_ATTACHMENT: CardInstanceId = CardInstanceId(60);
@@ -204,7 +208,7 @@ fn attachment(code: &str, id: CardInstanceId) -> CardInPlay {
 }
 
 /// Investigators `one` and `two` seated at the Study, with `study` and
-/// `hallway` on the map and `seating` `[1, 2]` — so, unless a test names
+/// `hallway` on the map, [`DOOMED`] in the Hallway, and `seating` `[1, 2]` — so, unless a test names
 /// another, the lead investigator is investigator 1.
 fn board(one: Seat, two: Seat, study: StagedLocation, hallway: StagedLocation) -> GameStateBuilder {
     GameStateBuilder::new()
@@ -213,6 +217,7 @@ fn board(one: Seat, two: Seat, study: StagedLocation, hallway: StagedLocation) -
         .with_seat(two.at(STUDY))
         .with_location(study)
         .with_location(hallway)
+        .with_enemy(enemy(DOOMED).code(DOOMED_CODE).at(HALLWAY))
 }
 
 /// [`board`] with nothing seated or printed.
@@ -228,8 +233,10 @@ fn defeated(mut state: GameState, id: InvestigatorId) -> GameState {
 
 fn defeat(by: Option<InvestigatorId>) -> TimingEvent {
     TimingEvent::EnemyDefeated {
-        enemies: vec![(EnemyId(9), CardCode::new("test-defeated-enemy"))],
+        enemies: vec![(DOOMED, CardCode::new(DOOMED_CODE))],
         by,
+        investigators: vec![],
+        assets: vec![],
     }
 }
 

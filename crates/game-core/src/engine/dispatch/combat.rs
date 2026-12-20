@@ -1,7 +1,6 @@
 //! Combat helpers: the fight scope and enemy damage. Investigator harm lives in
 //! `harm`, and the enemy attack loop in `attack`.
 
-use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{EnemyScope, LocationSet};
 
 use crate::card_registry::{self, CardRegistry};
@@ -9,7 +8,7 @@ use crate::engine::board;
 use crate::engine::dispatch::defeat::{defeat_together, Defeats};
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{EnemyId, GameState, InvestigatorId};
+use crate::state::{Enemy, EnemyId, GameState, InvestigatorId};
 
 mod attack;
 mod harm;
@@ -161,22 +160,22 @@ fn place_damage_on_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8) -> bool {
     new_damage >= enemy.max_health
 }
 
-/// Take a defeated enemy out of play, logging its [`Event::EnemyDefeated`], and
-/// return its code. `by` is the investigator who defeated it, if any.
-/// [`defeat_together`]'s, which announces the defeat.
-pub(super) fn remove_defeated_enemy(
-    cx: &mut Cx,
-    enemy_id: EnemyId,
-    by: Option<InvestigatorId>,
-) -> CardCode {
-    let enemy = cx.state.enemies.get(&enemy_id).unwrap_or_else(|| {
+/// The enemy `enemy_id`, which the engine is defeating, so it is in play.
+pub(super) fn expect_enemy(state: &GameState, enemy_id: EnemyId) -> &Enemy {
+    state.enemies.get(&enemy_id).unwrap_or_else(|| {
         unreachable!(
-            "remove_defeated_enemy: enemy {enemy_id:?} is not in state.enemies; \
+            "expect_enemy: enemy {enemy_id:?} is not in state.enemies; \
              this is a state-corruption invariant violation"
         )
-    });
-    let defeated_code = enemy.code.clone(); // capture before the enemy is removed
-    let defeated_victory = enemy.victory; // ditto
+    })
+}
+
+/// Take a defeated enemy out of play, logging its [`Event::EnemyDefeated`].
+/// `by` is the investigator who defeated it, if any. Called only as a defeat
+/// resolves ([`defeat_together`]).
+pub(super) fn remove_defeated_enemy(cx: &mut Cx, enemy_id: EnemyId, by: Option<InvestigatorId>) {
+    // Captured before the enemy is removed.
+    let defeated_victory = expect_enemy(cx.state, enemy_id).victory;
     cx.events.push(Event::EnemyDefeated {
         enemy: enemy_id,
         by,
@@ -202,7 +201,6 @@ pub(super) fn remove_defeated_enemy(
     } else {
         board::discard_from_play(cx, enemy_id)
     };
-    defeated_code
 }
 
 #[cfg(test)]

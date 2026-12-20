@@ -53,6 +53,8 @@
 //! What this file owes the example is the *shape*, and the shape does not
 //! depend on which ability the defeat spawns.
 //!
+//! `when_defeated.rs` plays those two levels with a probe enemy.
+//!
 //! Sibling files: `guard_dog_soak.rs` (the soak pipeline itself),
 //! `enemy_attack_cells.rs` (the enemy-attack condition), `clue_discovery_cells.rs`
 //! (clue discovery).

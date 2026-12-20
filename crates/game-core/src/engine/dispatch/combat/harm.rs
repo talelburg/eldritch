@@ -53,44 +53,20 @@ fn find_controlled_mut(
         .find(|c| c.instance_id == inst)
 }
 
-/// Discard every controlled **asset** whose accumulated damage/horror has
-/// reached its printed health/sanity.
-///
-/// Reads printed health/sanity from the card registry; an asset whose
-/// metadata can't be resolved (an unknown code, or a non-asset kind) is never defeated here. Each defeated asset leaves play through
-/// [`board::discard_from_play`], which files it by its owner
-/// (`glossary/Defeat.md`: *"A defeated asset is placed on its owner's discard
-/// pile."*).
-///
-/// The **investigator card** is the other soaker subject to the same
-/// `accumulated >= printed capacity` defeat rule, but it is
-/// deliberately *not* swept here: it lives in `investigator_card`, not
-/// `cards_in_play`, and its overflow consequence is *elimination*, not a
-/// discard. That defeat is resolved one step earlier — in
-/// [`place_deal`] step 2, *before* this asset sweep — and the order
-/// is load-bearing: elimination (RR p.10 step 1) removes every controlled
-/// card *from the game* (`removed_from_game`, no `CardDiscarded`), so an
-/// asset that co-overflows with the investigator card is already gone
-/// from `cards_in_play` by the time this sweep runs and never emits an
-/// asset-defeat discard. Folding the investigator card into this sweep
-/// would reverse that order and emit a spurious discard — do not.
-fn defeat_overflowed_assets(cx: &mut Cx, investigator: InvestigatorId) {
-    let reg = cx.cards;
-    let Some(inv) = cx.state.investigators.get(&investigator) else {
-        return;
-    };
-    // Collect the instances to defeat first (immutable scan), then mutate —
-    // avoids holding a borrow across the discard mutation.
-    let defeated: Vec<CardInstanceId> = inv
+/// The assets `investigator` controls whose damage or horror has reached their
+/// printed health or sanity, so they are to be defeated
+/// ([`defeat_together`]'s, like the investigator's own defeat).
+fn overflowed_assets(
+    state: &GameState,
+    cards: &CardRegistry,
+    investigator: InvestigatorId,
+) -> Vec<CardInstanceId> {
+    state.investigators[&investigator]
         .cards_in_play
         .iter()
-        .filter(|card| asset_overflowed(reg, card))
+        .filter(|card| asset_overflowed(cards, card))
         .map(|card| card.instance_id)
-        .collect();
-
-    for inst in defeated {
-        defeat_asset(cx, inst);
-    }
+        .collect()
 }
 
 /// Whether `card` is an **asset** whose accumulated damage or horror has
@@ -109,7 +85,8 @@ pub(in crate::engine::dispatch) fn asset_overflowed(reg: &CardRegistry, card: &C
 }
 
 /// Defeat the asset instance `inst`: it leaves play through
-/// [`board::discard_from_play`] to its owner's discard pile.
+/// [`board::discard_from_play`] to its owner's discard pile. Called only as a
+/// defeat resolves ([`defeat_together`]).
 pub(in crate::engine::dispatch) fn defeat_asset(cx: &mut Cx, inst: CardInstanceId) {
     // RR p.7: a defeated asset goes to its owner's discard pile.
     //
@@ -140,22 +117,11 @@ pub(in crate::engine::dispatch) fn defeat_asset(cx: &mut Cx, inst: CardInstanceI
 ///    investigator's [assignment](place_assignment).
 ///    `glossary/Priority_of_Simultaneous_Resolution.md`: *"the effect resolves
 ///    simultaneously upon all affected entities."*
-/// 2. [Defeat together](defeat_together) every enemy at its health and every
+/// 2. [Defeat together](defeat_together) every enemy at its health, every
 ///    investigator either of whose stats crossed
-///    (`accumulated >= max_health()/max_sanity()` — the same
-///    `accumulated >= printed capacity` rule as an asset, but the
-///    consequence is *elimination*, not discard).
-/// 3. Defeat the overflowed assets (`accumulated >= printed stat` → discard) of
-///    each investigator still in the game. Elimination's step 1
-///    (`glossary/Elimination.md`: *"The cards he or she controls in play
-///    … are removed from the game."*) pre-empts a co-overflowing asset's
-///    discard (see [`defeat_overflowed_assets`]), so an eliminated
-///    investigator's assets are not swept.
-///
-/// Step 3's sweep is gated on [`Status`], not on `cards_in_play` having been
-/// drained: an elimination that something interrupts (Cover Up 01007's step-0
-/// ability) finishes on a continuation frame, so the zone is still populated
-/// when the defeat returns.
+///    (`accumulated >= max_health()/max_sanity()`) and every asset at a
+///    printed stat. With an enemy among them they are all still there when this
+///    returns: its *"when … is defeated"* abilities come first.
 ///
 /// An enemy that is no longer in play is skipped: the deal named it before
 /// anyone assigned, and the prompts and `when` cells since could have removed
@@ -180,10 +146,12 @@ pub(in crate::engine::dispatch) fn place_deal(cx: &mut Cx, deal: &HarmDeal) {
         }
     }
     let mut investigators_at_limit = Vec::new();
+    let mut assets_at_limit = Vec::new();
     for (investigator, assignment) in &deal.investigators {
         if let Some(cause) = place_assignment(cx, *investigator, assignment) {
             investigators_at_limit.push((*investigator, cause));
         }
+        assets_at_limit.extend(overflowed_assets(cx.state, cx.cards, *investigator));
     }
 
     // 2. Defeat everyone at their limit.
@@ -193,16 +161,9 @@ pub(in crate::engine::dispatch) fn place_deal(cx: &mut Cx, deal: &HarmDeal) {
             enemies: enemies_at_limit,
             by: deal.by,
             investigators: investigators_at_limit,
+            assets: assets_at_limit,
         },
     );
-
-    // 3. Sweep the survivors' assets. A recipient the harm found already out of
-    // the game is no survivor.
-    for (investigator, _) in &deal.investigators {
-        if cx.state.investigators[investigator].status == Status::Active {
-            defeat_overflowed_assets(cx, *investigator);
-        }
-    }
 }
 
 /// Place one investigator's [`Assignment`]: the soaked damage/horror onto each

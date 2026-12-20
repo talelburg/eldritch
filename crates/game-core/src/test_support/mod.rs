@@ -268,7 +268,7 @@ pub use fixtures::{
 };
 pub use lookup::{play_in_progress, BoardLookup};
 pub use mock_registry::MockRegistry;
-pub use native::run_native;
+pub use native::{horror_to_each_at_this_enemy, run_native};
 pub use playout::{
     index_source, pick_distinct, play, Failure, Invariant, Playout, PlayoutConfig, PlayoutStart,
     Reach,

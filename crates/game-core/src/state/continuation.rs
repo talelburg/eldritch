@@ -1995,9 +1995,8 @@ impl ResolvedTest {
 ///    [`SkillTestFailed`](crate::event::Event::SkillTestFailed) (ST.2–ST.6).
 /// 2. At ST.7, in fixed positions, the committed cards' result modifiers,
 ///    then the action-specific [`SkillTestFollowUp`] (Investigate / Fight /
-///    Evade / None) — this is where `damage_enemy` may emit
-///    [`EnemyDefeated`](crate::event::Event::EnemyDefeated) and queue an
-///    after-enemy-defeated reaction window.
+///    Evade / None) — this is where `damage_enemy` may queue an enemy's
+///    defeat, which resolves in full before the next stage.
 /// 3. The rest of ST.7, the **ST.7 results** (`GLOSSARY.md`): the card
 ///    result, the token result, and each committed card's result addition
 ///    ([`OnSkillTestResolution`](card_dsl::dsl::Trigger::OnSkillTestResolution)).

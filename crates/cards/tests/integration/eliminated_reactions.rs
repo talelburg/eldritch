@@ -16,12 +16,13 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, TimingEvent};
 use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId, LocationId, Status};
-use game_core::test_support::{location, seat, TestSession};
+use game_core::test_support::{enemy, location, seat, TestSession};
 
 const SEAT_1: InvestigatorId = InvestigatorId(1);
 const SEAT_2: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 const HALLWAY: LocationId = LocationId(2);
+const GHOUL: EnemyId = EnemyId(100);
 
 /// Two seats at a Study with a clue on it, in seat 2's turn; seat 1 is Roland
 /// Banks (01001) and has `status`. 01001: *"\[reaction\] After you defeat an
@@ -37,11 +38,14 @@ fn roland_defeats_an_enemy(status: Status) -> TestSession {
         .with_seat(seat(1).as_card(roland_banks::CODE).at(HERE).status(status))
         .with_seat(seat(2).at(HERE))
         .with_location(study)
+        .with_enemy(enemy(GHOUL).as_card(codes::GHOUL_MINION).at(HERE))
         .open_turn(SEAT_2)
         .session()
         .fire_at(TimingEvent::EnemyDefeated {
-            enemies: vec![(EnemyId(100), codes::GHOUL_MINION)],
+            enemies: vec![(GHOUL, codes::GHOUL_MINION)],
             by: Some(SEAT_1),
+            investigators: vec![],
+            assets: vec![],
         })
 }
 

@@ -98,16 +98,16 @@ pub struct CardNative<'a> {
 /// # An effect resolves in the order it is written
 ///
 /// Some exits leave work pending: [`deal_harm`](Self::deal_harm) pushes the
-/// deal and returns before the harm lands, and a move, an encounter card's
-/// resolution, a spawned enemy's engagement tie or an elimination does the
-/// same. From the first such exit on, every exit called is **deferred**: held
+/// deal and returns before the harm lands, and an enemy's defeat, a move, an
+/// encounter card's resolution, a spawned enemy's engagement tie or an
+/// elimination does the same. From the first such exit on, every exit called is **deferred**: held
 /// as an op on a tail frame beneath the pending work, and run in call order once
 /// that work has resolved. A deferred exit returns `Done`, meaning queued (ADR
 /// 0003); if its op is `Rejected` when it runs, the whole apply is rejected and
 /// rolls back.
 ///
 /// An exit that only queues the timing cells of a change it has already made
-/// (an enemy defeat's `EnemyDefeated`) leaves nothing of the effect pending, so
+/// (a spawned enemy's `EnemyEnteredPlay`) leaves nothing of the effect pending, so
 /// the exits after it still run at once.
 ///
 /// After a deferral the board is no longer the one that will be, so a
@@ -404,6 +404,10 @@ impl<'a, K> ExitCx<'a, K> {
 
     /// Deal `amount` damage to `enemy`, defeating it if that is lethal. `by`
     /// names the investigator dealing it, if any.
+    ///
+    /// The defeat is left pending: the enemy leaves play only once its *"when …
+    /// is defeated"* abilities have resolved, and every exit called after this
+    /// one waits for that (ADR 0020).
     pub fn deal_damage_to_enemy(&mut self, enemy: EnemyId, amount: u8, by: Option<InvestigatorId>) {
         self.run_op(NativeOp::DealDamageToEnemy { enemy, amount, by });
     }

@@ -1,10 +1,14 @@
-//! Defeat: the one place enemies and investigators are defeated, whoever else
-//! the same moment defeats.
+//! Defeat: the one place enemies, investigators and assets are defeated, whoever
+//! else the same moment defeats.
 
+use crate::engine::board::{self, Placement};
 use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::{combat, elimination};
 use crate::engine::Cx;
-use crate::state::{EliminationCause, EnemyId, InvestigatorId};
+use crate::state::{
+    CardInstanceId, Continuation, EliminationCause, EmitEventFrame, EmitStep, EnemyId, GameState,
+    InvestigatorId, Status,
+};
 
 /// Everyone one moment defeats.
 ///
@@ -19,10 +23,86 @@ pub(super) struct Defeats {
     /// The investigators, each with what defeats them. One who is no longer
     /// `Active` is not defeated again.
     pub(super) investigators: Vec<(InvestigatorId, EliminationCause)>,
+    /// The assets. One that has left play, or whose controller has left the
+    /// game, by the time the moment resolves is not defeated.
+    pub(super) assets: Vec<CardInstanceId>,
 }
 
 /// Defeat everyone in `defeats` together: the whole of one deal's defeats, of
-/// one card ability's, or of a single enemy's or investigator's.
+/// one card ability's, or of a single enemy's, investigator's or asset's.
+///
+/// **An enemy's defeat is a triggering condition, and the whole moment is its
+/// resolve step.** So with an enemy among them this only announces
+/// [`TimingEvent::EnemyDefeated`], carrying everyone. *"When … is defeated"*
+/// abilities resolve next, with everyone still there, and then
+/// [`resolve_defeats`] takes them all out (ADR 0008). With no enemy among them
+/// there is nothing to announce, and everyone is out before this returns, save
+/// what an elimination leaves waiting ([`elimination::eliminate`]).
+///
+/// **Nobody is defeated twice.** Someone whose defeat has been announced and not
+/// yet resolved is dropped here, whatever would defeat them now: who is
+/// defeated, and by what, was fixed when the first harm landed. Anyone else this
+/// moment defeats goes in it, before the one it interrupts resolves.
+///
+/// The emit only queues (ADR 0003), and an elimination may leave a frame, so
+/// call this in tail position.
+pub(super) fn defeat_together(cx: &mut Cx, mut defeats: Defeats) {
+    drop_pending(cx.state, &mut defeats);
+    if defeats.enemies.is_empty() {
+        resolve_defeats(cx, &defeats);
+        return;
+    }
+    let Defeats {
+        enemies,
+        by,
+        investigators,
+        assets,
+    } = defeats;
+    let enemies = enemies
+        .into_iter()
+        .map(|enemy| (enemy, combat::expect_enemy(cx.state, enemy).code.clone()))
+        .collect();
+    emit::queue_event(
+        cx,
+        &TimingEvent::EnemyDefeated {
+            enemies,
+            by,
+            investigators,
+            assets,
+        },
+    );
+}
+
+/// Drop from `defeats` everyone an [`EnemyDefeated`](TimingEvent::EnemyDefeated)
+/// on the stack has announced and not yet resolved.
+fn drop_pending(state: &GameState, defeats: &mut Defeats) {
+    for frame in state.continuations.iter() {
+        let Continuation::EmitEvent(EmitEventFrame {
+            event:
+                TimingEvent::EnemyDefeated {
+                    enemies,
+                    investigators,
+                    assets,
+                    ..
+                },
+            step: EmitStep::When | EmitStep::ResolveCondition,
+            ..
+        }) = frame
+        else {
+            continue;
+        };
+        defeats
+            .enemies
+            .retain(|id| !enemies.iter().any(|(pending, _)| pending == id));
+        defeats
+            .investigators
+            .retain(|(id, _)| !investigators.iter().any(|(pending, _)| pending == id));
+        defeats.assets.retain(|id| !assets.contains(id));
+    }
+}
+
+/// Take everyone in `defeats` out at one moment: the whole of a moment with no
+/// enemy in it, and the resolve step of [`TimingEvent::EnemyDefeated`].
 ///
 /// `glossary/Priority_of_Simultaneous_Resolution.md`: *"the effect resolves
 /// simultaneously upon all affected entities."* What has to be written one
@@ -30,37 +110,31 @@ pub(super) struct Defeats {
 ///
 /// 1. **The enemies leave play**, so no investigator's elimination frees one
 ///    that is itself defeated to engage a survivor.
-/// 2. **Their defeat is queued once, for all of them.** The sequence waits
-///    beneath everything the eliminations push, so its *"after"* cell finds the
-///    whole moment over: one reaction window, which offers nothing to an
-///    investigator the same moment defeated.
-/// 3. **The investigators are eliminated**, every one of them out of the game
+/// 2. **The investigators are eliminated**, every one of them out of the game
 ///    before the first one's steps run ([`elimination::eliminate`]).
-///
-/// The emit only queues (ADR 0003), and the eliminations may leave a frame
-/// above it. Nothing here waits for either, so call this in tail position, or
-/// follow it only with work that is part of the same moment, as a deal's sweep
-/// of its overflowed assets is.
-pub(super) fn defeat_together(cx: &mut Cx, defeats: Defeats) {
-    let Defeats {
-        enemies,
-        by,
-        investigators,
-    } = defeats;
-    let defeated: Vec<_> = enemies
-        .into_iter()
-        .map(|enemy| (enemy, combat::remove_defeated_enemy(cx, enemy, by)))
-        .collect();
-    if !defeated.is_empty() {
-        emit::queue_event(
-            cx,
-            &TimingEvent::EnemyDefeated {
-                enemies: defeated,
-                by,
-            },
-        );
+/// 3. **The assets of those still in the game are discarded.** An eliminated
+///    investigator's are elimination's to remove (`glossary/Elimination.md`:
+///    *"The cards he or she controls in play … are removed from the game."*).
+///    The test is the controller's [`Status`], not whether the asset has gone:
+///    an elimination that something interrupts (Cover Up 01007's step-0 ability)
+///    leaves the cards in play for now.
+pub(super) fn resolve_defeats(cx: &mut Cx, defeats: &Defeats) {
+    for &enemy in &defeats.enemies {
+        combat::remove_defeated_enemy(cx, enemy, defeats.by);
     }
-    elimination::eliminate(cx, &investigators);
+    elimination::eliminate(cx, &defeats.investigators);
+    for &asset in &defeats.assets {
+        let defeated = match board::find_instance(cx.state, asset) {
+            None => false,
+            Some((_, Placement::PlayArea(controller))) => {
+                cx.state.investigators[&controller].status == Status::Active
+            }
+            Some(_) => true,
+        };
+        if defeated {
+            combat::defeat_asset(cx, asset);
+        }
+    }
 }
 
 /// Defeat `investigators` together by a card ability, with no damage or horror
