@@ -64,6 +64,10 @@
 #   scripts/ci-local.sh --only doc,test  # run exactly these jobs, ignoring the diff
 #   scripts/ci-local.sh --fail-fast  # stop at the first failing job
 #
+# Only one run does its jobs at a time, across all worktrees. A second run
+# prints `waiting for another ci-local.sh run to finish` and blocks until the
+# first exits, and that wait counts against any timeout its caller set.
+#
 # Each job's full output goes to target/ci-local/logs/<job>.log. On a terminal
 # it is streamed as well; when stdout is not a terminal (piped, or run by an
 # agent) only the `==> job` / `ok` / `FAILED` lines are printed, followed for a
@@ -92,8 +96,9 @@ else
   STREAM=0
 fi
 export RUSTFLAGS="-D warnings"
-# Set in every CI job by actions-rust-lang/setup-rust-toolchain. Without it a
-# debug test .wasm is ~20x larger and wasm-bindgen spends ~11s on each one.
+# Set in every CI job by actions-rust-lang/setup-rust-toolchain. The exported
+# RUSTFLAGS above replaces .cargo/config.toml's wasm-only `-C debuginfo=0`, so
+# this is what keeps the test wasm free of debug info here.
 export CARGO_PROFILE_DEV_DEBUG=0
 # Absolute, because wasm-build runs trunk from crates/web.
 export CARGO_TARGET_DIR="$ROOT/target/ci-local"
@@ -329,6 +334,26 @@ run_job() {
   esac
 }
 
+# One run at a time per user, across every worktree. Concurrent runs stack
+# their peaks (one rustc per core each, plus a wasm-bindgen test runner) on top
+# of the editor's rust-analyzers, which is enough to exhaust RAM and swap. The
+# lock is not per-checkout, since each worktree has its own target directory.
+# `--list` above never takes it. Failing to take it costs the serialisation,
+# not the run, so each failure is reported and the jobs go ahead.
+LOCK="${XDG_RUNTIME_DIR:-/tmp}/eldritch-ci-local-$(id -u).lock"
+if ! command -v flock >/dev/null; then
+  echo "!! flock not installed — runs are not serialised across worktrees." >&2
+elif ! exec 9>"$LOCK"; then
+  echo "!! cannot open $LOCK — runs are not serialised across worktrees." >&2
+elif ! flock -n 9; then
+  echo "waiting for another ci-local.sh run to finish (lock: $LOCK)..."
+  if flock 9; then
+    echo "lock acquired."
+  else
+    echo "!! flock on $LOCK failed — runs are not serialised across worktrees." >&2
+  fi
+fi
+
 LOG_DIR="$CARGO_TARGET_DIR/logs"
 mkdir -p "$LOG_DIR"
 
@@ -356,13 +381,14 @@ for j in "${PLAN[@]}"; do
   log="$LOG_DIR/$j.log"
   start=$(date +%s)
   # run_job stays in this shell (no pipe) so wasm-build and wasm-test can
-  # record DEGRADED.
+  # record DEGRADED. `9>&-` keeps the lock's descriptor out of the jobs' child
+  # processes, so a straggler such as geckodriver can't hold it past our exit.
   if [ "$STREAM" -eq 1 ]; then
-    run_job "$j" > >(tee "$log") 2>&1
+    run_job "$j" 9>&- > >(tee "$log") 2>&1
     status=$?
     wait $!
   else
-    run_job "$j" >"$log" 2>&1
+    run_job "$j" 9>&- >"$log" 2>&1
     status=$?
   fi
   if [ "$status" -eq 0 ]; then
