@@ -37,6 +37,8 @@ pub(crate) fn place_investigator(cx: &mut Cx, investigator: InvestigatorId, loca
 /// Place every investigator still in the game at `location`, then reveal it:
 /// the start of a scenario, whose instructions say *"Each investigator begins
 /// play in"* a place. Everyone stands there before its clues are placed.
+/// Engaging an enemy already there is the caller's: a scenario's setup does
+/// it, and a test's staged start doesn't.
 ///
 /// # Panics
 ///

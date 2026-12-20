@@ -24,8 +24,10 @@ use crate::state::LocationId;
 ///
 /// The setup-only exits panic on a card code the card registry doesn't know,
 /// or one of the wrong cardtype: which cards a scenario sets up is fixed, so a
-/// test that runs its setup proves them. A setup that panics or is `Rejected`
-/// refuses the answer that ran it.
+/// test that runs its setup proves them, as the scenarios crate's
+/// `the_board_is_set_up_after_the_mulligans_at_every_player_count`
+/// does for The Gathering. A setup that panics or is `Rejected` refuses the
+/// answer that ran it.
 ///
 /// ```
 /// # use card_dsl::card_data::CardCode;
@@ -58,15 +60,16 @@ use crate::state::LocationId;
 ///     cx.suspend(choice)
 /// }
 /// ```
-pub type SetupCx<'a> = ExitCx<'a, ScenarioSetup>;
+pub type SetupCx<'a> = ExitCx<'a, SetupRun>;
 
-/// The marker that makes an [`ExitCx`] a [`SetupCx`].
-pub struct ScenarioSetup(());
+/// The marker that makes an [`ExitCx`] a [`SetupCx`]: one run of a scenario's
+/// setup.
+pub struct SetupRun(());
 
 impl<'a> SetupCx<'a> {
     /// Wrap `cx` for one run of a scenario's setup.
     pub(crate) fn for_setup(cx: Cx<'a>) -> Self {
-        Self::new(cx, None, ScenarioSetup(()))
+        Self::new(cx, None, SetupRun(()))
     }
 
     /// Put the location `code` into play, unrevealed, and return its minted
@@ -95,7 +98,9 @@ impl<'a> SetupCx<'a> {
     /// ready, unengaged enemy at an investigator's location engages
     /// (`glossary/Enemy_Engagement.md`: *"Any time a ready unengaged enemy is at
     /// the same location as an investigator, it engages that investigator, …"*),
-    /// which leaves work pending if its prey ties.
+    /// which leaves work pending if its prey ties. A test's staged start
+    /// ([`seat_roster`](crate::test_support::seat_roster)) places everyone the
+    /// same way but engages no enemy.
     ///
     /// # Panics
     ///
@@ -184,9 +189,9 @@ impl SetupOp {
     /// Run the op against `cx` through its exit's engine function.
     pub(crate) fn run(self, cx: &mut Cx) {
         match self {
-            Self::SetAside { code } => scenario_setup::set_aside(cx, &code),
+            Self::SetAside { code } => scenario_setup::set_card_aside(cx, &code),
             Self::StartInvestigatorsAt { location } => {
-                scenario_setup::start_investigators_at(cx, location);
+                scenario_setup::start_investigators_and_engage(cx, location);
             }
             Self::AddToEncounterDeck { codes } => scenario_setup::add_to_encounter_deck(cx, codes),
             Self::ShuffleEncounterDeck => encounter::shuffle_encounter_deck(cx),

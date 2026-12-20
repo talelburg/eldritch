@@ -40,7 +40,7 @@ pub struct GameState {
     pub investigators: BTreeMap<InvestigatorId, Investigator>,
     /// All locations laid out (revealed and unrevealed alike), keyed by ID.
     pub locations: BTreeMap<LocationId, Location>,
-    /// Cards set aside, out of play (Rules Reference p.3, "set aside"),
+    /// Cards set aside, out of play (`glossary/Set_Aside.md`),
     /// recorded by printed code only — one zone for every cardtype that
     /// can be set aside, because a card's stats are minted when it enters
     /// play, not when it is set aside. An enemy's per-investigator health depends
@@ -81,8 +81,9 @@ pub struct GameState {
     pub round: u32,
     /// Where the round stands: the Appendix II step or player window the game
     /// is in. `None` until the scenario's setup, and everything it raised, has
-    /// resolved and round 1 begins, and never again after, so a host reads
-    /// *"setup has finished"* from it. See [`RoundPosition`].
+    /// resolved and round 1 begins, and never again after: what
+    /// [`setup_has_finished`](Self::setup_has_finished) reads. See
+    /// [`RoundPosition`].
     pub round_position: Option<RoundPosition>,
     /// Whose turn it is during the [`Investigation`] phase, if any.
     /// `None` outside of Investigation.
@@ -865,6 +866,14 @@ impl RecordedModifier {
 }
 
 impl GameState {
+    /// Whether the scenario's setup, and everything it raised, has resolved and
+    /// round 1 has begun, which gives the game its first
+    /// [`round_position`](Self::round_position).
+    #[must_use]
+    pub fn setup_has_finished(&self) -> bool {
+        self.round_position.is_some()
+    }
+
     /// The campaign record: what the campaign carries from one scenario to the
     /// next, with an entry for every seated investigator.
     ///

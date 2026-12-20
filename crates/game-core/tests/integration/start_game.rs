@@ -18,8 +18,8 @@ use game_core::state::{
     InvestigatorId, InvestigatorRecord,
 };
 use game_core::test_support::{
-    roster_entry, start_keeping_hands, stock_inputs, test_inv, test_investigator_card,
-    MockRegistry, TEST_REGISTRIES, TEST_SCENARIOS,
+    roster_entry, seating_refusal, start_keeping_hands, stock_inputs, test_inv,
+    test_investigator_card, MockRegistry, TEST_REGISTRIES, TEST_SCENARIOS,
 };
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
@@ -75,14 +75,6 @@ fn harm<const N: usize>(state: &GameState, ids: [InvestigatorId; N]) -> [(u8, u8
         let investigator = &state.investigators[&id];
         (investigator.damage(), investigator.horror())
     })
-}
-
-/// Why starting a game from `inputs` is refused for its roster.
-fn seating_refusal(inputs: &CreationInputs) -> String {
-    match engine::start_game(inputs, TEST_REGISTRIES) {
-        Err(StartRefusal::Seating(reason)) => reason,
-        other => panic!("expected the roster refused, got {other:?}"),
-    }
 }
 
 /// Appendix III step 2: *"In campaign play, each player places damage equal to
@@ -191,7 +183,7 @@ fn a_killed_or_insane_investigator_is_refused_by_name() {
         (InvestigatorFate::Killed, "killed"),
         (InvestigatorFate::Insane, "insane"),
     ] {
-        let reason = seating_refusal(&with_second(2, fated(fate)));
+        let reason = seating_refusal(&with_second(2, fated(fate)), TEST_REGISTRIES);
         assert!(reason.contains("Test Investigator 2"), "{reason}");
         assert!(reason.contains(said), "{reason}");
     }
@@ -208,7 +200,7 @@ fn trauma_at_or_above_the_printed_value_is_refused_by_name() {
         (trauma(0, PRINTED), "mental trauma"),
         (trauma(0, PRINTED + 1), "mental trauma"),
     ] {
-        let reason = seating_refusal(&with_second(2, entry));
+        let reason = seating_refusal(&with_second(2, entry), TEST_REGISTRIES);
         assert!(reason.contains("Test Investigator 2"), "{reason}");
         assert!(reason.contains(said), "{reason}");
     }

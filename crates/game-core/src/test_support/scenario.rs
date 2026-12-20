@@ -4,7 +4,7 @@
 use card_dsl::card_data::CardCode;
 
 use crate::action::RosterEntry;
-use crate::creation::CreationInputs;
+use crate::creation::{CreationInputs, StartRefusal};
 use crate::engine::{self, ApplyResult, EngineOutcome, Registries, StartingBoard};
 use crate::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use crate::state::{CampaignRecord, ChaosBag, Difficulty, GameState, LocationId};
@@ -63,6 +63,20 @@ pub fn start_keeping_hands(inputs: &CreationInputs, registries: Registries) -> T
     keep_every_hand(started.state, registries)
 }
 
+/// Why starting a game from `inputs` under `registries` is refused for its
+/// roster: the reason of a [`StartRefusal::Seating`].
+///
+/// # Panics
+///
+/// Panics if the game starts, or is refused for anything else.
+#[track_caller]
+pub fn seating_refusal(inputs: &CreationInputs, registries: Registries) -> String {
+    match engine::start_game(inputs, registries) {
+        Err(StartRefusal::Seating(reason)) => reason,
+        other => panic!("seating_refusal: expected the roster refused, got {other:?}"),
+    }
+}
+
 /// Answer every mulligan `state` is waiting on by keeping the hand.
 fn keep_every_hand(state: GameState, registries: Registries) -> TestSession {
     let mut session = TestSession::new(state, registries);
@@ -83,10 +97,13 @@ fn keep_every_hand(state: GameState, registries: Registries) -> TestSession {
 /// eligible there. The stager answers nothing past the mulligans.
 ///
 /// `starting_location` is where every investigator begins, which seating
-/// reveals. `None` leaves them unplaced, for a board with no location.
+/// reveals. `None` leaves them unplaced, for a board with no location. An enemy
+/// staged there stays unengaged, unless the test staged it engaged: only a
+/// scenario's setup engages the ready enemies where everyone begins
+/// ([`SetupCx::start_investigators_at`](crate::engine::SetupCx::start_investigators_at)).
 /// `lead` is the lead's index in `roster`, the first seat when `None`.
-/// `setup` is a [`GameStateBuilder`](crate::state::GameStateBuilder) board. A test wanting
-/// a fixed chaos bag or encounter deck sets it on `setup` first.
+/// `setup` is a [`GameStateBuilder`](crate::state::GameStateBuilder) board. A
+/// test wanting a fixed chaos bag or encounter deck sets it on `setup` first.
 ///
 /// The session's [`events`](TestSession::events) start at the mulligans:
 /// seating's own events are not in them. A test that reads those calls
@@ -149,6 +166,7 @@ pub fn roster_entry(investigator: impl Into<CardCode>, deck: Vec<CardCode>) -> R
 mod tests {
     use crate::action::RosterEntry;
     use crate::engine::Responder;
+    use crate::event::Event;
     use crate::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
     use crate::test_support::{
         self, location, roster_entry, seat_roster, seat_to_mulligan, BoardLookup as _,
@@ -197,7 +215,7 @@ mod tests {
         assert_eq!(opened.state.current_mulligan(), Some(FIRST));
         assert_eq!(standing(&opened.state), [Some(HERE); 2]);
         assert!(opened.state.location(HERE).revealed);
-        crate::assert_event!(opened.events, crate::event::Event::ScenarioStarted);
+        crate::assert_event!(opened.events, Event::ScenarioStarted);
     }
 
     #[test]

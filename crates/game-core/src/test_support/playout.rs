@@ -530,7 +530,7 @@ impl Driver {
             events: opened.events,
         };
         let ending = loop {
-            if table.is_none() && state.round_position.is_some() {
+            if table.is_none() && state.setup_has_finished() {
                 table = Some(cards_of(&state));
             }
             let request = match last.verdict(&state, table.as_ref()) {

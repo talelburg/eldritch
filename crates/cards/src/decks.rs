@@ -1,6 +1,11 @@
-//! Deck-level card lists: the **weakness pool** a random basic weakness is
-//! drawn from, and the **default decks** a lobby's Start seats each pick with
-//! when the player brings none of their own.
+//! The decks Start seats: the lists they come from, and the draw that completes
+//! them.
+//!
+//! The lists are the **weakness pool** a random basic weakness is drawn from,
+//! and the **default decks** a lobby's Start seats each pick with when the
+//! player brings none of their own. [`complete_decks`] draws each random basic
+//! weakness a pick still needs, from the pool less the copies the decks already
+//! hold, before the engine sees the roster.
 //!
 //! See **Default deck** in `GLOSSARY.md`.
 //!

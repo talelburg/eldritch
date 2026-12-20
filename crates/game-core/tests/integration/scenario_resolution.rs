@@ -90,7 +90,7 @@ fn registries() -> Registries {
 /// synthetic terminal card (ADR 0013) — act → R1, agenda → R2.
 fn setup() -> GameState {
     GameStateBuilder::new()
-        .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
+        .with_location(test_support::location(HERE).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .with_scenario_id(ScenarioId::new(SCENARIO_ID))
         .with_encounter_deck([TREACHERY])
@@ -125,13 +125,14 @@ fn roster() -> Vec<RosterEntry> {
 }
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// Where the roster is seated.
+const HERE: LocationId = LocationId(10);
 
 /// The scenario seated and opened through `seat_roster`, with the mulligan
 /// window it opens closed keeping the whole hand: Investigation, round 1, at
 /// `INV`'s turn menu. Neither test asserts on the events the close emits.
 fn opened() -> TestSession {
-    let session =
-        test_support::seat_roster(setup(), Some(LocationId(10)), &roster(), registries(), None);
+    let session = test_support::seat_roster(setup(), Some(HERE), &roster(), registries(), None);
     assert_eq!(session.state().phase, Phase::Investigation);
     session
 }

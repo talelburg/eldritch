@@ -42,7 +42,7 @@ const PADDED_HAND: usize = 11;
 /// Mythos, round = 0 — ready for `seat_roster`.
 fn setup() -> GameState {
     GameStateBuilder::new()
-        .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
+        .with_location(test_support::location(HERE).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         // Something for the Mythos step-1.4 prompt to be pending over; these tests
         // stop at that prompt and never resolve it, so it is never drawn.
@@ -72,21 +72,18 @@ fn roster() -> Vec<RosterEntry> {
 }
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// Where the roster is seated.
+const HERE: LocationId = LocationId(10);
 
 /// Seat the roster keeping the hand (`seat_roster`),
 /// and pad the sole investigator's hand to [`PADDED_HAND`] with opaque filler:
 /// Investigation, round 1, at the turn menu. The padding has no step that
 /// makes it, so the opened state is edited and settled again.
 fn opened_with_a_padded_hand() -> TestSession {
-    let mut state = test_support::seat_roster(
-        setup(),
-        Some(LocationId(10)),
-        &roster(),
-        TEST_REGISTRIES,
-        None,
-    )
-    .finish()
-    .state;
+    let mut state =
+        test_support::seat_roster(setup(), Some(HERE), &roster(), TEST_REGISTRIES, None)
+            .finish()
+            .state;
     let inv = state.investigators.get_mut(&INV).unwrap();
     while inv.hand.len() < PADDED_HAND {
         inv.hand.push(CardCode::new(format!("{PREFIX}filler")));

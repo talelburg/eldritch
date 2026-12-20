@@ -2,25 +2,17 @@ use card_dsl::card_data::{CardCode, SkillKind};
 
 use super::*;
 use crate::action::RosterEntry;
-use crate::creation::{CreationInputs, StartRefusal};
+use crate::creation::CreationInputs;
 use crate::engine::Responder;
 use crate::state::{
     GameStateBuilder, LastingEffect, LastingEffectKind, Lifetime, SkillSubstitution,
 };
-use crate::test_support::{stock_inputs, TestSession, TEST_INV, TEST_REGISTRIES};
+use crate::test_support::{seating_refusal, stock_inputs, TestSession, TEST_INV, TEST_REGISTRIES};
 use crate::{engine, test_support};
-
-/// Why starting a game from `inputs` is refused for its roster.
-fn seating_refusal(inputs: &CreationInputs) -> String {
-    match engine::start_game(inputs, TEST_REGISTRIES) {
-        Err(StartRefusal::Seating(reason)) => reason,
-        other => panic!("expected the roster refused, got {other:?}"),
-    }
-}
 
 #[test]
 fn an_empty_roster_is_refused() {
-    let reason = seating_refusal(&stock_inputs(vec![]));
+    let reason = seating_refusal(&stock_inputs(vec![]), TEST_REGISTRIES);
     assert!(reason.contains("non-empty roster"), "{reason}");
 }
 
@@ -101,9 +93,10 @@ fn seating_with_the_second_seat_as_lead_mulligans_it_first() {
 /// A lead index past the roster's end names no investigator.
 #[test]
 fn a_lead_index_past_the_roster_is_refused() {
-    let reason = seating_refusal(&CreationInputs {
+    let inputs = CreationInputs {
         lead: 2,
         ..stock_inputs(two_seat_roster())
-    });
+    };
+    let reason = seating_refusal(&inputs, TEST_REGISTRIES);
     assert!(reason.contains("lead"), "refused for its lead: {reason}");
 }

@@ -370,10 +370,9 @@ impl GameStateBuilder {
     /// (front = currently prompted). By default no mulligan is staged so
     /// tests don't accidentally exercise Mulligan paths; opt in when a test
     /// wants to resume the mulligan loop directly via `ResolveInput` without
-    /// starting a game. The queue must list
-    /// the investigators in player order (the seating, from the lead) so the
-    /// loop advances correctly. Stages a [`Continuation::Mulligan`] frame at
-    /// [`build`](Self::build).
+    /// starting a game. The queue must list the investigators in player order
+    /// (the seating, from the lead) so the loop advances correctly. Stages a
+    /// [`Continuation::Mulligan`] frame at [`build`](Self::build).
     pub fn with_mulligan_remaining(
         mut self,
         remaining: impl IntoIterator<Item = InvestigatorId>,

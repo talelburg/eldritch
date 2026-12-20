@@ -14,23 +14,15 @@ use std::sync::LazyLock;
 use card_dsl::card_data::{CardCode, CardMetadata};
 use cards::{REGISTRIES, TEST_REGISTRIES};
 use game_core::action::RosterEntry;
-use game_core::creation::StartRefusal;
 use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::state::{InvestigatorId, Skills};
-use game_core::test_support::{self, stock_inputs, MockRegistry, TEST_INV, TEST_SCENARIOS};
+use game_core::test_support::{
+    self, seating_refusal, stock_inputs, MockRegistry, TEST_INV, TEST_SCENARIOS,
+};
 
 /// A game started with `roster`, at its first mulligan.
 fn started(roster: Vec<RosterEntry>) -> ApplyResult {
     engine::start_game(&stock_inputs(roster), TEST_REGISTRIES).expect("the game starts")
-}
-
-/// Start a game with `roster` (lead 0) under `registries` and return why it is
-/// refused.
-fn refused_roster(roster: &[RosterEntry], registries: Registries) -> String {
-    match engine::start_game(&stock_inputs(roster.to_vec()), registries) {
-        Err(StartRefusal::Seating(reason)) => reason,
-        other => panic!("expected the roster refused, got {other:?}"),
-    }
 }
 
 #[test]
@@ -117,7 +109,7 @@ fn rejects_non_investigator_code() {
         investigator: magnifying_glass::CODE,
         deck: vec![],
     }];
-    let refusal = refused_roster(&roster, TEST_REGISTRIES);
+    let refusal = seating_refusal(&stock_inputs(roster), TEST_REGISTRIES);
     assert!(
         refusal.contains("is not a seatable investigator"),
         "{refusal}"
@@ -155,7 +147,7 @@ fn refused_reason(deck: &[CardCode]) -> String {
         investigator: roland_banks::CODE,
         deck: deck.to_vec(),
     }];
-    refused_roster(&roster, REGISTRIES)
+    seating_refusal(&stock_inputs(roster), REGISTRIES)
 }
 
 #[test]
@@ -204,7 +196,7 @@ fn rejects_unknown_code() {
         investigator: CardCode::new(UNKNOWN_CODE),
         deck: vec![],
     }];
-    let refusal = refused_roster(&roster, TEST_REGISTRIES);
+    let refusal = seating_refusal(&stock_inputs(roster), TEST_REGISTRIES);
     assert!(refusal.contains(UNKNOWN_CODE), "{refusal}");
 }
 
@@ -224,7 +216,7 @@ fn roster_of(picks: &[(CardCode, &[CardCode])]) -> Vec<RosterEntry> {
 #[test]
 fn rejects_the_same_investigator_code_twice() {
     let roster = roster_of(&[(TEST_INV.into(), &[]), (TEST_INV.into(), &[])]);
-    let reason = refused_roster(&roster, TEST_REGISTRIES);
+    let reason = seating_refusal(&stock_inputs(roster), TEST_REGISTRIES);
     assert!(reason.contains(TEST_INV), "reason names the code: {reason}");
 }
 
@@ -257,7 +249,7 @@ fn twin_printings() -> Registries {
 #[test]
 fn rejects_two_printings_of_the_same_investigator() {
     let roster = roster_of(&[(PRINTING_A, &[]), (PRINTING_B, &[])]);
-    let reason = refused_roster(&roster, twin_printings());
+    let reason = seating_refusal(&stock_inputs(roster), twin_printings());
     assert!(
         reason.contains(PRINTING_A.as_str()) && reason.contains(PRINTING_B.as_str()),
         "reason names both codes: {reason}"
@@ -280,7 +272,7 @@ fn reports_a_repeated_investigator_before_an_unimplemented_card() {
         (roland_banks::CODE, &[codes::UNIMPLEMENTED_SHOTGUN]),
         (roland_banks::CODE, &[]),
     ]);
-    let reason = refused_roster(&roster, REGISTRIES);
+    let reason = seating_refusal(&stock_inputs(roster), REGISTRIES);
     assert!(
         reason.contains(roland_banks::CODE.as_str())
             && !reason.contains(codes::UNIMPLEMENTED_SHOTGUN.as_str()),

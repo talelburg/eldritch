@@ -3,6 +3,7 @@
 //! [`start_game`](crate::engine::start_game) takes a [`CreationInputs`] and
 //! gives the game at its first mulligan, or a [`StartRefusal`].
 
+use std::error::Error;
 use std::fmt;
 
 use card_dsl::card_data::CardCode;
@@ -60,4 +61,4 @@ impl fmt::Display for StartRefusal {
     }
 }
 
-impl std::error::Error for StartRefusal {}
+impl Error for StartRefusal {}

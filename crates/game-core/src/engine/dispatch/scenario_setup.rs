@@ -105,6 +105,12 @@ fn run_setup(cx: &mut Cx) -> EngineOutcome {
     }
 }
 
+/// Why a card a setup names can be relied on, which every panic about one ends
+/// with. The test is the scenarios crate's.
+const PROVED_BY: &str = "a test that runs the scenario's setup proves its cards, as \
+                         the_board_is_set_up_after_the_mulligans_at_every_player_count \
+                         does for The Gathering";
+
 /// The metadata of `code`, which `caller` sets up.
 ///
 /// # Panics
@@ -113,7 +119,7 @@ fn run_setup(cx: &mut Cx) -> EngineOutcome {
 fn set_up_card(cx: &Cx, code: &CardCode, caller: &str) -> &'static CardMetadata {
     cx.cards
         .metadata_for(code)
-        .unwrap_or_else(|| panic!("{caller}: the card registry knows no {code}"))
+        .unwrap_or_else(|| panic!("{caller}: the card registry knows no {code}; {PROVED_BY}"))
 }
 
 /// Put the location `code` into play: the engine half of
@@ -126,7 +132,7 @@ pub(crate) fn put_location_into_play(cx: &mut Cx, code: &CardCode) -> LocationId
     let metadata = set_up_card(cx, code, "put_location_into_play");
     assert!(
         matches!(metadata.kind, CardKind::Location { .. }),
-        "put_location_into_play: {code} is not a location",
+        "put_location_into_play: {code} is not a location; {PROVED_BY}",
     );
     set_aside::enter_location(cx, metadata)
 }
@@ -136,14 +142,14 @@ pub(crate) fn put_location_into_play(cx: &mut Cx, code: &CardCode) -> LocationId
 /// # Panics
 ///
 /// Panics if the card registry doesn't know it.
-pub(crate) fn set_aside(cx: &mut Cx, code: &CardCode) {
+pub(crate) fn set_card_aside(cx: &mut Cx, code: &CardCode) {
     let metadata = set_up_card(cx, code, "set_aside");
     cx.state.add_set_aside_card(metadata);
 }
 
-/// Start every investigator at `location`: the engine half of
-/// [`SetupCx::start_investigators_at`].
-pub(crate) fn start_investigators_at(cx: &mut Cx, location: LocationId) {
+/// Start every investigator at `location`, then engage each ready enemy
+/// standing with one: the engine half of [`SetupCx::start_investigators_at`].
+pub(crate) fn start_investigators_and_engage(cx: &mut Cx, location: LocationId) {
     placement::start_investigators_at(cx, location);
     engagement::engage_ready_enemies(cx);
 }
@@ -169,7 +175,7 @@ pub(crate) fn add_to_encounter_deck(cx: &mut Cx, codes: Vec<CardCode>) {
 pub(crate) fn set_agenda_deck(cx: &mut Cx, codes: &[CardCode]) {
     let agenda = |code| {
         Agenda::from_metadata(set_up_card(cx, code, "set_agenda_deck"))
-            .unwrap_or_else(|| panic!("set_agenda_deck: {code} is not an agenda"))
+            .unwrap_or_else(|| panic!("set_agenda_deck: {code} is not an agenda; {PROVED_BY}"))
     };
     let deck = codes.iter().map(agenda).collect();
     cx.state.agenda_deck = deck;
@@ -183,7 +189,7 @@ pub(crate) fn set_agenda_deck(cx: &mut Cx, codes: &[CardCode]) {
 pub(crate) fn set_act_deck(cx: &mut Cx, codes: &[CardCode]) {
     let act = |code| {
         Act::from_metadata(set_up_card(cx, code, "set_act_deck"))
-            .unwrap_or_else(|| panic!("set_act_deck: {code} is not an act"))
+            .unwrap_or_else(|| panic!("set_act_deck: {code} is not an act; {PROVED_BY}"))
     };
     let deck = codes.iter().map(act).collect();
     cx.state.act_deck = deck;

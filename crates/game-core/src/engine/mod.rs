@@ -28,7 +28,7 @@ mod native_tail;
 mod outcome;
 pub(crate) mod pathfinding;
 mod setup_cx;
-pub use setup_cx::{ScenarioSetup, SetupCx, SetupOp};
+pub use setup_cx::{SetupCx, SetupOp, SetupRun};
 
 // The read-only helpers a card-local native calls on `NativeCx::state`. The
 // exits that change the game are crate-private: natives reach them as
@@ -212,7 +212,8 @@ pub(crate) enum StartingBoard {
     /// mulligans are done.
     SetUpByScenario,
     /// A test staged the board. Everyone starts at `starting_location`, which
-    /// is revealed, or nowhere, and round 1 follows the mulligans.
+    /// is revealed, or nowhere, and round 1 follows the mulligans. An enemy
+    /// staged there isn't engaged, as one a scenario's setup put there is.
     Staged {
         starting_location: Option<LocationId>,
     },

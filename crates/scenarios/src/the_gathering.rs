@@ -23,6 +23,8 @@
 //! TODO(#766): apply what each ending means. The notes, the trauma, the
 //! experience and Lita Chantler are the resolutions' to record.
 
+use std::iter;
+
 use card_dsl::card_data::{CardCode, CardKind};
 use card_dsl::dsl::{self, IntExpr, InvestigatorTarget, TokenOutcome};
 use cards::codes;
@@ -178,8 +180,9 @@ pub const LAYOUT: LocationLayout = &[
 /// # Panics
 ///
 /// Panics if the card registry lacks one of The Gathering's cards. The scenario
-/// and the pinned snapshot ship together, and the tests that run setup read
-/// every one of them.
+/// and the pinned snapshot ship together, and
+/// `the_board_is_set_up_after_the_mulligans_at_every_player_count` runs
+/// this setup, which reads every one of them.
 pub fn setup(cx: &mut SetupCx) -> EngineOutcome {
     // "Put the Study location into play. Set each other location aside, out of
     // play. Each investigator begins play in the Study."
@@ -201,7 +204,7 @@ pub fn setup(cx: &mut SetupCx) -> EngineOutcome {
     // gathered encounter sets) to form the encounter deck."
     cx.add_to_encounter_deck(ENCOUNTER_DECK_CODES.iter().flat_map(|code| {
         let copies = usize::from(encounter_quantity(code));
-        std::iter::repeat_n(code.clone(), copies)
+        iter::repeat_n(code.clone(), copies)
     }));
     cx.shuffle_encounter_deck();
 

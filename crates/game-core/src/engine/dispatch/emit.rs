@@ -214,7 +214,8 @@ pub enum TimingEvent {
         controller: InvestigatorId,
     },
     /// An enemy entered play: announced by `encounter::spawn_enemy_engaging`,
-    /// which every spawn goes through, drawn or put into play by a card effect.
+    /// which every spawn goes through, drawn or put into play by a card effect or
+    /// a scenario's setup.
     /// The same [`TriggeringCondition::EnteredPlay`] as a played card's entry,
     /// in a variant of its own because an enemy is no card instance and nobody
     /// controls it. An ability hears it only on the spawned enemy itself, and a

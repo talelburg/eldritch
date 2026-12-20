@@ -24,13 +24,14 @@
 //! Each card's own file pins what its effect does; this one pins that the
 //! pool holds nothing the draw path leaves stranded in hand.
 
+use std::collections::BTreeSet;
+use std::slice;
+
 use card_dsl::card_data::CardCode;
 use cards::impls::{
     amnesia, guts, haunted, hypochondria, mob_enforcer, paranoia, psychosis, roland_banks,
     silver_twilight_acolyte, stubborn_detective, unexpected_courage,
 };
-use std::collections::BTreeSet;
-
 use cards::{codes, decks, REGISTRIES};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
@@ -79,7 +80,7 @@ fn seated(code: &CardCode) -> TestSession {
     session.assert_at_turn_menu(BEARER);
     assert_eq!(
         session.state().investigators[&BEARER].deck,
-        std::slice::from_ref(code),
+        slice::from_ref(code),
         "the weakness alone is left"
     );
     session

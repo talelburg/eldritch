@@ -6,9 +6,9 @@
 //! fixture. The
 //! `setup()` below is that shell's board, composed with `GameStateBuilder`.
 //!
-//! The registries name no scenario module — the resolution hook treats `None`
-//! as "no scenario behavior wired up; skip", which is what these tests want: the round
-//! must not resolve out from under the cascade.
+//! The board names no scenario, so no module is looked up and the resolution
+//! hook has none to run, which is what these tests want: the round must not
+//! resolve out from under the cascade.
 
 use card_dsl::card_data::CardCode;
 use game_core::action::RosterEntry;
@@ -41,7 +41,7 @@ fn deck_code(i: u32) -> CardCode {
 /// that ends mid-cascade would test something else.
 fn setup() -> GameState {
     GameStateBuilder::new()
-        .with_location(test_support::location(10).code(format!("{PREFIX}loc")))
+        .with_location(test_support::location(HERE).code(format!("{PREFIX}loc")))
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         // Something for the Mythos step-1.4 prompt to be pending over. These tests
         // pause at that prompt and never resolve it, so the card is never drawn.
@@ -66,19 +66,16 @@ fn roster() -> Vec<RosterEntry> {
 }
 
 const INV: InvestigatorId = InvestigatorId(1);
+/// Where the roster is seated.
+const HERE: LocationId = LocationId(10);
 
 /// Seat the roster with `seat_to_mulligan`, put one exhausted asset into the
 /// seated investigator's play area — so the step-4.3 ready-all has something
 /// to ready — and close the mulligan keeping the hand: Investigation, round 1,
 /// at the turn menu.
 fn opened_with_an_exhausted_asset() -> TestSession {
-    let opened = test_support::seat_to_mulligan(
-        setup(),
-        Some(LocationId(10)),
-        &roster(),
-        TEST_REGISTRIES,
-        None,
-    );
+    let opened =
+        test_support::seat_to_mulligan(setup(), Some(HERE), &roster(), TEST_REGISTRIES, None);
     // The roster seats the investigator, so the asset goes onto the seated
     // board, with an id minted from the state's counter.
     let mut state = opened.state;

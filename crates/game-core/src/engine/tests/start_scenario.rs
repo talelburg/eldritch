@@ -4,14 +4,14 @@ use crate::test_support::{stock_inputs, TEST_REGISTRIES};
 #[test]
 fn start_scenario_advances_to_investigation_with_round_one() {
     // Starting a game opens the mulligan window; the Investigation phase
-    // does NOT begin until the last mulligan completes (Rules Reference
-    // p.27: no action windows during setup; the game begins after
-    // mulligans). Before any mulligan, active_investigator is
+    // does NOT begin until the last mulligan completes and the scenario is
+    // set up (`Appendix_III_Setting_Up_The_Game.md`: "There are no action
+    // windows during setup."). Before any mulligan, active_investigator is
     // None and no PhaseStarted(Investigation) fires yet.
     //
     // The full round-1 kickoff (active investigator set, PhaseStarted
-    // fired) is covered by
-    // `investigation_phase_tests::mulligan_completion_kicks_off_investigation_phase`.
+    // fired) is covered by `mulligan_completion_kicks_off_investigation_phase`
+    // in `dispatch/phases/tests/investigation_phase.rs`.
     let roster = vec![RosterEntry {
         investigator: CardCode::new(test_support::TEST_INV),
         deck: vec![],
@@ -40,8 +40,9 @@ fn start_scenario_advances_to_investigation_with_round_one() {
 
     assert_event!(start_result.events, Event::ScenarioStarted);
     // Round 1: Mythos is skipped entirely — no PhaseStarted(Mythos) or
-    // PhaseEnded(Mythos) fire (Rules Reference p.24: first round skips
-    // the Mythos phase; the phase doesn't happen, not "runs empty").
+    // PhaseEnded(Mythos) fire (`Appendix_II_Timing_and_Gameplay.md`: "During
+    // the first round of the game, skip the mythos phase."; the phase
+    // doesn't happen, rather than running empty).
     assert_no_event!(
         start_result.events,
         Event::PhaseStarted {

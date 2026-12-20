@@ -293,8 +293,8 @@ pub(super) fn start_scenario(
     }
 
     // Round 1: scenario starts directly in Investigation phase —
-    // Mythos is skipped entirely per Rules Reference p.24 "During
-    // the first round of the game, skip the mythos phase." No
+    // Mythos is skipped entirely (`Appendix_II_Timing_and_Gameplay.md`:
+    // "During the first round of the game, skip the mythos phase."). No
     // PhaseStarted(Mythos) / PhaseEnded(Mythos) fire — the phase
     // doesn't happen.
     cx.state.round = 1;
@@ -577,9 +577,10 @@ pub(super) fn resume_turn_choice(cx: &mut Cx, response: &InputResponse) -> Engin
 /// Entered by [`advance_phase_entry`] on any-to-Investigation transition, and
 /// for round 1 by the end of the scenario's setup (`scenario_setup::drive`), or
 /// of the mulligans where no setup is to run ([`after_mulligans`]).
-/// Owns the `PhaseStarted(Investigation)` emit (Rules Reference p.24 step 2.1)
-/// and queues its forced abilities; [`investigation_after_phase_start`] opens
-/// the post-2.1 player window once they have resolved. Step 2.2, the choice of
+/// Owns the `PhaseStarted(Investigation)` emit
+/// (`Appendix_II_Timing_and_Gameplay.md` step 2.1) and queues its forced
+/// abilities; [`investigation_after_phase_start`] opens the post-2.1 player
+/// window once they have resolved. Step 2.2, the choice of
 /// who takes the first turn ([`next_investigator_turn`]), runs in that
 /// window's continuation.
 pub(super) fn investigation_phase(cx: &mut Cx) -> EngineOutcome {

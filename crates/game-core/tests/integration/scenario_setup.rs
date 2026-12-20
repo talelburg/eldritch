@@ -3,14 +3,15 @@
 //! Each test starts a synthetic scenario from creation inputs, keeps every
 //! hand and reads the table its setup left. The `_ss_*` cards are probes: two
 //! locations that connect, an act, an agenda, a filler for the encounter deck,
-//! an enemy that records a note after it enters play, and a weakness.
+//! an enemy that records a note after it enters play, a weakness, and an
+//! investigator who records a note after they take horror.
 
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{
     CardCode, CardKind, CardMetadata, ClueValue, HealthValue, Prey, WeaknessKind,
 };
-use card_dsl::dsl::{self, EventPattern, EventTiming};
+use card_dsl::dsl::{self, EventPattern, EventTiming, HarmKind, HarmTakenScope};
 use game_core::action::{InputResponse, RosterEntry};
 use game_core::creation::CreationInputs;
 use game_core::engine::{
@@ -23,7 +24,7 @@ use game_core::state::{
 };
 use game_core::test_support::{
     roster_entry, seat_roster, start_keeping_hands, stock_inputs, test_card_metadata, test_inv,
-    MockRegistry, TestSession,
+    test_investigator_card, MockRegistry, TestSession,
 };
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
@@ -37,9 +38,12 @@ const AGENDA: CardCode = CardCode::from_static("_ss_agenda");
 const FILLER: CardCode = CardCode::from_static("_ss_filler");
 const HERALD: CardCode = CardCode::from_static("_ss_herald");
 const DREAD: CardCode = CardCode::from_static("_ss_dread");
+const LISTENER: CardCode = CardCode::from_static("_ss_listener");
 
 /// What the [`HERALD`] records after it enters play.
 const HERALDED: CampaignNote = CampaignNote::from_static("the herald entered play");
+/// What the [`LISTENER`] records after they take horror.
+const HORRIFIED: CampaignNote = CampaignNote::from_static("the listener took horror");
 /// The note [`reads_the_table`] looks for.
 const CELLAR_FOUND: CampaignNote = CampaignNote::from_static("the cellar was found");
 
@@ -143,6 +147,15 @@ fn ties_then_goes_on(cx: &mut SetupCx) -> EngineOutcome {
     spawned
 }
 
+/// A deal of harm leaves its assignment pending, and the encounter deck is
+/// built after it.
+fn deals_horror_then_goes_on(cx: &mut SetupCx) -> EngineOutcome {
+    let dealt = cx.deal_harm(FIRST, 0, 1);
+    cx.add_to_encounter_deck([FILLER, FILLER]);
+    cx.shuffle_encounter_deck();
+    dealt
+}
+
 /// A deal of harm leaves its assignment pending, and the board is read after
 /// it.
 fn reads_past_pending_work(cx: &mut SetupCx) -> EngineOutcome {
@@ -176,6 +189,7 @@ static STREET_THEN_DECKS: ScenarioModule = module(street_then_decks);
 static READS_THE_TABLE: ScenarioModule = module(reads_the_table);
 static SPAWNS_A_HERALD: ScenarioModule = module(spawns_a_herald);
 static TIES_THEN_GOES_ON: ScenarioModule = module(ties_then_goes_on);
+static DEALS_HORROR_THEN_GOES_ON: ScenarioModule = module(deals_horror_then_goes_on);
 static READS_PAST_PENDING_WORK: ScenarioModule = module(reads_past_pending_work);
 static WEAKNESSES_BACK: ScenarioModule = module(street_once_weaknesses_are_back);
 
@@ -185,6 +199,7 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
         "reads-the-table" => Some(&READS_THE_TABLE),
         "spawns-a-herald" => Some(&SPAWNS_A_HERALD),
         "ties-then-goes-on" => Some(&TIES_THEN_GOES_ON),
+        "deals-horror-then-goes-on" => Some(&DEALS_HORROR_THEN_GOES_ON),
         "reads-past-pending-work" => Some(&READS_PAST_PENDING_WORK),
         "weaknesses-back" => Some(&WEAKNESSES_BACK),
         _ => None,
@@ -221,6 +236,21 @@ fn registries() -> Registries {
             })
             .with_native_effect("test:heralded", |cx, _| {
                 cx.record_note(HERALDED);
+                EngineOutcome::Done
+            })
+            .with_card(test_investigator_card(LISTENER))
+            .with_abilities(LISTENER, || {
+                vec![dsl::forced_on_event(
+                    EventPattern::HarmTaken {
+                        kind: HarmKind::Horror,
+                        scope: HarmTakenScope::You,
+                    },
+                    EventTiming::After,
+                    dsl::native("test:horrified"),
+                )]
+            })
+            .with_native_effect("test:horrified", |cx, _| {
+                cx.record_note(HORRIFIED);
                 EngineOutcome::Done
             })
             .build(),
@@ -343,6 +373,29 @@ fn an_enemy_setup_spawns_resolves_its_own_ability_after_the_rest_of_setup() {
     session.assert_at_turn_menu(FIRST);
 }
 
+/// `glossary/Effects.md`: *"All aspects of an effect have timing priority over
+/// all "after..." triggering conditions that might arise as a consequence of
+/// that effect."* The horror is placed before the encounter deck is built, and
+/// the ability that answers to it waits until the deck is shuffled.
+#[test]
+fn an_ability_that_answers_to_setup_waits_for_all_of_it() {
+    let inputs = CreationInputs {
+        roster: vec![roster_entry(LISTENER, vec![])],
+        ..inputs("deals-horror-then-goes-on", 1)
+    };
+
+    let session = start_keeping_hands(&inputs, registries());
+
+    assert_event_sequence!(
+        session.events(),
+        Event::HorrorPlacedOnInvestigator { .. },
+        Event::EncounterDeckShuffled,
+        Event::CampaignNoteRecorded { .. },
+        Event::PhaseStarted { .. },
+    );
+    session.assert_at_turn_menu(FIRST);
+}
+
 /// `Appendix_III_Setting_Up_The_Game.md` puts *"Read the scenario introduction in
 /// the campaign guide."* (step 9) between the opening hands and setup, so human
 /// play stops there. The lead is seat 2, so nobody is asked for being first.
@@ -458,8 +511,9 @@ fn a_setup_that_reads_the_board_past_pending_work_is_rejected() {
     assert!(reason.contains("read the game after"), "{reason}");
 }
 
-/// `Appendix_III_Setting_Up_The_Game.md`, step 8: *"Upon completion of this step, shuffle each of these
-/// weakness cards back into its owner's deck."* Setup is step 10.
+/// `Appendix_III_Setting_Up_The_Game.md`, step 8: *"Upon completion of this
+/// step, shuffle each of these weakness cards back into its owner's deck."*
+/// Setup is step 10.
 #[test]
 fn setup_runs_once_the_set_aside_weaknesses_are_back_in_their_decks() {
     let inputs = CreationInputs {

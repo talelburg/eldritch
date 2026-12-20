@@ -81,9 +81,9 @@ const INV2: InvestigatorId = InvestigatorId(2);
 /// `encounter` as the encounter deck, and a one-card agenda deck — Rise of the
 /// Ghouls, whose printed doom threshold is read from the corpus rather than
 /// transcribed, so a snapshot refresh cannot silently invalidate the "no agenda
-/// ever advances" premise in the module docs. No investigators — callers supply the roster to
-/// [`seat_roster`](test_support::seat_roster). The Attic is [`ATTIC_ID`], unrevealed until
-/// `seat_roster` places the roster there.
+/// ever advances" premise in the module docs. No investigators — callers supply
+/// the roster to [`seat_roster`](test_support::seat_roster). The Attic is
+/// [`ATTIC_ID`], unrevealed until `seat_roster` places the roster there.
 ///
 /// The Attic is staged **printed**, from its own corpus metadata: shroud,
 /// printed clues and victory come off card 01113 rather than from a fixture
@@ -259,9 +259,9 @@ fn mythos_phase_multi_investigator_spawn_suspends_then_resumes_chain() {
     // Both investigators are seated at the Attic (the starting location) by
     // seat_roster; no pre-seating needed.
     let drawing = setup_two_investigators_at_mythos_draw(board(&[]))
-        // Seed the controlled draw order *after* seating's shuffle:
-        // inv1 draws the enemy; inv2 draws a plain treachery afterward. The
-        // draw prompt does not depend on the deck, so it stands.
+        // Seed the controlled draw order at the draw prompt, which does not
+        // depend on the deck, so it stands: inv1 draws the enemy; inv2 draws
+        // a plain treachery afterward.
         .edit_state(|state| {
             state.encounter_deck = [codes::FLESH_EATER, ancient_evils::CODE].into();
         });
