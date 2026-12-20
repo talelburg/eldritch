@@ -9,7 +9,7 @@ use crate::engine::abilities_in_effect::AbilityView;
 use crate::engine::board::{self, NotLeft};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
-use crate::engine::dispatch::{act_agenda, cursor, emit, engagement, trigger_scan};
+use crate::engine::dispatch::{act_agenda, cursor, defeat, emit, engagement, trigger_scan};
 use crate::engine::native_tail::StackMark;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
@@ -221,8 +221,8 @@ fn trauma_of_defeat(cause: EliminationCause) -> Option<TraumaKind> {
 ///
 /// # All investigators eliminated
 ///
-/// The armed frame is never resumed: `check_all_eliminated` latches
-/// `ScenarioEnding::NoResolution`, and an `InvestigatorTurn` is
+/// The armed frame is never resumed: the scenario has ended by the time the loop
+/// reaches it ([`end_if_nobody_left`]), and an `InvestigatorTurn` is
 /// [cancelled by a latched resolution](Continuation::cancelled_by_scenario_end),
 /// so `drive` pops it rather than rotating (ADR 0004). A solo elimination —
 /// defeat or resignation alike — therefore ends the scenario, and this arming is
@@ -688,36 +688,47 @@ pub(crate) fn resign_investigator(cx: &mut Cx, investigator: InvestigatorId) {
 ///
 /// Called once per [`eliminate`], after everyone in it has finished, and an
 /// `eliminate` that flips nobody never reaches it, so the event fires once per
-/// scenario; the scenario-ending latch is likewise transition-bounded
-/// (first-writer-wins).
+/// scenario.
 ///
-/// Mutates `state` via the scenario-ending latch (below): on the no-active-
-/// investigator transition it requests
-/// [`ScenarioEnding::NoResolution`](crate::scenario::ScenarioEnding::NoResolution)
-/// per `glossary/Elimination.md` step 6 — the scenario ended without reaching a
-/// resolution point, which is not the same thing as losing it. The frame that
-/// latch pushes emits [`Event::ScenarioResolved`] and runs the scenario's
-/// resolution once everything under way has resolved.
+/// The event says nobody is left, not that the scenario has ended: that is
+/// [`end_if_nobody_left`], which may have to wait.
 fn check_all_eliminated(cx: &mut Cx) {
-    let any_active = cx
-        .state
-        .investigators
-        .values()
-        .any(|inv| inv.status == Status::Active);
-    // Empty-investigators is nonsense scenario state; suppress the
-    // event so we don't emit a meaningless "all eliminated" when there
-    // was nobody in the scenario in the first place.
-    if !any_active && !cx.state.investigators.is_empty() {
+    if nobody_is_left(cx.state) {
         cx.events.push(Event::AllInvestigatorsEliminated);
-        // `glossary/Elimination.md` step 6: "If there are no remaining players,
-        // the scenario ends. Refer to 'no resolution was reached' entry
-        // for that scenario in the campaign guide." That is the third
-        // ending, not a loss: in campaign play the players "proceed to the
-        // next scenario ... regardless of the outcome", and an investigator
-        // who got here by resigning is "not considered to have been
-        // defeated" (glossary/Resign). First-writer-wins, so an
-        // already-fired act/agenda resolution point stays authoritative.
-        act_agenda::end_scenario(cx.state, ScenarioEnding::NoResolution);
+        end_if_nobody_left(cx.state);
+    }
+}
+
+/// Whether the scenario has investigators and none of them is `Active`. A state
+/// with no seats is nonsense, and nobody was eliminated from it.
+fn nobody_is_left(state: &GameState) -> bool {
+    !state.investigators.is_empty() && cursor::the_lead(state).is_none()
+}
+
+/// End the scenario at [`ScenarioEnding::NoResolution`] if nobody is left, unless
+/// an enemy's defeat is still pending.
+///
+/// `glossary/Elimination.md` step 6: *"If there are no remaining players, the
+/// scenario ends. Refer to "no resolution was reached" entry for that scenario
+/// in the campaign guide."* That is the third ending, not a loss. A resolution
+/// point already reached stays authoritative: the latch is first-writer-wins.
+///
+/// **A pending defeat holds it back** ([`defeat::enemy_defeat_is_pending`]),
+/// because its `at` cell is where a defeat objective fires, and a table that
+/// accomplished one as it was defeated chooses between the two
+/// ([`ending_choice`](super::ending_choice)). It waits for any enemy's defeat,
+/// not only for one whose moment eliminated the investigators: an enemy at its
+/// limit whose own *"when defeated"* harm takes the last one out leaves play
+/// next. No source covers that case, and the ruling's reason does: *"since you
+/// both accomplished the objective and were defeated"*
+/// (<https://arkhamdb.com/card/01024>). The coordinator asks again when the cell
+/// has resolved.
+///
+/// The frame the latch pushes emits [`Event::ScenarioResolved`] and runs the
+/// scenario's resolution once everything under way has resolved.
+pub(super) fn end_if_nobody_left(state: &mut GameState) {
+    if nobody_is_left(state) && !defeat::enemy_defeat_is_pending(state) {
+        act_agenda::end_scenario(state, ScenarioEnding::NoResolution);
     }
 }
 

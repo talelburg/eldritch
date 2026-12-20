@@ -22,6 +22,7 @@ mod drawn_weakness_resolution;
 mod elder_sign_effects;
 mod elder_sign_horror;
 mod elimination_step_zero;
+mod ending_choice;
 mod enemy_encounter_spawn;
 mod enemy_enters_play;
 mod events_to_bottom_of_deck;

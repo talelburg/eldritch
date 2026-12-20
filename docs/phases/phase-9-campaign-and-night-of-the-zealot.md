@@ -136,7 +136,7 @@ None waits on a step above, and each is needed by the step named.
 | [#1657](https://github.com/talelburg/eldritch/issues/1657) — uniqueness enforced, for step 4 and #1673 | ⏳ |
 | [#1130](https://github.com/talelburg/eldritch/issues/1130) — the order of weaknesses drawn together, for #1673 | ⏳ |
 | [#1646](https://github.com/talelburg/eldritch/issues/1646) — a test can reveal another token, for #862 | ⏳ |
-| [#1026](https://github.com/talelburg/eldritch/issues/1026) — one effect on many targets is one moment, for step 6 | ⏳ |
+| [#1026](https://github.com/talelburg/eldritch/issues/1026) — one effect on many targets is one moment, for step 6 | ✅ PR #1712 |
 | [#649](https://github.com/talelburg/eldritch/issues/649) — the order of play and attack of opportunity, for step 6 | ⏳ |
 
 ### At the end

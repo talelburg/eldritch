@@ -126,6 +126,16 @@ fn the_timing_point_coordinator_does_not_await_input() {
 }
 
 #[test]
+fn a_timing_point_asking_how_the_scenario_ends_awaits_input() {
+    let f = Continuation::TimingPoint(TimingPointFrame {
+        event: TimingEvent::RoundEnded,
+        bucket: EventTiming::At,
+        sub: TimingSub::ChooseEnding(Vec::new()),
+    });
+    assert_eq!(f.profile(), profile(PROMPT, COMPLETE));
+}
+
+#[test]
 fn an_attack_loop_at_its_order_pick_awaits_input() {
     assert!(attack_loop(AttackLoopStage::PickOrder).awaits_input());
 }

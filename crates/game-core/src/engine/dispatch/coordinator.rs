@@ -14,7 +14,8 @@
 //!   change whether an `at` forced fires; the grid is not pre-computed).
 //! - [`dispatch_timing_point`] resolves one cell's forced-then-reaction
 //!   (`sub` cursor `Forced → Reaction → Done`) — RR p.2's forced-before-reaction,
-//!   for which this cursor is the only mechanism.
+//!   for which this cursor is the only mechanism. An enemy defeat's `at` cell
+//!   may ask how the scenario ends first ([`ending_choice`]).
 //! - A `when`-cell ability that **prevents** the condition suppresses the rest
 //!   of the sequence — the resolve step, the `at` and `after` cells, and the
 //!   remainder of the `when` cell itself (citations on
@@ -32,8 +33,10 @@
 use card_dsl::dsl::EventTiming;
 
 use crate::engine::abilities_in_effect::AbilityView;
-use crate::engine::dispatch::emit::ConditionResolution;
-use crate::engine::dispatch::{forced_triggers, reaction_windows, trigger_scan};
+use crate::engine::dispatch::emit::{ConditionResolution, TimingEvent};
+use crate::engine::dispatch::{
+    elimination, ending_choice, forced_triggers, prompt, reaction_windows, trigger_scan,
+};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::state::{
@@ -91,6 +94,7 @@ pub(in crate::engine) fn dispatch_emit_event(cx: &mut Cx) -> EngineOutcome {
                     // abandoned where it stands (see
                     // [`EmitEventFrame::prevented`] for the citations).
                     abandon_emit(cx);
+                    end_after_the_defeat(cx, &event);
                     EngineOutcome::Done
                 } else {
                     // Advance *before* resolving, so a resolution that suspends
@@ -141,11 +145,14 @@ pub(in crate::engine) fn dispatch_emit_event(cx: &mut Cx) -> EngineOutcome {
         return EngineOutcome::Done;
     }
     if listening {
-        cx.state.continuations.push(TimingPointFrame {
-            event,
-            bucket,
-            sub: TimingSub::Forced(forced),
-        });
+        let sub = if ending_choice::is_owed(cx.state, &asked, bucket, &forced) {
+            TimingSub::ChooseEnding(forced)
+        } else {
+            TimingSub::Forced(forced)
+        };
+        cx.state
+            .continuations
+            .push(TimingPointFrame { event, bucket, sub });
     } else {
         advance_or_finish_emit(cx);
     }
@@ -155,6 +162,9 @@ pub(in crate::engine) fn dispatch_emit_event(cx: &mut Cx) -> EngineOutcome {
 /// Dispatch the [`Continuation::TimingPoint`] on top of the stack (called only
 /// by the `drive` loop). Runs the `sub` cursor `Forced → Reaction → Done`:
 ///
+/// - **`ChooseEnding`** — rest, asking how the scenario ends. Only an enemy
+///   defeat's `at` cell starts here, and the answer moves it to `Forced`
+///   ([`ending_choice`]).
 /// - **`Forced`** — fire the forced candidates the coordinator's scan cached on
 ///   the cursor (0/1 inline; 2+ via the ordered run). The cursor advances to
 ///   `Reaction` *before* firing, so a suspending 2+ run resumes at `Reaction`
@@ -195,6 +205,7 @@ pub(in crate::engine) fn dispatch_timing_point(cx: &mut Cx) -> EngineOutcome {
     // `Reaction` step scans.
     let event = reaction_windows::condition_as_it_now_stands(cx.state, cx.cards, &event, bucket);
     match sub {
+        TimingSub::ChooseEnding(_) => prompt::suspend(cx.state, cx.cards),
         TimingSub::Forced(candidates) => {
             // Advance our own cursor first (see the `Reaction`-resumes-correctly
             // note above), then fire the forced candidates the scan that pushed
@@ -239,13 +250,31 @@ fn finish_timing_point(cx: &mut Cx) {
 
 /// Advance the top [`Continuation::EmitEvent`]'s cursor `When →
 /// ResolveCondition → At → After`, or pop the coordinator once `After` is done.
+/// Leaving an enemy defeat's `at` cell, end the scenario if nobody is left
+/// ([`end_after_the_defeat`]).
 fn advance_or_finish_emit(cx: &mut Cx) {
     let emit = cx.state.continuations.top_mut::<EmitEventFrame>();
     match emit.step.next() {
-        Some(next) => emit.step = next,
+        Some(next) => {
+            emit.step = next;
+            if next == EmitStep::After {
+                let event = emit.event.clone();
+                end_after_the_defeat(cx, &event);
+            }
+        }
         None => {
             cx.state.continuations.pop_expect::<EmitEventFrame>();
         }
+    }
+}
+
+/// If `event` is an enemy's defeat, end the scenario at "no resolution" when
+/// nobody is left and no resolution point was reached: the ending an
+/// elimination held back while this defeat was pending
+/// ([`elimination::end_if_nobody_left`]).
+fn end_after_the_defeat(cx: &mut Cx, event: &TimingEvent) {
+    if matches!(event, TimingEvent::EnemyDefeated { .. }) {
+        elimination::end_if_nobody_left(cx.state);
     }
 }
 

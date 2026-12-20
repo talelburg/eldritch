@@ -6,8 +6,8 @@ use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::{combat, elimination};
 use crate::engine::Cx;
 use crate::state::{
-    CardInstanceId, Continuation, EliminationCause, EmitEventFrame, EmitStep, EnemyId, GameState,
-    InvestigatorId, Status,
+    CardInstanceId, Continuation, EffectBaseFrame, EliminationCause, EmitEventFrame, EmitStep,
+    EnemyId, GameState, InvestigatorId, Status,
 };
 
 /// Everyone one moment defeats.
@@ -99,6 +99,20 @@ fn drop_pending(state: &GameState, defeats: &mut Defeats) {
             .retain(|(id, _)| !investigators.iter().any(|(pending, _)| pending == id));
         defeats.assets.retain(|id| !assets.contains(id));
     }
+}
+
+/// Whether an enemy's defeat has been announced and its `at` cell, where an
+/// objective such as act 01110's fires, has not resolved: its coordinator is on
+/// the stack, or parked on an effect until that effect has resolved (ADR 0021).
+pub(super) fn enemy_defeat_is_pending(state: &GameState) -> bool {
+    let pending = |frame: &EmitEventFrame| {
+        matches!(frame.event, TimingEvent::EnemyDefeated { .. }) && frame.step != EmitStep::After
+    };
+    state.continuations.iter().any(|frame| match frame {
+        Continuation::EmitEvent(frame) => pending(frame),
+        Continuation::EffectBase(EffectBaseFrame { parked }) => parked.iter().any(pending),
+        _ => false,
+    })
 }
 
 /// Take everyone in `defeats` out at one moment: the whole of a moment with no

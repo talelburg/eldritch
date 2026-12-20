@@ -46,6 +46,7 @@ pub(super) mod defeat;
 // crate::engine::dispatch::elimination (a sibling of dispatch).
 pub(super) mod elimination;
 pub(super) mod encounter;
+mod ending_choice;
 // pub(crate): the evaluator's `Effect::Disengage` and `NativeCx` reach the
 // engagement exits from engine/.
 pub(crate) mod engagement;
@@ -385,9 +386,9 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             Continuation::PlayerDraw(_) => encounter::drive_player_draw(cx),
             // The `when → at → after` coordinator frames. `EmitEvent`
             // walks the buckets (pushing a `TimingPoint` per populated cell);
-            // `TimingPoint` runs one bucket's forced-then-reaction. Every
-            // condition walks them, and a coordinator-owned one also
-            // resolves its own impact mid-walk.
+            // `TimingPoint` runs one bucket's forced-then-reaction, resting first
+            // if it asks how the scenario ends. Every condition walks them, and a
+            // coordinator-owned one also resolves its own impact mid-walk.
             Continuation::EmitEvent(_) => coordinator::dispatch_emit_event(cx),
             Continuation::TimingPoint(_) => coordinator::dispatch_timing_point(cx),
             // A deal of damage, mid-procedure: step its cursor —
@@ -702,7 +703,7 @@ pub(crate) fn resolve_input(
     // Past the gate, a kind whose profile splits on its value is at its Prompt
     // value: an `AttackLoop` at `PickOrder`, a `DealDamage` at `Distribute`, an
     // `InvestigatorTurn` that is not ending, a `TimingPointWindow` with
-    // candidates. So each kind routes on its variant alone.
+    // candidates, a `TimingPoint` at `ChooseEnding`. So each kind routes on its variant alone.
     match top {
         Continuation::SubstitutionPrompt(_) => skill_test::resume_substitution_choice(cx, response),
         // Event reaction windows + the forced run (`TimingPointWindow`) and the
@@ -730,6 +731,9 @@ pub(crate) fn resolve_input(
         // pick (`PickSingle(0)`) resumes the AdvanceReverse frame past its AwaitAck
         // step into firing the leaving card's reverse.
         Continuation::AdvanceReverse(_) => advance_reverse::resume(cx, response),
+        // The choice between the objective and "no resolution", on the `at` cell
+        // of an enemy's defeat.
+        Continuation::TimingPoint(_) => ending_choice::resume(cx, response),
         // The one-option forced-effect acknowledge — its PickSingle pops the
         // frame so the `drive` loop resolves the effect beneath.
         Continuation::AcknowledgeForced(_) => {
@@ -781,7 +785,6 @@ pub(crate) fn resolve_input(
         | Continuation::MoveEnter(_)
         | Continuation::PlayerDraw(_)
         | Continuation::EmitEvent(_)
-        | Continuation::TimingPoint(_)
         | Continuation::ActionResolution(_)
         | Continuation::Elimination(_)
         | Continuation::NativeTail(_)

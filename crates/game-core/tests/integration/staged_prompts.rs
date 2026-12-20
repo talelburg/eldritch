@@ -31,7 +31,8 @@ use game_core::state::{
     EncounterDrawFrame, EnemyAttackSource, EnemyId, EngagementTieFrame, FastWindowKind,
     GameStateBuilder, HandDiscardCostFrame, HarmDeal, HunterChoice, InvestigatorId, LocationId,
     MulliganFrame, Owner, PhaseStep, ResolutionCandidate, SkillKind, SkillTestId, SlotDiscardFrame,
-    Status, SubstitutionPromptFrame, TiedEngagement, TimingMode, TimingPointWindowFrame,
+    Status, SubstitutionPromptFrame, TiedEngagement, TimingMode, TimingPointFrame,
+    TimingPointWindowFrame, TimingSub,
 };
 use game_core::test_support::{
     self, act, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, TestSession,
@@ -558,6 +559,45 @@ fn an_advance_acknowledge_staged_with_everyone_eliminated_asks_the_stored_lead()
     assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
 }
 
+/// The `at` cell of an enemy's defeat, asking how the scenario ends: its
+/// objective is the current act's, and nobody is left. `OTHER` is the stored
+/// lead.
+fn ending_choice() -> TestSession {
+    let objective = ResolutionCandidate::new(
+        CardCode::new("_sp_act_1"),
+        OTHER,
+        AbilityAddress::Printed(0),
+        CandidateSource::Ability(AbilitySource::Act),
+    );
+    let out = |id| seat(id).at(HERE).status(Status::Defeated);
+    led_by_other(out(1), out(2))
+        .with_act_deck([act("_sp_act_1", 1)])
+        .with_frame(TimingPointFrame {
+            event: TimingEvent::EnemyDefeated {
+                enemies: vec![(GHOUL, CardCode::new("_sp_ghoul"))],
+                by: None,
+                investigators: vec![],
+                assets: vec![],
+            },
+            bucket: EventTiming::At,
+            sub: TimingSub::ChooseEnding(vec![objective]),
+        })
+        .session()
+}
+
+/// The choice of ending is the lead's, between two alternatives on the card the
+/// objective is printed on.
+#[test]
+fn a_staged_ending_choice_asks_the_lead_on_the_objectives_card() {
+    let session = ending_choice();
+    assert_reads_as_a_game(&session);
+    let act = Some(OptionTarget::Act);
+    assert_eq!(anchors(&session), [act.clone(), act.clone()]);
+    assert_eq!(session.prompt().target, act);
+    assert_eq!(session.prompt().nature, PromptNature::Decision);
+    assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
+}
+
 /// A forced ability on [`STAGED`] waiting to be acknowledged.
 fn forced_acknowledge() -> TestSession {
     let torch = STAGED;
@@ -979,6 +1019,7 @@ fn a_prompt_that_asks_no_assignment_rejects_one() {
         ("an effect's choice", effect_choice()),
         ("an advance's acknowledge", advance_acknowledge()),
         ("a forced ability's acknowledge", forced_acknowledge()),
+        ("how the scenario ends", ending_choice()),
         ("a reaction window", reaction_window()),
         ("a forced run", forced_run()),
         ("a Fast window", fast_window),

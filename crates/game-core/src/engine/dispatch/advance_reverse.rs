@@ -4,12 +4,13 @@
 use card_dsl::card_data::CardCode;
 
 use crate::action::InputResponse;
-use crate::engine::dispatch::emit;
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
+use crate::engine::dispatch::{act_agenda, cursor, emit};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::{board, Cx};
 use crate::event::Event;
+use crate::scenario::ScenarioEnding;
 use crate::state::{AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger};
 
 fn advanced_event(deck: AdvanceDeck, from: usize) -> Event {
@@ -104,10 +105,13 @@ pub(super) fn ack_request(frame: &AdvanceReverseFrame) -> Option<InputRequest> {
 /// where it is. What must have happened instead is that the reverse *ended the
 /// scenario*: either by running
 /// [`Effect::ReachResolution`](card_dsl::dsl::Effect::ReachResolution), or by
-/// draining the last active investigator into `check_all_eliminated`. Asserting
-/// that here is the inverse of the past-the-end guard this replaced, and it fails
-/// at the card whose reverse forgot to reach an ending rather than at a cursor
-/// that has run off the end of the deck.
+/// eliminating the last active investigator. If nobody is left and neither has
+/// latched an ending, the scenario ends at "no resolution" here: an objective
+/// resolved by a table already defeated may reach no resolution point, and an
+/// elimination's own ending waits while an enemy's defeat is pending
+/// ([`end_if_nobody_left`](super::elimination::end_if_nobody_left)). With
+/// someone left, the assertion fails at the card whose reverse forgot to reach an
+/// ending rather than at a cursor that has run off the end of the deck.
 fn finalize(cx: &mut Cx, deck: AdvanceDeck, from: usize) {
     // Doom leaves the agenda whether or not a next one becomes current: RR step
     // 1 removes the tokens, and only step 3 has a next card to move to. The
@@ -131,11 +135,13 @@ fn finalize(cx: &mut Cx, deck: AdvanceDeck, from: usize) {
     let terminal = from + 1 >= deck_len;
     if !terminal {
         *cursor += 1;
+    } else if cursor::the_lead(cx.state).is_none() {
+        act_agenda::end_scenario(cx.state, ScenarioEnding::NoResolution);
     }
     assert!(
         !terminal || cx.state.ending.is_some(),
         "advance_reverse: terminal {label} {from} finished without an ending latched — its \
-         reverse reached no resolution point and defeated nobody; malformed scenario data",
+         reverse reached no resolution point and left someone playing; malformed scenario data",
     );
 }
 

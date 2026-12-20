@@ -20,7 +20,7 @@ The matcher is split by what it reads. `trigger_matches` reads only the event, t
 A forced hit is one candidate, and it is not filtered by reachability. ADR 0010: *"a forced ability is not restricted to the sources its controller could legally use"*. Its controller is:
 
 - a **controlled** card → its controller;
-- the current **act** or **agenda** → the lead ([ADR 0019](0019-every-prompt-names-who-answers-it.md));
+- the current **act** or **agenda** → the lead, or whoever led last if nobody is left and the scenario has not ended ([ADR 0019](0019-every-prompt-names-who-answers-it.md));
 - any other **uncontrolled** card — a location, an enemy, an attachment on either → the condition's **subject**, falling back to the lead when there is none;
 - a card in **hand** → the investigator holding it.
 
@@ -65,4 +65,4 @@ Each caller filters the walk to what it needs:
 
 ---
 
-*Folded: #975, #983, #1046, #1112, #1151, #1186, #1708, #1709.*
+*Folded: #975, #983, #1046, #1112, #1151, #1186, #1708, #1709, #1711.*

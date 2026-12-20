@@ -44,7 +44,11 @@ Deriving the replacement rather than rewriting the field is what keeps a player-
 
 **When one effect eliminates everyone who was left, whoever led when it began led last.** One effect is one card's text resolving ([ADR 0021](0021-an-effect-resolves-in-full-before-its-consequences.md)), and the outermost counts when effects nest. A defeat of several at once notes the lead before any of them leaves ([ADR 0013](0013-a-resolution-point-is-a-printed-effect.md)), so They're Getting Out! 01107's *"Each investigator that has not resigned is defeated"* never depends on the seating. An effect that takes investigators out one after another would, without this rule. Two enemies attacking in turn are two attacks, not one effect, so there the second investigator defeated led last. An enemy's attack is its own even when it interrupts an effect: the Ghoul Priest 01116's Retaliate against a failed Fight isn't part of the Fight, so what the investigator fought with doesn't decide who led last.
 
-Nothing on the board says who led last, so the engine notes it, in a second field beside the stored lead, before each effect begins and before each elimination outside one. `engine::the_lead` still answers nobody, which is what keeps an agenda's ability from binding to an eliminated investigator. `engine::the_lead_or_last` is for what is still asked once everyone is out: the resolution, a group decision that surfaces after the last elimination, and the ★ on a finished game.
+Nothing on the board says who led last, so the engine notes it, in a second field beside the stored lead, before each effect begins and before each elimination outside one. `engine::the_lead` still answers nobody. `engine::the_lead_or_last` is for what is still asked once everyone is out: the resolution, a group decision that surfaces after the last elimination, and the ★ on a finished game.
+
+**A forced ability on the act or agenda binds to whoever led last, until the scenario ends.** One blast defeats Roland and the Ghoul Priest, and act 01110's *"If the Ghoul Priest is Defeated, advance."* still resolves, so its reverse needs someone to ask. Once the scenario has ended with nobody left it binds nobody, or a doom or an advance would follow the end of the game. A location's or an enemy's ability keeps `the_lead`.
+
+**Whoever led last also chooses between that objective and "no resolution"** ([ADR 0013](0013-a-resolution-point-is-a-printed-effect.md)). The ruling covers only a solo game, so for a group this is our reading: the choice gets one clear owner, the one who led when the effect began.
 
 ## A group the ability names is not the lead
 
@@ -68,4 +72,4 @@ This is [ADR 0014](0014-a-granted-ability-is-a-constant-effect-swept-off-the-boa
 
 **Collapse the lead into a plain named investigator on the wire.** Equally cheap, but the host could no longer show that the lead is deciding, which is the one thing that tells a player why a prompt arrived at their seat.
 
-*Folded: #1185, #1451, #1244, #1700, #1706, #1709.*
+*Folded: #1185, #1451, #1244, #1700, #1706, #1709, #1711.*

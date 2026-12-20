@@ -213,7 +213,11 @@ pub(super) fn board_walk<'a>(
 ///
 /// - a **controlled** card → its controller;
 /// - the current **act** or **agenda** → the lead investigator
-///   ([`cursor::the_lead`]);
+///   ([`cursor::the_lead`]), or, with nobody left and the scenario not yet
+///   ended, whoever led last ([`cursor::the_lead_or_last`]): an objective
+///   accomplished by the moment that defeated everyone still resolves. Once
+///   the scenario has ended with nobody left it binds nobody, so no act or
+///   agenda ability fires after the game is over;
 /// - any other **uncontrolled** card → the condition's
 ///   [`subject`](TimingEvent::subject), or the lead investigator when it has none;
 /// - a card in **hand** → the investigator holding it.
@@ -235,12 +239,17 @@ pub(super) fn collect_forced(
 ) -> Vec<ResolutionCandidate> {
     let (state, cards) = (view.state(), view.registry());
     let lead = cursor::the_lead(state);
+    let objectives_lead = if state.ending.is_none() {
+        cursor::the_lead_or_last(state)
+    } else {
+        lead
+    };
     let mut hits = Vec::new();
     for walked in board_walk(view, event, TriggerKind::Forced) {
         // A hand card's controller is the investigator holding it.
         let bound = walked.controller.or(match walked.source.ability() {
             None => None,
-            Some(AbilitySource::Act | AbilitySource::Agenda) => lead,
+            Some(AbilitySource::Act | AbilitySource::Agenda) => objectives_lead,
             Some(
                 AbilitySource::InPlay(_) | AbilitySource::Location(_) | AbilitySource::Enemy(_),
             ) => event.subject().or(lead),

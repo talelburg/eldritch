@@ -819,7 +819,8 @@ impl Continuation {
     /// Computed from the frame's *value*, not just its variant: an event window
     /// is a prompt only while it has candidates, the open turn only while it is
     /// not ending, a deal of damage only while it distributes, an attack loop
-    /// only at its order pick.
+    /// only at its order pick, a timing cell only while it asks how the scenario
+    /// ends.
     ///
     /// The scenario-end disposition is ADR 0004's classification. Rules
     /// Reference: *"Some instructions in the act and agenda decks (as well as on
@@ -952,13 +953,23 @@ impl Continuation {
                 },
                 ScenarioEndDisposition::Cancel,
             ),
+            // One cell of a condition sequences what it holds, and is a prompt
+            // only while it asks how the scenario ends.
+            Continuation::TimingPoint(TimingPointFrame { sub, .. }) => (
+                match sub {
+                    TimingSub::ChooseEnding(_) => FrameActivity::Prompt,
+                    TimingSub::Forced(_) | TimingSub::Reaction | TimingSub::Done => {
+                        FrameActivity::Driven
+                    }
+                },
+                ScenarioEndDisposition::Complete,
+            ),
             // Internal sequencing that pushes the prompt above itself rather
-            // than being it: the `when → at → after` coordinators, and the
+            // than being it: the `when → at → after` coordinator, and the
             // frames awaiting the framework's disposal of a card in no zone (ADR
             // 0002) or the rest of an action already taken (ADR 0004 — half-
             // resolving it is harder to reason about than completing it).
             Continuation::EmitEvent(_)
-            | Continuation::TimingPoint(_)
             | Continuation::EncounterCard(_)
             | Continuation::PlayFromHand(_)
             | Continuation::MoveEnter(_)
@@ -1467,11 +1478,18 @@ impl EmitStep {
 
 /// The forced-then-reaction sub-cursor of a [`Continuation::TimingPoint`].
 ///
+/// `ChooseEnding` comes first at an enemy defeat's `at` cell when nobody is
+/// left to play on.
 /// `Forced` fires the bucket's forced abilities (0/1 inline, 2+ via the
 /// ordered forced run), `Reaction` opens the bucket's reaction window, `Done`
 /// finishes the bucket (advance the parent `EmitEvent`'s cursor + pop).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TimingSub {
+    /// Ask how the scenario ends, before the forced abilities it holds fire:
+    /// nobody is left, and one of them is the objective the same enemy's defeat
+    /// accomplished. The answer moves the cursor to [`Forced`](Self::Forced),
+    /// without the objective if the scenario ends at no resolution instead.
+    ChooseEnding(Vec<ResolutionCandidate>),
     /// Fire these forced abilities: the ones the coordinator's scan found when
     /// it decided to push the point. Nothing can change state between that
     /// scan and this sub-step (the drive loop dispatches the pushed frame

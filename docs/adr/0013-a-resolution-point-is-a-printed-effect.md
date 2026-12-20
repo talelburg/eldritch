@@ -37,7 +37,15 @@ This is the mechanism both branches needed, built once. On it, 01107's reverse i
 
 **A defeat by card ability is neither killed nor insane.** Its cause is `EliminationCause::CardAbility`, and it leaves the investigator `Status::Defeated` like every other defeat, on the strength of `glossary/Defeat.md`: *"An investigator might also be defeated by a card ability."* Killed and insane are not defeats, because the same entry makes those the consequences of *trauma* — *"Taking trauma may cause an investigator to be **killed** or driven **insane**"* — and 01107's investigators take one physical trauma, which is the first step on that track rather than the end of it. That entry is also why the card prints its trauma clause at all: trauma follows automatically only *"In campaign play, an investigator that is defeated by taking damage equal to his or her health suffers 1 physical trauma."*, and this defeat is not by damage.
 
-The act-3 branch then reaches its ending by the rules' own route rather than by a shortcut that happens to agree with them: with nobody left, `check_all_eliminated` latches `NoResolution` for `glossary/Elimination.md` step 6, *"If there are no remaining players, the scenario ends."* And *"that has not resigned"* is `player_order`, which lists only the investigators still `Active`.
+The act-3 branch then reaches its ending by the rules' own route rather than by a shortcut that happens to agree with them: with nobody left, the elimination latches `NoResolution` for `glossary/Elimination.md` step 6, *"If there are no remaining players, the scenario ends."* And *"that has not resigned"* is `player_order`, which lists only the investigators still `Active`.
+
+## When the objective and the last elimination are one moment
+
+**The table chooses between the objective and "no resolution".** Solo at act 3, Roland's Dynamite Blast 01024 defeats both him and the Ghoul Priest. The card's ruling: *"you can decide which resolution you resolve, since you both accomplished the objective and were defeated. That said, because you were defeated, you still must suffer 1 physical trauma."* (<https://arkhamdb.com/card/01024>) So the elimination's `NoResolution` waits until the `at` cell of the defeat has resolved, the cell act 01110's objective fires in. If an objective on the current act or agenda would fire there with nobody left, the lead is asked "Resolve the objective" or "No resolution" first ([ADR 0019](0019-every-prompt-names-who-answers-it.md) has who that is). Taking the objective runs it as printed, 01110's R1/R2 choice included. With anyone left nothing is asked.
+
+**It waits for any enemy's pending defeat**, not only for a moment that holds both. Roland's shot brings an objective enemy to its limit, and its own *"when defeated"* horror defeats him before it leaves play. No source covers that, and the ruling's reason applies: *"since you both accomplished the objective and were defeated"*. No implemented card reaches it.
+
+**An objective that reaches no resolution point leaves the scenario at `NoResolution`**, so a terminal act resolved with nobody left is not the malformed data `advance_reverse::finalize` asserts against.
 
 ## Who runs the resolution
 
@@ -70,7 +78,7 @@ The act-3 branch then reaches its ending by the rules' own route rather than by 
 
 **The sweep is the cost, and it was known before the decision.** 104 construction sites across 38 files carried `resolution:` — 83 `None` (mechanical deletion) and 21 `Some`, against only 3 read sites. The 21 are the real work: each is a fixture whose point is *"this card is terminal, so reaching it ends the scenario"*, and under this ADR a card reaches a resolution point only via an ability from the card registry. Nine of them are **in-crate `game-core` unit tests**, which cannot reach the corpus by crate direction. They are served by one synthetic terminal card there, composed into game-core's test registry and into each mock's `abilities_for` the way `metadata_for_test_inv` is, rather than by relocating tests or by pointing fixtures at real corpus codes that a snapshot bump could move.
 
-**Terminal cards now emit `AgendaAdvanced` / `ActAdvanced` before the ending latches**, so any test asserting an exact event sequence across a terminal advance changed. `advance_reverse::finalize`'s past-the-end assertion is replaced by its inverse: a terminal card does not bump the cursor, and the ending must be latched by the time it finishes — so a terminal card that reaches neither a `ReachResolution` nor a defeat fails loudly instead of silently running off the end of the deck.
+**Terminal cards now emit `AgendaAdvanced` / `ActAdvanced` before the ending latches**, so any test asserting an exact event sequence across a terminal advance changed. `advance_reverse::finalize`'s past-the-end assertion is replaced by its inverse: a terminal card does not bump the cursor, and the ending must be latched by the time it finishes — so a terminal card that reaches no `ReachResolution` and leaves someone playing fails loudly instead of silently running off the end of the deck.
 
 **The mechanism changes nothing but the advance-flip.** Everything else above that touches the defeat cause, the status, or trauma belongs to 01107's reverse, the `Effect::If` in `crates/cards/src/impls/theyre_getting_out.rs`, so a card's ending changes in that card's module, never in the mechanism.
 
@@ -80,4 +88,4 @@ ADR 0012's substance is untouched — the ending shape, the `u8`, and the delibe
 
 ---
 
-*Folded: #1038, #1067, #75, #1704, #1705, #1706, #1709, #1710.*
+*Folded: #1038, #1067, #75, #1704, #1705, #1706, #1709, #1710, #1711.*
