@@ -20,8 +20,8 @@ use game_core::state::{
     CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, InvestigatorRecord, Owner,
 };
 use game_core::test_support;
+use protocol::campaign_page::Start;
 use protocol::event_log::{Answered, BatchHeader, MultiPick};
-use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;
 use protocol::GameId;
 use scenarios::the_gathering;

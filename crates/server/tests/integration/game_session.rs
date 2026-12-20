@@ -16,8 +16,8 @@ use game_core::state::{
     InvestigatorRecord,
 };
 use game_core::test_support::TEST_INV;
+use protocol::campaign_page::Start;
 use protocol::live::Refused;
-use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;
 use protocol::{AccountId, Assignment, CampaignId, GameId};
 use server::session::{ApplyError, GameSession, NewGame, SessionError, UnresumableReason};

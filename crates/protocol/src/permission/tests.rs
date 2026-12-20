@@ -2,7 +2,9 @@
 //! then each refusal that turns on how the campaign stands.
 //!
 //! Tal (1) created the campaign and holds Roland, Sam (2) holds Daisy, Alex
-//! (3) is a member holding nothing, and Jo (4) is no member.
+//! (3) is a member holding nothing, and Jo (4) is no member. In the lobby
+//! they are picks, on the campaign page its investigators, Daisy first, and
+//! in a game the assignment.
 
 use cards::decks::WeaknessChoice;
 use cards::impls::{
@@ -43,6 +45,29 @@ fn pick(investigator: CardCode, account: AccountId) -> Pick {
 /// Sam's Daisy in position 1, then Tal's Roland.
 fn picks() -> Vec<Pick> {
     vec![pick(daisy_walker::CODE, SAM), pick(roland_banks::CODE, TAL)]
+}
+
+/// Sam's Daisy in position 1, then Tal's Roland, on the campaign page.
+fn investigators() -> Vec<CampaignInvestigator> {
+    picks()
+        .into_iter()
+        .map(|pick| CampaignInvestigator {
+            investigator: pick.investigator,
+            holder: pick.account,
+            weakness: pick.weakness,
+        })
+        .collect()
+}
+
+fn on_the_page<'a>(
+    members: &'a [Member],
+    investigators: &'a [CampaignInvestigator],
+) -> Standing<'a> {
+    Standing {
+        creator: TAL,
+        members,
+        stage: Stage::CampaignPage { investigators },
+    }
 }
 
 fn in_lobby<'a>(members: &'a [Member], picks: &'a [Pick]) -> Standing<'a> {
@@ -148,44 +173,72 @@ fn only_its_holder_may_set_a_picks_weakness() {
 }
 
 #[test]
-fn only_the_creator_may_move_an_investigator_along_the_seating() {
+fn only_the_creator_may_begin_the_campaign() {
     assert_eq!(
-        in_the_lobby(LobbyCommand::MoveInSeating(
-            &daisy_walker::CODE,
-            Direction::Later
-        )),
+        in_the_lobby(LobbyCommand::BeginCampaign),
         [
             Ok(()),
             not_yours(LobbyRefusal::NotCreator),
             not_yours(LobbyRefusal::NotCreator),
             lobby_non_member()
         ]
+    );
+}
+
+/// The verdicts of `command` sent to the campaign page of [`members`] and
+/// [`investigators`].
+fn on_the_campaign_page(
+    command: CampaignPageCommand<'_>,
+) -> Vec<Result<(), (Refused, RefusalKind)>> {
+    let (members, investigators) = (members(), investigators());
+    verdicts(
+        on_the_page(&members, &investigators),
+        Command::CampaignPage(command),
+    )
+}
+
+fn page_refusal(
+    refusal: CampaignPageRefusal,
+    kind: RefusalKind,
+) -> Result<(), (Refused, RefusalKind)> {
+    Err((Refused::CampaignPage(refusal), kind))
+}
+
+/// The verdicts of a campaign page command only the creator may give.
+fn creator_only_on_the_page() -> [Result<(), (Refused, RefusalKind)>; 4] {
+    let not_creator = || page_refusal(CampaignPageRefusal::NotCreator, RefusalKind::NotYours);
+    [
+        Ok(()),
+        not_creator(),
+        not_creator(),
+        page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours),
+    ]
+}
+
+#[test]
+fn only_the_creator_may_move_an_investigator_along_the_seating() {
+    assert_eq!(
+        on_the_campaign_page(CampaignPageCommand::MoveInSeating(
+            &daisy_walker::CODE,
+            Direction::Later
+        )),
+        creator_only_on_the_page()
     );
 }
 
 #[test]
 fn only_the_creator_may_set_the_lead() {
     assert_eq!(
-        in_the_lobby(LobbyCommand::SetLead(&roland_banks::CODE)),
-        [
-            Ok(()),
-            not_yours(LobbyRefusal::NotCreator),
-            not_yours(LobbyRefusal::NotCreator),
-            lobby_non_member()
-        ]
+        on_the_campaign_page(CampaignPageCommand::SetLead(&roland_banks::CODE)),
+        creator_only_on_the_page()
     );
 }
 
 #[test]
 fn only_the_creator_may_start() {
     assert_eq!(
-        in_the_lobby(LobbyCommand::Start),
-        [
-            Ok(()),
-            not_yours(LobbyRefusal::NotCreator),
-            not_yours(LobbyRefusal::NotCreator),
-            lobby_non_member()
-        ]
+        on_the_campaign_page(CampaignPageCommand::Start),
+        creator_only_on_the_page()
     );
 }
 
@@ -300,49 +353,68 @@ fn taking_an_investigator_outside_the_pool_is_not_possible_now() {
 }
 
 #[test]
-fn starting_with_nobody_picked_is_not_possible_now() {
+fn beginning_with_nobody_picked_is_not_possible_now() {
     assert_eq!(
-        tals(&[], LobbyCommand::Start),
+        tals(&[], LobbyCommand::BeginCampaign),
         not_now(LobbyRefusal::NoPicks)
     );
 }
 
+/// What the creator, Tal, is told of `command` sent to the campaign page of
+/// [`members`] and [`investigators`].
+fn tals_on_the_page(command: CampaignPageCommand<'_>) -> Result<(), (Refused, RefusalKind)> {
+    let (members, investigators) = (members(), investigators());
+    with_kind(check(
+        on_the_page(&members, &investigators),
+        TAL,
+        Command::CampaignPage(command),
+    ))
+}
+
 #[test]
 fn moving_past_the_end_of_the_seating_is_not_possible_now() {
-    let no_neighbour = |investigator| not_now(LobbyRefusal::NoNeighbour { investigator });
+    let no_neighbour = |investigator| {
+        page_refusal(
+            CampaignPageRefusal::NoNeighbour { investigator },
+            RefusalKind::NotNow,
+        )
+    };
     assert_eq!(
-        tals(
-            &picks(),
-            LobbyCommand::MoveInSeating(&daisy_walker::CODE, Direction::Earlier)
-        ),
+        tals_on_the_page(CampaignPageCommand::MoveInSeating(
+            &daisy_walker::CODE,
+            Direction::Earlier
+        )),
         no_neighbour(daisy_walker::CODE)
     );
     assert_eq!(
-        tals(
-            &picks(),
-            LobbyCommand::MoveInSeating(&roland_banks::CODE, Direction::Later)
-        ),
+        tals_on_the_page(CampaignPageCommand::MoveInSeating(
+            &roland_banks::CODE,
+            Direction::Later
+        )),
         no_neighbour(roland_banks::CODE)
     );
 }
 
 #[test]
-fn moving_or_starring_an_investigator_nobody_picked_is_not_possible_now() {
-    let not_picked = || {
-        not_now(LobbyRefusal::NotPicked {
-            investigator: wendy_adams::CODE,
-        })
+fn moving_or_starring_an_investigator_the_campaign_lacks_is_not_possible_now() {
+    let not_seated = || {
+        page_refusal(
+            CampaignPageRefusal::NotSeated {
+                investigator: wendy_adams::CODE,
+            },
+            RefusalKind::NotNow,
+        )
     };
     assert_eq!(
-        tals(
-            &picks(),
-            LobbyCommand::MoveInSeating(&wendy_adams::CODE, Direction::Later)
-        ),
-        not_picked()
+        tals_on_the_page(CampaignPageCommand::MoveInSeating(
+            &wendy_adams::CODE,
+            Direction::Later
+        )),
+        not_seated()
     );
     assert_eq!(
-        tals(&picks(), LobbyCommand::SetLead(&wendy_adams::CODE)),
-        not_picked()
+        tals_on_the_page(CampaignPageCommand::SetLead(&wendy_adams::CODE)),
+        not_seated()
     );
 }
 
@@ -358,46 +430,94 @@ fn removing_the_creator_is_not_theirs_and_removing_a_non_member_is_not_possible_
     );
 }
 
+/// What each of [`SENDERS`] is told of a lobby command once the campaign
+/// has begun.
+fn begun_for_each_member() -> [Result<(), (Refused, RefusalKind)>; 4] {
+    [
+        not_now(LobbyRefusal::Begun),
+        not_now(LobbyRefusal::Begun),
+        not_now(LobbyRefusal::Begun),
+        lobby_non_member(),
+    ]
+}
+
 #[test]
-fn a_lobby_command_once_the_campaign_is_playing_is_not_possible_now() {
-    let (members, assigned) = (members(), assigned());
-    let verdicts = verdicts(
-        playing(&members, &assigned, false),
-        Command::Lobby(LobbyCommand::Take(&agnes_baker::CODE)),
-    );
+fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
+    let (members, investigators, assigned) = (members(), investigators(), assigned());
+    for command in [
+        LobbyCommand::Take(&agnes_baker::CODE),
+        LobbyCommand::GiveUp(&daisy_walker::CODE),
+        LobbyCommand::Leave,
+        LobbyCommand::Remove(ALEX),
+        LobbyCommand::BeginCampaign,
+    ] {
+        assert_eq!(
+            verdicts(
+                on_the_page(&members, &investigators),
+                Command::Lobby(command)
+            ),
+            begun_for_each_member(),
+            "{command:?} on the campaign page"
+        );
+    }
     assert_eq!(
-        verdicts,
-        [
-            not_now(LobbyRefusal::Started),
-            not_now(LobbyRefusal::Started),
-            not_now(LobbyRefusal::Started),
-            lobby_non_member()
-        ]
+        verdicts(
+            playing(&members, &assigned, false),
+            Command::Lobby(LobbyCommand::Take(&agnes_baker::CODE)),
+        ),
+        begun_for_each_member()
     );
 }
 
 #[test]
-fn a_reassignment_in_the_lobby_is_not_possible_now() {
-    let (members, picks) = (members(), picks());
-    let verdicts = verdicts(
-        in_lobby(&members, &picks),
-        Command::Reassign {
-            investigator: DAISY_ID,
-            to: ALEX,
-        },
-    );
-    let not_started = || Err((Refused::NotStarted, RefusalKind::NotNow));
-    assert_eq!(
-        verdicts,
+fn a_campaign_page_command_in_the_lobby_or_during_a_game_is_not_possible_now() {
+    let (members, picks, assigned) = (members(), picks(), assigned());
+    let for_members = |refusal: CampaignPageRefusal| {
+        let member = || page_refusal(refusal.clone(), RefusalKind::NotNow);
         [
-            not_started(),
-            not_started(),
-            not_started(),
-            Err((
-                Refused::Reassign(ReassignRefusal::SenderNotAMember),
-                RefusalKind::NotYours
-            ))
+            member(),
+            member(),
+            member(),
+            page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours),
         ]
+    };
+    assert_eq!(
+        verdicts(
+            in_lobby(&members, &picks),
+            Command::CampaignPage(CampaignPageCommand::Start)
+        ),
+        for_members(CampaignPageRefusal::NotBegun)
+    );
+    assert_eq!(
+        verdicts(
+            playing(&members, &assigned, false),
+            Command::CampaignPage(CampaignPageCommand::Start)
+        ),
+        for_members(CampaignPageRefusal::Started)
+    );
+}
+
+#[test]
+fn a_reassignment_with_no_game_being_played_is_not_possible_now() {
+    let (members, picks, investigators) = (members(), picks(), investigators());
+    let reassign = Command::Reassign {
+        investigator: DAISY_ID,
+        to: ALEX,
+    };
+    let not_started = || Err((Refused::NotStarted, RefusalKind::NotNow));
+    let expected = [
+        not_started(),
+        not_started(),
+        not_started(),
+        Err((
+            Refused::Reassign(ReassignRefusal::SenderNotAMember),
+            RefusalKind::NotYours,
+        )),
+    ];
+    assert_eq!(verdicts(in_lobby(&members, &picks), reassign), expected);
+    assert_eq!(
+        verdicts(on_the_page(&members, &investigators), reassign),
+        expected
     );
 }
 

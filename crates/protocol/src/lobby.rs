@@ -1,5 +1,7 @@
-//! A **lobby**: a campaign with a creator and a link, and nothing seated yet
-//! (ADR 0026). Every signed-in account that opens its link becomes a member.
+//! A **lobby**: a campaign before Begin campaign (ADR 0026).
+//!
+//! It has a creator and a link. Every signed-in account that opens the link
+//! becomes a member, and each member takes the investigators they will play.
 //!
 //! [`Lobby`] holds the lobby's rules and does no I/O, as
 //! [`LiveGame`](crate::live::LiveGame) does for a started game: the server's
@@ -11,18 +13,20 @@
 //! and when, is [`permission::check`]'s to decide.
 
 use card_dsl::card_data::CardCode;
-use cards::decks::{self, PickedDeck, WeaknessChoice};
+use cards::decks::WeaknessChoice;
 use game_core::scenario::ScenarioId;
+use game_core::state::CampaignRecord;
 use serde::{Deserialize, Serialize};
 
+use crate::campaign_page::{CampaignInvestigator, CampaignPage};
 use crate::permission::{self, LobbyCommand, RefusalKind, Stage, Standing};
-use crate::{AccountId, Assignment};
+use crate::AccountId;
 
 /// The most investigators a lobby seats. Why four: `docs/product-decisions.md`,
 /// Audience and scale.
 pub const MAX_PICKS: usize = 4;
 
-/// A game in its lobby: who created it, who has joined it, and the
+/// A campaign in its lobby: who created it, who has joined it, and the
 /// investigators they have picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lobby {
@@ -30,11 +34,8 @@ pub struct Lobby {
     creator: AccountId,
     /// In the order they joined, the creator first.
     members: Vec<Member>,
-    /// In seating order: the first sits in position 1.
+    /// In the order they were taken.
     picks: Vec<Pick>,
-    /// The lead investigator's card code: one of the picks', or `None`
-    /// exactly when there are none.
-    lead: Option<CardCode>,
 }
 
 impl Lobby {
@@ -47,20 +48,18 @@ impl Lobby {
             creator,
             members,
             picks: Vec::new(),
-            lead: None,
         }
     }
 
-    /// This lobby with `picks`, in seating order, and `lead`, as they are
+    /// This lobby with `picks`, in the order they were taken, as they are
     /// stored.
     #[must_use]
-    pub fn with_picks(mut self, picks: Vec<Pick>, lead: Option<CardCode>) -> Self {
+    pub fn with_picks(mut self, picks: Vec<Pick>) -> Self {
         self.picks = picks;
-        self.lead = lead;
         self
     }
 
-    /// The account that created the game, which controls the lobby.
+    /// The account that created the campaign, which controls the lobby.
     #[must_use]
     pub fn creator(&self) -> AccountId {
         self.creator
@@ -97,18 +96,13 @@ impl Lobby {
         permission::lobby(self.creator, &self.members, &self.picks, account, command)
     }
 
-    /// `account` takes `investigator`: the pick joins the end of the seating,
-    /// and the first pick becomes the lead (Appendix III step 3: *"Choose one
-    /// of those investigators to be the lead investigator for this game."*).
+    /// `account` takes `investigator`, after every pick already taken.
     ///
     /// # Errors
     ///
     /// [`permission::check`]'s refusal of [`LobbyCommand::Take`].
     pub fn take(&mut self, account: AccountId, investigator: CardCode) -> Result<(), LobbyRefusal> {
         self.allow(account, LobbyCommand::Take(&investigator))?;
-        if self.lead.is_none() {
-            self.lead = Some(investigator.clone());
-        }
         self.picks.push(Pick {
             investigator,
             account,
@@ -117,9 +111,7 @@ impl Lobby {
         Ok(())
     }
 
-    /// `account` gives up its pick of `investigator`. The seating closes the
-    /// gap, and a lead given up passes to the new first position, or to nobody
-    /// when no picks remain.
+    /// `account` gives up its pick of `investigator`.
     ///
     /// # Errors
     ///
@@ -131,15 +123,12 @@ impl Lobby {
     ) -> Result<(), LobbyRefusal> {
         self.allow(account, LobbyCommand::GiveUp(investigator))?;
         self.picks.retain(|pick| pick.investigator != *investigator);
-        if self.lead.as_ref() == Some(investigator) {
-            self.lead = self.picks.first().map(|pick| pick.investigator.clone());
-        }
         Ok(())
     }
 
     /// `account` sets how its pick of `investigator` meets the card back's
     /// *"1 random basic weakness"*: the default deck's fixed weakness, or a
-    /// random one drawn at Start.
+    /// random one drawn at Start. Begin campaign fixes it until #1664.
     ///
     /// # Errors
     ///
@@ -159,55 +148,8 @@ impl Lobby {
         Ok(())
     }
 
-    /// The creator `account` moves `investigator` one position along the
-    /// seating, swapping them with their neighbour that way. The lead stays
-    /// with its investigator wherever they move.
-    ///
-    /// # Errors
-    ///
-    /// [`permission::check`]'s refusal of [`LobbyCommand::MoveInSeating`].
-    pub fn move_in_seating(
-        &mut self,
-        account: AccountId,
-        investigator: &CardCode,
-        direction: Direction,
-    ) -> Result<(), LobbyRefusal> {
-        self.allow(
-            account,
-            LobbyCommand::MoveInSeating(investigator, direction),
-        )?;
-        if let Some(position) = self.position_of(investigator) {
-            let neighbour = match direction {
-                Direction::Earlier => position - 1,
-                Direction::Later => position + 1,
-            };
-            self.picks.swap(position, neighbour);
-        }
-        Ok(())
-    }
-
-    /// The creator `account` makes `investigator` the lead investigator: the
-    /// players' choice, which the creator enters (Appendix III step 3:
-    /// *"Choose one of those investigators to be the lead investigator for
-    /// this game."*).
-    ///
-    /// # Errors
-    ///
-    /// [`permission::check`]'s refusal of [`LobbyCommand::SetLead`].
-    pub fn set_lead(
-        &mut self,
-        account: AccountId,
-        investigator: &CardCode,
-    ) -> Result<(), LobbyRefusal> {
-        self.allow(account, LobbyCommand::SetLead(investigator))?;
-        self.lead = Some(investigator.clone());
-        Ok(())
-    }
-
     /// `account` leaves the lobby: it stops being a member, and every pick of
-    /// its is given up as [`give_up`](Self::give_up) gives one up, so a lead
-    /// among them passes to the new first position, or to nobody when no
-    /// picks remain.
+    /// its is given up as [`give_up`](Self::give_up) gives one up.
     ///
     /// # Errors
     ///
@@ -231,63 +173,51 @@ impl Lobby {
     }
 
     /// `account` stops being a member, and every pick of its is given up as
-    /// [`give_up`](Self::give_up) gives one up: a lead among them passes to
-    /// the new first position, or to nobody when no picks remain.
+    /// [`give_up`](Self::give_up) gives one up.
     fn depart(&mut self, account: AccountId) {
         self.members.retain(|member| member.account != account);
-        let lead_departs = self
-            .picks
-            .iter()
-            .any(|pick| pick.account == account && self.lead.as_ref() == Some(&pick.investigator));
         self.picks.retain(|pick| pick.account != account);
-        if lead_departs {
-            self.lead = self.picks.first().map(|pick| pick.investigator.clone());
-        }
     }
 
-    /// Where `investigator` sits in the seating, counting from 0.
-    fn position_of(&self, investigator: &CardCode) -> Option<usize> {
-        self.picks
-            .iter()
-            .position(|pick| pick.investigator == *investigator)
-    }
-
-    /// `account` starts the game: what it starts from. The picks, in
-    /// seating order, become the roster, each with its default deck and its
-    /// weakness choice; the lead is the lead pick's position in the seating;
-    /// and each pick's member holds the investigator seated from it. The lobby
-    /// itself is unchanged: the room replaces it with the game once the game
-    /// is stored.
+    /// `account` presses **Begin campaign**: the campaign page it opens onto.
+    /// The picks, in the order they were taken, become the campaign's
+    /// investigators in seating order, each held by the member who took it
+    /// with its weakness choice, and the first leads (Appendix III step 3:
+    /// *"Choose one of those investigators to be the lead investigator for
+    /// this game."*, which the creator changes on the page). `record` is the
+    /// campaign record it begins with. The lobby itself is unchanged: the room
+    /// replaces it with the page once the page is stored.
     ///
     /// # Errors
     ///
-    /// [`permission::check`]'s refusal of [`LobbyCommand::Start`], and
-    /// [`LobbyRefusal::NotInPool`] for a pick with no default deck.
-    pub fn start(&self, account: AccountId) -> Result<Start, LobbyRefusal> {
-        self.allow(account, LobbyCommand::Start)?;
-        let roster = self
+    /// [`permission::check`]'s refusal of [`LobbyCommand::BeginCampaign`].
+    pub fn begin(
+        &self,
+        account: AccountId,
+        record: CampaignRecord,
+    ) -> Result<CampaignPage, LobbyRefusal> {
+        self.allow(account, LobbyCommand::BeginCampaign)?;
+        let investigators: Vec<CampaignInvestigator> = self
             .picks
             .iter()
-            .map(|pick| {
-                decks::default_deck(&pick.investigator)
-                    .map(|deck| deck.picked(pick.weakness))
-                    .ok_or_else(|| LobbyRefusal::NotInPool {
-                        investigator: pick.investigator.clone(),
-                    })
+            .map(|pick| CampaignInvestigator {
+                investigator: pick.investigator.clone(),
+                holder: pick.account,
+                weakness: pick.weakness,
             })
-            .collect::<Result<Vec<_>, _>>()?;
-        let lead = self
-            .picks
-            .iter()
-            .position(|pick| Some(&pick.investigator) == self.lead.as_ref())
-            // With a pick, the lead is always one of the picks.
-            .unwrap_or(0);
-        Ok(Start {
-            scenario_id: self.scenario_id.clone(),
-            roster,
+            .collect();
+        let lead = investigators
+            .first()
+            .map(|first| first.investigator.clone())
+            .ok_or(LobbyRefusal::NoPicks)?;
+        Ok(CampaignPage::new(
+            self.scenario_id.clone(),
+            self.creator,
+            self.members.clone(),
+            investigators,
             lead,
-            assignment: Assignment::in_seating_order(self.picks.iter().map(|pick| pick.account)),
-        })
+            record,
+        ))
     }
 
     /// What every member is sent of the lobby.
@@ -298,26 +228,8 @@ impl Lobby {
             creator: self.creator,
             members: self.members.clone(),
             picks: self.picks.clone(),
-            lead: self.lead.clone(),
         }
     }
-}
-
-/// What [`Lobby::start`] starts the game from: the creation inputs the lobby
-/// decides, before any random basic weakness is drawn, and who holds each
-/// investigator.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Start {
-    /// The scenario the lobby was created for.
-    pub scenario_id: ScenarioId,
-    /// The picks, in seating order, each with its default deck. The host
-    /// draws the random basic weaknesses they still need.
-    pub roster: Vec<PickedDeck>,
-    /// The lead investigator, as an index into [`roster`](Self::roster).
-    pub lead: usize,
-    /// Each seated investigator held by the member who picked it: the roster
-    /// index plus one, as seating numbers them.
-    pub assignment: Assignment,
 }
 
 /// Why a lobby command was refused: the body of
@@ -346,8 +258,8 @@ pub enum LobbyRefusal {
         /// The investigator named.
         investigator: CardCode,
     },
-    /// The command is the creator's alone: ordering the seating, choosing the
-    /// lead, removing a member, and starting the game.
+    /// The command is the creator's alone: removing a member, and Begin
+    /// campaign.
     NotCreator,
     /// The creator can't leave the lobby or be removed from it.
     CreatorStays,
@@ -356,26 +268,10 @@ pub enum LobbyRefusal {
     /// The account sending the command isn't a member of the campaign: most
     /// likely it was removed, or left, while its command waited.
     SenderNotAMember,
-    /// The command names an investigator nobody has picked.
-    NotPicked {
-        /// The investigator named.
-        investigator: CardCode,
-    },
-    /// The investigator sits at the end of the seating the move points past,
-    /// so has no neighbour to swap with.
-    NoNeighbour {
-        /// The investigator named.
-        investigator: CardCode,
-    },
-    /// The game has started, and its roster is frozen.
-    Started,
-    /// Start needs at least one pick.
+    /// The campaign has begun, and its investigators are fixed until #1664.
+    Begun,
+    /// Begin campaign needs at least one pick.
     NoPicks,
-    /// The picks couldn't be seated, for this reason: the engine refused them,
-    /// or the weakness pool holds too few cards for the random basic
-    /// weaknesses they need. The game was not started, and the lobby is
-    /// unchanged.
-    Seating(String),
     /// The lobby accepted the command but it couldn't be saved. Nothing
     /// changed, and the member may try again. The server logs the cause;
     /// none of it crosses the wire.
@@ -397,18 +293,15 @@ impl LobbyRefusal {
             | Self::LobbyFull
             | Self::NotInPool { .. }
             | Self::NotAMember
-            | Self::NotPicked { .. }
-            | Self::NoNeighbour { .. }
-            | Self::Started
+            | Self::Begun
             | Self::NoPicks
-            | Self::Seating(_)
             | Self::Failed => RefusalKind::NotNow,
         }
     }
 }
 
-/// Which way [`Lobby::move_in_seating`] moves an investigator along the
-/// seating.
+/// Which way [`CampaignPage::move_in_seating`] moves an investigator along
+/// the seating.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
@@ -418,7 +311,7 @@ pub enum Direction {
     Later,
 }
 
-/// An account that has opened a game's link, with the name it is shown by.
+/// An account that has opened a campaign's link, with the name it is shown by.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Member {
     /// The member's account.
@@ -432,7 +325,8 @@ pub struct Member {
 pub struct Pick {
     /// The investigator's card code.
     pub investigator: CardCode,
-    /// The member who picked them, and will hold them once the game starts.
+    /// The member who picked them, and will hold them once the campaign
+    /// begins.
     pub account: AccountId,
     /// How the pick's default deck meets its *"1 random basic weakness"*:
     /// [`WeaknessChoice::Fixed`] until its member sets it.
@@ -443,16 +337,14 @@ pub struct Pick {
 /// whole lobby as every member sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LobbyView {
-    /// The scenario the game will play.
+    /// The scenario the campaign begins with.
     pub scenario_id: ScenarioId,
-    /// The account that created the game, which controls the lobby.
+    /// The account that created the campaign, which controls the lobby.
     pub creator: AccountId,
     /// Every member, in the order they joined.
     pub members: Vec<Member>,
-    /// The picks, in seating order: the first sits in position 1.
+    /// The picks, in the order they were taken.
     pub picks: Vec<Pick>,
-    /// The lead investigator's card code, once anyone is picked.
-    pub lead: Option<CardCode>,
 }
 
 impl LobbyView {
@@ -478,12 +370,10 @@ impl LobbyView {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use cards::impls::{
         agnes_baker, automatic_45, daisy_walker, roland_banks, skids_otoole, wendy_adams,
     };
-    use game_core::state::InvestigatorId;
-
-    use super::*;
 
     fn member(account: i64, name: &str) -> Member {
         Member {
@@ -540,26 +430,14 @@ mod tests {
     }
 
     #[test]
-    fn a_new_lobby_has_no_picks_and_no_lead() {
+    fn a_new_lobby_has_no_picks() {
         let view = tals_lobby().view();
         assert_eq!(view.creator, AccountId(1));
         assert!(view.picks.is_empty());
-        assert_eq!(view.lead, None);
     }
 
     #[test]
-    fn the_first_pick_sits_first_and_leads() {
-        let mut lobby = tals_lobby();
-        lobby
-            .take(AccountId(1), roland_banks::CODE)
-            .expect("Roland is free");
-        let view = lobby.view();
-        assert_eq!(view.picks, [pick(roland_banks::CODE, 1)]);
-        assert_eq!(view.lead, Some(roland_banks::CODE));
-    }
-
-    #[test]
-    fn later_picks_join_the_end_of_the_seating_and_the_lead_stays() {
+    fn picks_are_kept_in_the_order_they_were_taken() {
         let view = three_picked().view();
         assert_eq!(
             view.picks,
@@ -569,7 +447,6 @@ mod tests {
                 pick(agnes_baker::CODE, 1)
             ]
         );
-        assert_eq!(view.lead, Some(daisy_walker::CODE));
     }
 
     #[test]
@@ -601,7 +478,7 @@ mod tests {
     }
 
     #[test]
-    fn giving_up_a_pick_closes_the_gap_and_keeps_the_lead() {
+    fn giving_up_a_pick_closes_the_gap() {
         let mut lobby = three_picked();
         lobby
             .give_up(AccountId(1), &roland_banks::CODE)
@@ -611,35 +488,6 @@ mod tests {
             view.picks,
             [pick(daisy_walker::CODE, 2), pick(agnes_baker::CODE, 1)]
         );
-        assert_eq!(view.lead, Some(daisy_walker::CODE));
-    }
-
-    #[test]
-    fn a_given_up_lead_falls_to_the_new_first_position() {
-        let mut lobby = three_picked();
-        lobby
-            .give_up(AccountId(2), &daisy_walker::CODE)
-            .expect("Sam holds Daisy");
-        let view = lobby.view();
-        assert_eq!(
-            view.picks,
-            [pick(roland_banks::CODE, 1), pick(agnes_baker::CODE, 1)]
-        );
-        assert_eq!(view.lead, Some(roland_banks::CODE));
-    }
-
-    #[test]
-    fn giving_up_the_last_pick_leaves_no_lead() {
-        let mut lobby = tals_lobby();
-        lobby
-            .take(AccountId(1), wendy_adams::CODE)
-            .expect("Wendy is free");
-        lobby
-            .give_up(AccountId(1), &wendy_adams::CODE)
-            .expect("Tal holds Wendy");
-        let view = lobby.view();
-        assert!(view.picks.is_empty());
-        assert_eq!(view.lead, None);
     }
 
     #[test]
@@ -666,255 +514,11 @@ mod tests {
         );
     }
 
-    /// The investigators a Start seats, and the fixed weakness each brings.
-    fn seated(start: &Start) -> Vec<(CardCode, bool)> {
-        start
-            .roster
-            .iter()
-            .map(|entry| {
-                let deck = decks::default_deck(&entry.investigator)
-                    .expect("a default deck's investigator");
-                (
-                    entry.investigator.clone(),
-                    !entry.needs_weakness && entry.deck.contains(&deck.weakness),
-                )
-            })
-            .collect()
-    }
-
     #[test]
-    fn start_seats_the_picks_in_seating_order_each_with_its_default_deck() {
-        let start = three_picked().start(AccountId(1)).expect("Tal may start");
-        assert_eq!(start.scenario_id, ScenarioId::new("the-gathering"));
-        assert_eq!(
-            seated(&start),
-            [
-                (daisy_walker::CODE, true),
-                (roland_banks::CODE, true),
-                (agnes_baker::CODE, true)
-            ],
-            "each pick's default deck, with its fixed weakness"
-        );
-        assert_eq!(
-            start.roster[0].deck.len(),
-            33,
-            "Daisy's 30 cards, her two signatures and her fixed weakness"
-        );
-    }
-
-    #[test]
-    fn start_asks_for_a_random_weakness_for_a_pick_that_chose_one() {
-        let mut lobby = three_picked();
-        lobby
-            .set_weakness(AccountId(1), &roland_banks::CODE, WeaknessChoice::Random)
-            .expect("Tal holds Roland");
-        let start = lobby.start(AccountId(1)).expect("Tal may start");
-        assert_eq!(
-            seated(&start),
-            [
-                (daisy_walker::CODE, true),
-                (roland_banks::CODE, false),
-                (agnes_baker::CODE, true)
-            ],
-            "Roland's fixed weakness is gone"
-        );
-        assert!(start.roster[1].needs_weakness);
-    }
-
-    #[test]
-    fn start_assigns_each_seated_investigator_to_the_member_who_picked_it() {
-        let start = three_picked().start(AccountId(1)).expect("Tal may start");
-        assert_eq!(
-            start.assignment,
-            Assignment::from_iter([
-                (InvestigatorId(1), AccountId(2)),
-                (InvestigatorId(2), AccountId(1)),
-                (InvestigatorId(3), AccountId(1)),
-            ])
-        );
-    }
-
-    #[test]
-    fn start_leads_with_the_lead_pick_by_its_position_in_the_seating() {
-        assert_eq!(three_picked().start(AccountId(1)).map(|s| s.lead), Ok(0));
+    fn a_stored_lobby_keeps_its_picks() {
         let stored = three_picked().view();
-        let roland_leads = tals_lobby().with_picks(stored.picks, Some(roland_banks::CODE));
-        assert_eq!(roland_leads.start(AccountId(1)).map(|s| s.lead), Ok(1));
-    }
-
-    #[test]
-    fn only_the_creator_may_start() {
-        assert_eq!(
-            three_picked().start(AccountId(2)).map(|s| s.lead),
-            Err(LobbyRefusal::NotCreator)
-        );
-    }
-
-    #[test]
-    fn a_lobby_with_no_picks_cannot_start() {
-        assert_eq!(
-            tals_lobby().start(AccountId(1)).map(|s| s.lead),
-            Err(LobbyRefusal::NoPicks)
-        );
-    }
-
-    #[test]
-    fn the_creator_moves_a_pick_earlier_and_the_lead_stays_with_its_investigator() {
-        let mut lobby = three_picked();
-        lobby
-            .move_in_seating(AccountId(1), &agnes_baker::CODE, Direction::Earlier)
-            .expect("Agnes has a neighbour before her");
-        let view = lobby.view();
-        assert_eq!(
-            view.picks,
-            [
-                pick(daisy_walker::CODE, 2),
-                pick(agnes_baker::CODE, 1),
-                pick(roland_banks::CODE, 1)
-            ]
-        );
-        assert_eq!(view.lead, Some(daisy_walker::CODE));
-    }
-
-    #[test]
-    fn moving_the_lead_later_keeps_them_leading() {
-        let mut lobby = three_picked();
-        lobby
-            .move_in_seating(AccountId(1), &daisy_walker::CODE, Direction::Later)
-            .expect("Daisy has a neighbour after her");
-        let view = lobby.view();
-        assert_eq!(
-            view.picks,
-            [
-                pick(roland_banks::CODE, 1),
-                pick(daisy_walker::CODE, 2),
-                pick(agnes_baker::CODE, 1)
-            ]
-        );
-        assert_eq!(view.lead, Some(daisy_walker::CODE));
-    }
-
-    #[test]
-    fn moving_the_first_position_earlier_is_refused() {
-        let mut lobby = three_picked();
-        let before = lobby.clone();
-        assert_eq!(
-            lobby.move_in_seating(AccountId(1), &daisy_walker::CODE, Direction::Earlier),
-            Err(LobbyRefusal::NoNeighbour {
-                investigator: daisy_walker::CODE
-            })
-        );
-        assert_eq!(lobby, before);
-    }
-
-    #[test]
-    fn moving_the_last_position_later_is_refused() {
-        let mut lobby = three_picked();
-        let before = lobby.clone();
-        assert_eq!(
-            lobby.move_in_seating(AccountId(1), &agnes_baker::CODE, Direction::Later),
-            Err(LobbyRefusal::NoNeighbour {
-                investigator: agnes_baker::CODE
-            })
-        );
-        assert_eq!(lobby, before);
-    }
-
-    #[test]
-    fn moving_an_investigator_nobody_picked_is_refused() {
-        let mut lobby = three_picked();
-        assert_eq!(
-            lobby.move_in_seating(AccountId(1), &wendy_adams::CODE, Direction::Earlier),
-            Err(LobbyRefusal::NotPicked {
-                investigator: wendy_adams::CODE
-            })
-        );
-    }
-
-    #[test]
-    fn a_member_who_is_not_the_creator_cannot_move_the_seating() {
-        let mut lobby = three_picked();
-        let before = lobby.clone();
-        assert_eq!(
-            lobby.move_in_seating(AccountId(2), &daisy_walker::CODE, Direction::Later),
-            Err(LobbyRefusal::NotCreator)
-        );
-        assert_eq!(lobby, before);
-    }
-
-    #[test]
-    fn the_creator_stars_any_pick_as_lead() {
-        let mut lobby = three_picked();
-        lobby
-            .set_lead(AccountId(1), &agnes_baker::CODE)
-            .expect("Agnes is picked");
-        let view = lobby.view();
-        assert_eq!(view.lead, Some(agnes_baker::CODE));
-        assert_eq!(
-            view.picks,
-            [
-                pick(daisy_walker::CODE, 2),
-                pick(roland_banks::CODE, 1),
-                pick(agnes_baker::CODE, 1)
-            ]
-        );
-    }
-
-    #[test]
-    fn a_lead_moved_by_the_creator_stays_with_its_investigator_across_moves() {
-        let mut lobby = three_picked();
-        lobby
-            .set_lead(AccountId(1), &roland_banks::CODE)
-            .expect("Roland is picked");
-        lobby
-            .move_in_seating(AccountId(1), &roland_banks::CODE, Direction::Later)
-            .expect("Roland has a neighbour after him");
-        lobby
-            .move_in_seating(AccountId(1), &daisy_walker::CODE, Direction::Later)
-            .expect("Daisy has a neighbour after her");
-        let view = lobby.view();
-        assert_eq!(
-            view.picks,
-            [
-                pick(agnes_baker::CODE, 1),
-                pick(daisy_walker::CODE, 2),
-                pick(roland_banks::CODE, 1)
-            ]
-        );
-        assert_eq!(view.lead, Some(roland_banks::CODE));
-    }
-
-    #[test]
-    fn starring_an_investigator_nobody_picked_is_refused() {
-        let mut lobby = three_picked();
-        let before = lobby.clone();
-        assert_eq!(
-            lobby.set_lead(AccountId(1), &wendy_adams::CODE),
-            Err(LobbyRefusal::NotPicked {
-                investigator: wendy_adams::CODE
-            })
-        );
-        assert_eq!(lobby, before);
-    }
-
-    #[test]
-    fn a_member_who_is_not_the_creator_cannot_move_the_lead() {
-        let mut lobby = three_picked();
-        let before = lobby.clone();
-        assert_eq!(
-            lobby.set_lead(AccountId(2), &roland_banks::CODE),
-            Err(LobbyRefusal::NotCreator)
-        );
-        assert_eq!(lobby, before);
-    }
-
-    #[test]
-    fn a_stored_lobby_keeps_its_picks_and_lead() {
-        let stored = three_picked().view();
-        let restored = tals_lobby()
-            .with_picks(stored.picks.clone(), stored.lead.clone())
-            .view();
-        assert_eq!((restored.picks, restored.lead), (stored.picks, stored.lead));
+        let restored = tals_lobby().with_picks(stored.picks.clone()).view();
+        assert_eq!(restored.picks, stored.picks);
     }
 
     #[test]

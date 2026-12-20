@@ -5,6 +5,7 @@
 //! The helpers, fixtures and card codes the lobby's tests share live here;
 //! each lobby command's tests get a file of their own.
 
+mod begin;
 mod delete;
 mod leave;
 mod picks;
@@ -20,6 +21,7 @@ use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
+use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::lobby::{Direction, LobbyRefusal, LobbyView};
 use protocol::{
     AccountId, Assignment, CampaignId, ClientMessage, LogPosition, Refusal, ServerMessage,
@@ -74,6 +76,35 @@ pub(crate) async fn recv_lobby(ws: &mut Client) -> (AccountId, LobbyView, bool) 
         }
         other => panic!("expected a Lobby, got {other:?}"),
     }
+}
+
+/// The next frame on `ws`, which must be a `CampaignPage`: its `you`, view
+/// and newly-joined flag.
+pub(crate) async fn recv_page(ws: &mut Client) -> (AccountId, CampaignPageView, bool) {
+    match common::recv_within(ws).await {
+        ServerMessage::CampaignPage {
+            build,
+            you,
+            view,
+            joined,
+        } => {
+            assert_eq!(
+                build,
+                protocol::build_id(),
+                "the CampaignPage names the build"
+            );
+            (you, view, joined)
+        }
+        other => panic!("expected a CampaignPage, got {other:?}"),
+    }
+}
+
+/// Tal presses Begin campaign, and both sockets are sent the campaign page.
+/// Returns the view Sam's socket was sent.
+pub(crate) async fn begin_seen_by_both(members: &mut TwoMembers) -> CampaignPageView {
+    common::send(&mut members.tal_ws, &ClientMessage::BeginCampaign).await;
+    let _ = recv_page(&mut members.tal_ws).await;
+    recv_page(&mut members.sam_ws).await.1
 }
 
 /// The members a view lists, by display name, in the order it lists them.
@@ -154,11 +185,12 @@ pub(crate) async fn tal_and_sam_at_the_gathering(registries: Registries) -> TwoM
 /// A third account, which opens the campaign's link only after Start.
 pub(crate) const JO: &str = "Jo";
 
-/// Tal and Sam's game of The Gathering, started from Sam's Daisy and Tal's
-/// Roland and Agnes, with each socket's `Hello` read.
+/// Tal and Sam's game of The Gathering, begun and started from Sam's Daisy
+/// and Tal's Roland and Agnes, with each socket's `Hello` read.
 pub(crate) async fn started_by_tal_and_sam() -> TwoMembers {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     daisy_roland_agnes(&mut members).await;
+    begin_seen_by_both(&mut members).await;
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_hello(&mut members.tal_ws).await;
     let _ = recv_hello(&mut members.sam_ws).await;
@@ -265,17 +297,29 @@ async fn recv_refusal(ws: &mut Client) -> LobbyRefusal {
     }
 }
 
-/// A view's picks as `(investigator, account)`, in seating order.
-fn seating(view: &LobbyView) -> Vec<(CardCode, AccountId)> {
+/// The next frame on `ws`, which must be a `CampaignPageRefused`: its reason.
+async fn recv_page_refusal(ws: &mut Client) -> CampaignPageRefusal {
+    match common::recv_within(ws).await {
+        ServerMessage::CampaignPageRefused { reason } => reason,
+        other => panic!("expected a CampaignPageRefused, got {other:?}"),
+    }
+}
+
+/// A lobby's picks as `(investigator, account)`, in the order they were
+/// taken.
+fn picks(view: &LobbyView) -> Vec<(CardCode, AccountId)> {
     view.picks
         .iter()
         .map(|pick| (pick.investigator.clone(), pick.account))
         .collect()
 }
 
-/// The lead a view names, by card code.
-fn lead(view: &LobbyView) -> Option<CardCode> {
-    view.lead.clone()
+/// A page's investigators as `(investigator, holder)`, in seating order.
+fn seating(view: &CampaignPageView) -> Vec<(CardCode, AccountId)> {
+    view.investigators
+        .iter()
+        .map(|seated| (seated.investigator.clone(), seated.holder))
+        .collect()
 }
 
 #[tokio::test]
@@ -296,7 +340,7 @@ async fn opening_the_link_makes_the_second_account_a_member_and_both_see_it() {
         "the creator is a member"
     );
     assert!(!joined, "creating the game made the creator a member");
-    assert!(view.picks.is_empty() && view.lead.is_none());
+    assert!(view.picks.is_empty());
 
     let mut other_ws = common::connect_as(addr, &campaign_id, OTHER_ACCOUNT).await;
     let (you, view, joined) = recv_lobby(&mut other_ws).await;

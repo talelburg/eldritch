@@ -93,10 +93,10 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_mem
     assert_eq!(
         investigators(entry),
         [
-            (daisy_walker::CODE, Some(members.sam), true),
+            (daisy_walker::CODE, Some(members.sam), false),
             (roland_banks::CODE, Some(members.tal), false)
         ],
-        "the picks in seating order, Daisy leading as the first picked"
+        "the picks in the order taken, none leading before Begin campaign"
     );
     assert_eq!(entry.name(members.tal), Some(TEST_ACCOUNT));
     assert_eq!(entry.name(members.sam), Some(OTHER_ACCOUNT));
@@ -159,6 +159,7 @@ fn waited(summary: &LiveSummary) -> Vec<(CardCode, Option<AccountId>, bool)> {
 async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
     let mut members = lobby::tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     lobby::daisy_roland_agnes(&mut members).await;
+    lobby::begin_seen_by_both(&mut members).await;
     let before_start = now_millis();
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     expect_frame(&mut members.tal_ws, "Hello").await;

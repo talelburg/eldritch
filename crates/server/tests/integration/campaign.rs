@@ -1,5 +1,6 @@
-//! A campaign has the link (ADR 0026): it opens the lobby, then the game Start
-//! creates under it, which has an id of its own. Over real HTTP and WebSocket.
+//! A campaign has the link (ADR 0026): it opens the lobby, then the campaign
+//! page, then the game Start creates under it, which has an id of its own.
+//! Over real HTTP and WebSocket.
 
 use cards::impls::{daisy_walker, roland_banks};
 use game_core::engine::Registries;
@@ -7,7 +8,7 @@ use game_core::scenario::ScenarioId;
 use protocol::{ClientMessage, ServerMessage};
 
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
-use crate::lobby::{self, member_names, recv_lobby, take_seen_by_both, TwoMembers};
+use crate::lobby::{self, member_names, recv_lobby, recv_page, take_seen_by_both, TwoMembers};
 
 /// The mock scenario, seated with the real cards: a lobby's Take needs an
 /// investigator with a default deck, which the mock card registry has none of.
@@ -41,6 +42,9 @@ async fn a_campaign_of_a_mock_scenario_is_created_and_started() {
         ..
     } = lobby::tal_and_sam_at(mock_scenario_with_real_cards(), &TEST_CAMPAIGN).await;
     take_seen_by_both(&mut sam_ws, &mut tal_ws, &daisy_walker::CODE).await;
+    common::send(&mut tal_ws, &ClientMessage::BeginCampaign).await;
+    let _ = recv_page(&mut tal_ws).await;
+    let _ = recv_page(&mut sam_ws).await;
 
     common::send(&mut tal_ws, &ClientMessage::Start).await;
 
@@ -62,6 +66,7 @@ async fn two_campaigns_of_one_creator_keep_their_members_and_games_apart() {
     assert!(joined);
     assert_eq!(member_names(&view), [TEST_ACCOUNT, lobby::JO]);
     take_seen_by_both(&mut first.tal_ws, &mut first.sam_ws, &roland_banks::CODE).await;
+    lobby::begin_seen_by_both(&mut first).await;
 
     common::send(&mut first.tal_ws, &ClientMessage::Start).await;
 

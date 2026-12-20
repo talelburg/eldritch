@@ -21,7 +21,8 @@ use crate::{auth, campaign, db, id, AppState};
 
 /// `POST /campaigns`: create a campaign of one the server knows, in its lobby,
 /// with the signed-in account as its creator and first member, and return its
-/// id. Nothing is seated until the creator presses Start in the lobby.
+/// id. Nothing is seated until the creator presses Begin campaign in the
+/// lobby.
 ///
 /// `201 Created` with the `campaign_id` on success; `401 Unauthorized` when
 /// not signed in, whatever the body; `400 Bad Request` for a campaign the
@@ -60,7 +61,8 @@ pub(crate) async fn create_campaign(
 /// `GET /campaigns`: the "Your campaigns" listing, one [`GameEntry`] per
 /// campaign the signed-in account is a member of, in no particular order.
 ///
-/// A campaign in its lobby is listed from its rows. One with a current game is
+/// A campaign in its lobby or on its campaign page is listed from its rows.
+/// One with a current game is
 /// loaded through the room registry, as a socket's attach loads it, and
 /// summarised from the live game: nothing derived from its state is stored
 /// (ADR 0022). A loaded room stays for its usual idle grace. A game this
@@ -75,11 +77,11 @@ pub(crate) async fn list_campaigns(
     State(state): State<AppState>,
     account: SignedInAccount,
 ) -> Result<Json<Vec<GameEntry>>, StatusCode> {
-    let lobbies = campaign::lobbies_of(&state.db, account.id)
+    let without_a_game = campaign::without_a_game_of(&state.db, account.id)
         .await
-        .map_err(|error| auth::internal_error("listing lobbies", &error))?;
+        .map_err(|error| auth::internal_error("listing campaigns", &error))?;
     let mut entries = Vec::new();
-    for (campaign_id, row) in lobbies {
+    for (campaign_id, row) in without_a_game {
         let Some(campaign) = state.campaigns.find(&row.campaign) else {
             tracing::error!(
                 campaign_id = campaign_id.as_str(),
@@ -88,19 +90,19 @@ pub(crate) async fn list_campaigns(
             );
             continue;
         };
-        let lobby = campaign::lobby(
-            &state.db,
-            &campaign_id,
-            campaign::first_scenario(&campaign),
-            row.creator,
-        )
-        .await
-        .map_err(|error| auth::internal_error("reading a lobby", &error))?;
-        entries.push(GameEntry::of_lobby(
-            campaign_id,
-            &lobby.view(),
-            row.created_at,
-        ));
+        let scenario_id = campaign::first_scenario(&campaign);
+        let entry = if row.record.is_some() {
+            let page = campaign::page_view(&state.db, &campaign_id, scenario_id, row.creator)
+                .await
+                .map_err(|error| auth::internal_error("reading a campaign page", &error))?;
+            GameEntry::of_campaign_page(campaign_id, &page, row.created_at)
+        } else {
+            let lobby = campaign::lobby(&state.db, &campaign_id, scenario_id, row.creator)
+                .await
+                .map_err(|error| auth::internal_error("reading a lobby", &error))?;
+            GameEntry::of_lobby(campaign_id, &lobby.view(), row.created_at)
+        };
+        entries.push(entry);
     }
     for game in store::started_games_of(&state.db, account.id)
         .await
@@ -113,8 +115,8 @@ pub(crate) async fn list_campaigns(
     Ok(Json(entries))
 }
 
-/// `DELETE /campaigns/{campaign_id}`: the creator deletes the campaign, in
-/// its lobby or with a game, and every row stored under it.
+/// `DELETE /campaigns/{campaign_id}`: the creator deletes the campaign, at
+/// any stage, and every row stored under it.
 ///
 /// The campaign is got through the room registry, as a socket gets it, whether
 /// its game can be resumed or not. Its room is deleted under its lock, which
@@ -200,7 +202,7 @@ async fn started_entry(
             )))
         }
         RoomGame::Unresumable { reason, .. } => reason.cause(),
-        RoomGame::Lobby(_) | RoomGame::Deleted => return Ok(None),
+        RoomGame::Lobby(_) | RoomGame::CampaignPage(_) | RoomGame::Deleted => return Ok(None),
     };
     unresumable_entry(state, game, inputs, members, cause)
         .await

@@ -21,7 +21,7 @@ use game_core::state::{
     InvestigatorId, Location, LocationId, Owner,
 };
 use game_core::test_support::{self, MockRegistry};
-use protocol::lobby::Start;
+use protocol::campaign_page::Start;
 use protocol::{GameId, UnresumableCause};
 use server::fingerprint::{FingerprintMismatch, FingerprintPart, Zone};
 use server::session::{GameSession, SessionError, UnresumableReason};

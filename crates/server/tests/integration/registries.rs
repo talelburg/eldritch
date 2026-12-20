@@ -11,7 +11,7 @@ use axum::http::{Request, StatusCode};
 use cards::decks::{self, WeaknessChoice};
 use cards::impls::dr_milan_christopher;
 use game_core::scenario::ScenarioId;
-use protocol::lobby::Start;
+use protocol::campaign_page::Start;
 use protocol::GameId;
 use scenarios::night_of_the_zealot;
 use scenarios::the_gathering::ID as GATHERING_SCENARIO_ID;

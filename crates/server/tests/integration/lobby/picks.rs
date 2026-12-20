@@ -8,9 +8,7 @@ use cards::impls::{
 use protocol::lobby::LobbyRefusal;
 use protocol::ClientMessage;
 
-use super::{
-    lead, recv_lobby, recv_refusal, seating, take, take_seen_by_both, tal_and_sam, TwoMembers,
-};
+use super::{picks, recv_lobby, recv_refusal, take, take_seen_by_both, tal_and_sam, TwoMembers};
 use crate::common::{self, Client};
 
 /// Send a `GiveUp` of `investigator` on `ws`.
@@ -36,19 +34,10 @@ async fn sams_take_reaches_tals_socket() {
     take(&mut sam_ws, &daisy_walker::CODE).await;
 
     let (_, view, joined) = recv_lobby(&mut tal_ws).await;
-    assert_eq!(
-        seating(&view),
-        [(daisy_walker::CODE, sam)],
-        "Daisy is Sam's"
-    );
-    assert_eq!(
-        lead(&view),
-        Some(daisy_walker::CODE),
-        "the first pick leads"
-    );
+    assert_eq!(picks(&view), [(daisy_walker::CODE, sam)], "Daisy is Sam's");
     assert!(!joined);
     let (_, view, _) = recv_lobby(&mut sam_ws).await;
-    assert_eq!(seating(&view), [(daisy_walker::CODE, sam)]);
+    assert_eq!(picks(&view), [(daisy_walker::CODE, sam)]);
 }
 
 #[tokio::test]
@@ -76,7 +65,7 @@ async fn a_take_of_an_investigator_already_held_is_refused_to_its_sender_alone()
     take(&mut sam_ws, &daisy_walker::CODE).await;
     let (_, view, _) = recv_lobby(&mut tal_ws).await;
     assert_eq!(
-        seating(&view),
+        picks(&view),
         [(roland_banks::CODE, tal), (daisy_walker::CODE, sam)],
         "the refused Take changed nothing"
     );
@@ -119,7 +108,7 @@ async fn a_take_of_an_investigator_with_no_default_deck_is_refused() {
 }
 
 #[tokio::test]
-async fn giving_up_the_lead_closes_the_gap_and_passes_the_lead_on() {
+async fn giving_up_a_pick_closes_the_gap() {
     let TwoMembers {
         tal,
         mut tal_ws,
@@ -134,13 +123,8 @@ async fn giving_up_the_lead_closes_the_gap_and_passes_the_lead_on() {
 
     let (_, view, _) = recv_lobby(&mut tal_ws).await;
     assert_eq!(
-        seating(&view),
+        picks(&view),
         [(roland_banks::CODE, tal), (agnes_baker::CODE, tal)]
-    );
-    assert_eq!(
-        lead(&view),
-        Some(roland_banks::CODE),
-        "the new first position leads"
     );
 }
 
@@ -163,7 +147,7 @@ async fn giving_up_another_members_pick_is_refused() {
 }
 
 #[tokio::test]
-async fn a_restart_mid_lobby_keeps_the_picks_their_seating_and_the_lead() {
+async fn a_restart_mid_lobby_keeps_the_picks_in_order() {
     let TwoMembers {
         tal,
         sam,
@@ -176,8 +160,8 @@ async fn a_restart_mid_lobby_keeps_the_picks_their_seating_and_the_lead() {
     take_seen_by_both(&mut sam_ws, &mut tal_ws, &daisy_walker::CODE).await;
     take_seen_by_both(&mut tal_ws, &mut sam_ws, &roland_banks::CODE).await;
     take_seen_by_both(&mut tal_ws, &mut sam_ws, &agnes_baker::CODE).await;
-    // Daisy's give-up passes the lead to Roland and shifts Agnes up a place,
-    // so the stored positions and lead are both ones a command rewrote.
+    // Daisy's give-up shifts Roland and Agnes up a place, so the stored
+    // positions are ones a command rewrote.
     give_up(&mut sam_ws, &daisy_walker::CODE).await;
     let _ = recv_lobby(&mut sam_ws).await;
     let _ = recv_lobby(&mut tal_ws).await;
@@ -188,12 +172,11 @@ async fn a_restart_mid_lobby_keeps_the_picks_their_seating_and_the_lead() {
     let mut ws = common::connect(restarted, &campaign_id).await;
     let (_, view, _) = recv_lobby(&mut ws).await;
     assert_eq!(
-        seating(&view),
+        picks(&view),
         [
             (roland_banks::CODE, tal),
             (agnes_baker::CODE, tal),
             (wendy_adams::CODE, sam)
         ]
     );
-    assert_eq!(lead(&view), Some(roland_banks::CODE));
 }

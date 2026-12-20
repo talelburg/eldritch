@@ -1,10 +1,11 @@
 //! What the room registry loads from: [`StoredGames`] reads what the database
-//! holds under a campaign id, its lobby or its current game, and builds its
-//! room.
+//! holds under a campaign id, its lobby, its campaign page or its current
+//! game, and builds its room.
 
 use std::sync::Arc;
 
 use game_core::engine::Registries;
+use protocol::campaign_page::CampaignPage;
 use protocol::lobby::Lobby;
 use protocol::{AccountId, CampaignId};
 use scenarios::campaign::Campaign;
@@ -17,7 +18,8 @@ use crate::session::{GameSession, SessionError, StoredGame};
 use crate::Campaigns;
 
 /// The production [`Loader`]: a campaign's room is loaded from its stored
-/// lobby, or from its current game, read from `db` and rebuilt against
+/// lobby or campaign page, or from its current game, read from `db` and
+/// rebuilt against
 /// `registries`. Which campaign a stored one plays is looked up in
 /// `campaigns`.
 pub(crate) struct StoredGames {
@@ -26,8 +28,8 @@ pub(crate) struct StoredGames {
     campaigns: Campaigns,
 }
 
-/// What is stored under a campaign id: which campaign it plays, and its lobby
-/// or its current game.
+/// What is stored under a campaign id: which campaign it plays, and its lobby,
+/// its campaign page or its current game.
 pub(crate) struct Stored {
     campaign_id: CampaignId,
     campaign: Campaign,
@@ -35,10 +37,12 @@ pub(crate) struct Stored {
     stage: StoredStage,
 }
 
-/// A stored campaign's lobby or its current game.
+/// A stored campaign's lobby, its campaign page or its current game.
 enum StoredStage {
     /// Its lobby, read whole.
     Lobby(Lobby),
+    /// Its campaign page, read whole. Boxed: the record dwarfs a lobby.
+    CampaignPage(Box<CampaignPage>),
     /// Its current game's rows, to rebuild.
     Game(StoredGame),
 }
@@ -48,12 +52,14 @@ impl Loader for StoredGames {
     type Room = GameRoom;
 
     /// The campaign's row is read first: it names the current game, if there
-    /// is one.
+    /// is one, and holds the campaign record from Begin campaign.
     ///
     /// # Errors
     ///
     /// [`SessionError::UnknownCampaign`] if the campaign it plays isn't one
-    /// this build knows; [`SessionError::Db`] if a query fails.
+    /// this build knows; [`SessionError::RecordFormat`] or
+    /// [`SessionError::Serde`] if its record can't be read;
+    /// [`SessionError::Db`] if a query fails.
     async fn read(&self, campaign_id: &CampaignId) -> Result<Option<Stored>, SessionError> {
         let Some(row) = campaign::read(&self.db, campaign_id).await? else {
             return Ok(None);
@@ -62,15 +68,25 @@ impl Loader for StoredGames {
             .campaigns
             .find(&row.campaign)
             .ok_or_else(|| SessionError::UnknownCampaign(row.campaign.clone()))?;
-        let stage = match &row.current_game {
+        let stage = match (&row.current_game, &row.record) {
             // The campaign's row references its current game's, so it is
             // there.
-            Some(game_id) => StoredStage::Game(
+            (Some(game_id), _) => StoredStage::Game(
                 GameSession::read(&self.db, game_id)
                     .await?
                     .ok_or(sqlx::Error::RowNotFound)?,
             ),
-            None => StoredStage::Lobby(
+            (None, Some(record)) => StoredStage::CampaignPage(Box::new(
+                campaign::campaign_page(
+                    &self.db,
+                    campaign_id,
+                    campaign::first_scenario(&campaign),
+                    row.creator,
+                    record.read()?,
+                )
+                .await?,
+            )),
+            (None, None) => StoredStage::Lobby(
                 campaign::lobby(
                     &self.db,
                     campaign_id,
@@ -109,6 +125,7 @@ impl Loader for StoredGames {
                 }
             }
             StoredStage::Lobby(lobby) => RoomGame::Lobby(lobby),
+            StoredStage::CampaignPage(page) => RoomGame::CampaignPage(page),
         };
         Ok(GameRoom::new(
             stored.campaign_id,
@@ -122,7 +139,8 @@ impl Loader for StoredGames {
     }
 }
 
-/// The server's campaigns' rooms, loaded from their stored lobbies and games.
+/// The server's campaigns' rooms, loaded from their stored lobbies, campaign
+/// pages and games.
 pub(crate) type Rooms = Arc<RoomRegistry<StoredGames>>;
 
 /// Build an empty room registry for [`AppState`](crate::AppState), loading from

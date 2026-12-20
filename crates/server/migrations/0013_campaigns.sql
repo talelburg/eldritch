@@ -27,10 +27,18 @@ CREATE TABLE campaigns (
     campaign     TEXT NOT NULL,
     creator      INTEGER NOT NULL REFERENCES accounts (account_id),
     -- The lead investigator's card code: one of the campaign's investigators,
-    -- or NULL while it has none.
+    -- or NULL in the lobby. Begin campaign sets it to the first.
     lead         TEXT,
-    -- The game being played, or NULL in the lobby. A game is the current one
-    -- from the Start that created it.
+    -- JSON of the campaign record, written at Begin campaign: NULL exactly
+    -- while the campaign is in its lobby. Read it in Rust. Start copies it
+    -- into the game's creation inputs.
+    record       TEXT,
+    -- Bumped whenever the record's shape changes, as games.format_version is
+    -- for a game's inputs. Only the current version loads. NULL with the
+    -- record.
+    record_format INTEGER,
+    -- The game being played, or NULL in the lobby and on the campaign page. A
+    -- game is the current one from the Start that created it.
     current_game TEXT REFERENCES games (game_id),
     -- unix millis. The campaign's last activity until a game is started.
     created_at   INTEGER NOT NULL
@@ -51,7 +59,9 @@ CREATE TABLE campaign_members (
 -- investigator"). `holder` is the member who answers for it: the one who took
 -- it, until a reassignment during a game hands it to another, and this row is
 -- the only place that is stored. `position` is its place in the seating, from
--- 0. `weakness` is how its default deck meets "1 random basic weakness":
+-- 0: in the lobby, the order the investigators were taken, which Begin
+-- campaign keeps and the creator then orders. `weakness` is how its default
+-- deck meets "1 random basic weakness":
 -- 'fixed' (a new investigator's) or 'random'.
 
 CREATE TABLE campaign_investigators (

@@ -21,6 +21,7 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use serde::{Deserialize, Serialize};
 
+pub mod campaign_page;
 pub mod card_area;
 pub mod event_log;
 pub mod live;
@@ -28,6 +29,7 @@ pub mod lobby;
 pub mod logged_answer;
 pub mod permission;
 
+use crate::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use crate::event_log::{Answered, LogBatch};
 use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
@@ -87,22 +89,28 @@ pub enum ClientMessage {
         /// The fixed weakness, or a random one.
         choice: WeaknessChoice,
     },
-    /// The creator moves an investigator one position along the lobby's
-    /// seating: [`Lobby::move_in_seating`](lobby::Lobby::move_in_seating).
+    /// The creator begins the campaign in its lobby:
+    /// [`Lobby::begin`](lobby::Lobby::begin). Every connected member is then
+    /// sent the [`ServerMessage::CampaignPage`].
+    BeginCampaign,
+    /// The creator moves an investigator one position along the campaign
+    /// page's seating:
+    /// [`CampaignPage::move_in_seating`](campaign_page::CampaignPage::move_in_seating).
     MoveInSeating {
-        /// The picked investigator's card code.
+        /// The investigator's card code.
         investigator: CardCode,
         /// Which way they move.
         direction: Direction,
     },
-    /// The creator makes a pick the lead investigator:
-    /// [`Lobby::set_lead`](lobby::Lobby::set_lead).
+    /// The creator makes an investigator the lead on the campaign page:
+    /// [`CampaignPage::set_lead`](campaign_page::CampaignPage::set_lead).
     SetLead {
-        /// The picked investigator's card code.
+        /// The investigator's card code.
         investigator: CardCode,
     },
-    /// Start the game in the lobby: [`Lobby::start`](lobby::Lobby::start).
-    /// Every connected member is then sent a `Hello`.
+    /// Start the next scenario from the campaign page:
+    /// [`CampaignPage::start`](campaign_page::CampaignPage::start). Every
+    /// connected member is then sent a `Hello`.
     Start,
     /// Leave the lobby: [`Lobby::leave`](lobby::Lobby::leave). Every socket
     /// of the sender's to the game is then closed with
@@ -171,8 +179,8 @@ pub enum ServerMessage {
         /// the log a connection that saw every `Applied` shows.
         log: Vec<LogBatch>,
     },
-    /// The whole lobby: the first message on a socket to a game still in its
-    /// lobby, and sent again to every connection after each change to it.
+    /// The whole lobby: the first message on a socket to a campaign still in
+    /// its lobby, and sent again to every connection after each change to it.
     Lobby {
         /// The server's [`build_id`], read first as `Hello`'s is: the
         /// `"lobby"` tag and this `"build"` key keep their names in every
@@ -191,6 +199,28 @@ pub enum ServerMessage {
     LobbyRefused {
         /// Why it was refused.
         reason: LobbyRefusal,
+    },
+    /// The whole campaign page: the first message on a socket to a campaign
+    /// between Begin campaign and Start, and sent again to every connection
+    /// on Begin campaign and after each change to the page.
+    CampaignPage {
+        /// The server's [`build_id`], read first as `Hello`'s is: the
+        /// `"campaign_page"` tag and this `"build"` key keep their names in
+        /// every build.
+        build: String,
+        /// The account this connection is signed in as.
+        you: AccountId,
+        /// The page as every member sees it.
+        view: CampaignPageView,
+        /// Whether opening this connection is what made `you` a member. Set
+        /// only on the first `CampaignPage` sent to that connection.
+        joined: bool,
+    },
+    /// Sent only to the connection whose campaign page command was refused,
+    /// never broadcast to the room. The page is unchanged.
+    CampaignPageRefused {
+        /// Why it was refused.
+        reason: CampaignPageRefusal,
     },
     /// Broadcast to every connection of a game after an accepted action.
     Applied(Applied),
@@ -531,11 +561,12 @@ pub struct CreateCampaignResponse {
 pub struct GameEntry {
     /// The campaign's id, which its link names.
     pub campaign_id: CampaignId,
-    /// The scenario it plays.
+    /// The scenario it plays, or plays next.
     pub scenario_id: ScenarioId,
     /// The account that created it.
     pub creator: AccountId,
-    /// Its investigators in seating order, each with its holder.
+    /// Its investigators in seating order, each with its holder: in a lobby,
+    /// its picks in the order they were taken.
     pub investigators: Vec<EntryInvestigator>,
     /// The display name of every account the entry mentions: its creator and
     /// each investigator's holder, once each.
@@ -548,8 +579,8 @@ pub struct GameEntry {
 
 impl GameEntry {
     /// The entry for the lobby `view` of the campaign `campaign_id`, created
-    /// at `created_at` (unix millis): its picks are its investigators, and
-    /// nothing has happened in it since it was created.
+    /// at `created_at` (unix millis): its picks are its investigators, none
+    /// leading yet, and nothing has happened in it since it was created.
     #[must_use]
     pub fn of_lobby(campaign_id: CampaignId, view: &LobbyView, created_at: i64) -> Self {
         let investigators: Vec<EntryInvestigator> = view
@@ -558,7 +589,7 @@ impl GameEntry {
             .map(|pick| EntryInvestigator {
                 investigator: pick.investigator.clone(),
                 holder: Some(pick.account),
-                lead: view.lead.as_ref() == Some(&pick.investigator),
+                lead: false,
             })
             .collect();
         let names = mentioned_names(view.creator, &investigators, &[], &view.members);
@@ -570,6 +601,36 @@ impl GameEntry {
             names,
             last_activity: created_at,
             state: GameEntryState::Lobby,
+        }
+    }
+
+    /// The entry for the campaign page `view` of the campaign `campaign_id`,
+    /// created at `created_at` (unix millis): its investigators in seating
+    /// order, and its next scenario. No game has moved since it was created.
+    #[must_use]
+    pub fn of_campaign_page(
+        campaign_id: CampaignId,
+        view: &CampaignPageView,
+        created_at: i64,
+    ) -> Self {
+        let investigators: Vec<EntryInvestigator> = view
+            .investigators
+            .iter()
+            .map(|seated| EntryInvestigator {
+                investigator: seated.investigator.clone(),
+                holder: Some(seated.holder),
+                lead: view.lead == seated.investigator,
+            })
+            .collect();
+        let names = mentioned_names(view.creator, &investigators, &[], &view.members);
+        Self {
+            campaign_id,
+            scenario_id: view.scenario_id.clone(),
+            creator: view.creator,
+            investigators,
+            names,
+            last_activity: created_at,
+            state: GameEntryState::BetweenScenarios,
         }
     }
 
@@ -675,8 +736,11 @@ pub struct EntryInvestigator {
 /// Where a [`GameEntry`]'s game stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEntryState {
-    /// In its lobby, waiting for its creator to press Start.
+    /// In its lobby, waiting for its creator to press Begin campaign.
     Lobby,
+    /// On its campaign page, between Begin campaign and Start: its next
+    /// scenario is the entry's.
+    BetweenScenarios,
     /// Started, and loaded by this build: who it waits on, summarised for the
     /// account listing it.
     Live(LiveSummary),
@@ -1114,6 +1178,47 @@ mod tests {
         } = back
         else {
             panic!("expected Lobby, got {back:?}");
+        };
+        assert_eq!((you, v, joined), (AccountId(2), view, true));
+    }
+
+    #[test]
+    fn a_campaign_page_round_trips_through_json_under_its_stable_tag() {
+        let view = CampaignPageView {
+            scenario_id: ScenarioId::new("the-gathering"),
+            creator: AccountId(1),
+            members: vec![Member {
+                account: AccountId(1),
+                display_name: "Tal".to_string(),
+            }],
+            investigators: vec![campaign_page::CampaignInvestigator {
+                investigator: CardCode::new("01001"),
+                holder: AccountId(1),
+                weakness: WeaknessChoice::Fixed,
+            }],
+            lead: CardCode::new("01001"),
+        };
+        let msg = ServerMessage::CampaignPage {
+            build: "a1b2c3".to_string(),
+            you: AccountId(2),
+            view: view.clone(),
+            joined: true,
+        };
+
+        let json = serde_json::to_string(&msg).expect("serialize");
+        assert!(
+            json.starts_with(r#"{"campaign_page":{"build":"a1b2c3""#),
+            "the tag and the build key a client of any build reads: {json}"
+        );
+        let back: ServerMessage = serde_json::from_str(&json).expect("deserialize");
+        let ServerMessage::CampaignPage {
+            you,
+            view: v,
+            joined,
+            ..
+        } = back
+        else {
+            panic!("expected CampaignPage, got {back:?}");
         };
         assert_eq!((you, v, joined), (AccountId(2), view, true));
     }

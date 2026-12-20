@@ -15,6 +15,7 @@ use axum::response::{IntoResponse as _, Response};
 use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt as _, StreamExt as _};
+use protocol::campaign_page::CampaignPageRefusal;
 use protocol::live::Refused;
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
@@ -60,8 +61,8 @@ const MAX_INBOUND_SIZE: usize = 64 * 1024;
 ///
 /// An unknown campaign id is closed with [`CLOSE_GAME_NOT_FOUND`] and a
 /// campaign whose game is unresumable with [`CLOSE_UNRESUMABLE`], the same
-/// way. Any other id, in its lobby or with a game, makes the account a member
-/// of the campaign.
+/// way. Any other id, at any stage, makes the account a member of the
+/// campaign.
 ///
 /// Before any of that, an upgrade opened by a page from another origin than
 /// the public one is refused with a bare `403`, and never upgraded: the
@@ -344,6 +345,7 @@ fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
         RoomEvent::Lobby(view) | RoomEvent::Departed { view, .. } => {
             room::lobby_message(account, (*view).clone(), false)
         }
+        RoomEvent::CampaignPage(view) => room::page_message(account, (*view).clone(), false),
     };
     Outbound::Send(Box::new(message))
 }
@@ -451,14 +453,17 @@ enum Disposition {
 /// Apply one inbound frame from a connection signed in as `account` to
 /// `room`, the campaign `campaign_id`'s. An accepted action's commit is
 /// broadcast to the whole room (returning `None` here — the sender receives its `Applied`
-/// via its own subscription), and so is an accepted lobby command's lobby;
-/// rejections, lobby refusals and malformed frames reply to the sender only.
+/// via its own subscription), and so is an accepted lobby or campaign page
+/// command's lobby or page; rejections, refusals and malformed frames reply to
+/// the sender only.
 ///
 /// Each lobby command is one arm, mapping it to its
 /// [`Lobby`](protocol::lobby::Lobby) function through
-/// [`GameRoom::change_lobby`]. An accepted command's lobby is broadcast to the
-/// whole room, the sender's connection included, so nothing is replied; a
-/// refusal goes to the sender only.
+/// [`GameRoom::change_lobby`], and each campaign page command to its
+/// [`CampaignPage`](protocol::campaign_page::CampaignPage) function through
+/// [`GameRoom::change_page`]. An accepted command's lobby or page is
+/// broadcast to the whole room, the sender's connection included, so nothing
+/// is replied; a refusal goes to the sender only.
 async fn handle_client_message(
     room: &GameRoom,
     campaign_id: &CampaignId,
@@ -504,7 +509,8 @@ async fn handle_client_message(
                 .await
                 .err()
                 .map(lobby_refused),
-            Ok(ClientMessage::Start) => room.start(account).await.err().map(lobby_refused),
+            Ok(ClientMessage::BeginCampaign) => room.begin(account).await.err().map(lobby_refused),
+            Ok(ClientMessage::Start) => room.start(account).await.err().map(page_refused),
             Ok(ClientMessage::Reassign { investigator, to }) => room
                 .reassign(account, investigator, to)
                 .await
@@ -522,15 +528,15 @@ async fn handle_client_message(
                 investigator,
                 direction,
             }) => room
-                .change_lobby(|lobby| lobby.move_in_seating(account, &investigator, direction))
+                .change_page(|page| page.move_in_seating(account, &investigator, direction))
                 .await
                 .err()
-                .map(lobby_refused),
+                .map(page_refused),
             Ok(ClientMessage::SetLead { investigator }) => room
-                .change_lobby(|lobby| lobby.set_lead(account, &investigator))
+                .change_page(|page| page.set_lead(account, &investigator))
                 .await
                 .err()
-                .map(lobby_refused),
+                .map(page_refused),
             // Accepted, the departing account's own connections close, this
             // one among them, through the room's `Departed`.
             Ok(ClientMessage::Leave) => room
@@ -557,6 +563,12 @@ async fn handle_client_message(
 /// The reply refusing a lobby command for `reason`, to its sender alone.
 fn lobby_refused(reason: LobbyRefusal) -> Disposition {
     Disposition::Reply(Box::new(ServerMessage::LobbyRefused { reason }))
+}
+
+/// The reply refusing a campaign page command for `reason`, to its sender
+/// alone.
+fn page_refused(reason: CampaignPageRefusal) -> Disposition {
+    Disposition::Reply(Box::new(ServerMessage::CampaignPageRefused { reason }))
 }
 
 /// The refusal a client is sent for an answer

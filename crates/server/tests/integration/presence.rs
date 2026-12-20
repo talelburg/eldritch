@@ -12,8 +12,8 @@ use tokio::time::{self, Instant};
 
 use crate::common::{self, Client, OTHER_ACCOUNT};
 use crate::lobby::{
-    assert_still_open, daisy_roland_agnes, keep_opening_hand, keep_opening_hand_at,
-    started_by_tal_and_sam, tal_and_sam_at_the_gathering,
+    assert_still_open, begin_seen_by_both, daisy_roland_agnes, keep_opening_hand,
+    keep_opening_hand_at, started_by_tal_and_sam, tal_and_sam_at_the_gathering,
 };
 use crate::ws::SHORT_SILENCE;
 
@@ -76,9 +76,10 @@ async fn next_presence_pinging(ws: &mut Client) -> BTreeSet<AccountId> {
 }
 
 #[tokio::test]
-async fn the_first_hello_after_start_names_the_accounts_connected_to_the_lobby_online() {
+async fn the_first_hello_after_start_names_the_accounts_connected_to_the_campaign_page_online() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     daisy_roland_agnes(&mut members).await;
+    begin_seen_by_both(&mut members).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
 

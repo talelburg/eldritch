@@ -22,7 +22,7 @@ use game_core::engine::{EngineOutcome, Registries, SetupCx};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{CampaignRecord, InvestigatorId};
 use game_core::test_support;
-use protocol::lobby::Start;
+use protocol::campaign_page::Start;
 use protocol::{AccountId, Assignment, CampaignId, ClientMessage, GameId, ServerMessage};
 use reqwest::redirect::Policy;
 use reqwest::{Client as HttpClient, RequestBuilder, Response};

@@ -3,7 +3,8 @@
 //!
 //! [`check`] takes what is known of the campaign (a [`Standing`]), the account
 //! sending and the [`Command`], and returns `Ok` or the exact refusal. The
-//! server reaches it through [`Lobby`](crate::lobby::Lobby)'s commands and
+//! server reaches it through [`Lobby`](crate::lobby::Lobby)'s and
+//! [`CampaignPage`](crate::campaign_page::CampaignPage)'s commands and
 //! [`LiveGame::reassign`](crate::live::LiveGame::reassign), which refuse by it
 //! before changing anything, so a command is refused whatever the client
 //! offered. The client asks it which controls to offer: a refusal's
@@ -18,6 +19,7 @@ use card_dsl::card_data::CardCode;
 use cards::decks;
 use game_core::state::investigator::InvestigatorId;
 
+use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
 use crate::lobby::{Direction, LobbyRefusal, Member, Pick, MAX_PICKS};
 use crate::{AccountId, Assignment, ReassignRefusal};
 
@@ -36,10 +38,16 @@ pub struct Standing<'a> {
 /// The stage of a [`Standing`]'s campaign, with what the check reads of it.
 #[derive(Debug, Clone, Copy)]
 pub enum Stage<'a> {
-    /// In its lobby, with these picks in seating order.
+    /// In its lobby, with these picks in the order they were taken.
     Lobby {
-        /// The picks, the first in position 1.
+        /// The picks.
         picks: &'a [Pick],
+    },
+    /// Between Begin campaign and Start, on its campaign page, with these
+    /// investigators in seating order.
+    CampaignPage {
+        /// The investigators, the first in position 1.
+        investigators: &'a [CampaignInvestigator],
     },
     /// Playing a game.
     Playing {
@@ -58,6 +66,8 @@ pub enum Stage<'a> {
 pub enum Command<'a> {
     /// A command to the campaign's lobby.
     Lobby(LobbyCommand<'a>),
+    /// A command to the campaign's page.
+    CampaignPage(CampaignPageCommand<'a>),
     /// Reassign `investigator` to the member `to` in the game being played.
     Reassign {
         /// The investigator who changes hands.
@@ -77,16 +87,25 @@ pub enum LobbyCommand<'a> {
     GiveUp(&'a CardCode),
     /// Set the weakness choice of the sender's pick of the investigator.
     SetWeakness(&'a CardCode),
-    /// Move the investigator one position along the seating.
-    MoveInSeating(&'a CardCode, Direction),
-    /// Make the investigator the lead.
-    SetLead(&'a CardCode),
-    /// Start the game.
-    Start,
+    /// Begin the campaign.
+    BeginCampaign,
     /// The sender leaves.
     Leave,
     /// Remove the member.
     Remove(AccountId),
+}
+
+/// A command to a campaign's page, each the
+/// [`CampaignPage`](crate::campaign_page::CampaignPage) function of the same
+/// name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CampaignPageCommand<'a> {
+    /// Move the investigator one position along the seating.
+    MoveInSeating(&'a CardCode, Direction),
+    /// Make the investigator the lead.
+    SetLead(&'a CardCode),
+    /// Start the next scenario.
+    Start,
 }
 
 /// Why [`check`] or [`delete`] refused a command, as its sender is told.
@@ -95,11 +114,14 @@ pub enum Refused {
     /// A lobby command's refusal, which the server sends as
     /// [`ServerMessage::LobbyRefused`](crate::ServerMessage::LobbyRefused).
     Lobby(LobbyRefusal),
+    /// A campaign page command's refusal, which the server sends as
+    /// [`ServerMessage::CampaignPageRefused`](crate::ServerMessage::CampaignPageRefused).
+    CampaignPage(CampaignPageRefusal),
     /// A reassignment's refusal, which the server sends as
     /// [`Refusal::Reassign`](crate::Refusal::Reassign).
     Reassign(ReassignRefusal),
-    /// A reassignment sent to a campaign still in its lobby, which the server
-    /// sends as [`Refusal::NotStarted`](crate::Refusal::NotStarted).
+    /// A reassignment sent to a campaign with no game being played, which the
+    /// server sends as [`Refusal::NotStarted`](crate::Refusal::NotStarted).
     NotStarted,
     /// A delete from anyone but the campaign's creator.
     NotCreator,
@@ -123,6 +145,7 @@ impl Refused {
     pub fn kind(&self) -> RefusalKind {
         match self {
             Self::Lobby(refusal) => refusal.kind(),
+            Self::CampaignPage(refusal) => refusal.kind(),
             Self::Reassign(refusal) => refusal.kind(),
             Self::NotStarted => RefusalKind::NotNow,
             Self::NotCreator => RefusalKind::NotYours,
@@ -138,24 +161,48 @@ impl Refused {
 /// # Errors
 ///
 /// The exact refusal: a lobby command's in [`Refused::Lobby`], including
-/// [`LobbyRefusal::Started`] once the campaign is playing, and a
-/// reassignment's in [`Refused::Reassign`], or [`Refused::NotStarted`] in the
-/// lobby.
+/// [`LobbyRefusal::Begun`] once the campaign has begun; a campaign page
+/// command's in [`Refused::CampaignPage`], including
+/// [`CampaignPageRefusal::NotBegun`] in the lobby and
+/// [`CampaignPageRefusal::Started`] once a game is being played; and a
+/// reassignment's in [`Refused::Reassign`], or [`Refused::NotStarted`] with no
+/// game being played.
 pub fn check(
     standing: Standing<'_>,
     account: AccountId,
     command: Command<'_>,
 ) -> Result<(), Refused> {
+    let member = is_member(standing.members, account);
     match (command, standing.stage) {
         (Command::Lobby(command), Stage::Lobby { picks }) => {
             lobby(standing.creator, standing.members, picks, account, command)
                 .map_err(Refused::Lobby)
         }
-        (Command::Lobby(_), Stage::Playing { .. }) => {
-            Err(Refused::Lobby(if is_member(standing.members, account) {
-                LobbyRefusal::Started
+        (Command::Lobby(_), Stage::CampaignPage { .. } | Stage::Playing { .. }) => {
+            Err(Refused::Lobby(if member {
+                LobbyRefusal::Begun
             } else {
                 LobbyRefusal::SenderNotAMember
+            }))
+        }
+        (Command::CampaignPage(command), Stage::CampaignPage { investigators }) => campaign_page(
+            standing.creator,
+            standing.members,
+            investigators,
+            account,
+            command,
+        )
+        .map_err(Refused::CampaignPage),
+        (Command::CampaignPage(_), Stage::Lobby { .. }) => Err(Refused::CampaignPage(if member {
+            CampaignPageRefusal::NotBegun
+        } else {
+            CampaignPageRefusal::SenderNotAMember
+        })),
+        (Command::CampaignPage(_), Stage::Playing { .. }) => {
+            Err(Refused::CampaignPage(if member {
+                CampaignPageRefusal::Started
+            } else {
+                CampaignPageRefusal::SenderNotAMember
             }))
         }
         (
@@ -174,8 +221,8 @@ pub fn check(
             to,
         )
         .map_err(Refused::Reassign),
-        (Command::Reassign { .. }, Stage::Lobby { .. }) => {
-            if is_member(standing.members, account) {
+        (Command::Reassign { .. }, Stage::Lobby { .. } | Stage::CampaignPage { .. }) => {
+            if member {
                 Err(Refused::NotStarted)
             } else {
                 Err(Refused::Reassign(ReassignRefusal::SenderNotAMember))
@@ -217,14 +264,6 @@ pub(crate) fn lobby(
             Err(LobbyRefusal::NotCreator)
         }
     };
-    let position = |investigator: &CardCode| {
-        picks
-            .iter()
-            .position(|pick| pick.investigator == *investigator)
-            .ok_or_else(|| LobbyRefusal::NotPicked {
-                investigator: investigator.clone(),
-            })
-    };
     let own_pick = |investigator: &CardCode| {
         if picks
             .iter()
@@ -261,26 +300,7 @@ pub(crate) fn lobby(
         LobbyCommand::GiveUp(investigator) | LobbyCommand::SetWeakness(investigator) => {
             own_pick(investigator)
         }
-        LobbyCommand::MoveInSeating(investigator, direction) => {
-            creator_only()?;
-            let position = position(investigator)?;
-            let has_neighbour = match direction {
-                Direction::Earlier => position > 0,
-                Direction::Later => position + 1 < picks.len(),
-            };
-            if has_neighbour {
-                Ok(())
-            } else {
-                Err(LobbyRefusal::NoNeighbour {
-                    investigator: investigator.clone(),
-                })
-            }
-        }
-        LobbyCommand::SetLead(investigator) => {
-            creator_only()?;
-            position(investigator).map(|_| ())
-        }
-        LobbyCommand::Start => {
+        LobbyCommand::BeginCampaign => {
             creator_only()?;
             if picks.is_empty() {
                 Err(LobbyRefusal::NoPicks)
@@ -289,7 +309,7 @@ pub(crate) fn lobby(
             }
         }
         // The creator never departs, so the lobby always has someone to
-        // order the seating and press Start.
+        // press Begin campaign.
         LobbyCommand::Leave => {
             if account == creator {
                 Err(LobbyRefusal::CreatorStays)
@@ -307,6 +327,49 @@ pub(crate) fn lobby(
                 Ok(())
             }
         }
+    }
+}
+
+/// [`check`] of a campaign page command, on a campaign created by `creator`,
+/// with `members` and `investigators` in seating order.
+pub(crate) fn campaign_page(
+    creator: AccountId,
+    members: &[Member],
+    investigators: &[CampaignInvestigator],
+    account: AccountId,
+    command: CampaignPageCommand<'_>,
+) -> Result<(), CampaignPageRefusal> {
+    if !is_member(members, account) {
+        return Err(CampaignPageRefusal::SenderNotAMember);
+    }
+    if account != creator {
+        return Err(CampaignPageRefusal::NotCreator);
+    }
+    let position = |investigator: &CardCode| {
+        investigators
+            .iter()
+            .position(|seated| seated.investigator == *investigator)
+            .ok_or_else(|| CampaignPageRefusal::NotSeated {
+                investigator: investigator.clone(),
+            })
+    };
+    match command {
+        CampaignPageCommand::MoveInSeating(investigator, direction) => {
+            let position = position(investigator)?;
+            let has_neighbour = match direction {
+                Direction::Earlier => position > 0,
+                Direction::Later => position + 1 < investigators.len(),
+            };
+            if has_neighbour {
+                Ok(())
+            } else {
+                Err(CampaignPageRefusal::NoNeighbour {
+                    investigator: investigator.clone(),
+                })
+            }
+        }
+        CampaignPageCommand::SetLead(investigator) => position(investigator).map(|_| ()),
+        CampaignPageCommand::Start => Ok(()),
     }
 }
 

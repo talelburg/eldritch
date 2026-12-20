@@ -23,9 +23,10 @@ use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::scenario::ScenarioId;
 use game_core::state::game_state::GameState;
 use game_core::state::{CampaignRecord, InvestigatorId};
+use protocol::campaign_page::Start;
 use protocol::event_log::{Answered, LogBatch};
 use protocol::live::{catch_panic, Committed, LiveGame, Refused};
-use protocol::lobby::{Member, Start};
+use protocol::lobby::Member;
 use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
 use protocol::{
     AccountId, Assignment, CampaignId, GameId, LogPosition, ReassignRefusal, ServerMessage,
@@ -62,6 +63,13 @@ pub enum SessionError {
     /// one tries again.
     #[error("unknown campaign: {0}")]
     UnknownCampaign(String),
+    /// A stored campaign record is in this format version, which this build
+    /// doesn't read
+    /// ([`RECORD_FORMAT_VERSION`](crate::campaign::RECORD_FORMAT_VERSION)).
+    /// Read like a row that doesn't parse: the load fails, and the next one
+    /// tries again.
+    #[error("campaign record stored in format version {0}, and this build reads only version {RECORD_FORMAT_VERSION}", RECORD_FORMAT_VERSION = campaign::RECORD_FORMAT_VERSION)]
+    RecordFormat(i64),
     /// The picks can't be seated at creation: the weakness pool holds too few
     /// cards for the random basic weaknesses they need, or the engine refused
     /// the roster ([`StartRefusal::Seating`]).
