@@ -822,8 +822,8 @@ pub enum Event {
     /// or last-investigator elimination), which arms a
     /// [`ScenarioEnd`](crate::state::Continuation::ScenarioEnd) frame; the
     /// engine then cancels the opportunities and framework steps still on the
-    /// continuation stack, runs the game-end Forced abilities (Cover Up 01007's
-    /// mental trauma), and only then pushes this event. So it can land on a
+    /// continuation stack, runs the game-end Forced abilities (such as Cover Up
+    /// 01007's mental trauma), and only then pushes this event. So it can land on a
     /// *later* apply than the latch — the interactive acknowledge of a game-end
     /// forced ability spans an apply boundary.
     ///

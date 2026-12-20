@@ -39,7 +39,8 @@
 //! scanned at elimination's step 0 (`glossary/Elimination.md`: *"Trigger any
 //! “when the game ends” abilities on each weakness the eliminated investigator
 //! owns that is in play. Then, remove those weaknesses from the game."*), which
-//! the second ruling asks for (same page): *"If "Skids" is eliminated (by being
+//! the card's second ruling asks for
+//! (<https://arkhamdb.com/card/01011>): *"If "Skids" is eliminated (by being
 //! defeated or taking a **resign** action) while Hospital Debts is in play,
 //! Hospital Debts' **Forced** effect triggers, as per the FAQ \[V1.0, section
 //! 'Rulebook errata', topic "Elimination"\]."* The weakness then leaves the
@@ -58,7 +59,7 @@ use game_core::card_registry::CardRecord;
 use game_core::engine::board::{self, MoveResourcesError};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::{GameState, InvestigatorId};
+use game_core::state::{CardInstanceId, GameState, InvestigatorId};
 
 /// `ArkhamDB` code for Hospital Debts.
 pub const CODE: CardCode = CardCode::from_static("01011");
@@ -131,12 +132,12 @@ fn move_resource(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     }
 }
 
-/// Who bears the Hospital Debts `ctx` resolves, while it has fewer than 6
-/// resources on it. "You" is the investigator whose threat area holds it
+/// Who bears the Hospital Debts `source`, while it has fewer than 6 resources on
+/// it. "You" is the investigator whose threat area holds it
 /// (`glossary/You_Your.md`: *"the investigator who has the card in his/her
 /// threat area"*), read from where the card is.
-fn unpaid_bearer(state: &GameState, ctx: &EvalContext) -> Option<InvestigatorId> {
-    let (card, placement) = board::find_instance(state, ctx.source_instance()?)?;
+fn unpaid_bearer(state: &GameState, source: CardInstanceId) -> Option<InvestigatorId> {
+    let (card, placement) = board::find_instance(state, source)?;
     if card.resources >= PAID_OFF {
         return None;
     }
@@ -145,14 +146,21 @@ fn unpaid_bearer(state: &GameState, ctx: &EvalContext) -> Option<InvestigatorId>
 
 /// *"if Hospital Debts has fewer than 6 resources on it"*.
 fn is_unpaid(state: &GameState, ctx: &EvalContext) -> bool {
-    unpaid_bearer(state, ctx).is_some()
+    ctx.source_instance()
+        .and_then(|source| unpaid_bearer(state, source))
+        .is_some()
 }
 
 /// *"You earn 2 fewer experience for this scenario."* The count is checked
 /// again, as Cover Up 01007's trauma does: eligibility is read when the Forced
 /// is collected, and one resolved before it could change the count.
 fn earn_fewer(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    if let Some(bearer) = unpaid_bearer(cx.state(), ctx) {
+    let Some(source) = ctx.source_instance() else {
+        return EngineOutcome::Rejected {
+            reason: "hospital_debts penalty: no source instance".into(),
+        };
+    };
+    if let Some(bearer) = unpaid_bearer(cx.state(), source) {
         cx.adjust_experience(bearer, -2);
     }
     EngineOutcome::Done

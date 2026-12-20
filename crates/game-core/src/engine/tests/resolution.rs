@@ -61,6 +61,8 @@ fn game_end_is_a_noop_without_a_game_end_ability_in_play() {
 
 /// A card whose `[fast]` ability has you earn 3 more experience.
 const PROBE: CardCode = CardCode::from_static("_probe_experience");
+/// [`PROBE`]'s native.
+const EARN_TAG: &str = "_probe_experience:earn";
 
 fn earn_three(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     cx.adjust_experience(ctx.controller, 3);
@@ -72,13 +74,9 @@ fn registries_with_probe() -> Registries {
     Registries {
         cards: MockRegistry::new()
             .with_abilities(PROBE, || {
-                vec![dsl::activated(
-                    0,
-                    vec![],
-                    dsl::native("_probe_experience:earn"),
-                )]
+                vec![dsl::activated(0, vec![], dsl::native(EARN_TAG))]
             })
-            .with_native_effect("_probe_experience:earn", earn_three)
+            .with_native_effect(EARN_TAG, earn_three)
             .build(),
         ..TEST_REGISTRIES
     }
@@ -106,7 +104,7 @@ fn a_cards_adjustment_made_during_the_game_is_counted_under_its_name() {
     assert_eq!(earned.total, 3);
 }
 
-/// An adjustment is named after a card, so an effect that no card originates
+/// A card's adjustment is named after it, so an effect that no card originates
 /// can't make one.
 #[test]
 #[should_panic(expected = "adjust_experience: the effect's origin must be a card")]
@@ -115,7 +113,7 @@ fn an_effect_no_card_originates_cannot_adjust_experience() {
         terminal_act_board(seat(1).clues(1))
             .with_registries(registries_with_probe())
             .session()
-            .resolve(INV, &dsl::native("_probe_experience:earn")),
+            .resolve(INV, &dsl::native(EARN_TAG)),
     );
 }
 
