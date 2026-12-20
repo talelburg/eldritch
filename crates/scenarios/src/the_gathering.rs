@@ -38,7 +38,7 @@ use cards::night_of_the_zealot_log::{
 };
 use game_core::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioModule, SymbolCtx};
-use game_core::state::ChaosToken;
+use game_core::state::{ChaosToken, InvestigatorId};
 
 /// The encounter-deck card codes for The Gathering, grouped by the six
 /// encounter sets the campaign guide gathers
@@ -228,9 +228,11 @@ pub fn setup(cx: &mut SetupCx) -> EngineOutcome {
 /// `data/campaign-guides/night-of-the-zealot/the_gathering.md`. `Rejected` for
 /// a resolution it doesn't print.
 ///
-/// TODO(#766): what the endings do beyond their notes: Resolution 1's mental
-/// trauma, Resolution 3's killed investigators, the experience, and Lita
-/// Chantler.
+/// The engine counts the victory display, so an ending lists only its bonuses.
+///
+/// TODO(#766): the rest of the endings: Resolution 1's mental trauma,
+/// Resolution 2's 1 experience for the lead, Resolution 3's killed
+/// investigators, and Lita Chantler.
 pub fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
     match ending {
         // "If no resolution was reached (each investigator resigned or was
@@ -238,10 +240,17 @@ pub fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcom
         ScenarioEnding::NoResolution => {
             cx.record_note(HOUSE_STANDING);
             cx.record_note(GHOUL_PRIEST_ALIVE);
+            everyone_earns_bonus_experience(cx);
         }
         ScenarioEnding::Resolution(printed) => match printed.number() {
-            1 => cx.record_note(HOUSE_BURNED),
-            2 => cx.record_note(HOUSE_STANDING),
+            1 => {
+                cx.record_note(HOUSE_BURNED);
+                everyone_earns_bonus_experience(cx);
+            }
+            2 => {
+                cx.record_note(HOUSE_STANDING);
+                everyone_earns_bonus_experience(cx);
+            }
             3 => {
                 cx.record_note(LITA_FORCED_TO_FIND_OTHERS);
                 cx.record_note(HOUSE_STANDING);
@@ -255,6 +264,16 @@ pub fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcom
         },
     }
     EngineOutcome::Done
+}
+
+/// *"Each investigator earns 2 bonus experience as he or she gains insight into
+/// the hidden world of the Mythos."* Everyone seated, resigned and defeated
+/// alike.
+fn everyone_earns_bonus_experience(cx: &mut ResolutionCx) {
+    let everyone: Vec<InvestigatorId> = cx.state().investigators.keys().copied().collect();
+    for investigator in everyone {
+        cx.adjust_experience(investigator, 2);
+    }
 }
 
 /// The [`ScenarioModule`] value for The Gathering.

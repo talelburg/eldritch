@@ -71,8 +71,9 @@
 //! **What each ending *means* is only partly modelled.** Both branches end the
 //! scenario at their printed point, and what follows is the scenario's
 //! resolution (`resolution` in `crates/scenarios/src/the_gathering.rs`), which
-//! records each ending's campaign notes. TODO(#766): the trauma and the Lita
-//! Chantler card R1 prints, and the experience.
+//! records each ending's campaign notes and gives its bonus experience.
+//! TODO(#766): the trauma and the Lita Chantler card R1 prints, and the lead's 1
+//! experience R2 prints.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;

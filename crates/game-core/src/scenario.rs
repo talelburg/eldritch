@@ -231,7 +231,8 @@ pub struct ScenarioModule {
     /// and call.
     pub setup: fn(&mut SetupCx) -> EngineOutcome,
     /// Carry out the ending the scenario reached, in the order its campaign
-    /// guide prints it: what the campaign log records, the trauma suffered.
+    /// guide prints it: what the campaign log records, the trauma suffered, the
+    /// experience beyond the victory display's, which the engine counts.
     ///
     /// Run once per game, as the scenario's last step: after the "when the
     /// game ends" abilities have resolved and the victory-point locations are

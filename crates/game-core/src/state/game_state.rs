@@ -246,7 +246,7 @@ pub struct GameState {
     /// and lets mandatory resolution finish. *Has the ending finished?* is the
     /// `ScenarioEnd` frame's question, not this field's: that frame leaves the
     /// stack once the scenario's resolution, and everything it raised, has
-    /// resolved. See
+    /// resolved and experience is counted. See
     /// `docs/adr/0004-a-latched-resolution-cancels-opportunities-not-resolutions.md`.
     pub ending: Option<ScenarioEnding>,
     /// The victory display (Rules Reference p.21): an out-of-play zone of

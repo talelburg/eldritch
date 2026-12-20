@@ -37,10 +37,11 @@
 //!
 //! TODO(#1062): the Forced experience clause, *"When the game ends, if
 //! Hospital Debts has fewer than 6 resources on it: You earn 2 fewer experience
-//! for this scenario."*, waits on campaign experience. Its second ruling — *"If
-//! "Skids" is eliminated (by being defeated or taking a **resign** action)
-//! while Hospital Debts is in play, Hospital Debts' **Forced** effect triggers,
-//! …"* — will follow Cover Up 01007's elimination path when it lands.
+//! for this scenario."*, waits on an exit that adjusts experience for a card.
+//! Its second ruling — *"If "Skids" is eliminated (by being defeated or taking a
+//! **resign** action) while Hospital Debts is in play, Hospital Debts'
+//! **Forced** effect triggers, …"* — will follow Cover Up 01007's elimination
+//! path when it lands.
 
 use card_dsl::dsl::{self, Ability, UsageLimit, UsagePeriod};
 use card_dsl::card_data::CardCode;

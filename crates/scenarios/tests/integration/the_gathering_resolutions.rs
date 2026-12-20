@@ -7,9 +7,11 @@
 //! (a controlled chaos bag, a minimal roster deck, seeded health/act state)
 //! are called out at their use sites.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{
-    ancient_evils, emergency_cache, parlor, roland_banks, theyre_getting_out, what_have_you_done,
+    ancient_evils, attic, daisy_walker, emergency_cache, parlor, roland_banks, theyre_getting_out,
+    what_have_you_done,
 };
 use cards::night_of_the_zealot_log::{
     GHOUL_PRIEST_ALIVE, HOUSE_BURNED, HOUSE_STANDING, LITA_FORCED_TO_FIND_OTHERS,
@@ -20,10 +22,11 @@ use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, Prom
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::{
-    CampaignNote, EliminationCause, GameState, GameStateBuilder, InvestigatorId, Phase, Status,
+    AdjustmentSource, CampaignNote, EliminationCause, ExperienceLine, GameState, GameStateBuilder,
+    InvestigatorId, Phase, Status,
 };
 use game_core::test_support::{
-    act, enemy, seat, seed_engagement, start_keeping_hands, terminal_code, TestSession,
+    act, enemy, location, seat, seed_engagement, start_keeping_hands, terminal_code, TestSession,
 };
 use game_core::{assert_event, assert_no_event};
 use scenarios::the_gathering;
@@ -58,6 +61,17 @@ fn assert_log_holds(state: &GameState, notes: &[CampaignNote]) {
     let logged: Vec<&CampaignNote> = logged.iter().map(|entry| &entry.note).collect();
     assert_eq!(logged, notes.iter().collect::<Vec<_>>());
 }
+
+/// The line for `code` in the victory display, worth its printed `victory`.
+fn victory_card(code: CardCode, victory: u8) -> ExperienceLine {
+    ExperienceLine::VictoryCard { code, victory }
+}
+
+/// The guide's *"Each investigator earns 2 bonus experience"*.
+const BONUS: ExperienceLine = ExperienceLine::Adjustment {
+    source: AdjustmentSource::Resolution,
+    amount: 2,
+};
 
 #[test]
 fn solo_roland_is_seated_in_the_study_ready_to_act() {
@@ -279,6 +293,11 @@ fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8, notes: &[Ca
         "act 01110's reverse reaches the campaign guide's (→R{expected})",
     );
     assert_log_holds(&result.state, notes);
+    assert_eq!(
+        result.state.scenario_result().experience()[&INV].lines,
+        [victory_card(codes::GHOUL_PRIEST, 2), BONUS],
+        "the Priest just defeated is counted",
+    );
 
     // Advancing act 3 reaches a resolution point, so the scenario ends
     // *during* the defeat that triggered it — and Roland Banks' "After you
@@ -619,6 +638,62 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
         "no stranded frames after the ending: {:?}",
         result.state.continuations,
     );
+}
+
+/// Roland's turn, beside Daisy, who has resigned. The Ghoul Priest is defeated,
+/// the Attic is cleared, and a terminal act whose reverse reaches Resolution
+/// `reached` is Roland's to advance.
+fn table_after_the_priest_and_the_attic(reached: u8) -> TestSession {
+    let mut state = GameStateBuilder::new()
+        .with_registries(scenarios::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card(roland_banks::CODE).clues(1))
+        .with_seat(seat(2).as_card(daisy_walker::CODE).status(Status::Resigned))
+        .with_location(location(1).as_card(attic::CODE))
+        .with_scenario_id(ScenarioId::new(the_gathering::ID))
+        .with_act_deck([act(terminal_code(reached), 1)])
+        .open_turn(INV)
+        .build();
+    state.victory_display.push(codes::GHOUL_PRIEST);
+    TestSession::new(state, scenarios::TEST_REGISTRIES)
+}
+
+/// The Ghoul Priest 01116 prints Victory 2 and the Attic 01113 Victory 1. Every
+/// ending counts both, for the one who resigned and the one who was defeated
+/// too, and every ending but Resolution 3 prints 2 bonus experience.
+#[test]
+fn every_ending_gives_everyone_the_victory_display_and_its_printed_bonus() {
+    let reach = |number| {
+        table_after_the_priest_and_the_attic(number)
+            .take(&TurnAction::AdvanceAct { investigator: INV })
+    };
+    // Roland prints 9 health. His defeat leaves nobody, and no resolution.
+    let nobody_left = table_after_the_priest_and_the_attic(1).take_damage(INV, 9);
+
+    let display = [
+        victory_card(codes::GHOUL_PRIEST, 2),
+        victory_card(attic::CODE, 1),
+    ];
+    let with_bonus = [display.as_slice(), &[BONUS]].concat();
+    let resolution = |number| ScenarioEnding::Resolution(ResolutionId::new(number));
+    for (session, ending, lines, total) in [
+        (reach(1), resolution(1), with_bonus.as_slice(), 5),
+        (reach(2), resolution(2), &with_bonus, 5),
+        (reach(3), resolution(3), &display, 3),
+        (nobody_left, ScenarioEnding::NoResolution, &with_bonus, 5),
+    ] {
+        let state = session.state();
+        assert_eq!(state.ending, Some(ending));
+        for (investigator, code) in [
+            (INV, roland_banks::CODE),
+            (InvestigatorId(2), daisy_walker::CODE),
+        ] {
+            let earned = &state.scenario_result().experience()[&investigator];
+            assert_eq!(earned.lines, lines, "{code} at {ending:?}");
+            assert_eq!(earned.total, total, "{code} at {ending:?}");
+            let recorded = &state.campaign_record().investigators()[&code];
+            assert_eq!(recorded.experience_earned, total, "{code} at {ending:?}");
+        }
+    }
 }
 
 /// The guide prints Resolutions 1 to 3. No card of The Gathering reaches a

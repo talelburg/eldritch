@@ -220,6 +220,10 @@ _Avoid_: "Turn order". The seating is not the order turns are taken in: the lead
 Everything a campaign carries from one scenario to the next: the **campaign log**, the chaos bag and the difficulty, and for each investigator their trauma, experience, earned cards, and whether they are alive, killed or insane. A game starts with it and changes it in place.
 _Avoid_: "Campaign log" for the whole. The log is the notes and the lists, one part of the record. Also avoid "campaign state", which reads as whether the campaign is in its lobby, being played or finished.
 
+**Scenario result**:
+What a finished scenario leaves beside the campaign record: its ending, what each investigator's experience was counted from, and any offers. In the engine the ending is `GameState::ending`, and `GameState::scenario_result` holds the rest without repeating it. It isn't part of the record, which carries only what goes from one scenario to the next.
+_Avoid_: The bare "result", which is a skill test's.
+
 **Campaign log**:
 What a campaign has recorded: notes, and named lists of cards. Night of the Zealot's lists are "Cultists We Interrogated" and "Cultists Who Got Away". An entry is the printed phrase, *"recorded as it appears, without alteration"* (`data/official-faq/Definitions_and_Terms.md`). A crossed-out note is kept and marked, and asking whether it is recorded answers no: *"the crossed-off note is ignored for the remainder of the campaign"* (the **Campaign guide**).
 _Avoid_: The bare "log", which already means the event log or the action log. Also avoid it for an investigator's trauma and experience: the printed sheet has boxes for them, but here they are kept per investigator, beside the log.
