@@ -1,0 +1,10 @@
+# No debug info in wasm builds. With full DWARF, web's headless test wasm is
+# about 550 MB, and wasm-bindgen-test-runner needs over 6 GB of memory to
+# process it, enough to OOM a 16 GB machine. Without debug info it is about
+# 40 MB and a full `wasm-pack test` run peaks near 1.5 GB. Scoped to the wasm
+# target, so native dev builds keep full debug info.
+#
+# An exported RUSTFLAGS replaces this table. CI and `scripts/ci-local.sh` both
+# export one, and both set CARGO_PROFILE_DEV_DEBUG=0, which does the same job.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "debuginfo=0"]
