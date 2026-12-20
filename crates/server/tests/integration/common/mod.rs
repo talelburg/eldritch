@@ -160,18 +160,25 @@ pub(crate) async fn start_game(
     creator: AccountId,
     start: Start,
 ) -> GameSession {
-    let new_game = GameSession::set_up(registries, GameId::new(game_id), start, new_record())
-        .unwrap_or_else(|error| panic!("set up {game_id}: {error}"));
-    store_game(pool, creator, new_game).await
+    let new_game = GameSession::set_up(
+        registries,
+        GameId::new(game_id),
+        start.clone(),
+        new_record(),
+    )
+    .unwrap_or_else(|error| panic!("set up {game_id}: {error}"));
+    store_game(pool, creator, &start, new_game).await
 }
 
-/// Store `new_game` as the current game of a [`TEST_CAMPAIGN`] `creator`
-/// created, under the game's own id string, in a transaction of its own, and
-/// return its live session at the mulligan prompt. The campaign's link is then
-/// the game's id.
+/// Store `new_game`, set up from `start`, as the current game of a
+/// [`TEST_CAMPAIGN`] `creator` created, under the game's own id string, in a
+/// transaction of its own, and return its live session at the mulligan prompt.
+/// The campaign's link is then the game's id, and its investigators are
+/// `start`'s, in its seating order, each held as `start`'s assignment says.
 pub(crate) async fn store_game(
     pool: &SqlitePool,
     creator: AccountId,
+    start: &Start,
     new_game: NewGame,
 ) -> GameSession {
     let game_id = new_game.game_id().as_str();
@@ -186,6 +193,23 @@ pub(crate) async fn store_game(
     .execute(&mut *tx)
     .await
     .expect("store the campaign");
+    for ((id, entry), position) in (1..).zip(&start.roster).zip(0_i64..) {
+        let holder = start
+            .assignment
+            .holder(InvestigatorId(id))
+            .unwrap_or_else(|| panic!("{game_id}'s Start gives investigator {id} no holder"));
+        sqlx::query(
+            "INSERT INTO campaign_investigators (campaign_id, investigator, holder, position) \
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(game_id)
+        .bind(entry.investigator.as_str())
+        .bind(holder.0)
+        .bind(position)
+        .execute(&mut *tx)
+        .await
+        .expect("store the campaign's investigator");
+    }
     new_game
         .store(&mut tx, &campaign_id)
         .await
@@ -199,7 +223,7 @@ pub(crate) async fn store_game(
     tx.commit().await.expect("commit the game");
     // Stored without a lobby, so no member row either: the first account to
     // open its link joins it.
-    new_game.into_session(pool.clone(), creator, Vec::new())
+    new_game.into_session(pool.clone(), campaign_id, creator, Vec::new())
 }
 
 /// Answer `session`'s live prompt with `response`, as the [`TEST_ACCOUNT`] for

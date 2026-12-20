@@ -6,11 +6,10 @@ use axum::http::StatusCode;
 use axum::Json;
 use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
-use game_core::state::InvestigatorId;
 use protocol::lobby::Member;
 use protocol::{
-    AccountId, Assignment, CampaignId, CreateCampaignRequest, CreateCampaignResponse,
-    EntryInvestigator, GameEntry, ListedGame, UnresumableSummary,
+    AccountId, CampaignId, CreateCampaignRequest, CreateCampaignResponse, EntryInvestigator,
+    GameEntry, ListedGame, UnresumableSummary,
 };
 use serde_json::Value;
 
@@ -203,7 +202,7 @@ async fn delete_unresumable(
 ///
 /// # Errors
 ///
-/// `500` if its members or its assignment can't be read.
+/// `500` if its campaign's members can't be read.
 async fn started_entry(
     state: &AppState,
     account: AccountId,
@@ -242,12 +241,12 @@ async fn started_entry(
 }
 
 /// The entry for the started game `game`, which this build can't replay for
-/// `reason`. Its investigators come from its stored inputs and assignment,
-/// so the row reads like any other.
+/// `reason`. Its investigators come from its stored inputs, each with the
+/// holder its campaign stores for it, so the row reads like any other.
 ///
 /// # Errors
 ///
-/// `500` if its members or its assignment can't be read.
+/// `500` if its campaign's members or holders can't be read.
 async fn unresumable_entry(
     state: &AppState,
     game: StartedGame,
@@ -256,11 +255,11 @@ async fn unresumable_entry(
     let members = campaign::named_members(&state.db, &game.campaign_id)
         .await
         .map_err(|error| auth::internal_error("reading a campaign's members", &error))?;
-    let assignment = store::load_assignment(&state.db, &game.game_id)
+    let holders = campaign::holders(&state.db, &game.campaign_id)
         .await
-        .map_err(|error| auth::internal_error("reading a game's assignment", &error))?;
+        .map_err(|error| auth::internal_error("reading a campaign's holders", &error))?;
     let inputs = ListedInputs::read(&game.inputs);
-    let investigators = inputs.investigators(&assignment);
+    let investigators = inputs.investigators(&holders);
     let summary = UnresumableSummary {
         reason: reason.cause(),
         logged_answers: game.logged_answers,
@@ -330,16 +329,18 @@ impl ListedInputs {
         }
     }
 
-    /// The investigators as an entry lists them, each held as `assignment`
-    /// says.
-    fn investigators(&self, assignment: &Assignment) -> Vec<EntryInvestigator> {
-        // Seating gives the entry at roster index `i` `InvestigatorId(i + 1)`.
-        (1..)
+    /// The investigators as an entry lists them, each held by the account
+    /// `holders` names for its card code.
+    fn investigators(&self, holders: &[(CardCode, AccountId)]) -> Vec<EntryInvestigator> {
+        (0..)
             .zip(&self.investigators)
-            .map(|(id, code)| EntryInvestigator {
+            .map(|(index, code)| EntryInvestigator {
                 investigator: code.clone(),
-                holder: assignment.holder(InvestigatorId(id)),
-                lead: self.lead == Some(u64::from(id) - 1),
+                holder: holders
+                    .iter()
+                    .find(|(held, _)| held == code)
+                    .map(|(_, holder)| *holder),
+                lead: self.lead == Some(index),
             })
             .collect()
     }

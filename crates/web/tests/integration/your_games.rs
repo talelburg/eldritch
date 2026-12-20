@@ -384,7 +384,6 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
             UnresumableCause::Start("unknown scenario: the-gathering".to_string()),
         ),
         stale("g-7", 3_000, UnresumableCause::Version),
-        stale("g-8", 2_000, UnresumableCause::NoAssignment),
     ]))
     .await;
 
@@ -399,14 +398,15 @@ async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
             "The start or setup now comes out differently",
             "The game no longer starts: unknown scenario: the-gathering",
             "Stored by an older version of the server",
-            "Stored by an older version of the server",
         ]
     );
 }
 
+/// An unresumable game's stored roster can seat investigators its campaign
+/// has none of, which no account holds.
 #[wasm_bindgen_test::wasm_bindgen_test]
 async fn an_unresumable_game_with_no_holders_still_lists_its_investigators() {
-    let mut entry = stale("g-old", 1_000, UnresumableCause::NoAssignment);
+    let mut entry = stale("g-old", 1_000, UnresumableCause::Version);
     for seat in &mut entry.investigators {
         seat.holder = None;
     }

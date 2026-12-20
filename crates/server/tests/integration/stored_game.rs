@@ -116,19 +116,20 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
         picked(roland_banks::CODE, WeaknessChoice::Fixed),
         picked(daisy_walker::CODE, WeaknessChoice::Random),
     ];
+    let start = Start {
+        scenario_id: ScenarioId::new(the_gathering::ID),
+        assignment: common::assign_all(creator, &roster),
+        roster,
+        lead: 0,
+    };
     let new_game = GameSession::set_up(
         server::REGISTRIES,
         GameId::new("campaign"),
-        Start {
-            scenario_id: ScenarioId::new(the_gathering::ID),
-            assignment: common::assign_all(creator, &roster),
-            roster,
-            lead: 0,
-        },
+        start.clone(),
         record.clone(),
     )
     .expect("the game is set up");
-    let session = common::store_game(&pool, creator, new_game).await;
+    let session = common::store_game(&pool, creator, &start, new_game).await;
 
     let loaded = GameSession::load(pool.clone(), server::REGISTRIES, &GameId::new("campaign"))
         .await
@@ -260,21 +261,25 @@ async fn a_current_game_whose_inputs_dont_parse_is_a_corrupt_row_not_unresumable
     assert!(matches!(loaded, Err(SessionError::Serde(_))));
 }
 
-/// Nothing falls back to the creator holding everyone (ADR 0024).
+/// The campaign's investigator is the one place its holder is stored, so a
+/// game seating one its campaign lacks is a corrupt row: nobody would answer
+/// for it, and nothing falls back to the creator.
 #[tokio::test]
-async fn a_stored_game_with_no_assignment_is_unresumable() {
+async fn a_game_seating_an_investigator_its_campaign_lacks_is_a_corrupt_row() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "no-assignment").await;
-    sqlx::query("DELETE FROM game_assignments WHERE game_id = ?")
-        .bind("no-assignment")
+    common::create_game(&pool, "unheld").await;
+    sqlx::query("DELETE FROM campaign_investigators WHERE campaign_id = 'unheld'")
         .execute(&pool)
         .await
-        .unwrap();
+        .expect("delete the campaign's investigator");
 
-    let reason = expect_unresumable(&pool, "no-assignment").await;
+    let loaded = GameSession::load(pool, common::REGISTRIES, &GameId::new("unheld")).await;
 
-    assert_eq!(reason, UnresumableReason::NoAssignment);
-    assert_eq!(common::stored_rows(&pool, "no-assignment").await, (1, 0));
+    assert!(
+        matches!(&loaded, Err(SessionError::NoHolder(code)) if code.as_str() == test_support::TEST_INV),
+        "{:?}",
+        loaded.err()
+    );
 }
 
 #[tokio::test]
@@ -349,22 +354,23 @@ async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
             test_support::roster_entry(roland_banks::CODE, vec![evidence::CODE, evidence::CODE])
                 .into(),
         ];
+    let start = Start {
+        scenario_id: ScenarioId::new(common::TEST_SCENARIO_ID),
+        assignment: common::assign_all(creator, &roster),
+        roster,
+        lead: 0,
+    };
     let new_game = GameSession::set_up(
         registries,
         GameId::new("evidence"),
-        Start {
-            scenario_id: ScenarioId::new(common::TEST_SCENARIO_ID),
-            assignment: common::assign_all(creator, &roster),
-            roster,
-            lead: 0,
-        },
+        start.clone(),
         CampaignRecord::new(
             Difficulty::Standard,
             ChaosBag::new([ChaosToken::Numeric(0)]),
         ),
     )
     .expect("the game is set up");
-    let mut session = common::store_game(&pool, creator, new_game).await;
+    let mut session = common::store_game(&pool, creator, &start, new_game).await;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
 

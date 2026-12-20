@@ -481,7 +481,12 @@ impl GameRoom {
             );
             LobbyRefusal::Failed
         })?;
-        let session = new_game.into_session(self.db.clone(), lobby.creator(), lobby.view().members);
+        let session = new_game.into_session(
+            self.db.clone(),
+            self.campaign_id.clone(),
+            lobby.creator(),
+            lobby.view().members,
+        );
         let live = Arc::new(session.live().clone());
         state.game = RoomGame::Live(Box::new(session));
         // Every account the lobby counted online is online in the started

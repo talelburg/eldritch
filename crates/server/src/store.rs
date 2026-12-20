@@ -1,16 +1,14 @@
-//! Started-game persistence: thin CRUD over the `games`, `game_assignments`
-//! and `actions` tables. JSON (de)serialization lives in [`crate::session`];
-//! this layer only moves strings and integers in and out of `SQLite`.
+//! Started-game persistence: thin CRUD over the `games` and `actions` tables.
+//! JSON (de)serialization lives in [`crate::session`]; this layer only moves
+//! strings and integers in and out of `SQLite`.
 
-use game_core::state::InvestigatorId;
-use protocol::{AccountId, Assignment, CampaignId, GameId};
+use protocol::{AccountId, CampaignId, GameId};
 use sqlx::{Error, SqliteConnection, SqlitePool};
 
 /// What a `games` row holds to rebuild its game: the creation inputs as
 /// one JSON value and the two parts of the record of what was decided from
-/// them. No serialized engine state (ADR 0022), and not who holds each
-/// investigator, which is stored beside it (ADR 0026), nor its creator, which
-/// is its campaign's (ADR 0026). The
+/// them. No serialized engine state (ADR 0022), and neither who holds each
+/// investigator nor its creator: both are its campaign's (ADR 0026). The
 /// row's `created_build` and `created_at` are written beside it, and
 /// [`started_games_of`] reads both back: `created_at` as a game's last activity
 /// before any answer is logged, and `created_build` as the build an unresumable
@@ -52,65 +50,6 @@ pub(crate) async fn insert_game(
     .execute(db)
     .await?;
     Ok(())
-}
-
-/// Insert a game's assignment, one row per investigator. The game's row must
-/// already be inserted.
-pub(crate) async fn insert_assignment(
-    db: &mut SqliteConnection,
-    game_id: &GameId,
-    assignment: &Assignment,
-) -> Result<(), Error> {
-    for (investigator, account) in assignment.iter() {
-        sqlx::query(
-            "INSERT INTO game_assignments (game_id, investigator, account_id) VALUES (?, ?, ?)",
-        )
-        .bind(game_id.as_str())
-        .bind(investigator.0)
-        .bind(account.0)
-        .execute(&mut *db)
-        .await?;
-    }
-    Ok(())
-}
-
-/// Store `account` as the holder of `investigator` in the game `game_id`,
-/// whose assignment row for them must already be inserted.
-pub(crate) async fn update_holder(
-    db: &SqlitePool,
-    game_id: &GameId,
-    investigator: InvestigatorId,
-    account: AccountId,
-) -> Result<(), Error> {
-    let updated = sqlx::query(
-        "UPDATE game_assignments SET account_id = ? WHERE game_id = ? AND investigator = ?",
-    )
-    .bind(account.0)
-    .bind(game_id.as_str())
-    .bind(investigator.0)
-    .execute(db)
-    .await?;
-    if updated.rows_affected() == 1 {
-        Ok(())
-    } else {
-        Err(Error::RowNotFound)
-    }
-}
-
-/// Fetch a game's assignment: empty if it has no assignment rows.
-pub(crate) async fn load_assignment(
-    db: &SqlitePool,
-    game_id: &GameId,
-) -> Result<Assignment, Error> {
-    let rows: Vec<(u32, i64)> =
-        sqlx::query_as("SELECT investigator, account_id FROM game_assignments WHERE game_id = ?")
-            .bind(game_id.as_str())
-            .fetch_all(db)
-            .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(investigator, account)| (InvestigatorId(investigator), AccountId(account)))
-        .collect())
 }
 
 /// What an `actions` row holds for replay: the logged answer and the RNG

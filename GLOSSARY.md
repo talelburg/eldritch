@@ -329,11 +329,11 @@ An account that has opened a campaign's link; the link is the invitation, and th
 _Avoid_: Reading membership as control. A member answers prompts only for investigators assigned to them.
 
 **Reassignment**:
-Moving an investigator, while the game is in progress, from the account that holds it to another member. The creator or the current holder does it, and it takes effect at once, so the new holder answers the prompt that is already waiting. It changes who answers, never what happens in the game. Leaving or being removed applies only in the lobby. After Start, an account steps away by reassigning its investigators and stays a member. **#1664 widens this** to a campaign between scenarios, by the same rule.
+Moving an investigator, while the game is in progress, from the account that holds it to another member. The creator or the current holder does it, and it takes effect at once, so the new holder answers the prompt that is already waiting. It changes who answers, never what happens in the game. The new holder is stored on the campaign's investigator, the one place a holder is stored (ADR 0026), so it outlives the game: the next game starts with it, and abandoning this one (#1665) doesn't undo it. Leaving or being removed applies only in the lobby. After Start, an account steps away by reassigning its investigators and stays a member. **#1664 widens this** to a campaign between scenarios, by the same rule.
 _Avoid_: Bare "reassign", which **Assign / Place** already uses for damage and horror. Always give it an investigator as its object: "reassign Wendy". Also avoid "transfer" and "kick".
 
 **Stored game**:
-What the server keeps of a game: its creation inputs, stored as one value (the scenario, the roster with complete decks, the lead, the RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged, the campaign record and the remaining weakness pool), and its action log, each logged answer carrying the option and prompt it answered. Beside them, but not among the creation inputs, it keeps the assignment: which account holds each investigator (ADR 0026), and the setup fingerprint it is checked against. Never its state. Loading starts the game again from the inputs and replays the log, which runs the scenario's setup where it ran before, checking each step.
+What the server keeps of a game: its creation inputs, stored as one value (the scenario, the roster with complete decks, the lead, the RNG seed, whether skill-test results, forced abilities and encounter draws wait to be acknowledged, the campaign record and the remaining weakness pool), and its action log, each logged answer carrying the option and prompt it answered. Beside them it keeps the setup fingerprint it is checked against. Not the assignment: who holds each investigator is stored on the campaign's investigator, and a loaded game's assignment is built from there (ADR 0026). Never its state. Loading starts the game again from the inputs and replays the log, which runs the scenario's setup where it ran before, checking each step.
 _Avoid_: "Save" or "snapshot" for it. A saved state is exactly what a stored game isn't, and **Snapshot** already names the vendored card data.
 
 **Live game**:
@@ -353,7 +353,7 @@ The record of what was decided before round 1, as card codes and counts, in two 
 _Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what Start and setup produced from it.
 
 **Unresumable game**:
-A stored game whose load fails: an unknown format version, no recorded assignment, a game that no longer starts from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
+A stored game whose load fails: an unknown format version, a game that no longer starts from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
 _Avoid_: "Corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:

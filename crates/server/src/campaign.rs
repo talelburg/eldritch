@@ -4,8 +4,11 @@
 //! A campaign is a `campaigns` row, with its lead and its current game, its
 //! investigators' `campaign_investigators` rows and its members'
 //! `campaign_members` rows, all of which outlive Start: every account that
-//! opens the campaign's link becomes a member. The lobby's rules are
-//! [`protocol::lobby::Lobby`]'s; this module only moves its rows in and out.
+//! opens the campaign's link becomes a member. An investigator's row is the
+//! only place its holder is stored: a live game's assignment is built from
+//! the rows, and a reassignment during the game writes them. The lobby's
+//! rules are [`protocol::lobby::Lobby`]'s; this module only moves its rows in
+//! and out.
 
 use card_dsl::card_data::CardCode;
 use cards::decks::WeaknessChoice;
@@ -116,7 +119,7 @@ pub(crate) async fn lobby(
             .await?;
     let members = named_members(db, campaign_id).await?;
     let picks: Vec<(String, i64, String)> = sqlx::query_as(
-        "SELECT investigator, account_id, weakness FROM campaign_investigators \
+        "SELECT investigator, holder, weakness FROM campaign_investigators \
          WHERE campaign_id = ? ORDER BY position",
     )
     .bind(campaign_id.as_str())
@@ -216,7 +219,7 @@ pub(crate) async fn save_picks(
     for (position, pick) in (0_i64..).zip(&view.picks) {
         sqlx::query(
             "INSERT INTO campaign_investigators \
-             (campaign_id, investigator, account_id, weakness, position) VALUES (?, ?, ?, ?, ?)",
+             (campaign_id, investigator, holder, weakness, position) VALUES (?, ?, ?, ?, ?)",
         )
         .bind(campaign_id.as_str())
         .bind(pick.investigator.as_str())
@@ -232,6 +235,56 @@ pub(crate) async fn save_picks(
         .execute(&mut *db)
         .await?;
     Ok(())
+}
+
+/// The holder of each of the campaign `campaign_id`'s investigators, by the
+/// investigator's card code, in seating order.
+///
+/// # Errors
+///
+/// The database failed.
+pub(crate) async fn holders(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+) -> Result<Vec<(CardCode, AccountId)>, sqlx::Error> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT investigator, holder FROM campaign_investigators \
+         WHERE campaign_id = ? ORDER BY position",
+    )
+    .bind(campaign_id.as_str())
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(investigator, holder)| (CardCode::new(investigator), AccountId(holder)))
+        .collect())
+}
+
+/// Store `holder` as the holder of the campaign `campaign_id`'s investigator
+/// `investigator`: what a reassignment during a game writes.
+///
+/// # Errors
+///
+/// The database failed, or the campaign has no such investigator.
+pub(crate) async fn set_holder(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    investigator: &CardCode,
+    holder: AccountId,
+) -> Result<(), sqlx::Error> {
+    let updated = sqlx::query(
+        "UPDATE campaign_investigators SET holder = ? WHERE campaign_id = ? AND investigator = ?",
+    )
+    .bind(holder.0)
+    .bind(campaign_id.as_str())
+    .bind(investigator.as_str())
+    .execute(db)
+    .await?;
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(sqlx::Error::RowNotFound)
+    }
 }
 
 /// Make `game_id` the campaign `campaign_id`'s current game, on `db`: what
@@ -295,10 +348,10 @@ pub(crate) async fn creator_of(
 }
 
 /// Delete every row stored under the campaign `campaign_id`, in one
-/// transaction: its games with their actions and assignments, its
-/// investigators, its members and the campaign's own row. Each table's rows
-/// go before the rows they reference, since the foreign keys are enforced, and
-/// the campaign lets go of its current game first.
+/// transaction: its games with their actions, its investigators, its members
+/// and the campaign's own row. Each table's rows go before the rows they
+/// reference, since the foreign keys are enforced, and the campaign lets go of
+/// its current game first.
 ///
 /// # Errors
 ///
@@ -308,8 +361,6 @@ pub(crate) async fn delete(db: &SqlitePool, campaign_id: &CampaignId) -> Result<
     for delete in [
         "UPDATE campaigns SET current_game = NULL WHERE campaign_id = ?",
         "DELETE FROM actions WHERE game_id IN (SELECT game_id FROM games WHERE campaign_id = ?)",
-        "DELETE FROM game_assignments \
-         WHERE game_id IN (SELECT game_id FROM games WHERE campaign_id = ?)",
         "DELETE FROM games WHERE campaign_id = ?",
         "DELETE FROM campaign_investigators WHERE campaign_id = ?",
         "DELETE FROM campaign_members WHERE campaign_id = ?",

@@ -19,7 +19,7 @@ use game_core::test_support::TEST_INV;
 use protocol::live::Refused;
 use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;
-use protocol::{AccountId, Assignment, GameId};
+use protocol::{AccountId, Assignment, CampaignId, GameId};
 use server::session::{ApplyError, GameSession, NewGame, SessionError, UnresumableReason};
 
 use crate::common::{self, TEST_SCENARIO_ID};
@@ -180,7 +180,12 @@ async fn set_up_starts_the_game_from_the_campaign_record() {
     })
     .expect("the game is set up");
 
-    let session = new_game.into_session(common::memory_pool().await, CREATOR, Vec::new());
+    let session = new_game.into_session(
+        common::memory_pool().await,
+        CampaignId::new("campaign"),
+        CREATOR,
+        Vec::new(),
+    );
 
     let state = session.live().state();
     assert_eq!(state.chaos_bag.tokens, [ChaosToken::Numeric(0)]);

@@ -315,33 +315,6 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     );
 }
 
-/// A game whose assignment rows are gone: nobody holds its investigators.
-#[tokio::test]
-async fn an_unresumable_game_with_no_assignment_lists_its_investigators_with_no_holder() {
-    let pool = common::memory_pool().await;
-    let tester = played_by_an_older_build(&pool, "unheld").await;
-    sqlx::query("DELETE FROM game_assignments WHERE game_id = 'unheld'")
-        .execute(&pool)
-        .await
-        .expect("drop the assignment");
-    let addr = common::spawn_server(pool).await;
-
-    let listing = listing_for(addr, TEST_ACCOUNT).await;
-
-    let [entry] = listing.as_slice() else {
-        panic!("the Tester is a member of one game: {listing:?}");
-    };
-    assert_eq!(entry.creator, tester);
-    assert_eq!(
-        investigators(entry),
-        [(test_support::TEST_INV.into(), None, true)]
-    );
-    let GameEntryState::Unresumable(summary) = &entry.state else {
-        panic!("expected an Unresumable entry, got {:?}", entry.state);
-    };
-    assert_eq!(summary.reason, UnresumableCause::NoAssignment);
-}
-
 /// The one game listed to the [`TEST_ACCOUNT`] after its stored format
 /// version became 99 and its creation inputs `inputs`.
 async fn listed_from_another_format(inputs: &str) -> GameEntry {

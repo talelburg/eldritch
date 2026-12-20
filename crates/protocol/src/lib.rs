@@ -423,8 +423,8 @@ impl fmt::Display for AccountId {
 ///
 /// A live game is built with one, and refuses an answer from any account but
 /// the investigator's holder, so an account holding no investigator is a
-/// viewer. It is stored beside the game, not among its creation inputs
-/// (ADR 0026). Serialises as a JSON object from investigator id to account id.
+/// viewer. It is not stored: it is built from the game's campaign, whose
+/// investigators each store their holder (ADR 0026). Serialises as a JSON object from investigator id to account id.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Assignment(BTreeMap<InvestigatorId, AccountId>);
@@ -644,7 +644,8 @@ pub struct EntryInvestigator {
     /// The investigator's card code.
     pub investigator: CardCode,
     /// The account holding it: in a lobby, the member who picked it. `None`
-    /// for an unresumable game stored with no assignment.
+    /// for an investigator an unresumable game's stored roster seats that its
+    /// campaign has none of.
     pub holder: Option<AccountId>,
     /// Whether it leads, or led last once nobody is left in the game.
     pub lead: bool,
@@ -682,8 +683,6 @@ pub struct UnresumableSummary {
 pub enum UnresumableCause {
     /// It was stored in a format version this build doesn't load.
     Version,
-    /// It records no assignment, so nobody holds its investigators.
-    NoAssignment,
     /// It no longer starts from its stored inputs, for this reason.
     Start(String),
     /// Start or the scenario's setup runs, but now decides something different

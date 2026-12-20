@@ -7,9 +7,13 @@
 -- its assignment, and so is every lobby, with its picks and its members.
 -- Accounts and sessions stay. Rows go before the rows they reference, since
 -- the foreign keys are enforced.
+--
+-- A game's assignment is no longer stored with it: who holds each
+-- investigator is stored once, on the campaign's investigator, and a live
+-- game's assignment is built from there.
 
 DELETE FROM actions;
-DELETE FROM game_assignments;
+DROP TABLE game_assignments;
 DROP TABLE games;
 DROP TABLE lobby_picks;
 DROP TABLE lobbies;
@@ -44,14 +48,16 @@ CREATE TABLE campaign_members (
 -- The campaign's investigators, one row each. The campaign and investigator
 -- are unique together, which backstops the lobby's own "already taken"
 -- refusal (Appendix III step 1: "Each player chooses a different
--- investigator"). `account_id` is the member who took it. `position` is its
--- place in the seating, from 0. `weakness` is how its default deck meets "1
--- random basic weakness": 'fixed' (a new investigator's) or 'random'.
+-- investigator"). `holder` is the member who answers for it: the one who took
+-- it, until a reassignment during a game hands it to another, and this row is
+-- the only place that is stored. `position` is its place in the seating, from
+-- 0. `weakness` is how its default deck meets "1 random basic weakness":
+-- 'fixed' (a new investigator's) or 'random'.
 
 CREATE TABLE campaign_investigators (
     campaign_id  TEXT NOT NULL REFERENCES campaigns (campaign_id),
     investigator TEXT NOT NULL,
-    account_id   INTEGER NOT NULL REFERENCES accounts (account_id),
+    holder       INTEGER NOT NULL REFERENCES accounts (account_id),
     weakness     TEXT NOT NULL DEFAULT 'fixed',
     position     INTEGER NOT NULL,
     UNIQUE (campaign_id, investigator)
