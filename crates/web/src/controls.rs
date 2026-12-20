@@ -33,7 +33,7 @@ fn live_option(target: &OptionTarget) -> Option<ChoiceOption> {
         .next()
 }
 
-/// Submit one [`InputResponse`](game_core::action::InputResponse) to the engine
+/// Submit one [`InputResponse`] to the engine
 /// as the answer to the prompt the store holds.
 ///
 /// The event-log header comes back with the `Applied` that answer produces,
