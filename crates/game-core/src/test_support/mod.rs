@@ -256,7 +256,7 @@ pub const TEST_REGISTRIES: Registries = Registries {
     scenarios: &TEST_SCENARIOS,
 };
 
-pub use deal::{assert_deal, assign_by_id, Share};
+pub use deal::{assert_deal, assign_by_id, deal_to_one, Share};
 pub use deck::{act, agenda, objective_act, StagedAct, StagedAgenda};
 pub use fixtures::{
     awaiting_commit_input, awaiting_commit_input_for, awaiting_confirm_input,

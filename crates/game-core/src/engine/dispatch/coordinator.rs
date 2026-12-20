@@ -273,7 +273,7 @@ fn advance_or_finish_emit(cx: &mut Cx) {
 /// elimination held back while this defeat was pending
 /// ([`elimination::end_if_nobody_left`]).
 fn end_after_the_defeat(cx: &mut Cx, event: &TimingEvent) {
-    if matches!(event, TimingEvent::EnemyDefeated { .. }) {
+    if event.is_enemy_defeat() {
         elimination::end_if_nobody_left(cx.state);
     }
 }

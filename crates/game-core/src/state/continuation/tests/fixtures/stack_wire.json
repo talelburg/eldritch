@@ -281,15 +281,15 @@
           }
         },
         "investigators": [
-          [
-            1,
-            {
+          {
+            "investigator": 1,
+            "assignment": {
               "investigator_damage": 0,
               "investigator_horror": 0,
               "asset_damage": {},
               "asset_horror": {}
             }
-          ]
+          }
         ],
         "enemies": [],
         "by": null
@@ -482,15 +482,15 @@
           }
         },
         "investigators": [
-          [
-            1,
-            {
+          {
+            "investigator": 1,
+            "assignment": {
               "investigator_damage": 0,
               "investigator_horror": 0,
               "asset_damage": {},
               "asset_horror": {}
             }
-          ]
+          }
         ],
         "enemies": [],
         "by": null

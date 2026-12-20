@@ -45,7 +45,7 @@ The act-3 branch then reaches its ending by the rules' own route rather than by 
 
 **It waits for any enemy's pending defeat**, not only for a moment that holds both. Roland's shot brings an objective enemy to its limit, and its own *"when defeated"* horror defeats him before it leaves play. No source covers that, and the ruling's reason applies: *"since you both accomplished the objective and were defeated"*. No implemented card reaches it.
 
-**An objective that reaches no resolution point leaves the scenario at `NoResolution`**, so a terminal act resolved with nobody left is not the malformed data `advance_reverse::finalize` asserts against.
+**An objective that reaches no resolution point leaves the scenario at `NoResolution`**, so a terminal act resolved with nobody left is not the malformed data `advance_reverse::finalize` asserts against. Nor is a terminal agenda that a *"when defeated"* ability's doom advances while everyone still `Active` has a pending defeat of their own: the scenario ends once that defeat has resolved.
 
 ## Who runs the resolution
 

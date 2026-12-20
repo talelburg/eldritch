@@ -6,27 +6,9 @@ use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::{combat, elimination};
 use crate::engine::Cx;
 use crate::state::{
-    CardInstanceId, Continuation, EffectBaseFrame, EliminationCause, EmitEventFrame, EmitStep,
-    EnemyId, GameState, InvestigatorId, Status,
+    Continuation, Defeats, EffectBaseFrame, EliminationCause, EmitEventFrame, EmitStep, GameState,
+    InvestigatorElimination, InvestigatorId, Status,
 };
-
-/// Everyone one moment defeats.
-///
-/// The [`Default`] is nobody, so a caller names only what its moment defeats.
-#[derive(Debug, Default)]
-pub(super) struct Defeats {
-    /// The enemies, in the order they are to leave play. Each is in play.
-    pub(super) enemies: Vec<EnemyId>,
-    /// Who is credited with defeating the enemies, if anyone: the *"you"* of
-    /// *"after you defeat an enemy"*.
-    pub(super) by: Option<InvestigatorId>,
-    /// The investigators, each with what defeats them. One who is no longer
-    /// `Active` is not defeated again.
-    pub(super) investigators: Vec<(InvestigatorId, EliminationCause)>,
-    /// The assets. One that has left play, or whose controller has left the
-    /// game, by the time the moment resolves is not defeated.
-    pub(super) assets: Vec<CardInstanceId>,
-}
 
 /// Defeat everyone in `defeats` together: the whole of one deal's defeats, of
 /// one card ability's, or of a single enemy's, investigator's or asset's.
@@ -52,62 +34,56 @@ pub(super) fn defeat_together(cx: &mut Cx, mut defeats: Defeats) {
         resolve_defeats(cx, &defeats);
         return;
     }
-    let Defeats {
-        enemies,
-        by,
-        investigators,
-        assets,
-    } = defeats;
-    let enemies = enemies
-        .into_iter()
-        .map(|enemy| (enemy, combat::expect_enemy(cx.state, enemy).code.clone()))
-        .collect();
-    emit::queue_event(
-        cx,
-        &TimingEvent::EnemyDefeated {
-            enemies,
-            by,
-            investigators,
-            assets,
-        },
-    );
+    emit::queue_event(cx, &TimingEvent::EnemyDefeated { defeats });
 }
 
-/// Drop from `defeats` everyone an [`EnemyDefeated`](TimingEvent::EnemyDefeated)
-/// on the stack has announced and not yet resolved.
-fn drop_pending(state: &GameState, defeats: &mut Defeats) {
-    for frame in &state.continuations {
-        let Continuation::EmitEvent(EmitEventFrame {
-            event:
-                TimingEvent::EnemyDefeated {
-                    enemies,
-                    investigators,
-                    assets,
-                    ..
-                },
+/// The defeats an [`EnemyDefeated`](TimingEvent::EnemyDefeated) on the stack has
+/// announced and not yet resolved.
+fn pending_defeats(state: &GameState) -> impl Iterator<Item = &Defeats> {
+    state.continuations.iter().filter_map(|frame| match frame {
+        Continuation::EmitEvent(EmitEventFrame {
+            event: TimingEvent::EnemyDefeated { defeats },
             step: EmitStep::When | EmitStep::ResolveCondition,
             ..
-        }) = frame
-        else {
-            continue;
-        };
+        }) => Some(defeats),
+        _ => None,
+    })
+}
+
+/// Drop from `defeats` everyone whose defeat is [pending](pending_defeats).
+fn drop_pending(state: &GameState, defeats: &mut Defeats) {
+    for pending in pending_defeats(state) {
         defeats
             .enemies
-            .retain(|id| !enemies.iter().any(|(pending, _)| pending == id));
-        defeats
-            .investigators
-            .retain(|(id, _)| !investigators.iter().any(|(pending, _)| pending == id));
-        defeats.assets.retain(|id| !assets.contains(id));
+            .retain(|dropped| !pending.enemies.iter().any(|p| p.enemy == dropped.enemy));
+        defeats.investigators.retain(|dropped| {
+            !pending
+                .investigators
+                .iter()
+                .any(|p| p.investigator == dropped.investigator)
+        });
+        defeats.assets.retain(|id| !pending.assets.contains(id));
     }
+}
+
+/// Whether `investigator`'s own defeat is [pending](pending_defeats): they are
+/// still `Active`, and are out of the game once the moment that announced it
+/// resolves.
+pub(super) fn investigator_defeat_is_pending(
+    state: &GameState,
+    investigator: InvestigatorId,
+) -> bool {
+    pending_defeats(state)
+        .flat_map(|pending| &pending.investigators)
+        .any(|pending| pending.investigator == investigator)
 }
 
 /// Whether an enemy's defeat has been announced and its `at` cell, where an
 /// objective such as act 01110's fires, has not resolved: its coordinator is on
 /// the stack, or parked on an effect until that effect has resolved (ADR 0021).
 pub(super) fn enemy_defeat_is_pending(state: &GameState) -> bool {
-    let pending = |frame: &EmitEventFrame| {
-        matches!(frame.event, TimingEvent::EnemyDefeated { .. }) && frame.step != EmitStep::After
-    };
+    let pending =
+        |frame: &EmitEventFrame| frame.event.is_enemy_defeat() && frame.step != EmitStep::After;
     state.continuations.iter().any(|frame| match frame {
         Continuation::EmitEvent(frame) => pending(frame),
         Continuation::EffectBase(EffectBaseFrame { parked }) => parked.iter().any(pending),
@@ -133,8 +109,8 @@ pub(super) fn enemy_defeat_is_pending(state: &GameState) -> bool {
 ///    an elimination that something interrupts (Cover Up 01007's step-0 ability)
 ///    leaves the cards in play for now.
 pub(super) fn resolve_defeats(cx: &mut Cx, defeats: &Defeats) {
-    for &enemy in &defeats.enemies {
-        combat::remove_defeated_enemy(cx, enemy, defeats.by);
+    for defeated in &defeats.enemies {
+        combat::remove_defeated_enemy(cx, defeated.enemy, defeats.by);
     }
     elimination::eliminate(cx, &defeats.investigators);
     for &asset in &defeats.assets {
@@ -168,7 +144,10 @@ pub(in crate::engine) fn defeat_by_card_ability(
         Defeats {
             investigators: investigators
                 .into_iter()
-                .map(|id| (id, EliminationCause::CardAbility))
+                .map(|investigator| InvestigatorElimination {
+                    investigator,
+                    cause: EliminationCause::CardAbility,
+                })
                 .collect(),
             ..Defeats::default()
         },

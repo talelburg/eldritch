@@ -11,8 +11,8 @@ use crate::engine::{self, dispatch, Cx};
 use crate::event::Event;
 use crate::state::{
     Assignment, AttackLoopFrame, AttackLoopStage, Continuation, DamageSource, DealDamageFrame,
-    DealDamageStep, EnemyAttackSource, EnemyId, EnemyResume, GameStateBuilder, HarmDeal,
-    InvestigatorId,
+    DealDamageStep, EnemyAttackSource, EnemyId, EnemyResume, EnemyShare, GameStateBuilder,
+    InvestigatorId, InvestigatorShare,
 };
 use crate::{assert_event, assert_no_event, test_support};
 

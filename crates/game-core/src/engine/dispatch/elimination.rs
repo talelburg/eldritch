@@ -17,12 +17,12 @@ use crate::event::{Event, TraumaKind};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
     CardInstanceId, Continuation, EliminationCause, EliminationFrame, EliminationStep, EmitStep,
-    EnemyId, GameState, InvestigatorFate, InvestigatorId, Owner, Status,
+    EnemyId, GameState, InvestigatorElimination, InvestigatorFate, InvestigatorId, Owner, Status,
 };
 #[cfg(test)]
 use crate::state::{LocationId, Phase};
 
-/// Eliminate everyone in `group` at one moment, each by the cause beside them:
+/// Eliminate everyone in `group` at one moment, each by their own cause:
 /// a deal's or a card ability's defeats, one investigator's, or a resignation.
 ///
 /// Everyone leaves the game before anyone's elimination steps run, so no step
@@ -49,7 +49,7 @@ use crate::state::{LocationId, Phase};
 /// the caller finds everyone's status flipped but some of their cards still in
 /// play, and no `AllInvestigatorsEliminated` or `ScenarioEnding` yet. So work
 /// after this call reads [`Status`], never a zone having been drained;
-/// [`resolve_defeats`](super::defeat::resolve_defeats), which discards the
+/// [`resolve_defeats`](defeat::resolve_defeats), which discards the
 /// survivors' assets next, is the one such caller.
 ///
 /// **The three defeat causes all land on [`Status::Defeated`]**. Killed
@@ -67,24 +67,32 @@ use crate::state::{LocationId, Phase};
 /// [`EliminationCause::Resigned`] in particular is *not* a defeat
 /// (`glossary/Resign.md`), which is why the umbrella term names the function and
 /// the event; see [`resign_investigator`].
-pub(super) fn eliminate(cx: &mut Cx, group: &[(InvestigatorId, EliminationCause)]) {
-    for (investigator, _) in group {
-        cursor::expect_seated(&cx.state.investigators, *investigator, "eliminate");
+pub(super) fn eliminate(cx: &mut Cx, group: &[InvestigatorElimination]) {
+    for leaving in group {
+        cursor::expect_seated(&cx.state.investigators, leaving.investigator, "eliminate");
     }
     // Read before any status flips: the order lists Active investigators only.
-    let leaving: Vec<(InvestigatorId, EliminationCause)> = cursor::player_order(cx.state)
+    let leaving: Vec<InvestigatorElimination> = cursor::player_order(cx.state)
         .into_iter()
-        .filter_map(|id| group.iter().find(|(member, _)| *member == id).copied())
+        .filter_map(|id| {
+            group
+                .iter()
+                .find(|member| member.investigator == id)
+                .copied()
+        })
         .collect();
     if leaving.is_empty() {
         return;
     }
     note_lead(cx);
-    for &(investigator, cause) in &leaving {
-        leave_the_game(cx, investigator, cause);
+    for &elimination in &leaving {
+        leave_the_game(cx, elimination);
     }
     cx.state.continuations.push(EliminationFrame {
-        remaining: leaving.into_iter().map(|(id, _)| id).collect(),
+        remaining: leaving
+            .into_iter()
+            .map(|elimination| elimination.investigator)
+            .collect(),
         step: EliminationStep::FireWeaknessGameEnd,
     });
     let outcome = drive_elimination(cx);
@@ -94,9 +102,13 @@ pub(super) fn eliminate(cx: &mut Cx, group: &[(InvestigatorId, EliminationCause)
     );
 }
 
-/// Take one Active investigator out of the game by `cause`: the status, its
+/// Take one Active investigator out of the game by their cause: the status, its
 /// event, the defeat's trauma and the turn's end, before any elimination step.
-fn leave_the_game(cx: &mut Cx, investigator: InvestigatorId, cause: EliminationCause) {
+fn leave_the_game(cx: &mut Cx, elimination: InvestigatorElimination) {
+    let InvestigatorElimination {
+        investigator,
+        cause,
+    } = elimination;
     cx.state
         .investigators
         .get_mut(&investigator)
@@ -396,7 +408,7 @@ fn drain(
     }
 }
 
-/// Execute Rules Reference p.10 Elimination steps 1–5 for an
+/// Execute `glossary/Elimination.md` steps 1–5 for an
 /// investigator whose `status` has just been flipped to a defeated
 /// variant. Synchronous: a step-3 engagement tie is pushed as an
 /// [`EngagementTie`](crate::state::Continuation::EngagementTie) frame for the
@@ -512,7 +524,7 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
     // Step 3: disengage every enemy engaged with the eliminated
     // investigator, leaving them "at the location the investigator was
     // at when he or she was eliminated, unengaged but otherwise
-    // maintaining their current game state" (RR p.10). Engaged enemies
+    // maintaining their current game state". Engaged enemies
     // already share the investigator's location by the engagement invariant
     // (Move drags them along), so no location update is needed — just clear
     // `engaged_with`. Disengage all first (simultaneous), then let the
@@ -535,7 +547,7 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
     engagement::engage_each_or_push_ties(cx, affected);
 
     // Step 4: "All other cards in the eliminated investigator's threat area are
-    // placed in the appropriate discard pile" (Rules Reference p.10) — each
+    // placed in the appropriate discard pile" — each
     // card's owner's, through the leave-play exit: an encounter treachery
     // (Frozen in Fear 01164, Dissonant Voices 01165) to the encounter discard,
     // so an investigator's elimination does not remove the *encounter deck's*
@@ -666,7 +678,13 @@ pub(crate) fn set_fate(cx: &mut Cx, investigator: InvestigatorId, fate: Investig
 ///
 /// **No-ops on an investigator who is not `Active`**, as [`eliminate`] does.
 pub(crate) fn resign_investigator(cx: &mut Cx, investigator: InvestigatorId) {
-    eliminate(cx, &[(investigator, EliminationCause::Resigned)]);
+    eliminate(
+        cx,
+        &[InvestigatorElimination {
+            investigator,
+            cause: EliminationCause::Resigned,
+        }],
+    );
 }
 
 /// Emit [`Event::AllInvestigatorsEliminated`] when no `Active`
@@ -716,8 +734,8 @@ fn nobody_is_left(state: &GameState) -> bool {
 /// **A pending defeat holds it back** ([`defeat::enemy_defeat_is_pending`]),
 /// because its `at` cell is where a defeat objective fires, and a table that
 /// accomplished one as it was defeated chooses between the two
-/// ([`ending_choice`](super::ending_choice)). It waits for any enemy's defeat,
-/// not only for one whose moment eliminated the investigators: an enemy at its
+/// ([`ending_choice`](crate::engine::dispatch::ending_choice)). It waits for any
+/// enemy's defeat, not only for one whose moment eliminated the investigators: an enemy at its
 /// limit whose own *"when defeated"* harm takes the last one out leaves play
 /// next. No source covers that case, and the ruling's reason does: *"since you
 /// both accomplished the objective and were defeated"*

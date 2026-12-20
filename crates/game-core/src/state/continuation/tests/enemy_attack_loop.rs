@@ -1,5 +1,6 @@
 use super::*;
 use crate::state::GameStateBuilder;
+use crate::test_support;
 
 #[test]
 fn enemy_phase_anchor_attacking_round_trips_through_serde() {
@@ -16,7 +17,7 @@ fn enemy_phase_anchor_attacking_round_trips_through_serde() {
 fn deal_damage_frame_round_trips_through_serde() {
     let mut state = GameStateBuilder::new().build();
     state.continuations.push(DealDamageFrame {
-        deal: HarmDeal::to_one(
+        deal: test_support::deal_to_one(
             DamageSource::EnemyAttack { enemy: EnemyId(5) },
             InvestigatorId(1),
             Assignment::default(),

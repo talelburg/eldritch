@@ -19,8 +19,8 @@ use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries, Timin
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    Assignment, CardInstanceId, DamageSource, EnemyId, GameState, GameStateBuilder, HarmDeal,
-    InvestigatorId, LocationId,
+    Assignment, CardInstanceId, DamageSource, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 
@@ -195,7 +195,7 @@ fn recorded_uses(state: &GameState, instance: CardInstanceId, ability: u8) -> u8
 /// An enemy attack by [`ATTACKER`] dealing 1 damage to each of `cards`.
 fn enemy_7_damages(cards: &[CardInstanceId]) -> TimingEvent {
     TimingEvent::DamageDealt {
-        deal: HarmDeal::to_one(
+        deal: test_support::deal_to_one(
             DamageSource::EnemyAttack { enemy: ATTACKER },
             INV,
             Assignment {

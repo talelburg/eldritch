@@ -30,7 +30,7 @@ fn place_deal_accumulates_on_asset_and_investigator() {
     };
 
     let source = DamageSource::Effect { origin: None };
-    place_deal(&mut cx, &HarmDeal::to_one(source, id, assignment));
+    place_deal(&mut cx, &test_support::deal_to_one(source, id, assignment));
 
     let card = &state.investigators[&id].cards_in_play[0];
     assert_eq!(card.accumulated_damage, 1, "asset soaked 1 damage");

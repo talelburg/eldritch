@@ -15,7 +15,9 @@ use cards::impls::{emergency_cache, roland_banks, the_barrier};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, TimingEvent};
-use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId, LocationId, Status};
+use game_core::state::{
+    DefeatedEnemy, Defeats, EnemyId, GameStateBuilder, InvestigatorId, LocationId, Status,
+};
 use game_core::test_support::{enemy, location, seat, TestSession};
 
 const SEAT_1: InvestigatorId = InvestigatorId(1);
@@ -42,10 +44,14 @@ fn roland_defeats_an_enemy(status: Status) -> TestSession {
         .open_turn(SEAT_2)
         .session()
         .fire_at(TimingEvent::EnemyDefeated {
-            enemies: vec![(GHOUL, codes::GHOUL_MINION)],
-            by: Some(SEAT_1),
-            investigators: vec![],
-            assets: vec![],
+            defeats: Defeats {
+                enemies: vec![DefeatedEnemy {
+                    enemy: GHOUL,
+                    code: codes::GHOUL_MINION,
+                }],
+                by: Some(SEAT_1),
+                ..Defeats::default()
+            },
         })
 }
 

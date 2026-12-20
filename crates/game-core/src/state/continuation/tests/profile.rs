@@ -41,7 +41,7 @@ fn attack_loop(stage: AttackLoopStage) -> Continuation {
 
 fn deal_damage(step: DealDamageStep) -> Continuation {
     Continuation::DealDamage(DealDamageFrame {
-        deal: HarmDeal::to_one(
+        deal: test_support::deal_to_one(
             DamageSource::Effect { origin: None },
             InvestigatorId(1),
             Assignment::default(),

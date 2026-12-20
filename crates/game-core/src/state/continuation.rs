@@ -21,7 +21,7 @@ use crate::state::chaos_bag::RevealedToken;
 use crate::state::continuation::frame::impl_frame;
 use crate::state::enemy::EnemyId;
 use crate::state::game_state::{DifficultyBasis, EffectOrigin, GameState, SkillTestId};
-use crate::state::investigator::InvestigatorId;
+use crate::state::investigator::{EliminationCause, InvestigatorId};
 use crate::state::location::LocationId;
 
 mod frame;
@@ -72,7 +72,9 @@ pub enum AttackLoopStage {
 /// How much of the harm's damage and horror lands on that investigator
 /// versus each soak-bearing asset. Built by the distribution, which asks for it in
 /// one prompt; placed by `place_deal`, at once with everyone else's in the same
-/// deal, per Rules Reference page 7's "Apply Damage/Horror" clause.
+/// deal (`glossary/Dealing_Damage_Horror.md`: *"placed on each card to which it
+/// has been assigned, simultaneously"*).
+///
 /// Lives here (not in `engine`) because the live one is owned by the
 /// [`Continuation::DealDamage`] frame that walks the two steps, and each of the
 /// two triggering conditions snapshots it into its own event
@@ -172,57 +174,100 @@ pub struct HarmDeal {
     /// conditions carry.
     pub source: DamageSource,
     /// Each investigator dealt to, in player order, with their own assignment.
-    pub investigators: Vec<(InvestigatorId, Assignment)>,
+    pub investigators: Vec<InvestigatorShare>,
     /// Each enemy dealt to, with the damage it takes. An enemy has no assets, so
     /// it has nothing to assign.
-    pub enemies: Vec<(EnemyId, u8)>,
+    pub enemies: Vec<EnemyShare>,
     /// The investigator credited with dealing it, who defeats any enemy it
     /// defeats. `None` for a deal no investigator makes.
     pub by: Option<InvestigatorId>,
 }
 
-impl HarmDeal {
-    /// A deal from `source` to `investigator` alone, assigned as `assignment`.
-    #[must_use]
-    pub fn to_one(
-        source: DamageSource,
-        investigator: InvestigatorId,
-        assignment: Assignment,
-    ) -> Self {
-        Self {
-            source,
-            investigators: vec![(investigator, assignment)],
-            enemies: Vec::new(),
-            by: None,
-        }
-    }
+/// One investigator's share of a [`HarmDeal`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvestigatorShare {
+    /// The investigator dealt to.
+    pub investigator: InvestigatorId,
+    /// How they have assigned it, across themselves and their assets.
+    pub assignment: Assignment,
+}
 
+/// One enemy's share of a [`HarmDeal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnemyShare {
+    /// The enemy dealt to.
+    pub enemy: EnemyId,
+    /// The damage it takes.
+    pub damage: u8,
+}
+
+impl HarmDeal {
     /// What `investigator` is assigned of this deal, or `None` if it doesn't hit
     /// them.
     #[must_use]
     pub fn assignment(&self, investigator: InvestigatorId) -> Option<&Assignment> {
         self.investigators
             .iter()
-            .find(|(id, _)| *id == investigator)
-            .map(|(_, assignment)| assignment)
+            .find(|share| share.investigator == investigator)
+            .map(|share| &share.assignment)
     }
 
     /// [`assignment`](Self::assignment), to change it.
     pub fn assignment_mut(&mut self, investigator: InvestigatorId) -> Option<&mut Assignment> {
         self.investigators
             .iter_mut()
-            .find(|(id, _)| *id == investigator)
-            .map(|(_, assignment)| assignment)
+            .find(|share| share.investigator == investigator)
+            .map(|share| &mut share.assignment)
     }
 
     /// The investigator this deal is dealt to, if it is dealt to exactly one.
     #[must_use]
     pub fn sole_investigator(&self) -> Option<InvestigatorId> {
         match self.investigators.as_slice() {
-            [(investigator, _)] => Some(*investigator),
+            [share] => Some(share.investigator),
             _ => None,
         }
     }
+}
+
+/// Everyone one moment defeats: enemies, investigators and assets.
+///
+/// With an enemy among them it is what
+/// [`TimingEvent::EnemyDefeated`] announces, fixed when the harm landed: nothing
+/// that event's `when` cell does to any of them changes it (ADR 0008).
+///
+/// The [`Default`] is nobody, so a moment names only what it defeats.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Defeats {
+    /// The enemies, in the order they are to leave play.
+    pub enemies: Vec<DefeatedEnemy>,
+    /// Who is credited with defeating the enemies, if anyone: the *"you"* of
+    /// *"after you defeat an enemy"*.
+    pub by: Option<InvestigatorId>,
+    /// The investigators. One who is no longer `Active` is not defeated again.
+    pub investigators: Vec<InvestigatorElimination>,
+    /// The assets. One that has left play, or whose controller has left the
+    /// game, by the time the moment resolves is not defeated.
+    pub assets: Vec<CardInstanceId>,
+}
+
+/// An enemy that a moment defeats.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DefeatedEnemy {
+    /// The enemy.
+    pub enemy: EnemyId,
+    /// Its printed code, which the defeat's `at` and `after` cells can no longer
+    /// read off the board.
+    pub code: CardCode,
+}
+
+/// An investigator to be eliminated, and what eliminates them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvestigatorElimination {
+    /// The investigator.
+    pub investigator: InvestigatorId,
+    /// What eliminates them.
+    pub cause: EliminationCause,
 }
 
 /// Where a [`Continuation::DealDamage`] frame stands in the Rules Reference's
@@ -241,8 +286,9 @@ impl HarmDeal {
 pub enum DealDamageStep {
     /// Rules Reference step 1's determination: each investigator in turn
     /// distributes their harm across themselves and their eligible soakers
-    /// (RR p.7). A kind no soaker can take is the investigator's at once, and if
-    /// that is all of theirs the next investigator follows unasked. Otherwise
+    /// (`glossary/Dealing_Damage_Horror.md` step 1). A kind no soaker can take is
+    /// the investigator's at once, and if that is all of theirs the next
+    /// investigator follows unasked. Otherwise
     /// this frame is the top frame and **is** their prompt for all the rest,
     /// resumed by one `Assign`.
     Distribute {

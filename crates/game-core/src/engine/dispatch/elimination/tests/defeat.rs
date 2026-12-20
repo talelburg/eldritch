@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::dispatch::defeat::defeat_by_card_ability;
+use crate::engine::dispatch::defeat;
 
 /// Every defeat cause lands on the same status; only the event's cause
 /// separates them.
@@ -17,7 +17,13 @@ fn damage_and_horror_defeats_both_land_on_defeated() {
         let mut state = two_investigator_open_turn(a);
         let mut events = Vec::new();
 
-        eliminate(&mut Cx::for_test(&mut state, &mut events), &[(a, cause)]);
+        eliminate(
+            &mut Cx::for_test(&mut state, &mut events),
+            &[InvestigatorElimination {
+                investigator: a,
+                cause,
+            }],
+        );
 
         assert_eq!(
             state.investigators[&a].status,
@@ -38,7 +44,7 @@ fn a_card_ability_defeat_lands_on_defeated_and_carries_its_cause() {
     let mut state = two_investigator_open_turn(a);
     let mut events = Vec::new();
 
-    defeat_by_card_ability(&mut Cx::for_test(&mut state, &mut events), [a]);
+    defeat::defeat_by_card_ability(&mut Cx::for_test(&mut state, &mut events), [a]);
 
     assert_eq!(
         state.investigators[&a].status,
@@ -69,8 +75,8 @@ fn a_card_ability_defeating_the_last_investigator_latches_no_resolution() {
     let mut events = Vec::new();
     let mut cx = Cx::for_test(&mut state, &mut events);
 
-    defeat_by_card_ability(&mut cx, [a]);
-    defeat_by_card_ability(&mut cx, [b]);
+    defeat::defeat_by_card_ability(&mut cx, [a]);
+    defeat::defeat_by_card_ability(&mut cx, [b]);
 
     assert_event!(events, Event::AllInvestigatorsEliminated);
     assert_eq!(
@@ -90,7 +96,7 @@ fn a_card_ability_defeat_no_ops_on_an_already_eliminated_investigator() {
     state.investigators.get_mut(&a).expect("seated").status = Status::Resigned;
     let mut events = Vec::new();
 
-    defeat_by_card_ability(&mut Cx::for_test(&mut state, &mut events), [a]);
+    defeat::defeat_by_card_ability(&mut Cx::for_test(&mut state, &mut events), [a]);
 
     assert_eq!(
         state.investigators[&a].status,

@@ -54,8 +54,10 @@ use crate::test_support::options::{
 ///   [`offered_labels`](Self::offered_labels),
 ///   [`timing_cell`](Self::timing_cell),
 ///   [`assert_at_turn_menu`](Self::assert_at_turn_menu),
-///   [`assert_at_encounter_draw`](Self::assert_at_encounter_draw) and
-///   [`assert_lead_asked_between`](Self::assert_lead_asked_between) — look at the
+///   [`assert_at_encounter_draw`](Self::assert_at_encounter_draw),
+///   [`assert_offers_the_ending_choice`](Self::assert_offers_the_ending_choice)
+///   and [`assert_lead_asked_between`](Self::assert_lead_asked_between) — look
+///   at the
 ///   session without moving it. [`assert_rejects`](Self::assert_rejects) runs
 ///   one step and asserts the engine refused it with nothing moved, and
 ///   [`finish`](Self::finish) hands back the last step's [`ApplyResult`].
@@ -1106,6 +1108,31 @@ impl TestSession {
             "TestSession::assert_lead_asked_between: expected one option on each of {tied:?}'s \
              cards and no other: {prompt:?}",
         );
+    }
+
+    /// Assert that the session asks `lead` how the scenario ends: whether to
+    /// resolve the objective printed on `card`, the act or the agenda, or take
+    /// "no resolution" (ADR 0019).
+    ///
+    /// Answer with [`pick_nth`](Self::pick_nth): 0 resolves the objective.
+    ///
+    /// # Panics
+    ///
+    /// Panics, printing the prompt, if the session asks anything else, or if the
+    /// scenario has already ended.
+    #[track_caller]
+    pub fn assert_offers_the_ending_choice(&self, card: &OptionTarget, lead: InvestigatorId) {
+        let request = self.prompt();
+        assert_eq!(
+            self.offered_labels(),
+            ["Resolve the objective", "No resolution"],
+            "{request:?}"
+        );
+        assert_eq!(self.offered_at(card), 2, "{request:?}");
+        assert_eq!(request.target.as_ref(), Some(card), "{request:?}");
+        assert_eq!(request.nature, PromptNature::Decision, "{request:?}");
+        assert_eq!(request.responder, Responder::Lead(lead), "{request:?}");
+        assert_eq!(self.state().ending, None, "the scenario has ended");
     }
 
     /// Assert the session rests at a Mythos step-1.4 encounter-draw prompt:

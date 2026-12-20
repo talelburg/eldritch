@@ -27,12 +27,12 @@ use game_core::state::{
     AbilityAddress, AbilitySource, AcknowledgeForcedFrame, AdditionalActionChoiceFrame,
     AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, Answerer, AssetEntry,
     Assignment, AttackLoopFrame, AttackLoopStage, CandidateSource, CardInPlay, CardInstanceId,
-    Continuation, DamageSource, DealDamageFrame, DealDamageStep, EffectFrame, EffectPrompt,
-    EncounterDrawFrame, EnemyAttackSource, EnemyId, EngagementTieFrame, FastWindowKind,
-    GameStateBuilder, HandDiscardCostFrame, HarmDeal, HunterChoice, InvestigatorId, LocationId,
-    MulliganFrame, Owner, PhaseStep, ResolutionCandidate, SkillKind, SkillTestId, SlotDiscardFrame,
-    Status, SubstitutionPromptFrame, TiedEngagement, TimingMode, TimingPointFrame,
-    TimingPointWindowFrame, TimingSub,
+    Continuation, DamageSource, DealDamageFrame, DealDamageStep, DefeatedEnemy, Defeats,
+    EffectFrame, EffectPrompt, EncounterDrawFrame, EnemyAttackSource, EnemyId, EngagementTieFrame,
+    FastWindowKind, GameStateBuilder, HandDiscardCostFrame, HunterChoice, InvestigatorId,
+    LocationId, MulliganFrame, Owner, PhaseStep, ResolutionCandidate, SkillKind, SkillTestId,
+    SlotDiscardFrame, Status, SubstitutionPromptFrame, TiedEngagement, TimingMode,
+    TimingPointFrame, TimingPointWindowFrame, TimingSub,
 };
 use game_core::test_support::{
     self, act, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, TestSession,
@@ -574,10 +574,14 @@ fn ending_choice() -> TestSession {
         .with_act_deck([act("_sp_act_1", 1)])
         .with_frame(TimingPointFrame {
             event: TimingEvent::EnemyDefeated {
-                enemies: vec![(GHOUL, CardCode::new("_sp_ghoul"))],
-                by: None,
-                investigators: vec![],
-                assets: vec![],
+                defeats: Defeats {
+                    enemies: vec![DefeatedEnemy {
+                        enemy: GHOUL,
+                        code: CardCode::new("_sp_ghoul"),
+                    }],
+                    by: None,
+                    ..Defeats::default()
+                },
             },
             bucket: EventTiming::At,
             sub: TimingSub::ChooseEnding(vec![objective]),
@@ -633,7 +637,7 @@ fn a_staged_forced_acknowledge_asks_its_controller_to_resolve_on_its_card() {
 fn a_staged_damage_distribution_asks_for_the_deal_to_be_assigned() {
     let session = table(&[SOAKER])
         .with_frame(DealDamageFrame {
-            deal: HarmDeal::to_one(
+            deal: test_support::deal_to_one(
                 DamageSource::Effect { origin: None },
                 INV,
                 Assignment::default(),

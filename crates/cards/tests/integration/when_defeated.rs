@@ -7,26 +7,31 @@
 //! takes 1 horror."*: *"Before resolving the Goat Spawn’s defeat, Agnes deals 1
 //! damage to the Ghoul Minion engaged with her."*
 //!
-//! Goat Spawn is not implemented (#1688), so two probe enemies stand in. Each
+//! TODO(#1688): Goat Spawn is not implemented, so two probe enemies stand in. Each
 //! narrows on its own printed code, since no pattern means *this* enemy yet.
 
 use std::sync::LazyLock;
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
-use cards::impls::{agnes_baker, dynamite_blast, guard_dog, roland_banks};
+use cards::impls::{
+    agnes_baker, daisy_walker, dynamite_blast, guard_dog, roland_banks, the_necronomicon,
+    theyre_getting_out,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{OptionTarget, Registries};
+use game_core::engine::evaluator::EvalContext;
+use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries};
 use game_core::event::{Event, TraumaKind};
+use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
     ChaosBag, ChaosToken, EliminationCause, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{
-    self, damage, enemy, location, seat, BoardLookup as _, MockRegistry, Printed, Seat, Share,
-    StagedEnemy, TestSession,
+    self, act, damage, enemy, horror, location, objective_act, seat, BoardLookup as _,
+    MockRegistry, Printed, Seat, Share, StagedEnemy, TestSession,
 };
-use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
+use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -42,6 +47,12 @@ const SPAWN_CODE: CardCode = CardCode::from_static("_wd_spawn");
 const OTHER_SPAWN_CODE: CardCode = CardCode::from_static("_wd_other_spawn");
 const HORROR_HERE: &str = "_wd:horror-here";
 
+/// An enemy that prints *"Forced - When this enemy is defeated: Place 1 doom on
+/// the current agenda. This effect can cause the current agenda to advance."*
+const DOOMER: CardCode = CardCode::from_static("_wd_doomer");
+/// An act 3 that prints *"Objective - If the doomer is defeated, (→R1)."*
+const DOOMERS_ACT: CardCode = CardCode::from_static("_wd_doomers_act");
+
 /// *"Forced - When this enemy is defeated: Each investigator at this location
 /// takes 1 horror."*, on the enemy printed as `this`.
 fn horror_when_defeated(this: CardCode) -> Vec<Ability> {
@@ -55,11 +66,57 @@ fn horror_when_defeated(this: CardCode) -> Vec<Ability> {
     )]
 }
 
+/// An enemy that prints *"Forced - When this enemy is defeated: Move 1 horror
+/// from The Necronomicon to you."*
+const MOVER: CardCode = CardCode::from_static("_wd_mover");
+const MOVE_HORROR: &str = "_wd:move-horror";
+
+fn move_horror_from_the_necronomicon(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
+    let book = cx.state().in_play(ctx.controller, the_necronomicon::CODE);
+    let reader = cx.state().investigators[&ctx.controller]
+        .investigator_card
+        .instance_id;
+    cx.move_horror(book, reader, 1)
+        .expect("an investigator card has sanity");
+    EngineOutcome::Done
+}
+
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(SPAWN_CODE, || horror_when_defeated(SPAWN_CODE))
             .with_abilities(OTHER_SPAWN_CODE, || horror_when_defeated(OTHER_SPAWN_CODE))
+            .with_abilities(DOOMER, || {
+                vec![dsl::forced_on_event(
+                    EventPattern::EnemyDefeated {
+                        by_controller: false,
+                        code: Some(DOOMER),
+                    },
+                    EventTiming::When,
+                    dsl::place_doom_that_can_advance_the_agenda(1u8),
+                )]
+            })
+            .with_abilities(DOOMERS_ACT, || {
+                vec![dsl::forced_on_event(
+                    EventPattern::EnemyDefeated {
+                        by_controller: false,
+                        code: Some(DOOMER),
+                    },
+                    EventTiming::At,
+                    dsl::reach_resolution(1),
+                )]
+            })
+            .with_abilities(MOVER, || {
+                vec![dsl::forced_on_event(
+                    EventPattern::EnemyDefeated {
+                        by_controller: false,
+                        code: Some(MOVER),
+                    },
+                    EventTiming::When,
+                    dsl::native(MOVE_HORROR),
+                )]
+            })
+            .with_native_effect(MOVE_HORROR, move_horror_from_the_necronomicon)
             .with_native_effect(HORROR_HERE, test_support::horror_to_each_at_this_enemy)
             .over(TEST_REGISTRIES.cards),
         scenarios: TEST_REGISTRIES.scenarios,
@@ -291,6 +348,45 @@ fn agnes_at_her_limit_reacts_to_the_horror_and_is_then_defeated_by_the_blast() {
     assert_event_count!(s.events(), 1, Event::TraumaSuffered { .. });
 }
 
+/// The blast brings Daisy (5 health, 9 sanity) to her health, and horror moved
+/// onto her then brings her to her sanity. A move is no deal, but it defeats the
+/// same way, so it leaves her pending defeat alone as a deal does.
+#[test]
+fn horror_moved_onto_an_investigator_whose_defeat_is_pending_does_not_defeat_them_again() {
+    let s = board()
+        .with_seat(
+            seat(INV.0)
+                .as_card(daisy_walker::CODE)
+                .at(HERE)
+                .hand([dynamite_blast::CODE])
+                .harm(2, 8)
+                .threat_area([(the_necronomicon::CODE, horror(3))]),
+        )
+        .with_seat(seat(2).at(ELSEWHERE))
+        .with_enemy(spawn(SPAWN).code(MOVER))
+        .session()
+        .play(INV, dynamite_blast::CODE);
+
+    s.assert_at_turn_menu(INV2);
+    assert_event_sequence!(
+        s.events(),
+        Event::HorrorMoved { amount: 1, .. },
+        Event::EnemyDefeated { enemy: SPAWN, .. },
+        Event::InvestigatorEliminated {
+            investigator: INV,
+            cause: EliminationCause::Damage
+        },
+        Event::TraumaSuffered {
+            investigator: INV,
+            kind: TraumaKind::Physical,
+            amount: 1
+        },
+    );
+    assert_eq!(s.state().investigators[&INV].horror(), 9);
+    assert_event_count!(s.events(), 1, Event::InvestigatorEliminated { .. });
+    assert_event_count!(s.events(), 1, Event::TraumaSuffered { .. });
+}
+
 /// The fight's kill brings nobody to their limit. The horror brings Agnes to
 /// hers, so she is defeated by it, in its own moment.
 #[test]
@@ -381,4 +477,84 @@ fn a_dog_at_its_limit_soaks_the_horror_and_is_then_discarded() {
     let agnes = &s.state().investigators[&INV];
     assert_eq!((agnes.damage(), agnes.horror()), (2, 0));
     assert_eq!(agnes.discard, [guard_dog::CODE, dynamite_blast::CODE]);
+}
+
+/// [`board`] at act 3, `act_three`, with They're Getting Out! 01107, the last
+/// agenda, 1 doom short of advancing. Its reverse prints *"Each investigator
+/// that has not resigned is defeated and suffers 1 physical trauma."*
+fn last_agenda_one_doom_short(act_three: CardCode) -> GameStateBuilder {
+    board()
+        .with_act_deck([
+            act("_wd_act_1", 1),
+            act("_wd_act_2", 1),
+            objective_act(act_three),
+        ])
+        .with_current_act(2)
+        .with_agenda_deck([theyre_getting_out::CODE])
+        .with_agenda_doom(9)
+}
+
+/// Roland's shot brings the doomer to its health, and its doom advances the last
+/// agenda, which defeats him before the enemy leaves play. The ending waits for
+/// the enemy, whose defeat is the objective, so the choice is his.
+#[test]
+fn an_agenda_that_advances_as_the_objective_enemy_dies_leaves_the_ending_choice() {
+    let shoot = || {
+        fight(
+            last_agenda_one_doom_short(DOOMERS_ACT)
+                .with_seat(roland(INV))
+                .with_enemy(spawn(SPAWN).code(DOOMER).damage(2))
+                .session(),
+        )
+    };
+    let s = shoot();
+    assert_event_sequence!(
+        s.events(),
+        Event::AgendaAdvanced { from: 0 },
+        Event::InvestigatorEliminated {
+            investigator: INV,
+            cause: EliminationCause::CardAbility
+        },
+        Event::EnemyDefeated { enemy: SPAWN, .. },
+    );
+    s.assert_offers_the_ending_choice(&OptionTarget::Act, INV);
+
+    let objective = ScenarioEnding::Resolution(ResolutionId::new(1));
+    for (pick, ending) in [(0, objective), (1, ScenarioEnding::NoResolution)] {
+        let ended = shoot().pick_nth(pick).finish();
+        assert_eq!(ended.state.ending, Some(ending));
+        assert_event_count!(ended.events, 1, Event::ScenarioResolved { .. });
+        assert!(ended.state.continuations.is_empty());
+        let recorded = &ended.state.campaign_record().investigators()[&roland_banks::CODE];
+        assert_eq!((recorded.physical_trauma, recorded.mental_trauma), (1, 0));
+    }
+}
+
+/// Agnes's blast brings her and the doomer to their limits, and its doom
+/// advances the last agenda. Her defeat is pending already, so 01107 doesn't
+/// defeat her again, and she is still there when its reverse finishes. She goes
+/// with the enemy, and the scenario ends then.
+#[test]
+fn an_agenda_that_advances_while_the_last_defeats_are_pending_ends_the_scenario_after_them() {
+    let ended = last_agenda_one_doom_short(CardCode::from_static("_wd_quiet_act"))
+        .with_seat(agnes(INV).hand([dynamite_blast::CODE]).harm(5, 0))
+        .with_enemy(spawn(SPAWN).code(DOOMER))
+        .session()
+        .play(INV, dynamite_blast::CODE)
+        .finish();
+
+    assert_event_sequence!(
+        ended.events,
+        Event::AgendaAdvanced { from: 0 },
+        Event::EnemyDefeated { enemy: SPAWN, .. },
+        Event::InvestigatorEliminated {
+            investigator: INV,
+            cause: EliminationCause::Damage
+        },
+        Event::ScenarioResolved { .. },
+    );
+    assert_event_count!(ended.events, 1, Event::InvestigatorEliminated { .. });
+    assert_event!(ended.events, Event::AllInvestigatorsEliminated);
+    assert_eq!(ended.state.ending, Some(ScenarioEnding::NoResolution));
+    assert!(ended.state.continuations.is_empty());
 }

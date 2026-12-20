@@ -279,13 +279,13 @@ pub(super) fn collect_forced(
             ) {
                 continue;
             }
-            for defeated_enemy in occurrences(event, &pattern) {
+            for occurrence in occurrences(event, &pattern) {
                 hits.push(ResolutionCandidate {
                     code: walked.code.clone(),
                     controller,
                     address: address.clone(),
                     source: walked.source,
-                    defeated_enemy,
+                    defeated_enemy: occurrence.defeated_enemy(),
                 });
             }
         }
@@ -456,9 +456,9 @@ fn scan_reactions<B>(
                 }
                 // The gate's answer doesn't depend on the occurrence, so it is
                 // asked once for them all.
-                for defeated_enemy in occurrences(event, pattern) {
+                for occurrence in occurrences(event, pattern) {
                     on_hit(ResolutionCandidate {
-                        defeated_enemy,
+                        defeated_enemy: occurrence.defeated_enemy(),
                         ..candidate.clone()
                     })?;
                 }
@@ -477,28 +477,47 @@ fn scan_reactions<B>(
     ControlFlow::Continue(())
 }
 
-/// The occurrences of `event`'s condition that `pattern` hears, each as what a
-/// candidate answering it carries in
-/// [`defeated_enemy`](ResolutionCandidate::defeated_enemy).
+/// One time a condition an event announces is met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Occurrence {
+    /// The condition itself, met once by being announced.
+    Announced,
+    /// One enemy's defeat, in a moment that may defeat several.
+    DefeatOf(EnemyId),
+}
+
+impl Occurrence {
+    /// What a candidate answering this occurrence carries in
+    /// [`defeated_enemy`](ResolutionCandidate::defeated_enemy).
+    fn defeated_enemy(self) -> Option<EnemyId> {
+        match self {
+            Occurrence::Announced => None,
+            Occurrence::DefeatOf(enemy) => Some(enemy),
+        }
+    }
+}
+
+/// The occurrences of `event`'s condition that `pattern` hears. Empty when its
+/// narrowing admits none of them.
 ///
 /// `glossary/Ability.md`: *"Each \[reaction\] ability may be triggered only once
 /// each time the specified condition on the ability is met."* A moment that
 /// defeats several enemies meets *"after you defeat an enemy"* once for each, so
 /// it holds one occurrence per enemy the pattern's code admits: both of the two
 /// Ghouls a blast kills for Roland Banks 01001, and only the Ghoul Priest for
-/// act 01110. Every other condition is met once each time it is announced, and
-/// is the single `None`.
-fn occurrences(event: &TimingEvent, pattern: &EventPattern) -> Vec<Option<EnemyId>> {
+/// act 01110. Every other condition is met once each time it is announced.
+fn occurrences(event: &TimingEvent, pattern: &EventPattern) -> Vec<Occurrence> {
     match (event, pattern) {
         (
-            TimingEvent::EnemyDefeated { enemies, .. },
+            TimingEvent::EnemyDefeated { defeats },
             EventPattern::EnemyDefeated { code: narrow, .. },
-        ) => enemies
+        ) => defeats
+            .enemies
             .iter()
-            .filter(|(_, code)| narrow.as_ref().is_none_or(|c| c == code))
-            .map(|(enemy, _)| Some(*enemy))
+            .filter(|defeated| narrow.as_ref().is_none_or(|code| *code == defeated.code))
+            .map(|defeated| Occurrence::DefeatOf(defeated.enemy))
             .collect(),
-        _ => vec![None],
+        _ => vec![Occurrence::Announced],
     }
 }
 
@@ -592,14 +611,15 @@ pub(super) fn trigger_matches(
         // "after **you** defeat an enemy" (Roland Banks 01001) and "if the
         // Ghoul Priest is defeated" (What Have You Done? 01110), for both kinds.
         // Which of the enemies it hears is [`occurrences`]' answer.
-        TimingEvent::EnemyDefeated { by, .. } => {
+        TimingEvent::EnemyDefeated { defeats } => {
             let EventPattern::EnemyDefeated { by_controller, .. } = pattern else {
                 unreachable!(
                     "trigger_matches: the condition check paired {pattern:?} with EnemyDefeated, \
                      but only EventPattern::EnemyDefeated has that condition"
                 )
             };
-            (!*by_controller || *by == Some(controller)) && !occurrences(event, pattern).is_empty()
+            (!*by_controller || defeats.by == Some(controller))
+                && !occurrences(event, pattern).is_empty()
         }
         TimingEvent::PhaseStarted { phase } => {
             matches!(pattern, EventPattern::PhaseStarted { phase: p } if *p == dsl_phase(*phase))

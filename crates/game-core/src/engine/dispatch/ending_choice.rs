@@ -52,7 +52,7 @@ pub(super) fn is_owed(
     bucket: EventTiming,
     forced: &[ResolutionCandidate],
 ) -> bool {
-    matches!(event, TimingEvent::EnemyDefeated { .. })
+    event.is_enemy_defeat()
         && bucket == EventTiming::At
         && cursor::the_lead(state).is_none()
         && forced.iter().any(is_objective)
@@ -60,7 +60,7 @@ pub(super) fn is_owed(
 
 /// What a timing point at [`TimingSub::ChooseEnding`] asks: the two endings, on
 /// the card the objective is printed on. At every other step, nothing. One of
-/// the [prompt table](super::prompt::request)'s helpers.
+/// the [prompt table](crate::engine::dispatch::prompt::request)'s helpers.
 pub(super) fn request(frame: &TimingPointFrame) -> Option<InputRequest> {
     let TimingSub::ChooseEnding(forced) = &frame.sub else {
         return None;

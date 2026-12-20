@@ -225,7 +225,7 @@ fn advance_step_reads_the_named_decks_own_frame() {
 fn unplaced_assignments_lists_every_deal_against_the_investigator() {
     let deal = |investigator, damage| {
         Continuation::DealDamage(DealDamageFrame {
-            deal: HarmDeal::to_one(
+            deal: test_support::deal_to_one(
                 DamageSource::EmptyDeck,
                 InvestigatorId(investigator),
                 Assignment {

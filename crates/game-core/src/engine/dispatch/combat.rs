@@ -5,10 +5,10 @@ use card_dsl::dsl::{EnemyScope, LocationSet};
 
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::board;
-use crate::engine::dispatch::defeat::{defeat_together, Defeats};
+use crate::engine::dispatch::defeat;
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{Enemy, EnemyId, GameState, InvestigatorId};
+use crate::state::{DefeatedEnemy, Defeats, EnemyId, GameState, InvestigatorId};
 
 mod attack;
 mod harm;
@@ -115,24 +115,24 @@ pub(crate) fn deal_damage_to_enemy(
     damage_enemy(cx, enemy_id, amount, by);
 }
 
-/// Apply `amount` damage to an enemy, then [defeat it](defeat_together) if that
-/// reaches its health. `by` attributes the defeat for
-/// trigger-window consumers (e.g. Roland's reaction). Used by Fight
+/// Apply `amount` damage to an enemy, then
+/// [defeat it](defeat::defeat_together) if that reaches its health. `by`
+/// attributes the defeat for trigger-window consumers (e.g. Roland's reaction). Used by Fight
 /// today and by card effects via [`deal_damage_to_enemy`]. A deal that hits
 /// others too takes the two halves apart, so everything is placed before
 /// anything is defeated (`harm::place_deal`).
 pub(super) fn damage_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8, by: Option<InvestigatorId>) {
-    if place_damage_on_enemy(cx, enemy_id, amount) {
+    if let Some(at_its_limit) = place_damage_on_enemy(cx, enemy_id, amount) {
         // A **tail-position emit** even though it doesn't look like one
         // (ADR 0003). In a fight the caller is a skill-test follow-up step, and
         // `apply_follow_up_step` pre-advances the `SkillTest` cursor *before*
         // the follow-up pushes anything, while `advance` yields whenever the
         // `SkillTest` is no longer the top frame. So the queued frames resolve
         // first and the test resumes at the already-advanced cursor afterwards.
-        defeat_together(
+        defeat::defeat_together(
             cx,
             Defeats {
-                enemies: vec![enemy_id],
+                enemies: vec![at_its_limit],
                 by,
                 ..Defeats::default()
             },
@@ -141,9 +141,9 @@ pub(super) fn damage_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8, by: Optio
 }
 
 /// Place `amount` damage on an enemy and emit [`Event::EnemyDamaged`]. Returns
-/// whether its damage has reached its health, so that it is to be defeated,
+/// the enemy if its damage has reached its health, so that it is to be defeated,
 /// which is the caller's to do.
-fn place_damage_on_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8) -> bool {
+fn place_damage_on_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8) -> Option<DefeatedEnemy> {
     let enemy = cx.state.enemies.get_mut(&enemy_id).unwrap_or_else(|| {
         unreachable!(
             "place_damage_on_enemy: enemy {enemy_id:?} is not in state.enemies; \
@@ -157,25 +157,24 @@ fn place_damage_on_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8) -> bool {
         amount,
         new_damage,
     });
-    new_damage >= enemy.max_health
-}
-
-/// The enemy `enemy_id`, which the engine is defeating, so it is in play.
-pub(super) fn expect_enemy(state: &GameState, enemy_id: EnemyId) -> &Enemy {
-    state.enemies.get(&enemy_id).unwrap_or_else(|| {
-        unreachable!(
-            "expect_enemy: enemy {enemy_id:?} is not in state.enemies; \
-             this is a state-corruption invariant violation"
-        )
+    (new_damage >= enemy.max_health).then(|| DefeatedEnemy {
+        enemy: enemy_id,
+        code: enemy.code.clone(),
     })
 }
 
 /// Take a defeated enemy out of play, logging its [`Event::EnemyDefeated`].
 /// `by` is the investigator who defeated it, if any. Called only as a defeat
-/// resolves ([`defeat_together`]).
+/// resolves ([`defeat::defeat_together`]).
 pub(super) fn remove_defeated_enemy(cx: &mut Cx, enemy_id: EnemyId, by: Option<InvestigatorId>) {
     // Captured before the enemy is removed.
-    let defeated_victory = expect_enemy(cx.state, enemy_id).victory;
+    let enemy = cx.state.enemies.get(&enemy_id).unwrap_or_else(|| {
+        unreachable!(
+            "remove_defeated_enemy: enemy {enemy_id:?} is not in state.enemies; \
+             this is a state-corruption invariant violation"
+        )
+    });
+    let defeated_victory = enemy.victory;
     cx.events.push(Event::EnemyDefeated {
         enemy: enemy_id,
         by,

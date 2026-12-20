@@ -1042,10 +1042,6 @@ fn lita_is_offered_to_whoever_led_when_the_terminal_agenda_defeated_both() {
 /// Where [`blast_the_priest`] blasts.
 const BLASTED: LocationId = LocationId(1);
 
-/// The choice between the objective and the ending that everyone's elimination
-/// brings, in the order it is offered.
-const ENDING_CHOICE: [&str; 2] = ["Resolve the objective", "No resolution"];
-
 /// Roland, at [`BLASTED`] and 3 damage from his printed 9 health, holding a
 /// Dynamite Blast 01024.
 fn roland_with_a_blast() -> Seat<Printed> {
@@ -1083,24 +1079,6 @@ fn blast_the_priest(
         .play(INV, dynamite_blast::CODE)
 }
 
-fn offered_labels(session: &TestSession) -> Vec<&str> {
-    let options = &session.prompt().options;
-    options.iter().map(|option| option.label.as_str()).collect()
-}
-
-/// Assert that `session` asks `asked` to choose between act 01110's objective
-/// and "no resolution", on the act, with nothing ended yet.
-#[track_caller]
-fn assert_offers_the_ending_choice(session: &TestSession, asked: InvestigatorId) {
-    let request = session.prompt();
-    assert_eq!(offered_labels(session), ENDING_CHOICE);
-    assert_eq!(request.nature, PromptNature::Decision);
-    assert_eq!(request.target, Some(OptionTarget::Act));
-    assert_eq!(session.offered_at(&OptionTarget::Act), 2, "{request:?}");
-    assert_eq!(request.responder, Responder::Lead(asked));
-    assert_eq!(session.state().ending, None);
-}
-
 /// The trauma the campaign record holds for `code`: physical, then mental.
 fn trauma(state: &GameState, code: &CardCode) -> (u8, u8) {
     let recorded = &state.campaign_record().investigators()[code];
@@ -1120,7 +1098,7 @@ fn roland_defeated_with_the_priest_may_resolve_the_objective() {
     for (pick, ending, traumas) in [(0, resolution(1), (1, 1)), (1, resolution(2), (1, 0))] {
         let session = blast_the_priest(INV, [roland_with_a_blast()]);
         assert_event_count!(session.events(), 1, Event::AllInvestigatorsEliminated);
-        assert_offers_the_ending_choice(&session, INV);
+        session.assert_offers_the_ending_choice(&OptionTarget::Act, INV);
 
         let session = session.pick_nth(0);
         assert_event!(session.events(), Event::ActAdvanced { from: 0 });
@@ -1139,7 +1117,7 @@ fn roland_defeated_with_the_priest_may_resolve_the_objective() {
 #[test]
 fn roland_defeated_with_the_priest_may_take_no_resolution_instead() {
     let session = blast_the_priest(INV, [roland_with_a_blast()]);
-    assert_offers_the_ending_choice(&session, INV);
+    session.assert_offers_the_ending_choice(&OptionTarget::Act, INV);
 
     let result = session.pick_nth(1).finish();
     assert_no_event!(result.events, Event::ActAdvanced { .. });
@@ -1162,7 +1140,7 @@ fn a_table_defeated_with_the_priest_leaves_the_ending_to_whoever_led() {
     let blasted_daisy = || daisy().at(BLASTED).harm(2, 0);
     let blast = || blast_the_priest(DAISY, [roland_with_a_blast(), blasted_daisy()]);
     let session = blast();
-    assert_offers_the_ending_choice(&session, DAISY);
+    session.assert_offers_the_ending_choice(&OptionTarget::Act, DAISY);
 
     let session = session.pick_nth(0);
     assert_eq!(session.prompt().responder, Responder::Investigator(DAISY));
@@ -1190,7 +1168,7 @@ fn a_survivor_of_the_blast_is_asked_only_what_the_act_prints() {
     assert_event!(session.events(), Event::ActAdvanced { from: 0 });
     assert_no_event!(session.events(), Event::AllInvestigatorsEliminated);
     assert_eq!(
-        offered_labels(&session),
+        session.offered_labels(),
         [
             "It was never much of a home. Burn it down! (→R1)",
             "This hell-pit is my home! No way are we burning it! (→R2)",

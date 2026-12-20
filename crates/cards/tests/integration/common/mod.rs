@@ -57,7 +57,7 @@ pub(crate) fn assigned(session: &TestSession) -> Assignment {
     let deal = &frame.expect("a deal is in progress").deal;
     match deal.investigators.as_slice() {
         [] => Assignment::default(),
-        [(_, assignment)] => assignment.clone(),
+        [share] => share.assignment.clone(),
         several => panic!("the deal hits several investigators: {several:?}"),
     }
 }

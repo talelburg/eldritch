@@ -177,7 +177,7 @@ fn damage_dealt_places_the_live_assignment_not_the_announced_one() {
 /// `DamagePlaced`, and `DamagePlaced`'s places. Neither is a bare milestone.
 #[test]
 fn the_two_damage_conditions_are_classified_as_the_adr_says() {
-    let deal = HarmDeal::to_one(
+    let deal = test_support::deal_to_one(
         DamageSource::EnemyAttack { enemy: EnemyId(1) },
         InvestigatorId(1),
         Assignment {
@@ -340,10 +340,21 @@ fn deal_harm_to_each_announces_one_deal_in_player_order() {
     let shares: Vec<_> = deal
         .investigators
         .iter()
-        .map(|(id, a)| (*id, a.investigator_damage, a.investigator_horror))
+        .map(
+            |InvestigatorShare {
+                 investigator,
+                 assignment: a,
+             }| (*investigator, a.investigator_damage, a.investigator_horror),
+        )
         .collect();
     assert_eq!(shares, [(lead, 2, 1), (other, 0, 1)]);
-    assert_eq!(deal.enemies, [(EnemyId(7), 3)]);
+    assert_eq!(
+        deal.enemies,
+        [EnemyShare {
+            enemy: EnemyId(7),
+            damage: 3
+        }]
+    );
     assert_eq!(dealt.subject(), None, "about no one investigator");
 
     assert_eq!(resolve_condition(&mut cx, &dealt), EngineOutcome::Done);

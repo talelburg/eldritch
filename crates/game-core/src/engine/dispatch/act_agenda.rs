@@ -69,7 +69,8 @@ pub(crate) fn place_doom_on_agenda(cx: &mut Cx, count: u8) {
 /// agenda's reverse is what ends the scenario — it runs
 /// [`Effect::ReachResolution`](card_dsl::dsl::Effect::ReachResolution), or
 /// eliminates the last active investigator — and `advance_reverse::finalize` holds the
-/// cursor there and asserts the ending landed, so the last agenda flips like
+/// cursor there and asserts that the ending landed or waits only on defeats
+/// already pending, so the last agenda flips like
 /// any other and the player sees which branch ended their game.
 pub(crate) fn check_doom_threshold(cx: &mut Cx) {
     if cx.state.agenda_deck.is_empty() {

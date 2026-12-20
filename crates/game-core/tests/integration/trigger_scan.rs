@@ -22,8 +22,8 @@ use game_core::engine::{OptionTarget, Registries, Responder, TimingEvent};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, Owner, Phase, Status,
+    CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DefeatedEnemy, Defeats, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, Owner, Phase, Status,
 };
 use game_core::test_support::{
     act, agenda, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, StagedLocation,
@@ -233,10 +233,14 @@ fn defeated(mut state: GameState, id: InvestigatorId) -> GameState {
 
 fn defeat(by: Option<InvestigatorId>) -> TimingEvent {
     TimingEvent::EnemyDefeated {
-        enemies: vec![(DOOMED, CardCode::new(DOOMED_CODE))],
-        by,
-        investigators: vec![],
-        assets: vec![],
+        defeats: Defeats {
+            enemies: vec![DefeatedEnemy {
+                enemy: DOOMED,
+                code: CardCode::new(DOOMED_CODE),
+            }],
+            by,
+            ..Defeats::default()
+        },
     }
 }
 

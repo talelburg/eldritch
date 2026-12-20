@@ -5,8 +5,30 @@ use card_dsl::dsl::HarmKind;
 
 use crate::action::{AssignedShare, InputResponse};
 use crate::engine::{HarmAmount, InputKind, InputRequest, OptionId, OptionTarget};
-use crate::state::{Continuation, DealDamageFrame, DealDamageStep, InvestigatorId};
+use crate::state::{
+    Assignment, Continuation, DamageSource, DealDamageFrame, DealDamageStep, HarmDeal,
+    InvestigatorId, InvestigatorShare,
+};
 use crate::test_support::options;
+
+/// A deal from `source` to `investigator` alone, assigned as `assignment`, for a
+/// test that stages a deal's frame or its conditions.
+#[must_use]
+pub fn deal_to_one(
+    source: DamageSource,
+    investigator: InvestigatorId,
+    assignment: Assignment,
+) -> HarmDeal {
+    HarmDeal {
+        source,
+        investigators: vec![InvestigatorShare {
+            investigator,
+            assignment,
+        }],
+        enemies: Vec::new(),
+        by: None,
+    }
+}
 
 /// Assert that `frame` is a deal of `damage` + `horror` to
 /// `investigator` and nobody else, none of it assigned yet.

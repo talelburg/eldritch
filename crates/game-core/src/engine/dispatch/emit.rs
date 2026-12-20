@@ -27,12 +27,11 @@ use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{SkillTestKind, TestOutcome, TriggeringCondition};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::dispatch::defeat::{self, Defeats};
-use crate::engine::dispatch::{actions, combat, encounter, skill_test};
+use crate::engine::dispatch::{actions, combat, defeat, encounter, skill_test};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{evaluator, Cx};
 use crate::state::{
-    CardInstanceId, DealDamageFrame, EliminationCause, EmitEventFrame, EmitStep, EnemyId, HarmDeal,
+    CardInstanceId, DealDamageFrame, Defeats, EmitEventFrame, EmitStep, EnemyId, HarmDeal,
     InvestigatorId, LocationId, Phase, RevealedToken,
 };
 
@@ -82,17 +81,8 @@ pub enum TimingEvent {
     /// its pattern matches, and each candidate names which
     /// ([`ResolutionCandidate::defeated_enemy`](crate::state::ResolutionCandidate::defeated_enemy)).
     EnemyDefeated {
-        /// The defeated enemies, each with its code, which the `at` and `after`
-        /// cells can no longer read off the board.
-        enemies: Vec<(EnemyId, CardCode)>,
-        /// The investigator credited with defeating them, if any.
-        by: Option<InvestigatorId>,
-        /// The investigators the same moment defeats, each with what defeats
-        /// them. Fixed when their harm landed: nothing the `when` cell does to
-        /// them changes it.
-        investigators: Vec<(InvestigatorId, EliminationCause)>,
-        /// The assets the same moment defeats.
-        assets: Vec<CardInstanceId>,
+        /// Everyone the moment defeats, with at least one enemy among them.
+        defeats: Defeats,
     },
     /// The round ended, step 4.6 (forced only).
     RoundEnded,
@@ -150,7 +140,8 @@ pub enum TimingEvent {
     /// sequence sits between that condition's `when` and `at` cells.
     /// **Coordinator-owned** with a real impact (ADR 0008): its resolve step is
     /// `place_deal` — the simultaneous placement on everyone the deal hits and
-    /// the defeat determination that follows it (RR p.7). So a `when` ability here
+    /// the defeat determination that follows it
+    /// (`glossary/Dealing_Damage_Horror.md` step 2). So a `when` ability here
     /// interrupts the placement with the assignment already settled (Baron
     /// Samedi 05019's *"Forced - When any amount of damage is placed on an
     /// investigator in Baron Samedi's location: Place 1 additional damage on
@@ -404,7 +395,7 @@ impl TimingEvent {
             | TimingEvent::TurnBegan { investigator }
             | TimingEvent::ChaosTokenRevealed { investigator, .. } => Some(*investigator),
             TimingEvent::EnteredPlay { controller, .. } => Some(*controller),
-            TimingEvent::EnemyDefeated { by, .. } => *by,
+            TimingEvent::EnemyDefeated { defeats } => defeats.by,
             TimingEvent::DamageDealt { deal } | TimingEvent::DamagePlaced { deal } => {
                 deal.sole_investigator()
             }
@@ -416,6 +407,14 @@ impl TimingEvent {
             | TimingEvent::RoundEnded
             | TimingEvent::GameEnd => None,
         }
+    }
+
+    /// Whether this announces the defeat of one or more enemies: the condition
+    /// whose `at` cell a defeat objective such as act 01110's fires in, and which
+    /// therefore holds back the ending of a table nobody is left at
+    /// (`elimination::end_if_nobody_left`).
+    pub(crate) fn is_enemy_defeat(&self) -> bool {
+        matches!(self, TimingEvent::EnemyDefeated { .. })
     }
 
     /// The triggering condition this event announces: the engine's side of the
@@ -799,8 +798,10 @@ fn resolve_damage_dealt(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
 /// `glossary/Dealing_Damage_Horror.md` step 2, verbatim: *"Any assigned
 /// damage/horror that has not been prevented is now placed on each card to which
 /// it has been assigned, simultaneously."* — so this is one call,
-/// [`place_deal`](super::combat::place_deal), placing every share at once, on
-/// everyone the deal hits, and then determining defeat (RR p.7), which may leave
+/// [`place_deal`](crate::engine::dispatch::combat::place_deal), placing every
+/// share at once, on everyone the deal hits, and then determining defeat (the
+/// same entry: *"After applying damage/horror, if an investigator has damage
+/// equal to or higher than his or her health …"*), which may leave
 /// an [`EnemyDefeated`](TimingEvent::EnemyDefeated) sequence above this one. The deal comes
 /// off the event, which [`DamageDealt`](TimingEvent::DamageDealt)'s resolve step
 /// snapshotted from the [`DealDamage`](crate::state::Continuation::DealDamage)
@@ -835,24 +836,10 @@ fn resolve_damage_placed(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
 /// The event says who, as fixed when the harm landed, so what the `when` cell
 /// did to any of them (healing them, or more harm) is not looked at again.
 fn resolve_enemy_defeated(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
-    let TimingEvent::EnemyDefeated {
-        enemies,
-        by,
-        investigators,
-        assets,
-    } = event
-    else {
+    let TimingEvent::EnemyDefeated { defeats } = event else {
         unreachable!("resolve_enemy_defeated: not an EnemyDefeated event: {event:?}");
     };
-    defeat::resolve_defeats(
-        cx,
-        &Defeats {
-            enemies: enemies.iter().map(|(enemy, _)| *enemy).collect(),
-            by: *by,
-            investigators: investigators.clone(),
-            assets: assets.clone(),
-        },
-    );
+    defeat::resolve_defeats(cx, defeats);
     EngineOutcome::Done
 }
 

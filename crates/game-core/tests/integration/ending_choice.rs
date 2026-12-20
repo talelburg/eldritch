@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use card_dsl::dsl::{self, Ability, Effect, EventPattern, EventTiming};
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{EngineOutcome, OptionTarget, Registries, Responder};
+use game_core::engine::{EngineOutcome, OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioRegistry};
 use game_core::state::{
@@ -123,18 +123,6 @@ const fn resolution(number: u8) -> ScenarioEnding {
     ScenarioEnding::Resolution(ResolutionId::new(number))
 }
 
-/// Assert that `session` asks the investigator how the scenario ends, on
-/// `card`.
-#[track_caller]
-fn assert_offers_the_ending_choice(session: &TestSession, card: &OptionTarget) {
-    let request = session.prompt();
-    let labels: Vec<_> = request.options.iter().map(|o| o.label.as_str()).collect();
-    assert_eq!(labels, ["Resolve the objective", "No resolution"]);
-    assert_eq!(session.offered_at(card), 2, "{request:?}");
-    assert_eq!(request.responder, Responder::Lead(INV));
-    assert_eq!(session.state().ending, None);
-}
-
 /// The foe's horror defeats the investigator in a moment of its own, before the
 /// foe leaves play. The ending waits for the foe, whose defeat is the objective.
 #[test]
@@ -150,7 +138,7 @@ fn an_investigator_the_objective_enemys_own_horror_defeats_still_chooses() {
         Event::EnemyDefeated { enemy: FOE, .. },
     );
     assert_event_count!(session.events(), 1, Event::AllInvestigatorsEliminated);
-    assert_offers_the_ending_choice(&session, &OptionTarget::Act);
+    session.assert_offers_the_ending_choice(&OptionTarget::Act, INV);
 
     let result = session.pick_nth(0).finish();
     assert_event!(result.events, Event::ActAdvanced { from: 0 });
@@ -165,7 +153,7 @@ fn an_investigator_the_objective_enemys_own_horror_defeats_still_chooses() {
 fn an_objective_on_the_agenda_is_offered_there() {
     let play = || fight(board().with_agenda_deck([agenda(AGENDA, 9)]));
     let session = play();
-    assert_offers_the_ending_choice(&session, &OptionTarget::Agenda);
+    session.assert_offers_the_ending_choice(&OptionTarget::Agenda, INV);
 
     let result = session.pick_nth(0).finish();
     assert_no_event!(result.events, Event::AgendaAdvanced { .. });
@@ -183,7 +171,7 @@ fn an_objective_that_reaches_no_resolution_point_ends_at_no_resolution() {
     let first = vec![objective_act(BARREN_ACT), objective_act("_ec_next_act")];
     for deck in [last, first] {
         let session = fight(board().with_act_deck(deck));
-        assert_offers_the_ending_choice(&session, &OptionTarget::Act);
+        session.assert_offers_the_ending_choice(&OptionTarget::Act, INV);
 
         let result = session.pick_nth(0).finish();
         assert_event!(result.events, Event::ActAdvanced { from: 0 });
@@ -193,12 +181,25 @@ fn an_objective_that_reaches_no_resolution_point_ends_at_no_resolution() {
     }
 }
 
+/// With someone left, that act is malformed data, and fails loudly though the
+/// foe's defeat still has its `at` cell to finish (ADR 0013).
+#[test]
+#[should_panic(expected = "terminal act 0 finished without an ending latched")]
+fn an_objective_that_reaches_no_resolution_point_panics_with_someone_left() {
+    let survivor = seat(2).at(HERE);
+    let _ = fight(
+        board()
+            .with_seat(survivor)
+            .with_act_deck([objective_act(BARREN_ACT)]),
+    );
+}
+
 /// Once "No resolution" is chosen the game is over, so the act does nothing
 /// more, in that cell or the next.
 #[test]
 fn an_act_is_silent_once_no_resolution_is_chosen() {
     let session = fight(board().with_act_deck([objective_act(LATE_ACT)]));
-    assert_offers_the_ending_choice(&session, &OptionTarget::Act);
+    session.assert_offers_the_ending_choice(&OptionTarget::Act, INV);
 
     let result = session.pick_nth(1).finish();
     assert_no_event!(result.events, Event::ActAdvanced { .. });
