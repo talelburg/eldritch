@@ -8,8 +8,9 @@
 //! >    each weakness the eliminated investigator owns that is in play. Then,
 //! >    remove those weaknesses from the game.
 //!
-//! The corpus consumer (Cover Up 01007) is covered end-to-end in
-//! `crates/cards/tests/integration/elimination_teardown.rs`. What *cannot* be covered there
+//! The corpus consumers are covered end-to-end in `crates/cards/tests/integration/`:
+//! Cover Up 01007 in `elimination_teardown.rs`, Hospital Debts 01011 in
+//! `hospital_debts.rs`. What *cannot* be covered there
 //! is the negative half of the scoping: no in-scope non-weakness card carries a
 //! `GameEnd` forced ability, so proving the weakness filter does real work needs
 //! a synthetic card that is identical to the weakness in every respect except

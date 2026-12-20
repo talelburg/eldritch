@@ -22,7 +22,7 @@ First, because The Midnight Masks' setup reads the log, and because the one `FOR
 | [#1659](https://github.com/talelburg/eldritch/issues/1659) — a scenario starts from one inputs value, and the engine runs its setup; the format bump | ✅ PR #1702 |
 | [#766](https://github.com/talelburg/eldritch/issues/766) — the engine runs a resolution and counts experience; The Gathering's are recorded | ✅ PR #1707 |
 | [#1141](https://github.com/talelburg/eldritch/issues/1141) — lethal damage and horror at once: the investigator chooses the trauma | ✅ PR #1713 |
-| [#1062](https://github.com/talelburg/eldritch/issues/1062) — Hospital Debts 01011's 2 fewer experience | ⏳ |
+| [#1062](https://github.com/talelburg/eldritch/issues/1062) — Hospital Debts 01011's 2 fewer experience | ✅ PR #1714 |
 
 ### 2. A campaign of The Gathering, playable
 

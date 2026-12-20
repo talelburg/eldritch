@@ -28,8 +28,9 @@ use crate::engine::outcome::{EngineOutcome, HarmAmount};
 use crate::engine::Cx;
 use crate::event::TraumaKind;
 use crate::state::{
-    CampaignNote, CardInstanceId, Deck, EffectOrigin, EnemyId, GameState, InvestigatorId,
-    LocationId, NativeTailFrame, Owner, SkillSubstitution, TailSource, UseKind, Zone,
+    AdjustmentSource, CampaignNote, CardInstanceId, Deck, EffectOrigin, EnemyId, GameState,
+    InvestigatorId, LocationId, NativeTailFrame, Owner, SkillSubstitution, TailSource, UseKind,
+    Zone,
 };
 
 /// What a [`NativeEffectFn`](crate::card_registry::NativeEffectFn) gets: the
@@ -215,6 +216,29 @@ impl<'a> NativeCx<'a> {
             origin,
         })
     }
+
+    /// Adjust the experience `investigator` earns from this scenario by
+    /// `amount`: a bonus, or a penalty when negative. It is kept even when they
+    /// are eliminated before the scenario ends. Each call is a line of its own
+    /// in the [scenario result](GameState::scenario_result), named after the card
+    /// whose effect this is. The engine adds the lines up when it counts
+    /// experience, and floors that total at 0. No event announces the
+    /// adjustment: nothing is earned or lost until the count.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `investigator` is not seated in this game, or if the effect's
+    /// [`origin`](EvalContext::origin) is not a card.
+    pub fn adjust_experience(&mut self, investigator: InvestigatorId, amount: i8) {
+        let Some(card) = self.kind.eval_ctx.origin_card().cloned() else {
+            unreachable!("adjust_experience: the effect's origin must be a card");
+        };
+        self.run_infallible_op(NativeOp::AdjustExperience {
+            investigator,
+            source: AdjustmentSource::Card(card),
+            amount,
+        });
+    }
 }
 
 impl<'a, K> ExitCx<'a, K> {
@@ -323,8 +347,8 @@ impl<'a, K> ExitCx<'a, K> {
         outcome
     }
 
-    /// [`run_op`](Self::run_op) for an op that can't be refused: a setup-only or
-    /// resolution-only exit's, which panics on what it can't do.
+    /// [`run_op`](Self::run_op) for an op that can't be refused, because its exit
+    /// panics on what it can't do.
     pub(in crate::engine) fn run_infallible_op(&mut self, op: NativeOp) {
         match self.run_op(op) {
             EngineOutcome::Done => {}

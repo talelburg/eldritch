@@ -8,8 +8,9 @@ use crate::state::{AdjustmentSource, ExperienceLine, InvestigatorId};
 
 /// Adjust the experience `investigator` will earn by `amount`, naming `source`.
 /// It waits in the [scenario result](crate::state::GameState::scenario_result)
-/// for [`count_experience`], which announces the total. A scenario's resolution
-/// reaches it as
+/// for [`count_experience`], which announces the total. A card's native reaches
+/// it as [`NativeCx::adjust_experience`](crate::engine::NativeCx::adjust_experience),
+/// and a scenario's resolution as
 /// [`ResolutionCx::adjust_experience`](crate::engine::ResolutionCx::adjust_experience).
 pub(crate) fn adjust_experience(
     cx: &mut Cx,

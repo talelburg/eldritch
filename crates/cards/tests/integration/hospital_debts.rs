@@ -19,19 +19,24 @@
 //! player-specific, so another investigator will trigger the ability even if
 //! you have already triggered it this round."*
 //!
-//! The Forced experience clause is not modelled, so it is untested here.
-//! TODO(#1062): earn 2 fewer experience below 6 resources.
+//! Ruling on the Forced (<https://arkhamdb.com/card/01011>):
+//! > If "Skids" is eliminated (by being defeated or taking a **resign** action)
+//! > while Hospital Debts is in play, Hospital Debts' **Forced** effect
+//! > triggers, as per the FAQ \[V1.0, section 'Rulebook errata', topic
+//! > "Elimination"\].
 
-use cards::impls::{dissonant_voices, hospital_debts};
-use cards::TEST_REGISTRIES;
+use card_dsl::dsl::EventTiming;
+use cards::impls::{attic, dissonant_voices, hospital_debts, parlor};
+use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::{self, TurnAction};
+use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    AbilityAddress, AbilitySource, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    MythosPhaseFrame, MythosResume, Phase,
+    AbilityAddress, AbilitySource, AdjustmentSource, EarnedExperience, ExperienceLine, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, Status,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, TestSession};
-use game_core::{assert_event_sequence, assert_no_event};
+use game_core::test_support::{self, act, seat, BoardLookup as _, TestSession};
+use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 // Dissonant Voices 01165: *"**Revelation** - Put Dissonant Voices into play in your threat area."*: an
 // encounter card drawn with no choice to make.
@@ -301,4 +306,208 @@ fn the_next_round_offers_it_again() {
         "{:?}",
         window.prompt()
     );
+}
+
+// ---- Forced: 2 fewer experience below 6 resources ---------------------
+
+/// `active`'s turn at the Parlor, whose `[action]` is Resign. Skids stands there
+/// with `paid` resources on Hospital Debts. Unless he is alone, `FRIEND` is
+/// beside him with the clue that advances the only act, which ends the
+/// scenario. The victory display holds Ghoul Priest 01116 (Victory 2) and Attic
+/// 01113 (Victory 1). The two are different investigators, because the campaign
+/// record keeps experience by investigator.
+fn ending_board(paid: u8, active: InvestigatorId, alone: bool) -> GameState {
+    let board = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(test_support::location(HERE).as_card(parlor::CODE))
+        .with_seat(
+            seat(1)
+                .as_card(test_support::test_inv(1))
+                .at(HERE)
+                .threat_area([hospital_debts::CODE]),
+        );
+    let board = if alone {
+        board
+    } else {
+        board.with_seat(
+            seat(2)
+                .as_card(test_support::test_inv(2))
+                .at(HERE)
+                .clues(1)
+                .resources(5),
+        )
+    };
+    let mut state = board
+        .open_turn(active)
+        .with_act_deck([act(test_support::terminal_code(1), 1)])
+        .build();
+    state.victory_display = vec![codes::GHOUL_PRIEST, attic::CODE];
+    state.investigators.get_mut(&SKIDS).unwrap().threat_area[0].resources = paid;
+    state
+}
+
+/// [`ending_board`] on `FRIEND`'s turn, ended by them in interactive mode: the
+/// session rests where play stops once the act's own reverse is acknowledged.
+fn end_interactively(paid: u8) -> TestSession {
+    let mut state = ending_board(paid, FRIEND, false);
+    state.interactive_acknowledge = true;
+    end_scenario(TestSession::new(state, TEST_REGISTRIES)).pick(OptionTarget::Act)
+}
+
+/// Take `FRIEND`'s turn-menu advance of the only act, which ends the scenario.
+fn end_scenario(session: TestSession) -> TestSession {
+    session.take(&TurnAction::AdvanceAct {
+        investigator: FRIEND,
+    })
+}
+
+/// The line Hospital Debts costs.
+fn penalty() -> ExperienceLine {
+    ExperienceLine::Adjustment {
+        source: AdjustmentSource::Card(hospital_debts::CODE),
+        amount: -2,
+    }
+}
+
+/// The victory display's two cards, as every investigator earns them.
+fn victory_lines() -> Vec<ExperienceLine> {
+    vec![
+        ExperienceLine::VictoryCard {
+            code: codes::GHOUL_PRIEST,
+            victory: 2,
+        },
+        ExperienceLine::VictoryCard {
+            code: attic::CODE,
+            victory: 1,
+        },
+    ]
+}
+
+/// Assert the scenario result holds exactly `lines` for `investigator`, and that
+/// it and their campaign record both total `total`.
+#[track_caller]
+fn assert_earned(
+    state: &GameState,
+    investigator: InvestigatorId,
+    lines: Vec<ExperienceLine>,
+    total: u32,
+) {
+    assert_eq!(
+        state.scenario_result().experience().get(&investigator),
+        Some(&EarnedExperience { lines, total }),
+        "{investigator:?}'s line in the scenario result"
+    );
+    let code = &state.investigators[&investigator].investigator_card.code;
+    assert_eq!(
+        state.campaign_record().investigators()[code].experience_earned,
+        total,
+        "{investigator:?}'s experience in the campaign record"
+    );
+}
+
+/// [`victory_lines`], then [`penalty`]: what an unpaid Hospital Debts leaves.
+fn penalised_lines() -> Vec<ExperienceLine> {
+    [victory_lines(), vec![penalty()]].concat()
+}
+
+/// *"**Forced** - When the game ends, if Hospital Debts has fewer than 6
+/// resources on it: You earn 2 fewer experience for this scenario."* With 5 it
+/// is shown to the player, and then costs Skids 2 and the friend nothing.
+#[test]
+fn ending_with_five_resources_on_it_costs_its_bearer_two_experience() {
+    let paused = end_interactively(5);
+
+    let debts = paused.state().card(SKIDS, hospital_debts::CODE);
+    assert_eq!(paused.offered_at(&debts), 1, "{:?}", paused.prompt());
+    // *"**When** the game ends"*: no board shows the cell.
+    assert_eq!(paused.timing_cell(), Some(EventTiming::When));
+
+    let result = paused.pick(debts).finish();
+    assert_event!(result.events, Event::ScenarioResolved { .. });
+    assert_earned(&result.state, SKIDS, penalised_lines(), 1);
+    assert_earned(&result.state, FRIEND, victory_lines(), 3);
+}
+
+/// With 6 it isn't *"fewer than 6"*, so nothing is asked and nothing is lost.
+#[test]
+fn ending_with_six_resources_on_it_costs_nothing_and_asks_nothing() {
+    // `finish` panics at an unanswered prompt, so an acknowledge would stop it.
+    let result = end_interactively(6).finish();
+
+    assert_event!(result.events, Event::ScenarioResolved { .. });
+    assert_earned(&result.state, SKIDS, victory_lines(), 3);
+}
+
+/// Skids takes the Parlor 01115's Resign.
+fn resign(session: TestSession) -> TestSession {
+    session.take(&TurnAction::ActivateAbility {
+        investigator: SKIDS,
+        source: AbilitySource::Location(HERE),
+        address: AbilityAddress::Printed(0),
+    })
+}
+
+/// Skids is defeated by damage: the test investigator has 8 health.
+fn be_defeated(session: TestSession) -> TestSession {
+    session.take_damage(SKIDS, 8)
+}
+
+/// The ruling: the Forced triggers when Skids is eliminated, by being defeated
+/// or by resigning. The scenario goes on, the line waits, and the count at its
+/// end takes the penalty once.
+#[test]
+fn leaving_early_with_it_unpaid_costs_its_bearer_two_experience() {
+    type Leave = fn(TestSession) -> TestSession;
+    for (leave, status) in [
+        (resign as Leave, Status::Resigned),
+        (be_defeated as Leave, Status::Defeated),
+    ] {
+        let left = leave(TestSession::new(
+            ending_board(5, SKIDS, false),
+            TEST_REGISTRIES,
+        ));
+        assert_eq!(left.state().investigators[&SKIDS].status, status);
+        // Not counted yet, and only Skids has a line.
+        assert_earned(left.state(), SKIDS, vec![penalty()], 0);
+        assert_eq!(
+            left.state().scenario_result().experience().len(),
+            1,
+            "{status:?}"
+        );
+
+        // The friend advances the act in the Fast window that opens next.
+        let result = left.pick(OptionTarget::Act).finish();
+        assert_earned(&result.state, SKIDS, penalised_lines(), 1);
+        assert_earned(&result.state, FRIEND, victory_lines(), 3);
+    }
+}
+
+/// An elimination that also ends the scenario triggers it once: elimination's
+/// step 0 takes the weakness out of the game before the scenario's end looks.
+#[test]
+fn an_elimination_that_ends_the_scenario_costs_two_experience_once() {
+    let result = resign(TestSession::new(
+        ending_board(5, SKIDS, true),
+        TEST_REGISTRIES,
+    ))
+    .finish();
+
+    assert_event!(result.events, Event::ScenarioResolved { .. });
+    assert_earned(&result.state, SKIDS, penalised_lines(), 1);
+}
+
+/// *"**You** earn 2 fewer"*: `glossary/You_Your.md` makes "you" the
+/// investigator whose threat area holds the card, so a friend who moved a
+/// resource onto it loses nothing.
+#[test]
+fn the_penalty_stays_the_bearers_after_a_friend_pays_towards_it() {
+    let paid_in = pay_in(
+        TestSession::new(ending_board(4, FRIEND, false), TEST_REGISTRIES),
+        FRIEND,
+    );
+    assert_eq!(paid(paid_in.state()), 5);
+
+    let result = end_scenario(paid_in).finish();
+    assert_earned(&result.state, SKIDS, penalised_lines(), 1);
+    assert_earned(&result.state, FRIEND, victory_lines(), 3);
 }
