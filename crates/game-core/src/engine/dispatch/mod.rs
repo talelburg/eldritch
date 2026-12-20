@@ -98,6 +98,7 @@ pub(crate) mod threat_area;
 // pub(super): `NativeCx::move_horror` (The Necronomicon 01009's effect)
 // forwards to it, and engine/mod.rs re-exports `MoveHorrorError`.
 pub(super) mod tokens;
+mod trauma_choice;
 // pub(super): `NativeCx::spend_uses` and `NativeCx::move_uses_to_resource_pool`
 // (Forbidden Knowledge 01058's effect) forward to it, and engine/mod.rs
 // re-exports `SpendUsesError` and `MoveUsesError`.
@@ -308,13 +309,15 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             //   legal-action menu is re-enumerated at resolve rather than
             //   cached (see the open-turn arm of `resolve_input`);
             // - the queue prompts (mulligan, encounter draw, hand size);
+            // - an elimination asking a defeated investigator which trauma to
+            //   suffer;
             // - the choices a step pushes and then returns from (a
             //   substitution, a hunter's or a spawn's tie, a slot make-room
             //   pick, an additional-action choice).
             //
             // Each is a prompt only at its Prompt profile value, which the
-            // guard checks: an attack loop past its pick, or an ending turn,
-            // falls through to its driver below.
+            // guard checks: an attack loop past its pick, an ending turn, or an
+            // elimination at its steps falls through to its driver below.
             Continuation::Effect(
                 EffectFrame::Leaf {
                     prompt: Some(_), ..
@@ -330,6 +333,7 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             | Continuation::Mulligan(_)
             | Continuation::EncounterDraw(_)
             | Continuation::HandSizeDiscard(_)
+            | Continuation::Elimination(_)
             | Continuation::SubstitutionPrompt(_)
             | Continuation::HunterMove(_)
             | Continuation::EngagementTie(_)
@@ -703,7 +707,8 @@ pub(crate) fn resolve_input(
     // Past the gate, a kind whose profile splits on its value is at its Prompt
     // value: an `AttackLoop` at `PickOrder`, a `DealDamage` at `Distribute`, an
     // `InvestigatorTurn` that is not ending, a `TimingPointWindow` with
-    // candidates, a `TimingPoint` at `ChooseEnding`. So each kind routes on its variant alone.
+    // candidates, a `TimingPoint` at `ChooseEnding`, an `Elimination` at
+    // `ChooseTrauma`. So each kind routes on its variant alone.
     match top {
         Continuation::SubstitutionPrompt(_) => skill_test::resume_substitution_choice(cx, response),
         // Event reaction windows + the forced run (`TimingPointWindow`) and the
@@ -745,6 +750,8 @@ pub(crate) fn resolve_input(
         // The attack-order pick: the `AttackLoop` frame at `PickOrder`
         // *is* the prompt.
         Continuation::AttackLoop(_) => combat::resume_attack_order_pick(cx, response),
+        // A defeated investigator's choice of trauma.
+        Continuation::Elimination(_) => trauma_choice::resume(cx, response),
         // The assign prompt: a `DealDamage` frame at its `Distribute` step,
         // resumed by the `Assign` of the whole deal.
         Continuation::DealDamage(_) => combat::resume_damage_distribution(cx, response),
@@ -786,7 +793,6 @@ pub(crate) fn resolve_input(
         | Continuation::PlayerDraw(_)
         | Continuation::EmitEvent(_)
         | Continuation::ActionResolution(_)
-        | Continuation::Elimination(_)
         | Continuation::NativeTail(_)
         | Continuation::EffectBase(_)
         | Continuation::ScenarioEnd(_)

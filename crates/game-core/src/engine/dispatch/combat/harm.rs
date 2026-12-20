@@ -192,15 +192,11 @@ fn place_assignment(cx: &mut Cx, share: &InvestigatorShare) -> Option<Investigat
 
     let dmg_lethal = place_damage(cx, investigator, assignment.investigator_damage);
     let hor_lethal = place_horror(cx, investigator, assignment.investigator_horror);
-    // `glossary/Campaign_Play.md`: an investigator defeated by both at once
-    // *"chooses which type of trauma to suffer"*. TODO(#1141): ask. Until
-    // then it counts as damage.
-    let cause = if dmg_lethal {
-        EliminationCause::Damage
-    } else if hor_lethal {
-        EliminationCause::Horror
-    } else {
-        return None;
+    let cause = match (dmg_lethal, hor_lethal) {
+        (true, true) => EliminationCause::DamageAndHorror,
+        (true, false) => EliminationCause::Damage,
+        (false, true) => EliminationCause::Horror,
+        (false, false) => return None,
     };
     Some(InvestigatorElimination {
         investigator,

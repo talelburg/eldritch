@@ -520,6 +520,15 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         (
             Continuation::Elimination(EliminationFrame {
                 remaining: vec![InvestigatorId(1)],
+                step: EliminationStep::ChooseTrauma {
+                    to_ask: vec![InvestigatorId(1)],
+                },
+            }),
+            profile(PROMPT, COMPLETE),
+        ),
+        (
+            Continuation::Elimination(EliminationFrame {
+                remaining: vec![InvestigatorId(1)],
                 step: EliminationStep::FireWeaknessGameEnd,
             }),
             profile(DRIVEN, COMPLETE),

@@ -37,6 +37,9 @@
 //! affects each investigator in his location (not just the bearer)."*
 //! **Roland Banks (01001):** "[elder_sign] effect: +1 for each clue on your
 //! location." — how the blank is observed, as in `stubborn_detective.rs`.
+//! Health 9, sanity 5.
+//! **Ghoul Priest (01116):** "<b>Prey</b> - Highest \[combat\].\nHunter.
+//! Retaliate." Damage 2, horror 2.
 //! **Daisy Walker (01002):** health 5; the Detective's bearer here.
 
 use card_dsl::card_data::CardCode;
@@ -44,16 +47,18 @@ use cards::impls::{
     cover_up, daisy_walker, dissonant_voices, emergency_cache, grasping_hands, roland_banks,
     stubborn_detective, survival_instinct,
 };
-use cards::TEST_REGISTRIES;
+use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, InputKind, OptionTarget};
 use game_core::event::{Event, TraumaKind};
 use game_core::state::{
-    CardInPlay, ChaosBag, ChaosToken, DiscardPile, EliminationCause, EnemyId, GameState,
-    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner, Phase,
-    SkillKind, Status, Zone,
+    CampaignRecord, CardInPlay, ChaosBag, ChaosToken, Difficulty, DiscardPile, EliminationCause,
+    EnemyId, GameState, GameStateBuilder, InvestigatorFate, InvestigatorId, InvestigatorRecord,
+    LocationId, MythosPhaseFrame, MythosResume, Owner, Phase, SkillKind, Status, Zone,
 };
-use game_core::test_support::{self, clues, seat, AnyKind, Seat, TestSession};
+use game_core::test_support::{
+    self, clues, enemy, location, seat, AnyKind, BoardLookup as _, Seat, TestSession,
+};
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
 /// Threat-area cards with an owner and no weakness flag: they model the
@@ -68,6 +73,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 const SURVIVOR: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(20);
 const ELSEWHERE: LocationId = LocationId(21);
+const PRIEST: EnemyId = EnemyId(100);
 
 /// The test investigator (8 health) at the location with `damage` already on
 /// it, holding `hand`.
@@ -101,11 +107,11 @@ fn grasping_hands_board(
 ) -> GameStateBuilder {
     let builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_location(test_support::location(HERE))
+        .with_location(location(HERE))
         .with_seat(investigator);
     let builder = if survivor {
         builder
-            .with_location(test_support::location(ELSEWHERE))
+            .with_location(location(ELSEWHERE))
             .with_seat(seat(2).at(ELSEWHERE).deck([emergency_cache::CODE]))
     } else {
         builder
@@ -353,6 +359,84 @@ fn roland_defeated_by_damage_with_clues_on_cover_up_has_one_trauma_of_each_kind(
         },
         Event::CardRemovedFromGame { code, .. } if *code == cover_up::CODE,
     );
+}
+
+/// Roland at 7 of 9 damage and 3 of 5 horror, engaged with the Ghoul Priest,
+/// which hits him for 2 and 2 as he moves away. He has 3 mental trauma already,
+/// and clues on Cover Up. `glossary/Campaign_Play.md`: defeated by both at once,
+/// *"he or she chooses which type of trauma to suffer."* The choice comes first,
+/// then Cover Up's *"You suffer 1 mental trauma"*, then his cards leave play.
+#[test]
+fn roland_defeated_both_ways_chooses_a_trauma_before_cover_up_resolves() {
+    let asked = || {
+        GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .with_location(location(HERE).connections([ELSEWHERE]))
+            .with_location(location(ELSEWHERE))
+            .with_seat(
+                seat(1)
+                    .as_card(roland_banks::CODE)
+                    .at(HERE)
+                    .harm(7, 3)
+                    .threat_area([(cover_up::CODE, clues(3))]),
+            )
+            .with_enemy(enemy(PRIEST).as_card(codes::GHOUL_PRIEST).engaged_with(INV))
+            .with_campaign_record(
+                CampaignRecord::new(
+                    Difficulty::Standard,
+                    ChaosBag::new([ChaosToken::Numeric(0)]),
+                )
+                .with_investigator(
+                    roland_banks::CODE,
+                    InvestigatorRecord {
+                        mental_trauma: 3,
+                        ..InvestigatorRecord::default()
+                    },
+                ),
+            )
+            .open_turn(INV)
+            .session()
+            .take(&TurnAction::Move {
+                investigator: INV,
+                destination: ELSEWHERE,
+            })
+    };
+
+    // Chosen, then Cover Up's: 1 physical and 3 + 1 mental, or 3 + 1 + 1
+    // mental, which is all 5 of his sanity.
+    for (option, kind, trauma, fate) in [
+        (0, TraumaKind::Physical, (1, 4), InvestigatorFate::Alive),
+        (1, TraumaKind::Mental, (0, 5), InvestigatorFate::Insane),
+    ] {
+        let session = asked();
+        assert_eq!(
+            session.offered_labels(),
+            ["1 physical trauma (1 of 9)", "1 mental trauma (4 of 5)"]
+        );
+        let cover_up = session.state().card_in_play(INV, cover_up::CODE);
+        assert_eq!(cover_up.clues, 3, "Cover Up waits for the answer");
+
+        let session = session.pick_nth(option);
+        let recorded = &session.state().campaign_record().investigators()[&roland_banks::CODE];
+        assert_eq!((recorded.physical_trauma, recorded.mental_trauma), trauma);
+        assert_eq!(recorded.fate, fate);
+        assert_event_count!(session.events(), 2, Event::TraumaSuffered { .. });
+        assert_event_sequence!(
+            session.events(),
+            Event::InvestigatorEliminated {
+                investigator: INV,
+                cause: EliminationCause::DamageAndHorror
+            },
+            Event::TraumaSuffered { investigator: INV, kind: chosen, amount: 1 }
+                if *chosen == kind,
+            Event::TraumaSuffered {
+                investigator: INV,
+                kind: TraumaKind::Mental,
+                amount: 1
+            },
+            Event::CardRemovedFromGame { code, .. } if *code == cover_up::CODE,
+        );
+    }
 }
 
 /// Regression for #638: in multiplayer, the eliminated investigator's Cover Up
@@ -680,7 +764,7 @@ const ROLAND_ID: InvestigatorId = InvestigatorId(2);
 fn daisy_eliminated_beside_her_detective(token: ChaosToken, detective_damage: u8) -> TestSession {
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_location(test_support::location(HERE).clues(2))
+        .with_location(location(HERE).clues(2))
         .with_seat(
             seat(BEARER.0)
                 .as_card(daisy_walker::CODE)
@@ -690,7 +774,7 @@ fn daisy_eliminated_beside_her_detective(token: ChaosToken, detective_damage: u8
         )
         .with_seat(seat(ROLAND_ID.0).as_card(roland_banks::CODE).at(HERE))
         .with_enemy(
-            test_support::enemy(DETECTIVE)
+            enemy(DETECTIVE)
                 .as_card(stubborn_detective::CODE)
                 .owner(Owner::Investigator(BEARER))
                 .at(HERE)
