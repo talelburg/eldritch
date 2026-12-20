@@ -56,7 +56,7 @@ fn aoo_lethal_damage_defeats_investigator_during_move_and_cancels_move() {
 fn aoo_lethal_horror_defeats_investigator_during_investigate_and_cancels_test() {
     // An Investigate board with an engaged enemy whose attack is pure
     // horror. Investigator has 1 sanity remaining (accumulated_horror=7;
-    // max_sanity() = 8 from TEST_INV), so 1 horror drives them insane.
+    // max_sanity() = 8 from TEST_INV), so 1 horror defeats them.
     let result = investigate_board(seat(1).at(HERE).harm(0, 7), 2, 2)
         .with_enemy(attacker(400, 0, 1).engaged_with(INV))
         .session()

@@ -82,7 +82,7 @@ pub struct Investigator {
     /// you gain a further additional action."*). Cleared as the turn begins.
     /// Required on the wire.
     pub grants_spent_this_turn: BTreeSet<CardInstanceId>,
-    /// Active / Killed / Insane / Resigned. See [`Status`].
+    /// Active, resigned or defeated. See [`Status`].
     pub status: Status,
     /// Player deck. Cards are listed top-to-bottom; the engine draws
     /// from the front. Populated at scenario setup (and re-shuffled
@@ -301,13 +301,12 @@ pub struct Capacity {
 ///
 /// **Killed and driven insane are not on this axis.** They are
 /// [`InvestigatorFate`](crate::state::InvestigatorFate) in the campaign record,
-/// derived from accumulated trauma totals against *printed*
+/// set when an accumulated trauma total reaches the *printed*
 /// health/sanity — `glossary/Campaign_Play.md`: *"If an investigator has
 /// physical trauma equal to his or her printed health, the investigator is
 /// **killed**."* An investigator defeated by damage at zero prior trauma is
-/// defeated and owes 1 physical trauma; they are not killed. The derivation
-/// reads the recorded totals, not the defeat that ended the scenario.
-/// TODO(#766): derive it.
+/// defeated and suffers 1 physical trauma; they are not killed. What sets it is
+/// the recorded total, not the defeat that ended the scenario.
 ///
 /// Nor does the corpus ask for it. Cards read *eliminated* (33 cards, e.g.
 /// Threads of Time 04315) and *undefeated* (38, e.g. All In 02068 *"If each
@@ -343,9 +342,8 @@ pub enum Status {
     ///
     /// Not killed and not driven insane: `glossary/Defeat.md` makes those two
     /// consequences of **trauma** — *"Taking trauma may cause an investigator
-    /// to be killed or driven insane"* — so a defeat that hands out one trauma
-    /// has taken the first step on that track, not the last. See the enum's
-    /// own note.
+    /// to be killed or driven insane"* — so the recorded total decides them, and
+    /// this status says nothing about either. See the enum's own note.
     ///
     /// [`Event::InvestigatorEliminated`]: crate::event::Event::InvestigatorEliminated
     Defeated,

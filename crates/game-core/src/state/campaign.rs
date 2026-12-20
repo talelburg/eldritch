@@ -37,7 +37,8 @@ pub enum Difficulty {
 /// Whether an investigator can still be played in this campaign.
 ///
 /// Stored rather than derived from trauma, because a resolution can also kill
-/// an investigator outright. TODO(#766): set it.
+/// an investigator outright. It is set the moment trauma reaches the printed
+/// health or sanity, and once killed or insane an investigator stays so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum InvestigatorFate {
     /// Neither killed nor driven insane.
@@ -278,8 +279,9 @@ impl CampaignRecord {
         self.investigators.entry(code.clone()).or_default();
     }
 
-    /// Add `amount` trauma of `kind` to the investigator `code`'s entry.
-    pub(crate) fn add_trauma(&mut self, code: &CardCode, kind: TraumaKind, amount: u8) {
+    /// Add `amount` trauma of `kind` to the investigator `code`'s entry, and
+    /// return their new total of that kind.
+    pub(crate) fn add_trauma(&mut self, code: &CardCode, kind: TraumaKind, amount: u8) -> u8 {
         let entry = self
             .investigators
             .get_mut(code)
@@ -289,5 +291,20 @@ impl CampaignRecord {
             TraumaKind::Mental => &mut entry.mental_trauma,
         };
         *trauma = trauma.saturating_add(amount);
+        *trauma
+    }
+
+    /// Set the investigator `code`'s fate, unless they are already killed or
+    /// insane. Returns whether it changed the entry.
+    pub(crate) fn set_fate(&mut self, code: &CardCode, fate: InvestigatorFate) -> bool {
+        let entry = self
+            .investigators
+            .get_mut(code)
+            .expect("set_fate: seating gives every investigator an entry");
+        if entry.fate != InvestigatorFate::Alive {
+            return false;
+        }
+        entry.fate = fate;
+        true
     }
 }

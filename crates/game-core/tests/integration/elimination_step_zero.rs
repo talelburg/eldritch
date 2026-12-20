@@ -15,6 +15,9 @@
 //! a synthetic card that is identical to the weakness in every respect except
 //! `CardMetadata::weakness`. Hence a mock registry.
 //!
+//! Every elimination here is a defeat by damage, which gives 1 physical trauma
+//! of its own, so a test tells the weakness's trauma by its kind: mental.
+//!
 //! Follows the idiom of `forced_triggers.rs` / `native_effect.rs`.
 
 use std::sync::LazyLock;
@@ -210,7 +213,13 @@ fn elimination_does_not_fire_a_non_weaknesss_game_end_ability() {
 
     assert_eq!(outcome, EngineOutcome::Done);
     assert_eq!(state.investigators[&INV].status, Status::Defeated);
-    assert_no_event!(events, Event::TraumaSuffered { .. });
+    assert_no_event!(
+        events,
+        Event::TraumaSuffered {
+            kind: TraumaKind::Mental,
+            ..
+        }
+    );
 }
 
 #[test]
@@ -223,12 +232,12 @@ fn elimination_fires_an_owned_weakness_held_outside_the_threat_area() {
         .take_damage(INV, 8)
         .finish();
 
-    assert_event!(events, Event::TraumaSuffered { investigator, .. }
+    assert_event!(events, Event::TraumaSuffered { investigator, kind: TraumaKind::Mental, .. }
         if *investigator == INV);
 }
 
 #[test]
-fn a_weakness_whose_condition_fails_suffers_nothing() {
+fn a_weakness_whose_condition_fails_gives_no_trauma() {
     // The ability fires either way; its own "if there are any clues" condition
     // is what decides. Keeps the positive tests honest about *why* they pass.
     let state = board(WEAKNESS, 0, true);
@@ -237,7 +246,13 @@ fn a_weakness_whose_condition_fails_suffers_nothing() {
         .finish();
 
     assert_eq!(state.investigators[&INV].status, Status::Defeated);
-    assert_no_event!(events, Event::TraumaSuffered { .. });
+    assert_no_event!(
+        events,
+        Event::TraumaSuffered {
+            kind: TraumaKind::Mental,
+            ..
+        }
+    );
 }
 
 #[test]
@@ -258,7 +273,13 @@ fn elimination_without_a_step_zero_ability_still_runs_its_steps() {
 
     assert_eq!(outcome, EngineOutcome::Done);
     assert_eq!(state.investigators[&INV].status, Status::Defeated);
-    assert_no_event!(events, Event::TraumaSuffered { .. });
+    assert_no_event!(
+        events,
+        Event::TraumaSuffered {
+            kind: TraumaKind::Mental,
+            ..
+        }
+    );
     // Step 2 still deposited the possessed clues at the location.
     assert_eq!(state.locations[&HERE].clues, 2);
     // No `Elimination` frame is pushed at all on this path. (The stack is not
@@ -296,7 +317,13 @@ fn interactive_elimination_acknowledges_step_zero_before_running_the_steps() {
         "step 0's forced acknowledge must surface; got {:?}",
         paused.prompt(),
     );
-    assert_no_event!(paused.events(), Event::TraumaSuffered { .. });
+    assert_no_event!(
+        paused.events(),
+        Event::TraumaSuffered {
+            kind: TraumaKind::Mental,
+            ..
+        }
+    );
     // Mid-sequence: already eliminated, but step 1 has not run — the weakness is
     // still in play for its own ability to read.
     let inv = &paused.state().investigators[&INV];

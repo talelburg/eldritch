@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
     AbilityAddress, AbilitySource, CampaignNote, CardInstanceId, ChaosToken, DiscardPile,
-    EliminationCause, EnemyId, InvestigatorId, LocationId, Phase, SkillKind, TokenResolution,
-    UseKind, Zone,
+    EliminationCause, EnemyId, InvestigatorFate, InvestigatorId, LocationId, Phase, SkillKind,
+    TokenResolution, UseKind, Zone,
 };
 
 /// Which trauma track an [`Event::TraumaSuffered`] applies to.
@@ -148,6 +148,18 @@ pub enum Event {
         kind: TraumaKind,
         /// How many trauma.
         amount: u8,
+    },
+    /// An investigator was killed or driven insane, which is now in their entry
+    /// in the [campaign record](crate::state::GameState::campaign_record). At
+    /// most once per investigator. It eliminates nobody from the scenario in
+    /// progress.
+    InvestigatorFateSet {
+        /// Who was killed or driven insane.
+        investigator: InvestigatorId,
+        /// [`Killed`](InvestigatorFate::Killed) or
+        /// [`Insane`](InvestigatorFate::Insane), never
+        /// [`Alive`](InvestigatorFate::Alive).
+        fate: InvestigatorFate,
     },
     /// A note was recorded in the campaign log.
     CampaignNoteRecorded {

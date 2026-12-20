@@ -49,12 +49,12 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, InputKind, OptionTarget};
 use game_core::event::{Event, TraumaKind};
 use game_core::state::{
-    CardInPlay, ChaosBag, ChaosToken, DiscardPile, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner, Phase, SkillKind, Status,
-    Zone,
+    CardInPlay, ChaosBag, ChaosToken, DiscardPile, EliminationCause, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Owner, Phase,
+    SkillKind, Status, Zone,
 };
-use game_core::test_support::{self, clues, seat, Seat, TestSession};
-use game_core::{assert_event, assert_event_count, assert_no_event};
+use game_core::test_support::{self, clues, seat, AnyKind, Seat, TestSession};
+use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
 /// Threat-area cards with an owner and no weakness flag: they model the
 /// primitive — a card's owner, read on its own — rather than a printed card
@@ -90,12 +90,15 @@ fn hurt_with_threat(damage: u8, threat: &[(CardCode, u8)]) -> Seat {
 /// 1's death eliminates *him* without ending the scenario; the survivor (who
 /// has drawn already) keeps the game running and holds a spare deck card for
 /// Upkeep step 4.4's draw.
-fn drawing_grasping_hands(investigator: Seat, survivor: bool) -> GameState {
+fn drawing_grasping_hands(investigator: impl Into<Seat<AnyKind>>, survivor: bool) -> GameState {
     grasping_hands_board(investigator, survivor).build()
 }
 
 /// The board [`drawing_grasping_hands`] builds, for a test that stages more on it.
-fn grasping_hands_board(investigator: Seat, survivor: bool) -> GameStateBuilder {
+fn grasping_hands_board(
+    investigator: impl Into<Seat<AnyKind>>,
+    survivor: bool,
+) -> GameStateBuilder {
     let builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(test_support::location(HERE))
@@ -298,7 +301,14 @@ fn eliminated_investigator_fires_cover_ups_game_end_trauma() {
     // ordinary scenario-end `GameEnd` scan runs — it must not fire this a second
     // time (Cover Up has left play by then, and that scan skips non-Active
     // investigators anyway).
-    assert_event_count!(r.events, 1, Event::TraumaSuffered { .. });
+    assert_event_count!(
+        r.events,
+        1,
+        Event::TraumaSuffered {
+            kind: TraumaKind::Mental,
+            ..
+        }
+    );
     // The scenario-end GameEnd path must still have run, so the exactly-once
     // assertion above is not vacuous.
     assert_event!(r.events, Event::ScenarioResolved { .. });
@@ -307,6 +317,42 @@ fn eliminated_investigator_fires_cover_ups_game_end_trauma() {
     let inv = &r.state.investigators[&INV];
     assert!(inv.threat_area.is_empty(), "threat area drained");
     assert!(inv.removed_from_game.contains(&cover_up::CODE));
+}
+
+/// Each rule applies by itself: Roland's defeat by damage gives its physical
+/// trauma (`glossary/Defeat.md`) as he is defeated, then Cover Up's *"You suffer
+/// 1 mental trauma"* its own at elimination step 0.
+#[test]
+fn roland_defeated_by_damage_with_clues_on_cover_up_has_one_trauma_of_each_kind() {
+    // 8 of his 9 health, and a test failed by at least 1.
+    let roland = seat(1)
+        .as_card(roland_banks::CODE)
+        .at(HERE)
+        .harm(8, 0)
+        .threat_area([(cover_up::CODE, clues(3))]);
+    let r = revealed(drawing_grasping_hands(roland, false), &[]);
+
+    let recorded = &r.state.campaign_record().investigators()[&roland_banks::CODE];
+    assert_eq!((recorded.physical_trauma, recorded.mental_trauma), (1, 1));
+    assert_event_count!(r.events, 2, Event::TraumaSuffered { .. });
+    assert_event_sequence!(
+        r.events,
+        Event::InvestigatorEliminated {
+            investigator: INV,
+            cause: EliminationCause::Damage
+        },
+        Event::TraumaSuffered {
+            investigator: INV,
+            kind: TraumaKind::Physical,
+            amount: 1
+        },
+        Event::TraumaSuffered {
+            investigator: INV,
+            kind: TraumaKind::Mental,
+            amount: 1
+        },
+        Event::CardRemovedFromGame { code, .. } if *code == cover_up::CODE,
+    );
 }
 
 /// Regression for #638: in multiplayer, the eliminated investigator's Cover Up
@@ -337,7 +383,7 @@ fn cover_ups_trauma_fires_on_elimination_while_the_scenario_continues() {
 }
 
 #[test]
-fn eliminated_investigator_with_a_clueless_cover_up_suffers_no_trauma() {
+fn eliminated_investigator_with_a_clueless_cover_up_suffers_no_mental_trauma() {
     // The Forced's own condition: "if there are any clues on Cover Up". With no
     // clues the ability does not *initiate* at all — RR p.2, "Forced
     // Abilities": *"If a forced ability does not have the potential to change
@@ -354,7 +400,13 @@ fn eliminated_investigator_with_a_clueless_cover_up_suffers_no_trauma() {
         Status::Defeated,
         "the elimination still happened",
     );
-    assert_no_event!(r.events, Event::TraumaSuffered { .. });
+    assert_no_event!(
+        r.events,
+        Event::TraumaSuffered {
+            kind: TraumaKind::Mental,
+            ..
+        }
+    );
 }
 
 /// Regression for #786: on the elimination path, a clueless Cover Up raises no
@@ -389,7 +441,13 @@ fn interactive_elimination_with_a_clueless_cover_up_raises_no_acknowledge() {
         Status::Defeated,
         "the elimination still happened",
     );
-    assert_no_event!(session.events(), Event::TraumaSuffered { .. });
+    assert_no_event!(
+        session.events(),
+        Event::TraumaSuffered {
+            kind: TraumaKind::Mental,
+            ..
+        }
+    );
     // The session stops at the first prompt nothing answers, so a raised
     // acknowledge would be where it rests. It rests at the game's end instead:
     // no prompt at all followed the elimination.

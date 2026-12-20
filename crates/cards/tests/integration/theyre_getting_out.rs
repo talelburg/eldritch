@@ -450,6 +450,31 @@ fn agenda_01107_reverse_at_act_3_defeats_the_unresigned_in_player_order() {
     );
 }
 
+/// *"Each investigator that has not resigned is defeated and suffers 1 physical
+/// trauma"*: the trauma it prints is all each of them gets, since the defeat is
+/// by a card ability. Two printed investigators, because two stock seats would
+/// share one entry in the campaign record.
+#[test]
+fn agenda_01107_reverse_at_act_3_gives_each_investigator_exactly_one_physical_trauma() {
+    let session = advance_01107(table_of_seats_at_act(
+        vec![
+            seat(1).as_card(roland_banks::CODE),
+            seat(2).as_card(daisy_walker::CODE),
+        ],
+        2,
+    ));
+
+    assert_event_count!(session.events(), 2, Event::TraumaSuffered { .. });
+    for code in [roland_banks::CODE, daisy_walker::CODE] {
+        let recorded = &session.state().campaign_record().investigators()[&code];
+        assert_eq!(
+            (recorded.physical_trauma, recorded.mental_trauma),
+            (1, 0),
+            "{code}",
+        );
+    }
+}
+
 /// The act-3 bullet's two halves resolve in printed order when the defeat runs
 /// a whole elimination: *"Each investigator that has not resigned is defeated
 /// and suffers 1 physical trauma."*

@@ -36,7 +36,6 @@
 
 use cards::impls::{holy_rosary, machete, parlor};
 use cards::TEST_REGISTRIES;
-use game_core::assert_event;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{ApplyResult, EngineOutcome};
 use game_core::event::Event;
@@ -46,6 +45,7 @@ use game_core::state::{
     LocationId, Status,
 };
 use game_core::test_support::{enemy, location, seat};
+use game_core::{assert_event, assert_no_event};
 
 const RESIGNER: InvestigatorId = InvestigatorId(1);
 const SURVIVOR: InvestigatorId = InvestigatorId(2);
@@ -142,6 +142,19 @@ fn resigning_eliminates_by_resignation() {
         Status::Resigned,
         "resigned, not defeated",
     );
+}
+
+/// `glossary/Defeat.md` gives trauma to *"an investigator that is defeated by
+/// taking damage equal to his or her health"*, or horror equal to their sanity,
+/// and a resigner *"is not considered to have been defeated"*.
+#[test]
+fn resigning_gives_no_trauma() {
+    let result = resign(board(false));
+
+    assert_no_event!(result.events, Event::TraumaSuffered { .. });
+    for entry in result.state.campaign_record().investigators().values() {
+        assert_eq!((entry.physical_trauma, entry.mental_trauma), (0, 0));
+    }
 }
 
 /// Elimination step 2: *"All clue tokens that player possesses are placed at the

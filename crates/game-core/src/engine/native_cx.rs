@@ -333,7 +333,12 @@ impl<'a, K> ExitCx<'a, K> {
 
     /// `investigator` suffers `amount` trauma of `kind`, even once eliminated.
     /// Adds it to their entry in the campaign record and emits
-    /// [`Event::TraumaSuffered`](crate::event::Event::TraumaSuffered).
+    /// [`Event::TraumaSuffered`](crate::event::Event::TraumaSuffered). Trauma
+    /// that reaches their printed health or sanity kills them or drives them
+    /// insane, which emits
+    /// [`Event::InvestigatorFateSet`](crate::event::Event::InvestigatorFateSet).
+    /// A defeat by damage or horror gives its own trauma, so a card adds only
+    /// what it prints.
     pub fn suffer_trauma(&mut self, investigator: InvestigatorId, kind: TraumaKind, amount: u8) {
         self.run_op(NativeOp::SufferTrauma {
             investigator,

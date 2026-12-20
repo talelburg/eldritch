@@ -15,7 +15,7 @@ use crate::event::{Event, TraumaKind};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
     CardInstanceId, EliminationCause, EliminationFrame, EliminationStep, EmitStep, EnemyId,
-    GameState, InvestigatorId, Owner, Status,
+    GameState, InvestigatorFate, InvestigatorId, Owner, Status,
 };
 #[cfg(test)]
 use crate::state::{LocationId, Phase};
@@ -27,19 +27,22 @@ use crate::state::{LocationId, Phase};
 /// only once.
 ///
 /// **The three defeat causes all land on [`Status::Defeated`]**. Killed
-/// and driven insane are campaign states derived from accumulated trauma
-/// totals, not from how one scenario defeat happened —
+/// and driven insane are campaign states set from accumulated trauma totals
+/// ([`suffer_trauma`]), not from how one scenario defeat happened —
 /// `glossary/Campaign_Play.md`: *"If an investigator has physical trauma equal
 /// to his or her printed health, the investigator is killed."* The cause is not
-/// lost: it rides `cause` on the event, which is what decides the trauma it owes.
+/// lost: it rides `cause` on the event, and it decides the trauma the defeat
+/// gives ([`trauma_of_defeat`]). That trauma is suffered here, before the
+/// investigator's cards leave play on either path below.
 ///
 /// **Elimination, not defeat.** `glossary/Elimination.md` opens *"A player is
 /// eliminated from a scenario any time his or her investigator is defeated, **or
 /// if he or she resigns**"* and then gives the steps once, so this one helper
 /// serves both — the four [`EliminationCause`]s differ in the status they land
-/// on and in nothing else. [`EliminationCause::Resigned`] in particular is *not*
-/// a defeat (`glossary/Resign.md`), which is why the umbrella term names the
-/// function and the event; see [`resign_investigator`].
+/// on, in the trauma they give, and in nothing else.
+/// [`EliminationCause::Resigned`] in particular is *not* a defeat
+/// (`glossary/Resign.md`), which is why the umbrella term names the function and
+/// the event; see [`resign_investigator`].
 ///
 /// # Then one of two paths
 ///
@@ -83,6 +86,9 @@ pub(super) fn apply_investigator_elimination(
         investigator,
         cause,
     });
+    if let Some(kind) = trauma_of_defeat(cause) {
+        suffer_trauma(cx, investigator, kind, 1);
+    }
 
     // If it was their turn, that turn is over.
     end_turn_on_elimination(cx, investigator);
@@ -104,6 +110,27 @@ pub(super) fn apply_investigator_elimination(
     run_elimination_steps(cx, investigator);
 
     check_all_eliminated(cx);
+}
+
+/// The trauma an elimination by `cause` gives of itself, always 1 of its kind.
+///
+/// `glossary/Defeat.md`: *"In campaign play, an investigator that is defeated by
+/// taking damage equal to his or her health suffers 1 physical trauma. An
+/// investigator that is defeated by taking horror equal to his or her sanity
+/// suffers 1 mental trauma."*
+///
+/// - A **card ability**'s defeat gives none: `glossary/Campaign_Play.md`,
+///   *"follow the instructions of the card ability to determine if there are any
+///   long-term repercussions of the defeat."* The card's own effect gives what
+///   it prints (They're Getting Out 01107).
+/// - A **resignation** gives none: `glossary/Resign.md`, *"An investigator who
+///   resigns is not considered to have been defeated."*
+fn trauma_of_defeat(cause: EliminationCause) -> Option<TraumaKind> {
+    match cause {
+        EliminationCause::Damage => Some(TraumaKind::Physical),
+        EliminationCause::Horror => Some(TraumaKind::Mental),
+        EliminationCause::CardAbility | EliminationCause::Resigned => None,
+    }
 }
 
 /// End the active investigator's turn when elimination takes them out of
@@ -540,28 +567,64 @@ pub(crate) fn defeat_investigator(cx: &mut Cx, investigator: InvestigatorId) {
 /// [campaign record](crate::state::GameState::campaign_record) and emits
 /// [`Event::TraumaSuffered`]. Card-local natives (They're Getting Out 01107,
 /// Cover Up 01007) reach it as
-/// [`NativeCx::suffer_trauma`](crate::engine::NativeCx::suffer_trauma).
+/// [`NativeCx::suffer_trauma`](crate::engine::NativeCx::suffer_trauma), and a
+/// defeat by damage or horror gives its trauma through it too.
+///
+/// Trauma that reaches the **printed** health or sanity
+/// (`glossary/Killed_Insane_Investigators.md`, *"equal to or higher than his or
+/// her printed health"*) kills the investigator or drives them insane, through
+/// [`set_fate`]. An ability that raises their health doesn't save them, so this
+/// never reads a modified value.
 pub(crate) fn suffer_trauma(
     cx: &mut Cx,
     investigator: InvestigatorId,
     kind: TraumaKind,
     amount: u8,
 ) {
-    let code = &cx
+    let sufferer = cx
         .state
         .investigators
         .get(&investigator)
         .unwrap_or_else(|| {
             unreachable!("suffer_trauma: {investigator:?} must be seated in this game")
-        })
-        .investigator_card
-        .code;
-    cx.state.campaign_record.add_trauma(code, kind, amount);
+        });
+    let (printed, fate) = match kind {
+        TraumaKind::Physical => (sufferer.max_health(cx.cards), InvestigatorFate::Killed),
+        TraumaKind::Mental => (sufferer.max_sanity(cx.cards), InvestigatorFate::Insane),
+    };
+    let total = cx
+        .state
+        .campaign_record
+        .add_trauma(&sufferer.investigator_card.code, kind, amount);
     cx.events.push(Event::TraumaSuffered {
         investigator,
         kind,
         amount,
     });
+    if total >= printed {
+        set_fate(cx, investigator, fate);
+    }
+}
+
+/// Set `investigator`'s `fate` in the
+/// [campaign record](crate::state::GameState::campaign_record) and emit
+/// [`Event::InvestigatorFateSet`]. Once killed or insane they stay as they are,
+/// so for such an investigator this changes and announces nothing.
+///
+/// The fate is the campaign's: it eliminates nobody from the scenario in
+/// progress.
+fn set_fate(cx: &mut Cx, investigator: InvestigatorId, fate: InvestigatorFate) {
+    let code = &cx
+        .state
+        .investigators
+        .get(&investigator)
+        .unwrap_or_else(|| unreachable!("set_fate: {investigator:?} must be seated in this game"))
+        .investigator_card
+        .code;
+    if cx.state.campaign_record.set_fate(code, fate) {
+        cx.events
+            .push(Event::InvestigatorFateSet { investigator, fate });
+    }
 }
 
 /// Resign `investigator` from the scenario — what the
