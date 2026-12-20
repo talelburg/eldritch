@@ -68,7 +68,7 @@ async fn mount_on(state: GameState) -> BoardElement {
     common::inject_style();
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root()

@@ -28,7 +28,7 @@ async fn machetes_slot() -> BoardElement {
         .build();
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_element(|root| common::one(root, ".dock .hand .hand-slot"))

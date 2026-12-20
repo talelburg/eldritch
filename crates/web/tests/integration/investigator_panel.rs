@@ -18,7 +18,7 @@ use leptos::task;
 use wasm_bindgen_test::*;
 use web::assigned_harm::CardDeal;
 use web::investigator_block::InvestigatorCardView;
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web_sys::{Element, HtmlElement};
 
 use crate::common::{self, BoardElement};
@@ -65,7 +65,7 @@ async fn rolands_block_with_harm(damage: u8, horror: u8) -> BoardElement {
         .build();
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_element(|root| common::one(root, ".dock .investigator-block"))
@@ -219,7 +219,7 @@ async fn a_changed_maximum_is_explained_in_rows_under_the_damage() {
         delta: 1,
     };
     let (_, root) = common::mount(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! {
             <InvestigatorCardView
@@ -279,7 +279,7 @@ async fn pips_on_turn(investigator: impl Into<Seat<AnyKind>>) -> (BoardElement, 
         .build();
     let root = common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root();
@@ -439,7 +439,7 @@ async fn hovering_a_band_section_opens_its_values_composition() {
         .build();
     let root = common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root();

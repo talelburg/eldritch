@@ -27,7 +27,7 @@ async fn board_renders_card_and_location_names() {
 
     let root = common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root();

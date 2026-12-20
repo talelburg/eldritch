@@ -16,6 +16,7 @@ card-dsl = { workspace = true }
 game-core = { workspace = true }
 protocol = { workspace = true }
 cards = { workspace = true }
+scenarios = { workspace = true }
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"
 # `store::receive` decodes server frames; host tests drive it too.
@@ -43,6 +44,8 @@ web-sys = { version = "0.3", features = ["History", "Location", "Window", "Navig
 # `TEST_REGISTRY` / `TEST_REGISTRIES`: the real corpus with game-core's
 # synthetic test cards composed in, for the tests to provide at mount.
 cards = { workspace = true, features = ["test-support"] }
+# `TEST_REGISTRIES`, for a test that mounts a board of a real scenario.
+scenarios = { workspace = true, features = ["test-support"] }
 wasm-bindgen-test = "0.3"
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = ["DomRect", "Element", "EventTarget", "NodeList", "HtmlElement", "HtmlButtonElement", "HtmlHeadElement", "HtmlIFrameElement", "HtmlImageElement", "KeyboardEvent", "KeyboardEventInit", "MouseEvent", "MouseEventInit", "PointerEvent", "PointerEventInit"] }

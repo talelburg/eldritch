@@ -36,12 +36,12 @@
 #     files alone.
 #
 # The scoping rule is written against the reverse-dependency closure, not the
-# touched paths. `web` sits downstream of `game-core`, `protocol`, and `cards`:
+# touched paths. `web` sits downstream of `protocol` and every engine crate:
 #
 #     card-dsl -> { game-core, cards, card-data-pipeline }
 #                 game-core -> { cards, protocol }
 #                              cards -> scenarios
-#        web <- game-core, protocol, cards
+#        web <- game-core, protocol, cards, scenarios
 #     server <- game-core, protocol, cards, scenarios
 #
 # so a `game-core` change can redden a wasm job even though it touched no file
@@ -217,7 +217,7 @@ else
   wasm_why=""
   if diff_touches '^crates/(web|protocol)/'; then
     wasm_why="crates/web or crates/protocol changed"
-  elif diff_touches '^crates/(game-core|cards|card-dsl)/'; then
+  elif diff_touches '^crates/(game-core|cards|card-dsl|scenarios)/'; then
     wasm_why="engine crates changed (upstream of web)"
   fi
   if [ -n "$wasm_why" ]; then

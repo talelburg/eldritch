@@ -22,6 +22,7 @@ use protocol::{
     ClientMessage, CreateGameRequest, CreateGameResponse, GameEntry, GameId, SignInRequired,
     SignedIn,
 };
+use scenarios::the_gathering;
 use wasm_bindgen_futures::spawn_local;
 
 use crate::delete_game::DeleteGame;
@@ -31,9 +32,6 @@ use crate::store::{
     self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Store, UNAUTHORIZED,
 };
 use crate::url::{self, GameInPath};
-
-/// The scenario every new game plays: The Gathering is the only one.
-const SCENARIO_ID: &str = "the-gathering";
 
 /// Sender the views use to submit actions; cloneable, survives reconnects.
 pub type OutboundTx = UnboundedSender<ClientMessage>;
@@ -448,7 +446,8 @@ pub fn sign_out() {
     });
 }
 
-/// Create a game of The Gathering as a lobby, then go to its address.
+/// Create a game of The Gathering, the one scenario that is built, as a lobby,
+/// then go to its address.
 ///
 /// Every New game button calls this: the home page's, the status bar's and
 /// the unresumable-game overlay's. A failure leaves the page where it was and
@@ -456,7 +455,7 @@ pub fn sign_out() {
 pub fn new_game(store: Store) {
     spawn_local(async move {
         let request = CreateGameRequest {
-            scenario_id: ScenarioId::new(SCENARIO_ID),
+            scenario_id: ScenarioId::new(the_gathering::ID),
         };
         if let Some(game_id) = create_game(store, request).await {
             go_to(&url::game_path(&game_id), Navigation::Assign);

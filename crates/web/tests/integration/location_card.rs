@@ -9,7 +9,6 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, ClueValue};
 use cards::TEST_REGISTRIES;
-use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{GameState, GameStateBuilder};
@@ -19,7 +18,7 @@ use leptos::{mount, task};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::map;
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web_sys::Element;
 
 use crate::common;
@@ -48,14 +47,10 @@ fn hidden_room_metadata() -> CardMetadata {
 }
 
 /// The real corpus with [`HIDDEN_ROOM`] layered over it.
-static PROBE_REGISTRY: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
-    MockRegistry::new()
-        .with_card(hidden_room_metadata())
-        .over(&cards::TEST_REGISTRY)
-});
-
 static PROBE_REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
-    cards: *PROBE_REGISTRY,
+    cards: MockRegistry::new()
+        .with_card(hidden_room_metadata())
+        .over(&cards::TEST_REGISTRY),
     scenarios: &ScenarioRegistry::EMPTY,
 });
 
@@ -71,10 +66,10 @@ fn node(name: &str) -> Element {
         .unwrap_or_else(|| panic!("a {name} node"))
 }
 
-/// Mount `game`'s map over `cards`, and return the `name` node.
-async fn mount_node(game: GameState, cards: &'static CardRegistry, name: &str) -> Element {
+/// Mount `game`'s map over `registries`, and return the `name` node.
+async fn mount_node(game: GameState, registries: Registries, name: &str) -> Element {
     mount::mount_to_body(move || {
-        provide_cards(cards);
+        provide_registries(registries);
         common::provide_stub_images();
         map::location_map(&game)
     });
@@ -90,7 +85,7 @@ async fn revealed_location_shows_metadata_text_and_victory() {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(1).as_card("01113"))
         .build();
-    let attic = mount_node(game, &cards::TEST_REGISTRY, "Attic").await;
+    let attic = mount_node(game, TEST_REGISTRIES, "Attic").await;
 
     // The card itself is header-only: the printed text waits for a hover.
     let face = attic.text_content().unwrap_or_default();
@@ -122,7 +117,7 @@ async fn revealed_location_shows_metadata_traits() {
         .with_registries(TEST_REGISTRIES)
         .with_location(location(2).as_card("01129"))
         .build();
-    let node = mount_node(game, &cards::TEST_REGISTRY, "Miskatonic University").await;
+    let node = mount_node(game, TEST_REGISTRIES, "Miskatonic University").await;
 
     let face = node.text_content().unwrap_or_default();
     assert!(!face.contains("Arkham"), "traits on the card face: {face}");
@@ -139,7 +134,7 @@ async fn unrevealed_location_withholds_metadata() {
         .with_registries(*PROBE_REGISTRIES)
         .with_location(location(3).as_card(HIDDEN_ROOM).unrevealed().clues(9))
         .build();
-    let node = mount_node(game, *PROBE_REGISTRY, "Hidden Room").await;
+    let node = mount_node(game, *PROBE_REGISTRIES, "Hidden Room").await;
 
     let popover = common::hovered_popover(&node).await;
     assert!(

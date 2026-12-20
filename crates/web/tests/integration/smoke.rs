@@ -7,7 +7,7 @@
 use leptos::prelude::*;
 use wasm_bindgen_test::*;
 use web::app::App;
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 
 use crate::common;
 
@@ -17,7 +17,7 @@ fn app_renders_greeting() {
     // first, inside a `.smoke-root` container; it stays mounted (attached to
     // the DOM) for the assertion, which reads that container.
     mount_to_body(|| {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <div class="smoke-root"><App/></div> }
     });

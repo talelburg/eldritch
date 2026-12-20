@@ -106,7 +106,7 @@ pub(crate) async fn mount_lobby(view: LobbyView, you: AccountId, joined: bool) -
     })
     .expect("a Lobby serializes");
     store::receive(&mut client, &cards::TEST_REGISTRY, &frame);
-    let handle = common::mount_board(client, &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
     task::tick().await;
     handle
 }

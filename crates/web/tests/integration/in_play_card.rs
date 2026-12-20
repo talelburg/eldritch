@@ -16,7 +16,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::card::InPlayCardView;
 use web::interaction::PendingOptions;
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web::store::ClientState;
 use web::transport::OutboundTx;
 use web_sys::{Element, HtmlElement};
@@ -47,7 +47,7 @@ async fn mount(outcome: EngineOutcome) -> UnboundedReceiver<ClientMessage> {
         CardOwner::Investigator(InvestigatorId(1)),
     );
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         provide_context(store);
         provide_context::<OutboundTx>(tx_for_mount.clone());

@@ -98,14 +98,11 @@ pub fn restriction_words(restriction: &AdditionalActionRestriction) -> String {
     }
 }
 
-/// The display name of the scenario `id`, or the raw id for a scenario this
-/// client has no name for.
+/// The printed name of the scenario `id`, or the raw id for a scenario
+/// `scenarios` doesn't know.
 #[must_use]
 pub fn scenario_name(id: &ScenarioId) -> &str {
-    match id.as_str() {
-        "the-gathering" => "The Gathering",
-        other => other,
-    }
+    scenarios::name_for(id).unwrap_or(id.as_str())
 }
 
 #[cfg(test)]

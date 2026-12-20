@@ -94,7 +94,7 @@ async fn mount_with_offline(
     })
     .expect("a Hello serializes");
     store::receive(&mut client, &cards::TEST_REGISTRY, &frame);
-    common::mount_board(client, &cards::TEST_REGISTRY).await
+    common::mount_board(client, cards::TEST_REGISTRIES).await
 }
 
 /// Where the board's ⋯ menu sits, for [`crate::more_menu`]'s helpers.

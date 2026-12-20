@@ -69,7 +69,7 @@ async fn mount_page(listing: Option<Vec<GameEntry>>) -> BoardHandle {
         games: listing,
         ..ClientState::default()
     };
-    let handle = common::mount_board(client, &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
     task::tick().await;
     handle
 }
@@ -85,7 +85,7 @@ async fn mount_page_as(account: AccountId, listing: Vec<GameEntry>) -> BoardHand
         }),
         ..ClientState::default()
     };
-    let handle = common::mount_board(client, &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
     task::tick().await;
     handle
 }
@@ -504,7 +504,7 @@ async fn home_after_a_no_longer_a_member_or_deleted_close_says_why_in_a_toast() 
             toast: url::ended_from_query(query).map(|ended| ended.toast().to_string()),
             ..ClientState::default()
         };
-        let handle = common::mount_board(client, &cards::TEST_REGISTRY).await;
+        let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
         task::tick().await;
 
         assert_eq!(texts(&handle, ".toast"), [toast], "{ending:?}");

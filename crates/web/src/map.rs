@@ -5,12 +5,12 @@
 //! live here; `board.rs` calls `location_map`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::iter;
 
 use card_dsl::card_data::{CardCode, CardMetadata};
-use cards::codes;
-use cards::impls::{attic, cellar, parlor};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{ChoiceOption, HarmAmount, OptionTarget};
+use game_core::scenario::MapCell;
 use game_core::state::{CardInPlay, Enemy, GameState, Location, LocationId};
 use leptos::attr::Attribute;
 use leptos::prelude::*;
@@ -22,90 +22,70 @@ use crate::popover::{Hover, Popover, TextPopover};
 use crate::prompt_layout::OpenTabSignal;
 use crate::{card, names, registry};
 
-/// Authored grid cell `(col, row)` for a known location code — the layout the
-/// client ships for scenarios it knows. The Gathering: the Study sits isolated
-/// to the left; the Hallway is the hub, with the Attic above, the Parlor below,
-/// and the Cellar to its right. Codes without an authored cell return `None` and
-/// are placed by the fallback in [`layout_positions`].
-pub(crate) fn location_grid_pos(code: &CardCode) -> Option<(u16, u16)> {
-    AUTHORED_CELLS
-        .iter()
-        .find_map(|(authored, cell)| (authored == code).then_some(*cell))
-}
-
-/// The authored `(col, row)` cell of each location [`location_grid_pos`]
-/// knows. A table rather than a `match`: a [`CardCode`] constant can't be a
-/// pattern.
-const AUTHORED_CELLS: [(CardCode, (u16, u16)); 5] = [
-    (codes::STUDY, (0, 1)),   // isolated
-    (codes::HALLWAY, (2, 1)), // the hub
-    (attic::CODE, (2, 0)),
-    (cellar::CODE, (3, 1)),
-    (parlor::CODE, (2, 2)),
-];
-
 /// Number of columns the fallback flows across before wrapping to a new row.
-/// Generous — the fallback is a degraded path for scenarios without an authored
-/// layout; authored cells stay well within this.
+/// Generous: the fallback is for a location its scenario gives no cell.
 const FALLBACK_COLS: u16 = 6;
 
-/// Resolve a `(col, row)` grid cell for every in-play location: its authored
-/// cell from [`location_grid_pos`], or — for codes without one — the next free
-/// cell in row-major order, skipping cells already taken (authored, or
-/// assigned earlier in the walk). Deterministic in `locations` order, so the layout is
+/// Resolve a grid cell for every in-play location. The first location whose code
+/// `cells` gives a cell stands there. One with no cell, or whose cell is taken,
+/// gets the next free one in row-major order, and never a cell that another
+/// location in play names. Deterministic in `locations` order, so the layout is
 /// stable across renders.
 pub(crate) fn layout_positions(
+    cells: &[(CardCode, MapCell)],
     locations: &[(LocationId, CardCode)],
-) -> BTreeMap<LocationId, (u16, u16)> {
-    // All authored cells are reserved up front so a fallback never lands on one.
-    let mut taken: BTreeSet<(u16, u16)> = locations
-        .iter()
-        .filter_map(|(_, code)| location_grid_pos(code))
-        .collect();
-    let mut cursor: (u16, u16) = (0, 0);
+) -> BTreeMap<LocationId, MapCell> {
+    let named = |code: &CardCode| {
+        cells
+            .iter()
+            .find_map(|(placed, cell)| (placed == code).then_some(*cell))
+    };
+    // Every named cell is reserved up front so a fallback never lands on one.
+    let reserved: BTreeSet<MapCell> = locations.iter().filter_map(|(_, c)| named(c)).collect();
+    let mut free = iter::successors(Some(MapCell { col: 0, row: 0 }), |cell| {
+        Some(advance_cell(*cell))
+    })
+    .filter(|cell| !reserved.contains(cell));
+    let mut taken = BTreeSet::new();
     let mut out = BTreeMap::new();
     for (id, code) in locations {
-        let pos = location_grid_pos(code).unwrap_or_else(|| {
-            while taken.contains(&cursor) {
-                cursor = advance_cell(cursor);
-            }
-            let p = cursor;
-            taken.insert(p);
-            cursor = advance_cell(cursor);
-            p
-        });
-        out.insert(*id, pos);
+        let cell = named(code)
+            .filter(|cell| taken.insert(*cell))
+            .unwrap_or_else(|| free.next().expect("layout_positions: the rows never end"));
+        out.insert(*id, cell);
     }
-    // Normalize: shift so the placed nodes start at (0, 0), dropping any leading
-    // empty columns/rows a departed location leaves behind (e.g. the Study's
-    // column once Act 1 removes it). Interior gaps are not collapsed (no
-    // Core/Dunwich layout has them).
-    let min_col = out.values().map(|(c, _)| *c).min().unwrap_or(0);
-    let min_row = out.values().map(|(_, r)| *r).min().unwrap_or(0);
-    for (col, row) in out.values_mut() {
-        *col -= min_col;
-        *row -= min_row;
+    // Normalize: shift so the placed nodes start at the origin, dropping any
+    // leading empty columns/rows a departed location leaves behind (e.g. the
+    // Study's column once Act 1 removes it). Interior gaps are not collapsed.
+    let min_col = out.values().map(|cell| cell.col).min().unwrap_or(0);
+    let min_row = out.values().map(|cell| cell.row).min().unwrap_or(0);
+    for cell in out.values_mut() {
+        cell.col -= min_col;
+        cell.row -= min_row;
     }
     out
 }
 
 /// Row-major next cell, wrapping after [`FALLBACK_COLS`] columns.
-fn advance_cell((col, row): (u16, u16)) -> (u16, u16) {
+fn advance_cell(MapCell { col, row }: MapCell) -> MapCell {
     if col + 1 >= FALLBACK_COLS {
-        (0, row + 1)
+        MapCell {
+            col: 0,
+            row: row + 1,
+        }
     } else {
-        (col + 1, row)
+        MapCell { col: col + 1, row }
     }
 }
 
 /// The grid's size in cells, `(columns, rows)`, spanning every placed node.
-fn grid_size(positions: &BTreeMap<LocationId, (u16, u16)>) -> (u16, u16) {
-    let cols = positions.values().map(|(c, _)| *c).max().unwrap_or(0) + 1;
-    let rows = positions.values().map(|(_, r)| *r).max().unwrap_or(0) + 1;
+fn grid_size(positions: &BTreeMap<LocationId, MapCell>) -> (u16, u16) {
+    let cols = positions.values().map(|cell| cell.col).max().unwrap_or(0) + 1;
+    let rows = positions.values().map(|cell| cell.row).max().unwrap_or(0) + 1;
     (cols, rows)
 }
 
-/// The centre of cell `(col, row)` in a `(cols, rows)` grid, as percentages of
+/// The centre of `cell` in a `(cols, rows)` grid, as percentages of
 /// the map's width and height.
 ///
 /// The map fills its box, and each cell takes an equal share of it, so a
@@ -115,9 +95,9 @@ fn grid_size(positions: &BTreeMap<LocationId, (u16, u16)>) -> (u16, u16) {
 /// so this is also where the connection lines anchor: the middle of the card,
 /// not of the node, whose own centre falls between card and rail. Below the
 /// map's minimum size the box pans instead.
-fn cell_centre((col, row): (u16, u16), (cols, rows): (u16, u16)) -> (f32, f32) {
+fn cell_centre(cell: MapCell, (cols, rows): (u16, u16)) -> (f32, f32) {
     let pct = |i: u16, n: u16| (f32::from(i) + 0.5) * 100.0 / f32::from(n);
-    (pct(col, cols), pct(row, rows))
+    (pct(cell.col, cols), pct(cell.row, rows))
 }
 
 /// One numeral in a location's text header, the fallback a node shows when its
@@ -215,7 +195,7 @@ fn location_image(loc: &Location) -> CardImage {
 /// once.
 fn connection_lines(
     game: &GameState,
-    positions: &BTreeMap<LocationId, (u16, u16)>,
+    positions: &BTreeMap<LocationId, MapCell>,
 ) -> Vec<impl IntoView> {
     let grid = grid_size(positions);
     let mut seen: BTreeSet<(u32, u32)> = BTreeSet::new();
@@ -400,7 +380,14 @@ pub fn location_map(game: &GameState) -> impl IntoView {
         .values()
         .map(|l| (l.id, l.code.clone()))
         .collect();
-    let positions = layout_positions(&locs);
+    // A game of no scenario, or of one the registry doesn't know, has no cells.
+    let scenarios = registry::use_scenarios();
+    let cells = game
+        .scenario_id
+        .as_ref()
+        .and_then(scenarios.module_for)
+        .map_or(&[][..], |module| module.map_cells);
+    let positions = layout_positions(cells, &locs);
     let grid = grid_size(&positions);
     let cards = registry::use_cards();
 
@@ -643,64 +630,65 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn known_gathering_codes_have_authored_cells() {
-        assert_eq!(location_grid_pos(&"01112".into()), Some((2, 1)));
-        assert_eq!(location_grid_pos(&"01113".into()), Some((2, 0)));
-        assert_eq!(location_grid_pos(&"01111".into()), Some((0, 1)));
-        assert_eq!(location_grid_pos(&"01114".into()), Some((3, 1))); // Cellar
-        assert_eq!(location_grid_pos(&"01115".into()), Some((2, 2))); // Parlor
+    const A: LocationId = LocationId(1);
+    const B: LocationId = LocationId(2);
+    const C: LocationId = LocationId(3);
+
+    fn cell(col: u16, row: u16) -> MapCell {
+        MapCell { col, row }
+    }
+
+    /// The positions of `locations`, each a location and its code, in a
+    /// scenario that gives the codes of `cells` these `(col, row)`s.
+    fn positions<const N: usize>(
+        cells: &[(&'static str, (u16, u16))],
+        locations: [(LocationId, &'static str); N],
+    ) -> [MapCell; N] {
+        let cells: Vec<_> = cells
+            .iter()
+            .map(|&(code, (col, row))| (CardCode::new(code), cell(col, row)))
+            .collect();
+        let codes = locations.map(|(id, code)| (id, CardCode::new(code)));
+        let placed = layout_positions(&cells, &codes);
+        locations.map(|(id, _)| placed[&id])
     }
 
     #[test]
-    fn unknown_code_has_no_authored_cell() {
-        assert_eq!(location_grid_pos(&"99999".into()), None);
-    }
-
-    #[test]
-    fn authored_code_uses_its_cell_unknown_gets_a_free_one() {
-        let locs = vec![
-            (LocationId(1), CardCode::new("01112")), // authored (2, 1)
-            (LocationId(2), CardCode::new("99999")), // fallback
-        ];
-        let pos = layout_positions(&locs);
-        assert_eq!(pos[&LocationId(1)], (2, 1));
-        // The fallback location gets *some* cell, and it must not collide with
-        // the authored cell.
-        assert_ne!(pos[&LocationId(2)], (2, 1));
-    }
-
-    #[test]
-    fn two_unknown_codes_get_distinct_cells() {
-        let locs = vec![
-            (LocationId(1), CardCode::new("aaaaa")),
-            (LocationId(2), CardCode::new("bbbbb")),
-        ];
-        let pos = layout_positions(&locs);
-        assert_ne!(pos[&LocationId(1)], pos[&LocationId(2)]);
-    }
-
-    #[test]
-    fn positions_are_normalized_to_origin() {
-        // Post-Study Gathering set — all authored at cols 2-3 (Study's col 0/1
-        // is gone). Hallway 01112 (2,1), Attic 01113 (2,0), Cellar 01114 (3,1),
-        // Parlor 01115 (2,2).
-        let locs = vec![
-            (LocationId(1), CardCode::new("01112")),
-            (LocationId(2), CardCode::new("01113")),
-            (LocationId(3), CardCode::new("01114")),
-            (LocationId(4), CardCode::new("01115")),
-        ];
-        let pos = layout_positions(&locs);
-        let min_col = pos.values().map(|(c, _)| *c).min().unwrap();
-        let min_row = pos.values().map(|(_, r)| *r).min().unwrap();
-        assert_eq!(min_col, 0, "leading empty column not removed: {pos:?}");
-        assert_eq!(min_row, 0, "leading empty row not removed: {pos:?}");
-        // Relative offset preserved: Cellar one column right of Hallway.
+    fn a_location_stands_at_its_cell() {
         assert_eq!(
-            pos[&LocationId(3)].0,
-            pos[&LocationId(1)].0 + 1,
-            "relative column offset not preserved: {pos:?}"
+            positions(&[("_a", (0, 1)), ("_b", (1, 0))], [(A, "_a"), (B, "_b")]),
+            [cell(0, 1), cell(1, 0)]
+        );
+    }
+
+    /// The fallback walks past the cell `_b` names, though `_b` comes later.
+    #[test]
+    fn a_location_with_no_cell_gets_a_free_one_nobody_names() {
+        assert_eq!(
+            positions(&[("_b", (0, 0))], [(A, "_a"), (B, "_b"), (C, "_c")]),
+            [cell(1, 0), cell(0, 0), cell(2, 0)]
+        );
+    }
+
+    /// The second moves to a free cell, and not to the one `_c` names.
+    #[test]
+    fn the_first_of_two_locations_naming_one_cell_gets_it() {
+        assert_eq!(
+            positions(
+                &[("_a", (0, 0)), ("_b", (0, 0)), ("_c", (1, 0))],
+                [(A, "_a"), (B, "_b"), (C, "_c")]
+            ),
+            [cell(0, 0), cell(2, 0), cell(1, 0)]
+        );
+    }
+
+    /// The empty columns and rows at the top and left go, and the locations
+    /// keep their places relative to each other.
+    #[test]
+    fn positions_are_shifted_to_the_origin() {
+        assert_eq!(
+            positions(&[("_a", (2, 3)), ("_b", (4, 2))], [(A, "_a"), (B, "_b")]),
+            [cell(0, 1), cell(2, 0)]
         );
     }
 

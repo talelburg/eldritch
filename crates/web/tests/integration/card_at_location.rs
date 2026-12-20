@@ -64,7 +64,7 @@ fn option_anchored_to(instance: CardInstanceId) -> EngineOutcome {
 }
 
 async fn mount(state: GameState, outcome: EngineOutcome) -> BoardElement {
-    common::mount_board(common::hello(state, outcome), &cards::TEST_REGISTRY)
+    common::mount_board(common::hello(state, outcome), cards::TEST_REGISTRIES)
         .await
         .into_root()
 }

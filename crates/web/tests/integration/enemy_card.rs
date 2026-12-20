@@ -17,7 +17,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::enemy_card::EnemyCard;
 use web::interaction::{self, PendingOptions};
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web::store::ClientState;
 use web::transport::OutboundTx;
 use web_sys::{Element, HtmlElement};
@@ -47,7 +47,7 @@ async fn engaged_enemy_renders_stats_keywords_exhausted() {
         .exhausted()
         .mint(TEST_REGISTRIES, 1);
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <EnemyCard enemy=e.clone()/> }
     });
@@ -95,7 +95,7 @@ async fn enemy_shows_its_printed_traits() {
     // Ghoul Minion 01160: traits "Humanoid. Monster. Ghoul."
     let e = enemy(3).as_card("01160").mint(TEST_REGISTRIES, 1);
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <EnemyCard enemy=e.clone()/> }
     });
@@ -116,7 +116,7 @@ async fn enemy_shows_its_printed_traits() {
 async fn ready_enemy_is_not_dimmed() {
     let e = enemy(2).mint(TEST_REGISTRIES, 1);
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <EnemyCard enemy=e.clone()/> }
     });
@@ -143,7 +143,7 @@ async fn mount_enemy(enemy: Enemy, outcome: EngineOutcome) -> UnboundedReceiver<
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     let tx_for_mount: OutboundTx = tx;
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(TEST_REGISTRIES);
         common::provide_stub_images();
         provide_context(store);
         provide_context::<OutboundTx>(tx_for_mount.clone());

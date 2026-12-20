@@ -23,7 +23,7 @@ async fn hello_renders_state_present() {
     // The fixture investigator uses the synthetic `TEST_INV` code (8/8).
     // Mount on an empty store, then feed it a `Hello`; the board stays mounted
     // (attached to the DOM) for the assertions.
-    let board = common::mount_board(ClientState::default(), &test_support::TEST_REGISTRY).await;
+    let board = common::mount_board(ClientState::default(), test_support::TEST_REGISTRIES).await;
     let root_html = || board.root.inner_html();
 
     assert!(

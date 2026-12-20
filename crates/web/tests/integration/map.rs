@@ -4,8 +4,10 @@
 //! DOM. wasm32-only.
 #![cfg(target_arch = "wasm32")]
 
+use card_dsl::card_data::CardCode;
 use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
+use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget, Registries};
+use game_core::scenario::{MapCell, ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, enemy, location, seat};
 use leptos::prelude::Update as _;
@@ -17,11 +19,94 @@ use web_sys::{Element, HtmlElement};
 
 use crate::common::{self, BoardElement, BoardHandle};
 
+/// The id of a made-up scenario whose module gives map cells and nothing else.
+const CITY: &str = "_map_city";
+
+/// The Harbour's two versions share a cell, so whichever is in play stands
+/// there.
+static CITY_MODULE: ScenarioModule = ScenarioModule {
+    resolve_symbol: None,
+    setup: |_| EngineOutcome::Done,
+    resolution: |_, _| EngineOutcome::Done,
+    layout: &[],
+    map_cells: &[
+        (HARBOUR_BY_DAY, MapCell { col: 1, row: 1 }),
+        (HARBOUR_BY_NIGHT, MapCell { col: 1, row: 1 }),
+        (TOWER, MapCell { col: 0, row: 0 }),
+        (MARKET, MapCell { col: 1, row: 0 }),
+    ],
+};
+const HARBOUR_BY_DAY: CardCode = CardCode::from_static("_map_harbour_day");
+const HARBOUR_BY_NIGHT: CardCode = CardCode::from_static("_map_harbour_night");
+const TOWER: CardCode = CardCode::from_static("_map_tower");
+const MARKET: CardCode = CardCode::from_static("_map_market");
+
+static CITY_SCENARIOS: ScenarioRegistry = ScenarioRegistry {
+    module_for: |id| (id.as_str() == CITY).then_some(&CITY_MODULE),
+};
+
+/// Mount a board of the made-up city holding `locations`, each a name and its
+/// code, and return each one's top left corner, measured on the page.
+async fn corners_in_the_city<const N: usize>(
+    locations: [(&'static str, CardCode); N],
+) -> [(i32, i32); N] {
+    let names = locations.each_ref().map(|(name, _)| *name);
+    let mut city = GameStateBuilder::new().with_scenario_id(ScenarioId::new(CITY));
+    for (id, (name, code)) in (1..).zip(locations) {
+        city = city.with_location(location(id).name(name).code(code));
+    }
+    common::inject_style();
+    let registries = Registries {
+        scenarios: &CITY_SCENARIOS,
+        ..test_support::TEST_REGISTRIES
+    };
+    let board = common::hello(city.build(), EngineOutcome::Done);
+    let root = common::mount_board(board, registries).await.into_root();
+    names.map(|name| {
+        let node: HtmlElement = common::one(&root, &format!(".map-location[data-loc=\"{name}\"]"))
+            .dyn_into()
+            .expect("HtmlElement");
+        assert!(node.offset_height() > 0, "{name} renders with no height");
+        (node.offset_left(), node.offset_top())
+    })
+}
+
+/// The scenario's module places its locations, whatever order they entered
+/// play in.
+#[wasm_bindgen_test]
+async fn locations_stand_where_their_scenarios_module_puts_them() {
+    let [harbour, tower, market] = corners_in_the_city([
+        ("Harbour", HARBOUR_BY_NIGHT),
+        ("Tower", TOWER),
+        ("Market", MARKET),
+    ])
+    .await;
+    assert_eq!(tower.1, market.1, "the Tower and the Market share a row");
+    assert_eq!(harbour.0, market.0, "the Harbour and the Market, a column");
+    assert!(tower.0 < market.0, "the Tower is left of the Market");
+    assert!(market.1 < harbour.1, "the Market is above the Harbour");
+}
+
+/// Two locations naming one cell are both drawn, at places of their own.
+#[wasm_bindgen_test]
+async fn two_locations_naming_one_cell_are_both_visible() {
+    let [day, night, tower] = corners_in_the_city([
+        ("Harbour by day", HARBOUR_BY_DAY),
+        ("Harbour by night", HARBOUR_BY_NIGHT),
+        ("Tower", TOWER),
+    ])
+    .await;
+    assert!(
+        day != night && night != tower && day != tower,
+        "two nodes share a place: {day:?}, {night:?}, {tower:?}"
+    );
+}
+
 /// Mount the board on a `Hello` carrying `state`, and return its root.
 async fn mount_state(state: GameState) -> BoardElement {
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &test_support::TEST_REGISTRY,
+        test_support::TEST_REGISTRIES,
     )
     .await
     .into_root()
@@ -65,7 +150,7 @@ async fn the_map_keeps_its_pan_across_a_store_update() {
         .build();
     let handle = common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &test_support::TEST_REGISTRY,
+        test_support::TEST_REGISTRIES,
     )
     .await;
     // A box far smaller than the map, scoped to this board alone, so the map
@@ -329,7 +414,7 @@ async fn unengaged_enemy_renders_inside_its_location_node() {
 /// Mount the board on a `Hello` carrying `state` + `outcome`, with the
 /// submitted-frame receiver on the handle.
 async fn mount_interactive(state: GameState, outcome: EngineOutcome) -> BoardHandle {
-    common::mount_board(common::hello(state, outcome), &test_support::TEST_REGISTRY).await
+    common::mount_board(common::hello(state, outcome), test_support::TEST_REGISTRIES).await
 }
 
 /// The Study 01111, where [`study_table`] stands investigator 1.

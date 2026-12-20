@@ -18,7 +18,7 @@ use protocol::ClientMessage;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::pile::Pile;
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web_sys::{Element, KeyboardEvent, KeyboardEventInit};
 
 use crate::common::{self, YOU};
@@ -35,7 +35,7 @@ const STUDY: LocationId = LocationId(10);
 async fn mount_pile(bottom_first: &[&str]) -> Element {
     let cards: Vec<CardCode> = bottom_first.iter().copied().map(CardCode::new).collect();
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <Pile cards=cards label="Discard" empty_text="empty"/> }
     });
@@ -250,7 +250,7 @@ async fn wendys_turn(bottom_first: [&'static str; 2]) -> (common::BoardHandle, V
     let outcome = test_support::awaiting_request(seeded.prompt().clone());
     let handle = common::mount_board(
         common::hello(seeded.state().clone(), outcome),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await;
     (handle, options)
@@ -401,7 +401,7 @@ const GHOUL_PRIEST: &str = "01116";
 async fn the_victory_display_shows_its_top_cards_image_and_its_total() {
     let cards = vec![CardCode::new(GHOUL_PRIEST)];
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! {
             <Pile cards=cards label="Victory display" empty_text="—" victory_points=2/>

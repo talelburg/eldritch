@@ -21,7 +21,7 @@ use leptos::task;
 use wasm_bindgen_test::*;
 use web::card::InPlayCardView;
 use web::enemy_card::EnemyCard;
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web_sys::Element;
 
 use crate::common::{self, BoardElement, ViewElement};
@@ -55,7 +55,7 @@ async fn rolands_dock() -> BoardElement {
         .build();
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root()
@@ -291,7 +291,7 @@ async fn the_horror_on_a_card_without_sanity_shows_on_its_image_and_its_tile() {
         .build();
     let root = common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root();
@@ -331,7 +331,7 @@ async fn thirty_eight(exhausted: bool) -> ViewElement {
     gun.exhausted = exhausted;
     gun.uses.insert(UseKind::Ammo, 3);
     let (_, root) = common::mount(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <InPlayCardView instance=gun.clone()/> }
     });
@@ -362,7 +362,7 @@ async fn a_ready_card_is_not_marked_exhausted() {
 /// Mount `enemy` as an engaged enemy; its slot.
 async fn engaged(enemy: Enemy) -> ViewElement {
     let (_, root) = common::mount(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <EnemyCard enemy=enemy.clone()/> }
     });

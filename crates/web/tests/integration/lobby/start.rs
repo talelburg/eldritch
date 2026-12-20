@@ -128,7 +128,7 @@ async fn a_member_at_start_sees_the_board_with_the_roster_and_its_lead() {
 
 #[wasm_bindgen_test]
 async fn a_connection_opening_on_a_started_game_shows_no_strip() {
-    let handle = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES).await;
 
     handle
         .store
