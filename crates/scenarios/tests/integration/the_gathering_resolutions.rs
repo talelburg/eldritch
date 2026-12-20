@@ -10,8 +10,8 @@
 use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{
-    agnes_baker, ancient_evils, attic, daisy_walker, emergency_cache, lita_chantler, parlor,
-    roland_banks, theyre_getting_out, what_have_you_done,
+    agnes_baker, ancient_evils, attic, automatic_45, daisy_walker, emergency_cache, lita_chantler,
+    parlor, roland_banks, theyre_getting_out, what_have_you_done,
 };
 use cards::night_of_the_zealot_log::{
     GHOUL_PRIEST_ALIVE, HOUSE_BURNED, HOUSE_STANDING, LITA_FORCED_TO_FIND_OTHERS,
@@ -23,12 +23,12 @@ use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, Prom
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::{
-    AbilityAddress, AbilitySource, AdjustmentSource, CampaignNote, EliminationCause,
-    ExperienceLine, GameState, GameStateBuilder, InvestigatorFate, InvestigatorId, LocationId,
-    Offer, Phase, Status,
+    AbilityAddress, AbilitySource, AdjustmentSource, CampaignNote, ChaosBag, ChaosToken,
+    EliminationCause, EnemyId, ExperienceLine, GameState, GameStateBuilder, InvestigatorFate,
+    InvestigatorId, LocationId, Offer, Phase, Status, UseKind,
 };
 use game_core::test_support::{
-    enemy, location, roster_entry, seat, seed_engagement, start_keeping_hands, Printed, Seat,
+    enemy, location, roster_entry, seat, seed_engagement, start_keeping_hands, uses, Printed, Seat,
     TestSession,
 };
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
@@ -935,6 +935,64 @@ fn lita_is_offered_to_daisy_when_roland_resigned_before_her_defeat() {
         [lita_for(Some(DAISY))],
         "she led last"
     );
+}
+
+/// Roland leads, and Daisy's failed Fight defeats him (`glossary/Fight_Action.md`:
+/// *"the damage of the attack is dealt to the investigator engaged with that
+/// enemy"*). The Ghoul Priest 01116's Retaliate then defeats her. That attack is
+/// the Priest's own, whatever Daisy fought with, so she led last both times.
+#[test]
+fn lita_is_offered_to_daisy_when_a_retaliate_defeats_her_after_her_fight_defeated_roland() {
+    const PARLOR: LocationId = LocationId(1);
+    const PRIEST: EnemyId = EnemyId(100);
+    let board = || {
+        GameStateBuilder::new()
+            .with_registries(scenarios::TEST_REGISTRIES)
+            .with_seat(roland().at(PARLOR).harm(8, 0))
+            .with_seat(
+                daisy()
+                    .at(PARLOR)
+                    .harm(3, 0)
+                    .in_play([(automatic_45::CODE, uses(UseKind::Ammo, 4))]),
+            )
+            .with_location(location(PARLOR).as_card(parlor::CODE))
+            .with_enemy(
+                enemy(PRIEST)
+                    .as_card(codes::GHOUL_PRIEST)
+                    .at(PARLOR)
+                    .engaged_with(INV),
+            )
+            .with_scenario_id(ScenarioId::new(the_gathering::ID))
+            .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+            .open_turn(DAISY)
+            .session()
+    };
+    let basic = board().take(&TurnAction::Fight {
+        investigator: DAISY,
+        enemy: PRIEST,
+    });
+    let with_the_automatic = board().activate(DAISY, automatic_45::CODE, 0);
+
+    for (fought_with, session) in [("basic", basic), ("01016", with_the_automatic)] {
+        let session = session.commit(&[]);
+
+        assert_event_sequence!(
+            session.events(),
+            Event::InvestigatorEliminated {
+                investigator: INV,
+                ..
+            },
+            Event::InvestigatorEliminated {
+                investigator: DAISY,
+                ..
+            },
+        );
+        assert_eq!(
+            session.state().scenario_result().offers(),
+            [lita_for(Some(DAISY))],
+            "{fought_with}"
+        );
+    }
 }
 
 /// They're Getting Out! 01107's *"Each investigator that has not resigned is

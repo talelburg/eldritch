@@ -14,7 +14,7 @@ use crate::engine::Cx;
 use crate::event::{Event, TraumaKind};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
-    CardInstanceId, EffectBaseFrame, EliminationCause, EliminationFrame, EliminationStep, EmitStep,
+    CardInstanceId, Continuation, EliminationCause, EliminationFrame, EliminationStep, EmitStep,
     EnemyId, GameState, InvestigatorFate, InvestigatorId, Owner, Status,
 };
 #[cfg(test)]
@@ -121,9 +121,19 @@ pub(super) fn apply_investigator_elimination(
 /// Inside an effect it does nothing, so everyone that effect eliminates leaves
 /// the lead noted when it began, the outermost effect's when they nest. With
 /// nobody Active it does nothing either, and the note stands.
+///
+/// An enemy's attack is no part of the effect it interrupts, so an effect
+/// beneath one doesn't count: the Ghoul Priest 01116's Retaliate is its own
+/// attack, whether the failed Fight was a basic one or .45 Automatic 01016's.
 pub(crate) fn note_lead(cx: &mut Cx) {
-    let continuations = &cx.state.continuations;
-    if continuations.topmost_of::<EffectBaseFrame>().is_some() {
+    let in_effect = cx
+        .state
+        .continuations
+        .iter()
+        .rev()
+        .take_while(|frame| !matches!(frame, Continuation::AttackLoop(_)))
+        .any(|frame| matches!(frame, Continuation::EffectBase(_)));
+    if in_effect {
         return;
     }
     if let Some(lead) = cursor::the_lead(cx.state) {
