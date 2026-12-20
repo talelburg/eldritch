@@ -1,13 +1,24 @@
-//! The context a scenario's resolution runs in.
+//! The context a scenario's resolution runs in, and the exits only a resolution
+//! may call.
 
+use serde::{Deserialize, Serialize};
+
+use crate::engine::dispatch::experience;
 use crate::engine::native_cx::ExitCx;
+use crate::engine::native_op::NativeOp;
+use crate::engine::outcome::EngineOutcome;
+use crate::engine::Cx;
+use crate::state::{AdjustmentSource, InvestigatorId};
 
 /// What a [`ScenarioModule`](crate::scenario::ScenarioModule)'s resolution gets:
-/// the game as its ending left it, and the [exits](ExitCx) a card's native has.
+/// the game as its ending left it, the [exits](ExitCx) a card's native has, and
+/// the exits only a resolution may call.
 ///
 /// The "when the game ends" abilities have resolved, and the victory display
 /// holds the victory-point locations. A resolution is ordinary Rust in the
-/// order the campaign guide prints that ending's lines. It is handed the
+/// order the campaign guide prints that ending's lines. It lists only the
+/// bonuses and penalties to experience: the engine counts the victory display
+/// itself, once everything the resolution raised has resolved. It is handed the
 /// [`ScenarioEnding`](crate::scenario::ScenarioEnding), and returns an
 /// [`EngineOutcome`](crate::engine::EngineOutcome): `Done`, or a rejection, its
 /// own for a number the guide doesn't print or the one an exit returned. Exits
@@ -40,6 +51,17 @@ use crate::engine::native_cx::ExitCx;
 ///     EngineOutcome::Done
 /// }
 /// ```
+///
+/// A card's native can't reach the resolution-only exits:
+///
+/// ```compile_fail,E0599
+/// # use game_core::engine::evaluator::EvalContext;
+/// # use game_core::engine::{EngineOutcome, NativeCx};
+/// fn native(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
+///     cx.adjust_experience(ctx.controller, 2);
+///     EngineOutcome::Done
+/// }
+/// ```
 pub type ResolutionCx<'a> = ExitCx<'a, ResolutionRun>;
 
 /// The marker that makes an [`ExitCx`] a [`ResolutionCx`]: one run of a
@@ -50,5 +72,63 @@ impl ResolutionRun {
     /// Mark one run of a scenario's resolution.
     pub(crate) fn new() -> Self {
         Self(())
+    }
+}
+
+impl ResolutionCx<'_> {
+    /// Adjust the experience `investigator` earns from this scenario by
+    /// `amount`, beyond the victory display: a bonus, or a penalty when negative.
+    /// Each call is a line of its own in the
+    /// [scenario result](crate::state::GameState::scenario_result), named after
+    /// the resolution. The engine adds the lines up when it counts experience,
+    /// and floors that total at 0.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `investigator` is not seated in this game.
+    pub fn adjust_experience(&mut self, investigator: InvestigatorId, amount: i8) {
+        self.run_resolution_op(ResolutionOp::AdjustExperience {
+            investigator,
+            amount,
+        });
+    }
+
+    /// Run or defer `op`, which only ever comes back `Done`.
+    fn run_resolution_op(&mut self, op: ResolutionOp) {
+        let outcome = self.run_op(NativeOp::Resolution(op));
+        debug_assert!(
+            matches!(outcome, EngineOutcome::Done),
+            "run_resolution_op: a resolution-only op returns Done, got {outcome:?}"
+        );
+    }
+}
+
+/// One call of a resolution-only exit, held as data so it can wait behind
+/// pending work: a [`NativeOp`]'s resolution half.
+///
+/// Each variant is documented on the exit of the same name, which builds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ResolutionOp {
+    /// [`ResolutionCx::adjust_experience`].
+    AdjustExperience {
+        investigator: InvestigatorId,
+        amount: i8,
+    },
+}
+
+impl ResolutionOp {
+    /// Run the op against `cx` through its exit's engine function.
+    pub(crate) fn run(self, cx: &mut Cx) {
+        match self {
+            Self::AdjustExperience {
+                investigator,
+                amount,
+            } => experience::adjust_experience(
+                cx,
+                investigator,
+                AdjustmentSource::Resolution,
+                amount,
+            ),
+        }
     }
 }

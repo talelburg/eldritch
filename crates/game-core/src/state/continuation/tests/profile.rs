@@ -585,7 +585,7 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         ),
         (
             Continuation::ScenarioEnd(ScenarioEndFrame {
-                step: ScenarioEndStep::Finish,
+                step: ScenarioEndStep::CountExperience,
             }),
             profile(DRIVEN, COMPLETE),
         ),

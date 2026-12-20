@@ -722,6 +722,18 @@ impl CardMetadata {
         )
     }
 
+    /// The printed Victory X. Only an enemy, a location and an act carry one;
+    /// everything else is `None`.
+    #[must_use]
+    pub fn victory(&self) -> Option<u8> {
+        match self.kind {
+            CardKind::Enemy { victory, .. }
+            | CardKind::Location { victory, .. }
+            | CardKind::Act { victory, .. } => victory,
+            _ => None,
+        }
+    }
+
     /// Whether this card is a weakness of any kind: the stored
     /// [`weakness`](Self::weakness) field is `Some`.
     #[must_use]

@@ -18,6 +18,7 @@ pub mod game_state;
 pub mod investigator;
 pub mod location;
 pub mod phase;
+pub mod scenario_result;
 pub(crate) mod staged;
 
 pub use ability_source::{AbilityAddress, AbilitySource};
@@ -67,3 +68,4 @@ pub use investigator::{
 };
 pub use location::{Location, LocationId};
 pub use phase::{Phase, RoundPosition};
+pub use scenario_result::{AdjustmentSource, EarnedExperience, ExperienceLine, ScenarioResult};

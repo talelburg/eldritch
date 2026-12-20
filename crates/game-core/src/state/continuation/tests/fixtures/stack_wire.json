@@ -554,7 +554,7 @@
   },
   {
     "ScenarioEnd": {
-      "step": "Finish"
+      "step": "CountExperience"
     }
   },
   {

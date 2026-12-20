@@ -28,7 +28,7 @@ mod native_tail;
 mod outcome;
 pub(crate) mod pathfinding;
 mod resolution_cx;
-pub use resolution_cx::{ResolutionCx, ResolutionRun};
+pub use resolution_cx::{ResolutionCx, ResolutionOp, ResolutionRun};
 mod setup_cx;
 pub use setup_cx::{SetupCx, SetupOp, SetupRun};
 

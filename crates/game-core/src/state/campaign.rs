@@ -60,7 +60,7 @@ pub struct InvestigatorRecord {
     pub physical_trauma: u8,
     /// Mental trauma: the horror they begin each later scenario with.
     pub mental_trauma: u8,
-    /// All the experience they have earned, spent or not. TODO(#766): count it.
+    /// All the experience they have earned, spent or not.
     pub experience_earned: u32,
     /// The story assets and weaknesses they have earned, in the order earned.
     /// TODO(#766): grant them.
@@ -292,6 +292,15 @@ impl CampaignRecord {
         };
         *trauma = trauma.saturating_add(amount);
         *trauma
+    }
+
+    /// Add `amount` experience to the investigator `code`'s entry.
+    pub(crate) fn add_experience(&mut self, code: &CardCode, amount: u32) {
+        let entry = self
+            .investigators
+            .get_mut(code)
+            .expect("add_experience: seating gives every investigator an entry");
+        entry.experience_earned = entry.experience_earned.saturating_add(amount);
     }
 
     /// Set the investigator `code`'s fate, unless they are already killed or

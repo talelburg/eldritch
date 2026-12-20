@@ -44,7 +44,8 @@ use crate::state::{
     Counter, Difficulty, EncounterDrawFrame, Enemy, EnemyId, EnemyPhaseFrame, EnemyResume,
     FastWindowFrame, FastWindowKind, GameState, HandSizeDiscard, InvestigationPhaseFrame,
     InvestigationResume, Investigator, InvestigatorId, InvestigatorTurnFrame, Location, LocationId,
-    MulliganFrame, Phase, RoundPosition, TokenModifiers, UpkeepPhaseFrame, UpkeepResume,
+    MulliganFrame, Phase, RoundPosition, ScenarioResult, TokenModifiers, UpkeepPhaseFrame,
+    UpkeepResume,
 };
 
 /// Fluent builder for a [`GameState`].
@@ -738,6 +739,7 @@ impl GameStateBuilder {
             enemies,
             chaos_bag: self.chaos_bag,
             campaign_record,
+            scenario_result: ScenarioResult::default(),
             token_modifiers: self.token_modifiers,
             phase: self.phase,
             round: self.round,

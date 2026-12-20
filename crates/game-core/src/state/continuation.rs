@@ -445,9 +445,10 @@ pub enum ScenarioEndStep {
     /// the victory-point locations in the victory display, and run the scenario
     /// module's resolution. Its frames resolve above this one.
     Resolve,
-    /// The resolution and everything it raised have resolved: the frame leaves
-    /// the stack, and the game is over.
-    Finish,
+    /// The resolution and everything it raised have resolved: count each
+    /// investigator's experience. The frame leaves the stack, and the game is
+    /// over.
+    CountExperience,
 }
 
 /// How the framework disposes of a drawn encounter card after its Revelation's
@@ -3144,7 +3145,8 @@ pub struct DealDamageFrame {
 /// acknowledge). When it is exposed again at
 /// [`Resolve`](ScenarioEndStep::Resolve) it announces the ending, places the
 /// victory-point locations and runs the scenario module's resolution, whose
-/// frames resolve above it too. It leaves the stack when they have.
+/// frames resolve above it too. When they have, it counts each investigator's
+/// experience and leaves the stack.
 ///
 /// That shape is also what makes `GameEnd` a **bare milestone**, and so
 /// coordinator-owned with a no-op resolve step: the ending's teardown

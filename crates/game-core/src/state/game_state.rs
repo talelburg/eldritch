@@ -15,7 +15,7 @@ use crate::state::continuation::{
 };
 use crate::state::{
     CampaignRecord, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator,
-    InvestigatorId, Location, LocationId, Phase, RoundPosition, TokenModifiers,
+    InvestigatorId, Location, LocationId, Phase, RoundPosition, ScenarioResult, TokenModifiers,
 };
 
 /// The full state of a scenario at a single point in time.
@@ -71,6 +71,11 @@ pub struct GameState {
     /// exits write it; read it through
     /// [`campaign_record`](Self::campaign_record). Required on the wire.
     pub(crate) campaign_record: CampaignRecord,
+    /// What this scenario leaves beside the campaign record, empty until
+    /// something is written to it. Crate-private, so that only the engine
+    /// writes it; read it through [`scenario_result`](Self::scenario_result).
+    /// Required on the wire.
+    pub(crate) scenario_result: ScenarioResult,
     /// Per-scenario numeric values for the four symbol tokens
     /// (Skull/Cultist/Tablet/ElderThing). Set at scenario setup,
     /// immutable for the scenario.
@@ -245,10 +250,10 @@ pub struct GameState {
     /// `docs/adr/0004-a-latched-resolution-cancels-opportunities-not-resolutions.md`.
     pub ending: Option<ScenarioEnding>,
     /// The victory display (Rules Reference p.21): an out-of-play zone of
-    /// cards worth experience, scored at scenario end. Victory-point
-    /// locations are placed here when the scenario resolves (in play +
-    /// revealed + no clues); victory-point enemies enter as they are
-    /// defeated. Nothing scores them for experience yet.
+    /// cards worth experience. Victory-point locations are placed here when
+    /// the scenario resolves (in play + revealed + no clues); victory-point
+    /// enemies enter as they are defeated. The scenario's last step counts them
+    /// as experience, into the [scenario result](Self::scenario_result).
     pub victory_display: Vec<CardCode>,
     /// Cards removed from the game that no investigator owns —
     /// scenario-owned and encounter cards — sitting beside
@@ -897,6 +902,23 @@ impl GameState {
     #[must_use]
     pub fn campaign_record(&self) -> &CampaignRecord {
         &self.campaign_record
+    }
+
+    /// The scenario result: what this scenario leaves beside the
+    /// [campaign record](Self::campaign_record). Complete once the scenario's
+    /// ending has finished resolving.
+    ///
+    /// Only the engine writes it. Holding the state mutably isn't enough:
+    ///
+    /// ```compile_fail,E0616
+    /// # use game_core::state::{GameState, ScenarioResult};
+    /// fn replace_it(state: &mut GameState, result: ScenarioResult) {
+    ///     state.scenario_result = result;
+    /// }
+    /// ```
+    #[must_use]
+    pub fn scenario_result(&self) -> &ScenarioResult {
+        &self.scenario_result
     }
 
     /// The skill test currently in flight, if any; `None` outside a test. Reads

@@ -47,6 +47,7 @@ pub(super) mod encounter;
 // pub(crate): the evaluator's `Effect::Disengage` and `NativeCx` reach the
 // engagement exits from engine/.
 pub(crate) mod engagement;
+pub(super) mod experience;
 pub(super) mod forced_triggers;
 // The hand-discard cost's choice frame, which activated and triggered
 // abilities both park their effect beneath.

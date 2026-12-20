@@ -4,7 +4,8 @@
 //! `tests/integration/resolution_module.rs`, which names its own.
 
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
+use crate::engine::dispatch::experience;
+use crate::state::{AdjustmentSource, ExperienceLine};
 
 const ADVANCE_ACT: TurnAction = TurnAction::AdvanceAct { investigator: INV };
 
@@ -50,4 +51,33 @@ fn game_end_is_a_noop_without_a_game_end_ability_in_play() {
         .finish();
     assert_event!(result.events, Event::ScenarioResolved { .. });
     assert_no_event!(result.events, Event::TraumaSuffered { .. });
+}
+
+/// An adjustment is kept from the moment it is made, and names its card. No exit
+/// makes one for a card, so this one is staged.
+#[test]
+fn a_cards_adjustment_made_during_the_game_is_counted_under_its_name() {
+    let debts = CardCode::from_static("_probe_debts");
+    let mut state = terminal_act_state();
+    let mut events = Vec::new();
+    experience::adjust_experience(
+        &mut Cx::for_test(&mut state, &mut events),
+        INV,
+        AdjustmentSource::Card(debts.clone()),
+        2,
+    );
+
+    let result = TestSession::new(state, TEST_REGISTRIES)
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    let earned = &result.state.scenario_result().experience()[&INV];
+    assert_eq!(
+        earned.lines,
+        [ExperienceLine::Adjustment {
+            source: AdjustmentSource::Card(debts),
+            amount: 2,
+        }]
+    );
+    assert_eq!(earned.total, 2);
 }

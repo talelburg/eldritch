@@ -17,6 +17,7 @@ use crate::engine::dispatch::{
     placement, reveal, set_aside, skill_test,
 };
 use crate::engine::outcome::EngineOutcome;
+use crate::engine::resolution_cx::ResolutionOp;
 use crate::engine::setup_cx::SetupOp;
 use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
@@ -128,6 +129,9 @@ pub enum NativeOp {
     /// A setup-only exit of [`SetupCx`](crate::engine::SetupCx), which no card's
     /// native can call.
     Setup(SetupOp),
+    /// A resolution-only exit of [`ResolutionCx`](crate::engine::ResolutionCx),
+    /// which no card's native can call.
+    Resolution(ResolutionOp),
 }
 
 impl NativeOp {
@@ -245,6 +249,7 @@ impl NativeOp {
             }
             Self::DiscardAfterThisTest { card } => skill_test::discard_after_this_test(cx, card),
             Self::Setup(op) => op.run(cx),
+            Self::Resolution(op) => op.run(cx),
         }
         EngineOutcome::Done
     }

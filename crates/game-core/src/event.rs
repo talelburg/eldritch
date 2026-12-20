@@ -161,6 +161,19 @@ pub enum Event {
         /// [`Alive`](InvestigatorFate::Alive).
         fate: InvestigatorFate,
     },
+    /// An investigator earned experience from the scenario, which is now in
+    /// their entry in the
+    /// [campaign record](crate::state::GameState::campaign_record). What it was
+    /// counted from is in the
+    /// [scenario result](crate::state::GameState::scenario_result). Sent once
+    /// per investigator at the scenario's end, and not at all for one whose
+    /// experience was counted from nothing.
+    ExperienceEarned {
+        /// Who earned it.
+        investigator: InvestigatorId,
+        /// How much, all told. 0 when their penalties cancel the rest.
+        total: u32,
+    },
     /// A note was recorded in the campaign log.
     CampaignNoteRecorded {
         /// The note.
@@ -814,9 +827,11 @@ pub enum Event {
     /// forced ability spans an apply boundary.
     ///
     /// Followed by the victory-point locations'
-    /// [`EnteredVictoryDisplay`](Self::EnteredVictoryDisplay) events and then
-    /// those of the scenario's resolution. It can pause for a player, so the game
-    /// may still be waiting for input when this event is sent.
+    /// [`EnteredVictoryDisplay`](Self::EnteredVictoryDisplay) events, then those
+    /// of the scenario's resolution, and last each investigator's
+    /// [`ExperienceEarned`](Self::ExperienceEarned). The resolution can pause for
+    /// a player, so the game may still be waiting for input when this event is
+    /// sent.
     ///
     /// Fire-once: the latch is first-writer-wins and pushes the `ScenarioEnd`
     /// frame with it, whose steps each run once.

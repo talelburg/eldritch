@@ -20,8 +20,8 @@ use game_core::scenario::{
     ResolutionId, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
 };
 use game_core::state::{
-    CampaignNote, CampaignRecord, ChaosBag, Difficulty, GameState, GameStateBuilder,
-    InvestigatorId, LocationId,
+    AdjustmentSource, CampaignNote, CampaignRecord, ChaosBag, Difficulty, EarnedExperience,
+    ExperienceLine, GameState, GameStateBuilder, InvestigatorId, InvestigatorRecord, LocationId,
 };
 use game_core::test_support::{
     self, act, location, seat, BoardLookup as _, MockRegistry, Seat, Share, TestSession,
@@ -30,6 +30,9 @@ use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_
 
 /// The one seated investigator, whose turn is open.
 const INV: InvestigatorId = InvestigatorId(1);
+
+/// A second investigator, for a test that seats one.
+const OTHER: InvestigatorId = InvestigatorId(2);
 
 const ADVANCE_ACT: TurnAction = TurnAction::AdvanceAct { investigator: INV };
 
@@ -41,6 +44,15 @@ const HARM_THEN_NOTES: &str = "harm-then-notes";
 const READS_PAST_PENDING_WORK: &str = "reads-past-pending-work";
 /// The scenario whose resolution is [`asks_for_input`].
 const ASKS_FOR_INPUT: &str = "asks-for-input";
+
+/// The scenario whose resolution is [`adjusts`].
+const ADJUSTS: &str = "adjusts";
+/// The scenario whose resolution is [`penalizes`].
+const PENALIZES: &str = "penalizes";
+/// The scenario whose resolution is [`harm_then_bonus`].
+const HARM_THEN_BONUS: &str = "harm-then-bonus";
+/// A scenario no module answers to.
+const NO_MODULE: &str = "no-module";
 
 const VICTORY_LOCATION: CardCode = CardCode::from_static("_rm_victory_location");
 /// An ally with 2 health, so a deal of damage asks where its point goes.
@@ -66,6 +78,28 @@ fn notes(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
 fn harm_then_notes(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
     let dealt = cx.deal_harm(INV, 1, 1);
     notes(ending, cx);
+    dealt
+}
+
+/// `INV` earns 2 more experience and 1 fewer, and [`OTHER`] 1 more.
+fn adjusts(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    cx.adjust_experience(INV, 2);
+    cx.adjust_experience(INV, -1);
+    cx.adjust_experience(OTHER, 1);
+    EngineOutcome::Done
+}
+
+/// `INV` earns 3 fewer experience, then 1 more.
+fn penalizes(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    cx.adjust_experience(INV, -3);
+    cx.adjust_experience(INV, 1);
+    EngineOutcome::Done
+}
+
+/// Deals 1 damage and 1 horror, then gives `INV` 2 more experience.
+fn harm_then_bonus(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    let dealt = cx.deal_harm(INV, 1, 1);
+    cx.adjust_experience(INV, 2);
     dealt
 }
 
@@ -95,6 +129,9 @@ const fn module(
 
 static NOTES_MODULE: ScenarioModule = module(notes);
 static HARM_THEN_NOTES_MODULE: ScenarioModule = module(harm_then_notes);
+static ADJUSTS_MODULE: ScenarioModule = module(adjusts);
+static PENALIZES_MODULE: ScenarioModule = module(penalizes);
+static HARM_THEN_BONUS_MODULE: ScenarioModule = module(harm_then_bonus);
 static READS_PAST_PENDING_WORK_MODULE: ScenarioModule = module(reads_past_pending_work);
 static ASKS_FOR_INPUT_MODULE: ScenarioModule = module(asks_for_input);
 
@@ -102,6 +139,9 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
     match id.as_str() {
         NOTES => Some(&NOTES_MODULE),
         HARM_THEN_NOTES => Some(&HARM_THEN_NOTES_MODULE),
+        ADJUSTS => Some(&ADJUSTS_MODULE),
+        PENALIZES => Some(&PENALIZES_MODULE),
+        HARM_THEN_BONUS => Some(&HARM_THEN_BONUS_MODULE),
         READS_PAST_PENDING_WORK => Some(&READS_PAST_PENDING_WORK_MODULE),
         ASKS_FOR_INPUT => Some(&ASKS_FOR_INPUT_MODULE),
         _ => None,
@@ -368,4 +408,150 @@ fn a_resolution_that_asks_or_reads_past_pending_work_is_rejected() {
             .assert_rejects(|session| session.take(&ADVANCE_ACT));
         assert!(reason.contains(why), "{reason}");
     }
+}
+
+/// What `investigator`'s experience was counted from.
+fn earned(state: &GameState, investigator: InvestigatorId) -> &EarnedExperience {
+    &state.scenario_result().experience()[&investigator]
+}
+
+/// The experience in the campaign record of `INV`, who is a stock seat.
+fn recorded_experience(state: &GameState) -> u32 {
+    state.campaign_record().investigators()[&test_support::TEST_INV.into()].experience_earned
+}
+
+/// The line for [`VICTORY_LOCATION`] in the victory display.
+const VICTORY_LINE: ExperienceLine = ExperienceLine::VictoryCard {
+    code: VICTORY_LOCATION,
+    victory: 1,
+};
+
+/// The line for an adjustment of `amount` the resolution made.
+const fn by_the_resolution(amount: i8) -> ExperienceLine {
+    ExperienceLine::Adjustment {
+        source: AdjustmentSource::Resolution,
+        amount,
+    }
+}
+
+/// `glossary/Campaign_Play.md`: *"Each investigator earns experience equal to
+/// the total victory value of all cards in the victory display"*. The one
+/// location that is revealed with no clues on it goes there; the other holds a
+/// clue.
+#[test]
+fn a_cleared_victory_location_is_counted_as_experience_and_one_with_clues_is_not() {
+    let ended = terminal_act_board(NOTES, seat(1).clues(1))
+        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .with_location(location(LocationId(11)).as_card(VICTORY_LOCATION).clues(1))
+        .session()
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    let earned = earned(&ended.state, INV);
+    assert_eq!(earned.lines, [VICTORY_LINE]);
+    assert_eq!(earned.total, 1);
+    assert_eq!(recorded_experience(&ended.state), 1);
+    assert_event_count!(ended.events, 1, Event::ExperienceEarned { .. });
+    assert_event_sequence!(
+        ended.events,
+        Event::CampaignNoteCrossedOut { .. },
+        Event::ExperienceEarned {
+            investigator: INV,
+            total: 1
+        },
+    );
+}
+
+/// The victory cards come first, then each adjustment in the order it was made,
+/// and each investigator has their own.
+#[test]
+fn each_adjustment_is_a_line_after_the_victory_cards() {
+    let ended = terminal_act_board(ADJUSTS, seat(1).clues(1))
+        .with_seat(seat(2))
+        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .session()
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    let first = earned(&ended.state, INV);
+    assert_eq!(
+        first.lines,
+        [VICTORY_LINE, by_the_resolution(2), by_the_resolution(-1)]
+    );
+    assert_eq!(first.total, 2);
+    let second = earned(&ended.state, OTHER);
+    assert_eq!(second.lines, [VICTORY_LINE, by_the_resolution(1)]);
+    assert_eq!(second.total, 2);
+    assert_event_count!(ended.events, 2, Event::ExperienceEarned { total: 2, .. });
+}
+
+/// The victory card's 1 and the adjustments come to -1. The floor is on that
+/// sum, not on each step, which would leave 1.
+#[test]
+fn a_total_below_0_earns_0_and_takes_nothing_earned_before() {
+    let earlier = InvestigatorRecord {
+        experience_earned: 5,
+        ..InvestigatorRecord::default()
+    };
+    let record = CampaignRecord::new(Difficulty::Standard, ChaosBag::new([]))
+        .with_investigator(test_support::TEST_INV, earlier);
+    let ended = terminal_act_board(PENALIZES, seat(1).clues(1))
+        .with_campaign_record(record)
+        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .session()
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    let earned = earned(&ended.state, INV);
+    assert_eq!(
+        earned.lines,
+        [VICTORY_LINE, by_the_resolution(-3), by_the_resolution(1)]
+    );
+    assert_eq!(earned.total, 0);
+    assert_eq!(recorded_experience(&ended.state), 5);
+    assert_event_count!(ended.events, 1, Event::ExperienceEarned { total: 0, .. });
+}
+
+#[test]
+fn experience_is_counted_once_what_the_resolution_raised_is_answered() {
+    let seat = seat(1).clues(1).in_play([SOAKER]);
+    let paused = terminal_act_board(HARM_THEN_BONUS, seat)
+        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .session()
+        .take(&ADVANCE_ACT);
+
+    assert!(matches!(paused.prompt().kind, InputKind::Assign(_)));
+    assert!(paused.state().scenario_result().experience().is_empty());
+    assert_eq!(recorded_experience(paused.state()), 0);
+    assert_no_event!(paused.events(), Event::ExperienceEarned { .. });
+
+    let soaker = paused.state().card(INV, SOAKER);
+    let ended = paused.assign([(soaker, Share::damage(1))]).finish();
+
+    assert_eq!(ended.outcome, EngineOutcome::Done);
+    let earned = earned(&ended.state, INV);
+    assert_eq!(earned.lines, [VICTORY_LINE, by_the_resolution(2)]);
+    assert_eq!(earned.total, 3);
+    assert_eq!(recorded_experience(&ended.state), 3);
+    assert_event_count!(ended.events, 1, Event::ExperienceEarned { .. });
+}
+
+#[test]
+fn a_scenario_with_no_module_still_counts_the_victory_display() {
+    let ended = terminal_act_board(NO_MODULE, seat(1).clues(1))
+        .with_location(location(LocationId(10)).as_card(VICTORY_LOCATION))
+        .session()
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    assert_eq!(earned(&ended.state, INV).lines, [VICTORY_LINE]);
+    assert_eq!(recorded_experience(&ended.state), 1);
+}
+
+#[test]
+fn an_investigator_with_nothing_to_count_earns_nothing_and_is_not_announced() {
+    let ended = advanced().finish();
+    assert!(ended.state.scenario_result().experience().is_empty());
+    assert_eq!(recorded_experience(&ended.state), 0);
+    assert_no_event!(ended.events, Event::ExperienceEarned { .. });
 }

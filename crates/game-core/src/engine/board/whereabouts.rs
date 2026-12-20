@@ -272,6 +272,7 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::RestrictUntilEndOfRound { .. }
         | NativeOp::ReturnCommittedCardToHand { .. }
         | NativeOp::DiscardAfterThisTest { .. }
+        | NativeOp::Resolution(_)
         // A setup's op names cards that come out of the box when it runs, so
         // no zone or frame holds them before that.
         | NativeOp::Setup(_) => None,

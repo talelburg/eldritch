@@ -1,12 +1,12 @@
 //! The scenario's ending, once everything it found under way has resolved: the
-//! "when the game ends" abilities, the victory locations, and the scenario's
-//! resolution.
+//! "when the game ends" abilities, the victory locations, the scenario's
+//! resolution, and the experience.
 
-use card_dsl::card_data::{CardCode, CardKind};
+use card_dsl::card_data::CardCode;
 
 use crate::engine::dispatch::emit::{self, TimingEvent};
-use crate::engine::dispatch::scenario_effect;
 use crate::engine::dispatch::step::{step_owned, Step};
+use crate::engine::dispatch::{experience, scenario_effect};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::resolution_cx::ResolutionRun;
 use crate::engine::Cx;
@@ -23,10 +23,10 @@ pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
 /// [`drive`] on the frame it was handed (ADR 0025).
 ///
 /// The frame is kept beneath everything each step pushed, so the resolution
-/// runs when the "when the game ends" abilities have resolved, and the frame
-/// leaves the stack when everything the resolution raised has. It is pushed
-/// once per scenario (`act_agenda::end_scenario`) and each step runs once, so
-/// the scenario resolves exactly once.
+/// runs when the "when the game ends" abilities have resolved, and experience
+/// is counted when everything the resolution raised has. The frame then leaves
+/// the stack. It is pushed once per scenario (`act_agenda::end_scenario`) and
+/// each step runs once, so the scenario resolves exactly once.
 fn drive_owned(cx: &mut Cx, mut frame: ScenarioEndFrame) -> Step<ScenarioEndFrame> {
     match frame.step {
         ScenarioEndStep::EmitGameEnd => {
@@ -43,7 +43,7 @@ fn drive_owned(cx: &mut Cx, mut frame: ScenarioEndFrame) -> Step<ScenarioEndFram
             place_victory_locations(cx);
             match run_resolution(cx, ending) {
                 EngineOutcome::Done => {
-                    frame.step = ScenarioEndStep::Finish;
+                    frame.step = ScenarioEndStep::CountExperience;
                     Step::Keep(frame)
                 }
                 // The board and the events have already changed, so the apply's
@@ -51,7 +51,10 @@ fn drive_owned(cx: &mut Cx, mut frame: ScenarioEndFrame) -> Step<ScenarioEndFram
                 refused => Step::Done(refused),
             }
         }
-        ScenarioEndStep::Finish => Step::Done(EngineOutcome::Done),
+        ScenarioEndStep::CountExperience => {
+            experience::count_experience(cx);
+            Step::Done(EngineOutcome::Done)
+        }
     }
 }
 
@@ -70,14 +73,8 @@ fn place_victory_locations(cx: &mut Cx) {
         .values()
         .filter(|location| location.revealed && location.clues == 0)
         .filter_map(|location| {
-            let metadata = cards.metadata_for(&location.code)?;
-            match metadata.kind {
-                CardKind::Location {
-                    victory: Some(victory),
-                    ..
-                } if victory > 0 => Some((location.code.clone(), victory)),
-                _ => None,
-            }
+            let victory = cards.metadata_for(&location.code)?.victory()?;
+            (victory > 0).then(|| (location.code.clone(), victory))
         })
         .collect();
     for (code, victory) in placed {
