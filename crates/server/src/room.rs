@@ -11,6 +11,7 @@ use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use protocol::live::{Committed, LiveGame};
 use protocol::lobby::{Lobby, LobbyRefusal, LobbyView, Member};
+use protocol::permission;
 use protocol::{
     AccountId, CampaignId, GameId, Refusal, ServerMessage, CLOSE_GAME_DELETED,
     CLOSE_NO_LONGER_A_MEMBER, CLOSE_UNRESUMABLE,
@@ -393,7 +394,10 @@ impl GameRoom {
     ///
     /// `command` runs on a copy, which replaces the lobby only once it is
     /// stored: a refused command, or one that couldn't be saved, changes
-    /// nothing.
+    /// nothing. Each [`Lobby`] command refuses by
+    /// [`permission::check`], here on the lobby as it stands under the
+    /// lock, so a command whose sender was removed while it waited is
+    /// refused.
     ///
     /// # Errors
     ///
@@ -604,7 +608,7 @@ impl GameRoom {
         if matches!(state.game, RoomGame::Deleted) {
             return Err(DeleteError::Deleted);
         }
-        if account != self.creator {
+        if permission::delete(self.creator, account).is_err() {
             return Err(DeleteError::NotCreator);
         }
         campaign::delete(&self.db, &self.campaign_id)
@@ -796,5 +800,26 @@ mod tests {
             room.resync(sam).await,
             Resync::Close(Close::NO_LONGER_A_MEMBER)
         ));
+    }
+
+    /// Sam's Take, waiting on the room's lock while Tal removes Sam, applies
+    /// after the removal: it is refused, and Sam holds nothing.
+    #[tokio::test]
+    async fn a_take_applied_after_its_sender_was_removed_is_refused() {
+        let TalsLobby { room, tal, sam } = tals_lobby().await;
+        room.depart(sam, |lobby| lobby.remove(tal, sam))
+            .await
+            .expect("Tal removes Sam");
+
+        assert_eq!(
+            room.change_lobby(|lobby| lobby.take(sam, roland_banks::CODE))
+                .await,
+            Err(LobbyRefusal::SenderNotAMember)
+        );
+        let Attached { first, .. } = attached(room.resync(tal).await);
+        let ServerMessage::Lobby { view, .. } = first else {
+            panic!("Tal is sent the lobby, got {first:?}");
+        };
+        assert!(view.picks.is_empty());
     }
 }
