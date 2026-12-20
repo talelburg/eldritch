@@ -74,9 +74,10 @@ pub fn campaign_link(origin: &str, campaign_id: &CampaignId) -> String {
 /// The query key naming the ending "Your campaigns" was reached after.
 const ENDED_KEY: &str = "ended";
 
-/// An ending that sends a client from its campaign to "Your campaigns", which
-/// then says why. It travels in the home page's address, `/?ended=…`, because the
-/// move is a page load, which starts a fresh store.
+/// An ending that sends a client from its campaign to "Your campaigns".
+///
+/// "Your campaigns" then says why. It travels in the home page's address,
+/// `/?ended=…`, because the move is a page load, which starts a fresh store.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {
     /// The account left the lobby, or the creator removed it.
