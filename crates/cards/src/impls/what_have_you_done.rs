@@ -66,14 +66,9 @@
 //! `crates/cards/tests/integration/act_advancement.rs` and played end to end in
 //! `crates/scenarios/tests/integration/the_gathering_resolutions.rs`.
 //!
-//! # Module gap
-//!
-//! **What each ending *means* is only partly modelled.** Both branches end the
-//! scenario at their printed point, and what follows is the scenario's
-//! resolution (`resolution` in `crates/scenarios/src/the_gathering.rs`), which
-//! records each ending's campaign notes and gives its bonus experience.
-//! TODO(#766): the trauma and the Lita Chantler card R1 prints, and the lead's 1
-//! experience R2 prints.
+//! Both branches only end the scenario at their printed point. What each ending
+//! *means* is the campaign guide's, and `resolution` in
+//! `crates/scenarios/src/the_gathering.rs` carries it out.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;

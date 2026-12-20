@@ -63,7 +63,7 @@ pub struct InvestigatorRecord {
     /// All the experience they have earned, spent or not.
     pub experience_earned: u32,
     /// The story assets and weaknesses they have earned, in the order earned.
-    /// TODO(#766): grant them.
+    /// TODO(#1664): grant a card here when its offer is accepted.
     pub earned_cards: Vec<CardCode>,
     /// Alive, killed or insane.
     pub fate: InvestigatorFate,

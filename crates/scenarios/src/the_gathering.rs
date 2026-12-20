@@ -37,8 +37,9 @@ use cards::night_of_the_zealot_log::{
     GHOUL_PRIEST_ALIVE, HOUSE_BURNED, HOUSE_STANDING, LITA_FORCED_TO_FIND_OTHERS,
 };
 use game_core::engine::{EngineOutcome, ResolutionCx, SetupCx};
+use game_core::event::TraumaKind;
 use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioModule, SymbolCtx};
-use game_core::state::{ChaosToken, InvestigatorId};
+use game_core::state::{ChaosToken, InvestigatorId, Status};
 
 /// The encounter-deck card codes for The Gathering, grouped by the six
 /// encounter sets the campaign guide gathers
@@ -229,10 +230,9 @@ pub fn setup(cx: &mut SetupCx) -> EngineOutcome {
 /// a resolution it doesn't print.
 ///
 /// The engine counts the victory display, so an ending lists only its bonuses.
-///
-/// TODO(#766): the rest of the endings: Resolution 1's mental trauma,
-/// Resolution 2's 1 experience for the lead, Resolution 3's killed
-/// investigators, and Lita Chantler.
+/// Where the guide prints that an investigator *"earns the Lita Chantler card
+/// and may include it in his or her deck"*, she is offered: the campaign asks
+/// whether she is taken.
 pub fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
     match ending {
         // "If no resolution was reached (each investigator resigned or was
@@ -240,21 +240,35 @@ pub fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcom
         ScenarioEnding::NoResolution => {
             cx.record_note(HOUSE_STANDING);
             cx.record_note(GHOUL_PRIEST_ALIVE);
+            cx.offer_card(lita_chantler::CODE, Some(cx.lead()));
             everyone_earns_bonus_experience(cx);
         }
         ScenarioEnding::Resolution(printed) => match printed.number() {
             1 => {
                 cx.record_note(HOUSE_BURNED);
+                cx.offer_card(lita_chantler::CODE, Some(cx.lead()));
+                // "The lead investigator suffers 1 mental trauma from watching
+                // his or her home become a smoldering ruin."
+                cx.suffer_trauma(cx.lead(), TraumaKind::Mental, 1);
                 everyone_earns_bonus_experience(cx);
             }
             2 => {
                 cx.record_note(HOUSE_STANDING);
+                // "The lead investigator earns 1 experience, as he or she
+                // refuses to let the night’s events destroy his or her life."
+                cx.adjust_experience(cx.lead(), 1);
                 everyone_earns_bonus_experience(cx);
             }
             3 => {
                 cx.record_note(LITA_FORCED_TO_FIND_OTHERS);
                 cx.record_note(HOUSE_STANDING);
                 cx.record_note(GHOUL_PRIEST_ALIVE);
+                kill_everyone_who_has_not_resigned(cx);
+                // "If the lead investigator was killed, choose an investigator
+                // to earn the Lita Chantler card." They always were: only
+                // someone still playing can advance agenda 01107, so the lead
+                // has not resigned. The campaign has the group choose.
+                cx.offer_card(lita_chantler::CODE, None);
             }
             _ => {
                 return EngineOutcome::Rejected {
@@ -264,6 +278,21 @@ pub fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcom
         },
     }
     EngineOutcome::Done
+}
+
+/// Resolution 3's *"Each investigator who has not resigned is killed."* That
+/// includes anyone defeated earlier in the scenario.
+fn kill_everyone_who_has_not_resigned(cx: &mut ResolutionCx) {
+    let killed: Vec<InvestigatorId> = cx
+        .state()
+        .investigators
+        .values()
+        .filter(|investigator| investigator.status != Status::Resigned)
+        .map(|investigator| investigator.id)
+        .collect();
+    for investigator in killed {
+        cx.kill_investigator(investigator);
+    }
 }
 
 /// *"Each investigator earns 2 bonus experience as he or she gains insight into
