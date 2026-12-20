@@ -793,8 +793,7 @@ pub enum Event {
     /// A scenario ended — at a resolution point, or at none. Emitted as the
     /// scenario's resolution is about to run, not when the ending latches. A
     /// dispatch site latches at a discrete trigger (act/agenda resolution point,
-    /// or last-investigator elimination),
-    /// which arms a
+    /// or last-investigator elimination), which arms a
     /// [`ScenarioEnd`](crate::state::Continuation::ScenarioEnd) frame; the
     /// engine then cancels the opportunities and framework steps still on the
     /// continuation stack, runs the game-end Forced abilities (Cover Up 01007's
