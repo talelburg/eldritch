@@ -64,6 +64,10 @@
 #   scripts/ci-local.sh --only doc,test  # run exactly these jobs, ignoring the diff
 #   scripts/ci-local.sh --fail-fast  # stop at the first failing job
 #
+# Only one run does its jobs at a time, across all worktrees. A second run
+# prints `waiting for another ci-local.sh run to finish` and blocks until the
+# first exits, and that wait counts against any timeout its caller set.
+#
 # Each job's full output goes to target/ci-local/logs/<job>.log. On a terminal
 # it is streamed as well; when stdout is not a terminal (piped, or run by an
 # agent) only the `==> job` / `ok` / `FAILED` lines are printed, followed for a
@@ -92,9 +96,9 @@ else
   STREAM=0
 fi
 export RUSTFLAGS="-D warnings"
-# Set in every CI job by actions-rust-lang/setup-rust-toolchain. It overrides
-# the workspace's `debug = "line-tables-only"` (Cargo.toml), under which web's
-# test wasm is 98 MB rather than 39 MB.
+# Set in every CI job by actions-rust-lang/setup-rust-toolchain. The exported
+# RUSTFLAGS above replaces .cargo/config.toml's wasm-only `-C debuginfo=0`, so
+# this is what keeps the test wasm free of debug info here.
 export CARGO_PROFILE_DEV_DEBUG=0
 # Absolute, because wasm-build runs trunk from crates/web.
 export CARGO_TARGET_DIR="$ROOT/target/ci-local"
@@ -330,22 +334,24 @@ run_job() {
   esac
 }
 
-# One run at a time per machine, across every worktree. Two concurrent runs
-# stack their peaks: 24 parallel rustcs each, plus a wasm-bindgen test runner,
-# on 15 GB. Two worktree implementers running wasm tests at once, beside two
-# rust-analyzers, filled RAM and swap and froze WSL for 18 minutes before the
-# OOM killer fired (#1724). The lock is per-user in /tmp, not per-checkout,
-# since each worktree has its own target directory. `--list` above never takes it.
-LOCK="/tmp/eldritch-ci-local-$(id -u).lock"
-if command -v flock >/dev/null; then
-  exec 9>"$LOCK"
-  if ! flock -n 9; then
-    echo "waiting for another ci-local.sh run to finish (lock: $LOCK)..."
-    flock 9
-    echo "lock acquired."
-  fi
-else
+# One run at a time per user, across every worktree. Concurrent runs stack
+# their peaks (one rustc per core each, plus a wasm-bindgen test runner) on top
+# of the editor's rust-analyzers, which is enough to exhaust RAM and swap. The
+# lock is not per-checkout, since each worktree has its own target directory.
+# `--list` above never takes it. Failing to take it costs the serialisation,
+# not the run, so each failure is reported and the jobs go ahead.
+LOCK="${XDG_RUNTIME_DIR:-/tmp}/eldritch-ci-local-$(id -u).lock"
+if ! command -v flock >/dev/null; then
   echo "!! flock not installed — runs are not serialised across worktrees." >&2
+elif ! exec 9>"$LOCK"; then
+  echo "!! cannot open $LOCK — runs are not serialised across worktrees." >&2
+elif ! flock -n 9; then
+  echo "waiting for another ci-local.sh run to finish (lock: $LOCK)..."
+  if flock 9; then
+    echo "lock acquired."
+  else
+    echo "!! flock on $LOCK failed — runs are not serialised across worktrees." >&2
+  fi
 fi
 
 LOG_DIR="$CARGO_TARGET_DIR/logs"
