@@ -17,11 +17,13 @@ use protocol::{
     CLOSE_SERVER_RESTARTING, CLOSE_UNRESUMABLE,
 };
 use server::shutdown::Shutdown;
+use sqlx::SqlitePool;
 use tokio::time;
 use tokio_tungstenite::tungstenite::Message;
 use url::Url;
 
 use crate::common::{self, OTHER_ACCOUNT};
+use crate::your_games;
 
 #[tokio::test]
 async fn connect_receives_hello_with_current_state() {
@@ -70,6 +72,51 @@ async fn connect_to_an_unresumable_game_is_closed_as_unresumable() {
 
     let mut ws = common::connect(addr, "g-unresumable").await;
     common::assert_closed_with(&mut ws, CLOSE_UNRESUMABLE).await;
+}
+
+#[tokio::test]
+async fn opening_a_stranded_games_link_makes_nobody_a_member() {
+    let pool = common::memory_pool().await;
+    your_games::played_by_an_older_build(&pool, "stranded").await;
+    common::set_format_version(&pool, "stranded", 99).await;
+    common::add_account(&pool, OTHER_ACCOUNT).await;
+    let addr = common::spawn_server(pool).await;
+
+    let mut ws = common::connect_as(addr, "stranded", OTHER_ACCOUNT).await;
+    common::assert_closed_with(&mut ws, CLOSE_UNRESUMABLE).await;
+
+    let listing = your_games::listing_for(addr, OTHER_ACCOUNT).await;
+    assert!(listing.is_empty(), "the other account joined: {listing:?}");
+}
+
+/// The game's log is out of reach while the first connection loads it, as
+/// a database error would leave it, and back before the second.
+#[tokio::test]
+async fn after_a_database_error_while_the_game_loads_the_next_connection_loads_it() {
+    let pool = common::memory_pool().await;
+    common::create_game(&pool, "g-retried").await;
+    let addr = common::spawn_server(pool.clone()).await;
+    rename_table(&pool, "actions", "actions_away").await;
+
+    let mut failed = common::connect(addr, "g-retried").await;
+    common::assert_ended(&mut failed).await;
+
+    rename_table(&pool, "actions_away", "actions").await;
+    let mut retried = common::connect(addr, "g-retried").await;
+    match common::recv_within(&mut retried).await {
+        ServerMessage::Hello { .. } => {}
+        other => panic!("expected Hello, got {other:?}"),
+    }
+}
+
+/// Rename the table `from` in `pool` to `to`.
+async fn rename_table(pool: &SqlitePool, from: &str, to: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "ALTER TABLE {from} RENAME TO {to}"
+    )))
+    .execute(pool)
+    .await
+    .unwrap_or_else(|error| panic!("rename {from} to {to}: {error}"));
 }
 
 #[tokio::test]
