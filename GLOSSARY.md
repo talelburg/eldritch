@@ -199,7 +199,7 @@ The third way a scenario ends: not at a resolution point at all. *"Should the sc
 _Avoid_: Calling it a loss, or a defeat. An investigator who reached it by resigning is *"not considered to have been defeated"* (`glossary/Resign.md`), and it is a distinct campaign-guide entry from every numbered resolution, not a synonym for the darkest one.
 
 **Lead investigator**:
-The player who makes the group's decisions — What Have You Done? 01110's choice of resolution point, What's Going On?! 01105's discard-vs-horror, a Prey tie, the order of simultaneous forced abilities. `glossary/Lead_Investigator.md`: *"the lead investigator is the final arbiter in choosing among those options."* The players choose the lead before Start (Appendix III step 3: *"Choose one of those investigators to be the lead investigator for this game."*), and the creator enters it in the lobby as the ★ on a pick. Start seats it as a roster index, stored as `GameState::lead`.
+The player who makes the group's decisions — What Have You Done? 01110's choice of resolution point, What's Going On?! 01105's discard-vs-horror, a Prey tie, the order of simultaneous forced abilities. `glossary/Lead_Investigator.md`: *"the lead investigator is the final arbiter in choosing among those options."* The players choose the lead before Start (Appendix III step 3: *"Choose one of those investigators to be the lead investigator for this game."*), and the creator enters it on the **campaign page** as the ★ on an investigator; Begin campaign starts it on the first one taken. Start seats it as a roster index, stored as `GameState::lead`.
 
 **The stored lead never changes; who leads *now* is `engine::the_lead`**, the first Active investigator in **player order**. So an eliminated lead passes the role to the next seat after them, a stand-in for the rule's *"the remaining players (if any) choose a new lead investigator"* (ADR 0019). Read `the_lead`, not the field: the field still names a defeated lead.
 
@@ -305,11 +305,11 @@ A group's playthrough of the scenarios in order, and what a link opens. It has m
 _Avoid_: "Game" for it, which is one play of one scenario. "Session" too.
 
 **Lobby**:
-A game before it starts. Creating a game picks the scenario and yields a link. Each **member** adds and removes their own investigators, a pick already taken is refused (Appendix III step 1: *"Each player chooses a different investigator"*), and the **creator** orders the seating, picks the lead and presses Start. Start seats the roster and freezes it. Nobody joins as a new investigator after that, though the creator, or the account holding an investigator, can reassign it to another member mid-game. **#1661 changes this:** a campaign has one lobby, once, before it begins. It shares the link, gathers investigators and their decks, and sets the difficulty, and **Begin campaign** ends it. Seating, the lead and Start move to the **campaign page**. This note then replaces the entry.
+A campaign before it begins. A campaign has one lobby, once: creating the campaign yields its link, and each **member** adds and removes their own investigators there, a pick already taken refused (Appendix III step 1: *"Each player chooses a different investigator"*). The difficulty is Standard until #862 lets it be chosen. The **creator** presses **Begin campaign**, which ends it: the picks become the campaign's investigators, seated in the order they were taken, the first leading, and none can be added or given up after. Seating, the lead and Start are the **campaign page**'s.
 _Avoid_: "Table", which is the in-game board each account sees. "Session" too, which is the sign-in session and `GameSession`'s live game. A play of a scenario is a **game**. And "group": there is no persistent set of friends. Who you play with is whoever is a member of your games.
 
 **Campaign page**:
-Where a campaign is between Begin campaign and its end, whenever no game is being played: what the last scenario did, the next one with what it still waits for, and a row per investigator. Decks are updated, investigators sit out, join or change hands, and Lita is taken or declined here, through commands rather than prompts. Comes with #1661 and #1664.
+Where a campaign is between Begin campaign and its end, whenever no game is being played: what the last scenario did, the next one with what it still waits for, and a row per investigator. The **creator** orders the seating, picks the lead and presses Start here, and Start creates the next scenario's game from what the campaign stored. Decks are updated, investigators sit out, join or change hands, and Lita is taken or declined here too, through commands rather than prompts, once #1663 and #1664 add them.
 _Avoid_: "Lobby", which is over once the campaign begins.
 
 **Ready**:
@@ -317,7 +317,7 @@ An investigator's holder saying their deck is settled for the next scenario. Imp
 _Avoid_: Reading it as a rules term: a card in play that isn't exhausted is also **ready**.
 
 **Pick**:
-An investigator a member has taken in a lobby, with its default deck and whether its basic weakness is fixed or random. It belongs to the member who took it, and only they can give it up. At Start the picks, in seating order, become the game's investigators, and each pick's member becomes the account assigned to that investigator. **#1661 and #1662 change this:** a pick is an investigator not yet used in the campaign, made by importing a deck for them, and only its member can give it up. Once the investigator has played, the creator can hand them to someone else too. This note then replaces the entry.
+An investigator a member has taken in a lobby, with its default deck and whether its basic weakness is fixed or random. It belongs to the member who took it, and only they can give it up. At Begin campaign the picks become the campaign's investigators, in the order taken, each held by the member who took it. **#1662 and #1664 change this:** a pick is made by importing a deck for the investigator, and the campaign page takes picks of investigators not yet used in the campaign. Once the investigator has played, the creator can hand them to someone else too. This note then replaces the entry.
 _Avoid_: "Seat" for a pick, which **Seating** and **Account** both rule out. "Claim" too.
 
 **Creator**:

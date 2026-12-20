@@ -31,7 +31,7 @@ At the end of this step a group can play The Gathering as a campaign with import
 | Issue | State |
 |---|---|
 | [#1660](https://github.com/talelburg/eldritch/issues/1660) — a scenario carries its name and map cells | ✅ PR #1715 |
-| [#1661](https://github.com/talelburg/eldritch/issues/1661) — a campaign has the link: one lobby, Begin campaign, a game under it per Start | ⏳ |
+| [#1661](https://github.com/talelburg/eldritch/issues/1661) — a campaign has the link: one lobby, Begin campaign, a game under it per Start | ✅ PR #1723 |
 | [#1662](https://github.com/talelburg/eldritch/issues/1662) — decks are imported from arkham.build; the default decks go | ⏳ |
 | [#1663](https://github.com/talelburg/eldritch/issues/1663) — a finished scenario's result is stored, and the next Start copies it | ⏳ |
 | [#1664](https://github.com/talelburg/eldritch/issues/1664) — the campaign page: ready marks, joining and leaving, Lita's offer | ⏳ |
