@@ -251,6 +251,7 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::DealHarmToEach { .. }
         | NativeOp::DefeatInvestigators { .. }
         | NativeOp::SufferTrauma { .. }
+        | NativeOp::AdjustExperience { .. }
         | NativeOp::RecordNote { .. }
         | NativeOp::CrossOutNote { .. }
         | NativeOp::DealDamageToEnemy { .. }

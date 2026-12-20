@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::dispatch::actions::{r#move, take};
 use crate::engine::dispatch::{
-    act_agenda, campaign_log, cards, combat, defeat, elimination, encounter, engagement, hunters,
-    placement, reveal, set_aside, skill_test,
+    act_agenda, campaign_log, cards, combat, defeat, elimination, encounter, engagement,
+    experience, hunters, placement, reveal, set_aside, skill_test,
 };
 use crate::engine::outcome::{EngineOutcome, HarmAmount};
 use crate::engine::resolution_cx::ResolutionOp;
@@ -22,8 +22,8 @@ use crate::engine::setup_cx::SetupOp;
 use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
 use crate::state::{
-    CampaignNote, CardInstanceId, DamageSource, EffectOrigin, EnemyId, InvestigatorId, LocationId,
-    Owner, SkillSubstitution, Zone,
+    AdjustmentSource, CampaignNote, CardInstanceId, DamageSource, EffectOrigin, EnemyId,
+    InvestigatorId, LocationId, Owner, SkillSubstitution, Zone,
 };
 
 /// One call of an `ExitCx` exit that returns `()` or an [`EngineOutcome`],
@@ -56,6 +56,16 @@ pub enum NativeOp {
         investigator: InvestigatorId,
         kind: TraumaKind,
         amount: u8,
+    },
+    /// [`NativeCx::adjust_experience`](crate::engine::NativeCx::adjust_experience)
+    /// and
+    /// [`ResolutionCx::adjust_experience`](crate::engine::ResolutionCx::adjust_experience).
+    AdjustExperience {
+        investigator: InvestigatorId,
+        /// The card or the resolution whose exit was called, which names the
+        /// line.
+        source: AdjustmentSource,
+        amount: i8,
     },
     /// [`NativeCx::record_note`](crate::engine::NativeCx::record_note).
     RecordNote { note: CampaignNote },
@@ -189,6 +199,11 @@ impl NativeOp {
                 kind,
                 amount,
             } => elimination::suffer_trauma(cx, investigator, kind, amount),
+            Self::AdjustExperience {
+                investigator,
+                source,
+                amount,
+            } => experience::adjust_experience(cx, investigator, source, amount),
             Self::RecordNote { note } => campaign_log::record_note(cx, note),
             Self::CrossOutNote { note } => campaign_log::cross_out_note(cx, note),
             Self::DealDamageToEnemy { enemy, amount, by } => {

@@ -4,7 +4,7 @@
 use card_dsl::card_data::CardCode;
 use serde::{Deserialize, Serialize};
 
-use crate::engine::dispatch::{cursor, elimination, experience};
+use crate::engine::dispatch::{cursor, elimination};
 use crate::engine::native_cx::ExitCx;
 use crate::engine::native_op::NativeOp;
 use crate::engine::Cx;
@@ -53,15 +53,6 @@ use crate::state::{AdjustmentSource, InvestigatorFate, InvestigatorId, Offer};
 /// ```
 ///
 /// A card's native can't reach the resolution-only exits:
-///
-/// ```compile_fail,E0599
-/// # use game_core::engine::evaluator::EvalContext;
-/// # use game_core::engine::{EngineOutcome, NativeCx};
-/// fn native(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-///     cx.adjust_experience(ctx.controller, 2);
-///     EngineOutcome::Done
-/// }
-/// ```
 ///
 /// ```compile_fail,E0599
 /// # use game_core::engine::evaluator::EvalContext;
@@ -147,10 +138,11 @@ impl ResolutionCx<'_> {
     ///
     /// Panics if `investigator` is not seated in this game.
     pub fn adjust_experience(&mut self, investigator: InvestigatorId, amount: i8) {
-        self.run_infallible_op(NativeOp::Resolution(ResolutionOp::AdjustExperience {
+        self.run_infallible_op(NativeOp::AdjustExperience {
             investigator,
+            source: AdjustmentSource::Resolution,
             amount,
-        }));
+        });
     }
 }
 
@@ -160,11 +152,6 @@ impl ResolutionCx<'_> {
 /// Each variant is documented on the exit of the same name, which builds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResolutionOp {
-    /// [`ResolutionCx::adjust_experience`].
-    AdjustExperience {
-        investigator: InvestigatorId,
-        amount: i8,
-    },
     /// [`ResolutionCx::offer_card`].
     OfferCard(Offer),
     /// [`ResolutionCx::kill_investigator`].
@@ -175,15 +162,6 @@ impl ResolutionOp {
     /// Run the op against `cx` through its exit's engine function.
     pub(crate) fn run(self, cx: &mut Cx) {
         match self {
-            Self::AdjustExperience {
-                investigator,
-                amount,
-            } => experience::adjust_experience(
-                cx,
-                investigator,
-                AdjustmentSource::Resolution,
-                amount,
-            ),
             Self::OfferCard(offer) => offer_card(cx, offer),
             Self::KillInvestigator { investigator } => {
                 elimination::set_fate(cx, investigator, InvestigatorFate::Killed);

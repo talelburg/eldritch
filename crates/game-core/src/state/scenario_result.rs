@@ -75,8 +75,7 @@ pub enum ExperienceLine {
 pub enum AdjustmentSource {
     /// The scenario's resolution.
     Resolution,
-    /// The card with this code. TODO(#1062): the exit that names one. No line
-    /// does until then.
+    /// The card with this code, whose effect made the adjustment.
     Card(CardCode),
 }
 

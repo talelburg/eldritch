@@ -58,7 +58,7 @@ The act-3 branch then reaches its ending by the rules' own route rather than by 
 
 **The engine counts the victory display, so a resolution lists only its bonuses and penalties.** The Gathering's endings print *"Each investigator earns experience equal to the Victory X value of each card in the victory display"* except Resolution 3, which prints no experience line and still counts it: `glossary/Campaign_Play.md`'s *"Each investigator earns experience equal to the total victory value of all cards in the victory display plus or minus any bonuses or penalties indicated by the campaign guide for that resolution"* is the general rule. The count goes into the **scenario result** beside the campaign record, as one line per victory card and one per adjustment, so a player can see why they earned what they did, and only the total goes into the record. The total is floored at 0 once, over all the lines: a penalty followed by a bonus earns the same as the two reversed.
 
-**An exit only a resolution prints is a method of `ResolutionCx`**, as `adjust_experience`, `offer_card` and `kill_investigator` are, so a card's native that calls it doesn't compile.
+**An exit only a resolution prints is a method of `ResolutionCx`**, as `offer_card` and `kill_investigator` are, so a card's native that calls it doesn't compile. **Adjusting experience has a version for each**, because Hospital Debts 01011 prints one: *"You earn 2 fewer experience for this scenario."* `ResolutionCx::adjust_experience` names its line after the resolution, and `NativeCx::adjust_experience` after the card whose effect is resolving, which the engine reads from the effect's origin, so a card can't name the wrong one. A card's adjustment waits in the scenario result until the count, so it is kept when its investigator is eliminated early.
 
 **Victory locations after the *"when the game ends"* abilities is our call.** `glossary/Victory_Display_Victory_Points.md` places the locations *"At the end of a scenario"*, no source orders the two, and no Core card can tell the difference.
 
@@ -88,4 +88,4 @@ ADR 0012's substance is untouched — the ending shape, the `u8`, and the delibe
 
 ---
 
-*Folded: #1038, #1067, #75, #1704, #1705, #1706, #1709, #1710, #1711.*
+*Folded: #1038, #1067, #75, #1704, #1705, #1706, #1709, #1710, #1711, #1062.*
