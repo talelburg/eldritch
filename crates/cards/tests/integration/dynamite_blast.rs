@@ -568,7 +568,8 @@ fn probe_registries() -> Registries {
 }
 
 /// `seats` together in one place with two Ghoul Minions 01160, whom a blast
-/// there kills, and `clues` clues, in `INV`'s turn.
+/// there kills, and `clues` clues, in `INV`'s turn. The Ghouls are engaged with
+/// nobody, so they make no attack of opportunity against the play.
 fn beside_two_ghouls<S: Into<Seat<AnyKind>>>(
     registries: Registries,
     clues: u8,
@@ -587,9 +588,7 @@ fn beside_two_ghouls<S: Into<Seat<AnyKind>>>(
                 .at(HERE),
         );
     }
-    builder
-        // So the Ghouls make no attack of opportunity against the play.
-        .open_turn(INV)
+    builder.open_turn(INV)
 }
 
 /// `glossary/Ability.md`: *"Each \[reaction\] ability may be triggered only once

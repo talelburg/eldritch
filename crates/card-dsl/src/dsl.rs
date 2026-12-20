@@ -3234,10 +3234,11 @@ pub enum InvestigatorTarget {
     /// body can name both the card's controller and the iterated investigator.
     /// Resolving it outside a `ForEach` body over investigators is a rejection.
     ///
-    /// No card declares it: Goat Spawn 01180 needs it (*"Each investigator at
-    /// this location takes 1 horror."*), along with an
-    /// [`InvestigatorTargetSet`] for its location. A native in such a body reads the same
-    /// investigator off its context (What's Going On?! 01105).
+    /// No card declares it. A native in such a body reads the same investigator
+    /// off its context (What's Going On?! 01105). Harm to everyone somewhere at
+    /// once is not its job: Goat Spawn 01180's *"Each investigator at this
+    /// location takes 1 horror."* is one deal, where a `ForEach` resolves its
+    /// body for one investigator after another.
     Each,
     /// *"that investigator"*: the investigator kept by the nearest enclosing
     /// [`Effect::ChooseInvestigator`]. It names the pick already made rather

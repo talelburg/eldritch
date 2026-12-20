@@ -293,7 +293,7 @@ fn a_defeated_enemy_leaves_play_between_the_when_and_at_cells_of_its_defeat() {
 /// coordinator's own cursor rather than written out beside it. Pinned
 /// here because a caller asking a whole-sequence question — elimination's
 /// `has_weakness_game_end_ability` — gets a *silent drop* if the list is short,
-/// not a reject: it is the one failure mode the fork cannot report.
+/// not a reject: it is the one failure mode nothing reports.
 #[test]
 fn the_cell_list_is_every_cell_of_the_sequence_in_order() {
     assert_eq!(

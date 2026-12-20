@@ -20,13 +20,14 @@
 //!
 //! # Native, not a DSL effect — on purpose
 //!
-//! No other card in the corpus deals the same harm to enemies and investigators
-//! at once, and `docs/agents/standards.md` has the DSL wait for the second card
-//! that wants a pattern. **The next one that does moves both onto a shared DSL
-//! effect.** Two are known. Dynamite Blast 50002 prints this card's sentence, so
-//! it can share this native's function until then. The Way Out 03245 is the first
-//! with a different shape: *"Move each investigator and enemy that was at that
-//! location to a connecting location and deal 2 damage to each of them."*
+//! No other card in the corpus, Core and Dunwich, deals the same harm to enemies
+//! and investigators at once, and `docs/agents/standards.md` has the DSL wait for
+//! the second card that wants a pattern. **The next such card moves both onto a
+//! shared DSL effect.** The snapshot prints several outside the corpus. Dynamite
+//! Blast 50002 has this card's sentence, so it can share this native's function
+//! instead. The Way Out 03245 has a different shape, which the shared effect would
+//! have to fit: *"Move each investigator and enemy that was at that location to a
+//! connecting location and deal 2 damage to each of them."*
 //!
 //! Suspending from an `OnPlay` event relies on the played event being discarded
 //! on *completion* (RR Appendix I step 4: the card is placed in discard
