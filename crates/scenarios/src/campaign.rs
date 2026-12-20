@@ -19,8 +19,8 @@ pub struct Campaign {
     pub standard_chaos_bag: &'static [ChaosToken],
     /// The scenario to play next, given the scenarios played so far, in order,
     /// and the campaign log. `None` once the campaign is over. The scenario it
-    /// names may have no module yet, and then
-    /// [`module_for`](crate::module_for) doesn't know it.
+    /// names may be a stub ([`Scenario`](crate::Scenario)), which can't be
+    /// started.
     pub next_scenario: fn(&[PlayedScenario], &CampaignLog) -> Option<ScenarioId>,
 }
 

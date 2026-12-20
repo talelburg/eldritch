@@ -1,6 +1,8 @@
 //! Scenarios and campaigns for Eldritch.
 //!
-//! Each scenario is a Rust module exposing `setup` and `resolution`. A
+//! Each scenario has a file of its own with its entry, a [`Scenario`]: its id,
+//! its printed name and, once it is built, its [`ScenarioModule`]. An entry with
+//! no module is a **stub**: it has a name, and it can't be started. A
 //! [`Campaign`](campaign::Campaign) says which scenario comes next, and
 //! [`night_of_the_zealot`] is the one campaign.
 //!
@@ -12,8 +14,8 @@
 //! as a ready-made value that the host hands to every
 //! [`game_core::engine::apply`].
 //!
-//! [`the_gathering`] (Night of the Zealot, scenario 1) is the one scenario
-//! module. **Every module in this crate is shipped content** — there is no
+//! [`the_gathering`] (Night of the Zealot, scenario 1) is the one scenario with
+//! a module. **Every module in this crate is shipped content** — there is no
 //! test fixture to route around, so anything [`module_for`] resolves is a
 //! scenario a player is meant to be able to start ([ADR 0016]). A test that
 //! needs a scenario module builds its own shell locally, as
@@ -24,20 +26,49 @@
 
 pub mod campaign;
 pub mod night_of_the_zealot;
+pub mod the_devourer_below;
 pub mod the_gathering;
+pub mod the_midnight_masks;
 
 #[cfg(feature = "test-support")]
 use game_core::engine::Registries;
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 
-/// Look up a scenario module by id. Returns `None` for ids not
+/// One scenario, built or not, as a constant of its own file.
+#[derive(Debug, Clone, Copy)]
+pub struct Scenario {
+    /// Its stable id, a [`ScenarioId`]'s string.
+    pub id: &'static str,
+    /// Its printed name.
+    pub name: &'static str,
+    /// What the engine runs to play it, or `None` for a stub.
+    pub module: Option<&'static ScenarioModule>,
+}
+
+/// Every scenario's entry.
+const SCENARIOS: [Scenario; 3] = [
+    the_gathering::SCENARIO,
+    the_midnight_masks::SCENARIO,
+    the_devourer_below::SCENARIO,
+];
+
+/// The entry of the scenario `id`, or `None` for an id not known to this crate.
+fn scenario_for(id: &ScenarioId) -> Option<Scenario> {
+    SCENARIOS.into_iter().find(|s| s.id == id.as_str())
+}
+
+/// Look up a scenario module by id. Returns `None` for a stub and for an id not
 /// known to this crate.
 #[must_use]
 pub fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
-    match id.as_str() {
-        the_gathering::ID => Some(&the_gathering::MODULE),
-        _ => None,
-    }
+    scenario_for(id)?.module
+}
+
+/// The printed name of the scenario `id`, a stub's included. Returns `None` for
+/// an id not known to this crate.
+#[must_use]
+pub fn name_for(id: &ScenarioId) -> Option<&'static str> {
+    scenario_for(id).map(|s| s.name)
 }
 
 /// Ready-made [`ScenarioRegistry`] backed by this crate's scenario
@@ -61,9 +92,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn module_for_returns_none_for_unknown() {
+    fn an_unknown_id_has_no_module_and_no_name() {
         let id = ScenarioId::new("not-a-real-scenario");
         assert!(module_for(&id).is_none());
+        assert_eq!(name_for(&id), None);
     }
 
     /// Regression for #878: the toy scenario's id `"synthetic"` is not

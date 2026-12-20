@@ -89,6 +89,7 @@ const fn module(setup: fn(&mut SetupCx) -> EngineOutcome) -> ScenarioModule {
         setup,
         resolution: |_, _| EngineOutcome::Done,
         layout: &[],
+        map_cells: &[],
     }
 }
 

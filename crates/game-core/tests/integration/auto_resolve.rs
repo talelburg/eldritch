@@ -133,6 +133,7 @@ static SYMBOL_MODULE: ScenarioModule = ScenarioModule {
     setup: |_| EngineOutcome::Done,
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
+    map_cells: &[],
 };
 
 fn mock_module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

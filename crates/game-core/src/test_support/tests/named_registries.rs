@@ -109,6 +109,7 @@ static STAMP_MODULE: ScenarioModule = ScenarioModule {
     setup: |_| EngineOutcome::Done,
     resolution: stamp,
     layout: &[],
+    map_cells: &[],
 };
 
 const STAMP_SCENARIOS: ScenarioRegistry = ScenarioRegistry {
