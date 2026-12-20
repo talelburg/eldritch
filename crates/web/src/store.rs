@@ -52,8 +52,8 @@ pub enum ConnStatus {
     /// The transport stopped for good without an overlay to say why: only a
     /// reload tries again.
     Failed,
-    /// The server's first frame named another build, or a server frame failed to
-    /// deserialize: the client and server binaries disagree on the wire
+    /// The server's first frame named another build, or a server frame failed
+    /// to deserialize: the client and server binaries disagree on the wire
     /// format. Terminal: nothing more is sent, and the player reloads.
     VersionMismatch,
     /// Not signed in: render the sign-in screen, offering these methods.
@@ -75,8 +75,8 @@ impl ConnStatus {
 
     /// The status to wait at before the next connect attempt, after a socket
     /// ended `ending` at this status. A restart says so until the next
-    /// `Hello` or `Lobby`: the refused connects while the server is down are plain
-    /// disconnects, and mustn't turn it into `Reconnecting`.
+    /// `Hello` or `Lobby`: the refused connects while the server is down are
+    /// plain disconnects, and mustn't turn it into `Reconnecting`.
     #[must_use]
     pub fn retrying_after(&self, ending: SocketEnding) -> ConnStatus {
         if ending == SocketEnding::Restarting || *self == ConnStatus::Restarting {
@@ -535,9 +535,10 @@ struct BuildOnly {
 /// [`ConnStatus::VersionMismatch`] and reduces nothing. Any other frame, or
 /// one from this build, is parsed in full and [`reduce`]d. A `Hello` also opens
 /// the board, and a `Lobby` the lobby, each setting the status `Connected`, in
-/// the same update as what they carry. A frame that doesn't parse is a wire-format skew too,
-/// and so is a `Hello` seating an investigator whose card `cards` doesn't
-/// resolve to an investigator: the server's corpus isn't this client's.
+/// the same update as what they carry. A frame that doesn't parse is a
+/// wire-format skew too, and so is a `Hello` seating an investigator whose
+/// card `cards` doesn't resolve to an investigator: the server's corpus isn't
+/// this client's.
 pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Received {
     if let Ok(FirstFrameBuild { hello, lobby }) = serde_json::from_str(frame) {
         if hello
