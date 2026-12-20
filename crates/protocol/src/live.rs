@@ -38,6 +38,7 @@ use serde::{Deserialize, Serialize};
 use crate::event_log::{Answered, LogBatch};
 use crate::lobby::Member;
 use crate::logged_answer::{self, LoggedAnswer, Unrecordable};
+use crate::permission::{self, Stage, Standing};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
 
 /// A game as it is being played: its current state, its place in the log, who
@@ -283,6 +284,25 @@ impl LiveGame {
         &self.assignment
     }
 
+    /// Whether the game has a prompt waiting, which a finished game hasn't.
+    #[must_use]
+    pub fn prompt_waiting(&self) -> bool {
+        matches!(self.outcome, EngineOutcome::AwaitingInput { .. })
+    }
+
+    /// What the permission check reads of the campaign playing this game.
+    #[must_use]
+    pub fn standing(&self) -> Standing<'_> {
+        Standing {
+            creator: self.creator,
+            members: &self.members,
+            stage: Stage::Playing {
+                assigned: &self.assignment,
+                prompt_waiting: self.prompt_waiting(),
+            },
+        }
+    }
+
     /// The render baseline a connection signed in as `account` is sent when
     /// it attaches, saying the accounts in `online` have a live connection to
     /// the game: the live game itself doesn't know who is connected.
@@ -424,34 +444,22 @@ impl LiveGame {
     ///
     /// # Errors
     ///
-    /// In the order they are checked: [`ReassignRefusal::NoPrompt`] if the
-    /// game has no prompt waiting, as a finished game hasn't;
-    /// [`ReassignRefusal::UnknownInvestigator`] if `investigator` isn't
-    /// seated; [`ReassignRefusal::NotHolder`] if `by` is neither the creator
-    /// nor `investigator`'s holder; [`ReassignRefusal::NotAMember`] if `to`
-    /// isn't a member; and [`ReassignRefusal::AlreadyHolds`] if `to` holds
-    /// `investigator` already.
+    /// [`permission::check`]'s refusal of the reassignment.
     pub fn reassign(
         &self,
         by: AccountId,
         investigator: InvestigatorId,
         to: AccountId,
     ) -> Result<Reassigned, ReassignRefusal> {
-        if !matches!(self.outcome, EngineOutcome::AwaitingInput { .. }) {
-            return Err(ReassignRefusal::NoPrompt);
-        }
-        let Some(holder) = self.assignment.holder(investigator) else {
-            return Err(ReassignRefusal::UnknownInvestigator);
-        };
-        if by != self.creator && by != holder {
-            return Err(ReassignRefusal::NotHolder);
-        }
-        if !self.is_member(to) {
-            return Err(ReassignRefusal::NotAMember);
-        }
-        if to == holder {
-            return Err(ReassignRefusal::AlreadyHolds);
-        }
+        permission::reassign(
+            self.creator,
+            &self.members,
+            &self.assignment,
+            self.prompt_waiting(),
+            by,
+            investigator,
+            to,
+        )?;
         let assignment = self
             .assignment
             .iter()

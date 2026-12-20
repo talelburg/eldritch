@@ -26,11 +26,13 @@ pub mod event_log;
 pub mod live;
 pub mod lobby;
 pub mod logged_answer;
+pub mod permission;
 
 use crate::event_log::{Answered, LogBatch};
 use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
 use crate::logged_answer::{LoggedResponse, ReplayFailure};
+use crate::permission::RefusalKind;
 
 /// The id of the build this crate was compiled into: the `ELDRITCH_BUILD`
 /// environment variable at compile time, or `"dev"` when it was unset.
@@ -326,6 +328,10 @@ pub enum Refusal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "snake_case")]
 pub enum ReassignRefusal {
+    /// The account asking isn't a member of the campaign: most likely it was
+    /// removed while its reassignment waited.
+    #[error("only a member of this campaign may reassign its investigators")]
+    SenderNotAMember,
     /// The game has no prompt waiting, as a finished game hasn't.
     #[error("the game has no prompt waiting")]
     NoPrompt,
@@ -341,6 +347,21 @@ pub enum ReassignRefusal {
     /// The account it would go to holds the investigator already.
     #[error("that account holds the investigator already")]
     AlreadyHolds,
+}
+
+impl ReassignRefusal {
+    /// Which kind of refusal this is: a finished game's reassignment is
+    /// nobody's, as is one by an account that neither created the campaign
+    /// nor holds the investigator.
+    #[must_use]
+    pub fn kind(&self) -> RefusalKind {
+        match self {
+            Self::SenderNotAMember | Self::NoPrompt | Self::NotHolder => RefusalKind::NotYours,
+            Self::UnknownInvestigator | Self::NotAMember | Self::AlreadyHolds => {
+                RefusalKind::NotNow
+            }
+        }
+    }
 }
 
 /// Stable identifier for a persisted game: one play of one scenario, made at

@@ -14,6 +14,7 @@ use cards::decks::{self, PickedDeck, WeaknessChoice};
 use game_core::scenario::ScenarioId;
 use serde::{Deserialize, Serialize};
 
+use crate::permission::{self, LobbyCommand, RefusalKind, Stage, Standing};
 use crate::{AccountId, Assignment};
 
 /// The most investigators a lobby seats. Why four: `docs/product-decisions.md`,
@@ -80,30 +81,30 @@ impl Lobby {
         self.members.iter().any(|member| member.account == account)
     }
 
+    /// What the permission check reads of this lobby.
+    #[must_use]
+    pub fn standing(&self) -> Standing<'_> {
+        Standing {
+            creator: self.creator,
+            members: &self.members,
+            stage: Stage::Lobby { picks: &self.picks },
+        }
+    }
+
+    /// Refuses `command` from `account` as [`permission::check`] does.
+    fn allow(&self, account: AccountId, command: LobbyCommand<'_>) -> Result<(), LobbyRefusal> {
+        permission::lobby(self.creator, &self.members, &self.picks, account, command)
+    }
+
     /// `account` takes `investigator`: the pick joins the end of the seating,
     /// and the first pick becomes the lead (Appendix III step 3: *"Choose one
     /// of those investigators to be the lead investigator for this game."*).
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::Taken`] if the investigator is already picked (Appendix
-    /// III step 1: *"Each player chooses a different investigator"*), and
-    /// [`LobbyRefusal::LobbyFull`] if [`MAX_PICKS`] are. Before either,
-    /// [`LobbyRefusal::NotInPool`] if the investigator has no default deck:
-    /// Start seats each pick with its default deck.
+    /// [`permission::check`]'s refusal of [`LobbyCommand::Take`].
     pub fn take(&mut self, account: AccountId, investigator: CardCode) -> Result<(), LobbyRefusal> {
-        if decks::default_deck(&investigator).is_none() {
-            return Err(LobbyRefusal::NotInPool { investigator });
-        }
-        if let Some(held) = self.pick_of(&investigator) {
-            return Err(LobbyRefusal::Taken {
-                investigator,
-                by: held.account,
-            });
-        }
-        if self.picks.len() >= MAX_PICKS {
-            return Err(LobbyRefusal::LobbyFull);
-        }
+        self.allow(account, LobbyCommand::Take(&investigator))?;
         if self.lead.is_none() {
             self.lead = Some(investigator.clone());
         }
@@ -121,14 +122,14 @@ impl Lobby {
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::NotYourPick`] unless `account` holds the investigator.
+    /// [`permission::check`]'s refusal of [`LobbyCommand::GiveUp`].
     pub fn give_up(
         &mut self,
         account: AccountId,
         investigator: &CardCode,
     ) -> Result<(), LobbyRefusal> {
-        let position = self.own_pick(account, investigator)?;
-        self.picks.remove(position);
+        self.allow(account, LobbyCommand::GiveUp(investigator))?;
+        self.picks.retain(|pick| pick.investigator != *investigator);
         if self.lead.as_ref() == Some(investigator) {
             self.lead = self.picks.first().map(|pick| pick.investigator.clone());
         }
@@ -141,27 +142,20 @@ impl Lobby {
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::NotYourPick`] unless `account` holds the investigator.
+    /// [`permission::check`]'s refusal of [`LobbyCommand::SetWeakness`].
     pub fn set_weakness(
         &mut self,
         account: AccountId,
         investigator: &CardCode,
         choice: WeaknessChoice,
     ) -> Result<(), LobbyRefusal> {
-        let position = self.own_pick(account, investigator)?;
-        self.picks[position].weakness = choice;
+        self.allow(account, LobbyCommand::SetWeakness(investigator))?;
+        for pick in &mut self.picks {
+            if pick.investigator == *investigator {
+                pick.weakness = choice;
+            }
+        }
         Ok(())
-    }
-
-    /// Where `account`'s pick of `investigator` sits in the seating, counting
-    /// from 0.
-    fn own_pick(&self, account: AccountId, investigator: &CardCode) -> Result<usize, LobbyRefusal> {
-        self.picks
-            .iter()
-            .position(|pick| pick.investigator == *investigator && pick.account == account)
-            .ok_or_else(|| LobbyRefusal::NotYourPick {
-                investigator: investigator.clone(),
-            })
     }
 
     /// The creator `account` moves `investigator` one position along the
@@ -170,26 +164,24 @@ impl Lobby {
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::NotCreator`] unless `account` created the lobby,
-    /// [`LobbyRefusal::NotPicked`] unless the investigator is picked, and
-    /// [`LobbyRefusal::NoNeighbour`] at the end of the seating `direction`
-    /// points past.
+    /// [`permission::check`]'s refusal of [`LobbyCommand::MoveInSeating`].
     pub fn move_in_seating(
         &mut self,
         account: AccountId,
         investigator: &CardCode,
         direction: Direction,
     ) -> Result<(), LobbyRefusal> {
-        self.check_creator(account)?;
-        let position = self.position_of(investigator)?;
-        let neighbour = match direction {
-            Direction::Earlier => position.checked_sub(1),
-            Direction::Later => Some(position + 1).filter(|&next| next < self.picks.len()),
+        self.allow(
+            account,
+            LobbyCommand::MoveInSeating(investigator, direction),
+        )?;
+        if let Some(position) = self.position_of(investigator) {
+            let neighbour = match direction {
+                Direction::Earlier => position - 1,
+                Direction::Later => position + 1,
+            };
+            self.picks.swap(position, neighbour);
         }
-        .ok_or_else(|| LobbyRefusal::NoNeighbour {
-            investigator: investigator.clone(),
-        })?;
-        self.picks.swap(position, neighbour);
         Ok(())
     }
 
@@ -200,15 +192,13 @@ impl Lobby {
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::NotCreator`] unless `account` created the lobby, and
-    /// [`LobbyRefusal::NotPicked`] unless the investigator is picked.
+    /// [`permission::check`]'s refusal of [`LobbyCommand::SetLead`].
     pub fn set_lead(
         &mut self,
         account: AccountId,
         investigator: &CardCode,
     ) -> Result<(), LobbyRefusal> {
-        self.check_creator(account)?;
-        self.position_of(investigator)?;
+        self.allow(account, LobbyCommand::SetLead(investigator))?;
         self.lead = Some(investigator.clone());
         Ok(())
     }
@@ -220,10 +210,11 @@ impl Lobby {
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::CreatorStays`] for the creator, and
-    /// [`LobbyRefusal::NotAMember`] unless `account` is a member.
+    /// [`permission::check`]'s refusal of [`LobbyCommand::Leave`].
     pub fn leave(&mut self, account: AccountId) -> Result<(), LobbyRefusal> {
-        self.depart(account)
+        self.allow(account, LobbyCommand::Leave)?;
+        self.depart(account);
+        Ok(())
     }
 
     /// The creator `by` removes `member` from the lobby, with what
@@ -231,26 +222,17 @@ impl Lobby {
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::NotCreator`] unless `by` created the lobby,
-    /// [`LobbyRefusal::CreatorStays`] if `member` is the creator, and
-    /// [`LobbyRefusal::NotAMember`] unless `member` is a member.
+    /// [`permission::check`]'s refusal of [`LobbyCommand::Remove`].
     pub fn remove(&mut self, by: AccountId, member: AccountId) -> Result<(), LobbyRefusal> {
-        self.check_creator(by)?;
-        self.depart(member)
+        self.allow(by, LobbyCommand::Remove(member))?;
+        self.depart(member);
+        Ok(())
     }
 
     /// `account` stops being a member, and every pick of its is given up as
     /// [`give_up`](Self::give_up) gives one up: a lead among them passes to
-    /// the new first position, or to nobody when no picks remain. The creator
-    /// never departs, so the lobby always has someone to order the seating
-    /// and press Start.
-    fn depart(&mut self, account: AccountId) -> Result<(), LobbyRefusal> {
-        if account == self.creator {
-            return Err(LobbyRefusal::CreatorStays);
-        }
-        if !self.is_member(account) {
-            return Err(LobbyRefusal::NotAMember);
-        }
+    /// the new first position, or to nobody when no picks remain.
+    fn depart(&mut self, account: AccountId) {
         self.members.retain(|member| member.account != account);
         let lead_departs = self
             .picks
@@ -260,26 +242,13 @@ impl Lobby {
         if lead_departs {
             self.lead = self.picks.first().map(|pick| pick.investigator.clone());
         }
-        Ok(())
-    }
-
-    /// Refuses a creator-only command from any other `account`.
-    fn check_creator(&self, account: AccountId) -> Result<(), LobbyRefusal> {
-        if account == self.creator {
-            Ok(())
-        } else {
-            Err(LobbyRefusal::NotCreator)
-        }
     }
 
     /// Where `investigator` sits in the seating, counting from 0.
-    fn position_of(&self, investigator: &CardCode) -> Result<usize, LobbyRefusal> {
+    fn position_of(&self, investigator: &CardCode) -> Option<usize> {
         self.picks
             .iter()
             .position(|pick| pick.investigator == *investigator)
-            .ok_or_else(|| LobbyRefusal::NotPicked {
-                investigator: investigator.clone(),
-            })
     }
 
     /// `account` starts the game: what it starts from. The picks, in
@@ -291,14 +260,10 @@ impl Lobby {
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::NotCreator`] unless `account` created the game,
-    /// [`LobbyRefusal::NoPicks`] while nobody is picked, and
+    /// [`permission::check`]'s refusal of [`LobbyCommand::Start`], and
     /// [`LobbyRefusal::NotInPool`] for a pick with no default deck.
     pub fn start(&self, account: AccountId) -> Result<Start, LobbyRefusal> {
-        self.check_creator(account)?;
-        if self.picks.is_empty() {
-            return Err(LobbyRefusal::NoPicks);
-        }
+        self.allow(account, LobbyCommand::Start)?;
         let roster = self
             .picks
             .iter()
@@ -322,13 +287,6 @@ impl Lobby {
             lead,
             assignment: Assignment::in_seating_order(self.picks.iter().map(|pick| pick.account)),
         })
-    }
-
-    /// The pick of `investigator`, if anyone has taken them.
-    fn pick_of(&self, investigator: &CardCode) -> Option<&Pick> {
-        self.picks
-            .iter()
-            .find(|pick| pick.investigator == *investigator)
     }
 
     /// What every member is sent of the lobby.
@@ -394,6 +352,9 @@ pub enum LobbyRefusal {
     CreatorStays,
     /// The command names an account that isn't a member of the lobby.
     NotAMember,
+    /// The account sending the command isn't a member of the campaign: most
+    /// likely it was removed, or left, while its command waited.
+    SenderNotAMember,
     /// The command names an investigator nobody has picked.
     NotPicked {
         /// The investigator named.
@@ -418,6 +379,31 @@ pub enum LobbyRefusal {
     /// changed, and the member may try again. The server logs the cause;
     /// none of it crosses the wire.
     Failed,
+}
+
+impl LobbyRefusal {
+    /// Which kind of refusal this is: a command that is only the creator's,
+    /// or only a pick's holder's, or a member's, is not the sender's;
+    /// everything else turns on how the lobby stands.
+    #[must_use]
+    pub fn kind(&self) -> RefusalKind {
+        match self {
+            Self::NotYourPick { .. }
+            | Self::NotCreator
+            | Self::CreatorStays
+            | Self::SenderNotAMember => RefusalKind::NotYours,
+            Self::Taken { .. }
+            | Self::LobbyFull
+            | Self::NotInPool { .. }
+            | Self::NotAMember
+            | Self::NotPicked { .. }
+            | Self::NoNeighbour { .. }
+            | Self::Started
+            | Self::NoPicks
+            | Self::Seating(_)
+            | Self::Failed => RefusalKind::NotNow,
+        }
+    }
 }
 
 /// Which way [`Lobby::move_in_seating`] moves an investigator along the
@@ -469,6 +455,16 @@ pub struct LobbyView {
 }
 
 impl LobbyView {
+    /// What the permission check reads of the lobby this view shows.
+    #[must_use]
+    pub fn standing(&self) -> Standing<'_> {
+        Standing {
+            creator: self.creator,
+            members: &self.members,
+            stage: Stage::Lobby { picks: &self.picks },
+        }
+    }
+
     /// The display name of the member `account`, if it is one.
     #[must_use]
     pub fn member_name(&self, account: AccountId) -> Option<&str> {

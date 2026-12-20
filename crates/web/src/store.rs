@@ -783,6 +783,9 @@ fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String
         }
         // A Remove that crossed the member's own Leave.
         LobbyRefusal::NotAMember => "That member has already left.".into(),
+        // A command that crossed this account's removal: the socket closes
+        // with it.
+        LobbyRefusal::SenderNotAMember => "You're no longer a member of this campaign".into(),
         LobbyRefusal::NoPicks => {
             leptos::logging::error!("this client started a lobby with no picks");
             CLIENT_BUG.into()
