@@ -1,14 +1,15 @@
 //! The context a scenario's resolution runs in, and the exits only a resolution
 //! may call.
 
+use card_dsl::card_data::CardCode;
 use serde::{Deserialize, Serialize};
 
-use crate::engine::dispatch::experience;
+use crate::engine::dispatch::{elimination, experience};
 use crate::engine::native_cx::ExitCx;
 use crate::engine::native_op::NativeOp;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
-use crate::state::{AdjustmentSource, InvestigatorId};
+use crate::state::{AdjustmentSource, InvestigatorFate, InvestigatorId, Offer};
 
 /// What a [`ScenarioModule`](crate::scenario::ScenarioModule)'s resolution gets:
 /// the game as its ending left it, the [exits](ExitCx) a card's native has, and
@@ -62,20 +63,75 @@ use crate::state::{AdjustmentSource, InvestigatorId};
 ///     EngineOutcome::Done
 /// }
 /// ```
+///
+/// ```compile_fail,E0599
+/// # use game_core::engine::evaluator::EvalContext;
+/// # use game_core::engine::{EngineOutcome, NativeCx};
+/// fn native(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
+///     cx.kill_investigator(ctx.controller);
+///     EngineOutcome::Done
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// # use card_dsl::card_data::CardCode;
+/// # use game_core::engine::evaluator::EvalContext;
+/// # use game_core::engine::{EngineOutcome, NativeCx};
+/// fn native(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
+///     cx.offer_card(CardCode::from_static("_story_asset"), Some(ctx.controller));
+///     EngineOutcome::Done
+/// }
+/// ```
 pub type ResolutionCx<'a> = ExitCx<'a, ResolutionRun>;
 
 /// The marker that makes an [`ExitCx`] a [`ResolutionCx`]: one run of a
 /// scenario's resolution.
-pub struct ResolutionRun(());
+pub struct ResolutionRun {
+    /// What [`ResolutionCx::lead`] answers.
+    lead: InvestigatorId,
+}
 
 impl ResolutionRun {
-    /// Mark one run of a scenario's resolution.
-    pub(crate) fn new() -> Self {
-        Self(())
+    /// Mark one run of a scenario's resolution, which `lead` leads.
+    pub(crate) fn new(lead: InvestigatorId) -> Self {
+        Self { lead }
     }
 }
 
 impl ResolutionCx<'_> {
+    /// The lead investigator, as the resolution began: who leads, or who led
+    /// last when nobody is left. The same for the whole resolution, whatever its
+    /// exits do, so it may be asked after one has left work pending.
+    #[must_use]
+    pub fn lead(&self) -> InvestigatorId {
+        self.kind().lead
+    }
+
+    /// Offer `card` to `investigator`, or to nobody in particular when `None`.
+    /// It is kept in the
+    /// [scenario result](crate::state::GameState::scenario_result) for the
+    /// campaign to ask about, and gives nobody the card.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `investigator` is not seated in this game.
+    pub fn offer_card(&mut self, card: CardCode, investigator: Option<InvestigatorId>) {
+        self.run_resolution_op(ResolutionOp::OfferCard(Offer { card, investigator }));
+    }
+
+    /// Kill `investigator`: sets that in their entry in the
+    /// [campaign record](crate::state::GameState::campaign_record) and emits
+    /// [`Event::InvestigatorFateSet`](crate::event::Event::InvestigatorFateSet).
+    /// It adds no trauma and eliminates nobody from the scenario. Nothing
+    /// happens to an investigator already killed or insane.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `investigator` is not seated in this game.
+    pub fn kill_investigator(&mut self, investigator: InvestigatorId) {
+        self.run_resolution_op(ResolutionOp::KillInvestigator { investigator });
+    }
+
     /// Adjust the experience `investigator` earns from this scenario by
     /// `amount`, beyond the victory display: a bonus, or a penalty when negative.
     /// Each call is a line of its own in the
@@ -114,6 +170,10 @@ pub enum ResolutionOp {
         investigator: InvestigatorId,
         amount: i8,
     },
+    /// [`ResolutionCx::offer_card`].
+    OfferCard(Offer),
+    /// [`ResolutionCx::kill_investigator`].
+    KillInvestigator { investigator: InvestigatorId },
 }
 
 impl ResolutionOp {
@@ -129,6 +189,20 @@ impl ResolutionOp {
                 AdjustmentSource::Resolution,
                 amount,
             ),
+            Self::OfferCard(offer) => offer_card(cx, offer),
+            Self::KillInvestigator { investigator } => {
+                elimination::set_fate(cx, investigator, InvestigatorFate::Killed);
+            }
         }
     }
+}
+
+/// Keep `offer` in the scenario result.
+fn offer_card(cx: &mut Cx, offer: Offer) {
+    if let Some(investigator) = offer.investigator {
+        if !cx.state.investigators.contains_key(&investigator) {
+            unreachable!("offer_card: {investigator:?} must be seated in this game");
+        }
+    }
+    cx.state.scenario_result.add_offer(offer);
 }

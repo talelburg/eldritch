@@ -119,6 +119,15 @@ pub struct GameState {
     /// refused rather than loaded with player order unrotated.
     #[serde(deserialize_with = "crate::wire::required_option")]
     pub lead: Option<InvestigatorId>,
+    /// Who led when the engine last noted it, which is who led last once nobody
+    /// is left (ADR 0019). While anyone is still playing it can be out of date,
+    /// so it is crate-private: read it through
+    /// [`the_lead_or_last`](crate::engine::the_lead_or_last). Only
+    /// `elimination::note_lead` writes it.
+    ///
+    /// Required on the wire, `null` for `None`.
+    #[serde(deserialize_with = "crate::wire::required_option")]
+    pub(crate) led_last: Option<InvestigatorId>,
     /// Deterministic RNG state. Carries `(seed, draws)` only; the
     /// underlying [`rand_chacha::ChaCha8Rng`] is reconstructed on
     /// demand by [`RngState`] methods.

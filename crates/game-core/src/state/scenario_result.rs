@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::state::InvestigatorId;
 
 /// What one scenario leaves beside the campaign record: what each
-/// investigator's experience was counted from.
+/// investigator's experience was counted from, and the cards its resolution
+/// offered.
 ///
 /// It is no part of the record, which carries only what goes from one scenario
 /// to the next. How the scenario ended is
@@ -19,6 +20,23 @@ use crate::state::InvestigatorId;
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ScenarioResult {
     experience: BTreeMap<InvestigatorId, EarnedExperience>,
+    offers: Vec<Offer>,
+}
+
+/// A card a resolution lets an investigator add to their deck, not yet accepted
+/// or declined.
+///
+/// It is nobody's earned card: the campaign asks about it once the scenario is
+/// over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    /// The card offered.
+    pub card: CardCode,
+    /// Who may add it, or `None` when the guide has the group choose, as The
+    /// Gathering's Resolution 3 does: *"choose an investigator to earn the Lita
+    /// Chantler card."*
+    #[serde(deserialize_with = "crate::wire::required_option")]
+    pub investigator: Option<InvestigatorId>,
 }
 
 /// The experience one investigator earned from the scenario.
@@ -79,6 +97,17 @@ impl ScenarioResult {
     #[must_use]
     pub fn experience(&self) -> &BTreeMap<InvestigatorId, EarnedExperience> {
         &self.experience
+    }
+
+    /// The cards the resolution offered, in the order it offered them.
+    #[must_use]
+    pub fn offers(&self) -> &[Offer] {
+        &self.offers
+    }
+
+    /// Keep `offer`, after those already made.
+    pub(crate) fn add_offer(&mut self, offer: Offer) {
+        self.offers.push(offer);
     }
 
     /// Adjust the experience `investigator` will earn by `amount`, as a line of

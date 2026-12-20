@@ -10,21 +10,24 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, ClueValue, SkillIcons, Slot};
 use card_dsl::dsl::{
-    self, EventPattern, EventTiming, HarmKind, HarmTakenScope, InvestigatorTarget,
+    self, Effect, EventPattern, EventTiming, HarmKind, HarmTakenScope, InvestigatorTarget,
+    InvestigatorTargetSet,
 };
 use game_core::action::{Action, InputResponse, PlayerAction};
 use game_core::engine::enumerate::{legal_actions, TurnAction};
-use game_core::engine::{EngineOutcome, InputKind, OptionId, Registries, ResolutionCx};
+use game_core::engine::evaluator::EvalContext;
+use game_core::engine::{EngineOutcome, InputKind, NativeCx, OptionId, Registries, ResolutionCx};
 use game_core::event::Event;
 use game_core::scenario::{
     ResolutionId, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
 };
 use game_core::state::{
     AdjustmentSource, CampaignNote, CampaignRecord, ChaosBag, Difficulty, EarnedExperience,
-    ExperienceLine, GameState, GameStateBuilder, InvestigatorId, InvestigatorRecord, LocationId,
+    ExperienceLine, GameState, GameStateBuilder, InvestigatorFate, InvestigatorId,
+    InvestigatorRecord, LocationId, Offer, Status,
 };
 use game_core::test_support::{
-    self, act, location, seat, BoardLookup as _, MockRegistry, Seat, Share, TestSession,
+    self, act, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, Share, TestSession,
 };
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
@@ -33,6 +36,9 @@ const INV: InvestigatorId = InvestigatorId(1);
 
 /// A second investigator, for a test that seats one.
 const OTHER: InvestigatorId = InvestigatorId(2);
+
+/// A third investigator, for a test that seats one.
+const THIRD: InvestigatorId = InvestigatorId(3);
 
 const ADVANCE_ACT: TurnAction = TurnAction::AdvanceAct { investigator: INV };
 
@@ -51,6 +57,12 @@ const ADJUSTS: &str = "adjusts";
 const PENALIZES: &str = "penalizes";
 /// The scenario whose resolution is [`harm_then_bonus`].
 const HARM_THEN_BONUS: &str = "harm-then-bonus";
+/// The scenario whose resolution is [`offers`].
+const OFFERS: &str = "offers";
+/// The scenario whose resolution is [`harm_then_offer`].
+const HARM_THEN_OFFER: &str = "harm-then-offer";
+/// The scenario whose resolution is [`kills`].
+const KILLS: &str = "kills";
 /// A scenario no module answers to.
 const NO_MODULE: &str = "no-module";
 
@@ -59,6 +71,25 @@ const VICTORY_LOCATION: CardCode = CardCode::from_static("_rm_victory_location")
 const SOAKER: CardCode = CardCode::from_static("_rm_soaker");
 /// Its controller may gain 1 resource after they take horror.
 const WARY: CardCode = CardCode::from_static("_rm_wary");
+
+/// A card a resolution offers.
+const STORY_ASSET: CardCode = CardCode::from_static("_rm_story_asset");
+/// A second card a resolution offers.
+const OTHER_STORY_ASSET: CardCode = CardCode::from_static("_rm_other_story_asset");
+
+/// The health a stock seat prints.
+const LETHAL: u8 = 8;
+/// A treachery whose Revelation deals its drawer lethal damage.
+const LETHAL_TREACHERY: CardCode = CardCode::from_static("_rm_lethal_treachery");
+/// The tag of [`defeat_then_draw`].
+const DEFEAT_THEN_DRAW: &str = "_rm:defeat-then-draw";
+
+/// Defeats [`OTHER`], then has [`THIRD`] draw [`LETHAL_TREACHERY`], whose
+/// Revelation is an effect inside this one.
+fn defeat_then_draw(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
+    cx.defeat_investigator(OTHER);
+    cx.resolve_encounter_card(THIRD, LETHAL_TREACHERY)
+}
 
 /// The note a resolution records.
 const ENDED: CampaignNote = CampaignNote::from_static("the probe has ended");
@@ -103,6 +134,28 @@ fn harm_then_bonus(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutc
     dealt
 }
 
+/// Offers [`STORY_ASSET`] to the lead, then [`OTHER_STORY_ASSET`] to nobody in
+/// particular.
+fn offers(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    cx.offer_card(STORY_ASSET, Some(cx.lead()));
+    cx.offer_card(OTHER_STORY_ASSET, None);
+    EngineOutcome::Done
+}
+
+/// Deals the lead lethal damage, then offers them [`STORY_ASSET`].
+fn harm_then_offer(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    let dealt = cx.deal_harm(cx.lead(), LETHAL, 0);
+    cx.offer_card(STORY_ASSET, Some(cx.lead()));
+    dealt
+}
+
+/// Kills `INV`, twice.
+fn kills(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    cx.kill_investigator(INV);
+    cx.kill_investigator(INV);
+    EngineOutcome::Done
+}
+
 /// A deal of harm leaves its assignment pending, and the game is read after it.
 fn reads_past_pending_work(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
     let dealt = cx.deal_harm(INV, 1, 0);
@@ -132,6 +185,9 @@ static HARM_THEN_NOTES_MODULE: ScenarioModule = module(harm_then_notes);
 static ADJUSTS_MODULE: ScenarioModule = module(adjusts);
 static PENALIZES_MODULE: ScenarioModule = module(penalizes);
 static HARM_THEN_BONUS_MODULE: ScenarioModule = module(harm_then_bonus);
+static OFFERS_MODULE: ScenarioModule = module(offers);
+static HARM_THEN_OFFER_MODULE: ScenarioModule = module(harm_then_offer);
+static KILLS_MODULE: ScenarioModule = module(kills);
 static READS_PAST_PENDING_WORK_MODULE: ScenarioModule = module(reads_past_pending_work);
 static ASKS_FOR_INPUT_MODULE: ScenarioModule = module(asks_for_input);
 
@@ -142,6 +198,9 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
         ADJUSTS => Some(&ADJUSTS_MODULE),
         PENALIZES => Some(&PENALIZES_MODULE),
         HARM_THEN_BONUS => Some(&HARM_THEN_BONUS_MODULE),
+        OFFERS => Some(&OFFERS_MODULE),
+        HARM_THEN_OFFER => Some(&HARM_THEN_OFFER_MODULE),
+        KILLS => Some(&KILLS_MODULE),
         READS_PAST_PENDING_WORK => Some(&READS_PAST_PENDING_WORK_MODULE),
         ASKS_FOR_INPUT => Some(&ASKS_FOR_INPUT_MODULE),
         _ => None,
@@ -175,8 +234,25 @@ fn registries() -> Registries {
             printed_clues: ClueValue::Fixed(0),
             victory: Some(1),
         };
+        let treachery = CardKind::Treachery {
+            surge: false,
+            peril: false,
+            quantity: 1,
+        };
         Registries {
             cards: MockRegistry::new()
+                .with_card(test_support::test_card_metadata(
+                    LETHAL_TREACHERY,
+                    "Probe Treachery",
+                    treachery,
+                ))
+                .with_abilities(LETHAL_TREACHERY, || {
+                    vec![dsl::revelation(dsl::deal_damage(
+                        InvestigatorTarget::You,
+                        LETHAL,
+                    ))]
+                })
+                .with_native_effect(DEFEAT_THEN_DRAW, defeat_then_draw)
                 .with_card(test_support::test_card_metadata(
                     VICTORY_LOCATION,
                     "Probe Location",
@@ -554,4 +630,160 @@ fn an_investigator_with_nothing_to_count_earns_nothing_and_is_not_announced() {
     assert!(ended.state.scenario_result().experience().is_empty());
     assert_eq!(recorded_experience(&ended.state), 0);
     assert_no_event!(ended.events, Event::ExperienceEarned { .. });
+}
+
+/// The offer of `card` to `investigator`, or to nobody in particular.
+const fn offer(card: CardCode, investigator: Option<InvestigatorId>) -> Offer {
+    Offer { card, investigator }
+}
+
+/// An offer is kept in the scenario result, and nobody has earned the card.
+#[test]
+fn a_resolution_offers_a_card_to_the_lead_and_one_to_nobody_in_particular() {
+    let ended = terminal_act_board(OFFERS, seat(1).clues(1))
+        .with_seat(seat(2))
+        .with_lead(OTHER)
+        .session()
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    assert_eq!(
+        ended.state.scenario_result().offers(),
+        [
+            offer(STORY_ASSET, Some(OTHER)),
+            offer(OTHER_STORY_ASSET, None)
+        ]
+    );
+    for entry in ended.state.campaign_record().investigators().values() {
+        assert!(entry.earned_cards.is_empty());
+    }
+}
+
+/// The resolution asks for the lead after its own harm has been dealt, and the
+/// harm defeats that lead. They led when the resolution began, so they are the
+/// lead for all of it, and asking isn't a read of the game.
+#[test]
+fn the_lead_of_a_resolution_is_who_led_when_it_began() {
+    let ended = terminal_act_board(HARM_THEN_OFFER, seat(1).clues(1))
+        .with_seat(seat(2))
+        .with_lead(OTHER)
+        .session()
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    assert_eq!(ended.state.investigators[&OTHER].status, Status::Defeated);
+    assert_eq!(
+        ended.state.scenario_result().offers(),
+        [offer(STORY_ASSET, Some(OTHER))]
+    );
+}
+
+/// Killed is the campaign's word: it adds no trauma and takes nobody out of the
+/// scenario. Killing someone already killed does nothing.
+#[test]
+fn a_resolution_kills_an_investigator_once_and_adds_no_trauma() {
+    let earlier = InvestigatorRecord {
+        physical_trauma: 1,
+        mental_trauma: 2,
+        ..InvestigatorRecord::default()
+    };
+    let record = CampaignRecord::new(Difficulty::Standard, ChaosBag::new([]))
+        .with_investigator(test_support::TEST_INV, earlier);
+    let ended = terminal_act_board(KILLS, seat(1).clues(1))
+        .with_campaign_record(record)
+        .session()
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    let recorded = &ended.state.campaign_record().investigators()[&test_support::TEST_INV.into()];
+    assert_eq!(recorded.fate, InvestigatorFate::Killed);
+    assert_eq!((recorded.physical_trauma, recorded.mental_trauma), (1, 2));
+    assert_no_event!(ended.events, Event::TraumaSuffered { .. });
+    assert_event_count!(ended.events, 1, Event::InvestigatorFateSet { .. });
+    assert_event!(
+        ended.events,
+        Event::InvestigatorFateSet {
+            investigator: INV,
+            fate: InvestigatorFate::Killed
+        }
+    );
+    assert_eq!(ended.state.investigators[&INV].status, Status::Active);
+}
+
+/// Who [`offers`] found leading, once nobody is left.
+#[track_caller]
+fn led_last(session: &TestSession) -> InvestigatorId {
+    let state = session.state();
+    assert_eq!(state.ending, Some(ScenarioEnding::NoResolution));
+    let offer = &state.scenario_result().offers()[0];
+    offer.investigator.expect("offered to the lead")
+}
+
+/// Appendix II 3.3's two attacks are two attacks: the lead is attacked first,
+/// and the one attacked after them led in between.
+#[test]
+fn two_attacks_that_defeat_the_lead_and_then_the_other_leave_the_other_leading_last() {
+    let session = terminal_act_board(OFFERS, seat(1))
+        .with_seat(seat(2))
+        .with_lead(OTHER)
+        .with_enemy(enemy(1).attack_damage(LETHAL).engaged_with(INV))
+        .with_enemy(enemy(2).attack_damage(LETHAL).engaged_with(OTHER))
+        .turns_taken([OTHER])
+        .session()
+        .take(&TurnAction::EndTurn);
+
+    assert_event_sequence!(
+        session.events(),
+        Event::InvestigatorEliminated {
+            investigator: OTHER,
+            ..
+        },
+        Event::InvestigatorEliminated {
+            investigator: INV,
+            ..
+        },
+    );
+    assert_eq!(led_last(&session), INV);
+}
+
+/// The first seat, the stored lead, has resigned, so the second leads when
+/// `effect` begins. It eliminates both who are left, the second before the
+/// third.
+fn the_last_two_fall_to(effect: &Effect) -> TestSession {
+    let session = terminal_act_board(OFFERS, seat(1).status(Status::Resigned))
+        .with_seat(seat(2))
+        .with_seat(seat(3))
+        .turns_taken([INV])
+        .open_turn(THIRD)
+        .session()
+        .resolve(THIRD, effect);
+    assert_event_sequence!(
+        session.events(),
+        Event::InvestigatorEliminated {
+            investigator: OTHER,
+            ..
+        },
+        Event::InvestigatorEliminated {
+            investigator: THIRD,
+            ..
+        },
+    );
+    session
+}
+
+/// One effect takes everyone who is left, in two deals, so whoever led when it
+/// began led last.
+#[test]
+fn one_effect_that_defeats_everyone_left_leaves_whoever_led_when_it_began() {
+    let lethal = dsl::deal_damage(InvestigatorTarget::Each, LETHAL);
+    let session = the_last_two_fall_to(&dsl::for_each(InvestigatorTargetSet::All, lethal));
+    assert_eq!(led_last(&session), OTHER);
+}
+
+/// The third investigator leads when the Revelation begins, but it resolves
+/// inside the effect that defeated the second, and the outermost counts.
+#[test]
+fn effects_inside_one_another_count_as_the_outermost() {
+    let session = the_last_two_fall_to(&dsl::native(DEFEAT_THEN_DRAW));
+    assert_eq!(led_last(&session), OTHER);
 }

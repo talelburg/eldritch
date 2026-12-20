@@ -40,6 +40,12 @@ It also closes the `PickMultiple` hand-index convention, under which the request
 
 Deriving the replacement rather than rewriting the field is what keeps a player-order walk stable. Seat 2 is the lead, so the order is `[2, 1]`, and seat 2 is defeated by an attack during Enemy 3.3. Rewrite the stored lead to seat 1 and the rotation becomes `[1, 2]`, where seat 2 has no successor, so seat 1's enemies never attack. With the field fixed the rotation stays `[2, 1]`, seat 1 attacks next, and seat 1 is also the lead.
 
+**Once nobody is left, the lead is whoever led last.** The campaign guide still rewards them: The Gathering's no-resolution entry prints *"The lead investigator earns the Lita Chantler card"*. `glossary/Elimination.md` step 5 passes the role only to *"the remaining players (if any)"*, so the last investigator standing keeps it: Roland leads and resigns, then Daisy is defeated, and Daisy led last.
+
+**When one effect eliminates everyone who was left, whoever led when it began led last.** One effect is one card's text resolving ([ADR 0021](0021-an-effect-resolves-in-full-before-its-consequences.md)), and the outermost counts when effects nest. They're Getting Out! 01107 prints *"Each investigator that has not resigned is defeated"* and the engine defeats them one at a time ([ADR 0013](0013-a-resolution-point-is-a-printed-effect.md)), so without this rule the seating would decide who is rewarded. Two enemies attacking in turn are two attacks, not one effect, so there the second investigator defeated led last.
+
+Nothing on the board says who led last, so the engine notes it, in a second field beside the stored lead, before each effect begins and before each elimination outside one. `engine::the_lead` still answers nobody, which is what keeps an agenda's ability from binding to an eliminated investigator. `engine::the_lead_or_last` is for what is still asked once everyone is out: the resolution, a group decision that surfaces after the last elimination, and the ★ on a finished game.
+
 ## A group the ability names is not the lead
 
 **An ability that names who may act is offered to that group, not to the lead.** The Barrier 01109's objective: *"When the round ends, investigators in the hallway may, as a group, spend the requisite number of clues to advance."* `glossary/Costs.md` scopes a group cost the same way: *"each investigator (or each investigator in the group defined by the ability) may contribute to paying the cost."* The lead's *"final arbiter in choosing among those options"* breaks ties among options. It does not let a lead in the Parlor act for a group in the Hallway that they are not part of.
@@ -62,4 +68,4 @@ This is [ADR 0014](0014-a-granted-ability-is-a-constant-effect-swept-off-the-boa
 
 **Collapse the lead into a plain named investigator on the wire.** Equally cheap, but the host could no longer show that the lead is deciding, which is the one thing that tells a player why a prompt arrived at their seat.
 
-*Folded: #1185, #1451, #1244, #1700.*
+*Folded: #1185, #1451, #1244, #1700, #1706.*

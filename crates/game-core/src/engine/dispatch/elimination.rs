@@ -14,8 +14,8 @@ use crate::engine::Cx;
 use crate::event::{Event, TraumaKind};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
-    CardInstanceId, EliminationCause, EliminationFrame, EliminationStep, EmitStep, EnemyId,
-    GameState, InvestigatorFate, InvestigatorId, Owner, Status,
+    CardInstanceId, EffectBaseFrame, EliminationCause, EliminationFrame, EliminationStep, EmitStep,
+    EnemyId, GameState, InvestigatorFate, InvestigatorId, Owner, Status,
 };
 #[cfg(test)]
 use crate::state::{LocationId, Phase};
@@ -64,6 +64,7 @@ pub(super) fn apply_investigator_elimination(
     investigator: InvestigatorId,
     cause: EliminationCause,
 ) {
+    note_lead(cx);
     let inv = cx.state
         .investigators
         .get_mut(&investigator)
@@ -110,6 +111,24 @@ pub(super) fn apply_investigator_elimination(
     run_elimination_steps(cx, investigator);
 
     check_all_eliminated(cx);
+}
+
+/// Note who leads, for
+/// [`the_lead_or_last`](crate::engine::the_lead_or_last) to read once nobody is
+/// left. Called wherever the lead may be about to change: before an
+/// investigator is eliminated, and before an effect begins.
+///
+/// Inside an effect it does nothing, so everyone that effect eliminates leaves
+/// the lead noted when it began, the outermost effect's when they nest. With
+/// nobody Active it does nothing either, and the note stands.
+pub(crate) fn note_lead(cx: &mut Cx) {
+    let continuations = &cx.state.continuations;
+    if continuations.topmost_of::<EffectBaseFrame>().is_some() {
+        return;
+    }
+    if let Some(lead) = cursor::the_lead(cx.state) {
+        cx.state.led_last = Some(lead);
+    }
 }
 
 /// The trauma an elimination by `cause` gives of itself, always 1 of its kind.
@@ -513,7 +532,8 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
     // now as the first Active investigator in player order, so the next seat
     // after this one takes over. That stands in for the remaining players'
     // choice (ADR 0019), and leaving the field alone keeps a player-order walk
-    // in flight on the same rotation.
+    // in flight on the same rotation. With no remaining players nobody is
+    // chosen, and whoever led last is in the note `note_lead` made.
 
     // Step 6 (no remaining players => scenario ends) is signaled by
     // `check_all_eliminated` (caller) emitting AllInvestigatorsEliminated
@@ -612,8 +632,10 @@ pub(crate) fn suffer_trauma(
 /// so for such an investigator this changes and announces nothing.
 ///
 /// The fate is the campaign's: it eliminates nobody from the scenario in
-/// progress.
-fn set_fate(cx: &mut Cx, investigator: InvestigatorId, fate: InvestigatorFate) {
+/// progress. A scenario's resolution reaches it as
+/// [`ResolutionCx::kill_investigator`](crate::engine::ResolutionCx::kill_investigator),
+/// which adds no trauma.
+pub(crate) fn set_fate(cx: &mut Cx, investigator: InvestigatorId, fate: InvestigatorFate) {
     let code = &cx
         .state
         .investigators

@@ -285,11 +285,10 @@ fn table(
 
 /// The lead now, answering a group decision.
 ///
-/// That is [`cursor::the_lead`] while anyone is Active. Some group decisions
-/// still run after the scenario ends: an advance's acknowledge and a forced
-/// run are part of the ending's resolution, and can surface once every
-/// investigator is eliminated. Nobody is Active then, and the stored
-/// [`GameState::lead`] answers.
+/// Some group decisions still run after the scenario ends: an advance's
+/// acknowledge and a forced run are part of the ending's resolution, and can
+/// surface once every investigator is eliminated. Nobody is Active then, and
+/// whoever led last answers ([`cursor::the_lead_or_last`]).
 ///
 /// # Panics
 ///
@@ -297,8 +296,7 @@ fn table(
 /// no seats does. A group decision then has nobody to make it.
 fn lead(state: &GameState) -> Responder {
     Responder::Lead(
-        cursor::the_lead(state)
-            .or(state.lead)
+        cursor::the_lead_or_last(state)
             .expect("a group decision is asked in a state with no seats"),
     )
 }

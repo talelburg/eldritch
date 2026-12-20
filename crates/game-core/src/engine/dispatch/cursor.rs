@@ -68,10 +68,23 @@ pub fn player_order(state: &GameState) -> Vec<InvestigatorId> {
 /// is the next Active investigator after them in player order, a stand-in for
 /// `glossary/Elimination.md` step 5's *"If the lead investigator is
 /// eliminated, the remaining players (if any) choose a new lead
-/// investigator."* (ADR 0019). `None` when nobody is Active.
+/// investigator."* (ADR 0019). `None` when nobody is Active: see
+/// [`the_lead_or_last`].
 #[must_use]
 pub fn the_lead(state: &GameState) -> Option<InvestigatorId> {
     seating_from_lead(state).find(|id| is_active(state, *id))
+}
+
+/// [`the_lead`], or whoever led last when nobody is Active: `glossary/Elimination.md`
+/// step 5 passes the role only to *"the remaining players (if any)"*.
+///
+/// When one effect eliminates everyone who was left, that is whoever led when
+/// it began, so the order in which it reached them doesn't decide it (ADR
+/// 0019). A board staged with nobody Active has no record of who led, and
+/// answers the stored [`GameState::lead`]. `None` only in a state with no seats.
+#[must_use]
+pub fn the_lead_or_last(state: &GameState) -> Option<InvestigatorId> {
+    the_lead(state).or(state.led_last).or(state.lead)
 }
 
 /// The next Active investigator after `current` in player order, or `None`

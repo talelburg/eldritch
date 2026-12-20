@@ -6,7 +6,7 @@ use card_dsl::card_data::CardCode;
 
 use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::step::{step_owned, Step};
-use crate::engine::dispatch::{experience, scenario_effect};
+use crate::engine::dispatch::{cursor, experience, scenario_effect};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::resolution_cx::ResolutionRun;
 use crate::engine::Cx;
@@ -91,7 +91,9 @@ fn run_resolution(cx: &mut Cx, ending: ScenarioEnding) -> EngineOutcome {
     let Some(module) = cx.scenario else {
         return EngineOutcome::Done;
     };
-    scenario_effect::run(cx, TailSource::Resolution, ResolutionRun::new(), |cx| {
+    let lead = cursor::the_lead_or_last(cx.state)
+        .expect("run_resolution: a scenario ends with someone seated");
+    scenario_effect::run(cx, TailSource::Resolution, ResolutionRun::new(lead), |cx| {
         (module.resolution)(ending, cx)
     })
 }

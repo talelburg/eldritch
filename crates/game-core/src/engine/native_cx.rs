@@ -204,6 +204,11 @@ impl<'a, K> ExitCx<'a, K> {
         }
     }
 
+    /// What marks whose effect is resolving.
+    pub(in crate::engine) fn kind(&self) -> &K {
+        &self.kind
+    }
+
     /// Whether any exit has been called since [`new`](Self::new).
     pub(crate) fn written(&self) -> bool {
         self.written

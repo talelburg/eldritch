@@ -527,7 +527,7 @@ impl GameEntry {
     #[must_use]
     pub fn of_live(listed: ListedGame, live: &LiveGame, account: AccountId) -> Self {
         let state = live.state();
-        let lead = engine::the_lead(state).or(state.lead);
+        let lead = engine::the_lead_or_last(state);
         let investigators: Vec<EntryInvestigator> = state
             .seating
             .iter()
@@ -615,7 +615,7 @@ pub struct EntryInvestigator {
     /// The account holding it: in a lobby, the member who picked it. `None`
     /// for an unresumable game stored with no assignment.
     pub holder: Option<AccountId>,
-    /// Whether it is the lead investigator.
+    /// Whether it leads, or led last once nobody is left in the game.
     pub lead: bool,
 }
 

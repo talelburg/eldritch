@@ -746,6 +746,7 @@ impl GameStateBuilder {
             round_position: self.round_position,
             active_investigator: self.active_investigator,
             lead: self.lead.or_else(|| self.seating.first().copied()),
+            led_last: None,
             seating: self.seating,
             rng: self.rng,
             card_instance_ids,

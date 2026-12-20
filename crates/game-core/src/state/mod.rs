@@ -68,4 +68,6 @@ pub use investigator::{
 };
 pub use location::{Location, LocationId};
 pub use phase::{Phase, RoundPosition};
-pub use scenario_result::{AdjustmentSource, EarnedExperience, ExperienceLine, ScenarioResult};
+pub use scenario_result::{
+    AdjustmentSource, EarnedExperience, ExperienceLine, Offer, ScenarioResult,
+};
