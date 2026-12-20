@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::UnboundedReceiver;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, PickCount, Responder,
@@ -24,7 +24,6 @@ use wasm_bindgen_test::*;
 use web::interaction::MultiSelect;
 use web::prompt_strip::PromptStrip;
 use web::store::ClientState;
-use web::transport::OutboundTx;
 use web_sys::{Element, HtmlElement};
 
 use crate::common;
@@ -33,8 +32,8 @@ use crate::common;
 const SEAT_ONE: InvestigatorId = InvestigatorId(1);
 
 /// Mount [`SEAT_ONE`]'s `PromptStrip` with a store carrying `outcome`, a
-/// `MultiSelect` whose `selected` starts as `preselected`, and a capturing
-/// channel.
+/// `MultiSelect` whose `selected` starts as `preselected`, and a recorder
+/// of what it sends.
 async fn mount(outcome: EngineOutcome, preselected: &[u32]) -> UnboundedReceiver<ClientMessage> {
     mount_with(None, outcome, preselected, SEAT_ONE).await
 }
@@ -54,11 +53,10 @@ async fn mount_with(
         common::you_hold_every_investigator(s);
     });
     let selected = RwSignal::new(preselected.iter().copied().collect::<BTreeSet<u32>>());
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let tx_for_mount: OutboundTx = tx;
+    let (recorder, rx) = common::recorder();
     mount_to_body(move || {
         provide_context(store);
-        provide_context::<OutboundTx>(tx_for_mount.clone());
+        recorder.provide();
         let active = Signal::derive(move || store.with(web::interaction::is_multi_select));
         provide_context(MultiSelect { active, selected });
         view! { <div class="strip-root"><PromptStrip investigator=investigator/></div> }

@@ -5,7 +5,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::UnboundedReceiver;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::state::{
@@ -22,7 +22,6 @@ use web::interaction::PendingOptions;
 use web::registry::provide_registries;
 use web::scenario_row;
 use web::store::ClientState;
-use web::transport::OutboundTx;
 use web_sys::Element;
 
 use crate::common;
@@ -225,7 +224,7 @@ fn act_card() -> Element {
 }
 
 /// Mount `scenario_row_view` (act 01109) with a store carrying `outcome`, a derived
-/// `PendingOptions`, an `OutboundTx`, and a capturing channel.
+/// `PendingOptions`, and a recorder of what it sends.
 async fn mount_with_prompt(outcome: EngineOutcome) -> UnboundedReceiver<ClientMessage> {
     let state = barrier_and_getting_out();
     let store = RwSignal::new(ClientState::default());
@@ -233,13 +232,12 @@ async fn mount_with_prompt(outcome: EngineOutcome) -> UnboundedReceiver<ClientMe
         s.outcome = Some(outcome);
         common::you_hold_every_investigator(s);
     });
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let tx_for_mount: OutboundTx = tx;
+    let (recorder, rx) = common::recorder();
     mount_to_body(move || {
         provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         provide_context(store);
-        provide_context::<OutboundTx>(tx_for_mount.clone());
+        recorder.provide();
         let pending = Signal::derive(move || store.with(web::interaction::pending_options));
         provide_context(PendingOptions(pending));
         scenario_row::scenario_row_view(&state)

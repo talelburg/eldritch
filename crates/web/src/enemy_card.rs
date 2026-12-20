@@ -164,12 +164,7 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
             </Popover>
             {badge::badge_popovers(badges, hovers)}
             <TextPopover hover=stats_hover text={STATS_IN_WORDS}/>
-            {
-                // wasm-only trigger + menu (web_sys / OutboundTx); host: empty,
-                // `menu_opts` used above by `actionable` (no unused-var warning).
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </div>
     }
 }

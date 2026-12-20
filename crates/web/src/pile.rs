@@ -110,11 +110,7 @@ fn top_card(code: &CardCode, anchor: Option<OptionTarget>) -> impl IntoView {
     view! {
         <div class="pile-card pile-top" class:actionable={actionable} {..hover.handlers()}>
             {card_face(code, hover)}
-            {
-                // wasm-only menu trigger + menu (web_sys / OutboundTx).
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </div>
     }
 }

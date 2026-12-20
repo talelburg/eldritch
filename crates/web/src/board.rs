@@ -18,6 +18,7 @@ use leptos::prelude::*;
 
 use crate::assign_layout;
 use crate::assigned_harm::{self, CardDeal};
+use crate::board_menu::BoardMenu;
 use crate::card::{HandCardView, InPlayCardView};
 use crate::card_image::CardBack;
 use crate::choice_row::{ChoiceRow, ChoiceRowView};
@@ -27,6 +28,7 @@ use crate::investigator_block::{skill_band, stat_ledger, InvestigatorCardView};
 use crate::modified_stats::{self, ModifiedStats};
 use crate::pile::Pile;
 use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout, Tab};
+use crate::prompt_strip::PromptStrip;
 use crate::store::{self, ClientState};
 use crate::{decision, interaction, map, option_home, registry, scenario_row};
 
@@ -51,7 +53,7 @@ pub fn BoardView() -> impl IntoView {
             store.with(|s| {
                 s.game.as_ref().map(|game| {
                     view! {
-                        {board_menu()}
+                        <BoardMenu/>
                         {resolution_banner(game)}
                         {scenario_row::scenario_row_view(game)}
                     }
@@ -80,31 +82,6 @@ pub fn BoardView() -> impl IntoView {
         <section class="board">
             {board}
         </section>
-    }
-}
-
-/// `investigator`'s prompt strip, on wasm, where it can send.
-fn prompt_strip(investigator: InvestigatorId) -> AnyView {
-    #[cfg(target_arch = "wasm32")]
-    {
-        view! { <crate::prompt_strip::PromptStrip investigator=investigator/> }.into_any()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = investigator;
-        ().into_any()
-    }
-}
-
-/// The board's ⋯ menu, on wasm, where it can send.
-fn board_menu() -> impl IntoView {
-    #[cfg(target_arch = "wasm32")]
-    {
-        view! { <crate::board_menu::BoardMenu/> }.into_any()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        ().into_any()
     }
 }
 
@@ -317,7 +294,7 @@ fn investigator_panel(shown: PanelShown) -> impl IntoView {
     let inv = &shown.inv;
     let held = shown.held;
     let (engaged, strip, row) = (shown.engaged, shown.strip, shown.row);
-    let strip = strip.then(|| prompt_strip(inv.id));
+    let strip = strip.then(|| view! { <PromptStrip investigator=inv.id/> });
     let row = row.map(|row| view! { <ChoiceRowView row=row/> });
     let inv_id = inv.id;
     let deck_remaining = inv.deck.len();

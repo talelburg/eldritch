@@ -10,14 +10,10 @@ use protocol::LogPosition;
 
 use crate::assign_layout::AssignLayout;
 use crate::board::BoardView;
-#[cfg(target_arch = "wasm32")]
 use crate::card_modal::CardModalView;
-#[cfg(target_arch = "wasm32")]
-use crate::decision::DecisionView;
-use crate::decision::{self, DecisionLive};
+use crate::decision::{self, DecisionLive, DecisionView};
 #[cfg(target_arch = "wasm32")]
 use crate::delete_game::DeleteDialog;
-#[cfg(target_arch = "wasm32")]
 use crate::drawn_card::DrawnCardView;
 use crate::event_log::EventLogView;
 #[cfg(target_arch = "wasm32")]
@@ -26,13 +22,10 @@ use crate::interaction::{self, ConfirmAnchor, MultiSelect, PendingOptions};
 #[cfg(target_arch = "wasm32")]
 use crate::lobby::LobbyScreen;
 use crate::prompt_layout::{OpenTab, OpenTabSignal, WaitingAboveBoard};
-#[cfg(target_arch = "wasm32")]
 use crate::prompt_strip::LeadStrip;
 #[cfg(target_arch = "wasm32")]
 use crate::sign_in::SignInView;
-#[cfg(target_arch = "wasm32")]
 use crate::skill_test_panel::SkillTestPanel;
-#[cfg(target_arch = "wasm32")]
 use crate::start_strip::StartStrip;
 use crate::status_bar::StatusBarView;
 use crate::store::{self, ClientState, Screen, Store};
@@ -94,7 +87,8 @@ pub fn AppHeader() -> impl IntoView {
 /// They are the live prompt's options, the confirm anchor, whether a decision
 /// modal is up, the multi-select state with the effect that clears it, the
 /// layout of an assign prompt, and the open tab with the effect that settles
-/// it. The store, the registries and the outbound channel are the caller's.
+/// it. The store, the registries and the [`Sender`](crate::sender::Sender) are
+/// the caller's.
 ///
 /// `App` calls it, and so does the web tests' `mount_board`, so a context the
 /// app adds here reaches every board test without a test being edited.
@@ -230,19 +224,9 @@ fn swallow_repeat_button_click(ev: &MouseEvent) {
 #[component]
 fn BoardStrip() -> impl IntoView {
     view! {
-        {
-            #[cfg(target_arch = "wasm32")]
-            { view! { <StartStrip/> }.into_any() }
-            #[cfg(not(target_arch = "wasm32"))]
-            { ().into_any() }
-        }
+        <StartStrip/>
         <WaitingAboveBoard/>
-        {
-            #[cfg(target_arch = "wasm32")]
-            { view! { <LeadStrip/> }.into_any() }
-            #[cfg(not(target_arch = "wasm32"))]
-            { ().into_any() }
-        }
+        <LeadStrip/>
     }
 }
 
@@ -254,17 +238,10 @@ fn BoardStrip() -> impl IntoView {
 #[component]
 fn BoardOverlays() -> impl IntoView {
     view! {
-        {
-            #[cfg(target_arch = "wasm32")]
-            { view! {
-                <SkillTestPanel/>
-                <DecisionView/>
-                <CardModalView/>
-                <DrawnCardView/>
-            }.into_any() }
-            #[cfg(not(target_arch = "wasm32"))]
-            { ().into_any() }
-        }
+        <SkillTestPanel/>
+        <DecisionView/>
+        <CardModalView/>
+        <DrawnCardView/>
     }
 }
 

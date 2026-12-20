@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use card_dsl::card_data::CardCode;
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::UnboundedReceiver;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::state::{CardInPlay, CardInstanceId, InvestigatorId, Owner as CardOwner};
@@ -21,7 +21,6 @@ use web::glyph;
 use web::interaction::{MultiSelect, PendingOptions};
 use web::registry::provide_registries;
 use web::store::ClientState;
-use web::transport::OutboundTx;
 use web_sys::{Element, HtmlElement};
 
 use crate::common;
@@ -303,7 +302,7 @@ fn last_slot() -> Element {
 
 /// Mount a `HandCardView` (Machete 01020, investigator 1, index 0) with a store
 /// carrying `outcome`, `PendingOptions` derived from it, a `MultiSelect` whose
-/// `active` reflects the outcome, and a capturing outbound channel.
+/// `active` reflects the outcome, and a recorder of what it sends.
 async fn mount_hand(
     outcome: EngineOutcome,
 ) -> (RwSignal<BTreeSet<u32>>, UnboundedReceiver<ClientMessage>) {
@@ -313,13 +312,12 @@ async fn mount_hand(
         common::you_hold_every_investigator(s);
     });
     let selected = RwSignal::new(BTreeSet::<u32>::new());
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let tx_for_mount: OutboundTx = tx;
+    let (recorder, rx) = common::recorder();
     mount_to_body(move || {
         provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         provide_context(store);
-        provide_context::<OutboundTx>(tx_for_mount.clone());
+        recorder.provide();
         let pending = Signal::derive(move || store.with(web::interaction::pending_options));
         provide_context(PendingOptions(pending));
         let active = Signal::derive(move || store.with(web::interaction::is_multi_select));

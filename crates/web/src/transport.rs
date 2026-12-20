@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use futures::channel::mpsc::{self, UnboundedReceiver};
 use futures::future::Fuse;
 use futures::stream::SplitSink;
 use futures::{select, FutureExt as _, SinkExt as _, StreamExt as _};
@@ -27,6 +27,7 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::delete_game::DeleteGame;
 use crate::registry;
+use crate::sender::Sender;
 use crate::socket_ending::{self, NextStep, SocketEnding};
 use crate::store::{
     self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Screen, Store,
@@ -34,12 +35,11 @@ use crate::store::{
 };
 use crate::url::{self, GameInPath};
 
-/// Sender the views use to submit actions; cloneable, survives reconnects.
-pub type OutboundTx = UnboundedSender<ClientMessage>;
-
-/// Start the transport: provide an `OutboundTx` and the HTTP [`DeleteGame`]
-/// into context, then spawn the connect loop. Call once from `App` (wasm
-/// only).
+/// Start the transport: provide the [`Sender`] the views send through and
+/// the HTTP [`DeleteGame`] into context, then spawn the connect loop. Call once
+/// from `App` (wasm only).
+///
+/// The `Sender` feeds one channel the loop reads, so it survives reconnects.
 ///
 /// The loop decodes every frame against the card registry provided at mount.
 pub fn start(store: Store) {
@@ -55,7 +55,9 @@ pub fn start(store: Store) {
             let _ = ping_tx.unbounded_send(ClientMessage::Ping);
         }
     });
-    provide_context(tx);
+    provide_context(Sender(Callback::new(move |message| {
+        let _ = tx.unbounded_send(message);
+    })));
     provide_context(DeleteGame(Callback::new(move |game_id| {
         spawn_local(delete_game(store, game_id));
     })));

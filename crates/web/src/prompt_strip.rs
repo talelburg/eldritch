@@ -12,7 +12,6 @@
 //! an assign prompt's Confirm submits the `AssignLayout`, and a Pass in a
 //! window several answer passes for its strip's investigator alone (ADR
 //! 0019). A strip with nothing to say and nothing to offer renders nothing.
-//! wasm-only — submits via `OutboundTx`.
 
 use std::collections::BTreeSet;
 
