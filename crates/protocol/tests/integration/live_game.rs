@@ -20,7 +20,7 @@ use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::{LoggedResponse, Unrecordable};
 use protocol::{
-    AccountId, Assignment, GameEntry, GameId, ListedGame, LogPosition, Refusal, ServerMessage,
+    AccountId, Assignment, CampaignId, GameEntry, ListedGame, LogPosition, Refusal, ServerMessage,
 };
 
 use crate::common;
@@ -686,7 +686,7 @@ fn a_finished_game_everyone_left_stars_whoever_led_last() {
         TEST_REGISTRIES,
     );
     let listed = ListedGame {
-        game_id: GameId::new("finished"),
+        campaign_id: CampaignId::new("finished"),
         scenario_id: ScenarioId::new("_finished"),
         creator: TAL,
         members: Vec::new(),

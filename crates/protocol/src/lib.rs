@@ -501,9 +501,10 @@ pub struct CreateCampaignResponse {
     pub campaign_id: CampaignId,
 }
 
-/// One campaign in the body of `GET /campaigns`, the "Your campaigns"
-/// listing: a campaign the signed-in account is a member of, as its lobby or
-/// its current game. It is structured, with no prose: the client words and
+/// One campaign in the body of `GET /campaigns`, the "Your campaigns" listing.
+///
+/// A campaign the signed-in account is a member of, as its lobby or its
+/// current game. It is structured, with no prose: the client words and
 /// groups it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameEntry {
