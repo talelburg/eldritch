@@ -9,9 +9,10 @@
 //! Parlor, with Lita always in its rail, is the densest node.
 //!
 //! These tests measure rather than inspect: the real `style.css` is injected and
-//! the real corpus and scenarios (`scenarios::TEST_REGISTRIES`) provided, so the node is filled
-//! with the text the app actually renders and stands at its Gathering map cell, and the assertion is that no token's box falls outside
-//! the node's client box at solo or two-investigator density.
+//! the real corpus and scenarios (`scenarios::TEST_REGISTRIES`) provided, so the
+//! node is filled with the text the app actually renders and stands at its
+//! Gathering map cell, and the assertion is that no token's box falls outside the
+//! node's client box at solo or two-investigator density.
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;

@@ -94,7 +94,7 @@ pub fn AppHeader() -> impl IntoView {
 /// They are the live prompt's options, the confirm anchor, whether a decision
 /// modal is up, the multi-select state with the effect that clears it, the
 /// layout of an assign prompt, and the open tab with the effect that settles
-/// it. The store, the card registry and the outbound channel are the caller's.
+/// it. The store, the registries and the outbound channel are the caller's.
 ///
 /// `App` calls it, and so does the web tests' `mount_board`, so a context the
 /// app adds here reaches every board test without a test being edited.

@@ -1,5 +1,5 @@
-//! The Gathering (Night of the Zealot, scenario 1): its setup, its endings and
-//! the symbol tokens of its reference card, 01104.
+//! The Gathering (Night of the Zealot, scenario 1): its entry, its setup, its
+//! endings, its map and the symbol tokens of its reference card, 01104.
 //!
 //! [`setup`] builds the **Act-1 board**. Only the Study (01111) is in play,
 //! and the investigators start there. The Hallway, Attic, Cellar and Parlor are

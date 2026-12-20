@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use crate::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use crate::state::{ChaosToken, GameState, InvestigatorId, LocationId};
 
-/// Stable, serializable identifier for a scenario module.
+/// Stable, serializable identifier for a scenario.
 ///
 /// Newtype around [`String`]: the scenario-side counterpart of
 /// [`CardCode`], which wraps a `Cow<'static, str>` instead so a card's
