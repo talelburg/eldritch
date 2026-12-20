@@ -29,7 +29,7 @@ use game_core::state::{
     Assignment, AttackLoopFrame, AttackLoopStage, CandidateSource, CardInPlay, CardInstanceId,
     Continuation, DamageSource, DealDamageFrame, DealDamageStep, EffectFrame, EffectPrompt,
     EncounterDrawFrame, EnemyAttackSource, EnemyId, EngagementTieFrame, FastWindowKind,
-    GameStateBuilder, HandDiscardCostFrame, HunterChoice, InvestigatorId, LocationId,
+    GameStateBuilder, HandDiscardCostFrame, HarmDeal, HunterChoice, InvestigatorId, LocationId,
     MulliganFrame, Owner, PhaseStep, ResolutionCandidate, SkillKind, SkillTestId, SlotDiscardFrame,
     Status, SubstitutionPromptFrame, TiedEngagement, TimingMode, TimingPointWindowFrame,
 };
@@ -593,12 +593,14 @@ fn a_staged_forced_acknowledge_asks_its_controller_to_resolve_on_its_card() {
 fn a_staged_damage_distribution_asks_for_the_deal_to_be_assigned() {
     let session = table(&[SOAKER])
         .with_frame(DealDamageFrame {
-            investigator: INV,
-            source: DamageSource::Effect { origin: None },
+            deal: HarmDeal::to_one(
+                DamageSource::Effect { origin: None },
+                INV,
+                Assignment::default(),
+            ),
             direct: false,
-            assignment: Assignment::default(),
             step: DealDamageStep::Distribute {
-                remaining: HarmAmount::new(3, 0),
+                to_assign: vec![(INV, HarmAmount::new(3, 0))],
             },
         })
         .session();

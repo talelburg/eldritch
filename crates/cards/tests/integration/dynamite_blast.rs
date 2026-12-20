@@ -16,7 +16,7 @@
 use cards::impls::{dynamite_blast, guard_dog, hypochondria, roland_banks};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event_sequence;
-use game_core::engine::OptionTarget;
+use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
@@ -236,12 +236,77 @@ fn blasted_investigator_is_offered_the_soak() {
     assert_eq!(dog_card.accumulated_damage, 1);
 }
 
-/// With two investigators at the chosen location, each is dealt their own
-/// damage in ascending id order, the first deal completing before the second
-/// begins: investigator 1's damage is placed while investigator 2's assign
-/// prompt is still open.
+/// Two investigators share the blast with an enemy, and investigator 2 leads.
+/// `glossary/Priority_of_Simultaneous_Resolution.md`: *"these choices are made
+/// in player order. Once all necessary choices have been made, the effect
+/// resolves simultaneously upon all affected entities."* So the lead assigns
+/// first though seated second, the other then sees what the lead has assigned,
+/// and nothing is placed on anyone, the enemy included, until both have.
 #[test]
-fn two_blasted_investigators_are_dealt_one_at_a_time_in_ascending_order() {
+fn blasted_investigators_assign_in_player_order_before_anything_is_placed() {
+    let state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .hand([dynamite_blast::CODE])
+                .in_play([guard_dog::CODE]),
+        )
+        .with_seat(seat(2).at(HERE).in_play([guard_dog::CODE]))
+        .with_lead(INV2)
+        .with_location(test_support::location(HERE))
+        .with_enemy(test_support::enemy(ENEMY_A).at(HERE).health(5))
+        .open_turn(INV)
+        .build();
+    let dog = |inv| OptionTarget::CardInstance(state.in_play(inv, guard_dog::CODE));
+    let (dog1, dog2) = (dog(INV), dog(INV2));
+    let me = |inv| state.investigators[&inv].card_anchor();
+    let (me1, me2) = (me(INV), me(INV2));
+
+    let s = play(state);
+    assert_eq!(s.prompt().responder, Responder::Investigator(INV2));
+    assert_eq!((s.offered_at(&dog2), s.offered_at(&dog1)), (1, 0));
+    assert_nothing_placed(&s);
+
+    let s = s.assign([(dog2.clone(), Share::damage(1)), (me2, Share::damage(2))]);
+    assert_eq!(s.prompt().responder, Responder::Investigator(INV));
+    assert_eq!((s.offered_at(&dog2), s.offered_at(&dog1)), (0, 1));
+    assert_nothing_placed(&s);
+    let leads: Vec<_> = s
+        .state()
+        .unplaced_assignments(INV2)
+        .map(|a| {
+            let soaked: u8 = a.asset_damage.values().sum();
+            (a.investigator_damage, soaked)
+        })
+        .collect();
+    assert_eq!(leads, [(2, 1)], "the lead's tokens wait beside their cards");
+
+    let s = s.assign([(dog1, Share::damage(2)), (me1, Share::damage(1))]);
+    s.assert_at_turn_menu(INV);
+    let on = |inv| s.state().investigators[&inv].damage();
+    assert_eq!((on(INV), on(INV2)), (1, 2));
+    assert_eq!(s.state().enemies[&ENEMY_A].damage, 3);
+}
+
+/// Check that no damage has landed on any enemy, investigator or asset.
+#[track_caller]
+fn assert_nothing_placed(s: &TestSession) {
+    for enemy in s.state().enemies.values() {
+        assert_eq!(enemy.damage, 0, "{enemy:?}");
+    }
+    for inv in s.state().investigators.values() {
+        assert_eq!(inv.damage(), 0, "{:?}", inv.id);
+        for card in &inv.cards_in_play {
+            assert_eq!(card.accumulated_damage, 0, "{card:?}");
+        }
+    }
+}
+
+/// An investigator with no asset to soak with has nothing to choose, so only
+/// the other is asked, and the first's damage still waits for the answer.
+#[test]
+fn a_blasted_investigator_with_nothing_to_soak_with_is_not_asked() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(seat(1).at(HERE).hand([dynamite_blast::CODE]))
@@ -249,30 +314,65 @@ fn two_blasted_investigators_are_dealt_one_at_a_time_in_ascending_order() {
         .with_location(test_support::location(HERE))
         .open_turn(INV)
         .build();
-    let dog = OptionTarget::CardInstance(state.in_play(INV2, guard_dog::CODE));
+    let me2 = state.investigators[&INV2].card_anchor();
 
     let s = play(state);
-    assert_eq!(s.offered_at(&dog), 1, "investigator 2's assign prompt");
-    assert_eq!(
-        s.state().investigators[&INV].damage(),
-        3,
-        "investigator 1's deal completed first"
-    );
-    assert_eq!(s.state().investigators[&INV2].damage(), 0);
+    assert_eq!(s.prompt().responder, Responder::Investigator(INV2));
+    assert_nothing_placed(&s);
 
-    let me2 = s.state().investigators[&INV2].card_anchor();
     let s = s.assign([(me2, Share::damage(3))]);
     s.assert_at_turn_menu(INV);
-    assert_eq!(s.state().investigators[&INV2].damage(), 3);
-    let taken: Vec<InvestigatorId> = s
+    let on = |inv| s.state().investigators[&inv].damage();
+    assert_eq!((on(INV), on(INV2)), (3, 3));
+}
+
+/// One blast kills two enemies and an investigator, and everything it deals is
+/// placed before any of them is defeated. The enemies then leave play before
+/// the investigator is eliminated, so the dying one engaged with them engages
+/// nobody else.
+#[test]
+fn the_whole_blast_is_placed_before_anything_is_defeated() {
+    let state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).at(HERE).hand([dynamite_blast::CODE]).harm(5, 0))
+        .with_seat(seat(2).at(HERE))
+        .with_location(test_support::location(HERE))
+        .with_enemy(
+            test_support::enemy(ENEMY_A)
+                .health(3)
+                // so its attack of opportunity places nothing
+                .attack_damage(0)
+                .engaged_with(INV),
+        )
+        .with_enemy(test_support::enemy(ENEMY_B).at(HERE).health(3))
+        .open_turn(INV)
+        .build();
+
+    let s = play(state);
+
+    let log: Vec<&str> = s
         .events()
         .iter()
         .filter_map(|e| match e {
-            Event::DamagePlacedOnInvestigator { investigator, .. } => Some(*investigator),
+            Event::EnemyDamaged { .. } | Event::DamagePlacedOnInvestigator { .. } => Some("placed"),
+            Event::EnemyDefeated { .. } => Some("enemy defeated"),
+            Event::InvestigatorEliminated { .. } => Some("eliminated"),
+            Event::EnemyEngaged { .. } => Some("engaged"),
             _ => None,
         })
         .collect();
-    assert_eq!(taken, vec![INV, INV2]);
+    assert_eq!(
+        log,
+        [
+            "placed",
+            "placed",
+            "placed",
+            "placed",
+            "enemy defeated",
+            "enemy defeated",
+            "eliminated",
+        ],
+    );
 }
 
 /// A regression guard: the blast's damage to every enemy at the location lands
@@ -314,13 +414,12 @@ fn both_blasted_enemies_take_their_damage_before_rolands_reaction_is_offered() {
 }
 
 /// Hypochondria's *"**Forced** - After you take 1 or more damage: Take 1
-/// direct horror."* waits until the blast has dealt its damage to every
-/// investigator at the location. Investigator 1 is dealt first, but their
-/// horror lands only after investigator 2's damage. `glossary/Effects.md`:
+/// direct horror."* waits until the whole blast has landed, on the other
+/// investigator at the location too. `glossary/Effects.md`:
 /// *"All aspects of an effect have timing priority over all "after..."
 /// triggering conditions that might arise as a consequence of that effect."*
 #[test]
-fn both_deals_land_before_hypochondrias_direct_horror() {
+fn the_whole_blast_lands_before_hypochondrias_direct_horror() {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(
@@ -344,4 +443,76 @@ fn both_deals_land_before_hypochondrias_direct_horror() {
         Event::DamagePlacedOnInvestigator { investigator, amount: 3 } if *investigator == INV2,
         Event::HorrorPlacedOnInvestigator { investigator, amount: 1 } if *investigator == INV,
     );
+}
+
+/// The enemy dies inside the blast's placement, so its defeat is the inner
+/// sequence: Roland's *"\[reaction\] After you defeat an enemy"* is offered
+/// before Hypochondria's horror lands. `glossary/Nested_Sequences.md`: *"each
+/// nested sequence must complete before returning to the sequence that spawned
+/// it."*
+#[test]
+fn rolands_reaction_is_offered_before_hypochondrias_horror_lands() {
+    let state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .as_card(roland_banks::CODE)
+                .at(HERE)
+                .hand([dynamite_blast::CODE])
+                .threat_area([hypochondria::CODE]),
+        )
+        .with_location(test_support::location(HERE).clues(1))
+        .with_enemy(test_support::enemy(ENEMY_A).at(HERE).health(3))
+        .open_turn(INV)
+        .build();
+    let roland = state.investigators[&INV].card_anchor();
+
+    let s = play(state);
+    assert_eq!(s.offered_at(&roland), 1, "{:?}", s.prompt());
+    let me = &s.state().investigators[&INV];
+    assert_eq!((me.damage(), me.horror()), (3, 0));
+
+    let s = s.pick(roland);
+    s.assert_at_turn_menu(INV);
+    let me = &s.state().investigators[&INV];
+    assert_eq!((me.clues, me.horror()), (1, 1));
+}
+
+/// Two blasted investigators each have Hypochondria, and one deal hits them
+/// both, so the two Forced abilities wait on the same moment.
+/// `glossary/Priority_of_Simultaneous_Resolution.md`: *"the lead investigator
+/// determines the order in which the abilities resolve."*
+#[test]
+fn the_lead_orders_two_blasted_investigators_hypochondrias() {
+    let state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .hand([dynamite_blast::CODE])
+                .threat_area([hypochondria::CODE]),
+        )
+        .with_seat(seat(2).at(HERE).threat_area([hypochondria::CODE]))
+        .with_lead(INV2)
+        .with_location(test_support::location(HERE))
+        .open_turn(INV)
+        .build();
+    let card = |inv| OptionTarget::CardInstance(state.in_play(inv, hypochondria::CODE));
+    let (theirs, the_leads) = (card(INV), card(INV2));
+
+    let s = play(state);
+    assert_eq!(s.prompt().responder, Responder::Lead(INV2));
+    assert_eq!(s.prompt().options.len(), 2, "{:?}", s.prompt());
+
+    let s = s.pick(theirs).pick(the_leads);
+    s.assert_at_turn_menu(INV);
+    let order: Vec<InvestigatorId> = s
+        .events()
+        .iter()
+        .filter_map(|e| match e {
+            Event::HorrorPlacedOnInvestigator { investigator, .. } => Some(*investigator),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(order, [INV, INV2]);
 }

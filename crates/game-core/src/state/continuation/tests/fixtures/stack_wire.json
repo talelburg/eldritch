@@ -268,25 +268,38 @@
   },
   {
     "DealDamage": {
-      "investigator": 1,
-      "source": {
-        "Effect": {
-          "origin": null
-        }
+      "deal": {
+        "source": {
+          "Effect": {
+            "origin": null
+          }
+        },
+        "investigators": [
+          [
+            1,
+            {
+              "investigator_damage": 0,
+              "investigator_horror": 0,
+              "asset_damage": {},
+              "asset_horror": {}
+            }
+          ]
+        ],
+        "enemies": [],
+        "by": null
       },
       "direct": false,
-      "assignment": {
-        "investigator_damage": 0,
-        "investigator_horror": 0,
-        "asset_damage": {},
-        "asset_horror": {}
-      },
       "step": {
         "Distribute": {
-          "remaining": {
-            "damage": 0,
-            "horror": 1
-          }
+          "to_assign": [
+            [
+              1,
+              {
+                "damage": 0,
+                "horror": 1
+              }
+            ]
+          ]
         }
       }
     }
@@ -456,19 +469,27 @@
   },
   {
     "DealDamage": {
-      "investigator": 1,
-      "source": {
-        "Effect": {
-          "origin": null
-        }
+      "deal": {
+        "source": {
+          "Effect": {
+            "origin": null
+          }
+        },
+        "investigators": [
+          [
+            1,
+            {
+              "investigator_damage": 0,
+              "investigator_horror": 0,
+              "asset_damage": {},
+              "asset_horror": {}
+            }
+          ]
+        ],
+        "enemies": [],
+        "by": null
       },
       "direct": false,
-      "assignment": {
-        "investigator_damage": 0,
-        "investigator_horror": 0,
-        "asset_damage": {},
-        "asset_horror": {}
-      },
       "step": "Announce"
     }
   },

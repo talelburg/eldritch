@@ -202,25 +202,18 @@ impl TestSession {
     /// again: at the turn menu the session comes back to the menu.
     ///
     /// [`DamageDealt`](TimingEvent::DamageDealt) is only ever announced by a
-    /// deal in progress, and its resolve step re-reads the assignment from that
-    /// deal's frame (ADR 0009). So firing it parks the frame beneath first, at
-    /// `Finish` and holding the event's own assignment, as the deal's `Announce`
+    /// deal in progress, and its resolve step re-reads the deal from that
+    /// frame (ADR 0009). So firing it parks the frame beneath first, at
+    /// `Finish` and holding the event's own deal, as the deal's `Announce`
     /// step leaves it. An assignment no distribution would make — to a
     /// threat-area card, say — places nothing on that card, since placement
     /// reaches only the dealt investigator's controlled assets.
     pub fn fire_at(self, event: TimingEvent) -> Self {
         self.framework_step(|cx| {
-            if let TimingEvent::DamageDealt {
-                source,
-                investigator,
-                assignment,
-            } = &event
-            {
+            if let TimingEvent::DamageDealt { deal } = &event {
                 cx.state.continuations.push(DealDamageFrame {
-                    investigator: *investigator,
-                    source: source.clone(),
+                    deal: deal.clone(),
                     direct: false,
-                    assignment: assignment.clone(),
                     step: DealDamageStep::Finish,
                 });
             }

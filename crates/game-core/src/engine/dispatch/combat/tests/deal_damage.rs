@@ -64,11 +64,9 @@ fn deal_damage_cursor_walks_distribute_announce_finish() {
     // prompting and the cursor reaches `Announce` with the whole 2 on the
     // investigator's share.
     assert_eq!(drive_deal_damage(&mut cx), EngineOutcome::Done);
-    let DealDamageFrame {
-        assignment, step, ..
-    } = cx.state.continuations.top_expect::<DealDamageFrame>();
+    let DealDamageFrame { deal, step, .. } = cx.state.continuations.top_expect::<DealDamageFrame>();
     assert_eq!(*step, DealDamageStep::Announce);
-    assert_eq!(assignment.investigator_damage, 2);
+    assert_eq!(deal.assignment(id).map(|a| a.investigator_damage), Some(2));
 
     // Announce: the cursor advances straight to `Finish`, the frame is kept
     // beneath its emit (ADR 0025), and the `DamageDealt` coordinator is on top.
@@ -158,15 +156,18 @@ fn damage_dealt_places_the_live_assignment_not_the_announced_one() {
         .continuations
         .topmost_of_mut::<DealDamageFrame>()
         .expect("the deal is parked beneath")
-        .assignment
+        .deal
+        .assignment_mut(id)
+        .expect("dealt to")
         .investigator_damage = 1;
 
     assert_eq!(resolve_condition(&mut cx, &dealt), EngineOutcome::Done);
-    let TimingEvent::DamagePlaced { assignment, .. } = top_emitted(&cx, "DamagePlaced") else {
+    let TimingEvent::DamagePlaced { deal } = top_emitted(&cx, "DamagePlaced") else {
         unreachable!()
     };
     assert_eq!(
-        assignment.investigator_damage, 1,
+        deal.assignment(id).map(|a| a.investigator_damage),
+        Some(1),
         "DamagePlaced carries the edited assignment, not the announced 2"
     );
 }
@@ -176,25 +177,22 @@ fn damage_dealt_places_the_live_assignment_not_the_announced_one() {
 /// `DamagePlaced`, and `DamagePlaced`'s places. Neither is a bare milestone.
 #[test]
 fn the_two_damage_conditions_are_classified_as_the_adr_says() {
-    let source = DamageSource::EnemyAttack { enemy: EnemyId(1) };
-    let assignment = Assignment {
-        investigator_horror: 1,
-        ..Assignment::default()
-    };
-    let dealt = TimingEvent::DamageDealt {
-        source: source.clone(),
-        investigator: InvestigatorId(1),
-        assignment: assignment.clone(),
-    };
+    let deal = HarmDeal::to_one(
+        DamageSource::EnemyAttack { enemy: EnemyId(1) },
+        InvestigatorId(1),
+        Assignment {
+            investigator_horror: 1,
+            ..Assignment::default()
+        },
+    );
+    let dealt = TimingEvent::DamageDealt { deal: deal.clone() };
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
         .build();
     state.continuations.push(DealDamageFrame {
-        investigator: InvestigatorId(1),
-        source: source.clone(),
+        deal: deal.clone(),
         direct: false,
-        assignment: assignment.clone(),
         step: DealDamageStep::Finish,
     });
     let mut events = Vec::new();
@@ -204,14 +202,7 @@ fn the_two_damage_conditions_are_classified_as_the_adr_says() {
     // emits `DamagePlaced` and places nothing itself.
     assert_eq!(resolve_condition(&mut cx, &dealt), EngineOutcome::Done);
     let placed = top_emitted(&cx, "DamagePlaced");
-    assert_eq!(
-        placed,
-        TimingEvent::DamagePlaced {
-            source,
-            investigator: InvestigatorId(1),
-            assignment,
-        }
-    );
+    assert_eq!(placed, TimingEvent::DamagePlaced { deal });
     assert_eq!(cx.state.investigators[&InvestigatorId(1)].horror(), 0);
 
     // The placement's impact is the tokens landing.
@@ -220,11 +211,11 @@ fn the_two_damage_conditions_are_classified_as_the_adr_says() {
     assert_eq!(cx.state.investigators[&InvestigatorId(1)].horror(), 1);
 }
 
-/// The one harm adapter deals through the same cursor an enemy attack
+/// The harm adapter deals through the same cursor an enemy attack
 /// does: `deal_harm` parks a `DealDamage { source: Effect }` frame, and
 /// the walk announces `DamageDealt`, whose resolve step announces
 /// `DamagePlaced`, before anything lands. Walked once here on the kernel
-/// adapter; each caller (Crypt Chill, the deck-out penalty, Dynamite Blast) only
+/// adapter; each caller (Crypt Chill, the deck-out penalty) only
 /// asserts that it pushes this frame.
 #[test]
 fn deal_harm_walks_distribute_announce_finish_from_an_effect() {
@@ -255,11 +246,9 @@ fn deal_harm_walks_distribute_announce_finish_from_an_effect() {
     let dealt = top_emitted(&cx, "DamageDealt");
     assert!(
         matches!(
-            dealt,
-            TimingEvent::DamageDealt {
-                source: DamageSource::Effect { origin: None },
-                ..
-            }
+            &dealt,
+            TimingEvent::DamageDealt { deal }
+                if deal.source == DamageSource::Effect { origin: None }
         ),
         "{dealt:?}"
     );
@@ -308,5 +297,91 @@ fn deal_harm_of_nothing_pushes_no_frame() {
             cx.state.continuations.top().is_none(),
             "{source:?}, direct: {direct}"
         );
+    }
+}
+
+/// One deal to several investigators and enemies: the recipients are walked in
+/// player order, whatever order they were listed in, each with their own damage
+/// and horror, and one `DamageDealt` carries them all. A recipient dealt nothing
+/// is left out of it.
+#[test]
+fn deal_harm_to_each_announces_one_deal_in_player_order() {
+    let (lead, other) = (InvestigatorId(2), InvestigatorId(1));
+    let mut state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(test_support::seat(1))
+        .with_seat(test_support::seat(2))
+        .with_lead(lead)
+        .with_enemy(test_support::enemy(7).health(5))
+        .build();
+    let mut events = Vec::new();
+    let mut cx = Cx::for_test(&mut state, &mut events);
+    let source = DamageSource::Effect { origin: None };
+    let dealt = deal_harm_to_each(
+        &mut cx,
+        vec![
+            (other, HarmAmount::new(0, 1)),
+            (lead, HarmAmount::new(2, 1)),
+        ],
+        vec![(EnemyId(7), 3), (EnemyId(8), 0)],
+        Some(other),
+        source,
+    );
+    assert_eq!(dealt, EngineOutcome::Done);
+
+    // One dispatch settles each investigator, then one announces the deal.
+    for _ in 0..3 {
+        assert_eq!(drive_deal_damage(&mut cx), EngineOutcome::Done);
+    }
+    let dealt = top_emitted(&cx, "DamageDealt");
+    let TimingEvent::DamageDealt { deal } = &dealt else {
+        panic!("{dealt:?}");
+    };
+    let shares: Vec<_> = deal
+        .investigators
+        .iter()
+        .map(|(id, a)| (*id, a.investigator_damage, a.investigator_horror))
+        .collect();
+    assert_eq!(shares, [(lead, 2, 1), (other, 0, 1)]);
+    assert_eq!(deal.enemies, [(EnemyId(7), 3)]);
+    assert_eq!(dealt.subject(), None, "about no one investigator");
+
+    assert_eq!(resolve_condition(&mut cx, &dealt), EngineOutcome::Done);
+    let placed = top_emitted(&cx, "DamagePlaced");
+    assert_eq!(resolve_condition(&mut cx, &placed), EngineOutcome::Done);
+    let harm = |id| {
+        let inv = &cx.state.investigators[&id];
+        (inv.damage(), inv.horror())
+    };
+    assert_eq!((harm(lead), harm(other)), ((2, 1), (0, 1)));
+    assert_eq!(cx.state.enemies[&EnemyId(7)].damage, 3);
+}
+
+/// A blast on a location with no investigators has nobody to ask, and still
+/// deals. An enemy's share makes no difference to whom a deal is about: with
+/// one investigator in it, it is about them.
+#[test]
+fn a_deal_to_enemies_alone_asks_nobody() {
+    let id = InvestigatorId(1);
+    let mut state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(test_support::seat(1))
+        .with_enemy(test_support::enemy(7).health(5))
+        .build();
+    let mut events = Vec::new();
+    let mut cx = Cx::for_test(&mut state, &mut events);
+    for (investigators, subject) in [
+        (vec![], None),
+        (vec![(id, HarmAmount::new(1, 0))], Some(id)),
+    ] {
+        let source = DamageSource::Effect { origin: None };
+        let steps = investigators.len() + 1;
+        let enemies = vec![(EnemyId(7), 1)];
+        let dealt = deal_harm_to_each(&mut cx, investigators, enemies, None, source);
+        assert_eq!(dealt, EngineOutcome::Done);
+        for _ in 0..steps {
+            assert_eq!(drive_deal_damage(&mut cx), EngineOutcome::Done);
+        }
+        assert_eq!(top_emitted(&cx, "DamageDealt").subject(), subject);
     }
 }

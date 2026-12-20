@@ -1044,8 +1044,9 @@ impl GameState {
 
     /// What each deal in progress against `investigator` has assigned and not
     /// yet placed, in stack order. Several, because one deal can interrupt
-    /// another between its assignment and its placement; a
-    /// [`Continuation::DealDamage`] frame's assignment is empty once placed
+    /// another between its assignment and its placement. A deal that also hits
+    /// others answers with this investigator's share, and a
+    /// [`Continuation::DealDamage`] frame whose deal has been placed has none
     /// (ADR 0009).
     pub fn unplaced_assignments(
         &self,
@@ -1054,8 +1055,7 @@ impl GameState {
         self.continuations
             .iter()
             .filter_map(DealDamageFrame::downcast_ref)
-            .filter(move |deal| deal.investigator == investigator)
-            .map(|deal| &deal.assignment)
+            .filter_map(move |frame| frame.deal.assignment(investigator))
     }
 
     /// Whether a skill test is currently in flight.

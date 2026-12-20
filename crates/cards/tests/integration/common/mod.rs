@@ -46,14 +46,20 @@ pub(crate) fn attacker(id: impl Into<EnemyId>, damage: u8, horror: u8) -> Staged
     enemy(id).attack_damage(damage).attack_horror(horror)
 }
 
-/// What is assigned in the topmost deal in progress, and not yet placed.
+/// What is assigned in the topmost deal in progress, and not yet placed. The
+/// deal is to one investigator.
 #[track_caller]
 pub(crate) fn assigned(session: &TestSession) -> Assignment {
-    let deal = session
+    let frame = session
         .state()
         .continuations
         .topmost_of::<DealDamageFrame>();
-    deal.expect("a deal is in progress").assignment.clone()
+    let deal = &frame.expect("a deal is in progress").deal;
+    match deal.investigators.as_slice() {
+        [] => Assignment::default(),
+        [(_, assignment)] => assignment.clone(),
+        several => panic!("the deal hits several investigators: {several:?}"),
+    }
 }
 
 /// `investigator` loses `n` actions this turn, as `n` separate Blinding Light

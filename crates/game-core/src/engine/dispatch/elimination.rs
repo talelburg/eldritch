@@ -55,7 +55,7 @@ use crate::state::{LocationId, Phase};
 ///   queued abilities have drained — so on this path a caller that resumes
 ///   after this function sees an elimination still **in progress**: status
 ///   flipped, but cards not yet removed and no `AllInvestigatorsEliminated` /
-///   `ScenarioEnding` latch yet. [`super::combat::place_assignment`] is the
+///   `ScenarioEnding` latch yet. [`super::combat::place_deal`] is the
 ///   only such caller today and gates on [`Status`] for exactly this reason.
 ///
 /// [`Status`]: crate::state::Status

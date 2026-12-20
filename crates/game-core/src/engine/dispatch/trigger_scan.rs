@@ -40,8 +40,8 @@ use crate::engine::dispatch::initiation::{self, InitiationKind};
 use crate::engine::dispatch::{cursor, legality};
 use crate::engine::enumerate::PlaySource;
 use crate::state::{
-    self, AbilityAddress, AbilitySource, Assignment, CandidateSource, CardInstanceId, DamageSource,
-    GameState, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate, Status,
+    self, AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, DamageSource, GameState,
+    HarmDeal, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate, Status,
 };
 
 /// One card the walk visits: where its abilities are, its code, and the
@@ -577,11 +577,7 @@ pub(super) fn trigger_matches(
         | TimingEvent::ChaosTokenRevealed { investigator, .. } => *investigator == controller,
         // Two patterns share the deal's condition, so each reads its own
         // narrowing, in [`damage_dealt_matches`].
-        TimingEvent::DamageDealt {
-            source,
-            investigator,
-            assignment,
-        } => damage_dealt_matches(pattern, source, *investigator, assignment, controller),
+        TimingEvent::DamageDealt { deal } => damage_dealt_matches(pattern, deal, controller),
         // "after you succeed/fail a skill test" — narrowed by outcome,
         // (optionally) test kind, and whether the card says *"**you**"*. Dr.
         // Milan 01033 is `{ Success, Some(Investigate), by_controller: true }`.
@@ -625,11 +621,7 @@ pub(super) fn trigger_matches(
         // horror to an asset."* (<https://arkhamdb.com/card/01004>). The event
         // is emitted even when every point was soaked, which is why the share
         // is read rather than the event's presence.
-        TimingEvent::DamagePlaced {
-            investigator,
-            assignment,
-            ..
-        } => {
+        TimingEvent::DamagePlaced { deal } => {
             let EventPattern::HarmPlaced { kind, scope } = pattern else {
                 unreachable!(
                     "trigger_matches: the condition check paired {pattern:?} with DamagePlaced, \
@@ -638,11 +630,13 @@ pub(super) fn trigger_matches(
             };
             match scope {
                 HarmPlacedScope::YourInvestigator => {
-                    let placed = match kind {
-                        HarmKind::Damage => assignment.investigator_damage,
-                        HarmKind::Horror => assignment.investigator_horror,
-                    };
-                    *investigator == controller && placed >= 1
+                    deal.assignment(controller).is_some_and(|assignment| {
+                        let placed = match kind {
+                            HarmKind::Damage => assignment.investigator_damage,
+                            HarmKind::Horror => assignment.investigator_horror,
+                        };
+                        placed >= 1
+                    })
                 }
             }
         }
@@ -667,9 +661,7 @@ pub(super) fn trigger_matches(
 /// you" of [`EventPattern::HarmTaken`].
 fn damage_dealt_matches(
     pattern: &EventPattern,
-    source: &DamageSource,
-    investigator: InvestigatorId,
-    assignment: &Assignment,
+    deal: &HarmDeal,
     controller: InvestigatorId,
 ) -> bool {
     match pattern {
@@ -679,7 +671,7 @@ fn damage_dealt_matches(
         // `Effect::Deal` harm (Dynamite Blast, a treachery) does not
         // satisfy.
         EventPattern::EnemyAttackDamagedSelf => {
-            matches!(source, DamageSource::EnemyAttack { .. })
+            matches!(deal.source, DamageSource::EnemyAttack { .. })
         }
         // "After **you** take 1 or more horror" (Psychosis 01099): at least
         // 1 of the kind on the controller's investigator card or on any
@@ -687,8 +679,8 @@ fn damage_dealt_matches(
         // includes any assets you control."*
         //
         // The scope is the controller of the cards placed on, read here as
-        // "the dealt investigator is the controller". The two coincide
-        // because every asset share in an assignment is a soak by the dealt
+        // "the controller is dealt a share". The two coincide
+        // because every asset share in an assignment is a soak by its
         // investigator's own asset: the soakers are built from their
         // controlled cards only, and nothing deals to an asset directly. It
         // is read off the assignment rather than the board, so a soaking
@@ -698,7 +690,9 @@ fn damage_dealt_matches(
         // harm its controller's: that is when the controller has to be
         // carried on the assignment.
         EventPattern::HarmTaken { kind, scope } => match scope {
-            HarmTakenScope::You => investigator == controller && assignment.total(*kind) >= 1,
+            HarmTakenScope::You => deal
+                .assignment(controller)
+                .is_some_and(|assignment| assignment.total(*kind) >= 1),
         },
         _ => unreachable!(
             "trigger_matches: the condition check paired {pattern:?} with DamageDealt, but \
@@ -818,15 +812,16 @@ fn scope_matches(
             controlled_weakness(state, cards, source, *investigator)
         }
         // "When an enemy attack deals damage to **Guard Dog**" (01021): only an
-        // asset the assignment gives damage to. It reads the *event's*
-        // assignment, which is what makes an edit in a `when` cell visible to
+        // asset its controller's assignment gives damage to. It reads the
+        // *event's* assignment, which is what makes an edit in a `when` cell visible to
         // the cells after it (ADR 0009). "After **you** take" (Psychosis 01099)
         // names no card: its whole scope is the controller, in
         // [`trigger_matches`].
-        TimingEvent::DamageDealt { assignment, .. } => match pattern {
+        TimingEvent::DamageDealt { deal } => match pattern {
             EventPattern::HarmTaken { .. } => true,
             _ => self_scoped(source, |instance| {
-                assignment.asset_damage.contains_key(&instance)
+                deal.assignment(controller)
+                    .is_some_and(|assignment| assignment.asset_damage.contains_key(&instance))
             }),
         },
         // "After **Research Librarian** enters play" (01032): the entered

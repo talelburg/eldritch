@@ -244,11 +244,15 @@ fn table(
             )),
             AttackLoopStage::Attacking => None,
         },
-        Continuation::DealDamage(deal @ DealDamageFrame { step, .. }) => match step {
-            DealDamageStep::Distribute { .. } => Some((
-                combat::distribution_request(state, cards, deal),
-                Responder::Investigator(deal.investigator),
-            )),
+        Continuation::DealDamage(frame @ DealDamageFrame { step, .. }) => match step {
+            DealDamageStep::Distribute { to_assign } => {
+                to_assign.first().map(|&(investigator, asked)| {
+                    (
+                        combat::distribution_request(state, cards, frame, investigator, asked),
+                        Responder::Investigator(investigator),
+                    )
+                })
+            }
             DealDamageStep::Announce | DealDamageStep::Finish => None,
         },
         // An effect's choice is its controller's; a search's choice, the

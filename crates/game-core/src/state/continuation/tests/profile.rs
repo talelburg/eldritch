@@ -41,10 +41,12 @@ fn attack_loop(stage: AttackLoopStage) -> Continuation {
 
 fn deal_damage(step: DealDamageStep) -> Continuation {
     Continuation::DealDamage(DealDamageFrame {
-        investigator: InvestigatorId(1),
-        source: DamageSource::Effect { origin: None },
+        deal: HarmDeal::to_one(
+            DamageSource::Effect { origin: None },
+            InvestigatorId(1),
+            Assignment::default(),
+        ),
         direct: false,
-        assignment: Assignment::default(),
         step,
     })
 }
@@ -179,7 +181,7 @@ fn the_open_turn_is_a_prompt_and_its_ending_tail_is_driven() {
 #[test]
 fn a_deal_of_damage_is_a_prompt_only_while_distributing() {
     let distribute = DealDamageStep::Distribute {
-        remaining: HarmAmount::new(1, 0),
+        to_assign: vec![(InvestigatorId(1), HarmAmount::new(1, 0))],
     };
     assert_eq!(deal_damage(distribute).profile().activity, PROMPT);
     for step in [DealDamageStep::Announce, DealDamageStep::Finish] {
@@ -365,7 +367,7 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         ),
         (
             deal_damage(DealDamageStep::Distribute {
-                remaining: HarmAmount::new(0, 1),
+                to_assign: vec![(InvestigatorId(1), HarmAmount::new(0, 1))],
             }),
             profile(PROMPT, COMPLETE),
         ),

@@ -24,7 +24,7 @@ use crate::engine::dispatch::{
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::native_op::NativeOp;
 use crate::engine::native_tail::StackMark;
-use crate::engine::outcome::EngineOutcome;
+use crate::engine::outcome::{EngineOutcome, HarmAmount};
 use crate::engine::Cx;
 use crate::event::TraumaKind;
 use crate::state::{
@@ -185,6 +185,36 @@ impl<'a> NativeCx<'a> {
             Err(rejected) => rejected,
         }
     }
+
+    /// Deal harm to several investigators and enemies at one moment, credited to
+    /// the native's controller, who defeats any enemy it defeats: each
+    /// investigator the damage and horror they are listed with, each enemy the
+    /// damage.
+    ///
+    /// This is one deal, where a [`deal_harm`](ExitCx::deal_harm) for each would
+    /// be several. The investigators assign in player order, whatever order they
+    /// are listed in, and once all have, everything is placed at once, on
+    /// investigators and enemies alike, before anyone is defeated
+    /// (`glossary/Priority_of_Simultaneous_Resolution.md`).
+    ///
+    /// Like `deal_harm`, the deal is left pending, so every exit called after
+    /// this one waits until it has resolved (ADR 0020). A deal of nothing to
+    /// anyone leaves nothing pending.
+    #[must_use = "deal_harm_to_each may be Rejected: propagate an outcome that is not Done"]
+    pub fn deal_harm_to_each(
+        &mut self,
+        investigators: Vec<(InvestigatorId, HarmAmount)>,
+        enemies: Vec<(EnemyId, u8)>,
+    ) -> EngineOutcome {
+        let by = self.kind.eval_ctx.controller;
+        let origin = self.origin.clone();
+        self.run_op(NativeOp::DealHarmToEach {
+            investigators,
+            enemies,
+            by,
+            origin,
+        })
+    }
 }
 
 impl<'a, K> ExitCx<'a, K> {
@@ -312,8 +342,9 @@ impl<'a, K> ExitCx<'a, K> {
 
     // --- Harm and defeat ---
 
-    /// Deal `damage` + `horror` to `investigator`: the one way a native deals
-    /// harm to an investigator. It is dealt the way an enemy attack's is — the
+    /// Deal `damage` + `horror` to `investigator`: how a native deals harm to
+    /// one investigator. Harm that hits several at one moment is
+    /// [`deal_harm_to_each`](NativeCx::deal_harm_to_each)'s. It is dealt the way an enemy attack's is — the
     /// player is offered the soak, and `DamageDealt` is announced with
     /// `DamagePlaced` nested in its resolve step — so nothing is placed when
     /// this returns.

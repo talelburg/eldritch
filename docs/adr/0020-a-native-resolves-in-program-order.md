@@ -1,10 +1,10 @@
 # A native resolves in program order
 
-Dynamite Blast 01024 prints *"Choose either your location or a connecting location. Deal 3 damage to each enemy and to each investigator at the chosen location."* Its native damages each enemy, then calls `deal_harm` once for each investigator. `deal_harm` doesn't place anything: it pushes a deal frame, with its assign prompt, and returns. The stack is last in, first out, so two deals pushed one after the other resolve in reverse. The card worked only because its author knew that and folded the deals in reverse id order.
+Dynamite Blast 01024 prints *"Choose either your location or a connecting location. Deal 3 damage to each enemy and to each investigator at the chosen location."* Its native used to damage each enemy, then call `deal_harm` once for each investigator. `deal_harm` doesn't place anything: it pushes a deal frame, with its assign prompt, and returns. The stack is last in, first out, so two deals pushed one after the other resolve in reverse. The card worked only because its author knew that and folded the deals in reverse id order. (It now makes one call, since the whole blast is one deal: [ADR 0009](0009-damage-is-assigned-then-placed.md).)
 
 A native is ordinary Rust, read top to bottom, but its exits ran on two clocks. A direct write (placing doom, revealing a location) landed when called. A push (`deal_harm`, `move_investigator`, `resolve_encounter_card`, an engagement tie left for the lead) left its work for after the native returned. So "take harm, then X" wrote X before the harm was assigned. #1189 refused a direct write made while a pushed prompt was pending. That caught the bug, but it left every author tracking both clocks and every new exit waiting for someone to decide which clock it ran on.
 
-**So a native resolves in the order its author wrote it.** Its exits run at once until one leaves work pending. From then on, every exit it calls is held as an op on a `NativeTail` frame directly beneath the frame that started the deferral, and the drive loop runs the ops in call order once that frame has resolved. An op that leaves work pending again re-parks the rest of the tail beneath that work. Dynamite Blast's native deals its investigators in a forward loop.
+**So a native resolves in the order its author wrote it.** Its exits run at once until one leaves work pending. From then on, every exit it calls is held as an op on a `NativeTail` frame directly beneath the frame that started the deferral, and the drive loop runs the ops in call order once that frame has resolved. An op that leaves work pending again re-parks the rest of the tail beneath that work. So They're Getting Out 01107's native defeats an investigator and then has them suffer the trauma, in the order the card prints.
 
 A tail holds a call as a `NativeOp`, so a new exit that returns `()` or an outcome needs a `NativeOp` variant and an arm in `NativeOp::run`.
 
@@ -12,13 +12,13 @@ A tail holds a call as a `NativeOp`, so a new exit that returns `()` or an outco
 
 **Every frame the native's exits push starts it, except the coordinator (`EmitEvent`) frame of a caller-owned condition** ([ADR 0008](0008-a-triggering-condition-resolves-inside-its-own-sequence.md)'s `ConditionResolution::Caller`). It doesn't matter whether the frame is a prompt yet: a deal, a move's arrival, an encounter card's frames, an engagement tie and an `Elimination` all start it. An engagement tie is pushed wherever an enemy comes to stand ready and unengaged beside several investigators its prey can't tell apart: a spawn, `relocate_enemy`, a move that strands an enemy at its origin, an elimination's step 3, and `engage_ready_enemies`.
 
-A caller-owned condition's frame holds only its `when`/`at`/`after` cells, because the caller has already made the change. That is Dynamite Blast's enemy loop: a lethal `deal_damage_to_enemy` removes the enemy and queues `EnemyDefeated`, and the damage to the next enemy must not sink beneath that window. `glossary/Effects.md`: *"All aspects of an effect have timing priority over all "after..." triggering conditions that might arise as a consequence of that effect."* Roland Banks 01001's *"After you defeat an enemy"* reaction is offered once the blast is finished.
+A caller-owned condition's frame holds only its `when`/`at`/`after` cells, because the caller has already made the change. A lethal `deal_damage_to_enemy` is the case: it removes the enemy and queues `EnemyDefeated`, and whatever the native does next must not sink beneath that window. `glossary/Effects.md`: *"All aspects of an effect have timing priority over all "after..." triggering conditions that might arise as a consequence of that effect."* Roland Banks 01001's *"After you defeat an enemy"* reaction is offered once the native's whole effect is finished.
 
 The rule survives ADR 0008's migration without revisiting. Once `EnemyDefeated` becomes coordinator-owned, its frame's resolve step performs the defeat, which is effect work, so it will start the deferral correctly.
 
 **The pushed frames are the ones above the stack's length when the native was entered**, lifted by one if an exit latched the scenario's ending. `end_scenario` inserts the ending frame at the bottom of the stack ([ADR 0004](0004-a-latched-resolution-cancels-opportunities-not-resolutions.md)). Without the offset, the native's own parent frame would count as pushed. The tail driver marks the stack the same way before each run of ops.
 
-**The tail sits above any caller-owned frames queued before the deferral.** Once Dynamite Blast defers, the stack from the top is: the first investigator's deal, then the tail holding the other deals, then the enemies' `EnemyDefeated` frames. Windows queued before the deferral keep the order they had. None of them opens yet: the `at` and `after` cells of every condition the blast raises, a deal's included, wait on the effect's base beneath the tail until the whole blast has resolved ([ADR 0021](0021-an-effect-resolves-in-full-before-its-consequences.md)). That is the second place `Effects.md`'s rule applies.
+**The tail sits above any caller-owned frames queued before the deferral.** Once a native that killed an enemy and then dealt harm defers, the stack from the top is: the deal, then the tail holding the rest of its calls, then the enemy's `EnemyDefeated` frame. Windows queued before the deferral keep the order they had. None of them opens yet: the `at` and `after` cells of every condition the effect raises, a deal's included, wait on the effect's base beneath the tail until the whole effect has resolved ([ADR 0021](0021-an-effect-resolves-in-full-before-its-consequences.md)). That is the second place `Effects.md`'s rule applies.
 
 ## Reads after the deferral are refused
 
@@ -32,7 +32,7 @@ The tail frame is Driven and completes under a latched ending, because it is man
 
 ## What it changes in the corpus
 
-**Dynamite Blast**'s deals after the first wait in its tail. **They're Getting Out 01107**'s act-3 bullet, *"Each investigator that has not resigned is defeated and suffers 1 physical trauma."*, resolves in printed order. If Roland holds Cover Up 01007, his defeat pushes an `Elimination` frame for its game-end Forced, so the physical trauma lands after that elimination, steps 1–6 included, and so after Cover Up's mental trauma.
+**They're Getting Out 01107**'s act-3 bullet, *"Each investigator that has not resigned is defeated and suffers 1 physical trauma."*, resolves in printed order. If Roland holds Cover Up 01007, his defeat pushes an `Elimination` frame for its game-end Forced, so the physical trauma lands after that elimination, steps 1–6 included, and so after Cover Up's mental trauma.
 
 **The Barrier 01109** reads its own writes and is unchanged. Its reverse is *"Reveal the Parlor. Put the set-aside Lita Chantler into play in the Parlor. Spawn the set-aside Ghoul Priest in the Hallway."* The reveal pushes nothing. Putting Lita, an asset, into play at a location logs `CardPutIntoPlayAtLocation` and pushes no frame at all. Only the Ghoul Priest's spawn can push one, an engagement tie, and it is the last call.
 
@@ -44,4 +44,4 @@ The tail frame is Driven and completes under a latched ending, because it is man
 
 **(C) Keep #1189's refusal.** It catches the bug, but it leaves two clocks. The next card that prints "take harm, then X" would have to be written in reverse order or split into two natives.
 
-*Folded: #1205, #151, #1309, #1486, #1699, #1704, #1705.*
+*Folded: #1205, #151, #1309, #1486, #1699, #1704, #1705, #1708.*

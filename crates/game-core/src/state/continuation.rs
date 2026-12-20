@@ -67,12 +67,12 @@ pub enum AttackLoopStage {
     PickOrder,
 }
 
-/// A computed damage/horror distribution for one source of harm.
+/// A computed damage/horror distribution for one investigator a deal hits.
 ///
-/// How much of the harm's damage and horror lands on the defending investigator
+/// How much of the harm's damage and horror lands on that investigator
 /// versus each soak-bearing asset. Built by the distribution, which asks for it in
-/// one prompt; placed simultaneously by `place_assignment`, per Rules Reference
-/// page 7's "Apply Damage/Horror" clause.
+/// one prompt; placed by `place_deal`, at once with everyone else's in the same
+/// deal, per Rules Reference page 7's "Apply Damage/Horror" clause.
 /// Lives here (not in `engine`) because the live one is owned by the
 /// [`Continuation::DealDamage`] frame that walks the two steps, and each of the
 /// two triggering conditions snapshots it into its own event
@@ -156,6 +156,75 @@ pub enum DamageSource {
     },
 }
 
+/// One deal of damage and/or horror: what deals it, everyone it hits, and what
+/// each is assigned.
+///
+/// One effect on many targets is one moment, so a deal carries every recipient
+/// (`glossary/Priority_of_Simultaneous_Resolution.md`): *"Once all necessary
+/// choices have been made, the effect resolves simultaneously upon all affected
+/// entities."* A deal to one investigator is the same thing with one recipient.
+/// The live one is owned by the [`Continuation::DealDamage`] frame, and each of
+/// its two triggering conditions snapshots it
+/// (`docs/adr/0009-damage-is-assigned-then-placed.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarmDeal {
+    /// What is dealing it: what the assign prompt names, and the scoping both
+    /// conditions carry.
+    pub source: DamageSource,
+    /// Each investigator dealt to, in player order, with their own assignment.
+    pub investigators: Vec<(InvestigatorId, Assignment)>,
+    /// Each enemy dealt to, with the damage it takes. An enemy has no assets, so
+    /// it has nothing to assign.
+    pub enemies: Vec<(EnemyId, u8)>,
+    /// The investigator credited with dealing it, who defeats any enemy it
+    /// defeats. `None` for a deal no investigator makes.
+    pub by: Option<InvestigatorId>,
+}
+
+impl HarmDeal {
+    /// A deal from `source` to `investigator` alone, assigned as `assignment`.
+    #[must_use]
+    pub fn to_one(
+        source: DamageSource,
+        investigator: InvestigatorId,
+        assignment: Assignment,
+    ) -> Self {
+        Self {
+            source,
+            investigators: vec![(investigator, assignment)],
+            enemies: Vec::new(),
+            by: None,
+        }
+    }
+
+    /// What `investigator` is assigned of this deal, or `None` if it doesn't hit
+    /// them.
+    #[must_use]
+    pub fn assignment(&self, investigator: InvestigatorId) -> Option<&Assignment> {
+        self.investigators
+            .iter()
+            .find(|(id, _)| *id == investigator)
+            .map(|(_, assignment)| assignment)
+    }
+
+    /// [`assignment`](Self::assignment), to change it.
+    pub fn assignment_mut(&mut self, investigator: InvestigatorId) -> Option<&mut Assignment> {
+        self.investigators
+            .iter_mut()
+            .find(|(id, _)| *id == investigator)
+            .map(|(_, assignment)| assignment)
+    }
+
+    /// The investigator this deal is dealt to, if it is dealt to exactly one.
+    #[must_use]
+    pub fn sole_investigator(&self) -> Option<InvestigatorId> {
+        match self.investigators.as_slice() {
+            [(investigator, _)] => Some(*investigator),
+            _ => None,
+        }
+    }
+}
+
 /// Where a [`Continuation::DealDamage`] frame stands in the Rules Reference's
 /// two-step procedure for dealing damage/horror.
 ///
@@ -170,15 +239,17 @@ pub enum DamageSource {
 /// `docs/adr/0009-damage-is-assigned-then-placed.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DealDamageStep {
-    /// Rules Reference step 1's determination: distribute the harm across
-    /// eligible soakers and the investigator (RR p.7). A kind no soaker can
-    /// take is the investigator's at once, and if that is all of it the cursor
-    /// moves on, so it always starts at the top. Otherwise this frame is the
-    /// top frame and **is** the prompt for all the rest, resumed by one
-    /// `Assign`.
+    /// Rules Reference step 1's determination: each investigator in turn
+    /// distributes their harm across themselves and their eligible soakers
+    /// (RR p.7). A kind no soaker can take is the investigator's at once, and if
+    /// that is all of theirs the next investigator follows unasked. Otherwise
+    /// this frame is the top frame and **is** their prompt for all the rest,
+    /// resumed by one `Assign`.
     Distribute {
-        /// What is still to assign: at the prompt, what it asks for.
-        remaining: HarmAmount,
+        /// The investigators who have still to assign, in player order, each
+        /// with what they have left to assign: the first is the one being
+        /// asked. Never empty: the last to assign moves the cursor on.
+        to_assign: Vec<(InvestigatorId, HarmAmount)>,
     },
     /// Emit [`DamageDealt`](crate::engine::TimingEvent::DamageDealt), whose
     /// resolve step emits [`DamagePlaced`](crate::engine::TimingEvent::DamagePlaced)
@@ -805,7 +876,7 @@ impl Continuation {
                 FrameActivity::Prompt,
                 ScenarioEndDisposition::Complete,
             ),
-            // A deal of damage is the assign prompt while it distributes; its
+            // A deal of damage is an assign prompt while it distributes; its
             // other steps are sequencing the loop dispatches on sight. Under way
             // either way: half of it is the placement, and abandoning it would
             // leave an assignment that never lands.
@@ -3100,7 +3171,7 @@ pub struct AttackLoopFrame {
 /// them (`glossary/Dealing_Damage_Horror.md`) with the
 /// [`step`](DealDamageStep) cursor `Distribute → Announce → Finish`.
 ///
-/// **This frame owns the live assignment**; each of the two conditions
+/// **This frame owns the live deal**; each of the two conditions
 /// snapshots it into its own event, so both events are true when emitted and
 /// there is no write-back protocol — `DamageDealt`'s resolve step simply
 /// re-reads this frame after `DamageDealt`'s `when` cell has had its chance to
@@ -3109,25 +3180,21 @@ pub struct AttackLoopFrame {
 /// See `docs/adr/0009-damage-is-assigned-then-placed.md`.
 ///
 /// Awaits input only at [`Distribute`](DealDamageStep::Distribute), where it
-/// is the top frame and *is* the assign prompt (resumed by
-/// `resume_damage_distribution`); at every other step the `drive` loop
-/// dispatches it the moment it is exposed.
+/// is the top frame and *is* one investigator's assign prompt at a time
+/// (resumed by `resume_damage_distribution`); at every other step the `drive`
+/// loop dispatches it the moment it is exposed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DealDamageFrame {
-    /// The investigator the harm is being dealt to.
-    pub investigator: InvestigatorId,
-    /// What is dealing it: what the assign prompt names, and the scoping both
-    /// conditions carry.
-    pub source: DamageSource,
+    /// The live deal. At `Distribute` an investigator still to assign holds only
+    /// what no asset can take. It is whole from `Announce` on, and has no
+    /// recipients left once it has been placed.
+    pub deal: HarmDeal,
     /// **Direct** harm: `Distribute` offers no asset the soak, so every point
     /// drains onto the investigator card with no prompt.
     /// `glossary/Direct_Damage_Direct_Horror.md`: *"that damage or horror must
     /// be assigned directly to the specified card, and cannot be assigned or
     /// re-assigned elsewhere."*
     pub direct: bool,
-    /// The live assignment: at `Distribute` only what no asset can take,
-    /// whole from `Announce` on, and empty once it has been placed.
-    pub assignment: Assignment,
     /// Where in the two-step procedure this deal stands.
     pub step: DealDamageStep,
 }
@@ -3199,7 +3266,7 @@ pub struct ScenarioEndFrame {
 /// `check_all_eliminated` has not run — so no `AllInvestigatorsEliminated` and no
 /// `ScenarioEnding` latch yet. Post-defeat bookkeeping must therefore key
 /// off `Status`, never off a zone having been drained;
-/// `combat::place_assignment`'s asset sweep is the one such caller today and
+/// `combat::place_deal`'s asset sweep is the one such caller today and
 /// does exactly that.
 ///
 /// Same shape, same conclusion as [`ScenarioEnd`](ScenarioEndFrame):

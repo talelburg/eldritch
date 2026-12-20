@@ -16,7 +16,7 @@ use crate::engine::dispatch::{
     act_agenda, campaign_log, cards, combat, elimination, encounter, engagement, hunters,
     placement, reveal, set_aside, skill_test,
 };
-use crate::engine::outcome::EngineOutcome;
+use crate::engine::outcome::{EngineOutcome, HarmAmount};
 use crate::engine::resolution_cx::ResolutionOp;
 use crate::engine::setup_cx::SetupOp;
 use crate::engine::{board, Cx};
@@ -37,6 +37,15 @@ pub enum NativeOp {
         investigator: InvestigatorId,
         damage: u8,
         horror: u8,
+        /// The native's own effect's [origin](crate::engine::EvalContext::origin).
+        origin: Option<EffectOrigin>,
+    },
+    /// [`NativeCx::deal_harm_to_each`](crate::engine::NativeCx::deal_harm_to_each).
+    DealHarmToEach {
+        investigators: Vec<(InvestigatorId, HarmAmount)>,
+        enemies: Vec<(EnemyId, u8)>,
+        /// The native's controller, whom the deal is credited to.
+        by: InvestigatorId,
         /// The native's own effect's [origin](crate::engine::EvalContext::origin).
         origin: Option<EffectOrigin>,
     },
@@ -156,6 +165,20 @@ impl NativeOp {
                     horror,
                     DamageSource::Effect { origin },
                     false,
+                );
+            }
+            Self::DealHarmToEach {
+                investigators,
+                enemies,
+                by,
+                origin,
+            } => {
+                return combat::deal_harm_to_each(
+                    cx,
+                    investigators,
+                    enemies,
+                    Some(by),
+                    DamageSource::Effect { origin },
                 );
             }
             Self::DefeatInvestigator { investigator } => {

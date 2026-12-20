@@ -9,7 +9,7 @@ use crate::state::{Continuation, DealDamageFrame, DealDamageStep, InvestigatorId
 use crate::test_support::options;
 
 /// Assert that `frame` is a deal of `damage` + `horror` to
-/// `investigator`, none of it assigned yet.
+/// `investigator` and nobody else, none of it assigned yet.
 ///
 /// That is a [`DealDamage`](Continuation::DealDamage) frame at its
 /// [`Distribute`](DealDamageStep::Distribute) step.
@@ -32,11 +32,11 @@ pub fn assert_deal(
         matches!(
             frame,
             Some(Continuation::DealDamage(DealDamageFrame {
-                investigator: dealt_to,
-                step: DealDamageStep::Distribute { remaining },
+                deal,
+                step: DealDamageStep::Distribute { to_assign },
                 ..
-            })) if *dealt_to == investigator
-                && *remaining == HarmAmount::new(damage, horror)
+            })) if deal.enemies.is_empty()
+                && *to_assign == [(investigator, HarmAmount::new(damage, horror))]
         ),
         "expected a DealDamage frame dealing {damage} damage + {horror} horror to \
          {investigator:?}, got {frame:?}",

@@ -9,21 +9,24 @@
 //! Chill: it enumerates the controller's location and its connections, offers
 //! them through [`resolve_grounded_choice`](engine::resolve_grounded_choice)
 //! (1 candidate → auto-target, 2+ → suspend for a pick), and on the pick deals
-//! 3 damage to every enemy
-//! ([`deal_damage_to_enemy`](NativeCx::deal_damage_to_enemy), which handles
-//! defeat → victory points / Roland's reaction) and every investigator
-//! ([`deal_harm`](NativeCx::deal_harm) — the controller included if they
-//! blast their own location) at the chosen location. Each investigator gets
-//! their own deal, with its own assign prompt, dealt in a forward loop and so
-//! resolving in ascending id order (ADR 0020).
+//! 3 damage to every enemy and every investigator (the controller included if
+//! they blast their own location) at the chosen location.
 //!
-//! # Native, not a typed fan-out — on purpose
+//! **It is one deal** ([`deal_harm_to_each`](NativeCx::deal_harm_to_each)), so
+//! it is one moment (ADR 0009): the investigators assign in player order, and
+//! nothing is placed on anyone, enemies included, until the last has. It is
+//! credited to the controller, so an enemy it defeats is one they defeated
+//! (Roland Banks 01001).
 //!
-//! Agendas 01105 and 01107 fan out over every investigator on the walking
-//! `Effect::ForEach`. This card stays native: the enemies one blast
-//! defeats are defeated simultaneously (official FAQ pair 145, which names
-//! Dynamite Blast), and the walk resolves its targets one after another.
-//! TODO(#1026): move onto a simultaneous `ForEach`.
+//! # Native, not a DSL effect — on purpose
+//!
+//! No other card in the corpus deals the same harm to enemies and investigators
+//! at once, and `docs/agents/standards.md` has the DSL wait for the second card
+//! that wants a pattern. **The next one that does moves both onto a shared DSL
+//! effect.** Two are known. Dynamite Blast 50002 prints this card's sentence, so
+//! it can share this native's function until then. The Way Out 03245 is the first
+//! with a different shape: *"Move each investigator and enemy that was at that
+//! location to a connecting location and deal 2 damage to each of them."*
 //!
 //! Suspending from an `OnPlay` event relies on the played event being discarded
 //! on *completion* (RR Appendix I step 4: the card is placed in discard
@@ -37,8 +40,8 @@ use card_dsl::dsl::{self, Ability};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
-use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
-use game_core::state::{EnemyId, GameState, InvestigatorId, LocationId};
+use game_core::engine::{self, EngineOutcome, Grounded, HarmAmount, NativeCx, OptionTarget};
+use game_core::state::{GameState, InvestigatorId, LocationId};
 
 /// `ArkhamDB` code for Dynamite Blast (original-Core printing).
 pub const CODE: CardCode = CardCode::from_static("01024");
@@ -88,7 +91,7 @@ fn dynamite_blast(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
         "Choose a location to blast",
         |id| OptionTarget::Location(*id),
     ) {
-        Grounded::Picked(loc) => blast_location(cx, controller, loc),
+        Grounded::Picked(loc) => blast_location(cx, loc),
         // Controller is between locations — no legal target.
         Grounded::Empty => EngineOutcome::Rejected {
             reason: "01024 blast: controller has no location to target".into(),
@@ -97,40 +100,20 @@ fn dynamite_blast(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     }
 }
 
-/// Deal [`DAMAGE`] to each enemy and each investigator at `loc`. Ids are
-/// snapshotted first (in `BTreeMap` order — deterministic for replay) because
-/// dealing damage can defeat enemies/investigators and mutate the maps mid-loop.
-/// Enemy damage is attributed to `controller` so a defeat counts as "you
-/// defeat" (victory points, Roland's reaction).
-fn blast_location(cx: &mut NativeCx, controller: InvestigatorId, loc: LocationId) -> EngineOutcome {
-    let enemies: Vec<EnemyId> = cx
+/// Deal [`DAMAGE`] to each enemy and each investigator at `loc`, in one deal.
+fn blast_location(cx: &mut NativeCx, loc: LocationId) -> EngineOutcome {
+    let investigators = engine::active_investigators_at(cx.state(), loc)
+        .into_iter()
+        .map(|id| (id, HarmAmount::new(DAMAGE, 0)))
+        .collect();
+    let enemies = cx
         .state()
         .enemies
         .iter()
         .filter(|(_, e)| e.current_location == Some(loc))
-        .map(|(id, _)| *id)
+        .map(|(id, _)| (*id, DAMAGE))
         .collect();
-    for enemy in enemies {
-        cx.deal_damage_to_enemy(enemy, DAMAGE, Some(controller));
-    }
-
-    let investigators: Vec<InvestigatorId> = cx
-        .state()
-        .investigators
-        .iter()
-        .filter(|(_, i)| i.current_location == Some(loc))
-        .map(|(id, _)| *id)
-        .collect();
-    // One deal per investigator, in ascending id order: the first deal is left
-    // pending, and each later one waits for the one before it to resolve (its
-    // assign prompt, both conditions, any reaction) (ADR 0020).
-    for inv in investigators {
-        let dealt = cx.deal_harm(inv, DAMAGE, 0);
-        if !matches!(dealt, EngineOutcome::Done) {
-            return dealt;
-        }
-    }
-    EngineOutcome::Done
+    cx.deal_harm_to_each(investigators, enemies)
 }
 
 #[cfg(test)]
@@ -167,25 +150,5 @@ mod tests {
             }
             other => panic!("expected a one-option blast suspend, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn blast_leaves_investigator_1s_deal_on_top_with_nothing_placed() {
-        // Two investigators at the lone location → auto-target. Investigator
-        // 1's deal of 3 damage is pushed on top; investigator 2's waits in the
-        // native's tail until that deal resolves. Nothing is placed yet.
-        let mut state = GameStateBuilder::new()
-            .with_registries(crate::TEST_REGISTRIES)
-            .with_seat(test_support::seat(1).at(HERE))
-            .with_seat(test_support::seat(2).at(HERE))
-            .with_location(test_support::location(HERE))
-            .build();
-        let ctx = EvalContext::for_controller(InvestigatorId(1));
-        let (out, _) = test_support::run_native(&mut state, &crate::REGISTRY, dynamite_blast, &ctx);
-        assert_eq!(out, EngineOutcome::Done);
-
-        test_support::assert_deal(state.continuations.top(), InvestigatorId(1), 3, 0);
-        assert_eq!(state.investigators[&InvestigatorId(1)].damage(), 0);
-        assert_eq!(state.investigators[&InvestigatorId(2)].damage(), 0);
     }
 }

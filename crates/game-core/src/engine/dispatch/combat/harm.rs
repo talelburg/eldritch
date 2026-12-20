@@ -12,13 +12,13 @@ use crate::card_registry::CardRegistry;
 use crate::engine::board;
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
-use crate::engine::dispatch::{choice, elimination, emit};
+use crate::engine::dispatch::{choice, combat, cursor, elimination, emit};
 use crate::engine::outcome::{EngineOutcome, HarmAmount, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
     Assignment, CardInPlay, CardInstanceId, DamageSource, DealDamageFrame, DealDamageStep,
-    EliminationCause, GameState, Investigator, InvestigatorId, Status,
+    EliminationCause, EnemyId, GameState, HarmDeal, Investigator, InvestigatorId, Status,
 };
 
 // `Assignment` (the computed damage/horror distribution) lives in
@@ -66,7 +66,7 @@ fn find_controlled_mut(
 /// deliberately *not* swept here: it lives in `investigator_card`, not
 /// `cards_in_play`, and its overflow consequence is *elimination*, not a
 /// discard. That defeat is resolved one step earlier — in
-/// [`place_assignment`] step 2, *before* this asset sweep — and the order
+/// [`place_deal`] step 3, *before* this asset sweep — and the order
 /// is load-bearing: elimination (RR p.10 step 1) removes every controlled
 /// card *from the game* (`removed_from_game`, no `CardDiscarded`), so an
 /// asset that co-overflows with the investigator card is already gone
@@ -131,32 +131,37 @@ pub(in crate::engine::dispatch) fn defeat_asset(cx: &mut Cx, inst: CardInstanceI
     );
 }
 
-/// Place a computed [`Assignment`] simultaneously, then defeat overflowed
-/// assets (RR p.7).
+/// Place a whole [`HarmDeal`] simultaneously, on every investigator, asset and
+/// enemy it hits, then defeat whoever is at their limit (RR p.7).
 ///
 /// Steps, in order:
-/// 1. Accumulate the soaked damage/horror onto each asset's
-///    `accumulated_*` fields.
-/// 2. Place the investigator card's share (the mandatory remainder — RR:
-///    "all damage/horror that cannot be assigned to an asset must be
-///    assigned to the investigator") via the numeric helpers, which write
-///    `investigator_card.accumulated_*` and emit [`Event::DamagePlacedOnInvestigator`] /
-///    [`Event::HorrorPlacedOnInvestigator`], then apply investigator defeat if either
+/// 1. Place every share, defeating nobody: each enemy's damage, then each
+///    investigator's [assignment](place_assignment).
+///    `glossary/Priority_of_Simultaneous_Resolution.md`: *"the effect resolves
+///    simultaneously upon all affected entities."*
+/// 2. Defeat each enemy at its health. This runs *before* any elimination, so an
+///    enemy the deal killed is gone before its investigator's elimination could
+///    free it to engage a survivor.
+/// 3. For each investigator, in player order: eliminate them if either stat
 ///    crossed (`accumulated >= max_health()/max_sanity()` — the same
 ///    `accumulated >= printed capacity` rule as an asset, but the
-///    consequence is *elimination*, not discard). Both stats land before
-///    the defeat check, per RR p.7. This runs *before* the asset sweep so
-///    elimination's step 1 (RR p.10: *"The cards he or she controls in play
-///    … are removed from the game."*) pre-empts any co-overflowing asset's
-///    discard (see [`defeat_overflowed_assets`]).
-/// 3. Defeat overflowed assets (`accumulated >= printed stat` →
-///    discard) — **skipped entirely if step 2 eliminated the investigator**,
-///    whose controlled cards elimination removes from the game (RR p.10 step 1).
+///    consequence is *elimination*, not discard). Otherwise defeat their
+///    overflowed assets (`accumulated >= printed stat` → discard). Elimination's
+///    step 1 (RR p.10: *"The cards he or she controls in play
+///    … are removed from the game."*) pre-empts a co-overflowing asset's
+///    discard (see [`defeat_overflowed_assets`]), so an eliminated
+///    investigator's assets are not swept.
 ///
-/// Step 3's skip is gated on [`Status`], not on `cards_in_play` having been
+/// Step 3's sweep is gated on [`Status`], not on `cards_in_play` having been
 /// drained: an elimination with a step-0 weakness game-end ability
 /// (Cover Up 01007) finishes on a continuation frame, so the zone is still
-/// populated when this returns.
+/// populated when it returns.
+///
+/// TODO(#1709): the defeats follow one after another here. They are one moment.
+///
+/// An enemy that is no longer in play is skipped: the deal named it before
+/// anyone assigned, and the prompts and `when` cells since could have removed
+/// it. No card does today.
 ///
 /// Announces nothing and returns nothing: by the time this runs, both conditions
 /// around it have been emitted — `DamageDealt` by the
@@ -167,12 +172,56 @@ pub(in crate::engine::dispatch) fn defeat_asset(cx: &mut Cx, inst: CardInstanceI
 /// `DamageDealt`'s `when` cell, which is what its ruling requires
 /// (`data/arkhamdb-faq/core/01021.md`: *"You can use Guard Dog's ability when you
 /// assign lethal damage/horror to it."*). See ADR 0009.
-pub(in crate::engine::dispatch) fn place_assignment(
+pub(in crate::engine::dispatch) fn place_deal(cx: &mut Cx, deal: &HarmDeal) {
+    // 1. Place everything.
+    let mut enemies_at_limit = Vec::new();
+    for &(enemy, amount) in &deal.enemies {
+        if cx.state.enemies.contains_key(&enemy) && combat::place_damage_on_enemy(cx, enemy, amount)
+        {
+            enemies_at_limit.push(enemy);
+        }
+    }
+    let defeats: Vec<(InvestigatorId, Option<EliminationCause>)> = deal
+        .investigators
+        .iter()
+        .map(|(investigator, assignment)| {
+            (
+                *investigator,
+                place_assignment(cx, *investigator, assignment),
+            )
+        })
+        .collect();
+
+    // 2. Defeat the enemies at their limit.
+    for enemy in enemies_at_limit {
+        combat::defeat_enemy(cx, enemy, deal.by);
+    }
+
+    // 3. Eliminate each investigator at theirs, or sweep their assets. A
+    // recipient the harm found already out of the game is neither.
+    for (investigator, cause) in defeats {
+        if let Some(cause) = cause {
+            elimination::apply_investigator_elimination(cx, investigator, cause);
+        } else if cx.state.investigators[&investigator].status == Status::Active {
+            defeat_overflowed_assets(cx, investigator);
+        }
+    }
+}
+
+/// Place one investigator's [`Assignment`]: the soaked damage/horror onto each
+/// asset's `accumulated_*` fields, and the investigator card's share (the
+/// mandatory remainder — RR: "all damage/horror that cannot be assigned to an
+/// asset must be assigned to the investigator") via the numeric helpers, which
+/// write `investigator_card.accumulated_*` and emit
+/// [`Event::DamagePlacedOnInvestigator`] / [`Event::HorrorPlacedOnInvestigator`].
+///
+/// Defeats nobody. Returns what the investigator is now to be eliminated by, if
+/// either stat crossed, for [`place_deal`] to do once the whole deal is placed.
+fn place_assignment(
     cx: &mut Cx,
     investigator: InvestigatorId,
     assignment: &Assignment,
-) {
-    // 1. Accumulate on assets (simultaneous placement).
+) -> Option<EliminationCause> {
     for (inst, dmg) in &assignment.asset_damage {
         if let Some(card) = find_controlled_mut(cx.state, investigator, *inst) {
             card.accumulated_damage = card.accumulated_damage.saturating_add(*dmg);
@@ -184,38 +233,18 @@ pub(in crate::engine::dispatch) fn place_assignment(
         }
     }
 
-    // 2. Place the investigator's share (both before any defeat check).
     let dmg_lethal = place_damage(cx, investigator, assignment.investigator_damage);
     let hor_lethal = place_horror(cx, investigator, assignment.investigator_horror);
-    if dmg_lethal || hor_lethal {
-        // `glossary/Campaign_Play.md`: an investigator defeated by both at once
-        // *"chooses which type of trauma to suffer"*. TODO(#1141): ask. Until
-        // then it counts as damage.
-        let cause = if dmg_lethal {
-            EliminationCause::Damage
-        } else {
-            EliminationCause::Horror
-        };
-        elimination::apply_investigator_elimination(cx, investigator, cause);
+    // `glossary/Campaign_Play.md`: an investigator defeated by both at once
+    // *"chooses which type of trauma to suffer"*. TODO(#1141): ask. Until
+    // then it counts as damage.
+    if dmg_lethal {
+        Some(EliminationCause::Damage)
+    } else if hor_lethal {
+        Some(EliminationCause::Horror)
+    } else {
+        None
     }
-
-    // An eliminated investigator's controlled assets are elimination's business,
-    // not the asset sweep's: RR p.10 step 1 removes them from the game, which
-    // pre-empts a co-overflowing asset's discard, and a card on its way out of
-    // play gets no soak reaction window. Gated on status rather than on
-    // `cards_in_play` having been drained because elimination may still be in
-    // progress here — see `Continuation::Elimination`.
-    let eliminated = cx
-        .state
-        .investigators
-        .get(&investigator)
-        .is_some_and(|inv| inv.status != Status::Active);
-    if eliminated {
-        return;
-    }
-
-    // 3. Defeat overflowed assets.
-    defeat_overflowed_assets(cx, investigator);
 }
 
 /// Place `amount` damage on the investigator card (GLOSSARY "Assign / Place")
@@ -225,8 +254,8 @@ pub(in crate::engine::dispatch) fn place_assignment(
 ///
 /// Does NOT flip [`Status`] or emit [`Event::InvestigatorEliminated`] —
 /// the caller composes the defeat step via [`apply_investigator_elimination`]
-/// when the return is `true`. This split exists so [`place_assignment`]
-/// can place damage AND horror on the investigator before either
+/// when the return is `true`. This split exists so [`place_deal`]
+/// can place damage AND horror on everyone it hits before any of it
 /// triggers defeat detection, matching the Rules Reference page 7
 /// "Apply Damage/Horror" clause: *"Any assigned damage/horror that
 /// has not been prevented is now placed on each card to which it has
@@ -311,8 +340,9 @@ pub(in crate::engine::dispatch) fn sanity_reached(
     inv.status == Status::Active && inv.horror() >= inv.max_sanity(cards)
 }
 
-/// Deal `damage` + `horror` to `investigator` from `source`: the one harm
-/// adapter, whatever kind of [`DamageSource`] deals it. It pushes the
+/// Deal `damage` + `horror` to `investigator` from `source`: the harm adapter
+/// for a deal to one investigator, whatever kind of [`DamageSource`] deals it
+/// ([`deal_harm_to_each`] is the one for a deal that hits several). It pushes the
 /// [`Continuation::DealDamage`] frame at its first step and returns `Done`,
 /// which hands the `drive` loop a frame it dispatches on sight.
 ///
@@ -344,16 +374,77 @@ pub(crate) fn deal_harm(
     source: DamageSource,
     direct: bool,
 ) -> EngineOutcome {
-    if damage == 0 && horror == 0 {
+    let harm = HarmAmount::new(damage, horror);
+    push_deal(cx, vec![(investigator, harm)], vec![], None, source, direct)
+}
+
+/// Deal harm to several investigators and enemies at one moment, from `source`:
+/// each investigator the damage and horror they are listed with, each enemy the
+/// damage. It is one deal, so the investigators assign in player order,
+/// whatever order they are listed in, and nothing is placed on anyone until the
+/// last has. `by` is who defeats any enemy it defeats.
+///
+/// `glossary/Priority_of_Simultaneous_Resolution.md`: *"If an effect affects
+/// multiple players simultaneously, but the players must individually make
+/// choices to resolve the effect, these choices are made in player order. Once
+/// all necessary choices have been made, the effect resolves simultaneously upon
+/// all affected entities."*
+///
+/// Otherwise as [`deal_harm`]: tail position, and a recipient dealt nothing is
+/// no recipient.
+#[must_use = "deal_harm_to_each only pushes the deal frame: return its outcome (ADR 0003)"]
+pub(crate) fn deal_harm_to_each(
+    cx: &mut Cx,
+    mut investigators: Vec<(InvestigatorId, HarmAmount)>,
+    enemies: Vec<(EnemyId, u8)>,
+    by: Option<InvestigatorId>,
+    source: DamageSource,
+) -> EngineOutcome {
+    let order = cursor::player_order(cx.state);
+    investigators.sort_by_key(|(id, _)| {
+        order
+            .iter()
+            .position(|seat| seat == id)
+            .unwrap_or(order.len())
+    });
+    push_deal(cx, investigators, enemies, by, source, false)
+}
+
+/// Push the [`Continuation::DealDamage`] frame both adapters deal through, or
+/// nothing if nobody is dealt anything. The investigators are asked in the order
+/// given.
+///
+/// [`Continuation::DealDamage`]: crate::state::Continuation::DealDamage
+fn push_deal(
+    cx: &mut Cx,
+    mut to_assign: Vec<(InvestigatorId, HarmAmount)>,
+    mut enemies: Vec<(EnemyId, u8)>,
+    by: Option<InvestigatorId>,
+    source: DamageSource,
+    direct: bool,
+) -> EngineOutcome {
+    to_assign.retain(|(_, harm)| !harm.is_zero());
+    enemies.retain(|(_, amount)| *amount > 0);
+    if to_assign.is_empty() && enemies.is_empty() {
         return EngineOutcome::Done;
     }
+    let investigators = to_assign
+        .iter()
+        .map(|(investigator, _)| (*investigator, Assignment::default()))
+        .collect();
     cx.state.continuations.push(DealDamageFrame {
-        investigator,
-        source,
+        deal: HarmDeal {
+            source,
+            investigators,
+            enemies,
+            by,
+        },
         direct,
-        assignment: Assignment::default(),
-        step: DealDamageStep::Distribute {
-            remaining: HarmAmount::new(damage, horror),
+        // Only enemies: nobody has anything to assign.
+        step: if to_assign.is_empty() {
+            DealDamageStep::Announce
+        } else {
+            DealDamageStep::Distribute { to_assign }
         },
     });
     EngineOutcome::Done
@@ -390,9 +481,10 @@ fn build_soakers(
 }
 
 // ---------------------------------------------------------------------------
-// Distribution: the investigator a deal is dealt to assigns all of it, across
+// Distribution: each investigator a deal hits assigns all of their harm, across
 // themselves and their assets, in one prompt (Rules Reference step 1 of
-// `glossary/Dealing_Damage_Horror.md`). Asked only if an asset can take some.
+// `glossary/Dealing_Damage_Horror.md`), one investigator after another. Asked
+// only if an asset of theirs can take some.
 // ---------------------------------------------------------------------------
 
 /// A card a deal can be assigned to: the investigator's own, or a controlled
@@ -462,27 +554,25 @@ fn credit(assignment: &mut Assignment, target: DistributionTarget, kind: HarmKin
     *share = share.saturating_add(amount);
 }
 
-/// What a `DealDamage` frame at [`DealDamageStep::Distribute`] asks: to assign
-/// what is left of the deal among the [`offered_targets`], each anchored to its
-/// card. The text names what is dealing the harm and gives the whole deal, what
-/// is already settled included. An effect with no origin has nothing to name, so
-/// its text gives the deal alone. One of the [prompt
+/// What a `DealDamage` frame at [`DealDamageStep::Distribute`] asks
+/// `investigator`, the first with anything still to assign: to assign `asked`
+/// among the [`offered_targets`], each anchored to its card. The text names what
+/// is dealing the harm and gives all that they are dealt, what is already settled
+/// included. An effect with no origin has nothing to name, so its text gives the
+/// amount alone. One of the [prompt
 /// table](crate::engine::dispatch::prompt::request)'s helpers.
-///
-/// # Panics
-///
-/// If `frame` is not at `Distribute`; the table asks only there.
 pub(in crate::engine::dispatch) fn distribution_request(
     state: &GameState,
     cards: &CardRegistry,
     frame: &DealDamageFrame,
+    investigator: InvestigatorId,
+    asked: HarmAmount,
 ) -> InputRequest {
-    let asked = still_to_assign(frame);
     let (targets, limits): (Vec<_>, Vec<_>) =
-        offered_targets(&build_soakers(state, cards, frame.investigator), asked)
+        offered_targets(&build_soakers(state, cards, investigator), asked)
             .into_iter()
             .unzip();
-    let me = state.investigators[&frame.investigator].card_anchor();
+    let me = state.investigators[&investigator].card_anchor();
     let options = choice::candidate_options(state, cards, &targets, |target| match target {
         DistributionTarget::Asset(instance) => OptionTarget::CardInstance(*instance),
         DistributionTarget::Investigator => me.clone(),
@@ -493,11 +583,15 @@ pub(in crate::engine::dispatch) fn distribution_request(
     .collect();
 
     let whole = |kind| {
-        u8::try_from(u32::from(asked.of(kind)) + frame.assignment.total(kind))
+        let settled = frame
+            .deal
+            .assignment(investigator)
+            .map_or(0, |assignment| assignment.total(kind));
+        u8::try_from(u32::from(asked.of(kind)) + settled)
             .expect("a deal's damage and horror each fit in the u8 it was dealt as")
     };
     let whole = HarmAmount::new(whole(HarmKind::Damage), whole(HarmKind::Horror));
-    let dealt_by = match &frame.source {
+    let dealt_by = match &frame.deal.source {
         DamageSource::EnemyAttack { enemy } => {
             Some(format!("{} attacks", state.enemies[enemy].name))
         }
@@ -517,21 +611,43 @@ pub(in crate::engine::dispatch) fn distribution_request(
     InputRequest::assign(text, options, asked)
 }
 
-/// What `frame`'s prompt asks to assign.
+/// Whose turn it is to assign at `frame`, and what they have left to.
 ///
 /// # Panics
 ///
-/// If `frame` is not at `Distribute`.
-fn still_to_assign(frame: &DealDamageFrame) -> HarmAmount {
-    let DealDamageStep::Distribute { remaining } = frame.step else {
-        unreachable!("still_to_assign: the DealDamage frame is not at Distribute: {frame:?}");
+/// If `frame` is not at `Distribute`, or nobody is left to assign there, which
+/// [`next_to_assign`] rules out.
+fn now_assigning(frame: &DealDamageFrame) -> (InvestigatorId, HarmAmount) {
+    let DealDamageStep::Distribute { to_assign } = &frame.step else {
+        unreachable!("now_assigning: the DealDamage frame is not at Distribute: {frame:?}");
     };
-    remaining
+    *to_assign
+        .first()
+        .unwrap_or_else(|| unreachable!("now_assigning: nobody is left to assign: {frame:?}"))
+}
+
+/// The investigator assigning at `frame` has assigned everything: it is the next
+/// one's turn, or, after the last, time to announce the deal.
+fn next_to_assign(frame: &mut DealDamageFrame) {
+    if let DealDamageStep::Distribute { to_assign } = &mut frame.step {
+        to_assign.remove(0);
+        if to_assign.is_empty() {
+            frame.step = DealDamageStep::Announce;
+        }
+    }
+}
+
+/// The live assignment of `investigator`, whom `frame` is asking to assign.
+fn assigning_mut(frame: &mut DealDamageFrame, investigator: InvestigatorId) -> &mut Assignment {
+    frame.deal.assignment_mut(investigator).unwrap_or_else(|| {
+        unreachable!("assigning_mut: {investigator:?} assigns, so the deal hits them")
+    })
 }
 
 /// Resume a distribution with the player's whole assignment: credit every share
-/// and advance the cursor to `Announce`. An answer [`check_shares`] refuses is
-/// rejected with nothing more assigned, and the frame stays at its prompt.
+/// and move on to the [next to assign](next_to_assign). An answer
+/// [`check_shares`] refuses is rejected with nothing more assigned, and the
+/// frame stays at its prompt.
 ///
 /// Only Rules Reference step 1 happens here. The two conditions and the
 /// placement are the frame's other steps, which the `drive` loop reaches when
@@ -551,15 +667,12 @@ fn resume_damage_distribution_owned(
     mut frame: DealDamageFrame,
     response: &InputResponse,
 ) -> Step<DealDamageFrame> {
-    let asked = still_to_assign(&frame);
+    let (investigator, asked) = now_assigning(&frame);
     let InputResponse::Assign { shares } = response else {
         let reason = format!("ResolveInput: assigning a deal expects Assign, got {response:?}");
         return Step::Reject(frame, reason.into());
     };
-    let offered = offered_targets(
-        &build_soakers(cx.state, cx.cards, frame.investigator),
-        asked,
-    );
+    let offered = offered_targets(&build_soakers(cx.state, cx.cards, investigator), asked);
     let targets = match check_shares(&offered, asked, shares) {
         Ok(targets) => targets,
         Err(reason) => return Step::Reject(frame, format!("ResolveInput: {reason}").into()),
@@ -567,12 +680,13 @@ fn resume_damage_distribution_owned(
     // The frame owns the live assignment, and each emit only snapshots it.
     // This and `Distribute` are its only writers until the placement, which
     // empties it (`emit::resolve_damage_placed`; ADR 0009).
+    let assignment = assigning_mut(&mut frame, investigator);
     for (target, share) in targets.into_iter().zip(shares) {
         for kind in HarmKind::ALL {
-            credit(&mut frame.assignment, target, kind, share.amount.of(kind));
+            credit(assignment, target, kind, share.amount.of(kind));
         }
     }
-    frame.step = DealDamageStep::Announce;
+    next_to_assign(&mut frame);
     Step::Keep(frame)
 }
 
@@ -625,20 +739,21 @@ fn check_shares(
 
 /// Dispatch the top [`Continuation::DealDamage`] frame one step — the `drive`
 /// loop's arm for it, which an answered [`resume_damage_distribution`] hands
-/// back to at `Announce`. All four bindings come off the frame, which is the
-/// only thing that knows them.
+/// back to. Everything comes off the frame, which is the only thing that knows
+/// it.
 ///
 /// The cursor is the Rules Reference's two steps plus the bookends that get it
 /// there and hand back (`glossary/Dealing_Damage_Horror.md`; ADR 0009):
 ///
-/// - `Distribute` — step 1's determination. A kind no asset can take goes to
-///   the investigator at once, and if that settles everything the cursor moves
-///   on, so it always starts at the top. Otherwise this frame *is* the one
-///   prompt for the rest of the deal.
+/// - `Distribute` — step 1's determination, one investigator at a time in
+///   player order. A kind no asset of theirs can take goes to the investigator at
+///   once, and if that settles all of theirs the next follows unasked.
+///   Otherwise this frame *is* their one prompt for the rest. After the last,
+///   the cursor moves on.
 /// - `Announce` — emit `DamageDealt`, whose `when` cell is the window the rules
 ///   put *between* the two steps and whose resolve step emits `DamagePlaced`
 ///   (`emit::resolve_damage_dealt`). That nested condition's resolve step
-///   places the assignment simultaneously, re-read from this frame, so what
+///   places the whole deal simultaneously, re-read from this frame, so what
 ///   lands is whatever `DamageDealt`'s `when` cell made of it.
 /// - `Finish` — the frame is spent.
 ///
@@ -653,31 +768,33 @@ pub(crate) fn drive_deal_damage(cx: &mut Cx) -> EngineOutcome {
 
 /// [`drive_deal_damage`] on the frame it was handed (ADR 0025).
 fn drive_deal_damage_owned(cx: &mut Cx, mut frame: DealDamageFrame) -> Step<DealDamageFrame> {
-    match frame.step {
-        DealDamageStep::Distribute { remaining } => {
+    match &frame.step {
+        DealDamageStep::Distribute { .. } => {
+            let (investigator, remaining) = now_assigning(&frame);
             // Direct harm *"cannot be assigned or re-assigned elsewhere"*: with
             // no soaker, all of it goes to the investigator card and nothing is
             // asked.
             let soakers = if frame.direct {
                 Vec::new()
             } else {
-                build_soakers(cx.state, cx.cards, frame.investigator)
+                build_soakers(cx.state, cx.cards, investigator)
             };
-            let remaining = settle_uncontested(&soakers, remaining, &mut frame.assignment);
-            if remaining.is_zero() {
-                frame.step = DealDamageStep::Announce;
+            let assignment = assigning_mut(&mut frame, investigator);
+            let left = settle_uncontested(&soakers, remaining, assignment);
+            if left.is_zero() {
+                next_to_assign(&mut frame);
                 return Step::Keep(frame);
             }
-            frame.step = DealDamageStep::Distribute { remaining };
+            if let DealDamageStep::Distribute { to_assign } = &mut frame.step {
+                to_assign[0].1 = left;
+            }
             Step::Suspend(frame)
         }
         DealDamageStep::Announce => {
             emit::queue_event(
                 cx,
                 &TimingEvent::DamageDealt {
-                    source: frame.source.clone(),
-                    investigator: frame.investigator,
-                    assignment: frame.assignment.clone(),
+                    deal: frame.deal.clone(),
                 },
             );
             frame.step = DealDamageStep::Finish;

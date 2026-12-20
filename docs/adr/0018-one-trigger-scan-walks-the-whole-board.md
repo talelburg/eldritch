@@ -24,7 +24,7 @@ A forced hit is one candidate, and it is not filtered by reachability. ADR 0010:
 - any other **uncontrolled** card — a location, an enemy, an attachment on either → the condition's **subject**, falling back to the lead when there is none;
 - a card in **hand** → the investigator holding it.
 
-The subject is `TimingEvent::subject`, another exhaustive match: the investigator who entered, left, was attacked, tested, discovered, was dealt harm, ended their turn or was eliminated, and `by` for an enemy defeat. Phase boundaries, advances and the round's and game's end have none. The rule reproduces every binding the per-point arms made. It also reaches cards they never did: a location's *"after an enemy is defeated"* binds the investigator who defeated it.
+The subject is `TimingEvent::subject`, another exhaustive match: the investigator who entered, left, was attacked, tested, discovered, was dealt harm, ended their turn or was eliminated, and `by` for an enemy defeat. Phase boundaries, advances and the round's and game's end have none, and neither does a deal of harm that hits several investigators or only enemies ([ADR 0009](0009-damage-is-assigned-then-placed.md)). The rule reproduces every binding the per-point arms made. It also reaches cards they never did: a location's *"after an enemy is defeated"* binds the investigator who defeated it.
 
 ## Reactions are filtered by reachability; forced abilities are not
 
@@ -63,4 +63,4 @@ Each caller filters the walk to what it needs:
 
 ---
 
-*Folded: #975, #983, #1046, #1112, #1151, #1186.*
+*Folded: #975, #983, #1046, #1112, #1151, #1186, #1708.*

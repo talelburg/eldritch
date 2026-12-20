@@ -4,7 +4,7 @@
 use game_core::engine::EngineOutcome;
 use game_core::state::{
     Assignment, CardInstanceId, Continuation, DamageSource, DealDamageFrame, DealDamageStep,
-    GameState, InvestigatorId,
+    GameState, HarmDeal, InvestigatorId,
 };
 use game_core::test_support;
 use web_sys::Element;
@@ -63,10 +63,12 @@ pub(crate) fn dealing(
 ) -> GameState {
     let deals = deals.into_iter().map(|(investigator, assignment)| {
         Continuation::DealDamage(DealDamageFrame {
-            investigator,
-            source: DamageSource::Effect { origin: None },
+            deal: HarmDeal::to_one(
+                DamageSource::Effect { origin: None },
+                investigator,
+                assignment,
+            ),
             direct: false,
-            assignment,
             step: DealDamageStep::Finish,
         })
     });

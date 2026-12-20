@@ -90,9 +90,11 @@ fn assignment_damaging(inst: CardInstanceId) -> Assignment {
 fn soak_event_matches_only_the_self_soak_pattern() {
     let controller = InvestigatorId(1);
     let soak = TimingEvent::DamageDealt {
-        source: DamageSource::EnemyAttack { enemy: EnemyId(1) },
-        investigator: controller,
-        assignment: assignment_damaging(CardInstanceId(7)),
+        deal: HarmDeal::to_one(
+            DamageSource::EnemyAttack { enemy: EnemyId(1) },
+            controller,
+            assignment_damaging(CardInstanceId(7)),
+        ),
     };
     // The soak-self pattern matches the soak event.
     assert!(trigger_matches(
@@ -111,9 +113,7 @@ fn soak_event_matches_only_the_self_soak_pattern() {
         },
     ] {
         let other_harm = TimingEvent::DamageDealt {
-            source,
-            investigator: controller,
-            assignment: assignment_damaging(CardInstanceId(7)),
+            deal: HarmDeal::to_one(source, controller, assignment_damaging(CardInstanceId(7))),
         };
         assert!(
             !trigger_matches(

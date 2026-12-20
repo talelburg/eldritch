@@ -64,7 +64,7 @@ pub(in crate::engine::dispatch) fn drive_retaliate(
 /// list in [`EnemyId`] order (`BTreeMap` iteration is sorted), then
 /// delegate to [`drive_attack_loop`] — which owns the per-attacker
 /// steps (early-break-on-defeat,
-/// [`place_assignment`](crate::engine::dispatch::combat::harm::place_assignment),
+/// [`place_deal`](crate::engine::dispatch::combat::harm::place_deal),
 /// exhaust) and the soak-window suspend/resume contract.
 ///
 /// **Attack order:** player-chosen. With 2+ ready engaged enemies

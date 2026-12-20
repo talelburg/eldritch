@@ -20,10 +20,10 @@ pub(super) use attack::{
     order_pick_request, resolve_attacks_for_investigator, resume_attack_order_pick,
 };
 pub(super) use harm::{
-    asset_overflowed, defeat_asset, distribution_request, place_assignment,
-    resume_damage_distribution, sanity_reached,
+    asset_overflowed, defeat_asset, distribution_request, place_deal, resume_damage_distribution,
+    sanity_reached,
 };
-pub(crate) use harm::{deal_harm, drive_deal_damage};
+pub(crate) use harm::{deal_harm, deal_harm_to_each, drive_deal_damage};
 
 /// The scope of enemies a Fight (basic action or designated **Fight** ability)
 /// may target: any enemy *at your location*. Per RR you choose an enemy at your
@@ -116,15 +116,25 @@ pub(crate) fn deal_damage_to_enemy(
     damage_enemy(cx, enemy_id, amount, by);
 }
 
-/// Apply `amount` damage to an enemy. If the new damage reaches or
-/// exceeds `max_health`, emit `EnemyDefeated` and remove the enemy
-/// from `state.enemies`. `by` attributes the defeat for
+/// Apply `amount` damage to an enemy, then [defeat it](defeat_enemy) if that
+/// reaches its health. `by` attributes the defeat for
 /// trigger-window consumers (e.g. Roland's reaction). Used by Fight
-/// today and by card effects via [`deal_damage_to_enemy`].
+/// today and by card effects via [`deal_damage_to_enemy`]. A deal that hits
+/// others too takes the two halves apart, so everything is placed before
+/// anything is defeated (`harm::place_deal`).
 pub(super) fn damage_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8, by: Option<InvestigatorId>) {
+    if place_damage_on_enemy(cx, enemy_id, amount) {
+        defeat_enemy(cx, enemy_id, by);
+    }
+}
+
+/// Place `amount` damage on an enemy and emit [`Event::EnemyDamaged`]. Returns
+/// whether its damage has reached its health, so that it is to be defeated,
+/// which is the caller's to do.
+fn place_damage_on_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8) -> bool {
     let enemy = cx.state.enemies.get_mut(&enemy_id).unwrap_or_else(|| {
         unreachable!(
-            "damage_enemy: enemy {enemy_id:?} is not in state.enemies; \
+            "place_damage_on_enemy: enemy {enemy_id:?} is not in state.enemies; \
              this is a state-corruption invariant violation"
         )
     });
@@ -135,57 +145,69 @@ pub(super) fn damage_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8, by: Optio
         amount,
         new_damage,
     });
-    if new_damage >= enemy.max_health {
-        let defeated_code = enemy.code.clone(); // capture before the enemy is removed
-        let defeated_victory = enemy.victory; // ditto
-        cx.events.push(Event::EnemyDefeated {
+    new_damage >= enemy.max_health
+}
+
+/// Defeat an enemy: emit `EnemyDefeated` and remove it from `state.enemies`.
+/// `by` is the investigator who defeated it, if any.
+fn defeat_enemy(cx: &mut Cx, enemy_id: EnemyId, by: Option<InvestigatorId>) {
+    let enemy = cx.state.enemies.get(&enemy_id).unwrap_or_else(|| {
+        unreachable!(
+            "defeat_enemy: enemy {enemy_id:?} is not in state.enemies; \
+             this is a state-corruption invariant violation"
+        )
+    });
+    let defeated_code = enemy.code.clone(); // capture before the enemy is removed
+    let defeated_victory = enemy.victory; // ditto
+    cx.events.push(Event::EnemyDefeated {
+        enemy: enemy_id,
+        by,
+    });
+    // The defeated enemy leaves play after `EnemyDefeated`, so its disposal
+    // event follows it. `glossary/Defeat.md`: *"that enemy is defeated and
+    // placed on the encounter discard pile (or on its owner's discard pile
+    // if it is a weakness)"* — which is the exit's owner rule: an encounter
+    // enemy is the encounter deck's, and a weakness enemy such as Silver
+    // Twilight Acolyte 01102 is its bearer's (`glossary/Weakness.md`). Its
+    // attachments are discarded with it, each by its own owner
+    // (`glossary/Leaves_Play.md`).
+    //
+    // A Victory enemy goes to the victory display *instead*:
+    // `glossary/Victory_Display_Victory_Points.md`, *"As a victory point
+    // enemy is defeated, place the card in the victory display instead of
+    // in the discard pile."*
+    //
+    // The router refuses only a card instance that cannot leave play, never
+    // an enemy, so the exit's answer carries nothing to act on here.
+    let _left = if let Some(victory) = defeated_victory.filter(|v| *v > 0) {
+        board::place_in_victory_display(cx, enemy_id, victory)
+    } else {
+        board::discard_from_play(cx, enemy_id)
+    };
+    // Enemy defeated: dispatch the timing point through the unified
+    // chokepoint. `queue_event` queues the after-defeat
+    // reaction window (Roland 01001) and the forced act objectives (act 3's
+    // advance-on-Ghoul-Priest-defeat) as frames for the `drive` loop.
+    //
+    // This is a **tail-position emit** even though it doesn't look like one
+    // (ADR 0003). In a fight the caller is a skill-test follow-up step, and
+    // `apply_follow_up_step` pre-advances the `SkillTest` cursor *before* the
+    // follow-up pushes anything, while `advance` yields whenever the
+    // `SkillTest` is no longer the top frame. So the queued frames resolve
+    // first and the test resumes at the already-advanced cursor afterwards —
+    // no post-emit work runs here. This helper's other callers
+    // (`deal_damage_to_enemy` and `place_deal`) have their own
+    // frames, and the loop drives what was queued. A deal's placement goes
+    // on to the rest of its defeats first, which are part of what the
+    // queued cells come after.
+    emit::queue_event(
+        cx,
+        &TimingEvent::EnemyDefeated {
             enemy: enemy_id,
             by,
-        });
-        // The defeated enemy leaves play after `EnemyDefeated`, so its disposal
-        // event follows it. `glossary/Defeat.md`: *"that enemy is defeated and
-        // placed on the encounter discard pile (or on its owner's discard pile
-        // if it is a weakness)"* — which is the exit's owner rule: an encounter
-        // enemy is the encounter deck's, and a weakness enemy such as Silver
-        // Twilight Acolyte 01102 is its bearer's (`glossary/Weakness.md`). Its
-        // attachments are discarded with it, each by its own owner
-        // (`glossary/Leaves_Play.md`).
-        //
-        // A Victory enemy goes to the victory display *instead*:
-        // `glossary/Victory_Display_Victory_Points.md`, *"As a victory point
-        // enemy is defeated, place the card in the victory display instead of
-        // in the discard pile."*
-        //
-        // The router refuses only a card instance that cannot leave play, never
-        // an enemy, so the exit's answer carries nothing to act on here.
-        let _left = if let Some(victory) = defeated_victory.filter(|v| *v > 0) {
-            board::place_in_victory_display(cx, enemy_id, victory)
-        } else {
-            board::discard_from_play(cx, enemy_id)
-        };
-        // Enemy defeated: dispatch the timing point through the unified
-        // chokepoint. `queue_event` queues the after-defeat
-        // reaction window (Roland 01001) and the forced act objectives (act 3's
-        // advance-on-Ghoul-Priest-defeat) as frames for the `drive` loop.
-        //
-        // This is a **tail-position emit** even though it doesn't look like one
-        // (ADR 0003): the caller is a skill-test follow-up step, and
-        // `apply_follow_up_step` pre-advances the `SkillTest` cursor *before* the
-        // follow-up pushes anything, while `advance` yields whenever the
-        // `SkillTest` is no longer the top frame. So the queued frames resolve
-        // first and the test resumes at the already-advanced cursor afterwards —
-        // no post-emit work runs here. This helper's callers
-        // (`deal_damage_to_enemy` and `fight::after_test`) have their own
-        // frames, and the loop drives what was queued.
-        emit::queue_event(
-            cx,
-            &TimingEvent::EnemyDefeated {
-                enemy: enemy_id,
-                by,
-                code: defeated_code,
-            },
-        );
-    }
+            code: defeated_code,
+        },
+    );
 }
 
 #[cfg(test)]

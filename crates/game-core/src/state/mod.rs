@@ -44,7 +44,7 @@ pub use continuation::{
     EffectBaseFrame, EffectFrame, EffectPrompt, EliminationFrame, EliminationStep, EmitEventFrame,
     EmitStep, EncounterCardFrame, EncounterDisposition, EncounterDrawFrame, EnemyAttackSource,
     EnemyPhaseFrame, EnemyResume, EngagementTieFrame, FastWindowFrame, FastWindowKind, Frame,
-    FrameActivity, FrameProfile, HandDiscardCostFrame, HandSizeDiscard, HunterChoice,
+    FrameActivity, FrameProfile, HandDiscardCostFrame, HandSizeDiscard, HarmDeal, HunterChoice,
     InFlightSkillTest, InvestigationPhaseFrame, InvestigationResume, InvestigatorTurnFrame,
     MoveEnterFrame, MulliganFrame, MythosPhaseFrame, MythosResume, NativeTailFrame, PendingResults,
     PhaseStep, PlayFromHandFrame, PlayerDrawFrame, ResolutionCandidate, ResolvedTest,
