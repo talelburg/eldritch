@@ -126,7 +126,8 @@ async fn serve(dev_auth: bool) -> Result<(), Box<dyn Error>> {
 
     let providers = identity_providers(&config);
     let state =
-        AppState::new_with_dist(pool, server::REGISTRIES, config.dist_dir).with_dev_auth(dev_auth);
+        AppState::new_with_dist(pool, server::REGISTRIES, server::CAMPAIGNS, config.dist_dir)
+            .with_dev_auth(dev_auth);
     // An origin with no provider configured still turns the socket's Origin
     // check on.
     let state = match &config.public_origin {

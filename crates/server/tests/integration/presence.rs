@@ -128,7 +128,7 @@ async fn when_sams_socket_goes_silent_tal_is_sent_presence_without_sam() {
 #[tokio::test]
 async fn sam_with_two_sockets_stays_online_when_one_closes() {
     let mut members = started_by_tal_and_sam().await;
-    let mut sam_again = common::connect_as(members.addr, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_again = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
     let _ = recv_hello_online(&mut sam_again).await;
 
     close_and_drain(sam_again).await;
@@ -144,7 +144,7 @@ async fn when_sam_reconnects_tal_is_sent_presence_with_sam_and_sams_hello_names_
     close_and_drain(members.sam_ws).await;
     let _ = recv_presence(&mut tal_ws).await;
 
-    let mut sam_ws = common::connect_as(members.addr, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_ws = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
 
     let both = BTreeSet::from([members.tal, members.sam]);
     assert_eq!(recv_presence(&mut tal_ws).await, both);
@@ -166,7 +166,7 @@ async fn with_sam_offline_tals_answer_to_rolands_mulligan_is_applied_and_broadca
     let _ = recv_presence(&mut tal_ws).await;
     // A second socket of Tal's, which sends nothing: an `Applied` reaching it
     // was broadcast, not replied.
-    let mut observer = common::connect(members.addr, &members.game_id).await;
+    let mut observer = common::connect(members.addr, &members.campaign_id).await;
     let _ = recv_hello_online(&mut observer).await;
 
     // Roland is investigator 2, Tal's.

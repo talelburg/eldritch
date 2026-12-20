@@ -24,6 +24,7 @@ async fn app_with_fixture_dist() -> Router {
     server::app(AppState::new_with_dist(
         pool,
         server::REGISTRIES,
+        server::CAMPAIGNS,
         FIXTURE_DIST.into(),
     ))
 }
@@ -70,10 +71,30 @@ async fn unknown_route_falls_back_to_index_html() {
     );
 }
 
-/// A game's link is `/games/{id}`: `POST /games` is routed, and a `GET` of a
-/// game's address falls through to the client, which reads the id.
+/// A campaign's link is `/campaigns/{id}`: `DELETE /campaigns/{id}` is
+/// routed, and a `GET` of a campaign's address falls through to the client,
+/// which reads the id.
 #[tokio::test]
-async fn a_games_link_serves_index_html() {
+async fn a_campaigns_link_serves_index_html() {
+    let app = app_with_fixture_dist().await;
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/campaigns/0b6f3f9e-2d1c-4c55-9d7e-3f6a1f2b8c4d")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(body_string(response).await.contains("eldritch-test-bundle"));
+}
+
+/// An old game's address, `/games/{id}`, is routed nowhere: a `GET` of it
+/// falls through to the client, which opens the home page.
+#[tokio::test]
+async fn an_old_games_address_serves_index_html() {
     let app = app_with_fixture_dist().await;
     let response = app
         .oneshot(

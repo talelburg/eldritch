@@ -1,6 +1,5 @@
-//! A **lobby**: a game with a scenario, a creator and a link, and nothing
-//! seated yet (ADR 0024). Every signed-in account that opens its link becomes
-//! a member.
+//! A **lobby**: a campaign with a creator and a link, and nothing seated yet
+//! (ADR 0026). Every signed-in account that opens its link becomes a member.
 //!
 //! [`Lobby`] holds the lobby's rules and does no I/O, as
 //! [`LiveGame`](crate::live::LiveGame) does for a started game: the server's

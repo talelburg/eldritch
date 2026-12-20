@@ -1,5 +1,5 @@
 //! A stored game whose replay panics is an unresumable game (ADR 0022): the
-//! load fails at the answer that panics, its rows are kept, "Your games"
+//! load fails at the answer that panics, its rows are kept, "Your campaigns"
 //! lists it with where it stopped, and its creator can delete it.
 //!
 //! The deploy that broke it is simulated with a probe card: its play runs a
@@ -106,7 +106,7 @@ async fn probe_played(pool: &SqlitePool, game_id: &str) {
     common::answer(pool, &mut session, InputResponse::PickSingle(play))
         .await
         .expect("the probe's play is accepted");
-    sqlx::query("INSERT INTO game_members (game_id, account_id) VALUES (?, ?)")
+    sqlx::query("INSERT INTO campaign_members (campaign_id, account_id) VALUES (?, ?)")
         .bind(game_id)
         .bind(tester.0)
         .execute(pool)
@@ -152,7 +152,7 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
     let state = |game_id: &str| {
         listing
             .iter()
-            .find(|entry| entry.game_id.as_str() == game_id)
+            .find(|entry| entry.campaign_id.as_str() == game_id)
             .unwrap_or_else(|| panic!("{game_id} is listed: {listing:?}"))
             .state
             .clone()
@@ -175,7 +175,7 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
 
     let cookie = common::sign_in_over_http(addr, TEST_ACCOUNT).await;
     let deleted = common::send_with_cookie(
-        common::http().delete(format!("http://{addr}/games/broken")),
+        common::http().delete(format!("http://{addr}/campaigns/broken")),
         Some(&cookie),
     )
     .await;
@@ -185,7 +185,7 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
     assert_eq!(
         listing
             .iter()
-            .map(|entry| entry.game_id.as_str())
+            .map(|entry| entry.campaign_id.as_str())
             .collect::<Vec<_>>(),
         ["intact"]
     );

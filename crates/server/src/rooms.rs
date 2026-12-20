@@ -1,5 +1,6 @@
-//! The room registry: the server's map of live games' rooms, each loaded once
-//! per game id through a [`Loader`] and evicted once idle for [`IDLE_GRACE`].
+//! The room registry: the server's map of campaigns' rooms, each loaded once
+//! per campaign id through a [`Loader`] and evicted once idle for
+//! [`IDLE_GRACE`].
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -7,7 +8,7 @@ use std::panic;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use protocol::GameId;
+use protocol::CampaignId;
 use tokio::runtime::Handle;
 use tokio::sync::OnceCell;
 use tokio::task::AbortHandle;
@@ -15,19 +16,19 @@ use tokio::{task, time};
 
 use crate::session::SessionError;
 
-/// How the registry loads a game's room: an async read of what is stored, then
+/// How the registry loads a campaign's room: an async read of what is stored, then
 /// a sync rebuild of the room from it, which the registry runs on a blocking
 /// thread.
 pub(crate) trait Loader: Send + Sync + 'static {
-    /// What [`Loader::read`] fetched for a game.
+    /// What [`Loader::read`] fetched for a campaign.
     type Stored: Send + 'static;
-    /// A loaded game's room.
+    /// A loaded campaign's room.
     type Room: Send + Sync + 'static;
 
-    /// Fetch what is stored for `game_id`, or `None` if no such game exists.
+    /// Fetch what is stored for `campaign_id`, or `None` if no such campaign exists.
     fn read(
         &self,
-        game_id: &GameId,
+        campaign_id: &CampaignId,
     ) -> impl Future<Output = Result<Option<Self::Stored>, SessionError>> + Send;
 
     /// Rebuild the room from what [`Loader::read`] fetched. Runs on a blocking
@@ -44,9 +45,9 @@ pub(crate) trait Loader: Send + Sync + 'static {
 /// Why [`RoomRegistry::get_or_load`] returned no room.
 #[derive(Debug, Clone)]
 pub(crate) enum LoadFailure {
-    /// No game with that id exists.
+    /// No campaign with that id exists.
     NotFound,
-    /// The game exists and failed to load, for this reason.
+    /// The campaign exists and failed to load, for this reason.
     Failed(Arc<SessionError>),
 }
 
@@ -55,10 +56,10 @@ pub(crate) enum LoadFailure {
 /// loading it again.
 pub(crate) const IDLE_GRACE: Duration = Duration::from_mins(10);
 
-/// What one game's load came to: its room, or why there is none.
+/// What one campaign's load came to: its room, or why there is none.
 type Loaded<R> = Result<Arc<R>, LoadFailure>;
 
-/// One game's entry in the map: a cell its first get fills with the load's
+/// One campaign's entry in the map: a cell its first get fills with the load's
 /// result, which every get waiting on it then shares.
 struct Entry<R> {
     loaded: OnceCell<Loaded<R>>,
@@ -72,7 +73,7 @@ impl<R> Entry<R> {
     }
 }
 
-/// One game's place in the map: its entry and the connections counted on it.
+/// One campaign's place in the map: its entry and the connections counted on it.
 struct Slot<R> {
     entry: Arc<Entry<R>>,
     /// The connections registered and not yet left.
@@ -101,23 +102,23 @@ impl<R> Slot<R> {
     }
 }
 
-/// The map from each game to its slot, shared by the registry, its
+/// The map from each campaign to its slot, shared by the registry, its
 /// connections and their idle timers.
-type Map<R> = Arc<Mutex<HashMap<GameId, Slot<R>>>>;
+type Map<R> = Arc<Mutex<HashMap<CampaignId, Slot<R>>>>;
 
 /// `map`, locked. A panic while it was held left no half-made change, since
 /// every change is one insert, remove or count, so a poisoned lock is taken as
 /// it stands.
-fn lock<R>(map: &Map<R>) -> MutexGuard<'_, HashMap<GameId, Slot<R>>> {
+fn lock<R>(map: &Map<R>) -> MutexGuard<'_, HashMap<CampaignId, Slot<R>>> {
     map.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Where one entry sits: the map, the game it is under, and the entry. A
-/// later get may have put another entry under the same game, so every change
+/// Where one entry sits: the map, the campaign it is under, and the entry. A
+/// later get may have put another entry under the same campaign, so every change
 /// made through a `Place` first checks that the map still holds this one.
 struct Place<R> {
     rooms: Map<R>,
-    game_id: GameId,
+    campaign_id: CampaignId,
     entry: Arc<Entry<R>>,
 }
 
@@ -125,7 +126,7 @@ impl<R> Clone for Place<R> {
     fn clone(&self) -> Self {
         Self {
             rooms: Arc::clone(&self.rooms),
-            game_id: self.game_id.clone(),
+            campaign_id: self.campaign_id.clone(),
             entry: Arc::clone(&self.entry),
         }
     }
@@ -133,9 +134,9 @@ impl<R> Clone for Place<R> {
 
 impl<R> Place<R> {
     /// This entry's slot in `rooms`, the map locked, if it is still there.
-    fn slot<'m>(&self, rooms: &'m mut HashMap<GameId, Slot<R>>) -> Option<&'m mut Slot<R>> {
+    fn slot<'m>(&self, rooms: &'m mut HashMap<CampaignId, Slot<R>>) -> Option<&'m mut Slot<R>> {
         rooms
-            .get_mut(&self.game_id)
+            .get_mut(&self.campaign_id)
             .filter(|slot| Arc::ptr_eq(&slot.entry, &self.entry))
     }
 
@@ -144,29 +145,29 @@ impl<R> Place<R> {
     fn remove_if(&self, evict: impl FnOnce(&Slot<R>) -> bool) {
         let mut rooms = lock(&self.rooms);
         if self.slot(&mut rooms).is_some_and(|slot| evict(slot)) {
-            rooms.remove(&self.game_id);
+            rooms.remove(&self.campaign_id);
         }
     }
 }
 
-/// The live games' rooms, keyed by [`GameId`]. It is the only code that
+/// The campaigns' rooms, keyed by [`CampaignId`]. It is the only code that
 /// touches the map.
 ///
 /// The map's lock is held only to look an entry up, insert, remove or count
 /// one, never across an await, so a load holds up only the gets of its own
-/// game. What stays in the map:
+/// campaign. What stays in the map:
 ///
 /// - a room, loaded or loading, until it has had no connection for
 ///   [`IDLE_GRACE`];
 /// - a failure the loader calls permanent ([`Loader::is_permanent`]), until
 ///   the process restarts, so a later get returns it without reading or
 ///   rebuilding again;
-/// - nothing for a missing game or any other failure, so the next get loads
+/// - nothing for a missing campaign or any other failure, so the next get loads
 ///   again.
 ///
 /// A get registers its connection under the same lock an idle timer evicts
 /// under, so a get racing the timer either registers first, which keeps the
-/// room, or finds the game gone and loads it afresh.
+/// room, or finds the campaign gone and loads it afresh.
 pub(crate) struct RoomRegistry<L: Loader> {
     loader: Arc<L>,
     rooms: Map<L::Room>,
@@ -181,7 +182,7 @@ impl<L: Loader> RoomRegistry<L> {
         }
     }
 
-    /// A connection to the room for `game_id`, loading it if no get has yet.
+    /// A connection to the room for `campaign_id`, loading it if no get has yet.
     /// Gets of one id that arrive while it loads wait for that load and share
     /// its result.
     ///
@@ -196,13 +197,13 @@ impl<L: Loader> RoomRegistry<L> {
     ///
     /// # Errors
     ///
-    /// [`LoadFailure::NotFound`] if no such game exists, or
+    /// [`LoadFailure::NotFound`] if no such campaign exists, or
     /// [`LoadFailure::Failed`] with the error the load failed with.
     pub(crate) async fn get_or_load(
         &self,
-        game_id: &GameId,
+        campaign_id: &CampaignId,
     ) -> Result<Connection<L::Room>, LoadFailure> {
-        let registration = self.register(game_id);
+        let registration = self.register(campaign_id);
         let place = &registration.0;
         let room = place
             .entry
@@ -216,13 +217,13 @@ impl<L: Loader> RoomRegistry<L> {
         })
     }
 
-    /// Delete `game_id`, which has no room to delete it under, through
-    /// `delete`, holding the game's place in the map while `delete` runs: a
+    /// Delete `campaign_id`, which has no room to delete it under, through
+    /// `delete`, holding the campaign's place in the map while `delete` runs: a
     /// get that arrives meanwhile waits for it. If `delete` deletes the
-    /// game's rows, those gets, and every later one, find no game. If it
-    /// fails, the game is loaded again, and they get what that load gets.
+    /// campaign's rows, those gets, and every later one, find no campaign. If it
+    /// fails, the campaign is loaded again, and they get what that load gets.
     ///
-    /// Whatever the map held for the game, a cached failure included, is
+    /// Whatever the map held for the campaign, a cached failure included, is
     /// replaced. A get that started its load first runs it to the end; the
     /// delete then replaces what it loaded.
     ///
@@ -231,12 +232,12 @@ impl<L: Loader> RoomRegistry<L> {
     /// The error `delete` failed with.
     pub(crate) async fn delete_with<E>(
         &self,
-        game_id: &GameId,
+        campaign_id: &CampaignId,
         delete: impl Future<Output = Result<(), E>>,
     ) -> Result<(), E> {
         let mut delete = Some(delete);
         loop {
-            let registration = self.register_afresh(game_id);
+            let registration = self.register_afresh(campaign_id);
             let place = &registration.0;
             let mut deleted = None;
             let (delete, deleted_out) = (&mut delete, &mut deleted);
@@ -263,47 +264,49 @@ impl<L: Loader> RoomRegistry<L> {
         }
     }
 
-    /// Take `game_id`'s entry out of the map, whatever it holds: a room, or a
-    /// cached failure. The next get loads the game afresh. For a game whose
-    /// rows were deleted, that load finds no game.
+    /// Take `campaign_id`'s entry out of the map, whatever it holds: a room, or a
+    /// cached failure. The next get loads the campaign afresh. For a campaign whose
+    /// rows were deleted, that load finds no campaign.
     ///
     /// A connection still holding the forgotten room keeps it until it
     /// drops, and its leaving then changes nothing in the map.
-    pub(crate) fn forget(&self, game_id: &GameId) {
-        if let Some(slot) = lock(&self.rooms).remove(game_id) {
+    pub(crate) fn forget(&self, campaign_id: &CampaignId) {
+        if let Some(slot) = lock(&self.rooms).remove(campaign_id) {
             if let Some(timer) = slot.idle_timer {
                 timer.abort();
             }
         }
     }
 
-    /// Count a connection on `game_id`'s entry, putting one in the map if
+    /// Count a connection on `campaign_id`'s entry, putting one in the map if
     /// there is none, and abort the entry's idle timer.
-    fn register(&self, game_id: &GameId) -> Registration<L::Room> {
+    fn register(&self, campaign_id: &CampaignId) -> Registration<L::Room> {
         let mut rooms = lock(&self.rooms);
-        let slot = rooms.entry(game_id.clone()).or_insert_with(Slot::unloaded);
-        Self::count_on(&self.rooms, game_id, slot)
+        let slot = rooms
+            .entry(campaign_id.clone())
+            .or_insert_with(Slot::unloaded);
+        Self::count_on(&self.rooms, campaign_id, slot)
     }
 
-    /// Put a new, unloaded entry in the map for `game_id` in place of
+    /// Put a new, unloaded entry in the map for `campaign_id` in place of
     /// whatever it held, and count a connection on it.
-    fn register_afresh(&self, game_id: &GameId) -> Registration<L::Room> {
+    fn register_afresh(&self, campaign_id: &CampaignId) -> Registration<L::Room> {
         let mut rooms = lock(&self.rooms);
         if let Some(timer) = rooms
-            .insert(game_id.clone(), Slot::unloaded())
+            .insert(campaign_id.clone(), Slot::unloaded())
             .and_then(|replaced| replaced.idle_timer)
         {
             timer.abort();
         }
-        let slot = rooms.get_mut(game_id).expect("inserted above");
-        Self::count_on(&self.rooms, game_id, slot)
+        let slot = rooms.get_mut(campaign_id).expect("inserted above");
+        Self::count_on(&self.rooms, campaign_id, slot)
     }
 
-    /// Count a connection on `slot`, `game_id`'s in `rooms`, and abort its
+    /// Count a connection on `slot`, `campaign_id`'s in `rooms`, and abort its
     /// idle timer.
     fn count_on(
         rooms: &Map<L::Room>,
-        game_id: &GameId,
+        campaign_id: &CampaignId,
         slot: &mut Slot<L::Room>,
     ) -> Registration<L::Room> {
         slot.connections += 1;
@@ -313,16 +316,16 @@ impl<L: Loader> RoomRegistry<L> {
         }
         Registration(Place {
             rooms: Arc::clone(rooms),
-            game_id: game_id.clone(),
+            campaign_id: campaign_id.clone(),
             entry: Arc::clone(&slot.entry),
         })
     }
 
-    /// Load the game at `place` into its entry: the load's result, which the
+    /// Load the campaign at `place` into its entry: the load's result, which the
     /// entry keeps only if it is a room or a failure the loader calls
     /// permanent. Any other result takes the entry out of the map.
     async fn load_into(&self, place: &Place<L::Room>) -> Loaded<L::Room> {
-        let loaded = self.load(&place.game_id).await;
+        let loaded = self.load(&place.campaign_id).await;
         let kept = match &loaded {
             Ok(_) => true,
             Err(LoadFailure::NotFound) => false,
@@ -334,9 +337,9 @@ impl<L: Loader> RoomRegistry<L> {
         loaded
     }
 
-    /// Read `game_id`, then rebuild its room on a blocking thread.
-    async fn load(&self, game_id: &GameId) -> Loaded<L::Room> {
-        let stored = match self.loader.read(game_id).await {
+    /// Read `campaign_id`, then rebuild its room on a blocking thread.
+    async fn load(&self, campaign_id: &CampaignId) -> Loaded<L::Room> {
+        let stored = match self.loader.read(campaign_id).await {
             Ok(Some(stored)) => stored,
             Ok(None) => return Err(LoadFailure::NotFound),
             Err(err) => return Err(LoadFailure::Failed(Arc::new(err))),
@@ -371,7 +374,7 @@ impl<R: Send + Sync + 'static> Connection<R> {
     }
 }
 
-/// One connection counted on a game's entry, from its get until it drops.
+/// One connection counted on a campaign's entry, from its get until it drops.
 struct Registration<R: Send + Sync + 'static>(Place<R>);
 
 impl<R: Send + Sync + 'static> Drop for Registration<R> {
@@ -412,6 +415,8 @@ mod tests {
     use std::sync::mpsc;
 
     use tokio::sync::{watch, Notify};
+
+    use protocol::GameId;
 
     use super::*;
     use crate::session::UnresumableReason;
@@ -481,36 +486,36 @@ mod tests {
 
     /// A room a [`TestLoader`] rebuilt, naming its game.
     #[derive(Debug)]
-    struct TestRoom(GameId);
+    struct TestRoom(CampaignId);
 
     /// A [`Loader`] over a fixed set of [`TestGame`]s. An id it doesn't hold
     /// panics, so every test names the games it gets.
     #[derive(Default)]
     struct TestLoader {
-        games: HashMap<GameId, Arc<TestGame>>,
+        games: HashMap<CampaignId, Arc<TestGame>>,
     }
 
     impl TestLoader {
         /// Serve `game` as `id`; the test keeps its own handle to read the
         /// game's run counts.
         fn with(mut self, id: &str, game: &Arc<TestGame>) -> Self {
-            self.games.insert(GameId::new(id), Arc::clone(game));
+            self.games.insert(CampaignId::new(id), Arc::clone(game));
             self
         }
 
-        fn game(&self, game_id: &GameId) -> &TestGame {
+        fn game(&self, campaign_id: &CampaignId) -> &TestGame {
             self.games
-                .get(game_id)
-                .unwrap_or_else(|| panic!("the test loader holds no {game_id:?}"))
+                .get(campaign_id)
+                .unwrap_or_else(|| panic!("the test loader holds no {campaign_id:?}"))
         }
     }
 
     impl Loader for TestLoader {
-        type Stored = GameId;
+        type Stored = CampaignId;
         type Room = TestRoom;
 
-        async fn read(&self, game_id: &GameId) -> Result<Option<GameId>, SessionError> {
-            let game = self.game(game_id);
+        async fn read(&self, campaign_id: &CampaignId) -> Result<Option<CampaignId>, SessionError> {
+            let game = self.game(campaign_id);
             game.reads.fetch_add(1, Ordering::SeqCst);
             if let Some(gate) = &game.read_gate {
                 gate.clone()
@@ -522,14 +527,14 @@ mod tests {
                 return Ok(None);
             }
             match game.read {
-                Read::Found => Ok(Some(game_id.clone())),
+                Read::Found => Ok(Some(campaign_id.clone())),
                 Read::Missing => Ok(None),
                 Read::Fails => Err(SessionError::Db(sqlx::Error::PoolTimedOut)),
             }
         }
 
-        fn rebuild(&self, game_id: GameId) -> Result<TestRoom, SessionError> {
-            let game = self.game(&game_id);
+        fn rebuild(&self, campaign_id: CampaignId) -> Result<TestRoom, SessionError> {
+            let game = self.game(&campaign_id);
             game.rebuilds.fetch_add(1, Ordering::SeqCst);
             game.rebuild_started.notify_one();
             if let Some(gate) = &game.rebuild_gate {
@@ -539,9 +544,9 @@ mod tests {
                     .expect("gate sender held");
             }
             match game.rebuild {
-                Rebuild::Room => Ok(TestRoom(game_id)),
+                Rebuild::Room => Ok(TestRoom(campaign_id)),
                 Rebuild::Unresumable => Err(SessionError::Unresumable {
-                    game_id,
+                    game_id: GameId::new(campaign_id.as_str()),
                     reason: Box::new(UnresumableReason::Version { found: 0 }),
                 }),
             }
@@ -553,9 +558,9 @@ mod tests {
     }
 
     /// A registry serving `game` as its one game, and that game's id.
-    fn registry_for(game: &Arc<TestGame>) -> (RoomRegistry<TestLoader>, GameId) {
+    fn registry_for(game: &Arc<TestGame>) -> (RoomRegistry<TestLoader>, CampaignId) {
         let registry = RoomRegistry::new(TestLoader::default().with("g", game));
-        (registry, GameId::new("g"))
+        (registry, CampaignId::new("g"))
     }
 
     /// How many times `game`'s read and rebuild ran.
@@ -654,7 +659,7 @@ mod tests {
         let (a, b) = (Arc::new(a), Arc::new(TestGame::loads()));
         let registry = RoomRegistry::new(TestLoader::default().with("a", &a).with("b", &b));
 
-        let (a_id, b_id) = (GameId::new("a"), GameId::new("b"));
+        let (a_id, b_id) = (CampaignId::new("a"), CampaignId::new("b"));
 
         let (a_room, ()) = tokio::join!(registry.get_or_load(&a_id), async {
             let b_room = registry.get_or_load(&b_id).await;

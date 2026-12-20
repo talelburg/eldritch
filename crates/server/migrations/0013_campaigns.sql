@@ -1,0 +1,81 @@
+-- A link opens a campaign, not a game (ADR 0026). The campaign is stored in
+-- its own rows: which campaign it is, its creator, its members and its
+-- investigators, all of which outlive Start. Start creates a game under it,
+-- with an id of its own.
+--
+-- Nothing is converted. Every started game is deleted, with its actions and
+-- its assignment, and so is every lobby, with its picks and its members.
+-- Accounts and sessions stay. Rows go before the rows they reference, since
+-- the foreign keys are enforced.
+
+DELETE FROM actions;
+DELETE FROM game_assignments;
+DROP TABLE games;
+DROP TABLE lobby_picks;
+DROP TABLE lobbies;
+DROP TABLE game_members;
+
+CREATE TABLE campaigns (
+    campaign_id  TEXT PRIMARY KEY,
+    -- Which campaign is played: the `id` of one the server knows, such as
+    -- 'night-of-the-zealot'. A load that finds one this build doesn't know
+    -- fails.
+    campaign     TEXT NOT NULL,
+    creator      INTEGER NOT NULL REFERENCES accounts (account_id),
+    -- The lead investigator's card code: one of the campaign's investigators,
+    -- or NULL while it has none.
+    lead         TEXT,
+    -- The game being played, or NULL in the lobby. A game is the current one
+    -- from the Start that created it.
+    current_game TEXT REFERENCES games (game_id),
+    -- unix millis. The campaign's last activity until a game is started.
+    created_at   INTEGER NOT NULL
+);
+
+-- Every account that has opened the campaign's link, in the order they joined
+-- (rowid).
+
+CREATE TABLE campaign_members (
+    campaign_id TEXT NOT NULL REFERENCES campaigns (campaign_id),
+    account_id  INTEGER NOT NULL REFERENCES accounts (account_id),
+    PRIMARY KEY (campaign_id, account_id)
+);
+
+-- The campaign's investigators, one row each. The campaign and investigator
+-- are unique together, which backstops the lobby's own "already taken"
+-- refusal (Appendix III step 1: "Each player chooses a different
+-- investigator"). `account_id` is the member who took it. `position` is its
+-- place in the seating, from 0. `weakness` is how its default deck meets "1
+-- random basic weakness": 'fixed' (a new investigator's) or 'random'.
+
+CREATE TABLE campaign_investigators (
+    campaign_id  TEXT NOT NULL REFERENCES campaigns (campaign_id),
+    investigator TEXT NOT NULL,
+    account_id   INTEGER NOT NULL REFERENCES accounts (account_id),
+    weakness     TEXT NOT NULL DEFAULT 'fixed',
+    position     INTEGER NOT NULL,
+    UNIQUE (campaign_id, investigator)
+);
+
+-- A game is created at Start under its campaign, whose creator it no longer
+-- stores. Otherwise as 0012 made it.
+
+CREATE TABLE games (
+    game_id           TEXT PRIMARY KEY,
+    campaign_id       TEXT NOT NULL REFERENCES campaigns (campaign_id),
+    -- Bumped whenever the shape of the creation inputs or of a log entry
+    -- changes. Only the current version loads.
+    format_version    INTEGER NOT NULL,
+    -- protocol::build_id() of the build that created the game. Diagnostic
+    -- only: a build mismatch alone never refuses a load.
+    created_build     TEXT NOT NULL,
+    -- JSON of the creation inputs. Read it in Rust, never with json_extract:
+    -- the seed in it is a u64, and SQLite gives one past i64 as a REAL.
+    inputs            TEXT NOT NULL,
+    -- The setup fingerprint's two parts, each JSON of card codes and counts:
+    -- what Start decided, and what the scenario's setup decided, which the
+    -- answer that finishes setup stores. NULL until then.
+    start_fingerprint TEXT NOT NULL,
+    setup_fingerprint TEXT,
+    created_at        INTEGER NOT NULL -- unix millis
+);

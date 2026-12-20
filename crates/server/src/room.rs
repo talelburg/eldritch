@@ -1,8 +1,8 @@
-//! A game's room: the one place its connections meet. Behind one mutex, so
-//! changes to it apply one at a time, it holds the game in whichever form it
-//! is in, a lobby or a live game, and how many live connections each account
-//! has attached, which is who is online. It also holds the broadcast channel
-//! every connection to it subscribes to.
+//! A campaign's room: the one place its connections meet. Behind one mutex,
+//! so changes to it apply one at a time, it holds the campaign's lobby or its
+//! current game, and how many live connections each account has attached,
+//! which is who is online. It also holds the broadcast channel every
+//! connection to it subscribes to.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -12,17 +12,17 @@ use game_core::state::investigator::InvestigatorId;
 use protocol::live::{Committed, LiveGame};
 use protocol::lobby::{Lobby, LobbyRefusal, LobbyView, Member};
 use protocol::{
-    AccountId, GameId, Refusal, ServerMessage, CLOSE_GAME_DELETED, CLOSE_NO_LONGER_A_MEMBER,
+    AccountId, CampaignId, Refusal, ServerMessage, CLOSE_GAME_DELETED, CLOSE_NO_LONGER_A_MEMBER,
 };
-use scenarios::night_of_the_zealot;
+use scenarios::campaign::Campaign;
 use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
 
 use crate::session::{GameSession, NewGame, ReassignError, SessionError};
-use crate::{lobby, store};
+use crate::{campaign, id};
 
-/// Per-game broadcast buffer depth. Generous for the low message rate
+/// Per-campaign broadcast buffer depth. Generous for the low message rate
 /// of a single scenario. A slow connection that overruns it gets a
 /// `Lagged` rather than blocking the game, and [`GameRoom::resync`]s:
 /// it is sent a fresh `Hello` or `Lobby` and continues on a new
@@ -30,11 +30,13 @@ use crate::{lobby, store};
 /// events it missed.
 pub(crate) const BROADCAST_CAPACITY: usize = 256;
 
-/// A loaded game's room.
+/// A loaded campaign's room.
 pub(crate) struct GameRoom {
-    game_id: GameId,
-    /// The game and who is connected to it, behind a mutex so changes
-    /// serialize across connections.
+    campaign_id: CampaignId,
+    /// Which campaign is played: what Start takes the campaign record from.
+    campaign: Campaign,
+    /// The lobby or the current game, and who is connected to it, behind a
+    /// mutex so changes serialize across connections.
     pub(crate) state: Mutex<RoomState>,
     /// What the room broadcasts. Each event is sent once, shared: every
     /// connection builds the message for its own account from it.
@@ -94,14 +96,14 @@ impl RoomState {
     }
 }
 
-/// The game a room holds.
+/// What a room holds of its campaign.
 pub(crate) enum RoomGame {
-    /// Still in its lobby.
+    /// The campaign's lobby.
     Lobby(Lobby),
-    /// Started. Boxed: a live game dwarfs a lobby.
+    /// Its current game. Boxed: a live game dwarfs a lobby.
     Live(Box<GameSession>),
     /// Deleted by its creator, its rows gone. A connection that got the room
-    /// before the delete evicted it is refused, as one to a game that
+    /// before the delete evicted it is refused, as one to a campaign that
     /// doesn't exist.
     Deleted,
 }
@@ -140,14 +142,14 @@ pub(crate) enum RoomEvent {
         /// The lobby without it.
         view: Arc<LobbyView>,
     },
-    /// The creator deleted the game. Every connection closes.
+    /// The creator deleted the campaign. Every connection closes.
     Deleted,
 }
 
 /// Why [`GameRoom::attach`] attached no connection.
 #[derive(Debug)]
 pub(crate) enum AttachError {
-    /// The game was deleted while the connection was getting its room.
+    /// The campaign was deleted while the connection was getting its room.
     Deleted,
     /// Storing the membership failed.
     Db(sqlx::Error),
@@ -156,9 +158,9 @@ pub(crate) enum AttachError {
 /// Why [`GameRoom::delete`] deleted nothing.
 #[derive(Debug)]
 pub(crate) enum DeleteError {
-    /// The account asking isn't the game's creator.
+    /// The account asking isn't the campaign's creator.
     NotCreator,
-    /// The game was already deleted.
+    /// The campaign was already deleted.
     Deleted,
     /// Deleting its rows failed.
     Db(sqlx::Error),
@@ -195,13 +197,13 @@ pub(crate) struct Close {
 }
 
 impl Close {
-    /// The game was deleted: what [`RoomEvent::Deleted`] closes with.
+    /// The campaign was deleted: what [`RoomEvent::Deleted`] closes with.
     pub(crate) const GAME_DELETED: Self = Self {
         code: CLOSE_GAME_DELETED,
         reason: "game deleted",
     };
 
-    /// The connection's account is no longer a member of the game: what
+    /// The connection's account is no longer a member of the campaign: what
     /// [`RoomEvent::Departed`] closes the departed account's connections with.
     pub(crate) const NO_LONGER_A_MEMBER: Self = Self {
         code: CLOSE_NO_LONGER_A_MEMBER,
@@ -210,12 +212,13 @@ impl Close {
 }
 
 impl GameRoom {
-    /// A room for `game` under `game_id`, storing in `db`, which starts a
-    /// lobby against `registries` and holds up to `capacity` broadcast events
-    /// a connection hasn't received yet ([`BROADCAST_CAPACITY`] in
-    /// production).
+    /// A room for the campaign `campaign_id`, a campaign of `campaign`,
+    /// holding `game`, storing in `db`, which starts a lobby against
+    /// `registries` and holds up to `capacity` broadcast events a connection
+    /// hasn't received yet ([`BROADCAST_CAPACITY`] in production).
     pub(crate) fn new(
-        game_id: GameId,
+        campaign_id: CampaignId,
+        campaign: Campaign,
         game: RoomGame,
         db: SqlitePool,
         registries: Registries,
@@ -223,7 +226,8 @@ impl GameRoom {
     ) -> Self {
         let (tx, _rx) = broadcast::channel(capacity);
         Self {
-            game_id,
+            campaign_id,
+            campaign,
             state: Mutex::new(RoomState::new(game)),
             tx,
             db,
@@ -232,7 +236,7 @@ impl GameRoom {
     }
 
     /// Attach a connection signed in as `member`: make it a member of the
-    /// game if it isn't one, subscribe it, and build its first message.
+    /// campaign if it isn't one, subscribe it, and build its first message.
     ///
     /// All of it happens under the room's lock, which every change also
     /// broadcasts under, so every event the subscription receives is one the
@@ -258,7 +262,7 @@ impl GameRoom {
         if matches!(state.game, RoomGame::Deleted) {
             return Err(AttachError::Deleted);
         }
-        let joined = lobby::add_member(&self.db, &self.game_id, account)
+        let joined = campaign::add_member(&self.db, &self.campaign_id, account)
             .await
             .map_err(AttachError::Db)?;
         let came_online = state.connect(account);
@@ -398,7 +402,7 @@ impl GameRoom {
         let view = changed.view();
         self.store_lobby(&view, departing).await.map_err(|error| {
             tracing::error!(
-                game_id = self.game_id.as_str(),
+                campaign_id = self.campaign_id.as_str(),
                 %error,
                 "refusing a lobby change: it couldn't be stored",
             );
@@ -425,17 +429,18 @@ impl GameRoom {
         departing: Option<AccountId>,
     ) -> Result<(), sqlx::Error> {
         let mut tx = self.db.begin().await?;
-        lobby::save_picks(&mut tx, &self.game_id, view).await?;
+        campaign::save_picks(&mut tx, &self.campaign_id, view).await?;
         if let Some(account) = departing {
-            lobby::remove_member(&mut tx, &self.game_id, account).await?;
+            campaign::remove_member(&mut tx, &self.campaign_id, account).await?;
         }
         tx.commit().await
     }
 
-    /// Start the room's lobby as `account` asks: seat its picks, store the
-    /// game under the lobby's id and delete the lobby, in one transaction,
-    /// then switch the room to the live game in place and broadcast it, so
-    /// every connection is sent its `Hello` (ADR 0024).
+    /// Start the room's lobby as `account` asks: seat its picks as a game
+    /// with an id of its own, store it under the campaign and make it the
+    /// campaign's current game, in one transaction, then switch the room to
+    /// the live game in place and broadcast it, so every connection is sent
+    /// its `Hello` (ADR 0026). The campaign's investigators and members stay.
     ///
     /// A Start refused, by the lobby or by the engine, or that couldn't be
     /// stored changes nothing: the lobby stays as it was, in the room and in
@@ -453,36 +458,30 @@ impl GameRoom {
             return Err(LobbyRefusal::Started);
         };
         let start = lobby.start(account)?;
-        // Every game starts a new campaign. TODO(#1663): pass the record the
-        // campaign's last scenario left.
-        let record = night_of_the_zealot::CAMPAIGN.new_standard_record();
-        let new_game = GameSession::set_up(
-            self.registries,
-            self.game_id.clone(),
-            account,
-            start,
-            record,
-        )
-        .map_err(|error| match error {
-            SessionError::Seating(reason) => LobbyRefusal::Seating(reason),
-            error => {
-                tracing::error!(
-                    game_id = self.game_id.as_str(),
-                    %error,
-                    "refusing a start: the game couldn't be set up",
-                );
-                LobbyRefusal::Failed
-            }
-        })?;
+        // TODO(#1722): pass the record Begin campaign stored.
+        let record = self.campaign.new_standard_record();
+        let new_game = GameSession::set_up(self.registries, id::random_game_id(), start, record)
+            .map_err(|error| match error {
+                SessionError::Seating(reason) => LobbyRefusal::Seating(reason),
+                error => {
+                    tracing::error!(
+                        campaign_id = self.campaign_id.as_str(),
+                        %error,
+                        "refusing a start: the game couldn't be set up",
+                    );
+                    LobbyRefusal::Failed
+                }
+            })?;
         self.store_start(&new_game).await.map_err(|error| {
             tracing::error!(
-                game_id = self.game_id.as_str(),
+                campaign_id = self.campaign_id.as_str(),
+                game_id = new_game.game_id().as_str(),
                 %error,
                 "refusing a start: the started game couldn't be stored",
             );
             LobbyRefusal::Failed
         })?;
-        let session = new_game.into_session(self.db.clone(), lobby.view().members);
+        let session = new_game.into_session(self.db.clone(), lobby.creator(), lobby.view().members);
         let live = Arc::new(session.live().clone());
         state.game = RoomGame::Live(Box::new(session));
         // Every account the lobby counted online is online in the started
@@ -524,7 +523,8 @@ impl GameRoom {
                     ReassignError::Refused(reason) => Refusal::Reassign(reason),
                     ReassignError::Session(error) => {
                         tracing::error!(
-                            game_id = self.game_id.as_str(),
+                            campaign_id = self.campaign_id.as_str(),
+                            game_id = session.game_id.as_str(),
                             %error,
                             "refusing a reassignment: it couldn't be stored",
                         );
@@ -537,8 +537,9 @@ impl GameRoom {
         Ok(())
     }
 
-    /// Delete the room's game, lobby or started, as `account` asks: delete
-    /// every row stored under it in one transaction, mark the room deleted
+    /// Delete the room's campaign, in its lobby or with a game, as `account`
+    /// asks: delete every row stored under it in one transaction, mark the
+    /// room deleted
     /// and broadcast [`RoomEvent::Deleted`], which closes every connection.
     /// The caller then evicts the room from the registry. Only the creator
     /// may; a refused delete, or one that couldn't be stored, changes
@@ -559,7 +560,7 @@ impl GameRoom {
         if account != creator {
             return Err(DeleteError::NotCreator);
         }
-        store::delete_game(&self.db, &self.game_id)
+        campaign::delete(&self.db, &self.campaign_id)
             .await
             .map_err(DeleteError::Db)?;
         state.game = RoomGame::Deleted;
@@ -569,11 +570,12 @@ impl GameRoom {
         Ok(())
     }
 
-    /// Store `new_game` and delete the lobby it starts, in one transaction.
+    /// Store `new_game` under the campaign and make it the campaign's current
+    /// game, in one transaction.
     async fn store_start(&self, new_game: &NewGame) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
-        new_game.store(&mut tx).await?;
-        lobby::delete(&mut tx, &self.game_id).await?;
+        new_game.store(&mut tx, &self.campaign_id).await?;
+        campaign::set_current_game(&mut tx, &self.campaign_id, new_game.game_id()).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -592,7 +594,7 @@ pub(crate) fn lobby_message(you: AccountId, view: LobbyView, joined: bool) -> Se
 #[cfg(test)]
 mod tests {
     use cards::impls::roland_banks;
-    use game_core::scenario::ScenarioId;
+    use scenarios::night_of_the_zealot;
     use sqlx::sqlite::SqlitePoolOptions;
     use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
@@ -635,18 +637,19 @@ mod tests {
         let db = memory_pool().await;
         let tal = add_account(&db, "Tal").await;
         let sam = add_account(&db, "Sam").await;
-        let game_id = GameId::new("tals-lobby");
-        let scenario_id = ScenarioId::new("the-gathering");
-        lobby::create(&db, &game_id, &scenario_id, tal.account, 0)
+        let campaign_id = CampaignId::new("tals-campaign");
+        let notz = night_of_the_zealot::CAMPAIGN;
+        campaign::create(&db, &campaign_id, &notz, tal.account, 0)
             .await
-            .expect("store the lobby");
-        lobby::add_member(&db, &game_id, sam.account)
+            .expect("store the campaign");
+        campaign::add_member(&db, &campaign_id, sam.account)
             .await
             .expect("store Sam's membership");
         let (tal_id, sam_id) = (tal.account, sam.account);
+        let scenario_id = campaign::first_scenario(&notz);
         let game = RoomGame::Lobby(Lobby::new(scenario_id, tal_id, vec![tal, sam]));
         TalsLobby {
-            room: GameRoom::new(game_id, game, db, crate::REGISTRIES, 1),
+            room: GameRoom::new(campaign_id, notz, game, db, crate::REGISTRIES, 1),
             tal: tal_id,
             sam: sam_id,
         }
@@ -699,7 +702,7 @@ mod tests {
         // Sam's row was stored before the resync, so this shows only that no
         // row is added. That the resync stores nothing is guaranteed by
         // `resync` never touching the database.
-        let stored = lobby::members_of(&room.db, &room.game_id)
+        let stored = campaign::members_of(&room.db, &room.campaign_id)
             .await
             .expect("read the members");
         assert_eq!(stored, vec![tal, sam]);

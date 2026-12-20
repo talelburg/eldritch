@@ -120,7 +120,7 @@ async fn a_holder_may_not_reassign_another_accounts_investigator() {
 async fn a_member_holding_no_investigator_is_refused() {
     let members = started_by_tal_and_sam().await;
     let jo = common::add_account(&members.pool, JO).await;
-    let mut jo_ws = common::connect_as(members.addr, &members.game_id, JO).await;
+    let mut jo_ws = common::connect_as(members.addr, &members.campaign_id, JO).await;
     let _ = recv_hello(&mut jo_ws).await;
 
     reassign(&mut jo_ws, DAISY_ID, jo).await;
@@ -165,7 +165,7 @@ async fn a_reassignment_survives_a_restart() {
 
     // A second server on the same database loads the game from its rows.
     let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
-    let mut sam_ws = common::connect_as(restarted, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_ws = common::connect_as(restarted, &members.campaign_id, OTHER_ACCOUNT).await;
 
     assert_eq!(
         recv_hello(&mut sam_ws).await,
@@ -177,7 +177,7 @@ async fn a_reassignment_survives_a_restart() {
 async fn jo_who_opened_the_link_after_start_can_be_reassigned_to() {
     let mut members = started_by_tal_and_sam().await;
     let jo = common::add_account(&members.pool, JO).await;
-    let mut jo_ws = common::connect_as(members.addr, &members.game_id, JO).await;
+    let mut jo_ws = common::connect_as(members.addr, &members.campaign_id, JO).await;
     let _ = recv_hello(&mut jo_ws).await;
     // The Members naming Jo.
     let _ = common::recv_within(&mut members.tal_ws).await;

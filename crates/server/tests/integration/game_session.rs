@@ -94,7 +94,6 @@ fn set_up_rejects_unknown_scenario() {
     let result = GameSession::set_up(
         common::REGISTRIES,
         GameId::new("game-x"),
-        CREATOR,
         Start {
             scenario_id: ScenarioId::new("no-such-scenario"),
             roster: vec![],
@@ -115,7 +114,6 @@ fn set_up_refuses_an_assignment_that_is_not_the_seated_investigators() {
     let result = GameSession::set_up(
         common::REGISTRIES,
         GameId::new("mismatched"),
-        CREATOR,
         Start {
             scenario_id: ScenarioId::new(TEST_SCENARIO_ID),
             roster: common::roster(),
@@ -145,7 +143,6 @@ fn set_up_rejects_bad_roster() {
     let result = GameSession::set_up(
         common::REGISTRIES,
         GameId::new("bad"),
-        CREATOR,
         Start {
             scenario_id: ScenarioId::new(TEST_SCENARIO_ID),
             roster: bad_roster,
@@ -168,7 +165,6 @@ fn set_up_in_campaign(entry: InvestigatorRecord) -> Result<NewGame, SessionError
     GameSession::set_up(
         common::REGISTRIES,
         GameId::new("campaign"),
-        CREATOR,
         common::solo_start(CREATOR),
         CampaignRecord::new(Difficulty::Standard, bag).with_investigator(TEST_INV, entry),
     )
@@ -184,7 +180,7 @@ async fn set_up_starts_the_game_from_the_campaign_record() {
     })
     .expect("the game is set up");
 
-    let session = new_game.into_session(common::memory_pool().await, Vec::new());
+    let session = new_game.into_session(common::memory_pool().await, CREATOR, Vec::new());
 
     let state = session.live().state();
     assert_eq!(state.chaos_bag.tokens, [ChaosToken::Numeric(0)]);

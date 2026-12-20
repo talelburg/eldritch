@@ -98,7 +98,7 @@ async fn a_restart_keeps_the_seating_and_lead_the_creator_set() {
         sam,
         mut tal_ws,
         mut sam_ws,
-        game_id,
+        campaign_id,
         pool,
         ..
     } = three_picked().await;
@@ -111,7 +111,7 @@ async fn a_restart_keeps_the_seating_and_lead_the_creator_set() {
 
     // A fresh server with empty rooms over the same database.
     let restarted = common::spawn_server(pool).await;
-    let mut ws = common::connect(restarted, &game_id).await;
+    let mut ws = common::connect(restarted, &campaign_id).await;
     let (_, view, _) = recv_lobby(&mut ws).await;
     assert_eq!(
         seating(&view),

@@ -18,7 +18,8 @@ use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
 async fn sam_in_two_tabs() -> (TwoMembers, Client) {
     let mut members = tal_and_sam().await;
     daisy_roland_agnes(&mut members).await;
-    let mut sam_second = common::connect_as(members.addr, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_second =
+        common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
     let (_, _, joined) = recv_lobby(&mut sam_second).await;
     assert!(!joined, "Sam is already a member");
     (members, sam_second)
@@ -49,15 +50,15 @@ async fn assert_sam_is_gone(mut members: TwoMembers, mut sam_second: Client) {
     common::assert_closed_with(&mut sam_second, CLOSE_NO_LONGER_A_MEMBER).await;
 
     assert!(
-        !listed_for(members.addr, &members.game_id, OTHER_ACCOUNT).await,
+        !listed_for(members.addr, &members.campaign_id, OTHER_ACCOUNT).await,
         "off Sam's list"
     );
     assert!(
-        listed_for(members.addr, &members.game_id, TEST_ACCOUNT).await,
+        listed_for(members.addr, &members.campaign_id, TEST_ACCOUNT).await,
         "still on Tal's"
     );
 
-    let mut sam_again = common::connect_as(members.addr, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_again = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
     let (you, view, joined) = recv_lobby(&mut sam_again).await;
     assert_eq!(you, members.sam);
     assert!(joined, "opening the link made Sam a member again");
@@ -72,7 +73,7 @@ async fn assert_sam_is_gone(mut members: TwoMembers, mut sam_second: Client) {
     let (_, view, _) = recv_lobby(&mut members.tal_ws).await;
     assert_eq!(member_names(&view), [TEST_ACCOUNT, OTHER_ACCOUNT]);
     assert!(
-        listed_for(members.addr, &members.game_id, OTHER_ACCOUNT).await,
+        listed_for(members.addr, &members.campaign_id, OTHER_ACCOUNT).await,
         "back on Sam's list"
     );
 }
@@ -147,7 +148,7 @@ async fn a_members_remove_and_the_creators_leave_are_refused_and_change_nothing(
 
     // Nothing was broadcast, and a fresh socket reads the lobby as it was.
     assert_still_open(&mut sam_second).await;
-    let mut tal_again = common::connect(members.addr, &members.game_id).await;
+    let mut tal_again = common::connect(members.addr, &members.campaign_id).await;
     let (_, view, _) = recv_lobby(&mut tal_again).await;
     assert_eq!(member_names(&view), [TEST_ACCOUNT, OTHER_ACCOUNT]);
     assert_eq!(
@@ -159,5 +160,5 @@ async fn a_members_remove_and_the_creators_leave_are_refused_and_change_nothing(
         ]
     );
     assert_eq!(lead(&view), Some(daisy_walker::CODE));
-    assert!(listed_for(members.addr, &members.game_id, OTHER_ACCOUNT).await);
+    assert!(listed_for(members.addr, &members.campaign_id, OTHER_ACCOUNT).await);
 }

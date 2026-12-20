@@ -119,7 +119,6 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
     let new_game = GameSession::set_up(
         server::REGISTRIES,
         GameId::new("campaign"),
-        creator,
         Start {
             scenario_id: ScenarioId::new(the_gathering::ID),
             assignment: common::assign_all(creator, &roster),
@@ -129,7 +128,7 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
         record.clone(),
     )
     .expect("the game is set up");
-    let session = common::store_game(&pool, new_game).await;
+    let session = common::store_game(&pool, creator, new_game).await;
 
     let loaded = GameSession::load(pool.clone(), server::REGISTRIES, &GameId::new("campaign"))
         .await
@@ -353,7 +352,6 @@ async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
     let new_game = GameSession::set_up(
         registries,
         GameId::new("evidence"),
-        creator,
         Start {
             scenario_id: ScenarioId::new(common::TEST_SCENARIO_ID),
             assignment: common::assign_all(creator, &roster),
@@ -366,7 +364,7 @@ async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
         ),
     )
     .expect("the game is set up");
-    let mut session = common::store_game(&pool, new_game).await;
+    let mut session = common::store_game(&pool, creator, new_game).await;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
 

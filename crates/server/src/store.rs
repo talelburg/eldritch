@@ -1,17 +1,16 @@
 //! Started-game persistence: thin CRUD over the `games`, `game_assignments`
-//! and `actions` tables, plus the reads and the delete that span a game's
-//! lobby rows too ([`creator_of`], [`delete_game`]). JSON (de)serialization
-//! lives in [`crate::session`]; this layer only moves strings and integers in
-//! and out of `SQLite`.
+//! and `actions` tables. JSON (de)serialization lives in [`crate::session`];
+//! this layer only moves strings and integers in and out of `SQLite`.
 
 use game_core::state::InvestigatorId;
-use protocol::{AccountId, Assignment, GameId};
+use protocol::{AccountId, Assignment, CampaignId, GameId};
 use sqlx::{Error, SqliteConnection, SqlitePool};
 
 /// What a `games` row holds to rebuild its game: the creation inputs as
-/// one JSON value, the two parts of the record of what was decided from them,
-/// and the account that created it. No serialized engine state (ADR 0022), and
-/// not who holds each investigator, which is stored beside it (ADR 0024). The
+/// one JSON value and the two parts of the record of what was decided from
+/// them. No serialized engine state (ADR 0022), and not who holds each
+/// investigator, which is stored beside it (ADR 0026), nor its creator, which
+/// is its campaign's (ADR 0026). The
 /// row's `created_build` and `created_at` are written beside it, and
 /// [`started_games_of`] reads both back: `created_at` as a game's last activity
 /// before any answer is logged, and `created_build` as the build an unresumable
@@ -19,8 +18,6 @@ use sqlx::{Error, SqliteConnection, SqlitePool};
 pub(crate) struct GameRow {
     /// The stored shape's version; only the current one loads.
     pub(crate) format_version: i64,
-    /// The creating account.
-    pub(crate) creator: AccountId,
     /// JSON of the creation inputs.
     pub(crate) inputs: String,
     /// JSON of the setup fingerprint's first part, what Start decided.
@@ -30,23 +27,24 @@ pub(crate) struct GameRow {
     pub(crate) setup_fingerprint: Option<String>,
 }
 
-/// Insert a new game's row, created by build `created_build` at `created_at`
-/// (unix millis).
+/// Insert a new game's row under the campaign `campaign_id`, created by build
+/// `created_build` at `created_at` (unix millis).
 pub(crate) async fn insert_game(
     db: &mut SqliteConnection,
     game_id: &GameId,
+    campaign_id: &CampaignId,
     row: &GameRow,
     created_build: &str,
     created_at: i64,
 ) -> Result<(), Error> {
     sqlx::query(
-        "INSERT INTO games (game_id, format_version, created_build, creator, inputs, \
+        "INSERT INTO games (game_id, campaign_id, format_version, created_build, inputs, \
          start_fingerprint, setup_fingerprint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(game_id.as_str())
+    .bind(campaign_id.as_str())
     .bind(row.format_version)
     .bind(created_build)
-    .bind(row.creator.0)
     .bind(&row.inputs)
     .bind(&row.start_fingerprint)
     .bind(&row.setup_fingerprint)
@@ -97,53 +95,6 @@ pub(crate) async fn update_holder(
     } else {
         Err(Error::RowNotFound)
     }
-}
-
-/// The creator of the game `game_id`, read from its stored game's row or its
-/// lobby's; `None` if neither has this id.
-///
-/// # Errors
-///
-/// The database failed.
-pub(crate) async fn creator_of(
-    db: &SqlitePool,
-    game_id: &GameId,
-) -> Result<Option<AccountId>, Error> {
-    let row: Option<(i64,)> = sqlx::query_as(
-        "SELECT creator FROM games WHERE game_id = ? \
-         UNION ALL SELECT creator FROM lobbies WHERE game_id = ?",
-    )
-    .bind(game_id.as_str())
-    .bind(game_id.as_str())
-    .fetch_optional(db)
-    .await?;
-    Ok(row.map(|(creator,)| AccountId(creator)))
-}
-
-/// Delete every row stored under `game_id`, in one transaction: the stored
-/// game, its actions and its assignment, the lobby and its picks, and its
-/// members. Each table's rows go before the rows they reference, since the
-/// foreign keys are enforced.
-///
-/// # Errors
-///
-/// The database failed, and nothing was deleted.
-pub(crate) async fn delete_game(db: &SqlitePool, game_id: &GameId) -> Result<(), Error> {
-    let mut tx = db.begin().await?;
-    for delete in [
-        "DELETE FROM actions WHERE game_id = ?",
-        "DELETE FROM game_assignments WHERE game_id = ?",
-        "DELETE FROM games WHERE game_id = ?",
-        "DELETE FROM lobby_picks WHERE game_id = ?",
-        "DELETE FROM lobbies WHERE game_id = ?",
-        "DELETE FROM game_members WHERE game_id = ?",
-    ] {
-        sqlx::query(delete)
-            .bind(game_id.as_str())
-            .execute(&mut *tx)
-            .await?;
-    }
-    tx.commit().await
 }
 
 /// Fetch a game's assignment: empty if it has no assignment rows.
@@ -210,10 +161,14 @@ pub(crate) async fn store_setup_fingerprint(
     }
 }
 
-/// A started game an account is a member of, as "Your games" lists it.
+/// The current game of a campaign an account is a member of, as "Your
+/// campaigns" lists it.
 pub(crate) struct StartedGame {
+    /// The game's campaign.
+    pub(crate) campaign_id: CampaignId,
+    /// The game.
     pub(crate) game_id: GameId,
-    /// The creating account.
+    /// The campaign's creator.
     pub(crate) creator: AccountId,
     /// When the game last moved, in unix millis: its last logged answer's
     /// `at`, or its `created_at` with none logged.
@@ -228,27 +183,37 @@ pub(crate) struct StartedGame {
 }
 
 /// The columns [`started_games_of`] selects, in order.
-type StartedColumns = (String, i64, i64, String, String, i64);
+type StartedColumns = (String, String, i64, i64, String, String, i64);
 
-/// Every started game `account` is a member of: each with a `games` row.
+/// The current game of every campaign `account` is a member of that has one.
 pub(crate) async fn started_games_of(
     db: &SqlitePool,
     account: AccountId,
 ) -> Result<Vec<StartedGame>, Error> {
     let rows: Vec<StartedColumns> = sqlx::query_as(
-        "SELECT g.game_id, g.creator, \
+        "SELECT c.campaign_id, g.game_id, c.creator, \
          COALESCE((SELECT MAX(a.at) FROM actions a WHERE a.game_id = g.game_id), g.created_at), \
          g.created_build, g.inputs, \
          (SELECT COUNT(*) FROM actions a WHERE a.game_id = g.game_id) \
-         FROM game_members m JOIN games g ON g.game_id = m.game_id WHERE m.account_id = ?",
+         FROM campaign_members m JOIN campaigns c ON c.campaign_id = m.campaign_id \
+         JOIN games g ON g.game_id = c.current_game WHERE m.account_id = ?",
     )
     .bind(account.0)
     .fetch_all(db)
     .await?;
     rows.into_iter()
         .map(
-            |(game_id, creator, last_activity, created_build, inputs, logged_answers)| {
+            |(
+                campaign_id,
+                game_id,
+                creator,
+                last_activity,
+                created_build,
+                inputs,
+                logged_answers,
+            )| {
                 Ok(StartedGame {
+                    campaign_id: CampaignId::new(campaign_id),
                     game_id: GameId::new(game_id),
                     creator: AccountId(creator),
                     last_activity,
@@ -263,24 +228,29 @@ pub(crate) async fn started_games_of(
 }
 
 /// The columns [`load_game`] selects, in order.
-type GameColumns = (i64, i64, String, String, Option<String>);
+type GameColumns = (String, i64, String, String, Option<String>);
 
-/// Fetch a game's row, or `None`.
-pub(crate) async fn load_game(db: &SqlitePool, game_id: &GameId) -> Result<Option<GameRow>, Error> {
+/// Fetch a game's row, with the id of its campaign, or `None`.
+pub(crate) async fn load_game(
+    db: &SqlitePool,
+    game_id: &GameId,
+) -> Result<Option<(CampaignId, GameRow)>, Error> {
     let row: Option<GameColumns> = sqlx::query_as(
-        "SELECT format_version, creator, inputs, start_fingerprint, setup_fingerprint \
+        "SELECT campaign_id, format_version, inputs, start_fingerprint, setup_fingerprint \
          FROM games WHERE game_id = ?",
     )
     .bind(game_id.as_str())
     .fetch_optional(db)
     .await?;
     Ok(row.map(
-        |(format_version, creator, inputs, start_fingerprint, setup_fingerprint)| GameRow {
-            format_version,
-            creator: AccountId(creator),
-            inputs,
-            start_fingerprint,
-            setup_fingerprint,
+        |(campaign_id, format_version, inputs, start_fingerprint, setup_fingerprint)| {
+            let row = GameRow {
+                format_version,
+                inputs,
+                start_fingerprint,
+                setup_fingerprint,
+            };
+            (CampaignId::new(campaign_id), row)
         },
     ))
 }

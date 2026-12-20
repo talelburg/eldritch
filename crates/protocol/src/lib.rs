@@ -343,15 +343,14 @@ pub enum ReassignRefusal {
     AlreadyHolds,
 }
 
-/// Stable identifier for a persisted game.
+/// Stable identifier for a persisted game: one play of one scenario, made at
+/// Start under its campaign.
 ///
-/// Part of the client/server contract: returned by `POST /games` and used in
-/// the WebSocket path `/ws/{game_id}`. Lives here (not in `game-core`) because
-/// it is a host/transport concept, not a kernel domain id like `ScenarioId`.
-/// Transparent over `String` — serializes as a bare JSON string, binds to a
-/// `SQLite` TEXT column, and extracts from a URL path segment. Id *minting*
-/// (`random_game_id`) lives server-side to keep `uuid` out of this wasm-safe
-/// crate.
+/// Lives here (not in `game-core`) because it is a host/transport concept, not
+/// a kernel domain id like `ScenarioId`. Transparent over `String` —
+/// serializes as a bare JSON string and binds to a `SQLite` TEXT column. Id
+/// *minting* (`random_game_id`) lives server-side to keep `uuid` out of this
+/// wasm-safe crate.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct GameId(String);
@@ -374,12 +373,41 @@ impl From<&str> for GameId {
     }
 }
 
+/// Stable identifier for a campaign, which its link names.
+///
+/// Part of the client/server contract: returned by `POST /campaigns`, and used
+/// in the campaign's page `/campaigns/{campaign_id}` and its WebSocket path
+/// `/ws/{campaign_id}`. A type of its own, not a [`GameId`]: a campaign's
+/// games each have their own id, made at Start. Transparent over `String`, as
+/// [`GameId`] is, and minted server-side for the same reason.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CampaignId(String);
+
+impl CampaignId {
+    /// Wrap an existing id string.
+    pub fn new(s: impl Into<String>) -> Self {
+        Self(s.into())
+    }
+    /// Borrow the underlying string.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for CampaignId {
+    fn from(s: &str) -> Self {
+        Self(s.to_string())
+    }
+}
+
 /// An account's stable id: its allowlist entry's primary key, never reused.
 ///
 /// Part of the client/server contract: `GET /auth/me` reports it, and the dev
 /// picker's form posts it. Transparent over `i64`, so it serialises as a bare
 /// JSON number. Lives here rather than in `server` for the same reason as
-/// [`GameId`]: the client reads it too.
+/// [`CampaignId`]: the client reads it too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct AccountId(pub i64);
@@ -396,7 +424,7 @@ impl fmt::Display for AccountId {
 /// A live game is built with one, and refuses an answer from any account but
 /// the investigator's holder, so an account holding no investigator is a
 /// viewer. It is stored beside the game, not among its creation inputs
-/// (ADR 0024). Serialises as a JSON object from investigator id to account id.
+/// (ADR 0026). Serialises as a JSON object from investigator id to account id.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Assignment(BTreeMap<InvestigatorId, AccountId>);
@@ -457,28 +485,30 @@ impl FromIterator<(InvestigatorId, AccountId)> for Assignment {
     }
 }
 
-/// Body of `POST /games`: the game is created as a lobby of the scenario,
-/// with nothing seated until Start.
+/// Body of `POST /campaigns`: the campaign is created in its lobby, with
+/// nothing seated until Start.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CreateGameRequest {
-    /// The scenario module to set up. Serialises as its bare id string.
-    pub scenario_id: ScenarioId,
+pub struct CreateCampaignRequest {
+    /// Which campaign to play: the id of one of the campaigns the server
+    /// knows, such as `"night-of-the-zealot"`.
+    pub campaign: String,
 }
 
-/// Response to a successful `POST /games`.
+/// Response to a successful `POST /campaigns`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CreateGameResponse {
-    /// The newly created game's id.
-    pub game_id: GameId,
+pub struct CreateCampaignResponse {
+    /// The newly created campaign's id.
+    pub campaign_id: CampaignId,
 }
 
-/// One game in the body of `GET /games`, the "Your games" listing: a game
-/// the signed-in account is a member of. It is structured, with no prose:
-/// the client words and groups it.
+/// One campaign in the body of `GET /campaigns`, the "Your campaigns"
+/// listing: a campaign the signed-in account is a member of, as its lobby or
+/// its current game. It is structured, with no prose: the client words and
+/// groups it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameEntry {
-    /// The game's id, which its link names.
-    pub game_id: GameId,
+    /// The campaign's id, which its link names.
+    pub campaign_id: CampaignId,
     /// The scenario it plays.
     pub scenario_id: ScenarioId,
     /// The account that created it.
@@ -495,11 +525,11 @@ pub struct GameEntry {
 }
 
 impl GameEntry {
-    /// The entry for the lobby `view` under `game_id`, created at
-    /// `created_at` (unix millis): its picks are its investigators, and
+    /// The entry for the lobby `view` of the campaign `campaign_id`, created
+    /// at `created_at` (unix millis): its picks are its investigators, and
     /// nothing has happened in it since it was created.
     #[must_use]
-    pub fn of_lobby(game_id: GameId, view: &LobbyView, created_at: i64) -> Self {
+    pub fn of_lobby(campaign_id: CampaignId, view: &LobbyView, created_at: i64) -> Self {
         let investigators: Vec<EntryInvestigator> = view
             .picks
             .iter()
@@ -511,7 +541,7 @@ impl GameEntry {
             .collect();
         let names = mentioned_names(view.creator, &investigators, &[], &view.members);
         Self {
-            game_id,
+            campaign_id,
             scenario_id: view.scenario_id.clone(),
             creator: view.creator,
             investigators,
@@ -549,7 +579,7 @@ impl GameEntry {
             &listed.members,
         );
         Self {
-            game_id: listed.game_id,
+            campaign_id: listed.campaign_id,
             scenario_id: listed.scenario_id,
             creator: listed.creator,
             investigators,
@@ -570,7 +600,7 @@ impl GameEntry {
     ) -> Self {
         let names = mentioned_names(listed.creator, &investigators, &[], &listed.members);
         Self {
-            game_id: listed.game_id,
+            campaign_id: listed.campaign_id,
             scenario_id: listed.scenario_id,
             creator: listed.creator,
             investigators,
@@ -590,13 +620,13 @@ impl GameEntry {
     }
 }
 
-/// A started game as "Your games" reads it from its stored rows, before
+/// A started game as "Your campaigns" reads it from its stored rows, before
 /// loading it: what its [`GameEntry`] carries whether it loads or is an
 /// unresumable game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedGame {
-    /// The game's id, which its link names.
-    pub game_id: GameId,
+    /// The id of the game's campaign, which its link names.
+    pub campaign_id: CampaignId,
     /// The scenario it plays.
     pub scenario_id: ScenarioId,
     /// The account that created it.
@@ -770,7 +800,7 @@ pub const CLOSE_NO_LONGER_A_MEMBER: u16 = 4403;
 /// The close code ending every WebSocket open to a game its creator deleted.
 ///
 /// It is not retried: the game is gone, and a reconnect would be closed with
-/// [`CLOSE_GAME_NOT_FOUND`]. A client goes to "Your games" instead, saying
+/// [`CLOSE_GAME_NOT_FOUND`]. A client goes to "Your campaigns" instead, saying
 /// why.
 pub const CLOSE_GAME_DELETED: u16 = 4411;
 
@@ -839,6 +869,14 @@ mod id_tests {
         let id = GameId::new("abc");
         assert_eq!(serde_json::to_string(&id).unwrap(), "\"abc\"");
         let back: GameId = serde_json::from_str("\"abc\"").unwrap();
+        assert_eq!(back, id);
+    }
+
+    #[test]
+    fn a_campaign_id_serializes_as_a_bare_string() {
+        let id = CampaignId::new("abc");
+        assert_eq!(serde_json::to_string(&id).unwrap(), "\"abc\"");
+        let back: CampaignId = serde_json::from_str("\"abc\"").unwrap();
         assert_eq!(back, id);
     }
 
@@ -1010,17 +1048,17 @@ mod tests {
     }
 
     #[test]
-    fn a_lobby_request_is_the_scenario_alone() {
-        let req = CreateGameRequest {
-            scenario_id: ScenarioId::new("the-gathering"),
+    fn a_create_request_is_the_campaign_alone() {
+        let req = CreateCampaignRequest {
+            campaign: "night-of-the-zealot".to_string(),
         };
         let json = serde_json::to_string(&req).expect("serialize");
         assert_eq!(
-            json, r#"{"scenario_id":"the-gathering"}"#,
-            "the scenario id is a bare string on the wire"
+            json, r#"{"campaign":"night-of-the-zealot"}"#,
+            "the campaign is a bare string on the wire"
         );
-        let back: CreateGameRequest = serde_json::from_str(&json).expect("deserialize");
-        assert_eq!(back.scenario_id.as_str(), "the-gathering");
+        let back: CreateCampaignRequest = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back.campaign, "night-of-the-zealot");
     }
 
     #[test]

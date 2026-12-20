@@ -1,58 +1,103 @@
 //! What the room registry loads from: [`StoredGames`] reads what the database
-//! holds under a game id, a started game or a lobby, and builds its room.
+//! holds under a campaign id, its lobby or its current game, and builds its
+//! room.
 
 use std::sync::Arc;
 
 use game_core::engine::Registries;
 use protocol::lobby::Lobby;
-use protocol::GameId;
+use protocol::CampaignId;
+use scenarios::campaign::Campaign;
 use sqlx::SqlitePool;
 
-use crate::lobby;
+use crate::campaign;
 use crate::room::{self, GameRoom, RoomGame};
 use crate::rooms::{Loader, RoomRegistry};
 use crate::session::{GameSession, SessionError, StoredGame};
+use crate::Campaigns;
 
-/// The production [`Loader`]: a game's room is loaded from its stored game,
-/// read from `db` and rebuilt against `registries`, or from its stored lobby.
+/// The production [`Loader`]: a campaign's room is loaded from its stored
+/// lobby, or from its current game, read from `db` and rebuilt against
+/// `registries`. Which campaign a stored one plays is looked up in
+/// `campaigns`.
 pub(crate) struct StoredGames {
     db: SqlitePool,
     registries: Registries,
+    campaigns: Campaigns,
 }
 
-/// What is stored under a game id: a started game, or a lobby.
-pub(crate) enum Stored {
-    /// A started game's rows, to rebuild.
+/// What is stored under a campaign id: which campaign it plays, and its lobby
+/// or its current game.
+pub(crate) struct Stored {
+    campaign_id: CampaignId,
+    campaign: Campaign,
+    stage: StoredStage,
+}
+
+/// A stored campaign's lobby or its current game.
+enum StoredStage {
+    /// Its lobby, read whole.
+    Lobby(Lobby),
+    /// Its current game's rows, to rebuild.
     Game(StoredGame),
-    /// A lobby, read whole.
-    Lobby(GameId, Lobby),
 }
 
 impl Loader for StoredGames {
     type Stored = Stored;
     type Room = GameRoom;
 
-    /// A started game is looked for first: Start writes its row under the
-    /// lobby's id.
-    async fn read(&self, game_id: &GameId) -> Result<Option<Stored>, SessionError> {
-        if let Some(game) = GameSession::read(&self.db, game_id).await? {
-            return Ok(Some(Stored::Game(game)));
-        }
-        Ok(lobby::read(&self.db, game_id)
-            .await?
-            .map(|lobby| Stored::Lobby(game_id.clone(), lobby)))
+    /// The campaign's row is read first: it names the current game, if there
+    /// is one.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::UnknownCampaign`] if the campaign it plays isn't one
+    /// this build knows; [`SessionError::Db`] if a query fails.
+    async fn read(&self, campaign_id: &CampaignId) -> Result<Option<Stored>, SessionError> {
+        let Some(row) = campaign::read(&self.db, campaign_id).await? else {
+            return Ok(None);
+        };
+        let campaign = self
+            .campaigns
+            .find(&row.campaign)
+            .ok_or_else(|| SessionError::UnknownCampaign(row.campaign.clone()))?;
+        let stage = match &row.current_game {
+            // The campaign's row references its current game's, so it is
+            // there.
+            Some(game_id) => StoredStage::Game(
+                GameSession::read(&self.db, game_id)
+                    .await?
+                    .ok_or(sqlx::Error::RowNotFound)?,
+            ),
+            None => StoredStage::Lobby(
+                campaign::lobby(
+                    &self.db,
+                    campaign_id,
+                    campaign::first_scenario(&campaign),
+                    row.creator,
+                )
+                .await?,
+            ),
+        };
+        Ok(Some(Stored {
+            campaign_id: campaign_id.clone(),
+            campaign,
+            stage,
+        }))
     }
 
     fn rebuild(&self, stored: Stored) -> Result<GameRoom, SessionError> {
-        let (game_id, game) = match stored {
-            Stored::Game(stored) => {
-                let session = GameSession::rebuild(self.db.clone(), self.registries, stored)?;
-                (session.game_id.clone(), RoomGame::Live(Box::new(session)))
-            }
-            Stored::Lobby(game_id, lobby) => (game_id, RoomGame::Lobby(lobby)),
+        let game = match stored.stage {
+            StoredStage::Game(game) => RoomGame::Live(Box::new(GameSession::rebuild(
+                self.db.clone(),
+                self.registries,
+                game,
+            )?)),
+            StoredStage::Lobby(lobby) => RoomGame::Lobby(lobby),
         };
         Ok(GameRoom::new(
-            game_id,
+            stored.campaign_id,
+            stored.campaign,
             game,
             self.db.clone(),
             self.registries,
@@ -68,11 +113,15 @@ impl Loader for StoredGames {
     }
 }
 
-/// The server's games' rooms, loaded from their stored games and lobbies.
+/// The server's campaigns' rooms, loaded from their stored lobbies and games.
 pub(crate) type Rooms = Arc<RoomRegistry<StoredGames>>;
 
-/// Build an empty room registry for [`AppState`](crate::AppState), loading from `db` against
-/// `registries`.
-pub(crate) fn rooms(db: SqlitePool, registries: Registries) -> Rooms {
-    Arc::new(RoomRegistry::new(StoredGames { db, registries }))
+/// Build an empty room registry for [`AppState`](crate::AppState), loading from
+/// `db` against `registries`, for the campaigns in `campaigns`.
+pub(crate) fn rooms(db: SqlitePool, registries: Registries, campaigns: Campaigns) -> Rooms {
+    Arc::new(RoomRegistry::new(StoredGames {
+        db,
+        registries,
+        campaigns,
+    }))
 }

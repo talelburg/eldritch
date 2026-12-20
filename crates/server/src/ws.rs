@@ -1,5 +1,5 @@
-//! Websocket hub: one [`GameRoom`] per game, fanning each change out to every
-//! connection while serializing changes through the room's mutex. Each
+//! Websocket hub: one [`GameRoom`] per campaign, fanning each change out to
+//! every connection while serializing changes through the room's mutex. Each
 //! connection keeps the account it signed in as: it submits as that account,
 //! and turns each [`RoomEvent`] into what it does for that account, a message
 //! sent or the socket closed, through [`outbound`].
@@ -18,7 +18,7 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use protocol::live::Refused;
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
-    AccountId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
+    AccountId, CampaignId, ClientMessage, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
     CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED, CLOSE_UNRESUMABLE,
 };
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
@@ -50,25 +50,26 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(2);
 /// ends the socket the way any read error does.
 const MAX_INBOUND_SIZE: usize = 64 * 1024;
 
-/// Axum handler: upgrade a `GET /ws/{game_id}` request to a
-/// websocket attached to that game's broadcast group.
+/// Axum handler: upgrade a `GET /ws/{campaign_id}` request to a
+/// websocket attached to that campaign's broadcast group.
 ///
-/// The session is resolved before the game. Without one, the socket is
+/// The session is resolved before the campaign. Without one, the socket is
 /// upgraded and then closed with [`CLOSE_UNAUTHENTICATED`] before any
 /// message, rather than refused: a refused upgrade reaches script only as
 /// close code 1006, which reads the same as a network drop.
 ///
-/// An unknown game id is closed with [`CLOSE_GAME_NOT_FOUND`] and an
-/// unresumable game with [`CLOSE_UNRESUMABLE`], the same way. Any other id,
-/// lobby or started game, makes the account a member of it.
+/// An unknown campaign id is closed with [`CLOSE_GAME_NOT_FOUND`] and a
+/// campaign whose game is unresumable with [`CLOSE_UNRESUMABLE`], the same
+/// way. Any other id, in its lobby or with a game, makes the account a member
+/// of the campaign.
 ///
 /// Before any of that, an upgrade opened by a page from another origin than
 /// the public one is refused with a bare `403`, and never upgraded: the
 /// close codes above exist so a legitimate client can read why, and a
 /// cross-origin caller isn't one.
-pub(crate) async fn game_ws(
+pub(crate) async fn campaign_ws(
     State(state): State<AppState>,
-    Path(game_id): Path<GameId>,
+    Path(campaign_id): Path<CampaignId>,
     headers: HeaderMap,
     jar: CookieJar,
     ws: WebSocketUpgrade,
@@ -81,7 +82,7 @@ pub(crate) async fn game_ws(
         .max_frame_size(MAX_INBOUND_SIZE);
     match auth::signed_in(&state.db, &jar).await {
         Ok(Some(account)) => {
-            ws.on_upgrade(move |socket| handle_socket(socket, state, game_id, account))
+            ws.on_upgrade(move |socket| handle_socket(socket, state, campaign_id, account))
         }
         Ok(None) => {
             ws.on_upgrade(|socket| close_with(socket, CLOSE_UNAUTHENTICATED, "not signed in"))
@@ -137,11 +138,12 @@ async fn close(
     let _ = time::timeout(CLOSE_TIMEOUT, closing).await;
 }
 
-/// Serve one connection, signed in as `signed_in`, to the game `game_id`.
+/// Serve one connection, signed in as `signed_in`, to the campaign
+/// `campaign_id`.
 async fn handle_socket(
     socket: WebSocket,
     state: AppState,
-    game_id: GameId,
+    campaign_id: CampaignId,
     signed_in: SignedInAccount,
 ) {
     let account = signed_in.id;
@@ -149,9 +151,10 @@ async fn handle_socket(
     let _open = state.shutdown.track();
     // The connection lives as long as this socket does, however the socket
     // ends, so the room's idle grace starts only once its last socket has gone.
-    let connection = match state.rooms.get_or_load(&game_id).await {
+    let connection = match state.rooms.get_or_load(&campaign_id).await {
         Ok(connection) => connection,
-        // No such game: the one ending that tells the client its id is stale.
+        // No such campaign: the one ending that tells the client its id is
+        // stale.
         Err(LoadFailure::NotFound) => {
             close_with(socket, CLOSE_GAME_NOT_FOUND, "no such game").await;
             return;
@@ -161,7 +164,7 @@ async fn handle_socket(
         // every attempt, so the client stops retrying.
         Err(LoadFailure::Failed(err)) if matches!(*err, SessionError::Unresumable { .. }) => {
             tracing::error!(
-                game_id = game_id.as_str(),
+                campaign_id = campaign_id.as_str(),
                 error = %err,
                 "refusing to attach: this game is unresumable",
             );
@@ -172,7 +175,7 @@ async fn handle_socket(
         // dropped bare and the client reconnects.
         Err(LoadFailure::Failed(err)) => {
             tracing::error!(
-                game_id = game_id.as_str(),
+                campaign_id = campaign_id.as_str(),
                 error = %err,
                 "refusing to attach: this game failed to load",
             );
@@ -189,7 +192,7 @@ async fn handle_socket(
     let attached = match room.attach(member).await {
         Ok(attached) => attached,
         Err(error) => {
-            refuse_attach(socket, &game_id, error).await;
+            refuse_attach(socket, &campaign_id, error).await;
             return;
         }
     };
@@ -197,7 +200,7 @@ async fn handle_socket(
     serve(
         &state,
         room,
-        &game_id,
+        &campaign_id,
         account,
         attached,
         &mut sink,
@@ -218,7 +221,7 @@ async fn handle_socket(
 async fn serve(
     state: &AppState,
     room: &GameRoom,
-    game_id: &GameId,
+    campaign_id: &CampaignId,
     account: AccountId,
     attached: Attached,
     sink: &mut SplitSink<WebSocket, Message>,
@@ -260,7 +263,7 @@ async fn serve(
                     }
                 },
                 Err(RecvError::Lagged(skipped)) => {
-                    let resynced = resync(room, game_id, account, skipped, &mut rx, sink, stream);
+                    let resynced = resync(room, campaign_id, account, skipped, &mut rx, sink, stream);
                     if resynced.await.is_break() {
                         break;
                     }
@@ -270,13 +273,13 @@ async fn serve(
             incoming = stream.next() => {
                 let Some(Ok(message)) = incoming else { break };
                 silence.as_mut().reset(Instant::now() + state.silence_timeout);
-                if let Some(direct) = handle_client_message(room, game_id, account, message).await {
+                if let Some(direct) = handle_client_message(room, campaign_id, account, message).await {
                     let ends = matches!(direct, Disposition::Close);
                     if let Disposition::Reply(msg) = direct {
                         // A refusal never overtakes a broadcast: everything the
                         // room sent before the reply was built goes first.
                         let forwarded =
-                            forward_waiting(room, game_id, account, &mut rx, sink, stream);
+                            forward_waiting(room, campaign_id, account, &mut rx, sink, stream);
                         if forwarded.await.is_break() {
                             break;
                         }
@@ -300,14 +303,15 @@ async fn serve(
 }
 
 /// End `socket`, which [`GameRoom::attach`] refused with `error`.
-async fn refuse_attach(socket: WebSocket, game_id: &GameId, error: AttachError) {
+async fn refuse_attach(socket: WebSocket, campaign_id: &CampaignId, error: AttachError) {
     match error {
-        // Deleted since the room was got: the game is gone, as if never found.
+        // Deleted since the room was got: the campaign is gone, as if never
+        // found.
         AttachError::Deleted => close_with(socket, CLOSE_GAME_NOT_FOUND, "no such game").await,
         // Dropped bare, so the client reconnects and the membership is tried
         // again.
         AttachError::Db(err) => tracing::error!(
-            game_id = game_id.as_str(),
+            campaign_id = campaign_id.as_str(),
             error = %err,
             "refusing to attach: the membership couldn't be stored",
         ),
@@ -376,7 +380,7 @@ async fn forward(
 /// sent before it was built. Breaks once the socket is done.
 async fn forward_waiting(
     room: &GameRoom,
-    game_id: &GameId,
+    campaign_id: &CampaignId,
     account: AccountId,
     rx: &mut Receiver<RoomEvent>,
     sink: &mut SplitSink<WebSocket, Message>,
@@ -386,7 +390,7 @@ async fn forward_waiting(
         match rx.try_recv() {
             Ok(event) => forward(sink, stream, account, event).await?,
             Err(TryRecvError::Lagged(skipped)) => {
-                resync(room, game_id, account, skipped, rx, sink, stream).await?;
+                resync(room, campaign_id, account, skipped, rx, sink, stream).await?;
             }
             Err(TryRecvError::Empty) => return ControlFlow::Continue(()),
             Err(TryRecvError::Closed) => return ControlFlow::Break(()),
@@ -401,7 +405,7 @@ async fn forward_waiting(
 /// socket is done.
 async fn resync(
     room: &GameRoom,
-    game_id: &GameId,
+    campaign_id: &CampaignId,
     account: AccountId,
     skipped: u64,
     rx: &mut Receiver<RoomEvent>,
@@ -409,7 +413,7 @@ async fn resync(
     stream: &mut SplitStream<WebSocket>,
 ) -> ControlFlow<()> {
     tracing::warn!(
-        game_id = game_id.as_str(),
+        campaign_id = campaign_id.as_str(),
         account = account.0,
         skipped,
         "a connection fell behind the room's broadcasts; resyncing it",
@@ -444,8 +448,8 @@ enum Disposition {
 }
 
 /// Apply one inbound frame from a connection signed in as `account` to
-/// `room`, the game `game_id`'s. An accepted action's commit is broadcast to
-/// the whole room (returning `None` here — the sender receives its `Applied`
+/// `room`, the campaign `campaign_id`'s. An accepted action's commit is
+/// broadcast to the whole room (returning `None` here — the sender receives its `Applied`
 /// via its own subscription), and so is an accepted lobby command's lobby;
 /// rejections, lobby refusals and malformed frames reply to the sender only.
 ///
@@ -456,7 +460,7 @@ enum Disposition {
 /// refusal goes to the sender only.
 async fn handle_client_message(
     room: &GameRoom,
-    game_id: &GameId,
+    campaign_id: &CampaignId,
     account: AccountId,
     message: Message,
 ) -> Option<Disposition> {
@@ -484,7 +488,7 @@ async fn handle_client_message(
                         None
                     }
                     Err(e) => Some(Disposition::Reply(Box::new(ServerMessage::Rejected(
-                        refusal(game_id, e),
+                        refusal(campaign_id, e),
                     )))),
                 }
             }
@@ -556,16 +560,16 @@ fn lobby_refused(reason: LobbyRefusal) -> Disposition {
 
 /// The refusal a client is sent for an answer
 /// [`GameSession::apply`](crate::session::GameSession::apply) didn't apply to
-/// the game `game_id`. One the live game accepted but the store couldn't save
-/// is [`Refusal::Failed`]; one the action log can't record is
+/// the current game of the campaign `campaign_id`. One the live game accepted
+/// but the store couldn't save is [`Refusal::Failed`]; one the action log can't record is
 /// [`Refusal::Unrecordable`]; one the engine panicked on is
 /// [`Refusal::Panicked`]. Each is logged as an error with its full cause,
 /// which the refusal doesn't carry.
-fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
+fn refusal(campaign_id: &CampaignId, error: ApplyError) -> Refusal {
     match error {
         ApplyError::Refused(panicked @ Refused::Panicked(_)) => {
             tracing::error!(
-                game_id = game_id.as_str(),
+                campaign_id = campaign_id.as_str(),
                 error = %panicked,
                 "refusing an answer: the engine panicked applying it",
             );
@@ -573,7 +577,7 @@ fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
         }
         ApplyError::Refused(unrecordable @ Refused::Unrecordable(_)) => {
             tracing::error!(
-                game_id = game_id.as_str(),
+                campaign_id = campaign_id.as_str(),
                 error = %unrecordable,
                 "refusing an answer: the engine accepted it but the action log can't record it",
             );
@@ -582,7 +586,7 @@ fn refusal(game_id: &GameId, error: ApplyError) -> Refusal {
         ApplyError::Refused(refused) => refused.into(),
         ApplyError::Session(error) => {
             tracing::error!(
-                game_id = game_id.as_str(),
+                campaign_id = campaign_id.as_str(),
                 %error,
                 "refusing an answer: it couldn't be stored",
             );

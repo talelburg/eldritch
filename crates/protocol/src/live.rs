@@ -302,7 +302,7 @@ impl LiveGame {
         }
     }
 
-    /// Where the game stands, as `account` sees it on "Your games": the round
+    /// Where the game stands, as `account` sees it on "Your campaigns": the round
     /// and phase, and each investigator the live prompt waits on, with its
     /// holder and whether that is `account`. Nothing is waited on with no
     /// prompt live. A game whose last apply came back `Done` with the ending
@@ -508,7 +508,7 @@ impl Committed {
     }
 }
 
-/// A live game's place summarised for one account: what "Your games" shows
+/// A live game's place summarised for one account: what "Your campaigns" shows
 /// of a started game. Read off the game each time it is asked for, never
 /// stored (ADR 0022).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

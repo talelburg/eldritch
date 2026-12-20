@@ -1,5 +1,6 @@
 //! Signing in: the session cookie, `/auth/me`, sign-out, the dev picker and
-//! its guards, and the sign-in `POST /games` and a game's WebSocket require.
+//! its guards, and the sign-in `POST /campaigns` and a campaign's WebSocket
+//! require.
 
 use std::net::SocketAddr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -13,7 +14,7 @@ use sqlx::SqlitePool;
 use tokio::time;
 use tower::ServiceExt as _;
 
-use crate::common::{self, TEST_ACCOUNT, TEST_SCENARIO_ID};
+use crate::common::{self, TEST_ACCOUNT, TEST_CAMPAIGN};
 
 /// The sign-in methods a `401` from `/auth/me` lists.
 async fn methods(response: Response) -> Vec<SignInMethod> {
@@ -31,6 +32,7 @@ async fn status(dev_auth: bool, method: &str, path: &str, host: &str) -> StatusC
         AppState::new_with_dist(
             common::memory_pool().await,
             common::REGISTRIES,
+            common::CAMPAIGNS,
             common::FIXTURE_DIST.into(),
         )
         .with_dev_auth(dev_auth),
@@ -154,23 +156,23 @@ async fn picking_an_account_on_the_dev_picker_signs_in_as_it() {
     assert_eq!(signed_in.display_name, TEST_ACCOUNT);
 }
 
-/// Signed out, creating a game is refused whatever the body: one that would
-/// create a game, and one the server couldn't read at all.
+/// Signed out, creating a campaign is refused whatever the body: one that
+/// would create a campaign, and one the server couldn't read at all.
 #[tokio::test]
-async fn creating_a_game_signed_out_is_unauthorized() {
+async fn creating_a_campaign_signed_out_is_unauthorized() {
     let addr = common::serve_dev_auth(common::memory_pool().await, true).await;
 
     for body in [
-        format!(r#"{{"scenario_id":"{TEST_SCENARIO_ID}"}}"#),
+        format!(r#"{{"campaign":"{}"}}"#, TEST_CAMPAIGN.id),
         "{}".to_string(),
     ] {
         let response = common::http()
-            .post(format!("http://{addr}/games"))
+            .post(format!("http://{addr}/campaigns"))
             .header(header::CONTENT_TYPE, "application/json")
             .body(body.clone())
             .send()
             .await
-            .expect("POST /games");
+            .expect("POST /campaigns");
 
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{body}");
     }

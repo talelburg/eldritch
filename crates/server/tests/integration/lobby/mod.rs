@@ -1,4 +1,4 @@
-//! The lobby: `POST /games` without a roster stores a lobby, and every
+//! The lobby: `POST /campaigns` stores a campaign in its lobby, and every
 //! signed-in account that opens its link becomes a member. Two accounts over
 //! real HTTP and WebSocket, as the spec's server seam describes.
 //!
@@ -21,38 +21,41 @@ use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use protocol::lobby::{Direction, LobbyRefusal, LobbyView};
-use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, Refusal, ServerMessage};
-use scenarios::the_gathering::ID as GATHERING;
+use protocol::{
+    AccountId, Assignment, CampaignId, ClientMessage, LogPosition, Refusal, ServerMessage,
+};
+use scenarios::campaign::Campaign;
+use scenarios::night_of_the_zealot;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
+use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
 use crate::your_games;
 
-/// Create a lobby of the mock scenario over HTTP, signed in as the account
-/// named `name`; return its game id.
+/// Create a campaign of the mock scenario over HTTP, signed in as the account
+/// named `name`; return its id.
 pub(crate) async fn create_lobby(addr: SocketAddr, name: &str) -> String {
-    create_lobby_of(addr, name, TEST_SCENARIO_ID).await
+    create_lobby_of(addr, name, &TEST_CAMPAIGN).await
 }
 
-/// Create a lobby of `scenario_id` over HTTP, signed in as the account named
-/// `name`; return its game id.
-pub(crate) async fn create_lobby_of(addr: SocketAddr, name: &str, scenario_id: &str) -> String {
+/// Create a campaign of `campaign` over HTTP, signed in as the account named
+/// `name`; return its id.
+pub(crate) async fn create_lobby_of(addr: SocketAddr, name: &str, campaign: &Campaign) -> String {
     let cookie = common::sign_in_over_http(addr, name).await;
     let response = common::send_with_cookie(
         common::http()
-            .post(format!("http://{addr}/games"))
+            .post(format!("http://{addr}/campaigns"))
             .header("content-type", "application/json")
-            .body(format!(r#"{{"scenario_id":"{scenario_id}"}}"#)),
+            .body(format!(r#"{{"campaign":"{}"}}"#, campaign.id)),
         Some(&cookie),
     )
     .await;
     assert_eq!(response.status(), reqwest::StatusCode::CREATED);
     let body = response.text().await.expect("a body");
     let json: Value = serde_json::from_str(&body).expect("a JSON body");
-    json["game_id"]
+    json["campaign_id"]
         .as_str()
-        .expect("game_id is a string")
+        .expect("campaign_id is a string")
         .to_string()
 }
 
@@ -88,27 +91,29 @@ pub(crate) struct TwoMembers {
     pub(crate) sam: AccountId,
     pub(crate) tal_ws: Client,
     pub(crate) sam_ws: Client,
-    pub(crate) game_id: String,
+    /// The id the campaign's link names.
+    pub(crate) campaign_id: String,
     pub(crate) pool: SqlitePool,
     /// The server's address.
     pub(crate) addr: SocketAddr,
 }
 
-/// [`TwoMembers`] in a lobby of the mock scenario, served the mock registries.
+/// [`TwoMembers`] in a lobby of [`TEST_CAMPAIGN`], served the mock
+/// registries.
 pub(crate) async fn tal_and_sam() -> TwoMembers {
-    tal_and_sam_at(common::REGISTRIES, TEST_SCENARIO_ID).await
+    tal_and_sam_at(common::REGISTRIES, &TEST_CAMPAIGN).await
 }
 
-/// [`TwoMembers`] in a lobby of `scenario_id`, served `registries`.
-pub(crate) async fn tal_and_sam_at(registries: Registries, scenario_id: &str) -> TwoMembers {
+/// [`TwoMembers`] in a lobby of `campaign`, served `registries`.
+pub(crate) async fn tal_and_sam_at(registries: Registries, campaign: &Campaign) -> TwoMembers {
     let pool = common::memory_pool().await;
     let tal = common::test_account(&pool).await;
     let sam = common::add_account(&pool, OTHER_ACCOUNT).await;
     let addr = common::spawn_server_on(pool.clone(), registries).await;
-    let game_id = create_lobby_of(addr, TEST_ACCOUNT, scenario_id).await;
-    let mut tal_ws = common::connect(addr, &game_id).await;
+    let campaign_id = create_lobby_of(addr, TEST_ACCOUNT, campaign).await;
+    let mut tal_ws = common::connect(addr, &campaign_id).await;
     let _ = recv_lobby(&mut tal_ws).await;
-    let mut sam_ws = common::connect_as(addr, &game_id, OTHER_ACCOUNT).await;
+    let mut sam_ws = common::connect_as(addr, &campaign_id, OTHER_ACCOUNT).await;
     let _ = recv_lobby(&mut sam_ws).await;
     let _ = recv_lobby(&mut tal_ws).await;
     TwoMembers {
@@ -116,7 +121,7 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, scenario_id: &str) ->
         sam,
         tal_ws,
         sam_ws,
-        game_id,
+        campaign_id,
         pool,
         addr,
     }
@@ -140,12 +145,13 @@ pub(crate) async fn daisy_roland_agnes(members: &mut TwoMembers) -> LobbyView {
     take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &agnes_baker::CODE).await
 }
 
-/// Tal and Sam's lobby of The Gathering, served `registries`.
+/// Tal and Sam's lobby of Night of the Zealot, whose first scenario is The
+/// Gathering, served `registries`.
 pub(crate) async fn tal_and_sam_at_the_gathering(registries: Registries) -> TwoMembers {
-    tal_and_sam_at(registries, GATHERING).await
+    tal_and_sam_at(registries, &night_of_the_zealot::CAMPAIGN).await
 }
 
-/// A third account, which opens the game's link only after Start.
+/// A third account, which opens the campaign's link only after Start.
 pub(crate) const JO: &str = "Jo";
 
 /// Tal and Sam's game of The Gathering, started from Sam's Daisy and Tal's
@@ -186,13 +192,13 @@ pub(crate) fn keep_opening_hand_at(investigator: u32, prompt: LogPosition) -> Cl
     }
 }
 
-/// Whether the account named `name`'s "Your games" listing has the game
-/// `game_id`.
-pub(crate) async fn listed_for(addr: SocketAddr, game_id: &str, name: &str) -> bool {
+/// Whether the account named `name`'s "Your campaigns" listing has the
+/// campaign `campaign_id`.
+pub(crate) async fn listed_for(addr: SocketAddr, campaign_id: &str, name: &str) -> bool {
     your_games::listing_for(addr, name)
         .await
         .iter()
-        .any(|entry| entry.game_id.as_str() == game_id)
+        .any(|entry| entry.campaign_id.as_str() == campaign_id)
 }
 
 /// `ws` is still open and served: a `Ping` is answered with a `Pong`, and
@@ -278,9 +284,9 @@ async fn opening_the_link_makes_the_second_account_a_member_and_both_see_it() {
     let tester = common::test_account(&pool).await;
     let other = common::add_account(&pool, OTHER_ACCOUNT).await;
     let addr = common::spawn_server(pool).await;
-    let game_id = create_lobby(addr, TEST_ACCOUNT).await;
+    let campaign_id = create_lobby(addr, TEST_ACCOUNT).await;
 
-    let mut tester_ws = common::connect(addr, &game_id).await;
+    let mut tester_ws = common::connect(addr, &campaign_id).await;
     let (you, view, joined) = recv_lobby(&mut tester_ws).await;
     assert_eq!(you, tester);
     assert_eq!(view.creator, tester, "the account that created it");
@@ -292,7 +298,7 @@ async fn opening_the_link_makes_the_second_account_a_member_and_both_see_it() {
     assert!(!joined, "creating the game made the creator a member");
     assert!(view.picks.is_empty() && view.lead.is_none());
 
-    let mut other_ws = common::connect_as(addr, &game_id, OTHER_ACCOUNT).await;
+    let mut other_ws = common::connect_as(addr, &campaign_id, OTHER_ACCOUNT).await;
     let (you, view, joined) = recv_lobby(&mut other_ws).await;
     assert_eq!(you, other);
     assert_eq!(member_names(&view), [TEST_ACCOUNT, OTHER_ACCOUNT]);
@@ -309,14 +315,14 @@ async fn opening_the_link_again_is_not_a_new_join() {
     let pool = common::memory_pool().await;
     common::add_account(&pool, OTHER_ACCOUNT).await;
     let addr = common::spawn_server(pool).await;
-    let game_id = create_lobby(addr, TEST_ACCOUNT).await;
+    let campaign_id = create_lobby(addr, TEST_ACCOUNT).await;
 
-    let mut first = common::connect_as(addr, &game_id, OTHER_ACCOUNT).await;
+    let mut first = common::connect_as(addr, &campaign_id, OTHER_ACCOUNT).await;
     let (_, _, joined) = recv_lobby(&mut first).await;
     assert!(joined);
     drop(first);
 
-    let mut second = common::connect_as(addr, &game_id, OTHER_ACCOUNT).await;
+    let mut second = common::connect_as(addr, &campaign_id, OTHER_ACCOUNT).await;
     let (_, view, joined) = recv_lobby(&mut second).await;
     assert!(!joined, "the account was already a member");
     assert_eq!(member_names(&view), [TEST_ACCOUNT, OTHER_ACCOUNT]);
@@ -338,7 +344,7 @@ async fn opening_the_link_of_a_started_game_makes_the_account_a_member() {
         "a started game opens on its board"
     );
 
-    let members = server::lobby::members_of(&pool, &GameId::new("g-started"))
+    let members = server::campaign::members_of(&pool, &CampaignId::new("g-started"))
         .await
         .expect("read the members");
     assert!(members.contains(&other), "{members:?}");
@@ -349,8 +355,8 @@ async fn opening_the_link_of_a_started_game_makes_the_account_a_member() {
 async fn an_answer_sent_to_a_lobby_is_refused_as_not_started() {
     let pool = common::memory_pool().await;
     let addr = common::spawn_server(pool).await;
-    let game_id = create_lobby(addr, TEST_ACCOUNT).await;
-    let mut ws = common::connect(addr, &game_id).await;
+    let campaign_id = create_lobby(addr, TEST_ACCOUNT).await;
+    let mut ws = common::connect(addr, &campaign_id).await;
     let _ = recv_lobby(&mut ws).await;
 
     common::send(
@@ -376,13 +382,13 @@ async fn a_restart_mid_lobby_keeps_the_lobby_and_its_members() {
     let pool = common::memory_pool().await;
     common::add_account(&pool, OTHER_ACCOUNT).await;
     let addr = common::spawn_server(pool.clone()).await;
-    let game_id = create_lobby(addr, TEST_ACCOUNT).await;
-    let mut other_ws = common::connect_as(addr, &game_id, OTHER_ACCOUNT).await;
+    let campaign_id = create_lobby(addr, TEST_ACCOUNT).await;
+    let mut other_ws = common::connect_as(addr, &campaign_id, OTHER_ACCOUNT).await;
     let _ = recv_lobby(&mut other_ws).await;
 
     // A fresh server with empty rooms over the same database.
     let restarted = common::spawn_server(pool).await;
-    let mut tester_ws = common::connect(restarted, &game_id).await;
+    let mut tester_ws = common::connect(restarted, &campaign_id).await;
     let (_, view, _) = recv_lobby(&mut tester_ws).await;
     assert_eq!(member_names(&view), [TEST_ACCOUNT, OTHER_ACCOUNT]);
     assert_eq!(view.scenario_id.as_str(), TEST_SCENARIO_ID);

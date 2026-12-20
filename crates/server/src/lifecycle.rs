@@ -1,5 +1,5 @@
-//! Game lifecycle HTTP: create a game, list the signed-in account's games,
-//! and delete one.
+//! Campaign lifecycle HTTP: create a campaign, list the signed-in account's
+//! campaigns, and delete one.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -9,8 +9,8 @@ use game_core::scenario::ScenarioId;
 use game_core::state::InvestigatorId;
 use protocol::lobby::Member;
 use protocol::{
-    AccountId, Assignment, CreateGameRequest, CreateGameResponse, EntryInvestigator, GameEntry,
-    GameId, ListedGame, UnresumableSummary,
+    AccountId, Assignment, CampaignId, CreateCampaignRequest, CreateCampaignResponse,
+    EntryInvestigator, GameEntry, ListedGame, UnresumableSummary,
 };
 use serde_json::Value;
 
@@ -19,67 +19,90 @@ use crate::room::{DeleteError, RoomGame};
 use crate::rooms::LoadFailure;
 use crate::session::{SessionError, UnresumableReason};
 use crate::store::{self, StartedGame};
-use crate::{auth, db, id, lobby, AppState};
+use crate::{auth, campaign, db, id, AppState};
 
-/// `POST /games`: create a game of a scenario as a lobby, with the signed-in
-/// account as its creator and first member, and return its id. Nothing is
-/// seated until the creator presses Start in the lobby.
+/// `POST /campaigns`: create a campaign of one the server knows, in its lobby,
+/// with the signed-in account as its creator and first member, and return its
+/// id. Nothing is seated until the creator presses Start in the lobby.
 ///
-/// `201 Created` with the `game_id` on success; `401 Unauthorized` when not
-/// signed in, whatever the body; `400 Bad Request` for an unknown scenario;
-/// `500` on a persistence failure.
-pub(crate) async fn create_game(
+/// `201 Created` with the `campaign_id` on success; `401 Unauthorized` when
+/// not signed in, whatever the body; `400 Bad Request` for a campaign the
+/// server doesn't know; `500` on a persistence failure.
+pub(crate) async fn create_campaign(
     State(state): State<AppState>,
     account: SignedInAccount,
-    Json(request): Json<CreateGameRequest>,
-) -> Result<(StatusCode, Json<CreateGameResponse>), StatusCode> {
-    // Nothing is seated until Start, so the scenario is checked here.
-    if (state.registries.scenarios.module_for)(&request.scenario_id).is_none() {
+    Json(request): Json<CreateCampaignRequest>,
+) -> Result<(StatusCode, Json<CreateCampaignResponse>), StatusCode> {
+    let Some(campaign) = state.campaigns.find(&request.campaign) else {
         return Err(StatusCode::BAD_REQUEST);
-    }
-    let game_id = id::random_game_id();
-    lobby::create(
+    };
+    let campaign_id = id::random_campaign_id();
+    campaign::create(
         &state.db,
-        &game_id,
-        &request.scenario_id,
+        &campaign_id,
+        &campaign,
         account.id,
         db::unix_millis(),
     )
     .await
     .map_err(|error| {
         tracing::error!(
-            game_id = game_id.as_str(),
+            campaign_id = campaign_id.as_str(),
             %error,
-            "refusing to create a game: it couldn't be stored",
+            "refusing to create a campaign: it couldn't be stored",
         );
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
-    Ok((StatusCode::CREATED, Json(CreateGameResponse { game_id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(CreateCampaignResponse { campaign_id }),
+    ))
 }
 
-/// `GET /games`: the "Your games" listing, one [`GameEntry`] per game the
-/// signed-in account is a member of, in no particular order.
+/// `GET /campaigns`: the "Your campaigns" listing, one [`GameEntry`] per
+/// campaign the signed-in account is a member of, in no particular order.
 ///
-/// A started game is loaded through the room registry, as a socket's attach
-/// loads it, and summarised from the live game: nothing derived from its
-/// state is stored (ADR 0022). A loaded room stays for its usual idle grace.
-/// A started game this build can't replay is listed as unresumable, from its
-/// stored rows; one that fails to load for another reason, such as a
-/// database error, is left out and logged, and the next listing tries again.
+/// A campaign in its lobby is listed from its rows. One with a current game is
+/// loaded through the room registry, as a socket's attach loads it, and
+/// summarised from the live game: nothing derived from its state is stored
+/// (ADR 0022). A loaded room stays for its usual idle grace. A game this
+/// build can't replay is listed as unresumable, from its stored rows; a
+/// campaign that fails to load for another reason, such as a database error,
+/// is left out and logged, and the next listing tries again.
 ///
 /// `200 OK` with the entries; `401 Unauthorized` when not signed in; `500` on
 /// a persistence failure.
-pub(crate) async fn list_games(
+pub(crate) async fn list_campaigns(
     State(state): State<AppState>,
     account: SignedInAccount,
 ) -> Result<Json<Vec<GameEntry>>, StatusCode> {
-    let lobbies = lobby::of_member(&state.db, account.id)
+    let lobbies = campaign::lobbies_of(&state.db, account.id)
         .await
         .map_err(|error| auth::internal_error("listing lobbies", &error))?;
-    let mut entries: Vec<GameEntry> = lobbies
-        .into_iter()
-        .map(|(game_id, view, created_at)| GameEntry::of_lobby(game_id, &view, created_at))
-        .collect();
+    let mut entries = Vec::new();
+    for (campaign_id, row) in lobbies {
+        let Some(campaign) = state.campaigns.find(&row.campaign) else {
+            tracing::error!(
+                campaign_id = campaign_id.as_str(),
+                campaign = row.campaign,
+                "leaving a campaign out of the listing: this build doesn't know it",
+            );
+            continue;
+        };
+        let lobby = campaign::lobby(
+            &state.db,
+            &campaign_id,
+            campaign::first_scenario(&campaign),
+            row.creator,
+        )
+        .await
+        .map_err(|error| auth::internal_error("reading a lobby", &error))?;
+        entries.push(GameEntry::of_lobby(
+            campaign_id,
+            &lobby.view(),
+            row.created_at,
+        ));
+    }
     for game in store::started_games_of(&state.db, account.id)
         .await
         .map_err(|error| auth::internal_error("listing started games", &error))?
@@ -91,27 +114,26 @@ pub(crate) async fn list_games(
     Ok(Json(entries))
 }
 
-/// `DELETE /games/{game_id}`: the creator deletes the game, lobby or started,
-/// and every row stored under it.
+/// `DELETE /campaigns/{campaign_id}`: the creator deletes the campaign, in
+/// its lobby or with a game, and every row stored under it.
 ///
-/// The game is got through the room registry, as a socket gets it. A room is
-/// deleted under its lock, which closes every connection to it, and is then
-/// evicted. An unresumable game has no room: its rows are deleted through the
-/// registry, which holds the game's place while they go, so a connection
-/// arriving meanwhile waits for the delete. Either way, a later connection
-/// finds no game.
-/// The creator is read from the lobby, the live game, or for an unresumable
-/// game its stored row.
+/// The campaign is got through the room registry, as a socket gets it. A room
+/// is deleted under its lock, which closes every connection to it, and is
+/// then evicted. A campaign whose game is unresumable has no room: its rows
+/// are deleted through the registry, which holds the campaign's place while
+/// they go, so a connection arriving meanwhile waits for the delete. Either
+/// way, a later connection finds no campaign. The creator is read from the
+/// lobby, the live game, or for an unresumable game the campaign's row.
 ///
 /// `204 No Content` on success; `401 Unauthorized` when not signed in; `403
 /// Forbidden` for any account but the creator, deleting nothing; `404 Not
-/// Found` for no such game; `500` on a persistence failure.
-pub(crate) async fn delete_game(
+/// Found` for no such campaign; `500` on a persistence failure.
+pub(crate) async fn delete_campaign(
     State(state): State<AppState>,
     account: SignedInAccount,
-    Path(game_id): Path<GameId>,
+    Path(campaign_id): Path<CampaignId>,
 ) -> StatusCode {
-    let deleted = match state.rooms.get_or_load(&game_id).await {
+    let deleted = match state.rooms.get_or_load(&campaign_id).await {
         Ok(connection) => {
             let deleted = connection
                 .room()
@@ -120,10 +142,10 @@ pub(crate) async fn delete_game(
                 .map_err(|error| match error {
                     DeleteError::NotCreator => StatusCode::FORBIDDEN,
                     DeleteError::Deleted => StatusCode::NOT_FOUND,
-                    DeleteError::Db(error) => auth::internal_error("deleting a game", &error),
+                    DeleteError::Db(error) => auth::internal_error("deleting a campaign", &error),
                 });
             if deleted.is_ok() {
-                state.rooms.forget(&game_id);
+                state.rooms.forget(&campaign_id);
             }
             deleted
         }
@@ -131,14 +153,17 @@ pub(crate) async fn delete_game(
         Err(LoadFailure::Failed(err)) if matches!(*err, SessionError::Unresumable { .. }) => {
             state
                 .rooms
-                .delete_with(&game_id, delete_unresumable(&state, &game_id, account.id))
+                .delete_with(
+                    &campaign_id,
+                    delete_unresumable(&state, &campaign_id, account.id),
+                )
                 .await
         }
         Err(LoadFailure::Failed(err)) => {
             tracing::error!(
-                game_id = game_id.as_str(),
+                campaign_id = campaign_id.as_str(),
                 error = %err,
-                "refusing to delete: this game failed to load",
+                "refusing to delete: this campaign failed to load",
             );
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
@@ -149,8 +174,8 @@ pub(crate) async fn delete_game(
     }
 }
 
-/// Delete the unresumable game `game_id`'s rows if `account` created it, as
-/// its stored row says.
+/// Delete the rows of the campaign `campaign_id`, whose game is
+/// unresumable, if `account` created it, as the campaign's row says.
 ///
 /// # Errors
 ///
@@ -158,17 +183,17 @@ pub(crate) async fn delete_game(
 /// persistence failure.
 async fn delete_unresumable(
     state: &AppState,
-    game_id: &GameId,
+    campaign_id: &CampaignId,
     account: AccountId,
 ) -> Result<(), StatusCode> {
-    match store::creator_of(&state.db, game_id)
+    match campaign::creator_of(&state.db, campaign_id)
         .await
-        .map_err(|error| auth::internal_error("reading a game's creator", &error))?
+        .map_err(|error| auth::internal_error("reading a campaign's creator", &error))?
     {
         None => Err(StatusCode::NOT_FOUND),
-        Some(creator) if creator == account => store::delete_game(&state.db, game_id)
+        Some(creator) if creator == account => campaign::delete(&state.db, campaign_id)
             .await
-            .map_err(|error| auth::internal_error("deleting a game", &error)),
+            .map_err(|error| auth::internal_error("deleting a campaign", &error)),
         Some(_) => Err(StatusCode::FORBIDDEN),
     }
 }
@@ -184,7 +209,7 @@ async fn started_entry(
     account: AccountId,
     game: StartedGame,
 ) -> Result<Option<GameEntry>, StatusCode> {
-    let connection = match state.rooms.get_or_load(&game.game_id).await {
+    let connection = match state.rooms.get_or_load(&game.campaign_id).await {
         Ok(connection) => connection,
         // Gone since the query above.
         Err(LoadFailure::NotFound) => return Ok(None),
@@ -193,16 +218,17 @@ async fn started_entry(
                 return unresumable_entry(state, game, reason).await.map(Some);
             }
             tracing::error!(
+                campaign_id = game.campaign_id.as_str(),
                 game_id = game.game_id.as_str(),
                 error = %err,
-                "leaving a game out of the listing: it failed to load",
+                "leaving a campaign out of the listing: it failed to load",
             );
             return Ok(None);
         }
     };
-    let members = lobby::named_members(&state.db, &game.game_id)
+    let members = campaign::named_members(&state.db, &game.campaign_id)
         .await
-        .map_err(|error| auth::internal_error("reading a game's members", &error))?;
+        .map_err(|error| auth::internal_error("reading a campaign's members", &error))?;
     let inputs = ListedInputs::read(&game.inputs);
     let room_state = connection.room().state.lock().await;
     let RoomGame::Live(session) = &room_state.game else {
@@ -227,9 +253,9 @@ async fn unresumable_entry(
     game: StartedGame,
     reason: &UnresumableReason,
 ) -> Result<GameEntry, StatusCode> {
-    let members = lobby::named_members(&state.db, &game.game_id)
+    let members = campaign::named_members(&state.db, &game.campaign_id)
         .await
-        .map_err(|error| auth::internal_error("reading a game's members", &error))?;
+        .map_err(|error| auth::internal_error("reading a campaign's members", &error))?;
     let assignment = store::load_assignment(&state.db, &game.game_id)
         .await
         .map_err(|error| auth::internal_error("reading a game's assignment", &error))?;
@@ -252,7 +278,7 @@ async fn unresumable_entry(
 /// `members`.
 fn listed(game: StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> ListedGame {
     ListedGame {
-        game_id: game.game_id,
+        campaign_id: game.campaign_id,
         scenario_id,
         creator: game.creator,
         members,
@@ -264,7 +290,7 @@ fn listed(game: StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> L
 /// an id it doesn't know as it stands, so it reads as words.
 const UNKNOWN_SCENARIO: &str = "unknown scenario";
 
-/// What "Your games" shows of a started game's creation inputs.
+/// What "Your campaigns" shows of a started game's creation inputs.
 ///
 /// Read leniently, since an unresumable game may be stored in another shape:
 /// each part is read on its own, so one that is missing or of another shape

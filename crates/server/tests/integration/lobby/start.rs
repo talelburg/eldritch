@@ -14,7 +14,7 @@ use game_core::card_registry::{CardRegistry, MetadataSource};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use protocol::lobby::{Direction, LobbyRefusal, Member};
-use protocol::{AccountId, Assignment, ClientMessage, GameId, Refusal, ServerMessage};
+use protocol::{AccountId, Assignment, ClientMessage, Refusal, ServerMessage};
 use server::session::GameSession;
 
 use super::{
@@ -104,14 +104,13 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
     );
 
     // What was stored, read back as a restart would.
-    let stored = GameSession::load(
-        members.pool.clone(),
-        server::REGISTRIES,
-        &GameId::new(&members.game_id),
-    )
-    .await
-    .expect("the started game loads")
-    .expect("Start stored the game under the lobby's id");
+    let game_id = common::current_game(&members.pool, &members.campaign_id)
+        .await
+        .expect("Start made a current game");
+    let stored = GameSession::load(members.pool.clone(), server::REGISTRIES, &game_id)
+        .await
+        .expect("the started game loads")
+        .expect("Start stored the game under its own id");
     let state = stored.live().state();
     let names: Vec<&str> = state
         .seating
@@ -121,7 +120,7 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
     assert_eq!(names, ["Roland Banks", "Daisy Walker", "Agnes Baker"]);
     assert_eq!(state.lead, Some(InvestigatorId(3)), "Agnes leads");
     assert_eq!(stored.live().assignment(), &seated);
-    let inputs = common::stored_inputs(&members.pool, &members.game_id).await;
+    let inputs = common::stored_inputs(&members.pool, game_id.as_str()).await;
     let investigators: Vec<CardCode> = inputs
         .roster
         .iter()
@@ -163,7 +162,10 @@ async fn a_drawn_weakness_is_stored_as_a_card_of_the_deck_and_a_reload_keeps_it(
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_hello(&mut members.tal_ws).await;
 
-    let roster = common::stored_inputs(&members.pool, &members.game_id)
+    let game_id = common::current_game(&members.pool, &members.campaign_id)
+        .await
+        .expect("Start made a current game");
+    let roster = common::stored_inputs(&members.pool, game_id.as_str())
         .await
         .roster;
     let copies = |seat: usize, code: CardCode| {
@@ -187,14 +189,13 @@ async fn a_drawn_weakness_is_stored_as_a_card_of_the_deck_and_a_reload_keeps_it(
     );
 
     // With the pool emptied, a reload that drew again would fail.
-    GameSession::load(
-        members.pool.clone(),
-        no_random_weakness(),
-        &GameId::new(&members.game_id),
-    )
-    .await
-    .expect("the started game loads")
-    .expect("Start stored the game");
+    let game_id = common::current_game(&members.pool, &members.campaign_id)
+        .await
+        .expect("Start made a current game");
+    GameSession::load(members.pool.clone(), no_random_weakness(), &game_id)
+        .await
+        .expect("the started game loads")
+        .expect("Start stored the game");
 }
 
 #[tokio::test]
@@ -244,14 +245,9 @@ async fn a_start_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_is_
         other => panic!("expected a Seating refusal, got {other:?}"),
     }
     assert!(
-        GameSession::load(
-            members.pool.clone(),
-            no_random_weakness(),
-            &GameId::new(&members.game_id)
-        )
-        .await
-        .expect("a load runs")
-        .is_none(),
+        common::current_game(&members.pool, &members.campaign_id)
+            .await
+            .is_none(),
         "no game was stored"
     );
 
@@ -303,7 +299,7 @@ async fn hello_names_the_creator_and_every_member_and_still_does_after_a_restart
 
     // A second server on the same database loads the game from its rows.
     let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
-    let mut sam_ws = common::connect_as(restarted, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_ws = common::connect_as(restarted, &members.campaign_id, OTHER_ACCOUNT).await;
     assert_eq!(recv_hello_members(&mut sam_ws).await, both);
 }
 
@@ -312,7 +308,7 @@ async fn opening_a_started_games_link_sends_members_naming_the_newcomer_to_every
     let mut members = started_by_tal_and_sam().await;
     common::add_account(&members.pool, JO).await;
 
-    let mut jo_ws = common::connect_as(members.addr, &members.game_id, JO).await;
+    let mut jo_ws = common::connect_as(members.addr, &members.campaign_id, JO).await;
 
     let all_three = vec![
         TEST_ACCOUNT.to_string(),
@@ -335,7 +331,7 @@ async fn opening_a_started_games_link_sends_members_naming_the_newcomer_to_every
 async fn opening_a_started_games_link_again_as_a_member_sends_no_members() {
     let mut members = started_by_tal_and_sam().await;
 
-    let mut sam_again = common::connect_as(members.addr, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_again = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
     let _ = recv_hello(&mut sam_again).await;
     // Daisy leads, so her mulligan is the one the game awaits. Its Applied is
     // broadcast after anything the second socket's attach broadcast.
@@ -361,14 +357,9 @@ async fn a_start_that_panics_is_refused_and_the_lobby_is_unchanged() {
     // Tal's socket survived the panic.
     assert_still_open(&mut members.tal_ws).await;
     assert!(
-        GameSession::load(
-            members.pool.clone(),
-            server::REGISTRIES,
-            &GameId::new(&members.game_id)
-        )
-        .await
-        .expect("a load runs")
-        .is_none(),
+        common::current_game(&members.pool, &members.campaign_id)
+            .await
+            .is_none(),
         "no game was stored"
     );
 

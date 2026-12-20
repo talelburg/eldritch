@@ -2,9 +2,10 @@
 //! action log.
 //!
 //! A **stored game** is its [creation inputs](CreationInputs), stored as one
-//! JSON value, plus an ordered log of its answers (ADR 0022), the account that
-//! created it, and beside them its assignment: which account holds each
-//! investigator (ADR 0024). No engine state is stored. The session keeps the
+//! JSON value, plus an ordered log of its answers (ADR 0022), under its
+//! campaign, whose creator and members are the game's (ADR 0026), and beside
+//! them its assignment: which account holds each investigator (ADR 0026). No
+//! engine state is stored. The session keeps the
 //! live game in memory and appends each answer it accepts to the log as a
 //! [`LoggedAnswer`] with the RNG checkpoint after it, before committing it. It
 //! also stores the **setup fingerprint**, what Start decided with the game and
@@ -26,13 +27,14 @@ use protocol::live::{catch_panic, Committed, LiveGame, Refused};
 use protocol::lobby::{Member, Start};
 use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
 use protocol::{
-    AccountId, Assignment, GameId, LogPosition, ReassignRefusal, ServerMessage, UnresumableCause,
+    AccountId, Assignment, CampaignId, GameId, LogPosition, ReassignRefusal, ServerMessage,
+    UnresumableCause,
 };
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::fingerprint::{FingerprintMismatch, FingerprintPart};
 use crate::store::{self, ActionRow, GameRow};
-use crate::{db, id, lobby};
+use crate::{campaign, db, id};
 
 /// The version of the stored shape: the creation inputs and a log entry.
 ///
@@ -54,6 +56,11 @@ pub enum SessionError {
     /// No scenario module is registered for the requested id.
     #[error("unknown scenario: {}", .0.as_str())]
     UnknownScenario(ScenarioId),
+    /// A stored campaign plays a campaign this build doesn't know, by this
+    /// id. Read like a row that doesn't parse: the load fails, and the next
+    /// one tries again.
+    #[error("unknown campaign: {0}")]
+    UnknownCampaign(String),
     /// The picks can't be seated at creation: the weakness pool holds too few
     /// cards for the random basic weaknesses they need, or the engine refused
     /// the roster ([`StartRefusal::Seating`]).
@@ -129,7 +136,7 @@ pub enum UnresumableReason {
         found: i64,
     },
     /// The game records no assignment, so nobody holds its investigators.
-    /// Nothing falls back to the creator holding everyone (ADR 0024).
+    /// Nothing falls back to the creator holding everyone (ADR 0026).
     #[error("the game records no assignment")]
     NoAssignment,
     /// The game no longer starts from the stored inputs: the scenario is no
@@ -157,7 +164,7 @@ pub enum UnresumableReason {
 }
 
 impl UnresumableReason {
-    /// The reason as "Your games" lists it.
+    /// The reason as "Your campaigns" lists it.
     #[must_use]
     pub fn cause(&self) -> UnresumableCause {
         match self {
@@ -195,16 +202,28 @@ pub struct NewGame {
 }
 
 impl NewGame {
-    /// Store the game's row and its assignment on `db`, normally a
-    /// transaction the caller commits.
+    /// The game's id, made at Start.
+    #[must_use]
+    pub fn game_id(&self) -> &GameId {
+        &self.game_id
+    }
+
+    /// Store the game's row under the campaign `campaign_id`, and its
+    /// assignment, on `db`, normally a transaction the caller commits.
     ///
     /// # Errors
     ///
-    /// [`SessionError::Db`] if a write fails.
-    pub async fn store(&self, db: &mut SqliteConnection) -> Result<(), SessionError> {
+    /// [`SessionError::Db`] if a write fails, or no campaign `campaign_id` is
+    /// stored.
+    pub async fn store(
+        &self,
+        db: &mut SqliteConnection,
+        campaign_id: &CampaignId,
+    ) -> Result<(), SessionError> {
         store::insert_game(
             db,
             &self.game_id,
+            campaign_id,
             &self.row,
             protocol::build_id(),
             db::unix_millis(),
@@ -215,10 +234,15 @@ impl NewGame {
     }
 
     /// The live session of the game, at the mulligan prompt, once it is
-    /// [stored](Self::store), with `members` in the order they joined, writing
-    /// its later answers to `db`.
+    /// [stored](Self::store), with its campaign's `creator` and `members` in
+    /// the order they joined, writing its later answers to `db`.
     #[must_use]
-    pub fn into_session(self, db: SqlitePool, members: Vec<Member>) -> GameSession {
+    pub fn into_session(
+        self,
+        db: SqlitePool,
+        creator: AccountId,
+        members: Vec<Member>,
+    ) -> GameSession {
         let log = vec![LogBatch::start(self.opened.events)];
         GameSession {
             game_id: self.game_id,
@@ -228,7 +252,7 @@ impl NewGame {
                 log,
                 LogPosition::default(),
                 self.assignment,
-                self.row.creator,
+                creator,
                 self.registries,
             )
             .with_members(members),
@@ -238,12 +262,13 @@ impl NewGame {
 }
 
 /// A stored game's rows as [`GameSession::read`] fetched them, before any
-/// check: its `games` row, its assignment rows, its members in the order they
-/// joined and its action rows in `seq` order.
+/// check: its `games` row, its assignment rows, its campaign's creator and
+/// members in the order they joined, and its action rows in `seq` order.
 pub(crate) struct StoredGame {
     game_id: GameId,
     row: GameRow,
     assignment: Assignment,
+    creator: AccountId,
     members: Vec<Member>,
     actions: Vec<ActionRow>,
 }
@@ -267,15 +292,15 @@ fn open(registries: Registries, inputs: &CreationInputs) -> Result<ApplyResult, 
 }
 
 impl GameSession {
-    /// Set up a new game for `creator`: draw the random basic weaknesses
+    /// Set up a new game under `game_id`: draw the random basic weaknesses
     /// `start`'s picks still need from the registry's weakness pool, start its
     /// scenario with the completed roster in the campaign `campaign_record`
     /// records, and check that `start`'s assignment holds exactly the seated
     /// investigators, storing nothing. The returned [`NewGame`] carries the
-    /// game's creation inputs, Start's part of its setup fingerprint, its
-    /// creator and the assignment. The caller [stores](NewGame::store) it
+    /// game's creation inputs, Start's part of its setup fingerprint and the
+    /// assignment. The caller [stores](NewGame::store) it under its campaign
     /// inside a transaction of its own, so it can write other rows in the same
-    /// one, as the lobby's Start deletes the lobby's; then
+    /// one, as the lobby's Start makes it the campaign's current game; then
     /// [`NewGame::into_session`] gives the live session at the mulligan prompt.
     ///
     /// Looks the scenario module up in `registries`, and seats and later
@@ -296,7 +321,6 @@ impl GameSession {
     pub fn set_up(
         registries: Registries,
         game_id: GameId,
-        creator: AccountId,
         start: Start,
         campaign_record: CampaignRecord,
     ) -> Result<NewGame, SessionError> {
@@ -343,7 +367,6 @@ impl GameSession {
         }
         let row = GameRow {
             format_version: FORMAT_VERSION,
-            creator,
             inputs: serde_json::to_string(&inputs)?,
             start_fingerprint: serde_json::to_string(&FingerprintPart::start(&opened.state))?,
             setup_fingerprint: None,
@@ -499,9 +522,10 @@ impl GameSession {
     }
 
     /// The I/O half of [`GameSession::load`]: fetch a stored game's row, its
-    /// assignment rows, its members and its action rows, unparsed. Returns
-    /// `None` if no game with `game_id` exists. Runs no check, so every
-    /// failure but a query's is [`GameSession::rebuild`]'s to report.
+    /// assignment rows, its campaign's creator and members, and its action
+    /// rows, unparsed. Returns `None` if no game with `game_id` exists. Runs
+    /// no check, so every failure but a query's is [`GameSession::rebuild`]'s
+    /// to report.
     ///
     /// # Errors
     ///
@@ -510,16 +534,21 @@ impl GameSession {
         db: &SqlitePool,
         game_id: &GameId,
     ) -> Result<Option<StoredGame>, SessionError> {
-        let Some(row) = store::load_game(db, game_id).await? else {
+        let Some((campaign_id, row)) = store::load_game(db, game_id).await? else {
             return Ok(None);
         };
+        // The game's row references its campaign's, so it is there.
+        let creator = campaign::creator_of(db, &campaign_id)
+            .await?
+            .ok_or(sqlx::Error::RowNotFound)?;
         let assignment = store::load_assignment(db, game_id).await?;
-        let members = lobby::named_members(db, game_id).await?;
+        let members = campaign::named_members(db, &campaign_id).await?;
         let actions = store::load_actions(db, game_id).await?;
         Ok(Some(StoredGame {
             game_id: game_id.clone(),
             row,
             assignment,
+            creator,
             members,
             actions,
         }))
@@ -551,6 +580,7 @@ impl GameSession {
             game_id,
             row,
             assignment,
+            creator,
             members,
             actions,
         } = stored;
@@ -588,7 +618,7 @@ impl GameSession {
         let mut log = vec![LogBatch::start(opened.events)];
         let mut state = opened.state;
         let mut outcome = opened.outcome;
-        // Positions are counted in `u32`, as "Your games" reports them: a
+        // Positions are counted in `u32`, as "Your campaigns" reports them: a
         // log too long for one is refused here, so the count never overflows.
         u32::try_from(actions.len()).map_err(|_| {
             <serde_json::Error as serde::de::Error>::custom(format!(
@@ -641,7 +671,7 @@ impl GameSession {
                 log,
                 LogPosition(i64::from(seq)),
                 assignment,
-                row.creator,
+                creator,
                 registries,
             )
             .with_members(members),

@@ -1,7 +1,7 @@
-//! Delete: the creator's `DELETE /games/{id}` removes a game at any stage,
-//! closing every socket on it with [`CLOSE_GAME_DELETED`] and taking it off
-//! every member's "Your games". Anyone else's `DELETE` is refused and changes
-//! nothing.
+//! Delete: the creator's `DELETE /campaigns/{id}` removes a campaign at any
+//! stage, with its game, closing every socket on it with
+//! [`CLOSE_GAME_DELETED`] and taking it off every member's "Your campaigns".
+//! Anyone else's `DELETE` is refused and changes nothing.
 
 use std::net::SocketAddr;
 
@@ -15,15 +15,15 @@ use super::{
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT};
 use crate::your_games;
 
-/// `DELETE /games/{game_id}` at `addr`, signed in as the account named
+/// `DELETE /campaigns/{campaign_id}` at `addr`, signed in as the account named
 /// `name`, or signed out with `None`.
-async fn delete_as(addr: SocketAddr, game_id: &str, name: Option<&str>) -> StatusCode {
+async fn delete_as(addr: SocketAddr, campaign_id: &str, name: Option<&str>) -> StatusCode {
     let cookie = match name {
         Some(name) => Some(common::sign_in_over_http(addr, name).await),
         None => None,
     };
     common::send_with_cookie(
-        common::http().delete(format!("http://{addr}/games/{game_id}")),
+        common::http().delete(format!("http://{addr}/campaigns/{campaign_id}")),
         cookie.as_deref(),
     )
     .await
@@ -37,10 +37,10 @@ async fn assert_deleted(mut members: TwoMembers) {
     common::assert_closed_with(&mut members.tal_ws, CLOSE_GAME_DELETED).await;
     common::assert_closed_with(&mut members.sam_ws, CLOSE_GAME_DELETED).await;
 
-    assert!(!listed_for(members.addr, &members.game_id, TEST_ACCOUNT).await);
-    assert!(!listed_for(members.addr, &members.game_id, OTHER_ACCOUNT).await);
+    assert!(!listed_for(members.addr, &members.campaign_id, TEST_ACCOUNT).await);
+    assert!(!listed_for(members.addr, &members.campaign_id, OTHER_ACCOUNT).await);
 
-    let mut again = common::connect_as(members.addr, &members.game_id, OTHER_ACCOUNT).await;
+    let mut again = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
     common::assert_closed_with(&mut again, CLOSE_GAME_NOT_FOUND).await;
 }
 
@@ -49,7 +49,7 @@ async fn the_creator_deleting_a_lobby_closes_every_socket_and_removes_it_for_eve
     let mut members = tal_and_sam().await;
     daisy_roland_agnes(&mut members).await;
 
-    let status = delete_as(members.addr, &members.game_id, Some(TEST_ACCOUNT)).await;
+    let status = delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await;
 
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_deleted(members).await;
@@ -64,7 +64,7 @@ async fn the_creator_deleting_a_started_game_closes_every_socket_and_removes_it_
     let _ = common::recv_within(&mut members.sam_ws).await;
     let _ = common::recv_within(&mut members.tal_ws).await;
 
-    let status = delete_as(members.addr, &members.game_id, Some(TEST_ACCOUNT)).await;
+    let status = delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await;
 
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_deleted(members).await;
@@ -75,18 +75,18 @@ async fn a_members_or_a_signed_out_delete_is_refused_and_deletes_nothing() {
     let mut members = tal_and_sam().await;
 
     assert_eq!(
-        delete_as(members.addr, &members.game_id, Some(OTHER_ACCOUNT)).await,
+        delete_as(members.addr, &members.campaign_id, Some(OTHER_ACCOUNT)).await,
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        delete_as(members.addr, &members.game_id, None).await,
+        delete_as(members.addr, &members.campaign_id, None).await,
         StatusCode::UNAUTHORIZED
     );
 
     assert_still_open(&mut members.tal_ws).await;
     assert_still_open(&mut members.sam_ws).await;
-    assert!(listed_for(members.addr, &members.game_id, OTHER_ACCOUNT).await);
-    let mut again = common::connect_as(members.addr, &members.game_id, OTHER_ACCOUNT).await;
+    assert!(listed_for(members.addr, &members.campaign_id, OTHER_ACCOUNT).await);
+    let mut again = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
     let (_, view, _) = recv_lobby(&mut again).await;
     assert_eq!(view.members.len(), 2, "the lobby is as it was");
 }
@@ -96,12 +96,12 @@ async fn a_started_games_delete_by_a_member_is_refused() {
     let mut members = started_by_tal_and_sam().await;
 
     assert_eq!(
-        delete_as(members.addr, &members.game_id, Some(OTHER_ACCOUNT)).await,
+        delete_as(members.addr, &members.campaign_id, Some(OTHER_ACCOUNT)).await,
         StatusCode::FORBIDDEN
     );
 
     assert_still_open(&mut members.sam_ws).await;
-    assert!(listed_for(members.addr, &members.game_id, OTHER_ACCOUNT).await);
+    assert!(listed_for(members.addr, &members.campaign_id, OTHER_ACCOUNT).await);
 }
 
 #[tokio::test]
