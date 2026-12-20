@@ -8,7 +8,7 @@
 //! at exactly the cap and let the round proceed.
 //!
 //! No card is involved, only a scenario module, which under ADR 0016 is a locally-built
-//! shell. The registries name no scenario module, so the resolution hook is skipped
+//! shell. The registries name no scenario module, so no resolution could run
 //! and the round cannot end mid-cascade.
 
 use card_dsl::card_data::CardCode;

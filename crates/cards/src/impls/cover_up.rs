@@ -24,9 +24,9 @@
 //! puts that *"immediately after the specified timing point or triggering
 //! condition initiates, but before its impact upon the game state resolves."*
 //! The game's ending is a **bare milestone** — its resolve step is a documented
-//! no-op, because the victory-display scan and `apply_resolution` run after the
-//! whole sequence, at the apply boundary — so the `when` cell here is the first
-//! cell of a sequence that changes nothing as it resolves, and the trauma lands
+//! no-op, because the victory-display scan and the scenario's resolution run
+//! after the whole sequence — so the `when` cell here is the first cell of a
+//! sequence that changes nothing as it resolves, and the trauma lands
 //! with the board exactly as the ending found it. The same declaration is
 //! scanned at Rules Reference p.10 Elimination step 0, which is why an
 //! eliminated Roland suffers it too: *"If Roland is eliminated (by being

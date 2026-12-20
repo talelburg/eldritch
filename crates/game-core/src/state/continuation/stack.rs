@@ -19,7 +19,8 @@ use crate::state::continuation::{
 ///   anchor is pushed.
 /// - **At most one skill test in flight**: checked when a skill test is pushed.
 /// - **The ending frame sits at the bottom** (ADR 0004): it can only be created
-///   by `insert_ending_at_bottom`; pushing one is refused.
+///   by `insert_ending_at_bottom`, and goes back there between its driver's
+///   steps; pushing one is refused.
 /// - **A Prompt is on top whenever the engine waits for input**: not a push
 ///   rule — frames are legitimately pushed above a prompt while it resolves its
 ///   own input — but checked at the end of every `apply`, together with its
@@ -184,16 +185,19 @@ impl ContinuationStack {
 
     /// Insert `frame` at `index`, directly beneath the frame that was there
     /// and everything above it: a native's tail parks beneath the frame that
-    /// started its deferral (ADR 0020).
+    /// started its deferral (ADR 0020), and an owned driver's frame beneath what
+    /// it pushed (ADR 0025).
     ///
     /// # Panics
     ///
     /// If `index` is past the top of the stack; in debug builds, if
-    /// [`push`](Self::push) would refuse `frame`.
+    /// [`push`](Self::push) would refuse `frame`. An ending frame going back to
+    /// the bottom, where it came from, is allowed.
     #[track_caller]
     pub(crate) fn insert_beneath(&mut self, index: usize, frame: impl Into<Continuation>) {
         let frame = frame.into();
-        if cfg!(debug_assertions) {
+        let ending_put_back = index == 0 && ScenarioEndFrame::downcast_ref(&frame).is_some();
+        if cfg!(debug_assertions) && !ending_put_back {
             self.assert_push_allowed(&frame);
         }
         self.frames.insert(index, frame);

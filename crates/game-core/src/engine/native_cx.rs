@@ -3,8 +3,9 @@
 //!
 //! [`ExitCx`] holds the state and the exits every such effect may call. A
 //! card-local native gets it as a [`NativeCx`], which can also suspend for a
-//! choice, and a scenario's setup as a
-//! [`SetupCx`](crate::engine::SetupCx), which has the setup-only exits instead.
+//! choice, a scenario's setup as a [`SetupCx`](crate::engine::SetupCx), which has
+//! the setup-only exits instead, and a scenario's resolution as a
+//! [`ResolutionCx`](crate::engine::ResolutionCx).
 
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -85,8 +86,9 @@ pub struct CardNative<'a> {
 /// to change it.
 ///
 /// `K` says whose effect is resolving, and so what else the context offers: a
-/// card-local native's [`NativeCx`], or a scenario's setup's
-/// [`SetupCx`](crate::engine::SetupCx). The exits here are both's.
+/// card-local native's [`NativeCx`], a scenario's setup's
+/// [`SetupCx`](crate::engine::SetupCx), or its resolution's
+/// [`ResolutionCx`](crate::engine::ResolutionCx). The exits here are everyone's.
 ///
 /// Each exit owns the rules a raw write would have to remember: a card that
 /// leaves play goes where its owner says, one move emits one event, doom is
@@ -308,7 +310,8 @@ impl<'a, K> ExitCx<'a, K> {
     /// queued (ADR 0003).
     ///
     /// The assign prompt names a native's own effect's
-    /// [`origin`](EvalContext::origin), and nothing for a scenario's setup.
+    /// [`origin`](EvalContext::origin), and nothing for a scenario's setup or
+    /// resolution.
     #[must_use = "deal_harm may be Rejected: propagate an outcome that is not Done"]
     pub fn deal_harm(
         &mut self,

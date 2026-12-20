@@ -330,9 +330,8 @@ pub(crate) fn advance_act(cx: &mut Cx, trigger: AdvanceTrigger) {
 /// See `docs/adr/0004-a-latched-resolution-cancels-opportunities-not-resolutions.md`.
 ///
 /// Because the frame is pushed under the same first-writer-wins guard, it exists
-/// exactly once per scenario, and the apply boundary pops it exactly once — which
-/// is what makes it the fire-once marker for
-/// [`Event::ScenarioResolved`] + `apply_resolution`, with no second flag on
+/// exactly once per scenario, and each of its steps runs once — which is what
+/// makes the scenario resolve exactly once, with no second flag on
 /// [`GameState`].
 ///
 /// Call this only after a handler's validations pass, per the validate-first

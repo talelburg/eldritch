@@ -35,6 +35,20 @@ This is the mechanism both branches needed, built once. On it, 01107's reverse i
 
 The act-3 branch then reaches its ending by the rules' own route rather than by a shortcut that happens to agree with them: defeating the last active investigator drains `check_all_eliminated`, which latches `NoResolution` for `glossary/Elimination.md` step 6, *"If there are no remaining players, the scenario ends."* And *"that has not resigned"* needs no filter — `apply_investigator_elimination` already early-returns on any non-`Active` status.
 
+## Who runs the resolution
+
+**The effect names the ending, and the engine carries it out, as the scenario's last step.** What an ending means is in the campaign guide, not on the card: Resolution 1's *"In your Campaign Log, record that your house has burned to the ground."* So each scenario module has one function, `ScenarioModule::resolution`, which is handed the ending and a `ResolutionCx` and carries out the guide's lines in printed order, as `setup` does for the board. It changes the game only through the engine's exits, the one way to write the campaign record. The `ScenarioEnd` frame's driver (`scenario_end::drive`) runs it, in this order:
+
+1. The *"when the game ends"* abilities.
+2. `Event::ScenarioResolved` announces the ending, and each victory-point location that qualifies goes to the victory display.
+3. The scenario's resolution, as one effect ([ADR 0021](0021-an-effect-resolves-in-full-before-its-consequences.md)), its exits in program order ([ADR 0020](0020-a-native-resolves-in-program-order.md)).
+
+**Victory locations after the *"when the game ends"* abilities is our call.** `glossary/Victory_Display_Victory_Points.md` places the locations *"At the end of a scenario"*, no source orders the two, and no Core card can tell the difference.
+
+**It runs in the drive loop, so it can pause.** An exit that deals harm waits for the player's assignment, the exits after it wait behind that, and the game isn't over until they have run. The resolution itself can't ask: one that returns a request for input is `Rejected`, as a setup is. No ending in Night of the Zealot asks anything, so the ability to ask waits for the first that does.
+
+**A number the guide doesn't print is `Rejected`**, rather than ending the game with nothing recorded. A scenario with no module has no resolution to run, and ends without one.
+
 ## Considered options
 
 **Keep the field and add a scenario-module hook** — `ScenarioModule::resolution_for(deck, index, &GameState) -> Option<ResolutionId>`, a function pointer the latch site consults. Expresses 01107's board-state branch and nothing else: a hook consulted at the latch site cannot ask the lead investigator a question, so 01110 would still need a second mechanism. Widening the field to `ResolutionPoint::Fixed(id) | Conditional(tag)` fails the same way.
@@ -57,4 +71,4 @@ ADR 0012's substance is untouched — the ending shape, the `u8`, and the delibe
 
 ---
 
-*Folded: #1038, #1067, #75.*
+*Folded: #1038, #1067, #75, #1704.*

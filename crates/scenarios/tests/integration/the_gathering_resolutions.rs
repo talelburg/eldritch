@@ -11,14 +11,22 @@ use cards::codes;
 use cards::impls::{
     ancient_evils, emergency_cache, parlor, roland_banks, theyre_getting_out, what_have_you_done,
 };
+use cards::night_of_the_zealot_log::{
+    GHOUL_PRIEST_ALIVE, HOUSE_BURNED, HOUSE_STANDING, LITA_FORCED_TO_FIND_OTHERS,
+};
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, PromptNature};
 use game_core::event::{Event, TraumaKind};
-use game_core::scenario::{ResolutionId, ScenarioEnding};
-use game_core::state::{EliminationCause, GameState, InvestigatorId, Phase, Status};
-use game_core::test_support::{enemy, seed_engagement, start_keeping_hands, TestSession};
+use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
+use game_core::state::{
+    CampaignNote, EliminationCause, GameState, GameStateBuilder, InvestigatorId, Phase, Status,
+};
+use game_core::test_support::{
+    act, enemy, seat, seed_engagement, start_keeping_hands, terminal_code, TestSession,
+};
 use game_core::{assert_event, assert_no_event};
+use scenarios::the_gathering;
 
 use crate::common;
 
@@ -40,6 +48,15 @@ fn seated_roland() -> GameState {
     let session = start_keeping_hands(&inputs, scenarios::TEST_REGISTRIES);
     session.assert_at_turn_menu(INV);
     session.finish().state
+}
+
+/// Assert that the campaign log holds `notes`, in that order, and nothing else.
+#[track_caller]
+fn assert_log_holds(state: &GameState, notes: &[CampaignNote]) {
+    let logged = state.campaign_record().log().notes();
+    assert!(logged.iter().all(|entry| !entry.crossed_out));
+    let logged: Vec<&CampaignNote> = logged.iter().map(|entry| &entry.note).collect();
+    assert_eq!(logged, notes.iter().collect::<Vec<_>>());
 }
 
 #[test]
@@ -91,6 +108,7 @@ fn enemy_attack_defeats_roland_and_latches_no_resolution() {
         Some(ScenarioEnding::NoResolution),
         "no investigator remains, so no resolution point was reached",
     );
+    assert_log_holds(session.state(), &[HOUSE_STANDING, GHOUL_PRIEST_ALIVE]);
 }
 
 /// Drive acts 1 and 2 for real, leaving Roland in round 2's Investigation phase
@@ -155,7 +173,7 @@ fn advance_to_the_terminal_act(state: GameState) -> GameState {
 /// Mythos draw doesn't inject random interference.
 #[test]
 fn act_progression_and_ghoul_priest_defeat_reaches_r1() {
-    drive_the_ghoul_priest_defeat_and_pick(0, 1);
+    drive_the_ghoul_priest_defeat_and_pick(0, 1, &[HOUSE_BURNED]);
 }
 
 /// Regression for #775: the second printed bullet — *"This hell-pit is my
@@ -167,13 +185,13 @@ fn act_progression_and_ghoul_priest_defeat_reaches_r1() {
 /// so pinning the id here is what pins the two endings apart on screen.
 #[test]
 fn picking_the_second_bullet_reaches_r2_down_the_same_path() {
-    drive_the_ghoul_priest_defeat_and_pick(1, 2);
+    drive_the_ghoul_priest_defeat_and_pick(1, 2, &[HOUSE_STANDING]);
 }
 
 /// Drive solo Roland to the Ghoul Priest's defeat, answer act 01110's printed
 /// choice with its `pick`th bullet, and assert the scenario ends at Resolution
-/// `expected`.
-fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
+/// `expected`, which records `notes`.
+fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8, notes: &[CampaignNote]) {
     let mut state = seated_roland();
     {
         // Seed: clues for both thresholds (act 1 = 2, act 2 = 3).
@@ -260,6 +278,7 @@ fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
         Some(ScenarioEnding::Resolution(ResolutionId::new(expected))),
         "act 01110's reverse reaches the campaign guide's (→R{expected})",
     );
+    assert_log_holds(&result.state, notes);
 
     // Advancing act 3 reaches a resolution point, so the scenario ends
     // *during* the defeat that triggered it — and Roland Banks' "After you
@@ -484,6 +503,14 @@ fn dooming_out_the_terminal_agenda_advances_it_and_its_reverse_reaches_r3() {
         Some(ScenarioEnding::Resolution(ResolutionId::new(3))),
         "the reverse reached the campaign guide's Resolution 3",
     );
+    assert_log_holds(
+        &result.state,
+        &[
+            LITA_FORCED_TO_FIND_OTHERS,
+            HOUSE_STANDING,
+            GHOUL_PRIEST_ALIVE,
+        ],
+    );
     assert_eq!(
         result.state.agenda_index, 2,
         "a terminal agenda does not bump the cursor — there is no next agenda",
@@ -579,6 +606,7 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
         Some(ScenarioEnding::NoResolution),
         "the act-3 bullet prints no (→R#), so no resolution point is reached",
     );
+    assert_log_holds(&result.state, &[HOUSE_STANDING, GHOUL_PRIEST_ALIVE]);
     // No numbered resolution is ever latched.
     assert_no_event!(
         result.events,
@@ -590,6 +618,25 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
         result.state.continuations.is_empty(),
         "no stranded frames after the ending: {:?}",
         result.state.continuations,
+    );
+}
+
+/// The guide prints Resolutions 1 to 3. No card of The Gathering reaches a
+/// fourth, so a synthetic terminal act does.
+#[test]
+fn a_resolution_the_guide_does_not_print_is_rejected() {
+    let reason = GameStateBuilder::new()
+        .with_registries(scenarios::TEST_REGISTRIES)
+        .with_seat(seat(1).clues(1))
+        .with_scenario_id(ScenarioId::new(the_gathering::ID))
+        .with_act_deck([act(terminal_code(4), 1)])
+        .open_turn(INV)
+        .session()
+        .assert_rejects(|session| session.take(&TurnAction::AdvanceAct { investigator: INV }));
+
+    assert!(
+        reason.contains("The Gathering prints no Resolution 4"),
+        "{reason}"
     );
 }
 

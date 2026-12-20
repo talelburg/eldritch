@@ -115,7 +115,7 @@ fn defeated_investigator_does_not_take_further_damage() {
     // The sole investigator was defeated, so Rules Reference p.10 step 6
     // applies — "If there are no remaining players, the scenario ends" —
     // and the engine's latch for it is `Lost`. The attack loop and the open
-    // turn are therefore cancelled and the ending finalizes in this same
+    // turn are therefore cancelled and the scenario ends in this same
     // step, rather than the engine re-offering a turn menu to a table with
     // no remaining players.
     assert_eq!(r2.outcome, EngineOutcome::Done, "the scenario has ended");
