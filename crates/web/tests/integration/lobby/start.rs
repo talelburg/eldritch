@@ -10,7 +10,7 @@ use leptos::task;
 use protocol::{AccountId, Assignment, ClientMessage, LogPosition, ServerMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
-use web::store::{self, ClientState, ConnStatus};
+use web::store::{self, ClientState, Screen};
 use web_sys::HtmlButtonElement;
 
 use super::{click, mount_lobby, sent, tals_lobby_with_picks, texts, DAISY, ROLAND, SAM};
@@ -107,10 +107,7 @@ async fn a_member_at_start_sees_the_board_with_the_roster_and_its_lead() {
         .update(|s| _ = store::receive(s, handle.cards, &hello_after_start(YOU)));
     task::tick().await;
 
-    assert_eq!(
-        handle.store.with_untracked(|s| s.status.clone()),
-        ConnStatus::Connected
-    );
+    assert_eq!(handle.store.with_untracked(|s| s.screen), Screen::Board);
     assert!(texts(&handle, ".lobby").is_empty(), "the lobby is gone");
     assert_eq!(
         texts(&handle, ".start-strip .strip-entry"),
@@ -135,9 +132,6 @@ async fn a_connection_opening_on_a_started_game_shows_no_strip() {
         .update(|s| _ = store::receive(s, handle.cards, &hello_after_start(SAM)));
     task::tick().await;
 
-    assert_eq!(
-        handle.store.with_untracked(|s| s.status.clone()),
-        ConnStatus::Connected
-    );
+    assert_eq!(handle.store.with_untracked(|s| s.screen), Screen::Board);
     assert!(texts(&handle, ".start-strip").is_empty());
 }

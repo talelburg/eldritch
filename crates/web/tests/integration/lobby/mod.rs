@@ -5,6 +5,7 @@
 #![cfg(target_arch = "wasm32")]
 
 mod banner;
+mod connection;
 mod header;
 pub(crate) mod more_menu;
 mod picks;

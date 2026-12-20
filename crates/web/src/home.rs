@@ -21,14 +21,14 @@ use protocol::{
 use wasm_bindgen::JsValue;
 
 use crate::more_menu::MoreMenu;
-use crate::store::{self, ConnStatus};
+use crate::store::{self, Screen};
 use crate::{delete_game, names, registry, transport, url};
 
-/// The "Your games" page. Renders only at [`ConnStatus::Home`].
+/// The "Your games" page. Renders only at [`Screen::Home`].
 #[component]
 pub fn HomeView() -> impl IntoView {
     let store = store::use_store();
-    let shown = Memo::new(move |_| store.with(|s| s.status == ConnStatus::Home));
+    let shown = Memo::new(move |_| store.with(|s| s.screen == Screen::Home));
     let games = Memo::new(move |_| store.with(|s| s.games.clone().unwrap_or_default()));
 
     move || {

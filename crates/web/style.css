@@ -485,8 +485,9 @@ a { color: var(--accent); }
    box, so the board stays a flex child of .main-column, and no stacking context,
    so the modals inside it stack against the screens outside it by z-index. */
 .board-lock { display: contents; }
-/* Why the board is locked. Above the in-game modals (28/29), below the sign-in
-   screen and the version-mismatch card (38-42), which explain themselves. */
+/* Why the lobby or the board is locked. Above the in-game modals (28/29) and
+   the lobby (30), below the sign-in screen and the version-mismatch card
+   (38-42), which explain themselves. */
 .lock-banner {
     position: fixed; top: 0; left: 0; right: 0; z-index: 35;
     background: var(--banner-bg); color: var(--text); text-align: center;
@@ -787,9 +788,8 @@ a { color: var(--accent); }
 .deck-label { font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; }
 
 /* The pre-game screens: the home page and the lobby. Each is a full-viewport
-   page, not a strip sharing a container with in-game controls: they render only
-   at `Home` and `InLobby`, when there is no board behind them, so they cover
-   nothing. */
+   page, not a strip sharing a container with in-game controls. While one is up
+   there is no board behind it, so it covers nothing. */
 .home, .lobby {
     position: fixed; inset: 0; z-index: 30; overflow: auto;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -822,6 +822,11 @@ a { color: var(--accent); }
     background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 1rem;
     padding: 0.1rem 0.6rem; font-size: 0.85rem; font-weight: bold;
 }
+
+/* The input-lockout wrapper inside the lobby. It adds no box, so what it holds
+   stays a flex child of the page, which is what scrolls: an inert element takes
+   no wheel, so the page itself is never inert. */
+.screen-lock { display: contents; }
 
 /* Lobby header (#1231 variant C): the members, then the invite link and Copy. */
 .lobby { justify-content: flex-start; padding: 1.5rem; }

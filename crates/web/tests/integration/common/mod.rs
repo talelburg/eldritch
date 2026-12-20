@@ -717,7 +717,7 @@ impl BoardHandle {
 
     /// The lockout wrapper this mount rendered: the board and its in-game
     /// modals sit in it, and it carries `inert` at every status but
-    /// `Connected`.
+    /// `Connected`, and while another screen is up.
     pub(crate) fn lock(&self) -> Element {
         self.root
             .query_selector(".board-lock")
@@ -745,8 +745,6 @@ pub(crate) fn every_status() -> Vec<ConnStatus> {
         ConnStatus::Reconnecting,
         ConnStatus::Restarting,
         ConnStatus::Failed,
-        ConnStatus::Home,
-        ConnStatus::InLobby,
         ConnStatus::VersionMismatch,
         ConnStatus::SignedOut(vec![]),
         ConnStatus::Unresumable,
@@ -760,8 +758,6 @@ pub(crate) fn every_status() -> Vec<ConnStatus> {
             | ConnStatus::Reconnecting
             | ConnStatus::Restarting
             | ConnStatus::Failed
-            | ConnStatus::Home
-            | ConnStatus::InLobby
             | ConnStatus::VersionMismatch
             | ConnStatus::SignedOut(_)
             | ConnStatus::Unresumable => {}

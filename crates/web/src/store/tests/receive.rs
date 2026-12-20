@@ -41,6 +41,7 @@ fn a_hello_from_this_build_connects_with_its_state() {
         ),
     );
     assert_eq!(received, Received::Hello);
+    assert_eq!(s.screen, Screen::Board);
     assert_eq!(s.status, ConnStatus::Connected);
     assert!(s.game.is_some(), "the Hello's state is reduced in");
     assert_eq!(s.log.len(), 1, "Start's events are logged");
@@ -120,7 +121,8 @@ fn a_lobby_from_this_build_shows_the_lobby() {
         &lobby_frame(protocol::build_id(), true),
     );
     assert_eq!(received, Received::Lobby);
-    assert_eq!(s.status, ConnStatus::InLobby);
+    assert_eq!(s.screen, Screen::Lobby);
+    assert_eq!(s.status, ConnStatus::Connected);
     assert_eq!(s.you, Some(AccountId(2)));
     assert_eq!(s.lobby.map(|lobby| lobby.members.len()), Some(2));
     assert!(s.joined);
@@ -168,8 +170,98 @@ fn a_hello_ends_the_lobby() {
         &cards::TEST_REGISTRY,
         &hello_frame(protocol::build_id(), Vec::new()),
     );
+    assert_eq!(s.screen, Screen::Board);
     assert_eq!(s.status, ConnStatus::Connected);
     assert_eq!(s.lobby, None);
+}
+
+/// A client whose lobby was up when its connection dropped.
+fn dropped_in_the_lobby() -> ClientState {
+    let mut s = ClientState::default();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &lobby_frame(protocol::build_id(), false),
+    );
+    s.status = s.status.retrying_after(SocketEnding::Disconnected);
+    s
+}
+
+#[test]
+fn a_dropped_lobby_stays_up_locked_until_the_next_lobby() {
+    let mut s = dropped_in_the_lobby();
+    assert_eq!(s.screen, Screen::Lobby);
+    assert!(s.lobby.is_some(), "the lobby is still there to show");
+    assert!(s.locks(Screen::Lobby));
+    assert_eq!(s.lock_banner(), Some("Reconnecting…"));
+
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &lobby_frame(protocol::build_id(), false),
+    );
+    assert_eq!(s.screen, Screen::Lobby);
+    assert!(!s.locks(Screen::Lobby));
+    assert_eq!(s.lock_banner(), None);
+}
+
+#[test]
+fn a_lobby_that_started_while_this_client_was_away_opens_as_the_board() {
+    let mut s = dropped_in_the_lobby();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &hello_frame(protocol::build_id(), Vec::new()),
+    );
+    assert_eq!(s.screen, Screen::Board);
+    assert!(!s.locks(Screen::Board));
+    assert_eq!(s.lock_banner(), None);
+}
+
+#[test]
+fn the_start_strip_names_a_holder_who_joined_while_this_client_was_away() {
+    let mut s = dropped_in_the_lobby();
+    let alex = Member {
+        account: AccountId(3),
+        display_name: "Alex".to_string(),
+    };
+    let hello = ServerMessage::Hello {
+        build: protocol::build_id().to_string(),
+        you: AccountId(2),
+        creator: ACCOUNT_1,
+        assigned: Assignment::all_to(alex.account, [InvestigatorId(1)]),
+        online: BTreeSet::from([alex.account]),
+        members: vec![alex],
+        prompt: LogPosition(0),
+        state: Box::new(sample_state()),
+        outcome: EngineOutcome::Done,
+        log: Vec::new(),
+    };
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &serde_json::to_string(&hello).expect("a Hello serializes"),
+    );
+    let holders: Vec<String> = s
+        .start_strip
+        .expect("a lobby's Hello shows the strip")
+        .into_iter()
+        .map(|entry| entry.member)
+        .collect();
+    assert_eq!(holders, ["Alex"]);
+}
+
+#[test]
+fn a_mismatch_leaves_the_screen_it_covers() {
+    let mut s = dropped_in_the_lobby();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &hello_frame(&another_build(), Vec::new()),
+    );
+    assert_eq!(s.screen, Screen::Lobby);
+    assert_eq!(s.status, ConnStatus::VersionMismatch);
+    assert!(s.locks(Screen::Lobby), "nothing behind the overlay is live");
 }
 
 #[test]

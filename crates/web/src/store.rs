@@ -20,23 +20,39 @@ use crate::names;
 use crate::skill_line::SkillLine;
 use crate::socket_ending::SocketEnding;
 
-/// Connection lifecycle, set by the transport (not by `reduce`).
+/// Which screen is up. The connection's state is [`ConnStatus`], whose
+/// sign-in, version-mismatch and can't-resume overlays cover any of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Screen {
+    /// "Your games", with its New game button: the page's address names no
+    /// game, and nothing is connected. Set by the transport.
+    Home,
+    /// The game's lobby. Set by each `Lobby` frame.
+    Lobby,
+    /// The board. Set by each `Hello`, and up, empty, until the first frame
+    /// says which screen the game is at.
+    #[default]
+    Board,
+}
+
+/// Connection lifecycle, set by the transport and by [`receive`] (not by
+/// `reduce`). Which screen it is the connection of is [`Screen`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum ConnStatus {
+    /// No frame has arrived yet. The home page, which has no connection,
+    /// stays here.
     #[default]
     Connecting,
     Connected,
     Reconnecting,
     /// The server closed the socket for a restart. Held through the reconnect
-    /// attempts that follow, however they fail, until the next `Hello`.
+    /// attempts that follow, however they fail, until the next `Hello` or
+    /// `Lobby`.
     Restarting,
+    /// The transport stopped for good without an overlay to say why: only a
+    /// reload tries again.
     Failed,
-    /// The page's address names no game: render the home page, "Your
-    /// games", with its New game button.
-    Home,
-    /// The game is in its lobby: render the lobby. Set by each `Lobby` frame.
-    InLobby,
-    /// The server's `Hello` named another build, or a server frame failed to
+    /// The server's first frame named another build, or a server frame failed to
     /// deserialize: the client and server binaries disagree on the wire
     /// format. Terminal: nothing more is sent, and the player reloads.
     VersionMismatch,
@@ -49,15 +65,6 @@ pub enum ConnStatus {
 }
 
 impl ConnStatus {
-    /// Whether the board and its in-game modals refuse input: at every status
-    /// but `Connected`, so a status added later is locked unless it says
-    /// otherwise. Between a socket opening and its `Hello` the status isn't
-    /// `Connected` yet, so a board still showing pre-drop state stays locked.
-    #[must_use]
-    pub fn locks_board(&self) -> bool {
-        *self != ConnStatus::Connected
-    }
-
     /// Whether the transport is between attempts to get a lost connection
     /// back: the statuses a connect attempt keeps rather than overwriting with
     /// `Connecting`.
@@ -66,22 +73,9 @@ impl ConnStatus {
         matches!(self, ConnStatus::Reconnecting | ConnStatus::Restarting)
     }
 
-    /// The banner that says why the board is locked, at the statuses that have
-    /// one. The home page, the lobby and the terminal screens cover the board
-    /// and explain themselves, and the first connect has nothing to explain
-    /// yet.
-    #[must_use]
-    pub fn lock_banner(&self) -> Option<&'static str> {
-        match self {
-            ConnStatus::Reconnecting => Some("Reconnecting…"),
-            ConnStatus::Restarting => Some("Server restarting…"),
-            _ => None,
-        }
-    }
-
     /// The status to wait at before the next connect attempt, after a socket
     /// ended `ending` at this status. A restart says so until the next
-    /// `Hello`: the refused connects while the server is down are plain
+    /// `Hello` or `Lobby`: the refused connects while the server is down are plain
     /// disconnects, and mustn't turn it into `Reconnecting`.
     #[must_use]
     pub fn retrying_after(&self, ending: SocketEnding) -> ConnStatus {
@@ -104,8 +98,8 @@ const SAVE_ERROR: &str = "Couldn't save, try again.";
 const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 
 /// Everything the UI renders. `game`/`outcome`/`last_rejection` come
-/// from `reduce`; `status` is driven by the transport, and by [`receive`] as a
-/// frame arrives.
+/// from `reduce`; `screen` and `status` are driven by the transport, and by
+/// [`receive`] as a frame arrives.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ClientState {
     /// The game the page's address names, which its invite link sends. Set by
@@ -142,6 +136,9 @@ pub struct ClientState {
     /// sends back. From `Hello`, then each `Applied`; the start of the log
     /// before the first `Hello`, while the board is still locked.
     pub prompt: LogPosition,
+    /// Which screen is up. A dropped connection leaves it, and so does an
+    /// overlay.
+    pub screen: Screen,
     pub status: ConnStatus,
     /// The account this client is signed in as, once the server has said.
     /// Set by the transport, not by `reduce`.
@@ -180,6 +177,38 @@ pub struct ClientState {
 }
 
 impl ClientState {
+    /// Whether `screen`, the lobby or the board, refuses input: unless it is
+    /// up and the status is `Connected`, so a status added later is locked
+    /// unless it says otherwise. Between a socket opening and its first frame
+    /// the status isn't `Connected` yet, so a screen still showing pre-drop
+    /// state stays locked. The home page has no connection, so nothing here
+    /// locks it.
+    #[must_use]
+    pub fn locks(&self, screen: Screen) -> bool {
+        self.screen != screen || self.status != ConnStatus::Connected
+    }
+
+    /// The banner that says why the screen that is up is locked, at the
+    /// statuses that have one. The overlays explain themselves, and the first
+    /// connect has nothing to explain yet. The home page is never locked, so
+    /// it has none.
+    #[must_use]
+    pub fn lock_banner(&self) -> Option<&'static str> {
+        if self.screen == Screen::Home {
+            return None;
+        }
+        match self.status {
+            ConnStatus::Reconnecting => Some("Reconnecting…"),
+            ConnStatus::Restarting => Some("Server restarting…"),
+            ConnStatus::Failed => Some("Connection failed. Reload to try again."),
+            ConnStatus::Connecting
+            | ConnStatus::Connected
+            | ConnStatus::VersionMismatch
+            | ConnStatus::SignedOut(_)
+            | ConnStatus::Unresumable => None,
+        }
+    }
+
     /// Whether this connection's account holds `investigator`, so answers
     /// for them.
     #[must_use]
@@ -447,15 +476,15 @@ impl ClientState {
 pub struct StripEntry {
     /// The investigator's name.
     pub investigator: String,
-    /// The display name of the member holding them, from the lobby.
+    /// The display name of the member holding them.
     pub member: String,
     /// Whether they are the lead investigator.
     pub lead: bool,
 }
 
-/// The start strip for `game`, the game a `Hello` seated with `assigned`,
-/// naming each holder from `lobby`, the lobby it started from.
-fn start_strip(lobby: &LobbyView, game: &GameState, assigned: &Assignment) -> Vec<StripEntry> {
+/// The start strip for `game`, the game a `Hello` seated, naming each holder
+/// from the members and the assignment `state` took from that `Hello`.
+fn start_strip(state: &ClientState, game: &GameState) -> Vec<StripEntry> {
     game.seating
         .iter()
         .map(|id| StripEntry {
@@ -463,11 +492,7 @@ fn start_strip(lobby: &LobbyView, game: &GameState, assigned: &Assignment) -> Ve
                 .investigators
                 .get(id)
                 .map_or_else(|| format!("Investigator {}", id.0), |inv| inv.name.clone()),
-            member: assigned
-                .holder(*id)
-                .and_then(|account| lobby.member_name(account))
-                .unwrap_or_default()
-                .to_string(),
+            member: state.holder_name(state.assigned.holder(*id)).to_string(),
             lead: game.lead == Some(*id),
         })
         .collect()
@@ -476,9 +501,9 @@ fn start_strip(lobby: &LobbyView, game: &GameState, assigned: &Assignment) -> Ve
 /// What [`receive`] made of one server frame, for the transport to act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Received {
-    /// A `Hello` from this client's build: the board is `Connected`.
+    /// A `Hello` from this client's build: the board is up, `Connected`.
     Hello,
-    /// A `Lobby` from this client's build: the status is `InLobby`.
+    /// A `Lobby` from this client's build: the lobby is up, `Connected`.
     Lobby,
     /// Any other frame, reduced in.
     Message,
@@ -508,9 +533,9 @@ struct BuildOnly {
 /// build before anything else is parsed, since the rest of it from another
 /// build may not deserialize here; a mismatch sets
 /// [`ConnStatus::VersionMismatch`] and reduces nothing. Any other frame, or
-/// one from this build, is parsed in full and [`reduce`]d. A `Hello` also sets
-/// the status `Connected`, and a `Lobby` sets it `InLobby`, in the same update
-/// as what they carry. A frame that doesn't parse is a wire-format skew too,
+/// one from this build, is parsed in full and [`reduce`]d. A `Hello` also opens
+/// the board, and a `Lobby` the lobby, each setting the status `Connected`, in
+/// the same update as what they carry. A frame that doesn't parse is a wire-format skew too,
 /// and so is a `Hello` seating an investigator whose card `cards` doesn't
 /// resolve to an investigator: the server's corpus isn't this client's.
 pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Received {
@@ -540,8 +565,14 @@ pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Re
     };
     reduce(state, msg);
     match received {
-        Received::Hello => state.status = ConnStatus::Connected,
-        Received::Lobby => state.status = ConnStatus::InLobby,
+        Received::Hello => {
+            state.screen = Screen::Board;
+            state.status = ConnStatus::Connected;
+        }
+        Received::Lobby => {
+            state.screen = Screen::Lobby;
+            state.status = ConnStatus::Connected;
+        }
         Received::Message | Received::VersionMismatch => {}
     }
     received
@@ -565,7 +596,7 @@ fn seats_only_known_investigators(game: &GameState, cards: &CardRegistry) -> boo
 }
 
 /// Fold one server message into the client state. Data only — never
-/// touches `status`. Mirrors the server: a `Rejected` leaves
+/// touches `screen` or `status`. Mirrors the server: a `Rejected` leaves
 /// `game`/`outcome` unchanged (the rejection was sender-only).
 pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
     match msg {
@@ -581,14 +612,12 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             outcome,
             log,
         } => {
-            state.start_strip = state
-                .lobby
-                .take()
-                .map(|lobby| start_strip(&lobby, &s, &assigned));
             state.you = Some(you);
             state.creator = Some(creator);
             state.members = members;
             state.assigned = assigned;
+            let from_lobby = state.lobby.take().is_some();
+            state.start_strip = from_lobby.then(|| start_strip(state, &s));
             state.online = online;
             state.last_submit = None;
             state.toast = None;

@@ -29,7 +29,8 @@ use crate::delete_game::DeleteGame;
 use crate::registry;
 use crate::socket_ending::{self, NextStep, SocketEnding};
 use crate::store::{
-    self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Store, UNAUTHORIZED,
+    self, ClientState, ConnStatus, CreateAnswer, DeleteAnswer, Received, Screen, Store,
+    UNAUTHORIZED,
 };
 use crate::url::{self, GameInPath};
 
@@ -74,7 +75,7 @@ async fn run(store: Store, cards: &'static CardRegistry, mut rx: UnboundedReceiv
         GameInPath::NoGame => {
             let ended = url::take_current_ended();
             store.update(|s| {
-                s.status = ConnStatus::Home;
+                s.screen = Screen::Home;
                 s.toast = ended.map(|ended| ended.toast().to_string());
             });
             fetch_games(store).await;
@@ -276,12 +277,12 @@ async fn delete_game(store: Store, game_id: GameId) {
 /// One socket lifetime: open, pump inbound->reduce and outbound->sink,
 /// pinging every [`protocol::PING_INTERVAL`], until close, until a send fails,
 /// or until the server is silent for [`protocol::CLIENT_SILENCE_TIMEOUT`].
-/// The `Hello` or `Lobby` the socket opens with sets the status, and `attempt`
-/// back to 0. The returned [`ConnectOutcome`] tells the reconnect loop whether
+/// The `Hello` or `Lobby` the socket opens with sets the screen and the status,
+/// and `attempt` back to 0. The returned [`ConnectOutcome`] tells the reconnect loop whether
 /// the server is unreachable, the frames were skewed, or how the socket ended.
 ///
-/// Until the `Hello`, the board still shows the state from before the drop, so
-/// the status stays what it was and the board stays locked. A `Reconnecting`
+/// Until the `Hello` or `Lobby`, the screen still shows the state from before
+/// the drop, so the status stays what it was and the screen stays locked. A `Reconnecting`
 /// or `Restarting` status holds through the attempt, so its banner doesn't
 /// flicker away. At the end of the lifetime the outbound channel is drained
 /// unsent, so nothing clicked while disconnected goes out on the next socket.

@@ -18,7 +18,7 @@ use protocol::{
 };
 use wasm_bindgen::JsCast as _;
 use web::socket_ending::{NextStep, SocketEnding};
-use web::store::{ClientState, ConnStatus, DeleteAnswer};
+use web::store::{ClientState, DeleteAnswer, Screen};
 use web::url;
 use web_sys::Element;
 
@@ -65,7 +65,7 @@ fn lobby(game_id: &str, creator: AccountId, creator_name: &str, created_at: i64)
 /// Mount the page at `Home` with `listing` in the store.
 async fn mount_page(listing: Option<Vec<GameEntry>>) -> BoardHandle {
     let client = ClientState {
-        status: ConnStatus::Home,
+        screen: Screen::Home,
         games: listing,
         ..ClientState::default()
     };
@@ -77,7 +77,7 @@ async fn mount_page(listing: Option<Vec<GameEntry>>) -> BoardHandle {
 /// [`mount_page`], signed in as `account`.
 async fn mount_page_as(account: AccountId, listing: Vec<GameEntry>) -> BoardHandle {
     let client = ClientState {
-        status: ConnStatus::Home,
+        screen: Screen::Home,
         games: Some(listing),
         account: Some(SignedIn {
             account_id: account,
@@ -499,7 +499,7 @@ async fn home_after_a_no_longer_a_member_or_deleted_close_says_why_in_a_toast() 
         let address = url::home_path(ended);
         let query = &address[address.find('?').expect("the address names the ending")..];
         let client = ClientState {
-            status: ConnStatus::Home,
+            screen: Screen::Home,
             games: Some(vec![]),
             toast: url::ended_from_query(query).map(|ended| ended.toast().to_string()),
             ..ClientState::default()

@@ -16,26 +16,33 @@ use protocol::ClientMessage;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
-use crate::store::{self, ClientState, ConnStatus, Store};
+use crate::store::{self, ClientState, Screen, Store};
 use crate::transport::OutboundTx;
 use crate::{delete_game, names, registry, url};
 
-/// The lobby. Renders only at [`ConnStatus::InLobby`], with a lobby in the
-/// store.
+/// The lobby. Renders only at [`Screen::Lobby`], with a lobby in the store.
+///
+/// Its parts sit in a wrapper that is `inert` while
+/// [`ClientState::locks`] the lobby. The page itself isn't: it is what
+/// scrolls, and an inert element takes no wheel.
 #[component]
 pub fn LobbyScreen() -> impl IntoView {
     let store = store::use_store();
-    let shown =
-        Memo::new(move |_| store.with(|s| s.status == ConnStatus::InLobby && s.lobby.is_some()));
+    let shown = Memo::new(move |_| store.with(|s| s.screen == Screen::Lobby && s.lobby.is_some()));
 
     move || {
         shown.get().then(|| {
             view! {
                 <section class="lobby">
-                    <LobbyHeader/>
-                    <JoinedBanner/>
-                    <Pool/>
-                    <Seating/>
+                    <div
+                        class="screen-lock"
+                        inert=move || store.with(|s| s.locks(Screen::Lobby))
+                    >
+                        <LobbyHeader/>
+                        <JoinedBanner/>
+                        <Pool/>
+                        <Seating/>
+                    </div>
                 </section>
             }
         })
