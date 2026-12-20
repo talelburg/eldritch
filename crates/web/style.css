@@ -912,6 +912,10 @@ a { color: var(--accent); }
 .start { font-size: 1.1rem; padding: 0.5rem 1.5rem; font-weight: bold; }
 .waiting { font-style: italic; opacity: 0.7; }
 
+/* Why a disabled control can't be pressed now, as a line under it: a touch
+   screen shows no tooltip. */
+.control-reason { margin: 0.25rem 0 0; font-size: 0.85rem; opacity: 0.7; }
+
 /* Start strip: the roster Start froze, once, above the board. In the board's
    flow, not over it, so it needs no z-index. */
 .start-strip {

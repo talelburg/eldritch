@@ -40,6 +40,16 @@ async fn the_creator_gets_move_and_lead_controls_on_each_pick() {
         [false, true],
         "the last pick has nowhere later to go"
     );
+    let daisys_earlier = handle
+        .root
+        .query_selector(".seating-position button.move-earlier")
+        .expect("query")
+        .expect("Daisy's ◀");
+    assert_eq!(
+        daisys_earlier.get_attribute("title").as_deref(),
+        Some("Daisy Walker is already at that end of the seating."),
+        "the disabled ◀ says why as its title"
+    );
     assert_eq!(
         disabled(&handle, ".seating-position button.set-lead").len(),
         1,

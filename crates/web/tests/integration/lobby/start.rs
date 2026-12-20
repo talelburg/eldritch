@@ -50,6 +50,10 @@ async fn start_is_unavailable_until_there_is_a_pick() {
         .dyn_into::<HtmlButtonElement>()
         .expect("a button");
     assert!(start.disabled(), "an empty game can't start");
+    assert_eq!(
+        texts(&handle, ".lobby .control-reason"),
+        ["Nobody has taken an investigator yet."]
+    );
 }
 
 #[wasm_bindgen_test]
@@ -62,6 +66,10 @@ async fn every_other_member_sees_whom_the_lobby_waits_on() {
         ["Waiting for Tal to start"]
     );
     assert!(texts(&handle, ".lobby button.start").is_empty());
+    assert!(
+        texts(&handle, ".lobby .control-reason").is_empty(),
+        "Start isn't Sam's, so nothing says why it can't be pressed"
+    );
 }
 
 /// The game Start seated from Sam's Daisy and Tal's Roland: Daisy in seat 1,

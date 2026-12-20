@@ -226,31 +226,34 @@ pub struct Waiting {
     /// ([`card::render_markup`]). `None` on the lead-waiting line, and while the
     /// prompt's text is suppressed.
     pub prompt: Option<String>,
-    /// The investigators the line offers to reassign, in seating order: for
-    /// the creator, each the prompt asks whose holder is offline. Empty for
-    /// every other account, and while every holder it waits on is online.
+    /// The investigators the line offers to reassign, in seating order: each
+    /// the prompt asks whose holder is offline and whom this account may
+    /// reassign ([`ClientState::reassignments`]), which with the holder
+    /// offline only the creator may. Empty while every holder it waits on is
+    /// online.
     pub reassign: Vec<InvestigatorId>,
 }
 
 impl Waiting {
     /// The line saying `who` and `prompt` about `asked`, the investigators it
     /// waits on in seating order, offering `state`'s account to reassign those
-    /// whose holder is offline when it is the creator.
+    /// whose holder is offline and whom it may reassign.
     fn new(
         state: &ClientState,
         who: String,
         prompt: Option<String>,
         asked: &[InvestigatorId],
     ) -> Self {
-        let reassign = if state.is_creator(state.creator) {
-            asked
-                .iter()
-                .copied()
-                .filter(|id| state.holder_offline(*id))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let reassignable: Vec<InvestigatorId> = state
+            .reassignments()
+            .into_iter()
+            .map(|(investigator, _)| investigator)
+            .collect();
+        let reassign = asked
+            .iter()
+            .copied()
+            .filter(|id| state.holder_offline(*id) && reassignable.contains(id))
+            .collect();
         Self {
             who,
             prompt,

@@ -13,6 +13,7 @@
 use game_core::state::investigator::InvestigatorId;
 use leptos::prelude::*;
 use protocol::lobby::Member;
+use protocol::permission;
 use protocol::ClientMessage;
 
 use crate::more_menu::{MenuEntry, MoreMenu};
@@ -60,7 +61,12 @@ fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
     let delete = state
         .campaign_id
         .clone()
-        .filter(|_| state.is_creator(state.creator))
+        .filter(|_| {
+            matches!(
+                (state.creator, state.you),
+                (Some(creator), Some(you)) if permission::delete(creator, you).is_ok()
+            )
+        })
         .map(|campaign_id| delete_campaign::delete_entry(store, campaign_id));
     state
         .reassignments()

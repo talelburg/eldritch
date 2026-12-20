@@ -15,6 +15,7 @@ use game_core::state::Phase;
 use js_sys::Date;
 use leptos::prelude::*;
 use protocol::live::LiveSummary;
+use protocol::permission;
 use protocol::{
     AccountId, GameEntry, GameEntryState, ReplayCause, UnresumableCause, UnresumableSummary,
 };
@@ -136,7 +137,8 @@ fn GameRow(entry: GameEntry) -> impl IntoView {
     let creator = entry.creator;
     let entries = Signal::derive(move || {
         store.with(|s| {
-            if s.is_creator(Some(creator)) {
+            let signed_in = s.account.as_ref().map(|account| account.account_id);
+            if signed_in.is_some_and(|account| permission::delete(creator, account).is_ok()) {
                 vec![delete_campaign::delete_entry(store, campaign_id.clone())]
             } else {
                 Vec::new()

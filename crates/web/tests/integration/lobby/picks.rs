@@ -72,6 +72,10 @@ async fn take_is_disabled_once_four_investigators_are_picked() {
         .dyn_into::<HtmlButtonElement>()
         .expect("a button");
     assert!(take.disabled(), "the lobby is full");
+    assert_eq!(
+        texts(&handle, &entry(WENDY, ".control-reason")),
+        ["The lobby is full: 4 investigators are picked."]
+    );
 }
 
 #[wasm_bindgen_test]

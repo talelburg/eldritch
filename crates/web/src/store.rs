@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardCode;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
@@ -11,6 +12,7 @@ use game_core::state::GameState;
 use leptos::prelude::*;
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
+use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
 use protocol::{
     AccountId, Applied, Assignment, CampaignId, GameEntry, LogPosition, Refusal, ServerMessage,
     SignInMethod, SignedIn,
@@ -298,17 +300,6 @@ impl ClientState {
             .is_some_and(|account| !self.is_online(account))
     }
 
-    /// Whether this client's account is `creator`, the account that created
-    /// a game: the account it answers as on a game's page, or the one it is
-    /// signed in as on any other. `false` for no creator.
-    #[must_use]
-    pub fn is_creator(&self, creator: Option<AccountId>) -> bool {
-        let yours = self
-            .you
-            .or_else(|| self.account.as_ref().map(|account| account.account_id));
-        creator.is_some() && yours == creator
-    }
-
     /// Fold the server's `answer` to this client's delete of `campaign_id` into
     /// the state: a campaign deleted, or already gone, leaves the "Your
     /// campaigns"
@@ -339,27 +330,45 @@ impl ClientState {
         self.toast = Some("Couldn't create a campaign, try again.".to_owned());
     }
 
+    /// What the permission check reads of the started game this client
+    /// shows: `None` before the first `Hello`.
+    #[must_use]
+    pub fn standing(&self) -> Option<Standing<'_>> {
+        Some(Standing {
+            creator: self.creator?,
+            members: &self.members,
+            stage: Stage::Playing {
+                assigned: &self.assigned,
+                prompt_waiting: matches!(self.outcome, Some(EngineOutcome::AwaitingInput { .. })),
+            },
+        })
+    }
+
     /// Each investigator this account may **reassign**, with the members they
-    /// may go to: every investigator for the creator, and their own for a
-    /// holder, each offered to every member but its current holder. Nothing
-    /// while the game has no prompt waiting, as a finished game hasn't, since
-    /// the server refuses a reassignment then.
+    /// may go to, as [`permission::check`] allows: an investigator is listed
+    /// unless reassigning them isn't this account's to do, with every member
+    /// they may go to now.
     #[must_use]
     pub fn reassignments(&self) -> Vec<(InvestigatorId, Vec<&Member>)> {
-        let Some(you) = self.you else {
+        let (Some(you), Some(standing)) = (self.you, self.standing()) else {
             return Vec::new();
         };
-        if !matches!(self.outcome, Some(EngineOutcome::AwaitingInput { .. })) {
-            return Vec::new();
-        }
+        let verdict = |investigator, to| {
+            permission::check(standing, you, Command::Reassign { investigator, to })
+        };
         self.assigned
             .iter()
-            .filter(|(_, holder)| self.creator == Some(you) || *holder == you)
-            .map(|(investigator, holder)| {
+            .filter(|(investigator, holder)| {
+                // Asked of the holder, the one member it can't go to now, so
+                // a refusal of the other kind says it isn't this account's.
+                !verdict(*investigator, *holder)
+                    .is_err_and(|refused| refused.kind() == RefusalKind::NotYours)
+            })
+            .map(|(investigator, _)| {
                 let to = self
                     .members
                     .iter()
-                    .filter(|member| member.account != holder)
+                    .filter(|member| verdict(investigator, member.account).is_ok())
                     .collect();
                 (investigator, to)
             })
@@ -740,69 +749,68 @@ fn reduce_refusal(state: &mut ClientState, refusal: Refusal) {
     }
 }
 
-/// What the toast says of a `LobbyRefused` for `reason`, naming members from
-/// `lobby`, the lobby the refused command was sent to.
-fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String {
-    match reason {
+/// Why `refusal`, a lobby command's that is not possible now, is so.
+///
+/// In words that name members from `lobby`: what a toast says of it, and the
+/// line under a disabled control. `None` for a refusal of the other kind,
+/// whose control a client leaves out, and for a store failure, which says
+/// nothing of the lobby.
+#[must_use]
+pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Option<String> {
+    let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
+    Some(match refusal {
         LobbyRefusal::Taken { investigator, by } => {
             let holder = lobby
-                .and_then(|lobby| lobby.member_name(by))
+                .and_then(|lobby| lobby.member_name(*by))
                 .unwrap_or("another member");
-            format!(
-                "{} was just taken by {holder}.",
-                names::card_name(&cards::REGISTRY, &investigator)
-            )
+            format!("{} was just taken by {holder}.", name(investigator))
         }
         LobbyRefusal::LobbyFull => {
             format!("The lobby is full: {MAX_PICKS} investigators are picked.")
         }
+        LobbyRefusal::NoPicks => "Nobody has taken an investigator yet.".into(),
         LobbyRefusal::Started => "The game has started, so its roster can't change.".into(),
         // A move or ★ that crossed a member's give-up, or another move.
         LobbyRefusal::NotPicked { investigator } => {
-            format!(
-                "{} is no longer picked.",
-                names::card_name(&cards::REGISTRY, &investigator)
-            )
+            format!("{} is no longer picked.", name(investigator))
         }
         LobbyRefusal::NoNeighbour { investigator } => format!(
             "{} is already at that end of the seating.",
-            names::card_name(&cards::REGISTRY, &investigator)
+            name(investigator)
         ),
         LobbyRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
-        // The lobby offers the seating controls and Start to the creator
-        // alone, and Start only once there is a pick.
-        LobbyRefusal::NotCreator => {
-            leptos::logging::error!("this client sent a command only the creator may send");
-            CLIENT_BUG.into()
-        }
-        // The lobby offers Leave to every member but the creator, and Remove
-        // to the creator alone, for each other member.
-        LobbyRefusal::CreatorStays => {
-            leptos::logging::error!("this client sent the creator's own Leave or Remove");
-            CLIENT_BUG.into()
-        }
         // A Remove that crossed the member's own Leave.
         LobbyRefusal::NotAMember => "That member has already left.".into(),
-        // A command that crossed this account's removal: the socket closes
-        // with it.
-        LobbyRefusal::SenderNotAMember => "You're no longer a member of this campaign".into(),
-        LobbyRefusal::NoPicks => {
-            leptos::logging::error!("this client started a lobby with no picks");
-            CLIENT_BUG.into()
-        }
+        // The lobby offers only the pool's investigators.
+        LobbyRefusal::NotInPool { .. }
+        | LobbyRefusal::Failed
+        | LobbyRefusal::NotYourPick { .. }
+        | LobbyRefusal::NotCreator
+        | LobbyRefusal::CreatorStays
+        | LobbyRefusal::SenderNotAMember => return None,
+    })
+}
+
+/// What the toast says of a `LobbyRefused` for `reason`, naming members from
+/// `lobby`, the lobby the refused command was sent to.
+fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String {
+    if let Some(text) = not_now_reason(lobby, &reason) {
+        return text;
+    }
+    match reason {
         LobbyRefusal::Failed => {
             leptos::logging::warn!("the server couldn't save a lobby change");
             SAVE_ERROR.into()
         }
-        // The lobby offers only the pool's investigators, and only your own
-        // picks to give up or set the weakness of.
-        LobbyRefusal::NotInPool { investigator } => {
-            leptos::logging::error!("this client took {investigator}, which isn't in the pool");
-            CLIENT_BUG.into()
-        }
-        LobbyRefusal::NotYourPick { investigator } => {
+        // A command that crossed this account's removal: the socket closes
+        // with it.
+        LobbyRefusal::SenderNotAMember => "You're no longer a member of this campaign".into(),
+        // The lobby offers a control only where `permission::check` allows its
+        // command, or refuses it as not possible now, and offers only the
+        // pool's investigators.
+        reason => {
             leptos::logging::error!(
-                "this client changed the pick of {investigator}, which it doesn't hold"
+                "this client sent a lobby command it isn't offered: {reason:?}"
             );
             CLIENT_BUG.into()
         }
