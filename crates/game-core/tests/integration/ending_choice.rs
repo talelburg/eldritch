@@ -119,8 +119,8 @@ fn fight(board: GameStateBuilder) -> TestSession {
         .commit(&[])
 }
 
-const fn resolution(number: u8) -> Option<ScenarioEnding> {
-    Some(ScenarioEnding::Resolution(ResolutionId::new(number)))
+const fn resolution(number: u8) -> ScenarioEnding {
+    ScenarioEnding::Resolution(ResolutionId::new(number))
 }
 
 /// Assert that `session` asks the investigator how the scenario ends, on
@@ -154,7 +154,7 @@ fn an_investigator_the_objective_enemys_own_horror_defeats_still_chooses() {
 
     let result = session.pick_nth(0).finish();
     assert_event!(result.events, Event::ActAdvanced { from: 0 });
-    assert_eq!(result.state.ending, resolution(1));
+    assert_eq!(result.state.ending, Some(resolution(1)));
     assert_eq!(result.outcome, EngineOutcome::Done);
     assert!(result.state.continuations.is_empty());
 }
@@ -169,7 +169,7 @@ fn an_objective_on_the_agenda_is_offered_there() {
 
     let result = session.pick_nth(0).finish();
     assert_no_event!(result.events, Event::AgendaAdvanced { .. });
-    assert_eq!(result.state.ending, resolution(2));
+    assert_eq!(result.state.ending, Some(resolution(2)));
 
     let declined = play().pick_nth(1).finish();
     assert_eq!(declined.state.ending, Some(ScenarioEnding::NoResolution));

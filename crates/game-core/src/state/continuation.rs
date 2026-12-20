@@ -861,8 +861,13 @@ impl Continuation {
             // acknowledge, the forced acknowledge, a drawn encounter card's
             // acknowledge, the skill test's commit window and result pause, a
             // substitution choice, a slot make-room pick, an effect node's
-            // controller pick.
+            // controller pick, a defeat's `at` cell asking how the scenario ends
+            // (at its other steps a cell is sequencing, below).
             Continuation::AdvanceReverse(_)
+            | Continuation::TimingPoint(TimingPointFrame {
+                sub: TimingSub::ChooseEnding(_),
+                ..
+            })
             | Continuation::AcknowledgeForced(_)
             | Continuation::AcknowledgeDraw(_)
             | Continuation::SkillTest(_)
@@ -953,23 +958,13 @@ impl Continuation {
                 },
                 ScenarioEndDisposition::Cancel,
             ),
-            // One cell of a condition sequences what it holds, and is a prompt
-            // only while it asks how the scenario ends.
-            Continuation::TimingPoint(TimingPointFrame { sub, .. }) => (
-                match sub {
-                    TimingSub::ChooseEnding(_) => FrameActivity::Prompt,
-                    TimingSub::Forced(_) | TimingSub::Reaction | TimingSub::Done => {
-                        FrameActivity::Driven
-                    }
-                },
-                ScenarioEndDisposition::Complete,
-            ),
             // Internal sequencing that pushes the prompt above itself rather
-            // than being it: the `when → at → after` coordinator, and the
+            // than being it: the `when → at → after` coordinators, and the
             // frames awaiting the framework's disposal of a card in no zone (ADR
             // 0002) or the rest of an action already taken (ADR 0004 — half-
             // resolving it is harder to reason about than completing it).
             Continuation::EmitEvent(_)
+            | Continuation::TimingPoint(_)
             | Continuation::EncounterCard(_)
             | Continuation::PlayFromHand(_)
             | Continuation::MoveEnter(_)
