@@ -52,10 +52,11 @@ use crate::state::{LocationId, Phase};
 /// or between them**: a choice of trauma, a step-0 ability (Cover Up 01007's),
 /// or an engagement tie with another elimination still to run. Then the frame is
 /// left asking, or beneath what it waits for, and the caller finds everyone's
-/// status flipped but some of their cards still in play, and no `AllInvestigatorsEliminated` or `ScenarioEnding` yet. So work
-/// after this call reads [`Status`], never a zone having been drained;
-/// [`resolve_defeats`](defeat::resolve_defeats), which discards the
-/// survivors' assets next, is the one such caller.
+/// status flipped but some of their cards still in play, and no
+/// `AllInvestigatorsEliminated` or `ScenarioEnding` yet. So work after this call
+/// reads [`Status`], never a zone having been drained;
+/// [`resolve_defeats`](defeat::resolve_defeats), which discards the survivors'
+/// assets next, is the one such caller.
 ///
 /// [`trauma_choice`]: crate::engine::dispatch::trauma_choice
 ///
@@ -95,19 +96,19 @@ pub(super) fn eliminate(cx: &mut Cx, group: &[InvestigatorElimination]) {
     for &elimination in &leaving {
         leave_the_game(cx, elimination);
     }
-    let asking: Vec<InvestigatorId> = leaving
+    let to_ask: Vec<InvestigatorId> = leaving
         .iter()
         .filter(|elimination| trauma_of_defeat(elimination.cause) == DefeatTrauma::Chosen)
         .map(|elimination| elimination.investigator)
         .collect();
-    let asks = !asking.is_empty();
+    let asks = !to_ask.is_empty();
     cx.state.continuations.push(EliminationFrame {
         remaining: leaving
             .into_iter()
             .map(|elimination| elimination.investigator)
             .collect(),
         step: if asks {
-            EliminationStep::ChooseTrauma { asking }
+            EliminationStep::ChooseTrauma { to_ask }
         } else {
             EliminationStep::FireWeaknessGameEnd
         },

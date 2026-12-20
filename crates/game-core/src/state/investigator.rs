@@ -335,9 +335,9 @@ pub enum Status {
     /// Investigator was defeated — however it happened.
     ///
     /// Every defeat lands here, whatever caused it: damage reaching
-    /// `max_health`, horror reaching `max_sanity`, both at once, or a card ability defeating
-    /// outright (`glossary/Defeat.md`: *"An investigator might also be defeated
-    /// by a card ability."*). Which one it was is on
+    /// `max_health`, horror reaching `max_sanity`, both at once, or a card
+    /// ability defeating outright (`glossary/Defeat.md`: *"An investigator might
+    /// also be defeated by a card ability."*). Which one it was is on
     /// [`EliminationCause`], carried by [`Event::InvestigatorEliminated`].
     ///
     /// Not killed and not driven insane: `glossary/Defeat.md` makes those two

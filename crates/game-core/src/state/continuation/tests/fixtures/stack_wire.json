@@ -506,7 +506,7 @@
       ],
       "step": {
         "ChooseTrauma": {
-          "asking": [
+          "to_ask": [
             1
           ]
         }

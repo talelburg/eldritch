@@ -72,4 +72,4 @@ This is [ADR 0014](0014-a-granted-ability-is-a-constant-effect-swept-off-the-boa
 
 **Collapse the lead into a plain named investigator on the wire.** Equally cheap, but the host could no longer show that the lead is deciding, which is the one thing that tells a player why a prompt arrived at their seat.
 
-*Folded: #1185, #1451, #1244, #1700, #1706, #1709, #1711.*
+*Folded: #1185, #1451, #1244, #1700, #1706, #1709, #1711, #1141.*

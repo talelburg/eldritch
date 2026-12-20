@@ -535,7 +535,7 @@ pub enum EliminationStep {
     ChooseTrauma {
         /// Who has still to choose, in player order. The first is the one
         /// being asked. Never empty: the last answer moves the step on.
-        asking: Vec<InvestigatorId>,
+        to_ask: Vec<InvestigatorId>,
     },
     /// Step 0 of the head investigator's elimination: emit the weakness-scoped
     /// game-end timing point. The emit only queues (ADR 0003), so the frame is
@@ -874,7 +874,7 @@ impl Continuation {
     /// is a prompt only while it has candidates, the open turn only while it is
     /// not ending, a deal of damage only while it distributes, an attack loop
     /// only at its order pick, a timing cell only while it asks how the scenario
-    /// ends.
+    /// ends, an elimination only while it asks which trauma to suffer.
     ///
     /// The scenario-end disposition is ADR 0004's classification. Rules
     /// Reference: *"Some instructions in the act and agenda decks (as well as on

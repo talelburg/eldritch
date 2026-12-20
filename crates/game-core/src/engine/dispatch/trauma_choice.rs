@@ -32,14 +32,13 @@ pub(super) fn request(
     cards: &CardRegistry,
     investigator: InvestigatorId,
 ) -> InputRequest {
-    let chooser = cursor::expect_seated(&state.investigators, investigator, "trauma_choice");
-    let (physical, mental) = state
+    let chooser =
+        cursor::expect_seated(&state.investigators, investigator, "trauma_choice::request");
+    let record = state
         .campaign_record
         .investigators()
         .get(&chooser.investigator_card.code)
-        .map_or((0, 0), |record| {
-            (record.physical_trauma, record.mental_trauma)
-        });
+        .expect("trauma_choice::request: seating gives every investigator an entry");
     let anchor = OptionTarget::CardInstance(chooser.investigator_card.instance_id);
     let option = |id, kind, recorded: u8, printed| {
         let total = recorded.saturating_add(1);
@@ -48,8 +47,18 @@ pub(super) fn request(
     InputRequest::pick_single(
         "Defeated by damage and horror at once. Choose which trauma to suffer.",
         vec![
-            option(PHYSICAL, "physical", physical, chooser.max_health(cards)),
-            option(MENTAL, "mental", mental, chooser.max_sanity(cards)),
+            option(
+                PHYSICAL,
+                "physical",
+                record.physical_trauma,
+                chooser.max_health(cards),
+            ),
+            option(
+                MENTAL,
+                "mental",
+                record.mental_trauma,
+                chooser.max_sanity(cards),
+            ),
         ],
     )
     .at(anchor.clone())
@@ -70,8 +79,8 @@ fn resume_owned(
     mut frame: EliminationFrame,
     response: &InputResponse,
 ) -> Step<EliminationFrame> {
-    let EliminationStep::ChooseTrauma { asking } = &mut frame.step else {
-        unreachable!("trauma_choice: an elimination is a prompt only while it asks this");
+    let EliminationStep::ChooseTrauma { to_ask } = &mut frame.step else {
+        unreachable!("trauma_choice::resume: an elimination is a prompt only while it asks this");
     };
     let kind = match response {
         InputResponse::PickSingle(id) if *id == PHYSICAL => TraumaKind::Physical,
@@ -83,8 +92,8 @@ fn resume_owned(
             return Step::Reject(frame, reason.into());
         }
     };
-    let investigator = asking.remove(0);
-    if asking.is_empty() {
+    let investigator = to_ask.remove(0);
+    if to_ask.is_empty() {
         frame.step = EliminationStep::FireWeaknessGameEnd;
     }
     elimination::suffer_trauma(cx, investigator, kind, 1);

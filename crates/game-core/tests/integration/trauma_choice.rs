@@ -6,8 +6,10 @@
 //! his or her sanity, he or she chooses which type of trauma to suffer."* What
 //! the choice writes in the campaign record is `campaign_record.rs`'s, and
 //! `cards`' `elimination_teardown.rs` plays it with Roland Banks 01001 and Cover
-//! Up 01007. Here are the cases no implemented card reaches: one deal that
-//! defeats several, and a defeat still pending when the other kind of harm lands.
+//! Up 01007. Here are who may answer, what the question waits for and what waits
+//! for it, and two cases no implemented card reaches: one deal that defeats
+//! several both ways, and horror from the enemy's own *"when defeated"* ability
+//! landing on an investigator whose defeat by damage is pending.
 
 use std::sync::LazyLock;
 

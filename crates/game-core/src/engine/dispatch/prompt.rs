@@ -262,7 +262,7 @@ fn table(
         // Which trauma a defeat by damage and horror at once gives is the
         // defeated investigator's to choose, eliminated or not.
         Continuation::Elimination(EliminationFrame { step, .. }) => match step {
-            EliminationStep::ChooseTrauma { asking } => asking.first().map(|&investigator| {
+            EliminationStep::ChooseTrauma { to_ask } => to_ask.first().map(|&investigator| {
                 (
                     trauma_choice::request(state, cards, investigator),
                     Responder::Investigator(investigator),
