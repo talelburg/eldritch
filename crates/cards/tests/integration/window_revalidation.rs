@@ -101,12 +101,11 @@ fn lapse_count(events: &[Event], code: &CardCode) -> usize {
 
 /// Play one of the two Evidence! copies the after-defeat window offers.
 ///
-/// The window offers each copy as its own option, both anchored to
-/// [`evidence_in_hand`], so `pick` cannot name one; the copies are
-/// interchangeable, so the first one at the anchor plays.
+/// The copies are interchangeable, so the window offers them as one option, and
+/// picking it plays one of them.
 fn play_one_of_two_evidence(window: TestSession) -> TestSession {
-    assert_eq!(window.offered_at(&evidence_in_hand()), 2);
-    window.pick_nth_at(evidence_in_hand(), 0)
+    assert_eq!(window.offered_at(&evidence_in_hand()), 1);
+    window.pick(evidence_in_hand())
 }
 
 /// How many Evidence! plays `events` holds.

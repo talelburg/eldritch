@@ -13,13 +13,20 @@
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
-use cards::impls::{dynamite_blast, guard_dog, hypochondria, roland_banks};
-use cards::TEST_REGISTRIES;
-use game_core::assert_event_sequence;
-use game_core::engine::{OptionTarget, Responder};
-use game_core::event::Event;
+use std::sync::LazyLock;
+
+use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, EventPattern, EventTiming, InvestigatorTarget};
+use cards::impls::{cover_up, dynamite_blast, evidence, guard_dog, hypochondria, roland_banks};
+use cards::{codes, TEST_REGISTRIES};
+use game_core::engine::{self, OptionTarget, Registries, Responder};
+use game_core::event::{Event, TraumaKind};
+use game_core::scenario::ScenarioEnding;
 use game_core::state::{EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId};
-use game_core::test_support::{self, seat, BoardLookup as _, Share, TestSession};
+use game_core::test_support::{
+    self, clues, seat, AnyKind, BoardLookup as _, MockRegistry, Seat, Share, TestSession,
+};
+use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
 
 const INV: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
@@ -515,4 +522,280 @@ fn the_lead_orders_two_blasted_investigators_hypochondrias() {
         })
         .collect();
     assert_eq!(order, [INV, INV2]);
+}
+
+// ---------------------------------------------------------------------------
+// The defeat: everyone one blast brings to their limit is defeated together.
+// ---------------------------------------------------------------------------
+
+const INV3: InvestigatorId = InvestigatorId(3);
+const INV4: InvestigatorId = InvestigatorId(4);
+
+/// A probe asset: *"\[reaction\] After you defeat an enemy: Gain 1 resource."*,
+/// with no limit.
+const AFTER_YOU_DEFEAT: CardCode = CardCode::from_static("_db_after_you_defeat");
+/// A probe asset: *"Forced - After an enemy is defeated: Gain 1 resource."*
+const AFTER_ANY_DEFEAT: CardCode = CardCode::from_static("_db_after_any_defeat");
+
+/// [`TEST_REGISTRIES`] with the probe assets.
+fn probe_registries() -> Registries {
+    static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
+        cards: MockRegistry::new()
+            .with_abilities(AFTER_YOU_DEFEAT.as_str(), || {
+                vec![dsl::reaction_on_event(
+                    EventPattern::EnemyDefeated {
+                        by_controller: true,
+                        code: None,
+                    },
+                    EventTiming::After,
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .with_abilities(AFTER_ANY_DEFEAT.as_str(), || {
+                vec![dsl::forced_on_event(
+                    EventPattern::EnemyDefeated {
+                        by_controller: false,
+                        code: None,
+                    },
+                    EventTiming::After,
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
+                )]
+            })
+            .over(TEST_REGISTRIES.cards),
+        scenarios: TEST_REGISTRIES.scenarios,
+    });
+    *REGISTRIES
+}
+
+/// `seats` together in one place with two Ghoul Minions 01160, whom a blast
+/// there kills, and `clues` clues, in `INV`'s turn.
+fn beside_two_ghouls<S: Into<Seat<AnyKind>>>(
+    registries: Registries,
+    clues: u8,
+    seats: impl IntoIterator<Item = S>,
+) -> GameStateBuilder {
+    let mut builder = GameStateBuilder::new()
+        .with_registries(registries)
+        .with_location(test_support::location(HERE).clues(clues));
+    for seat in seats {
+        builder = builder.with_seat(seat);
+    }
+    for ghoul in [ENEMY_A, ENEMY_B] {
+        builder = builder.with_enemy(
+            test_support::enemy(ghoul)
+                .as_card(codes::GHOUL_MINION)
+                .at(HERE),
+        );
+    }
+    builder
+        // So the Ghouls make no attack of opportunity against the play.
+        .open_turn(INV)
+}
+
+/// `glossary/Ability.md`: *"Each \[reaction\] ability may be triggered only once
+/// each time the specified condition on the ability is met."* Two Ghouls
+/// defeated by one blast meet it twice, in one window: the ability is used
+/// twice there, and not a third time.
+#[test]
+fn an_unlimited_reaction_is_used_once_for_each_enemy_one_blast_defeats() {
+    let state = beside_two_ghouls(
+        probe_registries(),
+        0,
+        [seat(1)
+            .at(HERE)
+            .hand([dynamite_blast::CODE])
+            .in_play([AFTER_YOU_DEFEAT])],
+    )
+    .build();
+    let reactor = state.card(INV, AFTER_YOU_DEFEAT);
+
+    let s = TestSession::new(state, probe_registries()).play(INV, dynamite_blast::CODE);
+    let before = s.state().investigators[&INV].resources;
+    // One option, however many times it can be used.
+    assert_eq!(s.offered_at(&reactor), 1, "{:?}", s.prompt());
+    let s = s.pick(reactor.clone());
+    assert_eq!(s.offered_at(&reactor), 1, "{:?}", s.prompt());
+    let s = s.pick(reactor);
+
+    s.assert_at_turn_menu(INV);
+    assert_eq!(s.state().investigators[&INV].resources, before + 2);
+}
+
+/// Both defeats are one moment, so one pass declines them both.
+#[test]
+fn one_pass_declines_both_of_a_blasts_defeats() {
+    let state = beside_two_ghouls(
+        probe_registries(),
+        0,
+        [seat(1)
+            .at(HERE)
+            .hand([dynamite_blast::CODE])
+            .in_play([AFTER_YOU_DEFEAT])],
+    )
+    .build();
+
+    TestSession::new(state, probe_registries())
+        .play(INV, dynamite_blast::CODE)
+        .skip()
+        .assert_at_turn_menu(INV);
+}
+
+/// `glossary/Ability.md`: *"The initiation of a forced ability that has the
+/// potential to change the game state is mandatory each time its specified
+/// timing point is met."* So a forced ability resolves for each Ghoul.
+#[test]
+fn a_forced_ability_resolves_once_for_each_enemy_one_blast_defeats() {
+    let state = beside_two_ghouls(
+        probe_registries(),
+        0,
+        [seat(1)
+            .at(HERE)
+            .hand([dynamite_blast::CODE])
+            .in_play([AFTER_ANY_DEFEAT])],
+    )
+    .build();
+    let forced = state.card(INV, AFTER_ANY_DEFEAT);
+
+    let s = TestSession::new(state, probe_registries()).play(INV, dynamite_blast::CODE);
+    let before = s.state().investigators[&INV].resources;
+    let s = s.pick(forced.clone()).pick(forced);
+
+    s.assert_at_turn_menu(INV);
+    assert_eq!(s.state().investigators[&INV].resources, before + 2);
+}
+
+/// Evidence! 01022, *"Fast. Play after you defeat an enemy."*, answers one of
+/// the two Ghouls a blast killed, and its effect is *"Discover 1 clue at your
+/// location."* So two copies answer both, and one copy can't: playing it takes
+/// it out of hand.
+#[test]
+fn each_evidence_answers_one_of_the_enemies_one_blast_defeats() {
+    for copies in [1, 2] {
+        let mut hand = vec![dynamite_blast::CODE];
+        hand.extend(vec![evidence::CODE; copies]);
+        let state = beside_two_ghouls(
+            TEST_REGISTRIES,
+            3,
+            [seat(1).at(HERE).hand(hand).resources(9)],
+        )
+        .build();
+        let in_hand = OptionTarget::HandCardByCode {
+            investigator: INV,
+            code: evidence::CODE,
+        };
+
+        let mut s = play(state);
+        for _ in 0..copies {
+            assert_eq!(s.offered_at(&in_hand), 1, "{:?}", s.prompt());
+            s = s.pick(in_hand.clone());
+        }
+
+        s.assert_at_turn_menu(INV);
+        assert_eq!(usize::from(s.state().investigators[&INV].clues), copies);
+        // Every copy offered was played, so nothing it could answer was
+        // withdrawn.
+        assert_no_event!(s.events(), Event::ReactionOptionLapsed { .. });
+    }
+}
+
+/// Roland's own blast defeats him with the Ghouls.
+/// `glossary/Elimination.md`: *"The only manner in which eliminated
+/// investigators interact with the game is when establishing "per investigator"
+/// values"*, so his *"\[reaction\] After you defeat an enemy"* is not offered.
+#[test]
+fn an_investigator_defeated_by_their_own_blast_gets_no_reaction_to_it() {
+    let state = beside_two_ghouls(
+        TEST_REGISTRIES,
+        3,
+        [seat(1)
+            .as_card(roland_banks::CODE)
+            .at(HERE)
+            .hand([dynamite_blast::CODE, evidence::CODE])
+            .harm(6, 0)],
+    )
+    .with_seat(seat(2))
+    .build();
+
+    let s = play(state);
+
+    s.assert_at_turn_menu(INV2);
+    assert_event_count!(s.events(), 2, Event::EnemyDefeated { .. });
+    assert_event_count!(s.events(), 1, Event::InvestigatorEliminated { .. });
+}
+
+/// One blast defeats the lead and the next seat, each engaged with an enemy
+/// that survives it. The lead passes once, to the third seat, and each freed
+/// enemy can engage only the two still in the game, though at the first freeing
+/// the second seat's elimination has not run.
+#[test]
+fn a_blast_that_defeats_the_lead_and_the_next_seat_leaves_both_to_the_survivors() {
+    let tough = |id, with| {
+        test_support::enemy(id)
+            .health(5)
+            // so its attack of opportunity places nothing
+            .attack_damage(0)
+            .engaged_with(with)
+    };
+    let state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(test_support::location(HERE))
+        .with_seat(seat(1).at(HERE).hand([dynamite_blast::CODE]).harm(5, 0))
+        .with_seat(seat(2).at(HERE).harm(5, 0))
+        .with_seat(seat(3).at(HERE))
+        .with_seat(seat(4).at(HERE))
+        .with_enemy(tough(ENEMY_A, INV))
+        .with_enemy(tough(ENEMY_B, INV2))
+        .open_turn(INV)
+        .build();
+    let fourth = state.investigators[&INV4].card_anchor();
+
+    let s = play(state);
+    s.assert_lead_asked_between(INV3, &[INV3, INV4]);
+    let s = s.pick(fourth.clone());
+    s.assert_lead_asked_between(INV3, &[INV3, INV4]);
+    let s = s.pick(fourth);
+
+    for enemy in [ENEMY_A, ENEMY_B] {
+        assert_eq!(s.state().engaged_investigator(enemy), Some(INV4));
+    }
+    assert_eq!(engine::the_lead(s.state()), Some(INV3));
+    assert_no_event!(
+        s.events(),
+        Event::EnemyEngaged { investigator, .. } if *investigator != INV4
+    );
+}
+
+/// A blast eliminates everyone, and Roland holds Cover Up 01007, whose
+/// *"**Forced** - When the game ends, if there are any clues on Cover Up: You
+/// suffer 1 mental trauma."* resolves during his elimination. Everyone is out
+/// before it does, and the scenario ends once, after the last elimination.
+#[test]
+fn a_blast_that_eliminates_everyone_ends_the_scenario_once() {
+    let state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(test_support::location(HERE))
+        .with_seat(
+            seat(1)
+                .as_card(roland_banks::CODE)
+                .at(HERE)
+                .hand([dynamite_blast::CODE])
+                .threat_area([(cover_up::CODE, clues(3))])
+                .harm(6, 0),
+        )
+        .with_seat(seat(2).at(HERE).harm(5, 0))
+        .open_turn(INV)
+        .build();
+
+    let s = play(state);
+
+    assert_eq!(s.state().ending, Some(ScenarioEnding::NoResolution));
+    assert_event_count!(s.events(), 1, Event::AllInvestigatorsEliminated);
+    assert_event_sequence!(
+        s.events(),
+        Event::InvestigatorEliminated { investigator: INV, .. },
+        Event::InvestigatorEliminated { investigator: INV2, .. },
+        Event::TraumaSuffered { investigator: INV, kind: TraumaKind::Mental, .. },
+        Event::CardRemovedFromGame { code, .. } if *code == cover_up::CODE,
+        Event::AllInvestigatorsEliminated,
+    );
 }

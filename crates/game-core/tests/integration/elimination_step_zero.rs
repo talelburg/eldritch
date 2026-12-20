@@ -48,8 +48,8 @@ const NOT_A_WEAKNESS: &str = "test-asset-game-end";
 /// The weakness shape the real corpus now has: a `GameEnd` forced declared in
 /// the **`when` cell**, as Cover Up 01007 declares it. `EliminationGameEnd` is a
 /// coordinator-owned bare milestone, so this cell is walked here rather than
-/// rejected — and the fork that decides whether
-/// elimination needs its frame at all has to scan every cell to find it.
+/// rejected — and the check for whether step 0 has anything to fire has to scan
+/// every cell to find it.
 const WEAKNESS_WHEN_CELL: &str = "test-weakness-game-end-when";
 
 /// Native tag shared by all three mock cards: emit a mental-trauma event iff the
@@ -257,9 +257,8 @@ fn a_weakness_whose_condition_fails_gives_no_trauma() {
 
 #[test]
 fn elimination_without_a_step_zero_ability_still_runs_its_steps() {
-    // The other side of the fork in `apply_investigator_elimination`: with nothing
-    // for step 0 to fire, elimination stays synchronous. Steps 1–6 must land
-    // identically either way.
+    // With nothing for step 0 to fire, elimination is finished at once. Steps
+    // 1–6 must land as they do after a step-0 ability.
     let state = board_seated(seat(1).clues(2), "plain-card", 0, true).build();
 
     let ApplyResult {
@@ -359,7 +358,7 @@ fn interactive_elimination_acknowledges_step_zero_before_running_the_steps() {
 /// Put `EliminationGameEnd` back on the caller-owned arm and the elimination
 /// **rejects**, because a caller-owned condition's `when` cell is not walked.
 /// Leave `has_weakness_game_end_ability` scanning one hardcoded cell and the
-/// ability is **silently dropped** instead: the fork takes its inline path and
+/// ability is **silently dropped** instead: step 0 is skipped and
 /// step 1 removes the weakness unfired, with no reject to show for it. The
 /// clue-gated trauma catches both, since it can only fire while the card is
 /// still in play.

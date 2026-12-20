@@ -28,7 +28,7 @@ const THIRD: InvestigatorId = InvestigatorId(3);
 /// second — who comes next in the walk.
 fn defeat_the_second(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     if ctx.each_investigator() == Some(FIRST) {
-        cx.defeat_investigator(SECOND);
+        cx.defeat_investigators([SECOND]);
     }
     EngineOutcome::Done
 }

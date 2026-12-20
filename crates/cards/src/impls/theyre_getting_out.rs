@@ -47,32 +47,28 @@
 //! declarative vocab, so it stays card-local. **The card says "Act 3"; the engine holds a
 //! zero-based act cursor**, so the predicate is `act_index == 2`.
 //!
-//! The act-3 arm's fan-out rides `Effect::ForEach` over every investigator;
-//! its body is a card-local native effect calling
-//! [`defeat_investigator`](NativeCx::defeat_investigator) and announcing the
-//! trauma for the one investigator it runs for. The defeat-and-trauma body has
-//! one consumer, so it fails the DSL-primitive threshold and stays native (ADR
-//! 0013). The walk runs in **player order**, and the order is observable on a
-//! defeat body: the lead passes to the next Active investigator in player order
-//! as each one falls, and step 6's no-remaining-players check fires on whoever
-//! falls last. Each investigator's Elimination — including one a *"when the game
-//! ends"* weakness such as Cover Up 01007 routes onto a
-//! `Continuation::Elimination` frame — drains before the walk reaches
-//! the next investigator.
+//! The act-3 arm is one card-local native: it defeats everyone who has not
+//! resigned, together, through
+//! [`defeat_investigators`](NativeCx::defeat_investigators), then gives each of
+//! them the trauma, in player order. *"Each investigator … is defeated"* is one
+//! moment (`glossary/Priority_of_Simultaneous_Resolution.md`: *"the effect
+//! resolves simultaneously upon all affected entities."*), so the lead passes
+//! once and step 6's no-remaining-players check sees the whole table out. The
+//! trauma follows every elimination, including one that a *"when the game ends"*
+//! weakness such as Cover Up 01007 holds open on a `Continuation::Elimination`
+//! frame. The body has one consumer, so it fails the DSL-primitive threshold and
+//! stays native (ADR 0013).
 //!
-//! **The ending is reached by the rules' route, not latched.** Each defeat runs
+//! **The ending is reached by the rules' route, not latched.** The defeat runs
 //! Elimination (`glossary/Elimination.md`), whose step 6 — *"If there are no remaining
 //! players, the scenario ends. Refer to "no resolution was reached" entry for
 //! that scenario in the campaign guide."* — is what produces
 //! [`ScenarioEnding::NoResolution`](game_core::scenario::ScenarioEnding::NoResolution).
 //! The card names no ending on this branch, because the card prints none.
 //!
-//! *"That has not resigned"* needs no filter of the card's own: the walk only
-//! reaches investigators still `Active`, and a resigned one is not.
-//! [`defeat_investigator`](NativeCx::defeat_investigator) no-ops on a
-//! non-`Active` investigator as well, and the body reads the status anyway, so
-//! that the trauma announcement fires only for someone this card actually
-//! defeated.
+//! *"That has not resigned"* is the investigators still `Active`, whom
+//! [`player_order`](engine::player_order) lists. The list is read once, before
+//! the defeat, so the trauma goes to exactly those this card defeated.
 //!
 //! **The defeat itself neither kills nor drives insane.**
 //! `glossary/Defeat.md`: *"An investigator might also be defeated by a card
@@ -112,25 +108,17 @@
 //!
 //! # Module gap
 //!
-//! TODO(#1026): the walk is sequential, and this body's intermediate state is
-//! visible. The rules resolve *"each investigator … is defeated"*
-//! simultaneously (`glossary/Priority_of_Simultaneous_Resolution.md`: *"Once all
-//! necessary choices have been made, the effect resolves simultaneously upon
-//! all affected entities."*), while the walk defeats one investigator at a time,
-//! so the lead investigator and the step-6 check above see a table that
-//! is part defeated.
-//!
 //! A tie between first steps toward the Parlor is broken by the lowest
 //! `LocationId`, where the rules have the controlling player choose (RR p.12).
 //! A player's choice on a tie is not modelled; The Gathering's map has no tie.
 
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTargetSet, Phase};
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, Phase};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
-use game_core::state::{Enemy, EnemyId, GameState, LocationId, Status};
+use game_core::state::{Enemy, EnemyId, GameState, LocationId};
 
 use crate::codes;
 use crate::generated::traits::GHOUL;
@@ -178,10 +166,7 @@ pub fn abilities() -> Vec<Ability> {
             EventTiming::After,
             dsl::if_else(
                 dsl::native_condition(AT_ACT_THREE),
-                dsl::for_each(
-                    InvestigatorTargetSet::All,
-                    dsl::native(DEFEATED_WITH_TRAUMA),
-                ),
+                dsl::native(DEFEATED_WITH_TRAUMA),
                 dsl::reach_resolution(3),
             ),
         ),
@@ -200,35 +185,18 @@ fn at_act_three(state: &GameState, _ctx: &EvalContext) -> bool {
 
 /// *"If the investigators are at Act 3, they barely escape with their lives,
 /// allowing the ghouls to run rampant. Each investigator that has not resigned
-/// is defeated and suffers 1 physical trauma."* — the body the reverse's
-/// `ForEach` runs for each investigator, in player order.
+/// is defeated and suffers 1 physical trauma."*
 ///
 /// **No resolution point.** This branch prints no `(→R#)`, and this function
-/// latches nothing: defeating the last active investigator drains Rules
-/// Reference p.10 Elimination step 6 — *"If there are no remaining players, the
-/// scenario ends"* — which is what produces `ScenarioEnding::NoResolution`.
-///
-/// **The `Active` gate is *"that has not resigned"*.** The walk already skips a
-/// non-`Active` investigator, and [`defeat_investigator`] no-ops on one too;
-/// reading the status here is what keeps the trauma announcement from firing
-/// for someone who was never defeated by this card, whoever runs the body.
-fn defeated_with_trauma(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    let Some(investigator) = ctx.each_investigator() else {
-        return EngineOutcome::Rejected {
-            reason: "01107 defeated-with-trauma: run outside its ForEach over investigators".into(),
-        };
-    };
-    if cx
-        .state()
-        .investigators
-        .get(&investigator)
-        .map(|i| i.status)
-        != Some(Status::Active)
-    {
-        return EngineOutcome::Done;
+/// latches nothing: with nobody left, `glossary/Elimination.md` step 6 — *"If
+/// there are no remaining players, the scenario ends."* — is what produces
+/// `ScenarioEnding::NoResolution`.
+fn defeated_with_trauma(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
+    let not_resigned = engine::player_order(cx.state());
+    cx.defeat_investigators(not_resigned.iter().copied());
+    for investigator in not_resigned {
+        cx.suffer_trauma(investigator, TraumaKind::Physical, 1);
     }
-    cx.defeat_investigator(investigator);
-    cx.suffer_trauma(investigator, TraumaKind::Physical, 1);
     EngineOutcome::Done
 }
 

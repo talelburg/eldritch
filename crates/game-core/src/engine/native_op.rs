@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::dispatch::actions::{r#move, take};
 use crate::engine::dispatch::{
-    act_agenda, campaign_log, cards, combat, elimination, encounter, engagement, hunters,
+    act_agenda, campaign_log, cards, combat, defeat, elimination, encounter, engagement, hunters,
     placement, reveal, set_aside, skill_test,
 };
 use crate::engine::outcome::{EngineOutcome, HarmAmount};
@@ -49,8 +49,8 @@ pub enum NativeOp {
         /// The native's own effect's [origin](crate::engine::EvalContext::origin).
         origin: Option<EffectOrigin>,
     },
-    /// [`NativeCx::defeat_investigator`](crate::engine::NativeCx::defeat_investigator).
-    DefeatInvestigator { investigator: InvestigatorId },
+    /// [`NativeCx::defeat_investigators`](crate::engine::NativeCx::defeat_investigators).
+    DefeatInvestigators { investigators: Vec<InvestigatorId> },
     /// [`NativeCx::suffer_trauma`](crate::engine::NativeCx::suffer_trauma).
     SufferTrauma {
         investigator: InvestigatorId,
@@ -181,8 +181,8 @@ impl NativeOp {
                     DamageSource::Effect { origin },
                 );
             }
-            Self::DefeatInvestigator { investigator } => {
-                elimination::defeat_investigator(cx, investigator);
+            Self::DefeatInvestigators { investigators } => {
+                defeat::defeat_by_card_ability(cx, investigators);
             }
             Self::SufferTrauma {
                 investigator,

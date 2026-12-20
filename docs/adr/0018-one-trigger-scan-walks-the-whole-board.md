@@ -39,6 +39,8 @@ The two kinds share the walk and the matcher, and differ only in how a hit becom
 
 Before this, the reaction scans reached only the investigators' controlled cards and the act and agenda, so a reaction on a location or an encounter card at your location was never offered. That contradicted ADR 0010's list of sources.
 
+**A condition met several times at once is one candidate for each time.** One moment can defeat several enemies, and `glossary/Ability.md` allows an ability *"only once each time the specified condition on the ability is met"*, so each kind's hit is minted once for each defeated enemy its pattern admits. Candidates alike but for the enemy, and those of two copies of a card in hand, are one option on the prompt: a player can't tell them apart, and neither could a replay ([ADR 0022](0022-a-stored-game-is-its-inputs-and-a-checked-log.md)).
+
 **A forced ability is one candidate whatever reaches it.** ADR 0010: *"a forced ability is not restricted to the sources its controller could legally use"*. Silver Twilight Acolyte 01102 places its doom whether or not the investigator it attacked could use the enemy. Filtering forced hits by reachability would make whether a card's forced text happens depend on where the investigators stand.
 
 ## The sweeps, reachability and the instance lookup share the walk
@@ -63,4 +65,4 @@ Each caller filters the walk to what it needs:
 
 ---
 
-*Folded: #975, #983, #1046, #1112, #1151, #1186, #1708.*
+*Folded: #975, #983, #1046, #1112, #1151, #1186, #1708, #1709.*

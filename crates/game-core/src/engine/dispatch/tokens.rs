@@ -13,7 +13,8 @@
 use card_dsl::card_data::CardKind;
 
 use crate::engine::board::{find_instance, find_instance_mut, Placement};
-use crate::engine::dispatch::{combat, elimination};
+use crate::engine::dispatch::combat;
+use crate::engine::dispatch::defeat::{defeat_together, Defeats};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{CardInstanceId, EliminationCause};
@@ -98,7 +99,13 @@ pub(in crate::engine) fn move_horror(
 
     if let Placement::InvestigatorCard(id) = placement {
         if combat::sanity_reached(&cx.state.investigators[&id], cx.cards) {
-            elimination::apply_investigator_elimination(cx, id, EliminationCause::Horror);
+            defeat_together(
+                cx,
+                Defeats {
+                    investigators: vec![(id, EliminationCause::Horror)],
+                    ..Defeats::default()
+                },
+            );
         }
     } else {
         let defeated = find_instance(cx.state, to)

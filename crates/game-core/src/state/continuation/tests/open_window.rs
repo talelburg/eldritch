@@ -45,6 +45,7 @@ fn hand_candidate_serde_round_trips() {
         controller: InvestigatorId(1),
         address: AbilityAddress::Printed(0),
         source: CandidateSource::Hand,
+        defeated_enemy: Some(EnemyId(100)),
     };
     let json = serde_json::to_string(&candidate).expect("serialize");
     let back: ResolutionCandidate = serde_json::from_str(&json).expect("deserialize");

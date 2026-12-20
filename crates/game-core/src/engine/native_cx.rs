@@ -373,10 +373,17 @@ impl<'a, K> ExitCx<'a, K> {
         })
     }
 
-    /// Defeat `investigator` by a card ability and run elimination. A no-op
-    /// for an investigator who is not active.
-    pub fn defeat_investigator(&mut self, investigator: InvestigatorId) {
-        self.run_op(NativeOp::DefeatInvestigator { investigator });
+    /// Defeat `investigators` together by a card ability, and run their
+    /// eliminations in player order. It leaves alone one who is not active, so a
+    /// card printing *"each investigator that has not resigned"* needs no
+    /// filter. Such a defeat gives no trauma of its own.
+    pub fn defeat_investigators(
+        &mut self,
+        investigators: impl IntoIterator<Item = InvestigatorId>,
+    ) {
+        self.run_op(NativeOp::DefeatInvestigators {
+            investigators: investigators.into_iter().collect(),
+        });
     }
 
     /// `investigator` suffers `amount` trauma of `kind`, even once eliminated.

@@ -136,9 +136,8 @@ fn soak_event_matches_only_the_self_soak_pattern() {
     // The soak pattern must NOT match a different event (guards the
     // arm ordering — the `=> true` arm is scoped to the soak event).
     let defeat = TimingEvent::EnemyDefeated {
-        enemy: EnemyId(1),
+        enemies: vec![(EnemyId(1), CardCode::new("01000"))],
         by: Some(controller),
-        code: CardCode::new("01000"),
     };
     assert!(!trigger_matches(
         &defeat,

@@ -65,7 +65,7 @@ fn trauma(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 }
 
 fn defeat_then_trauma(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    cx.defeat_investigator(ctx.controller);
+    cx.defeat_investigators([ctx.controller]);
     cx.suffer_trauma(ctx.controller, TraumaKind::Physical, 1);
     EngineOutcome::Done
 }

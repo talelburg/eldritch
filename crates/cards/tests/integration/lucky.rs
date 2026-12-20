@@ -225,12 +225,12 @@ fn two_can_be_played_while_the_test_still_fails() {
         .commit(&[]);
     assert_eq!(
         window.offered_at(&in_hand(&lucky::CODE)),
-        2,
+        1,
         "{:?}",
         window.prompt()
     );
 
-    let window = window.pick_nth_at(in_hand(&lucky::CODE), 0);
+    let window = window.pick(in_hand(&lucky::CODE));
     assert_eq!(
         window.offered_at(&in_hand(&lucky::CODE)),
         1,
@@ -254,12 +254,12 @@ fn a_second_is_withdrawn_once_the_first_has_made_the_test_succeed() {
         .commit(&[]);
     assert_eq!(
         window.offered_at(&in_hand(&lucky::CODE)),
-        2,
+        1,
         "{:?}",
         window.prompt()
     );
 
-    let done = window.pick_nth_at(in_hand(&lucky::CODE), 0);
+    let done = window.pick(in_hand(&lucky::CODE));
     done.assert_at_turn_menu(INV);
     assert_event!(done.events(), Event::SkillTestSucceeded { margin: 1, .. });
     assert_event!(

@@ -70,12 +70,19 @@ pub enum TimingEvent {
     ActAdvanced { code: CardCode },
     /// An agenda advanced — its reverse resolves (forced only).
     AgendaAdvanced { code: CardCode },
-    /// An enemy was defeated. **Dual:** forced (act objectives keyed to the
-    /// defeat) + the after-defeat reaction window (Roland 01001, Evidence!).
+    /// One or more enemies were defeated at one moment. **Dual:** forced (act
+    /// objectives keyed to the defeat) + the after-defeat reaction window
+    /// (Roland 01001, Evidence!).
+    ///
+    /// Announced **once for the moment**, however many it defeats, and each of
+    /// them is an occurrence of its own: an ability is found once for each one
+    /// its pattern matches, and each candidate names which
+    /// ([`ResolutionCandidate::defeated_enemy`](crate::state::ResolutionCandidate::defeated_enemy)).
     EnemyDefeated {
-        enemy: EnemyId,
+        /// The defeated enemies, each with its code: they have left play.
+        enemies: Vec<(EnemyId, CardCode)>,
+        /// The investigator credited with defeating them, if any.
         by: Option<InvestigatorId>,
-        code: CardCode,
     },
     /// The round ended, step 4.6 (forced only).
     RoundEnded,

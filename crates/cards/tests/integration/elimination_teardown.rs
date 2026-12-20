@@ -12,7 +12,7 @@
 //!
 //! Elimination is reached through the **real** path (a lethal Grasping Hands
 //! revelation, drawn at the Mythos phase's encounter draw);
-//! `apply_investigator_elimination` stays `pub(super)`.
+//! `elimination::eliminate` stays `pub(super)`.
 //!
 //! ## Verified card text (`data/arkhamdb-snapshot`, 2026-07-17)
 //!
@@ -282,11 +282,11 @@ fn eliminated_investigator_fires_cover_ups_game_end_trauma() {
     // Step 1 read without step 0 would say the eliminated investigator's Cover
     // Up does not fire; step 0 exists precisely to carve weaknesses out of it.
     //
-    // This is also the guard for the **fork predicate**. `EliminationGameEnd`
+    // This is also the guard for the **step-0 predicate**. `EliminationGameEnd`
     // is a coordinator-owned bare milestone alongside `GameEnd`, and Cover Up
     // declares its trauma in the `when` cell; a `has_weakness_game_end_ability`
-    // that scanned one hardcoded cell would find nothing, route elimination
-    // down its inline path, and let steps 1–6 remove Cover Up without ever
+    // that scanned one hardcoded cell would find nothing, skip step 0, and let
+    // steps 1–6 remove Cover Up without ever
     // firing it — a silent drop with no reject to show for it. This test and
     // the multiplayer one below catch it.
     let r = revealed(

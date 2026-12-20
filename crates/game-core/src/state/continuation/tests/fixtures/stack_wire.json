@@ -20,7 +20,8 @@
           "address": {
             "Printed": 0
           },
-          "source": "Hand"
+          "source": "Hand",
+          "defeated_enemy": null
         }
       ],
       "passed": []
@@ -42,7 +43,8 @@
             "TopOfDiscardPile": {
               "permission": 7
             }
-          }
+          },
+          "defeated_enemy": null
         }
       ],
       "passed": []
@@ -60,7 +62,8 @@
           "address": {
             "Printed": 0
           },
-          "source": "Hand"
+          "source": "Hand",
+          "defeated_enemy": null
         },
         {
           "code": "01022",
@@ -68,7 +71,8 @@
           "address": {
             "Printed": 0
           },
-          "source": "Hand"
+          "source": "Hand",
+          "defeated_enemy": null
         }
       ],
       "passed": []
@@ -92,7 +96,8 @@
           "address": {
             "Printed": 0
           },
-          "source": "Hand"
+          "source": "Hand",
+          "defeated_enemy": null
         }
       ],
       "kind": {
@@ -118,7 +123,8 @@
         "address": {
           "Printed": 0
         },
-        "source": "Hand"
+        "source": "Hand",
+        "defeated_enemy": null
       }
     }
   },
@@ -495,13 +501,17 @@
   },
   {
     "Elimination": {
-      "investigator": 1,
+      "remaining": [
+        1
+      ],
       "step": "FireWeaknessGameEnd"
     }
   },
   {
     "Elimination": {
-      "investigator": 1,
+      "remaining": [
+        1
+      ],
       "step": "RunSteps"
     }
   },

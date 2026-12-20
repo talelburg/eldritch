@@ -249,7 +249,7 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::ResolveEncounterCard { code, .. } => Some(code),
         NativeOp::DealHarm { .. }
         | NativeOp::DealHarmToEach { .. }
-        | NativeOp::DefeatInvestigator { .. }
+        | NativeOp::DefeatInvestigators { .. }
         | NativeOp::SufferTrauma { .. }
         | NativeOp::RecordNote { .. }
         | NativeOp::CrossOutNote { .. }

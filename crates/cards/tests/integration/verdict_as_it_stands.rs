@@ -136,7 +136,7 @@ fn a_resolved_token_and_then_lucky_are_in_the_total_at_luckys_window() {
     let window = at_luckys_window(2, ChaosToken::Numeric(-1));
     assert_eq!(read(&window), (2, 6));
 
-    let window = window.pick_nth_at(lucky(), 0);
+    let window = window.pick(lucky());
     assert_eq!(window.offered_at(&lucky()), 1, "{:?}", window.prompt());
     assert_eq!(read(&window), (4, 6));
 }

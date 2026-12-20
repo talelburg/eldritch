@@ -228,9 +228,8 @@ fn defeated(mut state: GameState, id: InvestigatorId) -> GameState {
 
 fn defeat(by: Option<InvestigatorId>) -> TimingEvent {
     TimingEvent::EnemyDefeated {
-        enemy: EnemyId(9),
+        enemies: vec![(EnemyId(9), CardCode::new("test-defeated-enemy"))],
         by,
-        code: CardCode::new("test-defeated-enemy"),
     }
 }
 

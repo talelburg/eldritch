@@ -739,17 +739,13 @@ impl TestSession {
     /// anchored to `target`, in the order the prompt offers them, then rest.
     ///
     /// For several options sharing one anchor, which [`pick`](Self::pick)
-    /// cannot tell apart:
+    /// cannot tell apart: several abilities printed on one card (two reactions,
+    /// or two forced abilities), where `n` names the ability in the order the
+    /// card prints them.
     ///
-    /// - several abilities printed on one card (two reactions, or two forced
-    ///   abilities), where `n` names the ability in the order the card prints
-    ///   them;
-    /// - identical copies of one card in hand, which anchor to the same
-    ///   `HandCardByCode`.
-    ///
-    /// One ability offered to several investigators is not among them: each
-    /// option names its investigator, so pick it with
-    /// [`pick_for`](Self::pick_for).
+    /// One ability offered to several investigators is not that: each option
+    /// names its investigator, so pick it with [`pick_for`](Self::pick_for). Nor
+    /// are identical copies of one card in hand, which are one option.
     ///
     /// # Panics
     ///
@@ -951,9 +947,9 @@ impl TestSession {
     /// How many of the current prompt's options are anchored to `target`:
     /// `0` when it is not offered, `1` for a lone option [`pick`](Self::pick)
     /// can name, and more for several options sharing the anchor — several
-    /// abilities printed on one card, one ability offered to several
-    /// investigators, or identical copies in hand — which
-    /// [`pick_nth_at`](Self::pick_nth_at) tells apart.
+    /// abilities printed on one card, which
+    /// [`pick_nth_at`](Self::pick_nth_at) tells apart, or one ability offered to
+    /// several investigators. Identical copies in hand are one option.
     ///
     /// # Panics
     ///

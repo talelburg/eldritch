@@ -1,6 +1,6 @@
 //! The trigger scan: which triggered abilities a timing event reaches.
 //!
-//! Four pieces, each written once so the forced and reaction paths cannot
+//! Five pieces, each written once so the forced and reaction paths cannot
 //! disagree about them:
 //!
 //! - [`board_walk`] — **every** card an ability could be printed on, in the
@@ -10,12 +10,14 @@
 //!   own scoping words and the condition's own data. Exhaustive in both
 //!   directions: [`EventPattern::condition`] and [`TimingEvent::condition`]
 //!   must agree first, then a `match` on the event with no wildcard arm.
-//! - [`collect_forced`] — the forced filter over the two: one candidate per
-//!   hit, bound to one controller by the forced-binding rule, not filtered by
-//!   reachability, plus the forced abilities live in hand
+//! - [`occurrences`] — how many times one event meets a pattern's condition:
+//!   once, but for a moment that defeats several enemies, once for each.
+//! - [`collect_forced`] — the forced filter over the three: one candidate per
+//!   hit and occurrence, bound to one controller by the forced-binding rule,
+//!   not filtered by reachability, plus the forced abilities live in hand
 //!   ([`AbilityZone::Hand`]) of the cards in each investigator's hand.
-//! - [`collect_reactions`] — the reaction filter: one candidate per
-//!   investigator who can reach the hit's source (ADR 0010), plus the Fast
+//! - [`collect_reactions`] — the reaction filter: one candidate per occurrence
+//!   and investigator who can reach the hit's source (ADR 0010), plus the Fast
 //!   events in each investigator's hand. [`any_reaction`] asks the same
 //!   filter whether it has a first candidate, and stops there.
 //!
@@ -40,8 +42,9 @@ use crate::engine::dispatch::initiation::{self, InitiationKind};
 use crate::engine::dispatch::{cursor, legality};
 use crate::engine::enumerate::PlaySource;
 use crate::state::{
-    self, AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, DamageSource, GameState,
-    HarmDeal, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate, Status,
+    self, AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, DamageSource, EnemyId,
+    GameState, HarmDeal, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate,
+    Status,
 };
 
 /// One card the walk visits: where its abilities are, its code, and the
@@ -256,7 +259,7 @@ pub(super) fn collect_forced(
             bucket,
         );
         for (address, pattern) in forced {
-            if pattern_matches(
+            if !pattern_matches(
                 state,
                 cards,
                 event,
@@ -265,11 +268,15 @@ pub(super) fn collect_forced(
                 walked.code,
                 controller,
             ) {
+                continue;
+            }
+            for defeated_enemy in occurrences(event, &pattern) {
                 hits.push(ResolutionCandidate {
                     code: walked.code.clone(),
                     controller,
-                    address,
+                    address: address.clone(),
                     source: walked.source,
+                    defeated_enemy,
                 });
             }
         }
@@ -312,8 +319,11 @@ pub(super) fn collect_forced(
 ///   unless it means to name the group;
 /// - a **Fast event in hand**, or on top of a discard pile a permission lets
 ///   its owner play from → that investigator, gated as a
-///   [`Play`](InitiationKind::Play), and offered once per copy however many of
-///   its abilities match.
+///   [`Play`](InitiationKind::Play), through one ability per copy however many
+///   match.
+///
+/// Where the event holds several [occurrences](occurrences) the ability hears,
+/// each of the above is one candidate for each of them.
 ///
 /// Every other candidate is gated as a [`Reaction`](InitiationKind::Reaction).
 pub(super) fn collect_reactions(
@@ -422,6 +432,7 @@ fn scan_reactions<B>(
                     controller,
                     address: address.clone(),
                     source: walked.source,
+                    defeated_enemy: None,
                 };
                 // The initiation gate (ADR 0017). For a Fast event this is the
                 // play gate — its effect must be able to change the game state
@@ -434,9 +445,16 @@ fn scan_reactions<B>(
                 if initiation::check(state, cards, &candidate, kind).is_err() {
                     continue;
                 }
-                on_hit(candidate)?;
+                // The gate's answer doesn't depend on the occurrence, so it is
+                // asked once for them all.
+                for defeated_enemy in occurrences(event, pattern) {
+                    on_hit(ResolutionCandidate {
+                        defeated_enemy,
+                        ..candidate.clone()
+                    })?;
+                }
                 bound = true;
-                // One option per copy of a Fast event: a card with two matching
+                // One ability per copy of a Fast event: a card with two matching
                 // abilities is still played once. No corpus card has two.
                 if walked.source.is_play() {
                     break;
@@ -448,6 +466,31 @@ fn scan_reactions<B>(
         }
     }
     ControlFlow::Continue(())
+}
+
+/// The occurrences of `event`'s condition that `pattern` hears, each as what a
+/// candidate answering it carries in
+/// [`defeated_enemy`](ResolutionCandidate::defeated_enemy).
+///
+/// `glossary/Ability.md`: *"Each \[reaction\] ability may be triggered only once
+/// each time the specified condition on the ability is met."* A moment that
+/// defeats several enemies meets *"after you defeat an enemy"* once for each, so
+/// it holds one occurrence per enemy the pattern's code admits: both of the two
+/// Ghouls a blast kills for Roland Banks 01001, and only the Ghoul Priest for
+/// act 01110. Every other condition is met once each time it is announced, and
+/// is the single `None`.
+fn occurrences(event: &TimingEvent, pattern: &EventPattern) -> Vec<Option<EnemyId>> {
+    match (event, pattern) {
+        (
+            TimingEvent::EnemyDefeated { enemies, .. },
+            EventPattern::EnemyDefeated { code: narrow, .. },
+        ) => enemies
+            .iter()
+            .filter(|(_, code)| narrow.as_ref().is_none_or(|c| c == code))
+            .map(|(enemy, _)| Some(*enemy))
+            .collect(),
+        _ => vec![None],
+    }
 }
 
 /// The `kind` triggered abilities of the card at `source` in the `bucket` cell,
@@ -539,19 +582,15 @@ pub(super) fn trigger_matches(
     match event {
         // "after **you** defeat an enemy" (Roland Banks 01001) and "if the
         // Ghoul Priest is defeated" (What Have You Done? 01110), for both kinds.
-        TimingEvent::EnemyDefeated { by, code, .. } => {
-            let EventPattern::EnemyDefeated {
-                by_controller,
-                code: narrow,
-            } = pattern
-            else {
+        // Which of the enemies it hears is [`occurrences`]' answer.
+        TimingEvent::EnemyDefeated { by, .. } => {
+            let EventPattern::EnemyDefeated { by_controller, .. } = pattern else {
                 unreachable!(
                     "trigger_matches: the condition check paired {pattern:?} with EnemyDefeated, \
                      but only EventPattern::EnemyDefeated has that condition"
                 )
             };
-            (!*by_controller || *by == Some(controller))
-                && narrow.as_ref().is_none_or(|c| c == code)
+            (!*by_controller || *by == Some(controller)) && !occurrences(event, pattern).is_empty()
         }
         TimingEvent::PhaseStarted { phase } => {
             matches!(pattern, EventPattern::PhaseStarted { phase: p } if *p == dsl_phase(*phase))

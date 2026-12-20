@@ -40,7 +40,9 @@ pub(crate) mod combat;
 mod control;
 pub(super) mod coordinator;
 pub(super) mod cursor;
-// pub(super): native_cx reaches defeat_investigator via the full path
+// pub(super): `NativeOp` defeats by card ability through it.
+pub(super) mod defeat;
+// pub(super): `NativeOp` reaches suffer_trauma via the full path
 // crate::engine::dispatch::elimination (a sibling of dispatch).
 pub(super) mod elimination;
 pub(super) mod encounter;
@@ -505,7 +507,7 @@ fn resume_action_resolution_owned(
         // this frame mid-play must still be placed, or popping the frame would
         // drop it out of the game silently.
         // In practice the frame is already empty: the only thing that flips an
-        // investigator off `Active` is `apply_investigator_elimination`, whose
+        // investigator off `Active` is `elimination::eliminate`, whose
         // elimination steps sweep the in-progress play off this very frame.
         // Those steps may run from a `Continuation::Elimination` frame rather
         // than inline, so what guarantees "already empty" here is frame

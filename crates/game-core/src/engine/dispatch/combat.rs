@@ -1,12 +1,12 @@
 //! Combat helpers: the fight scope and enemy damage. Investigator harm lives in
 //! `harm`, and the enemy attack loop in `attack`.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{EnemyScope, LocationSet};
 
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::board;
-use crate::engine::dispatch::emit;
-use crate::engine::dispatch::emit::TimingEvent;
+use crate::engine::dispatch::defeat::{defeat_together, Defeats};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{EnemyId, GameState, InvestigatorId};
@@ -116,7 +116,7 @@ pub(crate) fn deal_damage_to_enemy(
     damage_enemy(cx, enemy_id, amount, by);
 }
 
-/// Apply `amount` damage to an enemy, then [defeat it](defeat_enemy) if that
+/// Apply `amount` damage to an enemy, then [defeat it](defeat_together) if that
 /// reaches its health. `by` attributes the defeat for
 /// trigger-window consumers (e.g. Roland's reaction). Used by Fight
 /// today and by card effects via [`deal_damage_to_enemy`]. A deal that hits
@@ -124,7 +124,20 @@ pub(crate) fn deal_damage_to_enemy(
 /// anything is defeated (`harm::place_deal`).
 pub(super) fn damage_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8, by: Option<InvestigatorId>) {
     if place_damage_on_enemy(cx, enemy_id, amount) {
-        defeat_enemy(cx, enemy_id, by);
+        // A **tail-position emit** even though it doesn't look like one
+        // (ADR 0003). In a fight the caller is a skill-test follow-up step, and
+        // `apply_follow_up_step` pre-advances the `SkillTest` cursor *before*
+        // the follow-up pushes anything, while `advance` yields whenever the
+        // `SkillTest` is no longer the top frame. So the queued frames resolve
+        // first and the test resumes at the already-advanced cursor afterwards.
+        defeat_together(
+            cx,
+            Defeats {
+                enemies: vec![enemy_id],
+                by,
+                ..Defeats::default()
+            },
+        );
     }
 }
 
@@ -148,12 +161,17 @@ fn place_damage_on_enemy(cx: &mut Cx, enemy_id: EnemyId, amount: u8) -> bool {
     new_damage >= enemy.max_health
 }
 
-/// Defeat an enemy: emit `EnemyDefeated` and remove it from `state.enemies`.
-/// `by` is the investigator who defeated it, if any.
-fn defeat_enemy(cx: &mut Cx, enemy_id: EnemyId, by: Option<InvestigatorId>) {
+/// Take a defeated enemy out of play, logging its [`Event::EnemyDefeated`], and
+/// return its code. `by` is the investigator who defeated it, if any.
+/// [`defeat_together`]'s, which announces the defeat.
+pub(super) fn remove_defeated_enemy(
+    cx: &mut Cx,
+    enemy_id: EnemyId,
+    by: Option<InvestigatorId>,
+) -> CardCode {
     let enemy = cx.state.enemies.get(&enemy_id).unwrap_or_else(|| {
         unreachable!(
-            "defeat_enemy: enemy {enemy_id:?} is not in state.enemies; \
+            "remove_defeated_enemy: enemy {enemy_id:?} is not in state.enemies; \
              this is a state-corruption invariant violation"
         )
     });
@@ -184,30 +202,7 @@ fn defeat_enemy(cx: &mut Cx, enemy_id: EnemyId, by: Option<InvestigatorId>) {
     } else {
         board::discard_from_play(cx, enemy_id)
     };
-    // Enemy defeated: dispatch the timing point through the unified
-    // chokepoint. `queue_event` queues the after-defeat
-    // reaction window (Roland 01001) and the forced act objectives (act 3's
-    // advance-on-Ghoul-Priest-defeat) as frames for the `drive` loop.
-    //
-    // This is a **tail-position emit** even though it doesn't look like one
-    // (ADR 0003). In a fight the caller is a skill-test follow-up step, and
-    // `apply_follow_up_step` pre-advances the `SkillTest` cursor *before* the
-    // follow-up pushes anything, while `advance` yields whenever the
-    // `SkillTest` is no longer the top frame. So the queued frames resolve
-    // first and the test resumes at the already-advanced cursor afterwards —
-    // no post-emit work runs here. This helper's other callers
-    // (`deal_damage_to_enemy` and `place_deal`) have their own
-    // frames, and the loop drives what was queued. A deal's placement goes
-    // on to the rest of its defeats first, which are part of what the
-    // queued cells come after.
-    emit::queue_event(
-        cx,
-        &TimingEvent::EnemyDefeated {
-            enemy: enemy_id,
-            by,
-            code: defeated_code,
-        },
-    );
+    defeated_code
 }
 
 #[cfg(test)]

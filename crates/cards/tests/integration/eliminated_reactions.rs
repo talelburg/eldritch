@@ -40,9 +40,8 @@ fn roland_defeats_an_enemy(status: Status) -> TestSession {
         .open_turn(SEAT_2)
         .session()
         .fire_at(TimingEvent::EnemyDefeated {
-            enemy: EnemyId(100),
+            enemies: vec![(EnemyId(100), codes::GHOUL_MINION)],
             by: Some(SEAT_1),
-            code: codes::GHOUL_MINION,
         })
 }
 

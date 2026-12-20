@@ -10,9 +10,10 @@ use card_dsl::dsl::HarmKind;
 use crate::action::{AssignedShare, InputResponse};
 use crate::card_registry::CardRegistry;
 use crate::engine::board;
+use crate::engine::dispatch::defeat::{defeat_together, Defeats};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
-use crate::engine::dispatch::{choice, combat, cursor, elimination, emit};
+use crate::engine::dispatch::{choice, combat, cursor, emit};
 use crate::engine::outcome::{EngineOutcome, HarmAmount, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::event::Event;
@@ -66,7 +67,7 @@ fn find_controlled_mut(
 /// deliberately *not* swept here: it lives in `investigator_card`, not
 /// `cards_in_play`, and its overflow consequence is *elimination*, not a
 /// discard. That defeat is resolved one step earlier — in
-/// [`place_deal`] step 3, *before* this asset sweep — and the order
+/// [`place_deal`] step 2, *before* this asset sweep — and the order
 /// is load-bearing: elimination (RR p.10 step 1) removes every controlled
 /// card *from the game* (`removed_from_game`, no `CardDiscarded`), so an
 /// asset that co-overflows with the investigator card is already gone
@@ -139,25 +140,22 @@ pub(in crate::engine::dispatch) fn defeat_asset(cx: &mut Cx, inst: CardInstanceI
 ///    investigator's [assignment](place_assignment).
 ///    `glossary/Priority_of_Simultaneous_Resolution.md`: *"the effect resolves
 ///    simultaneously upon all affected entities."*
-/// 2. Defeat each enemy at its health. This runs *before* any elimination, so an
-///    enemy the deal killed is gone before its investigator's elimination could
-///    free it to engage a survivor.
-/// 3. For each investigator, in player order: eliminate them if either stat
-///    crossed (`accumulated >= max_health()/max_sanity()` — the same
+/// 2. [Defeat together](defeat_together) every enemy at its health and every
+///    investigator either of whose stats crossed
+///    (`accumulated >= max_health()/max_sanity()` — the same
 ///    `accumulated >= printed capacity` rule as an asset, but the
-///    consequence is *elimination*, not discard). Otherwise defeat their
-///    overflowed assets (`accumulated >= printed stat` → discard). Elimination's
-///    step 1 (RR p.10: *"The cards he or she controls in play
+///    consequence is *elimination*, not discard).
+/// 3. Defeat the overflowed assets (`accumulated >= printed stat` → discard) of
+///    each investigator still in the game. Elimination's step 1
+///    (`glossary/Elimination.md`: *"The cards he or she controls in play
 ///    … are removed from the game."*) pre-empts a co-overflowing asset's
 ///    discard (see [`defeat_overflowed_assets`]), so an eliminated
 ///    investigator's assets are not swept.
 ///
 /// Step 3's sweep is gated on [`Status`], not on `cards_in_play` having been
-/// drained: an elimination with a step-0 weakness game-end ability
-/// (Cover Up 01007) finishes on a continuation frame, so the zone is still
-/// populated when it returns.
-///
-/// TODO(#1709): the defeats follow one after another here. They are one moment.
+/// drained: an elimination that something interrupts (Cover Up 01007's step-0
+/// ability) finishes on a continuation frame, so the zone is still populated
+/// when the defeat returns.
 ///
 /// An enemy that is no longer in play is skipped: the deal named it before
 /// anyone assigned, and the prompts and `when` cells since could have removed
@@ -181,29 +179,28 @@ pub(in crate::engine::dispatch) fn place_deal(cx: &mut Cx, deal: &HarmDeal) {
             enemies_at_limit.push(enemy);
         }
     }
-    let defeats: Vec<(InvestigatorId, Option<EliminationCause>)> = deal
-        .investigators
-        .iter()
-        .map(|(investigator, assignment)| {
-            (
-                *investigator,
-                place_assignment(cx, *investigator, assignment),
-            )
-        })
-        .collect();
-
-    // 2. Defeat the enemies at their limit.
-    for enemy in enemies_at_limit {
-        combat::defeat_enemy(cx, enemy, deal.by);
+    let mut investigators_at_limit = Vec::new();
+    for (investigator, assignment) in &deal.investigators {
+        if let Some(cause) = place_assignment(cx, *investigator, assignment) {
+            investigators_at_limit.push((*investigator, cause));
+        }
     }
 
-    // 3. Eliminate each investigator at theirs, or sweep their assets. A
-    // recipient the harm found already out of the game is neither.
-    for (investigator, cause) in defeats {
-        if let Some(cause) = cause {
-            elimination::apply_investigator_elimination(cx, investigator, cause);
-        } else if cx.state.investigators[&investigator].status == Status::Active {
-            defeat_overflowed_assets(cx, investigator);
+    // 2. Defeat everyone at their limit.
+    defeat_together(
+        cx,
+        Defeats {
+            enemies: enemies_at_limit,
+            by: deal.by,
+            investigators: investigators_at_limit,
+        },
+    );
+
+    // 3. Sweep the survivors' assets. A recipient the harm found already out of
+    // the game is no survivor.
+    for (investigator, _) in &deal.investigators {
+        if cx.state.investigators[investigator].status == Status::Active {
+            defeat_overflowed_assets(cx, *investigator);
         }
     }
 }
@@ -253,8 +250,8 @@ fn place_assignment(
 /// [`EliminationCause::Damage`]).
 ///
 /// Does NOT flip [`Status`] or emit [`Event::InvestigatorEliminated`] —
-/// the caller composes the defeat step via [`apply_investigator_elimination`]
-/// when the return is `true`. This split exists so [`place_deal`]
+/// the caller defeats them ([`defeat_together`]) when the return is `true`.
+/// This split exists so [`place_deal`]
 /// can place damage AND horror on everyone it hits before any of it
 /// triggers defeat detection, matching the Rules Reference page 7
 /// "Apply Damage/Horror" clause: *"Any assigned damage/horror that
@@ -298,7 +295,7 @@ pub(super) fn place_damage(cx: &mut Cx, investigator: InvestigatorId, amount: u8
 /// Symmetric to [`place_damage`] but against `horror` /
 /// `max_sanity`. Returns `true` iff the new total reaches the
 /// max-sanity threshold; defeat application is the caller's
-/// responsibility (see [`elimination::apply_investigator_elimination`]).
+/// responsibility (see [`defeat_together`]).
 pub(super) fn place_horror(cx: &mut Cx, investigator: InvestigatorId, amount: u8) -> bool {
     if amount == 0 {
         return false;
@@ -332,7 +329,7 @@ pub(super) fn place_horror(cx: &mut Cx, investigator: InvestigatorId, amount: u8
 /// it (`glossary/Sanity_and_Horror.md`). `false` for an investigator no longer
 /// [`Status::Active`]: one already out of the game is not defeated again.
 /// Defeat application is the caller's, through
-/// [`elimination::apply_investigator_elimination`].
+/// [`defeat_together`].
 pub(in crate::engine::dispatch) fn sanity_reached(
     inv: &Investigator,
     cards: &CardRegistry,

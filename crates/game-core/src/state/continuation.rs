@@ -483,12 +483,14 @@ impl_frame!(ScenarioSetup, ScenarioSetupFrame);
 /// Step cursor for the [`Elimination`](Continuation::Elimination) frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EliminationStep {
-    /// Step 0: emit the weakness-scoped game-end timing point. The emit only
-    /// queues (ADR 0003), so the frame is kept at `RunSteps` beneath the
-    /// frames it pushed (ADR 0025), and those resolve first.
+    /// Step 0 of the head investigator's elimination: emit the weakness-scoped
+    /// game-end timing point. The emit only queues (ADR 0003), so the frame is
+    /// kept at `RunSteps` beneath the frames it pushed (ADR 0025), and those
+    /// resolve first.
     FireWeaknessGameEnd,
-    /// Step 0's abilities have drained. Run Elimination steps 1–6 (which remove
-    /// those same weaknesses from the game) and pop the frame.
+    /// Step 0's abilities have drained. Run the head investigator's steps 1–5
+    /// (which remove those same weaknesses from the game) and go on to the next
+    /// one's step 0. After the last one, step 6's check runs and the frame pops.
     RunSteps,
 }
 
@@ -569,14 +571,16 @@ pub enum EffectFrame {
     /// walk advances when the body's frames have all popped, and pops itself
     /// once the cursor runs off the end.
     ///
-    /// **Correct only for a body whose intermediate state nobody can observe.**
-    /// The rules resolve a "for each" on all its targets at once
+    /// **One after another, so only for a body whose intermediate state nobody
+    /// can observe.** Anything that triggers on or reads a target's result sees
+    /// the earlier targets resolved and the later ones not, where the rules
+    /// resolve them all at once
     /// (`glossary/Priority_of_Simultaneous_Resolution.md`: *"Once all necessary
     /// choices have been made, the effect resolves simultaneously upon all
-    /// affected entities."*). The walk resolves them one after another instead, so
-    /// anything that triggers on or reads a target's result sees the earlier
-    /// targets resolved and the later ones not. TODO(#1026): resolve them
-    /// simultaneously.
+    /// affected entities."*). The two results that can be observed are resolved
+    /// together by what owns them, so a card never walks for either: harm to
+    /// several is one [deal](HarmDeal), and the defeat of several is one defeat
+    /// ([`NativeCx::defeat_investigators`](crate::engine::NativeCx::defeat_investigators)).
     ///
     /// Generic over the kind of target: the list holds [`EachBinding`]s, and
     /// the arm that makes a binding is the only per-kind code.
@@ -777,7 +781,7 @@ impl Continuation {
                 | Continuation::TimingPointWindow(_)
                 | Continuation::EmitEvent(_)
                 | Continuation::TimingPoint(_)
-                // Not queued *by* an emit — `apply_investigator_elimination` pushes
+                // Not queued *by* an emit — `elimination::eliminate` pushes
                 // it — but it owes the loop the emit itself plus steps 1–6, and
                 // burying it strands an elimination mid-sequence exactly as it
                 // would strand an ability. Nothing can bury it today (an anchor
@@ -2917,10 +2921,15 @@ pub struct ResolutionCandidate {
     /// Where the candidate comes from, deciding how it resolves — see
     /// [`CandidateSource`].
     pub source: CandidateSource,
+    /// **Which defeat it answers**, at an enemy's defeat: one moment can defeat
+    /// several, and an ability answers each of them once. `None` at every other
+    /// condition, which is met once each time it is announced.
+    pub defeated_enemy: Option<EnemyId>,
 }
 
 impl ResolutionCandidate {
-    /// Construct a [`ResolutionCandidate`]. Provided so integration tests
+    /// Construct a [`ResolutionCandidate`] that answers no enemy's defeat.
+    /// Provided so integration tests
     /// outside the crate (where `#[non_exhaustive]` blocks struct-literal
     /// construction) can build a window's pending candidates directly.
     #[must_use]
@@ -2935,7 +2944,28 @@ impl ResolutionCandidate {
             controller,
             address,
             source,
+            defeated_enemy: None,
         }
+    }
+
+    /// Whether resolving `other` would be the same choice as resolving this
+    /// one: the same ability of the same card under the same investigator,
+    /// whichever defeat each answers. Two copies of a card in hand are
+    /// interchangeable too, since a hand holds codes.
+    #[must_use]
+    pub fn interchangeable_with(&self, other: &Self) -> bool {
+        // Destructured so that a new field has to say which side it is on.
+        let Self {
+            code,
+            controller,
+            address,
+            source,
+            defeated_enemy: _,
+        } = self;
+        *code == other.code
+            && *controller == other.controller
+            && *address == other.address
+            && *source == other.source
     }
 }
 
@@ -3234,58 +3264,48 @@ pub struct ScenarioEndFrame {
     pub step: ScenarioEndStep,
 }
 
-/// An investigator's elimination, in progress.
+/// The eliminations of one moment, in progress: everyone a deal or a card
+/// ability defeats together, or one investigator who resigns.
 ///
-/// Pushed by `apply_investigator_elimination` **only** when the investigator
-/// owns an in-play weakness carrying a *"when the game ends"* Forced ability —
-/// Rules Reference p.10 Elimination **step 0**:
+/// Pushed by `elimination::eliminate` once all of them are off
+/// `Status::Active`. It takes them one at a time, in player order, because each
+/// one's **step 0** has to resolve before their step 1
+/// (`glossary/Elimination.md`):
 ///
 /// > For the purpose of resolving weakness cards, the game has ended for the
 /// > eliminated investigator. Trigger any "when the game ends" abilities on
 /// > each weakness the eliminated investigator owns that is in play. Then,
 /// > remove those weaknesses from the game.
 ///
-/// Step 0's abilities must resolve **before** step 1 removes their cards
-/// (Cover Up 01007's *"Forced - When the game ends, if there are any clues
+/// Cover Up 01007's *"Forced - When the game ends, if there are any clues
 /// on Cover Up: You suffer 1 mental trauma"* reads the clues still sitting
-/// on its own instance), and emitting a timing point only *queues* (ADR
+/// on its own instance, and emitting a timing point only *queues* (ADR
 /// 0003) — so the remaining steps ride this frame while the queued abilities
-/// drain above it, and the loop re-exposes it to run steps 1–6.
+/// drain above it, and the loop re-exposes it to run them.
 ///
-/// # The fork, and what it costs
+/// `eliminate` drives the frame itself first, so it is on the stack at all only
+/// while something waits above it: a step-0 ability, or an engagement tie the
+/// lead settles before the next investigator's steps. An elimination with
+/// neither is finished when `eliminate` returns.
 ///
-/// With no such weakness there is nothing to sequence, so
-/// `apply_investigator_elimination` runs the steps inline instead of pushing this
-/// frame. That is not merely an optimisation: it keeps the far commoner path
-/// — every elimination bar a Roland holding clues on Cover Up — reading a
-/// *finished* elimination.
-///
-/// The two paths are **not** equivalent for a caller that resumes after
-/// `apply_investigator_elimination` returns. On this frame's path the investigator
-/// is already off `Status::Active`, but their cards are still in play and
-/// `check_all_eliminated` has not run — so no `AllInvestigatorsEliminated` and no
-/// `ScenarioEnding` latch yet. Post-defeat bookkeeping must therefore key
-/// off `Status`, never off a zone having been drained;
-/// `combat::place_deal`'s asset sweep is the one such caller today and
-/// does exactly that.
+/// **No remaining players** (step 6) is asked once, after the last of them.
 ///
 /// Same shape, same conclusion as [`ScenarioEnd`](ScenarioEndFrame):
 /// `EliminationGameEnd` is a **bare milestone** too. Steps 1–6 —
 /// including step 0's own *"Then, remove those weaknesses from the game"*
 /// tail — ride this frame and run at `RunSteps`, after the whole sequence,
 /// so they are not the condition's impact and its `when` cell is safe to
-/// walk. `apply_investigator_elimination`'s fork predicate must therefore ask
-/// about **every** cell: a hardcoded one drops a retagged ability silently,
-/// by taking the inline path and removing the weakness unfired.
+/// walk.
 ///
 /// Never awaits input (the interactive acknowledge above it is the prompt),
 /// and never cancelled by a latched resolution: elimination is mandatory
 /// resolution already under way (ADR 0004).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EliminationFrame {
-    /// The investigator being eliminated.
-    pub investigator: InvestigatorId,
-    /// Where in the elimination we are.
+    /// Who still has elimination steps to run, in player order. The first is the
+    /// one whose steps are running.
+    pub remaining: Vec<InvestigatorId>,
+    /// Where in the first one's elimination we are.
     pub step: EliminationStep,
 }
 

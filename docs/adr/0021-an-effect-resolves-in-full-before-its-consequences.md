@@ -29,7 +29,9 @@ Other frames between a coordinator and its base are aspects of the effect and do
 
 **The windows open in the order each condition reached its `at` cell**, the first parked on top. A coordinator parks when it reaches `At` on top of the stack, so a nested sequence's windows open before those of the sequence that spawned it. `glossary/Nested_Sequences.md`: *"each nested sequence must complete before returning to the sequence that spawned it."* Roland, with Hypochondria, kills a Ghoul with a Dynamite Blast that hits him too. The Ghoul dies inside the deal's placement, so its `EnemyDefeated` is above the deal's two coordinators and parks first: his *"After you defeat an enemy"* is offered before Hypochondria's horror lands.
 
-Parking on reaching `At` is not parking when the condition resolved, and those differ in one place no test pins: several caller-owned coordinators queued by one call, such as the `EnemyDefeated`s of two enemies one blast kills, reach `At` in reverse. Parking each as it was queued would move ADR 0008's caller-owned `when`-cell reject to release time.
+**One moment's defeats are one condition, so they have no order between them.** Two enemies one blast kills share one `EnemyDefeated`, and its `after` cell opens one window for both. Each enemy is still an occurrence of its own there. `glossary/Ability.md`: *"Each \[reaction\] ability may be triggered only once each time the specified condition on the ability is met."* So two copies of Evidence! 01022 can answer two Ghouls, and an unlimited *"After you defeat an enemy"* can be used twice.
+
+Parking on reaching `At` is not parking when the condition resolved, and those differ where one call queues several caller-owned coordinators: they reach `At` in reverse. Nothing in the corpus does. Parking each as it was queued would move ADR 0008's caller-owned `when`-cell reject to release time.
 
 FIFO is what Agnes Baker 01004 needs. Abandoned and Alone's horror raises `DamageDealt`, and `DamagePlaced` nested inside it reaches `At` first, so her *"After 1 or more horror is placed on Agnes Baker"* reaction is offered before Psychosis's *"After you take 1 or more horror"* damage, and both after the discard pile is gone.
 
@@ -37,4 +39,4 @@ FIFO is what Agnes Baker 01004 needs. Abandoned and Alone's horror raises `Damag
 
 A parked coordinator is off the stack, inside its base's payload, so nothing that reads the stack sees it. Its own `TimingPoint` frames are pushed only after release, directly above it, so `advance_or_finish_emit` still finds it on top. `Effect::Cancel` targets the topmost coordinator still at `When`, and a parked one never is. The marker is Driven and completes under a latched resolution ([ADR 0004](0004-a-latched-resolution-cancels-opportunities-not-resolutions.md)), and the coordinators it releases meet the drive loop's gate one by one as they reach the top, so a held reaction window is cancelled like any other opportunity. A released coordinator never parks again: the base that released it was the deepest above its boundary.
 
-*Folded: #1708.*
+*Folded: #1708, #1709.*

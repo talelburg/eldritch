@@ -391,7 +391,7 @@ pub(in crate::engine::dispatch) fn order_pick_request(
 ///   and do not exhaust, per Rules Reference p.10 Elimination step 3 (*"All
 ///   enemies engaged with that player are placed at the location … unengaged"*)
 ///   and p.25 (*"Each ready, engaged enemy makes an attack"* — a disengaged enemy
-///   is not "engaged"). `apply_investigator_elimination` also clears
+///   is not "engaged"). `elimination::eliminate` also clears
 ///   `engaged_with`, so this is the simpler local form of a condition that holds
 ///   anyway.
 /// - **A waiting attacker can no longer attack** — a reaction or forced ability

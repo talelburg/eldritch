@@ -151,7 +151,7 @@ fn the_token_and_a_played_lucky_are_named() {
         investigator: INV,
         code: lucky::CODE,
     };
-    let window = at_luckys_window(2, ChaosToken::Numeric(-1)).pick_nth_at(lucky.clone(), 0);
+    let window = at_luckys_window(2, ChaosToken::Numeric(-1)).pick(lucky.clone());
     assert_eq!(window.offered_at(&lucky), 1, "{:?}", window.prompt());
 
     let total = total(&window);

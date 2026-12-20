@@ -145,9 +145,18 @@ pub(super) fn candidate_anchor(cand: &ResolutionCandidate) -> OptionTarget {
 }
 
 /// Build the structured option list for a resolution frame: one
-/// [`ChoiceOption`] per pending candidate, in `pending_triggers` order.
+/// [`ChoiceOption`] per choice, in `candidates` order.
+///
+/// **Interchangeable candidates are offered once**, as the first of them
+/// ([`ResolutionCandidate::interchangeable_with`]): two copies of Evidence!
+/// 01022 in hand, or Roland Banks 01001's one reaction to each of two enemies a
+/// blast defeated. They would be options with one label, anchor and
+/// investigator, which no player could tell apart and no stored game could
+/// replay (ADR 0022). Picking it spends that one, and the window asks again.
+///
 /// `OptionId(i)` is the index into `candidates`, so it stays the candidate's
-/// index once [`without_passes`] has left out a passed investigator's options.
+/// index once interchangeable ones, or a passed investigator's
+/// ([`without_passes`]), are left out.
 /// The label distinguishes a hand Fast-event
 /// play ([`CandidateSource::Hand`] in a reaction window) from an in-play
 /// reaction, and from a `forced` run's ability on a card in hand, which fires
@@ -163,6 +172,11 @@ fn build_resolution_options(
     candidates
         .iter()
         .enumerate()
+        .filter(|(i, cand)| {
+            !candidates[..*i]
+                .iter()
+                .any(|c| c.interchangeable_with(cand))
+        })
         .map(|(i, cand)| {
             let id = OptionId(u32::try_from(i).expect("option count fits in u32"));
             // Label distinguishes a hand Fast-event play from an ability fired
@@ -848,12 +862,14 @@ fn fire_pending_trigger(cx: &mut Cx, i: u32) -> EngineOutcome {
     // it fires in place like any other forced hit, and the card stays
     // in hand.
     if trigger.source.is_play() && !forced {
-        cx.state
+        let candidates = cx
+            .state
             .continuations
             .top_frame_mut()
             .and_then(Continuation::pending_candidates_mut)
-            .expect("fire_pending_trigger: top frame is an open window/run")
-            .remove(pending_idx);
+            .expect("fire_pending_trigger: top frame is an open window/run");
+        candidates.remove(pending_idx);
+        spend_copy(candidates, &trigger);
         clear_passes(cx);
         return play_fast_event(cx, &trigger, &event);
     }
@@ -923,6 +939,23 @@ fn fire_pending_trigger(cx: &mut Cx, i: u32) -> EngineOutcome {
         );
     }
     EngineOutcome::Done
+}
+
+/// Drop from `candidates` what the copy played as `played` could still have
+/// answered: one candidate for each other enemy the moment defeated. A played
+/// event leaves its zone, so one copy answers one defeat, and dropping the rest
+/// here keeps them from being reported as options that lapsed. Another copy's
+/// candidates stay, one for each defeat.
+fn spend_copy(candidates: &mut Vec<ResolutionCandidate>, played: &ResolutionCandidate) {
+    let mut spent = vec![played.defeated_enemy];
+    candidates.retain(|candidate| {
+        let drop =
+            candidate.interchangeable_with(played) && !spent.contains(&candidate.defeated_enemy);
+        if drop {
+            spent.push(candidate.defeated_enemy);
+        }
+        !drop
+    });
 }
 
 /// Play the hand Fast-event `candidate` from the open resolution run — the

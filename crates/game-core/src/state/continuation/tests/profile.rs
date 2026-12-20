@@ -509,14 +509,14 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         ),
         (
             Continuation::Elimination(EliminationFrame {
-                investigator: InvestigatorId(1),
+                remaining: vec![InvestigatorId(1)],
                 step: EliminationStep::FireWeaknessGameEnd,
             }),
             profile(DRIVEN, COMPLETE),
         ),
         (
             Continuation::Elimination(EliminationFrame {
-                investigator: InvestigatorId(1),
+                remaining: vec![InvestigatorId(1)],
                 step: EliminationStep::RunSteps,
             }),
             profile(DRIVEN, COMPLETE),

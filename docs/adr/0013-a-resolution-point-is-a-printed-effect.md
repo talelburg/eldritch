@@ -29,11 +29,15 @@ This is the mechanism both branches needed, built once. On it, 01107's reverse i
 
 **Why the DSL gets a new variant here, when `standards.md` says to wait for two consumers.** It has two on day one — 01107 and 01110 — and every future scenario's terminal cards behind them. More to the point, this is not a variant *added* for a card; it is where a deleted `GameState` field went. The threshold exists to stop the DSL's shape being fixed around a sample of one, and a primitive that replaces engine state for every scenario in the game is the opposite case.
 
-**What stays native, and why.** 01107's act-3 branch fans out — *"Each investigator that has not resigned is defeated"* — and the fan-out rides `Effect::ForEach` over every investigator, the walking frame #1067 built for it and agenda 01105. The body it fans out *to* stays a card-local native: a defeat-and-trauma effect has exactly one consumer, so it fails the DSL-primitive threshold on its own. The walk is sequential, while the rules resolve the defeats simultaneously, and this body's intermediate state is visible (Elimination's lead transfer and its no-remaining-players check); the simultaneous form is #1026, which also carries what #363 asked for beyond the walk — an `EntityTarget`, a mixed set.
+**What stays native, and why.** 01107's act-3 branch is a card-local native: a defeat-and-trauma effect has exactly one consumer, so it fails the DSL-primitive threshold. It defeats *"Each investigator that has not resigned"* with one exit, `NativeCx::defeat_investigators`, then has each suffer the trauma in player order.
+
+**Everyone a moment defeats is defeated together**, enemies and investigators alike, through one engine function, `defeat::defeat_together`: a deal's defeats, a card ability's, and a lone enemy's or investigator's. `glossary/Priority_of_Simultaneous_Resolution.md`: *"the effect resolves simultaneously upon all affected entities."* The enemies leave play, every investigator's status changes, and only then do the investigators' elimination steps run, in player order, with step 6's no-remaining-players check once at the end. So the lead passes once, to someone the moment leaves in the game, and a freed enemy never engages someone it took out.
+
+**`Effect::ForEach` stays a one-after-another walk**, for bodies whose intermediate state nobody can observe. The two that can be observed are resolved together by what owns them: simultaneous harm is the deal's ([ADR 0009](0009-damage-is-assigned-then-placed.md)), and simultaneous defeat is the defeat's.
 
 **A defeat by card ability is neither killed nor insane.** Its cause is `EliminationCause::CardAbility`, and it leaves the investigator `Status::Defeated` like every other defeat, on the strength of `glossary/Defeat.md`: *"An investigator might also be defeated by a card ability."* Killed and insane are not defeats, because the same entry makes those the consequences of *trauma* — *"Taking trauma may cause an investigator to be **killed** or driven **insane**"* — and 01107's investigators take one physical trauma, which is the first step on that track rather than the end of it. That entry is also why the card prints its trauma clause at all: trauma follows automatically only *"In campaign play, an investigator that is defeated by taking damage equal to his or her health suffers 1 physical trauma."*, and this defeat is not by damage.
 
-The act-3 branch then reaches its ending by the rules' own route rather than by a shortcut that happens to agree with them: defeating the last active investigator drains `check_all_eliminated`, which latches `NoResolution` for `glossary/Elimination.md` step 6, *"If there are no remaining players, the scenario ends."* And *"that has not resigned"* needs no filter — `apply_investigator_elimination` already early-returns on any non-`Active` status.
+The act-3 branch then reaches its ending by the rules' own route rather than by a shortcut that happens to agree with them: with nobody left, `check_all_eliminated` latches `NoResolution` for `glossary/Elimination.md` step 6, *"If there are no remaining players, the scenario ends."* And *"that has not resigned"* is `player_order`, which lists only the investigators still `Active`.
 
 ## Who runs the resolution
 
@@ -76,4 +80,4 @@ ADR 0012's substance is untouched — the ending shape, the `u8`, and the delibe
 
 ---
 
-*Folded: #1038, #1067, #75, #1704, #1705, #1706.*
+*Folded: #1038, #1067, #75, #1704, #1705, #1706, #1709.*

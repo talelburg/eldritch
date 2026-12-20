@@ -4,7 +4,7 @@ Dynamite Blast 01024 prints *"Choose either your location or a connecting locati
 
 A native is ordinary Rust, read top to bottom, but its exits ran on two clocks. A direct write (placing doom, revealing a location) landed when called. A push (`deal_harm`, `move_investigator`, `resolve_encounter_card`, an engagement tie left for the lead) left its work for after the native returned. So "take harm, then X" wrote X before the harm was assigned. #1189 refused a direct write made while a pushed prompt was pending. That caught the bug, but it left every author tracking both clocks and every new exit waiting for someone to decide which clock it ran on.
 
-**So a native resolves in the order its author wrote it.** Its exits run at once until one leaves work pending. From then on, every exit it calls is held as an op on a `NativeTail` frame directly beneath the frame that started the deferral, and the drive loop runs the ops in call order once that frame has resolved. An op that leaves work pending again re-parks the rest of the tail beneath that work. So They're Getting Out 01107's native defeats an investigator and then has them suffer the trauma, in the order the card prints.
+**So a native resolves in the order its author wrote it.** Its exits run at once until one leaves work pending. From then on, every exit it calls is held as an op on a `NativeTail` frame directly beneath the frame that started the deferral, and the drive loop runs the ops in call order once that frame has resolved. An op that leaves work pending again re-parks the rest of the tail beneath that work. So They're Getting Out 01107's native defeats the investigators and then has each suffer the trauma, in the order the card prints.
 
 A tail holds a call as a `NativeOp`, so a new exit that returns `()` or an outcome needs a `NativeOp` variant and an arm in `NativeOp::run`.
 
@@ -32,7 +32,7 @@ The tail frame is Driven and completes under a latched ending, because it is man
 
 ## What it changes in the corpus
 
-**They're Getting Out 01107**'s act-3 bullet, *"Each investigator that has not resigned is defeated and suffers 1 physical trauma."*, resolves in printed order. If Roland holds Cover Up 01007, his defeat pushes an `Elimination` frame for its game-end Forced, so the physical trauma lands after that elimination, steps 1–6 included, and so after Cover Up's mental trauma.
+**They're Getting Out 01107**'s act-3 bullet, *"Each investigator that has not resigned is defeated and suffers 1 physical trauma."*, resolves in printed order: one exit defeats everyone together, then one per investigator gives the trauma. If Roland holds Cover Up 01007, the eliminations wait on an `Elimination` frame for its game-end Forced, so every physical trauma lands after all of them, steps 1–6 included, and so after Cover Up's mental trauma.
 
 **The Barrier 01109** reads its own writes and is unchanged. Its reverse is *"Reveal the Parlor. Put the set-aside Lita Chantler into play in the Parlor. Spawn the set-aside Ghoul Priest in the Hallway."* The reveal pushes nothing. Putting Lita, an asset, into play at a location logs `CardPutIntoPlayAtLocation` and pushes no frame at all. Only the Ghoul Priest's spawn can push one, an engagement tie, and it is the last call.
 
@@ -44,4 +44,4 @@ The tail frame is Driven and completes under a latched ending, because it is man
 
 **(C) Keep #1189's refusal.** It catches the bug, but it leaves two clocks. The next card that prints "take harm, then X" would have to be written in reverse order or split into two natives.
 
-*Folded: #1205, #151, #1309, #1486, #1699, #1704, #1705, #1708.*
+*Folded: #1205, #151, #1309, #1486, #1699, #1704, #1705, #1708, #1709.*
