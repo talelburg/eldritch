@@ -203,27 +203,32 @@ fn aoo_with_sublethal_damage_and_lethal_horror_applies_both_numerically() {
 }
 
 #[test]
-fn aoo_with_both_lethal_defeats_once_with_damage_cause() {
-    // Both stats cross their threshold from the same attack. Per
-    // the enemy_attack doc comment, the tie-break is
-    // EliminationCause::Damage (Rules Reference is silent on the
-    // simultaneous-lethal case; damage-first is the convention).
+fn aoo_with_both_lethal_defeats_once_by_both_and_asks_which_trauma() {
+    // Both stats cross their threshold from the same attack, so the
+    // investigator chooses which trauma to suffer before the game ends.
     // Pre-load both counters so remaining health and sanity = 1 each.
     // max_health()=max_sanity()=8 from TEST_INV; 7+1=8 = defeated for both.
-    let result = move_engaged_with(seat(1).at(HERE).harm(7, 7), attacker(ENGAGED.0, 1, 1)).finish();
-    assert_eq!(result.outcome, EngineOutcome::Done);
+    let session = move_engaged_with(seat(1).at(HERE).harm(7, 7), attacker(ENGAGED.0, 1, 1));
     // Pre-loaded 7 + attack 1 = 8 each.
-    assert_eq!(result.state.investigators[&INV].damage(), 8);
-    assert_eq!(result.state.investigators[&INV].horror(), 8);
-    assert_event_count!(result.events, 1, Event::InvestigatorEliminated { .. });
+    assert_eq!(session.state().investigators[&INV].damage(), 8);
+    assert_eq!(session.state().investigators[&INV].horror(), 8);
+    assert_eq!(session.state().investigators[&INV].status, Status::Defeated);
+    assert_eq!(session.offered_labels().len(), 2);
+
+    let session = session.pick_nth(0);
+    assert_event_count!(session.events(), 1, Event::InvestigatorEliminated { .. });
     assert_event!(
-        result.events,
+        session.events(),
         Event::InvestigatorEliminated {
             investigator,
-            cause: EliminationCause::Damage,
+            cause: EliminationCause::DamageAndHorror,
         } if *investigator == INV
     );
-    assert_eq!(result.state.investigators[&INV].status, Status::Defeated);
+    // The attack is over, the Move it interrupted is suppressed, and the game
+    // has ended.
+    let result = session.finish();
+    assert_eq!(result.outcome, EngineOutcome::Done);
+    assert_eq!(result.state.enemies[&ENGAGED].current_location, Some(HERE));
 }
 
 #[test]

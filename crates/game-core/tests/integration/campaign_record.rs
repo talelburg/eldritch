@@ -10,13 +10,13 @@ use std::sync::LazyLock;
 
 use card_dsl::dsl::{self, Ability, IntExpr, TokenOutcome};
 use game_core::engine::evaluator::EvalContext;
-use game_core::engine::{EngineOutcome, NativeCx, Registries};
+use game_core::engine::{EngineOutcome, NativeCx, Registries, Responder};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
 use game_core::state::{
-    CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, GameState, GameStateBuilder,
-    InvestigatorFate, InvestigatorId, InvestigatorRecord, LocationId, SkillKind, Status,
-    TokenResolution,
+    CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, EliminationCause, GameState,
+    GameStateBuilder, InvestigatorFate, InvestigatorId, InvestigatorRecord, LocationId, SkillKind,
+    Status, TokenResolution,
 };
 use game_core::test_support::{
     agenda, location, seat, test_investigator_card, MockRegistry, TestSession,
@@ -230,14 +230,42 @@ fn a_defeat_by_damage_or_horror_gives_one_trauma_of_its_kind() {
     }
 }
 
-/// `glossary/Campaign_Play.md` has the investigator choose which trauma to
-/// suffer. TODO(#1141): until they are asked, it is physical, and still only 1.
+/// `glossary/Campaign_Play.md`: *"If an investigator is defeated by
+/// simultaneously taking damage equal to his or her health *and* horror equal to
+/// his or her sanity, he or she chooses which type of trauma to suffer."*
 #[test]
-fn a_deal_lethal_both_ways_gives_one_physical_trauma() {
-    let session = session().activate(A, ALPHA, LETHAL_BOTH_WAYS);
-    assert_eq!(session.state().investigators[&A].status, Status::Defeated);
-    assert_eq!(traumas(session.state(), ALPHA), (1, 0));
-    assert_event_count!(session.events(), 1, Event::TraumaSuffered { .. });
+fn a_deal_lethal_both_ways_gives_one_trauma_of_the_kind_the_investigator_chooses() {
+    for (option, kind, expected) in [
+        (0, TraumaKind::Physical, (1, 0)),
+        (1, TraumaKind::Mental, (0, 1)),
+    ] {
+        let asked = session().activate(A, ALPHA, LETHAL_BOTH_WAYS);
+        assert_eq!(asked.state().investigators[&A].status, Status::Defeated);
+        assert_event!(
+            asked.events(),
+            Event::InvestigatorEliminated {
+                investigator: A,
+                cause: EliminationCause::DamageAndHorror,
+            }
+        );
+        assert_no_event!(asked.events(), Event::TraumaSuffered { .. });
+        assert_eq!(asked.prompt().responder, Responder::Investigator(A));
+
+        let chosen = asked.pick_nth(option);
+        assert_eq!(traumas(chosen.state(), ALPHA), expected);
+        assert_eq!(traumas(chosen.state(), BETA), (0, 0));
+        assert_event_count!(chosen.events(), 1, Event::TraumaSuffered { .. });
+        assert_event!(
+            chosen.events(),
+            Event::TraumaSuffered { investigator: A, kind: suffered, amount: 1 }
+                if *suffered == kind
+        );
+        assert_eq!(
+            chosen.state().investigators[&A].current_location,
+            None,
+            "the elimination's steps ran"
+        );
+    }
 }
 
 /// [`session`] with `physical` and `mental` trauma already recorded for Alpha.
@@ -270,6 +298,40 @@ fn trauma_reaching_the_printed_health_or_sanity_kills_or_drives_insane() {
         assert_eq!(entry(session.state(), BETA).fate, InvestigatorFate::Alive);
         assert_event_sequence!(
             session.events(),
+            Event::TraumaSuffered { investigator: A, .. },
+            Event::InvestigatorFateSet { investigator: A, fate } if *fate == expected,
+        );
+    }
+}
+
+/// Each option shows the total it would bring Alpha to, of the 8 health or 8
+/// sanity they print. Either choice can be the one that takes them from the
+/// campaign.
+#[test]
+fn a_chosen_trauma_shows_its_total_and_can_kill_or_drive_insane() {
+    for (prior, option, labels, expected) in [
+        (
+            (7, 3),
+            0,
+            ["1 physical trauma (8 of 8)", "1 mental trauma (4 of 8)"],
+            InvestigatorFate::Killed,
+        ),
+        (
+            (2, 7),
+            1,
+            ["1 physical trauma (3 of 8)", "1 mental trauma (8 of 8)"],
+            InvestigatorFate::Insane,
+        ),
+    ] {
+        let asked =
+            session_with_prior_trauma(prior.0, prior.1).activate(A, ALPHA, LETHAL_BOTH_WAYS);
+        assert_eq!(asked.offered_labels(), labels);
+        assert_eq!(entry(asked.state(), ALPHA).fate, InvestigatorFate::Alive);
+
+        let chosen = asked.pick_nth(option);
+        assert_eq!(entry(chosen.state(), ALPHA).fate, expected);
+        assert_event_sequence!(
+            chosen.events(),
             Event::TraumaSuffered { investigator: A, .. },
             Event::InvestigatorFateSet { investigator: A, fate } if *fate == expected,
         );

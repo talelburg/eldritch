@@ -24,7 +24,7 @@ use crate::engine::dispatch::actions::take;
 use crate::engine::dispatch::{
     advance_reverse, cards, choice, clue_allocation, combat, cursor, encounter, ending_choice,
     engagement, forced_triggers, hand_discard_cost, hunters, phases, reaction_windows,
-    scenario_setup, skill_test, slots,
+    scenario_setup, skill_test, slots, trauma_choice,
 };
 use crate::engine::enumerate;
 use crate::engine::outcome::{
@@ -32,8 +32,8 @@ use crate::engine::outcome::{
 };
 use crate::state::{
     Answerer, AttackLoopFrame, AttackLoopStage, Continuation, DealDamageFrame, DealDamageStep,
-    EffectFrame, FastWindowFrame, GameState, InvestigatorId, ScenarioSetupFrame, ScenarioSetupStep,
-    SkillTestStep, TimingPointWindowFrame,
+    EffectFrame, EliminationFrame, EliminationStep, FastWindowFrame, GameState, InvestigatorId,
+    ScenarioSetupFrame, ScenarioSetupStep, SkillTestStep, TimingPointWindowFrame,
 };
 
 /// What `frame` asks when it rests on top of `state`, answered by whom ADR
@@ -259,6 +259,17 @@ fn table(
             }
             DealDamageStep::Announce | DealDamageStep::Finish => None,
         },
+        // Which trauma a defeat by damage and horror at once gives is the
+        // defeated investigator's to choose, eliminated or not.
+        Continuation::Elimination(EliminationFrame { step, .. }) => match step {
+            EliminationStep::ChooseTrauma { asking } => asking.first().map(|&investigator| {
+                (
+                    trauma_choice::request(state, cards, investigator),
+                    Responder::Investigator(investigator),
+                )
+            }),
+            EliminationStep::FireWeaknessGameEnd | EliminationStep::RunSteps => None,
+        },
         // An effect's choice is its controller's; a search's choice, the
         // investigator whose deck it searches, which its prompt records.
         Continuation::Effect(
@@ -279,7 +290,6 @@ fn table(
         | Continuation::PlayFromHand(_)
         | Continuation::MoveEnter(_)
         | Continuation::ActionResolution(_)
-        | Continuation::Elimination(_)
         | Continuation::NativeTail(_)
         | Continuation::EffectBase(_)
         | Continuation::ScenarioEnd(_)

@@ -67,6 +67,7 @@ mod test_session;
 mod threat_area_slots;
 mod timing_resolve_step;
 mod token_result;
+mod trauma_choice;
 mod treat_revealed_token;
 mod trigger_initiation;
 mod trigger_scan;

@@ -33,9 +33,14 @@ use crate::state::{LocationId, Phase};
 /// 2. In player order, flip each one's status to the variant their cause
 ///    implies ([`Status::Resigned`] for a resignation, [`Status::Defeated`] for
 ///    every defeat), announce [`Event::InvestigatorEliminated`], give the trauma
-///    of that defeat ([`trauma_of_defeat`]), and end their turn if it was
-///    theirs.
-/// 3. In player order, run each one's elimination steps, and then step 6 once
+///    of that defeat ([`trauma_of_defeat`]) unless it is theirs to choose, and
+///    end their turn if it was theirs.
+/// 3. In player order, ask each one defeated by damage and horror at once which
+///    trauma they suffer ([`trauma_choice`]). Every choice comes before anyone's
+///    steps: `glossary/Priority_of_Simultaneous_Resolution.md`, *"these choices
+///    are made in player order. Once all necessary choices have been made, the
+///    effect resolves simultaneously upon all affected entities."*
+/// 4. In player order, run each one's elimination steps, and then step 6 once
 ///    for them all ([`check_all_eliminated`]). These ride a
 ///    [`Continuation::Elimination`] frame, because step 0's abilities have to
 ///    resolve before step 1 removes their cards.
@@ -43,16 +48,18 @@ use crate::state::{LocationId, Phase};
 /// One no longer `Active` is left alone: an investigator is eliminated once, and
 /// only once.
 ///
-/// **The steps run before this returns, unless something has to resolve between
-/// them**: a step-0 ability (Cover Up 01007's), or an engagement tie with
-/// another elimination still to run. Then the frame is left beneath that, and
-/// the caller finds everyone's status flipped but some of their cards still in
-/// play, and no `AllInvestigatorsEliminated` or `ScenarioEnding` yet. So work
+/// **The steps run before this returns, unless something has to resolve first
+/// or between them**: a choice of trauma, a step-0 ability (Cover Up 01007's),
+/// or an engagement tie with another elimination still to run. Then the frame is
+/// left asking, or beneath what it waits for, and the caller finds everyone's
+/// status flipped but some of their cards still in play, and no `AllInvestigatorsEliminated` or `ScenarioEnding` yet. So work
 /// after this call reads [`Status`], never a zone having been drained;
 /// [`resolve_defeats`](defeat::resolve_defeats), which discards the
 /// survivors' assets next, is the one such caller.
 ///
-/// **The three defeat causes all land on [`Status::Defeated`]**. Killed
+/// [`trauma_choice`]: crate::engine::dispatch::trauma_choice
+///
+/// **The four defeat causes all land on [`Status::Defeated`]**. Killed
 /// and driven insane are campaign states set from accumulated trauma totals
 /// ([`suffer_trauma`]), not from how one scenario defeat happened —
 /// `glossary/Campaign_Play.md`: *"If an investigator has physical trauma equal
@@ -62,7 +69,7 @@ use crate::state::{LocationId, Phase};
 /// **Elimination, not defeat.** `glossary/Elimination.md` opens *"A player is
 /// eliminated from a scenario any time his or her investigator is defeated, **or
 /// if he or she resigns**"* and then gives the steps once, so this one function
-/// serves both — the four [`EliminationCause`]s differ in the status they land
+/// serves both — the five [`EliminationCause`]s differ in the status they land
 /// on, in the trauma they give, and in nothing else.
 /// [`EliminationCause::Resigned`] in particular is *not* a defeat
 /// (`glossary/Resign.md`), which is why the umbrella term names the function and
@@ -88,13 +95,28 @@ pub(super) fn eliminate(cx: &mut Cx, group: &[InvestigatorElimination]) {
     for &elimination in &leaving {
         leave_the_game(cx, elimination);
     }
+    let asking: Vec<InvestigatorId> = leaving
+        .iter()
+        .filter(|elimination| trauma_of_defeat(elimination.cause) == DefeatTrauma::Chosen)
+        .map(|elimination| elimination.investigator)
+        .collect();
+    let asks = !asking.is_empty();
     cx.state.continuations.push(EliminationFrame {
         remaining: leaving
             .into_iter()
             .map(|elimination| elimination.investigator)
             .collect(),
-        step: EliminationStep::FireWeaknessGameEnd,
+        step: if asks {
+            EliminationStep::ChooseTrauma { asking }
+        } else {
+            EliminationStep::FireWeaknessGameEnd
+        },
     });
+    if asks {
+        // The frame is the prompt, which the `drive` loop surfaces once the
+        // caller has finished.
+        return;
+    }
     let outcome = drive_elimination(cx);
     debug_assert!(
         matches!(outcome, EngineOutcome::Done),
@@ -115,15 +137,16 @@ fn leave_the_game(cx: &mut Cx, elimination: InvestigatorElimination) {
         .expect("eliminate: checked seated at entry")
         .status = match cause {
         EliminationCause::Resigned => Status::Resigned,
-        EliminationCause::Damage | EliminationCause::Horror | EliminationCause::CardAbility => {
-            Status::Defeated
-        }
+        EliminationCause::Damage
+        | EliminationCause::Horror
+        | EliminationCause::DamageAndHorror
+        | EliminationCause::CardAbility => Status::Defeated,
     };
     cx.events.push(Event::InvestigatorEliminated {
         investigator,
         cause,
     });
-    if let Some(kind) = trauma_of_defeat(cause) {
+    if let DefeatTrauma::Suffered(kind) = trauma_of_defeat(cause) {
         suffer_trauma(cx, investigator, kind, 1);
     }
     end_turn_on_elimination(cx, investigator);
@@ -157,6 +180,18 @@ pub(crate) fn note_lead(cx: &mut Cx) {
     }
 }
 
+/// What trauma an elimination gives of itself ([`trauma_of_defeat`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DefeatTrauma {
+    /// None.
+    None,
+    /// 1 trauma of this kind, as the investigator is eliminated.
+    Suffered(TraumaKind),
+    /// 1 trauma of the kind the investigator chooses, once asked
+    /// ([`trauma_choice`](crate::engine::dispatch::trauma_choice)).
+    Chosen,
+}
+
 /// The trauma an elimination by `cause` gives of itself, always 1 of its kind.
 ///
 /// `glossary/Defeat.md`: *"In campaign play, an investigator that is defeated by
@@ -164,17 +199,21 @@ pub(crate) fn note_lead(cx: &mut Cx) {
 /// investigator that is defeated by taking horror equal to his or her sanity
 /// suffers 1 mental trauma."*
 ///
+/// - A defeat by **damage and horror at once** gives 1 too, of either kind:
+///   `glossary/Campaign_Play.md`, *"he or she chooses which type of trauma to
+///   suffer."*
 /// - A **card ability**'s defeat gives none: `glossary/Campaign_Play.md`,
 ///   *"follow the instructions of the card ability to determine if there are any
 ///   long-term repercussions of the defeat."* The card's own effect gives what
 ///   it prints (They're Getting Out 01107).
 /// - A **resignation** gives none: `glossary/Resign.md`, *"An investigator who
 ///   resigns is not considered to have been defeated."*
-fn trauma_of_defeat(cause: EliminationCause) -> Option<TraumaKind> {
+fn trauma_of_defeat(cause: EliminationCause) -> DefeatTrauma {
     match cause {
-        EliminationCause::Damage => Some(TraumaKind::Physical),
-        EliminationCause::Horror => Some(TraumaKind::Mental),
-        EliminationCause::CardAbility | EliminationCause::Resigned => None,
+        EliminationCause::Damage => DefeatTrauma::Suffered(TraumaKind::Physical),
+        EliminationCause::Horror => DefeatTrauma::Suffered(TraumaKind::Mental),
+        EliminationCause::DamageAndHorror => DefeatTrauma::Chosen,
+        EliminationCause::CardAbility | EliminationCause::Resigned => DefeatTrauma::None,
     }
 }
 
@@ -298,7 +337,9 @@ fn has_weakness_game_end_ability(
 /// step pushed (ADR 0025), so the game-end abilities resolve before steps 1–5,
 /// and the lead settles one investigator's engagement ties before the next
 /// one's steps. With nothing pushed the walk goes straight on, so one call
-/// finishes an elimination nothing interrupts.
+/// finishes an elimination nothing interrupts. At
+/// [`EliminationStep::ChooseTrauma`] the frame is a prompt, which the loop rests
+/// on rather than driving.
 pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
     step_owned(cx, drive_elimination_owned)
 }
@@ -308,6 +349,9 @@ fn drive_elimination_owned(cx: &mut Cx, mut frame: EliminationFrame) -> Step<Eli
     let mark = StackMark::of(cx.state);
     while let Some(&investigator) = frame.remaining.first() {
         match frame.step {
+            EliminationStep::ChooseTrauma { .. } => {
+                unreachable!("drive_elimination: a frame asking for a trauma is never driven")
+            }
             EliminationStep::FireWeaknessGameEnd => {
                 frame.step = EliminationStep::RunSteps;
                 if has_weakness_game_end_ability(cx.state, cx.cards, investigator) {

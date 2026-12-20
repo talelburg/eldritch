@@ -504,6 +504,20 @@
       "remaining": [
         1
       ],
+      "step": {
+        "ChooseTrauma": {
+          "asking": [
+            1
+          ]
+        }
+      }
+    }
+  },
+  {
+    "Elimination": {
+      "remaining": [
+        1
+      ],
       "step": "FireWeaknessGameEnd"
     }
   },

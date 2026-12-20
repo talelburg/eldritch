@@ -335,7 +335,7 @@ pub enum Status {
     /// Investigator was defeated — however it happened.
     ///
     /// Every defeat lands here, whatever caused it: damage reaching
-    /// `max_health`, horror reaching `max_sanity`, or a card ability defeating
+    /// `max_health`, horror reaching `max_sanity`, both at once, or a card ability defeating
     /// outright (`glossary/Defeat.md`: *"An investigator might also be defeated
     /// by a card ability."*). Which one it was is on
     /// [`EliminationCause`], carried by [`Event::InvestigatorEliminated`].
@@ -353,12 +353,12 @@ pub enum Status {
 /// [`Event::InvestigatorEliminated`] so consumers
 /// know the cause without re-reading state.
 ///
-/// Three of the four causes are defeats; [`Resigned`](Self::Resigned) is not
+/// Four of the five causes are defeats; [`Resigned`](Self::Resigned) is not
 /// (`glossary/Resign.md`: *"An investigator who resigns is not considered to
 /// have been defeated"*). `glossary/Elimination.md` is what unifies them —
 /// *"A player is eliminated from a scenario any time his or her investigator
 /// is defeated, or if he or she resigns"* — and the procedure it then
-/// gives runs identically for all four.
+/// gives runs identically for all five.
 ///
 /// [`Event::InvestigatorEliminated`]: crate::event::Event::InvestigatorEliminated
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -367,6 +367,13 @@ pub enum EliminationCause {
     Damage,
     /// Horror reached `max_sanity`. Flips status to [`Status::Defeated`].
     Horror,
+    /// One deal reached both `max_health` and `max_sanity`. Flips status to
+    /// [`Status::Defeated`]. Which trauma it gives is the investigator's choice
+    /// (`glossary/Campaign_Play.md`: *"he or she chooses which type of trauma to
+    /// suffer"*), and the
+    /// [`TraumaSuffered`](crate::event::Event::TraumaSuffered) that follows says
+    /// which they chose.
+    DamageAndHorror,
     /// Investigator resigned, via an ability printing the
     /// [`Resign`](card_dsl::dsl::ActionDesignator::Resign) action designator.
     /// Flips status to [`Status::Resigned`]. **Not a defeat** — see the enum's

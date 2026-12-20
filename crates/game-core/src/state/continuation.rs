@@ -527,8 +527,16 @@ impl_frame!(EffectBase, EffectBaseFrame);
 impl_frame!(ScenarioSetup, ScenarioSetupFrame);
 
 /// Step cursor for the [`Elimination`](Continuation::Elimination) frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EliminationStep {
+    /// Before anyone's steps: ask each investigator this moment defeated by
+    /// damage and horror at once which trauma they suffer
+    /// (`glossary/Campaign_Play.md`). The frame is the prompt.
+    ChooseTrauma {
+        /// Who has still to choose, in player order. The first is the one
+        /// being asked. Never empty: the last answer moves the step on.
+        asking: Vec<InvestigatorId>,
+    },
     /// Step 0 of the head investigator's elimination: emit the weakness-scoped
     /// game-end timing point. The emit only queues (ADR 0003), so the frame is
     /// kept at `RunSteps` beneath the frames it pushed (ADR 0025), and those
@@ -877,6 +885,10 @@ impl Continuation {
     /// resolution already under way** completes. See
     /// `docs/adr/0004-a-latched-resolution-cancels-opportunities-not-resolutions.md`.
     #[must_use]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one exhaustive match arm per `Continuation` kind"
+    )]
     pub fn profile(&self) -> FrameProfile {
         let (activity, scenario_end) = match self {
             // An event window or forced run is the prompt while it has
@@ -907,11 +919,16 @@ impl Continuation {
             // acknowledge, the forced acknowledge, a drawn encounter card's
             // acknowledge, the skill test's commit window and result pause, a
             // substitution choice, a slot make-room pick, an effect node's
-            // controller pick, a defeat's `at` cell asking how the scenario ends
-            // (at its other steps a cell is sequencing, below).
+            // controller pick, a defeat's `at` cell asking how the scenario ends,
+            // an elimination asking which trauma to suffer (at their other steps
+            // those two are sequencing, below).
             Continuation::AdvanceReverse(_)
             | Continuation::TimingPoint(TimingPointFrame {
                 sub: TimingSub::ChooseEnding(_),
+                ..
+            })
+            | Continuation::Elimination(EliminationFrame {
+                step: EliminationStep::ChooseTrauma { .. },
                 ..
             })
             | Continuation::AcknowledgeForced(_)
@@ -1015,9 +1032,9 @@ impl Continuation {
             | Continuation::PlayFromHand(_)
             | Continuation::MoveEnter(_)
             | Continuation::ActionResolution(_)
-            // An elimination under way: the acknowledge its step-0 emit queues
-            // is the prompt, and steps 1–6 ask nothing. Rules Reference p.10 runs
-            // its steps "any time a player is eliminated", and the weaknesses
+            // An elimination at its steps: the acknowledge its step-0 emit queues
+            // is the prompt, and steps 1–6 ask nothing. `glossary/Elimination.md`
+            // runs them "Any time a player is eliminated", and the weaknesses
             // whose game-end abilities drain above it are still in play until it
             // resumes.
             | Continuation::Elimination(_)
@@ -3341,10 +3358,14 @@ pub struct ScenarioEndFrame {
 /// 0003) — so the remaining steps ride this frame while the queued abilities
 /// drain above it, and the loop re-exposes it to run them.
 ///
-/// `eliminate` drives the frame itself first, so it is on the stack at all only
-/// while something waits above it: a step-0 ability, or an engagement tie the
-/// lead settles before the next investigator's steps. An elimination with
-/// neither is finished when `eliminate` returns.
+/// Before the first one's step 0, it asks each of them defeated by damage and
+/// horror at once which trauma they suffer
+/// ([`ChooseTrauma`](EliminationStep::ChooseTrauma)).
+///
+/// With nobody to ask, `eliminate` drives the frame itself first, so it is then
+/// on the stack at all only while something waits above it: a step-0 ability, or
+/// an engagement tie the lead settles before the next investigator's steps. An
+/// elimination with neither is finished when `eliminate` returns.
 ///
 /// **No remaining players** (step 6) is asked once, after the last of them.
 ///
@@ -3355,9 +3376,9 @@ pub struct ScenarioEndFrame {
 /// so they are not the condition's impact and its `when` cell is safe to
 /// walk.
 ///
-/// Never awaits input (the interactive acknowledge above it is the prompt),
-/// and never cancelled by a latched resolution: elimination is mandatory
-/// resolution already under way (ADR 0004).
+/// Awaits input only while it asks for a trauma (at step 0 the interactive
+/// acknowledge above it is the prompt), and is never cancelled by a latched
+/// resolution: elimination is mandatory resolution already under way (ADR 0004).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EliminationFrame {
     /// Who still has elimination steps to run, in player order. The first is the

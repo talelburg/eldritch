@@ -496,7 +496,7 @@ pub enum Event {
     /// is eliminated from a scenario any time his or her investigator is
     /// defeated, or if he or she resigns"*, and `glossary/Resign.md` is
     /// explicit that an investigator who resigns *"is not considered to have
-    /// been defeated"*. Defeat is one [`EliminationCause`] among four, so the
+    /// been defeated"*. Defeat is one [`EliminationCause`] among five, so the
     /// umbrella term is the one the event carries.
     InvestigatorEliminated {
         /// The eliminated investigator.
