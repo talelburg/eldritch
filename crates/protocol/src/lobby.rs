@@ -7,7 +7,8 @@
 //! [`LobbyView`] it renders.
 //!
 //! Each command a member sends is one function here, which applies it, or
-//! refuses it with a [`LobbyRefusal`] and changes nothing.
+//! refuses it with a [`LobbyRefusal`] and changes nothing. Who may give it,
+//! and when, is [`permission::check`]'s to decide.
 
 use card_dsl::card_data::CardCode;
 use cards::decks::{self, PickedDeck, WeaknessChoice};
