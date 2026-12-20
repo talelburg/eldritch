@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use game_core::engine::Registries;
 use protocol::lobby::Lobby;
-use protocol::CampaignId;
+use protocol::{AccountId, CampaignId};
 use scenarios::campaign::Campaign;
 use sqlx::SqlitePool;
 
@@ -31,6 +31,7 @@ pub(crate) struct StoredGames {
 pub(crate) struct Stored {
     campaign_id: CampaignId,
     campaign: Campaign,
+    creator: AccountId,
     stage: StoredStage,
 }
 
@@ -82,34 +83,42 @@ impl Loader for StoredGames {
         Ok(Some(Stored {
             campaign_id: campaign_id.clone(),
             campaign,
+            creator: row.creator,
             stage,
         }))
     }
 
+    /// A current game this build can't resume still makes a room, which
+    /// holds the reason: the campaign is listed and can be deleted whatever
+    /// its game is.
+    ///
+    /// # Errors
+    ///
+    /// Any other error [`GameSession::rebuild`] fails with, such as a row
+    /// that doesn't parse. The registry keeps no such failure, so the next
+    /// get loads again.
     fn rebuild(&self, stored: Stored) -> Result<GameRoom, SessionError> {
         let game = match stored.stage {
-            StoredStage::Game(game) => RoomGame::Live(Box::new(GameSession::rebuild(
-                self.db.clone(),
-                self.registries,
-                game,
-            )?)),
+            StoredStage::Game(game) => {
+                match GameSession::rebuild(self.db.clone(), self.registries, game) {
+                    Ok(session) => RoomGame::Live(Box::new(session)),
+                    Err(SessionError::Unresumable { game_id, reason }) => {
+                        RoomGame::Unresumable { game_id, reason }
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
             StoredStage::Lobby(lobby) => RoomGame::Lobby(lobby),
         };
         Ok(GameRoom::new(
             stored.campaign_id,
             stored.campaign,
+            stored.creator,
             game,
             self.db.clone(),
             self.registries,
             room::BROADCAST_CAPACITY,
         ))
-    }
-
-    /// An unresumable game fails the same way on every load until the build
-    /// changes, which restarts the process. Every other failure is retried
-    /// by the next get.
-    fn is_permanent(&self, error: &SessionError) -> bool {
-        matches!(error, SessionError::Unresumable { .. })
     }
 }
 

@@ -12,14 +12,15 @@ use game_core::state::investigator::InvestigatorId;
 use protocol::live::{Committed, LiveGame};
 use protocol::lobby::{Lobby, LobbyRefusal, LobbyView, Member};
 use protocol::{
-    AccountId, CampaignId, Refusal, ServerMessage, CLOSE_GAME_DELETED, CLOSE_NO_LONGER_A_MEMBER,
+    AccountId, CampaignId, GameId, Refusal, ServerMessage, CLOSE_GAME_DELETED,
+    CLOSE_NO_LONGER_A_MEMBER, CLOSE_UNRESUMABLE,
 };
 use scenarios::campaign::Campaign;
 use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
 
-use crate::session::{GameSession, NewGame, ReassignError, SessionError};
+use crate::session::{GameSession, NewGame, ReassignError, SessionError, UnresumableReason};
 use crate::{campaign, id};
 
 /// Per-campaign broadcast buffer depth. Generous for the low message rate
@@ -35,6 +36,9 @@ pub(crate) struct GameRoom {
     campaign_id: CampaignId,
     /// Which campaign is played: what Start takes the campaign record from.
     campaign: Campaign,
+    /// The campaign's creator: the one account that may delete it, whatever
+    /// the room holds.
+    creator: AccountId,
     /// The lobby or the current game, and who is connected to it, behind a
     /// mutex so changes serialize across connections.
     pub(crate) state: Mutex<RoomState>,
@@ -102,6 +106,14 @@ pub(crate) enum RoomGame {
     Lobby(Lobby),
     /// Its current game. Boxed: a live game dwarfs a lobby.
     Live(Box<GameSession>),
+    /// Its current game, which this build can't resume. The campaign is
+    /// still listed and can be deleted, but no connection attaches to it.
+    Unresumable {
+        /// The game that can't be resumed.
+        game_id: GameId,
+        /// Why not.
+        reason: Box<UnresumableReason>,
+    },
     /// Deleted by its creator, its rows gone. A connection that got the room
     /// before the delete evicted it is refused, as one to a campaign that
     /// doesn't exist.
@@ -151,6 +163,14 @@ pub(crate) enum RoomEvent {
 pub(crate) enum AttachError {
     /// The campaign was deleted while the connection was getting its room.
     Deleted,
+    /// The campaign's current game can't be resumed. Nothing is stored, so
+    /// opening its link makes nobody a member.
+    Unresumable {
+        /// The game that can't be resumed.
+        game_id: GameId,
+        /// Why not, in words, for the log.
+        reason: String,
+    },
     /// Storing the membership failed.
     Db(sqlx::Error),
 }
@@ -209,16 +229,25 @@ impl Close {
         code: CLOSE_NO_LONGER_A_MEMBER,
         reason: "no longer a member",
     };
+
+    /// The campaign's current game can't be resumed: what an attach to it is
+    /// refused with.
+    pub(crate) const UNRESUMABLE: Self = Self {
+        code: CLOSE_UNRESUMABLE,
+        reason: "unresumable game",
+    };
 }
 
 impl GameRoom {
-    /// A room for the campaign `campaign_id`, a campaign of `campaign`,
-    /// holding `game`, storing in `db`, which starts a lobby against
-    /// `registries` and holds up to `capacity` broadcast events a connection
-    /// hasn't received yet ([`BROADCAST_CAPACITY`] in production).
+    /// A room for the campaign `campaign_id`, a campaign of `campaign`
+    /// created by `creator`, holding `game`, storing in `db`, which starts a
+    /// lobby against `registries` and holds up to `capacity` broadcast events
+    /// a connection hasn't received yet ([`BROADCAST_CAPACITY`] in
+    /// production).
     pub(crate) fn new(
         campaign_id: CampaignId,
         campaign: Campaign,
+        creator: AccountId,
         game: RoomGame,
         db: SqlitePool,
         registries: Registries,
@@ -228,6 +257,7 @@ impl GameRoom {
         Self {
             campaign_id,
             campaign,
+            creator,
             state: Mutex::new(RoomState::new(game)),
             tx,
             db,
@@ -254,13 +284,21 @@ impl GameRoom {
     ///
     /// # Errors
     ///
-    /// [`AttachError::Deleted`] in a deleted room, which stores nothing;
-    /// [`AttachError::Db`] if storing the membership failed.
+    /// [`AttachError::Deleted`] in a deleted room and
+    /// [`AttachError::Unresumable`] in one whose game can't be resumed, both
+    /// storing nothing; [`AttachError::Db`] if storing the membership failed.
     pub(crate) async fn attach(&self, member: Member) -> Result<Attached, AttachError> {
         let account = member.account;
         let mut state = self.state.lock().await;
-        if matches!(state.game, RoomGame::Deleted) {
-            return Err(AttachError::Deleted);
+        match &state.game {
+            RoomGame::Deleted => return Err(AttachError::Deleted),
+            RoomGame::Unresumable { game_id, reason } => {
+                return Err(AttachError::Unresumable {
+                    game_id: game_id.clone(),
+                    reason: reason.to_string(),
+                })
+            }
+            RoomGame::Lobby(_) | RoomGame::Live(_) => {}
         }
         let joined = campaign::add_member(&self.db, &self.campaign_id, account)
             .await
@@ -287,7 +325,9 @@ impl GameRoom {
                 }
                 lobby_message(account, lobby.view(), joined)
             }
-            RoomGame::Deleted => unreachable!("a deleted room is refused above"),
+            RoomGame::Unresumable { .. } | RoomGame::Deleted => {
+                unreachable!("an unresumable or deleted room is refused above")
+            }
         };
         Ok(Attached {
             rx: self.tx.subscribe(),
@@ -308,6 +348,9 @@ impl GameRoom {
     /// A connection whose missed events would have closed it is closed the
     /// same way instead: [`Close::GAME_DELETED`] in a deleted room, and
     /// [`Close::NO_LONGER_A_MEMBER`] if `account` is no longer a member.
+    /// A room whose game can't be resumed attaches no connection, so none
+    /// resyncs to it; one that did would be closed as `attach` refuses it,
+    /// with [`Close::UNRESUMABLE`].
     pub(crate) async fn resync(&self, account: AccountId) -> Resync {
         let state = self.state.lock().await;
         let first = match &state.game {
@@ -320,6 +363,7 @@ impl GameRoom {
             RoomGame::Live(_) | RoomGame::Lobby(_) => {
                 return Resync::Close(Close::NO_LONGER_A_MEMBER)
             }
+            RoomGame::Unresumable { .. } => return Resync::Close(Close::UNRESUMABLE),
             RoomGame::Deleted => return Resync::Close(Close::GAME_DELETED),
         };
         Resync::Attached(Box::new(Attached {
@@ -542,10 +586,10 @@ impl GameRoom {
         Ok(())
     }
 
-    /// Delete the room's campaign, in its lobby or with a game, as `account`
-    /// asks: delete every row stored under it in one transaction, mark the
-    /// room deleted
-    /// and broadcast [`RoomEvent::Deleted`], which closes every connection.
+    /// Delete the room's campaign, in its lobby or with a game, resumable or
+    /// not, as `account` asks: delete every row stored under it in one
+    /// transaction, mark the room deleted and broadcast
+    /// [`RoomEvent::Deleted`], which closes every connection.
     /// The caller then evicts the room from the registry. Only the creator
     /// may; a refused delete, or one that couldn't be stored, changes
     /// nothing.
@@ -557,12 +601,10 @@ impl GameRoom {
     /// deleted.
     pub(crate) async fn delete(&self, account: AccountId) -> Result<(), DeleteError> {
         let mut state = self.state.lock().await;
-        let creator = match &state.game {
-            RoomGame::Lobby(lobby) => lobby.creator(),
-            RoomGame::Live(session) => session.live().creator(),
-            RoomGame::Deleted => return Err(DeleteError::Deleted),
-        };
-        if account != creator {
+        if matches!(state.game, RoomGame::Deleted) {
+            return Err(DeleteError::Deleted);
+        }
+        if account != self.creator {
             return Err(DeleteError::NotCreator);
         }
         campaign::delete(&self.db, &self.campaign_id)
@@ -654,7 +696,7 @@ mod tests {
         let scenario_id = campaign::first_scenario(&notz);
         let game = RoomGame::Lobby(Lobby::new(scenario_id, tal_id, vec![tal, sam]));
         TalsLobby {
-            room: GameRoom::new(campaign_id, notz, game, db, crate::REGISTRIES, 1),
+            room: GameRoom::new(campaign_id, notz, tal_id, game, db, crate::REGISTRIES, 1),
             tal: tal_id,
             sam: sam_id,
         }

@@ -116,9 +116,9 @@ async fn deleting_a_game_that_doesnt_exist_is_not_found() {
     );
 }
 
-/// Listed first, so the registry has cached the game's load failure: the
-/// delete must drop it, or the next connection would be told the game is
-/// unresumable rather than gone.
+/// Listed first, so the registry holds the campaign's room with its
+/// unresumable game: the delete must evict it, or the next connection would be
+/// told the game is unresumable rather than gone.
 #[tokio::test]
 async fn an_unresumable_game_is_deleted_and_its_link_then_finds_no_game() {
     let pool = common::memory_pool().await;

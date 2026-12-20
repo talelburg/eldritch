@@ -19,7 +19,7 @@ use protocol::live::Refused;
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
     AccountId, CampaignId, ClientMessage, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
-    CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED, CLOSE_UNRESUMABLE,
+    CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED,
 };
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::broadcast::Receiver;
@@ -29,7 +29,7 @@ use url::Origin;
 use crate::auth::SignedInAccount;
 use crate::room::{self, AttachError, Attached, Close, GameRoom, Resync, RoomEvent, RoomGame};
 use crate::rooms::LoadFailure;
-use crate::session::{ApplyError, SessionError};
+use crate::session::ApplyError;
 use crate::{auth, AppState};
 
 /// How long a close may take, its frame's send and the wait for the client's
@@ -159,19 +159,8 @@ async fn handle_socket(
             close_with(socket, CLOSE_GAME_NOT_FOUND, "no such game").await;
             return;
         }
-        // A game that can't be rebuilt is never served half-built, nor passed
-        // off as absent. An unresumable one says so: it fails the same way on
-        // every attempt, so the client stops retrying.
-        Err(LoadFailure::Failed(err)) if matches!(*err, SessionError::Unresumable { .. }) => {
-            tracing::error!(
-                campaign_id = campaign_id.as_str(),
-                error = %err,
-                "refusing to attach: this game is unresumable",
-            );
-            close_with(socket, CLOSE_UNRESUMABLE, "unresumable game").await;
-            return;
-        }
-        // Any other failure is retried by the next get, so the socket is
+        // A campaign that failed to load is never served half-built, nor
+        // passed off as absent. The next get loads it again, so the socket is
         // dropped bare and the client reconnects.
         Err(LoadFailure::Failed(err)) => {
             tracing::error!(
@@ -308,6 +297,18 @@ async fn refuse_attach(socket: WebSocket, campaign_id: &CampaignId, error: Attac
         // Deleted since the room was got: the campaign is gone, as if never
         // found.
         AttachError::Deleted => close_with(socket, CLOSE_GAME_NOT_FOUND, "no such game").await,
+        // The game is never served half-built. It can't be resumed until the
+        // build changes, so the close tells the client to stop retrying.
+        AttachError::Unresumable { game_id, reason } => {
+            tracing::error!(
+                campaign_id = campaign_id.as_str(),
+                game_id = game_id.as_str(),
+                reason,
+                "refusing to attach: this campaign's game is unresumable",
+            );
+            let Close { code, reason } = Close::UNRESUMABLE;
+            close_with(socket, code, reason).await;
+        }
         // Dropped bare, so the client reconnects and the membership is tried
         // again.
         AttachError::Db(err) => tracing::error!(

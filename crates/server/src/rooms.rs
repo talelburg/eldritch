@@ -34,12 +34,6 @@ pub(crate) trait Loader: Send + Sync + 'static {
     /// Rebuild the room from what [`Loader::read`] fetched. Runs on a blocking
     /// thread, so it may take as long as the replay does.
     fn rebuild(&self, stored: Self::Stored) -> Result<Self::Room, SessionError>;
-
-    /// Whether a load that failed with `error` would fail the same way again.
-    /// The registry keeps such a failure and returns it to every later get
-    /// without loading; any other failure it forgets, so the next get loads
-    /// again.
-    fn is_permanent(&self, error: &SessionError) -> bool;
 }
 
 /// Why [`RoomRegistry::get_or_load`] returned no room.
@@ -63,14 +57,6 @@ type Loaded<R> = Result<Arc<R>, LoadFailure>;
 /// result, which every get waiting on it then shares.
 struct Entry<R> {
     loaded: OnceCell<Loaded<R>>,
-}
-
-impl<R> Entry<R> {
-    /// Whether the load failed. Only a permanent failure stays in the map,
-    /// and it is never evicted.
-    fn failed(&self) -> bool {
-        matches!(self.loaded.get(), Some(Err(_)))
-    }
 }
 
 /// One campaign's place in the map: its entry and the connections counted on it.
@@ -159,10 +145,7 @@ impl<R> Place<R> {
 ///
 /// - a room, loaded or loading, until it has had no connection for
 ///   [`IDLE_GRACE`];
-/// - a failure the loader calls permanent ([`Loader::is_permanent`]), until
-///   the process restarts, so a later get returns it without reading or
-///   rebuilding again;
-/// - nothing for a missing campaign or any other failure, so the next get loads
+/// - nothing for a missing campaign or a failed load, so the next get loads
 ///   again.
 ///
 /// A get registers its connection under the same lock an idle timer evicts
@@ -217,56 +200,9 @@ impl<L: Loader> RoomRegistry<L> {
         })
     }
 
-    /// Delete `campaign_id`, which has no room to delete it under, through
-    /// `delete`, holding the campaign's place in the map while `delete` runs: a
-    /// get that arrives meanwhile waits for it. If `delete` deletes the
-    /// campaign's rows, those gets, and every later one, find no campaign. If it
-    /// fails, the campaign is loaded again, and they get what that load gets.
-    ///
-    /// Whatever the map held for the campaign, a cached failure included, is
-    /// replaced. A get that started its load first runs it to the end; the
-    /// delete then replaces what it loaded.
-    ///
-    /// # Errors
-    ///
-    /// The error `delete` failed with.
-    pub(crate) async fn delete_with<E>(
-        &self,
-        campaign_id: &CampaignId,
-        delete: impl Future<Output = Result<(), E>>,
-    ) -> Result<(), E> {
-        let mut delete = Some(delete);
-        loop {
-            let registration = self.register_afresh(campaign_id);
-            let place = &registration.0;
-            let mut deleted = None;
-            let (delete, deleted_out) = (&mut delete, &mut deleted);
-            place
-                .entry
-                .loaded
-                .get_or_init(|| async move {
-                    let result = delete.take().expect("the delete runs once").await;
-                    let loaded = if result.is_ok() {
-                        place.remove_if(|_| true);
-                        Err(LoadFailure::NotFound)
-                    } else {
-                        self.load_into(place).await
-                    };
-                    *deleted_out = Some(result);
-                    loaded
-                })
-                .await;
-            // `None` if a get registered on the new entry and began its load
-            // before this delete could; the delete is still to run.
-            if let Some(result) = deleted {
-                return result;
-            }
-        }
-    }
-
-    /// Take `campaign_id`'s entry out of the map, whatever it holds: a room, or a
-    /// cached failure. The next get loads the campaign afresh. For a campaign whose
-    /// rows were deleted, that load finds no campaign.
+    /// Take `campaign_id`'s room out of the map. The next get loads the
+    /// campaign afresh. For a campaign whose rows were deleted, that load
+    /// finds no campaign.
     ///
     /// A connection still holding the forgotten room keeps it until it
     /// drops, and its leaving then changes nothing in the map.
@@ -285,53 +221,24 @@ impl<L: Loader> RoomRegistry<L> {
         let slot = rooms
             .entry(campaign_id.clone())
             .or_insert_with(Slot::unloaded);
-        Self::count_on(&self.rooms, campaign_id, slot)
-    }
-
-    /// Put a new, unloaded entry in the map for `campaign_id` in place of
-    /// whatever it held, and count a connection on it.
-    fn register_afresh(&self, campaign_id: &CampaignId) -> Registration<L::Room> {
-        let mut rooms = lock(&self.rooms);
-        if let Some(timer) = rooms
-            .insert(campaign_id.clone(), Slot::unloaded())
-            .and_then(|replaced| replaced.idle_timer)
-        {
-            timer.abort();
-        }
-        let slot = rooms.get_mut(campaign_id).expect("inserted above");
-        Self::count_on(&self.rooms, campaign_id, slot)
-    }
-
-    /// Count a connection on `slot`, `campaign_id`'s in `rooms`, and abort its
-    /// idle timer.
-    fn count_on(
-        rooms: &Map<L::Room>,
-        campaign_id: &CampaignId,
-        slot: &mut Slot<L::Room>,
-    ) -> Registration<L::Room> {
         slot.connections += 1;
         slot.generation += 1;
         if let Some(timer) = slot.idle_timer.take() {
             timer.abort();
         }
         Registration(Place {
-            rooms: Arc::clone(rooms),
+            rooms: Arc::clone(&self.rooms),
             campaign_id: campaign_id.clone(),
             entry: Arc::clone(&slot.entry),
         })
     }
 
     /// Load the campaign at `place` into its entry: the load's result, which the
-    /// entry keeps only if it is a room or a failure the loader calls
-    /// permanent. Any other result takes the entry out of the map.
+    /// entry keeps only if it is a room. A failure takes the entry out of the
+    /// map.
     async fn load_into(&self, place: &Place<L::Room>) -> Loaded<L::Room> {
         let loaded = self.load(&place.campaign_id).await;
-        let kept = match &loaded {
-            Ok(_) => true,
-            Err(LoadFailure::NotFound) => false,
-            Err(LoadFailure::Failed(err)) => self.loader.is_permanent(err),
-        };
-        if !kept {
+        if loaded.is_err() {
             place.remove_if(|_| true);
         }
         loaded
@@ -381,7 +288,7 @@ impl<R: Send + Sync + 'static> Drop for Registration<R> {
     /// Leave: uncount this connection, and if it was the entry's last, start
     /// its idle timer, which evicts the entry once [`IDLE_GRACE`] has passed
     /// with no connection registering. An entry already removed, by a failed
-    /// load, is left alone, as is a cached failure, which is never evicted.
+    /// load, is left alone.
     fn drop(&mut self) {
         let place = &self.0;
         let mut rooms = lock(&place.rooms);
@@ -389,7 +296,7 @@ impl<R: Send + Sync + 'static> Drop for Registration<R> {
             return;
         };
         slot.connections -= 1;
-        if slot.connections > 0 || slot.entry.failed() {
+        if slot.connections > 0 {
             return;
         }
         // A registration drops outside a runtime only as the runtime itself
@@ -401,7 +308,7 @@ impl<R: Send + Sync + 'static> Drop for Registration<R> {
         let timer = place.clone();
         let task = runtime.spawn(async move {
             time::sleep(IDLE_GRACE).await;
-            timer.remove_if(|slot| slot.generation == generation && !slot.entry.failed());
+            timer.remove_if(|slot| slot.generation == generation);
         });
         if let Some(superseded) = slot.idle_timer.replace(task.abort_handle()) {
             superseded.abort();
@@ -411,15 +318,12 @@ impl<R: Send + Sync + 'static> Drop for Registration<R> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
 
     use tokio::sync::{watch, Notify};
 
-    use protocol::GameId;
-
     use super::*;
-    use crate::session::UnresumableReason;
 
     /// What a test game's read finds.
     enum Read {
@@ -428,45 +332,34 @@ mod tests {
         Fails,
     }
 
-    /// What a test game's rebuild produces.
-    enum Rebuild {
-        Room,
-        Unresumable,
-    }
-
     /// One game as the [`TestLoader`] serves it, with the number of times each
     /// half ran and the gates a test holds them open on.
     struct TestGame {
         read: Read,
-        rebuild: Rebuild,
         /// When set, read waits until the sender sends `true`.
         read_gate: Option<watch::Receiver<bool>>,
         /// When set, rebuild blocks until the sender sends.
         rebuild_gate: Option<Mutex<mpsc::Receiver<()>>>,
         /// Notified once rebuild has started.
         rebuild_started: Arc<Notify>,
-        /// Set once the game's rows are deleted: read then finds no game.
-        deleted: AtomicBool,
         reads: AtomicUsize,
         rebuilds: AtomicUsize,
     }
 
     impl TestGame {
-        fn new(read: Read, rebuild: Rebuild) -> Self {
+        fn new(read: Read) -> Self {
             Self {
                 read,
-                rebuild,
                 read_gate: None,
                 rebuild_gate: None,
                 rebuild_started: Arc::new(Notify::new()),
-                deleted: AtomicBool::new(false),
                 reads: AtomicUsize::new(0),
                 rebuilds: AtomicUsize::new(0),
             }
         }
 
         fn loads() -> Self {
-            Self::new(Read::Found, Rebuild::Room)
+            Self::new(Read::Found)
         }
 
         /// Hold read open until the returned sender sends `true`.
@@ -523,9 +416,6 @@ mod tests {
                     .await
                     .expect("gate sender held");
             }
-            if game.deleted.load(Ordering::SeqCst) {
-                return Ok(None);
-            }
             match game.read {
                 Read::Found => Ok(Some(campaign_id.clone())),
                 Read::Missing => Ok(None),
@@ -543,17 +433,7 @@ mod tests {
                     .recv()
                     .expect("gate sender held");
             }
-            match game.rebuild {
-                Rebuild::Room => Ok(TestRoom(campaign_id)),
-                Rebuild::Unresumable => Err(SessionError::Unresumable {
-                    game_id: GameId::new(campaign_id.as_str()),
-                    reason: Box::new(UnresumableReason::Version { found: 0 }),
-                }),
-            }
-        }
-
-        fn is_permanent(&self, error: &SessionError) -> bool {
-            matches!(error, SessionError::Unresumable { .. })
+            Ok(TestRoom(campaign_id))
         }
     }
 
@@ -573,7 +453,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_game_leaves_no_entry() {
-        let game = Arc::new(TestGame::new(Read::Missing, Rebuild::Room));
+        let game = Arc::new(TestGame::new(Read::Missing));
         let (registry, id) = registry_for(&game);
 
         assert!(matches!(
@@ -613,29 +493,9 @@ mod tests {
         assert_eq!(runs(&game), (1, 1));
     }
 
-    /// Whether `loaded` is the failure an unresumable game loads with.
-    fn is_unresumable(loaded: &Result<Connection<TestRoom>, LoadFailure>) -> bool {
-        matches!(loaded, Err(LoadFailure::Failed(err)) if matches!(**err, SessionError::Unresumable { .. }))
-    }
-
-    #[tokio::test]
-    async fn an_unresumable_result_is_cached() {
-        let game = Arc::new(TestGame::new(Read::Found, Rebuild::Unresumable));
-        let (registry, id) = registry_for(&game);
-
-        assert!(is_unresumable(&registry.get_or_load(&id).await));
-        assert!(is_unresumable(&registry.get_or_load(&id).await));
-
-        assert_eq!(
-            runs(&game),
-            (1, 1),
-            "the second get neither read nor rebuilt"
-        );
-    }
-
     #[tokio::test]
     async fn a_database_error_is_not_cached() {
-        let game = Arc::new(TestGame::new(Read::Fails, Rebuild::Room));
+        let game = Arc::new(TestGame::new(Read::Fails));
         let (registry, id) = registry_for(&game);
 
         for _ in 0..2 {
@@ -816,86 +676,5 @@ mod tests {
         let again = registry.get_or_load(&id).await.expect("a room");
         assert!(Arc::ptr_eq(again.room(), kept.room()));
         assert_eq!(runs(&game), (1, 1), "the room was never evicted");
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_cached_unresumable_result_outlives_the_grace() {
-        let game = Arc::new(TestGame::new(Read::Found, Rebuild::Unresumable));
-        let (registry, id) = registry_for(&game);
-
-        assert!(is_unresumable(&registry.get_or_load(&id).await));
-        time::sleep(IDLE_GRACE * 2).await;
-
-        assert!(is_unresumable(&registry.get_or_load(&id).await));
-        assert_eq!(
-            runs(&game),
-            (1, 1),
-            "the second get neither read nor rebuilt"
-        );
-    }
-
-    /// A delete of `game` through [`RoomRegistry::delete_with`] that waits
-    /// until the returned sender sends, then deletes its rows if `deletes`,
-    /// and fails otherwise.
-    fn held_delete(
-        game: &Arc<TestGame>,
-        deletes: bool,
-    ) -> (impl Future<Output = Result<(), ()>>, watch::Sender<bool>) {
-        let (tx, mut rx) = watch::channel(false);
-        let game = Arc::clone(game);
-        let delete = async move {
-            rx.wait_for(|open| *open).await.expect("gate sender held");
-            if deletes {
-                game.deleted.store(true, Ordering::SeqCst);
-                Ok(())
-            } else {
-                Err(())
-            }
-        };
-        (delete, tx)
-    }
-
-    #[tokio::test]
-    async fn a_get_during_a_delete_waits_for_it_and_finds_no_game() {
-        let game = Arc::new(TestGame::new(Read::Found, Rebuild::Unresumable));
-        let (registry, id) = registry_for(&game);
-        assert!(is_unresumable(&registry.get_or_load(&id).await));
-        let (delete, finish_delete) = held_delete(&game, true);
-
-        // `join!` polls in order, so the get arrives while the delete is held.
-        let (deleted, during, ()) = tokio::join!(
-            registry.delete_with(&id, delete),
-            registry.get_or_load(&id),
-            async {
-                finish_delete.send_replace(true);
-            },
-        );
-
-        assert_eq!(deleted, Ok(()));
-        assert!(matches!(during, Err(LoadFailure::NotFound)));
-        assert!(matches!(
-            registry.get_or_load(&id).await,
-            Err(LoadFailure::NotFound)
-        ));
-    }
-
-    #[tokio::test]
-    async fn a_get_during_a_failed_delete_finds_the_game_as_it_was() {
-        let game = Arc::new(TestGame::new(Read::Found, Rebuild::Unresumable));
-        let (registry, id) = registry_for(&game);
-        assert!(is_unresumable(&registry.get_or_load(&id).await));
-        let (delete, finish_delete) = held_delete(&game, false);
-
-        let (deleted, during, ()) = tokio::join!(
-            registry.delete_with(&id, delete),
-            registry.get_or_load(&id),
-            async {
-                finish_delete.send_replace(true);
-            },
-        );
-
-        assert_eq!(deleted, Err(()));
-        assert!(is_unresumable(&during));
-        assert!(is_unresumable(&registry.get_or_load(&id).await));
     }
 }
