@@ -619,6 +619,17 @@ impl GameStateBuilder {
             .unwrap_or(0)
     }
 
+    /// Panic if two staged cards share a card-instance id.
+    fn assert_instance_ids_are_distinct(&self) {
+        let mut seen = BTreeSet::new();
+        for id in self.card_instance_ids_in_use() {
+            assert!(
+                seen.insert(id),
+                "GameStateBuilder::build: two staged cards share the instance id {id:?}",
+            );
+        }
+    }
+
     /// The registries named by [`with_registries`](Self::with_registries),
     /// if any.
     pub(crate) fn registries(&self) -> Option<Registries> {
@@ -654,13 +665,7 @@ impl GameStateBuilder {
     /// read: no registries were named, the registry doesn't know it, or it is
     /// the wrong card type.
     pub fn build(self) -> GameState {
-        let mut seen = BTreeSet::new();
-        for id in self.card_instance_ids_in_use() {
-            assert!(
-                seen.insert(id),
-                "GameStateBuilder::build: two staged cards share the instance id {id:?}",
-            );
-        }
+        self.assert_instance_ids_are_distinct();
         let card_instance_ids = Counter::at(self.next_card_instance_id());
         let investigator_count = u8::try_from(self.investigators.len()).unwrap_or(u8::MAX);
         let cards = self.registries.map(|registries| registries.cards);

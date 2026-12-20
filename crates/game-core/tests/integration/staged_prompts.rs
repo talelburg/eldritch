@@ -961,7 +961,7 @@ fn a_prompt_that_asks_no_assignment_rejects_one() {
     let fast_window = table(&[FREE])
         .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
         .session();
-    let prompts = [
+    let prompts = vec![
         ("the turn menu", table(&[]).session()),
         ("a commit", commit_window()),
         ("a substitution", substitution()),
