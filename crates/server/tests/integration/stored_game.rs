@@ -1,6 +1,6 @@
 //! A stored game is its creation inputs plus its action log (ADR 0022): a
-//! reload re-runs setup from those inputs and replays the log, and a game it
-//! can't rebuild is reported as an unresumable game with its rows kept.
+//! reload starts the game again from those inputs and replays the log, and a
+//! game it can't rebuild is reported as an unresumable game with its rows kept.
 //!
 //! Drift is simulated by editing one stored row with SQL between `apply` and
 //! `load`, which is the observable a real engine change produces.
@@ -28,33 +28,12 @@ use sqlx::{Row as _, SqlitePool};
 
 use crate::common;
 
-fn keep_opening_hand() -> PlayerAction {
-    PlayerAction::ResolveInput {
-        investigator: InvestigatorId(1),
-        response: InputResponse::PickMultiple { selected: vec![] },
-    }
-}
-
 #[tokio::test]
 async fn a_played_game_resumes_at_the_same_state_and_outcome() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "played").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            common::start_setup(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
     session
         .apply(
             common::test_account(&pool).await,
@@ -75,7 +54,7 @@ async fn a_played_game_resumes_at_the_same_state_and_outcome() {
     assert_eq!(
         headers,
         [
-            &BatchHeader::Setup,
+            &BatchHeader::Start,
             &BatchHeader::Answer {
                 by: InvestigatorId(1),
                 what: Answered::PickMultiple {
@@ -96,7 +75,7 @@ async fn a_played_game_resumes_at_the_same_state_and_outcome() {
                 },
             },
         ],
-        "setup's batch, then one per answer",
+        "Start's batch, then one per answer",
     );
     assert_eq!(
         loaded.live().log(),
@@ -181,14 +160,7 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
 async fn no_stored_column_holds_serialized_engine_state() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "inputs-only").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
 
     for (table, select) in [
         ("games", "SELECT * FROM games"),
@@ -218,14 +190,7 @@ async fn each_logged_action_records_when_it_was_applied() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "timed").await;
     let before = unix_millis();
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
     let after = unix_millis();
 
     let (at,): (i64,) = sqlx::query_as("SELECT at FROM actions WHERE game_id = ? AND seq = 0")
@@ -243,14 +208,7 @@ async fn each_logged_action_records_when_it_was_applied() {
 async fn a_game_whose_scenario_is_gone_is_unresumable() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "unregistered").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
     // As if a PR had removed the game's scenario from the registry.
     sqlx::query(
         "UPDATE games SET inputs = json_set(inputs, '$.scenario_id', 'no-such-scenario') \
@@ -278,14 +236,7 @@ async fn a_game_stored_in_another_format_version_is_a_version_error() {
     for version in [0_i64, 1, 2, 3, 99] {
         let pool = common::memory_pool().await;
         let mut session = common::create_game(&pool, "versioned").await;
-        session
-            .apply(
-                common::test_account(&pool).await,
-                session.live().prompt(),
-                keep_opening_hand(),
-            )
-            .await
-            .expect("accepted");
+        common::keep_hand(&pool, &mut session).await;
         common::set_format_version(&pool, "versioned", version).await;
 
         let reason = expect_unresumable(&pool, "versioned").await;
@@ -329,22 +280,8 @@ async fn a_stored_game_with_no_assignment_is_unresumable() {
 async fn a_logged_pick_finds_its_option_by_label_not_by_id() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "reordered").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            common::start_setup(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
     let gain = turn_option(&session, "Gain resource");
     let end_turn = turn_option(&session, "End turn");
     session
@@ -379,22 +316,8 @@ async fn a_logged_pick_finds_its_option_by_label_not_by_id() {
 async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "renamed").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            common::start_setup(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
     session
         .apply(
             common::test_account(&pool).await,
@@ -432,22 +355,8 @@ async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
 async fn an_answer_to_a_changed_prompt_is_unresumable() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "reprompted").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            common::start_setup(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
     session
         .apply(
             common::test_account(&pool).await,
@@ -486,22 +395,8 @@ async fn an_answer_to_a_changed_prompt_is_unresumable() {
 async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumable() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "misattributed").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            common::start_setup(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
     session
         .apply(
             common::test_account(&pool).await,
@@ -539,22 +434,8 @@ async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumab
 async fn an_action_that_now_draws_differently_is_unresumable() {
     let pool = common::memory_pool().await;
     let mut session = common::create_game(&pool, "redrawn").await;
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            keep_opening_hand(),
-        )
-        .await
-        .expect("accepted");
-    session
-        .apply(
-            common::test_account(&pool).await,
-            session.live().prompt(),
-            common::start_setup(),
-        )
-        .await
-        .expect("accepted");
+    common::keep_hand(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
     session
         .apply(
             common::test_account(&pool).await,

@@ -37,13 +37,13 @@ fn a_hello_from_this_build_connects_with_its_state() {
         &cards::TEST_REGISTRY,
         &hello_frame(
             protocol::build_id(),
-            vec![LogBatch::setup(vec![Event::ScenarioStarted])],
+            vec![LogBatch::start(vec![Event::ScenarioStarted])],
         ),
     );
     assert_eq!(received, Received::Hello);
     assert_eq!(s.status, ConnStatus::Connected);
     assert!(s.game.is_some(), "the Hello's state is reduced in");
-    assert_eq!(s.log.len(), 1, "setup's events are logged");
+    assert_eq!(s.log.len(), 1, "Start's events are logged");
 }
 
 /// The JSON frame of a `Hello` from this build seating one investigator
@@ -56,7 +56,7 @@ fn hello_frame_seating(code: &str) -> String {
         GameStateBuilder::new()
             .with_investigator(investigator)
             .build(),
-        vec![LogBatch::setup(vec![Event::ScenarioStarted])],
+        vec![LogBatch::start(vec![Event::ScenarioStarted])],
     )
 }
 
@@ -180,7 +180,7 @@ fn a_hello_from_another_build_is_a_version_mismatch_that_reduces_nothing() {
         &cards::TEST_REGISTRY,
         &hello_frame(
             &another_build(),
-            vec![LogBatch::setup(vec![Event::ScenarioStarted])],
+            vec![LogBatch::start(vec![Event::ScenarioStarted])],
         ),
     );
     assert_eq!(received, Received::VersionMismatch);

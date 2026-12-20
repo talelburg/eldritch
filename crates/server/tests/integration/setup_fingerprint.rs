@@ -13,14 +13,15 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue, HealthValue, Prey};
 use card_dsl::dsl::{self, EventPattern, EventTiming};
-use game_core::action::{InputResponse, PlayerAction};
+use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, Registries, SetupCx};
-use game_core::scenario::{ScenarioEnding, ScenarioModule, ScenarioRegistry};
+use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
     CardInPlay, CardInstanceId, ChaosToken, Enemy, EnemyId, GameState, Investigator,
     InvestigatorId, Location, LocationId, Owner,
 };
 use game_core::test_support::{self, MockRegistry};
+use protocol::lobby::Start;
 use protocol::{GameId, UnresumableCause};
 use server::fingerprint::{FingerprintMismatch, FingerprintPart, Zone};
 use server::session::{GameSession, SessionError, UnresumableReason};
@@ -37,6 +38,11 @@ const AGENDA: CardCode = CardCode::from_static("_sf_agenda");
 const FILLER: CardCode = CardCode::from_static("_sf_filler");
 const OTHER: CardCode = CardCode::from_static("_sf_other");
 const HERALD: CardCode = CardCode::from_static("_sf_herald");
+
+// The ids the engine mints as setup puts each into play, in that order.
+const STREET_ID: LocationId = LocationId(0);
+const CELLAR_ID: LocationId = LocationId(1);
+const HERALD_ID: EnemyId = EnemyId(0);
 
 fn herald() -> CardMetadata {
     let kind = CardKind::Enemy {
@@ -138,40 +144,29 @@ fn probes() -> Registries {
     *CARDS
 }
 
-fn fillers() -> Registries {
+/// The [`probes`], under which every scenario's module is the one `module_for`
+/// names. A registry lives as long as the program, so each call leaks one.
+fn serving(module_for: fn(&ScenarioId) -> Option<&'static ScenarioModule>) -> Registries {
     Registries {
-        scenarios: &ScenarioRegistry {
-            module_for: |_| Some(&FILLERS),
-        },
+        scenarios: Box::leak(Box::new(ScenarioRegistry { module_for })),
         ..probes()
     }
+}
+
+fn fillers() -> Registries {
+    serving(|_| Some(&FILLERS))
 }
 
 fn changed_deck() -> Registries {
-    Registries {
-        scenarios: &ScenarioRegistry {
-            module_for: |_| Some(&CHANGED_DECK),
-        },
-        ..probes()
-    }
+    serving(|_| Some(&CHANGED_DECK))
 }
 
 fn heralded() -> Registries {
-    Registries {
-        scenarios: &ScenarioRegistry {
-            module_for: |_| Some(&HERALDED),
-        },
-        ..probes()
-    }
+    serving(|_| Some(&HERALDED))
 }
 
 fn heralded_changed_deck() -> Registries {
-    Registries {
-        scenarios: &ScenarioRegistry {
-            module_for: |_| Some(&HERALDED_CHANGED_DECK),
-        },
-        ..probes()
-    }
+    serving(|_| Some(&HERALDED_CHANGED_DECK))
 }
 
 /// A one-investigator game at its mulligan, with three cards left in its
@@ -179,34 +174,11 @@ fn heralded_changed_deck() -> Registries {
 async fn start(pool: &SqlitePool, registries: Registries) -> GameSession {
     let tester = common::test_account(pool).await;
     let deck = vec![FILLER; 8];
-    let start = protocol::lobby::Start {
+    let start = Start {
         roster: vec![test_support::roster_entry(test_support::TEST_INV, deck).into()],
         ..common::solo_start(tester)
     };
     common::start_game(pool, registries, "g", tester, start).await
-}
-
-/// Submit `response` as the one investigator, returning whether it was stored.
-async fn submit(pool: &SqlitePool, session: &mut GameSession, response: InputResponse) -> bool {
-    let tester = common::test_account(pool).await;
-    let action = PlayerAction::ResolveInput {
-        investigator: ONE,
-        response,
-    };
-    let prompt = session.live().prompt();
-    session.apply(tester, prompt, action).await.is_ok()
-}
-
-async fn keep_hand(pool: &SqlitePool, session: &mut GameSession) {
-    let keep = InputResponse::PickMultiple { selected: vec![] };
-    assert!(submit(pool, session, keep).await, "the hand is kept");
-}
-
-async fn run_setup(pool: &SqlitePool, session: &mut GameSession) {
-    assert!(
-        submit(pool, session, InputResponse::Confirm).await,
-        "the lead starts setup"
-    );
 }
 
 /// Resolve the herald's Forced ability, the one option of the prompt.
@@ -216,11 +188,9 @@ async fn acknowledge(pool: &SqlitePool, session: &mut GameSession) {
     };
     assert_eq!(request.options.len(), 1, "the herald's ability alone");
     let resolve = InputResponse::PickSingle(request.options[0].id);
-    assert!(submit(pool, session, resolve).await, "it resolves");
-}
-
-fn setup_has_finished(session: &GameSession) -> bool {
-    session.live().state().round_position.is_some()
+    common::answer(pool, session, resolve)
+        .await
+        .expect("it resolves");
 }
 
 async fn load(pool: &SqlitePool, registries: Registries) -> Result<GameSession, SessionError> {
@@ -257,16 +227,19 @@ async fn a_game_reloads_where_it_was_at_every_stop_on_the_way_to_round_one() {
     let mut session = start(&pool, heralded()).await;
     assert_reloads(&pool, heralded(), &session).await;
 
-    keep_hand(&pool, &mut session).await;
+    common::keep_hand(&pool, &mut session).await;
     assert_reloads(&pool, heralded(), &session).await;
 
-    run_setup(&pool, &mut session).await;
-    assert!(!setup_has_finished(&session), "setup waits for a click");
+    common::start_setup(&pool, &mut session).await;
+    assert!(
+        !session.live().state().setup_has_finished(),
+        "setup waits for a click"
+    );
     assert_eq!(session.live().state().locations.len(), 2);
     assert_reloads(&pool, heralded(), &session).await;
 
     acknowledge(&pool, &mut session).await;
-    assert!(setup_has_finished(&session));
+    assert!(session.live().state().setup_has_finished());
     assert_reloads(&pool, heralded(), &session).await;
 }
 
@@ -275,17 +248,17 @@ async fn a_changed_encounter_deck_is_caught_once_setup_has_run_and_not_before() 
     let pool = common::memory_pool().await;
     let mut session = start(&pool, fillers()).await;
     assert_reloads(&pool, changed_deck(), &session).await;
-    keep_hand(&pool, &mut session).await;
+    common::keep_hand(&pool, &mut session).await;
     assert_reloads(&pool, changed_deck(), &session).await;
 
-    run_setup(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
     assert_reloads(&pool, fillers(), &session).await;
     let reason = expect_unresumable(&pool, changed_deck()).await;
 
     assert_eq!(reason, differs(Zone::EncounterDeck, 2));
     assert_eq!(
         reason.to_string(),
-        "setup now decides differently: the encounter deck differs at position 2",
+        "Start or setup now decides differently: the encounter deck differs at position 2",
     );
     assert_eq!(common::stored_rows(&pool, "g").await, (1, 2));
 }
@@ -294,9 +267,9 @@ async fn a_changed_encounter_deck_is_caught_once_setup_has_run_and_not_before() 
 async fn a_paused_setup_is_recorded_by_the_answer_that_finishes_it_not_before() {
     let pool = common::memory_pool().await;
     let mut session = start(&pool, heralded()).await;
-    keep_hand(&pool, &mut session).await;
-    run_setup(&pool, &mut session).await;
-    assert!(!setup_has_finished(&session));
+    common::keep_hand(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
+    assert!(!session.live().state().setup_has_finished());
     assert_eq!(setup_part(&pool).await, None);
     assert!(
         load(&pool, heralded_changed_deck()).await.is_ok(),
@@ -318,7 +291,7 @@ async fn a_paused_setup_is_recorded_by_the_answer_that_finishes_it_not_before() 
 async fn an_answer_finishing_setup_is_not_stored_if_what_setup_decided_is_not() {
     let pool = common::memory_pool().await;
     let mut session = start(&pool, fillers()).await;
-    keep_hand(&pool, &mut session).await;
+    common::keep_hand(&pool, &mut session).await;
     let waiting = session.live().state().clone();
     sqlx::query(
         "CREATE TRIGGER refuse_setup BEFORE UPDATE ON games \
@@ -328,7 +301,9 @@ async fn an_answer_finishing_setup_is_not_stored_if_what_setup_decided_is_not() 
     .await
     .expect("install the trigger");
 
-    assert!(!submit(&pool, &mut session, InputResponse::Confirm).await);
+    assert!(common::answer(&pool, &mut session, InputResponse::Confirm)
+        .await
+        .is_err());
 
     assert_eq!(common::stored_rows(&pool, "g").await, (1, 1));
     assert_eq!(setup_part(&pool).await, None);
@@ -339,7 +314,7 @@ async fn an_answer_finishing_setup_is_not_stored_if_what_setup_decided_is_not() 
         .execute(&pool)
         .await
         .expect("drop the trigger");
-    run_setup(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
     assert_reloads(&pool, fillers(), &session).await;
 }
 
@@ -390,7 +365,7 @@ async fn a_changed_deal_at_start_is_unresumable_naming_the_zone() {
     let pool = common::memory_pool().await;
     let mut session = start(&pool, fillers()).await;
     let dealt = session.live().state().clone();
-    keep_hand(&pool, &mut session).await;
+    common::keep_hand(&pool, &mut session).await;
 
     for (change, zone, position) in changes {
         let mut then = dealt.clone();
@@ -442,18 +417,18 @@ async fn a_card_changed_in_any_zone_after_setup_is_unresumable_naming_the_zone()
         (|table| cellar(table).code = OTHER, Zone::Locations, 1),
         (
             |table| cellar(table).attachments.push(card()),
-            Zone::LocationAttachments(LocationId(1)),
+            Zone::LocationAttachments(CELLAR_ID),
             0,
         ),
         (
             |table| cellar(table).cards_at_location.push(card()),
-            Zone::CardsAtLocation(LocationId(1)),
+            Zone::CardsAtLocation(CELLAR_ID),
             0,
         ),
         (|table| the_herald(table).code = OTHER, Zone::Enemies, 0),
         (
             |table| the_herald(table).attachments.push(card()),
-            Zone::EnemyAttachments(EnemyId(0)),
+            Zone::EnemyAttachments(HERALD_ID),
             0,
         ),
         (
@@ -498,17 +473,17 @@ async fn a_changed_place_bag_or_token_after_setup_is_unresumable_naming_it() {
     // the agenda.
     let changes: [Change; 12] = [
         (
-            |table| one(table).current_location = Some(LocationId(1)),
+            |table| one(table).current_location = Some(CELLAR_ID),
             Zone::InvestigatorPlaces,
             0,
         ),
         (
-            |table| the_herald(table).current_location = Some(LocationId(0)),
+            |table| the_herald(table).current_location = Some(STREET_ID),
             Zone::EnemyPlaces,
             0,
         ),
         (
-            |table| test_support::seed_engagement(table, EnemyId(0), ONE),
+            |table| test_support::seed_engagement(table, HERALD_ID, ONE),
             Zone::EnemyPlaces,
             0,
         ),
@@ -572,7 +547,7 @@ async fn a_corrected_stat_connection_or_revealed_flag_strands_no_game() {
     let mut then = session.live().state().clone();
     cellar(&mut then).shroud += 1;
     cellar(&mut then).revealed = true;
-    cellar(&mut then).connections.push(LocationId(0));
+    cellar(&mut then).connections.push(STREET_ID);
     the_herald(&mut then).max_health += 1;
     the_herald(&mut then).fight += 1;
     then.agenda_deck[0].doom_threshold += 1;
@@ -585,12 +560,12 @@ async fn a_corrected_stat_connection_or_revealed_flag_strands_no_game() {
 /// A game whose setup under `registries` has finished.
 async fn past_setup(pool: &SqlitePool, registries: Registries) -> GameSession {
     let mut session = start(pool, registries).await;
-    keep_hand(pool, &mut session).await;
-    run_setup(pool, &mut session).await;
-    if !setup_has_finished(&session) {
+    common::keep_hand(pool, &mut session).await;
+    common::start_setup(pool, &mut session).await;
+    if !session.live().state().setup_has_finished() {
         acknowledge(pool, &mut session).await;
     }
-    assert!(setup_has_finished(&session));
+    assert!(session.live().state().setup_has_finished());
     session
 }
 

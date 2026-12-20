@@ -74,7 +74,7 @@ fn an_applied_the_hello_already_included_is_not_logged_twice() {
     let mut s = ClientState::default();
     reduce(
         &mut s,
-        hello_at(3, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
+        hello_at(3, vec![LogBatch::start(vec![Event::ScenarioStarted])]),
     );
     let before = s.clone();
 
@@ -119,23 +119,23 @@ fn hello_with_an_empty_log_clears_the_held_log() {
 }
 
 #[test]
-fn hello_installs_its_log_setups_batch_first() {
+fn hello_installs_its_log_starts_batch_first() {
     let mut s = ClientState::default();
     let log = vec![
-        LogBatch::setup(vec![Event::ScenarioStarted]),
+        LogBatch::start(vec![Event::ScenarioStarted]),
         answered_batch(vec![started(2)]),
     ];
     reduce(&mut s, hello_at(1, log.clone()));
     assert_eq!(s.log, log);
 }
 
-/// The client installs the log as sent: an empty setup batch stays, as
+/// The client installs the log as sent: an empty Start batch stays, as
 /// the server sent it.
 #[test]
-fn hello_with_an_empty_setup_batch_installs_it_as_sent() {
+fn hello_with_an_empty_start_batch_installs_it_as_sent() {
     let mut s = ClientState::default();
-    reduce(&mut s, hello_at(0, vec![LogBatch::setup(Vec::new())]));
-    assert_eq!(s.log, vec![LogBatch::setup(Vec::new())]);
+    reduce(&mut s, hello_at(0, vec![LogBatch::start(Vec::new())]));
+    assert_eq!(s.log, vec![LogBatch::start(Vec::new())]);
 }
 
 #[test]
@@ -145,9 +145,9 @@ fn hello_replaces_the_held_log_rather_than_appending_to_it() {
     s.log.push(answered_batch(vec![started(5)]));
     reduce(
         &mut s,
-        hello_at(0, vec![LogBatch::setup(vec![Event::ScenarioStarted])]),
+        hello_at(0, vec![LogBatch::start(vec![Event::ScenarioStarted])]),
     );
-    assert_eq!(s.log, vec![LogBatch::setup(vec![Event::ScenarioStarted])]);
+    assert_eq!(s.log, vec![LogBatch::start(vec![Event::ScenarioStarted])]);
 }
 
 /// A `Hello` of the same length as the log held is still another log, so

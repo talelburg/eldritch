@@ -52,11 +52,11 @@ async fn load_restores_awaiting_input_seed_with_empty_log() {
     assert_eq!(
         loaded.live().state(),
         session.live().state(),
-        "load reproduces the state setup left"
+        "load reproduces the state Start left"
     );
     assert!(
         matches!(loaded.live().outcome(), EngineOutcome::AwaitingInput { .. }),
-        "load must restore setup's AwaitingInput outcome from an empty log, got {:?}",
+        "load must restore Start's AwaitingInput outcome from an empty log, got {:?}",
         loaded.live().outcome()
     );
 }

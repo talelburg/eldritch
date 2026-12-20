@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::card_area::CardArea;
 use crate::logged_answer::LoggedResponse;
 
-/// One applied answer's worth of events, or setup's, under what caused it.
+/// One applied answer's worth of events, or Start's, under what caused it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogBatch {
     /// What caused the batch.
@@ -29,9 +29,9 @@ impl LogBatch {
     /// The event log's first batch: the `events` Start emitted. Those of the
     /// scenario's setup are in the batch of the answer that ran it.
     #[must_use]
-    pub fn setup(events: Vec<Event>) -> Self {
+    pub fn start(events: Vec<Event>) -> Self {
         Self {
-            header: BatchHeader::Setup,
+            header: BatchHeader::Start,
             events,
         }
     }
@@ -54,7 +54,7 @@ impl LogBatch {
 #[serde(rename_all = "snake_case")]
 pub enum BatchHeader {
     /// Start: seating, trauma and the opening hands.
-    Setup,
+    Start,
     /// An answer `by` gave to a prompt.
     Answer {
         /// The investigator who answered.

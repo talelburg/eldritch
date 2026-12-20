@@ -232,13 +232,13 @@ fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
         .expect("the action is legal on this board");
     let seeded = TestSession::new(state, *PROBE_REGISTRIES);
     let player = PLAYER;
-    // A staged board emitted no setup events; the server still sends setup's
+    // A staged board emitted no events at Start; the server still sends Start's
     // batch.
-    let setup = vec![LogBatch::setup(Vec::new())];
+    let start = vec![LogBatch::start(Vec::new())];
     let mut live = LiveGame::new(
         seeded.state().clone(),
         test_support::awaiting_request(seeded.prompt().clone()),
-        setup,
+        start,
         LogPosition::default(),
         Assignment::all_to(player, seeded.state().investigators.keys().copied()),
         player,

@@ -55,7 +55,7 @@ fn at_turn_menu() -> LiveGame {
     LiveGame::new(
         session.state().clone(),
         outcome,
-        setup_log(),
+        start_log(),
         TURN_MENU,
         holder_holds_inv(),
         HOLDER,
@@ -63,9 +63,9 @@ fn at_turn_menu() -> LiveGame {
     )
 }
 
-/// An event log holding only setup's batch, which started the scenario.
-fn setup_log() -> Vec<LogBatch> {
-    vec![LogBatch::setup(vec![Event::ScenarioStarted])]
+/// An event log holding only Start's batch, which started the scenario.
+fn start_log() -> Vec<LogBatch> {
+    vec![LogBatch::start(vec![Event::ScenarioStarted])]
 }
 
 /// The turn menu's answer that takes a resource.
@@ -339,7 +339,7 @@ fn probe_in_hand() -> LiveGame {
     LiveGame::new(
         session.state().clone(),
         outcome,
-        setup_log(),
+        start_log(),
         TURN_MENU,
         holder_holds_inv(),
         HOLDER,
@@ -436,7 +436,7 @@ fn hello_carries_the_build_account_assignment_online_set_position_outcome_and_ev
     assert_eq!(resources(&state), 3);
     assert_eq!(state.rng, RngState::new(0), "Hello carries no RNG state");
     assert_eq!(outcome, *live.outcome());
-    assert_eq!(log, setup_log());
+    assert_eq!(log, start_log());
 }
 
 #[test]
@@ -463,7 +463,7 @@ fn hello_carries_setups_batch_then_each_applied_answers_header_and_events_in_ord
             hidden: false,
         },
     };
-    let mut expected = setup_log();
+    let mut expected = start_log();
     for events in events {
         expected.push(LogBatch {
             header: took_a_resource(),

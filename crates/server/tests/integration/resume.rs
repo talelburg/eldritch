@@ -47,20 +47,20 @@ async fn reconnect_delivers_in_flight_awaiting_input() {
 }
 
 #[tokio::test]
-async fn restart_restores_awaiting_input_by_rerunning_setup() {
+async fn restart_restores_awaiting_input_by_starting_the_game_again() {
     let pool = common::memory_pool().await;
     common::create_game(&pool, "g-restart").await;
 
     // "Restart": a fresh server with empty rooms over the same database.
-    // The game has zero logged actions; AwaitingInput is setup's own
-    // outcome, restored by re-running setup from the stored inputs.
+    // The game has zero logged actions; AwaitingInput is Start's own
+    // outcome, restored by starting the game again from the stored inputs.
     let addr = common::spawn_server(pool).await;
     let mut c = common::connect(addr, "g-restart").await;
     match common::recv(&mut c).await {
         ServerMessage::Hello { outcome, .. } => {
             assert!(
                 matches!(outcome, EngineOutcome::AwaitingInput { .. }),
-                "restart must restore setup's AwaitingInput, got {outcome:?}"
+                "restart must restore Start's AwaitingInput, got {outcome:?}"
             );
         }
         other => panic!("expected Hello(AwaitingInput), got {other:?}"),

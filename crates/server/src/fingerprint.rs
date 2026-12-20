@@ -175,14 +175,14 @@ impl FingerprintPart {
     }
 
     /// Setup's part: everything on the table in `state`. `None` until the
-    /// scenario's setup [has finished](setup_has_finished).
+    /// scenario's setup [has finished](GameState::setup_has_finished).
     ///
     /// Take it from the state left by the answer that finishes setup. One
     /// answer runs the end of setup and the start of round 1, so it may
     /// include the latter.
     #[must_use]
     pub fn setup(state: &GameState) -> Option<Self> {
-        if !setup_has_finished(state) {
+        if !state.setup_has_finished() {
             return None;
         }
         let mut part = Self(Vec::new());
@@ -312,13 +312,6 @@ impl FingerprintPart {
     }
 }
 
-/// Whether the scenario's setup in `state`, and everything it raised, has
-/// resolved, which is when the game gets its first round position.
-#[must_use]
-pub fn setup_has_finished(state: &GameState) -> bool {
-    state.round_position.is_some()
-}
-
 /// The codes of `cards`, in order.
 fn codes(cards: &[CardInPlay]) -> impl Iterator<Item = &CardCode> {
     cards.iter().map(|card| &card.code)
@@ -352,10 +345,8 @@ impl Tokens {
     }
 }
 
-/// Every card in play that can hold a token, with the tokens on it: each
-/// investigator by id, with their play and threat areas, each location with the
-/// cards at it, each enemy with its attachments, then the current agenda. An
-/// investigator's clues are counted on their card.
+/// Every card in play that can hold a token, with the tokens on it, in the
+/// order [`Zone`] gives. An investigator's clues are counted on their card.
 fn cards_in_play(state: &GameState) -> Vec<(&CardCode, Tokens)> {
     fn instance(card: &CardInPlay) -> (&CardCode, Tokens) {
         (&card.code, Tokens::on(card))

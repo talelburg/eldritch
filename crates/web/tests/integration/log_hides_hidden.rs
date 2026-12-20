@@ -300,11 +300,11 @@ impl Table {
         Self::over(live_game(session, Vec::new()), session).await
     }
 
-    /// [`Table::at`], the server's game having emitted `setup` while it was
-    /// set up. Each account's client receives the `Hello` the server sends
-    /// it, whose setup batch carries those events.
-    async fn set_up_with(session: &TestSession, setup: Vec<Event>) -> Self {
-        let table = Self::over(live_game(session, setup), session).await;
+    /// [`Table::at`], the server's game having emitted `events` at Start.
+    /// Each account's client receives the `Hello` the server sends it, whose
+    /// Start batch carries those events.
+    async fn started_with(session: &TestSession, events: Vec<Event>) -> Self {
+        let table = Self::over(live_game(session, events), session).await;
         for (you, client) in table.each() {
             let online = common::all_online(table.live.members());
             common::arrives(&client.board, table.live.hello_for(you, online)).await;
@@ -410,13 +410,13 @@ impl Table {
 }
 
 /// The in-process server's game at the prompt `session` rests at, seated as
-/// the table is, with `setup` the events its setup emitted: its event log is
-/// setup's batch, as the server's is.
-fn live_game(session: &TestSession, setup: Vec<Event>) -> LiveGame {
+/// the table is, with `events` what Start emitted: its event log is Start's
+/// batch, as the server's is.
+fn live_game(session: &TestSession, events: Vec<Event>) -> LiveGame {
     LiveGame::new(
         session.state().clone(),
         test_support::awaiting_request(session.prompt().clone()),
-        vec![LogBatch::setup(setup)],
+        vec![LogBatch::start(events)],
         LogPosition(0),
         tabs::assignment(),
         YOU,
@@ -626,13 +626,13 @@ async fn a_scry_of_the_encounter_deck_names_the_cards_only_to_the_scriers_holder
     assert_hides_placements(&table.alex, "Alex", 2, &looked_at);
 }
 
-/// Daisy drew The Necronomicon, her weakness, into her opening hand, so setup
-/// set it aside to shuffle back into her deck (Rules Reference setup step 8).
-/// The setup batch names it in Sam's log only, and masks its code in Tal's
+/// Daisy drew The Necronomicon, her weakness, into her opening hand, so Start
+/// set it aside to shuffle back into her deck
+/// (`Appendix_III_Setting_Up_The_Game.md` step 8). The Start batch names it in Sam's log only, and masks its code in Tal's
 /// and Alex's.
 #[wasm_bindgen_test]
-async fn a_weakness_set_aside_at_setup_is_named_only_to_its_holder() {
-    let table = Table::set_up_with(
+async fn a_weakness_set_aside_at_start_is_named_only_to_its_holder() {
+    let table = Table::started_with(
         &daisy_mulligans(),
         vec![Event::WeaknessSetAside {
             investigator: DAISY,
@@ -644,13 +644,13 @@ async fn a_weakness_set_aside_at_setup_is_named_only_to_its_holder() {
     let sam = table.sam.log_text();
     assert!(
         sam.contains(&format!("code: CardCode(\"{THE_NECRONOMICON}\")")),
-        "Sam's setup batch names the weakness: {sam}"
+        "Sam's Start batch names the weakness: {sam}"
     );
     for (who, client) in [("Tal", &table.tal), ("Alex", &table.alex)] {
         let log = client.log_text();
         assert!(
             log.contains("WeaknessSetAside { investigator: InvestigatorId(3), code: <hidden> }"),
-            "{who}'s setup batch keeps the line with its code masked: {log}"
+            "{who}'s Start batch keeps the line with its code masked: {log}"
         );
         assert!(
             !log.contains(THE_NECRONOMICON),

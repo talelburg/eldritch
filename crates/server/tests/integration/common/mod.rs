@@ -1,5 +1,6 @@
-//! Shared helpers for server integration tests: the mock registries, an in-memory pool, a temporary database file, a
-//! spawned server, and a websocket client.
+//! Shared helpers for server integration tests: the mock registries, an
+//! in-memory pool, a temporary database file, a spawned server, and a websocket
+//! client.
 //!
 //! Declared once, in the integration root, so a helper no test uses is flagged as dead code.
 
@@ -34,7 +35,7 @@ use server::auth::provider::{
     AuthorizeFuture, ExchangeFuture, IdentityProvider, PendingSignIn, ProviderError, ReportedEmail,
 };
 use server::db::MIGRATOR;
-use server::session::{GameSession, NewGame};
+use server::session::{ApplyError, GameSession, NewGame};
 use server::AppState;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
@@ -65,9 +66,25 @@ pub(crate) static SETUP_PANICS: ScenarioModule = ScenarioModule {
     layout: &[],
 };
 
+fn setup_rejects(_: &mut SetupCx) -> EngineOutcome {
+    EngineOutcome::Rejected {
+        reason: "the probe's setup rejects".into(),
+    }
+}
+
+/// [`SETUP_PANICS`]'s twin, whose setup is rejected, with the reason "the
+/// probe's setup rejects".
+pub(crate) static SETUP_REJECTS: ScenarioModule = ScenarioModule {
+    resolve_symbol: None,
+    setup: setup_rejects,
+    apply_resolution: noop_resolution,
+    layout: &[],
+};
+
 static TEST_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
-    // An empty board: the creation inputs bring the investigators, the chaos bag and the seed.
+    // An empty board: the creation inputs bring the investigators, the chaos bag
+    // and the seed.
     setup: |_| EngineOutcome::Done,
     apply_resolution: noop_resolution,
     layout: &[],
@@ -150,13 +167,37 @@ pub(crate) async fn store_game(pool: &SqlitePool, new_game: NewGame) -> GameSess
     new_game.into_session(pool.clone(), Vec::new())
 }
 
-/// The lead of a one-investigator game starting the scenario's setup: the
-/// answer after the mulligan.
-pub(crate) fn start_setup() -> PlayerAction {
-    PlayerAction::ResolveInput {
+/// Answer `session`'s live prompt with `response`, as the [`TEST_ACCOUNT`] for
+/// the game's first investigator.
+pub(crate) async fn answer(
+    pool: &SqlitePool,
+    session: &mut GameSession,
+    response: InputResponse,
+) -> Result<(), ApplyError> {
+    let tester = test_account(pool).await;
+    let prompt = session.live().prompt();
+    let action = PlayerAction::ResolveInput {
         investigator: InvestigatorId(1),
-        response: InputResponse::Confirm,
-    }
+        response,
+    };
+    session.apply(tester, prompt, action).await.map(|_| ())
+}
+
+/// Keep the opening hand in a one-investigator game, which leaves it waiting
+/// for its lead to start the scenario's setup.
+pub(crate) async fn keep_hand(pool: &SqlitePool, session: &mut GameSession) {
+    let keep = InputResponse::PickMultiple { selected: vec![] };
+    answer(pool, session, keep)
+        .await
+        .expect("the mulligan is accepted");
+}
+
+/// Start the scenario's setup as the lead of a one-investigator game, which
+/// runs it: the answer after the mulligan.
+pub(crate) async fn start_setup(pool: &SqlitePool, session: &mut GameSession) {
+    answer(pool, session, InputResponse::Confirm)
+        .await
+        .expect("the lead starts setup");
 }
 
 /// The creation inputs stored for the game `game_id`, for an input no board

@@ -254,7 +254,7 @@ fn listed(game: StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> L
     ListedGame {
         game_id: game.game_id,
         scenario_id,
-        creator: Some(game.creator),
+        creator: game.creator,
         members,
         last_activity: game.last_activity,
     }

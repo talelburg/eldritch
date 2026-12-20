@@ -125,7 +125,7 @@ fn a_line_arrived_through_hello_reads_as_it_did_through_applied() {
 
 /// The engine sets aside a weakness drawn into a mulligan's redraw, so
 /// `WeaknessSetAside` also arrives in an answer's batch, not only in
-/// setup's: it is masked there too, for an account not holding seat 1.
+/// Start's: it is masked there too, for an account not holding seat 1.
 #[test]
 fn a_weakness_set_aside_in_a_mulligan_batch_is_masked_for_another_account() {
     let weakness = Event::WeaknessSetAside {

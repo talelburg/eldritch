@@ -10,12 +10,12 @@ use sqlx::{Error, SqliteConnection, SqlitePool};
 
 /// What a `games` row holds to rebuild its game: the creation inputs as
 /// one JSON value, the two parts of the record of what was decided from them,
-/// and the account that created it. No serialized engine state (ADR 0022), and not who holds each
-/// investigator, which is stored beside it (ADR 0024). The row's
-/// `created_build` and `created_at` are written beside it, and
-/// [`started_games_of`] reads both back: `created_at` as a game's last
-/// activity before any answer is logged, and `created_build` as the build an
-/// unresumable game started on.
+/// and the account that created it. No serialized engine state (ADR 0022), and
+/// not who holds each investigator, which is stored beside it (ADR 0024). The
+/// row's `created_build` and `created_at` are written beside it, and
+/// [`started_games_of`] reads both back: `created_at` as a game's last activity
+/// before any answer is logged, and `created_build` as the build an unresumable
+/// game started on.
 pub(crate) struct GameRow {
     /// The stored shape's version; only the current one loads.
     pub(crate) format_version: i64,

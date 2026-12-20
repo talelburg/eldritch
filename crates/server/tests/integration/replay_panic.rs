@@ -11,9 +11,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl;
-use game_core::action::{InputResponse, PlayerAction};
+use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, Registries};
-use game_core::state::investigator::InvestigatorId;
 use game_core::test_support::{self, MockRegistry};
 use protocol::logged_answer::ReplayFailure;
 use protocol::{GameEntryState, GameId, ReplayCause, UnresumableCause, CLOSE_GAME_NOT_FOUND};
@@ -93,18 +92,8 @@ async fn probe_played(pool: &SqlitePool, game_id: &str) {
         ..common::solo_start(tester)
     };
     let mut session = common::start_game(pool, harmless(), game_id, tester, start).await;
-    session
-        .apply(
-            tester,
-            session.live().prompt(),
-            answer(InputResponse::PickMultiple { selected: vec![] }),
-        )
-        .await
-        .expect("the mulligan is accepted");
-    session
-        .apply(tester, session.live().prompt(), common::start_setup())
-        .await
-        .expect("the lead starts setup");
+    common::keep_hand(pool, &mut session).await;
+    common::start_setup(pool, &mut session).await;
     let EngineOutcome::AwaitingInput { request, .. } = session.live().outcome() else {
         panic!("expected the turn menu, got {:?}", session.live().outcome());
     };
@@ -114,12 +103,7 @@ async fn probe_played(pool: &SqlitePool, game_id: &str) {
         .find(|option| option.label == "Play Replay Probe")
         .unwrap_or_else(|| panic!("the turn menu offers the probe: {:?}", request.options))
         .id;
-    session
-        .apply(
-            tester,
-            session.live().prompt(),
-            answer(InputResponse::PickSingle(play)),
-        )
+    common::answer(pool, &mut session, InputResponse::PickSingle(play))
         .await
         .expect("the probe's play is accepted");
     sqlx::query("INSERT INTO game_members (game_id, account_id) VALUES (?, ?)")
@@ -128,13 +112,6 @@ async fn probe_played(pool: &SqlitePool, game_id: &str) {
         .execute(pool)
         .await
         .expect("add the Tester as a member");
-}
-
-fn answer(response: InputResponse) -> PlayerAction {
-    PlayerAction::ResolveInput {
-        investigator: InvestigatorId(1),
-        response,
-    }
 }
 
 #[tokio::test]

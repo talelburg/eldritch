@@ -136,7 +136,7 @@ fn GameRow(entry: GameEntry) -> impl IntoView {
     let creator = entry.creator;
     let entries = Signal::derive(move || {
         store.with(|s| {
-            if s.is_creator(creator) {
+            if s.is_creator(Some(creator)) {
                 vec![delete_game::delete_entry(store, game_id.clone())]
             } else {
                 Vec::new()
@@ -164,9 +164,7 @@ fn GameRow(entry: GameEntry) -> impl IntoView {
         <div class="game-row-item" data-game=entry.game_id.as_str().to_owned()>
         <a class="game-row" href=url::game_path(&entry.game_id)>
             <span class="row-scenario">{names::scenario_name(&entry.scenario_id).to_owned()}</span>
-            {entry.creator.map(|creator| {
-                view! { <span class="row-creator">{format!("Created by {}", name(creator))}</span> }
-            })}
+            <span class="row-creator">{format!("Created by {}", name(creator))}</span>
             <ul class="row-investigators">{investigators}</ul>
             {pills(cards, &entry)}
             <span class="row-status">{status_line(&entry)}</span>
@@ -197,10 +195,7 @@ fn status_line(entry: &GameEntry) -> String {
     match &entry.state {
         GameEntryState::Lobby => format!(
             "Waiting for {} to start",
-            entry
-                .creator
-                .and_then(|creator| entry.name(creator))
-                .unwrap_or("its creator")
+            entry.name(entry.creator).unwrap_or("its creator")
         ),
         GameEntryState::Live(LiveSummary {
             finished: Some(ending),
@@ -222,7 +217,7 @@ pub(crate) fn unresumable_status(summary: &UnresumableSummary) -> String {
             summary.logged_answers,
             replay_words(cause)
         ),
-        UnresumableCause::Fingerprint => "Setup now deals differently".to_owned(),
+        UnresumableCause::Fingerprint => "The start or setup now comes out differently".to_owned(),
         UnresumableCause::Start(message) => format!("The game no longer starts: {message}"),
         UnresumableCause::Version | UnresumableCause::NoAssignment => {
             "Stored by an older version of the server".to_owned()

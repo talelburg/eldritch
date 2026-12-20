@@ -81,7 +81,7 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_mem
     };
     assert_eq!(entry.game_id, GameId::new(members.game_id.as_str()));
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
-    assert_eq!(entry.creator, Some(members.tal));
+    assert_eq!(entry.creator, members.tal);
     assert_eq!(entry.state, GameEntryState::Lobby);
     assert_eq!(
         investigators(entry),
@@ -165,7 +165,7 @@ async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
     };
     assert_eq!(entry.game_id, GameId::new(members.game_id.as_str()));
     assert_eq!(entry.scenario_id.as_str(), GATHERING);
-    assert_eq!(entry.creator, Some(members.tal));
+    assert_eq!(entry.creator, members.tal);
     assert_eq!(
         investigators(entry),
         [
@@ -279,7 +279,7 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     };
     assert_eq!(entry.game_id, GameId::new("stale"));
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
-    assert_eq!(entry.creator, Some(tester));
+    assert_eq!(entry.creator, tester);
     assert_eq!(
         investigators(entry),
         [(test_support::TEST_INV.into(), Some(tester), true)]
@@ -320,7 +320,7 @@ async fn an_unresumable_game_with_no_assignment_lists_its_investigators_with_no_
     let [entry] = listing.as_slice() else {
         panic!("the Tester is a member of one game: {listing:?}");
     };
-    assert_eq!(entry.creator, Some(tester));
+    assert_eq!(entry.creator, tester);
     assert_eq!(
         investigators(entry),
         [(test_support::TEST_INV.into(), None, true)]

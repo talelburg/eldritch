@@ -3,23 +3,21 @@
 //!
 //! A **stored game** is its [creation inputs](CreationInputs), stored as one
 //! JSON value, plus an ordered log of its answers (ADR 0022), the account that
-//! created it, and beside them its assignment:
-//! which account holds each investigator (ADR 0024). No engine state is
-//! stored. The session keeps the live game in memory and appends each answer
-//! it accepts to the log as a [`LoggedAnswer`] with the RNG checkpoint after
-//! it, before committing it. It also stores the **setup fingerprint**, what
-//! Start decided with the game and what the scenario's setup decided with the
-//! answer that finishes it. [`GameSession::load`] starts the game again from
+//! created it, and beside them its assignment: which account holds each
+//! investigator (ADR 0024). No engine state is stored. The session keeps the
+//! live game in memory and appends each answer it accepts to the log as a
+//! [`LoggedAnswer`] with the RNG checkpoint after it, before committing it. It
+//! also stores the **setup fingerprint**, what Start decided with the game and
+//! what the scenario's setup decided with the answer that finishes it. [`GameSession::load`] starts the game again from
 //! the inputs and replays the log, checking each answer and both
 //! [parts](FingerprintPart) of the fingerprint, reproducing state
-//! bit-for-bit. A stored game that fails a check is an **unresumable game**: the load fails with
-//! [`SessionError::Unresumable`] and its rows are kept.
+//! bit-for-bit. A stored game that fails a check is an **unresumable game**:
+//! the load fails with [`SessionError::Unresumable`] and its rows are kept.
 
 use cards::decks::{self, CompletedDecks};
 use game_core::action::{Action, PlayerAction};
 use game_core::creation::{CreationInputs, StartRefusal};
 use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
-use game_core::event::Event;
 use game_core::scenario::ScenarioId;
 use game_core::state::game_state::GameState;
 use game_core::state::{CampaignRecord, InvestigatorId};
@@ -32,7 +30,7 @@ use protocol::{
 };
 use sqlx::{SqliteConnection, SqlitePool};
 
-use crate::fingerprint::{self, FingerprintMismatch, FingerprintPart};
+use crate::fingerprint::{FingerprintMismatch, FingerprintPart};
 use crate::store::{self, ActionRow, GameRow};
 use crate::{db, id, lobby};
 
@@ -142,7 +140,7 @@ pub enum UnresumableReason {
     Start(String),
     /// Start or the scenario's setup runs, but now decides something different
     /// from what it decided when the game was played.
-    #[error("setup now decides differently: {0}")]
+    #[error("Start or setup now decides differently: {0}")]
     Fingerprint(FingerprintMismatch),
     /// The scenario's setup had finished, and its log now ends before it does:
     /// setup now waits for an answer it didn't ask for.
@@ -185,27 +183,13 @@ pub struct GameSession {
     db: SqlitePool,
 }
 
-/// What a game's creation inputs start: the seated, mulligan-pending state,
-/// its outcome, and the events Start emitted.
-struct Opened {
-    state: GameState,
-    outcome: EngineOutcome,
-    events: Vec<Event>,
-}
-
-impl Opened {
-    /// The event log's first batch: the events Start emitted.
-    fn setup_batch(&self) -> LogBatch {
-        LogBatch::setup(self.events.clone())
-    }
-}
-
 /// A new game [`GameSession::set_up`] seated and checked, not yet stored:
 /// [store](Self::store) it, then [open its session](Self::into_session).
 pub struct NewGame {
     game_id: GameId,
     row: GameRow,
-    opened: Opened,
+    /// The game at its first mulligan, with the events Start emitted.
+    opened: ApplyResult,
     assignment: Assignment,
     registries: Registries,
 }
@@ -235,7 +219,7 @@ impl NewGame {
     /// its later answers to `db`.
     #[must_use]
     pub fn into_session(self, db: SqlitePool, members: Vec<Member>) -> GameSession {
-        let log = vec![self.opened.setup_batch()];
+        let log = vec![LogBatch::start(self.opened.events)];
         GameSession {
             game_id: self.game_id,
             live: LiveGame::new(
@@ -276,15 +260,10 @@ enum OpenFailure {
 /// here, so a reload re-runs exactly what creation ran. A panic in
 /// seating is caught and reported as a failure, so that neither a Start nor a
 /// reload dies with it.
-fn open(registries: Registries, inputs: &CreationInputs) -> Result<Opened, OpenFailure> {
-    let started = catch_panic(|| engine::start_game(inputs, registries))
+fn open(registries: Registries, inputs: &CreationInputs) -> Result<ApplyResult, OpenFailure> {
+    catch_panic(|| engine::start_game(inputs, registries))
         .map_err(OpenFailure::Panicked)?
-        .map_err(OpenFailure::Refused)?;
-    Ok(Opened {
-        state: started.state,
-        outcome: started.outcome,
-        events: started.events,
-    })
+        .map_err(OpenFailure::Refused)
 }
 
 impl GameSession {
@@ -422,7 +401,7 @@ impl GameSession {
             draws: to_sql_integer(accepted.draws()),
         };
         // Setup's part, if this is the answer that finishes setup.
-        let setup_fingerprint = if fingerprint::setup_has_finished(self.live.state()) {
+        let setup_fingerprint = if self.live.state().setup_has_finished() {
             None
         } else {
             FingerprintPart::setup(accepted.state())
@@ -606,7 +585,7 @@ impl GameSession {
             return Err(unresumable(UnresumableReason::Fingerprint(mismatch)));
         }
 
-        let mut log = vec![opened.setup_batch()];
+        let mut log = vec![LogBatch::start(opened.events)];
         let mut state = opened.state;
         let mut outcome = opened.outcome;
         // Positions are counted in `u32`, as "Your games" reports them: a
