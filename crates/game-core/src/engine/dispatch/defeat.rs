@@ -76,7 +76,7 @@ pub(super) fn defeat_together(cx: &mut Cx, mut defeats: Defeats) {
 /// Drop from `defeats` everyone an [`EnemyDefeated`](TimingEvent::EnemyDefeated)
 /// on the stack has announced and not yet resolved.
 fn drop_pending(state: &GameState, defeats: &mut Defeats) {
-    for frame in state.continuations.iter() {
+    for frame in &state.continuations {
         let Continuation::EmitEvent(EmitEventFrame {
             event:
                 TimingEvent::EnemyDefeated {
