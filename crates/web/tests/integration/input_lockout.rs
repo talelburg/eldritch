@@ -87,8 +87,10 @@ async fn the_pre_game_screens_and_the_overlays_stay_clickable_while_the_board_is
         ),
         (Screen::Board, ConnStatus::Unresumable, ".unresumable"),
     ] {
+        // Signed in as the lobby's member, whom its Take is offered to.
         let state = ClientState {
             lobby: Some(lobby.clone()),
+            you: Some(common::YOU),
             ..ClientState::default()
         };
         let handle = common::mount_board(state, cards::TEST_REGISTRIES).await;
