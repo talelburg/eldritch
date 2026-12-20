@@ -40,7 +40,7 @@ async fn rolands_dock() -> BoardElement {
         .build();
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root()
@@ -109,7 +109,7 @@ async fn an_in_play_tile_shows_the_damage_and_horror_on_it() {
         .build();
     let root = common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root();

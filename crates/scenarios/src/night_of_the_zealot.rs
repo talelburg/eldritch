@@ -8,7 +8,7 @@ use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignLog, ChaosToken};
 
 use crate::campaign::{Campaign, PlayedScenario};
-use crate::the_gathering;
+use crate::{the_devourer_below, the_gathering, the_midnight_masks};
 
 /// The Night of the Zealot.
 pub const CAMPAIGN: Campaign = Campaign {
@@ -18,16 +18,14 @@ pub const CAMPAIGN: Campaign = Campaign {
     next_scenario,
 };
 
-/// The id of Part II, The Midnight Masks. TODO(#1684): its module.
-const THE_MIDNIGHT_MASKS: &str = "the-midnight-masks";
-
-/// The id of Part III, The Devourer Below. TODO(#1689): its module.
-const THE_DEVOURER_BELOW: &str = "the-devourer-below";
-
 /// The scenarios in the order they are played. Campaign guide, *The Ghouls
 /// Hunger…*: *"While playing a campaign, the players advance from one scenario
 /// to the next in sequential order"*.
-const SCENARIOS: [&str; 3] = [the_gathering::ID, THE_MIDNIGHT_MASKS, THE_DEVOURER_BELOW];
+const SCENARIOS: [&str; 3] = [
+    the_gathering::SCENARIO.id,
+    the_midnight_masks::SCENARIO.id,
+    the_devourer_below::SCENARIO.id,
+];
 
 /// The first scenario not yet played. No ending and no note changes the order.
 fn next_scenario(played: &[PlayedScenario], _log: &CampaignLog) -> Option<ScenarioId> {
@@ -121,6 +119,22 @@ mod tests {
         );
         assert!(record.log().notes().is_empty() && record.log().lists().is_empty());
         assert!(record.investigators().is_empty());
+    }
+
+    /// The names as the campaign guide heads its three parts, whether or not the
+    /// scenario is built.
+    #[test]
+    fn the_three_scenarios_have_their_printed_names() {
+        let names = ["the-gathering", "the-midnight-masks", "the-devourer-below"]
+            .map(|id| crate::name_for(&ScenarioId::new(id)));
+        assert_eq!(
+            names,
+            [
+                Some("The Gathering"),
+                Some("The Midnight Masks"),
+                Some("The Devourer Below")
+            ]
+        );
     }
 
     /// A scenario the sequence names can be started only once it has a module.

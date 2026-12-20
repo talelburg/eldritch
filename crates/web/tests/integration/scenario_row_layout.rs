@@ -48,7 +48,7 @@ async fn mount(state: GameState) -> BoardElement {
     common::inject_style();
     let mut client = common::hello(state, EngineOutcome::Done);
     client.game_id = Some(GameId::new("g-layout"));
-    let board = common::mount_board(client, &cards::TEST_REGISTRY).await;
+    let board = common::mount_board(client, cards::TEST_REGISTRIES).await;
     assert!(
         !common::absent(&board.root, ".board-menu .more-menu-toggle"),
         "the ⋯ menu shows"

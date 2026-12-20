@@ -107,7 +107,7 @@ already working; this ADR names it rather than inventing it.
 
 **The toy scenario splits at the seam where sharing is real.** The
 `ScenarioModule` shell — a no-op `resolution`, `resolve_symbol: None`,
-`layout: &[]`, and the local scenario registry — is identical across every reader,
+`layout: &[]`, `map_cells: &[]`, and the local scenario registry — is identical across every reader,
 so where several tests in one crate need it, it is shared *there*, in that crate's
 own `tests/common/`. The *board* is local, composed per test with
 `GameStateBuilder`, or by a setup function of the test's own where setup is

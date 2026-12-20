@@ -1,32 +1,51 @@
-//! The card registry the client renders against, provided once at mount.
+//! The registries the client renders against, provided once at mount.
 //!
-//! The binary provides `cards::REGISTRY` (`main.rs`); a test provides the
-//! registry it chooses. Components read it with [`use_cards`] and hand it to
-//! the metadata helpers and `max_health` / `max_sanity`, so no render path
-//! has a registry it didn't receive.
+//! The binary provides the real corpus and the real scenarios (`main.rs`); a
+//! test provides the pair it chooses. Components read a half with [`use_cards`]
+//! or [`use_scenarios`], so no render path has a registry it didn't receive.
 
 use game_core::card_registry::CardRegistry;
+use game_core::engine::Registries;
+use game_core::scenario::ScenarioRegistry;
 use leptos::prelude::{provide_context, use_context};
 
-/// The context value carrying the card registry.
+/// The context value carrying the registries.
 #[derive(Clone, Copy)]
-struct Cards(&'static CardRegistry);
+struct Provided(Registries);
 
-/// Provide `cards` to everything mounted under the current owner. Call it once,
-/// inside the mount closure, before the app's views.
-pub fn provide_cards(cards: &'static CardRegistry) {
-    provide_context(Cards(cards));
+/// Provide `registries` to everything mounted under the current owner. Call it
+/// once, inside the mount closure, before the app's views.
+pub fn provide_registries(registries: Registries) {
+    provide_context(Provided(registries));
 }
 
-/// The card registry provided at mount.
+/// The registries provided at mount.
+fn use_registries() -> Registries {
+    use_context::<Provided>()
+        .expect("registries provided at mount (`registry::provide_registries`)")
+        .0
+}
+
+/// The card registry provided at mount, which the metadata helpers and
+/// `max_health` / `max_sanity` take.
 ///
 /// # Panics
 ///
-/// Panics if no registry was provided — a mount that skipped
-/// [`provide_cards`].
+/// Panics if no registries were provided — a mount that skipped
+/// [`provide_registries`].
 #[must_use]
 pub fn use_cards() -> &'static CardRegistry {
-    use_context::<Cards>()
-        .expect("card registry provided at mount (`registry::provide_cards`)")
-        .0
+    use_registries().cards
+}
+
+/// The scenario registry provided at mount, which gives a game's scenario
+/// module by its id.
+///
+/// # Panics
+///
+/// Panics if no registries were provided — a mount that skipped
+/// [`provide_registries`].
+#[must_use]
+pub fn use_scenarios() -> &'static ScenarioRegistry {
+    use_registries().scenarios
 }

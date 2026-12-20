@@ -1,5 +1,5 @@
-//! The Gathering (Night of the Zealot, scenario 1): its setup, its endings and
-//! the symbol tokens of its reference card, 01104.
+//! The Gathering (Night of the Zealot, scenario 1): its entry, its setup, its
+//! endings, its map and the symbol tokens of its reference card, 01104.
 //!
 //! [`setup`] builds the **Act-1 board**. Only the Study (01111) is in play,
 //! and the investigators start there. The Hallway, Attic, Cellar and Parlor are
@@ -38,8 +38,10 @@ use cards::night_of_the_zealot_log::{
 };
 use game_core::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use game_core::event::TraumaKind;
-use game_core::scenario::{LocationLayout, ScenarioEnding, ScenarioModule, SymbolCtx};
+use game_core::scenario::{LocationLayout, MapCell, ScenarioEnding, ScenarioModule, SymbolCtx};
 use game_core::state::{ChaosToken, InvestigatorId, Status};
+
+use crate::Scenario;
 
 /// The encounter-deck card codes for The Gathering, grouped by the six
 /// encounter sets the campaign guide gathers
@@ -92,7 +94,7 @@ fn encounter_quantity(code: &CardCode) -> u8 {
     }
 }
 
-/// String id used to look this module up in [`crate::REGISTRY`].
+/// The Gathering's id.
 pub const ID: &str = "the-gathering";
 
 /// Number of Ghoul-trait enemies at the testing investigator's location.
@@ -170,6 +172,17 @@ pub const LAYOUT: LocationLayout = &[
     (codes::HALLWAY, attic::CODE),
     (codes::HALLWAY, cellar::CODE),
     (codes::HALLWAY, parlor::CODE),
+];
+
+/// Where each location stands on the map. The Study sits isolated to the left;
+/// the Hallway is the hub, with the Attic above, the Parlor below and the
+/// Cellar to its right.
+const MAP_CELLS: &[(CardCode, MapCell)] = &[
+    (codes::STUDY, MapCell { col: 0, row: 1 }),
+    (codes::HALLWAY, MapCell { col: 2, row: 1 }),
+    (attic::CODE, MapCell { col: 2, row: 0 }),
+    (cellar::CODE, MapCell { col: 3, row: 1 }),
+    (parlor::CODE, MapCell { col: 2, row: 2 }),
 ];
 
 /// Set The Gathering up, in the order the campaign guide prints.
@@ -305,12 +318,20 @@ fn everyone_earns_bonus_experience(cx: &mut ResolutionCx) {
     }
 }
 
+/// The Gathering.
+pub const SCENARIO: Scenario = Scenario {
+    id: ID,
+    name: "The Gathering",
+    module: Some(&MODULE),
+};
+
 /// The [`ScenarioModule`] value for The Gathering.
-pub const MODULE: ScenarioModule = ScenarioModule {
+const MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(resolve_symbol),
     setup,
     resolution,
     layout: LAYOUT,
+    map_cells: MAP_CELLS,
 };
 
 #[cfg(test)]
@@ -428,6 +449,23 @@ mod tests {
                 .iter()
                 .any(|(a, b)| *a == codes::STUDY || *b == codes::STUDY),
             "the Study connects to nothing",
+        );
+    }
+
+    /// The Study stands alone on the left. The Hallway is the hub, with the
+    /// Attic above it, the Parlor below and the Cellar to its right.
+    #[test]
+    fn the_map_is_the_hallway_hub_with_the_study_to_its_left() {
+        let cell = |col, row| MapCell { col, row };
+        assert_eq!(
+            MODULE.map_cells,
+            [
+                (codes::STUDY, cell(0, 1)),
+                (codes::HALLWAY, cell(2, 1)),
+                (attic::CODE, cell(2, 0)),
+                (cellar::CODE, cell(3, 1)),
+                (parlor::CODE, cell(2, 2)),
+            ],
         );
     }
 

@@ -19,7 +19,7 @@ use wasm_bindgen_test::*;
 use web::card::{self, Card, HandCardView};
 use web::glyph;
 use web::interaction::{MultiSelect, PendingOptions};
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web::store::ClientState;
 use web::transport::OutboundTx;
 use web_sys::{Element, HtmlElement};
@@ -43,7 +43,7 @@ fn last_card_html() -> String {
 async fn mount_card(code: &str) -> String {
     let code = CardCode::new(code);
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <Card code=code.clone()/> }
     });
@@ -217,7 +217,7 @@ async fn in_play_exhausted_asset_dims_badges_and_shows_soak() {
     inst.exhausted = true;
     inst.accumulated_damage = 1;
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <Card code=CardCode::new("01018") in_play=inst.clone()/> }
     });
@@ -250,7 +250,7 @@ async fn treachery_renders_generic_face_with_clues() {
     );
     inst.clues = 3;
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <Card code=CardCode::new("01007") in_play=inst.clone()/> }
     });
@@ -277,7 +277,7 @@ async fn in_play_ready_asset_is_not_dimmed() {
         CardOwner::Investigator(InvestigatorId(1)),
     );
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         view! { <Card code=CardCode::new("01018") in_play=inst.clone()/> }
     });
@@ -316,7 +316,7 @@ async fn mount_hand(
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     let tx_for_mount: OutboundTx = tx;
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         provide_context(store);
         provide_context::<OutboundTx>(tx_for_mount.clone());

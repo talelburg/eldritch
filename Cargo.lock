@@ -4571,6 +4571,7 @@ dependencies = [
  "js-sys",
  "leptos",
  "protocol",
+ "scenarios",
  "serde",
  "serde_json",
  "uuid",

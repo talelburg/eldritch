@@ -93,7 +93,7 @@ async fn a_live_board_receiving(frame: &str) -> BoardHandle {
             .build(),
         test_support::awaiting_confirm_input("Continue"),
     );
-    let handle = common::mount_board(client, &test_support::TEST_REGISTRY).await;
+    let handle = common::mount_board(client, test_support::TEST_REGISTRIES).await;
     handle.store.update(|s| {
         store::receive(s, handle.cards, frame);
     });
@@ -202,7 +202,7 @@ async fn the_real_composition_declares_the_mismatch_card_after_the_board() {
         ..ClientState::default()
     };
     common::you_hold_every_investigator(&mut client);
-    let handle = common::mount_board(client, &test_support::TEST_REGISTRY).await;
+    let handle = common::mount_board(client, test_support::TEST_REGISTRIES).await;
     let root = &handle.root;
 
     let lock = handle.lock();

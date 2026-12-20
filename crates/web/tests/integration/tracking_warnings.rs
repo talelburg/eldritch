@@ -66,7 +66,7 @@ fn wendys_turn() -> web::store::ClientState {
 async fn the_board_mounts_and_rebuilds_without_an_untracked_read_warning() {
     let client = wendys_turn();
     let warnings = WarnCapture::start();
-    let handle = common::mount_board(client.clone(), &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(client.clone(), cards::TEST_REGISTRIES).await;
 
     // The fixture reaches every site that reads a board signal.
     let root = &handle.root;

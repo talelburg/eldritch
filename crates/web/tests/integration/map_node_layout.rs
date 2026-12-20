@@ -9,17 +9,20 @@
 //! Parlor, with Lita always in its rail, is the densest node.
 //!
 //! These tests measure rather than inspect: the real `style.css` is injected and
-//! the real corpus (`cards::TEST_REGISTRY`) provided, so the node is filled with the text the
-//! app actually renders, and the assertion is that no token's box falls outside
-//! the node's client box at solo or two-investigator density.
+//! the real corpus and scenarios (`scenarios::TEST_REGISTRIES`) provided, so the
+//! node is filled with the text the app actually renders and stands at its
+//! Gathering map cell, and the assertion is that no token's box falls outside the
+//! node's client box at solo or two-investigator density.
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
+use game_core::scenario::ScenarioId;
 use game_core::state::{
     CardInPlay, CardInstanceId, GameState, GameStateBuilder, LocationId, Owner as CardOwner,
 };
 use game_core::test_support::{self, location, seat};
+use scenarios::the_gathering;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::{Element, HtmlElement};
@@ -31,7 +34,8 @@ const HALLWAY: LocationId = LocationId(6);
 const LITA: CardInstanceId = CardInstanceId(60);
 
 /// The Parlor (01115) with Lita Chantler (01117) at it, connected to
-/// `connections`, and `investigators` investigators standing in it. Real card
+/// `connections`, and `investigators` investigators standing in it, in a game
+/// of The Gathering, whose map cells place it. Real card
 /// codes throughout — the real corpus is provided, so the investigator's
 /// capacity lookup needs a real code.
 fn parlor_board(
@@ -47,7 +51,8 @@ fn parlor_board(
             CardOwner::Scenario,
         )]);
     let mut builder = GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
+        .with_registries(scenarios::TEST_REGISTRIES)
+        .with_scenario_id(ScenarioId::new(the_gathering::ID))
         .with_location(parlor);
     // Roland Banks 01001 and Daisy Walker 01002.
     for (id, code) in (1..).zip(["01001", "01002"]).take(investigators) {
@@ -65,7 +70,7 @@ async fn mount(state: GameState) -> BoardElement {
 /// As [`mount`], but with a live `outcome` so the board has options to anchor.
 async fn mount_with(state: GameState, outcome: EngineOutcome) -> BoardElement {
     common::inject_style();
-    common::mount_board(common::hello(state, outcome), &cards::TEST_REGISTRY)
+    common::mount_board(common::hello(state, outcome), scenarios::TEST_REGISTRIES)
         .await
         .into_root()
 }

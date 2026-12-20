@@ -330,6 +330,7 @@ static RATS_IN_THE_STUDY: ScenarioModule = ScenarioModule {
     },
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
+    map_cells: &[],
 };
 
 /// Two copies of Evidence! 01022 are offered as one option, so the logged pick

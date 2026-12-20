@@ -106,7 +106,7 @@ pub fn orientation(card_type: CardType, side: Side) -> Orientation {
 struct ImageBase(&'static str);
 
 /// Provide `base` as the image base to everything mounted under the current
-/// owner, the way `registry::provide_cards` provides the card registry: once,
+/// owner, the way `registry::provide_registries` provides the registries: once,
 /// inside the mount closure, before the app's views.
 pub fn provide_image_base(base: &'static str) {
     provide_context(ImageBase(base));

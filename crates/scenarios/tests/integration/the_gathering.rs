@@ -16,12 +16,14 @@ use game_core::action::RosterEntry;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, OptionTarget};
 use game_core::event::Event;
+use game_core::scenario::ScenarioId;
 use game_core::state::{
     CardInPlay, DiscardPile, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner, Phase,
     Status, Zone,
 };
 use game_core::test_support;
 use game_core::test_support::{location, seat, start_keeping_hands, TestSession};
+use scenarios::the_gathering;
 
 use crate::common;
 
@@ -413,6 +415,37 @@ fn advancing_act_1_rebuilds_the_board() {
         result.state.locations[&hallway_id].revealed,
         "relocate-to-Hallway reveals it",
     );
+}
+
+/// Every location the scenario puts into play, the Study in setup and the rest
+/// when act 1 advances, has a cell on the map that no other has.
+#[test]
+fn every_location_put_into_play_has_a_map_cell_of_its_own() {
+    let before = act_1_ready_to_advance();
+    let after = TestSession::new(before.clone(), scenarios::TEST_REGISTRIES)
+        .take(&TurnAction::AdvanceAct { investigator: INV })
+        .finish()
+        .state;
+    let in_play: BTreeSet<CardCode> = [&before, &after]
+        .into_iter()
+        .flat_map(|state| state.locations.values().map(|l| l.code.clone()))
+        .collect();
+    assert_eq!(
+        in_play.len(),
+        5,
+        "the Study and the four rooms: {in_play:?}"
+    );
+
+    let id = ScenarioId::new(the_gathering::ID);
+    let cells = scenarios::module_for(&id).expect("it is built").map_cells;
+    let mut taken = BTreeSet::new();
+    for code in &in_play {
+        let (_, cell) = cells
+            .iter()
+            .find(|(placed, _)| placed == code)
+            .unwrap_or_else(|| panic!("{code} has no cell"));
+        assert!(taken.insert(*cell), "{code} shares {cell:?}");
+    }
 }
 
 /// **Removing the Study discards what is attached to it, each by its owner**

@@ -44,7 +44,7 @@ The posture: **local catches what the diff predicts; pushed CI is the source of 
 
 Ways a local pass of the wasm jobs is weaker than a CI pass, all reported at the end of a run rather than left implicit: CI pins `trunk@0.21.14` and `wasm-pack@0.15.0` while the script takes them from `$PATH`, so any run that includes `wasm-test` (and, under `--all`, `wasm-build`) is only as good as your installed versions. If `trunk` is missing entirely, `wasm-build` falls back to a debug `cargo build` and is flagged as degraded. If `wasm-pack` or `firefox` is missing, `wasm-test` runs nothing and is flagged degraded the same way, and so is a geckodriver that fails to start (the snap build's *driver failed to bind port during startup*): its tests compiled, but none ran.
 
-Don't skip the script and run `cargo test` by hand: it passes even when `doc`/`clippy` fail in CI, and the host `clippy` job never sees `#[cfg(target_arch = "wasm32")]` code (only `wasm-clippy` does). The scoping rule is written against the reverse-dependency closure rather than the touched paths, because `web` sits downstream of `game-core`, `protocol`, and `cards` — see the header comment in `scripts/ci-local.sh`, which is where that mapping is maintained.
+Don't skip the script and run `cargo test` by hand: it passes even when `doc`/`clippy` fail in CI, and the host `clippy` job never sees `#[cfg(target_arch = "wasm32")]` code (only `wasm-clippy` does). The scoping rule is written against the reverse-dependency closure rather than the touched paths, because `web` sits downstream of `game-core`, `protocol`, `cards`, and `scenarios` — see the header comment in `scripts/ci-local.sh`, which is where that mapping is maintained.
 
 The underlying invocations, if you need to run one directly:
 

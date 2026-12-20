@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use crate::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use crate::state::{ChaosToken, GameState, InvestigatorId, LocationId};
 
-/// Stable, serializable identifier for a scenario module.
+/// Stable, serializable identifier for a scenario.
 ///
 /// Newtype around [`String`]: the scenario-side counterpart of
 /// [`CardCode`], which wraps a `Cow<'static, str>` instead so a card's
@@ -188,6 +188,16 @@ impl<'a> SymbolCtx<'a> {
 /// is the smallest thing that knows the whole board.
 pub type LocationLayout = &'static [(CardCode, CardCode)];
 
+/// A place on a scenario's map: a column and a row, both counted from 0 at the
+/// top left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct MapCell {
+    /// The column, counted rightwards.
+    pub col: u16,
+    /// The row, counted downwards.
+    pub row: u16,
+}
+
 /// Static bundle of function pointers for one
 /// scenario module.
 ///
@@ -245,6 +255,14 @@ pub struct ScenarioModule {
     /// [`LocationId`]s exist. `&[]` for a scenario with no connected
     /// locations (test fixtures).
     pub layout: LocationLayout,
+    /// Where each location stands on the map a client draws. Presentation
+    /// only: the engine never reads it, and two locations' cells say nothing
+    /// about whether they connect, which is [`layout`](Self::layout)'s.
+    ///
+    /// Two codes may name one cell, so that alternative versions of a location
+    /// share its place. `&[]` leaves every location to the client's own
+    /// placement.
+    pub map_cells: &'static [(CardCode, MapCell)],
 }
 
 /// Lookup table of [`ScenarioModule`]s, keyed by [`ScenarioId`].
@@ -313,6 +331,7 @@ mod tests {
         setup: |_| EngineOutcome::Done,
         resolution: |_, _| EngineOutcome::Done,
         layout: &[],
+        map_cells: &[],
     };
 
     fn fake_module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

@@ -106,7 +106,7 @@ pub(crate) async fn mount_table_at(
     })
     .expect("a Hello serializes");
     store::receive(&mut client, &cards::TEST_REGISTRY, &frame);
-    common::mount_board(client, &cards::TEST_REGISTRY).await
+    common::mount_board(client, cards::TEST_REGISTRIES).await
 }
 
 /// The board as `you` sees the prompt `session` rests at.

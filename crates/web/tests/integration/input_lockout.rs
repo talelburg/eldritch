@@ -19,7 +19,7 @@ use crate::common::{self, BoardHandle};
 
 #[wasm_bindgen_test]
 async fn the_board_is_inert_at_every_status_but_connected() {
-    let handle = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES).await;
     let lock = handle.lock();
     assert!(
         lock.query_selector(".board").expect("query").is_some(),
@@ -85,7 +85,7 @@ async fn the_pre_game_and_terminal_screens_stay_clickable_while_the_board_is_loc
             lobby: Some(lobby.clone()),
             ..ClientState::default()
         };
-        let handle = common::mount_board(state, &cards::TEST_REGISTRY).await;
+        let handle = common::mount_board(state, cards::TEST_REGISTRIES).await;
         handle.store.update(|s| s.status = status.clone());
         task::tick().await;
 
@@ -99,7 +99,7 @@ async fn the_pre_game_and_terminal_screens_stay_clickable_while_the_board_is_loc
 
 #[wasm_bindgen_test]
 async fn a_disconnect_shows_reconnecting_over_the_locked_board() {
-    let handle = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES).await;
     handle.store.update(|s| s.status = ConnStatus::Reconnecting);
     task::tick().await;
 
@@ -113,7 +113,7 @@ async fn a_disconnect_shows_reconnecting_over_the_locked_board() {
 
 #[wasm_bindgen_test]
 async fn a_server_restart_shows_server_restarting_over_the_locked_board() {
-    let handle = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES).await;
     handle.store.update(|s| s.status = ConnStatus::Restarting);
     task::tick().await;
 
@@ -134,7 +134,7 @@ async fn no_lock_banner_shows_at_any_other_status() {
     // `Reconnecting` and `Restarting` are the statuses with a banner: the
     // pre-game and terminal screens explain themselves, and a first connect
     // has nothing to explain yet.
-    let handle = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES).await;
     for status in common::every_status()
         .into_iter()
         .filter(|s| !s.is_retrying())

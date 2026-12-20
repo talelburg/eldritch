@@ -175,6 +175,7 @@ const fn module(
         setup: |_| EngineOutcome::Done,
         resolution,
         layout: &[],
+        map_cells: &[],
     }
 }
 

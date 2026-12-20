@@ -20,7 +20,7 @@ use game_core::test_support;
 use leptos::prelude::*;
 use leptos::task;
 use wasm_bindgen_test::*;
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web::scenario_row;
 use web_sys::Element;
 
@@ -50,7 +50,7 @@ fn the_gathering_opens(doom: u8) -> GameState {
 async fn mount_row(state: GameState) -> Element {
     common::inject_style();
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });

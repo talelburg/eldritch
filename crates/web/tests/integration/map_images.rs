@@ -38,7 +38,7 @@ async fn mount(state: GameState) -> BoardHandle {
     common::inject_style();
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
 }

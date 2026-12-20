@@ -12,7 +12,7 @@ use std::rc::Rc;
 use futures::channel::mpsc::{self, UnboundedReceiver};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{EngineOutcome, Responder};
+use game_core::engine::{EngineOutcome, Registries, Responder};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use js_sys::{Object, Promise, Reflect};
@@ -189,8 +189,8 @@ pub(crate) fn offered(root: &Element) -> Vec<(String, String)> {
 pub(crate) const STUB_IMAGE_BASE: &str =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='419'/%3E#";
 
-/// Provide [`STUB_IMAGE_BASE`] as the image base, beside `provide_cards` in a
-/// mount closure.
+/// Provide [`STUB_IMAGE_BASE`] as the image base, beside `provide_registries` in
+/// a mount closure.
 pub(crate) fn provide_stub_images() {
     card_image::provide_image_base(STUB_IMAGE_BASE);
 }
@@ -771,23 +771,20 @@ pub(crate) fn every_status() -> Vec<ConnStatus> {
 }
 
 /// Mount [`MainColumn`], the composition `App` mounts, rendering `client`
-/// against `registry`, and tick once so render effects have flushed. The board
+/// against `registries`, and tick once so render effects have flushed. The board
 /// sits inside the real lockout wrapper, so it is `inert` unless `client` is
 /// `Connected`.
 ///
 /// The contexts come from `App`'s own [`app::provide_board_contexts`], so a board
 /// test can't miss one the app provides.
-pub(crate) async fn mount_board(
-    client: ClientState,
-    registry: &'static CardRegistry,
-) -> BoardHandle {
+pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> BoardHandle {
     let store = RwSignal::new(client);
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     let (delete_tx, deleted) = mpsc::unbounded::<GameId>();
     let root = NodeRef::<Div>::new();
     let body = document().body().expect("body");
     let mounted = mount_to(body, move || {
-        registry::provide_cards(registry);
+        registry::provide_registries(registries);
         provide_stub_images();
         provide_context(store);
         app::provide_board_contexts(store.into());
@@ -804,15 +801,15 @@ pub(crate) async fn mount_board(
         store,
         rx,
         deleted,
-        cards: registry,
+        cards: registries.cards,
         mounted: Some(Box::new(mounted)),
     }
 }
 
 /// Mount the board on `game` with `outcome` live, as the account holding
-/// every investigator, over the test card registry.
+/// every investigator, over the test registries.
 pub(crate) async fn mount_game(game: GameState, outcome: EngineOutcome) -> BoardHandle {
-    mount_board(hello(game, outcome), &cards::TEST_REGISTRY).await
+    mount_board(hello(game, outcome), cards::TEST_REGISTRIES).await
 }
 
 /// The one response `board` submitted.
@@ -964,7 +961,11 @@ impl Harness {
     pub(crate) async fn mount(state: GameState, outcome: EngineOutcome) -> Self {
         // The real corpus, not the synthetic registry: the engine runs the
         // real cards, and the board renders their faces.
-        let board = mount_board(hello(state.clone(), outcome.clone()), &cards::TEST_REGISTRY).await;
+        let board = mount_board(
+            hello(state.clone(), outcome.clone()),
+            cards::TEST_REGISTRIES,
+        )
+        .await;
         Self {
             board,
             live: LiveGame::new(

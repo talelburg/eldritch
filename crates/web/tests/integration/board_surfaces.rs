@@ -23,7 +23,7 @@ async fn mount(state: GameState) -> BoardElement {
     // Panels read investigator-card capacity from the registry.
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &test_support::TEST_REGISTRY,
+        test_support::TEST_REGISTRIES,
     )
     .await
     .into_root()

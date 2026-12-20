@@ -16,7 +16,7 @@ use crate::your_games;
 
 #[wasm_bindgen_test]
 async fn the_overlay_is_absent_at_every_status_but_unresumable() {
-    let handle = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES).await;
     for status in common::every_status()
         .into_iter()
         .filter(|s| *s != ConnStatus::Unresumable)
@@ -35,7 +35,7 @@ async fn the_overlay_is_absent_at_every_status_but_unresumable() {
 
 #[wasm_bindgen_test]
 async fn an_unresumable_game_says_why_and_offers_a_new_game_outside_the_lockout() {
-    let handle = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES).await;
     handle.store.update(|s| s.status = ConnStatus::Unresumable);
     task::tick().await;
 
@@ -102,7 +102,7 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
         games: Some(vec![other, stale]),
         ..ClientState::default()
     };
-    let handle = common::mount_board(client, &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
     task::tick().await;
 
     let text = card_text(&handle);
@@ -141,7 +141,7 @@ async fn a_game_missing_from_the_listing_shows_the_sentence_alone() {
         )]),
         ..ClientState::default()
     };
-    let handle = common::mount_board(client, &cards::TEST_REGISTRY).await;
+    let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
     task::tick().await;
 
     assert_eq!(

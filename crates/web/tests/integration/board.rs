@@ -72,7 +72,7 @@ async fn render_state(state: GameState) -> BoardElement {
     // the investigator capacity the panel reads.
     let root = common::mount_board(
         common::hello(state, EngineOutcome::Done),
-        &cards::TEST_REGISTRY,
+        cards::TEST_REGISTRIES,
     )
     .await
     .into_root();
@@ -255,7 +255,7 @@ async fn investigators_panel_renders_stats_and_hand() {
 
 #[wasm_bindgen_test]
 async fn empty_board_renders_placeholder_without_panels() {
-    let root = common::mount_board(ClientState::default(), &cards::TEST_REGISTRY)
+    let root = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES)
         .await
         .into_root();
 

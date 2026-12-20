@@ -60,6 +60,7 @@ static PAUSES_MODULE: ScenarioModule = ScenarioModule {
     setup: |_| EngineOutcome::Done,
     resolution: |_, cx| cx.deal_harm(INV, 1, 0),
     layout: &[],
+    map_cells: &[],
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

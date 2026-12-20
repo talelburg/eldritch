@@ -19,7 +19,7 @@ use protocol::ClientMessage;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::interaction::PendingOptions;
-use web::registry::provide_cards;
+use web::registry::provide_registries;
 use web::scenario_row;
 use web::store::ClientState;
 use web::transport::OutboundTx;
@@ -45,7 +45,7 @@ async fn act_and_agenda_render_name_text_and_thresholds() {
     let state = barrier_and_getting_out();
 
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });
@@ -94,7 +94,7 @@ async fn clue_line_of_act(act: &'static str) -> String {
         .with_act_deck([act])
         .build();
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });
@@ -189,7 +189,7 @@ fn ghoul_priest_defeated() -> GameState {
 /// Mount the scenario row for `state` and return it.
 async fn mount_row(state: GameState) -> Element {
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });
@@ -236,7 +236,7 @@ async fn mount_with_prompt(outcome: EngineOutcome) -> UnboundedReceiver<ClientMe
     let (tx, rx) = mpsc::unbounded::<ClientMessage>();
     let tx_for_mount: OutboundTx = tx;
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         provide_context(store);
         provide_context::<OutboundTx>(tx_for_mount.clone());
@@ -356,7 +356,7 @@ async fn mount_advancing(deck: AdvanceDeck, code: &str, step: AdvanceStep) {
             }),
         ]));
     mount_to_body(move || {
-        provide_cards(&cards::TEST_REGISTRY);
+        provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         scenario_row::scenario_row_view(&state)
     });

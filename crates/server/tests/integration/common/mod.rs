@@ -61,6 +61,7 @@ pub(crate) static SETUP_PANICS: ScenarioModule = ScenarioModule {
     setup: setup_panics,
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
+    map_cells: &[],
 };
 
 fn setup_rejects(_: &mut SetupCx) -> EngineOutcome {
@@ -76,6 +77,7 @@ pub(crate) static SETUP_REJECTS: ScenarioModule = ScenarioModule {
     setup: setup_rejects,
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
+    map_cells: &[],
 };
 
 static TEST_MODULE: ScenarioModule = ScenarioModule {
@@ -85,6 +87,7 @@ static TEST_MODULE: ScenarioModule = ScenarioModule {
     setup: |_| EngineOutcome::Done,
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
+    map_cells: &[],
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
