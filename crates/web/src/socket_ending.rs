@@ -49,7 +49,7 @@ pub enum NextStep {
     SignIn,
     /// Stop, and say the game is unresumable.
     Unresumable,
-    /// Stop, and go to "Your games", saying why when there is an ending to
+    /// Stop, and go to "Your campaigns", saying why when there is an ending to
     /// name.
     GoHome(Option<Ended>),
 }

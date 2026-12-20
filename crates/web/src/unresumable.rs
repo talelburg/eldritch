@@ -7,12 +7,12 @@
 //! the player wouldn't learn why.
 //!
 //! Modelled on the version-mismatch overlay: a scrim and a card over the
-//! board, with no click handler on the scrim. The game's link still names it,
-//! so a rollback to the previous build can resume the game. The button moves
-//! on to a new one.
+//! board, with no click handler on the scrim. The campaign's link still names
+//! the game, so a rollback to the previous build can resume it. The button
+//! moves on to a new campaign.
 //!
-//! When the "Your games" listing the transport fetches has an entry for the
-//! game, the card adds where it stopped and why, the build it started on and
+//! When the "Your campaigns" listing the transport fetches has an entry for
+//! the campaign, the card adds where it stopped and why, the build it started on and
 //! the build the server runs. A non-member has no entry, and sees the
 //! sentence alone.
 
@@ -44,9 +44,9 @@ pub fn UnresumableView() -> impl IntoView {
                     {summary.map(|summary| view! { <Detail summary/> })}
                     <button
                         class="ur-new-game"
-                        on:click=move |_| transport::new_game(store)
+                        on:click=move |_| transport::new_campaign(store)
                     >
-                        "New game"
+                        "New campaign"
                     </button>
                 </section>
             }
@@ -55,15 +55,15 @@ pub fn UnresumableView() -> impl IntoView {
     }
 }
 
-/// The listing's summary of the game the page is on, if the listing has it
-/// as an unresumable game.
+/// The listing's summary of the campaign the page is on, if the listing has
+/// it with an unresumable game.
 fn this_games_summary(state: &ClientState) -> Option<UnresumableSummary> {
-    let game_id = state.game_id.as_ref()?;
+    let campaign_id = state.campaign_id.as_ref()?;
     let entry = state
         .games
         .as_ref()?
         .iter()
-        .find(|entry| entry.game_id == *game_id)?;
+        .find(|entry| entry.campaign_id == *campaign_id)?;
     let GameEntryState::Unresumable(summary) = &entry.state else {
         return None;
     };

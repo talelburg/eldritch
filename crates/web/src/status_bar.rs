@@ -12,7 +12,8 @@ use crate::store::{self, ConnStatus, Screen};
 #[cfg(target_arch = "wasm32")]
 use crate::transport;
 
-/// A horizontal status strip (status · rejection · New game) for the app header.
+/// A horizontal status strip (status · rejection · New campaign) for the app
+/// header.
 #[component]
 pub fn StatusBarView() -> impl IntoView {
     let store = store::use_store();
@@ -43,9 +44,9 @@ pub fn StatusBarView() -> impl IntoView {
                     view! {
                         <button
                             class="new-game"
-                            on:click=move |_| transport::new_game(store)
+                            on:click=move |_| transport::new_campaign(store)
                         >
-                            "New game"
+                            "New campaign"
                         </button>
                     }
                     .into_any()

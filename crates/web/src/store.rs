@@ -12,7 +12,7 @@ use leptos::prelude::*;
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
 use protocol::{
-    AccountId, Applied, Assignment, GameEntry, GameId, LogPosition, Refusal, ServerMessage,
+    AccountId, Applied, Assignment, CampaignId, GameEntry, LogPosition, Refusal, ServerMessage,
     SignInMethod, SignedIn,
 };
 
@@ -24,8 +24,8 @@ use crate::socket_ending::SocketEnding;
 /// sign-in, version-mismatch and can't-resume overlays cover any of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Screen {
-    /// "Your games", with its New game button: the page's address names no
-    /// game, and nothing is connected. Set by the transport.
+    /// "Your campaigns", with its New campaign button: the page's address
+    /// names no campaign, and nothing is connected. Set by the transport.
     Home,
     /// The game's lobby. Set by each `Lobby` frame.
     Lobby,
@@ -102,16 +102,16 @@ const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 /// [`receive`] as a frame arrives.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ClientState {
-    /// The game the page's address names, which its invite link sends. Set by
-    /// the transport, not by `reduce`.
-    pub game_id: Option<GameId>,
-    /// The "Your games" listing `GET /games` returned, once the home page
-    /// fetched it. Set by the transport, not by `reduce`.
+    /// The campaign the page's address names, which its invite link sends.
+    /// Set by the transport, not by `reduce`.
+    pub campaign_id: Option<CampaignId>,
+    /// The "Your campaigns" listing `GET /campaigns` returned, once the home
+    /// page fetched it. Set by the transport, not by `reduce`.
     pub games: Option<Vec<GameEntry>>,
-    /// The game a Delete entry asked to delete, while its confirmation is
+    /// The campaign a Delete entry asked to delete, while its confirmation is
     /// open. Set by the entry and cleared by the confirmation, not by
     /// `reduce`.
-    pub delete_asked: Option<GameId>,
+    pub delete_asked: Option<CampaignId>,
     /// The game's lobby, from the last `Lobby`, while it is in one. Cleared
     /// by `Hello`.
     pub lobby: Option<LobbyView>,
@@ -121,7 +121,7 @@ pub struct ClientState {
     pub joined: bool,
     /// What the toast says: why the last lobby command this client sent was
     /// refused, who reassigned an investigator to whom, or that a delete or a
-    /// New game didn't go through. Set by `LobbyRefused` and `Assigned`, by
+    /// New campaign didn't go through. Set by `LobbyRefused` and `Assigned`, by
     /// [`Self::delete_answered`] and [`Self::create_failed`], cleared by
     /// `Hello`, and dismissed by the toast itself after a while.
     pub toast: Option<String>,
@@ -309,21 +309,22 @@ impl ClientState {
         creator.is_some() && yours == creator
     }
 
-    /// Fold the server's `answer` to this client's delete of `game_id` into
-    /// the state: a game deleted, or already gone, leaves the "Your games"
+    /// Fold the server's `answer` to this client's delete of `campaign_id` into
+    /// the state: a campaign deleted, or already gone, leaves the "Your
+    /// campaigns"
     /// listing, and a toast says why a delete didn't go through. An
     /// [`DeleteAnswer::Unauthorized`] changes nothing: the sign-in screen
     /// stands in for the page instead.
-    pub fn delete_answered(&mut self, game_id: &GameId, answer: DeleteAnswer) {
+    pub fn delete_answered(&mut self, campaign_id: &CampaignId, answer: DeleteAnswer) {
         let (gone, toast) = match answer {
             DeleteAnswer::Deleted => (true, None),
-            DeleteAnswer::NotFound => (true, Some("This game was already deleted")),
-            DeleteAnswer::Failed => (false, Some("Couldn't delete the game, try again.")),
+            DeleteAnswer::NotFound => (true, Some("This campaign was already deleted")),
+            DeleteAnswer::Failed => (false, Some("Couldn't delete the campaign, try again.")),
             DeleteAnswer::Unauthorized => (false, None),
         };
         if gone {
             if let Some(games) = &mut self.games {
-                games.retain(|entry| entry.game_id != *game_id);
+                games.retain(|entry| entry.campaign_id != *campaign_id);
             }
         }
         if let Some(toast) = toast {
@@ -333,9 +334,9 @@ impl ClientState {
 
     /// Fold a failed create of this client's ([`CreateAnswer::Failed`]) into
     /// the state: a toast says so, and the status stays what it was, so
-    /// "Your games" stays up and a board stays unlocked.
+    /// "Your campaigns" stays up and a board stays unlocked.
     pub fn create_failed(&mut self) {
-        self.toast = Some("Couldn't create a game, try again.".to_owned());
+        self.toast = Some("Couldn't create a campaign, try again.".to_owned());
     }
 
     /// Each investigator this account may **reassign**, with the members they
@@ -393,7 +394,7 @@ pub enum DeleteAnswer {
 }
 
 impl DeleteAnswer {
-    /// Sort the answer to a `DELETE /games/{id}` from the `status`, if a
+    /// Sort the answer to a `DELETE /campaigns/{id}` from the `status`, if a
     /// response arrived at all.
     #[must_use]
     pub fn from_status(status: Option<u16>) -> Self {
@@ -406,12 +407,12 @@ impl DeleteAnswer {
     }
 }
 
-/// What came of this client's `POST /games`, sorted from what arrived by
+/// What came of this client's `POST /campaigns`, sorted from what arrived by
 /// [`CreateAnswer::from_response`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CreateAnswer {
-    /// The game was created, with this id.
-    Created(GameId),
+    /// The campaign was created, with this id.
+    Created(CampaignId),
     /// The request wasn't signed in: the session ended since boot.
     Unauthorized,
     /// Anything else: no response, a status other than success, or a body
@@ -423,17 +424,18 @@ pub enum CreateAnswer {
 pub(crate) const UNAUTHORIZED: u16 = 401;
 /// HTTP 204, which the server answers a delete it carried out with.
 const NO_CONTENT: u16 = 204;
-/// HTTP 404, which the server answers a delete of a game it has no row of with.
+/// HTTP 404, which the server answers a delete of a campaign it has no row of
+/// with.
 const NOT_FOUND: u16 = 404;
 
 impl CreateAnswer {
-    /// Sort the answer to a `POST /games` from the `status`, if a response
-    /// arrived at all, and the `game_id` its body decoded to, if it did.
+    /// Sort the answer to a `POST /campaigns` from the `status`, if a response
+    /// arrived at all, and the `campaign_id` its body decoded to, if it did.
     #[must_use]
-    pub fn from_response(status: Option<u16>, game_id: Option<GameId>) -> Self {
-        match (status, game_id) {
+    pub fn from_response(status: Option<u16>, campaign_id: Option<CampaignId>) -> Self {
+        match (status, campaign_id) {
             (Some(UNAUTHORIZED), _) => Self::Unauthorized,
-            (Some(200..=299), Some(game_id)) => Self::Created(game_id),
+            (Some(200..=299), Some(campaign_id)) => Self::Created(campaign_id),
             _ => Self::Failed,
         }
     }

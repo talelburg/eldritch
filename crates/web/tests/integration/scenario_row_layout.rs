@@ -16,7 +16,7 @@ use game_core::engine::EngineOutcome;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{GameState, GameStateBuilder};
 use game_core::test_support::seat;
-use protocol::GameId;
+use protocol::CampaignId;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::Element;
@@ -47,7 +47,7 @@ fn full_row() -> GameState {
 async fn mount(state: GameState) -> BoardElement {
     common::inject_style();
     let mut client = common::hello(state, EngineOutcome::Done);
-    client.game_id = Some(GameId::new("g-layout"));
+    client.campaign_id = Some(CampaignId::new("g-layout"));
     let board = common::mount_board(client, cards::TEST_REGISTRIES).await;
     assert!(
         !common::absent(&board.root, ".board-menu .more-menu-toggle"),

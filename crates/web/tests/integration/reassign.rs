@@ -12,7 +12,9 @@ use game_core::test_support::{self, seat};
 use leptos::prelude::*;
 use leptos::task;
 use protocol::lobby::Member;
-use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, Refusal, ServerMessage};
+use protocol::{
+    AccountId, Assignment, CampaignId, ClientMessage, LogPosition, Refusal, ServerMessage,
+};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::store::{self, ClientState};
@@ -73,7 +75,7 @@ async fn mount_with_offline(
     let outcome =
         outcome.unwrap_or_else(|| test_support::awaiting_request(seeded.prompt().clone()));
     let mut client = ClientState {
-        game_id: Some(GameId::new(GAME_ID)),
+        campaign_id: Some(CampaignId::new(GAME_ID)),
         ..ClientState::default()
     };
     let mut online = common::all_online(&members());

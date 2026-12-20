@@ -1,4 +1,4 @@
-//! The lobby: what a member sees of a game before Start.
+//! The lobby: what a member sees of a campaign before Start.
 //!
 //! The header holds the members, the invite link with Copy and the ⋯ menu;
 //! below it the banner, on the opening that made this account a member; then
@@ -12,13 +12,13 @@ use card_dsl::card_data::CardCode;
 use cards::decks::{self, DefaultDeck, WeaknessChoice};
 use leptos::prelude::*;
 use protocol::lobby::{Direction, MAX_PICKS};
-use protocol::{ClientMessage, GameId};
+use protocol::{CampaignId, ClientMessage};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, Screen, Store};
-use crate::{delete_game, names, registry, sender, url};
+use crate::{delete_campaign, names, registry, sender, url};
 
 /// The lobby. Renders only at [`Screen::Lobby`], with a lobby in the store.
 ///
@@ -63,8 +63,9 @@ fn LobbyHeader() -> impl IntoView {
                 .collect::<Vec<_>>()
         })
     };
-    let link =
-        Memo::new(move |_| store.with(|s| s.game_id.as_ref().map(invite_link).unwrap_or_default()));
+    let link = Memo::new(move |_| {
+        store.with(|s| s.campaign_id.as_ref().map(invite_link).unwrap_or_default())
+    });
     let copied = RwSignal::new(false);
     let entries = Signal::derive(move || store.with(|s| menu_entries(store, s)));
 
@@ -114,24 +115,24 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
         });
     removes
         .chain(
-            s.game_id
+            s.campaign_id
                 .clone()
-                .map(|game_id| delete_game::delete_entry(store, game_id)),
+                .map(|campaign_id| delete_campaign::delete_entry(store, campaign_id)),
         )
         .collect()
 }
 
-/// The link that invites an account to `game_id`.
+/// The link that invites an account to `campaign_id`.
 #[cfg(target_arch = "wasm32")]
-fn invite_link(game_id: &GameId) -> String {
-    url::current_game_link(game_id)
+fn invite_link(campaign_id: &CampaignId) -> String {
+    url::current_campaign_link(campaign_id)
 }
 
 /// Off the browser there is no page to take an origin from, so the link is the
-/// game's path alone.
+/// campaign's path alone.
 #[cfg(not(target_arch = "wasm32"))]
-fn invite_link(game_id: &GameId) -> String {
-    url::game_path(game_id)
+fn invite_link(campaign_id: &CampaignId) -> String {
+    url::campaign_path(campaign_id)
 }
 
 /// Put `link` on the clipboard, and mark `copied` once it is there.
@@ -152,7 +153,7 @@ fn copy(link: &str, copied: RwSignal<bool>) {
 #[cfg(not(target_arch = "wasm32"))]
 fn copy(_link: &str, _copied: RwSignal<bool>) {}
 
-/// The banner saying whose game opening the link joined. Renders only on the
+/// The banner saying whose campaign opening the link joined. Renders only on the
 /// opening that made this account a member: there is no Join button.
 #[component]
 fn JoinedBanner() -> impl IntoView {
@@ -168,7 +169,7 @@ fn JoinedBanner() -> impl IntoView {
         creator().map(|creator| {
             view! {
                 <p class="joined-banner">
-                    "You've joined " {creator} "'s game: you're a member of it now. "
+                    "You've joined " {creator} "'s campaign: you're a member of it now. "
                     "Add an investigator, or just watch as a viewer."
                 </p>
             }

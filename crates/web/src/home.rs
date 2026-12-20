@@ -1,10 +1,10 @@
-//! The "Your games" page (wasm-only): what a page whose address names no game
-//! shows.
+//! The "Your campaigns" page (wasm-only): what a page whose address names no
+//! campaign shows.
 //!
-//! It lists the games the signed-in account is a member of, from the
+//! It lists the campaigns the signed-in account is a member of, from the
 //! listing the transport fetched into the store, in the groups [`Group`]
-//! orders, and its heading carries the New game button, which creates a lobby
-//! and goes to it.
+//! orders, and its heading carries the New campaign button, which creates a
+//! campaign and goes to its lobby.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -22,9 +22,9 @@ use wasm_bindgen::JsValue;
 
 use crate::more_menu::MoreMenu;
 use crate::store::{self, Screen};
-use crate::{delete_game, names, registry, transport, url};
+use crate::{delete_campaign, names, registry, transport, url};
 
-/// The "Your games" page. Renders only at [`Screen::Home`].
+/// The "Your campaigns" page. Renders only at [`Screen::Home`].
 #[component]
 pub fn HomeView() -> impl IntoView {
     let store = store::use_store();
@@ -36,9 +36,9 @@ pub fn HomeView() -> impl IntoView {
             view! {
                 <section class="home">
                     <header class="games-heading">
-                        <h1>"Your games"</h1>
-                        <button class="home-new-game" on:click=move |_| transport::new_game(store)>
-                            "New game"
+                        <h1>"Your campaigns"</h1>
+                        <button class="home-new-game" on:click=move |_| transport::new_campaign(store)>
+                            "New campaign"
                         </button>
                     </header>
                     {move || {
@@ -126,18 +126,18 @@ fn GameGroup(group: Group, entries: Vec<GameEntry>) -> impl IntoView {
     }
 }
 
-/// One game's row, which opens the game's link, and beside it, for the game's
-/// creator, the ⋯ menu with Delete. The menu sits outside the link, so
+/// One campaign's row, which opens the campaign's link, and beside it, for
+/// the campaign's creator, the ⋯ menu with Delete. The menu sits outside the link, so
 /// opening it doesn't follow the link.
 #[component]
 fn GameRow(entry: GameEntry) -> impl IntoView {
     let store = store::use_store();
-    let game_id = entry.game_id.clone();
+    let campaign_id = entry.campaign_id.clone();
     let creator = entry.creator;
     let entries = Signal::derive(move || {
         store.with(|s| {
             if s.is_creator(Some(creator)) {
-                vec![delete_game::delete_entry(store, game_id.clone())]
+                vec![delete_campaign::delete_entry(store, campaign_id.clone())]
             } else {
                 Vec::new()
             }
@@ -161,8 +161,8 @@ fn GameRow(entry: GameEntry) -> impl IntoView {
         })
         .collect_view();
     view! {
-        <div class="game-row-item" data-game=entry.game_id.as_str().to_owned()>
-        <a class="game-row" href=url::game_path(&entry.game_id)>
+        <div class="game-row-item" data-game=entry.campaign_id.as_str().to_owned()>
+        <a class="game-row" href=url::campaign_path(&entry.campaign_id)>
             <span class="row-scenario">{names::scenario_name(&entry.scenario_id).to_owned()}</span>
             <span class="row-creator">{format!("Created by {}", name(creator))}</span>
             <ul class="row-investigators">{investigators}</ul>

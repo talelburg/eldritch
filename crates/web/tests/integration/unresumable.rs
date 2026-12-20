@@ -7,7 +7,7 @@
 
 use leptos::prelude::*;
 use leptos::task;
-use protocol::{GameId, ReplayCause, UnresumableCause};
+use protocol::{CampaignId, ReplayCause, UnresumableCause};
 use wasm_bindgen_test::*;
 use web::store::{ClientState, ConnStatus};
 
@@ -52,8 +52,8 @@ async fn an_unresumable_game_says_why_and_offers_a_new_game_outside_the_lockout(
     let button = card
         .query_selector(".ur-new-game")
         .expect("query")
-        .expect("the card carries a New game button");
-    assert_eq!(button.text_content().as_deref(), Some("New game"));
+        .expect("the card carries a New campaign button");
+    assert_eq!(button.text_content().as_deref(), Some("New campaign"));
     assert!(
         handle
             .root
@@ -67,7 +67,7 @@ async fn an_unresumable_game_says_why_and_offers_a_new_game_outside_the_lockout(
         handle.lock().has_attribute("inert"),
         "the board behind it is locked"
     );
-    common::assert_live(&button, "the New game button");
+    common::assert_live(&button, "the New campaign button");
     assert!(
         card.query_selector(".ur-kept").expect("query").is_none(),
         "with no listing entry for the game, the card adds nothing: {text}"
@@ -98,7 +98,7 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
     let other = your_games::stale("g-other", 2_000, UnresumableCause::Fingerprint);
     let client = ClientState {
         status: ConnStatus::Unresumable,
-        game_id: Some(GameId::new("g-stale")),
+        campaign_id: Some(CampaignId::new("g-stale")),
         games: Some(vec![other, stale]),
         ..ClientState::default()
     };
@@ -125,7 +125,7 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
             .query_selector(".unresumable .ur-new-game")
             .expect("query")
             .is_some(),
-        "the New game button stays"
+        "the New campaign button stays"
     );
 }
 
@@ -133,7 +133,7 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
 async fn a_game_missing_from_the_listing_shows_the_sentence_alone() {
     let client = ClientState {
         status: ConnStatus::Unresumable,
-        game_id: Some(GameId::new("g-not-mine")),
+        campaign_id: Some(CampaignId::new("g-not-mine")),
         games: Some(vec![your_games::stale(
             "g-stale",
             1_000,
@@ -146,6 +146,6 @@ async fn a_game_missing_from_the_listing_shows_the_sentence_alone() {
 
     assert_eq!(
         card_text(&handle).trim(),
-        "This game can't be resumed on this server versionNew game"
+        "This game can't be resumed on this server versionNew campaign"
     );
 }

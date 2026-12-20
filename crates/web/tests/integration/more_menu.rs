@@ -1,5 +1,5 @@
 //! Helpers for a ⋯ menu, wherever it sits: the lobby header's, the board's,
-//! or a "Your games" row's. Each names its menu by a selector `within` it
+//! or a "Your campaigns" row's. Each names its menu by a selector `within` it
 //! sits, e.g. `.lobby-header` or `.board-menu`.
 #![cfg(target_arch = "wasm32")]
 

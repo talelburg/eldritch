@@ -13,7 +13,7 @@ use crate::board::BoardView;
 use crate::card_modal::CardModalView;
 use crate::decision::{self, DecisionLive, DecisionView};
 #[cfg(target_arch = "wasm32")]
-use crate::delete_game::DeleteDialog;
+use crate::delete_campaign::DeleteDialog;
 use crate::drawn_card::DrawnCardView;
 use crate::event_log::EventLogView;
 #[cfg(target_arch = "wasm32")]
@@ -264,13 +264,13 @@ fn LockBanner() -> impl IntoView {
 /// the lobby locks itself while the connection is down.
 ///
 /// The toast sits among them too, so it shows over the screen it is about: a
-/// lobby whose command was refused, or a page whose New game or delete
+/// lobby whose command was refused, or a page whose New campaign or delete
 /// failed. It is not a screen: it takes no input.
 ///
 /// The home page and the lobby only render pre-game. The sign-in screen covers
 /// whichever screen is up, since nothing behind it answers while signed out.
 /// The unresumable overlay is terminal and covers the screen it can't resume.
-/// The toast stacks above both, so a failed New game on the unresumable
+/// The toast stacks above both, so a failed New campaign on the unresumable
 /// overlay says so. The version-mismatch overlay is last, and stacks above
 /// everything, the toast included: it is terminal, so nothing it covers can
 /// still be acted on.

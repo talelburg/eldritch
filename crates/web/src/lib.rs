@@ -16,7 +16,7 @@ pub mod choice_row;
 pub mod composition;
 pub mod controls;
 pub mod decision;
-pub mod delete_game;
+pub mod delete_campaign;
 pub mod drag;
 pub mod drawn_card;
 pub mod enemy_card;

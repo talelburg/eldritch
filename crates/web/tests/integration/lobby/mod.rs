@@ -20,7 +20,7 @@ use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
 use leptos::task;
 use protocol::lobby::{Lobby, LobbyView, Member};
-use protocol::{AccountId, ClientMessage, GameId, ServerMessage};
+use protocol::{AccountId, CampaignId, ClientMessage, ServerMessage};
 use web::store::{self, ClientState};
 
 use crate::common::{self, BoardHandle, YOU};
@@ -96,7 +96,7 @@ pub(crate) fn sent(handle: &mut BoardHandle) -> ClientMessage {
 /// after the `Lobby` frame carrying `view` and `joined` arrived.
 pub(crate) async fn mount_lobby(view: LobbyView, you: AccountId, joined: bool) -> BoardHandle {
     let mut client = ClientState {
-        game_id: Some(GameId::new(GAME_ID)),
+        campaign_id: Some(CampaignId::new(GAME_ID)),
         ..ClientState::default()
     };
     let frame = serde_json::to_string(&ServerMessage::Lobby {

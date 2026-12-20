@@ -1,6 +1,6 @@
-//! The "Your games" page at `/`: the listing `GET /games` returned, set in
-//! the store, rendered in its groups, newest first, with New game in the
-//! page's heading.
+//! The "Your campaigns" page at `/`: the listing `GET /campaigns` returned,
+//! set in the store, rendered in its groups, newest first, with New campaign
+//! in the page's heading.
 //!
 //! wasm32-only.
 #![cfg(target_arch = "wasm32")]
@@ -13,7 +13,7 @@ use leptos::task;
 use protocol::live::{LiveSummary, WaitedOn};
 use protocol::lobby::Member;
 use protocol::{
-    AccountId, EntryInvestigator, GameEntry, GameEntryState, GameId, ReplayCause, SignedIn,
+    AccountId, CampaignId, EntryInvestigator, GameEntry, GameEntryState, ReplayCause, SignedIn,
     UnresumableCause, UnresumableSummary,
 };
 use wasm_bindgen::JsCast as _;
@@ -37,9 +37,9 @@ const ROLAND: &str = "01001";
 
 /// A lobby of The Gathering created by `creator`, named `creator_name`, at
 /// `created_at`, in which Sam has taken Daisy, who leads.
-fn lobby(game_id: &str, creator: AccountId, creator_name: &str, created_at: i64) -> GameEntry {
+fn lobby(campaign_id: &str, creator: AccountId, creator_name: &str, created_at: i64) -> GameEntry {
     GameEntry {
-        game_id: GameId::new(game_id),
+        campaign_id: CampaignId::new(campaign_id),
         scenario_id: ScenarioId::new("the-gathering"),
         creator,
         investigators: vec![EntryInvestigator {
@@ -117,7 +117,7 @@ async fn lobbies_are_listed_under_lobby_newest_first_each_waiting_for_its_creato
     );
     let row = handle
         .root
-        .query_selector(r#".game-row[href="/games/g-tal"]"#)
+        .query_selector(r#".game-row[href="/campaigns/g-tal"]"#)
         .expect("query")
         .expect("Tal's row links to the game");
     let text = row.text_content().unwrap_or_default();
@@ -133,12 +133,16 @@ async fn lobbies_are_listed_under_lobby_newest_first_each_waiting_for_its_creato
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn new_game_sits_in_the_heading_and_an_empty_listing_shows_no_group() {
+async fn new_campaign_sits_in_the_heading_and_an_empty_listing_shows_no_group() {
     let handle = mount_page(Some(vec![])).await;
 
     assert_eq!(
+        texts(&handle, ".home .games-heading h1"),
+        ["Your campaigns"]
+    );
+    assert_eq!(
         texts(&handle, ".home .games-heading .home-new-game"),
-        ["New game"]
+        ["New campaign"]
     );
     assert!(texts(&handle, ".games-group").is_empty(), "no empty group");
 }
@@ -146,8 +150,8 @@ async fn new_game_sits_in_the_heading_and_an_empty_listing_shows_no_group() {
 /// Thursday's game, created by Tal, with Sam's Daisy leading and Tal's
 /// Roland, in round 3's Investigation phase, last moving at `at`, waiting on
 /// each of `waiting_on` as Sam sees it.
-fn thursday(game_id: &str, at: i64, waiting_on: &[(u32, &str, AccountId)]) -> GameEntry {
-    let mut entry = lobby(game_id, TAL, "Tal", at);
+fn thursday(campaign_id: &str, at: i64, waiting_on: &[(u32, &str, AccountId)]) -> GameEntry {
+    let mut entry = lobby(campaign_id, TAL, "Tal", at);
     entry.investigators.push(EntryInvestigator {
         investigator: CardCode::new(ROLAND),
         holder: Some(TAL),
@@ -207,8 +211,8 @@ async fn the_lead_investigator_alone_wears_the_star() {
 }
 
 /// Thursday's game, finished at `ending`, its last action at `at`.
-fn finished(game_id: &str, at: i64, ending: ScenarioEnding) -> GameEntry {
-    let mut entry = thursday(game_id, at, &[]);
+fn finished(campaign_id: &str, at: i64, ending: ScenarioEnding) -> GameEntry {
+    let mut entry = thursday(campaign_id, at, &[]);
     if let GameEntryState::Live(summary) = &mut entry.state {
         summary.finished = Some(ending);
     }
@@ -261,7 +265,7 @@ async fn a_game_waiting_on_your_investigator_is_listed_first_under_needs_you_nam
     );
     let needs_you = handle
         .root
-        .query_selector(r#".game-row[href="/games/g-thursday"]"#)
+        .query_selector(r#".game-row[href="/campaigns/g-thursday"]"#)
         .expect("query")
         .expect("Thursday's game is listed");
     assert_eq!(texts(&handle, ".row-pill"), ["Daisy Walker needs you"]);
@@ -309,8 +313,8 @@ async fn a_window_waiting_on_two_accounts_names_both_and_needs_you() {
 /// Thursday's game, last moving at `at`, which this build can't replay for
 /// `reason`, with 340 answers logged, created on build `"older-build"` and
 /// listed by a server running `"newer-build"`.
-pub(crate) fn stale(game_id: &str, at: i64, reason: UnresumableCause) -> GameEntry {
-    let mut entry = thursday(game_id, at, &[]);
+pub(crate) fn stale(campaign_id: &str, at: i64, reason: UnresumableCause) -> GameEntry {
+    let mut entry = thursday(campaign_id, at, &[]);
     entry.state = GameEntryState::Unresumable(UnresumableSummary {
         reason,
         logged_answers: 340,
@@ -346,7 +350,7 @@ async fn an_unresumable_game_is_listed_last_with_where_it_stopped_and_why() {
     );
     let row = handle
         .root
-        .query_selector(r#".game-row[href="/games/g-stale"]"#)
+        .query_selector(r#".game-row[href="/campaigns/g-stale"]"#)
         .expect("query")
         .expect("the unresumable game is listed, at its link");
     let text = row.text_content().unwrap_or_default();
@@ -479,7 +483,10 @@ async fn a_rows_delete_asks_first_then_deletes_that_game() {
     click(&handle, ".confirm-dialog .confirm-delete");
     task::tick().await;
 
-    assert_eq!(handle.deleted.try_recv().ok(), Some(GameId::new("g-stale")));
+    assert_eq!(
+        handle.deleted.try_recv().ok(),
+        Some(CampaignId::new("g-stale"))
+    );
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
@@ -487,9 +494,9 @@ async fn home_after_a_no_longer_a_member_or_deleted_close_says_why_in_a_toast() 
     for (ending, toast) in [
         (
             SocketEnding::NoLongerMember,
-            "You're no longer a member of this game",
+            "You're no longer a member of this campaign",
         ),
-        (SocketEnding::Deleted, "This game was deleted"),
+        (SocketEnding::Deleted, "This campaign was deleted"),
     ] {
         // The address the close sends the client to, read back as the
         // transport reads it on arriving at the home page.
@@ -519,11 +526,14 @@ async fn a_delete_the_server_finds_no_game_for_drops_the_row_and_says_so() {
 
     handle
         .store
-        .update(|s| s.delete_answered(&GameId::new("g-stale"), DeleteAnswer::NotFound));
+        .update(|s| s.delete_answered(&CampaignId::new("g-stale"), DeleteAnswer::NotFound));
     task::tick().await;
 
     assert!(!rows_with_a_menu(&handle).contains(&"g-stale".to_string()));
-    assert_eq!(texts(&handle, ".toast"), ["This game was already deleted"]);
+    assert_eq!(
+        texts(&handle, ".toast"),
+        ["This campaign was already deleted"]
+    );
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
@@ -532,12 +542,12 @@ async fn a_delete_that_failed_keeps_the_row_and_asks_for_a_retry() {
 
     handle
         .store
-        .update(|s| s.delete_answered(&GameId::new("g-stale"), DeleteAnswer::Failed));
+        .update(|s| s.delete_answered(&CampaignId::new("g-stale"), DeleteAnswer::Failed));
     task::tick().await;
 
     assert!(rows_with_a_menu(&handle).contains(&"g-stale".to_string()));
     assert_eq!(
         texts(&handle, ".toast"),
-        ["Couldn't delete the game, try again."]
+        ["Couldn't delete the campaign, try again."]
     );
 }

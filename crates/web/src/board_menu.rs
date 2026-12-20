@@ -17,7 +17,7 @@ use protocol::ClientMessage;
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, Store};
-use crate::{delete_game, sender};
+use crate::{delete_campaign, sender};
 
 /// The board's ⋯ menu.
 #[component]
@@ -58,10 +58,10 @@ pub fn ReassignControl(investigator: InvestigatorId) -> impl IntoView {
 /// game offers too.
 fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
     let delete = state
-        .game_id
+        .campaign_id
         .clone()
         .filter(|_| state.is_creator(state.creator))
-        .map(|game_id| delete_game::delete_entry(store, game_id));
+        .map(|campaign_id| delete_campaign::delete_entry(store, campaign_id));
     state
         .reassignments()
         .into_iter()

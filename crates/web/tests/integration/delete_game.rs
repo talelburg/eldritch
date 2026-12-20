@@ -1,13 +1,13 @@
 //! Delete in the lobby header's ⋯ and the board's: the creator's alone, and
-//! it asks first. Confirming deletes the game through the [`DeleteGame`]
+//! it asks first. Confirming deletes the game through the [`DeleteCampaign`]
 //! context, which these tests' mount records; cancelling deletes nothing.
 //!
-//! [`DeleteGame`]: web::delete_game::DeleteGame
+//! [`DeleteCampaign`]: web::delete_campaign::DeleteCampaign
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::EngineOutcome;
 use leptos::task;
-use protocol::GameId;
+use protocol::CampaignId;
 use wasm_bindgen_test::*;
 
 use crate::common::{BoardHandle, YOU};
@@ -25,10 +25,10 @@ fn asked(handle: &BoardHandle) -> Vec<String> {
 
 /// The game the mount's delete recorder was handed, if any, and that no
 /// other was.
-fn deleted(handle: &mut BoardHandle) -> Option<GameId> {
-    let game_id = handle.deleted.try_recv().ok();
+fn deleted(handle: &mut BoardHandle) -> Option<CampaignId> {
+    let campaign_id = handle.deleted.try_recv().ok();
     assert!(handle.deleted.try_recv().is_err(), "at most one delete");
-    game_id
+    campaign_id
 }
 
 #[wasm_bindgen_test]
@@ -44,7 +44,7 @@ async fn the_lobbys_delete_asks_first_and_deletes_only_once_confirmed() {
     click(&handle, ".confirm-dialog .confirm-delete");
     task::tick().await;
 
-    assert_eq!(deleted(&mut handle), Some(GameId::new(GAME_ID)));
+    assert_eq!(deleted(&mut handle), Some(CampaignId::new(GAME_ID)));
     assert!(asked(&handle).is_empty(), "the confirmation closes");
 }
 
@@ -88,7 +88,10 @@ async fn the_boards_delete_is_the_creators_even_on_a_finished_game() {
     click(&handle, ".confirm-dialog .confirm-delete");
     task::tick().await;
 
-    assert_eq!(deleted(&mut handle), Some(GameId::new(reassign::GAME_ID)));
+    assert_eq!(
+        deleted(&mut handle),
+        Some(CampaignId::new(reassign::GAME_ID))
+    );
 }
 
 #[wasm_bindgen_test]

@@ -22,12 +22,12 @@ use leptos::task;
 use protocol::event_log::LogBatch;
 use protocol::live::LiveGame;
 use protocol::lobby::Member;
-use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, ServerMessage};
+use protocol::{AccountId, Assignment, CampaignId, ClientMessage, LogPosition, ServerMessage};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web::app::{self, AppHeader, MainColumn};
-use web::delete_game::DeleteGame;
+use web::delete_campaign::DeleteCampaign;
 use web::sender::Sender;
 use web::store::{self, ClientState, ConnStatus};
 use web::{card_image, registry};
@@ -680,10 +680,10 @@ pub(crate) struct BoardHandle {
     pub(crate) store: RwSignal<ClientState>,
     /// Every frame the board submitted, in order.
     pub(crate) rx: UnboundedReceiver<ClientMessage>,
-    /// Every game a confirmed Delete deleted, in order: the recorder this
-    /// mount provides as the [`DeleteGame`] context, in place of the wasm
-    /// build's `DELETE /games/{id}`.
-    pub(crate) deleted: UnboundedReceiver<GameId>,
+    /// Every campaign a confirmed Delete deleted, in order: the recorder this
+    /// mount provides as the [`DeleteCampaign`] context, in place of the wasm
+    /// build's `DELETE /campaigns/{id}`.
+    pub(crate) deleted: UnboundedReceiver<CampaignId>,
     /// The card registry this mount provided, for a test that decodes frames
     /// against the registry the board renders against.
     pub(crate) cards: &'static CardRegistry,
@@ -796,7 +796,7 @@ pub(crate) fn recorder() -> (Recorder, UnboundedReceiver<ClientMessage>) {
 pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> BoardHandle {
     let store = RwSignal::new(client);
     let (recorder, rx) = recorder();
-    let (delete_tx, deleted) = mpsc::unbounded::<GameId>();
+    let (delete_tx, deleted) = mpsc::unbounded::<CampaignId>();
     let root = NodeRef::<Div>::new();
     let body = document().body().expect("body");
     let mounted = mount_to(body, move || {
@@ -806,8 +806,8 @@ pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> 
         app::provide_board_contexts(store.into());
         recorder.provide();
         let delete_tx = delete_tx.clone();
-        provide_context(DeleteGame(Callback::new(move |game_id| {
-            let _ = delete_tx.unbounded_send(game_id);
+        provide_context(DeleteCampaign(Callback::new(move |campaign_id| {
+            let _ = delete_tx.unbounded_send(campaign_id);
         })));
         view! { <div class="board-root" node_ref=root><MainColumn/></div> }
     });
