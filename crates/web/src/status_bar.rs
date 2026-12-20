@@ -62,13 +62,17 @@ pub fn StatusBarView() -> impl IntoView {
 }
 
 /// What the status line says: the connection's word, except while it has
-/// nothing to say of its own. The lobby says where a live connection is, and
+/// nothing to say of its own. The lobby and the campaign page say where a live
+/// connection is, and
 /// the home page, which never connects, says there is no game.
 fn status_word(screen: Screen, status: &ConnStatus) -> &'static str {
     match (status, screen) {
         (ConnStatus::Connecting, Screen::Home) => "no game",
-        (ConnStatus::Connecting, Screen::Lobby | Screen::Board) => "connecting",
+        (ConnStatus::Connecting, Screen::Lobby | Screen::CampaignPage | Screen::Board) => {
+            "connecting"
+        }
         (ConnStatus::Connected, Screen::Lobby) => "in lobby",
+        (ConnStatus::Connected, Screen::CampaignPage) => "between scenarios",
         (ConnStatus::Connected, Screen::Home | Screen::Board) => "connected",
         (ConnStatus::Reconnecting, _) => "reconnecting",
         (ConnStatus::Restarting, _) => "server restarting",

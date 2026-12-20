@@ -23,6 +23,7 @@ mod assigned_harm;
 mod board;
 mod board_is_the_input_surface;
 mod board_surfaces;
+mod campaign_page;
 mod card;
 mod card_at_location;
 mod card_backs;

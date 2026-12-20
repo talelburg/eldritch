@@ -1,5 +1,5 @@
 //! A lobby whose connection drops: it stays up, locked under the banner, until
-//! the next first frame says what the game is at now.
+//! the next first frame says what the campaign is at now.
 
 use leptos::prelude::*;
 use leptos::task;
@@ -7,18 +7,18 @@ use protocol::ServerMessage;
 use wasm_bindgen_test::*;
 use web::store::ConnStatus;
 
-use super::{mount_lobby, tals_lobby_with_picks, tals_lobby_with_sam, texts, DAISY, SAM};
+use super::{entry, mount_lobby, tals_lobby_with_picks, tals_lobby_with_sam, texts, DAISY, SAM};
 use crate::common::{self, BoardHandle, YOU};
 
 /// Move `handle`'s connection to `status`, as the transport does when a socket
 /// ends.
-async fn connection_becomes(handle: &BoardHandle, status: ConnStatus) {
+pub(crate) async fn connection_becomes(handle: &BoardHandle, status: ConnStatus) {
     handle.store.update(|s| s.status = status);
     task::tick().await;
 }
 
-/// Whether the lobby control `sel` sits in an `inert` wrapper.
-fn locked(handle: &BoardHandle, sel: &str) -> bool {
+/// Whether the control `sel` sits in an `inert` wrapper.
+pub(crate) fn locked(handle: &BoardHandle, sel: &str) -> bool {
     common::one(&handle.root, sel)
         .closest("[inert]")
         .expect("closest")
@@ -28,11 +28,12 @@ fn locked(handle: &BoardHandle, sel: &str) -> bool {
 #[wasm_bindgen_test]
 async fn a_dropped_lobby_stays_up_locked_under_the_banner() {
     let handle = mount_lobby(tals_lobby_with_picks(&[(DAISY, SAM)]), YOU, false).await;
-    // One control of each part of the page: the header's, and the seating's.
+    // One control of each part of the page: the header's, and Begin
+    // campaign.
     let controls = [
         ".lobby button.copy-link",
         ".lobby .more-menu-toggle",
-        ".lobby button.start",
+        ".lobby button.begin-campaign",
     ];
     for sel in controls {
         assert!(!locked(&handle, sel), "{sel} is live while connected");
@@ -78,12 +79,9 @@ async fn reconnecting_unlocks_the_lobby_as_the_server_now_has_it() {
     )
     .await;
 
-    assert!(!locked(&handle, ".lobby button.start"));
+    assert!(!locked(&handle, ".lobby button.begin-campaign"));
     assert!(texts(&handle, ".lock-banner").is_empty());
-    assert_eq!(
-        texts(&handle, ".seating-position .position-pick"),
-        ["Daisy Walker (Sam)", "", "", ""]
-    );
+    assert_eq!(texts(&handle, &entry(DAISY, ".pool-state")), ["Sam"]);
 }
 
 #[wasm_bindgen_test]

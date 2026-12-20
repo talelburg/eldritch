@@ -61,7 +61,8 @@ enum Group {
     NeedsYou,
     /// Games still in their lobby.
     Lobby,
-    /// Started games waiting on someone else, or on nobody.
+    /// Started games waiting on someone else, or on nobody, and campaigns
+    /// between scenarios.
     InProgress,
     /// Finished games: their scenario reached an ending and finished
     /// resolving it.
@@ -78,7 +79,7 @@ impl Group {
             GameEntryState::Lobby => Group::Lobby,
             GameEntryState::Live(summary) if summary.finished.is_some() => Group::Finished,
             GameEntryState::Live(summary) if summary.needs_you() => Group::NeedsYou,
-            GameEntryState::Live(_) => Group::InProgress,
+            GameEntryState::Live(_) | GameEntryState::BetweenScenarios => Group::InProgress,
             GameEntryState::Unresumable(_) => Group::Unresumable,
         }
     }
@@ -196,8 +197,12 @@ fn pills(cards: &'static CardRegistry, entry: &GameEntry) -> impl IntoView {
 fn status_line(entry: &GameEntry) -> String {
     match &entry.state {
         GameEntryState::Lobby => format!(
-            "Waiting for {} to start",
+            "Waiting for {} to begin",
             entry.name(entry.creator).unwrap_or("its creator")
+        ),
+        GameEntryState::BetweenScenarios => format!(
+            "Between scenarios · {} is next",
+            names::scenario_name(&entry.scenario_id)
         ),
         GameEntryState::Live(LiveSummary {
             finished: Some(ending),

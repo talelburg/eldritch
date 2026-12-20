@@ -10,6 +10,7 @@ use game_core::event::Event;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use leptos::prelude::*;
+use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
 use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
@@ -29,8 +30,11 @@ pub enum Screen {
     /// "Your campaigns", with its New campaign button: the page's address
     /// names no campaign, and nothing is connected. Set by the transport.
     Home,
-    /// The game's lobby. Set by each `Lobby` frame.
+    /// The campaign's lobby. Set by each `Lobby` frame.
     Lobby,
+    /// The campaign page, between Begin campaign and Start. Set by each
+    /// `CampaignPage` frame.
+    CampaignPage,
     /// The board. Set by each `Hello`, and up, empty, until the first frame
     /// says which screen the game is at.
     #[default]
@@ -48,8 +52,8 @@ pub enum ConnStatus {
     Connected,
     Reconnecting,
     /// The server closed the socket for a restart. Held through the reconnect
-    /// attempts that follow, however they fail, until the next `Hello` or
-    /// `Lobby`.
+    /// attempts that follow, however they fail, until the next first frame:
+    /// a `Hello`, a `Lobby` or a `CampaignPage`.
     Restarting,
     /// The transport stopped for good without an overlay to say why: only a
     /// reload tries again.
@@ -76,8 +80,8 @@ impl ConnStatus {
     }
 
     /// The status to wait at before the next connect attempt, after a socket
-    /// ended `ending` at this status. A restart says so until the next
-    /// `Hello` or `Lobby`: the refused connects while the server is down are
+    /// ended `ending` at this status. A restart says so until the next first
+    /// frame: the refused connects while the server is down are
     /// plain disconnects, and mustn't turn it into `Reconnecting`.
     #[must_use]
     pub fn retrying_after(&self, ending: SocketEnding) -> ConnStatus {
@@ -114,21 +118,27 @@ pub struct ClientState {
     /// open. Set by the entry and cleared by the confirmation, not by
     /// `reduce`.
     pub delete_asked: Option<CampaignId>,
-    /// The game's lobby, from the last `Lobby`, while it is in one. Cleared
-    /// by `Hello`.
+    /// The campaign's lobby, from the last `Lobby`, while it is in one.
+    /// Cleared by `CampaignPage` and `Hello`.
     pub lobby: Option<LobbyView>,
+    /// The campaign page, from the last `CampaignPage`, while the campaign is
+    /// between Begin campaign and Start. Cleared by `Hello`.
+    pub campaign_page: Option<CampaignPageView>,
     /// Whether opening this page is what made this account a member of the
-    /// game, which the lobby's banner says. Set by the `Lobby` that says so,
-    /// and kept through the `Lobby`s after it, which don't.
+    /// campaign, which the lobby's and the campaign page's banner says. Set
+    /// by the `Lobby` or `CampaignPage` that says so, and kept through the
+    /// ones after it, which don't.
     pub joined: bool,
-    /// What the toast says: why the last lobby command this client sent was
-    /// refused, who reassigned an investigator to whom, or that a delete or a
-    /// New campaign didn't go through. Set by `LobbyRefused` and `Assigned`, by
+    /// What the toast says: why the last lobby or campaign page command this
+    /// client sent was refused, who reassigned an investigator to whom, or
+    /// that a delete or a New campaign didn't go through. Set by
+    /// `LobbyRefused`, `CampaignPageRefused` and `Assigned`, by
     /// [`Self::delete_answered`] and [`Self::create_failed`], cleared by
     /// `Hello`, and dismissed by the toast itself after a while.
     pub toast: Option<String>,
-    /// The roster Start froze, for the one-off strip on the board: set by the
-    /// `Hello` that ends the lobby this client was showing, and so absent on a
+    /// The roster Start seated, for the one-off strip on the board: set by the
+    /// `Hello` that ends the campaign page this client was showing, and so
+    /// absent on a
     /// connection that opened straight onto a started game. Replaced by every
     /// `Hello`, so a reconnect clears it, and dismissed by the strip itself.
     pub start_strip: Option<Vec<StripEntry>>,
@@ -179,7 +189,8 @@ pub struct ClientState {
 }
 
 impl ClientState {
-    /// Whether `screen`, the lobby or the board, refuses input: unless it is
+    /// Whether `screen`, the lobby, the campaign page or the board, refuses
+    /// input: unless it is
     /// up and the status is `Connected`, so a status added later is locked
     /// unless it says otherwise. Between a socket opening and its first frame
     /// the status isn't `Connected` yet, so a screen still showing pre-drop
@@ -516,6 +527,9 @@ pub enum Received {
     Hello,
     /// A `Lobby` from this client's build: the lobby is up, `Connected`.
     Lobby,
+    /// A `CampaignPage` from this client's build: the campaign page is up,
+    /// `Connected`.
+    CampaignPage,
     /// Any other frame, reduced in.
     Message,
     /// A `Hello` from another build or seating an investigator this client's
@@ -524,13 +538,15 @@ pub enum Received {
     VersionMismatch,
 }
 
-/// The one field of a `{"hello": {...}}` or `{"lobby": {...}}` frame read
-/// before the rest: every other field is skipped unparsed, so it reads either
-/// frame of any shape. Any other frame reads with neither.
+/// The one field of a `{"hello": {...}}`, `{"lobby": {...}}` or
+/// `{"campaign_page": {...}}` frame read before the rest: every other field is
+/// skipped unparsed, so it reads each first frame of any shape. Any other
+/// frame reads with none.
 #[derive(serde::Deserialize)]
 struct FirstFrameBuild {
     hello: Option<BuildOnly>,
     lobby: Option<BuildOnly>,
+    campaign_page: Option<BuildOnly>,
 }
 
 #[derive(serde::Deserialize)]
@@ -540,20 +556,28 @@ struct BuildOnly {
 
 /// Take one text frame from the server: the transport's whole decode.
 ///
-/// A `Hello` or a `Lobby`, the frames a socket opens with, is checked for its
+/// A `Hello`, a `Lobby` or a `CampaignPage`, the frames a socket opens with,
+/// is checked for its
 /// build before anything else is parsed, since the rest of it from another
 /// build may not deserialize here; a mismatch sets
 /// [`ConnStatus::VersionMismatch`] and reduces nothing. Any other frame, or
 /// one from this build, is parsed in full and [`reduce`]d. A `Hello` also opens
-/// the board, and a `Lobby` the lobby, each setting the status `Connected`, in
+/// the board, a `Lobby` the lobby and a `CampaignPage` the campaign page, each
+/// setting the status `Connected`, in
 /// the same update as what they carry. A frame that doesn't parse is a
 /// wire-format skew too, and so is a `Hello` seating an investigator whose
 /// card `cards` doesn't resolve to an investigator: the server's corpus isn't
 /// this client's.
 pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Received {
-    if let Ok(FirstFrameBuild { hello, lobby }) = serde_json::from_str(frame) {
+    if let Ok(FirstFrameBuild {
+        hello,
+        lobby,
+        campaign_page,
+    }) = serde_json::from_str(frame)
+    {
         if hello
             .or(lobby)
+            .or(campaign_page)
             .is_some_and(|first| first.build != protocol::build_id())
         {
             state.status = ConnStatus::VersionMismatch;
@@ -573,6 +597,7 @@ pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Re
     let received = match msg {
         ServerMessage::Hello { .. } => Received::Hello,
         ServerMessage::Lobby { .. } => Received::Lobby,
+        ServerMessage::CampaignPage { .. } => Received::CampaignPage,
         _ => Received::Message,
     };
     reduce(state, msg);
@@ -583,6 +608,10 @@ pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Re
         }
         Received::Lobby => {
             state.screen = Screen::Lobby;
+            state.status = ConnStatus::Connected;
+        }
+        Received::CampaignPage => {
+            state.screen = Screen::CampaignPage;
             state.status = ConnStatus::Connected;
         }
         Received::Message | Received::VersionMismatch => {}
@@ -628,8 +657,9 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.creator = Some(creator);
             state.members = members;
             state.assigned = assigned;
-            let from_lobby = state.lobby.take().is_some();
-            state.start_strip = from_lobby.then(|| start_strip(state, &s));
+            state.lobby = None;
+            let from_page = state.campaign_page.take().is_some();
+            state.start_strip = from_page.then(|| start_strip(state, &s));
             state.online = online;
             state.last_submit = None;
             state.toast = None;
@@ -650,8 +680,22 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.lobby = Some(view);
             state.joined |= joined;
         }
+        ServerMessage::CampaignPage {
+            build: _,
+            you,
+            view,
+            joined,
+        } => {
+            state.you = Some(you);
+            state.lobby = None;
+            state.campaign_page = Some(view);
+            state.joined |= joined;
+        }
         ServerMessage::LobbyRefused { reason } => {
             state.toast = Some(lobby_refusal_text(state.lobby.as_ref(), reason));
+        }
+        ServerMessage::CampaignPageRefused { reason } => {
+            state.toast = Some(page_refusal_text(reason));
         }
         // An answer to a position before the current one is already in this
         // state: a socket attaching can be sent an `Applied` its `Hello`
@@ -769,16 +813,7 @@ pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Opti
             format!("The lobby is full: {MAX_PICKS} investigators are picked.")
         }
         LobbyRefusal::NoPicks => "Nobody has taken an investigator yet.".into(),
-        LobbyRefusal::Started => "The game has started, so its roster can't change.".into(),
-        // A move or ★ that crossed a member's give-up, or another move.
-        LobbyRefusal::NotPicked { investigator } => {
-            format!("{} is no longer picked.", name(investigator))
-        }
-        LobbyRefusal::NoNeighbour { investigator } => format!(
-            "{} is already at that end of the seating.",
-            name(investigator)
-        ),
-        LobbyRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
+        LobbyRefusal::Begun => "The campaign has begun, so its investigators can't change.".into(),
         // A Remove that crossed the member's own Leave.
         LobbyRefusal::NotAMember => "That member has already left.".into(),
         // The lobby offers only the pool's investigators.
@@ -811,6 +846,54 @@ fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String
         reason => {
             leptos::logging::error!(
                 "this client sent a lobby command it isn't offered: {reason:?}"
+            );
+            CLIENT_BUG.into()
+        }
+    }
+}
+
+/// Why `refusal`, of a campaign page command not possible now, is so.
+///
+/// It is what a toast says of it, and the title of a disabled control. `None`
+/// for a refusal of the other kind, whose control a client leaves out, and for
+/// a store failure, which says nothing of the page.
+#[must_use]
+pub fn page_not_now_reason(refusal: &CampaignPageRefusal) -> Option<String> {
+    let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
+    Some(match refusal {
+        CampaignPageRefusal::NoNeighbour { investigator } => format!(
+            "{} is already at that end of the seating.",
+            name(investigator)
+        ),
+        CampaignPageRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
+        CampaignPageRefusal::Started => "The game has started.".into(),
+        // The page offers only its own investigators, and only once begun.
+        CampaignPageRefusal::NotSeated { .. }
+        | CampaignPageRefusal::NotBegun
+        | CampaignPageRefusal::Failed
+        | CampaignPageRefusal::NotCreator
+        | CampaignPageRefusal::SenderNotAMember => return None,
+    })
+}
+
+/// What the toast says of a `CampaignPageRefused` for `reason`.
+fn page_refusal_text(reason: CampaignPageRefusal) -> String {
+    if let Some(text) = page_not_now_reason(&reason) {
+        return text;
+    }
+    match reason {
+        CampaignPageRefusal::Failed => {
+            leptos::logging::warn!("the server couldn't save a campaign page change");
+            SAVE_ERROR.into()
+        }
+        CampaignPageRefusal::SenderNotAMember => {
+            "You're no longer a member of this campaign".into()
+        }
+        // The page offers a control only where `permission::check` allows its
+        // command, or refuses it as not possible now.
+        reason => {
+            leptos::logging::error!(
+                "this client sent a campaign page command it isn't offered: {reason:?}"
             );
             CLIENT_BUG.into()
         }

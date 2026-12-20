@@ -56,6 +56,11 @@ async fn the_screen_names_the_status_while_the_connection_has_nothing_to_say() {
     for (screen, status, word) in [
         (Screen::Home, ConnStatus::Connecting, "no game"),
         (Screen::Lobby, ConnStatus::Connected, "in lobby"),
+        (
+            Screen::CampaignPage,
+            ConnStatus::Connected,
+            "between scenarios",
+        ),
         (Screen::Lobby, ConnStatus::Reconnecting, "reconnecting"),
         (Screen::Board, ConnStatus::Connecting, "connecting"),
         (Screen::Board, ConnStatus::Connected, "connected"),

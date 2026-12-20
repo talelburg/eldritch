@@ -36,7 +36,7 @@ const DAISY: &str = "01002";
 const ROLAND: &str = "01001";
 
 /// A lobby of The Gathering created by `creator`, named `creator_name`, at
-/// `created_at`, in which Sam has taken Daisy, who leads.
+/// `created_at`, in which Sam has taken Daisy. A lobby has no lead yet.
 fn lobby(campaign_id: &str, creator: AccountId, creator_name: &str, created_at: i64) -> GameEntry {
     GameEntry {
         campaign_id: CampaignId::new(campaign_id),
@@ -45,7 +45,7 @@ fn lobby(campaign_id: &str, creator: AccountId, creator_name: &str, created_at: 
         investigators: vec![EntryInvestigator {
             investigator: CardCode::new(DAISY),
             holder: Some(SAM),
-            lead: true,
+            lead: false,
         }],
         names: vec![
             Member {
@@ -112,7 +112,7 @@ async fn lobbies_are_listed_under_lobby_newest_first_each_waiting_for_its_creato
     assert_eq!(texts(&handle, ".games-group-title"), ["Lobby"]);
     assert_eq!(
         texts(&handle, ".games-group .game-row .row-status"),
-        ["Waiting for Alex to start", "Waiting for Tal to start"],
+        ["Waiting for Alex to begin", "Waiting for Tal to begin"],
         "newest first"
     );
     let row = handle
@@ -152,6 +152,7 @@ async fn new_campaign_sits_in_the_heading_and_an_empty_listing_shows_no_group() 
 /// each of `waiting_on` as Sam sees it.
 fn thursday(campaign_id: &str, at: i64, waiting_on: &[(u32, &str, AccountId)]) -> GameEntry {
     let mut entry = lobby(campaign_id, TAL, "Tal", at);
+    entry.investigators[0].lead = true;
     entry.investigators.push(EntryInvestigator {
         investigator: CardCode::new(ROLAND),
         holder: Some(TAL),
@@ -207,6 +208,37 @@ async fn the_lead_investigator_alone_wears_the_star() {
     assert!(
         starred[1].0.contains("Roland Banks") && !starred[1].1,
         "Roland, who doesn't, does not: {starred:?}"
+    );
+}
+
+/// Thursday's campaign between Begin campaign and Start: Sam's Daisy leads,
+/// Tal's Roland after her, last moving at `at`.
+fn between_scenarios(campaign_id: &str, at: i64) -> GameEntry {
+    let mut entry = thursday(campaign_id, at, &[]);
+    entry.state = GameEntryState::BetweenScenarios;
+    entry
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test]
+async fn a_campaign_between_scenarios_is_in_progress_saying_which_scenario_is_next() {
+    let handle = mount_page(Some(vec![
+        between_scenarios("g-between", 2_000),
+        lobby("g-lobby", TAL, "Tal", 1_000),
+    ]))
+    .await;
+
+    assert_eq!(
+        texts(&handle, ".games-group-title"),
+        ["Lobby", "In progress"]
+    );
+    assert_eq!(
+        texts(&handle, ".games-group:last-of-type .row-status"),
+        ["Between scenarios · The Gathering is next"]
+    );
+    assert_eq!(
+        texts(&handle, ".games-group:last-of-type .lead-star").len(),
+        1,
+        "the lead Begin campaign chose wears the star"
     );
 }
 

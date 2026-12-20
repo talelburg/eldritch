@@ -93,8 +93,8 @@ async fn run(store: Store, cards: &'static CardRegistry, mut rx: UnboundedReceiv
     };
     store.update(|s| s.campaign_id = Some(campaign_id.clone()));
 
-    // Reconnect attempts since the last `Hello` or `Lobby`, which set it back
-    // to 0. A socket that opens and fails before either doesn't reset it, so a
+    // Reconnect attempts since the last first frame, which sets it back to
+    // 0. A socket that opens and fails before one doesn't reset it, so a
     // half-working server can't hold the client in a 1 s retry loop.
     let mut attempt: u32 = 0;
     loop {
@@ -138,7 +138,7 @@ async fn run(store: Store, cards: &'static CardRegistry, mut rx: UnboundedReceiv
             }
             // Couldn't reach the server, a disconnect, or a server shutting
             // down for a restart — keep the SAME game and just retry. A
-            // restart says so until the next `Hello` or `Lobby`, through
+            // restart says so until the next first frame, through
             // however many refused connects it takes.
             NextStep::Reconnect => {}
         }
@@ -281,11 +281,11 @@ async fn delete_campaign(store: Store, campaign_id: CampaignId) {
 /// One socket lifetime: open, pump inbound->reduce and outbound->sink,
 /// pinging every [`protocol::PING_INTERVAL`], until close, until a send fails,
 /// or until the server is silent for [`protocol::CLIENT_SILENCE_TIMEOUT`].
-/// The `Hello` or `Lobby` the socket opens with sets the screen and the status,
-/// and `attempt` back to 0. The returned [`ConnectOutcome`] tells the reconnect loop whether
+/// The first frame the socket opens with, a `Hello`, `Lobby` or
+/// `CampaignPage`, sets the screen and the status, and `attempt` back to 0. The returned [`ConnectOutcome`] tells the reconnect loop whether
 /// the server is unreachable, the frames were skewed, or how the socket ended.
 ///
-/// Until the `Hello` or `Lobby`, the screen still shows the state from before
+/// Until that first frame, the screen still shows the state from before
 /// the drop, so the status stays what it was and the screen stays locked. A `Reconnecting`
 /// or `Restarting` status holds through the attempt, so its banner doesn't
 /// flicker away. At the end of the lifetime the outbound channel is drained
@@ -337,7 +337,9 @@ async fn connect_once(
                     let mut received = Received::Message;
                     store.update(|s| received = store::receive(s, cards, &txt));
                     match received {
-                        Received::Hello | Received::Lobby => *attempt = 0,
+                        Received::Hello | Received::Lobby | Received::CampaignPage => {
+                            *attempt = 0;
+                        }
                         Received::Message => {}
                         // Another build's server, or a frame we can't parse
                         // from a server that IS talking to us: a wire-format

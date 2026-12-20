@@ -1,6 +1,6 @@
-//! Start, at the end of the seating: the creator's button, the line every
-//! other member sees in its place, and the one-off strip a member present at
-//! Start sees on the board.
+//! Start, on the campaign page: the creator's button naming the next
+//! scenario, the line every other member sees in its place, and the one-off
+//! strip a member on the page at Start sees on the board.
 
 use game_core::engine::EngineOutcome;
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
@@ -8,67 +8,69 @@ use game_core::test_support;
 use leptos::prelude::*;
 use leptos::task;
 use protocol::{AccountId, Assignment, ClientMessage, LogPosition, ServerMessage};
-use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::store::{self, ClientState, Screen};
-use web_sys::HtmlButtonElement;
 
-use super::{click, mount_lobby, sent, tals_lobby_with_picks, texts, DAISY, ROLAND, SAM};
+use super::{mount_page, tals_page_with};
 use crate::common::{self, YOU};
+use crate::lobby::{click, mount_lobby, sent, tals_lobby_with_picks, texts, DAISY, ROLAND, SAM};
+
+/// Sam's Daisy, then Tal's Roland: Daisy leads.
+const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
 
 #[wasm_bindgen_test]
-async fn the_creator_starts_the_game_with_start() {
-    let picks = [(DAISY, SAM), (ROLAND, YOU)];
-    let mut handle = mount_lobby(tals_lobby_with_picks(&picks), YOU, false).await;
+async fn the_page_names_the_next_scenario_and_the_creator_starts_it() {
+    let mut handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
 
     assert_eq!(
-        texts(&handle, ".lobby button.start"),
-        ["Starts with 2 investigators. The roster can't change after."]
+        texts(&handle, ".campaign-page .next-scenario"),
+        ["Next: The Gathering"]
     );
-    assert!(texts(&handle, ".lobby .waiting").is_empty());
+    assert_eq!(
+        texts(&handle, ".campaign-page button.start"),
+        ["Start The Gathering"]
+    );
+    assert!(texts(&handle, ".campaign-page .waiting").is_empty());
 
-    click(&handle, ".lobby button.start");
+    click(&handle, ".campaign-page button.start");
     task::tick().await;
     assert!(matches!(sent(&mut handle), ClientMessage::Start));
 }
 
 #[wasm_bindgen_test]
-async fn start_with_one_pick_names_one_investigator() {
-    let handle = mount_lobby(tals_lobby_with_picks(&[(ROLAND, YOU)]), YOU, false).await;
+async fn every_other_member_sees_whom_the_page_waits_on() {
+    let handle = mount_page(tals_page_with(&PICKS), SAM, false).await;
 
     assert_eq!(
-        texts(&handle, ".lobby button.start"),
-        ["Starts with 1 investigator. The roster can't change after."]
+        texts(&handle, ".campaign-page .next-scenario"),
+        ["Next: The Gathering"]
     );
-}
-
-#[wasm_bindgen_test]
-async fn start_is_unavailable_until_there_is_a_pick() {
-    let handle = mount_lobby(tals_lobby_with_picks(&[]), YOU, false).await;
-
-    let start = common::one(&handle.root, ".lobby button.start")
-        .dyn_into::<HtmlButtonElement>()
-        .expect("a button");
-    assert!(start.disabled(), "an empty game can't start");
     assert_eq!(
-        texts(&handle, ".lobby .control-reason"),
-        ["Nobody has taken an investigator yet."]
-    );
-}
-
-#[wasm_bindgen_test]
-async fn every_other_member_sees_whom_the_lobby_waits_on() {
-    let picks = [(DAISY, SAM)];
-    let handle = mount_lobby(tals_lobby_with_picks(&picks), SAM, false).await;
-
-    assert_eq!(
-        texts(&handle, ".lobby .waiting"),
+        texts(&handle, ".campaign-page .waiting"),
         ["Waiting for Tal to start"]
     );
-    assert!(texts(&handle, ".lobby button.start").is_empty());
-    assert!(
-        texts(&handle, ".lobby .control-reason").is_empty(),
-        "Start isn't Sam's, so nothing says why it can't be pressed"
+    assert!(texts(&handle, ".campaign-page button.start").is_empty());
+}
+
+#[wasm_bindgen_test]
+async fn begin_campaign_moves_a_member_in_the_lobby_to_the_campaign_page() {
+    let handle = mount_lobby(tals_lobby_with_picks(&PICKS), SAM, false).await;
+
+    common::arrives(
+        &handle,
+        ServerMessage::CampaignPage {
+            build: protocol::build_id().to_string(),
+            you: SAM,
+            view: tals_page_with(&PICKS),
+            joined: false,
+        },
+    )
+    .await;
+
+    assert!(texts(&handle, ".lobby").is_empty(), "the lobby is gone");
+    assert_eq!(
+        texts(&handle, ".campaign-page .waiting"),
+        ["Waiting for Tal to start"]
     );
 }
 
@@ -107,8 +109,7 @@ fn hello_after_start(you: AccountId) -> String {
 
 #[wasm_bindgen_test]
 async fn a_member_at_start_sees_the_board_with_the_roster_and_its_lead() {
-    let picks = [(DAISY, SAM), (ROLAND, YOU)];
-    let handle = mount_lobby(tals_lobby_with_picks(&picks), YOU, false).await;
+    let handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
 
     handle
         .store
@@ -116,7 +117,10 @@ async fn a_member_at_start_sees_the_board_with_the_roster_and_its_lead() {
     task::tick().await;
 
     assert_eq!(handle.store.with_untracked(|s| s.screen), Screen::Board);
-    assert!(texts(&handle, ".lobby").is_empty(), "the lobby is gone");
+    assert!(
+        texts(&handle, ".campaign-page").is_empty(),
+        "the campaign page is gone"
+    );
     assert_eq!(
         texts(&handle, ".start-strip .strip-entry"),
         ["Daisy Walker (Sam) ★", "Roland Banks (Tal)"],

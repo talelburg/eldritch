@@ -9,6 +9,7 @@ pub mod assigned_harm;
 pub mod badge;
 pub mod board;
 pub mod board_menu;
+pub mod campaign_page;
 pub mod card;
 pub mod card_image;
 pub mod card_modal;

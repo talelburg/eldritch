@@ -10,6 +10,8 @@ use protocol::LogPosition;
 
 use crate::assign_layout::AssignLayout;
 use crate::board::BoardView;
+#[cfg(target_arch = "wasm32")]
+use crate::campaign_page::CampaignPageScreen;
 use crate::card_modal::CardModalView;
 use crate::decision::{self, DecisionLive, DecisionView};
 #[cfg(target_arch = "wasm32")]
@@ -245,8 +247,8 @@ fn BoardOverlays() -> impl IntoView {
     }
 }
 
-/// The banner that says why the lobby or the board is locked. It sits outside
-/// the wrapper of either, and renders only while there is a
+/// The banner that says why the lobby, the campaign page or the board is
+/// locked. It sits outside the wrapper of each, and renders only while there is a
 /// [`lock_banner`](crate::store::ClientState::lock_banner).
 #[component]
 fn LockBanner() -> impl IntoView {
@@ -259,15 +261,17 @@ fn LockBanner() -> impl IntoView {
 }
 
 /// The screens that take input while the board is locked: the home page, the
-/// lobby, the sign-in screen, the unresumable-game overlay and the
-/// version-mismatch overlay. All of them sit outside the lockout wrapper, and
-/// the lobby locks itself while the connection is down.
+/// lobby, the campaign page, the sign-in screen, the unresumable-game overlay
+/// and the version-mismatch overlay. All of them sit outside the lockout
+/// wrapper, and the lobby and the campaign page lock themselves while the
+/// connection is down.
 ///
 /// The toast sits among them too, so it shows over the screen it is about: a
-/// lobby whose command was refused, or a page whose New campaign or delete
+/// lobby or campaign page whose command was refused, or a page whose New
+/// campaign or delete
 /// failed. It is not a screen: it takes no input.
 ///
-/// The home page and the lobby only render pre-game. The sign-in screen covers
+/// The home page, the lobby and the campaign page only render pre-game. The sign-in screen covers
 /// whichever screen is up, since nothing behind it answers while signed out.
 /// The unresumable overlay is terminal and covers the screen it can't resume.
 /// The toast stacks above both, so a failed New campaign on the unresumable
@@ -282,6 +286,7 @@ fn Screens() -> impl IntoView {
             { view! {
                 <HomeView/>
                 <LobbyScreen/>
+                <CampaignPageScreen/>
                 <Toast/>
                 <DeleteDialog/>
                 <SignInView/>

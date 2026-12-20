@@ -1,5 +1,6 @@
-//! The creator's controls on the seating: ◀ ▶ to move a pick along it and ★
-//! to make a pick the lead. Every other member sees the seating without them.
+//! The campaign page's seating: a numbered position per investigator in
+//! clockwise order, each with its holder, the ★ on the lead, and for the
+//! creator ◀ ▶ to move an investigator along it and ★ to choose the lead.
 
 use protocol::lobby::Direction;
 use protocol::{AccountId, ClientMessage};
@@ -7,8 +8,9 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::HtmlButtonElement;
 
-use super::{click, mount_lobby, sent, tals_lobby_with_picks, DAISY, ROLAND, SAM};
+use super::{mount_page, tals_page_with};
 use crate::common::{BoardHandle, YOU};
+use crate::lobby::{click, sent, texts, DAISY, ROLAND, SAM};
 
 /// Sam's Daisy, then Tal's Roland: Daisy leads.
 const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
@@ -27,8 +29,35 @@ fn disabled(handle: &BoardHandle, sel: &str) -> Vec<bool> {
 }
 
 #[wasm_bindgen_test]
-async fn the_creator_gets_move_and_lead_controls_on_each_pick() {
-    let handle = mount_lobby(tals_lobby_with_picks(&PICKS), YOU, false).await;
+async fn the_seating_numbers_each_investigator_in_order_with_their_holder() {
+    let handle = mount_page(tals_page_with(&PICKS), SAM, false).await;
+
+    assert_eq!(
+        texts(&handle, ".campaign-page .seating-position .position-number"),
+        ["1", "2"],
+        "a position per investigator, and no empty ones"
+    );
+    assert_eq!(
+        texts(&handle, ".campaign-page .seating-position .position-pick"),
+        ["Daisy Walker (Sam)", "Roland Banks (Tal)"]
+    );
+}
+
+#[wasm_bindgen_test]
+async fn the_lead_wears_the_star() {
+    let handle = mount_page(tals_page_with(&PICKS), SAM, false).await;
+
+    assert_eq!(
+        texts(&handle, ".seating-position.lead .position-pick"),
+        ["Daisy Walker (Sam)"],
+        "the first taken leads"
+    );
+    assert_eq!(texts(&handle, ".seating-position .lead-star"), ["★"]);
+}
+
+#[wasm_bindgen_test]
+async fn the_creator_gets_move_and_lead_controls_on_each_investigator() {
+    let handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
 
     assert_eq!(
         disabled(&handle, ".seating-position button.move-earlier"),
@@ -38,7 +67,7 @@ async fn the_creator_gets_move_and_lead_controls_on_each_pick() {
     assert_eq!(
         disabled(&handle, ".seating-position button.move-later"),
         [false, true],
-        "the last pick has nowhere later to go"
+        "the last investigator has nowhere later to go"
     );
     let daisys_earlier = handle
         .root
@@ -59,7 +88,7 @@ async fn the_creator_gets_move_and_lead_controls_on_each_pick() {
 
 #[wasm_bindgen_test]
 async fn a_member_who_is_not_the_creator_sees_no_controls() {
-    let handle = mount_lobby(tals_lobby_with_picks(&PICKS), SAM, false).await;
+    let handle = mount_page(tals_page_with(&PICKS), SAM, false).await;
 
     for sel in [
         ".seating-position button.move-earlier",
@@ -72,7 +101,7 @@ async fn a_member_who_is_not_the_creator_sees_no_controls() {
 
 #[wasm_bindgen_test]
 async fn moving_roland_earlier_sends_the_move() {
-    let mut handle = mount_lobby(tals_lobby_with_picks(&PICKS), YOU, false).await;
+    let mut handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
 
     click(
         &handle,
@@ -93,7 +122,7 @@ async fn moving_roland_earlier_sends_the_move() {
 
 #[wasm_bindgen_test]
 async fn starring_roland_sends_the_lead() {
-    let mut handle = mount_lobby(tals_lobby_with_picks(&PICKS), YOU, false).await;
+    let mut handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
 
     click(&handle, ".seating-position button.set-lead");
 
