@@ -19,10 +19,12 @@ fn elimination_step1_removes_controlled_and_owned_cards() {
         .build();
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        id,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: id,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     let after = &state.investigators[&id];
@@ -57,10 +59,12 @@ fn elimination_step2_places_clues_at_location_and_zeroes_resources() {
         .build();
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        id,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: id,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert_eq!(
@@ -96,10 +100,12 @@ fn elimination_step3_disengages_then_reengages_ready_enemy_onto_survivor() {
         .build();
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        dead,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: dead,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert_event!(events, Event::EnemyDisengaged { enemy, investigator }
@@ -133,10 +139,12 @@ fn elimination_step3_solo_defeat_leaves_enemy_unengaged() {
         .build();
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        dead,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: dead,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert_event!(events, Event::EnemyDisengaged { enemy, investigator }
@@ -235,10 +243,12 @@ fn last_investigator_defeated_latches_lost_resolution() {
     let mut events = Vec::new();
 
     // Defeat the only investigator by horror through the standard defeat path.
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        inv,
-        EliminationCause::Horror,
+        &[InvestigatorElimination {
+            investigator: inv,
+            cause: EliminationCause::Horror,
+        }],
     );
 
     assert_event!(events, Event::AllInvestigatorsEliminated);
@@ -269,10 +279,12 @@ fn elimination_runs_on_horror_defeat_too() {
         .build();
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        dead,
-        EliminationCause::Horror,
+        &[InvestigatorElimination {
+            investigator: dead,
+            cause: EliminationCause::Horror,
+        }],
     );
 
     assert_eq!(state.investigators[&dead].status, Status::Defeated);
@@ -302,10 +314,12 @@ fn elimination_step3_exhausted_engaged_enemy_disengages_but_does_not_reengage() 
         .build();
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        dead,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: dead,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert_event!(events, Event::EnemyDisengaged { enemy, investigator }
@@ -327,10 +341,12 @@ fn elimination_without_location_skips_clue_placement_and_does_not_panic() {
         .build();
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        id,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: id,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert_eq!(
@@ -360,10 +376,12 @@ fn elimination_discards_an_encounter_owned_threat_card_at_step_four() {
     );
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        id,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: id,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert!(

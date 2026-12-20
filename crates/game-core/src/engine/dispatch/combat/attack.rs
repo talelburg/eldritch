@@ -64,7 +64,7 @@ pub(in crate::engine::dispatch) fn drive_retaliate(
 /// list in [`EnemyId`] order (`BTreeMap` iteration is sorted), then
 /// delegate to [`drive_attack_loop`] — which owns the per-attacker
 /// steps (early-break-on-defeat,
-/// [`place_assignment`](crate::engine::dispatch::combat::harm::place_assignment),
+/// [`place_deal`](crate::engine::dispatch::combat::harm::place_deal),
 /// exhaust) and the soak-window suspend/resume contract.
 ///
 /// **Attack order:** player-chosen. With 2+ ready engaged enemies
@@ -388,11 +388,11 @@ pub(in crate::engine::dispatch) fn order_pick_request(
 ///
 /// - **The attacked investigator is no longer [`Status::Active`]** (defeated by
 ///   an earlier attack in the same loop) — the remaining attackers do not attack
-///   and do not exhaust, per Rules Reference p.10 Elimination step 3 (*"All
-///   enemies engaged with that player are placed at the location … unengaged"*)
-///   and p.25 (*"Each ready, engaged enemy makes an attack"* — a disengaged enemy
-///   is not "engaged"). `apply_investigator_elimination` also clears
-///   `engaged_with`, so this is the simpler local form of a condition that holds
+///   and do not exhaust. `glossary/Elimination.md` step 3 disengages them (*"All
+///   enemies engaged with that player are placed at the location … unengaged"*),
+///   and only *"Each ready, engaged enemy makes an attack"*
+///   (`Appendix_II_Timing_and_Gameplay.md` step 3.3).
+///   `elimination::eliminate` also clears `engaged_with`, so this is the simpler local form of a condition that holds
 ///   anyway.
 /// - **A waiting attacker can no longer attack** — a reaction or forced ability
 ///   that resolved during an earlier attack defeated, disengaged or exhausted

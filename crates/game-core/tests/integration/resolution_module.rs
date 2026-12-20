@@ -85,7 +85,7 @@ const DEFEAT_THEN_DRAW: &str = "_rm:defeat-then-draw";
 /// Defeats [`OTHER`], then has [`THIRD`] draw [`LETHAL_TREACHERY`], whose
 /// Revelation is an effect inside this one.
 fn defeat_then_draw(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    cx.defeat_investigator(OTHER);
+    cx.defeat_investigators([OTHER]);
     cx.resolve_encounter_card(THIRD, LETHAL_TREACHERY)
 }
 

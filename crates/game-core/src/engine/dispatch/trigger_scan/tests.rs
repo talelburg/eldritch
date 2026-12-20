@@ -1,5 +1,6 @@
 use super::*;
-use crate::state::{Assignment, CardInstanceId, EnemyId, LocationId};
+use crate::state::{Assignment, CardInstanceId, DefeatedEnemy, Defeats, EnemyId, LocationId};
+use crate::test_support;
 
 fn enemy_attacks(inv: InvestigatorId) -> TimingEvent {
     TimingEvent::EnemyAttacks {
@@ -90,9 +91,11 @@ fn assignment_damaging(inst: CardInstanceId) -> Assignment {
 fn soak_event_matches_only_the_self_soak_pattern() {
     let controller = InvestigatorId(1);
     let soak = TimingEvent::DamageDealt {
-        source: DamageSource::EnemyAttack { enemy: EnemyId(1) },
-        investigator: controller,
-        assignment: assignment_damaging(CardInstanceId(7)),
+        deal: test_support::deal_to_one(
+            DamageSource::EnemyAttack { enemy: EnemyId(1) },
+            controller,
+            assignment_damaging(CardInstanceId(7)),
+        ),
     };
     // The soak-self pattern matches the soak event.
     assert!(trigger_matches(
@@ -111,9 +114,11 @@ fn soak_event_matches_only_the_self_soak_pattern() {
         },
     ] {
         let other_harm = TimingEvent::DamageDealt {
-            source,
-            investigator: controller,
-            assignment: assignment_damaging(CardInstanceId(7)),
+            deal: test_support::deal_to_one(
+                source,
+                controller,
+                assignment_damaging(CardInstanceId(7)),
+            ),
         };
         assert!(
             !trigger_matches(
@@ -136,9 +141,14 @@ fn soak_event_matches_only_the_self_soak_pattern() {
     // The soak pattern must NOT match a different event (guards the
     // arm ordering — the `=> true` arm is scoped to the soak event).
     let defeat = TimingEvent::EnemyDefeated {
-        enemy: EnemyId(1),
-        by: Some(controller),
-        code: CardCode::new("01000"),
+        defeats: Defeats {
+            enemies: vec![DefeatedEnemy {
+                enemy: EnemyId(1),
+                code: CardCode::new("01000"),
+            }],
+            by: Some(controller),
+            ..Defeats::default()
+        },
     };
     assert!(!trigger_matches(
         &defeat,

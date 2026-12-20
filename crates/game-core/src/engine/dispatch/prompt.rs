@@ -22,9 +22,9 @@
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::actions::take;
 use crate::engine::dispatch::{
-    advance_reverse, cards, choice, clue_allocation, combat, cursor, encounter, engagement,
-    forced_triggers, hand_discard_cost, hunters, phases, reaction_windows, scenario_setup,
-    skill_test, slots,
+    advance_reverse, cards, choice, clue_allocation, combat, cursor, encounter, ending_choice,
+    engagement, forced_triggers, hand_discard_cost, hunters, phases, reaction_windows,
+    scenario_setup, skill_test, slots,
 };
 use crate::engine::enumerate;
 use crate::engine::outcome::{
@@ -137,6 +137,10 @@ fn table(
         Continuation::AdvanceReverse(advance) => {
             advance_reverse::ack_request(advance).map(|request| (request, lead(state)))
         }
+        // Which ending a table that is out takes: a group decision.
+        Continuation::TimingPoint(point) => {
+            ending_choice::request(point).map(|request| (request, lead(state)))
+        }
         Continuation::AcknowledgeForced(acknowledge) => Some((
             forced_triggers::acknowledge_request(cards, acknowledge),
             Responder::Investigator(acknowledge.candidate.controller),
@@ -244,11 +248,15 @@ fn table(
             )),
             AttackLoopStage::Attacking => None,
         },
-        Continuation::DealDamage(deal @ DealDamageFrame { step, .. }) => match step {
-            DealDamageStep::Distribute { .. } => Some((
-                combat::distribution_request(state, cards, deal),
-                Responder::Investigator(deal.investigator),
-            )),
+        Continuation::DealDamage(frame @ DealDamageFrame { step, .. }) => match step {
+            DealDamageStep::Distribute { to_assign } => {
+                to_assign.first().map(|&(investigator, asked)| {
+                    (
+                        combat::distribution_request(state, cards, frame, investigator, asked),
+                        Responder::Investigator(investigator),
+                    )
+                })
+            }
             DealDamageStep::Announce | DealDamageStep::Finish => None,
         },
         // An effect's choice is its controller's; a search's choice, the
@@ -266,7 +274,6 @@ fn table(
         }),
         Continuation::Effect(EffectFrame::Seq { .. } | EffectFrame::ForEach { .. })
         | Continuation::EmitEvent(_)
-        | Continuation::TimingPoint(_)
         | Continuation::PlayerDraw(_)
         | Continuation::EncounterCard(_)
         | Continuation::PlayFromHand(_)
@@ -285,9 +292,9 @@ fn table(
 
 /// The lead now, answering a group decision.
 ///
-/// Some group decisions still run after the scenario ends: an advance's
-/// acknowledge and a forced run are part of the ending's resolution, and can
-/// surface once every investigator is eliminated. Nobody is Active then, and
+/// Some group decisions still run once every investigator is eliminated: how
+/// the scenario ends, and an advance's acknowledge and a forced run, which are
+/// part of the ending's resolution. Nobody is Active then, and
 /// whoever led last answers ([`cursor::the_lead_or_last`]).
 ///
 /// # Panics

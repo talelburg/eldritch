@@ -20,11 +20,11 @@ The matcher is split by what it reads. `trigger_matches` reads only the event, t
 A forced hit is one candidate, and it is not filtered by reachability. ADR 0010: *"a forced ability is not restricted to the sources its controller could legally use"*. Its controller is:
 
 - a **controlled** card → its controller;
-- the current **act** or **agenda** → the lead ([ADR 0019](0019-every-prompt-names-who-answers-it.md));
+- the current **act** or **agenda** → the lead, or whoever led last if nobody is left and the scenario has not ended ([ADR 0019](0019-every-prompt-names-who-answers-it.md));
 - any other **uncontrolled** card — a location, an enemy, an attachment on either → the condition's **subject**, falling back to the lead when there is none;
 - a card in **hand** → the investigator holding it.
 
-The subject is `TimingEvent::subject`, another exhaustive match: the investigator who entered, left, was attacked, tested, discovered, was dealt harm, ended their turn or was eliminated, and `by` for an enemy defeat. Phase boundaries, advances and the round's and game's end have none. The rule reproduces every binding the per-point arms made. It also reaches cards they never did: a location's *"after an enemy is defeated"* binds the investigator who defeated it.
+The subject is `TimingEvent::subject`, another exhaustive match: the investigator who entered, left, was attacked, tested, discovered, was dealt harm, ended their turn or was eliminated, and `by` for an enemy defeat. Phase boundaries, advances and the round's and game's end have none, and neither does a deal of harm that hits several investigators or only enemies ([ADR 0009](0009-damage-is-assigned-then-placed.md)). The rule reproduces every binding the per-point arms made. It also reaches cards they never did: a location's *"after an enemy is defeated"* binds the investigator who defeated it.
 
 ## Reactions are filtered by reachability; forced abilities are not
 
@@ -38,6 +38,8 @@ The two kinds share the walk and the matcher, and differ only in how a hit becom
 - a Fast event in hand, or on top of a discard pile a permission lets its owner play from → that investigator, gated as a play. Whether the card may be played from where it is (the zone check `legality::play_source_available`) stays with the play paths, as ADR 0017 keeps a play's source zone there.
 
 Before this, the reaction scans reached only the investigators' controlled cards and the act and agenda, so a reaction on a location or an encounter card at your location was never offered. That contradicted ADR 0010's list of sources.
+
+**A condition met several times at once is one candidate for each time.** One moment can defeat several enemies, and `glossary/Ability.md` allows an ability *"only once each time the specified condition on the ability is met"*, so each kind's hit is minted once for each defeated enemy its pattern admits. Candidates alike but for the enemy, and those of two copies of a card in hand, are one option on the prompt: a player can't tell them apart, and neither could a replay ([ADR 0022](0022-a-stored-game-is-its-inputs-and-a-checked-log.md)).
 
 **A forced ability is one candidate whatever reaches it.** ADR 0010: *"a forced ability is not restricted to the sources its controller could legally use"*. Silver Twilight Acolyte 01102 places its doom whether or not the investigator it attacked could use the enemy. Filtering forced hits by reachability would make whether a card's forced text happens depend on where the investigators stand.
 
@@ -63,4 +65,4 @@ Each caller filters the walk to what it needs:
 
 ---
 
-*Folded: #975, #983, #1046, #1112, #1151, #1186.*
+*Folded: #975, #983, #1046, #1112, #1151, #1186, #1708, #1709, #1711.*

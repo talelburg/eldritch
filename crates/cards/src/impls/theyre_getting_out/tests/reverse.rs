@@ -1,14 +1,31 @@
 use super::*;
 use crate::TEST_REGISTRY;
 
-/// Run the act-3 body for `investigator`, bound the way the reverse's
-/// `ForEach` binds it, assert it finished, and return its events.
-fn run_body_for(state: &mut GameState, investigator: InvestigatorId) -> Vec<Event> {
-    let mut ctx = EvalContext::for_controller(InvestigatorId(1));
-    ctx.set_each(EachBinding::Investigator(investigator));
-    let (out, events) = test_support::run_native(state, &TEST_REGISTRY, defeated_with_trauma, &ctx);
+/// Run the act-3 branch, assert it finished, and return its events.
+fn run_act_three(state: &mut GameState) -> Vec<Event> {
+    let (out, events) = test_support::run_native(
+        state,
+        &TEST_REGISTRY,
+        defeated_with_trauma,
+        &EvalContext::for_controller(InvestigatorId(1)),
+    );
     assert_eq!(out, EngineOutcome::Done);
     events
+}
+
+/// The investigators given 1 physical trauma, in the order the events landed.
+fn trauma_order(events: &[Event]) -> Vec<InvestigatorId> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::TraumaSuffered {
+                investigator,
+                kind: TraumaKind::Physical,
+                amount: 1,
+            } => Some(*investigator),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The investigators announced defeated, in the order the events landed.
@@ -48,52 +65,46 @@ fn the_act_three_predicate_reads_the_zero_based_cursor() {
     }
 }
 
-/// The act-3 body, for the investigator it runs for: defeated by a card
-/// ability, announcing 1 physical trauma, and nobody else touched. The walk
-/// over the table — player order, the resigned seat skipped, and the
-/// no-resolution ending — is pinned end to end in
+/// *"Each investigator that has not resigned is defeated and suffers 1 physical
+/// trauma."* Everyone is defeated, by a card ability, before anyone suffers the
+/// trauma. The no-resolution ending is pinned end to end in
 /// `tests/integration/theyre_getting_out.rs`.
 #[test]
-fn the_act_three_body_defeats_its_investigator_with_one_physical_trauma() {
+fn the_act_three_branch_defeats_everyone_and_then_gives_each_one_trauma() {
     let (a, b) = (InvestigatorId(1), InvestigatorId(2));
     let mut state = two_investigators();
 
-    let events = run_body_for(&mut state, b);
+    let events = run_act_three(&mut state);
 
-    assert_eq!(
-        state.investigators[&b].status,
-        Status::Defeated,
-        "defeated by a card ability — neither killed nor driven insane",
-    );
-    assert_eq!(state.investigators[&a].status, Status::Active);
-    assert_eq!(defeat_order(&events), vec![b]);
-    assert!(
-        events.iter().any(|e| matches!(e, Event::TraumaSuffered {
-            investigator, kind, amount
-        } if *investigator == b
-            && *kind == TraumaKind::Physical
-            && *amount == 1)),
-        "the defeated investigator suffers 1 physical trauma",
-    );
+    for id in [a, b] {
+        assert_eq!(
+            state.investigators[&id].status,
+            Status::Defeated,
+            "defeated by a card ability — neither killed nor driven insane",
+        );
+    }
+    assert_eq!(defeat_order(&events), vec![a, b]);
+    assert_eq!(trauma_order(&events), vec![a, b]);
+    let last_defeat = events
+        .iter()
+        .rposition(|e| matches!(e, Event::InvestigatorEliminated { .. }));
+    let first_trauma = events
+        .iter()
+        .position(|e| matches!(e, Event::TraumaSuffered { .. }));
+    assert!(last_defeat < first_trauma, "{events:?}");
 }
 
-/// *"Each investigator that has not resigned"* — run for a resigned
-/// investigator, the body leaves them alone and announces no trauma.
+/// *"Each investigator that has not resigned"*: one who has is left alone, and
+/// suffers no trauma.
 #[test]
 fn an_investigator_who_has_resigned_is_left_alone() {
-    let a = InvestigatorId(1);
+    let (a, b) = (InvestigatorId(1), InvestigatorId(2));
     let mut state = two_investigators();
     state.investigators.get_mut(&a).expect("seated").status = Status::Resigned;
 
-    let events = run_body_for(&mut state, a);
+    let events = run_act_three(&mut state);
 
     assert_eq!(state.investigators[&a].status, Status::Resigned);
-    assert!(defeat_order(&events).is_empty());
-    assert!(
-        !events.iter().any(|e| matches!(
-            e,
-            Event::TraumaSuffered { investigator, .. } if *investigator == a
-        )),
-        "no trauma announced for an investigator this card never defeated",
-    );
+    assert_eq!(defeat_order(&events), vec![b]);
+    assert_eq!(trauma_order(&events), vec![b]);
 }

@@ -167,5 +167,6 @@ mod weapon_38_special;
 mod weapon_machete;
 mod wendy_adams;
 mod wendys_amulet;
+mod when_defeated;
 mod window_revalidation;
 mod zero_action_ability_sources;

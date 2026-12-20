@@ -24,7 +24,7 @@ use crate::engine::dispatch::{
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::native_op::NativeOp;
 use crate::engine::native_tail::StackMark;
-use crate::engine::outcome::EngineOutcome;
+use crate::engine::outcome::{EngineOutcome, HarmAmount};
 use crate::engine::Cx;
 use crate::event::TraumaKind;
 use crate::state::{
@@ -98,16 +98,16 @@ pub struct CardNative<'a> {
 /// # An effect resolves in the order it is written
 ///
 /// Some exits leave work pending: [`deal_harm`](Self::deal_harm) pushes the
-/// deal and returns before the harm lands, and a move, an encounter card's
-/// resolution, a spawned enemy's engagement tie or an elimination does the
-/// same. From the first such exit on, every exit called is **deferred**: held
+/// deal and returns before the harm lands, and an enemy's defeat, a move, an
+/// encounter card's resolution, a spawned enemy's engagement tie or an
+/// elimination does the same. From the first such exit on, every exit called is **deferred**: held
 /// as an op on a tail frame beneath the pending work, and run in call order once
 /// that work has resolved. A deferred exit returns `Done`, meaning queued (ADR
 /// 0003); if its op is `Rejected` when it runs, the whole apply is rejected and
 /// rolls back.
 ///
 /// An exit that only queues the timing cells of a change it has already made
-/// (an enemy defeat's `EnemyDefeated`) leaves nothing of the effect pending, so
+/// (a spawned enemy's `EnemyEnteredPlay`) leaves nothing of the effect pending, so
 /// the exits after it still run at once.
 ///
 /// After a deferral the board is no longer the one that will be, so a
@@ -184,6 +184,36 @@ impl<'a> NativeCx<'a> {
             }
             Err(rejected) => rejected,
         }
+    }
+
+    /// Deal harm to several investigators and enemies at one moment, credited to
+    /// the native's controller, who defeats any enemy it defeats: each
+    /// investigator the damage and horror they are listed with, each enemy the
+    /// damage.
+    ///
+    /// This is one deal, where a [`deal_harm`](ExitCx::deal_harm) for each would
+    /// be several. The investigators assign in player order, whatever order they
+    /// are listed in, and once all have, everything is placed at once, on
+    /// investigators and enemies alike, before anyone is defeated
+    /// (`glossary/Priority_of_Simultaneous_Resolution.md`).
+    ///
+    /// Like `deal_harm`, the deal is left pending, so every exit called after
+    /// this one waits until it has resolved (ADR 0020). A deal of nothing to
+    /// anyone leaves nothing pending.
+    #[must_use = "deal_harm_to_each may be Rejected: propagate an outcome that is not Done"]
+    pub fn deal_harm_to_each(
+        &mut self,
+        investigators: Vec<(InvestigatorId, HarmAmount)>,
+        enemies: Vec<(EnemyId, u8)>,
+    ) -> EngineOutcome {
+        let by = self.kind.eval_ctx.controller;
+        let origin = self.origin.clone();
+        self.run_op(NativeOp::DealHarmToEach {
+            investigators,
+            enemies,
+            by,
+            origin,
+        })
     }
 }
 
@@ -312,8 +342,9 @@ impl<'a, K> ExitCx<'a, K> {
 
     // --- Harm and defeat ---
 
-    /// Deal `damage` + `horror` to `investigator`: the one way a native deals
-    /// harm to an investigator. It is dealt the way an enemy attack's is — the
+    /// Deal `damage` + `horror` to `investigator`: how a native deals harm to
+    /// one investigator. Harm that hits several at one moment is
+    /// [`deal_harm_to_each`](NativeCx::deal_harm_to_each)'s. It is dealt the way an enemy attack's is — the
     /// player is offered the soak, and `DamageDealt` is announced with
     /// `DamagePlaced` nested in its resolve step — so nothing is placed when
     /// this returns.
@@ -342,10 +373,17 @@ impl<'a, K> ExitCx<'a, K> {
         })
     }
 
-    /// Defeat `investigator` by a card ability and run elimination. A no-op
-    /// for an investigator who is not active.
-    pub fn defeat_investigator(&mut self, investigator: InvestigatorId) {
-        self.run_op(NativeOp::DefeatInvestigator { investigator });
+    /// Defeat `investigators` together by a card ability, and run their
+    /// eliminations in player order. It leaves alone one who is not active, so a
+    /// card printing *"each investigator that has not resigned"* needs no
+    /// filter. Such a defeat gives no trauma of its own.
+    pub fn defeat_investigators(
+        &mut self,
+        investigators: impl IntoIterator<Item = InvestigatorId>,
+    ) {
+        self.run_op(NativeOp::DefeatInvestigators {
+            investigators: investigators.into_iter().collect(),
+        });
     }
 
     /// `investigator` suffers `amount` trauma of `kind`, even once eliminated.
@@ -366,6 +404,10 @@ impl<'a, K> ExitCx<'a, K> {
 
     /// Deal `amount` damage to `enemy`, defeating it if that is lethal. `by`
     /// names the investigator dealing it, if any.
+    ///
+    /// The defeat is left pending: the enemy leaves play only once its *"when …
+    /// is defeated"* abilities have resolved, and every exit called after this
+    /// one waits for that (ADR 0020).
     pub fn deal_damage_to_enemy(&mut self, enemy: EnemyId, amount: u8, by: Option<InvestigatorId>) {
         self.run_op(NativeOp::DealDamageToEnemy { enemy, amount, by });
     }

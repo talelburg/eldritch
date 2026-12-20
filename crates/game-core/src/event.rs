@@ -619,9 +619,10 @@ pub enum Event {
     /// players, the scenario ends."* — so this fires just as well for a
     /// scenario nobody was defeated in, every investigator having walked out
     /// through a Resign ability (`glossary/Resign.md`: an investigator who
-    /// resigns *"is not considered to have been defeated"*). The emitter latches
-    /// the scenario's no-resolution ending beside it; nothing reads the event
-    /// itself.
+    /// resigns *"is not considered to have been defeated"*). The
+    /// scenario's no-resolution ending comes with it, unless an enemy's defeat is
+    /// pending: then the ending waits for that defeat, whose objective may reach a
+    /// resolution point instead. Nothing reads the event itself.
     ///
     /// [`InvestigatorEliminated`]: Event::InvestigatorEliminated
     AllInvestigatorsEliminated,

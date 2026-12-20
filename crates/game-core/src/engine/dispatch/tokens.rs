@@ -13,10 +13,10 @@
 use card_dsl::card_data::CardKind;
 
 use crate::engine::board::{find_instance, find_instance_mut, Placement};
-use crate::engine::dispatch::{combat, elimination};
+use crate::engine::dispatch::{combat, defeat};
 use crate::engine::Cx;
 use crate::event::Event;
-use crate::state::{CardInstanceId, EliminationCause};
+use crate::state::{CardInstanceId, Defeats, EliminationCause, InvestigatorElimination};
 
 /// Why [`NativeCx::move_horror`](crate::engine::NativeCx::move_horror) moved
 /// nothing. In every case nothing changed and no event was emitted.
@@ -47,7 +47,7 @@ pub enum MoveHorrorError {
 /// eliminated with [`EliminationCause::Horror`] (`combat::sanity_reached`, so
 /// an investigator no longer active is not defeated again), and an asset
 /// reaching its sanity *"is defeated and placed on its owner's discard pile"*
-/// (`combat::defeat_asset`). The Necronomicon 01009, the one corpus caller,
+/// ([`defeat::defeat_together`]). The Necronomicon 01009, the one corpus caller,
 /// only ever moves onto Daisy Walker's investigator card; the asset branch is
 /// the rule for a general exit, not a card's need.
 ///
@@ -98,13 +98,28 @@ pub(in crate::engine) fn move_horror(
 
     if let Placement::InvestigatorCard(id) = placement {
         if combat::sanity_reached(&cx.state.investigators[&id], cx.cards) {
-            elimination::apply_investigator_elimination(cx, id, EliminationCause::Horror);
+            defeat::defeat_together(
+                cx,
+                Defeats {
+                    investigators: vec![InvestigatorElimination {
+                        investigator: id,
+                        cause: EliminationCause::Horror,
+                    }],
+                    ..Defeats::default()
+                },
+            );
         }
     } else {
         let defeated = find_instance(cx.state, to)
             .is_some_and(|(dest, _)| combat::asset_overflowed(cx.cards, dest));
         if defeated {
-            combat::defeat_asset(cx, to);
+            defeat::defeat_together(
+                cx,
+                Defeats {
+                    assets: vec![to],
+                    ..Defeats::default()
+                },
+            );
         }
     }
     Ok(())

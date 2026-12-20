@@ -329,18 +329,21 @@ fn resolution_options_anchor_by_candidate_source() {
             controller: InvestigatorId(1),
             address: AbilityAddress::Printed(0),
             source: CandidateSource::Ability(AbilitySource::InPlay(CardInstanceId(9))),
+            defeated_enemy: None,
         },
         ResolutionCandidate {
             code: CardCode::new("01022"),
             controller: InvestigatorId(1),
             address: AbilityAddress::Printed(0),
             source: CandidateSource::Hand,
+            defeated_enemy: None,
         },
         ResolutionCandidate {
             code: CardCode::new("01109"),
             controller: InvestigatorId(1),
             address: AbilityAddress::Printed(0),
             source: CandidateSource::Ability(AbilitySource::Act),
+            defeated_enemy: None,
         },
     ];
     let state = GameStateBuilder::default()

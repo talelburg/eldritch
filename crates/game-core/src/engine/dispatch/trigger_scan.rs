@@ -1,6 +1,6 @@
 //! The trigger scan: which triggered abilities a timing event reaches.
 //!
-//! Four pieces, each written once so the forced and reaction paths cannot
+//! Five pieces, each written once so the forced and reaction paths cannot
 //! disagree about them:
 //!
 //! - [`board_walk`] — **every** card an ability could be printed on, in the
@@ -10,12 +10,14 @@
 //!   own scoping words and the condition's own data. Exhaustive in both
 //!   directions: [`EventPattern::condition`] and [`TimingEvent::condition`]
 //!   must agree first, then a `match` on the event with no wildcard arm.
-//! - [`collect_forced`] — the forced filter over the two: one candidate per
-//!   hit, bound to one controller by the forced-binding rule, not filtered by
-//!   reachability, plus the forced abilities live in hand
+//! - [`occurrences`] — how many times one event meets a pattern's condition:
+//!   once, but for a moment that defeats several enemies, once for each.
+//! - [`collect_forced`] — the forced filter over the three: one candidate per
+//!   hit and occurrence, bound to one controller by the forced-binding rule,
+//!   not filtered by reachability, plus the forced abilities live in hand
 //!   ([`AbilityZone::Hand`]) of the cards in each investigator's hand.
-//! - [`collect_reactions`] — the reaction filter: one candidate per
-//!   investigator who can reach the hit's source (ADR 0010), plus the Fast
+//! - [`collect_reactions`] — the reaction filter: one candidate per occurrence
+//!   and investigator who can reach the hit's source (ADR 0010), plus the Fast
 //!   events in each investigator's hand. [`any_reaction`] asks the same
 //!   filter whether it has a first candidate, and stops there.
 //!
@@ -40,8 +42,9 @@ use crate::engine::dispatch::initiation::{self, InitiationKind};
 use crate::engine::dispatch::{cursor, legality};
 use crate::engine::enumerate::PlaySource;
 use crate::state::{
-    self, AbilityAddress, AbilitySource, Assignment, CandidateSource, CardInstanceId, DamageSource,
-    GameState, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate, Status,
+    self, AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, DamageSource, EnemyId,
+    GameState, HarmDeal, InFlightSkillTest, InvestigatorId, LocationId, ResolutionCandidate,
+    Status,
 };
 
 /// One card the walk visits: where its abilities are, its code, and the
@@ -210,7 +213,11 @@ pub(super) fn board_walk<'a>(
 ///
 /// - a **controlled** card → its controller;
 /// - the current **act** or **agenda** → the lead investigator
-///   ([`cursor::the_lead`]);
+///   ([`cursor::the_lead`]), or, with nobody left and the scenario not yet
+///   ended, whoever led last ([`cursor::the_lead_or_last`]): an objective
+///   accomplished by the moment that defeated everyone still resolves. Once
+///   the scenario has ended with nobody left it binds nobody, so no act or
+///   agenda ability fires after the game is over;
 /// - any other **uncontrolled** card → the condition's
 ///   [`subject`](TimingEvent::subject), or the lead investigator when it has none;
 /// - a card in **hand** → the investigator holding it.
@@ -232,12 +239,17 @@ pub(super) fn collect_forced(
 ) -> Vec<ResolutionCandidate> {
     let (state, cards) = (view.state(), view.registry());
     let lead = cursor::the_lead(state);
+    let objectives_lead = if state.ending.is_none() {
+        cursor::the_lead_or_last(state)
+    } else {
+        lead
+    };
     let mut hits = Vec::new();
     for walked in board_walk(view, event, TriggerKind::Forced) {
         // A hand card's controller is the investigator holding it.
         let bound = walked.controller.or(match walked.source.ability() {
             None => None,
-            Some(AbilitySource::Act | AbilitySource::Agenda) => lead,
+            Some(AbilitySource::Act | AbilitySource::Agenda) => objectives_lead,
             Some(
                 AbilitySource::InPlay(_) | AbilitySource::Location(_) | AbilitySource::Enemy(_),
             ) => event.subject().or(lead),
@@ -256,7 +268,7 @@ pub(super) fn collect_forced(
             bucket,
         );
         for (address, pattern) in forced {
-            if pattern_matches(
+            if !pattern_matches(
                 state,
                 cards,
                 event,
@@ -265,11 +277,15 @@ pub(super) fn collect_forced(
                 walked.code,
                 controller,
             ) {
+                continue;
+            }
+            for occurrence in occurrences(event, &pattern) {
                 hits.push(ResolutionCandidate {
                     code: walked.code.clone(),
                     controller,
-                    address,
+                    address: address.clone(),
                     source: walked.source,
+                    defeated_enemy: occurrence.defeated_enemy(),
                 });
             }
         }
@@ -312,8 +328,11 @@ pub(super) fn collect_forced(
 ///   unless it means to name the group;
 /// - a **Fast event in hand**, or on top of a discard pile a permission lets
 ///   its owner play from → that investigator, gated as a
-///   [`Play`](InitiationKind::Play), and offered once per copy however many of
-///   its abilities match.
+///   [`Play`](InitiationKind::Play), through one ability per copy however many
+///   match.
+///
+/// Where the event holds several [occurrences](occurrences) the ability hears,
+/// each of the above is one candidate for each of them.
 ///
 /// Every other candidate is gated as a [`Reaction`](InitiationKind::Reaction).
 pub(super) fn collect_reactions(
@@ -422,6 +441,7 @@ fn scan_reactions<B>(
                     controller,
                     address: address.clone(),
                     source: walked.source,
+                    defeated_enemy: None,
                 };
                 // The initiation gate (ADR 0017). For a Fast event this is the
                 // play gate — its effect must be able to change the game state
@@ -434,9 +454,16 @@ fn scan_reactions<B>(
                 if initiation::check(state, cards, &candidate, kind).is_err() {
                     continue;
                 }
-                on_hit(candidate)?;
+                // The gate's answer doesn't depend on the occurrence, so it is
+                // asked once for them all.
+                for occurrence in occurrences(event, pattern) {
+                    on_hit(ResolutionCandidate {
+                        defeated_enemy: occurrence.defeated_enemy(),
+                        ..candidate.clone()
+                    })?;
+                }
                 bound = true;
-                // One option per copy of a Fast event: a card with two matching
+                // One ability per copy of a Fast event: a card with two matching
                 // abilities is still played once. No corpus card has two.
                 if walked.source.is_play() {
                     break;
@@ -448,6 +475,50 @@ fn scan_reactions<B>(
         }
     }
     ControlFlow::Continue(())
+}
+
+/// One time a condition an event announces is met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Occurrence {
+    /// The condition itself, met once by being announced.
+    Announced,
+    /// One enemy's defeat, in a moment that may defeat several.
+    DefeatOf(EnemyId),
+}
+
+impl Occurrence {
+    /// What a candidate answering this occurrence carries in
+    /// [`defeated_enemy`](ResolutionCandidate::defeated_enemy).
+    fn defeated_enemy(self) -> Option<EnemyId> {
+        match self {
+            Occurrence::Announced => None,
+            Occurrence::DefeatOf(enemy) => Some(enemy),
+        }
+    }
+}
+
+/// The occurrences of `event`'s condition that `pattern` hears. Empty when its
+/// narrowing admits none of them.
+///
+/// `glossary/Ability.md`: *"Each \[reaction\] ability may be triggered only once
+/// each time the specified condition on the ability is met."* A moment that
+/// defeats several enemies meets *"after you defeat an enemy"* once for each, so
+/// it holds one occurrence per enemy the pattern's code admits: both of the two
+/// Ghouls a blast kills for Roland Banks 01001, and only the Ghoul Priest for
+/// act 01110. Every other condition is met once each time it is announced.
+fn occurrences(event: &TimingEvent, pattern: &EventPattern) -> Vec<Occurrence> {
+    match (event, pattern) {
+        (
+            TimingEvent::EnemyDefeated { defeats },
+            EventPattern::EnemyDefeated { code: narrow, .. },
+        ) => defeats
+            .enemies
+            .iter()
+            .filter(|defeated| narrow.as_ref().is_none_or(|code| *code == defeated.code))
+            .map(|defeated| Occurrence::DefeatOf(defeated.enemy))
+            .collect(),
+        _ => vec![Occurrence::Announced],
+    }
 }
 
 /// The `kind` triggered abilities of the card at `source` in the `bucket` cell,
@@ -539,19 +610,16 @@ pub(super) fn trigger_matches(
     match event {
         // "after **you** defeat an enemy" (Roland Banks 01001) and "if the
         // Ghoul Priest is defeated" (What Have You Done? 01110), for both kinds.
-        TimingEvent::EnemyDefeated { by, code, .. } => {
-            let EventPattern::EnemyDefeated {
-                by_controller,
-                code: narrow,
-            } = pattern
-            else {
+        // Which of the enemies it hears is [`occurrences`]' answer.
+        TimingEvent::EnemyDefeated { defeats } => {
+            let EventPattern::EnemyDefeated { by_controller, .. } = pattern else {
                 unreachable!(
                     "trigger_matches: the condition check paired {pattern:?} with EnemyDefeated, \
                      but only EventPattern::EnemyDefeated has that condition"
                 )
             };
-            (!*by_controller || *by == Some(controller))
-                && narrow.as_ref().is_none_or(|c| c == code)
+            (!*by_controller || defeats.by == Some(controller))
+                && !occurrences(event, pattern).is_empty()
         }
         TimingEvent::PhaseStarted { phase } => {
             matches!(pattern, EventPattern::PhaseStarted { phase: p } if *p == dsl_phase(*phase))
@@ -577,11 +645,7 @@ pub(super) fn trigger_matches(
         | TimingEvent::ChaosTokenRevealed { investigator, .. } => *investigator == controller,
         // Two patterns share the deal's condition, so each reads its own
         // narrowing, in [`damage_dealt_matches`].
-        TimingEvent::DamageDealt {
-            source,
-            investigator,
-            assignment,
-        } => damage_dealt_matches(pattern, source, *investigator, assignment, controller),
+        TimingEvent::DamageDealt { deal } => damage_dealt_matches(pattern, deal, controller),
         // "after you succeed/fail a skill test" — narrowed by outcome,
         // (optionally) test kind, and whether the card says *"**you**"*. Dr.
         // Milan 01033 is `{ Success, Some(Investigate), by_controller: true }`.
@@ -625,11 +689,7 @@ pub(super) fn trigger_matches(
         // horror to an asset."* (<https://arkhamdb.com/card/01004>). The event
         // is emitted even when every point was soaked, which is why the share
         // is read rather than the event's presence.
-        TimingEvent::DamagePlaced {
-            investigator,
-            assignment,
-            ..
-        } => {
+        TimingEvent::DamagePlaced { deal } => {
             let EventPattern::HarmPlaced { kind, scope } = pattern else {
                 unreachable!(
                     "trigger_matches: the condition check paired {pattern:?} with DamagePlaced, \
@@ -638,11 +698,13 @@ pub(super) fn trigger_matches(
             };
             match scope {
                 HarmPlacedScope::YourInvestigator => {
-                    let placed = match kind {
-                        HarmKind::Damage => assignment.investigator_damage,
-                        HarmKind::Horror => assignment.investigator_horror,
-                    };
-                    *investigator == controller && placed >= 1
+                    deal.assignment(controller).is_some_and(|assignment| {
+                        let placed = match kind {
+                            HarmKind::Damage => assignment.investigator_damage,
+                            HarmKind::Horror => assignment.investigator_horror,
+                        };
+                        placed >= 1
+                    })
                 }
             }
         }
@@ -667,9 +729,7 @@ pub(super) fn trigger_matches(
 /// you" of [`EventPattern::HarmTaken`].
 fn damage_dealt_matches(
     pattern: &EventPattern,
-    source: &DamageSource,
-    investigator: InvestigatorId,
-    assignment: &Assignment,
+    deal: &HarmDeal,
     controller: InvestigatorId,
 ) -> bool {
     match pattern {
@@ -679,7 +739,7 @@ fn damage_dealt_matches(
         // `Effect::Deal` harm (Dynamite Blast, a treachery) does not
         // satisfy.
         EventPattern::EnemyAttackDamagedSelf => {
-            matches!(source, DamageSource::EnemyAttack { .. })
+            matches!(deal.source, DamageSource::EnemyAttack { .. })
         }
         // "After **you** take 1 or more horror" (Psychosis 01099): at least
         // 1 of the kind on the controller's investigator card or on any
@@ -687,8 +747,8 @@ fn damage_dealt_matches(
         // includes any assets you control."*
         //
         // The scope is the controller of the cards placed on, read here as
-        // "the dealt investigator is the controller". The two coincide
-        // because every asset share in an assignment is a soak by the dealt
+        // "the controller is dealt a share". The two coincide
+        // because every asset share in an assignment is a soak by its
         // investigator's own asset: the soakers are built from their
         // controlled cards only, and nothing deals to an asset directly. It
         // is read off the assignment rather than the board, so a soaking
@@ -698,7 +758,9 @@ fn damage_dealt_matches(
         // harm its controller's: that is when the controller has to be
         // carried on the assignment.
         EventPattern::HarmTaken { kind, scope } => match scope {
-            HarmTakenScope::You => investigator == controller && assignment.total(*kind) >= 1,
+            HarmTakenScope::You => deal
+                .assignment(controller)
+                .is_some_and(|assignment| assignment.total(*kind) >= 1),
         },
         _ => unreachable!(
             "trigger_matches: the condition check paired {pattern:?} with DamageDealt, but \
@@ -818,15 +880,16 @@ fn scope_matches(
             controlled_weakness(state, cards, source, *investigator)
         }
         // "When an enemy attack deals damage to **Guard Dog**" (01021): only an
-        // asset the assignment gives damage to. It reads the *event's*
-        // assignment, which is what makes an edit in a `when` cell visible to
+        // asset its controller's assignment gives damage to. It reads the
+        // *event's* assignment, which is what makes an edit in a `when` cell visible to
         // the cells after it (ADR 0009). "After **you** take" (Psychosis 01099)
         // names no card: its whole scope is the controller, in
         // [`trigger_matches`].
-        TimingEvent::DamageDealt { assignment, .. } => match pattern {
+        TimingEvent::DamageDealt { deal } => match pattern {
             EventPattern::HarmTaken { .. } => true,
             _ => self_scoped(source, |instance| {
-                assignment.asset_damage.contains_key(&instance)
+                deal.assignment(controller)
+                    .is_some_and(|assignment| assignment.asset_damage.contains_key(&instance))
             }),
         },
         // "After **Research Librarian** enters play" (01032): the entered

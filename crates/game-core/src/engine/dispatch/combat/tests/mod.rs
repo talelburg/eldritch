@@ -6,12 +6,13 @@ use super::*;
 use crate::action::InputResponse;
 use crate::engine::dispatch::combat::harm::place_damage;
 use crate::engine::dispatch::emit::{ConditionResolution, TimingEvent};
-use crate::engine::outcome::{EngineOutcome, OptionId};
-use crate::engine::{dispatch, Cx};
+use crate::engine::outcome::{EngineOutcome, HarmAmount, OptionId};
+use crate::engine::{self, dispatch, Cx};
 use crate::event::Event;
 use crate::state::{
     Assignment, AttackLoopFrame, AttackLoopStage, Continuation, DamageSource, DealDamageFrame,
-    DealDamageStep, EnemyAttackSource, EnemyId, EnemyResume, GameStateBuilder, InvestigatorId,
+    DealDamageStep, EnemyAttackSource, EnemyId, EnemyResume, EnemyShare, GameStateBuilder,
+    InvestigatorId, InvestigatorShare,
 };
 use crate::{assert_event, assert_no_event, test_support};
 

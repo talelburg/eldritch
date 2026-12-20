@@ -10,8 +10,8 @@
 use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{
-    agnes_baker, ancient_evils, attic, automatic_45, daisy_walker, emergency_cache, lita_chantler,
-    parlor, roland_banks, theyre_getting_out, what_have_you_done,
+    agnes_baker, ancient_evils, attic, automatic_45, daisy_walker, dynamite_blast, emergency_cache,
+    lita_chantler, parlor, roland_banks, theyre_getting_out, what_have_you_done,
 };
 use cards::night_of_the_zealot_log::{
     GHOUL_PRIEST_ALIVE, HOUSE_BURNED, HOUSE_STANDING, LITA_FORCED_TO_FIND_OTHERS,
@@ -19,7 +19,9 @@ use cards::night_of_the_zealot_log::{
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::creation::CreationInputs;
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, PromptNature};
+use game_core::engine::{
+    ApplyResult, EngineOutcome, OptionId, OptionTarget, PromptNature, Responder,
+};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::{
@@ -31,7 +33,7 @@ use game_core::test_support::{
     enemy, location, roster_entry, seat, seed_engagement, start_keeping_hands, uses, Printed, Seat,
     TestSession,
 };
-use game_core::{assert_event, assert_event_sequence, assert_no_event};
+use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 use scenarios::the_gathering;
 
 use crate::common;
@@ -110,7 +112,7 @@ fn solo_roland_is_seated_in_the_study_ready_to_act() {
 
 /// Ended with *no resolution reached* via the real all-investigators-eliminated
 /// latch: Roland is seeded one hit from death with an engaged Ghoul Minion,
-/// then a real Enemy-phase attack defeats him and `check_all_eliminated` latches
+/// then a real Enemy-phase attack defeats him and his elimination latches
 /// [`ScenarioEnding::NoResolution`] — Rules Reference `Elimination` step 6,
 /// which the campaign guide answers under "If no resolution was reached (each
 /// investigator resigned or was defeated)". Not a loss: in campaign play the
@@ -1035,6 +1037,166 @@ fn lita_is_offered_to_whoever_led_when_the_terminal_agenda_defeated_both() {
     for entry in state.campaign_record().investigators().values() {
         assert_eq!((entry.physical_trauma, entry.mental_trauma), (1, 0));
     }
+}
+
+/// Where [`blast_the_priest`] blasts.
+const BLASTED: LocationId = LocationId(1);
+
+/// Roland, at [`BLASTED`] and 3 damage from his printed 9 health, holding a
+/// Dynamite Blast 01024.
+fn roland_with_a_blast() -> Seat<Printed> {
+    seat(INV.0)
+        .as_card(roland_banks::CODE)
+        .at(BLASTED)
+        .harm(6, 0)
+        .hand([dynamite_blast::CODE])
+}
+
+/// On Roland's turn at act 3, What Have You Done? 01110, he blasts
+/// [`BLASTED`], which holds the Ghoul Priest 01116, 3 damage from its health
+/// (5 for each of `seats`). `lead` leads. The Priest is engaged with nobody, so
+/// the play provokes no attack.
+fn blast_the_priest(
+    lead: InvestigatorId,
+    seats: impl IntoIterator<Item = Seat<Printed>>,
+) -> TestSession {
+    let seats: Vec<_> = seats.into_iter().collect();
+    let health = 5 * u8::try_from(seats.len()).expect("a handful of seats");
+    let board = common::terminal_act_board(1)
+        .with_act_deck([what_have_you_done::CODE])
+        .with_location(location(BLASTED))
+        .with_enemy(
+            enemy(900)
+                .as_card(codes::GHOUL_PRIEST)
+                .at(BLASTED)
+                .damage(health - 3),
+        );
+    seats
+        .into_iter()
+        .fold(board, GameStateBuilder::with_seat)
+        .with_lead(lead)
+        .session()
+        .play(INV, dynamite_blast::CODE)
+}
+
+/// The trauma the campaign record holds for `code`: physical, then mental.
+fn trauma(state: &GameState, code: &CardCode) -> (u8, u8) {
+    let recorded = &state.campaign_record().investigators()[code];
+    (recorded.physical_trauma, recorded.mental_trauma)
+}
+
+/// *"If Dynamite Blast defeated both you and your enemy-objective in a solo
+/// game, we rule that you can decide which resolution you resolve, since you
+/// both accomplished the objective and were defeated. That said, because you
+/// were defeated, you still must suffer 1 physical trauma."*
+/// (<https://arkhamdb.com/card/01024>)
+///
+/// Here Roland takes the objective, and act 01110 then asks him for R1 or R2.
+/// R1 adds its own mental trauma to the blast's physical one.
+#[test]
+fn roland_defeated_with_the_priest_may_resolve_the_objective() {
+    for (pick, ending, traumas) in [(0, resolution(1), (1, 1)), (1, resolution(2), (1, 0))] {
+        let session = blast_the_priest(INV, [roland_with_a_blast()]);
+        assert_event_count!(session.events(), 1, Event::AllInvestigatorsEliminated);
+        session.assert_offers_the_ending_choice(&OptionTarget::Act, INV);
+
+        let session = session.pick_nth(0);
+        assert_event!(session.events(), Event::ActAdvanced { from: 0 });
+        assert_eq!(session.state().ending, None, "R1 or R2 is still to choose");
+
+        let result = session.pick_nth(pick).finish();
+        assert_eq!(result.state.ending, Some(ending));
+        assert_eq!(trauma(&result.state, &roland_banks::CODE), traumas);
+        assert_eq!(result.outcome, EngineOutcome::Done);
+        assert!(result.state.continuations.is_empty());
+    }
+}
+
+/// The same blast, with the other answer: the scenario ends with the act
+/// unadvanced, and the physical trauma is his either way.
+#[test]
+fn roland_defeated_with_the_priest_may_take_no_resolution_instead() {
+    let session = blast_the_priest(INV, [roland_with_a_blast()]);
+    session.assert_offers_the_ending_choice(&OptionTarget::Act, INV);
+
+    let result = session.pick_nth(1).finish();
+    assert_no_event!(result.events, Event::ActAdvanced { .. });
+    assert_eq!(result.state.ending, Some(ScenarioEnding::NoResolution));
+    // The guide prints the Priest's line for this ending whatever became of it,
+    // and it was defeated, so its Victory 2 counts.
+    assert_log_holds(&result.state, &[HOUSE_STANDING, GHOUL_PRIEST_ALIVE]);
+    let lines = &result.state.scenario_result().experience()[&INV].lines;
+    assert_eq!(lines[0], victory_card(codes::GHOUL_PRIEST, 2));
+    assert_eq!(trauma(&result.state, &roland_banks::CODE), (1, 0));
+    assert_eq!(result.outcome, EngineOutcome::Done);
+    assert!(result.state.continuations.is_empty());
+}
+
+/// Roland's blast takes Daisy, who leads from the second seat, with it. She led
+/// when the blast began, so both choices are hers. The ruling covers only a solo
+/// game, and this is our extension of it (ADR 0019).
+#[test]
+fn a_table_defeated_with_the_priest_leaves_the_ending_to_whoever_led() {
+    let blasted_daisy = || daisy().at(BLASTED).harm(2, 0);
+    let blast = || blast_the_priest(DAISY, [roland_with_a_blast(), blasted_daisy()]);
+    let session = blast();
+    session.assert_offers_the_ending_choice(&OptionTarget::Act, DAISY);
+
+    let session = session.pick_nth(0);
+    assert_eq!(session.prompt().responder, Responder::Investigator(DAISY));
+    let ended = session.pick_nth(1);
+    assert_eq!(ended.state().ending, Some(resolution(2)));
+
+    let declined = blast().pick_nth(1);
+    assert_eq!(declined.state().ending, Some(ScenarioEnding::NoResolution));
+
+    for session in [ended, declined] {
+        for code in [roland_banks::CODE, daisy_walker::CODE] {
+            assert_eq!(trauma(session.state(), &code), (1, 0), "{code}");
+        }
+    }
+}
+
+/// Roland leads, and blasts himself and the Priest with Daisy elsewhere. The act
+/// advances without asking whether it should, and its printed R1 or R2 is
+/// Daisy's, who leads now.
+#[test]
+fn a_survivor_of_the_blast_is_asked_only_what_the_act_prints() {
+    const ELSEWHERE: LocationId = LocationId(2);
+    let session = blast_the_priest(INV, [roland_with_a_blast(), daisy().at(ELSEWHERE)]);
+
+    assert_event!(session.events(), Event::ActAdvanced { from: 0 });
+    assert_no_event!(session.events(), Event::AllInvestigatorsEliminated);
+    assert_eq!(
+        session.offered_labels(),
+        [
+            "It was never much of a home. Burn it down! (→R1)",
+            "This hell-pit is my home! No way are we burning it! (→R2)",
+        ],
+    );
+    assert_eq!(session.prompt().responder, Responder::Investigator(DAISY));
+
+    let result = session.pick_nth(0).finish();
+    assert_eq!(result.state.ending, Some(resolution(1)));
+}
+
+/// The blast defeats Roland and a Ghoul Minion 01160, which is nobody's
+/// objective, so there is nothing to choose.
+#[test]
+fn roland_defeated_with_an_enemy_no_objective_names_reaches_no_resolution() {
+    let result = common::terminal_act_board(1)
+        .with_act_deck([what_have_you_done::CODE])
+        .with_location(location(BLASTED))
+        .with_enemy(enemy(900).as_card(codes::GHOUL_MINION).at(BLASTED))
+        .with_seat(roland_with_a_blast())
+        .session()
+        .play(INV, dynamite_blast::CODE)
+        .finish();
+
+    assert_event!(result.events, Event::EnemyDefeated { .. });
+    assert_no_event!(result.events, Event::ActAdvanced { .. });
+    assert_eq!(result.state.ending, Some(ScenarioEnding::NoResolution));
+    assert_eq!(result.outcome, EngineOutcome::Done);
 }
 
 /// The guide prints Resolutions 1 to 3. No card of The Gathering reaches a

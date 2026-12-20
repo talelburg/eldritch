@@ -7,17 +7,19 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use cards::codes;
 use cards::decks::{self, WeaknessChoice};
-use cards::impls::{daisy_walker, roland_banks, silver_twilight_acolyte};
+use cards::impls::{daisy_walker, evidence, roland_banks, silver_twilight_acolyte};
 use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::{EngineOutcome, OptionId, Responder};
+use game_core::engine::{EngineOutcome, InputKind, OptionId, Registries, Responder};
 use game_core::event::Event;
-use game_core::scenario::ScenarioId;
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::game_state::GameState;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::{
-    CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, InvestigatorRecord,
+    CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, InvestigatorRecord, Owner,
 };
+use game_core::test_support;
 use protocol::event_log::{Answered, BatchHeader, MultiPick};
 use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;
@@ -307,6 +309,97 @@ async fn a_logged_pick_finds_its_option_by_label_not_by_id() {
         .await
         .unwrap()
         .expect("game exists");
+
+    assert_eq!(loaded.live().state(), session.live().state());
+    assert_eq!(loaded.live().outcome(), session.live().outcome());
+}
+
+/// A scenario that starts everyone in the Study 01111 with a Swarm of Rats
+/// 01159, which has 1 health and 1 fight.
+static RATS_IN_THE_STUDY: ScenarioModule = ScenarioModule {
+    resolve_symbol: None,
+    setup: |cx| {
+        let study = cx.put_location_into_play(&codes::STUDY);
+        cx.set_aside(&codes::SWARM_OF_RATS);
+        cx.start_investigators_at(study);
+        cx.put_set_aside_card_into_play(
+            &codes::SWARM_OF_RATS,
+            Some(&codes::STUDY),
+            Owner::EncounterDeck,
+        )
+    },
+    resolution: |_, _| EngineOutcome::Done,
+    layout: &[],
+};
+
+/// Two copies of Evidence! 01022 are offered as one option, so the logged pick
+/// of one finds exactly one match when the game is replayed.
+#[tokio::test]
+async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
+    let registries = Registries {
+        cards: server::REGISTRIES.cards,
+        scenarios: &ScenarioRegistry {
+            module_for: |_| Some(&RATS_IN_THE_STUDY),
+        },
+    };
+    let pool = common::memory_pool().await;
+    let creator = common::test_account(&pool).await;
+    let roster =
+        vec![
+            test_support::roster_entry(roland_banks::CODE, vec![evidence::CODE, evidence::CODE])
+                .into(),
+        ];
+    let new_game = GameSession::set_up(
+        registries,
+        GameId::new("evidence"),
+        creator,
+        Start {
+            scenario_id: ScenarioId::new(common::TEST_SCENARIO_ID),
+            assignment: common::assign_all(creator, &roster),
+            roster,
+            lead: 0,
+        },
+        CampaignRecord::new(
+            Difficulty::Standard,
+            ChaosBag::new([ChaosToken::Numeric(0)]),
+        ),
+    )
+    .expect("the game is set up");
+    let mut session = common::store_game(&pool, new_game).await;
+    common::keep_hand(&pool, &mut session).await;
+    common::start_setup(&pool, &mut session).await;
+
+    let fight = InputResponse::PickSingle(turn_option(&session, "Fight Swarm of Rats"));
+    let commit_nothing = InputResponse::PickMultiple { selected: vec![] };
+    for response in [fight, commit_nothing] {
+        common::answer(&pool, &mut session, response)
+            .await
+            .expect("accepted");
+    }
+    // The chaos token and the result are each shown until acknowledged.
+    while let EngineOutcome::AwaitingInput { request, .. } = session.live().outcome() {
+        if request.kind != InputKind::Confirm {
+            break;
+        }
+        common::answer(&pool, &mut session, InputResponse::Confirm)
+            .await
+            .expect("accepted");
+    }
+    let play = InputResponse::PickSingle(turn_option(&session, "Play Evidence! from hand"));
+    common::answer(&pool, &mut session, play)
+        .await
+        .expect("accepted");
+    let hand = |session: &GameSession| {
+        session.live().state().investigators[&InvestigatorId(1)]
+            .hand
+            .clone()
+    };
+    assert_eq!(hand(&session), [evidence::CODE], "one copy was played");
+
+    let loaded = GameSession::load(pool, registries, &GameId::new("evidence"))
+        .await
+        .expect("the game loads")
+        .expect("the game exists");
 
     assert_eq!(loaded.live().state(), session.live().state());
     assert_eq!(loaded.live().outcome(), session.live().outcome());

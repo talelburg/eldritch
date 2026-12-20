@@ -21,7 +21,7 @@ use crate::state::chaos_bag::RevealedToken;
 use crate::state::continuation::frame::impl_frame;
 use crate::state::enemy::EnemyId;
 use crate::state::game_state::{DifficultyBasis, EffectOrigin, GameState, SkillTestId};
-use crate::state::investigator::InvestigatorId;
+use crate::state::investigator::{EliminationCause, InvestigatorId};
 use crate::state::location::LocationId;
 
 mod frame;
@@ -67,12 +67,14 @@ pub enum AttackLoopStage {
     PickOrder,
 }
 
-/// A computed damage/horror distribution for one source of harm.
+/// A computed damage/horror distribution for one investigator a deal hits.
 ///
-/// How much of the harm's damage and horror lands on the defending investigator
+/// How much of the harm's damage and horror lands on that investigator
 /// versus each soak-bearing asset. Built by the distribution, which asks for it in
-/// one prompt; placed simultaneously by `place_assignment`, per Rules Reference
-/// page 7's "Apply Damage/Horror" clause.
+/// one prompt; placed by `place_deal`, at once with everyone else's in the same
+/// deal (`glossary/Dealing_Damage_Horror.md`: *"placed on each card to which it
+/// has been assigned, simultaneously"*).
+///
 /// Lives here (not in `engine`) because the live one is owned by the
 /// [`Continuation::DealDamage`] frame that walks the two steps, and each of the
 /// two triggering conditions snapshots it into its own event
@@ -156,6 +158,118 @@ pub enum DamageSource {
     },
 }
 
+/// One deal of damage and/or horror: what deals it, everyone it hits, and what
+/// each is assigned.
+///
+/// One effect on many targets is one moment, so a deal carries every recipient
+/// (`glossary/Priority_of_Simultaneous_Resolution.md`): *"Once all necessary
+/// choices have been made, the effect resolves simultaneously upon all affected
+/// entities."* A deal to one investigator is the same thing with one recipient.
+/// The live one is owned by the [`Continuation::DealDamage`] frame, and each of
+/// its two triggering conditions snapshots it
+/// (`docs/adr/0009-damage-is-assigned-then-placed.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarmDeal {
+    /// What is dealing it: what the assign prompt names, and the scoping both
+    /// conditions carry.
+    pub source: DamageSource,
+    /// Each investigator dealt to, in player order, with their own assignment.
+    pub investigators: Vec<InvestigatorShare>,
+    /// Each enemy dealt to, with the damage it takes. An enemy has no assets, so
+    /// it has nothing to assign.
+    pub enemies: Vec<EnemyShare>,
+    /// The investigator credited with dealing it, who defeats any enemy it
+    /// defeats. `None` for a deal no investigator makes.
+    pub by: Option<InvestigatorId>,
+}
+
+/// One investigator's share of a [`HarmDeal`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvestigatorShare {
+    /// The investigator dealt to.
+    pub investigator: InvestigatorId,
+    /// How they have assigned it, across themselves and their assets.
+    pub assignment: Assignment,
+}
+
+/// One enemy's share of a [`HarmDeal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnemyShare {
+    /// The enemy dealt to.
+    pub enemy: EnemyId,
+    /// The damage it takes.
+    pub damage: u8,
+}
+
+impl HarmDeal {
+    /// What `investigator` is assigned of this deal, or `None` if it doesn't hit
+    /// them.
+    #[must_use]
+    pub fn assignment(&self, investigator: InvestigatorId) -> Option<&Assignment> {
+        self.investigators
+            .iter()
+            .find(|share| share.investigator == investigator)
+            .map(|share| &share.assignment)
+    }
+
+    /// [`assignment`](Self::assignment), to change it.
+    pub fn assignment_mut(&mut self, investigator: InvestigatorId) -> Option<&mut Assignment> {
+        self.investigators
+            .iter_mut()
+            .find(|share| share.investigator == investigator)
+            .map(|share| &mut share.assignment)
+    }
+
+    /// The investigator this deal is dealt to, if it is dealt to exactly one.
+    #[must_use]
+    pub fn sole_investigator(&self) -> Option<InvestigatorId> {
+        match self.investigators.as_slice() {
+            [share] => Some(share.investigator),
+            _ => None,
+        }
+    }
+}
+
+/// Everyone one moment defeats: enemies, investigators and assets.
+///
+/// With an enemy among them it is what
+/// [`TimingEvent::EnemyDefeated`] announces, fixed when the harm landed: nothing
+/// that event's `when` cell does to any of them changes it (ADR 0008).
+///
+/// The [`Default`] is nobody, so a moment names only what it defeats.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Defeats {
+    /// The enemies, in the order they are to leave play.
+    pub enemies: Vec<DefeatedEnemy>,
+    /// Who is credited with defeating the enemies, if anyone: the *"you"* of
+    /// *"after you defeat an enemy"*.
+    pub by: Option<InvestigatorId>,
+    /// The investigators. One who is no longer `Active` is not defeated again.
+    pub investigators: Vec<InvestigatorElimination>,
+    /// The assets. One that has left play, or whose controller has left the
+    /// game, by the time the moment resolves is not defeated.
+    pub assets: Vec<CardInstanceId>,
+}
+
+/// An enemy that a moment defeats.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DefeatedEnemy {
+    /// The enemy.
+    pub enemy: EnemyId,
+    /// Its printed code, which the defeat's `at` and `after` cells can no longer
+    /// read off the board.
+    pub code: CardCode,
+}
+
+/// An investigator to be eliminated, and what eliminates them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvestigatorElimination {
+    /// The investigator.
+    pub investigator: InvestigatorId,
+    /// What eliminates them.
+    pub cause: EliminationCause,
+}
+
 /// Where a [`Continuation::DealDamage`] frame stands in the Rules Reference's
 /// two-step procedure for dealing damage/horror.
 ///
@@ -170,15 +284,18 @@ pub enum DamageSource {
 /// `docs/adr/0009-damage-is-assigned-then-placed.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DealDamageStep {
-    /// Rules Reference step 1's determination: distribute the harm across
-    /// eligible soakers and the investigator (RR p.7). A kind no soaker can
-    /// take is the investigator's at once, and if that is all of it the cursor
-    /// moves on, so it always starts at the top. Otherwise this frame is the
-    /// top frame and **is** the prompt for all the rest, resumed by one
-    /// `Assign`.
+    /// Rules Reference step 1's determination: each investigator in turn
+    /// distributes their harm across themselves and their eligible soakers
+    /// (`glossary/Dealing_Damage_Horror.md` step 1). A kind no soaker can take is
+    /// the investigator's at once, and if that is all of theirs the next
+    /// investigator follows unasked. Otherwise
+    /// this frame is the top frame and **is** their prompt for all the rest,
+    /// resumed by one `Assign`.
     Distribute {
-        /// What is still to assign: at the prompt, what it asks for.
-        remaining: HarmAmount,
+        /// The investigators who have still to assign, in player order, each
+        /// with what they have left to assign: the first is the one being
+        /// asked. Never empty: the last to assign moves the cursor on.
+        to_assign: Vec<(InvestigatorId, HarmAmount)>,
     },
     /// Emit [`DamageDealt`](crate::engine::TimingEvent::DamageDealt), whose
     /// resolve step emits [`DamagePlaced`](crate::engine::TimingEvent::DamagePlaced)
@@ -412,12 +529,14 @@ impl_frame!(ScenarioSetup, ScenarioSetupFrame);
 /// Step cursor for the [`Elimination`](Continuation::Elimination) frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EliminationStep {
-    /// Step 0: emit the weakness-scoped game-end timing point. The emit only
-    /// queues (ADR 0003), so the frame is kept at `RunSteps` beneath the
-    /// frames it pushed (ADR 0025), and those resolve first.
+    /// Step 0 of the head investigator's elimination: emit the weakness-scoped
+    /// game-end timing point. The emit only queues (ADR 0003), so the frame is
+    /// kept at `RunSteps` beneath the frames it pushed (ADR 0025), and those
+    /// resolve first.
     FireWeaknessGameEnd,
-    /// Step 0's abilities have drained. Run Elimination steps 1–6 (which remove
-    /// those same weaknesses from the game) and pop the frame.
+    /// Step 0's abilities have drained. Run the head investigator's steps 1–5
+    /// (which remove those same weaknesses from the game) and go on to the next
+    /// one's step 0. After the last one, step 6's check runs and the frame pops.
     RunSteps,
 }
 
@@ -498,14 +617,16 @@ pub enum EffectFrame {
     /// walk advances when the body's frames have all popped, and pops itself
     /// once the cursor runs off the end.
     ///
-    /// **Correct only for a body whose intermediate state nobody can observe.**
-    /// The rules resolve a "for each" on all its targets at once
+    /// **One after another, so only for a body whose intermediate state nobody
+    /// can observe.** Anything that triggers on or reads a target's result sees
+    /// the earlier targets resolved and the later ones not, where the rules
+    /// resolve them all at once
     /// (`glossary/Priority_of_Simultaneous_Resolution.md`: *"Once all necessary
     /// choices have been made, the effect resolves simultaneously upon all
-    /// affected entities."*). The walk resolves them one after another instead, so
-    /// anything that triggers on or reads a target's result sees the earlier
-    /// targets resolved and the later ones not. TODO(#1026): resolve them
-    /// simultaneously.
+    /// affected entities."*). The two results that can be observed are resolved
+    /// together by what owns them, so a card never walks for either: harm to
+    /// several is one [deal](HarmDeal), and the defeat of several is one defeat
+    /// ([`NativeCx::defeat_investigators`](crate::engine::NativeCx::defeat_investigators)).
     ///
     /// Generic over the kind of target: the list holds [`EachBinding`]s, and
     /// the arm that makes a binding is the only per-kind code.
@@ -706,7 +827,7 @@ impl Continuation {
                 | Continuation::TimingPointWindow(_)
                 | Continuation::EmitEvent(_)
                 | Continuation::TimingPoint(_)
-                // Not queued *by* an emit — `apply_investigator_elimination` pushes
+                // Not queued *by* an emit — `elimination::eliminate` pushes
                 // it — but it owes the loop the emit itself plus steps 1–6, and
                 // burying it strands an elimination mid-sequence exactly as it
                 // would strand an ability. Nothing can bury it today (an anchor
@@ -744,7 +865,8 @@ impl Continuation {
     /// Computed from the frame's *value*, not just its variant: an event window
     /// is a prompt only while it has candidates, the open turn only while it is
     /// not ending, a deal of damage only while it distributes, an attack loop
-    /// only at its order pick.
+    /// only at its order pick, a timing cell only while it asks how the scenario
+    /// ends.
     ///
     /// The scenario-end disposition is ADR 0004's classification. Rules
     /// Reference: *"Some instructions in the act and agenda decks (as well as on
@@ -785,8 +907,13 @@ impl Continuation {
             // acknowledge, the forced acknowledge, a drawn encounter card's
             // acknowledge, the skill test's commit window and result pause, a
             // substitution choice, a slot make-room pick, an effect node's
-            // controller pick.
+            // controller pick, a defeat's `at` cell asking how the scenario ends
+            // (at its other steps a cell is sequencing, below).
             Continuation::AdvanceReverse(_)
+            | Continuation::TimingPoint(TimingPointFrame {
+                sub: TimingSub::ChooseEnding(_),
+                ..
+            })
             | Continuation::AcknowledgeForced(_)
             | Continuation::AcknowledgeDraw(_)
             | Continuation::SkillTest(_)
@@ -805,7 +932,7 @@ impl Continuation {
                 FrameActivity::Prompt,
                 ScenarioEndDisposition::Complete,
             ),
-            // A deal of damage is the assign prompt while it distributes; its
+            // A deal of damage is an assign prompt while it distributes; its
             // other steps are sequencing the loop dispatches on sight. Under way
             // either way: half of it is the placement, and abandoning it would
             // leave an assignment that never lands.
@@ -1392,11 +1519,18 @@ impl EmitStep {
 
 /// The forced-then-reaction sub-cursor of a [`Continuation::TimingPoint`].
 ///
+/// `ChooseEnding` comes first at an enemy defeat's `at` cell when nobody is
+/// left to play on.
 /// `Forced` fires the bucket's forced abilities (0/1 inline, 2+ via the
 /// ordered forced run), `Reaction` opens the bucket's reaction window, `Done`
 /// finishes the bucket (advance the parent `EmitEvent`'s cursor + pop).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TimingSub {
+    /// Ask how the scenario ends, before the forced abilities it holds fire:
+    /// nobody is left, and one of them is the objective the same enemy's defeat
+    /// accomplished. The answer moves the cursor to [`Forced`](Self::Forced),
+    /// without the objective if the scenario ends at no resolution instead.
+    ChooseEnding(Vec<ResolutionCandidate>),
     /// Fire these forced abilities: the ones the coordinator's scan found when
     /// it decided to push the point. Nothing can change state between that
     /// scan and this sub-step (the drive loop dispatches the pushed frame
@@ -1920,9 +2054,8 @@ impl ResolvedTest {
 ///    [`SkillTestFailed`](crate::event::Event::SkillTestFailed) (ST.2–ST.6).
 /// 2. At ST.7, in fixed positions, the committed cards' result modifiers,
 ///    then the action-specific [`SkillTestFollowUp`] (Investigate / Fight /
-///    Evade / None) — this is where `damage_enemy` may emit
-///    [`EnemyDefeated`](crate::event::Event::EnemyDefeated) and queue an
-///    after-enemy-defeated reaction window.
+///    Evade / None) — this is where `damage_enemy` may queue an enemy's
+///    defeat, which resolves in full before the next stage.
 /// 3. The rest of ST.7, the **ST.7 results** (`GLOSSARY.md`): the card
 ///    result, the token result, and each committed card's result addition
 ///    ([`OnSkillTestResolution`](card_dsl::dsl::Trigger::OnSkillTestResolution)).
@@ -2846,10 +2979,15 @@ pub struct ResolutionCandidate {
     /// Where the candidate comes from, deciding how it resolves — see
     /// [`CandidateSource`].
     pub source: CandidateSource,
+    /// **Which defeat it answers**, at an enemy's defeat: one moment can defeat
+    /// several, and an ability answers each of them once. `None` at every other
+    /// condition, which is met once each time it is announced.
+    pub defeated_enemy: Option<EnemyId>,
 }
 
 impl ResolutionCandidate {
-    /// Construct a [`ResolutionCandidate`]. Provided so integration tests
+    /// Construct a [`ResolutionCandidate`] that answers no enemy's defeat.
+    /// Provided so integration tests
     /// outside the crate (where `#[non_exhaustive]` blocks struct-literal
     /// construction) can build a window's pending candidates directly.
     #[must_use]
@@ -2864,7 +3002,28 @@ impl ResolutionCandidate {
             controller,
             address,
             source,
+            defeated_enemy: None,
         }
+    }
+
+    /// Whether resolving `other` would be the same choice as resolving this
+    /// one: the same ability of the same card under the same investigator,
+    /// whichever defeat each answers. Two copies of a card in hand are
+    /// interchangeable too, since a hand holds codes.
+    #[must_use]
+    pub fn interchangeable_with(&self, other: &Self) -> bool {
+        // Destructured so that a new field has to say which side it is on.
+        let Self {
+            code,
+            controller,
+            address,
+            source,
+            defeated_enemy: _,
+        } = self;
+        *code == other.code
+            && *controller == other.controller
+            && *address == other.address
+            && *source == other.source
     }
 }
 
@@ -3100,7 +3259,7 @@ pub struct AttackLoopFrame {
 /// them (`glossary/Dealing_Damage_Horror.md`) with the
 /// [`step`](DealDamageStep) cursor `Distribute → Announce → Finish`.
 ///
-/// **This frame owns the live assignment**; each of the two conditions
+/// **This frame owns the live deal**; each of the two conditions
 /// snapshots it into its own event, so both events are true when emitted and
 /// there is no write-back protocol — `DamageDealt`'s resolve step simply
 /// re-reads this frame after `DamageDealt`'s `when` cell has had its chance to
@@ -3109,25 +3268,21 @@ pub struct AttackLoopFrame {
 /// See `docs/adr/0009-damage-is-assigned-then-placed.md`.
 ///
 /// Awaits input only at [`Distribute`](DealDamageStep::Distribute), where it
-/// is the top frame and *is* the assign prompt (resumed by
-/// `resume_damage_distribution`); at every other step the `drive` loop
-/// dispatches it the moment it is exposed.
+/// is the top frame and *is* one investigator's assign prompt at a time
+/// (resumed by `resume_damage_distribution`); at every other step the `drive`
+/// loop dispatches it the moment it is exposed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DealDamageFrame {
-    /// The investigator the harm is being dealt to.
-    pub investigator: InvestigatorId,
-    /// What is dealing it: what the assign prompt names, and the scoping both
-    /// conditions carry.
-    pub source: DamageSource,
+    /// The live deal. At `Distribute` an investigator still to assign holds only
+    /// what no asset can take. It is whole from `Announce` on, and has no
+    /// recipients left once it has been placed.
+    pub deal: HarmDeal,
     /// **Direct** harm: `Distribute` offers no asset the soak, so every point
     /// drains onto the investigator card with no prompt.
     /// `glossary/Direct_Damage_Direct_Horror.md`: *"that damage or horror must
     /// be assigned directly to the specified card, and cannot be assigned or
     /// re-assigned elsewhere."*
     pub direct: bool,
-    /// The live assignment: at `Distribute` only what no asset can take,
-    /// whole from `Announce` on, and empty once it has been placed.
-    pub assignment: Assignment,
     /// Where in the two-step procedure this deal stands.
     pub step: DealDamageStep,
 }
@@ -3167,58 +3322,48 @@ pub struct ScenarioEndFrame {
     pub step: ScenarioEndStep,
 }
 
-/// An investigator's elimination, in progress.
+/// The eliminations of one moment, in progress: everyone a deal or a card
+/// ability defeats together, or one investigator who resigns.
 ///
-/// Pushed by `apply_investigator_elimination` **only** when the investigator
-/// owns an in-play weakness carrying a *"when the game ends"* Forced ability —
-/// Rules Reference p.10 Elimination **step 0**:
+/// Pushed by `elimination::eliminate` once all of them are off
+/// `Status::Active`. It takes them one at a time, in player order, because each
+/// one's **step 0** has to resolve before their step 1
+/// (`glossary/Elimination.md`):
 ///
 /// > For the purpose of resolving weakness cards, the game has ended for the
 /// > eliminated investigator. Trigger any "when the game ends" abilities on
 /// > each weakness the eliminated investigator owns that is in play. Then,
 /// > remove those weaknesses from the game.
 ///
-/// Step 0's abilities must resolve **before** step 1 removes their cards
-/// (Cover Up 01007's *"Forced - When the game ends, if there are any clues
+/// Cover Up 01007's *"Forced - When the game ends, if there are any clues
 /// on Cover Up: You suffer 1 mental trauma"* reads the clues still sitting
-/// on its own instance), and emitting a timing point only *queues* (ADR
+/// on its own instance, and emitting a timing point only *queues* (ADR
 /// 0003) — so the remaining steps ride this frame while the queued abilities
-/// drain above it, and the loop re-exposes it to run steps 1–6.
+/// drain above it, and the loop re-exposes it to run them.
 ///
-/// # The fork, and what it costs
+/// `eliminate` drives the frame itself first, so it is on the stack at all only
+/// while something waits above it: a step-0 ability, or an engagement tie the
+/// lead settles before the next investigator's steps. An elimination with
+/// neither is finished when `eliminate` returns.
 ///
-/// With no such weakness there is nothing to sequence, so
-/// `apply_investigator_elimination` runs the steps inline instead of pushing this
-/// frame. That is not merely an optimisation: it keeps the far commoner path
-/// — every elimination bar a Roland holding clues on Cover Up — reading a
-/// *finished* elimination.
-///
-/// The two paths are **not** equivalent for a caller that resumes after
-/// `apply_investigator_elimination` returns. On this frame's path the investigator
-/// is already off `Status::Active`, but their cards are still in play and
-/// `check_all_eliminated` has not run — so no `AllInvestigatorsEliminated` and no
-/// `ScenarioEnding` latch yet. Post-defeat bookkeeping must therefore key
-/// off `Status`, never off a zone having been drained;
-/// `combat::place_assignment`'s asset sweep is the one such caller today and
-/// does exactly that.
+/// **No remaining players** (step 6) is asked once, after the last of them.
 ///
 /// Same shape, same conclusion as [`ScenarioEnd`](ScenarioEndFrame):
 /// `EliminationGameEnd` is a **bare milestone** too. Steps 1–6 —
 /// including step 0's own *"Then, remove those weaknesses from the game"*
 /// tail — ride this frame and run at `RunSteps`, after the whole sequence,
 /// so they are not the condition's impact and its `when` cell is safe to
-/// walk. `apply_investigator_elimination`'s fork predicate must therefore ask
-/// about **every** cell: a hardcoded one drops a retagged ability silently,
-/// by taking the inline path and removing the weakness unfired.
+/// walk.
 ///
 /// Never awaits input (the interactive acknowledge above it is the prompt),
 /// and never cancelled by a latched resolution: elimination is mandatory
 /// resolution already under way (ADR 0004).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EliminationFrame {
-    /// The investigator being eliminated.
-    pub investigator: InvestigatorId,
-    /// Where in the elimination we are.
+    /// Who still has elimination steps to run, in player order. The first is the
+    /// one whose steps are running.
+    pub remaining: Vec<InvestigatorId>,
+    /// Where in the first one's elimination we are.
     pub step: EliminationStep,
 }
 

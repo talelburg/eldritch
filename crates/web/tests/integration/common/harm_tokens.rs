@@ -63,10 +63,12 @@ pub(crate) fn dealing(
 ) -> GameState {
     let deals = deals.into_iter().map(|(investigator, assignment)| {
         Continuation::DealDamage(DealDamageFrame {
-            investigator,
-            source: DamageSource::Effect { origin: None },
+            deal: test_support::deal_to_one(
+                DamageSource::Effect { origin: None },
+                investigator,
+                assignment,
+            ),
             direct: false,
-            assignment,
             step: DealDamageStep::Finish,
         })
     });

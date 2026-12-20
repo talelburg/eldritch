@@ -794,10 +794,11 @@ pub(super) fn push_bound_effect(
     event: &TimingEvent,
 ) {
     match event {
-        TimingEvent::DamageDealt {
-            source: DamageSource::EnemyAttack { enemy },
-            ..
-        } => ctx.set_attacking_enemy(*enemy),
+        TimingEvent::DamageDealt { deal } => {
+            if let DamageSource::EnemyAttack { enemy } = deal.source {
+                ctx.set_attacking_enemy(enemy);
+            }
+        }
         TimingEvent::DiscoverClues { count, .. } => ctx.set_clue_discovery_count(*count),
         _ => {}
     }

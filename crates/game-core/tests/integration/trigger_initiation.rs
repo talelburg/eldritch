@@ -195,12 +195,14 @@ fn recorded_uses(state: &GameState, instance: CardInstanceId, ability: u8) -> u8
 /// An enemy attack by [`ATTACKER`] dealing 1 damage to each of `cards`.
 fn enemy_7_damages(cards: &[CardInstanceId]) -> TimingEvent {
     TimingEvent::DamageDealt {
-        source: DamageSource::EnemyAttack { enemy: ATTACKER },
-        investigator: INV,
-        assignment: Assignment {
-            asset_damage: cards.iter().map(|id| (*id, 1)).collect(),
-            ..Assignment::default()
-        },
+        deal: test_support::deal_to_one(
+            DamageSource::EnemyAttack { enemy: ATTACKER },
+            INV,
+            Assignment {
+                asset_damage: cards.iter().map(|id| (*id, 1)).collect(),
+                ..Assignment::default()
+            },
+        ),
     }
 }
 

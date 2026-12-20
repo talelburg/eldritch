@@ -41,10 +41,12 @@ fn attack_loop(stage: AttackLoopStage) -> Continuation {
 
 fn deal_damage(step: DealDamageStep) -> Continuation {
     Continuation::DealDamage(DealDamageFrame {
-        investigator: InvestigatorId(1),
-        source: DamageSource::Effect { origin: None },
+        deal: test_support::deal_to_one(
+            DamageSource::Effect { origin: None },
+            InvestigatorId(1),
+            Assignment::default(),
+        ),
         direct: false,
-        assignment: Assignment::default(),
         step,
     })
 }
@@ -124,6 +126,16 @@ fn the_timing_point_coordinator_does_not_await_input() {
 }
 
 #[test]
+fn a_timing_point_asking_how_the_scenario_ends_awaits_input() {
+    let f = Continuation::TimingPoint(TimingPointFrame {
+        event: TimingEvent::RoundEnded,
+        bucket: EventTiming::At,
+        sub: TimingSub::ChooseEnding(Vec::new()),
+    });
+    assert_eq!(f.profile(), profile(PROMPT, COMPLETE));
+}
+
+#[test]
 fn an_attack_loop_at_its_order_pick_awaits_input() {
     assert!(attack_loop(AttackLoopStage::PickOrder).awaits_input());
 }
@@ -179,7 +191,7 @@ fn the_open_turn_is_a_prompt_and_its_ending_tail_is_driven() {
 #[test]
 fn a_deal_of_damage_is_a_prompt_only_while_distributing() {
     let distribute = DealDamageStep::Distribute {
-        remaining: HarmAmount::new(1, 0),
+        to_assign: vec![(InvestigatorId(1), HarmAmount::new(1, 0))],
     };
     assert_eq!(deal_damage(distribute).profile().activity, PROMPT);
     for step in [DealDamageStep::Announce, DealDamageStep::Finish] {
@@ -365,7 +377,7 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         ),
         (
             deal_damage(DealDamageStep::Distribute {
-                remaining: HarmAmount::new(0, 1),
+                to_assign: vec![(InvestigatorId(1), HarmAmount::new(0, 1))],
             }),
             profile(PROMPT, COMPLETE),
         ),
@@ -507,14 +519,14 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         ),
         (
             Continuation::Elimination(EliminationFrame {
-                investigator: InvestigatorId(1),
+                remaining: vec![InvestigatorId(1)],
                 step: EliminationStep::FireWeaknessGameEnd,
             }),
             profile(DRIVEN, COMPLETE),
         ),
         (
             Continuation::Elimination(EliminationFrame {
-                investigator: InvestigatorId(1),
+                remaining: vec![InvestigatorId(1)],
                 step: EliminationStep::RunSteps,
             }),
             profile(DRIVEN, COMPLETE),

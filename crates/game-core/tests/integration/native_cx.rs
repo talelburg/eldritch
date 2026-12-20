@@ -206,7 +206,7 @@ fn harm_then_bad_entry(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 /// Defeat the controller, then read the board.
 fn defeat_self_then_read(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    cx.defeat_investigator(ctx.controller);
+    cx.defeat_investigators([ctx.controller]);
     let _ending = cx.state().ending.is_some();
     EngineOutcome::Done
 }

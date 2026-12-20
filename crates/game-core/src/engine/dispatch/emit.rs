@@ -27,11 +27,11 @@ use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{SkillTestKind, TestOutcome, TriggeringCondition};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::dispatch::{actions, combat, encounter, skill_test};
+use crate::engine::dispatch::{actions, combat, defeat, encounter, skill_test};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{evaluator, Cx};
 use crate::state::{
-    Assignment, CardInstanceId, DamageSource, DealDamageFrame, EmitEventFrame, EmitStep, EnemyId,
+    CardInstanceId, DealDamageFrame, Defeats, EmitEventFrame, EmitStep, EnemyId, HarmDeal,
     InvestigatorId, LocationId, Phase, RevealedToken,
 };
 
@@ -70,12 +70,19 @@ pub enum TimingEvent {
     ActAdvanced { code: CardCode },
     /// An agenda advanced — its reverse resolves (forced only).
     AgendaAdvanced { code: CardCode },
-    /// An enemy was defeated. **Dual:** forced (act objectives keyed to the
-    /// defeat) + the after-defeat reaction window (Roland 01001, Evidence!).
+    /// One or more enemies are defeated at one moment. **Dual:** forced (Goat
+    /// Spawn 01180's *"When Goat Spawn is defeated"*, act objectives keyed to
+    /// the defeat) + the after-defeat reaction window (Roland 01001, Evidence!).
+    /// **Coordinator-owned**: everyone in it is still in the game for the `when`
+    /// cell, and its resolve step takes them all out.
+    ///
+    /// Announced **once for the moment**, however many it defeats, and each of
+    /// them is an occurrence of its own: an ability is found once for each one
+    /// its pattern matches, and each candidate names which
+    /// ([`ResolutionCandidate::defeated_enemy`](crate::state::ResolutionCandidate::defeated_enemy)).
     EnemyDefeated {
-        enemy: EnemyId,
-        by: Option<InvestigatorId>,
-        code: CardCode,
+        /// Everyone the moment defeats, with at least one enemy among them.
+        defeats: Defeats,
     },
     /// The round ended, step 4.6 (forced only).
     RoundEnded,
@@ -115,15 +122,15 @@ pub enum TimingEvent {
     /// cell runs once the harm is placed, which is *"after you take"*.
     ///
     /// See `docs/adr/0009-damage-is-assigned-then-placed.md`.
+    ///
+    /// Announced **once for the whole deal**, however many it hits: a pattern
+    /// that reads a share reads the one of its ability's controller.
     DamageDealt {
-        /// What is dealing the harm — the scoping Guard Dog's *"an enemy
-        /// attack"* narrows on, and what binds the attacker its retaliate names.
-        source: DamageSource,
-        /// The investigator the harm is being dealt to.
-        investigator: InvestigatorId,
-        /// The assignment as this step left it: a snapshot of the live value the
-        /// [`DealDamage`](crate::state::Continuation::DealDamage) frame owns.
-        assignment: Assignment,
+        /// The deal as the assigning left it: a snapshot of the live value the
+        /// [`DealDamage`](crate::state::Continuation::DealDamage) frame owns. Its
+        /// source is the scoping Guard Dog's *"an enemy attack"* narrows on, and
+        /// what binds the attacker its retaliate names.
+        deal: HarmDeal,
     },
     /// Assigned damage and/or horror is **placed** — Rules Reference step 2:
     /// *"Any assigned damage/horror that has not been prevented is now placed on
@@ -132,8 +139,9 @@ pub enum TimingEvent {
     /// Emitted by [`DamageDealt`](Self::DamageDealt)'s resolve step, so its whole
     /// sequence sits between that condition's `when` and `at` cells.
     /// **Coordinator-owned** with a real impact (ADR 0008): its resolve step is
-    /// `place_assignment` — the simultaneous placement and the defeat
-    /// determination that follows it (RR p.7). So a `when` ability here
+    /// `place_deal` — the simultaneous placement on everyone the deal hits and
+    /// the defeat determination that follows it
+    /// (`glossary/Dealing_Damage_Horror.md` step 2). So a `when` ability here
     /// interrupts the placement with the assignment already settled (Baron
     /// Samedi 05019's *"Forced - When any amount of damage is placed on an
     /// investigator in Baron Samedi's location: Place 1 additional damage on
@@ -147,14 +155,10 @@ pub enum TimingEvent {
     /// placed on Agnes Baker"* in the `after` cell. See
     /// `docs/adr/0009-damage-is-assigned-then-placed.md`.
     DamagePlaced {
-        /// What dealt the harm.
-        source: DamageSource,
-        /// The investigator the harm is being dealt to.
-        investigator: InvestigatorId,
-        /// The assignment being placed — re-read from the frame after
+        /// The deal being placed — re-read from the frame after
         /// [`DamageDealt`](Self::DamageDealt)'s `when` cell, so it is what
         /// actually lands.
-        assignment: Assignment,
+        deal: HarmDeal,
     },
     /// A skill test resolved (RR ST.6). **Dual:** forced + reaction. The
     /// general timing point of which "after you successfully investigate"
@@ -368,7 +372,8 @@ impl TimingEvent {
     /// attacked, tested, discovered, was dealt harm, ended their turn, was
     /// eliminated, or defeated the enemy. `None` for the board-wide conditions:
     /// phase boundaries, advances, the round's and the game's end, an enemy
-    /// defeat no investigator is credited with, and an enemy entering play.
+    /// defeat no investigator is credited with, an enemy entering play, and a
+    /// deal of harm that hits several investigators, or only enemies.
     ///
     /// The forced-binding rule's third arm (ADR 0018): a forced ability on an
     /// uncontrolled card other than the act or agenda — a location, an enemy,
@@ -380,8 +385,6 @@ impl TimingEvent {
             TimingEvent::EnteredLocation { investigator, .. }
             | TimingEvent::EndOfTurn { investigator }
             | TimingEvent::EliminationGameEnd { investigator }
-            | TimingEvent::DamageDealt { investigator, .. }
-            | TimingEvent::DamagePlaced { investigator, .. }
             | TimingEvent::SkillTestResolved { investigator, .. }
             | TimingEvent::EnemyAttacks { investigator, .. }
             | TimingEvent::DiscoverClues { investigator, .. }
@@ -392,7 +395,10 @@ impl TimingEvent {
             | TimingEvent::TurnBegan { investigator }
             | TimingEvent::ChaosTokenRevealed { investigator, .. } => Some(*investigator),
             TimingEvent::EnteredPlay { controller, .. } => Some(*controller),
-            TimingEvent::EnemyDefeated { by, .. } => *by,
+            TimingEvent::EnemyDefeated { defeats } => defeats.by,
+            TimingEvent::DamageDealt { deal } | TimingEvent::DamagePlaced { deal } => {
+                deal.sole_investigator()
+            }
             TimingEvent::PhaseStarted { .. }
             | TimingEvent::PhaseEnded { .. }
             | TimingEvent::ActAdvanced { .. }
@@ -401,6 +407,14 @@ impl TimingEvent {
             | TimingEvent::RoundEnded
             | TimingEvent::GameEnd => None,
         }
+    }
+
+    /// Whether this announces the defeat of one or more enemies: the condition
+    /// whose `at` cell a defeat objective such as act 01110's fires in, and which
+    /// therefore holds back the ending of a table nobody is left at
+    /// (`elimination::end_if_nobody_left`).
+    pub(crate) fn is_enemy_defeat(&self) -> bool {
+        matches!(self, TimingEvent::EnemyDefeated { .. })
     }
 
     /// The triggering condition this event announces: the engine's side of the
@@ -600,6 +614,14 @@ impl TimingEvent {
             TimingEvent::ChaosTokenRevealed { .. } => {
                 ConditionResolution::Coordinator(resolve_chaos_token_revealed)
             }
+            // Coordinator-owned for Goat Spawn 01180, which prints *"**Forced** -
+            // When Goat Spawn is defeated: Each investigator at this location
+            // takes 1 horror."*: the horror has to land while the enemy is in
+            // play. The condition's impact is everyone its moment defeats
+            // leaving, so that is the resolve step.
+            TimingEvent::EnemyDefeated { .. } => {
+                ConditionResolution::Coordinator(resolve_enemy_defeated)
+            }
             // Every other condition is caller-owned: the emitting call site
             // mutates the board and *then* emits. Each moves to a coordinator-
             // owned arm when a card demands its `when` cell — what that costs,
@@ -609,7 +631,6 @@ impl TimingEvent {
             | TimingEvent::PhaseEnded { .. }
             | TimingEvent::ActAdvanced { .. }
             | TimingEvent::AgendaAdvanced { .. }
-            | TimingEvent::EnemyDefeated { .. }
             | TimingEvent::EndOfTurn { .. }
             | TimingEvent::EnteredPlay { .. }
             | TimingEvent::EnemyEnteredPlay { .. } => ConditionResolution::Caller,
@@ -749,22 +770,14 @@ fn resolve_enemy_attack(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
 /// 01021) and before its `at` and `after` cells. A cancel in that `when` cell
 /// abandons the sequence here, and nothing is placed.
 ///
-/// The assignment is **re-read from the live
+/// The deal is **re-read from the live
 /// [`DealDamage`](crate::state::Continuation::DealDamage) frame**, not taken off
-/// this event: the frame owns the assignment, and what lands must be what the
+/// this event: the frame owns it, and what lands must be what the
 /// `when` cell made of it (ADR 0009). The frame is parked beneath this
 /// coordinator at `Finish` for the whole sequence. The emit is in tail position
 /// (ADR 0003): the coordinator's cursor is already at `At`.
 fn resolve_damage_dealt(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
-    let TimingEvent::DamageDealt {
-        source,
-        investigator,
-        ..
-    } = event
-    else {
-        unreachable!("resolve_damage_dealt: not a DamageDealt event: {event:?}");
-    };
-    let assignment = cx
+    let deal = cx
         .state
         .continuations
         .topmost_of::<DealDamageFrame>()
@@ -774,16 +787,9 @@ fn resolve_damage_dealt(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
                  only that frame emits DamageDealt"
             )
         })
-        .assignment
+        .deal
         .clone();
-    queue_event(
-        cx,
-        &TimingEvent::DamagePlaced {
-            source: source.clone(),
-            investigator: *investigator,
-            assignment,
-        },
-    );
+    queue_event(cx, &TimingEvent::DamagePlaced { deal });
     EngineOutcome::Done
 }
 
@@ -792,14 +798,17 @@ fn resolve_damage_dealt(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
 /// `glossary/Dealing_Damage_Horror.md` step 2, verbatim: *"Any assigned
 /// damage/horror that has not been prevented is now placed on each card to which
 /// it has been assigned, simultaneously."* — so this is one call,
-/// [`place_assignment`](super::combat::place_assignment), placing every share at
-/// once and then determining defeat (RR p.7). The assignment comes off the
-/// event, which [`DamageDealt`](TimingEvent::DamageDealt)'s resolve step
+/// [`place_deal`](crate::engine::dispatch::combat::place_deal), placing every
+/// share at once, on everyone the deal hits, and then determining defeat (the
+/// same entry: *"After applying damage/horror, if an investigator has damage
+/// equal to or higher than his or her health …"*), which may leave
+/// an [`EnemyDefeated`](TimingEvent::EnemyDefeated) sequence above this one. The deal comes
+/// off the event, which [`DamageDealt`](TimingEvent::DamageDealt)'s resolve step
 /// snapshotted from the [`DealDamage`](crate::state::Continuation::DealDamage)
 /// frame's live value *after* that condition's `when` cell had its chance at
 /// it.
 ///
-/// The frame's own assignment is emptied as the tokens land, so what a deal's
+/// The frame's own deal is emptied as the tokens land, so what a deal's
 /// frame holds is exactly what is assigned and not yet placed, at a reaction to
 /// the placement too (Agnes Baker 01004's; ADR 0009).
 ///
@@ -808,19 +817,29 @@ fn resolve_damage_dealt(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
 /// — which is the whole point of the split, since the Rules Reference puts a
 /// named window between the two.
 fn resolve_damage_placed(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
-    let TimingEvent::DamagePlaced {
-        investigator,
-        assignment,
-        ..
-    } = event
-    else {
+    let TimingEvent::DamagePlaced { deal } = event else {
         unreachable!("resolve_damage_placed: not a DamagePlaced event: {event:?}");
     };
     // A test can fire this condition with no deal beneath it.
-    if let Some(deal) = cx.state.continuations.topmost_of_mut::<DealDamageFrame>() {
-        deal.assignment = Assignment::default();
+    if let Some(frame) = cx.state.continuations.topmost_of_mut::<DealDamageFrame>() {
+        frame.deal.investigators.clear();
+        frame.deal.enemies.clear();
     }
-    combat::place_assignment(cx, *investigator, assignment);
+    combat::place_deal(cx, deal);
+    EngineOutcome::Done
+}
+
+/// The resolve step of [`TimingEvent::EnemyDefeated`]: everyone its moment
+/// defeats leaves, the enemies, the investigators and the assets
+/// (`defeat::resolve_defeats`).
+///
+/// The event says who, as fixed when the harm landed, so what the `when` cell
+/// did to any of them (healing them, or more harm) is not looked at again.
+fn resolve_enemy_defeated(cx: &mut Cx, event: &TimingEvent) -> EngineOutcome {
+    let TimingEvent::EnemyDefeated { defeats } = event else {
+        unreachable!("resolve_enemy_defeated: not an EnemyDefeated event: {event:?}");
+    };
+    defeat::resolve_defeats(cx, defeats);
     EngineOutcome::Done
 }
 

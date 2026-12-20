@@ -5,11 +5,33 @@ use card_dsl::dsl::HarmKind;
 
 use crate::action::{AssignedShare, InputResponse};
 use crate::engine::{HarmAmount, InputKind, InputRequest, OptionId, OptionTarget};
-use crate::state::{Continuation, DealDamageFrame, DealDamageStep, InvestigatorId};
+use crate::state::{
+    Assignment, Continuation, DamageSource, DealDamageFrame, DealDamageStep, HarmDeal,
+    InvestigatorId, InvestigatorShare,
+};
 use crate::test_support::options;
 
+/// A deal from `source` to `investigator` alone, assigned as `assignment`, for a
+/// test that stages a deal's frame or its conditions.
+#[must_use]
+pub fn deal_to_one(
+    source: DamageSource,
+    investigator: InvestigatorId,
+    assignment: Assignment,
+) -> HarmDeal {
+    HarmDeal {
+        source,
+        investigators: vec![InvestigatorShare {
+            investigator,
+            assignment,
+        }],
+        enemies: Vec::new(),
+        by: None,
+    }
+}
+
 /// Assert that `frame` is a deal of `damage` + `horror` to
-/// `investigator`, none of it assigned yet.
+/// `investigator` and nobody else, none of it assigned yet.
 ///
 /// That is a [`DealDamage`](Continuation::DealDamage) frame at its
 /// [`Distribute`](DealDamageStep::Distribute) step.
@@ -32,11 +54,11 @@ pub fn assert_deal(
         matches!(
             frame,
             Some(Continuation::DealDamage(DealDamageFrame {
-                investigator: dealt_to,
-                step: DealDamageStep::Distribute { remaining },
+                deal,
+                step: DealDamageStep::Distribute { to_assign },
                 ..
-            })) if *dealt_to == investigator
-                && *remaining == HarmAmount::new(damage, horror)
+            })) if deal.enemies.is_empty()
+                && *to_assign == [(investigator, HarmAmount::new(damage, horror))]
         ),
         "expected a DealDamage frame dealing {damage} damage + {horror} horror to \
          {investigator:?}, got {frame:?}",

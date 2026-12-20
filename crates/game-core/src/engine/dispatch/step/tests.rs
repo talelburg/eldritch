@@ -20,7 +20,7 @@ fn a_rejecting_driver_leaves_its_frame_on_top() {
         .with_seat(test_support::seat(1))
         .build();
     let beneath = EliminationFrame {
-        investigator: InvestigatorId(1),
+        remaining: vec![InvestigatorId(1)],
         step: EliminationStep::RunSteps,
     };
     let cost = HandDiscardCostFrame {

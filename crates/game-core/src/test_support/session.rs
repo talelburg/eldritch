@@ -54,8 +54,10 @@ use crate::test_support::options::{
 ///   [`offered_labels`](Self::offered_labels),
 ///   [`timing_cell`](Self::timing_cell),
 ///   [`assert_at_turn_menu`](Self::assert_at_turn_menu),
-///   [`assert_at_encounter_draw`](Self::assert_at_encounter_draw) and
-///   [`assert_lead_asked_between`](Self::assert_lead_asked_between) — look at the
+///   [`assert_at_encounter_draw`](Self::assert_at_encounter_draw),
+///   [`assert_offers_the_ending_choice`](Self::assert_offers_the_ending_choice)
+///   and [`assert_lead_asked_between`](Self::assert_lead_asked_between) — look
+///   at the
 ///   session without moving it. [`assert_rejects`](Self::assert_rejects) runs
 ///   one step and asserts the engine refused it with nothing moved, and
 ///   [`finish`](Self::finish) hands back the last step's [`ApplyResult`].
@@ -202,25 +204,18 @@ impl TestSession {
     /// again: at the turn menu the session comes back to the menu.
     ///
     /// [`DamageDealt`](TimingEvent::DamageDealt) is only ever announced by a
-    /// deal in progress, and its resolve step re-reads the assignment from that
-    /// deal's frame (ADR 0009). So firing it parks the frame beneath first, at
-    /// `Finish` and holding the event's own assignment, as the deal's `Announce`
+    /// deal in progress, and its resolve step re-reads the deal from that
+    /// frame (ADR 0009). So firing it parks the frame beneath first, at
+    /// `Finish` and holding the event's own deal, as the deal's `Announce`
     /// step leaves it. An assignment no distribution would make — to a
     /// threat-area card, say — places nothing on that card, since placement
     /// reaches only the dealt investigator's controlled assets.
     pub fn fire_at(self, event: TimingEvent) -> Self {
         self.framework_step(|cx| {
-            if let TimingEvent::DamageDealt {
-                source,
-                investigator,
-                assignment,
-            } = &event
-            {
+            if let TimingEvent::DamageDealt { deal } = &event {
                 cx.state.continuations.push(DealDamageFrame {
-                    investigator: *investigator,
-                    source: source.clone(),
+                    deal: deal.clone(),
                     direct: false,
-                    assignment: assignment.clone(),
                     step: DealDamageStep::Finish,
                 });
             }
@@ -746,17 +741,13 @@ impl TestSession {
     /// anchored to `target`, in the order the prompt offers them, then rest.
     ///
     /// For several options sharing one anchor, which [`pick`](Self::pick)
-    /// cannot tell apart:
+    /// cannot tell apart: several abilities printed on one card (two reactions,
+    /// or two forced abilities), where `n` names the ability in the order the
+    /// card prints them.
     ///
-    /// - several abilities printed on one card (two reactions, or two forced
-    ///   abilities), where `n` names the ability in the order the card prints
-    ///   them;
-    /// - identical copies of one card in hand, which anchor to the same
-    ///   `HandCardByCode`.
-    ///
-    /// One ability offered to several investigators is not among them: each
-    /// option names its investigator, so pick it with
-    /// [`pick_for`](Self::pick_for).
+    /// One ability offered to several investigators is not that: each option
+    /// names its investigator, so pick it with [`pick_for`](Self::pick_for). Nor
+    /// are identical copies of one card in hand, which are one option.
     ///
     /// # Panics
     ///
@@ -958,9 +949,9 @@ impl TestSession {
     /// How many of the current prompt's options are anchored to `target`:
     /// `0` when it is not offered, `1` for a lone option [`pick`](Self::pick)
     /// can name, and more for several options sharing the anchor — several
-    /// abilities printed on one card, one ability offered to several
-    /// investigators, or identical copies in hand — which
-    /// [`pick_nth_at`](Self::pick_nth_at) tells apart.
+    /// abilities printed on one card, which
+    /// [`pick_nth_at`](Self::pick_nth_at) tells apart, or one ability offered to
+    /// several investigators. Identical copies in hand are one option.
     ///
     /// # Panics
     ///
@@ -1117,6 +1108,31 @@ impl TestSession {
             "TestSession::assert_lead_asked_between: expected one option on each of {tied:?}'s \
              cards and no other: {prompt:?}",
         );
+    }
+
+    /// Assert that the session asks `lead` how the scenario ends: whether to
+    /// resolve the objective printed on `card`, the act or the agenda, or take
+    /// "no resolution" (ADR 0019).
+    ///
+    /// Answer with [`pick_nth`](Self::pick_nth): 0 resolves the objective.
+    ///
+    /// # Panics
+    ///
+    /// Panics, printing the prompt, if the session asks anything else, or if the
+    /// scenario has already ended.
+    #[track_caller]
+    pub fn assert_offers_the_ending_choice(&self, card: &OptionTarget, lead: InvestigatorId) {
+        let request = self.prompt();
+        assert_eq!(
+            self.offered_labels(),
+            ["Resolve the objective", "No resolution"],
+            "{request:?}"
+        );
+        assert_eq!(self.offered_at(card), 2, "{request:?}");
+        assert_eq!(request.target.as_ref(), Some(card), "{request:?}");
+        assert_eq!(request.nature, PromptNature::Decision, "{request:?}");
+        assert_eq!(request.responder, Responder::Lead(lead), "{request:?}");
+        assert_eq!(self.state().ending, None, "the scenario has ended");
     }
 
     /// Assert the session rests at a Mythos step-1.4 encounter-draw prompt:

@@ -25,10 +25,12 @@ fn defeat_during_your_own_turn_arms_the_turn_frame_and_announces_the_end() {
     let mut state = two_investigator_open_turn(dead);
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        dead,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: dead,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert_eq!(
@@ -52,10 +54,12 @@ fn defeat_outside_your_turn_leaves_the_active_investigators_frame_alone() {
     let mut state = two_investigator_open_turn(active);
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        dead,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: dead,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert_eq!(
@@ -78,10 +82,12 @@ fn defeat_with_no_turn_frame_at_all_is_a_no_op() {
         .build();
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        dead,
-        EliminationCause::Horror,
+        &[InvestigatorElimination {
+            investigator: dead,
+            cause: EliminationCause::Horror,
+        }],
     );
 
     assert_eq!(turn_frame(&state), None);
@@ -103,10 +109,12 @@ fn defeat_while_the_turn_is_already_ending_does_not_re_announce_it() {
         .ending = true;
     let mut events = Vec::new();
 
-    apply_investigator_elimination(
+    eliminate(
         &mut Cx::for_test(&mut state, &mut events),
-        dead,
-        EliminationCause::Damage,
+        &[InvestigatorElimination {
+            investigator: dead,
+            cause: EliminationCause::Damage,
+        }],
     );
 
     assert_eq!(turn_frame(&state), Some((dead, true)));

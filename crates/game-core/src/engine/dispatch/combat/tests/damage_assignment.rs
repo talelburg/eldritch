@@ -2,7 +2,7 @@ use super::*;
 use crate::test_support::{BoardLookup as _, TEST_REGISTRIES};
 
 #[test]
-fn place_assignment_accumulates_on_asset_and_investigator() {
+fn place_deal_accumulates_on_asset_and_investigator() {
     // Pre-construct an Assignment placing 1 damage + 1 horror on an
     // in-play asset and 1 damage on the investigator. TEST_INV = 8/8 and
     // the investigator damage is 1 < 8, so no defeat fires.
@@ -29,7 +29,8 @@ fn place_assignment_accumulates_on_asset_and_investigator() {
         asset_horror,
     };
 
-    place_assignment(&mut cx, id, &assignment);
+    let source = DamageSource::Effect { origin: None };
+    place_deal(&mut cx, &test_support::deal_to_one(source, id, assignment));
 
     let card = &state.investigators[&id].cards_in_play[0];
     assert_eq!(card.accumulated_damage, 1, "asset soaked 1 damage");

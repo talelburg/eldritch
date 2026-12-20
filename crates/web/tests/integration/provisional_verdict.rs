@@ -70,7 +70,7 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
         .session()
         .test_skill(INV, SkillKind::Intellect, 6)
         .commit(&[]);
-    assert_eq!(window.offered_at(&lucky()), 2, "{:?}", window.prompt());
+    assert_eq!(window.offered_at(&lucky()), 1, "{:?}", window.prompt());
     let shown = client_of(&window);
     assert_eq!(
         (header(&shown).skill, header(&shown).numbers),
@@ -86,7 +86,7 @@ fn lucky_s_window_shows_the_provisional_verdict_and_keeps_it_current() {
     );
 
     // One Lucky! later the test is failing by 1, and the window says so.
-    let window = window.pick_nth_at(lucky(), 0);
+    let window = window.pick(lucky());
     assert_eq!(window.offered_at(&lucky()), 1, "{:?}", window.prompt());
     let shown = client_of(&window);
     assert_eq!(

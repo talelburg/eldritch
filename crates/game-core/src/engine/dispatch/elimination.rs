@@ -1,5 +1,6 @@
-//! Investigator elimination helpers: defeat application, elimination
-//! steps, horror application, and no-remaining-players detection.
+//! Investigator elimination: everyone a moment defeats, or one who resigns,
+//! leaves the game here. The elimination steps, the trauma a defeat gives, and
+//! no-remaining-players detection.
 
 use card_dsl::card_data::CardCode;
 
@@ -8,76 +9,111 @@ use crate::engine::abilities_in_effect::AbilityView;
 use crate::engine::board::{self, NotLeft};
 use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
-use crate::engine::dispatch::{act_agenda, cursor, emit, engagement, trigger_scan};
+use crate::engine::dispatch::{act_agenda, cursor, defeat, emit, engagement, trigger_scan};
+use crate::engine::native_tail::StackMark;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::{Event, TraumaKind};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
     CardInstanceId, Continuation, EliminationCause, EliminationFrame, EliminationStep, EmitStep,
-    EnemyId, GameState, InvestigatorFate, InvestigatorId, Owner, Status,
+    EnemyId, GameState, InvestigatorElimination, InvestigatorFate, InvestigatorId, Owner, Status,
 };
 #[cfg(test)]
 use crate::state::{LocationId, Phase};
 
-/// Flip an Active investigator's status to the variant `cause` implies —
-/// [`Status::Resigned`] for a resignation, [`Status::Defeated`] for every
-/// defeat — and emit [`Event::InvestigatorEliminated`]. No-op if the
-/// investigator is already non-Active: an investigator is eliminated once, and
+/// Eliminate everyone in `group` at one moment, each by their own cause:
+/// a deal's or a card ability's defeats, one investigator's, or a resignation.
+///
+/// Everyone leaves the game before anyone's elimination steps run, so no step
+/// hands anything to an investigator the same moment eliminates: the lead passes
+/// once, to one who is left, and a freed enemy engages only those.
+///
+/// 1. Note who leads ([`note_lead`]).
+/// 2. In player order, flip each one's status to the variant their cause
+///    implies ([`Status::Resigned`] for a resignation, [`Status::Defeated`] for
+///    every defeat), announce [`Event::InvestigatorEliminated`], give the trauma
+///    of that defeat ([`trauma_of_defeat`]), and end their turn if it was
+///    theirs.
+/// 3. In player order, run each one's elimination steps, and then step 6 once
+///    for them all ([`check_all_eliminated`]). These ride a
+///    [`Continuation::Elimination`] frame, because step 0's abilities have to
+///    resolve before step 1 removes their cards.
+///
+/// One no longer `Active` is left alone: an investigator is eliminated once, and
 /// only once.
+///
+/// **The steps run before this returns, unless something has to resolve between
+/// them**: a step-0 ability (Cover Up 01007's), or an engagement tie with
+/// another elimination still to run. Then the frame is left beneath that, and
+/// the caller finds everyone's status flipped but some of their cards still in
+/// play, and no `AllInvestigatorsEliminated` or `ScenarioEnding` yet. So work
+/// after this call reads [`Status`], never a zone having been drained;
+/// [`resolve_defeats`](defeat::resolve_defeats), which discards the
+/// survivors' assets next, is the one such caller.
 ///
 /// **The three defeat causes all land on [`Status::Defeated`]**. Killed
 /// and driven insane are campaign states set from accumulated trauma totals
 /// ([`suffer_trauma`]), not from how one scenario defeat happened —
 /// `glossary/Campaign_Play.md`: *"If an investigator has physical trauma equal
 /// to his or her printed health, the investigator is killed."* The cause is not
-/// lost: it rides `cause` on the event, and it decides the trauma the defeat
-/// gives ([`trauma_of_defeat`]). That trauma is suffered here, before the
-/// investigator's cards leave play on either path below.
+/// lost: it rides `cause` on the event.
 ///
 /// **Elimination, not defeat.** `glossary/Elimination.md` opens *"A player is
 /// eliminated from a scenario any time his or her investigator is defeated, **or
-/// if he or she resigns**"* and then gives the steps once, so this one helper
+/// if he or she resigns**"* and then gives the steps once, so this one function
 /// serves both — the four [`EliminationCause`]s differ in the status they land
 /// on, in the trauma they give, and in nothing else.
 /// [`EliminationCause::Resigned`] in particular is *not* a defeat
 /// (`glossary/Resign.md`), which is why the umbrella term names the function and
 /// the event; see [`resign_investigator`].
-///
-/// # Then one of two paths
-///
-/// - **No step-0 weakness ability** (every elimination but a Roland holding
-///   clues on Cover Up): [`run_elimination_steps`] and [`check_all_eliminated`]
-///   run inline before this returns.
-/// - **A step-0 weakness ability**: a [`Continuation::Elimination`] frame is
-///   pushed and this returns immediately. Steps 1–6 *and*
-///   [`check_all_eliminated`] run later, from [`drive_elimination`], once the
-///   queued abilities have drained — so on this path a caller that resumes
-///   after this function sees an elimination still **in progress**: status
-///   flipped, but cards not yet removed and no `AllInvestigatorsEliminated` /
-///   `ScenarioEnding` latch yet. [`super::combat::place_assignment`] is the
-///   only such caller today and gates on [`Status`] for exactly this reason.
-///
-/// [`Status`]: crate::state::Status
-pub(super) fn apply_investigator_elimination(
-    cx: &mut Cx,
-    investigator: InvestigatorId,
-    cause: EliminationCause,
-) {
-    note_lead(cx);
-    let inv = cx.state
-        .investigators
-        .get_mut(&investigator)
-        .unwrap_or_else(|| {
-            unreachable!(
-                "apply_investigator_elimination: investigator {investigator:?} is not in the investigators map; \
-             this is a state-corruption invariant violation"
-            )
-        });
-    if inv.status != Status::Active {
+pub(super) fn eliminate(cx: &mut Cx, group: &[InvestigatorElimination]) {
+    for leaving in group {
+        cursor::expect_seated(&cx.state.investigators, leaving.investigator, "eliminate");
+    }
+    // Read before any status flips: the order lists Active investigators only.
+    let leaving: Vec<InvestigatorElimination> = cursor::player_order(cx.state)
+        .into_iter()
+        .filter_map(|id| {
+            group
+                .iter()
+                .find(|member| member.investigator == id)
+                .copied()
+        })
+        .collect();
+    if leaving.is_empty() {
         return;
     }
-    inv.status = match cause {
+    note_lead(cx);
+    for &elimination in &leaving {
+        leave_the_game(cx, elimination);
+    }
+    cx.state.continuations.push(EliminationFrame {
+        remaining: leaving
+            .into_iter()
+            .map(|elimination| elimination.investigator)
+            .collect(),
+        step: EliminationStep::FireWeaknessGameEnd,
+    });
+    let outcome = drive_elimination(cx);
+    debug_assert!(
+        matches!(outcome, EngineOutcome::Done),
+        "eliminate: an elimination only ever queues: {outcome:?}"
+    );
+}
+
+/// Take one Active investigator out of the game by their cause: the status, its
+/// event, the defeat's trauma and the turn's end, before any elimination step.
+fn leave_the_game(cx: &mut Cx, elimination: InvestigatorElimination) {
+    let InvestigatorElimination {
+        investigator,
+        cause,
+    } = elimination;
+    cx.state
+        .investigators
+        .get_mut(&investigator)
+        .expect("eliminate: checked seated at entry")
+        .status = match cause {
         EliminationCause::Resigned => Status::Resigned,
         EliminationCause::Damage | EliminationCause::Horror | EliminationCause::CardAbility => {
             Status::Defeated
@@ -90,27 +126,7 @@ pub(super) fn apply_investigator_elimination(
     if let Some(kind) = trauma_of_defeat(cause) {
         suffer_trauma(cx, investigator, kind, 1);
     }
-
-    // If it was their turn, that turn is over.
     end_turn_on_elimination(cx, investigator);
-
-    // Rules Reference p.10 Elimination step 0. The rule, why the steps
-    // have to ride a frame to honour it, and what that costs are all documented
-    // once on `Continuation::Elimination`; this is the fork it describes.
-    if has_weakness_game_end_ability(cx.state, cx.cards, investigator) {
-        cx.state.continuations.push(EliminationFrame {
-            investigator,
-            step: EliminationStep::FireWeaknessGameEnd,
-        });
-        return;
-    }
-
-    // Rules Reference p.10 Elimination steps 1–5 run here, between the
-    // elimination event and the step-6 check. See the design doc
-    // 2026-05-31-144 for the full breakdown.
-    run_elimination_steps(cx, investigator);
-
-    check_all_eliminated(cx);
 }
 
 /// Note who leads, for
@@ -195,10 +211,9 @@ fn trauma_of_defeat(cause: EliminationCause) -> Option<TraumaKind> {
 /// an *"at the end of your turn"* ability to hang on.
 ///
 /// Arming the flag is inert by comparison — the frame is already on the stack,
-/// and the loop reaches it in its own time. That also makes this safe on the
-/// step-0 weakness path, where [`apply_investigator_elimination`] returns before
-/// steps 1–6 have run: the frame waits for [`drive_elimination`] to finish
-/// either way.
+/// and the loop reaches it in its own time. That also makes this safe when
+/// [`eliminate`] returns before steps 1–6 have run: the turn's frame waits
+/// beneath the [`Elimination`](Continuation::Elimination) one.
 ///
 /// # `actions_remaining` is deliberately not drained
 ///
@@ -212,17 +227,14 @@ fn trauma_of_defeat(cause: EliminationCause) -> Option<TraumaKind> {
 ///
 /// # Where [`Event::TurnEnded`] lands
 ///
-/// Before the elimination steps' own events, and before the step-0 weakness fork
-/// returns. That is deliberate: the fork means steps 1–6 run either inline or
-/// later from [`drive_elimination`], so announcing here is the one position that
-/// fires exactly once on both paths without duplicating the push into the frame
-/// driver. The turn is over the moment the status flips, so the log reads
-/// `InvestigatorEliminated` → `TurnEnded` → the teardown that follows.
+/// Before the elimination steps' own events: the turn is over the moment the
+/// status flips, so the log reads `InvestigatorEliminated` → `TurnEnded` → the
+/// teardown that follows.
 ///
 /// # All investigators eliminated
 ///
-/// The armed frame is never resumed: `check_all_eliminated` latches
-/// `ScenarioEnding::NoResolution`, and an `InvestigatorTurn` is
+/// The armed frame is never resumed: the scenario has ended by the time the loop
+/// reaches it ([`end_if_nobody_left`]), and an `InvestigatorTurn` is
 /// [cancelled by a latched resolution](Continuation::cancelled_by_scenario_end),
 /// so `drive` pops it rather than rotating (ADR 0004). A solo elimination —
 /// defeat or resignation alike — therefore ends the scenario, and this arming is
@@ -244,19 +256,19 @@ fn end_turn_on_elimination(cx: &mut Cx, investigator: InvestigatorId) {
 /// Whether `investigator` owns an in-play weakness carrying a *"when the game
 /// ends"* Forced ability — i.e. whether Elimination step 0 has anything to fire.
 ///
-/// Asks the step-0 scan itself rather than re-deriving the predicate, so the
-/// fork in [`apply_investigator_elimination`] cannot drift from what the scan
-/// collects — including its RR p.2 "no potential to change the game state" drop,
-/// which is conservative for a native effect (a Cover Up holding no clues still
-/// routes elimination onto the frame; the ability then resolves to nothing,
-/// which is the same observable outcome as never firing).
+/// Asks the step-0 scan itself rather than re-deriving the predicate, so
+/// [`drive_elimination`] cannot drift from what the scan collects — including
+/// its drop of an ability with no potential to change the game state
+/// (`glossary/Ability.md`), which is conservative for a native effect: one that
+/// passes and then resolves to nothing is the same observable outcome as never
+/// firing.
 ///
 /// **Every cell, not just `after`.** The scan is per-cell, and this predicate
 /// asks a question about the whole sequence — so hardcoding one cell means a
-/// card tagged in another is not merely mis-ordered but never fired at all: the
-/// fork takes the inline path and steps 1–6 remove the weakness before anything
-/// looks at it again. That is the failure mode this fork is least able to
-/// report, since a dropped ability leaves no reject behind. Cover Up 01007's
+/// card tagged in another is not merely mis-ordered but never fired at all:
+/// step 0 is skipped and steps 1–6 remove the weakness before anything
+/// looks at it again. That is the failure mode least able to be
+/// reported, since a dropped ability leaves no reject behind. Cover Up 01007's
 /// game-end trauma is a `when`-cell ability, which a hardcoded `After` here
 /// would silently swallow.
 /// [`EmitStep::cells`](crate::state::EmitStep::cells) derives the list from the
@@ -277,36 +289,50 @@ fn has_weakness_game_end_ability(
     })
 }
 
-/// Drive a [`Continuation::Elimination`] frame: emit Elimination step 0's
-/// weakness-scoped game-end timing point, then — once its abilities have drained
-/// above this frame — run steps 1–6, which spends the frame.
+/// Drive a [`Continuation::Elimination`] frame: for each investigator left on
+/// it, emit Elimination step 0's weakness-scoped game-end timing point, then,
+/// once its abilities have drained above this frame, run steps 1–5. Step 6's
+/// check runs once, after the last of them, and spends the frame.
 ///
-/// The emit only queues (ADR 0003), and the frame is kept beneath what it
-/// pushed (ADR 0025), so the game-end abilities resolve before steps 1–6.
+/// The emit only queues (ADR 0003), and the frame is kept beneath whatever a
+/// step pushed (ADR 0025), so the game-end abilities resolve before steps 1–5,
+/// and the lead settles one investigator's engagement ties before the next
+/// one's steps. With nothing pushed the walk goes straight on, so one call
+/// finishes an elimination nothing interrupts.
 pub(super) fn drive_elimination(cx: &mut Cx) -> EngineOutcome {
     step_owned(cx, drive_elimination_owned)
 }
 
 /// [`drive_elimination`] on the frame it was handed (ADR 0025).
 fn drive_elimination_owned(cx: &mut Cx, mut frame: EliminationFrame) -> Step<EliminationFrame> {
-    let investigator = frame.investigator;
-    match frame.step {
-        EliminationStep::FireWeaknessGameEnd => {
-            emit::queue_event(cx, &TimingEvent::EliminationGameEnd { investigator });
-            frame.step = EliminationStep::RunSteps;
-            Step::Keep(frame)
+    let mark = StackMark::of(cx.state);
+    while let Some(&investigator) = frame.remaining.first() {
+        match frame.step {
+            EliminationStep::FireWeaknessGameEnd => {
+                frame.step = EliminationStep::RunSteps;
+                if has_weakness_game_end_ability(cx.state, cx.cards, investigator) {
+                    emit::queue_event(cx, &TimingEvent::EliminationGameEnd { investigator });
+                }
+            }
+            EliminationStep::RunSteps => {
+                // Step 0's tail — "Then, remove those weaknesses from the game"
+                // — is step 1's threat-area partition. We read "those
+                // weaknesses" as the ones with a "when the game ends" ability;
+                // no ruling settles it. Every other owned weakness falls to
+                // step 1, and an enemy weakness, which no player controls, stays
+                // in play.
+                run_elimination_steps(cx, investigator);
+                frame.remaining.remove(0);
+                frame.step = EliminationStep::FireWeaknessGameEnd;
+            }
         }
-        EliminationStep::RunSteps => {
-            // Step 0's tail — "Then, remove those weaknesses from the game" —
-            // is step 1's threat-area partition. We read "those weaknesses" as
-            // the ones with a "when the game ends" ability; no ruling
-            // settles it. Every other owned weakness falls to step 1, and an
-            // enemy weakness, which no player controls, stays in play.
-            run_elimination_steps(cx, investigator);
-            check_all_eliminated(cx);
-            Step::Done(EngineOutcome::Done)
+        let pushed = cx.state.continuations.len() > mark.slot(cx.state);
+        if pushed && !frame.remaining.is_empty() {
+            return Step::Keep(frame);
         }
     }
+    check_all_eliminated(cx);
+    Step::Done(EngineOutcome::Done)
 }
 
 /// Take every card of `investigator`'s that is in **no zone** off the frames
@@ -382,7 +408,7 @@ fn drain(
     }
 }
 
-/// Execute Rules Reference p.10 Elimination steps 1–5 for an
+/// Execute `glossary/Elimination.md` steps 1–5 for an
 /// investigator whose `status` has just been flipped to a defeated
 /// variant. Synchronous: a step-3 engagement tie is pushed as an
 /// [`EngagementTie`](crate::state::Continuation::EngagementTie) frame for the
@@ -498,7 +524,7 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
     // Step 3: disengage every enemy engaged with the eliminated
     // investigator, leaving them "at the location the investigator was
     // at when he or she was eliminated, unengaged but otherwise
-    // maintaining their current game state" (RR p.10). Engaged enemies
+    // maintaining their current game state". Engaged enemies
     // already share the investigator's location by the engagement invariant
     // (Move drags them along), so no location update is needed — just clear
     // `engaged_with`. Disengage all first (simultaneous), then let the
@@ -514,13 +540,14 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
     // A tie among the survivors is the lead's (`glossary/Prey.md`: *"if
     // multiple investigators are tied in meeting these instructions, the lead
     // investigator may decide among them"*). Every tie goes on one frame, in
-    // enemy-id order, and steps 4–6 run on beneath it, so the lead answers once
-    // the elimination has finished, and a lead eliminated here has already
-    // handed over to the next (step 5).
+    // enemy-id order, and steps 4 and 5 run on beneath it, so the lead answers
+    // once this investigator's steps have finished. Everyone eliminated at this
+    // moment is already out, so the lead who answers is one who is left (step
+    // 5), and none of the others is a candidate.
     engagement::engage_each_or_push_ties(cx, affected);
 
     // Step 4: "All other cards in the eliminated investigator's threat area are
-    // placed in the appropriate discard pile" (Rules Reference p.10) — each
+    // placed in the appropriate discard pile" — each
     // card's owner's, through the leave-play exit: an encounter treachery
     // (Frozen in Fear 01164, Dissonant Voices 01165) to the encounter discard,
     // so an investigator's elimination does not remove the *encounter deck's*
@@ -545,9 +572,9 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
     // in flight on the same rotation. With no remaining players nobody is
     // chosen, and whoever led last is in the note `note_lead` made.
 
-    // Step 6 (no remaining players => scenario ends) is signaled by
-    // `check_all_eliminated` (caller) emitting AllInvestigatorsEliminated
-    // and latching ScenarioEnding::NoResolution; the frame that latch pushes
+    // Step 6 (no remaining players => scenario ends) is `check_all_eliminated`'s,
+    // run once after everyone's steps: it emits AllInvestigatorsEliminated and
+    // latches ScenarioEnding::NoResolution, and the frame that latch pushes
     // runs the scenario's resolution (`scenario_end::drive`).
 
     // The investigator has left play — clear their location last, after
@@ -564,32 +591,6 @@ fn run_elimination_steps(cx: &mut Cx, investigator: InvestigatorId) {
             )
         });
     inv.current_location = None;
-}
-
-/// Defeat `investigator` outright by a card ability, with no damage or horror
-/// threshold involved — `glossary/Defeat.md`: *"An investigator might also be
-/// defeated by a card ability."*
-///
-/// The card-local entry point onto the ordinary defeat path: it flips
-/// status to [`Status::Defeated`], announces
-/// [`Event::InvestigatorEliminated`] with [`EliminationCause::CardAbility`], and runs
-/// Rules Reference p.10 Elimination — including step 6, *"If there are no
-/// remaining players, the scenario ends"*, which is how a card that defeats the
-/// last active investigator reaches
-/// [`ScenarioEnding::NoResolution`](crate::scenario::ScenarioEnding::NoResolution)
-/// without latching it itself. A card-local native reaches it as
-/// [`NativeCx::defeat_investigator`](crate::engine::NativeCx::defeat_investigator).
-///
-/// **No-ops on an investigator who is not `Active`** — one who has already been
-/// killed, driven insane, or resigned is not defeated again. That is what lets a
-/// card printing *"each investigator that has not resigned"* skip the filter:
-/// `apply_investigator_elimination`'s own status gate is the filter.
-///
-/// The non-numeric counterpart of [`deal_harm`](super::combat::deal_harm): harm
-/// is distributed because damage and horror can be absorbed, and a card-ability
-/// defeat cannot be.
-pub(crate) fn defeat_investigator(cx: &mut Cx, investigator: InvestigatorId) {
-    apply_investigator_elimination(cx, investigator, EliminationCause::CardAbility);
 }
 
 /// `investigator` suffers `amount` trauma of `kind`, whether or not they are
@@ -662,7 +663,7 @@ pub(crate) fn set_fate(cx: &mut Cx, investigator: InvestigatorId, fate: Investig
 /// **One procedure, no branch.** `glossary/Elimination.md` opens *"A player is
 /// eliminated from a scenario any time his or her investigator is defeated, **or
 /// if he or she resigns**"* and then gives steps 0–6 once, so this runs the
-/// identical path [`defeat_investigator`] does and differs only in the cause it
+/// identical path a defeat does ([`eliminate`]) and differs only in the cause it
 /// carries. Two consequences worth naming, both from that shared path:
 ///
 /// - Step 2 places the resigner's clues **at the location they resigned from**,
@@ -675,10 +676,15 @@ pub(crate) fn set_fate(cx: &mut Cx, investigator: InvestigatorId, fate: Investig
 ///   rather than at a resolution point. That ending is **not** a loss; see the
 ///   **No resolution reached** entry in `GLOSSARY.md`.
 ///
-/// **No-ops on an investigator who is not `Active`**, via
-/// `apply_investigator_elimination`'s own status gate.
+/// **No-ops on an investigator who is not `Active`**, as [`eliminate`] does.
 pub(crate) fn resign_investigator(cx: &mut Cx, investigator: InvestigatorId) {
-    apply_investigator_elimination(cx, investigator, EliminationCause::Resigned);
+    eliminate(
+        cx,
+        &[InvestigatorElimination {
+            investigator,
+            cause: EliminationCause::Resigned,
+        }],
+    );
 }
 
 /// Emit [`Event::AllInvestigatorsEliminated`] when no `Active`
@@ -692,47 +698,55 @@ pub(crate) fn resign_investigator(cx: &mut Cx, investigator: InvestigatorId) {
 ///
 /// **Contract for callers:** *any* code path that flips a
 /// `Status::Active` investigator to a non-`Active` status (Defeated,
-/// Resigned) must call this helper afterwards. Currently the
-/// only status-flipping path is [`apply_investigator_elimination`], so
-/// that one helper is the only caller; future paths that flip status
-/// outside this helper (a scenario effect that bypasses the standard
-/// elimination-cause routing) need to add a call too — otherwise the event
-/// silently fails to fire when those paths take the last `Active`
-/// investigator out of the scenario.
+/// Resigned) must call this helper afterwards. The only status-flipping path is
+/// [`eliminate`], whose [driver](drive_elimination) calls it; a path that flips
+/// status outside it needs a call too — otherwise the event silently fails to
+/// fire when that path takes the last `Active` investigator out of the
+/// scenario.
 ///
-/// Idempotent on subsequent eliminations: the predicate becomes true at the
-/// first no-remaining-players transition and stays true. Callers only invoke it
-/// after a status flip, so the event fires exactly once per scenario in
-/// practice; the scenario-ending latch is likewise transition-bounded
-/// (first-writer-wins).
+/// Called once per [`eliminate`], after everyone in it has finished, and an
+/// `eliminate` that flips nobody never reaches it, so the event fires once per
+/// scenario.
 ///
-/// Mutates `state` via the scenario-ending latch (below): on the no-active-
-/// investigator transition it requests
-/// [`ScenarioEnding::NoResolution`](crate::scenario::ScenarioEnding::NoResolution)
-/// per `glossary/Elimination.md` step 6 — the scenario ended without reaching a
-/// resolution point, which is not the same thing as losing it. The frame that
-/// latch pushes emits [`Event::ScenarioResolved`] and runs the scenario's
-/// resolution once everything under way has resolved.
-pub(super) fn check_all_eliminated(cx: &mut Cx) {
-    let any_active = cx
-        .state
-        .investigators
-        .values()
-        .any(|inv| inv.status == Status::Active);
-    // Empty-investigators is nonsense scenario state; suppress the
-    // event so we don't emit a meaningless "all eliminated" when there
-    // was nobody in the scenario in the first place.
-    if !any_active && !cx.state.investigators.is_empty() {
+/// The event says nobody is left, not that the scenario has ended: that is
+/// [`end_if_nobody_left`], which may have to wait.
+fn check_all_eliminated(cx: &mut Cx) {
+    if nobody_is_left(cx.state) {
         cx.events.push(Event::AllInvestigatorsEliminated);
-        // `glossary/Elimination.md` step 6: "If there are no remaining players,
-        // the scenario ends. Refer to 'no resolution was reached' entry
-        // for that scenario in the campaign guide." That is the third
-        // ending, not a loss: in campaign play the players "proceed to the
-        // next scenario ... regardless of the outcome", and an investigator
-        // who got here by resigning is "not considered to have been
-        // defeated" (glossary/Resign). First-writer-wins, so an
-        // already-fired act/agenda resolution point stays authoritative.
-        act_agenda::end_scenario(cx.state, ScenarioEnding::NoResolution);
+        end_if_nobody_left(cx.state);
+    }
+}
+
+/// Whether the scenario has investigators and none of them is `Active`. A state
+/// with no seats is nonsense, and nobody was eliminated from it.
+fn nobody_is_left(state: &GameState) -> bool {
+    !state.investigators.is_empty() && cursor::the_lead(state).is_none()
+}
+
+/// End the scenario at [`ScenarioEnding::NoResolution`] if nobody is left, unless
+/// an enemy's defeat is still pending.
+///
+/// `glossary/Elimination.md` step 6: *"If there are no remaining players, the
+/// scenario ends. Refer to "no resolution was reached" entry for that scenario
+/// in the campaign guide."* That is the third ending, not a loss. A resolution
+/// point already reached stays authoritative: the latch is first-writer-wins.
+///
+/// **A pending defeat holds it back** ([`defeat::enemy_defeat_is_pending`]),
+/// because its `at` cell is where a defeat objective fires, and a table that
+/// accomplished one as it was defeated chooses between the two
+/// ([`ending_choice`](crate::engine::dispatch::ending_choice)). It waits for any
+/// enemy's defeat, not only for one whose moment eliminated the investigators: an enemy at its
+/// limit whose own *"when defeated"* harm takes the last one out leaves play
+/// next. No source covers that case, and the ruling's reason does: *"since you
+/// both accomplished the objective and were defeated"*
+/// (<https://arkhamdb.com/card/01024>). The coordinator asks again when the cell
+/// has resolved.
+///
+/// The frame the latch pushes emits [`Event::ScenarioResolved`] and runs the
+/// scenario's resolution once everything under way has resolved.
+pub(super) fn end_if_nobody_left(state: &mut GameState) {
+    if nobody_is_left(state) && !defeat::enemy_defeat_is_pending(state) {
+        act_agenda::end_scenario(state, ScenarioEnding::NoResolution);
     }
 }
 

@@ -38,11 +38,13 @@ impl StackMark {
     /// deferral, if any: the frame a deferred tail parks beneath.
     ///
     /// Every pushed frame starts it except the coordinator of a caller-owned
-    /// condition (`EnemyDefeated` behind a lethal
-    /// [`deal_damage_to_enemy`](crate::engine::NativeCx::deal_damage_to_enemy)):
-    /// the caller has already made that change, so the frame holds only the
-    /// condition's timing cells, and work called after it is still part of
-    /// the effect that has priority over them (`glossary/Effects.md`).
+    /// condition (`EnemyEnteredPlay` behind a spawn): the caller has already
+    /// made that change, so the frame holds only the condition's timing cells,
+    /// and work called after it is still part of the effect that has priority
+    /// over them (`glossary/Effects.md`). A lethal
+    /// [`deal_damage_to_enemy`](crate::engine::NativeCx::deal_damage_to_enemy)
+    /// does start it: its `EnemyDefeated` is coordinator-owned, so the enemy is
+    /// still to leave play.
     ///
     /// An ending latched since the mark was inserted at the bottom of the
     /// stack (ADR 0004), lifting every frame by one; the pushed frames are

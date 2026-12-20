@@ -1,5 +1,6 @@
 use super::*;
 use crate::state::GameStateBuilder;
+use crate::test_support;
 
 #[test]
 fn enemy_phase_anchor_attacking_round_trips_through_serde() {
@@ -16,12 +17,14 @@ fn enemy_phase_anchor_attacking_round_trips_through_serde() {
 fn deal_damage_frame_round_trips_through_serde() {
     let mut state = GameStateBuilder::new().build();
     state.continuations.push(DealDamageFrame {
-        investigator: InvestigatorId(1),
-        source: DamageSource::EnemyAttack { enemy: EnemyId(5) },
+        deal: test_support::deal_to_one(
+            DamageSource::EnemyAttack { enemy: EnemyId(5) },
+            InvestigatorId(1),
+            Assignment::default(),
+        ),
         direct: false,
-        assignment: Assignment::default(),
         step: DealDamageStep::Distribute {
-            remaining: HarmAmount::new(2, 0),
+            to_assign: vec![(InvestigatorId(1), HarmAmount::new(2, 0))],
         },
     });
     let json = serde_json::to_string(&state).expect("serialize");
