@@ -18,16 +18,14 @@
 //! option.
 //!
 //! [`live_drawn_card`] is pure and native-tested through
-//! [`crate::prompt_layout::layout`]; the view's submit is wasm-only.
+//! [`crate::prompt_layout::layout`].
 
 use card_dsl::card_data::CardCode;
-#[cfg(target_arch = "wasm32")]
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, OptionId, OptionTarget, Responder};
 use leptos::prelude::*;
 
 use crate::card;
-#[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
 use crate::prompt_layout::{self, OpenTab};
@@ -113,17 +111,7 @@ pub fn DrawnCardView() -> impl IntoView {
             view! {
                 <button
                     class="drawn-card-resolve"
-                    on:click={
-                        #[cfg(target_arch = "wasm32")]
-                        {
-                            move |_| controls::submit(InputResponse::PickSingle(id))
-                        }
-                        #[cfg(not(target_arch = "wasm32"))]
-                        {
-                            let _ = id;
-                            |_| ()
-                        }
-                    }
+                    on:click=move |_| controls::submit(InputResponse::PickSingle(id))
                 >
                     "Resolve"
                 </button>

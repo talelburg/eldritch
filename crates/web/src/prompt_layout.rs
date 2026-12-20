@@ -19,6 +19,7 @@ use leptos::prelude::*;
 use protocol::card_area::CardArea;
 use protocol::{AccountId, LogPosition};
 
+use crate::board_menu::ReassignControl;
 use crate::choice_row::ChoiceRow;
 use crate::drawn_card::{self, DrawnCard};
 use crate::store::{self, ClientState};
@@ -334,26 +335,12 @@ fn waiting_view(class: &'static str, waiting: Waiting) -> AnyView {
     let controls = waiting
         .reassign
         .into_iter()
-        .map(reassign_control)
+        .map(|investigator| view! { <ReassignControl investigator=investigator/> })
         .collect_view();
     let prompt = waiting
         .prompt
         .map(|prompt| view! { ": " {card::render_markup(&prompt)} });
     view! { <div class=class role="status">{waiting.who}{prompt}{controls}</div> }.into_any()
-}
-
-/// The creator's *Reassign `<investigator>`* control, on wasm, where it can
-/// send.
-fn reassign_control(investigator: InvestigatorId) -> AnyView {
-    #[cfg(target_arch = "wasm32")]
-    {
-        view! { <crate::board_menu::ReassignControl investigator=investigator/> }.into_any()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = investigator;
-        ().into_any()
-    }
 }
 
 /// Where the live prompt goes for this client's account, and the tabs over the

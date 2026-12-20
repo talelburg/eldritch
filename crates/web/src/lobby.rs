@@ -1,4 +1,4 @@
-//! The lobby (wasm-only): what a member sees of a game before Start.
+//! The lobby: what a member sees of a game before Start.
 //!
 //! The header holds the members, the invite link with Copy and the ⋯ menu;
 //! below it the banner, on the opening that made this account a member; then
@@ -12,13 +12,13 @@ use card_dsl::card_data::CardCode;
 use cards::decks::{self, DefaultDeck, WeaknessChoice};
 use leptos::prelude::*;
 use protocol::lobby::{Direction, MAX_PICKS};
-use protocol::ClientMessage;
+use protocol::{ClientMessage, GameId};
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, ConnStatus, Store};
-use crate::transport::OutboundTx;
-use crate::{delete_game, names, registry, url};
+use crate::{delete_game, names, registry, sender, url};
 
 /// The lobby. Renders only at [`ConnStatus::InLobby`], with a lobby in the
 /// store.
@@ -56,14 +56,8 @@ fn LobbyHeader() -> impl IntoView {
                 .collect::<Vec<_>>()
         })
     };
-    let link = Memo::new(move |_| {
-        store.with(|s| {
-            s.game_id
-                .as_ref()
-                .map(url::current_game_link)
-                .unwrap_or_default()
-        })
-    });
+    let link =
+        Memo::new(move |_| store.with(|s| s.game_id.as_ref().map(invite_link).unwrap_or_default()));
     let copied = RwSignal::new(false);
     let entries = Signal::derive(move || store.with(|s| menu_entries(store, s)));
 
@@ -97,7 +91,9 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
         return Vec::new();
     };
     if !s.is_creator(Some(lobby.creator)) {
-        return vec![MenuEntry::action("Leave", || send(ClientMessage::Leave))];
+        return vec![MenuEntry::action("Leave", || {
+            sender::send(ClientMessage::Leave);
+        })];
     }
     let removes = lobby
         .members
@@ -106,7 +102,7 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
         .map(|member| {
             let account = member.account;
             MenuEntry::action(format!("Remove {}", member.display_name), move || {
-                send(ClientMessage::Remove { member: account });
+                sender::send(ClientMessage::Remove { member: account });
             })
         });
     removes
@@ -118,7 +114,21 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
         .collect()
 }
 
+/// The link that invites an account to `game_id`.
+#[cfg(target_arch = "wasm32")]
+fn invite_link(game_id: &GameId) -> String {
+    url::current_game_link(game_id)
+}
+
+/// Off the browser there is no page to take an origin from, so the link is the
+/// game's path alone.
+#[cfg(not(target_arch = "wasm32"))]
+fn invite_link(game_id: &GameId) -> String {
+    url::game_path(game_id)
+}
+
 /// Put `link` on the clipboard, and mark `copied` once it is there.
+#[cfg(target_arch = "wasm32")]
 fn copy(link: &str, copied: RwSignal<bool>) {
     let Some(window) = web_sys::window() else {
         return;
@@ -130,6 +140,10 @@ fn copy(link: &str, copied: RwSignal<bool>) {
         }
     });
 }
+
+/// Off the browser there is no clipboard, so nothing is copied.
+#[cfg(not(target_arch = "wasm32"))]
+fn copy(_link: &str, _copied: RwSignal<bool>) {}
 
 /// The banner saying whose game opening the link joined. Renders only on the
 /// opening that made this account a member: there is no Join button.
@@ -210,13 +224,6 @@ fn holding(s: &ClientState, investigator: &CardCode) -> Holding {
     )
 }
 
-/// Send `message` to the server, if a transport is mounted.
-fn send(message: ClientMessage) {
-    if let Some(tx) = use_context::<OutboundTx>() {
-        let _ = tx.unbounded_send(message);
-    }
-}
-
 /// One investigator of the pool, named, and marked with who holds them: free
 /// (Take), yours (the weakness choice, and Give up), or another member's
 /// (their name, and the default deck the pick plays with its weakness choice,
@@ -237,7 +244,7 @@ fn PoolEntry(deck: &'static DefaultDeck) -> impl IntoView {
                     <button
                         class="take"
                         disabled=full
-                        on:click=move |_| send(ClientMessage::Take { investigator: investigator() })
+                        on:click=move |_| sender::send(ClientMessage::Take { investigator: investigator() })
                     >
                         "Take"
                     </button>
@@ -255,14 +262,14 @@ fn PoolEntry(deck: &'static DefaultDeck) -> impl IntoView {
                                     WeaknessChoice::Fixed => WeaknessChoice::Random,
                                     WeaknessChoice::Random => WeaknessChoice::Fixed,
                                 };
-                                send(ClientMessage::SetWeakness { investigator: investigator(), choice });
+                                sender::send(ClientMessage::SetWeakness { investigator: investigator(), choice });
                             }
                         />
                         " Random basic weakness"
                     </label>
                     <button
                         class="give-up"
-                        on:click=move |_| send(ClientMessage::GiveUp { investigator: investigator() })
+                        on:click=move |_| sender::send(ClientMessage::GiveUp { investigator: investigator() })
                     >
                         "Give up"
                     </button>
@@ -369,7 +376,7 @@ fn StartFooter() -> impl IntoView {
                 <button
                     class="start"
                     disabled=picks == 0
-                    on:click=move |_| send(ClientMessage::Start)
+                    on:click=move |_| sender::send(ClientMessage::Start)
                 >
                     {start_label(picks)}
                 </button>
@@ -467,7 +474,7 @@ fn SeatingControls(position: usize) -> impl IntoView {
             let moved = |direction: Direction| {
                 let investigator = controls.investigator.clone();
                 move |_| {
-                    send(ClientMessage::MoveInSeating {
+                    sender::send(ClientMessage::MoveInSeating {
                         investigator: investigator.clone(),
                         direction,
                     });
@@ -499,7 +506,7 @@ fn SeatingControls(position: usize) -> impl IntoView {
                                     class="set-lead"
                                     title="Make the lead investigator"
                                     on:click=move |_| {
-                                        send(ClientMessage::SetLead {
+                                        sender::send(ClientMessage::SetLead {
                                             investigator: starred.clone(),
                                         });
                                     }

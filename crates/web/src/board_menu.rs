@@ -8,24 +8,22 @@
 //! investigator, a holder's only their own, a viewer has none, and a finished
 //! game offers none. A member who is offline is marked so. Picking a member
 //! sends the reassignment; the board changes only once the `Assigned` it
-//! causes arrives. wasm-only — it sends through the wasm-only `OutboundTx`.
+//! causes arrives.
 
 use game_core::state::investigator::InvestigatorId;
 use leptos::prelude::*;
 use protocol::lobby::Member;
 use protocol::ClientMessage;
 
-use crate::delete_game;
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, Store};
-use crate::transport::OutboundTx;
+use crate::{delete_game, sender};
 
 /// The board's ⋯ menu.
 #[component]
 pub fn BoardMenu() -> impl IntoView {
     let store = store::use_store();
-    let tx = use_context::<OutboundTx>();
-    let entries = Signal::derive(move || store.with(|s| entries(store, s, tx.as_ref())));
+    let entries = Signal::derive(move || store.with(|s| entries(store, s)));
     view! {
         <div class="board-menu">
             <MoreMenu entries=entries/>
@@ -39,13 +37,12 @@ pub fn BoardMenu() -> impl IntoView {
 #[component]
 pub fn ReassignControl(investigator: InvestigatorId) -> impl IntoView {
     let store = store::use_store();
-    let tx = use_context::<OutboundTx>();
     let entries = Signal::derive(move || {
         store.with(|s| {
             s.reassignments()
                 .into_iter()
                 .find(|(id, _)| *id == investigator)
-                .map(|(_, members)| member_entries(s, investigator, members, tx.as_ref()))
+                .map(|(_, members)| member_entries(s, investigator, members))
                 .unwrap_or_default()
         })
     });
@@ -57,9 +54,9 @@ pub fn ReassignControl(investigator: InvestigatorId) -> impl IntoView {
     }
 }
 
-/// The menu's entries for `state`, each member's sending through `tx`, then
-/// Delete for the creator, which a finished game offers too.
-fn entries(store: Store, state: &ClientState, tx: Option<&OutboundTx>) -> Vec<MenuEntry> {
+/// The menu's entries for `state`, then Delete for the creator, which a finished
+/// game offers too.
+fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
     let delete = state
         .game_id
         .clone()
@@ -71,7 +68,7 @@ fn entries(store: Store, state: &ClientState, tx: Option<&OutboundTx>) -> Vec<Me
         .map(|(investigator, members)| {
             MenuEntry::submenu(
                 format!("Reassign {}", state.investigator_name(investigator)),
-                member_entries(state, investigator, members, tx),
+                member_entries(state, investigator, members),
             )
         })
         .chain(delete)
@@ -79,13 +76,11 @@ fn entries(store: Store, state: &ClientState, tx: Option<&OutboundTx>) -> Vec<Me
 }
 
 /// One entry per member of `members`, sending the reassignment of
-/// `investigator` to them through `tx`: their name, marked "(offline)" while
-/// they are.
+/// `investigator` to them: their name, marked "(offline)" while they are.
 fn member_entries(
     state: &ClientState,
     investigator: InvestigatorId,
     members: Vec<&Member>,
-    tx: Option<&OutboundTx>,
 ) -> Vec<MenuEntry> {
     members
         .into_iter()
@@ -96,12 +91,57 @@ fn member_entries(
             } else {
                 format!("{} (offline)", member.display_name)
             };
-            let tx = tx.cloned();
             MenuEntry::action(label, move || {
-                if let Some(tx) = &tx {
-                    let _ = tx.unbounded_send(ClientMessage::Reassign { investigator, to });
-                }
+                sender::send(ClientMessage::Reassign { investigator, to });
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use game_core::engine::InputRequest;
+
+    use crate::test_recorder;
+    use crate::test_table::{self, ALEX, DAISY, TAL};
+
+    use super::*;
+
+    /// Tal, the creator, hands Sam's Daisy Walker to Alex from the ⋯ menu.
+    #[test]
+    fn picking_a_member_under_an_investigator_sends_their_reassignment() {
+        let client = test_table::seen_by(TAL, InputRequest::confirm("Continue"));
+
+        let sent = test_recorder::sent_by(client, |store| {
+            let entries = store.with_untracked(|s| entries(store, s));
+            choose(&entries, "Reassign Daisy Walker", "Alex");
+        });
+
+        assert!(
+            matches!(
+                sent[..],
+                [ClientMessage::Reassign { investigator, to }] if investigator == DAISY && to == ALEX
+            ),
+            "one reassignment, of Daisy to Alex: {sent:?}"
+        );
+    }
+
+    /// Run the entry `child` of the submenu `heading`.
+    fn choose(entries: &[MenuEntry], heading: &str, child: &str) {
+        let children = entries
+            .iter()
+            .find_map(|entry| match entry {
+                MenuEntry::Submenu { label, children } if label == heading => Some(children),
+                _ => None,
+            })
+            .expect("the submenu");
+        let on_select = children
+            .iter()
+            .find_map(|entry| match entry {
+                MenuEntry::Action { label, on_select } if label == child => Some(on_select),
+                _ => None,
+            })
+            .expect("the entry");
+        on_select.run(());
+    }
 }

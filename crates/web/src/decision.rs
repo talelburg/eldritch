@@ -13,9 +13,8 @@
 //! choice is never offered on two surfaces, as an anchored option is never
 //! rendered twice.
 //!
-//! [`live_decision`] is pure and native-tested; the view's submit is wasm-only.
+//! [`live_decision`] is pure and native-tested.
 
-#[cfg(target_arch = "wasm32")]
 use game_core::action::InputResponse;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{board, ChoiceOption, InputRequest, OptionTarget, PromptNature};
@@ -23,7 +22,6 @@ use game_core::state::{AdvanceDeck, GameState};
 use leptos::prelude::*;
 
 use crate::card::{self, Face};
-#[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
 use crate::registry;
@@ -191,17 +189,7 @@ pub fn DecisionView() -> impl IntoView {
                     view! {
                         <button
                             class="decision-branch"
-                            on:click={
-                                #[cfg(target_arch = "wasm32")]
-                                {
-                                    move |_| controls::submit(InputResponse::PickSingle(id))
-                                }
-                                #[cfg(not(target_arch = "wasm32"))]
-                                {
-                                    let _ = id;
-                                    |_| ()
-                                }
-                            }
+                            on:click=move |_| controls::submit(InputResponse::PickSingle(id))
                         >
                             {card::render_markup(&label)}
                         </button>

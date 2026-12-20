@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::ops::Deref;
 use std::rc::Rc;
 
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, Registries, Responder};
@@ -28,8 +28,8 @@ use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web::app::{self, AppHeader, MainColumn};
 use web::delete_game::DeleteGame;
+use web::sender::Sender;
 use web::store::{self, ClientState, ConnStatus};
-use web::transport::OutboundTx;
 use web::{card_image, registry};
 use web_sys::{
     DomRect, Element, HtmlElement, HtmlIFrameElement, HtmlImageElement, MouseEvent, MouseEventInit,
@@ -770,6 +770,26 @@ pub(crate) fn every_status() -> Vec<ConnStatus> {
     all
 }
 
+/// What a mounted view sends through, in place of the transport's socket: it
+/// hands every message to the receiver [`recorder`] made it with.
+pub(crate) struct Recorder(UnboundedSender<ClientMessage>);
+
+impl Recorder {
+    /// Provide the [`Sender`] that records. Call inside the mount.
+    pub(crate) fn provide(&self) {
+        let tx = self.0.clone();
+        provide_context(Sender(Callback::new(move |message| {
+            let _ = tx.unbounded_send(message);
+        })));
+    }
+}
+
+/// A [`Recorder`], and every message sent through it, in order.
+pub(crate) fn recorder() -> (Recorder, UnboundedReceiver<ClientMessage>) {
+    let (tx, rx) = mpsc::unbounded();
+    (Recorder(tx), rx)
+}
+
 /// Mount [`MainColumn`], the composition `App` mounts, rendering `client`
 /// against `registries`, and tick once so render effects have flushed. The board
 /// sits inside the real lockout wrapper, so it is `inert` unless `client` is
@@ -779,7 +799,7 @@ pub(crate) fn every_status() -> Vec<ConnStatus> {
 /// test can't miss one the app provides.
 pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> BoardHandle {
     let store = RwSignal::new(client);
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
+    let (recorder, rx) = recorder();
     let (delete_tx, deleted) = mpsc::unbounded::<GameId>();
     let root = NodeRef::<Div>::new();
     let body = document().body().expect("body");
@@ -788,7 +808,7 @@ pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> 
         provide_stub_images();
         provide_context(store);
         app::provide_board_contexts(store.into());
-        provide_context::<OutboundTx>(tx.clone());
+        recorder.provide();
         let delete_tx = delete_tx.clone();
         provide_context(DeleteGame(Callback::new(move |game_id| {
             let _ = delete_tx.unbounded_send(game_id);

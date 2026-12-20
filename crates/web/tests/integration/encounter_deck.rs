@@ -9,7 +9,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::UnboundedReceiver;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, OptionTarget};
 use game_core::state::GameStateBuilder;
@@ -22,7 +22,6 @@ use wasm_bindgen_test::*;
 use web::controls;
 use web::interaction::ConfirmAnchor;
 use web::store::ClientState;
-use web::transport::OutboundTx;
 use web_sys::{Element, HtmlButtonElement, HtmlElement};
 
 use crate::common;
@@ -49,11 +48,10 @@ async fn mount(deck_size: usize, outcome: EngineOutcome) -> UnboundedReceiver<Cl
         s.outcome = Some(outcome);
         common::you_hold_every_investigator(s);
     });
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let tx_for_mount: OutboundTx = tx;
+    let (recorder, rx) = common::recorder();
     mount_to_body(move || {
         provide_context(store);
-        provide_context::<OutboundTx>(tx_for_mount.clone());
+        recorder.provide();
         let anchor = Signal::derive(move || store.with(web::interaction::confirm_anchor));
         provide_context(ConfirmAnchor(anchor));
         view! { <div class="ed-root">{controls::encounter_deck_view(&state)}</div> }

@@ -4,7 +4,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::UnboundedReceiver;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::state::{CardInPlay, CardInstanceId, InvestigatorId, Owner as CardOwner};
@@ -18,7 +18,6 @@ use web::card::InPlayCardView;
 use web::interaction::PendingOptions;
 use web::registry::provide_registries;
 use web::store::ClientState;
-use web::transport::OutboundTx;
 use web_sys::{Element, HtmlElement};
 
 use crate::common;
@@ -32,15 +31,14 @@ fn last_slot() -> Element {
 }
 
 /// Mount `InPlayCardView` (Machete 01020, instance 3) with a store carrying
-/// `outcome`, a derived `PendingOptions`, and a capturing channel.
+/// `outcome`, a derived `PendingOptions`, and a recorder of what it sends.
 async fn mount(outcome: EngineOutcome) -> UnboundedReceiver<ClientMessage> {
     let store = RwSignal::new(ClientState::default());
     store.update(|s| {
         s.outcome = Some(outcome);
         common::you_hold_every_investigator(s);
     });
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let tx_for_mount: OutboundTx = tx;
+    let (recorder, rx) = common::recorder();
     let inst = CardInPlay::enter_play(
         CardCode::new("01020"),
         CardInstanceId(3),
@@ -50,7 +48,7 @@ async fn mount(outcome: EngineOutcome) -> UnboundedReceiver<ClientMessage> {
         provide_registries(cards::TEST_REGISTRIES);
         common::provide_stub_images();
         provide_context(store);
-        provide_context::<OutboundTx>(tx_for_mount.clone());
+        recorder.provide();
         let pending = Signal::derive(move || store.with(web::interaction::pending_options));
         provide_context(PendingOptions(pending));
         view! { <InPlayCardView instance=inst.clone()/> }

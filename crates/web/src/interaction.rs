@@ -2,33 +2,19 @@
 //! board entity each acts on (via `OptionTarget`), plus the `ContextMenu`
 //! that renders a chosen entity's options.
 //!
-//! The routing fns are pure and native-tested; `ContextMenu` is wasm-only (it
-//! submits through the wasm-only `controls::submit`).
+//! The routing fns are pure and native-tested.
 
 use std::collections::BTreeSet;
 
 use card_dsl::card_data::CardCode;
-#[cfg(target_arch = "wasm32")]
 use game_core::action::InputResponse;
 use game_core::engine::{ChoiceOption, EngineOutcome, InputKind, OptionTarget};
 use game_core::state::InvestigatorId;
-#[cfg(not(target_arch = "wasm32"))]
-use leptos::prelude::GetUntracked as _;
-#[cfg(target_arch = "wasm32")]
+use leptos::ev::MouseEvent;
 use leptos::prelude::*;
-use leptos::prelude::{use_context, RwSignal, Signal};
-#[cfg(target_arch = "wasm32")]
-use web_sys::MouseEvent;
 
-#[cfg(target_arch = "wasm32")]
-use crate::card;
-#[cfg(target_arch = "wasm32")]
-use crate::controls;
-#[cfg(target_arch = "wasm32")]
-use crate::decision;
-#[cfg(target_arch = "wasm32")]
-use crate::store;
-use crate::store::ClientState;
+use crate::store::{self, ClientState};
+use crate::{card, controls, decision};
 
 /// The live prompt's options this account may pick. Pure.
 ///
@@ -197,9 +183,7 @@ pub fn is_multi_select(state: &ClientState) -> bool {
 /// `Some((x, y))`, renders a full-screen transparent `.menu-backdrop` (click →
 /// close) and a `.context-menu` positioned `fixed` at viewport coords `(x, y)`
 /// (so it escapes any `overflow`/positioning ancestor); a click submits
-/// `ResolveInput(PickSingle(id))` and closes. wasm-only — submits through the
-/// wasm-only `controls::submit`.
-#[cfg(target_arch = "wasm32")]
+/// `ResolveInput(PickSingle(id))` and closes.
 #[leptos::component]
 pub fn ContextMenu(
     options: Vec<ChoiceOption>,
@@ -249,12 +233,11 @@ pub fn ContextMenu(
     }
 }
 
-/// The interactive trigger for a board entity's context menu, wasm-only.
+/// The interactive trigger for a board entity's context menu.
 ///
 /// A transparent hit-layer covering the anchor captures the open click's viewport
-/// coords into `open`; the [`ContextMenu`] renders there. Embedded by each entity
-/// under `#[cfg(target_arch = "wasm32")]` so no `web_sys` touches the host build;
-/// the anchor supplies the `actionable` glow class + `position: relative`.
+/// coords into `open`; the [`ContextMenu`] renders there. Each entity embeds it,
+/// and the anchor supplies the `actionable` glow class + `position: relative`.
 ///
 /// **Renders nothing while a decision modal is up**. That modal is the
 /// sole surface for the choice it carries, and the rule belongs here rather than
@@ -262,7 +245,6 @@ pub fn ContextMenu(
 /// has options, not whether a menu is how they are offered. The glow is
 /// untouched — it stays on the anchor, and on the card the choice is printed on
 /// it is the provenance signal saying where the choice came from.
-#[cfg(target_arch = "wasm32")]
 pub fn menu_layer(options: Vec<ChoiceOption>, open: RwSignal<Option<(i32, i32)>>) -> impl IntoView {
     if decision::menus_are_suppressed() {
         return ().into_any();

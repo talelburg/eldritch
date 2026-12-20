@@ -5,7 +5,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use cards::TEST_REGISTRIES;
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::UnboundedReceiver;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget};
 use game_core::state::{Enemy, EnemyId};
@@ -19,7 +19,6 @@ use web::enemy_card::EnemyCard;
 use web::interaction::{self, PendingOptions};
 use web::registry::provide_registries;
 use web::store::ClientState;
-use web::transport::OutboundTx;
 use web_sys::{Element, HtmlElement};
 
 use crate::common;
@@ -127,8 +126,8 @@ async fn ready_enemy_is_not_dimmed() {
     );
 }
 
-/// Mount an `EnemyCard` with a store-derived `PendingOptions` signal + an
-/// outbound channel, set the store's `outcome` directly (`pending_options` reads
+/// Mount an `EnemyCard` with a store-derived `PendingOptions` signal and a
+/// recorder of what it sends, set the store's `outcome` directly (`pending_options` reads
 /// `outcome`, not `game`, so no `GameState` is needed), and return the
 /// submitted-frame receiver.
 async fn mount_enemy(enemy: Enemy, outcome: EngineOutcome) -> UnboundedReceiver<ClientMessage> {
@@ -140,13 +139,12 @@ async fn mount_enemy(enemy: Enemy, outcome: EngineOutcome) -> UnboundedReceiver<
         s.outcome = Some(outcome);
         common::you_hold_every_investigator(s);
     });
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let tx_for_mount: OutboundTx = tx;
+    let (recorder, rx) = common::recorder();
     mount_to_body(move || {
         provide_registries(TEST_REGISTRIES);
         common::provide_stub_images();
         provide_context(store);
-        provide_context::<OutboundTx>(tx_for_mount.clone());
+        recorder.provide();
         let pending = Signal::derive(move || store.with(interaction::pending_options));
         provide_context(PendingOptions(pending));
         view! { <EnemyCard enemy=enemy.clone()/> }
