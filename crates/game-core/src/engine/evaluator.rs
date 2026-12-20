@@ -591,8 +591,10 @@ fn push_effect_frame(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) {
 }
 
 /// Push the marker for the bottom of one effect, beneath its root frame, or
-/// beneath whatever a scenario's setup pushes.
+/// beneath whatever a scenario's setup or resolution pushes. Every effect begins
+/// here, so this is where who leads it is [noted](elimination::note_lead).
 pub(crate) fn push_effect_base(cx: &mut Cx) {
+    elimination::note_lead(cx);
     cx.state
         .continuations
         .push(EffectBaseFrame { parked: Vec::new() });

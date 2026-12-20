@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 use crate::scenario::ScenarioEnding;
 use crate::state::{
     AbilityAddress, AbilitySource, CampaignNote, CardInstanceId, ChaosToken, DiscardPile,
-    EliminationCause, EnemyId, InvestigatorId, LocationId, Phase, SkillKind, TokenResolution,
-    UseKind, Zone,
+    EliminationCause, EnemyId, InvestigatorFate, InvestigatorId, LocationId, Phase, SkillKind,
+    TokenResolution, UseKind, Zone,
 };
 
 /// Which trauma track an [`Event::TraumaSuffered`] applies to.
@@ -148,6 +148,31 @@ pub enum Event {
         kind: TraumaKind,
         /// How many trauma.
         amount: u8,
+    },
+    /// An investigator was killed or driven insane, which is now in their entry
+    /// in the [campaign record](crate::state::GameState::campaign_record). At
+    /// most once per investigator. It eliminates nobody from the scenario in
+    /// progress.
+    InvestigatorFateSet {
+        /// Who was killed or driven insane.
+        investigator: InvestigatorId,
+        /// [`Killed`](InvestigatorFate::Killed) or
+        /// [`Insane`](InvestigatorFate::Insane), never
+        /// [`Alive`](InvestigatorFate::Alive).
+        fate: InvestigatorFate,
+    },
+    /// An investigator earned experience from the scenario, which is now in
+    /// their entry in the
+    /// [campaign record](crate::state::GameState::campaign_record). What it was
+    /// counted from is in the
+    /// [scenario result](crate::state::GameState::scenario_result). Sent once
+    /// per investigator at the scenario's end, and not at all for one whose
+    /// experience was counted from nothing.
+    ExperienceEarned {
+        /// Who earned it.
+        investigator: InvestigatorId,
+        /// How much, all told. 0 when their penalties cancel the rest.
+        total: u32,
     },
     /// A note was recorded in the campaign log.
     CampaignNoteRecorded {
@@ -790,11 +815,10 @@ pub enum Event {
         /// Which ability fired, named by where it is printed.
         address: AbilityAddress,
     },
-    /// A scenario ended — at a resolution point, or at none. Emitted by
-    /// [`apply`](crate::engine::apply) when the scenario's *ending* finishes —
-    /// not when the resolution latches. A dispatch site latches at a discrete
-    /// trigger (act/agenda resolution point, or last-investigator elimination),
-    /// which arms a
+    /// A scenario ended — at a resolution point, or at none. Emitted as the
+    /// scenario's resolution is about to run, not when the ending latches. A
+    /// dispatch site latches at a discrete trigger (act/agenda resolution point,
+    /// or last-investigator elimination), which arms a
     /// [`ScenarioEnd`](crate::state::Continuation::ScenarioEnd) frame; the
     /// engine then cancels the opportunities and framework steps still on the
     /// continuation stack, runs the game-end Forced abilities (Cover Up 01007's
@@ -802,12 +826,15 @@ pub enum Event {
     /// *later* apply than the latch — the interactive acknowledge of a game-end
     /// forced ability spans an apply boundary.
     ///
-    /// Followed immediately by any events the scenario's `apply_resolution`
-    /// pushes.
+    /// Followed by the victory-point locations'
+    /// [`EnteredVictoryDisplay`](Self::EnteredVictoryDisplay) events, then those
+    /// of the scenario's resolution, and last each investigator's
+    /// [`ExperienceEarned`](Self::ExperienceEarned). The resolution can pause for
+    /// a player, so the game may still be waiting for input when this event is
+    /// sent.
     ///
     /// Fire-once: the latch is first-writer-wins and pushes the `ScenarioEnd`
-    /// frame with it, and the apply boundary pops that frame as it finalizes —
-    /// so this event fires exactly once per scenario.
+    /// frame with it, whose steps each run once.
     ScenarioResolved {
         /// How the scenario ended. Carries no win/loss verdict: that is a
         /// standalone-mode projection for the client to compute, not

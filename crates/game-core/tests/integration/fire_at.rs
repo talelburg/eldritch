@@ -3,7 +3,7 @@
 //! A timing point fired from a test runs the way it does in play: the
 //! coordinator walks its cells, each cell resolves its forced abilities before
 //! its reactions, two simultaneous forced abilities become the lead's ordering
-//! run, and an ending latched along the way is finalized. A phase the builder
+//! run, and an ending latched along the way is carried out. A phase the builder
 //! stages at its end runs that phase end when the session settles. Every test drives
 //! through the session's public steps and asserts on the prompt, the events and
 //! the board. The one read of the continuation stack is the ending test's: a
@@ -214,9 +214,8 @@ fn a_timing_point_fired_during_a_turn_comes_back_to_the_turn_menu() {
     );
 }
 
-/// The ending latches inside the coordinator's `at` cell, and the step's
-/// `apply` boundary is what finalizes it — which a timing point fired without
-/// the production scaffolding never reaches.
+/// The ending latches inside the coordinator's `at` cell, and the same step
+/// carries it out once the fired sequence has drained.
 #[test]
 fn a_forced_ability_that_reaches_a_resolution_point_ends_the_game_there() {
     let session = session_holding(&[RESOLVES]).fire_at(TimingEvent::RoundEnded);

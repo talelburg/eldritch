@@ -19,9 +19,8 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::creation::CreationInputs;
 use game_core::engine::{EngineOutcome, Registries, SetupCx};
-use game_core::event::Event;
-use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::{CampaignRecord, GameState, InvestigatorId};
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
+use game_core::state::{CampaignRecord, InvestigatorId};
 use game_core::test_support;
 use protocol::lobby::Start;
 use protocol::{AccountId, Assignment, ClientMessage, GameId, ServerMessage};
@@ -50,8 +49,6 @@ use url::Url;
 
 pub(crate) const TEST_SCENARIO_ID: &str = "test-scenario";
 
-fn noop_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
-
 fn setup_panics(_: &mut SetupCx) -> EngineOutcome {
     panic!("the probe's setup panics")
 }
@@ -62,7 +59,7 @@ fn setup_panics(_: &mut SetupCx) -> EngineOutcome {
 pub(crate) static SETUP_PANICS: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
     setup: setup_panics,
-    apply_resolution: noop_resolution,
+    resolution: |_, _| EngineOutcome::Done,
     layout: &[],
 };
 
@@ -77,7 +74,7 @@ fn setup_rejects(_: &mut SetupCx) -> EngineOutcome {
 pub(crate) static SETUP_REJECTS: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
     setup: setup_rejects,
-    apply_resolution: noop_resolution,
+    resolution: |_, _| EngineOutcome::Done,
     layout: &[],
 };
 
@@ -86,7 +83,7 @@ static TEST_MODULE: ScenarioModule = ScenarioModule {
     // An empty board: the creation inputs bring the investigators, the chaos bag
     // and the seed.
     setup: |_| EngineOutcome::Done,
-    apply_resolution: noop_resolution,
+    resolution: |_, _| EngineOutcome::Done,
     layout: &[],
 };
 

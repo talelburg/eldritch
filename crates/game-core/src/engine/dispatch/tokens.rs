@@ -50,6 +50,15 @@ pub enum MoveHorrorError {
 /// (`combat::defeat_asset`). The Necronomicon 01009, the one corpus caller,
 /// only ever moves onto Daisy Walker's investigator card; the asset branch is
 /// the rule for a general exit, not a card's need.
+///
+/// **An investigator defeated by a move suffers 1 mental trauma**, as by any
+/// other horror. That is our reading. `glossary/Defeat.md` gives it to one
+/// *"defeated by taking horror equal to his or her sanity"*, the ruling
+/// above (<https://arkhamdb.com/card/01009>) says a move is not *"taking"*, and
+/// no source says whether a defeat by moved horror gives trauma. The
+/// consequences the ruling draws are about triggered effects and reassigning
+/// the horror, not defeat, and what defeats the investigator is their horror,
+/// not a card ability.
 pub(in crate::engine) fn move_horror(
     cx: &mut Cx,
     from: CardInstanceId,

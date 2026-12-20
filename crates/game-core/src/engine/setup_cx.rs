@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use crate::engine::dispatch::{encounter, scenario_setup};
 use crate::engine::native_cx::ExitCx;
 use crate::engine::native_op::NativeOp;
-use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::state::LocationId;
 
@@ -16,8 +15,9 @@ use crate::state::LocationId;
 ///
 /// A setup is ordinary Rust in the order the campaign guide prints it. It reads
 /// the number of investigators, their hands and the campaign record from
-/// [`state`](ExitCx::state) and returns an [`EngineOutcome`]: `Done`, or the
-/// rejection an exit returned. Exits run in the order they are written, and
+/// [`state`](ExitCx::state) and returns an
+/// [`EngineOutcome`](crate::engine::EngineOutcome): `Done`, or the rejection an
+/// exit returned. Exits run in the order they are written, and
 /// reading the game after one has left work pending is `Rejected` (ADR 0020).
 /// It is one effect, so *"after…"* abilities it raises wait for all of it (ADR
 /// 0021).
@@ -66,12 +66,14 @@ pub type SetupCx<'a> = ExitCx<'a, SetupRun>;
 /// setup.
 pub struct SetupRun(());
 
-impl<'a> SetupCx<'a> {
-    /// Wrap `cx` for one run of a scenario's setup.
-    pub(crate) fn for_setup(cx: Cx<'a>) -> Self {
-        Self::new(cx, None, SetupRun(()))
+impl SetupRun {
+    /// Mark one run of a scenario's setup.
+    pub(crate) fn new() -> Self {
+        Self(())
     }
+}
 
+impl SetupCx<'_> {
     /// Put the location `code` into play, unrevealed, and return its minted
     /// id. It is connected to its in-play neighbours from the scenario's
     /// [layout](crate::scenario::LocationLayout).
@@ -89,7 +91,7 @@ impl<'a> SetupCx<'a> {
     ///
     /// Panics if the card registry doesn't know `code`.
     pub fn set_aside(&mut self, code: &CardCode) {
-        self.run_setup_op(SetupOp::SetAside { code: code.clone() });
+        self.run_infallible_op(NativeOp::Setup(SetupOp::SetAside { code: code.clone() }));
     }
 
     /// Start every investigator at `location`, and reveal it: the guide's
@@ -106,7 +108,7 @@ impl<'a> SetupCx<'a> {
     ///
     /// Panics if `location` is not in play.
     pub fn start_investigators_at(&mut self, location: LocationId) {
-        self.run_setup_op(SetupOp::StartInvestigatorsAt { location });
+        self.run_infallible_op(NativeOp::Setup(SetupOp::StartInvestigatorsAt { location }));
     }
 
     /// Add `codes` to the encounter deck, beneath the cards already in it.
@@ -117,16 +119,16 @@ impl<'a> SetupCx<'a> {
     ///
     /// Panics if the card registry doesn't know one of `codes`.
     pub fn add_to_encounter_deck(&mut self, codes: impl IntoIterator<Item = CardCode>) {
-        self.run_setup_op(SetupOp::AddToEncounterDeck {
+        self.run_infallible_op(NativeOp::Setup(SetupOp::AddToEncounterDeck {
             codes: codes.into_iter().collect(),
-        });
+        }));
     }
 
     /// Shuffle the encounter deck with the game's RNG. Emits
     /// [`Event::EncounterDeckShuffled`](crate::event::Event::EncounterDeckShuffled)
     /// if it holds two cards or more.
     pub fn shuffle_encounter_deck(&mut self) {
-        self.run_setup_op(SetupOp::ShuffleEncounterDeck);
+        self.run_infallible_op(NativeOp::Setup(SetupOp::ShuffleEncounterDeck));
     }
 
     /// Set the agenda deck to `codes`, the first agenda on top, with their
@@ -136,9 +138,9 @@ impl<'a> SetupCx<'a> {
     ///
     /// Panics if one of `codes` is no agenda's the card registry knows.
     pub fn set_agenda_deck(&mut self, codes: impl IntoIterator<Item = CardCode>) {
-        self.run_setup_op(SetupOp::SetAgendaDeck {
+        self.run_infallible_op(NativeOp::Setup(SetupOp::SetAgendaDeck {
             codes: codes.into_iter().collect(),
-        });
+        }));
     }
 
     /// Set the act deck to `codes`, the first act on top, with their printed
@@ -148,19 +150,9 @@ impl<'a> SetupCx<'a> {
     ///
     /// Panics if one of `codes` is no act's the card registry knows.
     pub fn set_act_deck(&mut self, codes: impl IntoIterator<Item = CardCode>) {
-        self.run_setup_op(SetupOp::SetActDeck {
+        self.run_infallible_op(NativeOp::Setup(SetupOp::SetActDeck {
             codes: codes.into_iter().collect(),
-        });
-    }
-
-    /// Run or defer `op`, which only ever comes back `Done`: a setup-only exit
-    /// panics on what it can't do.
-    fn run_setup_op(&mut self, op: SetupOp) {
-        let outcome = self.run_op(NativeOp::Setup(op));
-        debug_assert!(
-            matches!(outcome, EngineOutcome::Done),
-            "run_setup_op: a setup-only op returns Done, got {outcome:?}"
-        );
+        }));
     }
 }
 

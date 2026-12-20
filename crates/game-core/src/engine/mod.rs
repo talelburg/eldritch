@@ -27,6 +27,8 @@ pub use native_op::NativeOp;
 mod native_tail;
 mod outcome;
 pub(crate) mod pathfinding;
+mod resolution_cx;
+pub use resolution_cx::{ResolutionCx, ResolutionOp, ResolutionRun};
 mod setup_cx;
 pub use setup_cx::{SetupCx, SetupOp, SetupRun};
 
@@ -37,7 +39,9 @@ pub use setup_cx::{SetupCx, SetupOp, SetupRun};
 pub use dispatch::act_agenda::round_end_advance_affordable;
 pub use dispatch::actions::take::{actions_available, ActionsAvailable};
 pub use dispatch::choice::{resolve_card_choice, resolve_grounded_choice, Grounded, Suspension};
-pub use dispatch::cursor::{active_investigators_at, player_order, the_lead, turn_open};
+pub use dispatch::cursor::{
+    active_investigators_at, player_order, the_lead, the_lead_or_last, turn_open,
+};
 pub use dispatch::movement::{enemy_can_enter_location, investigator_can_enter_location};
 pub use dispatch::skill_test::verdict_as_it_stands;
 pub use dispatch::tokens::MoveHorrorError;
@@ -67,16 +71,12 @@ pub(crate) use dispatch::{apply_player_action, dispatch_turn_action, drive};
 // directly: a synthetic entry point, since no player action starts one.
 pub(crate) use dispatch::skill_test::perform_skill_test as start_plain_skill_test;
 
-use card_dsl::card_data::{CardCode, CardKind};
-
 use crate::action::{Action, RosterEntry};
 use crate::card_registry::CardRegistry;
 use crate::creation::{CreationInputs, StartRefusal};
 use crate::event::Event;
 use crate::scenario::ScenarioRegistry;
-use crate::state::{
-    Continuation, GameState, GameStateBuilder, LocationId, ScenarioEndFrame, ScenarioEndStep,
-};
+use crate::state::{GameState, GameStateBuilder, LocationId};
 
 /// The card and scenario registries one [`apply`] runs against.
 ///
@@ -147,13 +147,9 @@ pub struct ApplyResult {
 /// drives the rest of resolution in a subsequent `apply` call. While
 /// paused, every non-`ResolveInput` player action rejects.
 ///
-/// Runs against the [`Registries`] it is handed. The post-apply scenario
-/// resolution hook: a `Rejected` outcome clears events and skips it; any
-/// non-`Rejected` outcome (`Done` or `AwaitingInput`) fires it iff this apply
-/// left the scenario's
-/// [`ScenarioEnd`](crate::state::Continuation::ScenarioEnd) frame on top at its
-/// finalize step — i.e. the resolution latched *and* the game-end Forced
-/// abilities it queued have finished.
+/// Runs against the [`Registries`] it is handed. [`EngineOutcome::Done`] means
+/// the game is over: the scenario has ended, and its resolution and everything
+/// that raised have resolved.
 pub fn apply(state: GameState, action: Action, registries: Registries) -> ApplyResult {
     apply_via(state, registries, |cx| match action {
         Action::Player(p) => apply_player_action(cx, &p),
@@ -241,13 +237,13 @@ pub(crate) fn seat_and_open(
 ///
 /// Builds the [`Cx`] — resolving the scenario module once, from
 /// `state.scenario_id` — runs `dispatch` to produce the outcome, then applies the
-/// transactional-restore + resolution-hook contract uniformly:
+/// transactional restore and checks the rest invariant, uniformly:
 /// [`apply`] passes the typed-action dispatch;
 /// [`TestSession::submit_off_menu`](crate::test_support::TestSession::submit_off_menu)
 /// passes a [`TurnAction`]-through-handler dispatch that bypasses the
 /// enumeration gate (so handler-level corruption panics are reachable from
 /// tests). Factored out so neither caller copy-pastes the `Cx` build, the
-/// snapshot/restore, or the `None`->`Some` resolution-latch firing.
+/// snapshot/restore, or the invariant check.
 pub(crate) fn apply_via(
     state: GameState,
     registries: Registries,
@@ -289,11 +285,6 @@ pub(crate) fn apply_via(
             // `state` releases at the block close).
             cx.events.clear();
         } else {
-            // The scenario's ending may have finished during this apply. Runs on
-            // Done AND AwaitingInput: the ending itself never awaits input, but
-            // an unrelated suspension can be surfaced by the same apply that
-            // finalized nothing, and the check is cheap and self-guarding.
-            finalize_scenario_end(&mut cx);
             // The rest invariant: `Done` means the game is over, so the
             // stack is empty; `AwaitingInput` means a prompt is on top for the
             // next `apply` to answer, asking what the prompt table reads off
@@ -337,84 +328,6 @@ pub(crate) fn apply_via(
         events,
         outcome,
     }
-}
-
-/// Post-dispatch hook: finish the scenario's ending if the `drive` loop left it
-/// ready.
-///
-/// The ending is a [`ScenarioEnd`](crate::state::Continuation::ScenarioEnd)
-/// frame, pushed at the bottom of the continuation stack when the resolution
-/// latched. The loop exposes it once every frame above has completed or been
-/// cancelled, emits [`GameEnd`](TimingEvent::GameEnd) from it, and lets the
-/// game-end Forced abilities — Cover Up 01007's mental trauma, with its
-/// interactive acknowledge — drain above it, across as many `apply` calls as
-/// that takes. Only when the frame is exposed again at
-/// [`ScenarioEndStep::Finalize`](crate::state::ScenarioEndStep::Finalize) does
-/// the ending finish, and it finishes **here**, at the apply boundary, reading
-/// the scenario module the apply resolved onto `cx`.
-///
-/// Short-circuits on every other apply. Popping the frame is what makes this
-/// fire-once: it is pushed exactly once (`end_scenario` is
-/// first-writer-wins) and popped exactly once, so no "already finalized" flag
-/// is needed. The `ScenarioResolved` event is a property of engine state, so it
-/// fires even when no module is registered (or `scenario_id` is `None`); only
-/// `apply_resolution` needs the module.
-fn finalize_scenario_end(cx: &mut Cx) {
-    if !matches!(
-        cx.state.continuations.top(),
-        Some(Continuation::ScenarioEnd(ScenarioEndFrame {
-            step: ScenarioEndStep::Finalize,
-        }))
-    ) {
-        return;
-    }
-    cx.state.continuations.pop_expect::<ScenarioEndFrame>();
-    let Some(ending) = cx.state.ending else {
-        debug_assert!(
-            false,
-            "a ScenarioEnd frame exists without a latched scenario ending; \
-             `end_scenario` pushes the two together"
-        );
-        return;
-    };
-    cx.events.push(Event::ScenarioResolved { ending });
-
-    // Place victory-point locations in the victory display. Runs BEFORE
-    // `(module.apply_resolution)(...)` so the scan captures board state
-    // at the moment the resolution latches, before any post-resolution
-    // cleanup (`apply_resolution`) runs. Generic across scenarios;
-    // reads victory values from the card registry; a code it doesn't know
-    // has no victory value and is not placed.
-    //
-    // RR p.21: "At the end of a scenario, place each victory point
-    // location that is in play, revealed, and with no clues on it in the
-    // victory display."
-    let card_reg = cx.cards;
-    let placed: Vec<(CardCode, u8)> = cx
-        .state
-        .locations
-        .values()
-        .filter(|loc| loc.revealed && loc.clues == 0)
-        .filter_map(|loc| {
-            let meta = card_reg.metadata_for(&loc.code)?;
-            match meta.kind {
-                CardKind::Location {
-                    victory: Some(v), ..
-                } if v > 0 => Some((loc.code.clone(), v)),
-                _ => None,
-            }
-        })
-        .collect();
-    for (code, victory) in placed {
-        cx.state.victory_display.push(code.clone());
-        cx.events
-            .push(Event::EnteredVictoryDisplay { code, victory });
-    }
-
-    let Some(module) = cx.scenario else {
-        return;
-    };
-    (module.apply_resolution)(ending, cx.state, cx.events);
 }
 
 #[cfg(test)]

@@ -8,9 +8,7 @@ use super::*;
 /// (recorded in the campaign log). … If an investigator has physical trauma
 /// equal to his or her printed health, the investigator is killed."* So a
 /// defeat by damage at zero prior trauma leaves the investigator
-/// **defeated**, owing one trauma — not killed. Deriving a kill from the
-/// recorded trauma totals is the campaign's job. TODO(#766): record the trauma
-/// a defeat by damage or horror owes.
+/// **defeated**, with one trauma — not killed.
 #[test]
 fn damage_and_horror_defeats_both_land_on_defeated() {
     for cause in [EliminationCause::Damage, EliminationCause::Horror] {

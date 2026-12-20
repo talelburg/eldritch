@@ -549,7 +549,12 @@
   },
   {
     "ScenarioEnd": {
-      "step": "Finalize"
+      "step": "Resolve"
+    }
+  },
+  {
+    "ScenarioEnd": {
+      "step": "CountExperience"
     }
   },
   {

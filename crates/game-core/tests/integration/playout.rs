@@ -9,17 +9,22 @@
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::{CardKind, CardMetadata, Class, ClueValue, SkillIcons, Slot};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries};
-use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioRegistry};
-use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
+use game_core::scenario::{
+    ResolutionId, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
+};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{
-    agenda, play, seat, stock_inputs, terminal_code, Invariant, MockRegistry, PlayoutConfig,
-    PlayoutStart, StagedAgenda, TEST_REGISTRIES,
+    agenda, location, play, seat, stock_inputs, terminal_code, test_card_metadata, Invariant,
+    MockRegistry, PlayoutConfig, PlayoutStart, Seat, StagedAgenda, TEST_REGISTRIES,
 };
 
 const INV: InvestigatorId = InvestigatorId(1);
+
+const HERE: LocationId = LocationId(10);
 
 /// An agenda whose Forced ability, at the end of the Enemy phase, runs a
 /// native that rejects whatever the board.
@@ -40,6 +45,52 @@ const VANISHES: &str = "_po_vanishes";
 
 /// The encounter card [`VANISHES`] loses.
 const LOST: &str = "_po_lost";
+
+/// An ally with 2 health, so a deal of damage asks where its point goes.
+const SOAKER: &str = "_po_soaker";
+
+/// A location worth a victory point.
+const VICTORY_LOCATION: &str = "_po_victory_location";
+
+/// The scenario whose resolution deals its investigator 1 damage.
+const PAUSES: &str = "_po_pauses";
+
+static PAUSES_MODULE: ScenarioModule = ScenarioModule {
+    resolve_symbol: None,
+    setup: |_| EngineOutcome::Done,
+    resolution: |_, cx| cx.deal_harm(INV, 1, 0),
+    layout: &[],
+};
+
+fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
+    (id.as_str() == PAUSES).then_some(&PAUSES_MODULE)
+}
+
+fn soaker() -> CardMetadata {
+    let kind = CardKind::Asset {
+        class: Class::Neutral,
+        cost: Some(0),
+        xp: None,
+        slots: vec![Slot::Ally],
+        health: Some(2),
+        sanity: None,
+        skill_icons: SkillIcons::default(),
+        is_fast: false,
+        deck_limit: 1,
+        uses: None,
+        play_only_during_turn: false,
+    };
+    test_card_metadata(SOAKER, "Probe Soaker", kind)
+}
+
+fn victory_location() -> CardMetadata {
+    let kind = CardKind::Location {
+        shroud: 2,
+        printed_clues: ClueValue::Fixed(0),
+        victory: Some(1),
+    };
+    test_card_metadata(VICTORY_LOCATION, "Probe Location", kind)
+}
 
 fn rejects(_cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     EngineOutcome::Rejected {
@@ -80,8 +131,10 @@ fn registries() -> Registries {
             .with_native_effect(REJECTS, rejects)
             .with_abilities(VANISHING_AGENDA, forced_vanishing)
             .with_native_effect(VANISHES, vanishes)
+            .with_card(soaker())
+            .with_card(victory_location())
             .build(),
-        scenarios: &ScenarioRegistry::EMPTY,
+        scenarios: &ScenarioRegistry { module_for },
     });
     *REGISTRIES
 }
@@ -103,13 +156,17 @@ fn config(choice_seed: u64) -> PlayoutConfig {
 
 /// `INV`'s open turn in round 1, under the one agenda `agenda`.
 fn open_turn_under(agenda: StagedAgenda) -> GameState {
+    open_turn_of(seat(1), agenda).build()
+}
+
+/// [`open_turn_under`] for the investigator `seat`, still to build.
+fn open_turn_of(seat: Seat, agenda: StagedAgenda) -> GameStateBuilder {
     GameStateBuilder::new()
         .with_registries(registries())
-        .with_seat(seat(1).deck([FILLER; 10]))
+        .with_seat(seat.deck([FILLER; 10]))
         .open_turn(INV)
         .with_agenda_deck([agenda])
         .with_encounter_deck([LOST])
-        .build()
 }
 
 /// A terminal agenda that one doom advances: round 2's Mythos phase places
@@ -133,6 +190,30 @@ fn a_game_that_reaches_a_resolution_is_reported_resolved() {
             playout.report(),
         );
     }
+}
+
+/// The ending is announced, and the victory location copied into the victory
+/// display, by the apply before the last one.
+#[test]
+fn a_game_whose_resolution_pauses_is_reported_resolved() {
+    let state = open_turn_of(seat(1).in_play([SOAKER]), agenda(terminal_code(2), 1))
+        .with_location(location(HERE).as_card(VICTORY_LOCATION))
+        .with_scenario_id(ScenarioId::new(PAUSES))
+        .build();
+
+    let playout = play(PlayoutStart::Seated(Box::new(state)), &config(0));
+
+    assert_eq!(
+        playout.ending,
+        Ok(ScenarioEnding::Resolution(ResolutionId::new(2))),
+        "{}",
+        playout.report(),
+    );
+    assert_eq!(
+        playout.asked.last().map(String::as_str),
+        Some("Assign 1 damage"),
+    );
+    assert_eq!(playout.end_state.victory_display, [VICTORY_LOCATION.into()]);
 }
 
 #[test]

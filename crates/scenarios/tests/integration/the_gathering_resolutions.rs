@@ -7,22 +7,42 @@
 //! (a controlled chaos bag, a minimal roster deck, seeded health/act state)
 //! are called out at their use sites.
 
+use card_dsl::card_data::CardCode;
 use cards::codes;
 use cards::impls::{
-    ancient_evils, emergency_cache, parlor, roland_banks, theyre_getting_out, what_have_you_done,
+    agnes_baker, ancient_evils, attic, automatic_45, daisy_walker, emergency_cache, lita_chantler,
+    parlor, roland_banks, theyre_getting_out, what_have_you_done,
+};
+use cards::night_of_the_zealot_log::{
+    GHOUL_PRIEST_ALIVE, HOUSE_BURNED, HOUSE_STANDING, LITA_FORCED_TO_FIND_OTHERS,
 };
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
+use game_core::creation::CreationInputs;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{ApplyResult, EngineOutcome, OptionId, OptionTarget, PromptNature};
 use game_core::event::{Event, TraumaKind};
-use game_core::scenario::{ResolutionId, ScenarioEnding};
-use game_core::state::{EliminationCause, GameState, InvestigatorId, Phase, Status};
-use game_core::test_support::{enemy, seed_engagement, start_keeping_hands, TestSession};
-use game_core::{assert_event, assert_no_event};
+use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
+use game_core::state::{
+    AbilityAddress, AbilitySource, AdjustmentSource, CampaignNote, ChaosBag, ChaosToken,
+    EliminationCause, EnemyId, ExperienceLine, GameState, GameStateBuilder, InvestigatorFate,
+    InvestigatorId, LocationId, Offer, Phase, Status, UseKind,
+};
+use game_core::test_support::{
+    enemy, location, roster_entry, seat, seed_engagement, start_keeping_hands, uses, Printed, Seat,
+    TestSession,
+};
+use game_core::{assert_event, assert_event_sequence, assert_no_event};
+use scenarios::the_gathering;
 
 use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
+
+/// Daisy Walker 01002, in the second seat of a test that seats her.
+const DAISY: InvestigatorId = InvestigatorId(2);
+
+/// Agnes Baker 01004, in the third.
+const AGNES: InvestigatorId = InvestigatorId(3);
 
 /// The Gathering set up + solo Roland seated and past the mulligan, ready
 /// to act in the Investigation phase. Determinism stand-in: the random
@@ -40,6 +60,41 @@ fn seated_roland() -> GameState {
     let session = start_keeping_hands(&inputs, scenarios::TEST_REGISTRIES);
     session.assert_at_turn_menu(INV);
     session.finish().state
+}
+
+/// Assert that the campaign log holds `notes`, in that order, and nothing else.
+#[track_caller]
+fn assert_log_holds(state: &GameState, notes: &[CampaignNote]) {
+    let logged = state.campaign_record().log().notes();
+    assert!(logged.iter().all(|entry| !entry.crossed_out));
+    let logged: Vec<&CampaignNote> = logged.iter().map(|entry| &entry.note).collect();
+    assert_eq!(logged, notes.iter().collect::<Vec<_>>());
+}
+
+/// The line for `code` in the victory display, worth its printed `victory`.
+const fn victory_card(code: CardCode, victory: u8) -> ExperienceLine {
+    ExperienceLine::VictoryCard { code, victory }
+}
+
+/// The guide's *"Each investigator earns 2 bonus experience"*.
+const BONUS: ExperienceLine = ExperienceLine::Adjustment {
+    source: AdjustmentSource::Resolution,
+    amount: 2,
+};
+
+/// Resolution 2's *"The lead investigator earns 1 experience"*.
+const LEADS_BONUS: ExperienceLine = ExperienceLine::Adjustment {
+    source: AdjustmentSource::Resolution,
+    amount: 1,
+};
+
+/// The offer of Lita Chantler 01117 to `investigator`, or to nobody in
+/// particular.
+const fn lita_for(investigator: Option<InvestigatorId>) -> Offer {
+    Offer {
+        card: lita_chantler::CODE,
+        investigator,
+    }
 }
 
 #[test]
@@ -91,6 +146,7 @@ fn enemy_attack_defeats_roland_and_latches_no_resolution() {
         Some(ScenarioEnding::NoResolution),
         "no investigator remains, so no resolution point was reached",
     );
+    assert_log_holds(session.state(), &[HOUSE_STANDING, GHOUL_PRIEST_ALIVE]);
 }
 
 /// Drive acts 1 and 2 for real, leaving Roland in round 2's Investigation phase
@@ -155,7 +211,7 @@ fn advance_to_the_terminal_act(state: GameState) -> GameState {
 /// Mythos draw doesn't inject random interference.
 #[test]
 fn act_progression_and_ghoul_priest_defeat_reaches_r1() {
-    drive_the_ghoul_priest_defeat_and_pick(0, 1);
+    drive_the_ghoul_priest_defeat_and_pick(0, 1, &[HOUSE_BURNED], &[BONUS]);
 }
 
 /// Regression for #775: the second printed bullet — *"This hell-pit is my
@@ -167,13 +223,18 @@ fn act_progression_and_ghoul_priest_defeat_reaches_r1() {
 /// so pinning the id here is what pins the two endings apart on screen.
 #[test]
 fn picking_the_second_bullet_reaches_r2_down_the_same_path() {
-    drive_the_ghoul_priest_defeat_and_pick(1, 2);
+    drive_the_ghoul_priest_defeat_and_pick(1, 2, &[HOUSE_STANDING], &[LEADS_BONUS, BONUS]);
 }
 
 /// Drive solo Roland to the Ghoul Priest's defeat, answer act 01110's printed
 /// choice with its `pick`th bullet, and assert the scenario ends at Resolution
-/// `expected`.
-fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
+/// `expected`, which records `notes` and adjusts his experience by `adjustments`.
+fn drive_the_ghoul_priest_defeat_and_pick(
+    pick: usize,
+    expected: u8,
+    notes: &[CampaignNote],
+    adjustments: &[ExperienceLine],
+) {
     let mut state = seated_roland();
     {
         // Seed: clues for both thresholds (act 1 = 2, act 2 = 3).
@@ -259,6 +320,12 @@ fn drive_the_ghoul_priest_defeat_and_pick(pick: usize, expected: u8) {
         result.state.ending,
         Some(ScenarioEnding::Resolution(ResolutionId::new(expected))),
         "act 01110's reverse reaches the campaign guide's (→R{expected})",
+    );
+    assert_log_holds(&result.state, notes);
+    assert_eq!(
+        result.state.scenario_result().experience()[&INV].lines,
+        [&[victory_card(codes::GHOUL_PRIEST, 2)], adjustments].concat(),
+        "the Priest just defeated is counted",
     );
 
     // Advancing act 3 reaches a resolution point, so the scenario ends
@@ -484,6 +551,14 @@ fn dooming_out_the_terminal_agenda_advances_it_and_its_reverse_reaches_r3() {
         Some(ScenarioEnding::Resolution(ResolutionId::new(3))),
         "the reverse reached the campaign guide's Resolution 3",
     );
+    assert_log_holds(
+        &result.state,
+        &[
+            LITA_FORCED_TO_FIND_OTHERS,
+            HOUSE_STANDING,
+            GHOUL_PRIEST_ALIVE,
+        ],
+    );
     assert_eq!(
         result.state.agenda_index, 2,
         "a terminal agenda does not bump the cursor — there is no next agenda",
@@ -579,6 +654,7 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
         Some(ScenarioEnding::NoResolution),
         "the act-3 bullet prints no (→R#), so no resolution point is reached",
     );
+    assert_log_holds(&result.state, &[HOUSE_STANDING, GHOUL_PRIEST_ALIVE]);
     // No numbered resolution is ever latched.
     assert_no_event!(
         result.events,
@@ -590,6 +666,387 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
         result.state.continuations.is_empty(),
         "no stranded frames after the ending: {:?}",
         result.state.continuations,
+    );
+}
+
+/// Roland Banks 01001 in the first seat, with the clue that advances
+/// [`table_reaching`]'s act.
+fn roland() -> Seat<Printed> {
+    seat(INV.0).as_card(roland_banks::CODE).clues(1)
+}
+
+/// Daisy Walker 01002 in the second seat.
+fn daisy() -> Seat<Printed> {
+    seat(DAISY.0).as_card(daisy_walker::CODE)
+}
+
+/// Roland's turn, among `seats`, with `lead` the lead. The Ghoul Priest is
+/// defeated, the Attic is cleared, and a terminal act whose reverse reaches
+/// Resolution `reached` is Roland's to advance.
+fn table_reaching(
+    reached: u8,
+    lead: InvestigatorId,
+    seats: impl IntoIterator<Item = Seat<Printed>>,
+) -> TestSession {
+    const ATTIC: LocationId = LocationId(1);
+    let board =
+        common::terminal_act_board(reached).with_location(location(ATTIC).as_card(attic::CODE));
+    let mut state = seats
+        .into_iter()
+        .fold(board, GameStateBuilder::with_seat)
+        .with_lead(lead)
+        .build();
+    state.victory_display.push(codes::GHOUL_PRIEST);
+    TestSession::new(state, scenarios::TEST_REGISTRIES)
+}
+
+/// The lines for what [`table_reaching`] leaves in the victory display: the
+/// Ghoul Priest 01116 prints Victory 2 and the Attic 01113 Victory 1.
+const DISPLAY: [ExperienceLine; 2] = [
+    victory_card(codes::GHOUL_PRIEST, 2),
+    victory_card(attic::CODE, 1),
+];
+
+/// What an ending leaves one investigator.
+struct Left<'a> {
+    investigator: InvestigatorId,
+    /// Physical, then mental.
+    trauma: (u8, u8),
+    fate: InvestigatorFate,
+    /// Beyond the victory display.
+    adjustments: &'a [ExperienceLine],
+    total: u32,
+}
+
+/// Assert that `session` ended at `ending`, which recorded `notes`, made
+/// `offers`, left each of `left`, and gave nobody an earned card.
+#[track_caller]
+fn assert_ended(
+    session: &TestSession,
+    ending: ScenarioEnding,
+    notes: &[CampaignNote],
+    offers: &[Offer],
+    left: &[Left],
+) {
+    let state = session.state();
+    assert_eq!(state.ending, Some(ending));
+    assert_log_holds(state, notes);
+    assert_eq!(state.scenario_result().offers(), offers, "{ending:?}");
+    for expected in left {
+        let seated = &state.investigators[&expected.investigator]
+            .investigator_card
+            .code;
+        let who = format!("{seated} at {ending:?}");
+        let recorded = &state.campaign_record().investigators()[seated];
+        assert_eq!(
+            (recorded.physical_trauma, recorded.mental_trauma),
+            expected.trauma,
+            "{who}"
+        );
+        assert_eq!(recorded.fate, expected.fate, "{who}");
+        assert!(recorded.earned_cards.is_empty(), "{who}");
+        assert_eq!(recorded.experience_earned, expected.total, "{who}");
+        let earned = &state.scenario_result().experience()[&expected.investigator];
+        let lines = [DISPLAY.as_slice(), expected.adjustments].concat();
+        assert_eq!(earned.lines, lines, "{who}");
+        assert_eq!(earned.total, expected.total, "{who}");
+    }
+}
+
+/// An investigator the ending leaves as they were, with 2 bonus experience.
+const UNHARMED: Left = Left {
+    investigator: INV,
+    trauma: (0, 0),
+    fate: InvestigatorFate::Alive,
+    adjustments: &[BONUS],
+    total: 5,
+};
+
+const fn resolution(number: u8) -> ScenarioEnding {
+    ScenarioEnding::Resolution(ResolutionId::new(number))
+}
+
+/// Roland and Daisy are both still playing, Daisy leads from the second seat,
+/// and Roland advances the act.
+fn led_by_daisy(reached: u8) -> TestSession {
+    table_reaching(reached, DAISY, [roland(), daisy()])
+        .take(&TurnAction::AdvanceAct { investigator: INV })
+}
+
+/// *"The lead investigator earns the Lita Chantler card"*, and *"The lead
+/// investigator suffers 1 mental trauma from watching his or her home become a
+/// smoldering ruin."*
+#[test]
+fn resolution_1_gives_the_lead_a_mental_trauma_and_offers_them_lita() {
+    let session = led_by_daisy(1);
+    let daisy = Left {
+        investigator: DAISY,
+        trauma: (0, 1),
+        ..UNHARMED
+    };
+    assert_ended(
+        &session,
+        resolution(1),
+        &[HOUSE_BURNED],
+        &[lita_for(Some(DAISY))],
+        &[UNHARMED, daisy],
+    );
+}
+
+/// *"The lead investigator earns 1 experience, as he or she refuses to let the
+/// night’s events destroy his or her life."* It is a line of its own, above
+/// everyone's 2, as the guide prints them. Lita isn't mentioned.
+#[test]
+fn resolution_2_gives_the_lead_1_more_experience_and_offers_nothing() {
+    let session = led_by_daisy(2);
+    let daisy = Left {
+        investigator: DAISY,
+        adjustments: &[LEADS_BONUS, BONUS],
+        total: 6,
+        ..UNHARMED
+    };
+    assert_ended(
+        &session,
+        resolution(2),
+        &[HOUSE_STANDING],
+        &[],
+        &[UNHARMED, daisy],
+    );
+}
+
+/// *"Each investigator who has not resigned is killed."* and *"If the lead
+/// investigator was killed, choose an investigator to earn the Lita Chantler
+/// card."* Killing adds no trauma, and this ending prints no bonus.
+#[test]
+fn resolution_3_kills_both_and_offers_lita_to_nobody_in_particular() {
+    let session = led_by_daisy(3);
+    let killed = |investigator| Left {
+        investigator,
+        fate: InvestigatorFate::Killed,
+        adjustments: &[],
+        total: 3,
+        ..UNHARMED
+    };
+    assert_ended(
+        &session,
+        resolution(3),
+        &[
+            LITA_FORCED_TO_FIND_OTHERS,
+            HOUSE_STANDING,
+            GHOUL_PRIEST_ALIVE,
+        ],
+        &[lita_for(None)],
+        &[killed(INV), killed(DAISY)],
+    );
+}
+
+/// Agnes was defeated earlier in the scenario, so she has not resigned and is
+/// killed beside Roland. Daisy resigned. The Gathering can't reach this board:
+/// the Parlor 01115 prints its only Resign and enters play at act 2's end, and
+/// agenda 01107 reaches Resolution 3 only at act 1 or 2.
+#[test]
+fn resolution_3_spares_only_those_who_resigned() {
+    let agnes = seat(AGNES.0)
+        .as_card(agnes_baker::CODE)
+        .status(Status::Defeated);
+    let session = table_reaching(3, INV, [roland(), daisy().status(Status::Resigned), agnes])
+        .take(&TurnAction::AdvanceAct { investigator: INV });
+
+    let entries = session.state().campaign_record().investigators();
+    assert_eq!(entries[&roland_banks::CODE].fate, InvestigatorFate::Killed);
+    assert_eq!(entries[&agnes_baker::CODE].fate, InvestigatorFate::Killed);
+    assert_eq!(entries[&daisy_walker::CODE].fate, InvestigatorFate::Alive);
+}
+
+/// Roland, who prints 9 health, is defeated, and then Daisy, who leads and
+/// prints 5. Each has the trauma of their own defeat, and the ending adds none.
+#[test]
+fn no_resolution_offers_lita_to_the_lead() {
+    let session = table_reaching(1, DAISY, [roland(), daisy()])
+        .take_damage(INV, 9)
+        .take_damage(DAISY, 5);
+    let defeated = |investigator| Left {
+        investigator,
+        trauma: (1, 0),
+        ..UNHARMED
+    };
+    assert_ended(
+        &session,
+        ScenarioEnding::NoResolution,
+        &[HOUSE_STANDING, GHOUL_PRIEST_ALIVE],
+        &[lita_for(Some(DAISY))],
+        &[defeated(INV), defeated(DAISY)],
+    );
+}
+
+/// `glossary/Campaign_Play.md`'s *"Each investigator earns experience"* is
+/// everyone's: here for Daisy, who resigned before Roland reached each ending.
+#[test]
+fn every_ending_gives_an_investigator_who_resigned_their_experience() {
+    let table =
+        |reached| table_reaching(reached, INV, [roland(), daisy().status(Status::Resigned)]);
+    let reach = |number| table(number).take(&TurnAction::AdvanceAct { investigator: INV });
+    for (session, ending, total) in [
+        (reach(1), resolution(1), 5),
+        (reach(2), resolution(2), 5),
+        (reach(3), resolution(3), 3),
+        (
+            table(1).take_damage(INV, 9),
+            ScenarioEnding::NoResolution,
+            5,
+        ),
+    ] {
+        let state = session.state();
+        assert_eq!(state.ending, Some(ending));
+        let earned = &state.scenario_result().experience()[&DAISY];
+        assert_eq!(earned.total, total, "{ending:?}");
+        let recorded = &state.campaign_record().investigators()[&daisy_walker::CODE];
+        assert_eq!(recorded.experience_earned, total, "{ending:?}");
+    }
+}
+
+/// Roland leads, and leaves by the Parlor 01115's *"**Resign.** "This is too
+/// much for me!" You run out the front door, fleeing in panic."* Daisy leads
+/// from then on, and is the last one out.
+#[test]
+fn lita_is_offered_to_daisy_when_roland_resigned_before_her_defeat() {
+    const PARLOR: LocationId = LocationId(1);
+    let session = GameStateBuilder::new()
+        .with_registries(scenarios::TEST_REGISTRIES)
+        .with_seat(roland().at(PARLOR))
+        .with_seat(daisy().at(PARLOR))
+        .with_location(location(PARLOR).as_card(parlor::CODE))
+        .with_scenario_id(ScenarioId::new(the_gathering::ID))
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::ActivateAbility {
+            investigator: INV,
+            source: AbilitySource::Location(PARLOR),
+            address: AbilityAddress::Printed(0),
+        })
+        .take_damage(DAISY, 5);
+
+    let state = session.state();
+    assert_eq!(state.lead, Some(INV), "Roland was chosen to lead");
+    assert_eq!(state.investigators[&INV].status, Status::Resigned);
+    assert_eq!(state.ending, Some(ScenarioEnding::NoResolution));
+    assert_eq!(
+        state.scenario_result().offers(),
+        [lita_for(Some(DAISY))],
+        "she led last"
+    );
+}
+
+/// Roland leads, and Daisy's failed Fight defeats him (`glossary/Fight_Action.md`:
+/// *"the damage of the attack is dealt to the investigator engaged with that
+/// enemy"*). The Ghoul Priest 01116's Retaliate then defeats her. That attack is
+/// the Priest's own, whatever Daisy fought with, so she led last both times.
+#[test]
+fn lita_is_offered_to_daisy_when_a_retaliate_defeats_her_after_her_fight_defeated_roland() {
+    const PARLOR: LocationId = LocationId(1);
+    const PRIEST: EnemyId = EnemyId(100);
+    let board = || {
+        GameStateBuilder::new()
+            .with_registries(scenarios::TEST_REGISTRIES)
+            .with_seat(roland().at(PARLOR).harm(8, 0))
+            .with_seat(
+                daisy()
+                    .at(PARLOR)
+                    .harm(3, 0)
+                    .in_play([(automatic_45::CODE, uses(UseKind::Ammo, 4))]),
+            )
+            .with_location(location(PARLOR).as_card(parlor::CODE))
+            .with_enemy(
+                enemy(PRIEST)
+                    .as_card(codes::GHOUL_PRIEST)
+                    .at(PARLOR)
+                    .engaged_with(INV),
+            )
+            .with_scenario_id(ScenarioId::new(the_gathering::ID))
+            .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+            .open_turn(DAISY)
+            .session()
+    };
+    let basic = board().take(&TurnAction::Fight {
+        investigator: DAISY,
+        enemy: PRIEST,
+    });
+    let with_the_automatic = board().activate(DAISY, automatic_45::CODE, 0);
+
+    for (fought_with, session) in [("basic", basic), ("01016", with_the_automatic)] {
+        let session = session.commit(&[]);
+
+        assert_event_sequence!(
+            session.events(),
+            Event::InvestigatorEliminated {
+                investigator: INV,
+                ..
+            },
+            Event::InvestigatorEliminated {
+                investigator: DAISY,
+                ..
+            },
+        );
+        assert_eq!(
+            session.state().scenario_result().offers(),
+            [lita_for(Some(DAISY))],
+            "{fought_with}"
+        );
+    }
+}
+
+/// They're Getting Out! 01107's *"Each investigator that has not resigned is
+/// defeated"* takes both at act 3, Daisy first, because she leads. It is one
+/// effect, so Roland, who is defeated after her, never led.
+#[test]
+fn lita_is_offered_to_whoever_led_when_the_terminal_agenda_defeated_both() {
+    let roster = [roland_banks::CODE, daisy_walker::CODE]
+        .map(|code| roster_entry(code, vec![emergency_cache::CODE; 8]));
+    let inputs = CreationInputs {
+        lead: 1,
+        ..common::gathering_inputs_with_a_zero_bag(roster.to_vec())
+    };
+    let mut state = start_keeping_hands(&inputs, scenarios::TEST_REGISTRIES)
+        .choose_turn(INV)
+        .take(&TurnAction::EndTurn)
+        .finish()
+        .state;
+    state.act_index = 2; // the card's Act 3 (zero-based cursor)
+    state.agenda_index = 2;
+    state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
+
+    let session = TestSession::new(state, scenarios::TEST_REGISTRIES).take(&TurnAction::EndTurn);
+
+    assert_event_sequence!(
+        session.events(),
+        Event::AgendaAdvanced { .. },
+        Event::InvestigatorEliminated {
+            investigator: DAISY,
+            ..
+        },
+        Event::InvestigatorEliminated {
+            investigator: INV,
+            ..
+        },
+    );
+    let state = session.state();
+    assert_eq!(state.ending, Some(ScenarioEnding::NoResolution));
+    assert_eq!(state.scenario_result().offers(), [lita_for(Some(DAISY))]);
+    for entry in state.campaign_record().investigators().values() {
+        assert_eq!((entry.physical_trauma, entry.mental_trauma), (1, 0));
+    }
+}
+
+/// The guide prints Resolutions 1 to 3. No card of The Gathering reaches a
+/// fourth, so a synthetic terminal act does.
+#[test]
+fn a_resolution_the_guide_does_not_print_is_rejected() {
+    let reason = table_reaching(4, INV, [roland()])
+        .assert_rejects(|session| session.take(&TurnAction::AdvanceAct { investigator: INV }));
+
+    assert!(
+        reason.contains("The Gathering prints no Resolution 4"),
+        "{reason}"
     );
 }
 

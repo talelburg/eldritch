@@ -56,7 +56,7 @@ fn aoo_lethal_damage_defeats_investigator_during_move_and_cancels_move() {
 fn aoo_lethal_horror_defeats_investigator_during_investigate_and_cancels_test() {
     // An Investigate board with an engaged enemy whose attack is pure
     // horror. Investigator has 1 sanity remaining (accumulated_horror=7;
-    // max_sanity() = 8 from TEST_INV), so 1 horror drives them insane.
+    // max_sanity() = 8 from TEST_INV), so 1 horror defeats them.
     let result = investigate_board(seat(1).at(HERE).harm(0, 7), 2, 2)
         .with_enemy(attacker(400, 0, 1).engaged_with(INV))
         .session()
@@ -112,10 +112,10 @@ fn defeated_investigator_does_not_take_further_damage() {
         .take(&MOVE_TO_CONNECTED)
         .pick(OptionTarget::Enemy(ENGAGED))
         .finish();
-    // The sole investigator was defeated, so Rules Reference p.10 step 6
+    // The sole investigator was defeated, so `glossary/Elimination.md` step 6
     // applies — "If there are no remaining players, the scenario ends" —
-    // and the engine's latch for it is `Lost`. The attack loop and the open
-    // turn are therefore cancelled and the ending finalizes in this same
+    // and the engine's latch for it is `NoResolution`. The attack loop and the open
+    // turn are therefore cancelled and the scenario ends in this same
     // step, rather than the engine re-offering a turn menu to a table with
     // no remaining players.
     assert_eq!(r2.outcome, EngineOutcome::Done, "the scenario has ended");

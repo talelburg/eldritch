@@ -14,8 +14,9 @@ use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
 use game_core::state::{
-    CampaignNote, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorFate,
-    InvestigatorId, InvestigatorRecord, LocationId, SkillKind, Status, TokenResolution,
+    CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, GameState, GameStateBuilder,
+    InvestigatorFate, InvestigatorId, InvestigatorRecord, LocationId, SkillKind, Status,
+    TokenResolution,
 };
 use game_core::test_support::{
     agenda, location, seat, test_investigator_card, MockRegistry, TestSession,
@@ -29,13 +30,14 @@ const HERE: LocationId = LocationId(10);
 
 /// The probe investigators' natives, in printed order: the position of a tag
 /// is the number [`TestSession::activate`] takes.
-const TAGS: [&str; 6] = [
+const TAGS: [&str; 7] = [
     "test:trauma",
     "test:defeat-then-trauma",
     "test:record",
     "test:read",
     "test:cross-out",
     "test:harm-then-record",
+    "test:lethal-both-ways",
 ];
 
 const TRAUMA: u8 = 0;
@@ -44,6 +46,7 @@ const RECORD: u8 = 2;
 const READ: u8 = 3;
 const CROSS_OUT: u8 = 4;
 const HARM_THEN_RECORD: u8 = 5;
+const LETHAL_BOTH_WAYS: u8 = 6;
 
 /// The note the probes write and read.
 const NOTE: CampaignNote = CampaignNote::from_static("the probe was here");
@@ -92,6 +95,10 @@ fn harm_then_record(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     dealt
 }
 
+fn lethal_both_ways(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
+    cx.deal_harm(ctx.controller, 8, 8)
+}
+
 /// `[cultist]` reads `-4` while the note is recorded, and `0` otherwise.
 fn resolve_symbol(_token: ChaosToken, cx: &SymbolCtx) -> TokenOutcome {
     let recorded = cx.state().campaign_record().log().is_recorded(&NOTE);
@@ -101,7 +108,7 @@ fn resolve_symbol(_token: ChaosToken, cx: &SymbolCtx) -> TokenOutcome {
 static MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(resolve_symbol),
     setup: |_| EngineOutcome::Done,
-    apply_resolution: |_, _, _| {},
+    resolution: |_, _| EngineOutcome::Done,
     layout: &[],
 };
 
@@ -124,6 +131,7 @@ fn registries() -> Registries {
             .with_native_effect("test:read", read)
             .with_native_effect("test:cross-out", cross_out)
             .with_native_effect("test:harm-then-record", harm_then_record)
+            .with_native_effect("test:lethal-both-ways", lethal_both_ways)
             .build(),
         scenarios: &ScenarioRegistry { module_for },
     });
@@ -149,6 +157,12 @@ fn session() -> TestSession {
 
 fn entry<'a>(state: &'a GameState, code: &str) -> &'a InvestigatorRecord {
     &state.campaign_record().investigators()[&code.into()]
+}
+
+/// The trauma recorded for `code`: physical, then mental.
+fn traumas(state: &GameState, code: &str) -> (u8, u8) {
+    let entry = entry(state, code);
+    (entry.physical_trauma, entry.mental_trauma)
 }
 
 #[test]
@@ -189,6 +203,102 @@ fn trauma_suffered_once_eliminated_is_recorded() {
     assert_eq!(session.state().investigators[&A].status, Status::Defeated);
     assert_eq!(entry(session.state(), ALPHA).physical_trauma, 1);
     assert_eq!(entry(session.state(), BETA).physical_trauma, 0);
+}
+
+/// `glossary/Defeat.md`: *"an investigator that is defeated by taking damage
+/// equal to his or her health suffers 1 physical trauma. An investigator that
+/// is defeated by taking horror equal to his or her sanity suffers 1 mental
+/// trauma."*
+#[test]
+fn a_defeat_by_damage_or_horror_gives_one_trauma_of_its_kind() {
+    let by_damage = session().take_damage(A, 8);
+    let by_horror = session().take_horror(A, 8);
+    for (session, kind, expected) in [
+        (by_damage, TraumaKind::Physical, (1, 0)),
+        (by_horror, TraumaKind::Mental, (0, 1)),
+    ] {
+        assert_eq!(session.state().investigators[&A].status, Status::Defeated);
+        assert_eq!(traumas(session.state(), ALPHA), expected);
+        assert_eq!(traumas(session.state(), BETA), (0, 0));
+        assert_event_count!(session.events(), 1, Event::TraumaSuffered { .. });
+        assert_event_sequence!(
+            session.events(),
+            Event::InvestigatorEliminated { investigator: A, .. },
+            Event::TraumaSuffered { investigator: A, kind: suffered, amount: 1 }
+                if *suffered == kind,
+        );
+    }
+}
+
+/// `glossary/Campaign_Play.md` has the investigator choose which trauma to
+/// suffer. TODO(#1141): until they are asked, it is physical, and still only 1.
+#[test]
+fn a_deal_lethal_both_ways_gives_one_physical_trauma() {
+    let session = session().activate(A, ALPHA, LETHAL_BOTH_WAYS);
+    assert_eq!(session.state().investigators[&A].status, Status::Defeated);
+    assert_eq!(traumas(session.state(), ALPHA), (1, 0));
+    assert_event_count!(session.events(), 1, Event::TraumaSuffered { .. });
+}
+
+/// [`session`] with `physical` and `mental` trauma already recorded for Alpha.
+fn session_with_prior_trauma(physical: u8, mental: u8) -> TestSession {
+    let record = CampaignRecord::new(Difficulty::Standard, ChaosBag::new([ChaosToken::Cultist]))
+        .with_investigator(
+            ALPHA,
+            InvestigatorRecord {
+                physical_trauma: physical,
+                mental_trauma: mental,
+                ..InvestigatorRecord::default()
+            },
+        );
+    TestSession::new(board().with_campaign_record(record).build(), registries())
+}
+
+/// `glossary/Killed_Insane_Investigators.md`: *"An investigator with physical
+/// trauma equal to or higher than his or her printed health is killed."* and
+/// *"An investigator with mental trauma equal to or higher than his or her
+/// printed sanity is driven insane."* Alpha prints 8 of each.
+#[test]
+fn trauma_reaching_the_printed_health_or_sanity_kills_or_drives_insane() {
+    let by_damage = session_with_prior_trauma(7, 0).take_damage(A, 8);
+    let by_horror = session_with_prior_trauma(0, 7).take_horror(A, 8);
+    for (session, expected) in [
+        (by_damage, InvestigatorFate::Killed),
+        (by_horror, InvestigatorFate::Insane),
+    ] {
+        assert_eq!(entry(session.state(), ALPHA).fate, expected);
+        assert_eq!(entry(session.state(), BETA).fate, InvestigatorFate::Alive);
+        assert_event_sequence!(
+            session.events(),
+            Event::TraumaSuffered { investigator: A, .. },
+            Event::InvestigatorFateSet { investigator: A, fate } if *fate == expected,
+        );
+    }
+}
+
+#[test]
+fn trauma_one_short_of_the_printed_health_or_sanity_does_neither() {
+    let by_damage = session_with_prior_trauma(6, 0).take_damage(A, 8);
+    let by_horror = session_with_prior_trauma(0, 6).take_horror(A, 8);
+    for (session, expected) in [(by_damage, (7, 0)), (by_horror, (0, 7))] {
+        assert_eq!(traumas(session.state(), ALPHA), expected);
+        assert_eq!(entry(session.state(), ALPHA).fate, InvestigatorFate::Alive);
+        assert_no_event!(session.events(), Event::InvestigatorFateSet { .. });
+    }
+}
+
+/// One ability gives Alpha 1 physical trauma, which kills them, and then 2
+/// mental, which would have driven them insane. The fate is the campaign's, so
+/// they play on in this scenario.
+#[test]
+fn a_killed_investigator_stays_killed_and_stays_in_the_scenario() {
+    let session = session_with_prior_trauma(7, 7).activate(A, ALPHA, TRAUMA);
+
+    assert_eq!(traumas(session.state(), ALPHA), (8, 9));
+    assert_eq!(entry(session.state(), ALPHA).fate, InvestigatorFate::Killed);
+    assert_event_count!(session.events(), 1, Event::InvestigatorFateSet { .. });
+    assert_eq!(session.state().investigators[&A].status, Status::Active);
+    session.assert_at_turn_menu(A);
 }
 
 #[test]

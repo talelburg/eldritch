@@ -203,18 +203,6 @@ fn an_attack_loop_is_a_prompt_at_its_order_pick_and_driven_while_attacking() {
     );
 }
 
-/// The ending emits `GameEnd` when driven, then rests for the apply boundary
-/// to finalize — neither the loop nor input routing advances it there.
-#[test]
-fn the_ending_frame_is_driven_until_it_rests_inert_at_finalize() {
-    let ending = |step| Continuation::ScenarioEnd(ScenarioEndFrame { step });
-    assert_eq!(
-        ending(ScenarioEndStep::EmitGameEnd).profile().activity,
-        DRIVEN
-    );
-    assert_eq!(ending(ScenarioEndStep::Finalize).profile().activity, INERT);
-}
-
 /// ADR 0004: the reaction window is an opportunity, its forced-run twin is
 /// mandatory resolution — the disposition's one value-level split.
 #[test]
@@ -591,9 +579,15 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         ),
         (
             Continuation::ScenarioEnd(ScenarioEndFrame {
-                step: ScenarioEndStep::Finalize,
+                step: ScenarioEndStep::Resolve,
             }),
-            profile(INERT, COMPLETE),
+            profile(DRIVEN, COMPLETE),
+        ),
+        (
+            Continuation::ScenarioEnd(ScenarioEndFrame {
+                step: ScenarioEndStep::CountExperience,
+            }),
+            profile(DRIVEN, COMPLETE),
         ),
         // Phase anchors: woken only when a child frame pops.
         (

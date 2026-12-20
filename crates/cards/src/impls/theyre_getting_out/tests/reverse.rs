@@ -1,11 +1,12 @@
 use super::*;
+use crate::TEST_REGISTRY;
 
 /// Run the act-3 body for `investigator`, bound the way the reverse's
 /// `ForEach` binds it, assert it finished, and return its events.
 fn run_body_for(state: &mut GameState, investigator: InvestigatorId) -> Vec<Event> {
     let mut ctx = EvalContext::for_controller(InvestigatorId(1));
     ctx.set_each(EachBinding::Investigator(investigator));
-    let (out, events) = test_support::run_native(state, &REGISTRY, defeated_with_trauma, &ctx);
+    let (out, events) = test_support::run_native(state, &TEST_REGISTRY, defeated_with_trauma, &ctx);
     assert_eq!(out, EngineOutcome::Done);
     events
 }

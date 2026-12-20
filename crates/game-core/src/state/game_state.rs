@@ -15,7 +15,7 @@ use crate::state::continuation::{
 };
 use crate::state::{
     CampaignRecord, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator,
-    InvestigatorId, Location, LocationId, Phase, RoundPosition, TokenModifiers,
+    InvestigatorId, Location, LocationId, Phase, RoundPosition, ScenarioResult, TokenModifiers,
 };
 
 /// The full state of a scenario at a single point in time.
@@ -71,6 +71,11 @@ pub struct GameState {
     /// exits write it; read it through
     /// [`campaign_record`](Self::campaign_record). Required on the wire.
     pub(crate) campaign_record: CampaignRecord,
+    /// What this scenario leaves beside the campaign record, empty until
+    /// something is written to it. Crate-private, so that only the engine
+    /// writes it; read it through [`scenario_result`](Self::scenario_result).
+    /// Required on the wire.
+    pub(crate) scenario_result: ScenarioResult,
     /// Per-scenario numeric values for the four symbol tokens
     /// (Skull/Cultist/Tablet/ElderThing). Set at scenario setup,
     /// immutable for the scenario.
@@ -114,6 +119,15 @@ pub struct GameState {
     /// refused rather than loaded with player order unrotated.
     #[serde(deserialize_with = "crate::wire::required_option")]
     pub lead: Option<InvestigatorId>,
+    /// Who led when the engine last noted it, which is who led last once nobody
+    /// is left (ADR 0019). While anyone is still playing it can be out of date,
+    /// so it is crate-private: read it through
+    /// [`the_lead_or_last`](crate::engine::the_lead_or_last). Only
+    /// `elimination::note_lead` writes it.
+    ///
+    /// Required on the wire, `null` for `None`.
+    #[serde(deserialize_with = "crate::wire::required_option")]
+    pub(crate) led_last: Option<InvestigatorId>,
     /// Deterministic RNG state. Carries `(seed, draws)` only; the
     /// underlying [`rand_chacha::ChaCha8Rng`] is reconstructed on
     /// demand by [`RngState`] methods.
@@ -168,11 +182,9 @@ pub struct GameState {
     /// Identifier of the scenario this state belongs to, if any.
     ///
     /// `None` for tests and fixtures that don't care about scenario
-    /// resolution; in that case the engine's post-apply resolution
-    /// hook short-circuits. `Some(id)` is the normal case: when the
-    /// [`ScenarioEnd`](Continuation::ScenarioEnd) frame reaches its finalize
-    /// step the engine runs the `apply_resolution` of the module the apply's
-    /// scenario registry gives for this id.
+    /// resolution; in that case none runs. `Some(id)` is the normal case: when
+    /// the scenario ends, the engine runs the resolution of the module the
+    /// apply's scenario registry gives for this id.
     ///
     /// Serializable so action-log replay reproduces the lookup
     /// deterministically across host restarts.
@@ -241,16 +253,16 @@ pub struct GameState {
     /// opportunity or a framework step
     /// ([`cancelled_by_scenario_end`](Continuation::cancelled_by_scenario_end))
     /// and lets mandatory resolution finish. *Has the ending finished?* is the
-    /// `ScenarioEnd` frame's question, not this field's: the apply boundary pops
-    /// that frame as it emits `Event::ScenarioResolved` and runs
-    /// `apply_resolution`, exactly once. See
+    /// `ScenarioEnd` frame's question, not this field's: that frame leaves the
+    /// stack once the scenario's resolution, and everything it raised, has
+    /// resolved and experience is counted. See
     /// `docs/adr/0004-a-latched-resolution-cancels-opportunities-not-resolutions.md`.
     pub ending: Option<ScenarioEnding>,
-    /// The victory display (Rules Reference p.21): an out-of-play zone of
-    /// cards worth experience, scored at scenario end. Victory-point
-    /// locations are placed here when the scenario resolves (in play +
-    /// revealed + no clues); victory-point enemies enter as they are
-    /// defeated. Nothing scores them for experience yet.
+    /// The victory display (`glossary/Victory_Display_Victory_Points.md`): an
+    /// out-of-play zone of cards worth experience. Victory-point locations are placed here when
+    /// the scenario resolves (in play + revealed + no clues); victory-point
+    /// enemies enter as they are defeated. The scenario's last step counts them
+    /// as experience, into the [scenario result](Self::scenario_result).
     pub victory_display: Vec<CardCode>,
     /// Cards removed from the game that no investigator owns —
     /// scenario-owned and encounter cards — sitting beside
@@ -880,7 +892,7 @@ impl GameState {
     /// A state is built with a record
     /// ([`with_campaign_record`](crate::state::GameStateBuilder::with_campaign_record)),
     /// and from then on only the engine's exits write it. Holding the state
-    /// mutably, as a scenario's `apply_resolution` does, isn't enough:
+    /// mutably isn't enough:
     ///
     /// ```compile_fail,E0616
     /// # use game_core::state::{CampaignRecord, GameState};
@@ -899,6 +911,23 @@ impl GameState {
     #[must_use]
     pub fn campaign_record(&self) -> &CampaignRecord {
         &self.campaign_record
+    }
+
+    /// The scenario result: what this scenario leaves beside the
+    /// [campaign record](Self::campaign_record). Complete once the scenario's
+    /// ending has finished resolving.
+    ///
+    /// Only the engine writes it. Holding the state mutably isn't enough:
+    ///
+    /// ```compile_fail,E0616
+    /// # use game_core::state::{GameState, ScenarioResult};
+    /// fn replace_it(state: &mut GameState, result: ScenarioResult) {
+    ///     state.scenario_result = result;
+    /// }
+    /// ```
+    #[must_use]
+    pub fn scenario_result(&self) -> &ScenarioResult {
+        &self.scenario_result
     }
 
     /// The skill test currently in flight, if any; `None` outside a test. Reads

@@ -1,6 +1,6 @@
-//! A native's or a scenario setup's tail: the exits it called after an earlier
-//! exit left work pending, deferred until that work has resolved, so it
-//! resolves in the order its author wrote it.
+//! The tail of a native, or of a scenario's setup or resolution: the exits it
+//! called after an earlier exit left work pending, deferred until that work has
+//! resolved, so it resolves in the order its author wrote it.
 //!
 //! See `docs/adr/0020-a-native-resolves-in-program-order.md`.
 

@@ -188,6 +188,9 @@ pub(in crate::engine::dispatch) fn place_assignment(
     let dmg_lethal = place_damage(cx, investigator, assignment.investigator_damage);
     let hor_lethal = place_horror(cx, investigator, assignment.investigator_horror);
     if dmg_lethal || hor_lethal {
+        // `glossary/Campaign_Play.md`: an investigator defeated by both at once
+        // *"chooses which type of trauma to suffer"*. TODO(#1141): ask. Until
+        // then it counts as damage.
         let cause = if dmg_lethal {
             EliminationCause::Damage
         } else {

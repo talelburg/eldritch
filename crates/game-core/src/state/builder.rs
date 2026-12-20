@@ -44,7 +44,8 @@ use crate::state::{
     Counter, Difficulty, EncounterDrawFrame, Enemy, EnemyId, EnemyPhaseFrame, EnemyResume,
     FastWindowFrame, FastWindowKind, GameState, HandSizeDiscard, InvestigationPhaseFrame,
     InvestigationResume, Investigator, InvestigatorId, InvestigatorTurnFrame, Location, LocationId,
-    MulliganFrame, Phase, RoundPosition, TokenModifiers, UpkeepPhaseFrame, UpkeepResume,
+    MulliganFrame, Phase, RoundPosition, ScenarioResult, TokenModifiers, UpkeepPhaseFrame,
+    UpkeepResume,
 };
 
 /// Fluent builder for a [`GameState`].
@@ -574,11 +575,10 @@ impl GameStateBuilder {
     }
 
     /// Set the scenario id this state belongs to. `None` (the
-    /// default from [`GameStateBuilder::new`]) means the engine's post-apply
-    /// resolution hook will short-circuit. Passing a `ScenarioId`
-    /// means the `ScenarioRegistry` each apply is handed must resolve it
-    /// *if you want resolutions to fire* — the resolution lookup silently
-    /// no-ops when `module_for` returns `None`.
+    /// default from [`GameStateBuilder::new`]) means the scenario ends with
+    /// no resolution run. Passing a `ScenarioId` means the `ScenarioRegistry`
+    /// each apply is handed must know it *if you want its resolution to run*:
+    /// an id `module_for` returns `None` for has none.
     pub fn with_scenario_id(mut self, id: ScenarioId) -> Self {
         self.scenario_id = Some(id);
         self
@@ -619,6 +619,17 @@ impl GameStateBuilder {
             .unwrap_or(0)
     }
 
+    /// Panic if two staged cards share a card-instance id.
+    fn assert_instance_ids_are_distinct(&self) {
+        let mut seen = BTreeSet::new();
+        for id in self.card_instance_ids_in_use() {
+            assert!(
+                seen.insert(id),
+                "GameStateBuilder::build: two staged cards share the instance id {id:?}",
+            );
+        }
+    }
+
     /// The registries named by [`with_registries`](Self::with_registries),
     /// if any.
     pub(crate) fn registries(&self) -> Option<Registries> {
@@ -654,13 +665,7 @@ impl GameStateBuilder {
     /// read: no registries were named, the registry doesn't know it, or it is
     /// the wrong card type.
     pub fn build(self) -> GameState {
-        let mut seen = BTreeSet::new();
-        for id in self.card_instance_ids_in_use() {
-            assert!(
-                seen.insert(id),
-                "GameStateBuilder::build: two staged cards share the instance id {id:?}",
-            );
-        }
+        self.assert_instance_ids_are_distinct();
         let card_instance_ids = Counter::at(self.next_card_instance_id());
         let investigator_count = u8::try_from(self.investigators.len()).unwrap_or(u8::MAX);
         let cards = self.registries.map(|registries| registries.cards);
@@ -739,12 +744,14 @@ impl GameStateBuilder {
             enemies,
             chaos_bag: self.chaos_bag,
             campaign_record,
+            scenario_result: ScenarioResult::default(),
             token_modifiers: self.token_modifiers,
             phase: self.phase,
             round: self.round,
             round_position: self.round_position,
             active_investigator: self.active_investigator,
             lead: self.lead.or_else(|| self.seating.first().copied()),
+            led_last: None,
             seating: self.seating,
             rng: self.rng,
             card_instance_ids,

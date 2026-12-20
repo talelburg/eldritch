@@ -13,13 +13,15 @@ use game_core::engine::{
 };
 use game_core::event::Event;
 use game_core::rng::RngState;
-use game_core::scenario::{ResolutionId, ScenarioEnding};
+use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{self, location, seat, MockRegistry, TEST_REGISTRIES};
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::{LoggedResponse, Unrecordable};
-use protocol::{AccountId, Assignment, LogPosition, Refusal, ServerMessage};
+use protocol::{
+    AccountId, Assignment, GameEntry, GameId, ListedGame, LogPosition, Refusal, ServerMessage,
+};
 
 use crate::common;
 
@@ -656,4 +658,43 @@ fn a_game_being_played_is_not_finished() {
     );
 
     assert_eq!(live.summary_for(SAM).finished, None);
+}
+
+/// The first investigator was chosen to lead and is defeated, so the second
+/// leads until they are defeated too.
+#[test]
+fn a_finished_game_everyone_left_stars_whoever_led_last() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .open_turn(INV2)
+        .session()
+        .take_damage(INV, 8)
+        .take_damage(INV2, 8);
+    let state = session.finish().state;
+    assert_eq!(state.lead, Some(INV));
+    assert_eq!(state.ending, Some(ScenarioEnding::NoResolution));
+    let live = LiveGame::new(
+        state,
+        EngineOutcome::Done,
+        Vec::new(),
+        LogPosition(0),
+        Assignment::from_iter([(INV, TAL), (INV2, SAM)]),
+        TAL,
+        TEST_REGISTRIES,
+    );
+    let listed = ListedGame {
+        game_id: GameId::new("finished"),
+        scenario_id: ScenarioId::new("_finished"),
+        creator: TAL,
+        members: Vec::new(),
+        last_activity: 0,
+    };
+
+    let entry = GameEntry::of_live(listed, &live, TAL);
+
+    let starred: Vec<bool> = entry.investigators.iter().map(|i| i.lead).collect();
+    assert_eq!(starred, [false, true]);
 }

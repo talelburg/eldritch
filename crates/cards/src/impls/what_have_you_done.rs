@@ -66,15 +66,9 @@
 //! `crates/cards/tests/integration/act_advancement.rs` and played end to end in
 //! `crates/scenarios/tests/integration/the_gathering_resolutions.rs`.
 //!
-//! # Module gap
-//!
-//! **What each ending *means* is not modelled.** Both branches end the scenario
-//! at their printed point and nothing else: the trauma, the campaign notes and
-//! the Lita Chantler card earned at R1 are the resolution's, and
-//! `apply_resolution` is a stub. TODO(#766): record what each resolution
-//! awards. The board tells the two apart today — ADR 0012 put the win/loss
-//! projection at the display boundary, so the banner reads *"Scenario ended —
-//! Resolution 1"* or *"— Resolution 2"* off `GameState.ending`.
+//! Both branches only end the scenario at their printed point. What each ending
+//! *means* is the campaign guide's, and `resolution` in
+//! `crates/scenarios/src/the_gathering.rs` carries it out.
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;

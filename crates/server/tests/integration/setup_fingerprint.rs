@@ -15,7 +15,7 @@ use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue, HealthVal
 use card_dsl::dsl::{self, EventPattern, EventTiming};
 use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, Registries, SetupCx};
-use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
     CardInPlay, CardInstanceId, ChaosToken, Enemy, EnemyId, GameState, Investigator,
     InvestigatorId, Location, LocationId, Owner,
@@ -87,7 +87,7 @@ const fn module(setup: fn(&mut SetupCx) -> EngineOutcome) -> ScenarioModule {
     ScenarioModule {
         resolve_symbol: None,
         setup,
-        apply_resolution: |_: ScenarioEnding, _, _| {},
+        resolution: |_, _| EngineOutcome::Done,
         layout: &[],
     }
 }

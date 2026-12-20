@@ -19,12 +19,9 @@
 use card_dsl::dsl::{self, Effect, HarmKind, IntExpr, InvestigatorTarget, Quantity, TokenOutcome};
 use game_core::engine::{EngineOutcome, Registries};
 use game_core::event::Event;
-use game_core::scenario::{
-    ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx,
-};
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
 use game_core::state::{
-    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, SkillKind,
-    TokenResolution,
+    ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind, TokenResolution,
 };
 use game_core::test_support::{self, seat, TestSession, TEST_REGISTRY};
 use game_core::{assert_event, assert_no_event};
@@ -60,12 +57,10 @@ fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
     }
 }
 
-fn mock_apply_resolution(_: ScenarioEnding, _: &mut GameState, _: &mut Vec<Event>) {}
-
 static MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(mock_resolve_symbol),
     setup: |_| EngineOutcome::Done,
-    apply_resolution: mock_apply_resolution,
+    resolution: |_, _| EngineOutcome::Done,
     layout: &[],
 };
 

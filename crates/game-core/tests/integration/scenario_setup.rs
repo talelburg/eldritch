@@ -180,7 +180,7 @@ const fn module(setup: fn(&mut SetupCx) -> EngineOutcome) -> ScenarioModule {
     ScenarioModule {
         resolve_symbol: None,
         setup,
-        apply_resolution: |_, _, _| {},
+        resolution: |_, _| EngineOutcome::Done,
         layout: LAYOUT,
     }
 }

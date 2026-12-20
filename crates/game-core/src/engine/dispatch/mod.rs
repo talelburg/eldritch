@@ -7,14 +7,13 @@
 //! submodules.
 
 use crate::action::{InputResponse, PlayerAction, RosterEntry};
-use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::enumerate::TurnAction;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{enumerate, evaluator, native_tail, Cx, StartingBoard};
 use crate::state::{
-    ActionResolutionFrame, ActionResume, Continuation, EffectFrame, FastWindowFrame, FrameActivity,
-    GameState, InvestigatorId, ScenarioEndFrame, ScenarioEndStep, Status,
+    ActionResolutionFrame, ActionResume, Continuation, EffectFrame, FastWindowFrame, GameState,
+    InvestigatorId, Status,
 };
 pub(crate) use control::take_control;
 
@@ -48,6 +47,7 @@ pub(super) mod encounter;
 // pub(crate): the evaluator's `Effect::Disengage` and `NativeCx` reach the
 // engagement exits from engine/.
 pub(crate) mod engagement;
+pub(super) mod experience;
 pub(super) mod forced_triggers;
 // The hand-discard cost's choice frame, which activated and triggered
 // abilities both park their effect beneath.
@@ -78,6 +78,11 @@ pub(crate) mod prompt;
 // items stay `pub(super)`-to-dispatch.
 pub(crate) mod reaction_windows;
 pub(crate) mod reveal;
+// What a scenario's setup and its resolution share: one run of a module's
+// function as one effect.
+mod scenario_effect;
+// The scenario's ending, the `ScenarioEnd` frame's driver.
+mod scenario_end;
 // `SetupCx`'s setup-only exits forward to it.
 pub(crate) mod scenario_setup;
 // pub(super): engine::evaluator reaches start_skill_test for Effect::SkillTest.
@@ -237,9 +242,7 @@ pub(crate) fn drive(cx: &mut Cx, mut outcome: EngineOutcome) -> EngineOutcome {
 ///   steps up to its commit window, what of a deal no asset can take);
 /// - an **Inert** frame is a phase anchor, woken via
 ///   [`phases::anchor_on_child_pop`] (which at a phase boundary pops itself and
-///   pushes the next phase's anchor), or the ending frame at
-///   [`Finalize`](ScenarioEndStep::Finalize), which the loop hands to the apply
-///   boundary by returning `Done`.
+///   pushes the next phase's anchor).
 ///
 /// A driver works its frame by one of two conventions (ADR 0025). An **owned**
 /// driver is handed the frame by value through [`step::step_owned`], which
@@ -417,23 +420,13 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // the lead to start the scenario's setup, run it, then, re-exposed
             // once all of it has resolved, begin round 1.
             Continuation::ScenarioSetup(_) => scenario_setup::drive(cx),
-            // The ending at rest (Inert at `Finalize`): the loop has nothing to
-            // drive, and leaves the frame to the apply boundary
-            // (`finalize_scenario_end`).
-            Continuation::ScenarioEnd(_) if top.profile().activity == FrameActivity::Inert => {
-                return EngineOutcome::Done
-            }
             // The ending, exposed once everything above it has completed or been
-            // cancelled. Advance the cursor *before* emitting `GameEnd` — a
-            // tail-position emit, since the emit only queues (ADR 0003) and
-            // Cover Up 01007's trauma (plus its interactive acknowledge) must
-            // resolve above this frame, possibly across an `apply` boundary.
-            Continuation::ScenarioEnd(_) => {
-                cx.state.continuations.top_mut::<ScenarioEndFrame>().step =
-                    ScenarioEndStep::Finalize;
-                emit::queue_event(cx, &TimingEvent::GameEnd);
-                EngineOutcome::Done
-            }
+            // cancelled: emit `GameEnd`, then, re-exposed once what each step
+            // pushed has resolved, run the scenario's resolution and leave the
+            // stack. Cover Up 01007's trauma (plus its interactive acknowledge)
+            // resolves above this frame, and so does a resolution's harm,
+            // possibly across an `apply` boundary.
+            Continuation::ScenarioEnd(_) => scenario_end::drive(cx),
             // A hand-discard cost being paid: prompt for the card, or
             // discard a lone candidate and pop, exposing the parked effect.
             Continuation::HandDiscardCost(_) => hand_discard_cost::drive(cx),

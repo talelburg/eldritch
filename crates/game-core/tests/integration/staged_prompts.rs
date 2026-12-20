@@ -521,26 +521,39 @@ fn a_staged_advance_acknowledge_asks_the_lead_without_announcing_again() {
     assert_event_count!(session.events(), 0, Event::ActAdvanced { .. });
 }
 
+/// An advance acknowledge resting on the act, with `OTHER`, the stored lead,
+/// resigned and `me` as `INV`.
+fn advance_acknowledge_after_the_lead_resigned(me: Seat) -> TestSession {
+    led_by_other(me, seat(2).at(HERE).status(Status::Resigned))
+        .with_frame(AdvanceReverseFrame {
+            deck: AdvanceDeck::Act,
+            from: 0,
+            leaving_code: CardCode::new("_sp_act_1"),
+            step: AdvanceStep::AwaitAck,
+            trigger: AdvanceTrigger::Forced,
+        })
+        .with_act_deck([act("_sp_act_1", 1), act("_sp_act_2", 1)])
+        .with_interactive_acknowledge(true)
+        .session()
+}
+
 /// An advance acknowledge still runs after the scenario ends (it is part of
 /// the ending's resolution), so it can surface with every investigator
-/// eliminated. Nobody is Active to lead then, and the stored lead answers.
+/// eliminated. Nobody is Active to lead then, and whoever led last answers.
 #[test]
-fn an_advance_acknowledge_with_everyone_eliminated_asks_the_stored_lead() {
-    let state = led_by_other(
-        seat(1).at(HERE).status(Status::Defeated),
-        seat(2).at(HERE).status(Status::Resigned),
-    )
-    .with_frame(AdvanceReverseFrame {
-        deck: AdvanceDeck::Act,
-        from: 0,
-        leaving_code: CardCode::new("_sp_act_1"),
-        step: AdvanceStep::AwaitAck,
-        trigger: AdvanceTrigger::Forced,
-    })
-    .with_act_deck([act("_sp_act_1", 1), act("_sp_act_2", 1)])
-    .with_interactive_acknowledge(true)
-    .build();
-    let session = TestSession::new(state, registries());
+fn an_advance_acknowledge_with_everyone_eliminated_asks_whoever_led_last() {
+    let session = advance_acknowledge_after_the_lead_resigned(seat(1).at(HERE)).take_damage(INV, 8);
+    assert_eq!(session.state().investigators[&INV].status, Status::Defeated);
+    assert_eq!(anchors(&session), [Some(OptionTarget::Act)]);
+    assert_eq!(session.prompt().responder, Responder::Lead(INV));
+}
+
+/// A board staged with everyone eliminated has no record of who led last, so
+/// the stored lead answers.
+#[test]
+fn an_advance_acknowledge_staged_with_everyone_eliminated_asks_the_stored_lead() {
+    let me = seat(1).at(HERE).status(Status::Defeated);
+    let session = advance_acknowledge_after_the_lead_resigned(me);
     assert_eq!(anchors(&session), [Some(OptionTarget::Act)]);
     assert_eq!(session.prompt().responder, Responder::Lead(OTHER));
 }
@@ -948,7 +961,7 @@ fn a_prompt_that_asks_no_assignment_rejects_one() {
     let fast_window = table(&[FREE])
         .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
         .session();
-    let prompts = [
+    let prompts = vec![
         ("the turn menu", table(&[]).session()),
         ("a commit", commit_window()),
         ("a substitution", substitution()),

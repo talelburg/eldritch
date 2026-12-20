@@ -5,10 +5,10 @@ use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
 
 use crate::action::InputResponse;
 use crate::engine::dispatch::step::{step_owned, Step};
-use crate::engine::dispatch::{engagement, phases, placement, set_aside};
+use crate::engine::dispatch::{engagement, phases, placement, scenario_effect, set_aside};
 use crate::engine::outcome::{EngineOutcome, InputRequest};
-use crate::engine::setup_cx::SetupCx;
-use crate::engine::{evaluator, Cx};
+use crate::engine::setup_cx::SetupRun;
+use crate::engine::Cx;
 use crate::state::{Act, Agenda, LocationId, ScenarioSetupFrame, ScenarioSetupStep, TailSource};
 
 /// What the [`ScenarioSetup`](crate::state::Continuation::ScenarioSetup) frame
@@ -60,15 +60,8 @@ fn drive_owned(cx: &mut Cx, mut frame: ScenarioSetupFrame) -> Step<ScenarioSetup
     }
 }
 
-/// Run the scenario module's setup as one effect: an
-/// [`EffectBase`](crate::state::Continuation::EffectBase) marker beneath
-/// whatever it pushes holds the *"after…"* abilities it raises until all of it
-/// has resolved (ADR 0021). The exits it called after one that left work
-/// pending are parked beneath that work as its tail (ADR 0020).
-///
-/// `Done` once setup has been called, whatever it left to resolve. `Rejected`
-/// when the scenario has no module, when setup is rejected, or when it read the
-/// game after an exit left work pending.
+/// Run the scenario module's setup, as one effect: see [`scenario_effect::run`]
+/// for what is `Rejected`. So is a scenario with no module.
 fn run_setup(cx: &mut Cx) -> EngineOutcome {
     let Some(module) = cx.scenario else {
         return EngineOutcome::Rejected {
@@ -79,30 +72,7 @@ fn run_setup(cx: &mut Cx) -> EngineOutcome {
             .into(),
         };
     };
-    evaluator::push_effect_base(cx);
-    let mut setup_cx = SetupCx::for_setup(Cx {
-        state: &mut *cx.state,
-        events: &mut *cx.events,
-        cards: cx.cards,
-        scenario: cx.scenario,
-    });
-    let outcome = (module.setup)(&mut setup_cx);
-    if setup_cx.read_after_deferral() {
-        return EngineOutcome::Rejected {
-            reason: "The scenario's setup read the game after one of its exits left work \
-                     pending; the board it read is not yet the board that work will leave"
-                .into(),
-        };
-    }
-    setup_cx.park_tail_of(TailSource::Setup);
-    match outcome {
-        // No exit suspends and a setup has nothing to suspend on, so this is a
-        // request the setup made up, which no frame would answer.
-        EngineOutcome::AwaitingInput { .. } => EngineOutcome::Rejected {
-            reason: "The scenario's setup asked for input; only an exit can pause it".into(),
-        },
-        done_or_rejected => done_or_rejected,
-    }
+    scenario_effect::run(cx, TailSource::Setup, SetupRun::new(), module.setup)
 }
 
 /// Why a card a setup names can be relied on, which every panic about one ends

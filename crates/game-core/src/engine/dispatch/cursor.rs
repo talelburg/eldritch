@@ -4,7 +4,24 @@
 //! These are pure lookup functions with no side effects; they call only into
 //! `crate::state` / `card_dsl::dsl` and are called by multiple dispatch handlers.
 
-use crate::state::{GameState, InvestigatorId, InvestigatorTurnFrame, LocationId, Phase, Status};
+use std::collections::BTreeMap;
+
+use crate::state::{
+    GameState, Investigator, InvestigatorId, InvestigatorTurnFrame, LocationId, Phase, Status,
+};
+
+/// The seated investigator `id`, whom `caller` is only ever handed seated. It
+/// takes [`GameState::investigators`] alone, so the rest of the state can be
+/// written while the answer is held.
+pub(crate) fn expect_seated<'a>(
+    investigators: &'a BTreeMap<InvestigatorId, Investigator>,
+    id: InvestigatorId,
+    caller: &str,
+) -> &'a Investigator {
+    investigators
+        .get(&id)
+        .unwrap_or_else(|| unreachable!("{caller}: {id:?} must be seated in this game"))
+}
 
 /// Investigators (Active, on the map) at `loc`, in [`player_order`], so a
 /// prey tie's candidate list starts at the lead.
@@ -68,10 +85,23 @@ pub fn player_order(state: &GameState) -> Vec<InvestigatorId> {
 /// is the next Active investigator after them in player order, a stand-in for
 /// `glossary/Elimination.md` step 5's *"If the lead investigator is
 /// eliminated, the remaining players (if any) choose a new lead
-/// investigator."* (ADR 0019). `None` when nobody is Active.
+/// investigator."* (ADR 0019). `None` when nobody is Active: see
+/// [`the_lead_or_last`].
 #[must_use]
 pub fn the_lead(state: &GameState) -> Option<InvestigatorId> {
     seating_from_lead(state).find(|id| is_active(state, *id))
+}
+
+/// [`the_lead`], or whoever led last when nobody is Active: `glossary/Elimination.md`
+/// step 5 passes the role only to *"the remaining players (if any)"*.
+///
+/// When one effect eliminates everyone who was left, that is whoever led when
+/// it began, so the order in which it reached them doesn't decide it (ADR
+/// 0019). A board staged with nobody Active has no record of who led, and
+/// answers the stored [`GameState::lead`]. `None` only in a state with no seats.
+#[must_use]
+pub fn the_lead_or_last(state: &GameState) -> Option<InvestigatorId> {
+    the_lead(state).or(state.led_last).or(state.lead)
 }
 
 /// The next Active investigator after `current` in player order, or `None`

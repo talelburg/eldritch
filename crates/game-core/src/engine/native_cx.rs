@@ -3,8 +3,9 @@
 //!
 //! [`ExitCx`] holds the state and the exits every such effect may call. A
 //! card-local native gets it as a [`NativeCx`], which can also suspend for a
-//! choice, and a scenario's setup as a
-//! [`SetupCx`](crate::engine::SetupCx), which has the setup-only exits instead.
+//! choice, a scenario's setup as a [`SetupCx`](crate::engine::SetupCx), which has
+//! the setup-only exits instead, and a scenario's resolution as a
+//! [`ResolutionCx`](crate::engine::ResolutionCx).
 
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -85,8 +86,9 @@ pub struct CardNative<'a> {
 /// to change it.
 ///
 /// `K` says whose effect is resolving, and so what else the context offers: a
-/// card-local native's [`NativeCx`], or a scenario's setup's
-/// [`SetupCx`](crate::engine::SetupCx). The exits here are both's.
+/// card-local native's [`NativeCx`], a scenario's setup's
+/// [`SetupCx`](crate::engine::SetupCx), or its resolution's
+/// [`ResolutionCx`](crate::engine::ResolutionCx). The exits here are everyone's.
 ///
 /// Each exit owns the rules a raw write would have to remember: a card that
 /// leaves play goes where its owner says, one move emits one event, doom is
@@ -202,6 +204,11 @@ impl<'a, K> ExitCx<'a, K> {
         }
     }
 
+    /// What marks whose effect is resolving.
+    pub(in crate::engine) fn kind(&self) -> &K {
+        &self.kind
+    }
+
     /// Whether any exit has been called since [`new`](Self::new).
     pub(crate) fn written(&self) -> bool {
         self.written
@@ -286,6 +293,15 @@ impl<'a, K> ExitCx<'a, K> {
         outcome
     }
 
+    /// [`run_op`](Self::run_op) for an op that can't be refused: a setup-only or
+    /// resolution-only exit's, which panics on what it can't do.
+    pub(in crate::engine) fn run_infallible_op(&mut self, op: NativeOp) {
+        match self.run_op(op) {
+            EngineOutcome::Done => {}
+            outcome => unreachable!("run_infallible_op: the op must return Done, got {outcome:?}"),
+        }
+    }
+
     /// Start the deferral if an exit has pushed a frame that leaves work
     /// pending.
     fn note_deferral(&mut self) {
@@ -308,7 +324,8 @@ impl<'a, K> ExitCx<'a, K> {
     /// queued (ADR 0003).
     ///
     /// The assign prompt names a native's own effect's
-    /// [`origin`](EvalContext::origin), and nothing for a scenario's setup.
+    /// [`origin`](EvalContext::origin), and nothing for a scenario's setup or
+    /// resolution.
     #[must_use = "deal_harm may be Rejected: propagate an outcome that is not Done"]
     pub fn deal_harm(
         &mut self,
@@ -333,7 +350,12 @@ impl<'a, K> ExitCx<'a, K> {
 
     /// `investigator` suffers `amount` trauma of `kind`, even once eliminated.
     /// Adds it to their entry in the campaign record and emits
-    /// [`Event::TraumaSuffered`](crate::event::Event::TraumaSuffered).
+    /// [`Event::TraumaSuffered`](crate::event::Event::TraumaSuffered). Trauma
+    /// that reaches their printed health or sanity kills them or drives them
+    /// insane, which emits
+    /// [`Event::InvestigatorFateSet`](crate::event::Event::InvestigatorFateSet).
+    /// A defeat by damage or horror gives its own trauma, so a card adds only
+    /// what it prints.
     pub fn suffer_trauma(&mut self, investigator: InvestigatorId, kind: TraumaKind, amount: u8) {
         self.run_op(NativeOp::SufferTrauma {
             investigator,

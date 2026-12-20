@@ -14,10 +14,12 @@ use game_core::state::{
     SkillKind, TokenResolution,
 };
 use game_core::test_support::{
-    self, act, enemy, location, seat, BoardLookup as _, Printed, Share, StagedLocation, TestSession,
+    enemy, location, seat, BoardLookup as _, Printed, Share, StagedLocation, TestSession,
 };
 use game_core::{assert_event, assert_event_count, assert_no_event};
 use scenarios::the_gathering;
+
+use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(1);
@@ -363,16 +365,9 @@ fn resolvable_state(locations: impl IntoIterator<Item = StagedLocation<Printed>>
     locations
         .into_iter()
         .fold(
-            GameStateBuilder::new()
-                .with_registries(scenarios::TEST_REGISTRIES)
-                .with_seat(seat(1).clues(1)),
+            common::terminal_act_board(1).with_seat(seat(1).clues(1)),
             GameStateBuilder::with_location,
         )
-        .with_scenario_id(ScenarioId::new(the_gathering::ID))
-        // Terminal because it is the only act; advancing it fires the reverse
-        // that reaches R1, which is what triggers the victory-display scan.
-        .with_act_deck([act(test_support::terminal_code(1), 1)])
-        .open_turn(INV)
         .build()
 }
 

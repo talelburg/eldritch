@@ -28,7 +28,7 @@ After the deferral, the board the native can see is not the board the pending fr
 
 The tail frame is Driven and completes under a latched ending, because it is mandatory resolution already under way. It also counts as a queued ability for the phase-anchor assertion. It holds its source, its ops and a cursor, and serializes like every other frame.
 
-**A scenario's setup resolves the same way.** It is one function in the campaign guide's order, over a context with the same exits, so its tail is the same frame, whose source is the setup rather than a native's tag. The exits only a setup may call are `NativeOp`s too.
+**A scenario's setup and its resolution resolve the same way.** Each is one function in the campaign guide's order, over a context with the same exits, so its tail is the same frame, whose source is the setup or the resolution rather than a native's tag. The exits only a setup, or only a resolution, may call are `NativeOp`s too.
 
 ## What it changes in the corpus
 
@@ -44,4 +44,4 @@ The tail frame is Driven and completes under a latched ending, because it is man
 
 **(C) Keep #1189's refusal.** It catches the bug, but it leaves two clocks. The next card that prints "take harm, then X" would have to be written in reverse order or split into two natives.
 
-*Folded: #1205, #151, #1309, #1486, #1699.*
+*Folded: #1205, #151, #1309, #1486, #1699, #1704, #1705.*

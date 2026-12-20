@@ -9,10 +9,9 @@ use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons, Skills};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::enumerate::TurnAction;
-use crate::engine::{EngineOutcome, Registries};
-use crate::event::Event;
+use crate::engine::{EngineOutcome, Registries, ResolutionCx};
 use crate::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use crate::state::{GameState, GameStateBuilder, InvestigatorId, Owner};
+use crate::state::{CampaignNote, GameStateBuilder, InvestigatorId, Owner};
 use crate::test_support::{
     act, seat, terminal_code, MockRegistry, TestSession, TEST_REGISTRIES, TEST_REGISTRY,
 };
@@ -96,20 +95,19 @@ fn named() -> Registries {
 /// The scenario id only [`STAMP_SCENARIOS`] knows.
 const STAMP: &str = "_named_stamp";
 
-/// What [`stamp_apply`] sets the investigator's resources to, so a test can
-/// tell the named scenario module's hook ran.
-const STAMPED: u8 = 99;
+/// What [`stamp`] records, so a test can tell the named scenario module's
+/// resolution ran.
+const STAMPED: CampaignNote = CampaignNote::from_static("the named module ran");
 
-fn stamp_apply(_ending: ScenarioEnding, state: &mut GameState, _events: &mut Vec<Event>) {
-    if let Some(investigator) = state.investigators.values_mut().next() {
-        investigator.resources = STAMPED;
-    }
+fn stamp(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    cx.record_note(STAMPED);
+    EngineOutcome::Done
 }
 
 static STAMP_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
     setup: |_| EngineOutcome::Done,
-    apply_resolution: stamp_apply,
+    resolution: stamp,
     layout: &[],
 };
 
@@ -136,13 +134,17 @@ fn stamp_board() -> GameStateBuilder {
 #[test]
 fn the_board_session_ends_the_scenario_through_the_named_module() {
     // Lethal damage eliminates the only investigator, which ends the scenario
-    // with no resolution; finishing it runs the module's `apply_resolution`.
+    // with no resolution reached, which the module's own function answers.
     let session = stamp_board()
         .with_registries(STAMPING)
         .session()
         .take_damage(INV, 8);
     assert!(session.state().ending.is_some(), "the scenario ended");
-    assert_eq!(session.state().investigators[&INV].resources, STAMPED);
+    assert!(session
+        .state()
+        .campaign_record()
+        .log()
+        .is_recorded(&STAMPED));
 }
 
 #[test]
@@ -155,7 +157,11 @@ fn a_session_on_a_hand_built_state_ends_the_scenario_through_the_named_module() 
     let session =
         TestSession::new(state, STAMPING).take(&TurnAction::AdvanceAct { investigator: INV });
     assert!(session.state().ending.is_some(), "the scenario ended");
-    assert_eq!(session.state().investigators[&INV].resources, STAMPED);
+    assert!(session
+        .state()
+        .campaign_record()
+        .log()
+        .is_recorded(&STAMPED));
 }
 
 #[test]

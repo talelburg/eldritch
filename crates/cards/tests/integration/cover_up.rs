@@ -316,18 +316,18 @@ fn advance_terminal_act_interactively(state: GameState) -> TestSession {
 }
 
 /// The trauma resolves in the `when` cell of the `GameEnd` condition, and
-/// the ending finalizes only once the whole sequence has drained — so the order
-/// is trauma *then* `ScenarioResolved`, never the reverse.
+/// the ending is announced only once the whole sequence has drained — so the
+/// order is trauma *then* `ScenarioResolved`, never the reverse.
 ///
 /// That ordering is what the bare-milestone claim rests on: the game's ending is
-/// a bare milestone precisely because the victory-display scan and
-/// `apply_resolution` are not the condition's impact but the `ScenarioEnd`
-/// frame's own tail, run at the apply boundary after a tail-position emit. If
-/// the finalize ever moved ahead of the queued abilities, the resolve step would
-/// stop being a no-op and the `when` cell would stop being safe to walk — so
-/// this is asserted as a sequence rather than as two independent presences.
+/// a bare milestone precisely because the victory-display scan and the scenario's
+/// resolution are not the condition's impact but the `ScenarioEnd` frame's own
+/// later step. If that step ever ran ahead of the queued abilities, the resolve
+/// step would stop being a no-op and the `when` cell would stop being safe to
+/// walk — so this is asserted as a sequence rather than as two independent
+/// presences.
 #[test]
-fn game_end_trauma_resolves_before_the_ending_finalizes() {
+fn game_end_trauma_resolves_before_the_ending_is_announced() {
     let session = TestSession::new(resolving_board(3).build(), TEST_REGISTRIES)
         .take(&TurnAction::AdvanceAct { investigator: INV });
     assert_event_sequence!(
@@ -388,8 +388,8 @@ fn interactive_game_end_trauma_surfaces_an_acknowledge_before_resolving() {
         }
     );
     // ...and in that order: the acknowledge completes, the trauma lands, and
-    // only then does the ending finalize. Same claim as
-    // `game_end_trauma_resolves_before_the_ending_finalizes`, across the apply
+    // only then is the ending announced. Same claim as
+    // `game_end_trauma_resolves_before_the_ending_is_announced`, across the apply
     // boundary the interactive acknowledge introduces.
     assert_event_sequence!(
         done.events(),

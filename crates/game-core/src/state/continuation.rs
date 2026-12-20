@@ -438,13 +438,17 @@ pub enum ScenarioSetupStep {
 /// Step cursor for the [`ScenarioEnd`](Continuation::ScenarioEnd) frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScenarioEndStep {
-    /// Emit the `GameEnd` timing point. The `drive` loop advances the cursor
-    /// *before* emitting — a tail-position emit, since the emit only queues
-    /// (ADR 0003) and its frames must resolve above this one.
+    /// Emit the `GameEnd` timing point. The emit only queues (ADR 0003), and
+    /// its frames resolve above this one.
     EmitGameEnd,
-    /// The game-end forced abilities have drained. The apply boundary finalizes
-    /// (victory display + `apply_resolution`) and pops the frame.
-    Finalize,
+    /// The game-end forced abilities have resolved: announce the ending, place
+    /// the victory-point locations in the victory display, and run the scenario
+    /// module's resolution. Its frames resolve above this one.
+    Resolve,
+    /// The resolution and everything it raised have resolved: count each
+    /// investigator's experience. The frame leaves the stack, and the game is
+    /// over.
+    CountExperience,
 }
 
 /// How the framework disposes of a drawn encounter card after its Revelation's
@@ -740,7 +744,7 @@ impl Continuation {
     /// Computed from the frame's *value*, not just its variant: an event window
     /// is a prompt only while it has candidates, the open turn only while it is
     /// not ending, a deal of damage only while it distributes, an attack loop
-    /// only at its order pick, and the ending frame rests inert at `Finalize`.
+    /// only at its order pick.
     ///
     /// The scenario-end disposition is ADR 0004's classification. Rules
     /// Reference: *"Some instructions in the act and agenda decks (as well as on
@@ -894,18 +898,10 @@ impl Continuation {
             // pushed: the effect is under way, and its prompts sit above it.
             | Continuation::NativeTail(_)
             // The bottom of an effect that is under way above it.
-            | Continuation::EffectBase(_) => (
+            | Continuation::EffectBase(_)
+            // The ending itself.
+            | Continuation::ScenarioEnd(_) => (
                 FrameActivity::Driven,
-                ScenarioEndDisposition::Complete,
-            ),
-            // The ending emits `GameEnd` when driven, then rests at `Finalize`
-            // for the apply boundary (`finalize_scenario_end`) to pop. It is
-            // the ending itself, so it completes.
-            Continuation::ScenarioEnd(ScenarioEndFrame { step }) => (
-                match step {
-                    ScenarioEndStep::EmitGameEnd => FrameActivity::Driven,
-                    ScenarioEndStep::Finalize => FrameActivity::Inert,
-                },
                 ScenarioEndDisposition::Complete,
             ),
             // Phase anchors wake only when a child frame pops; the framework
@@ -1170,8 +1166,7 @@ pub enum FrameActivity {
     /// the one activity a frame can be waiting in when `apply` returns.
     Prompt,
     /// Neither the loop's step nor input advances it: a phase anchor, woken
-    /// only when a child frame pops, and the ending frame at
-    /// [`Finalize`](ScenarioEndStep::Finalize), which the apply boundary pops.
+    /// only when a child frame pops.
     Inert,
 }
 
@@ -3148,20 +3143,22 @@ pub struct DealDamageFrame {
 /// Cover Up: You suffer 1 mental trauma"* — whose forced abilities drain
 /// *above* it, possibly across an `apply` boundary (the interactive
 /// acknowledge). When it is exposed again at
-/// [`Finalize`](ScenarioEndStep::Finalize) the apply boundary
-/// (`finalize_scenario_end`, once the `drive` loop has nothing left to run) pops
-/// it and runs the victory-display scan + the module's `apply_resolution`.
+/// [`Resolve`](ScenarioEndStep::Resolve) it announces the ending, places the
+/// victory-point locations and runs the scenario module's resolution, whose
+/// frames resolve above it too. When they have, it counts each investigator's
+/// experience and leaves the stack.
 ///
 /// That shape is also what makes `GameEnd` a **bare milestone**, and so
 /// coordinator-owned with a no-op resolve step: the ending's teardown
-/// belongs to this frame's `Finalize` step, *after* the whole timing
+/// belongs to this frame's `Resolve` step, *after* the whole timing
 /// sequence, rather than to the condition. So the `when` cell is safe to
 /// walk, which is the cell Cover Up's *"When the game ends"* prints. See
 /// `docs/adr/0008-a-triggering-condition-resolves-inside-its-own-sequence.md`.
 ///
-/// Never awaits input (the acknowledge above it is the prompt); pushed once
-/// per scenario and popped once, so its presence *is* the once-only finalize
-/// marker: [`GameState::ending`](crate::state::game_state::GameState::ending) answers "did the scenario end", this
+/// Never awaits input (what it is waiting for above it is the prompt). Pushed
+/// once per scenario, and each step runs once, so no flag is needed to resolve
+/// the scenario only once:
+/// [`GameState::ending`](crate::state::game_state::GameState::ending) answers "did the scenario end", this
 /// frame answers "has the ending finished". See
 /// `docs/adr/0004-a-latched-resolution-cancels-opportunities-not-resolutions.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3261,6 +3258,8 @@ pub enum TailSource {
     Native(String),
     /// The scenario's setup.
     Setup,
+    /// The scenario's resolution.
+    Resolution,
 }
 
 impl fmt::Display for TailSource {
@@ -3268,13 +3267,16 @@ impl fmt::Display for TailSource {
         match self {
             Self::Native(tag) => write!(f, "Native effect {tag:?}"),
             Self::Setup => write!(f, "The scenario's setup"),
+            Self::Resolution => write!(f, "The scenario's resolution"),
         }
     }
 }
 
-/// The rest of a card-local native's effect, or of a scenario's setup: the exits
-/// it called after an earlier exit left work pending, held as ops to run in the
-/// order it called them (ADR 0020).
+/// The rest of a card-local native's effect, or of a scenario's setup or
+/// resolution.
+///
+/// Holds the exits it called after an earlier exit left work pending, as ops to
+/// run in the order it called them (ADR 0020).
 ///
 /// Sits directly beneath the frame that started the deferral, so it is
 /// re-exposed once that work has resolved. The `drive` loop then runs the ops

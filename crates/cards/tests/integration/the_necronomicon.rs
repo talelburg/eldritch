@@ -46,7 +46,7 @@ use game_core::engine::board::NotLeft;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, OptionTarget};
-use game_core::event::Event;
+use game_core::event::{Event, TraumaKind};
 use game_core::state::{
     ChaosBag, ChaosToken, DiscardPile, EliminationCause, EnemyId, GameState, GameStateBuilder,
     InvestigatorId, LocationId, Owner, SkillKind, TokenResolution, UseKind, Zone,
@@ -655,7 +655,9 @@ fn the_third_use_discards_it() {
 /// Daisy has 9 sanity. With 8 horror on her, the moved horror reaches it:
 /// `glossary/Sanity_and_Horror.md`, *"If an investigator has horror on him or
 /// her equal to or greater than his or her sanity, that investigator is
-/// defeated."*
+/// defeated."* It gives her 1 mental trauma, as any defeat by horror does, which
+/// is our reading: no source says whether a moved horror's defeat does
+/// (`move_horror`).
 #[test]
 fn a_move_that_reaches_her_sanity_defeats_her() {
     let session = board(
@@ -677,6 +679,16 @@ fn a_move_that_reaches_her_sanity_defeats_her() {
         }
     );
     assert_no_event!(session.events(), Event::HorrorPlacedOnInvestigator { .. });
+    assert_event!(
+        session.events(),
+        Event::TraumaSuffered {
+            investigator: INV,
+            kind: TraumaKind::Mental,
+            amount: 1
+        }
+    );
+    let recorded = &session.state().campaign_record().investigators()[&daisy_walker::CODE];
+    assert_eq!((recorded.physical_trauma, recorded.mental_trauma), (0, 1));
 }
 
 /// The move that defeats Daisy beside two other investigators, while an enemy

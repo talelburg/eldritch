@@ -17,7 +17,7 @@
 //! menu when the live prompt anchors an option to them
 //! (`OptionTarget::Act`/`Agenda`); inert otherwise.
 
-use card_dsl::card_data::{CardCode, CardKind, ClueValue};
+use card_dsl::card_data::{CardCode, CardMetadata, ClueValue};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::OptionTarget;
 use game_core::state::{Act, AdvanceDeck, AdvanceStep, Agenda, GameState};
@@ -256,19 +256,14 @@ pub fn scenario_row_view(game: &GameState) -> impl IntoView {
 }
 
 /// The victory points of the cards in a victory display: the sum of each
-/// card's printed Victory X. An enemy, a location and an act can print one; any
-/// other card, and a card with no metadata, counts 0.
+/// card's printed Victory X. A card that prints none, and a card with no
+/// metadata, counts 0.
 #[must_use]
 fn victory_total(cards: &CardRegistry, codes: &[CardCode]) -> u32 {
     codes
         .iter()
         .filter_map(|code| cards.metadata_for(code))
-        .filter_map(|meta| match &meta.kind {
-            CardKind::Enemy { victory, .. }
-            | CardKind::Location { victory, .. }
-            | CardKind::Act { victory, .. } => *victory,
-            _ => None,
-        })
+        .filter_map(CardMetadata::victory)
         .map(u32::from)
         .sum()
 }

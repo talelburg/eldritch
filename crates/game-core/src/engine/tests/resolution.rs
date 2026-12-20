@@ -1,10 +1,11 @@
 //! Resolution with no scenario module registered.
 //!
-//! The tests that need a module's `apply_resolution` hook live in
-//! `tests/integration/resolution_module.rs`, which names one.
+//! The tests of a module's resolution live in
+//! `tests/integration/resolution_module.rs`, which names its own.
 
 use super::*;
-use crate::test_support::TEST_REGISTRIES;
+use crate::engine::dispatch::experience;
+use crate::state::{AdjustmentSource, ExperienceLine};
 
 const ADVANCE_ACT: TurnAction = TurnAction::AdvanceAct { investigator: INV };
 
@@ -28,7 +29,7 @@ fn terminal_act_state() -> GameState {
 #[test]
 fn resolution_event_fires_without_a_registered_module() {
     // No module registered for the scenario: the event still fires
-    // (resolution is engine state), but apply_resolution can't run.
+    // (the ending is engine state), and there is no resolution to run.
     let result = TestSession::new(terminal_act_state(), TEST_REGISTRIES)
         .take(&ADVANCE_ACT)
         .finish();
@@ -50,4 +51,58 @@ fn game_end_is_a_noop_without_a_game_end_ability_in_play() {
         .finish();
     assert_event!(result.events, Event::ScenarioResolved { .. });
     assert_no_event!(result.events, Event::TraumaSuffered { .. });
+}
+
+/// An adjustment is kept from the moment it is made, and names its card. No exit
+/// makes one for a card, so this one is staged.
+#[test]
+fn a_cards_adjustment_made_during_the_game_is_counted_under_its_name() {
+    let debts = CardCode::from_static("_probe_debts");
+    let mut state = terminal_act_state();
+    let mut events = Vec::new();
+    experience::adjust_experience(
+        &mut Cx::for_test(&mut state, &mut events),
+        INV,
+        AdjustmentSource::Card(debts.clone()),
+        2,
+    );
+
+    let result = TestSession::new(state, TEST_REGISTRIES)
+        .take(&ADVANCE_ACT)
+        .finish();
+
+    let earned = &result.state.scenario_result().experience()[&INV];
+    assert_eq!(
+        earned.lines,
+        [ExperienceLine::Adjustment {
+            source: AdjustmentSource::Card(debts),
+            amount: 2,
+        }]
+    );
+    assert_eq!(earned.total, 2);
+}
+
+/// A card gets into the victory display by the victory its metadata prints, so
+/// one the registry can't name is a fault, not a card worth nothing.
+#[test]
+#[should_panic(expected = "count_experience: the card registry must know _probe_unknown")]
+fn a_card_in_the_victory_display_the_registry_does_not_know_is_a_fault() {
+    let mut state = terminal_act_state();
+    state
+        .victory_display
+        .push(CardCode::from_static("_probe_unknown"));
+    drop(TestSession::new(state, TEST_REGISTRIES).take(&ADVANCE_ACT));
+}
+
+#[test]
+fn a_known_card_that_prints_no_victory_gives_no_line() {
+    let mut state = terminal_act_state();
+    state
+        .victory_display
+        .push(CardCode::from_static(test_support::TEST_INV));
+    let result = TestSession::new(state, TEST_REGISTRIES)
+        .take(&ADVANCE_ACT)
+        .finish();
+    assert_eq!(result.outcome, EngineOutcome::Done);
+    assert!(result.state.scenario_result().experience().is_empty());
 }

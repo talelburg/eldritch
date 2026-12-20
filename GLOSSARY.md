@@ -187,7 +187,7 @@ The printed `(→R#)` on an act's or agenda's reverse — the numbered ending a 
 _Avoid_: "Win" and "loss" as scenario state. Those are a **standalone-mode projection** — *"they win if they complete a resolution on an act card. Any other resolution is considered a loss"* — and in campaign play the players *"proceed to the next scenario in the campaign regardless of the outcome."* Which resolutions are favorable is scenario-local knowledge the campaign guide owns; compute the verdict where the ending is displayed, never store it. See `docs/adr/0012-a-scenario-ends-at-a-resolution-point-or-at-none.md`.
 
 **Elimination**:
-A player leaving the scenario, by any of the four routes. `glossary/Elimination.md` opens *"A player is eliminated from a scenario any time his or her investigator is defeated, or if he or she resigns"*, and then gives one seven-step procedure (0–6) for all of them — remove their cards from the game, drop their clues at the location they were at, disengage their enemies, and, *"if there are no remaining players"*, end the scenario. Ours is `Event::InvestigatorEliminated { cause: EliminationCause }` over the two non-`Active` `Status` variants — the four causes collapse to `Defeated` and `Resigned`, since killed and driven insane are **campaign record** states derived from trauma totals, not scenario states (#814); `check_all_eliminated` is step 6.
+A player leaving the scenario, by any of the four routes. `glossary/Elimination.md` opens *"A player is eliminated from a scenario any time his or her investigator is defeated, or if he or she resigns"*, and then gives one seven-step procedure (0–6) for all of them — remove their cards from the game, drop their clues at the location they were at, disengage their enemies, and, *"if there are no remaining players"*, end the scenario. Ours is `Event::InvestigatorEliminated { cause: EliminationCause }` over the two non-`Active` `Status` variants — the four causes collapse to `Defeated` and `Resigned`, since killed and driven insane are **campaign record** states set from trauma totals, not scenario states (#814); `check_all_eliminated` is step 6.
 _Avoid_: Using **defeat** as the umbrella. Three of the four causes are defeats and one is not — *"An investigator who resigns is not considered to have been defeated"* — and the campaign needs exactly that distinction, since trauma is owed for defeat. Also avoid reading elimination as removal from the state: *"The only manner in which eliminated investigators interact with the game is when establishing 'per investigator' values"*, so the investigator entry stays and its status is what changes.
 
 **Resign**:
@@ -202,6 +202,8 @@ _Avoid_: Calling it a loss, or a defeat. An investigator who reached it by resig
 The player who makes the group's decisions — What Have You Done? 01110's choice of resolution point, What's Going On?! 01105's discard-vs-horror, a Prey tie, the order of simultaneous forced abilities. `glossary/Lead_Investigator.md`: *"the lead investigator is the final arbiter in choosing among those options."* The players choose the lead before Start (Appendix III step 3: *"Choose one of those investigators to be the lead investigator for this game."*), and the creator enters it in the lobby as the ★ on a pick. Start seats it as a roster index, stored as `GameState::lead`.
 
 **The stored lead never changes; who leads *now* is `engine::the_lead`**, the first Active investigator in **player order**. So an eliminated lead passes the role to the next seat after them, a stand-in for the rule's *"the remaining players (if any) choose a new lead investigator"* (ADR 0019). Read `the_lead`, not the field: the field still names a defeated lead.
+
+**Once nobody is left, the lead is whoever led last**, and `engine::the_lead_or_last` answers it. When one effect eliminates everyone who was left, as They're Getting Out! 01107's reverse does, that is whoever led when it began. The Gathering offers Lita Chantler 01117 to them.
 _Avoid_: "The first seat", "the first Active investigator in `seating`", or "the lead proxy": with the lead on seat 2 those are different investigators. Also avoid saying "the lead" for an offer an ability makes to a group it names — The Barrier 01109's *"investigators in the hallway may, as a group"* goes to the group, not to a lead outside it (ADR 0019; #1193).
 
 **Player order**:
@@ -219,6 +221,14 @@ _Avoid_: "Turn order". The seating is not the order turns are taken in: the lead
 **Campaign record**:
 Everything a campaign carries from one scenario to the next: the **campaign log**, the chaos bag and the difficulty, and for each investigator their trauma, experience, earned cards, and whether they are alive, killed or insane. A game starts with it and changes it in place.
 _Avoid_: "Campaign log" for the whole. The log is the notes and the lists, one part of the record. Also avoid "campaign state", which reads as whether the campaign is in its lobby, being played or finished.
+
+**Scenario result**:
+What a finished scenario leaves beside the campaign record: its ending, what each investigator's experience was counted from, and any offers. In the engine the ending is `GameState::ending`, and `GameState::scenario_result` holds the rest without repeating it. It isn't part of the record, which carries only what goes from one scenario to the next.
+_Avoid_: The bare "result", which is a skill test's.
+
+**Offer**:
+A card a resolution lets an investigator add to their deck, not yet accepted or declined. It names the investigator, or nobody: The Gathering's Resolution 3 prints *"choose an investigator to earn the Lita Chantler card."* Offers are kept in the **scenario result**.
+_Avoid_: "Earned card" until it is accepted, though the **Campaign guide** prints *"earns"*.
 
 **Campaign log**:
 What a campaign has recorded: notes, and named lists of cards. Night of the Zealot's lists are "Cultists We Interrogated" and "Cultists Who Got Away". An entry is the printed phrase, *"recorded as it appears, without alteration"* (`data/official-faq/Definitions_and_Terms.md`). A crossed-out note is kept and marked, and asking whether it is recorded answers no: *"the crossed-off note is ignored for the remainder of the campaign"* (the **Campaign guide**).

@@ -17,7 +17,7 @@ pub const STOCK_SCENARIO: &str = "_TEST_SCENARIO";
 static STOCK_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
     setup: |_| EngineOutcome::Done,
-    apply_resolution: |_, _, _| {},
+    resolution: |_, _| EngineOutcome::Done,
     layout: &[],
 };
 
