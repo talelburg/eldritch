@@ -44,4 +44,4 @@ The tail frame is Driven and completes under a latched ending, because it is man
 
 **(C) Keep #1189's refusal.** It catches the bug, but it leaves two clocks. The next card that prints "take harm, then X" would have to be written in reverse order or split into two natives.
 
-*Folded: #1205, #151, #1309, #1486.*
+*Folded: #1205, #151, #1309, #1486, #1699.*

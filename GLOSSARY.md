@@ -214,7 +214,7 @@ _Avoid_: Bare "prey tie" when you mean the engagement case: a hunter's choice of
 
 **Seating**:
 The clockwise order the investigators sit in around the table. It is fixed at creation and never rotates, and it includes eliminated investigators. **Player order** is derived from it: `glossary/In_Player_Order.md` says *"the lead investigator performs his or her part of the sequence first, followed by the other players in clockwise order"*, and the clockwise part of that is the seating.
-_Avoid_: "Turn order". The seating is not the order turns are taken in: the lead chooses who takes each Investigation turn. Bare "seating" means the order. Name the act of placing the investigators at creation as an act instead: "seating the investigators", or `seat_and_open`.
+_Avoid_: "Turn order". The seating is not the order turns are taken in: the lead chooses who takes each Investigation turn. Bare "seating" means the order. Name the act of placing the investigators at creation as an act instead: "seating the investigators", or `start_game`.
 
 **Campaign record**:
 Everything a campaign carries from one scenario to the next: the **campaign log**, the chaos bag and the difficulty, and for each investigator their trauma, experience, earned cards, and whether they are alive, killed or insane. A game starts with it and changes it in place.
