@@ -52,6 +52,8 @@ fn with_imported(mut view: LobbyView, investigator: &str, name: &str) -> LobbyVi
             investigator: CardCode::new(investigator),
             cards: BTreeMap::from([(CardCode::new("01006"), 1), (CardCode::new("01086"), 2)]),
             taboo: None,
+            notes: Vec::new(),
+            warnings: Vec::new(),
         },
     });
     view

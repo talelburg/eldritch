@@ -224,7 +224,8 @@ impl DeckLink {
 /// The deck `json` holds, as arkham.build serves or exports one, fetched from
 /// `link` if it was.
 ///
-/// `investigator_code` and `slots` are needed. `meta` is a string holding
+/// `investigator_code` and `slots` are needed; `name`, `taboo_id` and
+/// `problem` are read when set. `meta` is a string holding
 /// JSON, parsed a second time for its `alternate_front` and
 /// `alternate_back`; anything else it holds, and `sideSlots`, experience and
 /// `exile_string`, are ignored. A count that isn't a whole number is left
@@ -257,6 +258,11 @@ fn fetched(json: &Value, link: Option<String>) -> Result<FetchedDeck, DeckRefusa
         .get("taboo_id")
         .and_then(Value::as_u64)
         .and_then(|taboo| u32::try_from(taboo).ok());
+    let problem = deck
+        .get("problem")
+        .and_then(Value::as_str)
+        .filter(|problem| !problem.is_empty())
+        .map(str::to_string);
     let name = deck
         .get("name")
         .and_then(Value::as_str)
@@ -268,6 +274,7 @@ fn fetched(json: &Value, link: Option<String>) -> Result<FetchedDeck, DeckRefusa
             slots,
             sides,
             taboo,
+            problem,
         },
         name,
         link,

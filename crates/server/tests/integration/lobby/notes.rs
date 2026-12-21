@@ -1,0 +1,165 @@
+//! Notes and warnings: what an import says beside an imported deck, shown to
+//! every member of the lobby. None of them refuses the deck (#1637:
+//! *"Playability refuses; nothing else does"*).
+//!
+//! Every deck served is a starter deck edited here, as in `import.rs`.
+
+use cards::decklist::{DeckNote, DeckWarning};
+use cards::impls::{lita_chantler, paranoia};
+use protocol::lobby::{ImportedDeck, LobbyView};
+use serde_json::{json, Value};
+
+use super::import::{edited, only_pick, serve_deck};
+use super::{deck_link, import, recv_lobby, tal_and_sam_at_the_gathering, TwoMembers};
+use crate::common::arkham_build::{DAISY_STARTER, ROLAND_STARTER, STARTERS};
+use crate::common;
+
+/// Sam pastes `pasted` into the new-investigator box; returns the imported
+/// deck as Sam's socket and as Tal's are each sent it.
+async fn imported_as_both_see(members: &mut TwoMembers, pasted: &str) -> [ImportedDeck; 2] {
+    import(&mut members.sam_ws, pasted, None).await;
+    let deck = |view: LobbyView| {
+        only_pick(&view)
+            .deck
+            .clone()
+            .expect("the pick has its imported deck")
+    };
+    [
+        deck(recv_lobby(&mut members.sam_ws).await.1),
+        deck(recv_lobby(&mut members.tal_ws).await.1),
+    ]
+}
+
+/// Serve the starter deck `starter`, edited by `edit`, as the arkham.build
+/// deck `id`; Sam imports it, and both members' views of the deck are
+/// returned.
+async fn import_edited(
+    members: &mut TwoMembers,
+    id: &str,
+    starter: &str,
+    edit: impl FnOnce(&mut Value),
+) -> [ImportedDeck; 2] {
+    let link = serve_deck(members, id, edited(starter, edit));
+    imported_as_both_see(members, &link).await
+}
+
+#[tokio::test]
+async fn arkham_builds_own_problem_is_a_warning_both_members_see() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+
+    let seen = import_edited(&mut members, "daisyHalfDone1", DAISY_STARTER, |deck| {
+        deck["problem"] = json!("too_few_cards");
+    })
+    .await;
+
+    for deck in seen {
+        assert_eq!(
+            deck.decklist.warnings,
+            [DeckWarning::Problem {
+                problem: "too_few_cards".to_string()
+            }]
+        );
+        assert!(deck.decklist.notes.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_taboo_list_is_a_warning_that_it_isnt_applied_and_both_members_see_it() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+
+    let seen = import_edited(&mut members, "rolandTaboo1", ROLAND_STARTER, |deck| {
+        deck["taboo_id"] = json!(9);
+    })
+    .await;
+
+    for deck in seen {
+        assert_eq!(
+            deck.decklist.warnings,
+            [DeckWarning::TabooNotApplied { list: 9 }]
+        );
+        assert!(deck.decklist.notes.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn an_unearned_lita_left_out_is_a_note_both_members_see() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+
+    let seen = import_edited(&mut members, "rolandWithLita2", ROLAND_STARTER, |deck| {
+        deck["slots"][lita_chantler::CODE.as_str()] = json!(1);
+    })
+    .await;
+
+    for deck in seen {
+        assert_eq!(deck.decklist.notes, [DeckNote::LitaLeftOut]);
+        assert!(deck.decklist.warnings.is_empty());
+        assert!(!deck.decklist.cards.contains_key(&lita_chantler::CODE));
+    }
+}
+
+/// arkham.build's draw button swaps the `01000` placeholder for a basic
+/// weakness of its own choosing.
+#[tokio::test]
+async fn a_listed_basic_weakness_is_a_note_that_the_campaign_draws_instead() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+
+    let seen = import_edited(&mut members, "daisyDrewOne1", DAISY_STARTER, |deck| {
+        let slots = deck["slots"].as_object_mut().expect("slots");
+        slots.remove("01000");
+        slots.insert(paranoia::CODE.as_str().to_string(), json!(1));
+    })
+    .await;
+
+    for deck in seen {
+        assert_eq!(
+            deck.decklist.notes,
+            [DeckNote::BasicWeaknessLeftOut {
+                card: paranoia::CODE
+            }]
+        );
+        assert!(deck.decklist.warnings.is_empty());
+        assert!(!deck.decklist.cards.contains_key(&paranoia::CODE));
+    }
+}
+
+#[tokio::test]
+async fn a_starter_deck_has_no_notes_or_warnings() {
+    for id in STARTERS {
+        let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+
+        let seen = imported_as_both_see(&mut members, &deck_link(id)).await;
+
+        for deck in seen {
+            assert!(deck.decklist.notes.is_empty(), "{id}: {:?}", deck.decklist);
+            assert!(deck.decklist.warnings.is_empty(), "{id}: {:?}", deck.decklist);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_restart_keeps_the_notes_and_warnings() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let [before, _] = import_edited(&mut members, "rolandAllOfIt1", ROLAND_STARTER, |deck| {
+        deck["problem"] = json!("too_many_cards");
+        deck["taboo_id"] = json!(9);
+        deck["slots"][lita_chantler::CODE.as_str()] = json!(1);
+    })
+    .await;
+
+    let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
+    let mut ws = common::connect(restarted, &members.campaign_id).await;
+    let (_, after, _) = recv_lobby(&mut ws).await;
+
+    let after = only_pick(&after).deck.clone().expect("imported");
+    assert_eq!(after.decklist.notes, [DeckNote::LitaLeftOut]);
+    assert_eq!(
+        after.decklist.warnings,
+        [
+            DeckWarning::Problem {
+                problem: "too_many_cards".to_string()
+            },
+            DeckWarning::TabooNotApplied { list: 9 },
+        ]
+    );
+    assert_eq!(after, before);
+}

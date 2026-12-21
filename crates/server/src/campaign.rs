@@ -306,7 +306,20 @@ type PickColumns = (
     Option<i64>,
     Option<String>,
     Option<String>,
+    String,
+    String,
 );
+
+/// The columns that store a pick's imported deck: `decklist` is NULL for a
+/// default deck, and with it `taboo`, `link` and `deck_name`.
+struct DeckColumns {
+    decklist: Option<String>,
+    taboo: Option<i64>,
+    link: Option<String>,
+    deck_name: Option<String>,
+    notes: String,
+    warnings: String,
+}
 
 /// The campaign `campaign_id`'s investigators as picks, in seating order: each
 /// held by its holder, with its imported deck if it has one.
@@ -314,10 +327,11 @@ type PickColumns = (
 /// # Errors
 ///
 /// The database failed, or an investigator's stored weakness choice is
-/// neither one, or its stored decklist or taboo doesn't read.
+/// neither one, or its stored decklist, taboo, notes or warnings don't read.
 async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, sqlx::Error> {
     let rows: Vec<PickColumns> = sqlx::query_as(
-        "SELECT investigator, holder, weakness, decklist, taboo, link, deck_name \
+        "SELECT investigator, holder, weakness, decklist, taboo, link, deck_name, \
+         notes, warnings \
          FROM campaign_investigators WHERE campaign_id = ? ORDER BY position",
     )
     .bind(campaign_id.as_str())
@@ -325,55 +339,64 @@ async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, s
     .await?;
     rows.into_iter()
         .map(
-            |(investigator, holder, weakness, decklist, taboo, link, deck_name)| {
+            |(investigator, holder, weakness, decklist, taboo, link, deck_name, notes, warnings)| {
                 let investigator = CardCode::new(investigator);
-                let deck = decklist
-                    .map(|cards| {
-                        imported_deck(investigator.clone(), &cards, taboo, link, deck_name)
-                    })
-                    .transpose()?;
+                let deck = DeckColumns {
+                    decklist,
+                    taboo,
+                    link,
+                    deck_name,
+                    notes,
+                    warnings,
+                };
                 Ok(Pick {
+                    deck: imported_deck(investigator.clone(), deck)?,
                     investigator,
                     account: AccountId(holder),
                     weakness: weakness_from_column(&weakness)?,
-                    deck,
                 })
             },
         )
         .collect()
 }
 
-/// The imported deck of `investigator` stored as the columns `decklist`,
-/// `taboo`, `link` and `deck_name`.
+/// The imported deck of `investigator` its `columns` store, or `None` for a
+/// default deck.
 ///
 /// # Errors
 ///
-/// `decklist` isn't JSON of card codes and counts, or `taboo` isn't a taboo
-/// list's number.
+/// `decklist` isn't JSON of card codes and counts, `taboo` isn't a taboo
+/// list's number, or `notes` or `warnings` isn't JSON of them.
 fn imported_deck(
     investigator: CardCode,
-    decklist: &str,
-    taboo: Option<i64>,
-    link: Option<String>,
-    deck_name: Option<String>,
-) -> Result<ImportedDeck, sqlx::Error> {
+    columns: DeckColumns,
+) -> Result<Option<ImportedDeck>, sqlx::Error> {
     let decode = |what: &str, error: &dyn std::fmt::Display| {
         sqlx::Error::Decode(format!("campaign_investigators.{what}: {error}").into())
     };
-    let cards = serde_json::from_str(decklist).map_err(|error| decode("decklist", &error))?;
-    let taboo = taboo
+    let Some(decklist) = columns.decklist else {
+        return Ok(None);
+    };
+    let cards = serde_json::from_str(&decklist).map_err(|error| decode("decklist", &error))?;
+    let taboo = columns
+        .taboo
         .map(u32::try_from)
         .transpose()
         .map_err(|error| decode("taboo", &error))?;
-    Ok(ImportedDeck {
-        name: deck_name.unwrap_or_default(),
-        link,
+    let notes = serde_json::from_str(&columns.notes).map_err(|error| decode("notes", &error))?;
+    let warnings =
+        serde_json::from_str(&columns.warnings).map_err(|error| decode("warnings", &error))?;
+    Ok(Some(ImportedDeck {
+        name: columns.deck_name.unwrap_or_default(),
+        link: columns.link,
         decklist: Decklist {
             investigator,
             cards,
             taboo,
+            notes,
+            warnings,
         },
-    })
+    }))
 }
 
 /// The members of the campaign `campaign_id`, with their display names, in
@@ -512,15 +535,23 @@ pub(crate) async fn save_picks(
         .await?;
     for (position, pick) in (0_i64..).zip(&view.picks) {
         let deck = pick.deck.as_ref();
+        let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
         let decklist = deck
             .map(|deck| serde_json::to_string(&deck.decklist.cards))
             .transpose()
-            .map_err(|error| sqlx::Error::Encode(error.into()))?;
+            .map_err(encode)?;
+        let (notes, warnings) = match deck {
+            Some(deck) => (
+                serde_json::to_string(&deck.decklist.notes).map_err(encode)?,
+                serde_json::to_string(&deck.decklist.warnings).map_err(encode)?,
+            ),
+            None => ("[]".to_string(), "[]".to_string()),
+        };
         sqlx::query(
             "INSERT INTO campaign_investigators \
              (campaign_id, investigator, holder, weakness, position, \
-              decklist, taboo, link, deck_name) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              decklist, taboo, link, deck_name, notes, warnings) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(campaign_id.as_str())
         .bind(pick.investigator.as_str())
@@ -531,6 +562,8 @@ pub(crate) async fn save_picks(
         .bind(deck.and_then(|deck| deck.decklist.taboo).map(i64::from))
         .bind(deck.and_then(|deck| deck.link.as_deref()))
         .bind(deck.map(|deck| deck.name.as_str()))
+        .bind(notes)
+        .bind(warnings)
         .execute(&mut *db)
         .await?;
     }
