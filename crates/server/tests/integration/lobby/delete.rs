@@ -9,8 +9,8 @@ use protocol::{CLOSE_GAME_DELETED, CLOSE_GAME_NOT_FOUND};
 use reqwest::StatusCode;
 
 use super::{
-    assert_still_open, daisy_roland_agnes, keep_opening_hand, listed_for, recv_lobby,
-    started_by_tal_and_sam, tal_and_sam, TwoMembers,
+    assert_still_open, begin_seen_by_both, daisy_roland_agnes, keep_opening_hand, listed_for,
+    recv_lobby, started_by_tal_and_sam, tal_and_sam, TwoMembers,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT};
 use crate::your_games;
@@ -59,8 +59,22 @@ async fn the_creator_deleting_a_lobby_closes_every_socket_and_removes_it_for_eve
     assert_deleted(members).await;
 }
 
-/// The mulligan answered, so the game has an action, an assignment and
-/// members to delete.
+/// On its campaign page, so the campaign has its record, its seating and its
+/// lead to delete.
+#[tokio::test]
+async fn the_creator_deleting_a_begun_campaign_closes_every_socket_and_removes_it_for_everyone() {
+    let mut members = tal_and_sam().await;
+    daisy_roland_agnes(&mut members).await;
+    begin_seen_by_both(&mut members).await;
+
+    let status = delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_deleted(members).await;
+}
+
+/// The mulligan answered, so the game has an action, and the campaign
+/// investigators and members, to delete.
 #[tokio::test]
 async fn the_creator_deleting_a_started_game_closes_every_socket_and_removes_it_for_everyone() {
     let mut members = started_by_tal_and_sam().await;
