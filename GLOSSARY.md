@@ -324,12 +324,16 @@ _Avoid_: "Joined" for used: an investigator added on the campaign page has joine
 A living **used investigator** who isn't playing the next scenario. Their holder or the creator sits them out and brings them back, and they keep their place in the seating, their record and their basic weakness, which stays out of the pool. A member who leaves, or is removed, holding a used investigator leaves them sitting out, still held, so opening the link again gets them back; while their holder is away they return only once handed to a member. `glossary/Campaign_Play.md`: *"players can freely drop in and out of the campaign in between scenarios."*
 _Avoid_: "Left" or "removed" for the investigator: those are a member's. An investigator not yet used is removed, not sat out.
 
+**Ended campaign**:
+A campaign that takes no more commands. Either its **creator** pressed **End campaign** after its first Start, which stores only when, or nobody at all can play it: no investigator is alive, and every investigator a deck can be imported for has been **used**. The second is worked out whenever the campaign is read. Nothing is stored about whether it was won or lost. Its page says it has ended, with no controls, until #1671 replaces that page. A campaign whose sequence has run out is not ended: it stays unresumable until #1671.
+_Avoid_: "Finished" for it, which is a game's word (**Finished game**). And "won" or "lost", which are worked out when shown and stored nowhere.
+
 **Pick**:
 An investigator a member has picked in a lobby by importing a **decklist** for them. It belongs to the member who picked it, and only they can give it up or import another deck in its place. At Begin campaign the picks become the campaign's investigators, in the order picked, each held by the member who picked it and dealt a random basic weakness. Between scenarios the campaign page's add box takes investigators not yet used in the campaign the same way. From Begin campaign on, the holder or the creator can hand any investigator to another member (**Reassignment**), so the one who picked them needn't hold them.
 _Avoid_: "Seat" for a pick, which **Seating** and **Account** both rule out. "Claim" too.
 
 **Creator**:
-The account that created a campaign. Only the creator orders the seating, picks the lead investigator, presses Begin campaign and Start, removes a member from the lobby or the campaign page, and deletes the campaign with its games. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. The creator never leaves and is never removed: on the campaign page they hand the role to another member first, who has all of it from then on. #1664 and #1665 add End campaign and abandoning an unfinished game.
+The account that created a campaign. Only the creator orders the seating, picks the lead investigator, presses Begin campaign, Start and End campaign, removes a member from the lobby or the campaign page, and deletes the campaign with its games. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. The creator never leaves and is never removed: on the campaign page they hand the role to another member first, who has all of it from then on. #1665 adds abandoning an unfinished game.
 _Avoid_: "Host", which already names whoever runs the server and keeps the allowlist. And avoid "owner": the creator holds an investigator only by assignment, never by virtue of creating.
 
 **Member**:

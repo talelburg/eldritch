@@ -20,6 +20,7 @@ use crate::auth::SignedInAccount;
 use crate::campaign::RowStage;
 use crate::room::DeleteError;
 use crate::rooms::LoadFailure;
+use crate::session::UnresumableReason;
 use crate::store::{self, StartedGame};
 use crate::{auth, campaign, db, id, AppState};
 
@@ -94,7 +95,7 @@ pub(crate) async fn list_campaigns(
                         &state.db,
                         &campaign_id,
                         &campaign,
-                        state.scenarios,
+                        state.registries,
                         row.creator,
                         record,
                     )
@@ -110,7 +111,7 @@ pub(crate) async fn list_campaigns(
                             &state.db,
                             &campaign_id,
                             unknown,
-                            state.scenarios,
+                            state.registries.scenarios,
                             row.creator,
                         )
                         .await
@@ -137,7 +138,12 @@ pub(crate) async fn list_campaigns(
                 unreachable!("list_campaigns: a campaign without a game has no current game")
             }
         };
-        if let Some(reason) = unreadable {
+        // A campaign its players ended lists as ended whatever comes next in
+        // its sequence, since it takes no command either way.
+        let ended_by_players = row.ended_at.is_some();
+        if let Some(reason) = unreadable.filter(|reason| {
+            !(ended_by_players && matches!(reason, UnresumableReason::NoNextScenario { .. }))
+        }) {
             entry.state = CampaignEntryState::Unresumable(UnresumableSummary {
                 reason: reason.cause(),
                 logged_answers: 0,

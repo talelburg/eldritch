@@ -53,6 +53,10 @@ pub struct CampaignPage {
     /// The scenario the campaign finished last, or `None` before its first
     /// Start.
     last_scenario: Option<FinishedScenario>,
+    /// Whether the campaign has ended: its players ended it, or nobody at all
+    /// can play it ([`with_ended`](Self::with_ended)). Every command is
+    /// refused.
+    ended: bool,
 }
 
 impl CampaignPage {
@@ -88,6 +92,7 @@ impl CampaignPage {
             lead,
             record,
             last_scenario: None,
+            ended: false,
         };
         page.keep_a_lead_playing();
         page
@@ -127,6 +132,32 @@ impl CampaignPage {
         self
     }
 
+    /// This page ended if `ended_by_players`, or if nobody at all can play
+    /// it: no investigator is alive, and every investigator in `playable`,
+    /// the investigators a deck can be imported for, has been used (story
+    /// 57). Worked out whenever the page is read, never stored; `playable`
+    /// is called only once no investigator is alive.
+    #[must_use]
+    pub fn with_ended(
+        mut self,
+        ended_by_players: bool,
+        playable: impl FnOnce() -> Vec<CardCode>,
+    ) -> Self {
+        let none_alive = self
+            .investigators
+            .iter()
+            .all(|seated| seated.fate != InvestigatorFate::Alive);
+        let every_one_used = || {
+            playable().iter().all(|code| {
+                self.investigators
+                    .iter()
+                    .any(|seated| seated.investigator == *code && seated.is_used())
+            })
+        };
+        self.ended = ended_by_players || (none_alive && every_one_used());
+        self
+    }
+
     /// The campaign's creator and members.
     #[must_use]
     pub fn membership(&self) -> &Membership {
@@ -155,6 +186,7 @@ impl CampaignPage {
             stage: Stage::CampaignPage {
                 investigators: &self.investigators,
                 scenario_built: self.scenario_built,
+                ended: self.ended,
             },
         }
     }
@@ -471,6 +503,20 @@ impl CampaignPage {
         Ok(())
     }
 
+    /// The creator `account` ends the campaign, which their confirmation
+    /// asked: every command is refused from then on. Nothing else is kept of
+    /// how it ended.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::EndCampaign`],
+    /// which waits for the first Start.
+    pub fn end_campaign(&mut self, account: AccountId) -> Result<(), CampaignPageRefusal> {
+        self.allow(account, CampaignPageCommand::EndCampaign)?;
+        self.ended = true;
+        Ok(())
+    }
+
     /// `account` starts the next scenario: what it starts from. The
     /// investigators playing, in seating order, become the roster, each with its
     /// imported decklist ([`Decklist::seated`]) and what the campaign record
@@ -540,6 +586,7 @@ impl CampaignPage {
                 .last_scenario
                 .as_ref()
                 .map(FinishedScenario::what_happened),
+            ended: self.ended,
         }
     }
 }
@@ -636,6 +683,11 @@ pub enum CampaignPageRefusal {
     /// Start waits for someone to play: every investigator sits out, or was
     /// killed or driven insane.
     NobodyPlaying,
+    /// The campaign has ended: its players ended it, or nobody at all can
+    /// play it. It takes no command.
+    Ended,
+    /// End campaign waits for the first Start.
+    NotStartedYet,
     /// Only an investigator a Start has seated sits out (GLOSSARY **Used
     /// investigator**).
     NotUsed {
@@ -747,6 +799,8 @@ impl CampaignPageRefusal {
             Self::NotReady { .. }
             | Self::NotBuilt
             | Self::NobodyPlaying
+            | Self::Ended
+            | Self::NotStartedYet
             | Self::NotUsed { .. }
             | Self::Killed { .. }
             | Self::Insane { .. }
@@ -796,6 +850,9 @@ pub struct CampaignPageView {
     /// What happened in the scenario the campaign finished last, or `None`
     /// before its first Start.
     pub what_happened: Option<WhatHappened>,
+    /// Whether the campaign has ended, by its players or because nobody at
+    /// all can play it: the page then takes no command.
+    pub ended: bool,
 }
 
 impl CampaignPageView {
@@ -807,6 +864,7 @@ impl CampaignPageView {
             stage: Stage::CampaignPage {
                 investigators: &self.investigators,
                 scenario_built: self.scenario_built,
+                ended: self.ended,
             },
         }
     }

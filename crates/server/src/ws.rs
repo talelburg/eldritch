@@ -509,6 +509,7 @@ async fn handle_client_message(
             }
             Ok(ClientMessage::BeginCampaign) => room.begin(account).await.err().map(lobby_refused),
             Ok(ClientMessage::Start) => room.start(account).await.err().map(page_refused),
+            Ok(ClientMessage::EndCampaign) => room.end(account).await.err().map(page_refused),
             Ok(ClientMessage::Reassign { investigator, to }) => room
                 .reassign(account, investigator, to)
                 .await

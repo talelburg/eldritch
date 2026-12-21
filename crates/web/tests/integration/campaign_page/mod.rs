@@ -8,6 +8,7 @@
 
 mod adding;
 mod connection;
+mod ended;
 mod header;
 mod members;
 mod ready;

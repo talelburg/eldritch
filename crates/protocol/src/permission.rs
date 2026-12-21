@@ -53,6 +53,9 @@ pub enum Stage<'a> {
         /// Whether this build has the next scenario's module, so Start can
         /// play it.
         scenario_built: bool,
+        /// Whether the campaign has ended: its players ended it, or nobody
+        /// at all can play it. Every command is refused.
+        ended: bool,
     },
     /// Playing a game.
     Playing {
@@ -152,6 +155,8 @@ pub enum CampaignPageCommand<'a> {
     HandOverCreator(AccountId),
     /// Start the next scenario.
     Start,
+    /// End the campaign: no command is taken from then on.
+    EndCampaign,
 }
 
 /// Why [`check`] or [`delete`] refused a command, as its sender is told.
@@ -314,7 +319,8 @@ pub fn lobby_gate(standing: Standing<'_>, account: AccountId) -> Result<&[Pick],
 /// # Errors
 ///
 /// [`CampaignPageRefusal::SenderNotAMember`] for anyone but a member,
-/// [`CampaignPageRefusal::NotBegun`] in the lobby and
+/// [`CampaignPageRefusal::NotBegun`] in the lobby,
+/// [`CampaignPageRefusal::Ended`] once the campaign has ended and
 /// [`CampaignPageRefusal::Started`] once a game is being played.
 pub fn campaign_page_gate(
     standing: Standing<'_>,
@@ -324,6 +330,7 @@ pub fn campaign_page_gate(
         return Err(CampaignPageRefusal::SenderNotAMember);
     }
     match standing.stage {
+        Stage::CampaignPage { ended: true, .. } => Err(CampaignPageRefusal::Ended),
         Stage::CampaignPage { investigators, .. } => Ok(investigators),
         Stage::Lobby { .. } => Err(CampaignPageRefusal::NotBegun),
         Stage::Playing { .. } => Err(CampaignPageRefusal::Started),
@@ -601,6 +608,20 @@ fn campaign_page(
                 .next()
                 .map_or(Ok(()), Err)
         }
+        CampaignPageCommand::EndCampaign => {
+            creator_only()?;
+            started(investigators)
+        }
+    }
+}
+
+/// Refuses a campaign with `investigators` until its first Start, which used
+/// those it seated.
+fn started(investigators: &[CampaignInvestigator]) -> Result<(), CampaignPageRefusal> {
+    if investigators.iter().any(CampaignInvestigator::is_used) {
+        Ok(())
+    } else {
+        Err(CampaignPageRefusal::NotStartedYet)
     }
 }
 

@@ -69,7 +69,7 @@ enum Group {
     /// between scenarios.
     InProgress,
     /// Finished games: their scenario reached an ending and finished
-    /// resolving it.
+    /// resolving it. Ended campaigns too, their row saying "Ended".
     Finished,
     /// Started games this build can't replay.
     Unresumable,
@@ -82,6 +82,8 @@ impl Group {
         match &entry.state {
             CampaignEntryState::Lobby => Group::Lobby,
             CampaignEntryState::Live(summary) if summary.finished.is_some() => Group::Finished,
+            // TODO(#1670): an ended campaign's own place in the groups.
+            CampaignEntryState::Ended => Group::Finished,
             CampaignEntryState::Live(summary) if summary.needs_you() => Group::NeedsYou,
             CampaignEntryState::Live(_) | CampaignEntryState::CampaignPage => Group::InProgress,
             CampaignEntryState::Unresumable(_) => Group::Unresumable,
@@ -213,6 +215,7 @@ fn status_line(entry: &CampaignEntry) -> String {
             ..
         }) => ending_reached(*ending),
         CampaignEntryState::Live(summary) => live_status(entry, summary),
+        CampaignEntryState::Ended => "Ended".to_owned(),
         CampaignEntryState::Unresumable(summary) => unresumable_status(summary),
     }
 }

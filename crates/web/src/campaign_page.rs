@@ -3,21 +3,26 @@
 //!
 //! The lobby's header, whose ⋯ menu holds Leave for a member, and for the
 //! creator Remove and the handover of the creator's role for each other
-//! member, then Delete; below it the banner, on the opening that made this account a member; then the
-//! top section, design D of the prototype (#1643): What happened in the last
-//! scenario, from its first finish on, beside the next scenario with Start, or
-//! the line naming whom the page waits on, and the checklist of what Start
-//! waits for; then the investigators in seating order, sitting out, killed and
-//! insane included, each with their portrait, holder, trauma and fate, whether
-//! they sit out, and for those playing their ready mark and the lead's ★.
-//! Until their first Start, an investigator's row also shows the basic
-//! weakness they were dealt, as a small card that hovers larger. Their holder
-//! gets the button that marks them ready, their holder and the creator Sit out
-//! and Return, or Remove for one not used yet, and Hand over to another
-//! member, and the creator the controls that order the seating and choose the
-//! lead. Under the seating, every member
-//! gets the add box, which imports a deck to add its investigator, with the
-//! investigators not yet used beside it.
+//! member, then Delete; once a Start has happened, the creator's ⋯ also holds
+//! End campaign, which asks first. Below it the banner, on the opening that
+//! made this account a member; then the top section, design D of the
+//! prototype (#1643): What happened in the last scenario, from its first
+//! finish on, beside the next scenario with Start, or the line naming whom the
+//! page waits on, and the checklist of what Start waits for; then the
+//! investigators in seating order, sitting out, killed and insane included,
+//! each with their portrait, holder, trauma and fate, whether they sit out,
+//! and for those playing their ready mark and the lead's ★. Until their first
+//! Start, an investigator's row also shows the basic weakness they were dealt,
+//! as a small card that hovers larger. Their holder gets the button that marks
+//! them ready, their holder and the creator Sit out and Return, or Remove for
+//! one not used yet, and Hand over to another member, and the creator the
+//! controls that order the seating and choose the lead. Under the seating,
+//! every member gets the add box, which imports a deck to add its
+//! investigator, with the investigators not yet used beside it.
+//!
+//! An ended campaign's page has the header, a line saying it has ended and
+//! What happened in its last scenario, with no control. TODO(#1671): a
+//! finished campaign's page.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
@@ -51,35 +56,54 @@ pub fn CampaignPageScreen() -> impl IntoView {
     let shown = Memo::new(move |_| {
         store.with(|s| s.screen == Screen::CampaignPage && s.campaign_page.is_some())
     });
+    let ended =
+        Memo::new(move |_| store.with(|s| s.campaign_page.as_ref().is_some_and(|page| page.ended)));
+    let end_asked = RwSignal::new(false);
 
     move || {
         shown.get().then(|| {
+            let body = if ended.get() {
+                view! {
+                    <p class="campaign-ended">"This campaign has ended."</p>
+                    <div class="page-top">
+                        <LastScenario/>
+                    </div>
+                }
+                .into_any()
+            } else {
+                view! {
+                    <PageJoinedBanner/>
+                    <div class="page-top">
+                        <LastScenario/>
+                        <div class="next-box">
+                            <NextScenario/>
+                        </div>
+                    </div>
+                    <Seating/>
+                    <AddInvestigator/>
+                }
+                .into_any()
+            };
             view! {
                 <section class="campaign-page">
                     <div
                         class="screen-lock"
                         inert=move || store.with(|s| s.locks(Screen::CampaignPage))
                     >
-                        <PageHeader/>
-                        <PageJoinedBanner/>
-                        <div class="page-top">
-                            <LastScenario/>
-                            <div class="next-box">
-                                <NextScenario/>
-                            </div>
-                        </div>
-                        <Seating/>
-                        <AddInvestigator/>
+                        <PageHeader end_asked=end_asked/>
+                        {body}
                     </div>
+                    <EndDialog end_asked=end_asked/>
                 </section>
             }
         })
     }
 }
 
-/// The page's [`CampaignHeader`], with the members and their ⋯ menu.
+/// The page's [`CampaignHeader`], with the members and their ⋯ menu, whose
+/// End campaign sets `end_asked`.
 #[component]
-fn PageHeader() -> impl IntoView {
+fn PageHeader(end_asked: RwSignal<bool>) -> impl IntoView {
     let store = store::use_store();
     let members = Signal::derive(move || {
         store.with(|s| {
@@ -90,16 +114,17 @@ fn PageHeader() -> impl IntoView {
                 .collect::<Vec<_>>()
         })
     });
-    let entries = Signal::derive(move || store.with(|s| menu_entries(store, s)));
+    let entries = Signal::derive(move || store.with(|s| menu_entries(store, s, end_asked)));
     view! { <CampaignHeader members=members entries=entries/> }
 }
 
 /// The ⋯ entries for the store's signed-in account, each where
 /// [`permission::check`] allows its command, as the lobby's: Leave, then for
-/// each other member Remove and the handover of the creator's role, then
-/// Delete. So a member gets Leave alone, and the creator, who stays until
-/// they hand the role on, gets the rest.
-fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
+/// each other member Remove and the handover of the creator's role, then End
+/// campaign, which sets `end_asked`, then Delete. So a member gets Leave
+/// alone, and the creator, who stays until they hand the role on, gets the
+/// rest.
+fn menu_entries(store: Store, s: &ClientState, end_asked: RwSignal<bool>) -> Vec<MenuEntry> {
     let (Some(page), Some(you)) = (&s.campaign_page, s.you) else {
         return Vec::new();
     };
@@ -131,6 +156,8 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
                 },
             )
         });
+    let end = allowed(CampaignPageCommand::EndCampaign)
+        .then(|| MenuEntry::action("End campaign", move || end_asked.set(true)));
     let delete = s
         .campaign_id
         .clone()
@@ -140,8 +167,41 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
         .into_iter()
         .chain(removes)
         .chain(handovers)
+        .chain(end)
         .chain(delete)
         .collect()
+}
+
+/// What End campaign's confirmation asks.
+const END_ASKS: &str = "End the campaign for everyone? No more scenarios can be played.";
+
+/// The confirmation End campaign opens, while `end_asked`: End campaign sends
+/// it, Cancel sends nothing. Either closes it.
+#[component]
+fn EndDialog(end_asked: RwSignal<bool>) -> impl IntoView {
+    let close = move || end_asked.set(false);
+    move || {
+        end_asked.get().then(|| {
+            view! {
+                <div class="dialog-backdrop"></div>
+                <div class="confirm-dialog" role="dialog" aria-modal="true">
+                    <p class="confirm-question">{END_ASKS}</p>
+                    <button
+                        class="confirm-end"
+                        on:click=move |_| {
+                            close();
+                            sender::send(ClientMessage::EndCampaign);
+                        }
+                    >
+                        "End campaign"
+                    </button>
+                    <button class="confirm-cancel" on:click=move |_| close()>
+                        "Cancel"
+                    </button>
+                </div>
+            }
+        })
+    }
 }
 
 /// The page's [`JoinedBanner`], pointing a new member at the add box.
