@@ -22,8 +22,8 @@ DROP TABLE game_members;
 CREATE TABLE campaigns (
     campaign_id  TEXT PRIMARY KEY,
     -- Which campaign is played: the `id` of one the server knows, such as
-    -- 'night-of-the-zealot'. A load that finds one this build doesn't know
-    -- fails.
+    -- 'night-of-the-zealot'. A campaign naming one this build doesn't know
+    -- still loads, as one that can't be resumed.
     campaign     TEXT NOT NULL,
     creator      INTEGER NOT NULL REFERENCES accounts (account_id),
     -- The lead investigator's card code: one of the campaign's investigators,
@@ -34,8 +34,8 @@ CREATE TABLE campaigns (
     -- into the game's creation inputs.
     record       TEXT,
     -- Bumped whenever the record's shape changes, as games.format_version is
-    -- for a game's inputs. Only the current version loads. NULL with the
-    -- record.
+    -- for a game's inputs. A campaign whose record is another version loads
+    -- as one that can't be resumed. NULL with the record.
     record_format INTEGER,
     -- The game being played, or NULL in the lobby and on the campaign page. A
     -- game is the current one from the Start that created it.
