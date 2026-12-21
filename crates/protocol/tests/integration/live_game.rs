@@ -708,17 +708,56 @@ fn a_finished_game_everyone_left_stars_whoever_led_last() {
 
 // Replaying a logged answer, as a reload does (ADR 0022).
 
+/// [`HOLDER`]'s answer picking the option `live`'s prompt anchors on `target`.
+fn pick_at(live: &LiveGame, target: &OptionTarget) -> PlayerAction {
+    let option = common::prompt_request(live)
+        .options
+        .iter()
+        .find(|option| option.target.as_ref() == Some(target))
+        .unwrap_or_else(|| panic!("the prompt offers nothing on {target:?}"))
+        .id;
+    PlayerAction::ResolveInput {
+        investigator: INV,
+        response: InputResponse::PickSingle(option),
+    }
+}
+
+/// What committing an answer left: the answer and RNG checkpoint a host
+/// stores for it, and the finish the commit reported, if any.
+struct CommittedAnswer {
+    logged: LoggedAnswer,
+    draws: u64,
+    finished: Option<ScenarioEnding>,
+}
+
+/// Submit `action` as [`HOLDER`] at `live`'s prompt, and commit it.
+fn answer(live: &mut LiveGame, action: PlayerAction) -> CommittedAnswer {
+    let accepted = live
+        .submit(HOLDER, live.prompt(), action)
+        .expect("the engine accepts it");
+    let logged = accepted.answer().clone();
+    let draws = accepted.draws();
+    let at_submit = accepted.finished();
+    let committed = live.commit(accepted);
+    assert_eq!(
+        committed.finished(),
+        at_submit,
+        "the commit reports what the accepted answer did"
+    );
+    CommittedAnswer {
+        logged,
+        draws,
+        finished: committed.finished(),
+    }
+}
+
 /// [`at_turn_menu`]'s game taking a resource: the game it committed to, and
 /// the answer and RNG checkpoint a host stored for it.
 fn took_a_resource() -> (LiveGame, LoggedAnswer, u64) {
     let mut live = at_turn_menu();
-    let accepted = live
-        .submit(HOLDER, TURN_MENU, take_a_resource(live.state()))
-        .expect("the engine accepts it");
-    let answer = accepted.answer().clone();
-    let draws = accepted.draws();
-    let _ = live.commit(accepted);
-    (live, answer, draws)
+    let take = take_a_resource(live.state());
+    let committed = answer(&mut live, take);
+    (live, committed.logged, committed.draws)
 }
 
 /// Replay `answer` with `draws` on [`at_turn_menu`]'s game, which must fail,
@@ -863,20 +902,21 @@ fn an_answer_that_now_draws_differently_does_not_replay() {
 #[test]
 fn an_answer_the_engine_now_panics_on_does_not_replay() {
     let live = probe_in_hand();
-    let request = common::prompt_request(&live);
-    let play = request
-        .options
-        .iter()
-        .find(|option| option.label == "Play Mock Probe")
-        .expect("the turn menu offers the probe's play")
-        .id;
+    // The probe is the one card in hand.
+    let PlayerAction::ResolveInput { response: play, .. } = pick_at(
+        &live,
+        &OptionTarget::HandCard {
+            investigator: INV,
+            hand_index: 0,
+        },
+    );
     // As if the probe's play had been logged by a build where it didn't
     // panic.
-    let answer = logged_answer::record(request, INV, &InputResponse::PickSingle(play))
+    let logged = logged_answer::record(common::prompt_request(&live), INV, &play)
         .expect("the play is offered");
 
     let failure = live
-        .replay(&answer, 0)
+        .replay(&logged, 0)
         .expect_err("the answer doesn't replay");
 
     assert_eq!(
@@ -923,36 +963,21 @@ fn a_game_that_played_one_of_two_copies_in_hand_replays() {
         Membership::new(HOLDER, Vec::new()),
         registries,
     );
-    let evidence = common::prompt_request(&before)
-        .options
-        .iter()
-        .find(|option| {
-            option.target
-                == Some(OptionTarget::HandCardByCode {
-                    investigator: INV,
-                    code: evidence::CODE,
-                })
-        })
-        .expect("the window offers Evidence!")
-        .id;
+    let play = pick_at(
+        &before,
+        &OptionTarget::HandCardByCode {
+            investigator: INV,
+            code: evidence::CODE,
+        },
+    );
     let mut played = before.clone();
-    let accepted = played
-        .submit(
-            HOLDER,
-            TURN_MENU,
-            PlayerAction::ResolveInput {
-                investigator: INV,
-                response: InputResponse::PickSingle(evidence),
-            },
-        )
-        .expect("the engine accepts it");
-    let answer = accepted.answer().clone();
-    let draws = accepted.draws();
-    let _ = played.commit(accepted);
+    let committed = answer(&mut played, play);
     let hand = &played.state().investigators[&INV].hand;
     assert_eq!(hand, &[evidence::CODE], "one copy was played");
 
-    let replayed = before.replay(&answer, draws).expect("the answer replays");
+    let replayed = before
+        .replay(&committed.logged, committed.draws)
+        .expect("the answer replays");
 
     assert_same_game(&replayed, &played);
 }
@@ -993,20 +1018,6 @@ fn reaching_resolution_one() -> LiveGame {
     )
 }
 
-/// [`HOLDER`]'s answer picking the option `live`'s prompt anchors on `target`.
-fn pick_at(live: &LiveGame, target: &OptionTarget) -> PlayerAction {
-    let option = common::prompt_request(live)
-        .options
-        .iter()
-        .find(|option| option.target.as_ref() == Some(target))
-        .unwrap_or_else(|| panic!("the prompt offers nothing on {target:?}"))
-        .id;
-    PlayerAction::ResolveInput {
-        investigator: INV,
-        response: InputResponse::PickSingle(option),
-    }
-}
-
 /// [`HOLDER`]'s answer advancing the act from the turn menu.
 fn advance_the_act(live: &LiveGame) -> PlayerAction {
     PlayerAction::ResolveInput {
@@ -1019,32 +1030,16 @@ fn advance_the_act(live: &LiveGame) -> PlayerAction {
     }
 }
 
-/// Submit and commit `action` as [`HOLDER`], and hand back what the commit
-/// reported finished, if anything.
-fn answer(live: &mut LiveGame, action: PlayerAction) -> Option<ScenarioEnding> {
-    let accepted = live
-        .submit(HOLDER, live.prompt(), action)
-        .expect("the engine accepts it");
-    let at_submit = accepted.finished();
-    let committed = live.commit(accepted);
-    assert_eq!(
-        committed.finished(),
-        at_submit,
-        "the commit reports what the accepted answer did"
-    );
-    committed.finished()
-}
-
 /// [`reaching_resolution_one`]'s game once the act has advanced and its
 /// reverse's acknowledge is answered: the ending is latched, and the Cover Up's
 /// acknowledge waits.
 fn resolving_its_ending() -> LiveGame {
     let mut live = reaching_resolution_one();
     let advance = advance_the_act(&live);
-    assert_eq!(answer(&mut live, advance), None);
+    assert_eq!(answer(&mut live, advance).finished, None);
     let acknowledge = pick_at(&live, &OptionTarget::Act);
     assert_eq!(
-        answer(&mut live, acknowledge),
+        answer(&mut live, acknowledge).finished,
         None,
         "an ending still resolving is not a finish"
     );
@@ -1061,7 +1056,7 @@ fn an_answer_that_leaves_the_game_being_played_reports_no_finish() {
     let mut live = at_turn_menu();
     let take = take_a_resource(live.state());
 
-    assert_eq!(answer(&mut live, take), None);
+    assert_eq!(answer(&mut live, take).finished, None);
 }
 
 #[test]
@@ -1077,7 +1072,7 @@ fn the_answer_that_finishes_resolving_the_ending_reports_the_finish() {
     let mut live = resolving_its_ending();
     let acknowledge = pick_at(&live, &live.state().card(INV, cover_up::CODE));
 
-    let finished = answer(&mut live, acknowledge);
+    let finished = answer(&mut live, acknowledge).finished;
 
     let resolution_one = Some(ScenarioEnding::Resolution(ResolutionId::new(1)));
     assert_eq!(finished, resolution_one);
@@ -1098,7 +1093,7 @@ fn a_refused_answer_reports_nothing_and_the_finish_is_reported_once() {
     assert_eq!(refused.err(), Some(Refused::NotYours));
     assert_eq!(live.finished(), None, "a refused answer changes nothing");
 
-    assert!(answer(&mut live, acknowledge.clone()).is_some());
+    assert!(answer(&mut live, acknowledge.clone()).finished.is_some());
     let again = live.submit(HOLDER, live.prompt(), acknowledge);
     assert!(
         again.is_err(),
@@ -1114,13 +1109,11 @@ fn replaying_the_finishing_answer_reaches_the_finished_game_without_reporting_it
     let before = resolving_its_ending();
     let mut played = before.clone();
     let acknowledge = pick_at(&played, &played.state().card(INV, cover_up::CODE));
-    let accepted = played
-        .submit(HOLDER, played.prompt(), acknowledge)
-        .expect("the engine accepts it");
-    let (logged, draws) = (accepted.answer().clone(), accepted.draws());
-    let _ = played.commit(accepted);
+    let committed = answer(&mut played, acknowledge);
 
-    let replayed = before.replay(&logged, draws).expect("the answer replays");
+    let replayed = before
+        .replay(&committed.logged, committed.draws)
+        .expect("the answer replays");
 
     assert_same_game(&replayed, &played);
     assert!(replayed.finished().is_some());
