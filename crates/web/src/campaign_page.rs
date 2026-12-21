@@ -1,8 +1,9 @@
 //! The campaign page: what a member sees of a campaign between Begin
 //! campaign and Start.
 //!
-//! The lobby's header, with only Delete in the ⋯ menu, for the creator; below
-//! it the banner, on the opening that made this account a member; then the
+//! The lobby's header, whose ⋯ menu holds Leave for a member, and for the
+//! creator Remove and the handover of the creator's role for each other
+//! member, then Delete; below it the banner, on the opening that made this account a member; then the
 //! top section, design D of the prototype (#1643): What happened in the last
 //! scenario, from its first finish on, beside the next scenario with Start, or
 //! the line naming whom the page waits on, and the checklist of what Start
@@ -12,8 +13,9 @@
 //! Until their first Start, an investigator's row also shows the basic
 //! weakness they were dealt, as a small card that hovers larger. Their holder
 //! gets the button that marks them ready, their holder and the creator Sit out
-//! and Return, or Remove for one not used yet, and the creator the controls
-//! that order the seating and choose the lead. Under the seating, every member
+//! and Return, or Remove for one not used yet, and Hand over to another
+//! member, and the creator the controls that order the seating and choose the
+//! lead. Under the seating, every member
 //! gets the add box, which imports a deck to add its investigator, with the
 //! investigators not yet used beside it.
 //!
@@ -33,7 +35,7 @@ use protocol::ClientMessage;
 
 use crate::card_image::{CardImage, Frame};
 use crate::lobby::{CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
-use crate::more_menu::MenuEntry;
+use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::popover::{Hover, Popover};
 use crate::store::{self, ClientState, Screen, Store};
 use crate::{delete_campaign, names, registry, sender};
@@ -75,8 +77,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
     }
 }
 
-/// The page's [`CampaignHeader`], whose ⋯ menu holds only Delete, for the
-/// creator.
+/// The page's [`CampaignHeader`], with the members and their ⋯ menu.
 #[component]
 fn PageHeader() -> impl IntoView {
     let store = store::use_store();
@@ -93,17 +94,53 @@ fn PageHeader() -> impl IntoView {
     view! { <CampaignHeader members=members entries=entries/> }
 }
 
-/// The ⋯ entries for the store's signed-in account: Delete, where
-/// [`permission::delete`] allows it.
+/// The ⋯ entries for the store's signed-in account, each where
+/// [`permission::check`] allows its command, as the lobby's: Leave, then for
+/// each other member Remove and the handover of the creator's role, then
+/// Delete. So a member gets Leave alone, and the creator, who stays until
+/// they hand the role on, gets the rest.
 fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
-    let (Some(page), Some(you), Some(campaign_id)) = (&s.campaign_page, s.you, &s.campaign_id)
-    else {
+    let (Some(page), Some(you)) = (&s.campaign_page, s.you) else {
         return Vec::new();
     };
-    permission::delete(page.membership.creator, you)
-        .is_ok()
-        .then(|| delete_campaign::delete_entry(store, campaign_id.clone()))
+    let allowed = |command| offer(s, command) == Offer::Enabled;
+    let leave = allowed(CampaignPageCommand::Leave).then(|| {
+        MenuEntry::action("Leave", || {
+            sender::send(ClientMessage::LeaveCampaign);
+        })
+    });
+    let members = &page.membership.members;
+    let removes = members
+        .iter()
+        .filter(|member| allowed(CampaignPageCommand::RemoveMember(member.account)))
+        .map(|member| {
+            let account = member.account;
+            MenuEntry::action(format!("Remove {}", member.display_name), move || {
+                sender::send(ClientMessage::RemoveMember { member: account });
+            })
+        });
+    let handovers = members
+        .iter()
+        .filter(|member| allowed(CampaignPageCommand::HandOverCreator(member.account)))
+        .map(|member| {
+            let to = member.account;
+            MenuEntry::action(
+                format!("Hand the creator's role to {}", member.display_name),
+                move || {
+                    sender::send(ClientMessage::HandOverCreator { to });
+                },
+            )
+        });
+    let delete = s
+        .campaign_id
+        .clone()
+        .filter(|_| permission::delete(page.membership.creator, you).is_ok())
+        .map(|campaign_id| delete_campaign::delete_entry(store, campaign_id));
+    leave
         .into_iter()
+        .chain(removes)
+        .chain(handovers)
+        .chain(delete)
         .collect()
 }
 
@@ -425,12 +462,14 @@ fn SeatingPosition(position: usize) -> impl IntoView {
         store.with(|s| {
             let page = s.campaign_page.as_ref()?;
             let seated = page.investigators.get(position)?;
+            // A holder who left still holds their used investigators, but
+            // the page no longer names them.
             let text = format!(
                 "{} ({})",
                 names::card_name(cards, &seated.investigator),
                 page.membership
                     .member_name(seated.holder)
-                    .unwrap_or_default()
+                    .unwrap_or("holder has left")
             );
             let record = page.records.get(&seated.investigator);
             Some(Seated {
@@ -494,6 +533,7 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                     })
             }}
             <PlayingControls position=position/>
+            <HandOver position=position/>
             <SeatingControls position=position/>
         </li>
     }
@@ -624,6 +664,58 @@ fn PlayingControls(position: usize) -> impl IntoView {
                 </button>
             }
             .into_any(),
+        })
+    }
+}
+
+/// *Hand over*, opening the members the investigator at `position`, from 0,
+/// may be handed to: every member but their holder, for an account
+/// [`permission::check`] lets hand them over, their holder and the creator.
+/// Nothing for any other member.
+#[component]
+fn HandOver(position: usize) -> impl IntoView {
+    let store = store::use_store();
+    let entries = Signal::derive(move || {
+        store.with(|s| {
+            let Some(page) = &s.campaign_page else {
+                return Vec::new();
+            };
+            let Some(seated) = page.investigators.get(position) else {
+                return Vec::new();
+            };
+            let investigator = &seated.investigator;
+            page.membership
+                .members
+                .iter()
+                .filter(|member| {
+                    offer(
+                        s,
+                        CampaignPageCommand::HandOver {
+                            investigator,
+                            to: member.account,
+                        },
+                    ) == Offer::Enabled
+                })
+                .map(|member| {
+                    let (investigator, to) = (investigator.clone(), member.account);
+                    MenuEntry::action(member.display_name.clone(), move || {
+                        sender::send(ClientMessage::HandOver {
+                            investigator: investigator.clone(),
+                            to,
+                        });
+                    })
+                })
+                .collect()
+        })
+    });
+    let offered = Memo::new(move |_| entries.with(|entries| !entries.is_empty()));
+    move || {
+        offered.get().then(|| {
+            view! {
+                <span class="hand-over">
+                    <MoreMenu entries=entries label="Hand over"/>
+                </span>
+            }
         })
     }
 }

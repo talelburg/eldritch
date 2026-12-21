@@ -9,6 +9,7 @@
 mod adding;
 mod connection;
 mod header;
+mod members;
 mod ready;
 mod seating;
 mod sitting_out;
