@@ -250,10 +250,10 @@ pub(crate) fn check_play_card(
     // The initiation gate, as a play (ADR 0017): the investigator is Active, an
     // event's effect can change the game state, no "cannot play" forbids
     // the card's type (Dissonant Voices 01165), no copy of a unique card is in
-    // play, and its resource cost can be paid — Fast only skips the *action* cost. Asked here rather than
-    // in the `play_card` handler so every consumer of this validator — the
-    // open-turn menu, `enumerate_fast_plays` and the handler — agrees, and a card
-    // that can't be played is never *offered*.
+    // play, and its resource cost can be paid — Fast only skips the *action*
+    // cost. Asked here rather than in the `play_card` handler so every consumer
+    // of this validator — the open-turn menu, `enumerate_fast_plays` and the
+    // handler — agrees, and a card that can't be played is never *offered*.
     initiation::check_play(state, cards, investigator, &code)?;
     // RR p.19 slots: reject only when the card needs more of a slot type
     // than the investigator has capacity for — unsatisfiable even after discarding
