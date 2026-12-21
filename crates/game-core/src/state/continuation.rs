@@ -892,8 +892,8 @@ impl Continuation {
     pub fn profile(&self) -> FrameProfile {
         let (activity, scenario_end) = match self {
             // An event window or forced run is the prompt while it has
-            // candidates; empty, the `drive` loop closes it on sight (its
-            // candidates are exhausted only by firing). A reaction window is an
+            // candidates; empty, the `drive` loop closes it on sight, unless a
+            // reaction window's re-scan adds a play to it. A reaction window is an
             // opportunity the ended scenario cancels — act 01110's ruling that
             // its Forced objective "will trigger as soon as you defeat the Ghoul
             // Priest, before any 'After you defeat an enemy' reactions can be
@@ -3510,8 +3510,8 @@ pub struct TimingPointWindowFrame {
     pub bucket: EventTiming,
     /// Reaction window vs. forced run.
     pub mode: TimingMode,
-    /// Candidates in resolution order (lead-ordered for the forced run;
-    /// active-investigator-first for a reaction window).
+    /// The candidates still on offer, in the order the scan produced them. A
+    /// play that joins an open reaction window goes after the ones it holds.
     pub candidates: Vec<ResolutionCandidate>,
     /// The investigators who have passed since an option last resolved here,
     /// in the order they passed. Their options are left out of the prompt

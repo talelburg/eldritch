@@ -379,9 +379,9 @@ fn without_the_amulet_the_discard_pile_offers_nothing() {
     );
 }
 
-/// `investigator`'s open turn at a shroud-4 location holding 3 clues, with a
-/// lone `Numeric(0)` in the bag: at intellect 2, an Investigate fails by 2.
-fn failed_investigation_board(investigator: Seat) -> TestSession {
+/// `investigator` investigates a shroud-4 location holding 3 clues, with a lone
+/// `Numeric(0)` in the bag: at intellect 2, they fail by 2.
+fn failed_investigation(investigator: Seat) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(investigator)
@@ -389,20 +389,20 @@ fn failed_investigation_board(investigator: Seat) -> TestSession {
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
         .session()
+        .take(&TurnAction::Investigate { investigator: INV })
+        .commit(&[])
 }
 
 #[test]
 fn look_what_i_found_on_top_of_the_discard_pile_is_offered_in_its_window() {
-    let s = failed_investigation_board(
+    let s = failed_investigation(
         seat(1)
             .at(HERE)
             .skill(SkillKind::Intellect, 2)
             .resources(5)
             .in_play([wendys_amulet::CODE])
             .discard([look_what_i_found::CODE]),
-    )
-    .take(&TurnAction::Investigate { investigator: INV })
-    .commit(&[]);
+    );
     assert_eq!(
         labels_at_discard_pile(&s),
         ["Play \"Look what I found!\" (Wendy's Amulet)"],
@@ -430,16 +430,14 @@ fn look_what_i_found_redrawn_with_rabbits_foot_is_played_twice_in_one_window() {
         investigator: INV,
         code: look_what_i_found::CODE,
     };
-    let window = failed_investigation_board(
+    let window = failed_investigation(
         seat(1)
             .at(HERE)
             .skill(SkillKind::Intellect, 2)
             .resources(5)
             .in_play([wendys_amulet::CODE, rabbits_foot::CODE])
             .hand([look_what_i_found::CODE]),
-    )
-    .take(&TurnAction::Investigate { investigator: INV })
-    .commit(&[]);
+    );
     let foot = window.state().card(INV, rabbits_foot::CODE);
 
     let played = window.pick(in_hand.clone());
@@ -464,16 +462,14 @@ fn look_what_i_found_redrawn_with_rabbits_foot_is_played_twice_in_one_window() {
 /// joins the window.
 #[test]
 fn an_event_uncovered_on_the_discard_pile_joins_the_window() {
-    let window = failed_investigation_board(
+    let window = failed_investigation(
         seat(1)
             .at(HERE)
             .skill(SkillKind::Intellect, 2)
             .resources(5)
             .in_play([wendys_amulet::CODE])
             .discard([look_what_i_found::CODE, look_what_i_found::CODE]),
-    )
-    .take(&TurnAction::Investigate { investigator: INV })
-    .commit(&[]);
+    );
     let pile = OptionTarget::DiscardPile(INV);
     assert_eq!(window.offered_at(&pile), 1, "only the topmost");
 

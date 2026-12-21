@@ -284,8 +284,8 @@ fn end_after_the_defeat(cx: &mut Cx, event: &TimingEvent) {
 /// stack. A [`Continuation::TimingPoint`]
 /// is pushed straight above its condition's `EmitEvent`, and a window straight
 /// above its cell's `TimingPoint`, so for either on top the nearest one down is
-/// its own condition. The one reading both the coordinator and the window's
-/// withdrawal share.
+/// its own condition. The one reading the coordinator, the window's withdrawal
+/// and its additions share.
 pub(super) fn condition_is_prevented(cx: &Cx) -> bool {
     cx.state
         .continuations
