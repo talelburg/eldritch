@@ -15,8 +15,9 @@
 //! 4. the current act, then the current agenda.
 //!
 //! The trigger scan, the modifier sweep, the grant sweep, reachability, the
-//! instance lookup and the uniqueness check all read it, and none keeps a zone list of its own, so a new
-//! kind of source (Dunwich's) is added here once and every one of them sees it
+//! instance lookup and the uniqueness check all read it, and none keeps a zone
+//! list of its own, so a new kind of source (Dunwich's) is added here once and
+//! every one of them sees it
 //! (`docs/adr/0018-one-trigger-scan-walks-the-whole-board.md`).
 //!
 //! **The walk is unfiltered; each caller filters it.** An eliminated
@@ -24,8 +25,8 @@
 //! `walk_active`, which skips them; the trigger scan skips them with
 //! [`Placement::in_eliminated_area`] itself, keeping one investigator's at
 //! elimination step 0; and the instance lookup and the uniqueness check do not
-//! skip them. Fast events in hand are not on it at all — they are not on the board — and the trigger
-//! scan adds them itself.
+//! skip them. Fast events in hand are not on it at all — they are not on the
+//! board — and the trigger scan adds them itself.
 //!
 //! **Every card, not just the board's.** `every_card` walks every card the
 //! state holds — in play, in every deck, hand and pile, in the whole act and
