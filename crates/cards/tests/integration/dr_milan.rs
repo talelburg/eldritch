@@ -1,20 +1,20 @@
 //! Integration: Dr. Milan Christopher 01033 end-to-end against the
 //! real `cards::REGISTRY` — the +1 intellect constant ability and the
-//! after-successful-investigate reaction.
+//! after-successful-investigate reaction — and that he is unique.
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use cards::impls::{dr_milan_christopher, obscuring_fog};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
-use game_core::engine::enumerate::TurnAction;
+use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
     CardInPlay, CardInstanceId, ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId,
     Owner, SkillKind,
 };
-use game_core::test_support::{self, seat, BoardLookup as _, StagedLocation, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Share, StagedLocation, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
 /// A second investigator, at the same location.
@@ -184,4 +184,41 @@ fn another_investigators_success_does_not_offer_his_reaction() {
     let session = another_investigates(3);
     assert_event!(session.events(), Event::SkillTestSucceeded { .. });
     assert_eq!(session.state().investigators[&INV].resources, 5);
+}
+
+/// Whether `OTHER` is offered the Dr. Milan in their hand, on their turn.
+fn other_is_offered_dr_milan(session: &TestSession) -> bool {
+    enumerate::legal_actions(session.state(), TEST_REGISTRIES.cards).contains(
+        &TurnAction::PlayCard {
+            investigator: OTHER,
+            source: PlaySource::Hand(0),
+        },
+    )
+}
+
+/// Dr. Milan is unique, and `glossary/Unique.md` counts the whole table:
+/// *"There can be no more than one instance of each unique card, by title, in
+/// play at any given time."* Another investigator isn't offered theirs while
+/// `INV` has him in play, and is once he has been defeated.
+#[test]
+fn another_investigators_dr_milan_is_offered_only_once_the_first_has_left_play() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).at(HERE).in_play([dr_milan_christopher::CODE]))
+        .with_seat(
+            seat(2)
+                .at(HERE)
+                .hand([dr_milan_christopher::CODE])
+                .resources(4),
+        )
+        .with_location(test_support::location(HERE))
+        .open_turn(OTHER)
+        .session();
+    assert!(!other_is_offered_dr_milan(&session));
+
+    let first = session.state().card(INV, dr_milan_christopher::CODE);
+    let session = session
+        .take_damage(INV, 1)
+        .assign([(first, Share::damage(1))]);
+    assert!(other_is_offered_dr_milan(&session));
 }

@@ -16,9 +16,13 @@ use cards::impls::{
     ancient_evils, beat_cop, emergency_cache, leo_de_luca, rise_of_the_ghouls, skids_otoole,
 };
 use cards::TEST_REGISTRIES;
-use game_core::engine::enumerate::{self, TurnAction};
+use game_core::assert_event;
+use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::{self, ActionsAvailable};
-use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
+use game_core::event::Event;
+use game_core::state::{
+    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase, SkillKind,
+};
 use game_core::test_support::{self, seat, AnyKind, BoardLookup as _, Seat, Share, TestSession};
 
 // Beat Cop 01018: a Guardian Ally, to fill the Ally slot ahead of Leo.
@@ -220,6 +224,37 @@ fn a_second_leo_played_after_the_first_left_play_grants_a_further_action() {
 
     let session = session.take(&RESOURCE).take(&RESOURCE).take(&RESOURCE);
     assert_eq!(actions(session.state()), 0, "five actions in all");
+}
+
+/// Leo is unique. `glossary/Unique.md`: *"A player cannot bring into play a
+/// unique card if a copy of that card (by title) is already in play."* The
+/// Ally slot he would be discarded from doesn't get around it, and the refused
+/// play costs nothing.
+#[test]
+fn a_second_leo_is_not_offered_while_the_first_is_in_play() {
+    let session = staged(with_leo().hand([leo_de_luca::CODE]).resources(6)).session();
+    let second_leo = TurnAction::PlayCard {
+        investigator: INV,
+        source: PlaySource::Hand(0),
+    };
+    assert!(!menu(&session).contains(&second_leo));
+    session.assert_rejects(|s| s.submit_off_menu(&second_leo));
+}
+
+/// Committing a card doesn't bring it into play, so a second Leo commits his
+/// \[intellect\] icon while the first is in play.
+#[test]
+fn a_second_leo_can_be_committed_while_the_first_is_in_play() {
+    let session = staged(with_leo().hand([leo_de_luca::CODE]))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .session()
+        // The stock 3 intellect and his icon.
+        .test_skill(INV, SkillKind::Intellect, 4)
+        .commit(&[leo_de_luca::CODE]);
+    assert_event!(
+        session.events(),
+        Event::SkillTestSucceeded { margin: 0, .. }
+    );
 }
 
 /// FAQ 1.10 (`glossary/Action.md`): *"the investigator’s three standard actions

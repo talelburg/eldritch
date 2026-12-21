@@ -91,6 +91,12 @@ pub(super) enum Refusal {
         /// The forbidden card type.
         card_type: CardType,
     },
+    /// The card is unique, and a card with its title is in play
+    /// (`glossary/Unique.md`).
+    CopyInPlay {
+        /// The title they share.
+        title: String,
+    },
     /// The cost cannot be paid in full; carries the reason the cost check gave.
     CostUnpayable(Cow<'static, str>),
 }
@@ -120,6 +126,9 @@ impl From<Refusal> for Cow<'static, str> {
                  (a constant restriction forbids it)"
             )
             .into(),
+            Refusal::CopyInPlay { title } => {
+                format!("PlayCard: {title} is unique, and a copy is already in play").into()
+            }
             Refusal::CostUnpayable(reason) => reason,
         }
     }
@@ -135,6 +144,7 @@ enum Check {
     Eligibility,
     UsageLimit,
     PlayBan,
+    Unique,
     Cost,
 }
 
@@ -159,6 +169,8 @@ enum Check {
 ///   point."* A played card has no ability whose limit the gate could count.
 /// - **Play-ban.** Play only. A ban on playing a card type says nothing about
 ///   an in-play card's abilities.
+/// - **Unique.** Play only. The rule limits bringing a card into play
+///   (`glossary/Unique.md`), and an ability's source is already there.
 /// - **Cost.** Every kind but Forced, which is not paid for. Where the check
 ///   applies, [`initiate`] pays: a cost that is checked is paid, and one that
 ///   is not is not.
@@ -168,7 +180,7 @@ const fn applies(check: Check, kind: InitiationKind) -> bool {
         Check::Status => matches!(kind, Reaction | Activated | Play),
         Check::StateChange | Check::Eligibility => true,
         Check::UsageLimit => matches!(kind, Forced | Reaction | Activated),
-        Check::PlayBan => matches!(kind, Play),
+        Check::PlayBan | Check::Unique => matches!(kind, Play),
         Check::Cost => !matches!(kind, Forced),
     }
 }
@@ -278,8 +290,8 @@ pub(super) fn check(
 /// instead — an event's `OnPlay` abilities, of which at least one must pass
 /// (Working a Hunch 01037 at a 0-clue location is unplayable). An asset
 /// changes the game state by entering play, so it passes them unasked. Every
-/// other Play check — status, play-ban, cost — is the same code [`check`]
-/// runs.
+/// other Play check — status, play-ban, uniqueness, cost — is the same code
+/// [`check`] runs.
 ///
 /// Refuses with [`Refusal::SideNotInEffect`] when the registry does not know
 /// `code`, as [`check`] does for an address it cannot resolve.
@@ -329,9 +341,9 @@ pub(super) fn check_play(
 
 /// **The chain every check runs**, in Appendix I's order: status, then what is
 /// being initiated — `subject`, which resolves it and runs its change-state,
-/// eligibility and usage-limit checks — then the play-ban, then the cost. Each
-/// check runs only where [`applies`] gives it `kind`; `subject` applies the
-/// table to its own checks.
+/// eligibility and usage-limit checks — then the play-ban, then uniqueness,
+/// then the cost. Each check runs only where [`applies`] gives it `kind`;
+/// `subject` applies the table to its own checks.
 ///
 /// `cost` is handed the seated controller and whatever `subject` resolved. It
 /// is only called where the cost check applies, and every such kind gets the
@@ -362,6 +374,7 @@ fn confirm<'s, T>(
     };
     let subject = subject()?;
     play_not_banned(state, reg, controller, code, kind)?;
+    no_copy_in_play(state, reg, code, kind)?;
     if applies(Check::Cost, kind) {
         let inv = seated.unwrap_or_else(|| {
             unreachable!(
@@ -395,6 +408,42 @@ fn play_not_banned(
         }
         _ => Ok(()),
     }
+}
+
+/// The uniqueness check: if `code` is unique, no card with its title is in
+/// play, when the check applies to `kind`. `glossary/Unique.md`: *"A player
+/// cannot bring into play a unique card if a copy of that card (by title) is
+/// already in play."*
+///
+/// In play is the whole [board walk](board::walk), whoever controls the card.
+/// Only the card being played has to be unique: a copy is *"any other card that
+/// shares the same title, regardless of cardtype, text, artwork, or any other
+/// differing characteristics between the cards"* (`glossary/Copy.md`). The
+/// asset the play would discard to make room still counts, because it leaves
+/// play *"simultaneously with the new asset entering the slot"*
+/// (`glossary/Slots.md`).
+fn no_copy_in_play(
+    state: &GameState,
+    reg: &CardRegistry,
+    code: &CardCode,
+    kind: InitiationKind,
+) -> Result<(), Refusal> {
+    if !applies(Check::Unique, kind) {
+        return Ok(());
+    }
+    let Some(played) = reg.metadata_for(code).filter(|card| card.is_unique) else {
+        return Ok(());
+    };
+    let copy_in_play = board::walk(state).iter().any(|card| {
+        reg.metadata_for(card.code())
+            .is_some_and(|in_play| in_play.name == played.name)
+    });
+    if copy_in_play {
+        return Err(Refusal::CopyInPlay {
+            title: played.name.clone(),
+        });
+    }
+    Ok(())
 }
 
 /// The change-state and eligibility checks on an already-resolved `ability`.

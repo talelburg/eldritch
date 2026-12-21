@@ -583,6 +583,7 @@ fn lapse_reason_for(refusal: &Refusal) -> LapseReason {
         Refusal::NoStateChange => LapseReason::NoStateChange,
         Refusal::UsageLimitReached => LapseReason::UsageLimitReached,
         Refusal::PlayBanned { .. } => LapseReason::PlayBanned,
+        Refusal::CopyInPlay { .. } => LapseReason::CopyInPlay,
         Refusal::CostUnpayable(_) => LapseReason::CostUnpayable,
     }
 }
