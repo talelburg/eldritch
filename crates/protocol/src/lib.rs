@@ -1072,8 +1072,9 @@ mod id_tests {
 
 #[cfg(test)]
 mod tests {
-    use cards::impls::roland_banks;
-    use game_core::state::GameStateBuilder;
+    use cards::impls::{lita_chantler, roland_banks};
+    use game_core::scenario::ScenarioEnding;
+    use game_core::state::{GameStateBuilder, InvestigatorFate, InvestigatorRecord};
     use game_core::test_support;
 
     use super::*;
@@ -1293,31 +1294,31 @@ mod tests {
                 ready: true,
                 sitting_out: false,
                 first_seated_for: Some(ScenarioId::new("the-gathering")),
-                fate: game_core::state::InvestigatorFate::Alive,
+                fate: InvestigatorFate::Alive,
             }],
             lead: Some(roland_banks::CODE),
             records: BTreeMap::from([(
                 roland_banks::CODE,
-                game_core::state::InvestigatorRecord {
+                InvestigatorRecord {
                     mental_trauma: 1,
-                    ..game_core::state::InvestigatorRecord::default()
+                    ..InvestigatorRecord::default()
                 },
             )]),
             what_happened: Some(scenario_result::WhatHappened {
                 scenario: ScenarioId::new("the-gathering"),
-                ending: game_core::scenario::ScenarioEnding::NoResolution,
+                ending: ScenarioEnding::NoResolution,
                 notes: Vec::new(),
                 investigators: vec![scenario_result::WhatHappenedTo {
                     investigator: roland_banks::CODE,
                     physical_trauma: 0,
                     mental_trauma: 1,
                     experience: None,
-                    fate: game_core::state::InvestigatorFate::Alive,
+                    fate: InvestigatorFate::Alive,
                 }],
             }),
             offers: vec![offer::AskedOffer {
                 offer: 0,
-                card: cards::impls::lita_chantler::CODE,
+                card: lita_chantler::CODE,
                 investigator: Some(roland_banks::CODE),
                 answer: Some(OfferAnswer::Accepted {
                     investigator: roland_banks::CODE,

@@ -7,8 +7,8 @@
 //! game left. [`FinishedScenario::what_happened`] compares the two, so what
 //! changed the record between scenarios (an offer accepted at Start, an
 //! upgrade) is never credited to the scenario. It does no I/O: the server
-//! reads the stored row, and the page, the resolution overlay (#1667) and the
-//! History (#1669) read the summary.
+//! reads the stored row, and the page, the resolution overlay and the
+//! History read the summary.
 
 use std::collections::BTreeMap;
 
@@ -113,6 +113,8 @@ impl FinishedScenario {
                 .as_ref()
                 .is_some_and(|before| before.log().is_recorded(note))
         };
+        // TODO(#1669): a note the scenario recorded and then crossed out is
+        // left out of What happened. History should decide whether to show it.
         let notes = self
             .record
             .log()

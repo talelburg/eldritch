@@ -13,7 +13,7 @@
 //! The campaign stores the answers keyed to the game whose result offered
 //! them ([`OfferAnswers`]), and Start applies them to the record and marks
 //! them applied rather than clearing them, so a game abandoned after that
-//! Start (#1665) doesn't ask them again.
+//! Start doesn't ask them again.
 
 use std::collections::BTreeMap;
 

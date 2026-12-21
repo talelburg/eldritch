@@ -70,8 +70,7 @@ impl CampaignPage {
     ///
     /// Each investigator's fate is read from `record`, whatever
     /// `investigators` says. A `lead` who isn't playing, such as one the
-    /// finished scenario killed, moves to the first investigator playing
-    /// (story 33).
+    /// finished scenario killed, moves to the first investigator playing.
     #[must_use]
     pub fn new(
         scenario_id: ScenarioId,
@@ -338,7 +337,7 @@ impl CampaignPage {
     /// back, as `ready` says.
     ///
     /// The first mark of an investigator whose record entry holds no basic
-    /// weakness, a late joiner's, draws them one (#1637): from `pool` less
+    /// weakness, a late joiner's, draws them one: from `pool` less
     /// the copies investigators still alive hold, the remaining pool Start
     /// passes ([`weakness_pool::remaining_pool`]), with `next_index` as the
     /// randomness, as Begin campaign deals. The record keeps it, so a removed
@@ -375,17 +374,18 @@ impl CampaignPage {
                 .clone()
                 .with_investigator(investigator.clone(), entry);
         }
-        if let Some(seated) = self.investigator_mut(investigator) {
-            seated.ready = ready;
-        }
+        self.investigator_mut(investigator)
+            .expect("set_ready: the check found the row")
+            .ready = ready;
         Ok(())
     }
 
     /// `account` adds the investigator `decklist` plays, held by them, at the
     /// end of the seating: unready, and as their record entry stands. A new
     /// investigator has none, so no experience and no trauma
-    /// (`Campaign_Play.md`: *"That player begins as if it were his or her
-    /// first scenario in the campaign, with no experience and no trauma."*);
+    /// (`glossary/Campaign_Play.md`: *"That player begins as if it were his
+    /// or her first scenario in the campaign, with no experience and no
+    /// trauma."*);
     /// one removed and added again has the basic weakness they were dealt.
     /// With nobody else playing, they lead.
     ///
@@ -417,8 +417,8 @@ impl CampaignPage {
     /// The holder or the creator, `account`, removes `investigator`, not yet
     /// used, from the campaign. Their record entry stays, so a basic weakness
     /// they were dealt stays out of the pool, and is theirs again if they are
-    /// added again (#1637: *"dropping and re-adding the investigator doesn't
-    /// reroll it"*). If they led, the first investigator playing leads.
+    /// added again, since dropping and re-adding an investigator doesn't
+    /// reroll it. If they led, the first investigator playing leads.
     ///
     /// # Errors
     ///
@@ -466,14 +466,15 @@ impl CampaignPage {
         to: AccountId,
     ) -> Result<(), CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::HandOver { investigator, to })?;
-        if let Some(seated) = self.investigator_mut(investigator) {
-            seated.holder = to;
-            seated.ready = false;
-        }
+        let seated = self
+            .investigator_mut(investigator)
+            .expect("hand_over: the check found the row");
+        seated.holder = to;
+        seated.ready = false;
         Ok(())
     }
 
-    /// The member `account` leaves the campaign, as #1632 settled: each
+    /// The member `account` leaves the campaign: each
     /// investigator of theirs a Start has seated sits out, still held by
     /// them, so opening the link again gets them back; each not yet used is
     /// removed, their record entry kept. If they led, the first investigator
@@ -517,10 +518,9 @@ impl CampaignPage {
             .map(|seated| (seated.investigator.clone(), seated.is_used()))
             .partition(|(_, used)| *used);
         for (investigator, _) in used {
-            if let Some(seated) = self.investigator_mut(&investigator) {
-                seated.sitting_out = true;
-                seated.ready = false;
-            }
+            self.investigator_mut(&investigator)
+                .expect("depart: the row was just read")
+                .sit_out();
         }
         for (investigator, _) in unused {
             self.remove(&investigator);
@@ -571,9 +571,11 @@ impl CampaignPage {
                 answer: &answer,
             },
         )?;
-        if let Some(asked) = self.offers.iter_mut().find(|asked| asked.offer == offer) {
-            asked.answer = Some(answer);
-        }
+        self.offers
+            .iter_mut()
+            .find(|asked| asked.offer == offer)
+            .expect("answer_offer: the check found the offer")
+            .answer = Some(answer);
         Ok(())
     }
 
@@ -591,10 +593,9 @@ impl CampaignPage {
         investigator: &CardCode,
     ) -> Result<(), CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::SitOut(investigator))?;
-        if let Some(seated) = self.investigator_mut(investigator) {
-            seated.sitting_out = true;
-            seated.ready = false;
-        }
+        self.investigator_mut(investigator)
+            .expect("sit_out: the check found the row")
+            .sit_out();
         self.keep_a_lead_playing();
         Ok(())
     }
@@ -613,10 +614,11 @@ impl CampaignPage {
         investigator: &CardCode,
     ) -> Result<(), CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::ReturnToPlay(investigator))?;
-        if let Some(seated) = self.investigator_mut(investigator) {
-            seated.sitting_out = false;
-            seated.ready = false;
-        }
+        let seated = self
+            .investigator_mut(investigator)
+            .expect("return_to_play: the check found the row");
+        seated.sitting_out = false;
+        seated.ready = false;
         self.keep_a_lead_playing();
         Ok(())
     }
@@ -773,6 +775,12 @@ impl CampaignInvestigator {
     pub fn is_playing(&self) -> bool {
         !self.sitting_out && self.fate == InvestigatorFate::Alive
     }
+
+    /// Sit them out of the next scenario, which takes their ready mark back.
+    fn sit_out(&mut self) {
+        self.sitting_out = true;
+        self.ready = false;
+    }
 }
 
 /// Why a campaign page command was refused: the body of
@@ -871,9 +879,9 @@ pub enum CampaignPageRefusal {
     /// can return or be added.
     Full,
     /// A Start has seated the investigator (GLOSSARY **Used investigator**),
-    /// so they can't be added again or removed: `Campaign_Play.md`, *"he or
-    /// she must choose an investigator not previously used during this
-    /// campaign."*
+    /// so they can't be added again or removed:
+    /// `glossary/Campaign_Play.md`, *"he or she must choose an investigator
+    /// not previously used during this campaign."*
     Used {
         /// The investigator named.
         investigator: CardCode,

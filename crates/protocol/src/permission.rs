@@ -853,7 +853,7 @@ fn room_to_play(investigators: &[CampaignInvestigator]) -> Result<(), CampaignPa
 }
 
 /// Refuses `seated` once a Start has seated them (GLOSSARY **Used
-/// investigator**): `Campaign_Play.md`, *"he or she must choose an
+/// investigator**): `glossary/Campaign_Play.md`, *"he or she must choose an
 /// investigator not previously used during this campaign."*
 fn unused(seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
     if seated.is_used() {

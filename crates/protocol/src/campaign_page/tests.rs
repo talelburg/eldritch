@@ -406,7 +406,7 @@ fn with_nobody_playing_there_is_no_lead_and_the_first_to_return_leads() {
     assert_eq!(page.view().lead, Some(agnes_baker::CODE));
 }
 
-/// Story 33's killed case: a lead the record says was killed is no longer
+/// A lead the record says was killed is no longer
 /// playing, so the page, read back, leads with the first investigator who
 /// is. The page carries each investigator's fate from the record.
 #[test]
@@ -454,7 +454,7 @@ fn with_killed(killed: &[CardCode]) -> CampaignPage {
     })
 }
 
-/// Story 57: with Daisy, Roland and Agnes killed, nobody at all can play
+/// With Daisy, Roland and Agnes killed, nobody at all can play
 /// once they are every investigator there is, and the page has ended. While
 /// Wendy is still unused, or one of them alive, it hasn't.
 #[test]

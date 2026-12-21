@@ -1048,9 +1048,9 @@ fn every_member_may_add_an_investigator_nobody_holds_and_a_non_member_may_not() 
     );
 }
 
-/// `Campaign_Play.md`: *"he or she must choose an investigator not previously
-/// used during this campaign."* Used is refused before held, as the more
-/// lasting reason.
+/// `glossary/Campaign_Play.md`: *"he or she must choose an investigator not
+/// previously used during this campaign."* Used is refused before held, as
+/// the more lasting reason.
 #[test]
 fn adding_an_investigator_already_used_or_held_is_not_possible_now() {
     let membership = membership();
@@ -1159,7 +1159,7 @@ fn removing_a_used_investigator_or_one_the_campaign_lacks_is_not_possible_now() 
     );
 }
 
-/// Story 44: between scenarios, as mid-game, the creator or the holder hands
+/// Between scenarios, as mid-game, the creator or the holder hands
 /// an investigator to any member.
 #[test]
 fn the_holder_or_the_creator_may_hand_an_investigator_to_another_member() {
@@ -1228,7 +1228,7 @@ fn handing_an_investigator_to_their_holder_or_a_non_member_is_not_possible_now()
     );
 }
 
-/// Decision 4: the holder of an investigator who has left can't give it to
+/// The holder of an investigator who has left can't give it to
 /// anyone, but the creator can, which is how it returns.
 #[test]
 fn the_creator_may_hand_on_an_investigator_whose_holder_has_left() {
@@ -1246,7 +1246,7 @@ fn the_creator_may_hand_on_an_investigator_whose_holder_has_left() {
     );
 }
 
-/// Story 49: a campaign never loses its creator.
+/// A campaign never loses its creator.
 #[test]
 fn every_member_but_the_creator_may_leave_the_campaign() {
     assert_eq!(
@@ -1285,7 +1285,7 @@ fn only_the_creator_may_remove_a_member_from_the_campaign() {
     );
 }
 
-/// Story 48: the creator hands the role to another member.
+/// The creator hands the role to another member.
 #[test]
 fn only_the_creator_may_hand_the_role_to_another_member() {
     assert_eq!(
