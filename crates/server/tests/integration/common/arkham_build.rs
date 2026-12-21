@@ -1,0 +1,169 @@
+//! A loopback fake of arkham.build's public API, which a test server fetches
+//! decks from in place of the real one: the GitHub adapter test's pattern.
+//!
+//! It serves arkham.build's five Core starter decks, saved from
+//! `https://api.arkham.build/v1/public/share/<id>` on 2026-12-21 with the
+//! author's `user_id` zeroed, and any variant a test adds. A variant is a
+//! starter edited in the test, never a deck saved from a player.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse as _, Response};
+use axum::{routing, Json, Router};
+use serde::Deserialize;
+use serde_json::Value;
+use tokio::net::TcpListener;
+use url::Url;
+
+/// Roland Banks's starter deck, `2624931`.
+pub(crate) const ROLAND_STARTER: &str = "2624931";
+/// Daisy Walker's starter deck, `2624938`.
+pub(crate) const DAISY_STARTER: &str = "2624938";
+/// "Skids" O'Toole's starter deck, `2624940`.
+pub(crate) const SKIDS_STARTER: &str = "2624940";
+/// Agnes Baker's starter deck, `2624944`.
+pub(crate) const AGNES_STARTER: &str = "2624944";
+/// Wendy Adams's starter deck, `2624949`.
+pub(crate) const WENDY_STARTER: &str = "2624949";
+
+/// The five starter decks' ids, in investigator order.
+pub(crate) const STARTERS: [&str; 5] = [
+    ROLAND_STARTER,
+    DAISY_STARTER,
+    SKIDS_STARTER,
+    AGNES_STARTER,
+    WENDY_STARTER,
+];
+
+/// The starter deck `id`, as arkham.build serves it.
+///
+/// # Panics
+///
+/// If `id` isn't one of the [`STARTERS`].
+pub(crate) fn starter(id: &str) -> Value {
+    let json = match id {
+        ROLAND_STARTER => include_str!("../../fixtures/arkham_build/2624931.json"),
+        DAISY_STARTER => include_str!("../../fixtures/arkham_build/2624938.json"),
+        SKIDS_STARTER => include_str!("../../fixtures/arkham_build/2624940.json"),
+        AGNES_STARTER => include_str!("../../fixtures/arkham_build/2624944.json"),
+        WENDY_STARTER => include_str!("../../fixtures/arkham_build/2624949.json"),
+        other => panic!("{other} is not a saved starter deck"),
+    };
+    serde_json::from_str(json).expect("a saved starter deck parses")
+}
+
+/// Which of the API's two paths, and which kind of `share`, answers a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Endpoint {
+    /// `share/<id>`: an `ArkhamDB` deck, by its number.
+    Deck,
+    /// `share/<id>?type=decklist`: a published `ArkhamDB` decklist.
+    Decklist,
+    /// `share_history/<id>`: an arkham.build deck's versions, newest first.
+    History,
+}
+
+/// What the fake answers one request with.
+#[derive(Debug, Clone)]
+pub(crate) enum Answer {
+    /// `200` with this JSON body.
+    Json(Value),
+    /// This status, with arkham.build's 404 body.
+    Status(u16),
+    /// `200` with this body, which isn't JSON.
+    Text(&'static str),
+}
+
+/// The fake, served on a loopback port. Cloning it shares its answers.
+#[derive(Debug, Clone)]
+pub(crate) struct FakeArkhamBuild {
+    base: Url,
+    answers: Arc<Mutex<HashMap<(Endpoint, String), Answer>>>,
+}
+
+impl FakeArkhamBuild {
+    /// Serve the fake, answering `share/<id>` of each starter deck with it,
+    /// and everything else with a 404.
+    pub(crate) async fn serve() -> Self {
+        let answers: HashMap<(Endpoint, String), Answer> = STARTERS
+            .iter()
+            .map(|id| ((Endpoint::Deck, (*id).to_string()), Answer::Json(starter(id))))
+            .collect();
+        let answers = Arc::new(Mutex::new(answers));
+        let app = Router::new()
+            .route("/v1/public/share/{id}", routing::get(share))
+            .route("/v1/public/share_history/{id}", routing::get(share_history))
+            .with_state(answers.clone());
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let base = Url::parse(&format!("http://{}", listener.local_addr().expect("addr")))
+            .expect("a loopback URL");
+        tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+        Self { base, answers }
+    }
+
+    /// The base URL the server is pointed at.
+    pub(crate) fn base(&self) -> &Url {
+        &self.base
+    }
+
+    /// Answer `endpoint`'s request for `id` with `answer` from now on.
+    pub(crate) fn answer(&self, endpoint: Endpoint, id: &str, answer: Answer) {
+        self.answers
+            .lock()
+            .expect("the answers' lock")
+            .insert((endpoint, id.to_string()), answer);
+    }
+
+    /// Serve `versions`, newest first, as the arkham.build deck `id`'s
+    /// history.
+    pub(crate) fn history(&self, id: &str, versions: Vec<Value>) {
+        self.answer(Endpoint::History, id, Answer::Json(Value::Array(versions)));
+    }
+}
+
+type Answers = Arc<Mutex<HashMap<(Endpoint, String), Answer>>>;
+
+/// `share`'s query: `type=decklist` for a published decklist.
+#[derive(Deserialize)]
+struct ShareQuery {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+}
+
+async fn share(
+    State(answers): State<Answers>,
+    Path(id): Path<String>,
+    Query(query): Query<ShareQuery>,
+) -> Response {
+    let endpoint = match query.kind.as_deref() {
+        Some("decklist") => Endpoint::Decklist,
+        _ => Endpoint::Deck,
+    };
+    respond(&answers, endpoint, id)
+}
+
+async fn share_history(State(answers): State<Answers>, Path(id): Path<String>) -> Response {
+    respond(&answers, Endpoint::History, id)
+}
+
+/// The answer registered for `endpoint` and `id`, or arkham.build's 404.
+fn respond(answers: &Answers, endpoint: Endpoint, id: String) -> Response {
+    let answer = answers
+        .lock()
+        .expect("the answers' lock")
+        .get(&(endpoint, id))
+        .cloned()
+        .unwrap_or(Answer::Status(404));
+    match answer {
+        Answer::Json(body) => Json(body).into_response(),
+        Answer::Text(body) => body.into_response(),
+        Answer::Status(status) => (
+            StatusCode::from_u16(status).expect("a status"),
+            Json(serde_json::json!({ "message": "No share was found for this deck" })),
+        )
+            .into_response(),
+    }
+}

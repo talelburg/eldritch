@@ -13,6 +13,7 @@
 //! and when, is [`permission::check`]'s to decide.
 
 use card_dsl::card_data::CardCode;
+use cards::decklist::{Decklist, ImportRefusal, UnplayableCard};
 use cards::decks::{self, BasicWeakness, PoolShortfall, WeaknessChoice};
 use game_core::scenario::ScenarioId;
 use game_core::state::CampaignRecord;
@@ -94,7 +95,49 @@ impl Lobby {
             investigator,
             account,
             weakness: WeaknessChoice::default(),
+            deck: None,
         });
+        Ok(())
+    }
+
+    /// `account` imports `deck`. With no investigator it `replaces`, the
+    /// deck's investigator is picked, after every pick already taken. With
+    /// one, the deck replaces the deck of the sender's pick of them, which
+    /// keeps its place. Either way the pick's basic weakness is random: its
+    /// deck has no fixed one. TODO(#1730): the default decks and the weakness
+    /// choice go, and every pick is imported.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of [`LobbyCommand::Import`].
+    pub fn import(
+        &mut self,
+        account: AccountId,
+        replaces: Option<&CardCode>,
+        deck: ImportedDeck,
+    ) -> Result<(), LobbyRefusal> {
+        let investigator = deck.decklist.investigator.clone();
+        self.allow(
+            account,
+            LobbyCommand::Import {
+                investigator: &investigator,
+                replaces,
+            },
+        )?;
+        let pick = Pick {
+            investigator,
+            account,
+            weakness: WeaknessChoice::Random,
+            deck: Some(deck),
+        };
+        match self
+            .picks
+            .iter_mut()
+            .find(|held| Some(&held.investigator) == replaces)
+        {
+            Some(held) => *held = pick,
+            None => self.picks.push(pick),
+        }
         Ok(())
     }
 
@@ -189,8 +232,9 @@ impl Lobby {
     ///
     /// # Panics
     ///
-    /// If a pick's investigator has no default deck: the permission gate
-    /// refuses to take one ([`LobbyRefusal::NotInPool`]).
+    /// If a pick with no imported deck is of an investigator with no default
+    /// deck: the permission gate refuses to take one
+    /// ([`LobbyRefusal::NotInPool`]).
     pub fn begin(
         &self,
         account: AccountId,
@@ -202,10 +246,11 @@ impl Lobby {
         let wanted: Vec<BasicWeakness> = self
             .picks
             .iter()
-            .map(|pick| {
-                decks::default_deck(&pick.investigator)
-                    .expect("begin: a pick's investigator has a default deck")
-                    .basic_weakness(pick.weakness)
+            .map(|pick| match pick.deck {
+                Some(_) => BasicWeakness::Random,
+                None => decks::default_deck(&pick.investigator)
+                    .expect("begin: a pick with no imported deck has a default deck")
+                    .basic_weakness(pick.weakness),
             })
             .collect();
         let dealt = decks::deal_basic_weaknesses(pool, &wanted, next_index).map_err(
@@ -230,6 +275,7 @@ impl Lobby {
                 investigator: pick.investigator.clone(),
                 holder: pick.account,
                 weakness: pick.weakness,
+                decklist: pick.deck.as_ref().map(|deck| deck.decklist.clone()),
             })
             .collect();
         let lead = investigators
@@ -306,10 +352,73 @@ pub enum LobbyRefusal {
         /// How many cards the pool holds, less the fixed weaknesses.
         available: usize,
     },
+    /// The deck an import names wasn't imported, for `reason`. The sender's
+    /// picks are as they were.
+    DeckRefused {
+        /// The investigator whose replace box sent the import, or `None` for
+        /// the box that picks a new investigator: where the client shows the
+        /// refusal.
+        replaces: Option<CardCode>,
+        /// Why.
+        reason: DeckRefusal,
+    },
+    /// The pick's deck is imported, so its basic weakness is random, drawn at
+    /// Begin campaign: it has no fixed one to choose. TODO(#1730): the choice
+    /// goes.
+    ImportedDeckDrawsAtRandom {
+        /// The investigator named.
+        investigator: CardCode,
+    },
     /// The lobby accepted the command but it couldn't be saved. Nothing
     /// changed, and the member may try again. The server logs the cause;
     /// none of it crosses the wire.
     Failed,
+}
+
+/// Why an import's deck wasn't imported: the body of
+/// [`LobbyRefusal::DeckRefused`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeckRefusal {
+    /// What was pasted is neither JSON nor a link to a deck on arkham.build.
+    NotALink,
+    /// What was pasted, or what arkham.build served, isn't an arkham.build
+    /// deck.
+    NotADeck,
+    /// arkham.build has no deck at the link: it doesn't exist, or it is kept
+    /// only on its owner's device, not saved to an arkham.build account.
+    NotFound,
+    /// arkham.build couldn't be reached: it timed out, with no `status`, or
+    /// answered with this one, such as 429 or a 5xx.
+    Unreachable {
+        /// The HTTP status it answered with, if it answered.
+        status: Option<u16>,
+    },
+    /// The deck plays a parallel investigator, this card.
+    Parallel {
+        /// The parallel card's code, as the deck names it.
+        investigator: CardCode,
+    },
+    /// The deck holds cards Eldritch can't play, every one listed.
+    Unplayable {
+        /// The cards, each with its count.
+        cards: Vec<UnplayableCard>,
+    },
+    /// The deck is for another investigator than the pick whose replace box
+    /// it was imported into.
+    OtherInvestigator {
+        /// The deck's investigator.
+        investigator: CardCode,
+    },
+}
+
+impl From<ImportRefusal> for DeckRefusal {
+    fn from(refusal: ImportRefusal) -> Self {
+        match refusal {
+            ImportRefusal::Parallel { investigator } => Self::Parallel { investigator },
+            ImportRefusal::Unplayable { cards } => Self::Unplayable { cards },
+        }
+    }
 }
 
 impl LobbyRefusal {
@@ -320,6 +429,7 @@ impl LobbyRefusal {
     pub fn kind(&self) -> RefusalKind {
         match self {
             Self::NotYourPick { .. }
+            | Self::ImportedDeckDrawsAtRandom { .. }
             | Self::NotCreator
             | Self::CreatorStays
             | Self::SenderNotAMember => RefusalKind::NotYours,
@@ -330,6 +440,7 @@ impl LobbyRefusal {
             | Self::Begun
             | Self::NoPicks
             | Self::WeaknessPoolShortfall { .. }
+            | Self::DeckRefused { .. }
             | Self::Failed => RefusalKind::NotNow,
         }
     }
@@ -364,8 +475,25 @@ pub struct Pick {
     /// begins.
     pub account: AccountId,
     /// How the pick's default deck meets its *"1 random basic weakness"*:
-    /// [`WeaknessChoice::Fixed`] until its member sets it.
+    /// [`WeaknessChoice::Fixed`] until its member sets it, and always
+    /// [`WeaknessChoice::Random`] with an imported deck.
     pub weakness: WeaknessChoice,
+    /// The deck its member imported, or `None` for the investigator's
+    /// default deck. TODO(#1730): every pick has one.
+    #[serde(default)]
+    pub deck: Option<ImportedDeck>,
+}
+
+/// A deck a member imported from arkham.build for their pick: the
+/// [`Decklist`] Start seats, and what every member is shown of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportedDeck {
+    /// The deck's name on arkham.build.
+    pub name: String,
+    /// The arkham.build link it was fetched from, or `None` for pasted JSON.
+    pub link: Option<String>,
+    /// What Start seats.
+    pub decklist: Decklist,
 }
 
 /// The body of [`ServerMessage::Lobby`](crate::ServerMessage::Lobby): the

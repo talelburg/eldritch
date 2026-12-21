@@ -93,6 +93,19 @@ pub enum ClientMessage {
         /// The fixed weakness, or a random one.
         choice: WeaknessChoice,
     },
+    /// Import a deck in the lobby: what a member pasted, read by the server
+    /// as an arkham.build link or the JSON the site exports, then
+    /// [`Lobby::import`](lobby::Lobby::import). The server fetches a link's
+    /// deck before the lobby sees it.
+    Import {
+        /// The link or JSON, as pasted. The client trims JSON to the fields
+        /// the server reads, so the message stays under the socket's size
+        /// cap.
+        pasted: String,
+        /// The sender's pick whose deck it replaces, or `None` to pick the
+        /// deck's investigator.
+        replaces: Option<CardCode>,
+    },
     /// The creator begins the campaign in its lobby:
     /// [`Lobby::begin`](lobby::Lobby::begin). Every connected member is then
     /// sent the [`ServerMessage::CampaignPage`].
@@ -1196,6 +1209,7 @@ mod tests {
                 investigator: roland_banks::CODE,
                 holder: AccountId(1),
                 weakness: WeaknessChoice::Fixed,
+                decklist: None,
             }],
             lead: roland_banks::CODE,
         };

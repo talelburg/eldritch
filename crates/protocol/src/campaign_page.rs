@@ -14,10 +14,11 @@
 //! it, and when, is [`permission::check`]'s to decide.
 
 use card_dsl::card_data::CardCode;
+use cards::decklist::Decklist;
 use cards::decks::{self, WeaknessChoice};
 use game_core::action::RosterEntry;
 use game_core::scenario::ScenarioId;
-use game_core::state::{CampaignRecord, InvestigatorRecord};
+use game_core::state::CampaignRecord;
 use serde::{Deserialize, Serialize};
 
 use crate::lobby::{Direction, Member};
@@ -152,9 +153,11 @@ impl CampaignPage {
 
     /// `account` starts the next scenario: what it starts from. The
     /// investigators, in seating order, become the roster, each with its
-    /// default deck and the basic weakness the campaign record keeps for them
-    /// ([`DefaultDeck::seated`](decks::DefaultDeck::seated)), so every Start
-    /// seats the one Begin campaign dealt; the lead is the lead's position
+    /// imported decklist ([`Decklist::seated`]), or else its default deck
+    /// ([`DefaultDeck::seated`](decks::DefaultDeck::seated)), and what the
+    /// campaign record keeps for them: the basic weakness Begin campaign
+    /// dealt, so every Start seats the same one, and, with a decklist, the
+    /// cards they have earned. The lead is the lead's position
     /// in the seating; and each investigator's holder holds them in the game.
     /// The page itself is unchanged: the room replaces it with the game once
     /// the game is stored.
@@ -175,15 +178,17 @@ impl CampaignPage {
             .investigators
             .iter()
             .map(|seated| {
+                let record = self
+                    .record
+                    .investigators()
+                    .get(&seated.investigator)
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(decklist) = &seated.decklist {
+                    return Ok(decklist.seated(&record));
+                }
                 decks::default_deck(&seated.investigator)
-                    .map(|deck| {
-                        deck.seated(
-                            self.record
-                                .investigators()
-                                .get(&seated.investigator)
-                                .unwrap_or(&InvestigatorRecord::default()),
-                        )
-                    })
+                    .map(|deck| deck.seated(&record))
                     .ok_or_else(|| {
                         CampaignPageRefusal::Seating(format!(
                             "{} has no default deck",
@@ -249,6 +254,10 @@ pub struct CampaignInvestigator {
     pub holder: AccountId,
     /// The weakness choice their pick had at Begin campaign.
     pub weakness: WeaknessChoice,
+    /// The deck their pick imported, or `None` for their default deck.
+    /// TODO(#1730): every investigator has one.
+    #[serde(default)]
+    pub decklist: Option<Decklist>,
 }
 
 /// Why a campaign page command was refused: the body of

@@ -21,6 +21,7 @@ fn seated(investigator: CardCode, holder: AccountId) -> CampaignInvestigator {
         investigator,
         holder,
         weakness: WeaknessChoice::Fixed,
+        decklist: None,
     }
 }
 

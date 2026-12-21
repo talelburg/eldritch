@@ -6,6 +6,7 @@
 //! it directly.
 
 pub mod accounts;
+pub mod arkham_build;
 pub mod auth;
 pub mod campaign;
 pub mod config;
@@ -36,6 +37,7 @@ use sqlx::SqlitePool;
 use tower_http::services::{ServeDir, ServeFile};
 use url::{Origin, Url};
 
+use crate::arkham_build::ArkhamBuild;
 use crate::auth::oauth::ConfiguredProvider;
 use crate::auth::provider::IdentityProvider;
 use crate::shutdown::Shutdown;
@@ -73,6 +75,8 @@ pub struct AppState {
     /// a page from any other origin is refused; with none, no origin is
     /// checked.
     public_origin: Option<Origin>,
+    /// Where a deck pasted into a lobby as a link is fetched from.
+    arkham_build: ArkhamBuild,
 }
 
 impl FromRef<AppState> for Key {
@@ -115,6 +119,7 @@ impl AppState {
             silence_timeout: protocol::SERVER_SILENCE_TIMEOUT,
             shutdown: Shutdown::new(),
             public_origin: None,
+            arkham_build: ArkhamBuild::default(),
         }
     }
 
@@ -142,6 +147,16 @@ impl AppState {
     pub fn with_public_origin(self, public_origin: &Url) -> Self {
         Self {
             public_origin: Some(public_origin.origin()),
+            ..self
+        }
+    }
+
+    /// Fetch the decks pasted into a lobby as links through `arkham_build`.
+    /// arkham.build's own API by default; tests point it at a fake.
+    #[must_use]
+    pub fn with_arkham_build(self, arkham_build: ArkhamBuild) -> Self {
+        Self {
+            arkham_build,
             ..self
         }
     }

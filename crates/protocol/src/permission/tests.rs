@@ -45,6 +45,7 @@ fn investigators() -> Vec<CampaignInvestigator> {
             investigator: pick.investigator,
             holder: pick.account,
             weakness: pick.weakness,
+            decklist: None,
         })
         .collect()
 }

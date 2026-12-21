@@ -39,6 +39,7 @@ use game_core::engine::Registries;
 use game_core::test_support::TEST_SCENARIOS;
 
 pub mod codes;
+pub mod decklist;
 pub mod decks;
 pub mod generated;
 pub mod impls;

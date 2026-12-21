@@ -22,6 +22,7 @@ pub(crate) fn pick(investigator: CardCode, account: AccountId) -> Pick {
         investigator,
         account,
         weakness: WeaknessChoice::Fixed,
+        deck: None,
     }
 }
 

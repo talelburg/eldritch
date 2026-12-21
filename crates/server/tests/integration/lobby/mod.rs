@@ -7,6 +7,7 @@
 
 mod begin;
 mod delete;
+mod import;
 mod leave;
 mod picks;
 mod reassign;
@@ -31,6 +32,7 @@ use scenarios::night_of_the_zealot;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
+use crate::common::arkham_build::FakeArkhamBuild;
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
 use crate::your_games;
 
@@ -128,6 +130,8 @@ pub(crate) struct TwoMembers {
     pub(crate) pool: SqlitePool,
     /// The server's address.
     pub(crate) addr: SocketAddr,
+    /// The fake arkham.build the server fetches decks from.
+    pub(crate) arkham_build: FakeArkhamBuild,
 }
 
 /// [`TwoMembers`] in a lobby of [`TEST_CAMPAIGN`], served the mock
@@ -141,7 +145,9 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, campaign: &Campaign) 
     let pool = common::memory_pool().await;
     let tal = common::test_account(&pool).await;
     let sam = common::add_account(&pool, OTHER_ACCOUNT).await;
-    let addr = common::spawn_server_on(pool.clone(), registries).await;
+    let arkham_build = FakeArkhamBuild::serve().await;
+    let addr =
+        common::spawn_server_importing(pool.clone(), registries, arkham_build.base()).await;
     let campaign_id = create_lobby_of(addr, TEST_ACCOUNT, campaign).await;
     let mut tal_ws = common::connect(addr, &campaign_id).await;
     let _ = recv_lobby(&mut tal_ws).await;
@@ -156,6 +162,7 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, campaign: &Campaign) 
         campaign_id,
         pool,
         addr,
+        arkham_build,
     }
 }
 
@@ -305,6 +312,38 @@ pub(crate) async fn take_seen_by_both(
     investigator: &CardCode,
 ) -> LobbyView {
     take(ws, investigator).await;
+    let _ = recv_lobby(ws).await;
+    recv_lobby(other).await.1
+}
+
+/// The arkham.build link to the deck `id`, as a player copies it from the
+/// address bar.
+pub(crate) fn deck_link(id: &str) -> String {
+    format!("https://arkham.build/deck/view/{id}")
+}
+
+/// Send an `Import` of `pasted` on `ws`, into the replace box of the sender's
+/// pick of `replaces`, or into the box that picks a new investigator.
+pub(crate) async fn import(ws: &mut Client, pasted: &str, replaces: Option<&CardCode>) {
+    common::send(
+        ws,
+        &ClientMessage::Import {
+            pasted: pasted.to_string(),
+            replaces: replaces.cloned(),
+        },
+    )
+    .await;
+}
+
+/// Send an `Import` of `pasted` that picks a new investigator on `ws`, and read
+/// the `Lobby` it brings to both sockets. Returns the view the other socket
+/// was sent.
+pub(crate) async fn import_seen_by_both(
+    ws: &mut Client,
+    other: &mut Client,
+    pasted: &str,
+) -> LobbyView {
+    import(ws, pasted, None).await;
     let _ = recv_lobby(ws).await;
     recv_lobby(other).await.1
 }

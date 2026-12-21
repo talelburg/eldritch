@@ -23,7 +23,7 @@ use cards::decks;
 use game_core::state::investigator::InvestigatorId;
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
-use crate::lobby::{Direction, LobbyRefusal, Pick, MAX_PICKS};
+use crate::lobby::{DeckRefusal, Direction, LobbyRefusal, Pick, MAX_PICKS};
 use crate::membership::Membership;
 use crate::{AccountId, Assignment, ReassignRefusal};
 
@@ -89,6 +89,14 @@ pub enum LobbyCommand<'a> {
     GiveUp(&'a CardCode),
     /// Set the weakness choice of the sender's pick of the investigator.
     SetWeakness(&'a CardCode),
+    /// Import a deck for `investigator`: in place of the deck of the sender's
+    /// pick of `replaces`, or picking them.
+    Import {
+        /// The deck's investigator.
+        investigator: &'a CardCode,
+        /// The pick whose replace box it was imported into, if any.
+        replaces: Option<&'a CardCode>,
+    },
     /// Begin the campaign.
     BeginCampaign,
     /// The sender leaves.
@@ -325,19 +333,43 @@ fn lobby(
                     investigator: investigator.clone(),
                 });
             }
-            if let Some(held) = picks.iter().find(|pick| pick.investigator == *investigator) {
-                return Err(LobbyRefusal::Taken {
-                    investigator: investigator.clone(),
-                    by: held.account,
-                });
-            }
-            if picks.len() >= MAX_PICKS {
-                return Err(LobbyRefusal::LobbyFull);
-            }
-            Ok(())
+            free(picks, investigator)
         }
-        LobbyCommand::GiveUp(investigator) | LobbyCommand::SetWeakness(investigator) => {
-            own_pick(investigator)
+        // An imported deck brings its own cards, so any investigator a
+        // playable deck names can be picked.
+        LobbyCommand::Import {
+            investigator,
+            replaces: None,
+        } => free(picks, investigator),
+        LobbyCommand::Import {
+            investigator,
+            replaces: Some(replaces),
+        } => {
+            own_pick(replaces)?;
+            if investigator == replaces {
+                Ok(())
+            } else {
+                Err(LobbyRefusal::DeckRefused {
+                    replaces: Some(replaces.clone()),
+                    reason: DeckRefusal::OtherInvestigator {
+                        investigator: investigator.clone(),
+                    },
+                })
+            }
+        }
+        LobbyCommand::GiveUp(investigator) => own_pick(investigator),
+        LobbyCommand::SetWeakness(investigator) => {
+            own_pick(investigator)?;
+            if picks
+                .iter()
+                .any(|pick| pick.investigator == *investigator && pick.deck.is_some())
+            {
+                Err(LobbyRefusal::ImportedDeckDrawsAtRandom {
+                    investigator: investigator.clone(),
+                })
+            } else {
+                Ok(())
+            }
         }
         LobbyCommand::BeginCampaign => {
             creator_only()?;
@@ -367,6 +399,22 @@ fn lobby(
             }
         }
     }
+}
+
+/// Whether `investigator` may be picked in a lobby with `picks`: nobody holds
+/// them, and the lobby has room. Appendix III step 1: *"Each player chooses a
+/// different investigator"*.
+fn free(picks: &[Pick], investigator: &CardCode) -> Result<(), LobbyRefusal> {
+    if let Some(held) = picks.iter().find(|pick| pick.investigator == *investigator) {
+        return Err(LobbyRefusal::Taken {
+            investigator: investigator.clone(),
+            by: held.account,
+        });
+    }
+    if picks.len() >= MAX_PICKS {
+        return Err(LobbyRefusal::LobbyFull);
+    }
+    Ok(())
 }
 
 /// [`check_campaign_page`] of a command [`campaign_page_gate`] let through,

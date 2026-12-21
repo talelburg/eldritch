@@ -8,12 +8,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use card_dsl::card_data::CardCode;
+use cards::decklist;
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::CampaignRecord;
 use protocol::campaign_page::{CampaignPage, CampaignPageRefusal, CampaignPageView};
 use protocol::live::{Committed, LiveGame};
-use protocol::lobby::{Lobby, LobbyRefusal, LobbyView, Member};
+use protocol::lobby::{DeckRefusal, ImportedDeck, Lobby, LobbyRefusal, LobbyView, Member};
 use protocol::permission::{self, Command, Standing};
 use protocol::{
     AccountId, CampaignId, GameId, Refusal, ServerMessage, CLOSE_CAMPAIGN_DELETED,
@@ -24,6 +26,7 @@ use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
 
+use crate::arkham_build::FetchedDeck;
 use crate::session::{GameSession, NewGame, ReassignError, SessionError, UnresumableReason};
 use crate::{campaign, id};
 
@@ -525,6 +528,39 @@ impl CampaignRoom {
         command: impl FnOnce(&mut Lobby) -> Result<(), LobbyRefusal>,
     ) -> Result<(), LobbyRefusal> {
         self.apply_to_lobby(sender, None, command).await
+    }
+
+    /// Import the deck `fetched` as `sender` asks, in place of the deck of
+    /// their pick of `replaces`, or picking its investigator: map and check
+    /// it against the room's card registry ([`decklist::import`]), then
+    /// apply [`Lobby::import`] as [`change_lobby`](Self::change_lobby)
+    /// applies a command. `fetched` is what reading the paste gave, which the
+    /// caller does before the room's lock is taken.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyRefusal::DeckRefused`] for a deck that couldn't be read or
+    /// imported, and otherwise as [`change_lobby`](Self::change_lobby).
+    pub(crate) async fn import(
+        &self,
+        sender: AccountId,
+        replaces: Option<CardCode>,
+        fetched: Result<FetchedDeck, DeckRefusal>,
+    ) -> Result<(), LobbyRefusal> {
+        let refused = |reason: DeckRefusal| LobbyRefusal::DeckRefused {
+            replaces: replaces.clone(),
+            reason,
+        };
+        let FetchedDeck { deck, name, link } = fetched.map_err(refused)?;
+        let decklist =
+            decklist::import(&deck, self.registries.cards).map_err(|refusal| refused(refusal.into()))?;
+        let deck = ImportedDeck {
+            name,
+            link,
+            decklist,
+        };
+        self.change_lobby(sender, |lobby| lobby.import(sender, replaces.as_ref(), deck))
+            .await
     }
 
     /// Apply `command`, which makes `departing` no longer a member of the

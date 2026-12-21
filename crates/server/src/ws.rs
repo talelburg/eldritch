@@ -264,7 +264,8 @@ async fn serve(
             incoming = stream.next() => {
                 let Some(Ok(message)) = incoming else { break };
                 silence.as_mut().reset(Instant::now() + state.silence_timeout);
-                if let Some(direct) = handle_client_message(room, campaign_id, account, message).await {
+                let handled = handle_client_message(state, room, campaign_id, account, message);
+                if let Some(direct) = handled.await {
                     let ends = matches!(direct, Disposition::Close);
                     if let Disposition::Reply(msg) = direct {
                         // A refusal never overtakes a broadcast: everything the
@@ -452,7 +453,7 @@ enum Disposition {
 }
 
 /// Apply one inbound frame from a connection signed in as `account` to
-/// `room`, the campaign `campaign_id`'s. An accepted action's commit is
+/// `room`, the campaign `campaign_id`'s, on the server `state` describes. An accepted action's commit is
 /// broadcast to the whole room (returning `None` here — the sender receives its `Applied`
 /// via its own subscription), and so is an accepted lobby or campaign page
 /// command's lobby or page; rejections, refusals and malformed frames reply to
@@ -466,6 +467,7 @@ enum Disposition {
 /// broadcast to the whole room, the sender's connection included, so nothing
 /// is replied; a refusal goes to the sender only.
 async fn handle_client_message(
+    state: &AppState,
     room: &CampaignRoom,
     campaign_id: &CampaignId,
     account: AccountId,
@@ -505,6 +507,15 @@ async fn handle_client_message(
                 .await
                 .err()
                 .map(lobby_refused),
+            // Fetched before the room's lock is taken: a slow arkham.build
+            // holds up only this socket, never the room.
+            Ok(ClientMessage::Import { pasted, replaces }) => {
+                let fetched = state.arkham_build.read(&pasted).await;
+                room.import(account, replaces, fetched)
+                    .await
+                    .err()
+                    .map(lobby_refused)
+            }
             Ok(ClientMessage::GiveUp { investigator }) => room
                 .change_lobby(account, |lobby| lobby.give_up(account, &investigator))
                 .await

@@ -4,6 +4,8 @@
 //!
 //! Declared once, in the integration root, so a helper no test uses is flagged as dead code.
 
+pub(crate) mod arkham_build;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,6 +32,7 @@ use scenarios::campaign::Campaign;
 use scenarios::night_of_the_zealot;
 use serde::Serialize;
 use server::accounts::{self, AccountsError};
+use server::arkham_build::ArkhamBuild;
 use server::auth;
 use server::auth::provider::{
     AuthorizeFuture, ExchangeFuture, IdentityProvider, PendingSignIn, ProviderError, ReportedEmail,
@@ -457,6 +460,20 @@ pub(crate) async fn spawn_server(pool: SqlitePool) -> SocketAddr {
 pub(crate) async fn spawn_server_on(pool: SqlitePool, registries: Registries) -> SocketAddr {
     test_account(&pool).await;
     serve(dev_auth_app(pool, registries, true)).await
+}
+
+/// [`spawn_server_on`], fetching decks from the fake arkham.build at
+/// `arkham_build` in place of the real one.
+pub(crate) async fn spawn_server_importing(
+    pool: SqlitePool,
+    registries: Registries,
+    arkham_build: &Url,
+) -> SocketAddr {
+    test_account(&pool).await;
+    let state = AppState::new(pool, registries, CAMPAIGNS)
+        .with_dev_auth(true)
+        .with_arkham_build(ArkhamBuild::with_base_url(arkham_build));
+    serve(server::app(state)).await
 }
 
 /// [`spawn_server`], with its [`AppState`] passed through `configure` first:
