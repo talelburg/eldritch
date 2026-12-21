@@ -90,6 +90,7 @@ fn on_the_page<'a>(
         stage: Stage::CampaignPage {
             investigators,
             scenario_built: true,
+            ended: false,
         },
     }
 }
@@ -464,6 +465,7 @@ fn tal_starts(
             stage: Stage::CampaignPage {
                 investigators,
                 scenario_built,
+                ended: false,
             },
         },
         TAL,
@@ -1024,4 +1026,63 @@ fn start_waits_only_for_the_investigators_playing() {
             CampaignPageRefusal::NotBuilt
         ]
     );
+}
+
+#[test]
+fn only_the_creator_may_end_the_campaign() {
+    assert_eq!(
+        on_a_page_with(&used(investigators()), CampaignPageCommand::EndCampaign),
+        creator_only_on_the_page()
+    );
+}
+
+#[test]
+fn ending_the_campaign_before_its_first_start_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::EndCampaign
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotStartedYet)
+    );
+}
+
+#[test]
+fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
+    let membership = membership();
+    let investigators = used(investigators());
+    let ended = Standing {
+        membership: &membership,
+        stage: Stage::CampaignPage {
+            investigators: &investigators,
+            scenario_built: true,
+            ended: true,
+        },
+    };
+    let ended_for_every_member = [
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours),
+    ];
+    for command in [
+        CampaignPageCommand::MoveInSeating(&daisy_walker::CODE, Direction::Later),
+        CampaignPageCommand::SetLead(&roland_banks::CODE),
+        CampaignPageCommand::SetReady {
+            investigator: &daisy_walker::CODE,
+            ready: false,
+        },
+        CampaignPageCommand::SitOut(&daisy_walker::CODE),
+        CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE),
+        CampaignPageCommand::Start,
+        CampaignPageCommand::EndCampaign,
+    ] {
+        assert_eq!(
+            verdicts(ended, Command::CampaignPage(command)),
+            ended_for_every_member,
+            "{command:?}"
+        );
+    }
 }

@@ -7,6 +7,7 @@
 
 mod begin;
 mod delete;
+mod end_campaign;
 mod import;
 mod leave;
 mod notes;

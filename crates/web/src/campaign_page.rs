@@ -11,7 +11,12 @@
 //! they sit out, and for those playing their ready mark and the lead's ★.
 //! Their holder gets the button that marks them ready, their holder and the
 //! creator Sit out and Return, and the creator the controls that order the
-//! seating and choose the lead.
+//! seating and choose the lead. Once a Start has happened, the creator's ⋯
+//! also holds End campaign, which asks first.
+//!
+//! An ended campaign's page has the header, a line saying it has ended and
+//! What happened in its last scenario, with no control. TODO(#1671): a
+//! finished campaign's page.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
@@ -43,35 +48,53 @@ pub fn CampaignPageScreen() -> impl IntoView {
     let shown = Memo::new(move |_| {
         store.with(|s| s.screen == Screen::CampaignPage && s.campaign_page.is_some())
     });
+    let ended =
+        Memo::new(move |_| store.with(|s| s.campaign_page.as_ref().is_some_and(|page| page.ended)));
+    let end_asked = RwSignal::new(false);
 
     move || {
         shown.get().then(|| {
+            let body = if ended.get() {
+                view! {
+                    <p class="campaign-ended">"This campaign has ended."</p>
+                    <div class="page-top">
+                        <LastScenario/>
+                    </div>
+                }
+                .into_any()
+            } else {
+                view! {
+                    <PageJoinedBanner/>
+                    <div class="page-top">
+                        <LastScenario/>
+                        <div class="next-box">
+                            <NextScenario/>
+                        </div>
+                    </div>
+                    <Seating/>
+                }
+                .into_any()
+            };
             view! {
                 <section class="campaign-page">
                     <div
                         class="screen-lock"
                         inert=move || store.with(|s| s.locks(Screen::CampaignPage))
                     >
-                        <PageHeader/>
-                        <PageJoinedBanner/>
-                        <div class="page-top">
-                            <LastScenario/>
-                            <div class="next-box">
-                                <NextScenario/>
-                            </div>
-                        </div>
-                        <Seating/>
+                        <PageHeader end_asked=end_asked/>
+                        {body}
                     </div>
+                    <EndDialog end_asked=end_asked/>
                 </section>
             }
         })
     }
 }
 
-/// The page's [`CampaignHeader`], whose ⋯ menu holds only Delete, for the
-/// creator.
+/// The page's [`CampaignHeader`], whose ⋯ menu holds End campaign, which
+/// sets `end_asked`, and Delete, each where the creator may.
 #[component]
-fn PageHeader() -> impl IntoView {
+fn PageHeader(end_asked: RwSignal<bool>) -> impl IntoView {
     let store = store::use_store();
     let members = Signal::derive(move || {
         store.with(|s| {
@@ -82,22 +105,56 @@ fn PageHeader() -> impl IntoView {
                 .collect::<Vec<_>>()
         })
     });
-    let entries = Signal::derive(move || store.with(|s| menu_entries(store, s)));
+    let entries = Signal::derive(move || store.with(|s| menu_entries(store, s, end_asked)));
     view! { <CampaignHeader members=members entries=entries/> }
 }
 
-/// The ⋯ entries for the store's signed-in account: Delete, where
+/// The ⋯ entries for the store's signed-in account: End campaign, which sets
+/// `end_asked`, where [`permission::check`] allows it now, and Delete, where
 /// [`permission::delete`] allows it.
-fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
+fn menu_entries(store: Store, s: &ClientState, end_asked: RwSignal<bool>) -> Vec<MenuEntry> {
     let (Some(page), Some(you), Some(campaign_id)) = (&s.campaign_page, s.you, &s.campaign_id)
     else {
         return Vec::new();
     };
-    permission::delete(page.membership.creator, you)
+    let end = (offer(s, CampaignPageCommand::EndCampaign) == Offer::Enabled)
+        .then(|| MenuEntry::action("End campaign", move || end_asked.set(true)));
+    let delete = permission::delete(page.membership.creator, you)
         .is_ok()
-        .then(|| delete_campaign::delete_entry(store, campaign_id.clone()))
-        .into_iter()
-        .collect()
+        .then(|| delete_campaign::delete_entry(store, campaign_id.clone()));
+    end.into_iter().chain(delete).collect()
+}
+
+/// What End campaign's confirmation asks.
+const END_ASKS: &str = "End the campaign for everyone? No more scenarios can be played.";
+
+/// The confirmation End campaign opens, while `end_asked`: End campaign sends
+/// it, Cancel sends nothing. Either closes it.
+#[component]
+fn EndDialog(end_asked: RwSignal<bool>) -> impl IntoView {
+    let close = move || end_asked.set(false);
+    move || {
+        end_asked.get().then(|| {
+            view! {
+                <div class="dialog-backdrop"></div>
+                <div class="confirm-dialog" role="dialog" aria-modal="true">
+                    <p class="confirm-question">{END_ASKS}</p>
+                    <button
+                        class="confirm-end"
+                        on:click=move |_| {
+                            close();
+                            sender::send(ClientMessage::EndCampaign);
+                        }
+                    >
+                        "End campaign"
+                    </button>
+                    <button class="confirm-cancel" on:click=move |_| close()>
+                        "Cancel"
+                    </button>
+                </div>
+            }
+        })
+    }
 }
 
 /// The page's [`JoinedBanner`]: investigators can't be added after Begin

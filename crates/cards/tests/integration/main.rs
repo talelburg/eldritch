@@ -112,6 +112,7 @@ mod pickpocketing;
 mod play_card;
 mod play_card_aoo;
 mod play_in_progress;
+mod playable_investigators;
 mod player_draw_revelation;
 mod psychosis;
 mod rabbits_foot;

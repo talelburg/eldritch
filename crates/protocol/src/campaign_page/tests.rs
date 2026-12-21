@@ -428,3 +428,57 @@ fn a_lead_the_record_says_was_killed_moves_to_the_first_investigator_playing() {
         "Daisy isn't seated"
     );
 }
+
+#[test]
+fn after_end_campaign_every_command_is_refused_as_ended() {
+    let mut page = used();
+    assert!(!page.view().ended);
+    page.end_campaign(TAL)
+        .expect("Tal may end it after a Start");
+    assert!(page.view().ended);
+    assert_eq!(
+        page.set_ready(SAM, &daisy_walker::CODE, false),
+        Err(CampaignPageRefusal::Ended)
+    );
+    assert_eq!(page.start(TAL), Err(CampaignPageRefusal::Ended));
+}
+
+/// [`after_a_start`] with the investigators `killed` killed.
+fn with_killed(killed: &[CardCode]) -> CampaignPage {
+    after_a_start(|record| {
+        killed.iter().fold(record.clone(), |record, investigator| {
+            let mut entry = record.investigator_entry(investigator);
+            entry.fate = InvestigatorFate::Killed;
+            record.with_investigator(investigator.clone(), entry)
+        })
+    })
+}
+
+/// Story 57: with Daisy, Roland and Agnes killed, nobody at all can play
+/// once they are every investigator there is, and the page has ended. While
+/// Wendy is still unused, or one of them alive, it hasn't.
+#[test]
+fn a_campaign_nobody_can_play_has_ended() {
+    let all_three = [daisy_walker::CODE, roland_banks::CODE, agnes_baker::CODE];
+    let ended =
+        |page: CampaignPage, playable: &[CardCode]| page.with_ended(false, playable).view().ended;
+    assert!(ended(with_killed(&all_three), &all_three));
+    let with_wendy = [all_three.as_slice(), &[wendy_adams::CODE]].concat();
+    assert!(
+        !ended(with_killed(&all_three), &with_wendy),
+        "Wendy can still be added"
+    );
+    assert!(
+        !ended(with_killed(&all_three[..2]), &all_three),
+        "Agnes is alive"
+    );
+    assert!(
+        !ended(used(), &[]),
+        "an investigator alive plays on, whatever the corpus"
+    );
+}
+
+#[test]
+fn a_campaign_its_players_ended_has_ended_whoever_can_play() {
+    assert!(used().with_ended(true, &[]).view().ended);
+}

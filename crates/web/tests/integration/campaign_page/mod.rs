@@ -7,6 +7,7 @@
 #![cfg(target_arch = "wasm32")]
 
 mod connection;
+mod ended;
 mod header;
 mod ready;
 mod seating;
