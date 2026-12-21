@@ -250,6 +250,16 @@ impl CampaignRecord {
         self
     }
 
+    /// This record with only the entries of the investigators whose codes
+    /// `keep` holds, and its log, bag and difficulty. A game is created with
+    /// the records of the investigators playing its scenario, and its host
+    /// keeps everyone else's.
+    #[must_use]
+    pub fn only_investigators(mut self, keep: &[CardCode]) -> Self {
+        self.investigators.retain(|code, _| keep.contains(code));
+        self
+    }
+
     /// The difficulty the campaign is played at.
     #[must_use]
     pub fn difficulty(&self) -> Difficulty {

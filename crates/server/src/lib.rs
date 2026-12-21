@@ -16,6 +16,7 @@ mod id;
 pub mod lifecycle;
 mod room;
 mod rooms;
+mod scenario_result;
 pub mod session;
 pub mod shutdown;
 mod store;

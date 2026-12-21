@@ -17,7 +17,7 @@ use crate::your_games;
 
 /// `DELETE /campaigns/{campaign_id}` at `addr`, signed in as the account named
 /// `name`, or signed out with `None`.
-pub(super) async fn delete_as(
+pub(crate) async fn delete_as(
     addr: SocketAddr,
     campaign_id: &str,
     name: Option<&str>,

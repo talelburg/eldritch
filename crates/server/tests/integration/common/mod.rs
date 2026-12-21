@@ -5,6 +5,7 @@
 //! Declared once, in the integration root, so a helper no test uses is flagged as dead code.
 
 pub(crate) mod arkham_build;
+pub(crate) mod finishing;
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -116,9 +117,15 @@ pub(crate) const TEST_CAMPAIGN: Campaign = Campaign {
     next_scenario: |_, _| Some(ScenarioId::new(TEST_SCENARIO_ID)),
 };
 
-/// The campaigns every test server serves: [`TEST_CAMPAIGN`], and Night of
-/// the Zealot for a test that plays The Gathering.
-pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[TEST_CAMPAIGN, night_of_the_zealot::CAMPAIGN]);
+/// The campaigns every test server serves: [`TEST_CAMPAIGN`], Night of the
+/// Zealot for a test that plays The Gathering, and the
+/// [finishing campaign](finishing::FINISHING_CAMPAIGN) for a test that finishes
+/// a scenario.
+pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[
+    TEST_CAMPAIGN,
+    night_of_the_zealot::CAMPAIGN,
+    finishing::FINISHING_CAMPAIGN,
+]);
 
 /// A one-investigator roster using the synthetic `TEST_INV` code.
 pub(crate) fn roster() -> Vec<RosterEntry> {

@@ -840,6 +840,16 @@ impl CampaignRoom {
     /// [`RoomEvent::Applied`] to every connection, the sender's included. A
     /// refused answer, or one that couldn't be stored, changes nothing.
     ///
+    /// The answer that finishes the game stores what the finished scenario
+    /// leaves, and the campaign has no current game from then on, so the room
+    /// switches to the campaign page, read from the database with the merged
+    /// record. It broadcasts nothing for the switch: every connection keeps
+    /// the final board the `Applied` showed, and a connection attaching from
+    /// then on is sent the page. Only a broadcast page replaces the board, as
+    /// a new member attaching or a lagged connection's resync sends. A page
+    /// that can't be read is logged, and the room keeps the finished game
+    /// until it is next loaded, from the stored campaign page.
+    ///
     /// # Errors
     ///
     /// [`Refusal::NotStarted`] with no game being played, a deleted room's
@@ -891,12 +901,44 @@ impl CampaignRoom {
                     ),
                 }
             })?;
+        let finished = committed.finished().is_some();
         // Sent under the room's lock, which a connection attaching also holds
         // while it subscribes and takes its `Hello`. A send fails only when no
         // connection is subscribed, and the one that submitted is; the answer
         // is stored either way.
         let _ = self.tx.send(RoomEvent::Applied(Arc::new(committed)));
+        if finished {
+            match self.page_after_a_finish().await {
+                Ok(page) => state.stage = RoomStage::CampaignPage(Box::new(page)),
+                Err(error) => tracing::error!(
+                    campaign_id = self.campaign_id.as_str(),
+                    %error,
+                    "keeping the finished game: its campaign page couldn't be read",
+                ),
+            }
+        }
         Ok(())
+    }
+
+    /// The campaign page the campaign is back on once its game has finished,
+    /// read from the database, which the finishing answer's transaction left
+    /// holding the merged record and no current game.
+    async fn page_after_a_finish(&self) -> Result<CampaignPage, SessionError> {
+        let campaign = self
+            .campaign
+            .as_ref()
+            .expect("page_after_a_finish: a room playing a game knows its campaign");
+        let mut db = self.db.acquire().await?;
+        let record = campaign::record_in(&mut db, &self.campaign_id).await?;
+        drop(db);
+        Ok(campaign::campaign_page(
+            &self.db,
+            &self.campaign_id,
+            campaign::first_scenario(campaign),
+            self.creator,
+            record,
+        )
+        .await?)
     }
 
     /// **Reassign** `investigator` to the member `to` in the room's live game,

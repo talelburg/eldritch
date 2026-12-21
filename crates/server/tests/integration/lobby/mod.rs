@@ -6,7 +6,7 @@
 //! each lobby command's tests get a file of their own.
 
 mod begin;
-mod delete;
+pub(crate) mod delete;
 mod import;
 mod leave;
 mod notes;

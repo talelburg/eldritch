@@ -1,0 +1,89 @@
+//! A campaign whose scenario a test can finish: the Parlor's Resign is the
+//! whole board, so every investigator resigning ends it with no resolution
+//! reached, and its resolution leaves something in the campaign record for
+//! the next scenario to read.
+//!
+//! The rules it rests on: `glossary/Resign.md`, *"When an investigator
+//! resigns, the investigator is eliminated by resignation"*, and
+//! `glossary/Elimination.md` step 6, *"If there are no remaining players, the
+//! scenario ends. Refer to "no resolution was reached" entry for that scenario
+//! in the campaign guide."* The Parlor 01115 prints *"\[action\] <b>Resign.</b>"*.
+//!
+//! [`FINISHING_CAMPAIGN`] plays [`FINISHING_SCENARIO_ID`] alone. A test campaign
+//! that plays a second scenario after it names that one in its sequence and
+//! serves it from [`finishing_registries`]' scenario registry.
+
+use cards::impls::{lita_chantler, parlor};
+use game_core::engine::{EngineOutcome, Registries, ResolutionCx, SetupCx};
+use game_core::event::TraumaKind;
+use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
+use game_core::state::CampaignNote;
+use scenarios::campaign::Campaign;
+use scenarios::night_of_the_zealot;
+
+/// The scenario every investigator resigns from.
+pub(crate) const FINISHING_SCENARIO_ID: &str = "finishing-scenario";
+
+/// The note [`FINISHING_MODULE`]'s "no resolution" records.
+pub(crate) const EVERYONE_RESIGNED: CampaignNote =
+    CampaignNote::from_static("everyone resigned from the Parlor");
+
+/// The experience [`FINISHING_MODULE`]'s "no resolution" gives the lead.
+pub(crate) const LEADS_BONUS: i8 = 2;
+
+/// The Parlor in play, revealed, with every investigator in it.
+fn setup(cx: &mut SetupCx) -> EngineOutcome {
+    let parlor = cx.put_location_into_play(&parlor::CODE);
+    cx.start_investigators_at(parlor);
+    EngineOutcome::Done
+}
+
+/// "No resolution", the only ending the board can reach: the lead suffers 1
+/// mental trauma and earns [`LEADS_BONUS`] experience, the log records
+/// [`EVERYONE_RESIGNED`], and the lead is offered Lita Chantler, so the
+/// result holds an experience line and an offer for one investigator.
+fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    if ending != ScenarioEnding::NoResolution {
+        return EngineOutcome::Rejected {
+            reason: format!("the finishing scenario reaches no {ending:?}").into(),
+        };
+    }
+    let lead = cx.lead();
+    cx.suffer_trauma(lead, TraumaKind::Mental, 1);
+    cx.record_note(EVERYONE_RESIGNED);
+    cx.adjust_experience(lead, LEADS_BONUS);
+    cx.offer_card(lita_chantler::CODE, Some(lead));
+    EngineOutcome::Done
+}
+
+/// The scenario at [`FINISHING_SCENARIO_ID`].
+static FINISHING_MODULE: ScenarioModule = ScenarioModule {
+    resolve_symbol: None,
+    setup,
+    resolution,
+    layout: &[],
+    map_cells: &[],
+};
+
+fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
+    (id.as_str() == FINISHING_SCENARIO_ID).then_some(&FINISHING_MODULE)
+}
+
+/// The real cards, with a weakness pool of Silver Twilight Acolyte 01102 and
+/// Amnesia 01096, and the finishing scenario: the Parlor and the starter decks
+/// the lobby imports are real cards.
+pub(crate) fn finishing_registries() -> Registries {
+    Registries {
+        cards: crate::lobby::TWO_WEAKNESSES.cards,
+        scenarios: &ScenarioRegistry { module_for },
+    }
+}
+
+/// A campaign of [`FINISHING_SCENARIO_ID`] alone. Its bag is Night of the
+/// Zealot's.
+pub(crate) const FINISHING_CAMPAIGN: Campaign = Campaign {
+    id: "finishing-campaign",
+    name: "Finishing Campaign",
+    standard_chaos_bag: night_of_the_zealot::CAMPAIGN.standard_chaos_bag,
+    next_scenario: |_, _| Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
+};

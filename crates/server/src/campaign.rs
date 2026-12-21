@@ -617,6 +617,63 @@ pub(crate) async fn set_current_game(
     }
 }
 
+/// The campaign record of the campaign `campaign_id`, read on `db`: inside the
+/// transaction that merges a finished game's record back into it, since the
+/// room keeps no copy of it while a game is played.
+///
+/// # Errors
+///
+/// The database failed, no record is stored, or the stored record doesn't
+/// read in this build ([`StoredRecord::read`]), reported as a column that
+/// doesn't decode.
+pub(crate) async fn record_in(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+) -> Result<CampaignRecord, sqlx::Error> {
+    let (format, json): (Option<i64>, Option<String>) =
+        sqlx::query_as("SELECT record_format, record FROM campaigns WHERE campaign_id = ?")
+            .bind(campaign_id.as_str())
+            .fetch_one(db)
+            .await?;
+    let stored = format
+        .zip(json)
+        .map(|(format, json)| StoredRecord { format, json })
+        .ok_or_else(|| sqlx::Error::Decode("campaigns.record is NULL during a game".into()))?;
+    stored
+        .read()
+        .map_err(|reason| sqlx::Error::Decode(format!("campaigns.record: {reason}").into()))
+}
+
+/// Store `record` as the campaign `campaign_id`'s, with its format version,
+/// and let go of its current game, on `db`: what the transaction of the
+/// answer that finished the game writes. The campaign is back on its campaign
+/// page (ADR 0026).
+///
+/// # Errors
+///
+/// The database failed, the record doesn't serialize, or no campaign
+/// `campaign_id` is stored.
+pub(crate) async fn finish(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    record: &CampaignRecord,
+) -> Result<(), SessionError> {
+    let updated = sqlx::query(
+        "UPDATE campaigns SET record = ?, record_format = ?, current_game = NULL \
+         WHERE campaign_id = ?",
+    )
+    .bind(serde_json::to_string(record)?)
+    .bind(RECORD_FORMAT_VERSION)
+    .bind(campaign_id.as_str())
+    .execute(db)
+    .await?;
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(sqlx::Error::RowNotFound.into())
+    }
+}
+
 /// Make `account` no longer a member of the campaign `campaign_id`, on `db`.
 /// Opening the campaign's link again makes it one again, through
 /// [`add_member`].
@@ -655,10 +712,10 @@ pub(crate) async fn creator_of(
 }
 
 /// Delete every row stored under the campaign `campaign_id`, in one
-/// transaction: its games with their actions, its investigators, its members
-/// and the campaign's own row. Each table's rows go before the rows they
-/// reference, since the foreign keys are enforced, and the campaign lets go of
-/// its current game first.
+/// transaction: its scenario results, its games with their actions, its
+/// investigators, its members and the campaign's own row. Each table's rows go
+/// before the rows they reference, since the foreign keys are enforced, and the
+/// campaign lets go of its current game first.
 ///
 /// # Errors
 ///
@@ -667,6 +724,7 @@ pub(crate) async fn delete(db: &SqlitePool, campaign_id: &CampaignId) -> Result<
     let mut tx = db.begin().await?;
     for delete in [
         "UPDATE campaigns SET current_game = NULL WHERE campaign_id = ?",
+        "DELETE FROM scenario_results WHERE campaign_id = ?",
         "DELETE FROM actions WHERE game_id IN (SELECT game_id FROM games WHERE campaign_id = ?)",
         "DELETE FROM games WHERE campaign_id = ?",
         "DELETE FROM campaign_investigators WHERE campaign_id = ?",

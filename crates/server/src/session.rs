@@ -15,6 +15,11 @@
 //! [parts](FingerprintPart) of the fingerprint itself, reproducing state
 //! bit-for-bit. A stored game that fails a check is an **unresumable game**:
 //! the load fails with [`SessionError::Unresumable`] and its rows are kept.
+//!
+//! The answer that finishes the game also stores, in its transaction, what
+//! the finished scenario leaves: its result, the campaign record merged with
+//! the one the game left, and no current game for the campaign (ADR 0027). A
+//! game is created with only its players' part of the campaign's record.
 
 use card_dsl::card_data::CardCode;
 use cards::weakness_pool;
@@ -25,7 +30,7 @@ use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, InvestigatorId};
 use protocol::campaign_page::{CampaignInvestigator, Start};
 use protocol::event_log::LogBatch;
-use protocol::live::{catch_panic, Committed, LiveGame, Refused};
+use protocol::live::{catch_panic, Accepted, Committed, LiveGame, Refused};
 use protocol::lobby::Member;
 use protocol::logged_answer::{LoggedAnswer, ReplayFailure};
 use protocol::membership::Membership;
@@ -37,7 +42,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::fingerprint::{FingerprintMismatch, FingerprintPart};
 use crate::store::{self, ActionRow, GameRow};
-use crate::{campaign, db, id};
+use crate::{campaign, db, id, scenario_result};
 
 /// The version of the stored shape: the creation inputs and a log entry.
 ///
@@ -314,9 +319,12 @@ fn open(registries: Registries, inputs: &CreationInputs) -> Result<ApplyResult, 
 
 impl GameSession {
     /// Set up a new game under `game_id`: start its scenario with `start`'s
-    /// roster in the campaign `campaign_record` records, with the registry's
-    /// weakness pool less the basic weaknesses the record's living
-    /// investigators hold ([`weakness_pool::remaining_pool`]), and check that
+    /// roster in the campaign `campaign_record` records, the campaign's whole
+    /// stored record, of which the game is given only the seated
+    /// investigators' entries, with the log, the bag and the difficulty. Its
+    /// weakness pool is the registry's less the basic weaknesses every living
+    /// investigator in the whole record holds
+    /// ([`weakness_pool::remaining_pool`]). Then check that
     /// `start`'s assignment holds exactly the seated
     /// investigators, storing nothing. The returned [`NewGame`] carries the
     /// game's creation inputs, Start's part of its setup fingerprint and the
@@ -351,8 +359,18 @@ impl GameSession {
             lead,
             assignment,
         } = start;
+        // The pool is the whole campaign's: a basic weakness an investigator
+        // sitting this scenario out holds is no more in it than a player's.
         let remaining_weakness_pool =
             weakness_pool::remaining_pool(registries.cards.weakness_pool(), &campaign_record);
+        // The game holds only the records of the investigators it seats, with
+        // the log, the bag and the difficulty (ADR 0027); the finish merges
+        // them back into the campaign's.
+        let playing: Vec<CardCode> = roster
+            .iter()
+            .map(|entry| entry.investigator.clone())
+            .collect();
+        let campaign_record = campaign_record.only_investigators(&playing);
         let inputs = CreationInputs {
             scenario_id,
             roster,
@@ -416,7 +434,10 @@ impl GameSession {
     ///
     /// The answer that finishes the scenario's setup also stores what setup
     /// decided, setup's part of the setup fingerprint, in one transaction with
-    /// the answer.
+    /// the answer. The answer that finishes the game ([`Committed::finished`])
+    /// stores what the finished scenario leaves in that transaction too: its
+    /// result, the campaign's record merged with the one the game left, and no
+    /// current game for the campaign (ADR 0027).
     ///
     /// A refused action stores nothing and leaves the game unchanged, and so
     /// does a failed write: the live game is committed only once everything is
@@ -425,9 +446,9 @@ impl GameSession {
     /// # Errors
     ///
     /// [`ApplyError::Refused`] if the live game refuses the action, or
-    /// [`ApplyError::Session`] wrapping [`SessionError::Serde`] if the answer
-    /// or setup's part fails to serialize or [`SessionError::Db`] if
-    /// persisting either fails.
+    /// [`ApplyError::Session`] wrapping [`SessionError::Serde`] if anything it
+    /// stores fails to serialize or [`SessionError::Db`] if storing it fails,
+    /// a finished game's stored campaign record that doesn't read included.
     pub async fn apply(
         &mut self,
         account: AccountId,
@@ -448,23 +469,36 @@ impl GameSession {
                 .transpose()
                 .map_err(SessionError::from)?
         };
-        self.store_answer(&row, setup_fingerprint.as_deref())
+        self.store_answer(&row, setup_fingerprint.as_deref(), &accepted)
             .await?;
         Ok(self.live.commit(accepted))
     }
 
-    /// Append `row` to the action log at the live prompt, and store
-    /// `setup_fingerprint` if there is one, in one transaction.
+    /// Append `row`, `accepted`'s logged form, to the action log at the live
+    /// prompt, store `setup_fingerprint` if there is one, and if `accepted`
+    /// finished the game, what the finished scenario leaves, in one
+    /// transaction.
     async fn store_answer(
         &self,
         row: &ActionRow,
         setup_fingerprint: Option<&str>,
+        accepted: &Accepted,
     ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
         let seq = self.live.prompt().0;
         store::insert_action(&mut tx, &self.game_id, seq, row, db::unix_millis()).await?;
         if let Some(fingerprint) = setup_fingerprint {
             store::store_setup_fingerprint(&mut tx, &self.game_id, fingerprint).await?;
+        }
+        if let Some(ending) = accepted.finished() {
+            scenario_result::store(
+                &mut tx,
+                &self.game_id,
+                &self.campaign_id,
+                ending,
+                accepted.state(),
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(())
