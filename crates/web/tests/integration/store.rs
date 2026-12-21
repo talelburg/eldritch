@@ -10,6 +10,7 @@ use game_core::test_support;
 use leptos::prelude::Update;
 use leptos::task;
 use protocol::lobby::Member;
+use protocol::membership::Membership;
 use protocol::{AccountId, LogPosition, ServerMessage};
 use wasm_bindgen_test::*;
 use web::store::{self, ClientState};
@@ -67,8 +68,11 @@ fn members_replaces_the_member_list_the_hello_named() {
         .with_investigator(test_support::test_investigator(1))
         .build();
     let mut client = common::hello(game, EngineOutcome::Done);
-    assert_eq!(client.creator, Some(common::YOU), "Hello names the creator");
-    assert_eq!(client.members, vec![common::you_member()]);
+    assert_eq!(
+        client.membership,
+        Some(Membership::new(common::YOU, vec![common::you_member()])),
+        "Hello names the creator and the members"
+    );
 
     let jo = Member {
         account: AccountId(3),
@@ -79,10 +83,9 @@ fn members_replaces_the_member_list_the_hello_named() {
         ServerMessage::Members(vec![common::you_member(), jo.clone()]),
     );
 
-    assert_eq!(client.members, vec![common::you_member(), jo]);
     assert_eq!(
-        client.creator,
-        Some(common::YOU),
-        "the creator is unchanged"
+        client.membership,
+        Some(Membership::new(common::YOU, vec![common::you_member(), jo])),
+        "the members are replaced and the creator is unchanged"
     );
 }

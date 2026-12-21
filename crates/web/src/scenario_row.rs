@@ -86,7 +86,6 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
     let pending = interaction::pending_options_untracked();
     let menu_opts = interaction::options_for(&pending, &OptionTarget::Act);
     let actionable = !menu_opts.is_empty();
-    #[cfg(target_arch = "wasm32")]
     let open = RwSignal::new(None::<(i32, i32)>);
     let mut root_class = String::from("card card--act");
     if face == Face::Reverse {
@@ -126,12 +125,7 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
             <Popover hover=hover>
                 {image.view(Frame::Hover, card::card_popover(&popover_name, text.as_deref()))}
             </Popover>
-            {
-                // wasm-only trigger + menu; host build: empty, `menu_opts` consumed
-                // above by `actionable` (no unused-var warning).
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </article>
     }
 }
@@ -154,7 +148,6 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
     let pending = interaction::pending_options_untracked();
     let menu_opts = interaction::options_for(&pending, &OptionTarget::Agenda);
     let actionable = !menu_opts.is_empty();
-    #[cfg(target_arch = "wasm32")]
     let open = RwSignal::new(None::<(i32, i32)>);
     let mut root_class = String::from("card card--agenda");
     if face == Face::Reverse {
@@ -203,12 +196,7 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
                     )
                 }
             </Popover>
-            {
-                // wasm-only trigger + menu; host build: empty, `menu_opts` consumed
-                // above by `actionable` (no unused-var warning).
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </article>
     }
 }

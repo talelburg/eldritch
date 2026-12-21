@@ -1,11 +1,19 @@
-//! Server-side `GameId` minting.
+//! Server-side id minting: campaign and game ids, and the entropy a game draws
+//! from outside its seed.
 //!
-//! The `GameId` type lives in `protocol` (it is part of the client/server
-//! contract). Generation uses `uuid`, a persistence concern, so it stays
-//! here rather than in the wasm-safe `protocol` crate.
+//! The `CampaignId` and `GameId` types live in `protocol` (they are part of
+//! the client/server contract). Generation uses `uuid`, a persistence concern,
+//! so it stays here rather than in the wasm-safe `protocol` crate.
 
-use protocol::GameId;
+use protocol::{CampaignId, GameId};
 use uuid::Uuid;
+
+/// Generate a fresh random campaign id (UUID v4): the client reads a
+/// campaign's link as one.
+#[must_use]
+pub(crate) fn random_campaign_id() -> CampaignId {
+    CampaignId::new(Uuid::new_v4().to_string())
+}
 
 /// Generate a fresh random game id (UUID v4).
 #[must_use]
@@ -58,6 +66,7 @@ mod tests {
     #[test]
     fn random_ids_are_distinct() {
         assert_ne!(random_game_id(), random_game_id());
+        assert_ne!(random_campaign_id(), random_campaign_id());
     }
 
     #[test]

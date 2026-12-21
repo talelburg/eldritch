@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::ops::Deref;
 use std::rc::Rc;
 
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, Registries, Responder};
@@ -22,14 +22,15 @@ use leptos::task;
 use protocol::event_log::LogBatch;
 use protocol::live::LiveGame;
 use protocol::lobby::Member;
-use protocol::{AccountId, Assignment, ClientMessage, GameId, LogPosition, ServerMessage};
+use protocol::membership::Membership;
+use protocol::{AccountId, Assignment, CampaignId, ClientMessage, LogPosition, ServerMessage};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web::app::{self, AppHeader, MainColumn};
-use web::delete_game::DeleteGame;
+use web::delete_campaign::DeleteCampaign;
+use web::sender::Sender;
 use web::store::{self, ClientState, ConnStatus};
-use web::transport::OutboundTx;
 use web::{card_image, registry};
 use web_sys::{
     DomRect, Element, HtmlElement, HtmlIFrameElement, HtmlImageElement, MouseEvent, MouseEventInit,
@@ -680,10 +681,10 @@ pub(crate) struct BoardHandle {
     pub(crate) store: RwSignal<ClientState>,
     /// Every frame the board submitted, in order.
     pub(crate) rx: UnboundedReceiver<ClientMessage>,
-    /// Every game a confirmed Delete deleted, in order: the recorder this
-    /// mount provides as the [`DeleteGame`] context, in place of the wasm
-    /// build's `DELETE /games/{id}`.
-    pub(crate) deleted: UnboundedReceiver<GameId>,
+    /// Every campaign a confirmed Delete deleted, in order: the recorder this
+    /// mount provides as the [`DeleteCampaign`] context, in place of the wasm
+    /// build's `DELETE /campaigns/{id}`.
+    pub(crate) deleted: UnboundedReceiver<CampaignId>,
     /// The card registry this mount provided, for a test that decodes frames
     /// against the registry the board renders against.
     pub(crate) cards: &'static CardRegistry,
@@ -717,7 +718,7 @@ impl BoardHandle {
 
     /// The lockout wrapper this mount rendered: the board and its in-game
     /// modals sit in it, and it carries `inert` at every status but
-    /// `Connected`.
+    /// `Connected`, and while another screen is up.
     pub(crate) fn lock(&self) -> Element {
         self.root
             .query_selector(".board-lock")
@@ -745,8 +746,6 @@ pub(crate) fn every_status() -> Vec<ConnStatus> {
         ConnStatus::Reconnecting,
         ConnStatus::Restarting,
         ConnStatus::Failed,
-        ConnStatus::Home,
-        ConnStatus::InLobby,
         ConnStatus::VersionMismatch,
         ConnStatus::SignedOut(vec![]),
         ConnStatus::Unresumable,
@@ -760,14 +759,32 @@ pub(crate) fn every_status() -> Vec<ConnStatus> {
             | ConnStatus::Reconnecting
             | ConnStatus::Restarting
             | ConnStatus::Failed
-            | ConnStatus::Home
-            | ConnStatus::InLobby
             | ConnStatus::VersionMismatch
             | ConnStatus::SignedOut(_)
             | ConnStatus::Unresumable => {}
         }
     }
     all
+}
+
+/// What a mounted view sends through, in place of the transport's socket: it
+/// hands every message to the receiver [`recorder`] made it with.
+pub(crate) struct Recorder(UnboundedSender<ClientMessage>);
+
+impl Recorder {
+    /// Provide the [`Sender`] that records. Call inside the mount.
+    pub(crate) fn provide(&self) {
+        let tx = self.0.clone();
+        provide_context(Sender(Callback::new(move |message| {
+            let _ = tx.unbounded_send(message);
+        })));
+    }
+}
+
+/// A [`Recorder`], and every message sent through it, in order.
+pub(crate) fn recorder() -> (Recorder, UnboundedReceiver<ClientMessage>) {
+    let (tx, rx) = mpsc::unbounded();
+    (Recorder(tx), rx)
 }
 
 /// Mount [`MainColumn`], the composition `App` mounts, rendering `client`
@@ -779,8 +796,8 @@ pub(crate) fn every_status() -> Vec<ConnStatus> {
 /// test can't miss one the app provides.
 pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> BoardHandle {
     let store = RwSignal::new(client);
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let (delete_tx, deleted) = mpsc::unbounded::<GameId>();
+    let (recorder, rx) = recorder();
+    let (delete_tx, deleted) = mpsc::unbounded::<CampaignId>();
     let root = NodeRef::<Div>::new();
     let body = document().body().expect("body");
     let mounted = mount_to(body, move || {
@@ -788,10 +805,10 @@ pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> 
         provide_stub_images();
         provide_context(store);
         app::provide_board_contexts(store.into());
-        provide_context::<OutboundTx>(tx.clone());
+        recorder.provide();
         let delete_tx = delete_tx.clone();
-        provide_context(DeleteGame(Callback::new(move |game_id| {
-            let _ = delete_tx.unbounded_send(game_id);
+        provide_context(DeleteCampaign(Callback::new(move |campaign_id| {
+            let _ = delete_tx.unbounded_send(campaign_id);
         })));
         view! { <div class="board-root" node_ref=root><MainColumn/></div> }
     });
@@ -974,7 +991,7 @@ impl Harness {
                 Vec::new(),
                 LogPosition::default(),
                 you_hold(Some(&state), Some(&outcome)),
-                YOU,
+                Membership::new(YOU, Vec::new()),
                 cards::TEST_REGISTRIES,
             ),
         }

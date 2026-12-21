@@ -1,9 +1,12 @@
-//! The lobby (wasm-only): what a member sees of a game before Start.
+//! The lobby: what a member sees of a campaign before Begin campaign.
 //!
 //! The header holds the members, the invite link with Copy and the ⋯ menu;
-//! below it the banner, on the opening that made this account a member; then
-//! the pool of five investigators, the seating's four numbered positions below
-//! the pool, and Start at the end of the seating.
+//! below it the banner, on the opening that made this account a member, and
+//! the campaign's difficulty; then the pool of five investigators, and Begin
+//! campaign after it.
+//!
+//! The header and the banner are the campaign page's too
+//! ([`campaign_page`](crate::campaign_page)).
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`LobbyView`](protocol::lobby::LobbyView).
@@ -11,67 +14,84 @@
 use card_dsl::card_data::CardCode;
 use cards::decks::{self, DefaultDeck, WeaknessChoice};
 use leptos::prelude::*;
-use protocol::lobby::{Direction, MAX_PICKS};
-use protocol::ClientMessage;
+use protocol::permission::{self, Command, LobbyCommand, RefusalKind, Refused};
+use protocol::{CampaignId, ClientMessage};
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
-use crate::store::{self, ClientState, ConnStatus, Store};
-use crate::transport::OutboundTx;
-use crate::{delete_game, names, registry, url};
+use crate::store::{self, ClientState, Screen, Store};
+use crate::{delete_campaign, names, registry, sender, url};
 
-/// The lobby. Renders only at [`ConnStatus::InLobby`], with a lobby in the
-/// store.
+/// The lobby. Renders only at [`Screen::Lobby`], with a lobby in the store.
+///
+/// Its parts sit in a wrapper that is `inert` while
+/// [`ClientState::locks`] the lobby. The page itself isn't: it is what
+/// scrolls, and an inert element takes no wheel.
 #[component]
 pub fn LobbyScreen() -> impl IntoView {
     let store = store::use_store();
-    let shown =
-        Memo::new(move |_| store.with(|s| s.status == ConnStatus::InLobby && s.lobby.is_some()));
+    let shown = Memo::new(move |_| store.with(|s| s.screen == Screen::Lobby && s.lobby.is_some()));
 
     move || {
         shown.get().then(|| {
             view! {
                 <section class="lobby">
-                    <LobbyHeader/>
-                    <JoinedBanner/>
-                    <Pool/>
-                    <Seating/>
+                    <div
+                        class="screen-lock"
+                        inert=move || store.with(|s| s.locks(Screen::Lobby))
+                    >
+                        <LobbyHeader/>
+                        <LobbyJoinedBanner/>
+                        <p class="difficulty">"Difficulty: Standard"</p>
+                        <Pool/>
+                        <BeginFooter/>
+                    </div>
                 </section>
             }
         })
     }
 }
 
-/// The header row: the members by display name, then the game's invite link
-/// with a button that copies it, and the ⋯ menu.
+/// The lobby's [`CampaignHeader`].
 #[component]
 fn LobbyHeader() -> impl IntoView {
     let store = store::use_store();
-    let members = move || {
+    let members = Signal::derive(move || {
         store.with(|s| {
             s.lobby
                 .iter()
-                .flat_map(|lobby| lobby.members.iter())
+                .flat_map(|lobby| lobby.membership.members.iter())
                 .map(|member| member.display_name.clone())
                 .collect::<Vec<_>>()
         })
-    };
+    });
+    let entries = Signal::derive(move || store.with(|s| menu_entries(store, s)));
+    view! { <CampaignHeader members=members entries=entries/> }
+}
+
+/// The header row of the lobby and the campaign page: the members by display
+/// name, then the campaign's invite link with a button that copies it, and
+/// the ⋯ menu holding `entries`.
+#[component]
+pub(crate) fn CampaignHeader(
+    /// The members' display names, in the order they joined.
+    members: Signal<Vec<String>>,
+    /// The ⋯ menu's entries.
+    entries: Signal<Vec<MenuEntry>>,
+) -> impl IntoView {
+    let store = store::use_store();
     let link = Memo::new(move |_| {
-        store.with(|s| {
-            s.game_id
-                .as_ref()
-                .map(url::current_game_link)
-                .unwrap_or_default()
-        })
+        store.with(|s| s.campaign_id.as_ref().map(invite_link).unwrap_or_default())
     });
     let copied = RwSignal::new(false);
-    let entries = Signal::derive(move || store.with(|s| menu_entries(store, s)));
 
     view! {
         <header class="lobby-header">
             <ul class="lobby-members">
                 {move || {
-                    members()
+                    members
+                        .get()
                         .into_iter()
                         .map(|name| view! { <li class="lobby-member">{name}</li> })
                         .collect_view()
@@ -88,37 +108,99 @@ fn LobbyHeader() -> impl IntoView {
     }
 }
 
-/// The header's ⋯ entries for the store's signed-in account: Remove
-/// `<member>` for each other member then Delete if it created the lobby, and
-/// Leave if it didn't. The creator stays, so the lobby always has someone to
-/// order the seating and press Start.
+/// The header's ⋯ entries for the store's signed-in account, each where
+/// [`permission::check`] allows its command: Leave, Remove `<member>` for each
+/// member, then Delete. So a member gets Leave alone, and the creator, who
+/// stays, gets Remove for each other member and Delete.
 fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
     let (Some(lobby), Some(you)) = (&s.lobby, s.you) else {
         return Vec::new();
     };
-    if !s.is_creator(Some(lobby.creator)) {
-        return vec![MenuEntry::action("Leave", || send(ClientMessage::Leave))];
-    }
+    let allowed = |command| offer(s, command) == Offer::Enabled;
+    let leave = allowed(LobbyCommand::Leave).then(|| {
+        MenuEntry::action("Leave", || {
+            sender::send(ClientMessage::Leave);
+        })
+    });
     let removes = lobby
+        .membership
         .members
         .iter()
-        .filter(|member| member.account != you)
+        .filter(|member| allowed(LobbyCommand::Remove(member.account)))
         .map(|member| {
             let account = member.account;
             MenuEntry::action(format!("Remove {}", member.display_name), move || {
-                send(ClientMessage::Remove { member: account });
+                sender::send(ClientMessage::Remove { member: account });
             })
         });
-    removes
-        .chain(
-            s.game_id
-                .clone()
-                .map(|game_id| delete_game::delete_entry(store, game_id)),
-        )
-        .collect()
+    let delete = s
+        .campaign_id
+        .clone()
+        .filter(|_| permission::delete(lobby.membership.creator, you).is_ok())
+        .map(|campaign_id| delete_campaign::delete_entry(store, campaign_id));
+    leave.into_iter().chain(removes).chain(delete).collect()
+}
+
+/// How a control shows the command it sends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Offer {
+    /// Enabled: [`permission::check`] allows the command.
+    Enabled,
+    /// Disabled, saying why: the command is this account's but not possible
+    /// now.
+    Disabled(String),
+    /// Left out: the command isn't this account's to give, or there is no
+    /// lobby or account to give it as.
+    LeftOut,
+}
+
+/// How a control sending `command` to the store's lobby shows, for the store's
+/// signed-in account, as [`permission::check`] decides.
+fn offer(s: &ClientState, command: LobbyCommand<'_>) -> Offer {
+    let (Some(lobby), Some(you)) = (&s.lobby, s.you) else {
+        return Offer::LeftOut;
+    };
+    Offer::of(
+        permission::check(lobby.standing(), you, Command::Lobby(command)),
+        |refused| match refused {
+            Refused::Lobby(refusal) => store::not_now_reason(Some(lobby), refusal),
+            _ => None,
+        },
+    )
+}
+
+impl Offer {
+    /// How a control shows a command [`permission::check`] answered with
+    /// `verdict`: enabled if allowed, left out if not the sender's, and
+    /// disabled with the reason `reason` gives for a refusal that is not
+    /// possible now, or left out if it gives none.
+    pub(crate) fn of(
+        verdict: Result<(), Refused>,
+        reason: impl FnOnce(&Refused) -> Option<String>,
+    ) -> Self {
+        match verdict {
+            Ok(()) => Self::Enabled,
+            Err(refused) if refused.kind() == RefusalKind::NotYours => Self::LeftOut,
+            Err(refused) => reason(&refused).map_or(Self::LeftOut, Self::Disabled),
+        }
+    }
+}
+
+/// The link that invites an account to `campaign_id`.
+#[cfg(target_arch = "wasm32")]
+fn invite_link(campaign_id: &CampaignId) -> String {
+    url::current_campaign_link(campaign_id)
+}
+
+/// Off the browser there is no page to take an origin from, so the link is the
+/// campaign's path alone.
+#[cfg(not(target_arch = "wasm32"))]
+fn invite_link(campaign_id: &CampaignId) -> String {
+    url::campaign_path(campaign_id)
 }
 
 /// Put `link` on the clipboard, and mark `copied` once it is there.
+#[cfg(target_arch = "wasm32")]
 fn copy(link: &str, copied: RwSignal<bool>) {
     let Some(window) = web_sys::window() else {
         return;
@@ -131,27 +213,38 @@ fn copy(link: &str, copied: RwSignal<bool>) {
     });
 }
 
-/// The banner saying whose game opening the link joined. Renders only on the
-/// opening that made this account a member: there is no Join button.
+/// Off the browser there is no clipboard, so nothing is copied.
+#[cfg(not(target_arch = "wasm32"))]
+fn copy(_link: &str, _copied: RwSignal<bool>) {}
+
+/// The lobby's [`JoinedBanner`].
 #[component]
-fn JoinedBanner() -> impl IntoView {
+fn LobbyJoinedBanner() -> impl IntoView {
     let store = store::use_store();
-    let creator = move || {
+    let text = Signal::derive(move || {
         store.with(|s| {
             let lobby = s.lobby.as_ref().filter(|_| s.joined)?;
-            lobby.member_name(lobby.creator).map(str::to_string)
+            let creator = lobby.membership.member_name(lobby.membership.creator)?;
+            Some(format!(
+                "You've joined {creator}'s campaign: you're a member of it now. \
+                 Add an investigator, or just watch as a viewer."
+            ))
         })
-    };
+    });
+    view! { <JoinedBanner text=text/> }
+}
 
+/// The banner saying whose campaign opening the link joined, in `text`.
+/// Renders only on the opening that made this account a member, while `text`
+/// says something: there is no Join button.
+#[component]
+pub(crate) fn JoinedBanner(
+    /// What it says, while it shows.
+    text: Signal<Option<String>>,
+) -> impl IntoView {
     move || {
-        creator().map(|creator| {
-            view! {
-                <p class="joined-banner">
-                    "You've joined " {creator} "'s game: you're a member of it now. "
-                    "Add an investigator, or just watch as a viewer."
-                </p>
-            }
-        })
+        text.get()
+            .map(|text| view! { <p class="joined-banner">{text}</p> })
     }
 }
 
@@ -172,11 +265,8 @@ fn Pool() -> impl IntoView {
 /// Who holds one investigator of the pool, as this account sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Holding {
-    /// Nobody: free to take, unless [`MAX_PICKS`] investigators are picked.
-    Free {
-        /// [`MAX_PICKS`] investigators are already picked.
-        full: bool,
-    },
+    /// Nobody: free, with how its Take shows.
+    Free(Offer),
     /// This account, with the pick's weakness choice.
     Yours(WeaknessChoice),
     /// Another member, by display name, with the pick's weakness choice.
@@ -187,34 +277,26 @@ enum Holding {
 /// account sees it.
 fn holding(s: &ClientState, investigator: &CardCode) -> Holding {
     let Some(lobby) = &s.lobby else {
-        return Holding::Free { full: false };
+        return Holding::Free(Offer::LeftOut);
     };
     let Some(pick) = lobby
         .picks
         .iter()
         .find(|pick| pick.investigator == *investigator)
     else {
-        return Holding::Free {
-            full: lobby.picks.len() >= MAX_PICKS,
-        };
+        return Holding::Free(offer(s, LobbyCommand::Take(investigator)));
     };
     if s.you == Some(pick.account) {
         return Holding::Yours(pick.weakness);
     }
     Holding::Held(
         lobby
+            .membership
             .member_name(pick.account)
             .unwrap_or_default()
             .to_string(),
         pick.weakness,
     )
-}
-
-/// Send `message` to the server, if a transport is mounted.
-fn send(message: ClientMessage) {
-    if let Some(tx) = use_context::<OutboundTx>() {
-        let _ = tx.unbounded_send(message);
-    }
 }
 
 /// One investigator of the pool, named, and marked with who holds them: free
@@ -232,17 +314,28 @@ fn PoolEntry(deck: &'static DefaultDeck) -> impl IntoView {
         <div class="pool-entry" data-investigator=deck.investigator.as_str()>
             <span class="pool-name">{name}</span>
             {move || match holding.get() {
-                Holding::Free { full } => view! {
-                    <span class="pool-state">"Free"</span>
-                    <button
-                        class="take"
-                        disabled=full
-                        on:click=move |_| send(ClientMessage::Take { investigator: investigator() })
-                    >
-                        "Take"
-                    </button>
+                Holding::Free(take) => {
+                    let (shown, reason) = match take {
+                        Offer::Enabled => (true, None),
+                        Offer::Disabled(reason) => (true, Some(reason)),
+                        Offer::LeftOut => (false, None),
+                    };
+                    let disabled = reason.is_some();
+                    view! {
+                        <span class="pool-state">"Free"</span>
+                        {shown.then(|| view! {
+                            <button
+                                class="take"
+                                disabled=disabled
+                                on:click=move |_| sender::send(ClientMessage::Take { investigator: investigator() })
+                            >
+                                "Take"
+                            </button>
+                        })}
+                        {reason.map(|reason| view! { <p class="control-reason">{reason}</p> })}
+                    }
+                    .into_any()
                 }
-                .into_any(),
                 Holding::Yours(weakness) => view! {
                     <span class="pool-state">"Yours"</span>
                     <label class="pool-weakness">
@@ -255,14 +348,14 @@ fn PoolEntry(deck: &'static DefaultDeck) -> impl IntoView {
                                     WeaknessChoice::Fixed => WeaknessChoice::Random,
                                     WeaknessChoice::Random => WeaknessChoice::Fixed,
                                 };
-                                send(ClientMessage::SetWeakness { investigator: investigator(), choice });
+                                sender::send(ClientMessage::SetWeakness { investigator: investigator(), choice });
                             }
                         />
                         " Random basic weakness"
                     </label>
                     <button
                         class="give-up"
-                        on:click=move |_| send(ClientMessage::GiveUp { investigator: investigator() })
+                        on:click=move |_| sender::send(ClientMessage::GiveUp { investigator: investigator() })
                     >
                         "Give up"
                     </button>
@@ -312,25 +405,16 @@ fn DeckList(deck: &'static DefaultDeck, weakness: WeaknessChoice) -> impl IntoVi
     }
 }
 
-/// The seating, below the pool: [`MAX_PICKS`] numbered positions in clockwise
-/// order, the picks filling them from the first, and Start at its end.
-#[component]
-fn Seating() -> impl IntoView {
-    view! {
-        <ol class="seating">
-            {(0..MAX_PICKS).map(|position| view! { <SeatingPosition position=position/> }).collect_view()}
-        </ol>
-        <StartFooter/>
-    }
-}
-
-/// What the end of the seating shows this account.
+/// What follows the pool for this account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Footer {
-    /// The creator's Start, which seats this many picks.
-    Start {
+    /// The creator's Begin campaign, which begins with this many
+    /// investigators.
+    Begin {
         /// How many investigators are picked.
         picks: usize,
+        /// Why Begin campaign is disabled, while it is.
+        unavailable: Option<String>,
     },
     /// Every other member's line, naming the creator.
     Waiting {
@@ -339,177 +423,71 @@ enum Footer {
     },
 }
 
-/// The end of the seating: Start for the creator, saying what pressing it
-/// commits to, and unavailable until there is a pick. Every other member sees
-/// whom the lobby waits on in its place.
+/// The end of the lobby: **Begin campaign** for the creator, saying what
+/// pressing it commits to, and while [`permission::check`] says it isn't
+/// possible now, disabled with the reason under it instead. Every member it
+/// isn't for sees whom the lobby waits on in its place.
 #[component]
-fn StartFooter() -> impl IntoView {
+fn BeginFooter() -> impl IntoView {
     let store = store::use_store();
     let footer = Memo::new(move |_| {
         store.with(|s| {
             let lobby = s.lobby.as_ref()?;
-            Some(if s.you == Some(lobby.creator) {
-                Footer::Start {
-                    picks: lobby.picks.len(),
-                }
-            } else {
-                Footer::Waiting {
+            let picks = lobby.picks.len();
+            Some(match offer(s, LobbyCommand::BeginCampaign) {
+                Offer::Enabled => Footer::Begin {
+                    picks,
+                    unavailable: None,
+                },
+                Offer::Disabled(reason) => Footer::Begin {
+                    picks,
+                    unavailable: Some(reason),
+                },
+                Offer::LeftOut => Footer::Waiting {
                     creator: lobby
-                        .member_name(lobby.creator)
+                        .membership
+                        .member_name(lobby.membership.creator)
                         .unwrap_or_default()
                         .to_string(),
-                }
+                },
             })
         })
     });
 
     move || {
         footer.get().map(|footer| match footer {
-            Footer::Start { picks } => view! {
-                <button
-                    class="start"
-                    disabled=picks == 0
-                    on:click=move |_| send(ClientMessage::Start)
-                >
-                    {start_label(picks)}
-                </button>
+            Footer::Begin { picks, unavailable } => {
+                let disabled = unavailable.is_some();
+                let line = match unavailable {
+                    Some(reason) => view! { <p class="control-reason">{reason}</p> }.into_any(),
+                    None => view! { <p class="commits-to">{begins_with(picks)}</p> }.into_any(),
+                };
+                view! {
+                    <button
+                        class="begin-campaign"
+                        disabled=disabled
+                        on:click=move |_| sender::send(ClientMessage::BeginCampaign)
+                    >
+                        "Begin campaign"
+                    </button>
+                    {line}
+                }
+                .into_any()
             }
-            .into_any(),
             Footer::Waiting { creator } => view! {
-                <p class="waiting">{format!("Waiting for {creator} to start")}</p>
+                <p class="waiting">{format!("Waiting for {creator} to begin the campaign")}</p>
             }
             .into_any(),
         })
     }
 }
 
-/// What the creator's Start says it commits to, with `picks` investigators
-/// picked.
-fn start_label(picks: usize) -> String {
+/// What Begin campaign says it commits to, with `picks` investigators picked.
+fn begins_with(picks: usize) -> String {
     let investigators = if picks == 1 {
         "investigator"
     } else {
         "investigators"
     };
-    format!("Starts with {picks} {investigators}. The roster can't change after.")
-}
-
-/// One position of the seating, from 0: the pick sitting there, named with
-/// its member, and the ★ if it leads. Empty while nobody sits there. The
-/// creator also gets the [`SeatingControls`].
-#[component]
-fn SeatingPosition(position: usize) -> impl IntoView {
-    let store = store::use_store();
-    let cards = registry::use_cards();
-    let seated = Memo::new(move |_| {
-        store.with(|s| {
-            let lobby = s.lobby.as_ref()?;
-            let pick = lobby.picks.get(position)?;
-            let text = format!(
-                "{} ({})",
-                names::card_name(cards, &pick.investigator),
-                lobby.member_name(pick.account).unwrap_or_default()
-            );
-            Some((text, lobby.lead.as_ref() == Some(&pick.investigator)))
-        })
-    });
-    let leads = move || seated.with(|seated| seated.as_ref().is_some_and(|(_, lead)| *lead));
-
-    view! {
-        <li class="seating-position" class:lead=leads>
-            <span class="position-number">{position + 1}</span>
-            <span class="position-pick">
-                {move || seated.get().map(|(text, _)| text).unwrap_or_default()}
-            </span>
-            {move || leads().then(|| view! { <span class="lead-star">"★"</span> })}
-            <SeatingControls position=position/>
-        </li>
-    }
-}
-
-/// What the creator can do with the pick at a position of the seating.
-#[derive(Clone, PartialEq)]
-struct Controls {
-    investigator: CardCode,
-    /// Whether the pick sits in position 1, with nobody to swap with ◀.
-    first: bool,
-    /// Whether the pick sits last, with nobody to swap with ▶.
-    last: bool,
-    /// Whether the pick already leads, so has no ★ to press.
-    leads: bool,
-}
-
-/// The creator's controls on the pick at `position`, from 0: ◀ ▶ to move it
-/// along the seating, disabled at the ends, and a ★ to make it the lead
-/// unless it already leads. Nothing for any other member, or at an empty
-/// position.
-#[component]
-fn SeatingControls(position: usize) -> impl IntoView {
-    let store = store::use_store();
-    let controls = Memo::new(move |_| {
-        store.with(|s| {
-            let lobby = s.lobby.as_ref()?;
-            if s.you != Some(lobby.creator) {
-                return None;
-            }
-            let pick = lobby.picks.get(position)?;
-            Some(Controls {
-                investigator: pick.investigator.clone(),
-                first: position == 0,
-                last: position + 1 == lobby.picks.len(),
-                leads: lobby.lead.as_ref() == Some(&pick.investigator),
-            })
-        })
-    });
-
-    move || {
-        controls.get().map(|controls| {
-            let moved = |direction: Direction| {
-                let investigator = controls.investigator.clone();
-                move |_| {
-                    send(ClientMessage::MoveInSeating {
-                        investigator: investigator.clone(),
-                        direction,
-                    });
-                }
-            };
-            let starred = controls.investigator.clone();
-            view! {
-                <span class="seating-controls">
-                    <button
-                        class="move-earlier"
-                        title="Move earlier in the seating"
-                        disabled=controls.first
-                        on:click=moved(Direction::Earlier)
-                    >
-                        "◀"
-                    </button>
-                    <button
-                        class="move-later"
-                        title="Move later in the seating"
-                        disabled=controls.last
-                        on:click=moved(Direction::Later)
-                    >
-                        "▶"
-                    </button>
-                    {(!controls.leads)
-                        .then(|| {
-                            view! {
-                                <button
-                                    class="set-lead"
-                                    title="Make the lead investigator"
-                                    on:click=move |_| {
-                                        send(ClientMessage::SetLead {
-                                            investigator: starred.clone(),
-                                        });
-                                    }
-                                >
-                                    "★"
-                                </button>
-                            }
-                        })}
-                </span>
-            }
-        })
-    }
+    format!("Begins with {picks} {investigators}. They can't change after.")
 }

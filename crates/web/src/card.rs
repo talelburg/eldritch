@@ -681,11 +681,7 @@ pub fn HandCardView(code: CardCode, investigator: InvestigatorId, index: u8) -> 
     view! {
         <div class="hand-slot" class:actionable={actionable} {..hover.handlers()}>
             {slot_image(code, hover)}
-            {
-                // wasm-only Play trigger + menu (web_sys / OutboundTx).
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </div>
     }
     .into_any()
@@ -726,11 +722,7 @@ pub fn InPlayCardView(instance: CardInPlay, #[prop(optional)] deal: CardDeal) ->
             {..hover.handlers()}
         >
             {dealt_image_with_popover(code, badges, tile, instance, deal, hover)}
-            {
-                // wasm-only Activate/Trigger trigger + menu (web_sys / OutboundTx).
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </div>
     }
 }
@@ -775,11 +767,7 @@ pub fn CommittedCardView(
         <div class="committed-card" class:actionable={actionable} {..hover.handlers()}>
             {slot_image(code, hover)}
             <span class="committed-by">{committer}</span>
-            {
-                // wasm-only menu (web_sys / OutboundTx).
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </div>
     }
 }

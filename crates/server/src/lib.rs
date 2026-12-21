@@ -7,18 +7,18 @@
 
 pub mod accounts;
 pub mod auth;
+pub mod campaign;
 pub mod config;
 pub mod db;
 pub mod fingerprint;
 mod id;
 pub mod lifecycle;
-pub mod lobby;
 mod room;
 mod rooms;
 pub mod session;
 pub mod shutdown;
 mod store;
-mod stored_games;
+mod stored_campaigns;
 mod ws;
 
 use std::path::PathBuf;
@@ -30,6 +30,8 @@ use axum::http::StatusCode;
 use axum::{routing, Router};
 use axum_extra::extract::cookie::Key;
 use game_core::engine::Registries;
+use scenarios::campaign::Campaign;
+use scenarios::night_of_the_zealot;
 use sqlx::SqlitePool;
 use tower_http::services::{ServeDir, ServeFile};
 use url::{Origin, Url};
@@ -37,18 +39,18 @@ use url::{Origin, Url};
 use crate::auth::oauth::ConfiguredProvider;
 use crate::auth::provider::IdentityProvider;
 use crate::shutdown::Shutdown;
-use crate::stored_games::Rooms;
+use crate::stored_campaigns::Rooms;
 
 /// Shared application state handed to every Axum handler.
 #[derive(Clone)]
 pub struct AppState {
     /// Connection pool for the `SQLite` action-log database.
     pub db: SqlitePool,
-    /// The card and scenario registries every game is created, played and
-    /// replayed against.
-    registries: Registries,
-    /// The live games' rooms, each with its broadcast group, loaded once per
-    /// game from its stored game.
+    /// The campaigns a campaign can be created of, and loaded as.
+    campaigns: Campaigns,
+    /// The campaigns' rooms, each with its broadcast group, loaded once per
+    /// campaign from its stored lobby or game, whose games are created, played
+    /// and replayed against the card and scenario registries.
     rooms: Rooms,
     /// Directory holding the built client bundle (`index.html`, JS, wasm),
     /// served as the router fallback.
@@ -80,21 +82,32 @@ impl FromRef<AppState> for Key {
 }
 
 impl AppState {
-    /// Build application state over a database pool and the registries its
-    /// games run against, serving the client bundle from the default dev
-    /// location (`crates/web/dist`, relative to the workspace root).
+    /// Build application state over a database pool, the registries its
+    /// games run against and the campaigns they are played in, serving the
+    /// client bundle from the default dev location (`crates/web/dist`,
+    /// relative to the workspace root).
     #[must_use]
-    pub fn new(db: SqlitePool, registries: Registries) -> Self {
-        Self::new_with_dist(db, registries, PathBuf::from(config::DEV_DIST_DIR))
+    pub fn new(db: SqlitePool, registries: Registries, campaigns: Campaigns) -> Self {
+        Self::new_with_dist(
+            db,
+            registries,
+            campaigns,
+            PathBuf::from(config::DEV_DIST_DIR),
+        )
     }
 
     /// Build application state with an explicit client-bundle directory.
     #[must_use]
-    pub fn new_with_dist(db: SqlitePool, registries: Registries, dist_dir: PathBuf) -> Self {
+    pub fn new_with_dist(
+        db: SqlitePool,
+        registries: Registries,
+        campaigns: Campaigns,
+        dist_dir: PathBuf,
+    ) -> Self {
         Self {
-            rooms: stored_games::rooms(db.clone(), registries),
+            rooms: stored_campaigns::rooms(db.clone(), registries, campaigns),
             db,
-            registries,
+            campaigns,
             dist_dir,
             dev_auth: false,
             identity_providers: Vec::new(),
@@ -172,6 +185,25 @@ pub const REGISTRIES: Registries = Registries {
     scenarios: &scenarios::REGISTRY,
 };
 
+/// The campaigns a server creates and loads, which the host passes in beside
+/// the registries, as [`AppState::new`] takes them. A stored campaign names
+/// one by its [`Campaign::id`].
+#[derive(Debug, Clone, Copy)]
+pub struct Campaigns(pub &'static [Campaign]);
+
+impl Campaigns {
+    /// The campaign whose id is `id`, if it is one of these.
+    #[must_use]
+    pub fn find(self, id: &str) -> Option<Campaign> {
+        self.0.iter().find(|campaign| campaign.id == id).copied()
+    }
+}
+
+/// The campaigns the production server creates and loads: Night of the
+/// Zealot. `main` hands them to [`AppState::new_with_dist`]; tests pass a
+/// list of their own, with a campaign of a mock scenario.
+pub const CAMPAIGNS: Campaigns = Campaigns(&[night_of_the_zealot::CAMPAIGN]);
+
 /// Build the application router with all routes and shared state.
 ///
 /// The JSON API, `/auth` and the WebSocket take precedence; everything else
@@ -187,18 +219,18 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/health", routing::get(health))
         .route(
-            "/games",
-            routing::post(lifecycle::create_game).get(lifecycle::list_games),
+            "/campaigns",
+            routing::post(lifecycle::create_campaign).get(lifecycle::list_campaigns),
         )
-        // A game's link is this path too: every method but DELETE falls back
-        // to the client, as an unrouted path does. Without it a `GET` of the
-        // link would be answered 405.
+        // A campaign's link is this path too: every method but DELETE falls
+        // back to the client, as an unrouted path does. Without it a `GET` of
+        // the link would be answered 405.
         .route(
-            "/games/{game_id}",
-            routing::delete(lifecycle::delete_game).fallback_service(static_files.clone()),
+            "/campaigns/{campaign_id}",
+            routing::delete(lifecycle::delete_campaign).fallback_service(static_files.clone()),
         )
         .nest("/auth", auth::router(&state))
-        .route("/ws/{game_id}", routing::get(ws::game_ws))
+        .route("/ws/{campaign_id}", routing::get(ws::campaign_ws))
         .fallback_service(static_files)
         .with_state(state)
 }

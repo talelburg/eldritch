@@ -3,8 +3,8 @@
 //! client's event log can show the opening draws / shuffles / weakness
 //! set-aside.
 //!
-//! This is the path the live client hits: `POST /games` creates and persists
-//! the session, then the websocket connection reloads it from the DB (the
+//! This is the path the live client hits: Start creates and persists the
+//! session, then the websocket connection reloads it from the DB (the
 //! in-memory created session is not held), so the events must come back from
 //! the reload, which starts the game again — not just live in memory.
 
@@ -17,13 +17,15 @@ use crate::common;
 #[tokio::test]
 async fn hello_carries_starts_batch_after_reload_from_db() {
     let pool = common::memory_pool().await;
-    // Create + persist a game (as `POST /games` does), then spin a server that
+    // Create + persist a game (as Start does), then spin a server that
     // serves it purely from the DB — proving the events come from the reload,
     // not a retained in-memory session.
-    common::create_game(&pool, "g-start-events").await;
+    let campaign = common::create_game(&pool, "g-start-events")
+        .await
+        .campaign_id;
     let addr = common::spawn_server(pool).await;
 
-    let mut c = common::connect(addr, "g-start-events").await;
+    let mut c = common::connect(addr, campaign.as_str()).await;
     match common::recv(&mut c).await {
         ServerMessage::Hello { log, .. } => {
             let [start] = log.as_slice() else {

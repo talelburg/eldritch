@@ -19,6 +19,7 @@ use leptos::prelude::*;
 use protocol::card_area::CardArea;
 use protocol::{AccountId, LogPosition};
 
+use crate::board_menu::ReassignControl;
 use crate::choice_row::ChoiceRow;
 use crate::drawn_card::{self, DrawnCard};
 use crate::store::{self, ClientState};
@@ -225,31 +226,34 @@ pub struct Waiting {
     /// ([`card::render_markup`]). `None` on the lead-waiting line, and while the
     /// prompt's text is suppressed.
     pub prompt: Option<String>,
-    /// The investigators the line offers to reassign, in seating order: for
-    /// the creator, each the prompt asks whose holder is offline. Empty for
-    /// every other account, and while every holder it waits on is online.
+    /// The investigators the line offers to reassign, in seating order: each
+    /// the prompt asks whose holder is offline and whom this account may
+    /// reassign ([`ClientState::reassignments`]), which with the holder
+    /// offline only the creator may. Empty while every holder it waits on is
+    /// online.
     pub reassign: Vec<InvestigatorId>,
 }
 
 impl Waiting {
     /// The line saying `who` and `prompt` about `asked`, the investigators it
     /// waits on in seating order, offering `state`'s account to reassign those
-    /// whose holder is offline when it is the creator.
+    /// whose holder is offline and whom it may reassign.
     fn new(
         state: &ClientState,
         who: String,
         prompt: Option<String>,
         asked: &[InvestigatorId],
     ) -> Self {
-        let reassign = if state.is_creator(state.creator) {
-            asked
-                .iter()
-                .copied()
-                .filter(|id| state.holder_offline(*id))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let reassignable: Vec<InvestigatorId> = state
+            .reassignments()
+            .into_iter()
+            .map(|(investigator, _)| investigator)
+            .collect();
+        let reassign = asked
+            .iter()
+            .copied()
+            .filter(|id| state.holder_offline(*id) && reassignable.contains(id))
+            .collect();
         Self {
             who,
             prompt,
@@ -334,26 +338,12 @@ fn waiting_view(class: &'static str, waiting: Waiting) -> AnyView {
     let controls = waiting
         .reassign
         .into_iter()
-        .map(reassign_control)
+        .map(|investigator| view! { <ReassignControl investigator=investigator/> })
         .collect_view();
     let prompt = waiting
         .prompt
         .map(|prompt| view! { ": " {card::render_markup(&prompt)} });
     view! { <div class=class role="status">{waiting.who}{prompt}{controls}</div> }.into_any()
-}
-
-/// The creator's *Reassign `<investigator>`* control, on wasm, where it can
-/// send.
-fn reassign_control(investigator: InvestigatorId) -> AnyView {
-    #[cfg(target_arch = "wasm32")]
-    {
-        view! { <crate::board_menu::ReassignControl investigator=investigator/> }.into_any()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = investigator;
-        ().into_any()
-    }
 }
 
 /// Where the live prompt goes for this client's account, and the tabs over the

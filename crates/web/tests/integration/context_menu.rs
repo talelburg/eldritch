@@ -3,7 +3,7 @@
 //! `ResolveInput(PickSingle)` and closes the menu; a closed menu renders nothing.
 #![cfg(target_arch = "wasm32")]
 
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::UnboundedReceiver;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, OptionId, OptionTarget};
 use game_core::state::investigator::InvestigatorId;
@@ -16,15 +16,14 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::interaction::ContextMenu;
 use web::store::ClientState;
-use web::transport::OutboundTx;
 use web_sys::{Element, HtmlElement, NodeList};
 
 use crate::common;
 
 /// Mount a `ContextMenu` with one `Location(10)`-anchored "Investigate"
-/// option, a store whose live prompt (asked of seat 1) offers it, an outbound
-/// channel, and the given initial `open` state. Returns the `open` signal and
-/// the receiver for submitted frames.
+/// option, a store whose live prompt (asked of seat 1) offers it, a
+/// recorder of what it sends, and the given initial `open` state. Returns the
+/// `open` signal and the receiver for submitted frames.
 async fn mount(
     open_initial: bool,
 ) -> (
@@ -43,8 +42,7 @@ async fn mount_labelled(
     UnboundedReceiver<ClientMessage>,
 ) {
     let open = RwSignal::new(if open_initial { Some((0, 0)) } else { None });
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let tx_for_mount: OutboundTx = tx;
+    let (recorder, rx) = common::recorder();
     let options =
         vec![ChoiceOption::new(OptionId(0), label).at(OptionTarget::Location(LocationId(10)))];
     let store = RwSignal::new(ClientState::default());
@@ -57,7 +55,7 @@ async fn mount_labelled(
     });
     mount_to_body(move || {
         provide_context(store);
-        provide_context::<OutboundTx>(tx_for_mount.clone());
+        recorder.provide();
         leptos::view! { <div class="tc-root"><ContextMenu options=options.clone() open=open/></div> }
     });
     task::tick().await;

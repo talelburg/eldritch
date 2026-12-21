@@ -1,6 +1,6 @@
 //! The production server runs on the real `scenarios` + `cards` registries.
 //!
-//! `POST /games` for The Gathering succeeds and real card codes
+//! `POST /campaigns` for Night of the Zealot succeeds and real card codes
 //! resolve. This module hands the server the *production* pairing,
 //! `server::REGISTRIES`, where the other test modules pass the mock pairing
 //! from `common`. It also sets a game up from every pick a lobby can seat:
@@ -11,8 +11,9 @@ use axum::http::{Request, StatusCode};
 use cards::decks::{self, WeaknessChoice};
 use cards::impls::dr_milan_christopher;
 use game_core::scenario::ScenarioId;
-use protocol::lobby::Start;
+use protocol::campaign_page::Start;
 use protocol::GameId;
+use scenarios::night_of_the_zealot;
 use scenarios::the_gathering::ID as GATHERING_SCENARIO_ID;
 use server::session::GameSession;
 use tower::ServiceExt as _;
@@ -43,17 +44,18 @@ fn the_production_registries_resolve_the_gathering_and_real_cards() {
 }
 
 #[tokio::test]
-async fn post_games_creates_the_gathering_against_the_production_registries() {
+async fn post_campaigns_creates_night_of_the_zealot_against_the_production_registries() {
     let pool = common::memory_pool().await;
     let (app, cookie) = common::signed_in_app(pool, server::REGISTRIES).await;
 
     let request = Request::builder()
         .method("POST")
-        .uri("/games")
+        .uri("/campaigns")
         .header("content-type", "application/json")
         .header("cookie", &cookie)
         .body(Body::from(format!(
-            r#"{{"scenario_id":"{GATHERING_SCENARIO_ID}"}}"#
+            r#"{{"campaign":"{}"}}"#,
+            night_of_the_zealot::CAMPAIGN.id
         )))
         .unwrap();
     let response = app.oneshot(request).await.unwrap();
@@ -61,7 +63,7 @@ async fn post_games_creates_the_gathering_against_the_production_registries() {
     assert_eq!(response.status(), StatusCode::CREATED);
 }
 
-/// Every pick a lobby's Start can seat seats a game of The Gathering: each of
+/// Every investigator Start can seat seats a game of The Gathering: each of
 /// the five default decks, in both weakness modes, ten games in all.
 #[tokio::test]
 async fn every_default_deck_seats_in_both_weakness_modes() {
@@ -74,7 +76,6 @@ async fn every_default_deck_seats_in_both_weakness_modes() {
             let created = GameSession::set_up(
                 server::REGISTRIES,
                 GameId::new(format!("g-{n}-{choice:?}")),
-                creator,
                 Start {
                     scenario_id: ScenarioId::new(GATHERING_SCENARIO_ID),
                     roster: roster.clone(),

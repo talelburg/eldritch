@@ -28,13 +28,49 @@ fn a_drop_otherwise_waits_as_reconnecting() {
         ConnStatus::Connecting,
         ConnStatus::Connected,
         ConnStatus::Reconnecting,
-        ConnStatus::Home,
-        ConnStatus::InLobby,
     ] {
         assert_eq!(
             current.retrying_after(SocketEnding::Disconnected),
             ConnStatus::Reconnecting,
             "from {current:?}"
         );
+    }
+}
+
+#[test]
+fn a_connection_that_failed_for_good_says_to_reload_everywhere_but_home() {
+    for screen in [Screen::Lobby, Screen::Board] {
+        let state = ClientState {
+            screen,
+            status: ConnStatus::Failed,
+            ..ClientState::default()
+        };
+        assert_eq!(
+            state.lock_banner(),
+            Some("Connection failed. Reload to try again."),
+            "on {screen:?}"
+        );
+    }
+    let home = ClientState {
+        screen: Screen::Home,
+        status: ConnStatus::Failed,
+        ..ClientState::default()
+    };
+    assert_eq!(
+        home.lock_banner(),
+        None,
+        "home is played over no connection"
+    );
+}
+
+#[test]
+fn a_screen_takes_input_only_while_it_is_up() {
+    for screen in [Screen::Home, Screen::Lobby] {
+        let state = ClientState {
+            screen,
+            status: ConnStatus::Connected,
+            ..ClientState::default()
+        };
+        assert!(state.locks(Screen::Board), "the board behind {screen:?}");
     }
 }

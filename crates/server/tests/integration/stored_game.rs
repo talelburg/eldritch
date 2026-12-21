@@ -20,8 +20,8 @@ use game_core::state::{
     CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, InvestigatorRecord, Owner,
 };
 use game_core::test_support;
+use protocol::campaign_page::Start;
 use protocol::event_log::{Answered, BatchHeader, MultiPick};
-use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;
 use protocol::GameId;
 use scenarios::the_gathering;
@@ -33,7 +33,7 @@ use crate::common;
 #[tokio::test]
 async fn a_played_game_resumes_at_the_same_state_and_outcome() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "played").await;
+    let mut session = common::create_game(&pool, "played").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session
@@ -116,20 +116,22 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
         picked(roland_banks::CODE, WeaknessChoice::Fixed),
         picked(daisy_walker::CODE, WeaknessChoice::Random),
     ];
+    let start = Start {
+        scenario_id: ScenarioId::new(the_gathering::ID),
+        assignment: common::assign_all(creator, &roster),
+        roster,
+        lead: 0,
+    };
     let new_game = GameSession::set_up(
         server::REGISTRIES,
         GameId::new("campaign"),
-        creator,
-        Start {
-            scenario_id: ScenarioId::new(the_gathering::ID),
-            assignment: common::assign_all(creator, &roster),
-            roster,
-            lead: 0,
-        },
+        start.clone(),
         record.clone(),
     )
     .expect("the game is set up");
-    let session = common::store_game(&pool, new_game).await;
+    let session = common::store_game(&pool, creator, &start, new_game)
+        .await
+        .session;
 
     let loaded = GameSession::load(pool.clone(), server::REGISTRIES, &GameId::new("campaign"))
         .await
@@ -161,7 +163,7 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
 #[tokio::test]
 async fn no_stored_column_holds_serialized_engine_state() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "inputs-only").await;
+    let mut session = common::create_game(&pool, "inputs-only").await.session;
     common::keep_hand(&pool, &mut session).await;
 
     for (table, select) in [
@@ -190,7 +192,7 @@ async fn no_stored_column_holds_serialized_engine_state() {
 #[tokio::test]
 async fn each_logged_action_records_when_it_was_applied() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "timed").await;
+    let mut session = common::create_game(&pool, "timed").await.session;
     let before = unix_millis();
     common::keep_hand(&pool, &mut session).await;
     let after = unix_millis();
@@ -209,7 +211,7 @@ async fn each_logged_action_records_when_it_was_applied() {
 #[tokio::test]
 async fn a_game_whose_scenario_is_gone_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "unregistered").await;
+    let mut session = common::create_game(&pool, "unregistered").await.session;
     common::keep_hand(&pool, &mut session).await;
     // As if a PR had removed the game's scenario from the registry.
     sqlx::query(
@@ -237,7 +239,7 @@ async fn a_game_stored_in_another_format_version_is_a_version_error() {
     // before the creation inputs were stored as one value.
     for version in [0_i64, 1, 2, 3, 99] {
         let pool = common::memory_pool().await;
-        let mut session = common::create_game(&pool, "versioned").await;
+        let mut session = common::create_game(&pool, "versioned").await.session;
         common::keep_hand(&pool, &mut session).await;
         common::set_format_version(&pool, "versioned", version).await;
 
@@ -261,27 +263,32 @@ async fn a_current_game_whose_inputs_dont_parse_is_a_corrupt_row_not_unresumable
     assert!(matches!(loaded, Err(SessionError::Serde(_))));
 }
 
-/// Nothing falls back to the creator holding everyone (ADR 0024).
+/// The campaign's investigator is the one place its holder is stored, so a
+/// game seating one its campaign lacks is a corrupt row: nobody would answer
+/// for it, and nothing falls back to the creator.
 #[tokio::test]
-async fn a_stored_game_with_no_assignment_is_unresumable() {
+async fn a_game_seating_an_investigator_its_campaign_lacks_is_a_corrupt_row() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "no-assignment").await;
-    sqlx::query("DELETE FROM game_assignments WHERE game_id = ?")
-        .bind("no-assignment")
+    let campaign = common::create_game(&pool, "unheld").await.campaign_id;
+    sqlx::query("DELETE FROM campaign_investigators WHERE campaign_id = ?")
+        .bind(campaign.as_str())
         .execute(&pool)
         .await
-        .unwrap();
+        .expect("delete the campaign's investigator");
 
-    let reason = expect_unresumable(&pool, "no-assignment").await;
+    let loaded = GameSession::load(pool, common::REGISTRIES, &GameId::new("unheld")).await;
 
-    assert_eq!(reason, UnresumableReason::NoAssignment);
-    assert_eq!(common::stored_rows(&pool, "no-assignment").await, (1, 0));
+    assert!(
+        matches!(&loaded, Err(SessionError::NoHolder(code)) if code.as_str() == test_support::TEST_INV),
+        "{:?}",
+        loaded.err()
+    );
 }
 
 #[tokio::test]
 async fn a_logged_pick_finds_its_option_by_label_not_by_id() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "reordered").await;
+    let mut session = common::create_game(&pool, "reordered").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     let gain = turn_option(&session, "Gain resource");
@@ -350,23 +357,25 @@ async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
             test_support::roster_entry(roland_banks::CODE, vec![evidence::CODE, evidence::CODE])
                 .into(),
         ];
+    let start = Start {
+        scenario_id: ScenarioId::new(common::TEST_SCENARIO_ID),
+        assignment: common::assign_all(creator, &roster),
+        roster,
+        lead: 0,
+    };
     let new_game = GameSession::set_up(
         registries,
         GameId::new("evidence"),
-        creator,
-        Start {
-            scenario_id: ScenarioId::new(common::TEST_SCENARIO_ID),
-            assignment: common::assign_all(creator, &roster),
-            roster,
-            lead: 0,
-        },
+        start.clone(),
         CampaignRecord::new(
             Difficulty::Standard,
             ChaosBag::new([ChaosToken::Numeric(0)]),
         ),
     )
     .expect("the game is set up");
-    let mut session = common::store_game(&pool, new_game).await;
+    let mut session = common::store_game(&pool, creator, &start, new_game)
+        .await
+        .session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
 
@@ -409,7 +418,7 @@ async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
 #[tokio::test]
 async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "renamed").await;
+    let mut session = common::create_game(&pool, "renamed").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session
@@ -448,7 +457,7 @@ async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
 #[tokio::test]
 async fn an_answer_to_a_changed_prompt_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "reprompted").await;
+    let mut session = common::create_game(&pool, "reprompted").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session
@@ -488,7 +497,7 @@ async fn an_answer_to_a_changed_prompt_is_unresumable() {
 #[tokio::test]
 async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "misattributed").await;
+    let mut session = common::create_game(&pool, "misattributed").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session
@@ -527,7 +536,7 @@ async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumab
 #[tokio::test]
 async fn an_action_that_now_draws_differently_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "redrawn").await;
+    let mut session = common::create_game(&pool, "redrawn").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session

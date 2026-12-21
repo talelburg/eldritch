@@ -8,31 +8,20 @@
 
 use leptos::prelude::*;
 
-use crate::store::{self, ConnStatus};
+use crate::store::{self, ConnStatus, Screen};
 #[cfg(target_arch = "wasm32")]
 use crate::transport;
 
-/// A horizontal status strip (status · rejection · New game) for the app header.
+/// A horizontal status strip (status · rejection · New campaign) for the app
+/// header.
 #[component]
 pub fn StatusBarView() -> impl IntoView {
     let store = store::use_store();
-    let conn = Memo::new(move |_| store.with(|s| s.status.clone()));
+    let status = Memo::new(move |_| store.with(|s| status_word(s.screen, &s.status)));
     let last_rejection = Memo::new(move |_| store.with(|s| s.last_rejection.clone()));
     let signed_in_as =
         Memo::new(move |_| store.with(|s| s.account.as_ref().map(|a| a.display_name.clone())));
 
-    let status = move || match conn.get() {
-        ConnStatus::Connecting => "connecting",
-        ConnStatus::Connected => "connected",
-        ConnStatus::Reconnecting => "reconnecting",
-        ConnStatus::Restarting => "server restarting",
-        ConnStatus::Failed => "failed",
-        ConnStatus::Home => "no game",
-        ConnStatus::InLobby => "in lobby",
-        ConnStatus::VersionMismatch => "version mismatch — restart the server and reload",
-        ConnStatus::SignedOut(_) => "signed out",
-        ConnStatus::Unresumable => "unresumable game",
-    };
     let rejection = move || last_rejection.get().unwrap_or_default();
     let account = move || {
         signed_in_as.get().map(|display_name| {
@@ -55,9 +44,9 @@ pub fn StatusBarView() -> impl IntoView {
                     view! {
                         <button
                             class="new-game"
-                            on:click=move |_| transport::new_game(store)
+                            on:click=move |_| transport::new_campaign(store)
                         >
-                            "New game"
+                            "New campaign"
                         </button>
                     }
                     .into_any()
@@ -69,6 +58,28 @@ pub fn StatusBarView() -> impl IntoView {
             }
             {account}
         </div>
+    }
+}
+
+/// What the status line says: the connection's word, except while it has
+/// nothing to say of its own. The lobby and the campaign page say where a live
+/// connection is, and
+/// the home page, which never connects, says there is no game.
+fn status_word(screen: Screen, status: &ConnStatus) -> &'static str {
+    match (status, screen) {
+        (ConnStatus::Connecting, Screen::Home) => "no game",
+        (ConnStatus::Connecting, Screen::Lobby | Screen::CampaignPage | Screen::Board) => {
+            "connecting"
+        }
+        (ConnStatus::Connected, Screen::Lobby) => "in lobby",
+        (ConnStatus::Connected, Screen::CampaignPage) => "between scenarios",
+        (ConnStatus::Connected, Screen::Home | Screen::Board) => "connected",
+        (ConnStatus::Reconnecting, _) => "reconnecting",
+        (ConnStatus::Restarting, _) => "server restarting",
+        (ConnStatus::Failed, _) => "failed",
+        (ConnStatus::VersionMismatch, _) => "version mismatch — restart the server and reload",
+        (ConnStatus::SignedOut(_), _) => "signed out",
+        (ConnStatus::Unresumable, _) => "unresumable game",
     }
 }
 

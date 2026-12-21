@@ -66,11 +66,7 @@ pub fn InvestigatorCardView(
     view! {
         <div class="card-slot" class:actionable={actionable} {..hover.handlers()}>
             {card::dealt_image_with_popover(code, badges, tile, instance, deal, hover)}
-            {
-                // wasm-only Activate/Trigger trigger + menu (web_sys / OutboundTx).
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </div>
     }
 }

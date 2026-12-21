@@ -22,10 +22,12 @@ use game_core::engine::{EngineOutcome, Registries, SetupCx};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{CampaignRecord, InvestigatorId};
 use game_core::test_support;
-use protocol::lobby::Start;
-use protocol::{AccountId, Assignment, ClientMessage, GameId, ServerMessage};
+use protocol::campaign_page::Start;
+use protocol::membership::Membership;
+use protocol::{AccountId, Assignment, CampaignId, ClientMessage, GameId, ServerMessage};
 use reqwest::redirect::Policy;
 use reqwest::{Client as HttpClient, RequestBuilder, Response};
+use scenarios::campaign::Campaign;
 use scenarios::night_of_the_zealot;
 use serde::Serialize;
 use server::accounts::{self, AccountsError};
@@ -35,7 +37,7 @@ use server::auth::provider::{
 };
 use server::db::MIGRATOR;
 use server::session::{ApplyError, GameSession, NewGame};
-use server::AppState;
+use server::{AppState, Campaigns};
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::SqlitePool;
 use tokio::net::{TcpListener, TcpStream};
@@ -101,6 +103,20 @@ pub(crate) const REGISTRIES: Registries = Registries {
     scenarios: &ScenarioRegistry { module_for },
 };
 
+/// A campaign of the mock scenario alone: every game a test stores directly is
+/// under one, and a test creates one over HTTP by its id. Its bag is Night of
+/// the Zealot's, so its record is a new Standard campaign's.
+pub(crate) const TEST_CAMPAIGN: Campaign = Campaign {
+    id: "test-campaign",
+    name: "Test Campaign",
+    standard_chaos_bag: night_of_the_zealot::CAMPAIGN.standard_chaos_bag,
+    next_scenario: |_, _| Some(ScenarioId::new(TEST_SCENARIO_ID)),
+};
+
+/// The campaigns every test server serves: [`TEST_CAMPAIGN`], and Night of
+/// the Zealot for a test that plays The Gathering.
+pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[TEST_CAMPAIGN, night_of_the_zealot::CAMPAIGN]);
+
 /// A one-investigator roster using the synthetic `TEST_INV` code.
 pub(crate) fn roster() -> Vec<PickedDeck> {
     vec![test_support::roster_entry(test_support::TEST_INV, vec![]).into()]
@@ -122,49 +138,125 @@ pub(crate) fn solo_start(account: AccountId) -> Start {
     }
 }
 
-/// The campaign record the lobby's Start passes: a new Standard campaign's.
+/// The campaign record a first Start passes: a new Standard campaign's.
 pub(crate) fn new_record() -> CampaignRecord {
-    night_of_the_zealot::CAMPAIGN.new_standard_record()
+    TEST_CAMPAIGN.new_standard_record()
+}
+
+/// A game a test stored as the current game of a campaign of its own.
+pub(crate) struct Started {
+    /// The campaign's id: its link, its room's and its socket's.
+    pub(crate) campaign_id: CampaignId,
+    /// The game's live session, at the mulligan prompt.
+    pub(crate) session: GameSession,
+}
+
+/// The id [`store_game`] gives the campaign of the game `game_id`: never the
+/// game's own id string, since a campaign id is not a game id (ADR 0026), so
+/// server code that reads one for the other fails its test.
+fn campaign_of(game_id: &str) -> CampaignId {
+    CampaignId::new(format!("c-{game_id}"))
 }
 
 /// Create a game of the mock scenario with [`roster`], led by its one
-/// investigator, created by the [`TEST_ACCOUNT`], who holds it, and return
-/// the live session at the mulligan prompt.
-pub(crate) async fn create_game(pool: &SqlitePool, game_id: &str) -> GameSession {
+/// investigator, created by the [`TEST_ACCOUNT`], who holds it, as the current
+/// game of a campaign of its own, and return both at the mulligan prompt.
+pub(crate) async fn create_game(pool: &SqlitePool, game_id: &str) -> Started {
     let creator = test_account(pool).await;
     start_game(pool, REGISTRIES, game_id, creator, solo_start(creator)).await
 }
 
-/// Seat `start` against `registries` as a game `creator` created, store it in
-/// a transaction of its own, and return the live session at the mulligan
-/// prompt: what the lobby's Start does, without a lobby to delete.
+/// Seat `start` against `registries` as a game of a campaign `creator`
+/// created, store it in a transaction of its own, and return it and its
+/// campaign at the mulligan prompt: what the campaign page's Start does,
+/// without a campaign page.
 pub(crate) async fn start_game(
     pool: &SqlitePool,
     registries: Registries,
     game_id: &str,
     creator: AccountId,
     start: Start,
-) -> GameSession {
+) -> Started {
     let new_game = GameSession::set_up(
         registries,
         GameId::new(game_id),
-        creator,
-        start,
+        start.clone(),
         new_record(),
     )
     .unwrap_or_else(|error| panic!("set up {game_id}: {error}"));
-    store_game(pool, new_game).await
+    store_game(pool, creator, &start, new_game).await
 }
 
-/// Store `new_game` in a transaction of its own, and return its live session
-/// at the mulligan prompt.
-pub(crate) async fn store_game(pool: &SqlitePool, new_game: NewGame) -> GameSession {
+/// Store `new_game`, set up from `start`, as the current game of a
+/// [`TEST_CAMPAIGN`] `creator` created, in a transaction of its own, and return
+/// it and its campaign at the mulligan prompt. The campaign's id is
+/// [`campaign_of`] the game's, and its investigators are `start`'s, in its
+/// seating order, each held as `start`'s assignment says.
+pub(crate) async fn store_game(
+    pool: &SqlitePool,
+    creator: AccountId,
+    start: &Start,
+    new_game: NewGame,
+) -> Started {
+    let game_id = new_game.game_id().as_str();
+    let campaign_id = campaign_of(game_id);
     let mut tx = pool.begin().await.expect("begin a transaction");
-    new_game.store(&mut tx).await.expect("store the game");
+    sqlx::query(
+        "INSERT INTO campaigns (campaign_id, campaign, creator, created_at) VALUES (?, ?, ?, 0)",
+    )
+    .bind(campaign_id.as_str())
+    .bind(TEST_CAMPAIGN.id)
+    .bind(creator.0)
+    .execute(&mut *tx)
+    .await
+    .expect("store the campaign");
+    assert_eq!(
+        start.assignment.iter().count(),
+        start.roster.len(),
+        "store_game: {game_id}'s Start gives every investigator a holder"
+    );
+    // The assignment lists its investigators in seating order, as the roster
+    // does.
+    for ((entry, (_, holder)), position) in start
+        .roster
+        .iter()
+        .zip(start.assignment.iter())
+        .zip(0_i64..)
+    {
+        sqlx::query(
+            "INSERT INTO campaign_investigators (campaign_id, investigator, holder, position) \
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(campaign_id.as_str())
+        .bind(entry.investigator.as_str())
+        .bind(holder.0)
+        .bind(position)
+        .execute(&mut *tx)
+        .await
+        .expect("store the campaign's investigator");
+    }
+    new_game
+        .store(&mut tx, &campaign_id)
+        .await
+        .expect("store the game");
+    sqlx::query("UPDATE campaigns SET current_game = ? WHERE campaign_id = ?")
+        .bind(game_id)
+        .bind(campaign_id.as_str())
+        .execute(&mut *tx)
+        .await
+        .expect("make it the campaign's current game");
     tx.commit().await.expect("commit the game");
     // Stored without a lobby, so no member row either: the first account to
     // open its link joins it.
-    new_game.into_session(pool.clone(), Vec::new())
+    let session = new_game.into_session(
+        pool.clone(),
+        campaign_id.clone(),
+        Membership::new(creator, Vec::new()),
+    );
+    Started {
+        campaign_id,
+        session,
+    }
 }
 
 /// Answer `session`'s live prompt with `response`, as the [`TEST_ACCOUNT`] for
@@ -209,6 +301,18 @@ pub(crate) async fn stored_inputs(pool: &SqlitePool, game_id: &str) -> CreationI
         .await
         .expect("the game is stored");
     serde_json::from_str(&inputs).expect("the stored inputs parse")
+}
+
+/// The id of the campaign `campaign_id`'s current game, for a test that reads
+/// the game Start created back as a restart would; `None` in its lobby.
+pub(crate) async fn current_game(pool: &SqlitePool, campaign_id: &str) -> Option<GameId> {
+    let (current_game,): (Option<String>,) =
+        sqlx::query_as("SELECT current_game FROM campaigns WHERE campaign_id = ?")
+            .bind(campaign_id)
+            .fetch_one(pool)
+            .await
+            .expect("the campaign is stored");
+    current_game.map(GameId::new)
 }
 
 /// Replace the stored creation inputs of `game_id` with `inputs`: how a test
@@ -317,10 +421,10 @@ pub(crate) async fn add_account(pool: &SqlitePool, name: &str) -> AccountId {
     }
 }
 
-/// The server's router over `pool` and `registries`, with the dev sign-in
-/// `dev_auth` on or off.
+/// The server's router over `pool`, `registries` and the test [`CAMPAIGNS`],
+/// with the dev sign-in `dev_auth` on or off.
 pub(crate) fn dev_auth_app(pool: SqlitePool, registries: Registries, dev_auth: bool) -> Router {
-    server::app(AppState::new(pool, registries).with_dev_auth(dev_auth))
+    server::app(AppState::new(pool, registries, CAMPAIGNS).with_dev_auth(dev_auth))
 }
 
 /// Serve [`dev_auth_app`] over `pool` and the mock [`REGISTRIES`] on an
@@ -364,7 +468,7 @@ pub(crate) async fn spawn_server_with(
     configure: impl FnOnce(AppState) -> AppState,
 ) -> SocketAddr {
     test_account(&pool).await;
-    let state = AppState::new(pool, REGISTRIES).with_dev_auth(true);
+    let state = AppState::new(pool, REGISTRIES, CAMPAIGNS).with_dev_auth(true);
     serve(server::app(configure(state))).await
 }
 
@@ -538,7 +642,7 @@ impl IdentityProvider for FakeProvider {
 pub(crate) fn provider_app(pool: SqlitePool, provider: FakeProvider, dev_auth: bool) -> Router {
     let origin = Url::parse(FAKE_ORIGIN).expect("a URL");
     server::app(
-        AppState::new(pool, REGISTRIES)
+        AppState::new(pool, REGISTRIES, CAMPAIGNS)
             .with_dev_auth(dev_auth)
             .with_identity_providers(&origin, vec![Arc::new(provider)]),
     )
@@ -655,7 +759,7 @@ pub(crate) async fn sign_in_over_http(addr: SocketAddr, name: &str) -> String {
     sign_in_through(OverHttp(addr), name).await
 }
 
-/// Serve the router for a `POST /games` test: the dev sign-in on and the
+/// Serve the router for a `POST /campaigns` test: the dev sign-in on and the
 /// [`TEST_ACCOUNT`] signed in. Returns the router and the session cookie.
 pub(crate) async fn signed_in_app(pool: SqlitePool, registries: Registries) -> (Router, String) {
     test_account(&pool).await;

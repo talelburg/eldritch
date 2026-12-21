@@ -1,7 +1,9 @@
-//! Start: the creator seats the picks, and every connected member moves to
-//! the board, each account answering only for its own investigators.
+//! Start: from the campaign page, the creator seats the investigators, and
+//! every connected member moves to the board, each account answering only for
+//! its own investigators.
 //!
-//! These lobbies are of The Gathering, served the production registries, so
+//! These campaigns are of Night of the Zealot, whose first scenario is The
+//! Gathering, served the production registries, so
 //! Start seats real investigators with their default decks.
 
 use card_dsl::card_data::CardCode;
@@ -13,14 +15,15 @@ use cards::impls::{
 use game_core::card_registry::{CardRegistry, MetadataSource};
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
+use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::lobby::{Direction, LobbyRefusal, Member};
-use protocol::{AccountId, Assignment, ClientMessage, GameId, Refusal, ServerMessage};
+use protocol::{AccountId, Assignment, ClientMessage, Refusal, ServerMessage};
 use server::session::GameSession;
 
 use super::{
-    assert_still_open, daisy_roland_agnes, keep_opening_hand, move_in_seating, recv_hello,
-    recv_lobby, recv_refusal, set_lead, started_by_tal_and_sam, take, take_seen_by_both,
-    tal_and_sam_at_the_gathering, JO,
+    assert_still_open, begin_seen_by_both, daisy_roland_agnes, keep_opening_hand, move_in_seating,
+    recv_hello, recv_lobby, recv_page, recv_page_refusal, recv_refusal, set_lead,
+    started_by_tal_and_sam, take, take_seen_by_both, tal_and_sam_at_the_gathering, TwoMembers, JO,
 };
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
 
@@ -64,28 +67,30 @@ async fn only_the_creator_may_start() {
         &daisy_walker::CODE,
     )
     .await;
+    begin_seen_by_both(&mut members).await;
 
     common::send(&mut members.sam_ws, &ClientMessage::Start).await;
 
     assert_eq!(
-        recv_refusal(&mut members.sam_ws).await,
-        LobbyRefusal::NotCreator
+        recv_page_refusal(&mut members.sam_ws).await,
+        CampaignPageRefusal::NotCreator
     );
 }
 
 /// Tal reorders the seating and moves the lead before Start, so the roster
 /// order, the lead and the assignment are each ones a command rewrote.
 #[tokio::test]
-async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
+async fn start_moves_every_member_to_the_board_seated_as_the_campaign_page_was() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     daisy_roland_agnes(&mut members).await;
+    begin_seen_by_both(&mut members).await;
     // Daisy, Roland, Agnes becomes Roland, Daisy, Agnes, with Agnes leading.
     move_in_seating(&mut members.tal_ws, &daisy_walker::CODE, Direction::Later).await;
-    let _ = recv_lobby(&mut members.tal_ws).await;
-    let _ = recv_lobby(&mut members.sam_ws).await;
+    let _ = recv_page(&mut members.tal_ws).await;
+    let _ = recv_page(&mut members.sam_ws).await;
     set_lead(&mut members.tal_ws, &agnes_baker::CODE).await;
-    let _ = recv_lobby(&mut members.tal_ws).await;
-    let _ = recv_lobby(&mut members.sam_ws).await;
+    let _ = recv_page(&mut members.tal_ws).await;
+    let _ = recv_page(&mut members.sam_ws).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
 
@@ -104,14 +109,13 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
     );
 
     // What was stored, read back as a restart would.
-    let stored = GameSession::load(
-        members.pool.clone(),
-        server::REGISTRIES,
-        &GameId::new(&members.game_id),
-    )
-    .await
-    .expect("the started game loads")
-    .expect("Start stored the game under the lobby's id");
+    let game_id = common::current_game(&members.pool, &members.campaign_id)
+        .await
+        .expect("Start made a current game");
+    let stored = GameSession::load(members.pool.clone(), server::REGISTRIES, &game_id)
+        .await
+        .expect("the started game loads")
+        .expect("Start stored the game under its own id");
     let state = stored.live().state();
     let names: Vec<&str> = state
         .seating
@@ -121,7 +125,7 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
     assert_eq!(names, ["Roland Banks", "Daisy Walker", "Agnes Baker"]);
     assert_eq!(state.lead, Some(InvestigatorId(3)), "Agnes leads");
     assert_eq!(stored.live().assignment(), &seated);
-    let inputs = common::stored_inputs(&members.pool, &members.game_id).await;
+    let inputs = common::stored_inputs(&members.pool, game_id.as_str()).await;
     let investigators: Vec<CardCode> = inputs
         .roster
         .iter()
@@ -134,12 +138,9 @@ async fn start_moves_every_member_to_the_board_seated_as_the_lobby_was() {
     );
     assert_eq!(inputs.lead, 2, "the stored lead indexes Agnes");
 
-    // The roster is frozen.
+    // The investigators are fixed.
     take(&mut members.sam_ws, &wendy_adams::CODE).await;
-    assert_eq!(
-        recv_refusal(&mut members.sam_ws).await,
-        LobbyRefusal::Started
-    );
+    assert_eq!(recv_refusal(&mut members.sam_ws).await, LobbyRefusal::Begun);
 }
 
 /// Roland holds the pool's one Silver Twilight Acolyte 01102 as his fixed
@@ -159,11 +160,16 @@ async fn a_drawn_weakness_is_stored_as_a_card_of_the_deck_and_a_reload_keeps_it(
     )
     .await;
     let _ = recv_lobby(&mut members.tal_ws).await;
+    let _ = recv_lobby(&mut members.sam_ws).await;
+    begin_seen_by_both(&mut members).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_hello(&mut members.tal_ws).await;
 
-    let roster = common::stored_inputs(&members.pool, &members.game_id)
+    let game_id = common::current_game(&members.pool, &members.campaign_id)
+        .await
+        .expect("Start made a current game");
+    let roster = common::stored_inputs(&members.pool, game_id.as_str())
         .await
         .roster;
     let copies = |seat: usize, code: CardCode| {
@@ -187,20 +193,20 @@ async fn a_drawn_weakness_is_stored_as_a_card_of_the_deck_and_a_reload_keeps_it(
     );
 
     // With the pool emptied, a reload that drew again would fail.
-    GameSession::load(
-        members.pool.clone(),
-        no_random_weakness(),
-        &GameId::new(&members.game_id),
-    )
-    .await
-    .expect("the started game loads")
-    .expect("Start stored the game");
+    let game_id = common::current_game(&members.pool, &members.campaign_id)
+        .await
+        .expect("Start made a current game");
+    GameSession::load(members.pool.clone(), no_random_weakness(), &game_id)
+        .await
+        .expect("the started game loads")
+        .expect("Start stored the game");
 }
 
 #[tokio::test]
 async fn after_start_sam_answers_for_daisy_and_is_refused_for_roland() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     daisy_roland_agnes(&mut members).await;
+    begin_seen_by_both(&mut members).await;
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_hello(&mut members.tal_ws).await;
     let _ = recv_hello(&mut members.sam_ws).await;
@@ -221,7 +227,7 @@ async fn after_start_sam_answers_for_daisy_and_is_refused_for_roland() {
 }
 
 #[tokio::test]
-async fn a_start_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_is_unchanged() {
+async fn a_start_the_weakness_pool_is_too_small_for_is_refused_and_the_page_is_unchanged() {
     let mut members = tal_and_sam_at_the_gathering(no_random_weakness()).await;
     daisy_roland_agnes(&mut members).await;
     common::send(
@@ -233,39 +239,33 @@ async fn a_start_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_is_
     )
     .await;
     let _ = recv_lobby(&mut members.tal_ws).await;
-    let (_, before, _) = recv_lobby(&mut members.sam_ws).await;
+    let _ = recv_lobby(&mut members.sam_ws).await;
+    let before = begin_seen_by_both(&mut members).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
 
-    match recv_refusal(&mut members.tal_ws).await {
-        LobbyRefusal::Seating(reason) => {
+    match recv_page_refusal(&mut members.tal_ws).await {
+        CampaignPageRefusal::Seating(reason) => {
             assert!(reason.contains("weakness pool"), "{reason}");
         }
         other => panic!("expected a Seating refusal, got {other:?}"),
     }
     assert!(
-        GameSession::load(
-            members.pool.clone(),
-            no_random_weakness(),
-            &GameId::new(&members.game_id)
-        )
-        .await
-        .expect("a load runs")
-        .is_none(),
+        common::current_game(&members.pool, &members.campaign_id)
+            .await
+            .is_none(),
         "no game was stored"
     );
 
-    // The lobby is still there, as it was: a give-up changes it from there.
-    common::send(
-        &mut members.tal_ws,
-        &ClientMessage::GiveUp {
-            investigator: agnes_baker::CODE,
-        },
-    )
-    .await;
-    let (_, after, _) = recv_lobby(&mut members.sam_ws).await;
-    assert_eq!(after.picks, before.picks[..2]);
-    assert_eq!(after.lead, before.lead);
+    assert_page_unchanged(&mut members, &before).await;
+}
+
+/// The campaign page is still there, as `before`: starring its lead again
+/// sends it unchanged.
+async fn assert_page_unchanged(members: &mut TwoMembers, before: &CampaignPageView) {
+    set_lead(&mut members.tal_ws, &before.lead).await;
+    let (_, after, _) = recv_page(&mut members.sam_ws).await;
+    assert_eq!(&after, before);
 }
 
 /// The next frame on `ws`, which must be a `Hello`: the creator it names and
@@ -291,6 +291,7 @@ fn display_names(members: &[Member]) -> Vec<String> {
 async fn hello_names_the_creator_and_every_member_and_still_does_after_a_restart() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     daisy_roland_agnes(&mut members).await;
+    begin_seen_by_both(&mut members).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
 
@@ -303,16 +304,16 @@ async fn hello_names_the_creator_and_every_member_and_still_does_after_a_restart
 
     // A second server on the same database loads the game from its rows.
     let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
-    let mut sam_ws = common::connect_as(restarted, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_ws = common::connect_as(restarted, &members.campaign_id, OTHER_ACCOUNT).await;
     assert_eq!(recv_hello_members(&mut sam_ws).await, both);
 }
 
 #[tokio::test]
-async fn opening_a_started_games_link_sends_members_naming_the_newcomer_to_every_connection() {
+async fn opening_a_started_campaigns_link_sends_members_naming_the_newcomer_to_every_connection() {
     let mut members = started_by_tal_and_sam().await;
     common::add_account(&members.pool, JO).await;
 
-    let mut jo_ws = common::connect_as(members.addr, &members.game_id, JO).await;
+    let mut jo_ws = common::connect_as(members.addr, &members.campaign_id, JO).await;
 
     let all_three = vec![
         TEST_ACCOUNT.to_string(),
@@ -332,10 +333,10 @@ async fn opening_a_started_games_link_sends_members_naming_the_newcomer_to_every
 }
 
 #[tokio::test]
-async fn opening_a_started_games_link_again_as_a_member_sends_no_members() {
+async fn opening_a_started_campaigns_link_again_as_a_member_sends_no_members() {
     let mut members = started_by_tal_and_sam().await;
 
-    let mut sam_again = common::connect_as(members.addr, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_again = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
     let _ = recv_hello(&mut sam_again).await;
     // Daisy leads, so her mulligan is the one the game awaits. Its Applied is
     // broadcast after anything the second socket's attach broadcast.
@@ -348,39 +349,25 @@ async fn opening_a_started_games_link_again_as_a_member_sends_no_members() {
 }
 
 #[tokio::test]
-async fn a_start_that_panics_is_refused_and_the_lobby_is_unchanged() {
+async fn a_start_that_panics_is_refused_and_the_page_is_unchanged() {
     let mut members = tal_and_sam_at_the_gathering(SEATING_PANICS).await;
-    let before = daisy_roland_agnes(&mut members).await;
+    daisy_roland_agnes(&mut members).await;
+    let before = begin_seen_by_both(&mut members).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
 
     assert_eq!(
-        recv_refusal(&mut members.tal_ws).await,
-        LobbyRefusal::Failed
+        recv_page_refusal(&mut members.tal_ws).await,
+        CampaignPageRefusal::Failed
     );
     // Tal's socket survived the panic.
     assert_still_open(&mut members.tal_ws).await;
     assert!(
-        GameSession::load(
-            members.pool.clone(),
-            server::REGISTRIES,
-            &GameId::new(&members.game_id)
-        )
-        .await
-        .expect("a load runs")
-        .is_none(),
+        common::current_game(&members.pool, &members.campaign_id)
+            .await
+            .is_none(),
         "no game was stored"
     );
 
-    // The lobby is still there, as it was: a give-up changes it from there.
-    common::send(
-        &mut members.tal_ws,
-        &ClientMessage::GiveUp {
-            investigator: agnes_baker::CODE,
-        },
-    )
-    .await;
-    let (_, after, _) = recv_lobby(&mut members.sam_ws).await;
-    assert_eq!(after.picks, before.picks[..2]);
-    assert_eq!(after.lead, before.lead);
+    assert_page_unchanged(&mut members, &before).await;
 }

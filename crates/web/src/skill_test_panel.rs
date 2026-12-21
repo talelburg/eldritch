@@ -32,7 +32,6 @@ use game_core::state::{
 use leptos::prelude::*;
 
 use crate::card::{self, CommittedCardView, PicturedCard};
-#[cfg(target_arch = "wasm32")]
 use crate::controls;
 use crate::drag::Drag;
 use crate::glyph::{self, Glyph};
@@ -699,14 +698,7 @@ fn ResultBox(
             view! {
                 <button
                     class="stp-confirm"
-                    on:click={
-                        #[cfg(target_arch = "wasm32")]
-                        {
-                            move |_| controls::submit(InputResponse::Confirm)
-                        }
-                        #[cfg(not(target_arch = "wasm32"))]
-                        { |_| () }
-                    }
+                    on:click=move |_| controls::submit(InputResponse::Confirm)
                 >
                     "Confirm"
                 </button>

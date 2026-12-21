@@ -1,5 +1,5 @@
-//! The start strip (wasm-only): the one-off strip a member present at Start
-//! sees above the board, naming the roster Start froze and its ★ lead.
+//! The start strip: the one-off strip a member present at Start sees above the
+//! board, naming the roster Start froze and its ★ lead.
 
 use leptos::prelude::*;
 

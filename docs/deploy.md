@@ -368,7 +368,7 @@ Run on setup day, and as the acceptance of #1227. It starts a second server on p
     DATABASE_URL=sqlite:///srv/eldritch/backups/drill.db /srv/eldritch/current/server
   ```
 
-- [ ] From WSL, run `ssh -L 8001:127.0.0.1:8001 eldritch` and resume a game that existed before the backup. A game's address is `/games/<game_id>`: take an id from `sudo -u eldritch sqlite3 /srv/eldritch/backups/drill.db "SELECT game_id FROM games"` and open `http://localhost:8001/games/<game_id>`. After a real restore at the domain, players' links still name their games.
+- [ ] From WSL, run `ssh -L 8001:127.0.0.1:8001 eldritch` and resume a campaign that existed before the backup. A campaign's address is `/campaigns/<campaign_id>`: take an id from `sudo -u eldritch sqlite3 /srv/eldritch/backups/drill.db "SELECT campaign_id FROM campaigns"` and open `http://localhost:8001/campaigns/<campaign_id>`. After a real restore at the domain, players' links still name their campaigns.
 - [ ] Stop the drill server (Ctrl-C) and `sudo -u eldritch sh -c 'rm -f /srv/eldritch/backups/drill.db*'` (the glob has to expand as `eldritch`, which alone can list `backups/`).
 - [ ] The next morning, check that the timer fired on its own: `systemctl list-timers eldritch-backup`, `sudo journalctl -u eldritch-backup`, and a new nightly in R2.
 

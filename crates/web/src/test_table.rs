@@ -17,6 +17,7 @@ use game_core::state::{
 };
 use game_core::test_support::{self, location, seat, TestSession};
 use protocol::lobby::Member;
+use protocol::membership::Membership;
 use protocol::{AccountId, Assignment};
 
 use crate::store::ClientState;
@@ -91,9 +92,8 @@ pub(crate) fn seen_by(you: AccountId, request: InputRequest) -> ClientState {
         game: Some(table()),
         outcome: Some(test_support::awaiting_request(request)),
         you: Some(you),
-        creator: Some(TAL),
+        membership: Some(Membership::new(TAL, members())),
         assigned: assigned(),
-        members: members(),
         online: BTreeSet::from([TAL, SAM, ALEX, JO]),
         ..ClientState::default()
     }

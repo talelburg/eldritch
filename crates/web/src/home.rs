@@ -1,10 +1,10 @@
-//! The "Your games" page (wasm-only): what a page whose address names no game
-//! shows.
+//! The "Your campaigns" page (wasm-only): what a page whose address names no
+//! campaign shows.
 //!
-//! It lists the games the signed-in account is a member of, from the
+//! It lists the campaigns the signed-in account is a member of, from the
 //! listing the transport fetched into the store, in the groups [`Group`]
-//! orders, and its heading carries the New game button, which creates a lobby
-//! and goes to it.
+//! orders, and its heading carries the New campaign button, which creates a
+//! campaign and goes to its lobby.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -15,30 +15,35 @@ use game_core::state::Phase;
 use js_sys::Date;
 use leptos::prelude::*;
 use protocol::live::LiveSummary;
+use protocol::permission;
 use protocol::{
-    AccountId, GameEntry, GameEntryState, ReplayCause, UnresumableCause, UnresumableSummary,
+    AccountId, CampaignEntry, CampaignEntryState, ReplayCause, UnresumableCause, UnresumableSummary,
 };
 use wasm_bindgen::JsValue;
 
 use crate::more_menu::MoreMenu;
-use crate::store::{self, ConnStatus};
-use crate::{delete_game, names, registry, transport, url};
+use crate::store::{self, ConnStatus, Screen};
+use crate::{delete_campaign, names, registry, transport, url};
 
-/// The "Your games" page. Renders only at [`ConnStatus::Home`].
+/// The "Your campaigns" page. Renders only at [`Screen::Home`], and is
+/// `inert` while the sign-in card covers it.
 #[component]
 pub fn HomeView() -> impl IntoView {
     let store = store::use_store();
-    let shown = Memo::new(move |_| store.with(|s| s.status == ConnStatus::Home));
-    let games = Memo::new(move |_| store.with(|s| s.games.clone().unwrap_or_default()));
+    let shown = Memo::new(move |_| store.with(|s| s.screen == Screen::Home));
+    let games = Memo::new(move |_| store.with(|s| s.campaigns.clone().unwrap_or_default()));
 
     move || {
         shown.get().then(|| {
             view! {
-                <section class="home">
+                <section
+                    class="home"
+                    inert=move || store.with(|s| matches!(s.status, ConnStatus::SignedOut(_)))
+                >
                     <header class="games-heading">
-                        <h1>"Your games"</h1>
-                        <button class="home-new-game" on:click=move |_| transport::new_game(store)>
-                            "New game"
+                        <h1>"Your campaigns"</h1>
+                        <button class="home-new-game" on:click=move |_| transport::new_campaign(store)>
+                            "New campaign"
                         </button>
                     </header>
                     {move || {
@@ -60,7 +65,8 @@ enum Group {
     NeedsYou,
     /// Games still in their lobby.
     Lobby,
-    /// Started games waiting on someone else, or on nobody.
+    /// Started games waiting on someone else, or on nobody, and campaigns
+    /// between scenarios.
     InProgress,
     /// Finished games: their scenario reached an ending and finished
     /// resolving it.
@@ -72,13 +78,13 @@ enum Group {
 impl Group {
     /// The group an entry is listed under. A finished game is listed only
     /// under [`Group::Finished`].
-    fn of(entry: &GameEntry) -> Self {
+    fn of(entry: &CampaignEntry) -> Self {
         match &entry.state {
-            GameEntryState::Lobby => Group::Lobby,
-            GameEntryState::Live(summary) if summary.finished.is_some() => Group::Finished,
-            GameEntryState::Live(summary) if summary.needs_you() => Group::NeedsYou,
-            GameEntryState::Live(_) => Group::InProgress,
-            GameEntryState::Unresumable(_) => Group::Unresumable,
+            CampaignEntryState::Lobby => Group::Lobby,
+            CampaignEntryState::Live(summary) if summary.finished.is_some() => Group::Finished,
+            CampaignEntryState::Live(summary) if summary.needs_you() => Group::NeedsYou,
+            CampaignEntryState::Live(_) | CampaignEntryState::CampaignPage => Group::InProgress,
+            CampaignEntryState::Unresumable(_) => Group::Unresumable,
         }
     }
 
@@ -96,8 +102,8 @@ impl Group {
 
 /// `entries` in their groups, in group order, each group's newest first. A
 /// group with no entry is absent.
-fn grouped(entries: &[GameEntry]) -> Vec<(Group, Vec<GameEntry>)> {
-    let mut groups: BTreeMap<Group, Vec<GameEntry>> = BTreeMap::new();
+fn grouped(entries: &[CampaignEntry]) -> Vec<(Group, Vec<CampaignEntry>)> {
+    let mut groups: BTreeMap<Group, Vec<CampaignEntry>> = BTreeMap::new();
     for entry in entries {
         groups
             .entry(Group::of(entry))
@@ -115,7 +121,7 @@ fn grouped(entries: &[GameEntry]) -> Vec<(Group, Vec<GameEntry>)> {
 
 /// One group: its heading, then its rows.
 #[component]
-fn GameGroup(group: Group, entries: Vec<GameEntry>) -> impl IntoView {
+fn GameGroup(group: Group, entries: Vec<CampaignEntry>) -> impl IntoView {
     view! {
         <section class="games-group">
             <h2 class="games-group-title">{group.title()}</h2>
@@ -126,18 +132,19 @@ fn GameGroup(group: Group, entries: Vec<GameEntry>) -> impl IntoView {
     }
 }
 
-/// One game's row, which opens the game's link, and beside it, for the game's
-/// creator, the ⋯ menu with Delete. The menu sits outside the link, so
+/// One campaign's row, which opens the campaign's link, and beside it, for
+/// the campaign's creator, the ⋯ menu with Delete. The menu sits outside the link, so
 /// opening it doesn't follow the link.
 #[component]
-fn GameRow(entry: GameEntry) -> impl IntoView {
+fn GameRow(entry: CampaignEntry) -> impl IntoView {
     let store = store::use_store();
-    let game_id = entry.game_id.clone();
+    let campaign_id = entry.campaign_id.clone();
     let creator = entry.creator;
     let entries = Signal::derive(move || {
         store.with(|s| {
-            if s.is_creator(Some(creator)) {
-                vec![delete_game::delete_entry(store, game_id.clone())]
+            let signed_in = s.account.as_ref().map(|account| account.account_id);
+            if signed_in.is_some_and(|account| permission::delete(creator, account).is_ok()) {
+                vec![delete_campaign::delete_entry(store, campaign_id.clone())]
             } else {
                 Vec::new()
             }
@@ -161,8 +168,8 @@ fn GameRow(entry: GameEntry) -> impl IntoView {
         })
         .collect_view();
     view! {
-        <div class="game-row-item" data-game=entry.game_id.as_str().to_owned()>
-        <a class="game-row" href=url::game_path(&entry.game_id)>
+        <div class="game-row-item" data-game=entry.campaign_id.as_str().to_owned()>
+        <a class="game-row" href=url::campaign_path(&entry.campaign_id)>
             <span class="row-scenario">{names::scenario_name(&entry.scenario_id).to_owned()}</span>
             <span class="row-creator">{format!("Created by {}", name(creator))}</span>
             <ul class="row-investigators">{investigators}</ul>
@@ -177,8 +184,8 @@ fn GameRow(entry: GameEntry) -> impl IntoView {
 
 /// A pill for each waited-on investigator the account holds, naming it:
 /// "Daisy Walker needs you". None for a game that doesn't need the account.
-fn pills(cards: &'static CardRegistry, entry: &GameEntry) -> impl IntoView {
-    let GameEntryState::Live(summary) = &entry.state else {
+fn pills(cards: &'static CardRegistry, entry: &CampaignEntry) -> impl IntoView {
+    let CampaignEntryState::Live(summary) = &entry.state else {
         return Vec::new();
     };
     summary
@@ -191,18 +198,22 @@ fn pills(cards: &'static CardRegistry, entry: &GameEntry) -> impl IntoView {
 }
 
 /// What a row says of where its game stands.
-fn status_line(entry: &GameEntry) -> String {
+fn status_line(entry: &CampaignEntry) -> String {
     match &entry.state {
-        GameEntryState::Lobby => format!(
-            "Waiting for {} to start",
+        CampaignEntryState::Lobby => format!(
+            "Waiting for {} to begin",
             entry.name(entry.creator).unwrap_or("its creator")
         ),
-        GameEntryState::Live(LiveSummary {
+        CampaignEntryState::CampaignPage => format!(
+            "Between scenarios · {} is next",
+            names::scenario_name(&entry.scenario_id)
+        ),
+        CampaignEntryState::Live(LiveSummary {
             finished: Some(ending),
             ..
         }) => ending_reached(*ending),
-        GameEntryState::Live(summary) => live_status(entry, summary),
-        GameEntryState::Unresumable(summary) => unresumable_status(summary),
+        CampaignEntryState::Live(summary) => live_status(entry, summary),
+        CampaignEntryState::Unresumable(summary) => unresumable_status(summary),
     }
 }
 
@@ -219,9 +230,7 @@ pub(crate) fn unresumable_status(summary: &UnresumableSummary) -> String {
         ),
         UnresumableCause::Fingerprint => "The start or setup now comes out differently".to_owned(),
         UnresumableCause::Start(message) => format!("The game no longer starts: {message}"),
-        UnresumableCause::Version | UnresumableCause::NoAssignment => {
-            "Stored by an older version of the server".to_owned()
-        }
+        UnresumableCause::Version => "Stored by an older version of the server".to_owned(),
     }
 }
 
@@ -254,7 +263,7 @@ fn ending_reached(ending: ScenarioEnding) -> String {
 /// "Round {n} · {Phase} · waiting for {accounts}", the accounts holding the
 /// investigators the live prompt waits on, joined with "and". The last part
 /// is left off when nobody is waited on.
-fn live_status(entry: &GameEntry, summary: &LiveSummary) -> String {
+fn live_status(entry: &CampaignEntry, summary: &LiveSummary) -> String {
     let place = format!("Round {} · {}", summary.round, phase_name(summary.phase));
     let waiting_for: Vec<&str> = summary
         .waiting_for()

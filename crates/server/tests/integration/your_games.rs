@@ -1,5 +1,5 @@
-//! `GET /games`: the "Your games" listing of every game the signed-in account
-//! is a member of, over real HTTP with two accounts.
+//! `GET /campaigns`: the "Your campaigns" listing of every campaign the
+//! signed-in account is a member of, over real HTTP with two accounts.
 
 use std::net::SocketAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,8 +12,8 @@ use game_core::state::Phase;
 use game_core::test_support;
 use protocol::live::LiveSummary;
 use protocol::{
-    AccountId, ClientMessage, GameEntry, GameEntryState, GameId, LogPosition, ReplayCause,
-    ServerMessage, UnresumableCause, UnresumableSummary,
+    AccountId, CampaignEntry, CampaignEntryState, CampaignId, ClientMessage, LogPosition,
+    ReplayCause, ServerMessage, UnresumableCause, UnresumableSummary,
 };
 use reqwest::StatusCode;
 use scenarios::the_gathering::ID as GATHERING;
@@ -23,15 +23,19 @@ use sqlx::SqlitePool;
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
 use crate::lobby::{self};
 
-/// `GET /games` at `addr` with `cookie`, if there is one.
-async fn get_games(addr: SocketAddr, cookie: Option<&str>) -> reqwest::Response {
-    common::send_with_cookie(common::http().get(format!("http://{addr}/games")), cookie).await
+/// `GET /campaigns` at `addr` with `cookie`, if there is one.
+async fn get_campaigns(addr: SocketAddr, cookie: Option<&str>) -> reqwest::Response {
+    common::send_with_cookie(
+        common::http().get(format!("http://{addr}/campaigns")),
+        cookie,
+    )
+    .await
 }
 
-/// The listing `GET /games` returns to the account named `name`.
-pub(crate) async fn listing_for(addr: SocketAddr, name: &str) -> Vec<GameEntry> {
+/// The listing `GET /campaigns` returns to the account named `name`.
+pub(crate) async fn listing_for(addr: SocketAddr, name: &str) -> Vec<CampaignEntry> {
     let cookie = common::sign_in_over_http(addr, name).await;
-    let response = get_games(addr, Some(&cookie)).await;
+    let response = get_campaigns(addr, Some(&cookie)).await;
     assert_eq!(response.status(), StatusCode::OK);
     let body = response.text().await.expect("a body");
     serde_json::from_str(&body).expect("a listing")
@@ -46,7 +50,7 @@ fn now_millis() -> i64 {
 }
 
 /// An entry's investigators as `(card code, holder, lead)`, in seating order.
-fn investigators(entry: &GameEntry) -> Vec<(CardCode, Option<AccountId>, bool)> {
+fn investigators(entry: &CampaignEntry) -> Vec<(CardCode, Option<AccountId>, bool)> {
     entry
         .investigators
         .iter()
@@ -55,7 +59,7 @@ fn investigators(entry: &GameEntry) -> Vec<(CardCode, Option<AccountId>, bool)> 
 }
 
 #[tokio::test]
-async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_member_of() {
+async fn a_member_sees_the_lobby_with_its_picks_and_never_a_campaign_it_is_not_a_member_of() {
     let before = now_millis();
     let mut members = lobby::tal_and_sam().await;
     lobby::take_seen_by_both(
@@ -79,17 +83,20 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_mem
     let [entry] = listing.as_slice() else {
         panic!("Sam is a member of one game: {listing:?}");
     };
-    assert_eq!(entry.game_id, GameId::new(members.game_id.as_str()));
+    assert_eq!(
+        entry.campaign_id,
+        CampaignId::new(members.campaign_id.as_str())
+    );
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
     assert_eq!(entry.creator, members.tal);
-    assert_eq!(entry.state, GameEntryState::Lobby);
+    assert_eq!(entry.state, CampaignEntryState::Lobby);
     assert_eq!(
         investigators(entry),
         [
-            (daisy_walker::CODE, Some(members.sam), true),
+            (daisy_walker::CODE, Some(members.sam), false),
             (roland_banks::CODE, Some(members.tal), false)
         ],
-        "the picks in seating order, Daisy leading as the first picked"
+        "the picks in the order taken, none leading before Begin campaign"
     );
     assert_eq!(entry.name(members.tal), Some(TEST_ACCOUNT));
     assert_eq!(entry.name(members.sam), Some(OTHER_ACCOUNT));
@@ -100,9 +107,9 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_mem
     );
 
     let tal_listing = listing_for(members.addr, TEST_ACCOUNT).await;
-    let mut tal_games: Vec<&str> = tal_listing.iter().map(|e| e.game_id.as_str()).collect();
+    let mut tal_games: Vec<&str> = tal_listing.iter().map(|e| e.campaign_id.as_str()).collect();
     tal_games.sort_unstable();
-    let mut expected = [members.game_id.as_str(), tal_only.as_str()];
+    let mut expected = [members.campaign_id.as_str(), tal_only.as_str()];
     expected.sort_unstable();
     assert_eq!(tal_games, expected, "Tal is a member of both");
 }
@@ -113,7 +120,7 @@ async fn a_signed_out_request_is_refused() {
     let addr = common::spawn_server(pool).await;
     lobby::create_lobby(addr, TEST_ACCOUNT).await;
 
-    let response = get_games(addr, None).await;
+    let response = get_campaigns(addr, None).await;
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
@@ -130,8 +137,8 @@ async fn expect_frame(ws: &mut Client, kind: &str) {
 }
 
 /// The summary of a Live entry.
-fn summary(entry: &GameEntry) -> &LiveSummary {
-    let GameEntryState::Live(summary) = &entry.state else {
+fn summary(entry: &CampaignEntry) -> &LiveSummary {
+    let CampaignEntryState::Live(summary) = &entry.state else {
         panic!("expected a Live entry, got {:?}", entry.state);
     };
     summary
@@ -150,8 +157,9 @@ fn waited(summary: &LiveSummary) -> Vec<(CardCode, Option<AccountId>, bool)> {
 /// asks Daisy first, then Tal's Roland once Sam keeps Daisy's hand.
 #[tokio::test]
 async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
-    let mut members = lobby::tal_and_sam_at(server::REGISTRIES, GATHERING).await;
+    let mut members = lobby::tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     lobby::daisy_roland_agnes(&mut members).await;
+    lobby::begin_seen_by_both(&mut members).await;
     let before_start = now_millis();
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     expect_frame(&mut members.tal_ws, "Hello").await;
@@ -163,7 +171,10 @@ async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
     let [entry] = listing.as_slice() else {
         panic!("Sam is a member of one game: {listing:?}");
     };
-    assert_eq!(entry.game_id, GameId::new(members.game_id.as_str()));
+    assert_eq!(
+        entry.campaign_id,
+        CampaignId::new(members.campaign_id.as_str())
+    );
     assert_eq!(entry.scenario_id.as_str(), GATHERING);
     assert_eq!(entry.creator, members.tal);
     assert_eq!(
@@ -225,10 +236,11 @@ async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
     );
 }
 
-/// Make `account` a member of `game_id` in `pool`, as opening its link does.
-async fn add_member(pool: &SqlitePool, game_id: &str, account: AccountId) {
-    sqlx::query("INSERT INTO game_members (game_id, account_id) VALUES (?, ?)")
-        .bind(game_id)
+/// Make `account` a member of the campaign `campaign_id` in `pool`, as
+/// opening its link does.
+async fn add_member(pool: &SqlitePool, campaign_id: &str, account: AccountId) {
+    sqlx::query("INSERT INTO campaign_members (campaign_id, account_id) VALUES (?, ?)")
+        .bind(campaign_id)
         .bind(account.0)
         .execute(pool)
         .await
@@ -237,10 +249,13 @@ async fn add_member(pool: &SqlitePool, game_id: &str, account: AccountId) {
 
 /// A game of the mock scenario the [`TEST_ACCOUNT`] created, holds and is a
 /// member of, with its mulligan answered, stored by the build
-/// `"older-build"`. Returns the [`TEST_ACCOUNT`]'s id.
-pub(crate) async fn played_by_an_older_build(pool: &SqlitePool, game_id: &str) -> AccountId {
+/// `"older-build"`. Returns the id of the game's campaign.
+pub(crate) async fn played_by_an_older_build(pool: &SqlitePool, game_id: &str) -> CampaignId {
     let tester = common::test_account(pool).await;
-    let mut session = common::create_game(pool, game_id).await;
+    let common::Started {
+        campaign_id,
+        mut session,
+    } = common::create_game(pool, game_id).await;
     session
         .apply(
             tester,
@@ -252,13 +267,13 @@ pub(crate) async fn played_by_an_older_build(pool: &SqlitePool, game_id: &str) -
         )
         .await
         .expect("the mulligan is accepted");
-    add_member(pool, game_id, tester).await;
+    add_member(pool, campaign_id.as_str(), tester).await;
     sqlx::query("UPDATE games SET created_build = 'older-build' WHERE game_id = ?")
         .bind(game_id)
         .execute(pool)
         .await
         .expect("set the build it was created on");
-    tester
+    campaign_id
 }
 
 /// The game's logged mulligan is turned into a `Confirm`, which the engine
@@ -267,8 +282,9 @@ pub(crate) async fn played_by_an_older_build(pool: &SqlitePool, game_id: &str) -
 async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_stopped() {
     let pool = common::memory_pool().await;
     let before = now_millis();
-    let tester = played_by_an_older_build(&pool, "stale").await;
+    let campaign = played_by_an_older_build(&pool, "stale").await;
     let after = now_millis();
+    let tester = common::test_account(&pool).await;
     common::set_logged(&pool, "stale", 0, "$.response", "Confirm").await;
     let addr = common::spawn_server(pool).await;
 
@@ -277,7 +293,7 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     let [entry] = listing.as_slice() else {
         panic!("the Tester is a member of one game: {listing:?}");
     };
-    assert_eq!(entry.game_id, GameId::new("stale"));
+    assert_eq!(entry.campaign_id, campaign);
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
     assert_eq!(entry.creator, tester);
     assert_eq!(
@@ -292,48 +308,21 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     );
     assert_eq!(
         entry.state,
-        GameEntryState::Unresumable(UnresumableSummary {
+        CampaignEntryState::Unresumable(UnresumableSummary {
             reason: UnresumableCause::Replay {
                 seq: 0,
                 cause: ReplayCause::Rejected,
             },
             logged_answers: 1,
-            created_build: "older-build".to_owned(),
+            created_build: Some("older-build".to_owned()),
             server_build: protocol::build_id().to_owned(),
         })
     );
 }
 
-/// A game whose assignment rows are gone: nobody holds its investigators.
-#[tokio::test]
-async fn an_unresumable_game_with_no_assignment_lists_its_investigators_with_no_holder() {
-    let pool = common::memory_pool().await;
-    let tester = played_by_an_older_build(&pool, "unheld").await;
-    sqlx::query("DELETE FROM game_assignments WHERE game_id = 'unheld'")
-        .execute(&pool)
-        .await
-        .expect("drop the assignment");
-    let addr = common::spawn_server(pool).await;
-
-    let listing = listing_for(addr, TEST_ACCOUNT).await;
-
-    let [entry] = listing.as_slice() else {
-        panic!("the Tester is a member of one game: {listing:?}");
-    };
-    assert_eq!(entry.creator, tester);
-    assert_eq!(
-        investigators(entry),
-        [(test_support::TEST_INV.into(), None, true)]
-    );
-    let GameEntryState::Unresumable(summary) = &entry.state else {
-        panic!("expected an Unresumable entry, got {:?}", entry.state);
-    };
-    assert_eq!(summary.reason, UnresumableCause::NoAssignment);
-}
-
 /// The one game listed to the [`TEST_ACCOUNT`] after its stored format
 /// version became 99 and its creation inputs `inputs`.
-async fn listed_from_another_format(inputs: &str) -> GameEntry {
+async fn listed_from_another_format(inputs: &str) -> CampaignEntry {
     let pool = common::memory_pool().await;
     played_by_an_older_build(&pool, "other-format").await;
     common::set_format_version(&pool, "other-format", 99).await;
@@ -342,7 +331,7 @@ async fn listed_from_another_format(inputs: &str) -> GameEntry {
     let mut listing = listing_for(addr, TEST_ACCOUNT).await;
     assert_eq!(listing.len(), 1, "the game is listed: {listing:?}");
     let entry = listing.remove(0);
-    let GameEntryState::Unresumable(summary) = &entry.state else {
+    let CampaignEntryState::Unresumable(summary) = &entry.state else {
         panic!("expected an Unresumable entry, got {:?}", entry.state);
     };
     assert_eq!(summary.reason, UnresumableCause::Version);

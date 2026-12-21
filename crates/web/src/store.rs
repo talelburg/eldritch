@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use card_dsl::card_data::CardCode;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
@@ -9,10 +10,13 @@ use game_core::event::Event;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use leptos::prelude::*;
+use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
+use protocol::membership::Membership;
+use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
 use protocol::{
-    AccountId, Applied, Assignment, GameEntry, GameId, LogPosition, Refusal, ServerMessage,
+    AccountId, Applied, Assignment, CampaignEntry, CampaignId, LogPosition, Refusal, ServerMessage,
     SignInMethod, SignedIn,
 };
 
@@ -20,24 +24,43 @@ use crate::names;
 use crate::skill_line::SkillLine;
 use crate::socket_ending::SocketEnding;
 
-/// Connection lifecycle, set by the transport (not by `reduce`).
+/// Which screen is up. The connection's state is [`ConnStatus`], whose
+/// sign-in, version-mismatch and can't-resume overlays cover any of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Screen {
+    /// "Your campaigns", with its New campaign button: the page's address
+    /// names no campaign, and nothing is connected. Set by the transport.
+    Home,
+    /// The campaign's lobby. Set by each `Lobby` frame.
+    Lobby,
+    /// The campaign page, between Begin campaign and Start. Set by each
+    /// `CampaignPage` frame.
+    CampaignPage,
+    /// The board. Set by each `Hello`, and up, empty, until the first frame
+    /// says which screen the game is at.
+    #[default]
+    Board,
+}
+
+/// Connection lifecycle, set by the transport and by [`receive`] (not by
+/// `reduce`). Which screen it is the connection of is [`Screen`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum ConnStatus {
+    /// No frame has arrived yet. The home page, which has no connection,
+    /// stays here.
     #[default]
     Connecting,
     Connected,
     Reconnecting,
     /// The server closed the socket for a restart. Held through the reconnect
-    /// attempts that follow, however they fail, until the next `Hello`.
+    /// attempts that follow, however they fail, until the next first frame:
+    /// a `Hello`, a `Lobby` or a `CampaignPage`.
     Restarting,
+    /// The transport stopped for good without an overlay to say why: only a
+    /// reload tries again.
     Failed,
-    /// The page's address names no game: render the home page, "Your
-    /// games", with its New game button.
-    Home,
-    /// The game is in its lobby: render the lobby. Set by each `Lobby` frame.
-    InLobby,
-    /// The server's `Hello` named another build, or a server frame failed to
-    /// deserialize: the client and server binaries disagree on the wire
+    /// The server's first frame named another build, or a server frame failed
+    /// to deserialize: the client and server binaries disagree on the wire
     /// format. Terminal: nothing more is sent, and the player reloads.
     VersionMismatch,
     /// Not signed in: render the sign-in screen, offering these methods.
@@ -49,15 +72,6 @@ pub enum ConnStatus {
 }
 
 impl ConnStatus {
-    /// Whether the board and its in-game modals refuse input: at every status
-    /// but `Connected`, so a status added later is locked unless it says
-    /// otherwise. Between a socket opening and its `Hello` the status isn't
-    /// `Connected` yet, so a board still showing pre-drop state stays locked.
-    #[must_use]
-    pub fn locks_board(&self) -> bool {
-        *self != ConnStatus::Connected
-    }
-
     /// Whether the transport is between attempts to get a lost connection
     /// back: the statuses a connect attempt keeps rather than overwriting with
     /// `Connecting`.
@@ -66,23 +80,10 @@ impl ConnStatus {
         matches!(self, ConnStatus::Reconnecting | ConnStatus::Restarting)
     }
 
-    /// The banner that says why the board is locked, at the statuses that have
-    /// one. The home page, the lobby and the terminal screens cover the board
-    /// and explain themselves, and the first connect has nothing to explain
-    /// yet.
-    #[must_use]
-    pub fn lock_banner(&self) -> Option<&'static str> {
-        match self {
-            ConnStatus::Reconnecting => Some("Reconnecting…"),
-            ConnStatus::Restarting => Some("Server restarting…"),
-            _ => None,
-        }
-    }
-
     /// The status to wait at before the next connect attempt, after a socket
-    /// ended `ending` at this status. A restart says so until the next
-    /// `Hello`: the refused connects while the server is down are plain
-    /// disconnects, and mustn't turn it into `Reconnecting`.
+    /// ended `ending` at this status. A restart says so until the next first
+    /// frame: the refused connects while the server is down are
+    /// plain disconnects, and mustn't turn it into `Reconnecting`.
     #[must_use]
     pub fn retrying_after(&self, ending: SocketEnding) -> ConnStatus {
         if ending == SocketEnding::Restarting || *self == ConnStatus::Restarting {
@@ -104,35 +105,42 @@ const SAVE_ERROR: &str = "Couldn't save, try again.";
 const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 
 /// Everything the UI renders. `game`/`outcome`/`last_rejection` come
-/// from `reduce`; `status` is driven by the transport, and by [`receive`] as a
-/// frame arrives.
+/// from `reduce`; `screen` and `status` are driven by the transport, and by
+/// [`receive`] as a frame arrives.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ClientState {
-    /// The game the page's address names, which its invite link sends. Set by
-    /// the transport, not by `reduce`.
-    pub game_id: Option<GameId>,
-    /// The "Your games" listing `GET /games` returned, once the home page
-    /// fetched it. Set by the transport, not by `reduce`.
-    pub games: Option<Vec<GameEntry>>,
-    /// The game a Delete entry asked to delete, while its confirmation is
+    /// The campaign the page's address names, which its invite link sends.
+    /// Set by the transport, not by `reduce`.
+    pub campaign_id: Option<CampaignId>,
+    /// The "Your campaigns" listing `GET /campaigns` returned, once the home
+    /// page fetched it. Set by the transport, not by `reduce`.
+    pub campaigns: Option<Vec<CampaignEntry>>,
+    /// The campaign a Delete entry asked to delete, while its confirmation is
     /// open. Set by the entry and cleared by the confirmation, not by
     /// `reduce`.
-    pub delete_asked: Option<GameId>,
-    /// The game's lobby, from the last `Lobby`, while it is in one. Cleared
-    /// by `Hello`.
+    pub delete_asked: Option<CampaignId>,
+    /// The campaign's lobby, from the last `Lobby`, while it is in one.
+    /// Cleared by `CampaignPage` and `Hello`.
     pub lobby: Option<LobbyView>,
+    /// The campaign page, from the last `CampaignPage`, while the campaign is
+    /// between Begin campaign and Start. Cleared by `Hello`.
+    pub campaign_page: Option<CampaignPageView>,
     /// Whether opening this page is what made this account a member of the
-    /// game, which the lobby's banner says. Set by the `Lobby` that says so,
-    /// and kept through the `Lobby`s after it, which don't.
+    /// campaign, which the lobby's and the campaign page's banner says. Set
+    /// by the `Lobby` or `CampaignPage` that says so, and kept through the
+    /// ones after it, which don't. The campaign page's first frame sets it
+    /// afresh, so the page doesn't repeat a join the lobby already showed.
     pub joined: bool,
-    /// What the toast says: why the last lobby command this client sent was
-    /// refused, who reassigned an investigator to whom, or that a delete or a
-    /// New game didn't go through. Set by `LobbyRefused` and `Assigned`, by
+    /// What the toast says: why the last lobby or campaign page command this
+    /// client sent was refused, who reassigned an investigator to whom, or
+    /// that a delete or a New campaign didn't go through. Set by
+    /// `LobbyRefused`, `CampaignPageRefused` and `Assigned`, by
     /// [`Self::delete_answered`] and [`Self::create_failed`], cleared by
     /// `Hello`, and dismissed by the toast itself after a while.
     pub toast: Option<String>,
-    /// The roster Start froze, for the one-off strip on the board: set by the
-    /// `Hello` that ends the lobby this client was showing, and so absent on a
+    /// The roster Start seated, for the one-off strip on the board: set by the
+    /// `Hello` that ends the campaign page this client was showing, and so
+    /// absent on a
     /// connection that opened straight onto a started game. Replaced by every
     /// `Hello`, so a reconnect clears it, and dismissed by the strip itself.
     pub start_strip: Option<Vec<StripEntry>>,
@@ -142,6 +150,9 @@ pub struct ClientState {
     /// sends back. From `Hello`, then each `Applied`; the start of the log
     /// before the first `Hello`, while the board is still locked.
     pub prompt: LogPosition,
+    /// Which screen is up. A dropped connection leaves it, and so does an
+    /// overlay.
+    pub screen: Screen,
     pub status: ConnStatus,
     /// The account this client is signed in as, once the server has said.
     /// Set by the transport, not by `reduce`.
@@ -153,12 +164,9 @@ pub struct ClientState {
     /// a prompt, and a Pass, only for the investigators [`you`](Self::you)
     /// hold.
     pub assigned: Assignment,
-    /// The account that created the started game, from `Hello`. `None` before
-    /// the first `Hello`.
-    pub creator: Option<AccountId>,
-    /// Every member of the started game, in the order they joined: from
-    /// `Hello`, then replaced by each `Members`.
-    pub members: Vec<Member>,
+    /// The started game's creator and members, from `Hello`, its members
+    /// then replaced by each `Members`. `None` before the first `Hello`.
+    pub membership: Option<Membership>,
     /// The accounts with a live connection to the started game: from
     /// `Hello`, then replaced by each `Presence`. An account not in it is
     /// offline.
@@ -180,6 +188,39 @@ pub struct ClientState {
 }
 
 impl ClientState {
+    /// Whether `screen`, the lobby, the campaign page or the board, refuses
+    /// input: unless it is
+    /// up and the status is `Connected`, so a status added later is locked
+    /// unless it says otherwise. Between a socket opening and its first frame
+    /// the status isn't `Connected` yet, so a screen still showing pre-drop
+    /// state stays locked. The home page has no connection, so nothing here
+    /// locks it.
+    #[must_use]
+    pub fn locks(&self, screen: Screen) -> bool {
+        self.screen != screen || self.status != ConnStatus::Connected
+    }
+
+    /// The banner that says why the screen that is up is locked, at the
+    /// statuses that have one. The overlays explain themselves, and the first
+    /// connect has nothing to explain yet. The home page has no connection,
+    /// so it has none.
+    #[must_use]
+    pub fn lock_banner(&self) -> Option<&'static str> {
+        if self.screen == Screen::Home {
+            return None;
+        }
+        match self.status {
+            ConnStatus::Reconnecting => Some("Reconnecting…"),
+            ConnStatus::Restarting => Some("Server restarting…"),
+            ConnStatus::Failed => Some("Connection failed. Reload to try again."),
+            ConnStatus::Connecting
+            | ConnStatus::Connected
+            | ConnStatus::VersionMismatch
+            | ConnStatus::SignedOut(_)
+            | ConnStatus::Unresumable => None,
+        }
+    }
+
     /// Whether this connection's account holds `investigator`, so answers
     /// for them.
     #[must_use]
@@ -239,10 +280,10 @@ impl ClientState {
     /// The display name of the member `account`, or [`SOMEONE`] for an
     /// account this client doesn't know as one.
     fn member_name(&self, account: AccountId) -> &str {
-        self.members
-            .iter()
-            .find(|member| member.account == account)
-            .map_or(SOMEONE, |member| member.display_name.as_str())
+        self.membership
+            .as_ref()
+            .and_then(|membership| membership.member_name(account))
+            .unwrap_or(SOMEONE)
     }
 
     /// The display name of `holder`, the account holding an investigator, or
@@ -269,32 +310,22 @@ impl ClientState {
             .is_some_and(|account| !self.is_online(account))
     }
 
-    /// Whether this client's account is `creator`, the account that created
-    /// a game: the account it answers as on a game's page, or the one it is
-    /// signed in as on any other. `false` for no creator.
-    #[must_use]
-    pub fn is_creator(&self, creator: Option<AccountId>) -> bool {
-        let yours = self
-            .you
-            .or_else(|| self.account.as_ref().map(|account| account.account_id));
-        creator.is_some() && yours == creator
-    }
-
-    /// Fold the server's `answer` to this client's delete of `game_id` into
-    /// the state: a game deleted, or already gone, leaves the "Your games"
+    /// Fold the server's `answer` to this client's delete of `campaign_id` into
+    /// the state: a campaign deleted, or already gone, leaves the "Your
+    /// campaigns"
     /// listing, and a toast says why a delete didn't go through. An
     /// [`DeleteAnswer::Unauthorized`] changes nothing: the sign-in screen
     /// stands in for the page instead.
-    pub fn delete_answered(&mut self, game_id: &GameId, answer: DeleteAnswer) {
+    pub fn delete_answered(&mut self, campaign_id: &CampaignId, answer: DeleteAnswer) {
         let (gone, toast) = match answer {
             DeleteAnswer::Deleted => (true, None),
-            DeleteAnswer::NotFound => (true, Some("This game was already deleted")),
-            DeleteAnswer::Failed => (false, Some("Couldn't delete the game, try again.")),
+            DeleteAnswer::NotFound => (true, Some("This campaign was already deleted")),
+            DeleteAnswer::Failed => (false, Some("Couldn't delete the campaign, try again.")),
             DeleteAnswer::Unauthorized => (false, None),
         };
         if gone {
-            if let Some(games) = &mut self.games {
-                games.retain(|entry| entry.game_id != *game_id);
+            if let Some(games) = &mut self.campaigns {
+                games.retain(|entry| entry.campaign_id != *campaign_id);
             }
         }
         if let Some(toast) = toast {
@@ -304,32 +335,50 @@ impl ClientState {
 
     /// Fold a failed create of this client's ([`CreateAnswer::Failed`]) into
     /// the state: a toast says so, and the status stays what it was, so
-    /// "Your games" stays up and a board stays unlocked.
+    /// "Your campaigns" stays up and a board stays unlocked.
     pub fn create_failed(&mut self) {
-        self.toast = Some("Couldn't create a game, try again.".to_owned());
+        self.toast = Some("Couldn't create a campaign, try again.".to_owned());
+    }
+
+    /// What the permission check reads of the started game this client
+    /// shows: `None` before the first `Hello`.
+    #[must_use]
+    pub fn standing(&self) -> Option<Standing<'_>> {
+        Some(Standing {
+            membership: self.membership.as_ref()?,
+            stage: Stage::Playing {
+                assigned: &self.assigned,
+                prompt_waiting: matches!(self.outcome, Some(EngineOutcome::AwaitingInput { .. })),
+            },
+        })
     }
 
     /// Each investigator this account may **reassign**, with the members they
-    /// may go to: every investigator for the creator, and their own for a
-    /// holder, each offered to every member but its current holder. Nothing
-    /// while the game has no prompt waiting, as a finished game hasn't, since
-    /// the server refuses a reassignment then.
+    /// may go to, as [`permission::check`] allows: an investigator is listed
+    /// unless reassigning them isn't this account's to do, with every member
+    /// they may go to now.
     #[must_use]
     pub fn reassignments(&self) -> Vec<(InvestigatorId, Vec<&Member>)> {
-        let Some(you) = self.you else {
+        let (Some(you), Some(standing)) = (self.you, self.standing()) else {
             return Vec::new();
         };
-        if !matches!(self.outcome, Some(EngineOutcome::AwaitingInput { .. })) {
-            return Vec::new();
-        }
+        let verdict = |investigator, to| {
+            permission::check(standing, you, Command::Reassign { investigator, to })
+        };
         self.assigned
             .iter()
-            .filter(|(_, holder)| self.creator == Some(you) || *holder == you)
-            .map(|(investigator, holder)| {
-                let to = self
+            .filter(|(investigator, holder)| {
+                // Asked of the holder, the one member it can't go to now, so
+                // a refusal of the other kind says it isn't this account's.
+                !verdict(*investigator, *holder)
+                    .is_err_and(|refused| refused.kind() == RefusalKind::NotYours)
+            })
+            .map(|(investigator, _)| {
+                let to = standing
+                    .membership
                     .members
                     .iter()
-                    .filter(|member| member.account != holder)
+                    .filter(|member| verdict(investigator, member.account).is_ok())
                     .collect();
                 (investigator, to)
             })
@@ -364,7 +413,7 @@ pub enum DeleteAnswer {
 }
 
 impl DeleteAnswer {
-    /// Sort the answer to a `DELETE /games/{id}` from the `status`, if a
+    /// Sort the answer to a `DELETE /campaigns/{id}` from the `status`, if a
     /// response arrived at all.
     #[must_use]
     pub fn from_status(status: Option<u16>) -> Self {
@@ -377,12 +426,12 @@ impl DeleteAnswer {
     }
 }
 
-/// What came of this client's `POST /games`, sorted from what arrived by
+/// What came of this client's `POST /campaigns`, sorted from what arrived by
 /// [`CreateAnswer::from_response`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CreateAnswer {
-    /// The game was created, with this id.
-    Created(GameId),
+    /// The campaign was created, with this id.
+    Created(CampaignId),
     /// The request wasn't signed in: the session ended since boot.
     Unauthorized,
     /// Anything else: no response, a status other than success, or a body
@@ -394,17 +443,18 @@ pub enum CreateAnswer {
 pub(crate) const UNAUTHORIZED: u16 = 401;
 /// HTTP 204, which the server answers a delete it carried out with.
 const NO_CONTENT: u16 = 204;
-/// HTTP 404, which the server answers a delete of a game it has no row of with.
+/// HTTP 404, which the server answers a delete of a campaign it has no row of
+/// with.
 const NOT_FOUND: u16 = 404;
 
 impl CreateAnswer {
-    /// Sort the answer to a `POST /games` from the `status`, if a response
-    /// arrived at all, and the `game_id` its body decoded to, if it did.
+    /// Sort the answer to a `POST /campaigns` from the `status`, if a response
+    /// arrived at all, and the `campaign_id` its body decoded to, if it did.
     #[must_use]
-    pub fn from_response(status: Option<u16>, game_id: Option<GameId>) -> Self {
-        match (status, game_id) {
+    pub fn from_response(status: Option<u16>, campaign_id: Option<CampaignId>) -> Self {
+        match (status, campaign_id) {
             (Some(UNAUTHORIZED), _) => Self::Unauthorized,
-            (Some(200..=299), Some(game_id)) => Self::Created(game_id),
+            (Some(200..=299), Some(campaign_id)) => Self::Created(campaign_id),
             _ => Self::Failed,
         }
     }
@@ -447,15 +497,15 @@ impl ClientState {
 pub struct StripEntry {
     /// The investigator's name.
     pub investigator: String,
-    /// The display name of the member holding them, from the lobby.
+    /// The display name of the member holding them.
     pub member: String,
     /// Whether they are the lead investigator.
     pub lead: bool,
 }
 
-/// The start strip for `game`, the game a `Hello` seated with `assigned`,
-/// naming each holder from `lobby`, the lobby it started from.
-fn start_strip(lobby: &LobbyView, game: &GameState, assigned: &Assignment) -> Vec<StripEntry> {
+/// The start strip for `game`, the game a `Hello` seated, naming each holder
+/// from the members and the assignment `state` took from that `Hello`.
+fn start_strip(state: &ClientState, game: &GameState) -> Vec<StripEntry> {
     game.seating
         .iter()
         .map(|id| StripEntry {
@@ -463,11 +513,7 @@ fn start_strip(lobby: &LobbyView, game: &GameState, assigned: &Assignment) -> Ve
                 .investigators
                 .get(id)
                 .map_or_else(|| format!("Investigator {}", id.0), |inv| inv.name.clone()),
-            member: assigned
-                .holder(*id)
-                .and_then(|account| lobby.member_name(account))
-                .unwrap_or_default()
-                .to_string(),
+            member: state.holder_name(state.assigned.holder(*id)).to_string(),
             lead: game.lead == Some(*id),
         })
         .collect()
@@ -476,10 +522,13 @@ fn start_strip(lobby: &LobbyView, game: &GameState, assigned: &Assignment) -> Ve
 /// What [`receive`] made of one server frame, for the transport to act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Received {
-    /// A `Hello` from this client's build: the board is `Connected`.
+    /// A `Hello` from this client's build: the board is up, `Connected`.
     Hello,
-    /// A `Lobby` from this client's build: the status is `InLobby`.
+    /// A `Lobby` from this client's build: the lobby is up, `Connected`.
     Lobby,
+    /// A `CampaignPage` from this client's build: the campaign page is up,
+    /// `Connected`.
+    CampaignPage,
     /// Any other frame, reduced in.
     Message,
     /// A `Hello` from another build or seating an investigator this client's
@@ -488,13 +537,15 @@ pub enum Received {
     VersionMismatch,
 }
 
-/// The one field of a `{"hello": {...}}` or `{"lobby": {...}}` frame read
-/// before the rest: every other field is skipped unparsed, so it reads either
-/// frame of any shape. Any other frame reads with neither.
+/// The one field of a `{"hello": {...}}`, `{"lobby": {...}}` or
+/// `{"campaign_page": {...}}` frame read before the rest: every other field is
+/// skipped unparsed, so it reads each first frame of any shape. Any other
+/// frame reads with none.
 #[derive(serde::Deserialize)]
 struct FirstFrameBuild {
     hello: Option<BuildOnly>,
     lobby: Option<BuildOnly>,
+    campaign_page: Option<BuildOnly>,
 }
 
 #[derive(serde::Deserialize)]
@@ -504,19 +555,28 @@ struct BuildOnly {
 
 /// Take one text frame from the server: the transport's whole decode.
 ///
-/// A `Hello` or a `Lobby`, the frames a socket opens with, is checked for its
+/// A `Hello`, a `Lobby` or a `CampaignPage`, the frames a socket opens with,
+/// is checked for its
 /// build before anything else is parsed, since the rest of it from another
 /// build may not deserialize here; a mismatch sets
 /// [`ConnStatus::VersionMismatch`] and reduces nothing. Any other frame, or
-/// one from this build, is parsed in full and [`reduce`]d. A `Hello` also sets
-/// the status `Connected`, and a `Lobby` sets it `InLobby`, in the same update
-/// as what they carry. A frame that doesn't parse is a wire-format skew too,
-/// and so is a `Hello` seating an investigator whose card `cards` doesn't
-/// resolve to an investigator: the server's corpus isn't this client's.
+/// one from this build, is parsed in full and [`reduce`]d. A `Hello` also opens
+/// the board, a `Lobby` the lobby and a `CampaignPage` the campaign page, each
+/// setting the status `Connected`, in
+/// the same update as what they carry. A frame that doesn't parse is a
+/// wire-format skew too, and so is a `Hello` seating an investigator whose
+/// card `cards` doesn't resolve to an investigator: the server's corpus isn't
+/// this client's.
 pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Received {
-    if let Ok(FirstFrameBuild { hello, lobby }) = serde_json::from_str(frame) {
+    if let Ok(FirstFrameBuild {
+        hello,
+        lobby,
+        campaign_page,
+    }) = serde_json::from_str(frame)
+    {
         if hello
             .or(lobby)
+            .or(campaign_page)
             .is_some_and(|first| first.build != protocol::build_id())
         {
             state.status = ConnStatus::VersionMismatch;
@@ -536,12 +596,23 @@ pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Re
     let received = match msg {
         ServerMessage::Hello { .. } => Received::Hello,
         ServerMessage::Lobby { .. } => Received::Lobby,
+        ServerMessage::CampaignPage { .. } => Received::CampaignPage,
         _ => Received::Message,
     };
     reduce(state, msg);
     match received {
-        Received::Hello => state.status = ConnStatus::Connected,
-        Received::Lobby => state.status = ConnStatus::InLobby,
+        Received::Hello => {
+            state.screen = Screen::Board;
+            state.status = ConnStatus::Connected;
+        }
+        Received::Lobby => {
+            state.screen = Screen::Lobby;
+            state.status = ConnStatus::Connected;
+        }
+        Received::CampaignPage => {
+            state.screen = Screen::CampaignPage;
+            state.status = ConnStatus::Connected;
+        }
         Received::Message | Received::VersionMismatch => {}
     }
     received
@@ -565,7 +636,7 @@ fn seats_only_known_investigators(game: &GameState, cards: &CardRegistry) -> boo
 }
 
 /// Fold one server message into the client state. Data only — never
-/// touches `status`. Mirrors the server: a `Rejected` leaves
+/// touches `screen` or `status`. Mirrors the server: a `Rejected` leaves
 /// `game`/`outcome` unchanged (the rejection was sender-only).
 pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
     match msg {
@@ -581,14 +652,12 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             outcome,
             log,
         } => {
-            state.start_strip = state
-                .lobby
-                .take()
-                .map(|lobby| start_strip(&lobby, &s, &assigned));
             state.you = Some(you);
-            state.creator = Some(creator);
-            state.members = members;
+            state.membership = Some(Membership::new(creator, members));
             state.assigned = assigned;
+            state.lobby = None;
+            let from_page = state.campaign_page.take().is_some();
+            state.start_strip = from_page.then(|| start_strip(state, &s));
             state.online = online;
             state.last_submit = None;
             state.toast = None;
@@ -609,8 +678,27 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.lobby = Some(view);
             state.joined |= joined;
         }
+        ServerMessage::CampaignPage {
+            build: _,
+            you,
+            view,
+            joined,
+        } => {
+            state.you = Some(you);
+            state.lobby = None;
+            // The page's first frame says whether opening it joined: one
+            // that ends a lobby doesn't, whatever the lobby's said.
+            if state.campaign_page.replace(view).is_none() {
+                state.joined = joined;
+            } else {
+                state.joined |= joined;
+            }
+        }
         ServerMessage::LobbyRefused { reason } => {
             state.toast = Some(lobby_refusal_text(state.lobby.as_ref(), reason));
+        }
+        ServerMessage::CampaignPageRefused { reason } => {
+            state.toast = Some(page_refusal_text(reason));
         }
         // An answer to a position before the current one is already in this
         // state: a socket attaching can be sent an `Applied` its `Hello`
@@ -631,7 +719,11 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             let header = BatchHeader::Answer { by, what };
             state.log.push(LogBatch { header, events });
         }
-        ServerMessage::Members(members) => state.members = members,
+        ServerMessage::Members(members) => {
+            if let Some(membership) = &mut state.membership {
+                membership.members = members;
+            }
+        }
         ServerMessage::Presence(online) => state.online = online,
         ServerMessage::Assigned {
             by,
@@ -708,66 +800,105 @@ fn reduce_refusal(state: &mut ClientState, refusal: Refusal) {
     }
 }
 
-/// What the toast says of a `LobbyRefused` for `reason`, naming members from
-/// `lobby`, the lobby the refused command was sent to.
-fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String {
-    match reason {
+/// Why `refusal`, a lobby command's that is not possible now, is so.
+///
+/// In words that name members from `lobby`: what a toast says of it, and the
+/// line under a disabled control. `None` for a refusal of the other kind,
+/// whose control a client leaves out, and for a store failure, which says
+/// nothing of the lobby.
+#[must_use]
+pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Option<String> {
+    let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
+    Some(match refusal {
         LobbyRefusal::Taken { investigator, by } => {
             let holder = lobby
-                .and_then(|lobby| lobby.member_name(by))
+                .and_then(|lobby| lobby.membership.member_name(*by))
                 .unwrap_or("another member");
-            format!(
-                "{} was just taken by {holder}.",
-                names::card_name(&cards::REGISTRY, &investigator)
-            )
+            format!("{} was just taken by {holder}.", name(investigator))
         }
         LobbyRefusal::LobbyFull => {
             format!("The lobby is full: {MAX_PICKS} investigators are picked.")
         }
-        LobbyRefusal::Started => "The game has started, so its roster can't change.".into(),
-        // A move or ★ that crossed a member's give-up, or another move.
-        LobbyRefusal::NotPicked { investigator } => {
-            format!(
-                "{} is no longer picked.",
-                names::card_name(&cards::REGISTRY, &investigator)
-            )
-        }
-        LobbyRefusal::NoNeighbour { investigator } => format!(
-            "{} is already at that end of the seating.",
-            names::card_name(&cards::REGISTRY, &investigator)
-        ),
-        LobbyRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
-        // The lobby offers the seating controls and Start to the creator
-        // alone, and Start only once there is a pick.
-        LobbyRefusal::NotCreator => {
-            leptos::logging::error!("this client sent a command only the creator may send");
-            CLIENT_BUG.into()
-        }
-        // The lobby offers Leave to every member but the creator, and Remove
-        // to the creator alone, for each other member.
-        LobbyRefusal::CreatorStays => {
-            leptos::logging::error!("this client sent the creator's own Leave or Remove");
-            CLIENT_BUG.into()
-        }
+        LobbyRefusal::NoPicks => "Nobody has taken an investigator yet.".into(),
+        LobbyRefusal::Begun => "The campaign has begun, so its investigators can't change.".into(),
         // A Remove that crossed the member's own Leave.
         LobbyRefusal::NotAMember => "That member has already left.".into(),
-        LobbyRefusal::NoPicks => {
-            leptos::logging::error!("this client started a lobby with no picks");
-            CLIENT_BUG.into()
-        }
+        // The lobby offers only the pool's investigators.
+        LobbyRefusal::NotInPool { .. }
+        | LobbyRefusal::Failed
+        | LobbyRefusal::NotYourPick { .. }
+        | LobbyRefusal::NotCreator
+        | LobbyRefusal::CreatorStays
+        | LobbyRefusal::SenderNotAMember => return None,
+    })
+}
+
+/// What the toast says of a `LobbyRefused` for `reason`, naming members from
+/// `lobby`, the lobby the refused command was sent to.
+fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String {
+    if let Some(text) = not_now_reason(lobby, &reason) {
+        return text;
+    }
+    match reason {
         LobbyRefusal::Failed => {
             leptos::logging::warn!("the server couldn't save a lobby change");
             SAVE_ERROR.into()
         }
-        // The lobby offers only the pool's investigators, and only your own
-        // picks to give up or set the weakness of.
-        LobbyRefusal::NotInPool { investigator } => {
-            leptos::logging::error!("this client took {investigator}, which isn't in the pool");
+        // A command that crossed this account's removal: the socket closes
+        // with it.
+        LobbyRefusal::SenderNotAMember => crate::url::NO_LONGER_A_MEMBER.into(),
+        // The lobby offers a control only where `permission::check` allows its
+        // command, or refuses it as not possible now, and offers only the
+        // pool's investigators.
+        reason => {
+            leptos::logging::error!(
+                "this client sent a lobby command it isn't offered: {reason:?}"
+            );
             CLIENT_BUG.into()
         }
-        LobbyRefusal::NotYourPick { investigator } => {
+    }
+}
+
+/// Why `refusal`, of a campaign page command not possible now, is so.
+///
+/// It is what a toast says of it, and the title of a disabled control. `None`
+/// for a refusal of the other kind, whose control a client leaves out, and for
+/// a store failure, which says nothing of the page.
+#[must_use]
+pub fn page_not_now_reason(refusal: &CampaignPageRefusal) -> Option<String> {
+    let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
+    Some(match refusal {
+        CampaignPageRefusal::NoNeighbour { investigator } => format!(
+            "{} is already at that end of the seating.",
+            name(investigator)
+        ),
+        CampaignPageRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
+        CampaignPageRefusal::Started => "The game has started.".into(),
+        // The page offers only its own investigators, and only once begun.
+        CampaignPageRefusal::NotSeated { .. }
+        | CampaignPageRefusal::NotBegun
+        | CampaignPageRefusal::Failed
+        | CampaignPageRefusal::NotCreator
+        | CampaignPageRefusal::SenderNotAMember => return None,
+    })
+}
+
+/// What the toast says of a `CampaignPageRefused` for `reason`.
+fn page_refusal_text(reason: CampaignPageRefusal) -> String {
+    if let Some(text) = page_not_now_reason(&reason) {
+        return text;
+    }
+    match reason {
+        CampaignPageRefusal::Failed => {
+            leptos::logging::warn!("the server couldn't save a campaign page change");
+            SAVE_ERROR.into()
+        }
+        CampaignPageRefusal::SenderNotAMember => crate::url::NO_LONGER_A_MEMBER.into(),
+        // The page offers a control only where `permission::check` allows its
+        // command, or refuses it as not possible now.
+        reason => {
             leptos::logging::error!(
-                "this client changed the pick of {investigator}, which it doesn't hold"
+                "this client sent a campaign page command it isn't offered: {reason:?}"
             );
             CLIENT_BUG.into()
         }

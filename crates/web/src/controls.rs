@@ -12,24 +12,17 @@
 //! - **They are always rendered, and `disabled` when nothing anchors to them.**
 //!   The panel's shape then does not jump as prompts arrive and resolve, which is
 //!   most of what made the retired `.action-bar` worth deleting.
-//!
-//! Everything here renders on the host build too; only the click handlers are
-//! wasm-gated (they submit through the wasm-only `OutboundTx`).
 
-#[cfg(target_arch = "wasm32")]
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, OptionTarget};
 use game_core::state::{GameState, InvestigatorId};
 use leptos::prelude::*;
-#[cfg(target_arch = "wasm32")]
 use protocol::ClientMessage;
 
 use crate::card_image::CardBack;
 use crate::interaction::{self, ConfirmAnchor};
-#[cfg(target_arch = "wasm32")]
+use crate::sender::Sender;
 use crate::store;
-#[cfg(target_arch = "wasm32")]
-use crate::transport::OutboundTx;
 
 /// The first option the live prompt anchors to `target`, else `None`. The three
 /// named controls carry at most one option each, so "the option" is well-defined.
@@ -40,7 +33,7 @@ fn live_option(target: &OptionTarget) -> Option<ChoiceOption> {
         .next()
 }
 
-/// Submit one [`InputResponse`](game_core::action::InputResponse) to the engine
+/// Submit one [`InputResponse`] to the engine
 /// as the answer to the prompt the store holds.
 ///
 /// The event-log header comes back with the `Applied` that answer produces,
@@ -53,10 +46,8 @@ fn live_option(target: &OptionTarget) -> Option<ChoiceOption> {
 /// **The one place the client sends player input.** Every surface that submits —
 /// these controls, the prompt strips' buttons, the skill-test modal's Confirm —
 /// goes through it, so the store update and the frame can't drift apart at one
-/// call site. wasm-only, because the `OutboundTx` it needs is; the `tx` is read
-/// from context and absent in render-only mounts, so a missing one is a no-op
-/// rather than a panic.
-#[cfg(target_arch = "wasm32")]
+/// call site. The [`Sender`] is read from context and absent in render-only
+/// mounts, so a missing one is a no-op rather than a panic.
 pub fn submit(response: InputResponse) {
     let store = store::use_store();
     let Some(action) = store.with_untracked(|s| s.answer(response)) else {
@@ -70,7 +61,6 @@ pub fn submit(response: InputResponse) {
 ///
 /// For a pass in a window several answer, where each holder passes separately
 /// (ADR 0019) and the response alone does not say whose pass it is.
-#[cfg(target_arch = "wasm32")]
 pub fn submit_as(investigator: InvestigatorId, response: InputResponse) {
     send(PlayerAction::ResolveInput {
         investigator,
@@ -78,16 +68,15 @@ pub fn submit_as(investigator: InvestigatorId, response: InputResponse) {
     });
 }
 
-/// Send `action` as the answer to the prompt the store holds, if a transport
-/// is mounted, recording the investigator it answers for.
-#[cfg(target_arch = "wasm32")]
+/// Send `action` as the answer to the prompt the store holds, if a [`Sender`]
+/// is in context, recording the investigator it answers for.
 fn send(action: PlayerAction) {
-    if let Some(tx) = use_context::<OutboundTx>() {
+    if let Some(Sender(send)) = use_context::<Sender>() {
         let store = store::use_store();
         let PlayerAction::ResolveInput { investigator, .. } = action;
         store.update_untracked(|s| s.last_submit = Some(investigator));
         let prompt = store.with_untracked(|s| s.prompt);
-        let _ = tx.unbounded_send(ClientMessage::Submit { prompt, action });
+        send.run(ClientMessage::Submit { prompt, action });
     }
 }
 
@@ -112,27 +101,17 @@ pub fn AnchoredControl(
 ) -> impl IntoView {
     let option = live_option(&target);
     let live = option.is_some();
-    #[cfg(target_arch = "wasm32")]
     let on_click = move |_| {
         if let Some(opt) = option.clone() {
             submit(InputResponse::PickSingle(opt.id));
         }
     };
-    // The host build renders the same markup inert — `option` is consumed above
-    // by `live`, so nothing is left unused.
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = option;
     view! {
         <button
             class=class
             class:actionable=live
             disabled=!live
-            on:click={
-                #[cfg(target_arch = "wasm32")]
-                { on_click }
-                #[cfg(not(target_arch = "wasm32"))]
-                { |_| () }
-            }
+            on:click=on_click
         >
             {label}
         </button>
@@ -181,21 +160,53 @@ pub fn encounter_deck_view(game: &GameState) -> impl IntoView {
                 class="encounter-draw"
                 class:actionable=live
                 disabled=!live
-                on:click={
-                    #[cfg(target_arch = "wasm32")]
-                    {
-                        move |_| {
+                on:click=move |_| {
                             if live {
                                 submit(InputResponse::Confirm);
                             }
                         }
-                    }
-                    #[cfg(not(target_arch = "wasm32"))]
-                    { |_| () }
-                }
             >
                 "Draw"
             </button>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use game_core::engine::{InputRequest, Responder};
+    use protocol::LogPosition;
+
+    use crate::store::ClientState;
+    use crate::test_recorder;
+    use crate::test_table::{self, DAISY, SAM};
+
+    use super::*;
+
+    /// What every button that answers a prompt calls: the answer names the
+    /// prompt on screen and the investigator it asks.
+    #[test]
+    fn a_submitted_answer_names_its_prompt_and_its_investigator() {
+        let request = InputRequest::confirm("Continue").answered_by(Responder::Investigator(DAISY));
+        let client = ClientState {
+            prompt: LogPosition(7),
+            ..test_table::seen_by(SAM, request)
+        };
+
+        let sent = test_recorder::sent_by(client, |_| submit(InputResponse::Confirm));
+
+        assert!(
+            matches!(
+                sent[..],
+                [ClientMessage::Submit {
+                    prompt: LogPosition(7),
+                    action: PlayerAction::ResolveInput {
+                        investigator: DAISY,
+                        response: InputResponse::Confirm,
+                    },
+                }]
+            ),
+            "Daisy's Confirm of prompt 7, once: {sent:?}"
+        );
     }
 }

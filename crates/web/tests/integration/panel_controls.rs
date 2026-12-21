@@ -10,7 +10,7 @@
 //! `tests/integration/board_surfaces.rs`.
 #![cfg(target_arch = "wasm32")]
 
-use futures::channel::mpsc::{self, UnboundedReceiver};
+use futures::channel::mpsc::UnboundedReceiver;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, OptionId, OptionTarget};
 use game_core::state::InvestigatorId;
@@ -23,7 +23,6 @@ use wasm_bindgen_test::*;
 use web::controls::AnchoredControl;
 use web::interaction::PendingOptions;
 use web::store::ClientState;
-use web::transport::OutboundTx;
 use web_sys::{Element, HtmlButtonElement, HtmlElement};
 
 use crate::common;
@@ -46,12 +45,11 @@ async fn mount(
         ));
         common::you_hold_every_investigator(s);
     });
-    let (tx, rx) = mpsc::unbounded::<ClientMessage>();
-    let tx_for_mount: OutboundTx = tx;
+    let (recorder, rx) = common::recorder();
     let label = label.to_string();
     mount_to_body(move || {
         provide_context(store);
-        provide_context::<OutboundTx>(tx_for_mount.clone());
+        recorder.provide();
         let pending = Signal::derive(move || store.with(web::interaction::pending_options));
         provide_context(PendingOptions(pending));
         let target = target.clone();

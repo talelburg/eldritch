@@ -38,6 +38,8 @@ use serde::{Deserialize, Serialize};
 use crate::event_log::{Answered, LogBatch};
 use crate::lobby::Member;
 use crate::logged_answer::{self, LoggedAnswer, Unrecordable};
+use crate::membership::Membership;
+use crate::permission::{self, Command, Stage, Standing};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
 
 /// A game as it is being played: its current state, its place in the log, who
@@ -56,10 +58,8 @@ pub struct LiveGame {
     prompt: LogPosition,
     /// The account answering for each investigator.
     assignment: Assignment,
-    /// The account that created the game.
-    creator: AccountId,
-    /// Every member, in the order they joined.
-    members: Vec<Member>,
+    /// The campaign's creator and members.
+    membership: Membership,
     registries: Registries,
 }
 
@@ -187,12 +187,11 @@ pub fn catch_panic<T>(f: impl FnOnce() -> T) -> Result<T, String> {
 }
 
 impl LiveGame {
-    /// The live game `creator` created, at `state`, whose last apply (or
-    /// Start) left `outcome`, awaiting the answer at log position `prompt`,
-    /// and each investigator answered for by the account `assignment` gives
-    /// them to. `log` is its **event log** so far: Start's batch first, then
-    /// one batch per answer already applied. It has no members until
-    /// [`with_members`](Self::with_members) gives it them.
+    /// The live game of the campaign of `membership`, at `state`, whose last
+    /// apply (or Start) left `outcome`, awaiting the answer at log position
+    /// `prompt`, and each investigator answered for by the account
+    /// `assignment` gives them to. `log` is its **event log** so far: Start's
+    /// batch first, then one batch per answer already applied.
     #[must_use]
     pub fn new(
         state: GameState,
@@ -200,7 +199,7 @@ impl LiveGame {
         log: Vec<LogBatch>,
         prompt: LogPosition,
         assignment: Assignment,
-        creator: AccountId,
+        membership: Membership,
         registries: Registries,
     ) -> Self {
         Self {
@@ -209,52 +208,37 @@ impl LiveGame {
             log,
             prompt,
             assignment,
-            creator,
-            members: Vec::new(),
+            membership,
             registries,
         }
     }
 
-    /// This live game with `members`, in the order they joined, as they are
-    /// stored.
+    /// The campaign's creator and members.
     #[must_use]
-    pub fn with_members(mut self, members: Vec<Member>) -> Self {
-        self.members = members;
-        self
-    }
-
-    /// The account that created the game.
-    #[must_use]
-    pub fn creator(&self) -> AccountId {
-        self.creator
-    }
-
-    /// Every member, in the order they joined.
-    #[must_use]
-    pub fn members(&self) -> &[Member] {
-        &self.members
+    pub fn membership(&self) -> &Membership {
+        &self.membership
     }
 
     /// Add `member` at the end of the members, unless their account is one
     /// already. Returns whether it was added.
     pub fn join(&mut self, member: Member) -> bool {
-        if self.is_member(member.account) {
-            return false;
-        }
-        self.members.push(member);
-        true
-    }
-
-    /// Whether `account` is a member.
-    #[must_use]
-    pub fn is_member(&self, account: AccountId) -> bool {
-        self.members.iter().any(|member| member.account == account)
+        self.membership.join(member)
     }
 
     /// The current state.
     #[must_use]
     pub fn state(&self) -> &GameState {
         &self.state
+    }
+
+    /// The card code of the seated investigator `id`, or `None` if nobody
+    /// with that id is seated.
+    #[must_use]
+    pub fn investigator_code(&self, id: InvestigatorId) -> Option<&CardCode> {
+        self.state
+            .investigators
+            .get(&id)
+            .map(|investigator| &investigator.investigator_card.code)
     }
 
     /// The outcome of the last apply: the prompt the game awaits, if any.
@@ -283,6 +267,24 @@ impl LiveGame {
         &self.assignment
     }
 
+    /// Whether the game has a prompt waiting, which a finished game hasn't.
+    #[must_use]
+    pub fn prompt_waiting(&self) -> bool {
+        matches!(self.outcome, EngineOutcome::AwaitingInput { .. })
+    }
+
+    /// What the permission check reads of the campaign playing this game.
+    #[must_use]
+    pub fn standing(&self) -> Standing<'_> {
+        Standing {
+            membership: &self.membership,
+            stage: Stage::Playing {
+                assigned: &self.assignment,
+                prompt_waiting: self.prompt_waiting(),
+            },
+        }
+    }
+
     /// The render baseline a connection signed in as `account` is sent when
     /// it attaches, saying the accounts in `online` have a live connection to
     /// the game: the live game itself doesn't know who is connected.
@@ -291,8 +293,8 @@ impl LiveGame {
         ServerMessage::Hello {
             build: crate::build_id().to_string(),
             you: account,
-            creator: self.creator,
-            members: self.members.clone(),
+            creator: self.membership.creator,
+            members: self.membership.members.clone(),
             assigned: self.assignment.clone(),
             online,
             prompt: self.prompt(),
@@ -302,7 +304,7 @@ impl LiveGame {
         }
     }
 
-    /// Where the game stands, as `account` sees it on "Your games": the round
+    /// Where the game stands, as `account` sees it on "Your campaigns": the round
     /// and phase, and each investigator the live prompt waits on, with its
     /// holder and whether that is `account`. Nothing is waited on with no
     /// prompt live. A game whose last apply came back `Done` with the ending
@@ -424,34 +426,21 @@ impl LiveGame {
     ///
     /// # Errors
     ///
-    /// In the order they are checked: [`ReassignRefusal::NoPrompt`] if the
-    /// game has no prompt waiting, as a finished game hasn't;
-    /// [`ReassignRefusal::UnknownInvestigator`] if `investigator` isn't
-    /// seated; [`ReassignRefusal::NotHolder`] if `by` is neither the creator
-    /// nor `investigator`'s holder; [`ReassignRefusal::NotAMember`] if `to`
-    /// isn't a member; and [`ReassignRefusal::AlreadyHolds`] if `to` holds
-    /// `investigator` already.
+    /// [`permission::check`]'s refusal of the reassignment.
     pub fn reassign(
         &self,
         by: AccountId,
         investigator: InvestigatorId,
         to: AccountId,
     ) -> Result<Reassigned, ReassignRefusal> {
-        if !matches!(self.outcome, EngineOutcome::AwaitingInput { .. }) {
-            return Err(ReassignRefusal::NoPrompt);
-        }
-        let Some(holder) = self.assignment.holder(investigator) else {
-            return Err(ReassignRefusal::UnknownInvestigator);
-        };
-        if by != self.creator && by != holder {
-            return Err(ReassignRefusal::NotHolder);
-        }
-        if !self.is_member(to) {
-            return Err(ReassignRefusal::NotAMember);
-        }
-        if to == holder {
-            return Err(ReassignRefusal::AlreadyHolds);
-        }
+        permission::check(self.standing(), by, Command::Reassign { investigator, to }).map_err(
+            |refused| match refused {
+                permission::Refused::Reassign(refusal) => refusal,
+                other => unreachable!(
+                "reassign: a game being played refuses a reassignment only as one, not {other:?}"
+            ),
+            },
+        )?;
         let assignment = self
             .assignment
             .iter()
@@ -508,7 +497,7 @@ impl Committed {
     }
 }
 
-/// A live game's place summarised for one account: what "Your games" shows
+/// A live game's place summarised for one account: what "Your campaigns" shows
 /// of a started game. Read off the game each time it is asked for, never
 /// stored (ADR 0022).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

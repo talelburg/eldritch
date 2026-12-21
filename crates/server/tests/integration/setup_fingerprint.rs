@@ -21,7 +21,7 @@ use game_core::state::{
     InvestigatorId, Location, LocationId, Owner,
 };
 use game_core::test_support::{self, MockRegistry};
-use protocol::lobby::Start;
+use protocol::campaign_page::Start;
 use protocol::{GameId, UnresumableCause};
 use server::fingerprint::{FingerprintMismatch, FingerprintPart, Zone};
 use server::session::{GameSession, SessionError, UnresumableReason};
@@ -179,7 +179,9 @@ async fn start(pool: &SqlitePool, registries: Registries) -> GameSession {
         roster: vec![test_support::roster_entry(test_support::TEST_INV, deck).into()],
         ..common::solo_start(tester)
     };
-    common::start_game(pool, registries, "g", tester, start).await
+    common::start_game(pool, registries, "g", tester, start)
+        .await
+        .session
 }
 
 /// Resolve the herald's Forced ability, the one option of the prompt.

@@ -41,6 +41,7 @@ fn a_hello_from_this_build_connects_with_its_state() {
         ),
     );
     assert_eq!(received, Received::Hello);
+    assert_eq!(s.screen, Screen::Board);
     assert_eq!(s.status, ConnStatus::Connected);
     assert!(s.game.is_some(), "the Hello's state is reduced in");
     assert_eq!(s.log.len(), 1, "Start's events are logged");
@@ -92,11 +93,13 @@ fn a_hello_seating_a_card_that_is_not_an_investigator_is_a_version_mismatch() {
 fn lobby_frame(build: &str, joined: bool) -> String {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
-        ACCOUNT_1,
-        vec![Member {
-            account: ACCOUNT_1,
-            display_name: "Tal".to_string(),
-        }],
+        Membership::new(
+            ACCOUNT_1,
+            vec![Member {
+                account: ACCOUNT_1,
+                display_name: "Tal".to_string(),
+            }],
+        ),
     );
     lobby.join(Member {
         account: AccountId(2),
@@ -120,9 +123,10 @@ fn a_lobby_from_this_build_shows_the_lobby() {
         &lobby_frame(protocol::build_id(), true),
     );
     assert_eq!(received, Received::Lobby);
-    assert_eq!(s.status, ConnStatus::InLobby);
+    assert_eq!(s.screen, Screen::Lobby);
+    assert_eq!(s.status, ConnStatus::Connected);
     assert_eq!(s.you, Some(AccountId(2)));
-    assert_eq!(s.lobby.map(|lobby| lobby.members.len()), Some(2));
+    assert_eq!(s.lobby.map(|lobby| lobby.membership.members.len()), Some(2));
     assert!(s.joined);
 }
 
@@ -168,8 +172,214 @@ fn a_hello_ends_the_lobby() {
         &cards::TEST_REGISTRY,
         &hello_frame(protocol::build_id(), Vec::new()),
     );
+    assert_eq!(s.screen, Screen::Board);
     assert_eq!(s.status, ConnStatus::Connected);
     assert_eq!(s.lobby, None);
+}
+
+/// A client whose lobby was up when its connection dropped.
+fn dropped_in_the_lobby() -> ClientState {
+    let mut s = ClientState::default();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &lobby_frame(protocol::build_id(), false),
+    );
+    s.status = s.status.retrying_after(SocketEnding::Disconnected);
+    s
+}
+
+#[test]
+fn a_dropped_lobby_stays_up_locked_until_the_next_lobby() {
+    let mut s = dropped_in_the_lobby();
+    assert_eq!(s.screen, Screen::Lobby);
+    assert!(s.lobby.is_some(), "the lobby is still there to show");
+    assert!(s.locks(Screen::Lobby));
+    assert_eq!(s.lock_banner(), Some("Reconnecting…"));
+
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &lobby_frame(protocol::build_id(), false),
+    );
+    assert_eq!(s.screen, Screen::Lobby);
+    assert!(!s.locks(Screen::Lobby));
+    assert_eq!(s.lock_banner(), None);
+}
+
+#[test]
+fn a_lobby_that_started_while_this_client_was_away_opens_as_the_board() {
+    let mut s = dropped_in_the_lobby();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &hello_frame(protocol::build_id(), Vec::new()),
+    );
+    assert_eq!(s.screen, Screen::Board);
+    assert!(!s.locks(Screen::Board));
+    assert_eq!(s.lock_banner(), None);
+}
+
+/// The JSON frame of a `CampaignPage` from build `build`, of the campaign
+/// account 1 created and began with Sam's (account 2's) Daisy, sent to Sam
+/// with `joined` as given.
+fn page_frame(build: &str, joined: bool) -> String {
+    let mut lobby = Lobby::new(
+        ScenarioId::new("the-gathering"),
+        Membership::new(
+            ACCOUNT_1,
+            vec![Member {
+                account: ACCOUNT_1,
+                display_name: "Tal".to_string(),
+            }],
+        ),
+    );
+    lobby.join(Member {
+        account: AccountId(2),
+        display_name: "Sam".to_string(),
+    });
+    lobby
+        .take(AccountId(2), CardCode::new("01002"))
+        .expect("Daisy is free");
+    let page = lobby
+        .begin(
+            ACCOUNT_1,
+            scenarios::night_of_the_zealot::CAMPAIGN.new_standard_record(),
+        )
+        .expect("Tal may begin");
+    serde_json::to_string(&ServerMessage::CampaignPage {
+        build: build.to_string(),
+        you: AccountId(2),
+        view: page.view(),
+        joined,
+    })
+    .expect("a CampaignPage serializes")
+}
+
+#[test]
+fn a_campaign_page_from_this_build_shows_the_page_and_ends_the_lobby() {
+    let mut s = ClientState::default();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &lobby_frame(protocol::build_id(), true),
+    );
+    let received = receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &page_frame(protocol::build_id(), false),
+    );
+    assert_eq!(received, Received::CampaignPage);
+    assert_eq!(s.screen, Screen::CampaignPage);
+    assert_eq!(s.status, ConnStatus::Connected);
+    assert_eq!(s.lobby, None);
+    assert_eq!(
+        s.campaign_page.map(|page| page.investigators.len()),
+        Some(1)
+    );
+    assert!(
+        !s.joined,
+        "the page's own first frame says whether opening it joined"
+    );
+}
+
+#[test]
+fn a_campaign_page_from_another_build_is_a_version_mismatch_that_reduces_nothing() {
+    let mut s = ClientState::default();
+    let received = receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &page_frame(&another_build(), true),
+    );
+    assert_eq!(received, Received::VersionMismatch);
+    assert_eq!(s.status, ConnStatus::VersionMismatch);
+    assert_eq!(s.campaign_page, None);
+}
+
+/// A client whose campaign page was up when its connection dropped.
+fn dropped_on_the_campaign_page() -> ClientState {
+    let mut s = ClientState::default();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &page_frame(protocol::build_id(), false),
+    );
+    s.status = s.status.retrying_after(SocketEnding::Disconnected);
+    s
+}
+
+#[test]
+fn a_dropped_campaign_page_stays_up_locked_until_the_next_page() {
+    let mut s = dropped_on_the_campaign_page();
+    assert_eq!(s.screen, Screen::CampaignPage);
+    assert!(s.campaign_page.is_some(), "the page is still there to show");
+    assert!(s.locks(Screen::CampaignPage));
+    assert_eq!(s.lock_banner(), Some("Reconnecting…"));
+
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &page_frame(protocol::build_id(), false),
+    );
+    assert!(!s.locks(Screen::CampaignPage));
+    assert_eq!(s.lock_banner(), None);
+}
+
+#[test]
+fn a_hello_after_the_lobby_shows_no_start_strip() {
+    let mut s = dropped_in_the_lobby();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &hello_frame(protocol::build_id(), Vec::new()),
+    );
+    assert_eq!(s.start_strip, None, "Start is pressed on the campaign page");
+}
+
+#[test]
+fn the_start_strip_names_a_holder_who_joined_while_this_client_was_away() {
+    let mut s = dropped_on_the_campaign_page();
+    let alex = Member {
+        account: AccountId(3),
+        display_name: "Alex".to_string(),
+    };
+    let hello = ServerMessage::Hello {
+        build: protocol::build_id().to_string(),
+        you: AccountId(2),
+        creator: ACCOUNT_1,
+        assigned: Assignment::all_to(alex.account, [InvestigatorId(1)]),
+        online: BTreeSet::from([alex.account]),
+        members: vec![alex],
+        prompt: LogPosition(0),
+        state: Box::new(sample_state()),
+        outcome: EngineOutcome::Done,
+        log: Vec::new(),
+    };
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &serde_json::to_string(&hello).expect("a Hello serializes"),
+    );
+    let holders: Vec<String> = s
+        .start_strip
+        .expect("a campaign page's Hello shows the strip")
+        .into_iter()
+        .map(|entry| entry.member)
+        .collect();
+    assert_eq!(holders, ["Alex"]);
+}
+
+#[test]
+fn a_mismatch_leaves_the_screen_it_covers() {
+    let mut s = dropped_in_the_lobby();
+    receive(
+        &mut s,
+        &cards::TEST_REGISTRY,
+        &hello_frame(&another_build(), Vec::new()),
+    );
+    assert_eq!(s.screen, Screen::Lobby);
+    assert_eq!(s.status, ConnStatus::VersionMismatch);
+    assert!(s.locks(Screen::Lobby), "nothing behind the overlay is live");
 }
 
 #[test]

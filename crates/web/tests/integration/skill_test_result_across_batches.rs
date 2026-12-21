@@ -62,6 +62,7 @@ use game_core::test_support::{self, enemy, location, seat, MockRegistry, TestSes
 use protocol::event_log::{Answered, LogBatch};
 use protocol::live::LiveGame;
 use protocol::logged_answer::LoggedResponse;
+use protocol::membership::Membership;
 use protocol::{AccountId, Applied, Assignment, LogPosition, ServerMessage};
 use web::skill_test_panel;
 use web::store::{self, ClientState};
@@ -241,7 +242,7 @@ fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
         start,
         LogPosition::default(),
         Assignment::all_to(player, seeded.state().investigators.keys().copied()),
-        player,
+        Membership::new(player, Vec::new()),
         *PROBE_REGISTRIES,
     );
     let mut response =

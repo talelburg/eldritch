@@ -15,7 +15,9 @@ use leptos::task;
 use protocol::event_log::Answered;
 use protocol::lobby::Member;
 use protocol::logged_answer::LoggedResponse;
-use protocol::{AccountId, Applied, Assignment, ClientMessage, GameId, LogPosition, ServerMessage};
+use protocol::{
+    AccountId, Applied, Assignment, CampaignId, ClientMessage, LogPosition, ServerMessage,
+};
 use wasm_bindgen_test::*;
 use web::card_image::ARKHAMDB;
 use web::store::{self, ClientState};
@@ -89,7 +91,7 @@ pub(crate) async fn mount_table_at(
     outcome: EngineOutcome,
 ) -> BoardHandle {
     let mut client = ClientState {
-        game_id: Some(GameId::new("g-table")),
+        campaign_id: Some(CampaignId::new("g-table")),
         ..ClientState::default()
     };
     let frame = serde_json::to_string(&ServerMessage::Hello {

@@ -19,8 +19,10 @@ use game_core::test_support::{self, location, seat, MockRegistry, TEST_REGISTRIE
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::{LoggedResponse, Unrecordable};
+use protocol::membership::Membership;
 use protocol::{
-    AccountId, Assignment, GameEntry, GameId, ListedGame, LogPosition, Refusal, ServerMessage,
+    AccountId, Assignment, CampaignEntry, CampaignId, ListedCampaign, LogPosition, Refusal,
+    ServerMessage,
 };
 
 use crate::common;
@@ -60,7 +62,7 @@ fn at_turn_menu() -> LiveGame {
         start_log(),
         TURN_MENU,
         holder_holds_inv(),
-        HOLDER,
+        Membership::new(HOLDER, Vec::new()),
         TEST_REGISTRIES,
     )
 }
@@ -344,7 +346,7 @@ fn probe_in_hand() -> LiveGame {
         start_log(),
         TURN_MENU,
         holder_holds_inv(),
-        HOLDER,
+        Membership::new(HOLDER, Vec::new()),
         panicking(),
     )
 }
@@ -480,7 +482,7 @@ fn hello_carries_setups_batch_then_each_applied_answers_header_and_events_in_ord
     );
 }
 
-// The summary for an account, which "Your games" reads.
+// The summary for an account, which "Your campaigns" reads.
 
 /// Tal's account, holding [`INV`].
 const TAL: AccountId = AccountId(1);
@@ -513,7 +515,7 @@ fn two_seats(outcome: EngineOutcome, ending: Option<ScenarioEnding>) -> LiveGame
         Vec::new(),
         LogPosition(0),
         Assignment::from_iter([(INV, TAL), (INV2, SAM)]),
-        TAL,
+        Membership::new(TAL, Vec::new()),
         TEST_REGISTRIES,
     )
 }
@@ -682,18 +684,17 @@ fn a_finished_game_everyone_left_stars_whoever_led_last() {
         Vec::new(),
         LogPosition(0),
         Assignment::from_iter([(INV, TAL), (INV2, SAM)]),
-        TAL,
+        Membership::new(TAL, Vec::new()),
         TEST_REGISTRIES,
     );
-    let listed = ListedGame {
-        game_id: GameId::new("finished"),
+    let listed = ListedCampaign {
+        campaign_id: CampaignId::new("finished"),
         scenario_id: ScenarioId::new("_finished"),
-        creator: TAL,
-        members: Vec::new(),
+        membership: Membership::new(TAL, Vec::new()),
         last_activity: 0,
     };
 
-    let entry = GameEntry::of_live(listed, &live, TAL);
+    let entry = CampaignEntry::of_live(listed, &live, TAL);
 
     let starred: Vec<bool> = entry.investigators.iter().map(|i| i.lead).collect();
     assert_eq!(starred, [false, true]);

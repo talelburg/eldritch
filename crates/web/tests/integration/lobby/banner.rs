@@ -1,5 +1,5 @@
-//! The banner an account sees on the first opening of a game's link, which is
-//! what made it a member: there is no Join button to press.
+//! The banner an account sees on the first opening of a campaign's link,
+//! which is what made it a member: there is no Join button to press.
 
 use wasm_bindgen_test::*;
 
@@ -7,12 +7,12 @@ use super::{mount_lobby, tals_lobby_with_sam, SAM};
 use crate::common::{self, YOU};
 
 #[wasm_bindgen_test]
-async fn opening_the_link_shows_whose_game_you_joined() {
+async fn opening_the_link_shows_whose_campaign_you_joined() {
     let handle = mount_lobby(tals_lobby_with_sam(), SAM, true).await;
     let banner = common::one(&handle.root, ".joined-banner")
         .text_content()
         .unwrap_or_default();
-    assert!(banner.contains("Tal's game"), "{banner}");
+    assert!(banner.contains("Tal's campaign"), "{banner}");
     assert!(
         handle
             .root

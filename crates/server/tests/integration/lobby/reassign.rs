@@ -6,11 +6,14 @@
 //! mulligan the game awaits, and Tal, the creator, holds Roland (2) and
 //! Agnes (3).
 
+use card_dsl::card_data::CardCode;
+use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use game_core::state::investigator::InvestigatorId;
 use protocol::{AccountId, Assignment, ClientMessage, ReassignRefusal, Refusal, ServerMessage};
 
 use super::{keep_opening_hand, recv_hello, started_by_tal_and_sam, JO};
 use crate::common::{self, Client, OTHER_ACCOUNT};
+use crate::your_games;
 
 /// Daisy Walker, Sam's investigator, whose mulligan the game awaits.
 const DAISY_ID: InvestigatorId = InvestigatorId(1);
@@ -120,7 +123,7 @@ async fn a_holder_may_not_reassign_another_accounts_investigator() {
 async fn a_member_holding_no_investigator_is_refused() {
     let members = started_by_tal_and_sam().await;
     let jo = common::add_account(&members.pool, JO).await;
-    let mut jo_ws = common::connect_as(members.addr, &members.game_id, JO).await;
+    let mut jo_ws = common::connect_as(members.addr, &members.campaign_id, JO).await;
     let _ = recv_hello(&mut jo_ws).await;
 
     reassign(&mut jo_ws, DAISY_ID, jo).await;
@@ -165,11 +168,88 @@ async fn a_reassignment_survives_a_restart() {
 
     // A second server on the same database loads the game from its rows.
     let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
-    let mut sam_ws = common::connect_as(restarted, &members.game_id, OTHER_ACCOUNT).await;
+    let mut sam_ws = common::connect_as(restarted, &members.campaign_id, OTHER_ACCOUNT).await;
+    let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
 
     assert_eq!(
         recv_hello(&mut sam_ws).await,
         (members.sam, all_to(members.tal))
+    );
+    let _ = recv_hello(&mut tal_ws).await;
+    // The Presence naming Tal online.
+    let _ = common::recv_within(&mut sam_ws).await;
+    common::send(&mut sam_ws, &keep_opening_hand(1)).await;
+    match common::recv_within(&mut sam_ws).await {
+        ServerMessage::Rejected(Refusal::NotYours) => {}
+        other => panic!("expected Sam's answer for Daisy refused as NotYours, got {other:?}"),
+    }
+    common::send(&mut tal_ws, &keep_opening_hand(1)).await;
+    match common::recv_within(&mut tal_ws).await {
+        ServerMessage::Applied(applied) => assert_eq!(applied.by, DAISY_ID),
+        other => panic!("expected Tal's answer for Daisy applied, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn after_a_restart_the_home_page_names_the_new_holder() {
+    let mut members = started_by_tal_and_sam().await;
+    reassign(&mut members.sam_ws, DAISY_ID, members.tal).await;
+    let _ = recv_assigned(&mut members.sam_ws).await;
+
+    let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
+    let listing = your_games::listing_for(restarted, OTHER_ACCOUNT).await;
+
+    let [entry] = listing.as_slice() else {
+        panic!("Sam is a member of one campaign: {listing:?}");
+    };
+    let holders: Vec<(CardCode, Option<AccountId>)> = entry
+        .investigators
+        .iter()
+        .map(|investigator| (investigator.investigator.clone(), investigator.holder))
+        .collect();
+    assert_eq!(
+        holders,
+        [
+            (daisy_walker::CODE, Some(members.tal)),
+            (roland_banks::CODE, Some(members.tal)),
+            (agnes_baker::CODE, Some(members.tal)),
+        ]
+    );
+}
+
+/// The database refuses to store a new holder, while still serving reads.
+#[tokio::test]
+async fn a_reassignment_that_cant_be_stored_is_refused_and_changes_nothing() {
+    let mut members = started_by_tal_and_sam().await;
+    sqlx::query(
+        "CREATE TRIGGER refuse_holders BEFORE UPDATE ON campaign_investigators \
+         BEGIN SELECT RAISE(ABORT, 'refused by the test'); END",
+    )
+    .execute(&members.pool)
+    .await
+    .expect("install the trigger");
+
+    reassign(&mut members.sam_ws, DAISY_ID, members.tal).await;
+
+    match common::recv_within(&mut members.sam_ws).await {
+        ServerMessage::Rejected(Refusal::Failed) => {}
+        other => panic!("expected a Failed refusal, got {other:?}"),
+    }
+    common::send(&mut members.sam_ws, &keep_opening_hand(1)).await;
+    match common::recv_within(&mut members.sam_ws).await {
+        ServerMessage::Applied(applied) => assert_eq!(applied.by, DAISY_ID),
+        other => panic!("expected Sam's answer for Daisy applied, got {other:?}"),
+    }
+    let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
+    let mut sam_ws = common::connect_as(restarted, &members.campaign_id, OTHER_ACCOUNT).await;
+    let sam_holds_daisy = Assignment::from_iter([
+        (DAISY_ID, members.sam),
+        (ROLAND_ID, members.tal),
+        (AGNES_ID, members.tal),
+    ]);
+    assert_eq!(
+        recv_hello(&mut sam_ws).await,
+        (members.sam, sam_holds_daisy)
     );
 }
 
@@ -177,7 +257,7 @@ async fn a_reassignment_survives_a_restart() {
 async fn jo_who_opened_the_link_after_start_can_be_reassigned_to() {
     let mut members = started_by_tal_and_sam().await;
     let jo = common::add_account(&members.pool, JO).await;
-    let mut jo_ws = common::connect_as(members.addr, &members.game_id, JO).await;
+    let mut jo_ws = common::connect_as(members.addr, &members.campaign_id, JO).await;
     let _ = recv_hello(&mut jo_ws).await;
     // The Members naming Jo.
     let _ = common::recv_within(&mut members.tal_ws).await;

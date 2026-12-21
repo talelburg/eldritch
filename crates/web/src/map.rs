@@ -294,13 +294,7 @@ fn card_token(
             {..hover_inside(hover, node_hover)}
         >
             {marker_with_popover(&card.code, Some(card.clone()), badges, token, None, hover)}
-            {
-                // wasm-only: the trigger + menu read/submit via web_sys / the
-                // wasm-only OutboundTx. On host the block is empty; `menu_opts`
-                // is still used above by `actionable`, so no unused-var warning.
-                #[cfg(target_arch = "wasm32")]
-                actionable.then(|| interaction::menu_layer(menu_opts, open))
-            }
+            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </div>
     }
 }
@@ -478,11 +472,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                             {..hover_inside(marker_hover, hover)}
                         >
                             {marker_with_popover(&e.code, None, badge, token, None, marker_hover)}
-                            {
-                                // wasm-only, as on `card_token`.
-                                #[cfg(target_arch = "wasm32")]
-                                actionable.then(|| interaction::menu_layer(menu_opts, open))
-                            }
+                            {actionable.then(|| interaction::menu_layer(menu_opts, open))}
                         </div>
                     }
                 })
@@ -598,13 +588,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                         {at_location}
                         {attachments}
                     </div>
-                    {
-                        // wasm-only: the menu trigger + menu read/submit via web_sys /
-                        // the wasm-only OutboundTx. On host the block is empty; `menu_opts`
-                        // is still used above by `actionable`, so no unused-var warning.
-                        #[cfg(target_arch = "wasm32")]
-                        actionable.then(|| interaction::menu_layer(menu_opts, open))
-                    }
+                    {actionable.then(|| interaction::menu_layer(menu_opts, open))}
                 </div>
             }
         })

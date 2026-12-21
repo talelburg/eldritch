@@ -118,8 +118,12 @@ async fn signed_out_me_lists_github_then_google() {
         Arc::new(Google::new(&credentials)),
     ];
     let app = server::app(
-        AppState::new(common::memory_pool().await, common::REGISTRIES)
-            .with_identity_providers(&Url::parse(FAKE_ORIGIN).expect("a URL"), providers),
+        AppState::new(
+            common::memory_pool().await,
+            common::REGISTRIES,
+            common::CAMPAIGNS,
+        )
+        .with_identity_providers(&Url::parse(FAKE_ORIGIN).expect("a URL"), providers),
     );
 
     let (status, _, body) = common::get(&app, "/auth/me", None).await;

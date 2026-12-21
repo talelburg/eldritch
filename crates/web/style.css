@@ -485,8 +485,9 @@ a { color: var(--accent); }
    box, so the board stays a flex child of .main-column, and no stacking context,
    so the modals inside it stack against the screens outside it by z-index. */
 .board-lock { display: contents; }
-/* Why the board is locked. Above the in-game modals (28/29), below the sign-in
-   screen and the version-mismatch card (38-42), which explain themselves. */
+/* Why the lobby or the board is locked. Above the in-game modals (28/29) and
+   the lobby (30), below the sign-in screen and the version-mismatch card
+   (38-42), which explain themselves. */
 .lock-banner {
     position: fixed; top: 0; left: 0; right: 0; z-index: 35;
     background: var(--banner-bg); color: var(--text); text-align: center;
@@ -786,18 +787,18 @@ a { color: var(--accent); }
 .deck-count { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .deck-label { font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; }
 
-/* The pre-game screens: the home page and the lobby. Each is a full-viewport
-   page, not a strip sharing a container with in-game controls: they render only
-   at `Home` and `InLobby`, when there is no board behind them, so they cover
+/* The pre-game screens: the home page, the lobby and the campaign page. Each
+   is a full-viewport page, not a strip sharing a container with in-game
+   controls. While one is up there is no board behind it, so it covers
    nothing. */
-.home, .lobby {
+.home, .lobby, .campaign-page {
     position: fixed; inset: 0; z-index: 30; overflow: auto;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 1rem; background: var(--bg);
 }
 .home-new-game { font-size: 1.1rem; padding: 0.5rem 1.5rem; font-weight: bold; }
 
-/* "Your games": a heading carrying New game, then each group's rows. */
+/* "Your campaigns": a heading carrying New campaign, then each group's rows. */
 .home { justify-content: flex-start; padding: 1.5rem; }
 .games-heading, .games-group { width: 100%; max-width: 60rem; }
 .games-heading {
@@ -823,8 +824,15 @@ a { color: var(--accent); }
     padding: 0.1rem 0.6rem; font-size: 0.85rem; font-weight: bold;
 }
 
-/* Lobby header (#1231 variant C): the members, then the invite link and Copy. */
-.lobby { justify-content: flex-start; padding: 1.5rem; }
+/* The input-lockout wrapper inside the lobby and the campaign page. It adds
+   no box, so what it holds
+   stays a flex child of the page, which is what scrolls: an inert element takes
+   no wheel, so the page itself is never inert. */
+.screen-lock { display: contents; }
+
+/* Lobby header (#1231 variant C): the members, then the invite link and Copy.
+   The campaign page has it too. */
+.lobby, .campaign-page { justify-content: flex-start; padding: 1.5rem; }
 .lobby-header {
     display: flex; flex-wrap: wrap; align-items: center; gap: 1rem;
     width: 100%; max-width: 60rem; border-bottom: 1px solid var(--line); padding-bottom: 0.75rem;
@@ -848,7 +856,7 @@ a { color: var(--accent); }
 .more-menu-items .menu-group .menu-item { padding-left: 1.5em; }
 /* The board's ⋯ menu: `.board-header` places it, beside the scenario row. */
 .board-menu { display: flex; }
-/* A "Your games" row's ⋯ menu sits beside its link, outside it. */
+/* A "Your campaigns" row's ⋯ menu sits beside its link, outside it. */
 .game-row-item { display: flex; align-items: center; gap: 0.5rem; }
 .game-row-item > .game-row { flex: 1; }
 
@@ -883,7 +891,15 @@ a { color: var(--accent); }
     max-height: 10rem; overflow-y: auto; align-self: stretch;
 }
 
-/* Lobby seating: four numbered positions in clockwise order, the ★ on the lead. */
+/* The campaign's difficulty, under the lobby's header, until #862 lets it be
+   chosen. */
+.difficulty { margin: 0; opacity: 0.8; }
+
+/* The campaign page's next scenario, above Start. */
+.next-scenario { margin: 0; font-size: 1.2rem; font-weight: bold; }
+
+/* Campaign page seating: a numbered position per investigator in clockwise
+   order, the ★ on the lead. */
 .seating {
     display: flex; gap: 0.75rem; list-style: none; margin: 0; padding: 0;
     width: 100%; max-width: 60rem; justify-content: center;
@@ -902,12 +918,18 @@ a { color: var(--accent); }
 .seating-controls button { padding: 0.1rem 0.35rem; }
 .seating-controls .set-lead { color: var(--gold); }
 
-/* Start, at the end of the seating: the creator's button, or everyone else's
-   line naming whom the lobby waits on. */
-.start { font-size: 1.1rem; padding: 0.5rem 1.5rem; font-weight: bold; }
+/* Begin campaign at the end of the lobby, and Start on the campaign page: the
+   creator's button, with what it commits to under it, or everyone else's line
+   naming whom the page waits on. */
+.start, .begin-campaign { font-size: 1.1rem; padding: 0.5rem 1.5rem; font-weight: bold; }
+.commits-to { margin: 0.25rem 0 0; font-size: 0.85rem; }
 .waiting { font-style: italic; opacity: 0.7; }
 
-/* Start strip: the roster Start froze, once, above the board. In the board's
+/* Why a disabled control can't be pressed now, as a line under it: a touch
+   screen shows no tooltip. */
+.control-reason { margin: 0.25rem 0 0; font-size: 0.85rem; opacity: 0.7; }
+
+/* Start strip: the roster Start seated, once, above the board. In the board's
    flow, not over it, so it needs no z-index. */
 .start-strip {
     display: flex; align-items: center; gap: 0.75rem;
@@ -939,9 +961,9 @@ a { color: var(--accent); }
     vertical-align: middle; animation: spinner-turn 0.9s linear infinite;
 }
 
-/* Toast: why a lobby command, a delete or a New game didn't go through. Above
+/* Toast: why a lobby command, a delete or a New campaign didn't go through. Above
    the lobby (30), the lock banner (35), the Delete confirmation (36/37), and
-   the sign-in screen and unresumable-game overlay (38/39), whose New game
+   the sign-in screen and unresumable-game overlay (38/39), whose New campaign
    button can fail with one. Below the version-mismatch overlay (41/42), from
    which nothing can be created. */
 .toast {
@@ -1148,7 +1170,7 @@ a { color: var(--accent); }
 /* Unresumable-game overlay: the version-mismatch overlay's scrim-and-card
    shape, at the sign-in screen's level (38/39); the statuses that show them are
    exclusive. Terminal: the transport has stopped retrying, so there is nothing
-   to dismiss back to. Below the toast (40), which says why its New game
+   to dismiss back to. Below the toast (40), which says why its New campaign
    didn't go through. */
 .ur-backdrop { position: fixed; inset: 0; z-index: 38; background: var(--scrim-terminal); }
 .unresumable {

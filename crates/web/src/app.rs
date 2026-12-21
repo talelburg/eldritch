@@ -11,13 +11,11 @@ use protocol::LogPosition;
 use crate::assign_layout::AssignLayout;
 use crate::board::BoardView;
 #[cfg(target_arch = "wasm32")]
+use crate::campaign_page::CampaignPageScreen;
 use crate::card_modal::CardModalView;
+use crate::decision::{self, DecisionLive, DecisionView};
 #[cfg(target_arch = "wasm32")]
-use crate::decision::DecisionView;
-use crate::decision::{self, DecisionLive};
-#[cfg(target_arch = "wasm32")]
-use crate::delete_game::DeleteDialog;
-#[cfg(target_arch = "wasm32")]
+use crate::delete_campaign::DeleteDialog;
 use crate::drawn_card::DrawnCardView;
 use crate::event_log::EventLogView;
 #[cfg(target_arch = "wasm32")]
@@ -26,16 +24,13 @@ use crate::interaction::{self, ConfirmAnchor, MultiSelect, PendingOptions};
 #[cfg(target_arch = "wasm32")]
 use crate::lobby::LobbyScreen;
 use crate::prompt_layout::{OpenTab, OpenTabSignal, WaitingAboveBoard};
-#[cfg(target_arch = "wasm32")]
 use crate::prompt_strip::LeadStrip;
 #[cfg(target_arch = "wasm32")]
 use crate::sign_in::SignInView;
-#[cfg(target_arch = "wasm32")]
 use crate::skill_test_panel::SkillTestPanel;
-#[cfg(target_arch = "wasm32")]
 use crate::start_strip::StartStrip;
 use crate::status_bar::StatusBarView;
-use crate::store::{self, Store};
+use crate::store::{self, ClientState, Screen, Store};
 #[cfg(target_arch = "wasm32")]
 use crate::toast::Toast;
 #[cfg(target_arch = "wasm32")]
@@ -94,7 +89,8 @@ pub fn AppHeader() -> impl IntoView {
 /// They are the live prompt's options, the confirm anchor, whether a decision
 /// modal is up, the multi-select state with the effect that clears it, the
 /// layout of an assign prompt, and the open tab with the effect that settles
-/// it. The store, the registries and the outbound channel are the caller's.
+/// it. The store, the registries and the [`Sender`](crate::sender::Sender) are
+/// the caller's.
 ///
 /// `App` calls it, and so does the web tests' `mount_board`, so a context the
 /// app adds here reaches every board test without a test being edited.
@@ -158,22 +154,23 @@ pub fn provide_board_contexts(store: Store) {
 }
 
 /// The main column: the board and its in-game modals inside the lockout
-/// wrapper, then the lock banner, then the pre-game and terminal screens.
+/// wrapper, then the lock banner, then the pre-game screens and the overlays.
 ///
 /// A component rather than inline tags so a headless test can mount the exact
 /// composition the app does. The web tests' `mount_board` mounts it, so every
 /// board test runs inside the real wrapper, and "`.action-bar` is absent from
 /// the DOM" is asserted against the real composition rather than a copy of it.
 ///
-/// The wrapper carries `inert` while [`ConnStatus::locks_board`], so the board
-/// and its modals take no input until a `Hello` says the client is connected.
+/// The wrapper carries `inert` while [`ClientState::locks`] the board, so the
+/// board and its modals take no input until a `Hello` says the client is
+/// connected.
 /// It is `display: contents` and creates no stacking context, so the modals
 /// inside it stack against the screens outside it by z-index alone.
 ///
 /// The wrapper also swallows the repeat clicks of a double-click on a button
 /// (`swallow_repeat_button_click`), so every board test mounts that guard too.
 ///
-/// [`ConnStatus::locks_board`]: crate::store::ConnStatus::locks_board
+/// [`ClientState::locks`]: crate::store::ClientState::locks
 #[component]
 pub fn MainColumn() -> impl IntoView {
     let store = store::use_store();
@@ -181,7 +178,7 @@ pub fn MainColumn() -> impl IntoView {
         <div class="main-column">
             <div
                 class="board-lock"
-                inert=move || store.with(|s| s.status.locks_board())
+                inert=move || store.with(|s| s.locks(Screen::Board))
                 on:click:capture=|ev| swallow_repeat_button_click(&ev)
             >
                 <BoardStrip/>
@@ -229,19 +226,9 @@ fn swallow_repeat_button_click(ev: &MouseEvent) {
 #[component]
 fn BoardStrip() -> impl IntoView {
     view! {
-        {
-            #[cfg(target_arch = "wasm32")]
-            { view! { <StartStrip/> }.into_any() }
-            #[cfg(not(target_arch = "wasm32"))]
-            { ().into_any() }
-        }
+        <StartStrip/>
         <WaitingAboveBoard/>
-        {
-            #[cfg(target_arch = "wasm32")]
-            { view! { <LeadStrip/> }.into_any() }
-            #[cfg(not(target_arch = "wasm32"))]
-            { ().into_any() }
-        }
+        <LeadStrip/>
     }
 }
 
@@ -253,48 +240,44 @@ fn BoardStrip() -> impl IntoView {
 #[component]
 fn BoardOverlays() -> impl IntoView {
     view! {
-        {
-            #[cfg(target_arch = "wasm32")]
-            { view! {
-                <SkillTestPanel/>
-                <DecisionView/>
-                <CardModalView/>
-                <DrawnCardView/>
-            }.into_any() }
-            #[cfg(not(target_arch = "wasm32"))]
-            { ().into_any() }
-        }
+        <SkillTestPanel/>
+        <DecisionView/>
+        <CardModalView/>
+        <DrawnCardView/>
     }
 }
 
-/// The banner that says why the board is locked. It sits outside the wrapper,
-/// and renders only at a status with a
-/// [`lock_banner`](crate::store::ConnStatus::lock_banner).
+/// The banner that says why the lobby, the campaign page or the board is
+/// locked. It sits outside the wrapper of each, and renders only while there is a
+/// [`lock_banner`](crate::store::ClientState::lock_banner).
 #[component]
 fn LockBanner() -> impl IntoView {
     let store = store::use_store();
     move || {
         store
-            .with(|s| s.status.lock_banner())
+            .with(ClientState::lock_banner)
             .map(|text| view! { <div class="lock-banner">{text}</div> })
     }
 }
 
 /// The screens that take input while the board is locked: the home page, the
-/// lobby, the sign-in screen, the unresumable-game overlay and the
-/// version-mismatch overlay. Each shows only at a status other than
-/// `Connected`, so all of them sit outside the lockout wrapper.
+/// lobby, the campaign page, the sign-in screen, the unresumable-game overlay
+/// and the version-mismatch overlay. All of them sit outside the lockout
+/// wrapper, and the lobby and the campaign page lock themselves while the
+/// connection is down.
 ///
 /// The toast sits among them too, so it shows over the screen it is about: a
-/// lobby whose command was refused, or a page whose New game or delete
+/// lobby or campaign page whose command was refused, or a page whose New
+/// campaign or delete
 /// failed. It is not a screen: it takes no input.
 ///
-/// The home page and the lobby only render pre-game. The sign-in screen covers
-/// the rest, since nothing behind it answers while signed out. The unresumable overlay is
-/// terminal and covers the board it can't resume. The toast stacks above both,
-/// so a failed New game on the unresumable overlay says so. The
-/// version-mismatch overlay is last, and stacks above everything, the toast
-/// included: it is terminal, so nothing it covers can still be acted on.
+/// The home page, the lobby and the campaign page only render pre-game. The sign-in screen covers
+/// whichever screen is up, since nothing behind it answers while signed out.
+/// The unresumable overlay is terminal and covers the screen it can't resume.
+/// The toast stacks above both, so a failed New campaign on the unresumable
+/// overlay says so. The version-mismatch overlay is last, and stacks above
+/// everything, the toast included: it is terminal, so nothing it covers can
+/// still be acted on.
 #[component]
 fn Screens() -> impl IntoView {
     view! {
@@ -303,6 +286,7 @@ fn Screens() -> impl IntoView {
             { view! {
                 <HomeView/>
                 <LobbyScreen/>
+                <CampaignPageScreen/>
                 <Toast/>
                 <DeleteDialog/>
                 <SignInView/>

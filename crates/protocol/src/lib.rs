@@ -21,16 +21,24 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use serde::{Deserialize, Serialize};
 
+pub mod campaign_page;
 pub mod card_area;
 pub mod event_log;
+#[cfg(test)]
+mod fixtures;
 pub mod live;
 pub mod lobby;
 pub mod logged_answer;
+pub mod membership;
+pub mod permission;
 
+use crate::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use crate::event_log::{Answered, LogBatch};
 use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
 use crate::logged_answer::{LoggedResponse, ReplayFailure};
+use crate::membership::Membership;
+use crate::permission::RefusalKind;
 
 /// The id of the build this crate was compiled into: the `ELDRITCH_BUILD`
 /// environment variable at compile time, or `"dev"` when it was unset.
@@ -85,22 +93,28 @@ pub enum ClientMessage {
         /// The fixed weakness, or a random one.
         choice: WeaknessChoice,
     },
-    /// The creator moves an investigator one position along the lobby's
-    /// seating: [`Lobby::move_in_seating`](lobby::Lobby::move_in_seating).
+    /// The creator begins the campaign in its lobby:
+    /// [`Lobby::begin`](lobby::Lobby::begin). Every connected member is then
+    /// sent the [`ServerMessage::CampaignPage`].
+    BeginCampaign,
+    /// The creator moves an investigator one position along the campaign
+    /// page's seating:
+    /// [`CampaignPage::move_in_seating`](campaign_page::CampaignPage::move_in_seating).
     MoveInSeating {
-        /// The picked investigator's card code.
+        /// The investigator's card code.
         investigator: CardCode,
         /// Which way they move.
         direction: Direction,
     },
-    /// The creator makes a pick the lead investigator:
-    /// [`Lobby::set_lead`](lobby::Lobby::set_lead).
+    /// The creator makes an investigator the lead on the campaign page:
+    /// [`CampaignPage::set_lead`](campaign_page::CampaignPage::set_lead).
     SetLead {
-        /// The picked investigator's card code.
+        /// The investigator's card code.
         investigator: CardCode,
     },
-    /// Start the game in the lobby: [`Lobby::start`](lobby::Lobby::start).
-    /// Every connected member is then sent a `Hello`.
+    /// Start the next scenario from the campaign page:
+    /// [`CampaignPage::start`](campaign_page::CampaignPage::start). Every
+    /// connected member is then sent a `Hello`.
     Start,
     /// Leave the lobby: [`Lobby::leave`](lobby::Lobby::leave). Every socket
     /// of the sender's to the game is then closed with
@@ -169,8 +183,8 @@ pub enum ServerMessage {
         /// the log a connection that saw every `Applied` shows.
         log: Vec<LogBatch>,
     },
-    /// The whole lobby: the first message on a socket to a game still in its
-    /// lobby, and sent again to every connection after each change to it.
+    /// The whole lobby: the first message on a socket to a campaign still in
+    /// its lobby, and sent again to every connection after each change to it.
     Lobby {
         /// The server's [`build_id`], read first as `Hello`'s is: the
         /// `"lobby"` tag and this `"build"` key keep their names in every
@@ -189,6 +203,28 @@ pub enum ServerMessage {
     LobbyRefused {
         /// Why it was refused.
         reason: LobbyRefusal,
+    },
+    /// The whole campaign page: the first message on a socket to a campaign
+    /// between Begin campaign and Start, and sent again to every connection
+    /// on Begin campaign and after each change to the page.
+    CampaignPage {
+        /// The server's [`build_id`], read first as `Hello`'s is: the
+        /// `"campaign_page"` tag and this `"build"` key keep their names in
+        /// every build.
+        build: String,
+        /// The account this connection is signed in as.
+        you: AccountId,
+        /// The page as every member sees it.
+        view: CampaignPageView,
+        /// Whether opening this connection is what made `you` a member. Set
+        /// only on the first `CampaignPage` sent to that connection.
+        joined: bool,
+    },
+    /// Sent only to the connection whose campaign page command was refused,
+    /// never broadcast to the room. The page is unchanged.
+    CampaignPageRefused {
+        /// Why it was refused.
+        reason: CampaignPageRefusal,
     },
     /// Broadcast to every connection of a game after an accepted action.
     Applied(Applied),
@@ -326,6 +362,10 @@ pub enum Refusal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "snake_case")]
 pub enum ReassignRefusal {
+    /// The account asking isn't a member of the campaign: most likely it was
+    /// removed while its reassignment waited.
+    #[error("only a member of this campaign may reassign its investigators")]
+    SenderNotAMember,
     /// The game has no prompt waiting, as a finished game hasn't.
     #[error("the game has no prompt waiting")]
     NoPrompt,
@@ -343,15 +383,29 @@ pub enum ReassignRefusal {
     AlreadyHolds,
 }
 
-/// Stable identifier for a persisted game.
+impl ReassignRefusal {
+    /// Which kind of refusal this is: a finished game's reassignment is
+    /// nobody's, as is one by an account that neither created the campaign
+    /// nor holds the investigator.
+    #[must_use]
+    pub fn kind(&self) -> RefusalKind {
+        match self {
+            Self::SenderNotAMember | Self::NoPrompt | Self::NotHolder => RefusalKind::NotYours,
+            Self::UnknownInvestigator | Self::NotAMember | Self::AlreadyHolds => {
+                RefusalKind::NotNow
+            }
+        }
+    }
+}
+
+/// Stable identifier for a persisted game: one play of one scenario, made at
+/// Start under its campaign.
 ///
-/// Part of the client/server contract: returned by `POST /games` and used in
-/// the WebSocket path `/ws/{game_id}`. Lives here (not in `game-core`) because
-/// it is a host/transport concept, not a kernel domain id like `ScenarioId`.
-/// Transparent over `String` — serializes as a bare JSON string, binds to a
-/// `SQLite` TEXT column, and extracts from a URL path segment. Id *minting*
-/// (`random_game_id`) lives server-side to keep `uuid` out of this wasm-safe
-/// crate.
+/// Lives here (not in `game-core`) because it is a host/transport concept, not
+/// a kernel domain id like `ScenarioId`. Transparent over `String` —
+/// serializes as a bare JSON string and binds to a `SQLite` TEXT column. Id
+/// *minting* (`random_game_id`) lives server-side to keep `uuid` out of this
+/// wasm-safe crate.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct GameId(String);
@@ -374,12 +428,41 @@ impl From<&str> for GameId {
     }
 }
 
+/// Stable identifier for a campaign, which its link names.
+///
+/// Part of the client/server contract: returned by `POST /campaigns`, and used
+/// in the campaign's page `/campaigns/{campaign_id}` and its WebSocket path
+/// `/ws/{campaign_id}`. A type of its own, not a [`GameId`]: a campaign's
+/// games each have their own id, made at Start. Transparent over `String`, as
+/// [`GameId`] is, and minted server-side for the same reason.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CampaignId(String);
+
+impl CampaignId {
+    /// Wrap an existing id string.
+    pub fn new(s: impl Into<String>) -> Self {
+        Self(s.into())
+    }
+    /// Borrow the underlying string.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for CampaignId {
+    fn from(s: &str) -> Self {
+        Self(s.to_string())
+    }
+}
+
 /// An account's stable id: its allowlist entry's primary key, never reused.
 ///
 /// Part of the client/server contract: `GET /auth/me` reports it, and the dev
 /// picker's form posts it. Transparent over `i64`, so it serialises as a bare
 /// JSON number. Lives here rather than in `server` for the same reason as
-/// [`GameId`]: the client reads it too.
+/// [`CampaignId`]: the client reads it too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct AccountId(pub i64);
@@ -395,8 +478,8 @@ impl fmt::Display for AccountId {
 ///
 /// A live game is built with one, and refuses an answer from any account but
 /// the investigator's holder, so an account holding no investigator is a
-/// viewer. It is stored beside the game, not among its creation inputs
-/// (ADR 0024). Serialises as a JSON object from investigator id to account id.
+/// viewer. It is not stored: it is built from the game's campaign, whose
+/// investigators each store their holder (ADR 0026). Serialises as a JSON object from investigator id to account id.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Assignment(BTreeMap<InvestigatorId, AccountId>);
@@ -457,33 +540,37 @@ impl FromIterator<(InvestigatorId, AccountId)> for Assignment {
     }
 }
 
-/// Body of `POST /games`: the game is created as a lobby of the scenario,
-/// with nothing seated until Start.
+/// Body of `POST /campaigns`: the campaign is created in its lobby, with
+/// nothing seated until Start.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CreateGameRequest {
-    /// The scenario module to set up. Serialises as its bare id string.
-    pub scenario_id: ScenarioId,
+pub struct CreateCampaignRequest {
+    /// Which campaign to play: the id of one of the campaigns the server
+    /// knows, such as `"night-of-the-zealot"`.
+    pub campaign: String,
 }
 
-/// Response to a successful `POST /games`.
+/// Response to a successful `POST /campaigns`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CreateGameResponse {
-    /// The newly created game's id.
-    pub game_id: GameId,
+pub struct CreateCampaignResponse {
+    /// The newly created campaign's id.
+    pub campaign_id: CampaignId,
 }
 
-/// One game in the body of `GET /games`, the "Your games" listing: a game
-/// the signed-in account is a member of. It is structured, with no prose:
-/// the client words and groups it.
+/// One campaign in the body of `GET /campaigns`, the "Your campaigns" listing.
+///
+/// A campaign the signed-in account is a member of, as its lobby or its
+/// current game. It is structured, with no prose: the client words and
+/// groups it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GameEntry {
-    /// The game's id, which its link names.
-    pub game_id: GameId,
-    /// The scenario it plays.
+pub struct CampaignEntry {
+    /// The campaign's id, which its link names.
+    pub campaign_id: CampaignId,
+    /// The scenario it plays, or plays next.
     pub scenario_id: ScenarioId,
     /// The account that created it.
     pub creator: AccountId,
-    /// Its investigators in seating order, each with its holder.
+    /// Its investigators in seating order, each with its holder: in a lobby,
+    /// its picks in the order they were taken.
     pub investigators: Vec<EntryInvestigator>,
     /// The display name of every account the entry mentions: its creator and
     /// each investigator's holder, once each.
@@ -491,33 +578,63 @@ pub struct GameEntry {
     /// When the game last moved, in unix millis.
     pub last_activity: i64,
     /// Where the game stands.
-    pub state: GameEntryState,
+    pub state: CampaignEntryState,
 }
 
-impl GameEntry {
-    /// The entry for the lobby `view` under `game_id`, created at
-    /// `created_at` (unix millis): its picks are its investigators, and
-    /// nothing has happened in it since it was created.
+impl CampaignEntry {
+    /// The entry for the lobby `view` of the campaign `campaign_id`, created
+    /// at `created_at` (unix millis): its picks are its investigators, none
+    /// leading yet, and nothing has happened in it since it was created.
     #[must_use]
-    pub fn of_lobby(game_id: GameId, view: &LobbyView, created_at: i64) -> Self {
+    pub fn of_lobby(campaign_id: CampaignId, view: &LobbyView, created_at: i64) -> Self {
         let investigators: Vec<EntryInvestigator> = view
             .picks
             .iter()
             .map(|pick| EntryInvestigator {
                 investigator: pick.investigator.clone(),
                 holder: Some(pick.account),
-                lead: view.lead.as_ref() == Some(&pick.investigator),
+                lead: false,
             })
             .collect();
-        let names = mentioned_names(view.creator, &investigators, &[], &view.members);
+        let names = mentioned_names(&view.membership, &investigators, &[]);
         Self {
-            game_id,
+            campaign_id,
             scenario_id: view.scenario_id.clone(),
-            creator: view.creator,
+            creator: view.membership.creator,
             investigators,
             names,
             last_activity: created_at,
-            state: GameEntryState::Lobby,
+            state: CampaignEntryState::Lobby,
+        }
+    }
+
+    /// The entry for the campaign page `view` of the campaign `campaign_id`,
+    /// created at `created_at` (unix millis): its investigators in seating
+    /// order, and its next scenario. No game has moved since it was created.
+    #[must_use]
+    pub fn of_campaign_page(
+        campaign_id: CampaignId,
+        view: &CampaignPageView,
+        created_at: i64,
+    ) -> Self {
+        let investigators: Vec<EntryInvestigator> = view
+            .investigators
+            .iter()
+            .map(|seated| EntryInvestigator {
+                investigator: seated.investigator.clone(),
+                holder: Some(seated.holder),
+                lead: view.lead == seated.investigator,
+            })
+            .collect();
+        let names = mentioned_names(&view.membership, &investigators, &[]);
+        Self {
+            campaign_id,
+            scenario_id: view.scenario_id.clone(),
+            creator: view.membership.creator,
+            investigators,
+            names,
+            last_activity: created_at,
+            state: CampaignEntryState::CampaignPage,
         }
     }
 
@@ -525,7 +642,7 @@ impl GameEntry {
     /// `live`: its seated investigators in seating order, and its
     /// [`LiveSummary`] for `account`.
     #[must_use]
-    pub fn of_live(listed: ListedGame, live: &LiveGame, account: AccountId) -> Self {
+    pub fn of_live(listed: ListedCampaign, live: &LiveGame, account: AccountId) -> Self {
         let state = live.state();
         let lead = engine::the_lead_or_last(state);
         let investigators: Vec<EntryInvestigator> = state
@@ -542,20 +659,15 @@ impl GameEntry {
             })
             .collect();
         let summary = live.summary_for(account);
-        let names = mentioned_names(
-            listed.creator,
-            &investigators,
-            &summary.waiting_for(),
-            &listed.members,
-        );
+        let names = mentioned_names(&listed.membership, &investigators, &summary.waiting_for());
         Self {
-            game_id: listed.game_id,
+            campaign_id: listed.campaign_id,
             scenario_id: listed.scenario_id,
-            creator: listed.creator,
+            creator: listed.membership.creator,
             investigators,
             names,
             last_activity: listed.last_activity,
-            state: GameEntryState::Live(summary),
+            state: CampaignEntryState::Live(summary),
         }
     }
 
@@ -564,19 +676,19 @@ impl GameEntry {
     /// it stopped.
     #[must_use]
     pub fn of_unresumable(
-        listed: ListedGame,
+        listed: ListedCampaign,
         investigators: Vec<EntryInvestigator>,
         summary: UnresumableSummary,
     ) -> Self {
-        let names = mentioned_names(listed.creator, &investigators, &[], &listed.members);
+        let names = mentioned_names(&listed.membership, &investigators, &[]);
         Self {
-            game_id: listed.game_id,
+            campaign_id: listed.campaign_id,
             scenario_id: listed.scenario_id,
-            creator: listed.creator,
+            creator: listed.membership.creator,
             investigators,
             names,
             last_activity: listed.last_activity,
-            state: GameEntryState::Unresumable(summary),
+            state: CampaignEntryState::Unresumable(summary),
         }
     }
 
@@ -590,40 +702,42 @@ impl GameEntry {
     }
 }
 
-/// A started game as "Your games" reads it from its stored rows, before
-/// loading it: what its [`GameEntry`] carries whether it loads or is an
-/// unresumable game.
+/// A campaign whose game has started, as "Your campaigns" reads it from its
+/// stored rows before loading the game: what its [`CampaignEntry`] carries
+/// whether the game loads or is unresumable.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ListedGame {
-    /// The game's id, which its link names.
-    pub game_id: GameId,
+pub struct ListedCampaign {
+    /// The id of the game's campaign, which its link names.
+    pub campaign_id: CampaignId,
     /// The scenario it plays.
     pub scenario_id: ScenarioId,
-    /// The account that created it.
-    pub creator: AccountId,
-    /// Every account the game has, each with its display name.
-    pub members: Vec<Member>,
+    /// Its campaign's creator and members, each with its display name.
+    pub membership: Membership,
     /// When the game last moved, in unix millis.
     pub last_activity: i64,
 }
 
-/// One investigator of a [`GameEntry`]: in a lobby, a pick.
+/// One investigator of a [`CampaignEntry`]: in a lobby, a pick.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntryInvestigator {
     /// The investigator's card code.
     pub investigator: CardCode,
     /// The account holding it: in a lobby, the member who picked it. `None`
-    /// for an unresumable game stored with no assignment.
+    /// for an investigator an unresumable game's stored roster seats that its
+    /// campaign has none of.
     pub holder: Option<AccountId>,
     /// Whether it leads, or led last once nobody is left in the game.
     pub lead: bool,
 }
 
-/// Where a [`GameEntry`]'s game stands.
+/// Where a [`CampaignEntry`]'s game stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum GameEntryState {
-    /// In its lobby, waiting for its creator to press Start.
+pub enum CampaignEntryState {
+    /// In its lobby, waiting for its creator to press Begin campaign.
     Lobby,
+    /// On its campaign page, between Begin campaign and Start: its next
+    /// scenario is the entry's.
+    CampaignPage,
     /// Started, and loaded by this build: who it waits on, summarised for the
     /// account listing it.
     Live(LiveSummary),
@@ -639,8 +753,9 @@ pub struct UnresumableSummary {
     pub reason: UnresumableCause,
     /// How many answers its log holds.
     pub logged_answers: u32,
-    /// The build the game was created on.
-    pub created_build: String,
+    /// The build the game was created on, or `None` for a campaign this
+    /// build can't read, which stores no build.
+    pub created_build: Option<String>,
     /// The build the server runs now.
     pub server_build: String,
 }
@@ -651,8 +766,6 @@ pub struct UnresumableSummary {
 pub enum UnresumableCause {
     /// It was stored in a format version this build doesn't load.
     Version,
-    /// It records no assignment, so nobody holds its investigators.
-    NoAssignment,
     /// It no longer starts from its stored inputs, for this reason.
     Start(String),
     /// Start or the scenario's setup runs, but now decides something different
@@ -709,16 +822,15 @@ impl From<&ReplayFailure> for ReplayCause {
 /// `members`: its creator, each investigator's holder, then each account
 /// in `also`.
 fn mentioned_names(
-    creator: AccountId,
+    membership: &Membership,
     investigators: &[EntryInvestigator],
     also: &[AccountId],
-    members: &[Member],
 ) -> Vec<Member> {
     let mut mentioned = Vec::new();
     let holders = investigators
         .iter()
         .filter_map(|investigator| investigator.holder);
-    for account in iter::once(creator)
+    for account in iter::once(membership.creator)
         .chain(holders)
         .chain(also.iter().copied())
     {
@@ -728,7 +840,12 @@ fn mentioned_names(
     }
     mentioned
         .into_iter()
-        .filter_map(|account| members.iter().find(|member| member.account == account))
+        .filter_map(|account| {
+            membership
+                .members
+                .iter()
+                .find(|member| member.account == account)
+        })
         .cloned()
         .collect()
 }
@@ -763,16 +880,17 @@ pub const CLOSE_UNRESUMABLE: u16 = 4410;
 /// longer a member of: it left the lobby, or the creator removed it.
 ///
 /// It is not retried: a reconnect would make the account a member again,
-/// since opening a game's link is what makes one. A client goes to "Your
-/// games" instead, saying why.
+/// since opening a campaign's link is what makes one. A client goes to "Your
+/// campaigns" instead, saying why.
 pub const CLOSE_NO_LONGER_A_MEMBER: u16 = 4403;
 
-/// The close code ending every WebSocket open to a game its creator deleted.
+/// The close code ending every WebSocket open to a campaign its creator
+/// deleted.
 ///
-/// It is not retried: the game is gone, and a reconnect would be closed with
-/// [`CLOSE_GAME_NOT_FOUND`]. A client goes to "Your games" instead, saying
+/// It is not retried: the campaign is gone, and a reconnect would be closed with
+/// [`CLOSE_GAME_NOT_FOUND`]. A client goes to "Your campaigns" instead, saying
 /// why.
-pub const CLOSE_GAME_DELETED: u16 = 4411;
+pub const CLOSE_CAMPAIGN_DELETED: u16 = 4411;
 
 /// The close code every open WebSocket gets when the server shuts down for a
 /// restart: 1012, the standard "Service Restart" code.
@@ -843,6 +961,14 @@ mod id_tests {
     }
 
     #[test]
+    fn a_campaign_id_serializes_as_a_bare_string() {
+        let id = CampaignId::new("abc");
+        assert_eq!(serde_json::to_string(&id).unwrap(), "\"abc\"");
+        let back: CampaignId = serde_json::from_str("\"abc\"").unwrap();
+        assert_eq!(back, id);
+    }
+
+    #[test]
     fn an_account_id_serializes_as_a_bare_number() {
         let id = AccountId(7);
         assert_eq!(serde_json::to_string(&id).unwrap(), "7");
@@ -853,11 +979,13 @@ mod id_tests {
 
 #[cfg(test)]
 mod tests {
+    use cards::impls::roland_banks;
     use game_core::state::GameStateBuilder;
     use game_core::test_support;
 
     use super::*;
     use crate::event_log::{BatchHeader, MultiPick};
+    use crate::fixtures;
 
     #[test]
     fn hello_round_trips_through_json() {
@@ -1010,28 +1138,24 @@ mod tests {
     }
 
     #[test]
-    fn a_lobby_request_is_the_scenario_alone() {
-        let req = CreateGameRequest {
-            scenario_id: ScenarioId::new("the-gathering"),
+    fn a_create_request_is_the_campaign_alone() {
+        let req = CreateCampaignRequest {
+            campaign: "night-of-the-zealot".to_string(),
         };
         let json = serde_json::to_string(&req).expect("serialize");
         assert_eq!(
-            json, r#"{"scenario_id":"the-gathering"}"#,
-            "the scenario id is a bare string on the wire"
+            json, r#"{"campaign":"night-of-the-zealot"}"#,
+            "the campaign is a bare string on the wire"
         );
-        let back: CreateGameRequest = serde_json::from_str(&json).expect("deserialize");
-        assert_eq!(back.scenario_id.as_str(), "the-gathering");
+        let back: CreateCampaignRequest = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back.campaign, "night-of-the-zealot");
     }
 
     #[test]
     fn a_lobby_round_trips_through_json_under_its_stable_tag() {
         let view = lobby::Lobby::new(
             ScenarioId::new("the-gathering"),
-            AccountId(1),
-            vec![Member {
-                account: AccountId(1),
-                display_name: "Tal".to_string(),
-            }],
+            fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
         )
         .view();
         let msg = ServerMessage::Lobby {
@@ -1046,6 +1170,10 @@ mod tests {
             json.starts_with(r#"{"lobby":{"build":"a1b2c3""#),
             "the tag and the build key a client of any build reads: {json}"
         );
+        assert!(
+            json.contains(r#""creator":1,"members":[{"account":1,"display_name":"Tal"}]"#),
+            "the membership sits flat beside the view's own fields: {json}"
+        );
         let back: ServerMessage = serde_json::from_str(&json).expect("deserialize");
         let ServerMessage::Lobby {
             you,
@@ -1055,6 +1183,43 @@ mod tests {
         } = back
         else {
             panic!("expected Lobby, got {back:?}");
+        };
+        assert_eq!((you, v, joined), (AccountId(2), view, true));
+    }
+
+    #[test]
+    fn a_campaign_page_round_trips_through_json_under_its_stable_tag() {
+        let view = CampaignPageView {
+            scenario_id: ScenarioId::new("the-gathering"),
+            membership: fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
+            investigators: vec![campaign_page::CampaignInvestigator {
+                investigator: roland_banks::CODE,
+                holder: AccountId(1),
+                weakness: WeaknessChoice::Fixed,
+            }],
+            lead: roland_banks::CODE,
+        };
+        let msg = ServerMessage::CampaignPage {
+            build: "a1b2c3".to_string(),
+            you: AccountId(2),
+            view: view.clone(),
+            joined: true,
+        };
+
+        let json = serde_json::to_string(&msg).expect("serialize");
+        assert!(
+            json.starts_with(r#"{"campaign_page":{"build":"a1b2c3""#),
+            "the tag and the build key a client of any build reads: {json}"
+        );
+        let back: ServerMessage = serde_json::from_str(&json).expect("deserialize");
+        let ServerMessage::CampaignPage {
+            you,
+            view: v,
+            joined,
+            ..
+        } = back
+        else {
+            panic!("expected CampaignPage, got {back:?}");
         };
         assert_eq!((you, v, joined), (AccountId(2), view, true));
     }

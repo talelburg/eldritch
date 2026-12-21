@@ -61,7 +61,7 @@ impl ReturnTo {
 }
 
 impl Default for ReturnTo {
-    /// The home page, "Your games".
+    /// The home page, "Your campaigns".
     fn default() -> Self {
         Self("/".to_string())
     }

@@ -16,10 +16,11 @@ use game_core::state::{
     InvestigatorRecord,
 };
 use game_core::test_support::TEST_INV;
+use protocol::campaign_page::Start;
 use protocol::live::Refused;
-use protocol::lobby::Start;
 use protocol::logged_answer::ReplayFailure;
-use protocol::{AccountId, Assignment, GameId};
+use protocol::membership::Membership;
+use protocol::{AccountId, Assignment, CampaignId, GameId};
 use server::session::{ApplyError, GameSession, NewGame, SessionError, UnresumableReason};
 
 use crate::common::{self, TEST_SCENARIO_ID};
@@ -33,7 +34,7 @@ const UNKNOWN_CODE: &str = "99999";
 #[tokio::test]
 async fn load_restores_awaiting_input_seed_with_empty_log() {
     let pool = common::memory_pool().await;
-    let session = common::create_game(&pool, "fresh").await;
+    let session = common::create_game(&pool, "fresh").await.session;
     // Seating runs at creation → mulligan-pending, no actions logged yet.
     assert!(matches!(
         session.live().outcome(),
@@ -65,7 +66,7 @@ async fn load_restores_awaiting_input_seed_with_empty_log() {
 async fn create_persists_seed_and_exposes_setup_state() {
     let pool = common::memory_pool().await;
 
-    let session = common::create_game(&pool, "game-1").await;
+    let session = common::create_game(&pool, "game-1").await.session;
 
     // Creation seats the roster: the investigator is present and round is 1.
     assert!(session
@@ -94,7 +95,6 @@ fn set_up_rejects_unknown_scenario() {
     let result = GameSession::set_up(
         common::REGISTRIES,
         GameId::new("game-x"),
-        CREATOR,
         Start {
             scenario_id: ScenarioId::new("no-such-scenario"),
             roster: vec![],
@@ -115,7 +115,6 @@ fn set_up_refuses_an_assignment_that_is_not_the_seated_investigators() {
     let result = GameSession::set_up(
         common::REGISTRIES,
         GameId::new("mismatched"),
-        CREATOR,
         Start {
             scenario_id: ScenarioId::new(TEST_SCENARIO_ID),
             roster: common::roster(),
@@ -145,7 +144,6 @@ fn set_up_rejects_bad_roster() {
     let result = GameSession::set_up(
         common::REGISTRIES,
         GameId::new("bad"),
-        CREATOR,
         Start {
             scenario_id: ScenarioId::new(TEST_SCENARIO_ID),
             roster: bad_roster,
@@ -168,7 +166,6 @@ fn set_up_in_campaign(entry: InvestigatorRecord) -> Result<NewGame, SessionError
     GameSession::set_up(
         common::REGISTRIES,
         GameId::new("campaign"),
-        CREATOR,
         common::solo_start(CREATOR),
         CampaignRecord::new(Difficulty::Standard, bag).with_investigator(TEST_INV, entry),
     )
@@ -184,7 +181,11 @@ async fn set_up_starts_the_game_from_the_campaign_record() {
     })
     .expect("the game is set up");
 
-    let session = new_game.into_session(common::memory_pool().await, Vec::new());
+    let session = new_game.into_session(
+        common::memory_pool().await,
+        CampaignId::new("campaign"),
+        Membership::new(CREATOR, Vec::new()),
+    );
 
     let state = session.live().state();
     assert_eq!(state.chaos_bag.tokens, [ChaosToken::Numeric(0)]);
@@ -207,7 +208,7 @@ fn set_up_refuses_a_killed_investigator_as_a_seating_fault() {
 #[tokio::test]
 async fn apply_persists_accepted_action_and_advances_state() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "g2").await;
+    let mut session = common::create_game(&pool, "g2").await.session;
 
     // Creation lands at round-1 mulligan-pending; resolve the mulligan (keep
     // the whole hand — empty redraw).
@@ -240,7 +241,7 @@ async fn apply_persists_accepted_action_and_advances_state() {
 #[tokio::test]
 async fn apply_rejects_invalid_action_without_persisting() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "g3").await;
+    let mut session = common::create_game(&pool, "g3").await.session;
 
     // After creation the mulligan is pending. Selecting a non-existent hand
     // index (OptionId(999_999)) is rejected by the mulligan handler since
@@ -281,7 +282,7 @@ async fn apply_rejects_invalid_action_without_persisting() {
 #[tokio::test]
 async fn load_replays_log_to_reproduce_live_state() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "g4").await;
+    let mut session = common::create_game(&pool, "g4").await.session;
     // Resolve the mulligan so the log has one action.
     session
         .apply(
@@ -321,7 +322,7 @@ async fn load_replays_log_to_reproduce_live_state() {
 #[tokio::test]
 async fn load_fails_loudly_on_a_log_it_cannot_replay() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "stale").await;
+    let mut session = common::create_game(&pool, "stale").await.session;
     session
         .apply(
             common::test_account(&pool).await,
@@ -368,8 +369,8 @@ async fn create_randomizes_the_setup_seed_per_game() {
     // set_up seeds each game with host entropy, so two games of one scenario
     // hold distinct seeds.
     let pool = common::memory_pool().await;
-    let one = common::create_game(&pool, "g1").await;
-    let two = common::create_game(&pool, "g2").await;
+    let one = common::create_game(&pool, "g1").await.session;
+    let two = common::create_game(&pool, "g2").await.session;
     assert_ne!(
         one.live().state().rng.seed,
         two.live().state().rng.seed,
@@ -380,7 +381,7 @@ async fn create_randomizes_the_setup_seed_per_game() {
 #[tokio::test]
 async fn create_enables_interactive_acknowledge() {
     let pool = common::memory_pool().await;
-    let session = common::create_game(&pool, "ack").await;
+    let session = common::create_game(&pool, "ack").await.session;
     assert!(
         session.live().state().interactive_acknowledge,
         "human-play sessions pause to acknowledge skill-test results (#478)"

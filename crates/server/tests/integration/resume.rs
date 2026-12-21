@@ -18,11 +18,11 @@ use crate::common;
 #[tokio::test]
 async fn reconnect_delivers_in_flight_awaiting_input() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "g-resume").await;
+    let campaign = common::create_game(&pool, "g-resume").await.campaign_id;
     let addr = common::spawn_server(pool).await;
 
     // Connection A's first Hello is already AwaitingInput (the mulligan).
-    let mut a = common::connect(addr, "g-resume").await;
+    let mut a = common::connect(addr, campaign.as_str()).await;
     match common::recv(&mut a).await {
         ServerMessage::Hello { outcome, .. } => {
             assert!(
@@ -34,7 +34,7 @@ async fn reconnect_delivers_in_flight_awaiting_input() {
     }
 
     // A fresh connection also sees the in-flight prompt in its Hello.
-    let mut b = common::connect(addr, "g-resume").await;
+    let mut b = common::connect(addr, campaign.as_str()).await;
     match common::recv(&mut b).await {
         ServerMessage::Hello { outcome, .. } => {
             assert!(
@@ -49,13 +49,13 @@ async fn reconnect_delivers_in_flight_awaiting_input() {
 #[tokio::test]
 async fn restart_restores_awaiting_input_by_starting_the_game_again() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "g-restart").await;
+    let campaign = common::create_game(&pool, "g-restart").await.campaign_id;
 
     // "Restart": a fresh server with empty rooms over the same database.
     // The game has zero logged actions; AwaitingInput is Start's own
     // outcome, restored by starting the game again from the stored inputs.
     let addr = common::spawn_server(pool).await;
-    let mut c = common::connect(addr, "g-restart").await;
+    let mut c = common::connect(addr, campaign.as_str()).await;
     match common::recv(&mut c).await {
         ServerMessage::Hello { outcome, .. } => {
             assert!(
@@ -70,10 +70,10 @@ async fn restart_restores_awaiting_input_by_starting_the_game_again() {
 #[tokio::test]
 async fn resolve_input_resumes_and_completes() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "g-do-resolve").await;
+    let campaign = common::create_game(&pool, "g-do-resolve").await.campaign_id;
     let addr = common::spawn_server(pool).await;
 
-    let mut a = common::connect(addr, "g-do-resolve").await;
+    let mut a = common::connect(addr, campaign.as_str()).await;
     let _ = common::recv(&mut a).await; // Hello (AwaitingInput — mulligan already pending)
 
     // Resolve: keep the whole hand (empty redraw). The mulligan completes and
@@ -105,10 +105,10 @@ async fn resolve_input_resumes_and_completes() {
 #[tokio::test]
 async fn invalid_mulligan_response_is_rejected() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "g-busy").await;
+    let campaign = common::create_game(&pool, "g-busy").await.campaign_id;
     let addr = common::spawn_server(pool).await;
 
-    let mut a = common::connect(addr, "g-busy").await;
+    let mut a = common::connect(addr, campaign.as_str()).await;
     let _ = common::recv(&mut a).await; // Hello (AwaitingInput — mulligan already pending)
 
     // Submitting a ResolveInput with an out-of-range option against the

@@ -1,17 +1,16 @@
-//! The lobby view: what a member sees of a game in its lobby, rendered from
-//! the `Lobby` the server sent, folded into the store by the transport's own
-//! decode. One file per part of the view; the helpers and card codes they
-//! share live here.
+//! The lobby view: what a member sees of a campaign in its lobby, rendered
+//! from the `Lobby` the server sent, folded into the store by the transport's
+//! own decode. One file per part of the view; the helpers and card codes they
+//! share, with the campaign page's tests too, live here.
 #![cfg(target_arch = "wasm32")]
 
 mod banner;
+mod begin;
+pub(crate) mod connection;
 mod header;
 pub(crate) mod more_menu;
 mod picks;
 mod pool;
-mod seating;
-mod seating_controls;
-mod start;
 mod toast;
 mod weakness;
 
@@ -19,13 +18,14 @@ use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
 use leptos::task;
 use protocol::lobby::{Lobby, LobbyView, Member};
-use protocol::{AccountId, ClientMessage, GameId, ServerMessage};
+use protocol::membership::Membership;
+use protocol::{AccountId, CampaignId, ClientMessage, ServerMessage};
 use web::store::{self, ClientState};
 
 use crate::common::{self, BoardHandle, YOU};
 
-/// The id of the game every lobby test opens.
-pub(crate) const GAME_ID: &str = "0b6f3f9e-lobby";
+/// The id of the campaign every lobby and campaign page test opens.
+pub(crate) const CAMPAIGN_ID: &str = "0b6f3f9e-lobby";
 
 /// The account Sam signs in as, a member beside [`YOU`].
 pub(crate) const SAM: AccountId = AccountId(2);
@@ -46,7 +46,8 @@ pub(crate) fn entry(investigator: &str, sel: &str) -> String {
     format!(r#".pool-entry[data-investigator="{investigator}"] {sel}"#)
 }
 
-/// Tal's lobby of The Gathering, signed in as [`YOU`], which Sam has joined.
+/// Tal's lobby of Night of the Zealot, whose first scenario is The Gathering,
+/// signed in as [`YOU`], which Sam has joined.
 pub(crate) fn tals_lobby_with_sam() -> LobbyView {
     tals_lobby_with_picks(&[])
 }
@@ -54,26 +55,33 @@ pub(crate) fn tals_lobby_with_sam() -> LobbyView {
 /// [`tals_lobby_with_sam`], with `picks` taken in order: each an
 /// investigator's card code and the member who takes it.
 pub(crate) fn tals_lobby_with_picks(picks: &[(&str, AccountId)]) -> LobbyView {
+    tals_lobby(picks).view()
+}
+
+/// The lobby [`tals_lobby_with_picks`] shows.
+pub(crate) fn tals_lobby(picks: &[(&str, AccountId)]) -> Lobby {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
-        YOU,
-        vec![
-            Member {
-                account: YOU,
-                display_name: "Tal".to_string(),
-            },
-            Member {
-                account: SAM,
-                display_name: "Sam".to_string(),
-            },
-        ],
+        Membership::new(
+            YOU,
+            vec![
+                Member {
+                    account: YOU,
+                    display_name: "Tal".to_string(),
+                },
+                Member {
+                    account: SAM,
+                    display_name: "Sam".to_string(),
+                },
+            ],
+        ),
     );
     for (investigator, account) in picks {
         lobby
             .take(*account, CardCode::new(*investigator))
             .expect("each test pick is free");
     }
-    lobby.view()
+    lobby
 }
 
 /// Where the lobby's ⋯ menu sits, for [`crate::more_menu`]'s helpers.
@@ -91,11 +99,11 @@ pub(crate) fn sent(handle: &mut BoardHandle) -> ClientMessage {
     frame
 }
 
-/// Mount the app's main column at the game [`GAME_ID`], signed in as `you`,
+/// Mount the app's main column at the game [`CAMPAIGN_ID`], signed in as `you`,
 /// after the `Lobby` frame carrying `view` and `joined` arrived.
 pub(crate) async fn mount_lobby(view: LobbyView, you: AccountId, joined: bool) -> BoardHandle {
     let mut client = ClientState {
-        game_id: Some(GameId::new(GAME_ID)),
+        campaign_id: Some(CampaignId::new(CAMPAIGN_ID)),
         ..ClientState::default()
     };
     let frame = serde_json::to_string(&ServerMessage::Lobby {

@@ -9,7 +9,7 @@ use leptos::{mount, task};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::status_bar::StatusBarView;
-use web::store::{ClientState, ConnStatus};
+use web::store::{ClientState, ConnStatus, Screen};
 use web_sys::Element;
 
 /// Mount `StatusBarView` against a fresh store; returns the store so a test can
@@ -48,6 +48,43 @@ async fn version_mismatch_status_renders_actionable_message() {
         html.contains("restart the server"),
         "status line must tell the user what to do: {html}"
     );
+}
+
+#[wasm_bindgen_test]
+async fn the_screen_names_the_status_while_the_connection_has_nothing_to_say() {
+    let store = mount();
+    for (screen, status, word) in [
+        (Screen::Home, ConnStatus::Connecting, "no game"),
+        (Screen::Lobby, ConnStatus::Connected, "in lobby"),
+        (
+            Screen::CampaignPage,
+            ConnStatus::Connected,
+            "between scenarios",
+        ),
+        (Screen::Lobby, ConnStatus::Reconnecting, "reconnecting"),
+        (Screen::Board, ConnStatus::Connecting, "connecting"),
+        (Screen::Board, ConnStatus::Connected, "connected"),
+    ] {
+        store.update(|s| {
+            s.screen = screen;
+            s.status = status.clone();
+        });
+        task::tick().await;
+
+        // Scope to the last mounted .status line (DOM accumulates across tests).
+        let lines = document()
+            .query_selector_all(".status")
+            .expect("query_selector_all");
+        let line = lines
+            .item(lines.length() - 1)
+            .expect("at least one .status line")
+            .text_content();
+        assert_eq!(
+            line,
+            Some(format!("status: {word}")),
+            "{screen:?} at {status:?}"
+        );
+    }
 }
 
 #[wasm_bindgen_test]

@@ -12,7 +12,7 @@ use card_dsl::dsl::HarmKind;
 use game_core::action::{AssignedShare, InputResponse};
 use game_core::engine::{ChoiceOption, HarmAmount, InputKind, OptionId};
 use leptos::prelude::*;
-use protocol::{GameId, LogPosition};
+use protocol::{CampaignId, LogPosition};
 
 use crate::badge::{self, Badge, BadgeKind, SlotHovers};
 use crate::store::{ClientState, Store};
@@ -36,7 +36,7 @@ pub fn assign_options(state: &ClientState) -> Vec<ChoiceOption> {
 /// The assign prompt this account answers, and where in the log it stands.
 #[derive(Debug, Clone, PartialEq)]
 struct LivePrompt {
-    game: Option<GameId>,
+    campaign: Option<CampaignId>,
     at: LogPosition,
     asked: HarmAmount,
     options: Vec<ChoiceOption>,
@@ -49,7 +49,7 @@ impl LivePrompt {
             return None;
         };
         Some(Self {
-            game: state.game_id.clone(),
+            campaign: state.campaign_id.clone(),
             at: state.prompt,
             asked,
             options: request.options,

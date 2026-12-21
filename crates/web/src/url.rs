@@ -1,7 +1,7 @@
-//! The client's addresses: a game's link, the home page's, a sign-in
-//! method's, and a game's WebSocket URL.
+//! The client's addresses: a campaign's link, the home page's, a sign-in
+//! method's, and a campaign's WebSocket URL.
 //!
-//! A game's link is read from and written to the page's path. The home
+//! A campaign's link is read from and written to the page's path. The home
 //! page's `?ended=` query names the [`Ended`] that sent a client there. A
 //! sign-in method's link names the page to return to. The WebSocket URL is
 //! same-origin, never a hardcoded port, so one client build works both behind
@@ -9,78 +9,80 @@
 //! production.
 
 use form_urlencoded::Serializer;
-use protocol::{GameId, RETURN_TO_PARAM};
+use protocol::{CampaignId, RETURN_TO_PARAM};
 use uuid::Uuid;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 #[cfg(target_arch = "wasm32")]
 use web_sys::Location;
 
-/// The path every game's address starts with: a game's link is
-/// `/games/{id}`.
-const GAMES_PREFIX: &str = "/games/";
+/// The path every campaign's address starts with: a campaign's link is
+/// `/campaigns/{id}`.
+const CAMPAIGNS_PREFIX: &str = "/campaigns/";
 
-/// What a page path says about the game it's a link to.
+/// What a page path says about the campaign it's a link to.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum GameInPath {
-    /// The path is no game's link: the "Your games" page.
-    NoGame,
-    /// The path is the link to this game.
-    Game(GameId),
-    /// The path is a game's link, but its id isn't one the server could have
-    /// minted: a mangled or truncated link.
+pub enum CampaignInPath {
+    /// The path is no campaign's link: the "Your campaigns" page.
+    NoCampaign,
+    /// The path is the link to this campaign.
+    Campaign(CampaignId),
+    /// The path is a campaign's link, but its id isn't one the server could
+    /// have minted: a mangled or truncated link.
     Malformed,
 }
 
-/// The game a page path names.
+/// The campaign a page path names.
 ///
-/// [`GameInPath::Game`] for `/games/{id}` (a trailing `/` allowed),
-/// [`GameInPath::Malformed`] when that `{id}` isn't a UUID, and
-/// [`GameInPath::NoGame`] for any other path, `/` included.
+/// [`CampaignInPath::Campaign`] for `/campaigns/{id}` (a trailing `/`
+/// allowed), [`CampaignInPath::Malformed`] when that `{id}` isn't a UUID, and
+/// [`CampaignInPath::NoCampaign`] for any other path, `/` and an old game's
+/// `/games/{id}` included.
 ///
-/// The client assumes a game id is a UUID because the server mints every one
-/// as a v4 UUID. A change to how ids are minted revisits this check.
+/// The client assumes a campaign id is a UUID because the server mints every
+/// one as a v4 UUID. A change to how ids are minted revisits this check.
 #[must_use]
-pub fn game_from_path(path: &str) -> GameInPath {
+pub fn campaign_from_path(path: &str) -> CampaignInPath {
     let Some(id) = path
-        .strip_prefix(GAMES_PREFIX)
+        .strip_prefix(CAMPAIGNS_PREFIX)
         .map(|rest| rest.trim_end_matches('/'))
     else {
-        return GameInPath::NoGame;
+        return CampaignInPath::NoCampaign;
     };
     if id.is_empty() || id.contains('/') {
-        GameInPath::NoGame
+        CampaignInPath::NoCampaign
     } else if Uuid::try_parse(id).is_ok() {
-        GameInPath::Game(GameId::new(id))
+        CampaignInPath::Campaign(CampaignId::new(id))
     } else {
-        GameInPath::Malformed
+        CampaignInPath::Malformed
     }
 }
 
-/// A game's address, as a same-origin path.
+/// A campaign's address, as a same-origin path.
 #[must_use]
-pub fn game_path(game_id: &GameId) -> String {
-    format!("{GAMES_PREFIX}{}", game_id.as_str())
+pub fn campaign_path(campaign_id: &CampaignId) -> String {
+    format!("{CAMPAIGNS_PREFIX}{}", campaign_id.as_str())
 }
 
-/// A game's link, the one an invitation sends: its [`game_path`] under
-/// `origin` (`window.location.origin`, scheme, host and port).
+/// A campaign's link, the one an invitation sends: its [`campaign_path`]
+/// under `origin` (`window.location.origin`, scheme, host and port).
 #[must_use]
-pub fn game_link(origin: &str, game_id: &GameId) -> String {
-    format!("{origin}{}", game_path(game_id))
+pub fn campaign_link(origin: &str, campaign_id: &CampaignId) -> String {
+    format!("{origin}{}", campaign_path(campaign_id))
 }
 
-/// The query key naming the ending "Your games" was reached after.
+/// The query key naming the ending "Your campaigns" was reached after.
 const ENDED_KEY: &str = "ended";
 
-/// An ending that sends a client from its game to "Your games", which then
-/// says why. It travels in the home page's address, `/?ended=…`, because the
-/// move is a page load, which starts a fresh store.
+/// An ending that sends a client from its campaign to "Your campaigns".
+///
+/// "Your campaigns" then says why. It travels in the home page's address,
+/// `/?ended=…`, because the move is a page load, which starts a fresh store.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {
     /// The account left the lobby, or the creator removed it.
     NoLongerMember,
-    /// The creator deleted the game.
+    /// The creator deleted the campaign.
     Deleted,
 }
 
@@ -96,12 +98,12 @@ impl Ended {
         }
     }
 
-    /// The toast "Your games" shows after this ending.
+    /// The toast "Your campaigns" shows after this ending.
     #[must_use]
     pub fn toast(self) -> &'static str {
         match self {
-            Ended::NoLongerMember => "You're no longer a member of this game",
-            Ended::Deleted => "This game was deleted",
+            Ended::NoLongerMember => NO_LONGER_A_MEMBER,
+            Ended::Deleted => "This campaign was deleted",
         }
     }
 }
@@ -143,16 +145,20 @@ pub fn sign_in_link(method_url: &str, page: &str) -> String {
     format!("{method_url}?{query}")
 }
 
-/// Build the same-origin WebSocket URL for a game. `location_protocol`
+/// What an account is told once it is no longer a member of the campaign it
+/// had open: the toast its ending shows, and a command it sent too late.
+pub const NO_LONGER_A_MEMBER: &str = "You're no longer a member of this campaign";
+
+/// Build the same-origin WebSocket URL for a campaign. `location_protocol`
 /// is `window.location.protocol` (`"http:"` / `"https:"`); `host`
 /// includes the port. Upgrades to `wss` under TLS; otherwise `ws`.
-pub fn ws_url(location_protocol: &str, host: &str, game_id: &str) -> String {
+pub fn ws_url(location_protocol: &str, host: &str, campaign_id: &CampaignId) -> String {
     let scheme = if location_protocol == "https:" {
         "wss"
     } else {
         "ws"
     };
-    format!("{scheme}://{host}/ws/{game_id}")
+    format!("{scheme}://{host}/ws/{}", campaign_id.as_str())
 }
 
 /// The browser's `window.location`.
@@ -166,24 +172,24 @@ fn location() -> Location {
     web_sys::window().expect("a browser window").location()
 }
 
-/// Read `window.location` and build this game's WebSocket URL.
+/// Read `window.location` and build this campaign's WebSocket URL.
 #[cfg(target_arch = "wasm32")]
 #[must_use]
-pub fn current_ws_url(game_id: &str) -> String {
+pub fn current_ws_url(campaign_id: &CampaignId) -> String {
     let loc = location();
     let protocol = loc.protocol().unwrap_or_else(|_| "http:".to_string());
     let host = loc.host().unwrap_or_default();
-    ws_url(&protocol, &host, game_id)
+    ws_url(&protocol, &host, campaign_id)
 }
 
-/// What this page's path says about the game it's a link to. An unreadable
-/// path names no game.
+/// What this page's path says about the campaign it's a link to. An
+/// unreadable path names no campaign.
 #[cfg(target_arch = "wasm32")]
 #[must_use]
-pub fn current_game() -> GameInPath {
+pub fn current_campaign() -> CampaignInPath {
     location()
         .pathname()
-        .map_or(GameInPath::NoGame, |path| game_from_path(&path))
+        .map_or(CampaignInPath::NoCampaign, |path| campaign_from_path(&path))
 }
 
 /// The ending this page's address names, if it names one. Reading it takes it
@@ -213,11 +219,11 @@ pub fn current_sign_in_link(method_url: &str) -> String {
     sign_in_link(method_url, &page)
 }
 
-/// This page's link to `game_id`, under the page's own origin.
+/// This page's link to `campaign_id`, under the page's own origin.
 #[cfg(target_arch = "wasm32")]
 #[must_use]
-pub fn current_game_link(game_id: &GameId) -> String {
-    game_link(&location().origin().unwrap_or_default(), game_id)
+pub fn current_campaign_link(campaign_id: &CampaignId) -> String {
+    campaign_link(&location().origin().unwrap_or_default(), campaign_id)
 }
 
 #[cfg(test)]
@@ -227,7 +233,7 @@ mod tests {
     #[test]
     fn plain_http_uses_ws_and_keeps_port() {
         assert_eq!(
-            ws_url("http:", "localhost:3000", "abc"),
+            ws_url("http:", "localhost:3000", &CampaignId::new("abc")),
             "ws://localhost:3000/ws/abc"
         );
     }
@@ -235,39 +241,66 @@ mod tests {
     #[test]
     fn https_upgrades_to_wss() {
         assert_eq!(
-            ws_url("https:", "play.example.com", "g1"),
-            "wss://play.example.com/ws/g1"
+            ws_url("https:", "play.example.com", &CampaignId::new("c1")),
+            "wss://play.example.com/ws/c1"
         );
     }
 
     #[test]
-    fn a_games_path_names_its_game() {
+    fn a_campaigns_path_names_its_campaign() {
         assert_eq!(
-            game_from_path("/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"),
-            GameInPath::Game(GameId::new("0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"))
+            campaign_from_path("/campaigns/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"),
+            CampaignInPath::Campaign(CampaignId::new("0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"))
         );
         assert_eq!(
-            game_from_path("/games/5d2a7c10-8e4b-4f61-b3a9-2c7e9f0a1b6d/"),
-            GameInPath::Game(GameId::new("5d2a7c10-8e4b-4f61-b3a9-2c7e9f0a1b6d"))
+            campaign_from_path("/campaigns/5d2a7c10-8e4b-4f61-b3a9-2c7e9f0a1b6d/"),
+            CampaignInPath::Campaign(CampaignId::new("5d2a7c10-8e4b-4f61-b3a9-2c7e9f0a1b6d"))
         );
     }
 
     #[test]
-    fn any_other_path_names_no_game() {
-        for path in ["/", "", "/games", "/games/", "/games/g1/more", "/game/g1"] {
-            assert_eq!(game_from_path(path), GameInPath::NoGame, "{path}");
+    fn any_other_path_names_no_campaign() {
+        for path in [
+            "/",
+            "",
+            "/campaigns",
+            "/campaigns/",
+            "/campaigns/c1/more",
+            "/campaign/c1",
+        ] {
+            assert_eq!(
+                campaign_from_path(path),
+                CampaignInPath::NoCampaign,
+                "{path}"
+            );
+        }
+    }
+
+    /// A link sent before a link named a campaign opens the home page.
+    #[test]
+    fn an_old_games_path_names_no_campaign() {
+        for path in ["/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a", "/games/g1"] {
+            assert_eq!(
+                campaign_from_path(path),
+                CampaignInPath::NoCampaign,
+                "{path}"
+            );
         }
     }
 
     #[test]
-    fn a_games_path_whose_id_is_not_a_uuid_is_malformed() {
+    fn a_campaigns_path_whose_id_is_not_a_uuid_is_malformed() {
         for path in [
-            "/games/g1",
-            "/games/%FF",
-            "/games/g1/",
-            "/games/0b6f3f9e-2d1c",
+            "/campaigns/c1",
+            "/campaigns/%FF",
+            "/campaigns/c1/",
+            "/campaigns/0b6f3f9e-2d1c",
         ] {
-            assert_eq!(game_from_path(path), GameInPath::Malformed, "{path}");
+            assert_eq!(
+                campaign_from_path(path),
+                CampaignInPath::Malformed,
+                "{path}"
+            );
         }
     }
 
@@ -298,24 +331,24 @@ mod tests {
     fn not_a_member_says_so() {
         assert_eq!(
             Ended::NoLongerMember.toast(),
-            "You're no longer a member of this game"
+            "You're no longer a member of this campaign"
         );
     }
 
     #[test]
     fn deleted_says_so() {
-        assert_eq!(Ended::Deleted.toast(), "This game was deleted");
+        assert_eq!(Ended::Deleted.toast(), "This campaign was deleted");
     }
 
     #[test]
     fn a_sign_in_link_names_the_page_it_started_from() {
         assert_eq!(
-            sign_in_link("/auth/github/login", "/games/abc"),
-            "/auth/github/login?return_to=%2Fgames%2Fabc"
+            sign_in_link("/auth/github/login", "/campaigns/abc"),
+            "/auth/github/login?return_to=%2Fcampaigns%2Fabc"
         );
         assert_eq!(
-            sign_in_link("/auth/dev", "/games/abc?x=1"),
-            "/auth/dev?return_to=%2Fgames%2Fabc%3Fx%3D1"
+            sign_in_link("/auth/dev", "/campaigns/abc?x=1"),
+            "/auth/dev?return_to=%2Fcampaigns%2Fabc%3Fx%3D1"
         );
     }
 
@@ -328,16 +361,19 @@ mod tests {
     }
 
     #[test]
-    fn a_games_link_is_its_path_under_the_origin() {
-        let id = GameId::new("0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a");
+    fn a_campaigns_link_is_its_path_under_the_origin() {
+        let id = CampaignId::new("0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a");
         assert_eq!(
-            game_path(&id),
-            "/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"
+            campaign_path(&id),
+            "/campaigns/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"
         );
         assert_eq!(
-            game_link("https://play.example.com", &id),
-            "https://play.example.com/games/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"
+            campaign_link("https://play.example.com", &id),
+            "https://play.example.com/campaigns/0b6f3f9e-2d1c-4c8e-9a51-7f3e2b1d0c4a"
         );
-        assert_eq!(game_from_path(&game_path(&id)), GameInPath::Game(id));
+        assert_eq!(
+            campaign_from_path(&campaign_path(&id)),
+            CampaignInPath::Campaign(id)
+        );
     }
 }
