@@ -47,13 +47,13 @@ fn applied_events(msg: ServerMessage) -> Vec<Event> {
 #[tokio::test]
 async fn phase_5_closing_demo() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "demo").await;
+    let campaign = common::create_game(&pool, "demo").await.campaign_id;
     let addr = common::spawn_server(pool.clone()).await;
 
     // (1) Two clients connect and see the same initial state (seated,
     // round 1, mulligan-pending).
-    let mut actor = common::connect(addr, "demo").await;
-    let mut spectator = common::connect(addr, "demo").await;
+    let mut actor = common::connect(addr, campaign.as_str()).await;
+    let mut spectator = common::connect(addr, campaign.as_str()).await;
     let actor_initial = hello_state(common::recv(&mut actor).await);
     let spectator_initial = hello_state(common::recv(&mut spectator).await);
     assert_eq!(
@@ -87,7 +87,7 @@ async fn phase_5_closing_demo() {
 
     // (2) A client reconnecting after the mulligan receives the in-flight
     // `AwaitingInput` (the lead's prompt to start setup) in its Hello.
-    let mut latecomer = common::connect(addr, "demo").await;
+    let mut latecomer = common::connect(addr, campaign.as_str()).await;
     assert!(
         matches!(
             hello_outcome(common::recv(&mut latecomer).await),
@@ -97,13 +97,13 @@ async fn phase_5_closing_demo() {
     );
 
     // Capture the post-resolution live state from a fresh connection.
-    let mut probe = common::connect(addr, "demo").await;
+    let mut probe = common::connect(addr, campaign.as_str()).await;
     let live_state = hello_state(common::recv(&mut probe).await);
 
     // (3) Restart: a new server with empty rooms over the same database.
     // The game must be rebuilt from the action log.
     let restarted = common::spawn_server(pool).await;
-    let mut reconnect = common::connect(restarted, "demo").await;
+    let mut reconnect = common::connect(restarted, campaign.as_str()).await;
     let replayed_state = hello_state(common::recv(&mut reconnect).await);
     assert_eq!(
         live_state, replayed_state,

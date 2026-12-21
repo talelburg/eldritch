@@ -15,7 +15,9 @@ use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, Registries};
 use game_core::test_support::{self, MockRegistry};
 use protocol::logged_answer::ReplayFailure;
-use protocol::{CampaignEntryState, GameId, ReplayCause, UnresumableCause, CLOSE_GAME_NOT_FOUND};
+use protocol::{
+    CampaignEntryState, CampaignId, GameId, ReplayCause, UnresumableCause, CLOSE_GAME_NOT_FOUND,
+};
 use reqwest::StatusCode;
 use server::session::{GameSession, SessionError, UnresumableReason};
 use sqlx::SqlitePool;
@@ -84,14 +86,18 @@ fn panicking() -> Registries {
 
 /// A game of the mock scenario the [`TEST_ACCOUNT`] created, holds and is a
 /// member of, played under [`harmless`]: the mulligan kept (seq 0), setup
-/// started (seq 1), then [`PROBE`] played (seq 2).
-async fn probe_played(pool: &SqlitePool, game_id: &str) {
+/// started (seq 1), then [`PROBE`] played (seq 2). Returns the id of the
+/// game's campaign.
+async fn probe_played(pool: &SqlitePool, game_id: &str) -> CampaignId {
     let tester = common::test_account(pool).await;
     let start = protocol::campaign_page::Start {
         roster: vec![test_support::roster_entry(test_support::TEST_INV, vec![PROBE]).into()],
         ..common::solo_start(tester)
     };
-    let mut session = common::start_game(pool, harmless(), game_id, tester, start).await;
+    let common::Started {
+        campaign_id,
+        mut session,
+    } = common::start_game(pool, harmless(), game_id, tester, start).await;
     common::keep_hand(pool, &mut session).await;
     common::start_setup(pool, &mut session).await;
     let EngineOutcome::AwaitingInput { request, .. } = session.live().outcome() else {
@@ -107,11 +113,12 @@ async fn probe_played(pool: &SqlitePool, game_id: &str) {
         .await
         .expect("the probe's play is accepted");
     sqlx::query("INSERT INTO campaign_members (campaign_id, account_id) VALUES (?, ?)")
-        .bind(game_id)
+        .bind(campaign_id.as_str())
         .bind(tester.0)
         .execute(pool)
         .await
         .expect("add the Tester as a member");
+    campaign_id
 }
 
 #[tokio::test]
@@ -143,21 +150,21 @@ async fn a_game_whose_replay_panics_is_unresumable_at_the_answer_that_panics() {
 #[tokio::test]
 async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_deletes_it() {
     let pool = common::memory_pool().await;
-    probe_played(&pool, "broken").await;
-    your_games::played_by_an_older_build(&pool, "intact").await;
+    let broken = probe_played(&pool, "broken").await;
+    let intact = your_games::played_by_an_older_build(&pool, "intact").await;
     let addr = common::spawn_server_on(pool, panicking()).await;
 
     let listing = your_games::listing_for(addr, TEST_ACCOUNT).await;
 
-    let state = |game_id: &str| {
+    let state = |campaign_id: &CampaignId| {
         listing
             .iter()
-            .find(|entry| entry.campaign_id.as_str() == game_id)
-            .unwrap_or_else(|| panic!("{game_id} is listed: {listing:?}"))
+            .find(|entry| entry.campaign_id == *campaign_id)
+            .unwrap_or_else(|| panic!("{campaign_id:?} is listed: {listing:?}"))
             .state
             .clone()
     };
-    let CampaignEntryState::Unresumable(summary) = state("broken") else {
+    let CampaignEntryState::Unresumable(summary) = state(&broken) else {
         panic!("the broken game is listed unresumable: {listing:?}");
     };
     assert_eq!(
@@ -169,13 +176,13 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
     );
     assert_eq!(summary.logged_answers, 3);
     assert!(
-        matches!(state("intact"), CampaignEntryState::Live(_)),
+        matches!(state(&intact), CampaignEntryState::Live(_)),
         "the other game still loads: {listing:?}"
     );
 
     let cookie = common::sign_in_over_http(addr, TEST_ACCOUNT).await;
     let deleted = common::send_with_cookie(
-        common::http().delete(format!("http://{addr}/campaigns/broken")),
+        common::http().delete(format!("http://{addr}/campaigns/{}", broken.as_str())),
         Some(&cookie),
     )
     .await;
@@ -185,10 +192,10 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
     assert_eq!(
         listing
             .iter()
-            .map(|entry| entry.campaign_id.as_str())
+            .map(|entry| &entry.campaign_id)
             .collect::<Vec<_>>(),
-        ["intact"]
+        [&intact]
     );
-    let mut again = common::connect(addr, "broken").await;
+    let mut again = common::connect(addr, broken.as_str()).await;
     common::assert_closed_with(&mut again, CLOSE_GAME_NOT_FOUND).await;
 }

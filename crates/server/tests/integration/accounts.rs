@@ -166,7 +166,7 @@ async fn removing_an_entry_ends_its_sessions() {
     let db = TempDb::new("accounts-sessions");
     let pool = db::connect_pool(&db.url()).await.expect("open the file");
     MIGRATOR.run(&pool).await.expect("migrate");
-    common::create_game(&pool, "g-removed").await;
+    let campaign = common::create_game(&pool, "g-removed").await.campaign_id;
     accounts(&db, &["add", "--name", "User1", "user1@gmail.com"]);
     accounts(&db, &["add", "--name", "User2", "user2@x.com"]);
     let addr = common::serve_dev_auth(pool, true).await;
@@ -179,7 +179,7 @@ async fn removing_an_entry_ends_its_sessions() {
         common::me(addr, Some(&user1)).await.status(),
         StatusCode::UNAUTHORIZED
     );
-    let mut ws = common::connect_with(addr, "g-removed", Some(&user1)).await;
+    let mut ws = common::connect_with(addr, campaign.as_str(), Some(&user1)).await;
     common::assert_closed_unauthenticated(&mut ws).await;
     assert_eq!(
         common::me(addr, Some(&user2)).await.status(),

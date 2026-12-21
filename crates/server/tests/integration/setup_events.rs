@@ -20,10 +20,12 @@ async fn hello_carries_starts_batch_after_reload_from_db() {
     // Create + persist a game (as Start does), then spin a server that
     // serves it purely from the DB — proving the events come from the reload,
     // not a retained in-memory session.
-    common::create_game(&pool, "g-start-events").await;
+    let campaign = common::create_game(&pool, "g-start-events")
+        .await
+        .campaign_id;
     let addr = common::spawn_server(pool).await;
 
-    let mut c = common::connect(addr, "g-start-events").await;
+    let mut c = common::connect(addr, campaign.as_str()).await;
     match common::recv(&mut c).await {
         ServerMessage::Hello { log, .. } => {
             let [start] = log.as_slice() else {

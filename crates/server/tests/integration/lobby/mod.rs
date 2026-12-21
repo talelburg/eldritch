@@ -23,9 +23,7 @@ use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::lobby::{Direction, LobbyRefusal, LobbyView};
-use protocol::{
-    AccountId, Assignment, CampaignId, ClientMessage, LogPosition, Refusal, ServerMessage,
-};
+use protocol::{AccountId, Assignment, ClientMessage, LogPosition, Refusal, ServerMessage};
 use scenarios::campaign::Campaign;
 use scenarios::night_of_the_zealot;
 use serde_json::Value;
@@ -379,11 +377,11 @@ async fn opening_the_link_again_is_not_a_new_join() {
 #[tokio::test]
 async fn opening_the_link_of_a_started_campaign_makes_the_account_a_member() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "g-started").await;
+    let campaign = common::create_game(&pool, "g-started").await.campaign_id;
     let other = common::add_account(&pool, OTHER_ACCOUNT).await;
     let addr = common::spawn_server(pool.clone()).await;
 
-    let mut other_ws = common::connect_as(addr, "g-started", OTHER_ACCOUNT).await;
+    let mut other_ws = common::connect_as(addr, campaign.as_str(), OTHER_ACCOUNT).await;
     assert!(
         matches!(
             common::recv_within(&mut other_ws).await,
@@ -392,7 +390,7 @@ async fn opening_the_link_of_a_started_campaign_makes_the_account_a_member() {
         "a started game opens on its board"
     );
 
-    let members = server::campaign::members_of(&pool, &CampaignId::new("g-started"))
+    let members = server::campaign::members_of(&pool, &campaign)
         .await
         .expect("read the members");
     assert!(members.contains(&other), "{members:?}");

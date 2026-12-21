@@ -104,17 +104,17 @@ async fn when_sams_only_socket_closes_tal_is_sent_presence_without_sam() {
 #[tokio::test]
 async fn when_sams_socket_goes_silent_tal_is_sent_presence_without_sam() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "g-silent-sam").await;
+    let campaign = common::create_game(&pool, "g-silent-sam").await.campaign_id;
     let tal = common::test_account(&pool).await;
     let sam = common::add_account(&pool, OTHER_ACCOUNT).await;
     let addr =
         common::spawn_server_with(pool, |state| state.with_silence_timeout(SHORT_SILENCE)).await;
-    let mut tal_ws = common::connect(addr, "g-silent-sam").await;
+    let mut tal_ws = common::connect(addr, campaign.as_str()).await;
     let _ = common::recv_within(&mut tal_ws).await;
     common::send(&mut tal_ws, &ClientMessage::Ping).await;
 
     // Sam's socket reads nothing and sends nothing.
-    let _sam_ws = common::connect_as(addr, "g-silent-sam", OTHER_ACCOUNT).await;
+    let _sam_ws = common::connect_as(addr, campaign.as_str(), OTHER_ACCOUNT).await;
 
     assert_eq!(
         next_presence_pinging(&mut tal_ws).await,

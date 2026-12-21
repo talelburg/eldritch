@@ -179,7 +179,9 @@ async fn start(pool: &SqlitePool, registries: Registries) -> GameSession {
         roster: vec![test_support::roster_entry(test_support::TEST_INV, deck).into()],
         ..common::solo_start(tester)
     };
-    common::start_game(pool, registries, "g", tester, start).await
+    common::start_game(pool, registries, "g", tester, start)
+        .await
+        .session
 }
 
 /// Resolve the herald's Forced ability, the one option of the prompt.

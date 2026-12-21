@@ -249,10 +249,13 @@ async fn add_member(pool: &SqlitePool, campaign_id: &str, account: AccountId) {
 
 /// A game of the mock scenario the [`TEST_ACCOUNT`] created, holds and is a
 /// member of, with its mulligan answered, stored by the build
-/// `"older-build"`. Returns the [`TEST_ACCOUNT`]'s id.
-pub(crate) async fn played_by_an_older_build(pool: &SqlitePool, game_id: &str) -> AccountId {
+/// `"older-build"`. Returns the id of the game's campaign.
+pub(crate) async fn played_by_an_older_build(pool: &SqlitePool, game_id: &str) -> CampaignId {
     let tester = common::test_account(pool).await;
-    let mut session = common::create_game(pool, game_id).await;
+    let common::Started {
+        campaign_id,
+        mut session,
+    } = common::create_game(pool, game_id).await;
     session
         .apply(
             tester,
@@ -264,13 +267,13 @@ pub(crate) async fn played_by_an_older_build(pool: &SqlitePool, game_id: &str) -
         )
         .await
         .expect("the mulligan is accepted");
-    add_member(pool, game_id, tester).await;
+    add_member(pool, campaign_id.as_str(), tester).await;
     sqlx::query("UPDATE games SET created_build = 'older-build' WHERE game_id = ?")
         .bind(game_id)
         .execute(pool)
         .await
         .expect("set the build it was created on");
-    tester
+    campaign_id
 }
 
 /// The game's logged mulligan is turned into a `Confirm`, which the engine
@@ -279,8 +282,9 @@ pub(crate) async fn played_by_an_older_build(pool: &SqlitePool, game_id: &str) -
 async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_stopped() {
     let pool = common::memory_pool().await;
     let before = now_millis();
-    let tester = played_by_an_older_build(&pool, "stale").await;
+    let campaign = played_by_an_older_build(&pool, "stale").await;
     let after = now_millis();
+    let tester = common::test_account(&pool).await;
     common::set_logged(&pool, "stale", 0, "$.response", "Confirm").await;
     let addr = common::spawn_server(pool).await;
 
@@ -289,7 +293,7 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     let [entry] = listing.as_slice() else {
         panic!("the Tester is a member of one game: {listing:?}");
     };
-    assert_eq!(entry.campaign_id, CampaignId::new("stale"));
+    assert_eq!(entry.campaign_id, campaign);
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
     assert_eq!(entry.creator, tester);
     assert_eq!(

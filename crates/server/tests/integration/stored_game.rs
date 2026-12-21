@@ -33,7 +33,7 @@ use crate::common;
 #[tokio::test]
 async fn a_played_game_resumes_at_the_same_state_and_outcome() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "played").await;
+    let mut session = common::create_game(&pool, "played").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session
@@ -129,7 +129,9 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
         record.clone(),
     )
     .expect("the game is set up");
-    let session = common::store_game(&pool, creator, &start, new_game).await;
+    let session = common::store_game(&pool, creator, &start, new_game)
+        .await
+        .session;
 
     let loaded = GameSession::load(pool.clone(), server::REGISTRIES, &GameId::new("campaign"))
         .await
@@ -161,7 +163,7 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
 #[tokio::test]
 async fn no_stored_column_holds_serialized_engine_state() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "inputs-only").await;
+    let mut session = common::create_game(&pool, "inputs-only").await.session;
     common::keep_hand(&pool, &mut session).await;
 
     for (table, select) in [
@@ -190,7 +192,7 @@ async fn no_stored_column_holds_serialized_engine_state() {
 #[tokio::test]
 async fn each_logged_action_records_when_it_was_applied() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "timed").await;
+    let mut session = common::create_game(&pool, "timed").await.session;
     let before = unix_millis();
     common::keep_hand(&pool, &mut session).await;
     let after = unix_millis();
@@ -209,7 +211,7 @@ async fn each_logged_action_records_when_it_was_applied() {
 #[tokio::test]
 async fn a_game_whose_scenario_is_gone_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "unregistered").await;
+    let mut session = common::create_game(&pool, "unregistered").await.session;
     common::keep_hand(&pool, &mut session).await;
     // As if a PR had removed the game's scenario from the registry.
     sqlx::query(
@@ -237,7 +239,7 @@ async fn a_game_stored_in_another_format_version_is_a_version_error() {
     // before the creation inputs were stored as one value.
     for version in [0_i64, 1, 2, 3, 99] {
         let pool = common::memory_pool().await;
-        let mut session = common::create_game(&pool, "versioned").await;
+        let mut session = common::create_game(&pool, "versioned").await.session;
         common::keep_hand(&pool, &mut session).await;
         common::set_format_version(&pool, "versioned", version).await;
 
@@ -267,8 +269,9 @@ async fn a_current_game_whose_inputs_dont_parse_is_a_corrupt_row_not_unresumable
 #[tokio::test]
 async fn a_game_seating_an_investigator_its_campaign_lacks_is_a_corrupt_row() {
     let pool = common::memory_pool().await;
-    common::create_game(&pool, "unheld").await;
-    sqlx::query("DELETE FROM campaign_investigators WHERE campaign_id = 'unheld'")
+    let campaign = common::create_game(&pool, "unheld").await.campaign_id;
+    sqlx::query("DELETE FROM campaign_investigators WHERE campaign_id = ?")
+        .bind(campaign.as_str())
         .execute(&pool)
         .await
         .expect("delete the campaign's investigator");
@@ -285,7 +288,7 @@ async fn a_game_seating_an_investigator_its_campaign_lacks_is_a_corrupt_row() {
 #[tokio::test]
 async fn a_logged_pick_finds_its_option_by_label_not_by_id() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "reordered").await;
+    let mut session = common::create_game(&pool, "reordered").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     let gain = turn_option(&session, "Gain resource");
@@ -370,7 +373,9 @@ async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
         ),
     )
     .expect("the game is set up");
-    let mut session = common::store_game(&pool, creator, &start, new_game).await;
+    let mut session = common::store_game(&pool, creator, &start, new_game)
+        .await
+        .session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
 
@@ -413,7 +418,7 @@ async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
 #[tokio::test]
 async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "renamed").await;
+    let mut session = common::create_game(&pool, "renamed").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session
@@ -452,7 +457,7 @@ async fn a_logged_pick_the_prompt_no_longer_offers_is_unresumable() {
 #[tokio::test]
 async fn an_answer_to_a_changed_prompt_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "reprompted").await;
+    let mut session = common::create_game(&pool, "reprompted").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session
@@ -492,7 +497,7 @@ async fn an_answer_to_a_changed_prompt_is_unresumable() {
 #[tokio::test]
 async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "misattributed").await;
+    let mut session = common::create_game(&pool, "misattributed").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session
@@ -531,7 +536,7 @@ async fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_is_unresumab
 #[tokio::test]
 async fn an_action_that_now_draws_differently_is_unresumable() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "redrawn").await;
+    let mut session = common::create_game(&pool, "redrawn").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
     session

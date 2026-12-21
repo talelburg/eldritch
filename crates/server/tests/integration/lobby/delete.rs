@@ -141,18 +141,18 @@ async fn deleting_a_campaign_that_doesnt_exist_is_not_found() {
 #[tokio::test]
 async fn an_unresumable_game_is_deleted_and_its_link_then_finds_no_campaign() {
     let pool = common::memory_pool().await;
-    your_games::played_by_an_older_build(&pool, "stale").await;
+    let campaign = your_games::played_by_an_older_build(&pool, "stale").await;
     common::set_logged(&pool, "stale", 0, "$.response", "Confirm").await;
     let addr = common::spawn_server(pool).await;
-    assert!(listed_for(addr, "stale", TEST_ACCOUNT).await);
+    assert!(listed_for(addr, campaign.as_str(), TEST_ACCOUNT).await);
 
     assert_eq!(
-        delete_as(addr, "stale", Some(TEST_ACCOUNT)).await,
+        delete_as(addr, campaign.as_str(), Some(TEST_ACCOUNT)).await,
         StatusCode::NO_CONTENT
     );
 
-    assert!(!listed_for(addr, "stale", TEST_ACCOUNT).await);
-    let mut again = common::connect(addr, "stale").await;
+    assert!(!listed_for(addr, campaign.as_str(), TEST_ACCOUNT).await);
+    let mut again = common::connect(addr, campaign.as_str()).await;
     common::assert_closed_with(&mut again, CLOSE_GAME_NOT_FOUND).await;
 }
 
@@ -160,20 +160,20 @@ async fn an_unresumable_game_is_deleted_and_its_link_then_finds_no_campaign() {
 #[tokio::test]
 async fn a_game_of_another_format_with_unreadable_inputs_is_deleted_by_its_creator_alone() {
     let pool = common::memory_pool().await;
-    your_games::played_by_an_older_build(&pool, "later").await;
+    let campaign = your_games::played_by_an_older_build(&pool, "later").await;
     common::add_account(&pool, OTHER_ACCOUNT).await;
     common::set_format_version(&pool, "later", 99).await;
     common::set_inputs(&pool, "later", "not JSON").await;
     let addr = common::spawn_server(pool).await;
 
     assert_eq!(
-        delete_as(addr, "later", Some(OTHER_ACCOUNT)).await,
+        delete_as(addr, campaign.as_str(), Some(OTHER_ACCOUNT)).await,
         StatusCode::FORBIDDEN
     );
-    assert!(listed_for(addr, "later", TEST_ACCOUNT).await);
+    assert!(listed_for(addr, campaign.as_str(), TEST_ACCOUNT).await);
     assert_eq!(
-        delete_as(addr, "later", Some(TEST_ACCOUNT)).await,
+        delete_as(addr, campaign.as_str(), Some(TEST_ACCOUNT)).await,
         StatusCode::NO_CONTENT
     );
-    assert!(!listed_for(addr, "later", TEST_ACCOUNT).await);
+    assert!(!listed_for(addr, campaign.as_str(), TEST_ACCOUNT).await);
 }

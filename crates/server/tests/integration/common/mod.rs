@@ -143,25 +143,40 @@ pub(crate) fn new_record() -> CampaignRecord {
     TEST_CAMPAIGN.new_standard_record()
 }
 
+/// A game a test stored as the current game of a campaign of its own.
+pub(crate) struct Started {
+    /// The campaign's id: its link, its room's and its socket's.
+    pub(crate) campaign_id: CampaignId,
+    /// The game's live session, at the mulligan prompt.
+    pub(crate) session: GameSession,
+}
+
+/// The id [`store_game`] gives the campaign of the game `game_id`: never the
+/// game's own id string, since a campaign id is not a game id (ADR 0026), so
+/// server code that reads one for the other fails its test.
+fn campaign_of(game_id: &str) -> CampaignId {
+    CampaignId::new(format!("c-{game_id}"))
+}
+
 /// Create a game of the mock scenario with [`roster`], led by its one
-/// investigator, created by the [`TEST_ACCOUNT`], who holds it, and return
-/// the live session at the mulligan prompt.
-pub(crate) async fn create_game(pool: &SqlitePool, game_id: &str) -> GameSession {
+/// investigator, created by the [`TEST_ACCOUNT`], who holds it, as the current
+/// game of a campaign of its own, and return both at the mulligan prompt.
+pub(crate) async fn create_game(pool: &SqlitePool, game_id: &str) -> Started {
     let creator = test_account(pool).await;
     start_game(pool, REGISTRIES, game_id, creator, solo_start(creator)).await
 }
 
 /// Seat `start` against `registries` as a game of a campaign `creator`
-/// created, store it in a transaction of its own, and return the live session
-/// at the mulligan prompt: what the campaign page's Start does, without a
-/// campaign page.
+/// created, store it in a transaction of its own, and return it and its
+/// campaign at the mulligan prompt: what the campaign page's Start does,
+/// without a campaign page.
 pub(crate) async fn start_game(
     pool: &SqlitePool,
     registries: Registries,
     game_id: &str,
     creator: AccountId,
     start: Start,
-) -> GameSession {
+) -> Started {
     let new_game = GameSession::set_up(
         registries,
         GameId::new(game_id),
@@ -173,23 +188,23 @@ pub(crate) async fn start_game(
 }
 
 /// Store `new_game`, set up from `start`, as the current game of a
-/// [`TEST_CAMPAIGN`] `creator` created, under the game's own id string, in a
-/// transaction of its own, and return its live session at the mulligan prompt.
-/// The campaign's link is then the game's id, and its investigators are
-/// `start`'s, in its seating order, each held as `start`'s assignment says.
+/// [`TEST_CAMPAIGN`] `creator` created, in a transaction of its own, and return
+/// it and its campaign at the mulligan prompt. The campaign's id is
+/// [`campaign_of`] the game's, and its investigators are `start`'s, in its
+/// seating order, each held as `start`'s assignment says.
 pub(crate) async fn store_game(
     pool: &SqlitePool,
     creator: AccountId,
     start: &Start,
     new_game: NewGame,
-) -> GameSession {
+) -> Started {
     let game_id = new_game.game_id().as_str();
-    let campaign_id = CampaignId::new(game_id);
+    let campaign_id = campaign_of(game_id);
     let mut tx = pool.begin().await.expect("begin a transaction");
     sqlx::query(
         "INSERT INTO campaigns (campaign_id, campaign, creator, created_at) VALUES (?, ?, ?, 0)",
     )
-    .bind(game_id)
+    .bind(campaign_id.as_str())
     .bind(TEST_CAMPAIGN.id)
     .bind(creator.0)
     .execute(&mut *tx)
@@ -212,7 +227,7 @@ pub(crate) async fn store_game(
             "INSERT INTO campaign_investigators (campaign_id, investigator, holder, position) \
              VALUES (?, ?, ?, ?)",
         )
-        .bind(game_id)
+        .bind(campaign_id.as_str())
         .bind(entry.investigator.as_str())
         .bind(holder.0)
         .bind(position)
@@ -226,18 +241,22 @@ pub(crate) async fn store_game(
         .expect("store the game");
     sqlx::query("UPDATE campaigns SET current_game = ? WHERE campaign_id = ?")
         .bind(game_id)
-        .bind(game_id)
+        .bind(campaign_id.as_str())
         .execute(&mut *tx)
         .await
         .expect("make it the campaign's current game");
     tx.commit().await.expect("commit the game");
     // Stored without a lobby, so no member row either: the first account to
     // open its link joins it.
-    new_game.into_session(
+    let session = new_game.into_session(
         pool.clone(),
-        campaign_id,
+        campaign_id.clone(),
         Membership::new(creator, Vec::new()),
-    )
+    );
+    Started {
+        campaign_id,
+        session,
+    }
 }
 
 /// Answer `session`'s live prompt with `response`, as the [`TEST_ACCOUNT`] for

@@ -50,7 +50,7 @@ const PANIC_MESSAGE: &str = "the probe's setup panics";
 #[tokio::test]
 async fn the_answer_that_runs_a_panicking_setup_is_refused_and_not_stored() {
     let pool = common::memory_pool().await;
-    let _ = common::create_game(&pool, "setup-panics").await;
+    let _ = common::create_game(&pool, "setup-panics").await.session;
     let mut session =
         GameSession::load(pool.clone(), SETUP_PANICKING, &GameId::new("setup-panics"))
             .await
@@ -79,8 +79,9 @@ async fn the_answer_that_runs_a_rejected_setup_is_refused_and_not_stored() {
     let pool = common::memory_pool().await;
     let tester = common::test_account(&pool).await;
     let start = common::solo_start(tester);
-    let mut session =
-        common::start_game(&pool, SETUP_REJECTING, "setup-rejects", tester, start).await;
+    let mut session = common::start_game(&pool, SETUP_REJECTING, "setup-rejects", tester, start)
+        .await
+        .session;
     common::keep_hand(&pool, &mut session).await;
     let state = session.live().state().clone();
     let outcome = session.live().outcome().clone();
@@ -108,7 +109,7 @@ async fn the_answer_that_runs_a_rejected_setup_is_refused_and_not_stored() {
 #[tokio::test]
 async fn a_game_whose_setup_now_panics_is_unresumable_and_kept() {
     let pool = common::memory_pool().await;
-    let mut session = common::create_game(&pool, "setup-panics").await;
+    let mut session = common::create_game(&pool, "setup-panics").await.session;
     common::keep_hand(&pool, &mut session).await;
     common::start_setup(&pool, &mut session).await;
 
