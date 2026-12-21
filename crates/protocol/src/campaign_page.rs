@@ -21,7 +21,7 @@ use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
 use game_core::action::RosterEntry;
 use game_core::scenario::ScenarioId;
-use game_core::state::{CampaignRecord, InvestigatorRecord};
+use game_core::state::{CampaignRecord, InvestigatorFate, InvestigatorRecord};
 use serde::{Deserialize, Serialize};
 
 use crate::lobby::{Direction, Member};
@@ -40,11 +40,13 @@ pub struct CampaignPage {
     /// later build that has it lets the campaign go on.
     scenario_built: bool,
     membership: Membership,
-    /// In seating order: the first sits in position 1. Never empty: Begin
-    /// campaign needs an investigator.
+    /// In seating order: the first sits in position 1, whether they play or
+    /// not. Never empty: Begin campaign needs an investigator. Each one's
+    /// fate is the record's.
     investigators: Vec<CampaignInvestigator>,
-    /// The lead investigator's card code: one of the investigators'.
-    lead: CardCode,
+    /// The lead investigator's card code: one of the investigators playing,
+    /// or `None` while nobody plays.
+    lead: Option<CardCode>,
     /// What Start copies into the game.
     record: CampaignRecord,
     /// The scenario the campaign finished last, or `None` before its first
@@ -56,16 +58,28 @@ impl CampaignPage {
     /// The page of a campaign whose next scenario is `scenario_id`, which is
     /// `scenario_built` or not, as it is stored: its `membership`,
     /// `investigators` in seating order, `lead` and `record`.
+    ///
+    /// Each investigator's fate is read from `record`, whatever
+    /// `investigators` says. A `lead` who isn't playing, such as one the
+    /// finished scenario killed, moves to the first investigator playing
+    /// (story 33).
     #[must_use]
     pub fn new(
         scenario_id: ScenarioId,
         scenario_built: bool,
         membership: Membership,
         investigators: Vec<CampaignInvestigator>,
-        lead: CardCode,
+        lead: Option<CardCode>,
         record: CampaignRecord,
     ) -> Self {
-        Self {
+        let investigators = investigators
+            .into_iter()
+            .map(|seated| CampaignInvestigator {
+                fate: record.investigator_entry(&seated.investigator).fate,
+                ..seated
+            })
+            .collect();
+        let mut page = Self {
             scenario_id,
             scenario_built,
             membership,
@@ -73,7 +87,35 @@ impl CampaignPage {
             lead,
             record,
             last_scenario: None,
+        };
+        page.keep_a_lead_playing();
+        page
+    }
+
+    /// Move the lead to the first investigator playing, in seating order,
+    /// unless they are playing: none while nobody plays, and the first to
+    /// return then leads.
+    fn keep_a_lead_playing(&mut self) {
+        let playing = |code: &CardCode| {
+            self.investigators
+                .iter()
+                .any(|seated| seated.investigator == *code && seated.is_playing())
+        };
+        if self.lead.as_ref().is_some_and(playing) {
+            return;
         }
+        self.lead = self
+            .investigators
+            .iter()
+            .find(|seated| seated.is_playing())
+            .map(|seated| seated.investigator.clone());
+    }
+
+    /// The investigator `code`, to change.
+    fn investigator_mut(&mut self, code: &CardCode) -> Option<&mut CampaignInvestigator> {
+        self.investigators
+            .iter_mut()
+            .find(|seated| seated.investigator == *code)
     }
 
     /// This page with `last_scenario` as the scenario the campaign finished
@@ -170,7 +212,7 @@ impl CampaignPage {
         investigator: &CardCode,
     ) -> Result<(), CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::SetLead(investigator))?;
-        self.lead = investigator.clone();
+        self.lead = Some(investigator.clone());
         Ok(())
     }
 
@@ -193,56 +235,101 @@ impl CampaignPage {
                 ready,
             },
         )?;
-        if let Some(seated) = self
-            .investigators
-            .iter_mut()
-            .find(|seated| seated.investigator == *investigator)
-        {
+        if let Some(seated) = self.investigator_mut(investigator) {
             seated.ready = ready;
         }
         Ok(())
     }
 
+    /// The holder or the creator, `account`, sits the used, living
+    /// `investigator` out of the next scenario. Sitting out takes their
+    /// ready mark back, and if they led, the first investigator playing
+    /// leads.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::SitOut`].
+    pub fn sit_out(
+        &mut self,
+        account: AccountId,
+        investigator: &CardCode,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.allow(account, CampaignPageCommand::SitOut(investigator))?;
+        if let Some(seated) = self.investigator_mut(investigator) {
+            seated.sitting_out = true;
+            seated.ready = false;
+        }
+        self.keep_a_lead_playing();
+        Ok(())
+    }
+
+    /// The holder or the creator, `account`, brings `investigator` back from
+    /// sitting out, unready, in their place in the seating. With nobody else
+    /// playing, they lead.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of
+    /// [`CampaignPageCommand::ReturnToPlay`].
+    pub fn return_to_play(
+        &mut self,
+        account: AccountId,
+        investigator: &CardCode,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.allow(account, CampaignPageCommand::ReturnToPlay(investigator))?;
+        if let Some(seated) = self.investigator_mut(investigator) {
+            seated.sitting_out = false;
+            seated.ready = false;
+        }
+        self.keep_a_lead_playing();
+        Ok(())
+    }
+
     /// `account` starts the next scenario: what it starts from. The
-    /// investigators, in seating order, become the roster, each with its
+    /// investigators playing, in seating order, become the roster, each with its
     /// imported decklist ([`Decklist::seated`]) and what the campaign record
     /// keeps for them: the basic weakness Begin campaign dealt, so every Start
     /// seats the same one, and the cards they have earned. The lead is the lead's position
-    /// in the seating; and each investigator's holder holds them in the game.
+    /// among them; and each investigator's holder holds them in the game.
+    /// Those sitting out, killed or insane keep their places on the page and
+    /// aren't seated.
     /// The page itself is unchanged: the room replaces it with the game once
     /// the game is stored.
     ///
     /// # Errors
     ///
     /// [`permission::check`]'s refusal of [`CampaignPageCommand::Start`],
-    /// which waits for everyone to be ready and the scenario to be built.
+    /// which waits for someone to be playing, everyone playing to be ready
+    /// and the scenario to be built.
     ///
     /// # Panics
     ///
-    /// If the lead is none of the investigators: Begin campaign leads with
-    /// the first, and the lead moves only to another of them.
+    /// If the lead is none of the investigators playing: the page keeps the
+    /// lead on one of them while anyone plays, and Start is refused while
+    /// nobody does.
     pub fn start(&self, account: AccountId) -> Result<Start, CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::Start)?;
-        let roster = self
+        let playing: Vec<&CampaignInvestigator> = self
             .investigators
+            .iter()
+            .filter(|seated| seated.is_playing())
+            .collect();
+        let roster = playing
             .iter()
             .map(|seated| {
                 let record = self.record.investigator_entry(&seated.investigator);
                 seated.decklist.seated(&record)
             })
             .collect();
-        let lead = self
-            .investigators
+        let lead = playing
             .iter()
-            .position(|seated| seated.investigator == self.lead)
-            .expect("start: the lead is one of the investigators");
+            .position(|seated| Some(&seated.investigator) == self.lead.as_ref())
+            .expect("start: the lead is one of the investigators playing");
         Ok(Start {
             scenario_id: self.scenario_id.clone(),
             roster,
             lead,
-            assignment: Assignment::in_seating_order(
-                self.investigators.iter().map(|seated| seated.holder),
-            ),
+            assignment: Assignment::in_seating_order(playing.iter().map(|seated| seated.holder)),
         })
     }
 
@@ -287,11 +374,13 @@ pub struct Start {
     pub assignment: Assignment,
 }
 
-/// One of a campaign's investigators from Begin campaign: who holds them, the
-/// deck their pick imported, and whether they are ready.
+/// One of a campaign's investigators from Begin campaign.
 ///
-/// TODO(#1664): investigators sit out, return and are added between
-/// scenarios.
+/// Who holds them, the deck their pick imported, whether they are ready,
+/// whether they sit the next scenario out, the scenario they were first
+/// seated for and their fate.
+///
+/// TODO(#1664): investigators are added between scenarios.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignInvestigator {
     /// The investigator's card code.
@@ -303,6 +392,33 @@ pub struct CampaignInvestigator {
     /// Whether their holder has marked them ready: their deck is settled for
     /// the next scenario. A finished scenario takes every mark back.
     pub ready: bool,
+    /// Whether they sit the next scenario out (GLOSSARY **Sitting out**):
+    /// Start skips them, and they keep their place in the seating.
+    pub sitting_out: bool,
+    /// The scenario the first Start that seated them played, or `None` until
+    /// one has. Set is what **used** means (GLOSSARY **Used investigator**),
+    /// and nothing unsets it.
+    pub first_seated_for: Option<ScenarioId>,
+    /// Their fate, as the campaign record keeps it: a killed or insane
+    /// investigator stays a row and never plays again.
+    /// [`CampaignPage::new`] reads it from the record.
+    pub fate: InvestigatorFate,
+}
+
+impl CampaignInvestigator {
+    /// Whether a Start has seated them: see
+    /// [`first_seated_for`](Self::first_seated_for).
+    #[must_use]
+    pub fn is_used(&self) -> bool {
+        self.first_seated_for.is_some()
+    }
+
+    /// Whether they play the next scenario: they are alive and not sitting
+    /// out. Start seats only those playing.
+    #[must_use]
+    pub fn is_playing(&self) -> bool {
+        !self.sitting_out && self.fate == InvestigatorFate::Alive
+    }
 }
 
 /// Why a campaign page command was refused: the body of
@@ -316,7 +432,9 @@ pub enum CampaignPageRefusal {
     NotCreator,
     /// The account sending the command isn't a member of the campaign.
     SenderNotAMember,
-    /// The command is the investigator's holder's alone: marking them ready.
+    /// The command is the investigator's holder's alone, marking them ready,
+    /// or their holder's and the creator's, sitting them out and returning
+    /// them.
     NotHolder {
         /// The investigator named.
         investigator: CardCode,
@@ -330,6 +448,47 @@ pub enum CampaignPageRefusal {
     /// Start waits for the next scenario to be built: this build has no
     /// module for it.
     NotBuilt,
+    /// Start waits for someone to play: every investigator sits out, or was
+    /// killed or driven insane.
+    NobodyPlaying,
+    /// Only an investigator a Start has seated sits out (GLOSSARY **Used
+    /// investigator**).
+    NotUsed {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// The investigator was killed, so plays no more of the campaign: they
+    /// can't sit out, return, lead or be marked ready.
+    Killed {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// The investigator was driven insane, which ends their campaign as
+    /// [`Killed`](Self::Killed) does.
+    Insane {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// The investigator sits the next scenario out: they can't sit out
+    /// again, lead or be marked ready until they return.
+    SittingOut {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// The investigator is playing already, so has nothing to return from.
+    AlreadyPlaying {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// The investigator's holder is no longer a member: they return once
+    /// handed to a member.
+    HolderLeft {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// Four investigators are playing, the most a scenario seats, so no other
+    /// can return.
+    Full,
     /// The command names an investigator the campaign doesn't have.
     NotSeated {
         /// The investigator named.
@@ -366,6 +525,14 @@ impl CampaignPageRefusal {
             }
             Self::NotReady { .. }
             | Self::NotBuilt
+            | Self::NobodyPlaying
+            | Self::NotUsed { .. }
+            | Self::Killed { .. }
+            | Self::Insane { .. }
+            | Self::SittingOut { .. }
+            | Self::AlreadyPlaying { .. }
+            | Self::HolderLeft { .. }
+            | Self::Full
             | Self::NotSeated { .. }
             | Self::NoNeighbour { .. }
             | Self::NotBegun
@@ -387,12 +554,16 @@ pub struct CampaignPageView {
     /// The campaign's creator and members.
     #[serde(flatten)]
     pub membership: Membership,
-    /// The investigators, in seating order: the first sits in position 1.
+    /// The investigators, in seating order: the first sits in position 1,
+    /// whether they play or not.
     pub investigators: Vec<CampaignInvestigator>,
-    /// The lead investigator's card code.
-    pub lead: CardCode,
+    /// The lead investigator's card code: one of those playing, or `None`
+    /// while nobody plays.
+    pub lead: Option<CardCode>,
     /// Each investigator's entry in the campaign record, by card code: their
-    /// trauma and fate among it.
+    /// trauma among it. Their fate is the same entry's, but a row reads it
+    /// from [`CampaignInvestigator::fate`], which the permission check reads
+    /// too.
     pub records: BTreeMap<CardCode, InvestigatorRecord>,
     /// What happened in the scenario the campaign finished last, or `None`
     /// before its first Start.

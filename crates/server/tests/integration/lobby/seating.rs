@@ -41,12 +41,16 @@ async fn tals_move_and_set_lead_reach_sams_socket() {
             (roland_banks::CODE, tal)
         ]
     );
-    assert_eq!(view.lead, daisy_walker::CODE, "the lead stays with Daisy");
+    assert_eq!(
+        view.lead,
+        Some(daisy_walker::CODE),
+        "the lead stays with Daisy"
+    );
     let _ = recv_page(&mut tal_ws).await;
 
     set_lead(&mut tal_ws, &roland_banks::CODE).await;
     let (_, view, _) = recv_page(&mut sam_ws).await;
-    assert_eq!(view.lead, roland_banks::CODE);
+    assert_eq!(view.lead, Some(roland_banks::CODE));
     assert_eq!(
         seating(&view),
         [
@@ -92,7 +96,7 @@ async fn sams_move_and_set_lead_are_refused() {
         ],
         "Sam's refused move changed nothing"
     );
-    assert_eq!(view.lead, agnes_baker::CODE);
+    assert_eq!(view.lead, Some(agnes_baker::CODE));
 }
 
 #[tokio::test]
@@ -125,5 +129,5 @@ async fn a_restart_keeps_the_campaign_page_with_the_seating_and_lead_the_creator
             (agnes_baker::CODE, tal)
         ]
     );
-    assert_eq!(view.lead, agnes_baker::CODE);
+    assert_eq!(view.lead, Some(agnes_baker::CODE));
 }

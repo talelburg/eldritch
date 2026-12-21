@@ -10,11 +10,12 @@ mod connection;
 mod header;
 mod ready;
 mod seating;
+mod sitting_out;
 mod start;
 mod what_happened;
 
 use leptos::task;
-use protocol::campaign_page::CampaignPageView;
+use protocol::campaign_page::{CampaignPage, CampaignPageView};
 use protocol::{AccountId, CampaignId, ServerMessage};
 use web::store::{self, ClientState};
 
@@ -25,7 +26,7 @@ use crate::lobby::{tals_ready_lobby, CAMPAIGN_ID};
 /// member, begun with `picks` taken in order: each an investigator's card
 /// code and the member who takes it, marked ready, as Begin campaign needs.
 /// The first pick leads.
-pub(crate) fn tals_page_with(picks: &[(&str, AccountId)]) -> CampaignPageView {
+pub(crate) fn tals_begun_page(picks: &[(&str, AccountId)]) -> CampaignPage {
     tals_ready_lobby(picks)
         .begin(
             YOU,
@@ -35,7 +36,11 @@ pub(crate) fn tals_page_with(picks: &[(&str, AccountId)]) -> CampaignPageView {
             |_| 0,
         )
         .expect("Tal begins a campaign with picks")
-        .view()
+}
+
+/// The view of [`tals_begun_page`].
+pub(crate) fn tals_page_with(picks: &[(&str, AccountId)]) -> CampaignPageView {
+    tals_begun_page(picks).view()
 }
 
 /// Mount the app's main column at the campaign [`CAMPAIGN_ID`], signed in as

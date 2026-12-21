@@ -13,12 +13,12 @@ use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::{
     AdjustmentSource, EarnedExperience, ExperienceLine, InvestigatorFate, InvestigatorRecord,
 };
-use protocol::campaign_page::CampaignPageView;
+use protocol::campaign_page::{CampaignPage, CampaignPageView};
 use protocol::scenario_result::{WhatHappened, WhatHappenedTo};
 use protocol::AccountId;
 use wasm_bindgen_test::*;
 
-use super::{mount_page, tals_page_with};
+use super::{mount_page, tals_begun_page, tals_page_with};
 use crate::common::YOU;
 use crate::lobby::{texts, DAISY, ROLAND, SAM};
 
@@ -72,18 +72,37 @@ fn the_gathering() -> WhatHappened {
 /// [`tals_page_with`]'s page after The Gathering: Roland with 1 mental trauma,
 /// Daisy killed.
 fn after_the_gathering() -> CampaignPageView {
-    let mut view = tals_page_with(&PICKS);
+    after_the_gathering_with(InvestigatorFate::Killed)
+}
+
+/// [`tals_page_with`]'s page after The Gathering, its record read as the
+/// page reads it: Roland with 1 mental trauma, Daisy with `daisys_fate`.
+fn after_the_gathering_with(daisys_fate: InvestigatorFate) -> CampaignPageView {
+    let begun = tals_begun_page(&PICKS);
+    let (roland, daisy) = (CardCode::new(ROLAND), CardCode::new(DAISY));
+    let record = begun.record().clone();
+    let rolands = InvestigatorRecord {
+        mental_trauma: 1,
+        ..record.investigator_entry(&roland)
+    };
+    let daisys = InvestigatorRecord {
+        fate: daisys_fate,
+        ..record.investigator_entry(&daisy)
+    };
+    let record = record
+        .with_investigator(roland, rolands)
+        .with_investigator(daisy, daisys);
+    let view = begun.view();
+    let mut view = CampaignPage::new(
+        view.scenario_id,
+        view.scenario_built,
+        view.membership,
+        view.investigators,
+        view.lead,
+        record,
+    )
+    .view();
     view.what_happened = Some(the_gathering());
-    let roland = view
-        .records
-        .get_mut(&CardCode::new(ROLAND))
-        .expect("Roland has a record");
-    roland.mental_trauma = 1;
-    let daisy = view
-        .records
-        .get_mut(&CardCode::new(DAISY))
-        .expect("Daisy has a record");
-    daisy.fate = InvestigatorFate::Killed;
     view
 }
 
@@ -119,11 +138,12 @@ async fn after_a_scenario_the_page_says_what_happened_in_it() {
 
 #[wasm_bindgen_test]
 async fn each_row_shows_trauma_and_fate_and_nothing_for_an_empty_field() {
-    let mut view = after_the_gathering();
-    view.records
-        .insert(CardCode::new(DAISY), InvestigatorRecord::default());
-
-    let handle = mount_page(view, SAM, false).await;
+    let handle = mount_page(
+        after_the_gathering_with(InvestigatorFate::Alive),
+        SAM,
+        false,
+    )
+    .await;
 
     assert_eq!(
         texts(&handle, ".seating-position .position-trauma"),

@@ -112,6 +112,22 @@ pub(crate) const FINISHING_CAMPAIGN: Campaign = Campaign {
     next_scenario,
 };
 
+/// A campaign of [`FINISHING_SCENARIO_ID`], then [`FOLLOWING_SCENARIO_ID`]
+/// again and again, never over: for a test that plays a third scenario, such
+/// as one an investigator sat out of and returned after.
+pub(crate) const UNENDING_CAMPAIGN: Campaign = Campaign {
+    id: "unending-campaign",
+    name: "Unending Campaign",
+    next_scenario: |played, _| {
+        Some(ScenarioId::new(if played.is_empty() {
+            FINISHING_SCENARIO_ID
+        } else {
+            FOLLOWING_SCENARIO_ID
+        }))
+    },
+    ..FINISHING_CAMPAIGN
+};
+
 /// [`FINISHING_CAMPAIGN`]'s sequence: the finishing scenario, then the
 /// following one, then nothing. The log doesn't change it.
 fn next_scenario(played: &[PlayedScenario], _log: &CampaignLog) -> Option<ScenarioId> {

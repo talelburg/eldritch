@@ -1043,6 +1043,26 @@ pub fn page_not_now_reason(
             "{} is already at that end of the seating.",
             name(investigator)
         ),
+        CampaignPageRefusal::NobodyPlaying => "Nobody is playing.".into(),
+        CampaignPageRefusal::NotUsed { investigator } => {
+            format!("{} hasn't played a scenario yet.", name(investigator))
+        }
+        CampaignPageRefusal::Killed { investigator } => {
+            format!("{} was killed.", name(investigator))
+        }
+        CampaignPageRefusal::Insane { investigator } => {
+            format!("{} went insane.", name(investigator))
+        }
+        CampaignPageRefusal::SittingOut { investigator } => {
+            format!("{} is sitting out.", name(investigator))
+        }
+        CampaignPageRefusal::AlreadyPlaying { investigator } => {
+            format!("{} is already playing.", name(investigator))
+        }
+        CampaignPageRefusal::HolderLeft { investigator } => {
+            format!("{}'s holder has left the campaign.", name(investigator))
+        }
+        CampaignPageRefusal::Full => "Four investigators are playing already.".into(),
         CampaignPageRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
         CampaignPageRefusal::Started => "The game has started.".into(),
         // The page offers only its own investigators, and only once begun.

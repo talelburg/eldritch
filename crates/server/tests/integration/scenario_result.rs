@@ -23,6 +23,7 @@ use protocol::{
     CLOSE_CAMPAIGN_DELETED,
 };
 use reqwest::StatusCode;
+use scenarios::campaign::Campaign;
 use serde_json::{json, Value};
 use server::session::GameSession;
 use sqlx::SqlitePool;
@@ -39,11 +40,11 @@ use crate::your_games;
 const RESIGN: &str = "Parlor: Resign";
 
 /// Where a game being played stands, as Tal's socket was last sent it.
-struct Board {
+pub(crate) struct Board {
     assigned: Assignment,
     prompt: LogPosition,
-    state: Box<GameState>,
-    outcome: EngineOutcome,
+    pub(crate) state: Box<GameState>,
+    pub(crate) outcome: EngineOutcome,
 }
 
 impl Board {
@@ -59,8 +60,12 @@ impl Board {
 /// Tal's Roland, picked first so he leads, and Sam's Daisy, in a lobby of the
 /// finishing campaign that Tal has begun. Both sockets have read the page.
 async fn begun() -> TwoMembers {
-    let mut members =
-        lobby::tal_and_sam_at(finishing::finishing_registries(), &FINISHING_CAMPAIGN).await;
+    begun_of(&FINISHING_CAMPAIGN).await
+}
+
+/// [`begun`], in a lobby of `campaign`, which plays the finishing scenario.
+pub(crate) async fn begun_of(campaign: &Campaign) -> TwoMembers {
+    let mut members = lobby::tal_and_sam_at(finishing::finishing_registries(), campaign).await;
     lobby::pick_seen_by_both(
         &mut members.tal_ws,
         &mut members.sam_ws,
@@ -77,9 +82,9 @@ async fn begun() -> TwoMembers {
     members
 }
 
-/// Tal and Sam mark every investigator ready, Tal presses Start, and both
-/// sockets are sent the board. Returns Tal's.
-async fn start(members: &mut TwoMembers) -> Board {
+/// Tal and Sam mark every investigator playing ready, Tal presses Start, and
+/// both sockets are sent the board. Returns Tal's.
+pub(crate) async fn start(members: &mut TwoMembers) -> Board {
     lobby::ready_everyone(members).await;
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_board(&mut members.sam_ws).await;
@@ -186,7 +191,11 @@ async fn step(members: &mut TwoMembers, board: Board) -> (Board, bool) {
 
 /// Play `board` until `resignations` investigators have resigned, and return
 /// the board the last one left.
-async fn resign(members: &mut TwoMembers, mut board: Board, resignations: usize) -> Board {
+pub(crate) async fn resign(
+    members: &mut TwoMembers,
+    mut board: Board,
+    resignations: usize,
+) -> Board {
     let mut resigned = 0;
     while resigned < resignations {
         let (next, was_resignation) = step(members, board).await;
@@ -198,7 +207,7 @@ async fn resign(members: &mut TwoMembers, mut board: Board, resignations: usize)
 
 /// Start, and have Roland and Daisy both resign: the scenario finishes with no
 /// resolution reached. Returns the final board Tal's socket was sent.
-async fn finish(members: &mut TwoMembers) -> Board {
+pub(crate) async fn finish(members: &mut TwoMembers) -> Board {
     let board = start(members).await;
     let board = resign(members, board, 2).await;
     assert!(
@@ -224,7 +233,7 @@ async fn results_of(pool: &SqlitePool, campaign_id: &str) -> Vec<String> {
 }
 
 /// The id of the game the campaign `campaign_id` started last.
-async fn last_game(pool: &SqlitePool, campaign_id: &str) -> String {
+pub(crate) async fn last_game(pool: &SqlitePool, campaign_id: &str) -> String {
     let (game_id,): (String,) = sqlx::query_as(
         "SELECT game_id FROM games WHERE campaign_id = ? ORDER BY created_at DESC, rowid DESC",
     )
@@ -236,7 +245,7 @@ async fn last_game(pool: &SqlitePool, campaign_id: &str) -> String {
 }
 
 /// `record` with the investigator `code`'s entry changed by `change`.
-fn with_entry(
+pub(crate) fn with_entry(
     record: &CampaignRecord,
     code: &CardCode,
     change: impl FnOnce(&mut InvestigatorRecord),

@@ -63,7 +63,7 @@ async fn reconnecting_unlocks_the_page_as_the_server_now_has_it() {
 
     // Tal reordered the seating from another tab while this one was away.
     let mut moved = tals_page_with(&[(ROLAND, YOU), (DAISY, SAM)]);
-    moved.lead = card_dsl::card_data::CardCode::new(DAISY);
+    moved.lead = Some(card_dsl::card_data::CardCode::new(DAISY));
     common::arrives(
         &handle,
         ServerMessage::CampaignPage {

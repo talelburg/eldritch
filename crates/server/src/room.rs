@@ -12,6 +12,7 @@ use card_dsl::card_data::CardCode;
 use cards::decklist;
 use game_core::action::PlayerAction;
 use game_core::engine::Registries;
+use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::CampaignRecord;
 use protocol::campaign_page::{CampaignPage, CampaignPageRefusal, CampaignPageView};
@@ -807,6 +808,12 @@ impl CampaignRoom {
             return Err(state.stage.refuse_page(account));
         };
         let start = page.start(account)?;
+        let seated: Vec<CardCode> = start
+            .roster
+            .iter()
+            .map(|entry| entry.investigator.clone())
+            .collect();
+        let scenario_id = start.scenario_id.clone();
         let record = page.record().clone();
         let new_game = GameSession::set_up(self.registries, id::random_game_id(), start, record)
             .map_err(|error| match error {
@@ -819,15 +826,17 @@ impl CampaignRoom {
                     &error,
                 ),
             })?;
-        self.store_start(&new_game).await.map_err(|error| {
-            self.failed(
-                CampaignPageRefusal::Failed,
-                Some(new_game.game_id()),
-                "a start",
-                "the started game couldn't be stored",
-                &error,
-            )
-        })?;
+        self.store_start(&new_game, &seated, &scenario_id)
+            .await
+            .map_err(|error| {
+                self.failed(
+                    CampaignPageRefusal::Failed,
+                    Some(new_game.game_id()),
+                    "a start",
+                    "the started game couldn't be stored",
+                    &error,
+                )
+            })?;
         let session = new_game.into_session(
             self.db.clone(),
             self.campaign_id.clone(),
@@ -1046,12 +1055,19 @@ impl CampaignRoom {
         Ok(())
     }
 
-    /// Store `new_game` under the campaign and make it the campaign's current
-    /// game, in one transaction.
-    async fn store_start(&self, new_game: &NewGame) -> Result<(), SessionError> {
+    /// Store `new_game` under the campaign, make it the campaign's current
+    /// game, and record `scenario_id` as the scenario each investigator it
+    /// `seated` was first seated for, where none is, in one transaction.
+    async fn store_start(
+        &self,
+        new_game: &NewGame,
+        seated: &[CardCode],
+        scenario_id: &ScenarioId,
+    ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
         new_game.store(&mut tx, &self.campaign_id).await?;
         campaign::set_current_game(&mut tx, &self.campaign_id, new_game.game_id()).await?;
+        campaign::mark_used(&mut tx, &self.campaign_id, seated, scenario_id).await?;
         tx.commit().await?;
         Ok(())
     }

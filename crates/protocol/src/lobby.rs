@@ -17,7 +17,7 @@ use card_dsl::card_data::CardCode;
 use cards::decklist::{Decklist, ImportRefusal};
 use cards::weakness_pool::{self, PoolShortfall};
 use game_core::scenario::ScenarioId;
-use game_core::state::CampaignRecord;
+use game_core::state::{CampaignRecord, InvestigatorFate};
 use serde::{Deserialize, Serialize};
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPage};
@@ -249,6 +249,9 @@ impl Lobby {
                 holder: pick.account,
                 decklist: pick.deck.decklist.clone(),
                 ready: pick.ready,
+                sitting_out: false,
+                first_seated_for: None,
+                fate: InvestigatorFate::Alive,
             })
             .collect();
         let lead = investigators
@@ -260,7 +263,7 @@ impl Lobby {
             scenario_built,
             self.membership.clone(),
             investigators,
-            lead,
+            Some(lead),
             record,
         ))
     }

@@ -44,7 +44,11 @@ async fn begin_campaign_moves_every_member_to_the_campaign_page_seated_in_the_or
                 (agnes_baker::CODE, members.tal)
             ]
         );
-        assert_eq!(view.lead, daisy_walker::CODE, "the first picked leads");
+        assert_eq!(
+            view.lead,
+            Some(daisy_walker::CODE),
+            "the first picked leads"
+        );
     }
 }
 
@@ -178,7 +182,7 @@ async fn after_a_restart_start_seats_the_stored_seating_and_lead_with_the_stored
     let (_, view, _) = recv_page(&mut tal_ws).await;
     assert_eq!(
         view.lead,
-        roland_banks::CODE,
+        Some(roland_banks::CODE),
         "the lead survives the restart"
     );
     common::send(&mut tal_ws, &ClientMessage::Start).await;

@@ -14,6 +14,7 @@ mod picks;
 mod ready;
 mod reassign;
 mod seating;
+mod sitting_out;
 mod start;
 
 use std::net::SocketAddr;
@@ -119,13 +120,14 @@ pub(crate) async fn begin_seen_by_both(members: &mut TwoMembers) -> CampaignPage
 
 /// Every investigator's holder, Tal or Sam, marks them ready from their own
 /// socket, in the lobby or on the campaign page, and both sockets read the
-/// `Lobby` or `CampaignPage` each mark brings. Who holds whom is read from the
-/// database: a socket that last saw a finished game's board was sent no view
-/// of the page it is back on.
+/// `Lobby` or `CampaignPage` each mark brings. One sitting out isn't marked:
+/// only those playing are. Who holds whom is read from the database: a socket
+/// that last saw a finished game's board was sent no view of the page it is
+/// back on.
 pub(crate) async fn ready_everyone(members: &mut TwoMembers) {
     let held: Vec<(String, i64)> = sqlx::query_as(
         "SELECT investigator, holder FROM campaign_investigators \
-         WHERE campaign_id = ? ORDER BY position",
+         WHERE campaign_id = ? AND sitting_out = 0 ORDER BY position",
     )
     .bind(&members.campaign_id)
     .fetch_all(&members.pool)
@@ -484,6 +486,28 @@ async fn set_lead(ws: &mut Client, investigator: &CardCode) {
     common::send(
         ws,
         &ClientMessage::SetLead {
+            investigator: investigator.clone(),
+        },
+    )
+    .await;
+}
+
+/// Send a `SitOut` of `investigator` on `ws`.
+pub(crate) async fn sit_out(ws: &mut Client, investigator: &CardCode) {
+    common::send(
+        ws,
+        &ClientMessage::SitOut {
+            investigator: investigator.clone(),
+        },
+    )
+    .await;
+}
+
+/// Send a `ReturnToPlay` of `investigator` on `ws`.
+pub(crate) async fn return_to_play(ws: &mut Client, investigator: &CardCode) {
+    common::send(
+        ws,
+        &ClientMessage::ReturnToPlay {
             investigator: investigator.clone(),
         },
     )
