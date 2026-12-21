@@ -7,19 +7,25 @@
 //! keys the result by investigator id, a seat that means nothing outside its
 //! game, so the stored result keys it by investigator card code, as the
 //! record is keyed.
+//!
+//! The results are read back as the **scenarios played**, in the order they
+//! finished, which the campaign's sequence names the next scenario from
+//! ([`campaign::next_scenario`]). A result row this build can't read makes its
+//! campaign unresumable, as an unreadable record does.
 
 use std::collections::BTreeMap;
 
 use card_dsl::card_data::CardCode;
-use game_core::scenario::ScenarioEnding;
+use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::{CampaignRecord, EarnedExperience, GameState, InvestigatorId};
 use protocol::{CampaignId, GameId};
+use scenarios::campaign::PlayedScenario;
 use serde::{Deserialize, Serialize};
-use sqlx::SqliteConnection;
+use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::campaign::{self, RECORD_FORMAT_VERSION};
 use crate::db;
-use crate::session::SessionError;
+use crate::session::{SessionError, UnresumableReason};
 
 /// A scenario result as it is stored: the engine's
 /// [`ScenarioResult`](game_core::state::ScenarioResult), each investigator
@@ -133,4 +139,66 @@ pub(crate) async fn store(
     .await?;
     let stored = campaign::record_in(&mut *db, campaign_id).await?;
     campaign::finish(db, campaign_id, &merge_back(&stored, played)).await
+}
+
+/// A campaign's `scenario_results` rows, in the order they finished, as
+/// [`stored_results`] reads them: not yet read.
+pub(crate) struct StoredResults(Vec<ResultColumns>);
+
+/// A `scenario_results` row's columns as [`stored_results`] selects them: the
+/// scenario, and the ending, record, result and format version.
+type ResultColumns = (String, String, String, String, i64);
+
+impl StoredResults {
+    /// The scenarios the campaign has played, in the order they finished.
+    ///
+    /// # Errors
+    ///
+    /// [`UnresumableReason::ResultVersion`] if a row was written in a format
+    /// this build doesn't read, and [`UnresumableReason::Result`] if its
+    /// ending, record or result doesn't parse: the campaign is unresumable,
+    /// and stays listed and deletable.
+    pub(crate) fn read(&self) -> Result<Vec<PlayedScenario>, UnresumableReason> {
+        self.0
+            .iter()
+            .map(|(scenario, ending, record, result, format)| {
+                if *format != RECORD_FORMAT_VERSION {
+                    return Err(UnresumableReason::ResultVersion { found: *format });
+                }
+                let unparsed = |column: &str, error: serde_json::Error| UnresumableReason::Result {
+                    scenario: scenario.clone(),
+                    reason: format!("{column}: {error}"),
+                };
+                let ending: ScenarioEnding =
+                    serde_json::from_str(ending).map_err(|error| unparsed("ending", error))?;
+                serde_json::from_str::<CampaignRecord>(record)
+                    .map_err(|error| unparsed("record", error))?;
+                serde_json::from_str::<StoredResult>(result)
+                    .map_err(|error| unparsed("result", error))?;
+                Ok(PlayedScenario {
+                    scenario: ScenarioId::new(scenario.clone()),
+                    ending,
+                })
+            })
+            .collect()
+    }
+}
+
+/// The campaign `campaign_id`'s stored results, in the order they finished.
+///
+/// # Errors
+///
+/// The database failed.
+pub(crate) async fn stored_results(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+) -> Result<StoredResults, sqlx::Error> {
+    let rows = sqlx::query_as(
+        "SELECT scenario, ending, record, result, format_version FROM scenario_results \
+         WHERE campaign_id = ? ORDER BY result_id",
+    )
+    .bind(campaign_id.as_str())
+    .fetch_all(db)
+    .await?;
+    Ok(StoredResults(rows))
 }

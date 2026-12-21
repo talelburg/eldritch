@@ -9,20 +9,24 @@ use card_dsl::card_data::CardCode;
 use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, InputKind, InputRequest, Responder};
-use game_core::scenario::ScenarioEnding;
+use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::{CampaignRecord, GameState, InvestigatorRecord};
 use protocol::{
-    Applied, Assignment, ClientMessage, GameId, LogPosition, ServerMessage, CLOSE_CAMPAIGN_DELETED,
+    Applied, Assignment, CampaignEntryState, ClientMessage, GameId, LogPosition, ServerMessage,
+    CLOSE_CAMPAIGN_DELETED,
 };
 use serde_json::{json, Value};
 use server::session::GameSession;
 use sqlx::SqlitePool;
 
 use crate::common::finishing::{
-    finishing_registries, EVERYONE_RESIGNED, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID, LEADS_BONUS,
+    finishing_registries, EVERYONE_RESIGNED, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID,
+    FOLLOWING_SCENARIO_ID, LEADS_BONUS,
 };
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
+use crate::lobby::begin::assert_unresumable_and_deletable;
 use crate::lobby::{self, begin_seen_by_both, pick_seen_by_both, recv_page, TwoMembers};
+use crate::your_games;
 
 /// The label of the Parlor's Resign on the turn menu.
 const RESIGN: &str = "Parlor: Resign";
@@ -291,11 +295,29 @@ async fn a_connected_client_keeps_the_final_board_and_a_new_connection_gets_the_
 
     let mut tal_again = common::connect(members.addr, &members.campaign_id).await;
     let (_, view, joined) = recv_page(&mut tal_again).await;
-    assert_eq!(view.scenario_id.as_str(), FINISHING_SCENARIO_ID);
+    assert_eq!(
+        view.scenario_id.as_str(),
+        FOLLOWING_SCENARIO_ID,
+        "the page names the scenario the sequence picks after the finished one"
+    );
     assert!(!joined);
     // Nothing replaced the final board on either socket that saw it.
     lobby::assert_still_open(&mut members.tal_ws).await;
     lobby::assert_still_open(&mut members.sam_ws).await;
+}
+
+#[tokio::test]
+async fn after_a_finish_the_home_page_names_the_next_scenario_between_scenarios() {
+    let mut members = begun().await;
+
+    let _ = finish(&mut members).await;
+
+    let listing = your_games::listing_for(members.addr, OTHER_ACCOUNT).await;
+    let [entry] = listing.as_slice() else {
+        panic!("one campaign, got {listing:?}");
+    };
+    assert_eq!(entry.state, CampaignEntryState::CampaignPage);
+    assert_eq!(entry.scenario_id.as_str(), FOLLOWING_SCENARIO_ID);
 }
 
 #[tokio::test]
@@ -509,6 +531,126 @@ async fn the_stored_result_is_pinned_json() {
             }
         })
     );
+}
+
+/// Thursday's game stops loading after a deploy, and the next Start still
+/// carries over what it decided: the second scenario starts from the stored
+/// record, never reading the finished game's rows.
+#[tokio::test]
+async fn the_next_start_plays_the_following_scenario_from_the_stored_record_when_the_finished_game_no_longer_loads(
+) {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+    let finished_game = last_game(&members.pool, &members.campaign_id).await;
+    common::set_format_version(&members.pool, &finished_game, 3).await;
+
+    // A restart, so the page and the record are the stored ones.
+    let restarted = common::spawn_server_on(members.pool.clone(), finishing_registries()).await;
+    let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
+    let (_, view, _) = recv_page(&mut tal_ws).await;
+    assert_eq!(view.scenario_id.as_str(), FOLLOWING_SCENARIO_ID);
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+    let board = recv_board(&mut tal_ws).await;
+
+    let state = &board.state;
+    assert_eq!(
+        state.scenario_id.as_ref().map(ScenarioId::as_str),
+        Some(FOLLOWING_SCENARIO_ID)
+    );
+    let horror: Vec<(&str, u8)> = state
+        .seating
+        .iter()
+        .map(|id| {
+            let investigator = &state.investigators[id];
+            (investigator.name.as_str(), investigator.horror())
+        })
+        .collect();
+    assert_eq!(
+        horror,
+        [("Roland Banks", 0), ("Daisy Walker", 1)],
+        "Daisy starts with her mental trauma as horror"
+    );
+    assert!(state
+        .campaign_record()
+        .log()
+        .is_recorded(&EVERYONE_RESIGNED));
+    assert_eq!(
+        state.chaos_bag.tokens, FINISHING_CAMPAIGN.standard_chaos_bag,
+        "the campaign's bag, copied unchanged"
+    );
+    assert_ne!(
+        last_game(&members.pool, &members.campaign_id).await,
+        finished_game
+    );
+}
+
+/// Finish [`begun`]'s scenario, then run `edit`, an `UPDATE` of
+/// `scenario_results` binding the campaign id once, on its result row, and
+/// restart the server over the same database. Returns the restarted server.
+async fn finished_with_its_result_edited(edit: &'static str) -> (TwoMembers, std::net::SocketAddr) {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+    let edited = sqlx::query(edit)
+        .bind(&members.campaign_id)
+        .execute(&members.pool)
+        .await
+        .expect("edit the stored result");
+    assert_eq!(edited.rows_affected(), 1, "one result is edited");
+    let restarted = common::spawn_server_on(members.pool.clone(), finishing_registries()).await;
+    (members, restarted)
+}
+
+#[tokio::test]
+async fn a_result_stored_in_another_format_leaves_the_campaign_unresumable_listed_and_deletable() {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE scenario_results SET format_version = 99 WHERE campaign_id = ?",
+    )
+    .await;
+
+    assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+}
+
+#[tokio::test]
+async fn a_result_that_doesnt_parse_leaves_the_campaign_unresumable_listed_and_deletable() {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE scenario_results SET ending = '\"NoSuchEnding\"' WHERE campaign_id = ?",
+    )
+    .await;
+
+    assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+}
+
+/// After its last scenario the sequence names none, and a finished
+/// campaign's page is #1671's: until then the campaign is listed as
+/// unresumable, before and after a restart, and its creator deletes it.
+#[tokio::test]
+async fn a_campaign_whose_sequence_is_over_is_listed_unresumable_and_deletable() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+
+    let _ = finish(&mut members).await;
+
+    for addr in [
+        members.addr,
+        common::spawn_server_on(members.pool.clone(), finishing_registries()).await,
+    ] {
+        let listing = your_games::listing_for(addr, OTHER_ACCOUNT).await;
+        let [entry] = listing.as_slice() else {
+            panic!("one campaign, got {listing:?}");
+        };
+        assert!(
+            matches!(entry.state, CampaignEntryState::Unresumable(_)),
+            "listed as unresumable, got {:?}",
+            entry.state
+        );
+    }
+    assert_eq!(
+        results_of(&members.pool, &members.campaign_id).await.len(),
+        2
+    );
+    let status =
+        lobby::delete::delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await;
+    assert_eq!(status, reqwest::StatusCode::NO_CONTENT);
 }
 
 /// A finished game's result goes with its campaign: deleting it deletes every

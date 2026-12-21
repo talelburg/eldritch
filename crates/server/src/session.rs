@@ -149,6 +149,29 @@ pub enum UnresumableReason {
     /// reason.
     #[error("the campaign record doesn't parse: {0}")]
     Record(String),
+    /// A scenario result the campaign stores is in this format version, which
+    /// this build doesn't read
+    /// ([`RECORD_FORMAT_VERSION`](crate::campaign::RECORD_FORMAT_VERSION)).
+    #[error("a scenario result stored in format version {found}, and this build reads only version {RECORD_FORMAT_VERSION}", RECORD_FORMAT_VERSION = campaign::RECORD_FORMAT_VERSION)]
+    ResultVersion {
+        /// The version the result was stored in.
+        found: i64,
+    },
+    /// The stored result of `scenario` doesn't parse, for `reason`.
+    #[error("the result of {scenario} doesn't parse: {reason}")]
+    Result {
+        /// The scenario the result is stored for.
+        scenario: String,
+        /// What doesn't parse, and why.
+        reason: String,
+    },
+    /// The campaign's sequence names no scenario to play next, after the
+    /// scenarios it has played. A finished campaign's page is #1671's.
+    #[error("the campaign names no scenario to play after the {played} it has played")]
+    NoNextScenario {
+        /// How many scenarios it has played.
+        played: usize,
+    },
     /// The game was stored in a format version this build doesn't load.
     #[error(
         "stored in format version {found}, and this build loads only version {FORMAT_VERSION}"
@@ -191,8 +214,12 @@ impl UnresumableReason {
             Self::UnknownCampaign(_)
             | Self::RecordVersion { .. }
             | Self::Record(_)
+            | Self::ResultVersion { .. }
+            | Self::Result { .. }
             | Self::Version { .. } => UnresumableCause::Version,
             Self::Start(message) => UnresumableCause::Start(message.clone()),
+            // TODO(#1671): a finished campaign's page.
+            Self::NoNextScenario { .. } => UnresumableCause::Start(self.to_string()),
             Self::Fingerprint(_) | Self::SetupUnfinished => UnresumableCause::Fingerprint,
             Self::Replay { seq, reason } => UnresumableCause::Replay {
                 seq: *seq,

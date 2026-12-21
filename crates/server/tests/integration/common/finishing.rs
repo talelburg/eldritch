@@ -9,20 +9,23 @@
 //! scenario ends. Refer to "no resolution was reached" entry for that scenario
 //! in the campaign guide."* The Parlor 01115 prints *"\[action\] <b>Resign.</b>"*.
 //!
-//! [`FINISHING_CAMPAIGN`] plays [`FINISHING_SCENARIO_ID`] alone. A test campaign
-//! that plays a second scenario after it names that one in its sequence and
-//! serves it from [`finishing_registries`]' scenario registry.
+//! [`FINISHING_CAMPAIGN`] plays [`FINISHING_SCENARIO_ID`], then
+//! [`FOLLOWING_SCENARIO_ID`] on the same board, and is over after both.
 
 use cards::impls::{lita_chantler, parlor};
 use game_core::engine::{EngineOutcome, Registries, ResolutionCx, SetupCx};
 use game_core::event::TraumaKind;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::CampaignNote;
-use scenarios::campaign::Campaign;
+use game_core::state::{CampaignLog, CampaignNote};
+use scenarios::campaign::{Campaign, PlayedScenario};
 use scenarios::night_of_the_zealot;
 
 /// The scenario every investigator resigns from.
 pub(crate) const FINISHING_SCENARIO_ID: &str = "finishing-scenario";
+
+/// The scenario [`FINISHING_CAMPAIGN`] plays once [`FINISHING_SCENARIO_ID`]
+/// has finished. Its board and its resolution are the finishing scenario's.
+pub(crate) const FOLLOWING_SCENARIO_ID: &str = "following-scenario";
 
 /// The note [`FINISHING_MODULE`]'s "no resolution" records.
 pub(crate) const EVERYONE_RESIGNED: CampaignNote =
@@ -56,7 +59,7 @@ fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
     EngineOutcome::Done
 }
 
-/// The scenario at [`FINISHING_SCENARIO_ID`].
+/// The scenario at [`FINISHING_SCENARIO_ID`] and at [`FOLLOWING_SCENARIO_ID`].
 static FINISHING_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
     setup,
@@ -66,7 +69,9 @@ static FINISHING_MODULE: ScenarioModule = ScenarioModule {
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
-    (id.as_str() == FINISHING_SCENARIO_ID).then_some(&FINISHING_MODULE)
+    [FINISHING_SCENARIO_ID, FOLLOWING_SCENARIO_ID]
+        .contains(&id.as_str())
+        .then_some(&FINISHING_MODULE)
 }
 
 /// The real cards, with a weakness pool of Silver Twilight Acolyte 01102 and
@@ -79,11 +84,21 @@ pub(crate) fn finishing_registries() -> Registries {
     }
 }
 
-/// A campaign of [`FINISHING_SCENARIO_ID`] alone. Its bag is Night of the
-/// Zealot's.
+/// A campaign of [`FINISHING_SCENARIO_ID`] and then [`FOLLOWING_SCENARIO_ID`].
+/// Its bag is Night of the Zealot's.
 pub(crate) const FINISHING_CAMPAIGN: Campaign = Campaign {
     id: "finishing-campaign",
     name: "Finishing Campaign",
     standard_chaos_bag: night_of_the_zealot::CAMPAIGN.standard_chaos_bag,
-    next_scenario: |_, _| Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
+    next_scenario,
 };
+
+/// [`FINISHING_CAMPAIGN`]'s sequence: the finishing scenario, then the
+/// following one, then nothing. The log doesn't change it.
+fn next_scenario(played: &[PlayedScenario], _log: &CampaignLog) -> Option<ScenarioId> {
+    match played.len() {
+        0 => Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
+        1 => Some(ScenarioId::new(FOLLOWING_SCENARIO_ID)),
+        _ => None,
+    }
+}

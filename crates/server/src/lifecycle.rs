@@ -14,12 +14,14 @@ use protocol::{
     CreateCampaignResponse, EntryInvestigator, ListedCampaign, UnresumableCause,
     UnresumableSummary,
 };
+use scenarios::campaign::Campaign;
 use serde_json::Value;
 
 use crate::auth::SignedInAccount;
-use crate::campaign::RowStage;
+use crate::campaign::{CampaignRow, RowStage};
 use crate::room::DeleteError;
 use crate::rooms::LoadFailure;
+use crate::session::UnresumableReason;
 use crate::store::{self, StartedGame};
 use crate::{auth, campaign, db, id, AppState};
 
@@ -86,35 +88,31 @@ pub(crate) async fn list_campaigns(
         .map_err(|error| auth::internal_error("listing campaigns", &error))?;
     let mut entries = Vec::new();
     for (campaign_id, row) in without_a_game {
-        let campaign = row.find_campaign(state.campaigns);
-        let scenario_id = campaign.as_ref().map_or_else(
-            |_| ScenarioId::new(UNKNOWN_SCENARIO),
-            campaign::first_scenario,
-        );
-        let (mut entry, record) = match row.stage() {
-            RowStage::CampaignPage(record) => {
+        let scenario = match row.find_campaign(state.campaigns) {
+            Ok(campaign) => next_scenario_of(&state, &campaign_id, &campaign, &row).await?,
+            Err(reason) => Err(reason),
+        };
+        let (scenario_id, unreadable) = match scenario {
+            Ok(scenario_id) => (scenario_id, None),
+            Err(reason) => (ScenarioId::new(UNKNOWN_SCENARIO), Some(reason)),
+        };
+        let mut entry = match row.stage() {
+            RowStage::CampaignPage(_) => {
                 let page = campaign::page_view(&state.db, &campaign_id, scenario_id, row.creator)
                     .await
                     .map_err(|error| auth::internal_error("reading a campaign page", &error))?;
-                let entry = CampaignEntry::of_campaign_page(campaign_id, &page, row.created_at);
-                (entry, Some(record))
+                CampaignEntry::of_campaign_page(campaign_id, &page, row.created_at)
             }
             RowStage::Lobby => {
                 let lobby = campaign::lobby(&state.db, &campaign_id, scenario_id, row.creator)
                     .await
                     .map_err(|error| auth::internal_error("reading a lobby", &error))?;
-                (
-                    CampaignEntry::of_lobby(campaign_id, &lobby.view(), row.created_at),
-                    None,
-                )
+                CampaignEntry::of_lobby(campaign_id, &lobby.view(), row.created_at)
             }
             RowStage::Game(_) => {
                 unreachable!("list_campaigns: a campaign without a game has no current game")
             }
         };
-        let unreadable = campaign
-            .err()
-            .or_else(|| record.and_then(|record| record.read().err()));
         if let Some(reason) = unreadable {
             entry.state = CampaignEntryState::Unresumable(UnresumableSummary {
                 reason: reason.cause(),
@@ -270,6 +268,35 @@ fn listed(game: &StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> 
         scenario_id,
         membership: Membership::new(game.creator, members),
         last_activity: game.last_activity,
+    }
+}
+
+/// The scenario `campaign`, stored as `row` under `campaign_id`, plays next:
+/// the first in its lobby, and on its campaign page the one its sequence
+/// names after its stored results, with its stored record's log.
+///
+/// # Errors
+///
+/// The outer error, `500`, if the database failed. The inner one if the
+/// record or a result doesn't read, or the sequence names no scenario: the
+/// campaign is listed as unresumable.
+async fn next_scenario_of(
+    state: &AppState,
+    campaign_id: &CampaignId,
+    campaign: &Campaign,
+    row: &CampaignRow,
+) -> Result<Result<ScenarioId, UnresumableReason>, StatusCode> {
+    match row.stage() {
+        RowStage::CampaignPage(record) => match record.read() {
+            Ok(record) => campaign::page_scenario(&state.db, campaign_id, campaign, &record)
+                .await
+                .map_err(|error| auth::internal_error("reading a campaign's results", &error)),
+            Err(reason) => Ok(Err(reason)),
+        },
+        RowStage::Lobby => Ok(campaign::first_scenario(campaign)),
+        RowStage::Game(_) => {
+            unreachable!("list_campaigns: a campaign without a game has no current game")
+        }
     }
 }
 

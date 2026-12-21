@@ -22,11 +22,11 @@ use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageVi
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
 use protocol::{AccountId, CampaignId, GameId};
-use scenarios::campaign::Campaign;
+use scenarios::campaign::{Campaign, PlayedScenario};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
 
 use crate::session::{SessionError, UnresumableReason};
-use crate::Campaigns;
+use crate::{scenario_result, Campaigns};
 
 /// The version of a stored campaign record's shape.
 ///
@@ -114,22 +114,57 @@ impl CampaignRow {
     }
 }
 
-/// The scenario a campaign plays first: what its sequence names with no
-/// scenario played.
+/// The scenario `campaign` plays next, as its sequence names it after
+/// `played`, the scenarios it has played in the order they finished, with
+/// `log`, its stored record's campaign log.
 ///
-/// # Panics
+/// # Errors
 ///
-/// If the campaign's sequence names none: every campaign begins with a
-/// scenario, which Night of the Zealot's
-/// `the_three_scenarios_follow_each_other_and_then_the_campaign_is_over`
-/// proves of the one campaign the server plays.
-pub(crate) fn first_scenario(campaign: &Campaign) -> ScenarioId {
-    (campaign.next_scenario)(&[], &CampaignLog::default()).unwrap_or_else(|| {
-        panic!(
-            "first_scenario: every campaign begins with a scenario, and {} names none",
-            campaign.id
-        )
+/// [`UnresumableReason::NoNextScenario`] if the sequence names none: the
+/// campaign is over, which has no page yet (#1671), so it is listed as
+/// unresumable and stays deletable.
+pub(crate) fn next_scenario(
+    campaign: &Campaign,
+    played: &[PlayedScenario],
+    log: &CampaignLog,
+) -> Result<ScenarioId, UnresumableReason> {
+    (campaign.next_scenario)(played, log).ok_or(UnresumableReason::NoNextScenario {
+        played: played.len(),
     })
+}
+
+/// The scenario a campaign plays first: what its sequence names with no
+/// scenario played and an empty log, as in its lobby.
+///
+/// # Errors
+///
+/// As [`next_scenario`], which no campaign the server plays meets: Night of
+/// the Zealot's
+/// `the_three_scenarios_follow_each_other_and_then_the_campaign_is_over`
+/// proves it begins with a scenario.
+pub(crate) fn first_scenario(campaign: &Campaign) -> Result<ScenarioId, UnresumableReason> {
+    next_scenario(campaign, &[], &CampaignLog::default())
+}
+
+/// The scenario the campaign `campaign_id`, of `campaign`, plays next on its
+/// campaign page, whose stored record is `record`: what its sequence names
+/// after its stored results, with the record's log.
+///
+/// # Errors
+///
+/// The outer error if the database failed. The inner one if a stored result
+/// doesn't read, or the sequence names no scenario: the campaign is
+/// unresumable, and stays listed and deletable.
+pub(crate) async fn page_scenario(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    campaign: &Campaign,
+    record: &CampaignRecord,
+) -> Result<Result<ScenarioId, UnresumableReason>, sqlx::Error> {
+    let results = scenario_result::stored_results(db, campaign_id).await?;
+    Ok(results
+        .read()
+        .and_then(|played| next_scenario(campaign, &played, record.log())))
 }
 
 /// Store a new campaign of `campaign` under `campaign_id`, created by

@@ -5,7 +5,7 @@
 //! The helpers, fixtures and card codes the lobby's tests share live here;
 //! each lobby command's tests get a file of their own.
 
-mod begin;
+pub(crate) mod begin;
 pub(crate) mod delete;
 mod import;
 mod leave;

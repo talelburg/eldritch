@@ -908,8 +908,8 @@ impl CampaignRoom {
         // is stored either way.
         let _ = self.tx.send(RoomEvent::Applied(Arc::new(committed)));
         if finished {
-            match self.page_after_a_finish().await {
-                Ok(page) => state.stage = RoomStage::CampaignPage(Box::new(page)),
+            match self.stage_after_a_finish().await {
+                Ok(stage) => state.stage = stage,
                 Err(error) => tracing::error!(
                     campaign_id = self.campaign_id.as_str(),
                     %error,
@@ -922,23 +922,38 @@ impl CampaignRoom {
 
     /// The campaign page the campaign is back on once its game has finished,
     /// read from the database, which the finishing answer's transaction left
-    /// holding the merged record and no current game.
-    async fn page_after_a_finish(&self) -> Result<CampaignPage, SessionError> {
+    /// holding the merged record, the new result and no current game. Its
+    /// next scenario is the one the sequence names after the stored results,
+    /// with the merged record's log. A result this build can't read, or no
+    /// next scenario, leaves the campaign unresumable instead, as a load
+    /// would.
+    async fn stage_after_a_finish(&self) -> Result<RoomStage, SessionError> {
         let campaign = self
             .campaign
             .as_ref()
-            .expect("page_after_a_finish: a room playing a game knows its campaign");
+            .expect("stage_after_a_finish: a room playing a game knows its campaign");
         let mut db = self.db.acquire().await?;
         let record = campaign::record_in(&mut db, &self.campaign_id).await?;
         drop(db);
-        Ok(campaign::campaign_page(
+        let scenario_id =
+            match campaign::page_scenario(&self.db, &self.campaign_id, campaign, &record).await? {
+                Ok(scenario_id) => scenario_id,
+                Err(reason) => {
+                    return Ok(RoomStage::Unresumable {
+                        game_id: None,
+                        reason: Box::new(reason),
+                    })
+                }
+            };
+        let page = campaign::campaign_page(
             &self.db,
             &self.campaign_id,
-            campaign::first_scenario(campaign),
+            scenario_id,
             self.creator,
             record,
         )
-        .await?)
+        .await?;
+        Ok(RoomStage::CampaignPage(Box::new(page)))
     }
 
     /// **Reassign** `investigator` to the member `to` in the room's live game,
@@ -1115,7 +1130,8 @@ mod tests {
             .await
             .expect("store Sam's membership");
         let (tal_id, sam_id) = (tal.account, sam.account);
-        let scenario_id = campaign::first_scenario(&notz);
+        let scenario_id =
+            campaign::first_scenario(&notz).expect("Night of the Zealot begins with a scenario");
         let membership = Membership::new(tal_id, vec![tal, sam]);
         let stage = RoomStage::Lobby(Lobby::new(scenario_id, membership));
         TalsLobby {

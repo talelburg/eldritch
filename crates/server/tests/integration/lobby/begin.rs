@@ -250,7 +250,7 @@ async fn a_record_stored_before_basic_weaknesses_were_dealt_still_reads() {
 /// What every campaign this build can't read comes to, at `addr`: it is
 /// listed under Can't resume as stored by an older version, its link is
 /// closed as unresumable, and its creator deletes it.
-async fn assert_unresumable_and_deletable(addr: SocketAddr, campaign_id: &str) {
+pub(crate) async fn assert_unresumable_and_deletable(addr: SocketAddr, campaign_id: &str) {
     let listing = your_games::listing_for(addr, OTHER_ACCOUNT).await;
     let [entry] = listing.as_slice() else {
         panic!("one campaign, got {listing:?}");
