@@ -654,9 +654,8 @@ impl GameSession {
             membership,
             registries,
         );
-        let mut seq: u32 = 0;
         let mut setup_finished = false;
-        for action in actions {
+        for (seq, action) in (0_u32..).zip(actions) {
             let answer: LoggedAnswer = serde_json::from_str(&action.answer)?;
             // A failed check means the log does not reproduce the session it
             // recorded. Stop loudly rather than serving the prefix that did
@@ -664,7 +663,6 @@ impl GameSession {
             live = live
                 .replay(&answer, from_sql_integer(action.draws))
                 .map_err(|reason| unresumable(UnresumableReason::Replay { seq, reason }))?;
-            seq += 1;
             if setup_finished {
                 continue;
             }
