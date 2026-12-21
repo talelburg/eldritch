@@ -231,6 +231,16 @@ impl LiveGame {
         &self.state
     }
 
+    /// The card code of the seated investigator `id`, or `None` if nobody
+    /// with that id is seated.
+    #[must_use]
+    pub fn investigator_code(&self, id: InvestigatorId) -> Option<&CardCode> {
+        self.state
+            .investigators
+            .get(&id)
+            .map(|investigator| &investigator.investigator_card.code)
+    }
+
     /// The outcome of the last apply: the prompt the game awaits, if any.
     #[must_use]
     pub fn outcome(&self) -> &EngineOutcome {

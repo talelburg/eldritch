@@ -488,6 +488,11 @@ impl GameSession {
     /// [`ReassignError::Refused`] if the live game refuses it, or
     /// [`ReassignError::Session`] wrapping [`SessionError::Db`] if storing the
     /// new holder fails.
+    ///
+    /// # Panics
+    ///
+    /// If the live game accepts a reassignment of an investigator nobody is
+    /// seated as: its assignment holds only seated investigators.
     pub async fn reassign(
         &mut self,
         by: AccountId,
@@ -495,10 +500,10 @@ impl GameSession {
         to: AccountId,
     ) -> Result<ServerMessage, ReassignError> {
         let reassigned = self.live.reassign(by, investigator, to)?;
-        // The live game accepted it, so the investigator is seated.
-        let code = &self.live.state().investigators[&reassigned.investigator()]
-            .investigator_card
-            .code;
+        let code = self
+            .live
+            .investigator_code(reassigned.investigator())
+            .expect("reassign: the live game reassigns only a seated investigator");
         campaign::set_holder(&self.db, &self.campaign_id, code, reassigned.to())
             .await
             .map_err(SessionError::from)?;

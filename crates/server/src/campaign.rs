@@ -118,10 +118,16 @@ impl CampaignRow {
 /// # Panics
 ///
 /// If the campaign's sequence names none: every campaign begins with a
-/// scenario.
+/// scenario, which Night of the Zealot's
+/// `the_three_scenarios_follow_each_other_and_then_the_campaign_is_over`
+/// proves of the one campaign the server plays.
 pub(crate) fn first_scenario(campaign: &Campaign) -> ScenarioId {
-    (campaign.next_scenario)(&[], &CampaignLog::default())
-        .unwrap_or_else(|| panic!("the campaign {} begins with no scenario", campaign.id))
+    (campaign.next_scenario)(&[], &CampaignLog::default()).unwrap_or_else(|| {
+        panic!(
+            "first_scenario: every campaign begins with a scenario, and {} names none",
+            campaign.id
+        )
+    })
 }
 
 /// Store a new campaign of `campaign` under `campaign_id`, created by

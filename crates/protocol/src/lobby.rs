@@ -115,7 +115,9 @@ impl Lobby {
 
     /// `account` sets how its pick of `investigator` meets the card back's
     /// *"1 random basic weakness"*: the default deck's fixed weakness, or a
-    /// random one drawn at Start. Begin campaign fixes it until #1664.
+    /// random one drawn at Start. Begin campaign fixes it.
+    /// TODO(#1664): investigators sit out, return and are added between
+    /// scenarios.
     ///
     /// # Errors
     ///
@@ -253,7 +255,9 @@ pub enum LobbyRefusal {
     /// The account sending the command isn't a member of the campaign: most
     /// likely it was removed, or left, while its command waited.
     SenderNotAMember,
-    /// The campaign has begun, and its investigators are fixed until #1664.
+    /// The campaign has begun, and its investigators are fixed.
+    /// TODO(#1664): investigators sit out, return and are added between
+    /// scenarios.
     Begun,
     /// Begin campaign needs at least one pick.
     NoPicks,

@@ -227,8 +227,11 @@ pub struct Start {
 }
 
 /// One of a campaign's investigators from Begin campaign: who holds them, and
-/// how their default deck meets its *"1 random basic weakness"*, fixed until
-/// #1664.
+/// how their default deck meets its *"1 random basic weakness"*, which is
+/// fixed.
+///
+/// TODO(#1664): investigators sit out, return and are added between
+/// scenarios.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignInvestigator {
     /// The investigator's card code.
