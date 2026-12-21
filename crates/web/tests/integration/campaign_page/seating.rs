@@ -3,17 +3,14 @@
 //! creator ◀ ▶ to move an investigator along it and ★ to choose the lead.
 
 use protocol::lobby::Direction;
-use protocol::{AccountId, ClientMessage};
+use protocol::ClientMessage;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::HtmlButtonElement;
 
-use super::{mount_page, tals_page_with};
+use super::{mount_page, tals_page_with, PICKS};
 use crate::common::{BoardHandle, YOU};
-use crate::lobby::{click, sent, texts, DAISY, ROLAND, SAM};
-
-/// Sam's Daisy, then Tal's Roland: Daisy leads.
-const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
+use crate::lobby::{click, sent, texts, ROLAND, SAM};
 
 /// Whether each `sel` under `handle`'s root is disabled, in document order.
 fn disabled(handle: &BoardHandle, sel: &str) -> Vec<bool> {

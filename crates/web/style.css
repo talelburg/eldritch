@@ -895,7 +895,7 @@ a { color: var(--accent); }
    chosen. */
 .difficulty { margin: 0; opacity: 0.8; }
 
-/* The campaign page's top section (#1643, design D): What happened in the last
+/* The campaign page's top section: What happened in the last
    scenario beside the next one, or the next one alone before the first
    Start. */
 .page-top {

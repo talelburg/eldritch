@@ -1,18 +1,19 @@
 //! A campaign page whose connection drops: it stays up, locked under the
 //! banner, until the next first frame says what the campaign is at now.
 
+use card_dsl::card_data::CardCode;
 use protocol::ServerMessage;
 use wasm_bindgen_test::*;
 use web::store::ConnStatus;
 
-use super::{mount_page, tals_page_with};
+use super::{mount_page, tals_page_with, PICKS};
 use crate::common::{self, YOU};
 use crate::lobby::connection::{connection_becomes, locked};
 use crate::lobby::{texts, DAISY, ROLAND, SAM};
 
 #[wasm_bindgen_test]
 async fn a_dropped_campaign_page_stays_up_locked_under_the_banner() {
-    let handle = mount_page(tals_page_with(&[(DAISY, SAM), (ROLAND, YOU)]), YOU, false).await;
+    let handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
     // One control of each part of the page: the header's, Start, and the
     // seating's.
     let controls = [
@@ -58,12 +59,12 @@ async fn the_page_that_scrolls_is_never_inert_itself() {
 
 #[wasm_bindgen_test]
 async fn reconnecting_unlocks_the_page_as_the_server_now_has_it() {
-    let handle = mount_page(tals_page_with(&[(DAISY, SAM), (ROLAND, YOU)]), YOU, false).await;
+    let handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
     connection_becomes(&handle, ConnStatus::Reconnecting).await;
 
     // Tal reordered the seating from another tab while this one was away.
     let mut moved = tals_page_with(&[(ROLAND, YOU), (DAISY, SAM)]);
-    moved.lead = Some(card_dsl::card_data::CardCode::new(DAISY));
+    moved.lead = Some(CardCode::new(DAISY));
     common::arrives(
         &handle,
         ServerMessage::CampaignPage {

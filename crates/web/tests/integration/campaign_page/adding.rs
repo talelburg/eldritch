@@ -1,23 +1,20 @@
-//! Adding and removing investigators on the campaign page (#1739): every
+//! Adding and removing investigators on the campaign page: every
 //! member's add box, with the investigators not yet used beside it, a refused
 //! deck under it, Remove on an investigator not used yet, and the weakness
 //! card on a row until the investigator's first Start.
 
-use game_core::scenario::ScenarioId;
+use card_dsl::card_data::CardCode;
 use leptos::task;
-use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use protocol::campaign_page::CampaignPageRefusal;
 use protocol::lobby::DeckRefusal;
-use protocol::{AccountId, ClientMessage, ServerMessage};
+use protocol::{ClientMessage, ServerMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::HtmlInputElement;
 
-use super::{mount_page, tals_page_with};
+use super::{mount_page, tals_page_with, used_page, PICKS};
 use crate::common::{self, arrives, BoardHandle, YOU};
 use crate::lobby::{click, sent, texts, AGNES, DAISY, ROLAND, SAM, SKIDS};
-
-/// Sam's Daisy, then Tal's Roland: Daisy leads.
-const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
 
 /// `sel` within the add box.
 fn add_box(sel: &str) -> String {
@@ -32,15 +29,6 @@ async fn paste_and_add(handle: &BoardHandle, text: &str) {
         .set_value(text);
     click(handle, &add_box("button.import"));
     task::tick().await;
-}
-
-/// [`PICKS`]' page once a Start has seated them both.
-fn used_page() -> CampaignPageView {
-    let mut view = tals_page_with(&PICKS);
-    for seated in &mut view.investigators {
-        seated.first_seated_for = Some(ScenarioId::new("the-gathering"));
-    }
-    view
 }
 
 #[wasm_bindgen_test]
@@ -98,7 +86,7 @@ async fn a_deck_for_an_investigator_already_used_is_refused_in_the_toast() {
         &handle,
         ServerMessage::CampaignPageRefused {
             reason: CampaignPageRefusal::Used {
-                investigator: card_dsl::card_data::CardCode::new(ROLAND),
+                investigator: CardCode::new(ROLAND),
             },
         },
     )
@@ -153,7 +141,7 @@ async fn a_used_investigator_has_no_remove() {
     assert!(texts(&handle, ".seating-position button.remove-investigator").is_empty());
 }
 
-/// Story 23: the weakness Begin campaign dealt shows on each row as a small
+/// The weakness Begin campaign dealt shows on each row as a small
 /// card until the investigator's first Start.
 #[wasm_bindgen_test]
 async fn each_rows_weakness_shows_until_the_first_start() {
@@ -190,7 +178,7 @@ async fn each_rows_weakness_shows_until_the_first_start() {
 }
 
 /// The printed name of the card `code`.
-fn names_of(code: &card_dsl::card_data::CardCode) -> String {
+fn names_of(code: &CardCode) -> String {
     cards::REGISTRY
         .metadata_for(code)
         .map(|meta| meta.name.clone())

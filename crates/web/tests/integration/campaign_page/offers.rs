@@ -8,7 +8,6 @@
 //! nobody.
 
 use card_dsl::card_data::CardCode;
-use game_core::scenario::ScenarioId;
 use game_core::state::InvestigatorFate;
 use leptos::task;
 use protocol::campaign_page::CampaignPageView;
@@ -16,7 +15,7 @@ use protocol::offer::{AskedOffer, OfferAnswer};
 use protocol::{AccountId, ClientMessage};
 use wasm_bindgen_test::*;
 
-use super::{mount_page, tals_page_with};
+use super::{mount_page, tals_page_with, used_first, used_page};
 use crate::common::YOU;
 use crate::lobby::{click, sent, texts, AGNES, DAISY, ROLAND, SAM};
 
@@ -37,10 +36,7 @@ fn lita_offered(investigator: Option<&str>, answer: Option<OfferAnswer>) -> Aske
 /// Sam's Daisy and Tal's Roland, both used and ready, after a scenario that
 /// offered Lita to Daisy, answered with `answer` so far.
 fn offered_to_daisy(answer: Option<OfferAnswer>) -> CampaignPageView {
-    let mut view = tals_page_with(&[(DAISY, SAM), (ROLAND, YOU)]);
-    for seated in &mut view.investigators {
-        seated.first_seated_for = Some(ScenarioId::new("the-gathering"));
-    }
+    let mut view = used_page();
     view.offers = vec![lita_offered(Some(DAISY), answer)];
     view
 }
@@ -48,9 +44,11 @@ fn offered_to_daisy(answer: Option<OfferAnswer>) -> CampaignPageView {
 /// Daisy and Roland killed by Resolution 3, Sam's Agnes added since and not
 /// yet used, and Lita offered to nobody, answered with `answer` so far.
 fn offered_to_nobody(answer: Option<OfferAnswer>) -> CampaignPageView {
-    let mut view = tals_page_with(&[(DAISY, SAM), (ROLAND, YOU), (AGNES, SAM)]);
+    let mut view = used_first(
+        tals_page_with(&[(DAISY, SAM), (ROLAND, YOU), (AGNES, SAM)]),
+        2,
+    );
     for seated in view.investigators.iter_mut().take(2) {
-        seated.first_seated_for = Some(ScenarioId::new("the-gathering"));
         seated.fate = InvestigatorFate::Killed;
     }
     view.offers = vec![lita_offered(None, answer)];
@@ -126,8 +124,8 @@ async fn start_waits_for_the_offer_and_the_checklist_names_who_answers() {
     );
 }
 
-/// Decision 4 of #1664's run: an offer whose investigator's holder has left
-/// is unanswered until the investigator is handed to a member.
+/// An offer whose investigator's holder has left is unanswered until the
+/// investigator is handed to a member.
 #[wasm_bindgen_test]
 async fn an_offer_whose_holder_has_left_says_so_on_the_checklist() {
     let mut view = offered_to_daisy(None);

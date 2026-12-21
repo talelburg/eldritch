@@ -6,8 +6,7 @@ use leptos::task;
 use protocol::ClientMessage;
 use wasm_bindgen_test::*;
 
-use super::mount_page;
-use super::sitting_out::used_page;
+use super::{mount_page, used_page, used_page_with};
 use crate::common::{BoardHandle, YOU};
 use crate::lobby::{click, sent, texts, HEADER, SAM};
 use crate::more_menu::{choose, open_menu};
@@ -22,7 +21,7 @@ fn asked(handle: &BoardHandle) -> Vec<String> {
 
 #[wasm_bindgen_test]
 async fn the_creator_ends_a_played_campaign_from_the_menu_once_confirmed() {
-    let mut handle = mount_page(used_page(|record| record).view(), YOU, false).await;
+    let mut handle = mount_page(used_page(), YOU, false).await;
     assert_eq!(
         open_menu(&handle, HEADER).await,
         [
@@ -45,7 +44,7 @@ async fn the_creator_ends_a_played_campaign_from_the_menu_once_confirmed() {
 
 #[wasm_bindgen_test]
 async fn cancelling_end_campaign_sends_nothing() {
-    let mut handle = mount_page(used_page(|record| record).view(), YOU, false).await;
+    let mut handle = mount_page(used_page(), YOU, false).await;
     open_menu(&handle, HEADER).await;
     choose(&handle, HEADER, "End campaign").await;
 
@@ -58,7 +57,7 @@ async fn cancelling_end_campaign_sends_nothing() {
 
 #[wasm_bindgen_test]
 async fn an_ended_campaign_says_so_and_offers_no_control() {
-    let mut page = used_page(|record| record);
+    let mut page = used_page_with(|record| record);
     page.end_campaign(YOU).expect("Tal may end it");
     for you in [YOU, SAM] {
         let handle = mount_page(page.view(), you, false).await;

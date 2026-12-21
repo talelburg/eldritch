@@ -6,17 +6,14 @@
 use game_core::scenario::ScenarioId;
 use leptos::task;
 use protocol::campaign_page::CampaignPageView;
-use protocol::{AccountId, ClientMessage};
+use protocol::ClientMessage;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::HtmlButtonElement;
 
-use super::{mount_page, tals_page_with};
+use super::{mount_page, tals_page_with, PICKS};
 use crate::common::{self, BoardHandle, YOU};
-use crate::lobby::{click, sent, texts, DAISY, ROLAND, SAM};
-
-/// Sam's Daisy, then Tal's Roland: Daisy leads.
-const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
+use crate::lobby::{click, sent, texts, DAISY, SAM};
 
 /// [`tals_page_with`] [`PICKS`], with Daisy's mark taken back.
 fn daisy_not_ready() -> CampaignPageView {

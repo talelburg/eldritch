@@ -5,8 +5,8 @@
 //! creator Remove and the handover of the creator's role for each other
 //! member, then Delete; once a Start has happened, the creator's ⋯ also holds
 //! End campaign, which asks first. Below it the banner, on the opening that
-//! made this account a member; then the top section, design D of the
-//! prototype (#1643): What happened in the last scenario, from its first
+//! made this account a member; then the top section: What happened in the
+//! last scenario, from its first
 //! finish on, beside the next scenario with Start, or the line naming whom the
 //! page waits on, and the checklist of what Start waits for; then the last
 //! scenario's offers, while it has any, each with the answers this account may

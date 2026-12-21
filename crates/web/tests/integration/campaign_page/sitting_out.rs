@@ -3,47 +3,21 @@
 //! creator's Sit out and Return; and the lead's ★ only among those playing.
 
 use card_dsl::card_data::CardCode;
-use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, InvestigatorFate};
 use leptos::task;
-use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
+use protocol::campaign_page::CampaignPageView;
 use protocol::{AccountId, ClientMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::HtmlButtonElement;
 
-use super::{mount_page, tals_begun_page};
+use super::{mount_page, tals_page_with, used_page, used_page_with, PICKS};
 use crate::common::{self, BoardHandle, YOU};
 use crate::lobby::{click, sent, texts, DAISY, ROLAND, SAM};
 
-/// Sam's Daisy, then Tal's Roland: Daisy leads.
-const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
-
-/// The page of [`PICKS`] after its first Start, both used, read back with
-/// the record `edit` makes of the one Begin campaign dealt.
-pub(crate) fn used_page(edit: impl FnOnce(CampaignRecord) -> CampaignRecord) -> CampaignPage {
-    let begun = tals_begun_page(&PICKS);
-    let view = begun.view();
-    CampaignPage::new(
-        view.scenario_id,
-        view.scenario_built,
-        view.membership,
-        view.investigators
-            .into_iter()
-            .map(|seated| CampaignInvestigator {
-                first_seated_for: Some(ScenarioId::new("the-gathering")),
-                ..seated
-            })
-            .collect(),
-        view.lead,
-        edit(begun.record().clone()),
-    )
-}
-
-/// [`used_page`] with the record Begin campaign dealt, after `account` sat
-/// `investigator` out.
+/// [`used_page`], after `account` sat `investigator` out.
 fn sat_out(account: AccountId, investigator: &str) -> CampaignPageView {
-    let mut page = used_page(|record| record);
+    let mut page = used_page_with(|record| record);
     page.sit_out(account, &CardCode::new(investigator))
         .expect("they may sit them out");
     page.view()
@@ -68,7 +42,7 @@ fn button(handle: &BoardHandle, selector: &str) -> HtmlButtonElement {
 
 #[wasm_bindgen_test]
 async fn the_holder_can_sit_their_used_investigator_out() {
-    let mut handle = mount_page(used_page(|record| record).view(), SAM, false).await;
+    let mut handle = mount_page(used_page(), SAM, false).await;
 
     assert_eq!(
         texts(&handle, ".seating-position button.sit-out"),
@@ -85,7 +59,7 @@ async fn the_holder_can_sit_their_used_investigator_out() {
 
 #[wasm_bindgen_test]
 async fn the_creator_can_sit_anyone_out() {
-    let handle = mount_page(used_page(|record| record).view(), YOU, false).await;
+    let handle = mount_page(used_page(), YOU, false).await;
     assert_eq!(
         texts(&handle, ".seating-position button.sit-out"),
         ["Sit out", "Sit out"]
@@ -94,7 +68,7 @@ async fn the_creator_can_sit_anyone_out() {
 
 #[wasm_bindgen_test]
 async fn an_investigator_not_used_yet_has_no_sit_out() {
-    let handle = mount_page(super::tals_page_with(&PICKS), YOU, false).await;
+    let handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
     assert!(texts(&handle, ".seating-position button.sit-out").is_empty());
 }
 
@@ -140,7 +114,7 @@ async fn a_killed_or_insane_investigator_stays_a_row_and_cant_return() {
         (InvestigatorFate::Killed, "Killed"),
         (InvestigatorFate::Insane, "Driven insane"),
     ] {
-        let handle = mount_page(used_page(daisy_was(fate)).view(), YOU, false).await;
+        let handle = mount_page(used_page_with(daisy_was(fate)).view(), YOU, false).await;
 
         assert_eq!(
             texts(&handle, ".seating-position .position-pick"),
@@ -166,7 +140,7 @@ async fn a_killed_or_insane_investigator_stays_a_row_and_cant_return() {
 
 #[wasm_bindgen_test]
 async fn with_nobody_playing_start_waits_and_the_checklist_says_so() {
-    let mut page = used_page(|record| record);
+    let mut page = used_page_with(|record| record);
     for investigator in [DAISY, ROLAND] {
         page.sit_out(YOU, &CardCode::new(investigator))
             .expect("the creator sits anyone out");

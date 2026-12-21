@@ -18,13 +18,18 @@ mod sitting_out;
 mod start;
 mod what_happened;
 
+use game_core::scenario::ScenarioId;
+use game_core::state::CampaignRecord;
 use leptos::task;
 use protocol::campaign_page::{CampaignPage, CampaignPageView};
 use protocol::{AccountId, CampaignId, ServerMessage};
 use web::store::{self, ClientState};
 
 use crate::common::{self, BoardHandle, YOU};
-use crate::lobby::{tals_ready_lobby, CAMPAIGN_ID};
+use crate::lobby::{tals_ready_lobby, CAMPAIGN_ID, DAISY, ROLAND, SAM};
+
+/// Sam's Daisy, then Tal's Roland: Daisy leads.
+pub(crate) const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
 
 /// Tal's campaign of Night of the Zealot, created by [`YOU`] with Sam a
 /// member, begun with `picks` taken in order: each an investigator's card
@@ -45,6 +50,34 @@ pub(crate) fn tals_begun_page(picks: &[(&str, AccountId)]) -> CampaignPage {
 /// The view of [`tals_begun_page`].
 pub(crate) fn tals_page_with(picks: &[(&str, AccountId)]) -> CampaignPageView {
     tals_begun_page(picks).view()
+}
+
+/// `view` once a Start for The Gathering has seated its first `count`
+/// investigators, so they are used.
+pub(crate) fn used_first(mut view: CampaignPageView, count: usize) -> CampaignPageView {
+    for seated in view.investigators.iter_mut().take(count) {
+        seated.first_seated_for = Some(ScenarioId::new("the-gathering"));
+    }
+    view
+}
+
+/// [`PICKS`]' page once a Start has seated them both.
+pub(crate) fn used_page() -> CampaignPageView {
+    used_first(tals_page_with(&PICKS), PICKS.len())
+}
+
+/// [`used_page`], read back with the record `edit` makes of the one Begin
+/// campaign dealt.
+pub(crate) fn used_page_with(edit: impl FnOnce(CampaignRecord) -> CampaignRecord) -> CampaignPage {
+    let view = used_page();
+    CampaignPage::new(
+        view.scenario_id,
+        view.scenario_built,
+        view.membership,
+        view.investigators,
+        view.lead,
+        edit(tals_begun_page(&PICKS).record().clone()),
+    )
 }
 
 /// Mount the app's main column at the campaign [`CAMPAIGN_ID`], signed in as
