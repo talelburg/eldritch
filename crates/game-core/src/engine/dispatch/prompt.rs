@@ -231,6 +231,13 @@ fn table(
             hand_discard_cost::request(state, cards, cost),
             Responder::Investigator(cost.investigator),
         )),
+        // The order of weaknesses drawn together is the drawer's.
+        Continuation::WaitingWeaknesses(weaknesses) => weaknesses.asks_the_order().then(|| {
+            (
+                cards::waiting_weaknesses::request(state, cards, weaknesses),
+                Responder::Investigator(weaknesses.investigator),
+            )
+        }),
         // A contributor's share of a group clue spend is theirs to settle.
         Continuation::ClueAllocation(allocation) => {
             clue_allocation::request(state, cards, allocation)

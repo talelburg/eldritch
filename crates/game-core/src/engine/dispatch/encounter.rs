@@ -108,12 +108,6 @@ pub(crate) fn resolve_encounter_card(
     metadata: &CardMetadata,
     owner: Owner,
 ) -> EngineOutcome {
-    // Emit BEFORE Revelation resolves — see the mid-resolution caveat above.
-    cx.events.push(Event::CardRevealed {
-        investigator,
-        code: code.clone(),
-        card_type: metadata.card_type(),
-    });
     let outcome = begin_encounter_card(cx, investigator, code, metadata.card_type(), owner);
     if outcome == EngineOutcome::Done && cx.state.interactive_acknowledge {
         cx.state
@@ -150,10 +144,10 @@ pub(super) fn resume_acknowledge_draw(cx: &mut Cx, response: &InputResponse) -> 
     EngineOutcome::Done
 }
 
-/// [`resolve_encounter_card`] after its [`Event::CardRevealed`]: push the
-/// card's disposition frame and announce the draw. Split out for a player
-/// draw of several weaknesses, which reveals every card before resolving the
-/// first (see `cards::resolve_drawn_weaknesses`).
+/// [`resolve_encounter_card`] without its pause: emit
+/// [`Event::CardRevealed`], push the card's disposition frame and announce the
+/// draw. What a weakness from a player deck resolves through
+/// (`cards::waiting_weaknesses`).
 pub(super) fn begin_encounter_card(
     cx: &mut Cx,
     investigator: InvestigatorId,
@@ -182,6 +176,13 @@ pub(super) fn begin_encounter_card(
         }
     };
 
+    // Emitted BEFORE the Revelation resolves — see the mid-resolution caveat on
+    // `resolve_encounter_card`.
+    cx.events.push(Event::CardRevealed {
+        investigator,
+        code: code.clone(),
+        card_type,
+    });
     cx.state.continuations.push(EncounterCardFrame {
         card: Some(code.clone()),
         owner,
@@ -213,8 +214,7 @@ pub(super) fn begin_encounter_card(
 /// bearer's for a drawn weakness.
 ///
 /// Nothing resolves for a weakness elimination has already taken off the frame
-/// and removed from the game (its bearer's deck-out horror defeated them
-/// before its Revelation came round): the game has ended for its bearer.
+/// and removed from the game: the game has ended for its bearer.
 pub(super) fn resolve_revelation(cx: &mut Cx, investigator: InvestigatorId, code: &CardCode) {
     let frame = cx
         .state
@@ -239,7 +239,7 @@ pub(super) fn resolve_revelation(cx: &mut Cx, investigator: InvestigatorId, code
 ///
 /// The one place a Revelation's effects are collected: an encounter card's
 /// ([`resolve_revelation`]) and a player-cardtype weakness's, which resolves
-/// from its bearer's hand (`cards::resolve_drawn_weaknesses`).
+/// on its own (`cards::waiting_weaknesses`).
 pub(super) fn push_revelation(
     cx: &mut Cx,
     investigator: InvestigatorId,

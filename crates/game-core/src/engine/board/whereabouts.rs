@@ -219,6 +219,8 @@ fn limbo(frame: &Continuation) -> Vec<(&CardCode, Whereabouts)> {
         | Continuation::MoveEnter(_)
         | Continuation::AdditionalActionChoice(_)
         | Continuation::HandDiscardCost(_)
+        // Each is still in its drawer's hand or discard pile.
+        | Continuation::WaitingWeaknesses(_)
         | Continuation::ClueAllocation(_)
         | Continuation::MythosPhase(_)
         | Continuation::InvestigationPhase(_)

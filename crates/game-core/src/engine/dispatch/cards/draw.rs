@@ -4,8 +4,7 @@
 
 use std::cmp;
 
-use crate::engine::dispatch::cards::setup::resolve_drawn_weaknesses;
-use crate::engine::dispatch::combat;
+use crate::engine::dispatch::{cards, combat};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::Event;
@@ -139,8 +138,7 @@ pub(in crate::engine::dispatch) fn draw_one_with_deckout(
 /// deliberately do not — they use [`draw_cards`].
 ///
 /// **Tail position** (ADR 0003): the deck-out horror is dealt through
-/// [`combat::deal_harm`], and a drawn weakness's Revelation is pushed beneath
-/// it, so a caller returns the outcome and puts no work after the call.
+/// [`combat::deal_harm`], and the drawn weaknesses wait beneath it, so a caller returns the outcome and puts no work after the call.
 ///
 /// Caller guarantees `investigator` exists in `state.investigators`.
 #[must_use = "a deck-out draw may push frames: return its outcome (ADR 0003)"]
@@ -189,21 +187,10 @@ pub(in crate::engine) fn draw_with_deckout(
         investigator,
         count: drawn,
     });
-    // RR Weakness keyword: a weakness drawn during play reveals + resolves.
-    // Setup's opening-hand draw uses `draw_cards` directly, so it is
-    // unaffected (it sets aside instead).
-    //
-    // **Kept narrowing: the deck-out horror comes first.** The weaknesses'
-    // frames go on the stack *before* the deck-out horror's deal frame, so the
-    // deal sits on top and resolves first: the horror is part of "completion of
-    // the entire draw", and a Revelation that follows it sees the post-horror
-    // state. Only the synchronous `CardRevealed` announcements precede the
-    // horror; the Revelations resolve after it. If the horror defeats the
-    // drawer, elimination takes a resolving weakness off its frame (ADR 0002).
-    let outcome = resolve_drawn_weaknesses(cx, investigator, first_drawn);
-    if outcome != EngineOutcome::Done {
-        return outcome;
-    }
+    // The drawn weaknesses wait beneath the deck-out horror's deal, so the
+    // horror, part of the "completion of the entire draw", is placed before
+    // the first is revealed or their order is asked.
+    cards::resolve_entering_weaknesses(cx, investigator, first_drawn);
     if deck_ran_out {
         return combat::deal_harm(cx, investigator, 0, 1, DamageSource::EmptyDeck, false);
     }

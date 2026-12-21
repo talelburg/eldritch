@@ -342,6 +342,21 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             }),
             profile(PROMPT, COMPLETE),
         ),
+        // Which waiting weakness is next is a question only while two wait.
+        (
+            Continuation::WaitingWeaknesses(WaitingWeaknessesFrame {
+                investigator: InvestigatorId(1),
+                waiting: vec![CardCode::new("01096"), CardCode::new("01015")],
+            }),
+            profile(PROMPT, COMPLETE),
+        ),
+        (
+            Continuation::WaitingWeaknesses(WaitingWeaknessesFrame {
+                investigator: InvestigatorId(1),
+                waiting: vec![CardCode::new("01015")],
+            }),
+            profile(DRIVEN, COMPLETE),
+        ),
         (
             Continuation::ClueAllocation(ClueAllocationFrame {
                 contributors: vec![InvestigatorId(2), InvestigatorId(1)],

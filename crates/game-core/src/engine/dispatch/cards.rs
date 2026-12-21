@@ -1,10 +1,12 @@
 //! Card helpers: the zone-exit, hand and resource helpers that native cards
-//! call. Game-start card handling lives in `setup`, drawing in `draw` and
-//! playing a card in `play`.
+//! call. Game-start card handling lives in `setup`, drawing in `draw`, the
+//! weaknesses a draw finds in `waiting_weaknesses`, and playing a card in
+//! `play`.
 
 mod draw;
 mod play;
 mod setup;
+pub(super) mod waiting_weaknesses;
 
 use card_dsl::card_data::CardCode;
 pub(super) use draw::draw_one_with_deckout;
@@ -14,11 +16,11 @@ pub(super) use play::{
     commence_play, dispose_play_from_hand, pay_play_cost, play_card, play_designator,
     resolve_play_target, resume_play_card,
 };
-pub(in crate::engine) use setup::resolve_weakness_entering_hand;
 pub(super) use setup::{
     is_weakness_code, mulligan_request, prompt_mulligan, replace_opening_hand_weaknesses,
     resume_mulligan, INITIAL_HAND_SIZE,
 };
+pub(in crate::engine) use waiting_weaknesses::resolve_entering_weaknesses;
 
 use crate::engine::Cx;
 use crate::event::Event;
