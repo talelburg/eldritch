@@ -563,7 +563,7 @@ impl CampaignRoom {
         };
         let FetchedDeck { deck, name, link } = arkham_build.read(pasted).await.map_err(refused)?;
         let decklist = decklist::import(&deck, self.registries.cards)
-            .map_err(|refusal| refused(refusal.into()))?;
+            .map_err(|refusal| refused(DeckRefusal::Import(refusal)))?;
         let deck = ImportedDeck {
             name,
             link,
@@ -582,7 +582,7 @@ impl CampaignRoom {
         let state = self.state.lock().await;
         match &state.stage {
             RoomStage::Lobby(lobby) => permission::lobby_gate(lobby.standing(), sender).map(|_| ()),
-            stage => Err(stage.refuse_lobby(sender)),
+            past_its_lobby => Err(past_its_lobby.refuse_lobby(sender)),
         }
     }
 

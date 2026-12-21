@@ -2,7 +2,7 @@
 //! deck is fetched from arkham.build's public API, or the JSON the site
 //! exports.
 //!
-//! From a link only the kind and the id are read, and the request goes to the
+//! From a link only the path and the id are read, and the request goes to the
 //! one API base this was built with, so a pasted link can't make the server
 //! fetch any other address. An all-digit id is an `ArkhamDB` deck or decklist,
 //! fetched with `share/<id>`; any other is arkham.build's own, fetched with
@@ -85,7 +85,7 @@ impl ArkhamBuild {
         let link = DeckLink::parse(pasted).ok_or(DeckRefusal::NotALink)?;
         let body = self.fetch(&link).await?;
         let json: Value = serde_json::from_slice(&body).map_err(|_| DeckRefusal::NotADeck)?;
-        let deck = match (&link.endpoint, json) {
+        let deck = match (link.endpoint(), json) {
             // Newest first.
             (Endpoint::History, Value::Array(versions)) => {
                 versions.into_iter().next().ok_or(DeckRefusal::NotFound)?
@@ -103,8 +103,8 @@ impl ArkhamBuild {
         url.path_segments_mut()
             .expect("an http(s) base URL has a path")
             .pop_if_empty()
-            .extend(["v1", "public", link.endpoint.path(), link.id.as_str()]);
-        if link.endpoint == Endpoint::Decklist {
+            .extend(["v1", "public", link.endpoint().path(), link.id.as_str()]);
+        if link.endpoint() == Endpoint::Decklist {
             url.set_query(Some("type=decklist"));
         }
         let unreachable = |status: Option<StatusCode>| DeckRefusal::Unreachable {
@@ -162,15 +162,33 @@ impl Endpoint {
     }
 }
 
-/// What a pasted arkham.build link names: the path it came by, the id, and
-/// where to fetch it.
+/// The path a pasted arkham.build link came by, before its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinkPath {
+    /// `deck/view/<id>`: a deck, arkham.build's own or an `ArkhamDB` one.
+    DeckView,
+    /// `decklist/view/<id>`: a published `ArkhamDB` decklist.
+    DecklistView,
+    /// `share/<id>`: an old share link.
+    Share,
+}
+
+impl LinkPath {
+    /// The path as the link writes it, before the id.
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::DeckView => "deck/view",
+            Self::DecklistView => "decklist/view",
+            Self::Share => "share",
+        }
+    }
+}
+
+/// What a pasted arkham.build link names: the path it came by and the id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DeckLink {
-    /// The link's path before the id: `deck/view`, `decklist/view` or
-    /// `share`.
-    kind: &'static str,
+    path: LinkPath,
     id: String,
-    endpoint: Endpoint,
 }
 
 impl DeckLink {
@@ -189,10 +207,10 @@ impl DeckLink {
             return None;
         }
         let segments: Vec<&str> = url.path_segments()?.filter(|s| !s.is_empty()).collect();
-        let (kind, id) = match segments.as_slice() {
-            ["deck", "view", id] | ["deck", "view", id, _] => ("deck/view", *id),
-            ["decklist", "view", id] | ["decklist", "view", id, _] => ("decklist/view", *id),
-            ["share", id] => ("share", *id),
+        let (path, id) = match segments.as_slice() {
+            ["deck", "view", id] | ["deck", "view", id, _] => (LinkPath::DeckView, *id),
+            ["decklist", "view", id] | ["decklist", "view", id, _] => (LinkPath::DecklistView, *id),
+            ["share", id] => (LinkPath::Share, *id),
             _ => return None,
         };
         if !id
@@ -201,24 +219,29 @@ impl DeckLink {
         {
             return None;
         }
-        let endpoint = if !id.chars().all(|c| c.is_ascii_digit()) {
+        Some(Self {
+            path,
+            id: id.to_string(),
+        })
+    }
+
+    /// Which API path, and which kind of `share`, fetches the deck: any id
+    /// but a number is arkham.build's own deck, and a number is an
+    /// `ArkhamDB` deck, or decklist by the decklist path.
+    fn endpoint(&self) -> Endpoint {
+        if !self.id.chars().all(|c| c.is_ascii_digit()) {
             Endpoint::History
-        } else if kind == "decklist/view" {
+        } else if self.path == LinkPath::DecklistView {
             Endpoint::Decklist
         } else {
             Endpoint::Deck
-        };
-        Some(Self {
-            kind,
-            id: id.to_string(),
-            endpoint,
-        })
+        }
     }
 
     /// The link as the lobby shows and stores it: arkham.build's own, with
     /// no slug.
     fn canonical(&self) -> String {
-        format!("https://arkham.build/{}/{}", self.kind, self.id)
+        format!("https://arkham.build/{}/{}", self.path.prefix(), self.id)
     }
 }
 

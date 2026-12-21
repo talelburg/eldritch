@@ -3,7 +3,7 @@
 //! and an imported deck listed on its pick for every member.
 
 use card_dsl::card_data::CardCode;
-use cards::decklist::UnplayableCard;
+use cards::decklist::{ImportRefusal, UnplayableCard};
 use leptos::task;
 use protocol::lobby::{DeckRefusal, LobbyRefusal};
 use protocol::{ClientMessage, ServerMessage};
@@ -111,7 +111,7 @@ async fn a_refused_deck_lists_each_unplayable_card_under_the_box_that_sent_it() 
         ServerMessage::LobbyRefused {
             reason: LobbyRefusal::DeckRefused {
                 replaces: None,
-                reason: DeckRefusal::Unplayable {
+                reason: DeckRefusal::Import(ImportRefusal::Unplayable {
                     cards: vec![
                         UnplayableCard {
                             code: CardCode::new("01029"),
@@ -124,7 +124,7 @@ async fn a_refused_deck_lists_each_unplayable_card_under_the_box_that_sent_it() 
                             count: 1,
                         },
                     ],
-                },
+                }),
             },
         },
     )

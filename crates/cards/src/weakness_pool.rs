@@ -11,6 +11,7 @@ use std::{error::Error, fmt, iter, sync::OnceLock};
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, WeaknessKind};
 use game_core::state::{CampaignRecord, InvestigatorFate};
+use serde::{Deserialize, Serialize};
 
 use crate::codes;
 
@@ -70,7 +71,7 @@ fn build_weakness_pool(corpus: &[CardMetadata]) -> Vec<CardCode> {
 }
 
 /// The weakness pool holds too few cards for the investigators that need one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PoolShortfall {
     /// How many investigators need a random basic weakness.
     pub needed: usize,

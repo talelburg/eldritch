@@ -14,8 +14,8 @@
 //! and when, is [`permission::check`]'s to decide.
 
 use card_dsl::card_data::CardCode;
-use cards::decklist::{Decklist, ImportRefusal, UnplayableCard};
-use cards::decks::{self, PoolShortfall};
+use cards::decklist::{Decklist, ImportRefusal};
+use cards::weakness_pool::{self, PoolShortfall};
 use game_core::scenario::ScenarioId;
 use game_core::state::CampaignRecord;
 use serde::{Deserialize, Serialize};
@@ -176,10 +176,9 @@ impl Lobby {
     /// *"Choose one of those investigators to be the lead investigator for
     /// this game."*, which the creator changes on the page). `record` is the
     /// campaign record it begins with, to which each investigator is added
-    /// with the random basic weakness [`decks::deal_basic_weaknesses`] deals
+    /// with the random basic weakness [`weakness_pool::deal_basic_weaknesses`] deals
     /// them, in seating order, from `pool` with the randomness `next_index`.
-    /// Every
-    /// Start seats that weakness. The lobby itself is unchanged: the room
+    /// Every Start seats that weakness. The lobby itself is unchanged: the room
     /// replaces it with the page once the page is stored.
     ///
     /// # Errors
@@ -196,18 +195,10 @@ impl Lobby {
         next_index: impl FnMut(usize) -> usize,
     ) -> Result<CampaignPage, LobbyRefusal> {
         self.allow(account, LobbyCommand::BeginCampaign)?;
-        let dealt = decks::deal_basic_weaknesses(pool, self.picks.len(), next_index).map_err(
-            |PoolShortfall { needed, available }| LobbyRefusal::WeaknessPoolShortfall {
-                needed,
-                available,
-            },
-        )?;
+        let dealt = weakness_pool::deal_basic_weaknesses(pool, self.picks.len(), next_index)
+            .map_err(LobbyRefusal::WeaknessPoolShortfall)?;
         for (pick, weakness) in self.picks.iter().zip(dealt) {
-            let mut investigator = record
-                .investigators()
-                .get(&pick.investigator)
-                .cloned()
-                .unwrap_or_default();
+            let mut investigator = record.investigator_entry(&pick.investigator);
             investigator.basic_weaknesses = vec![weakness];
             record = record.with_investigator(pick.investigator.clone(), investigator);
         }
@@ -283,12 +274,7 @@ pub enum LobbyRefusal {
     NoPicks,
     /// Begin campaign deals each investigator a basic weakness, and the
     /// weakness pool holds too few cards for the random ones.
-    WeaknessPoolShortfall {
-        /// How many investigators need a random basic weakness.
-        needed: usize,
-        /// How many cards the pool holds.
-        available: usize,
-    },
+    WeaknessPoolShortfall(PoolShortfall),
     /// The deck an import names wasn't imported, for `reason`. The sender's
     /// picks are as they were.
     DeckRefused {
@@ -324,31 +310,15 @@ pub enum DeckRefusal {
         /// The HTTP status it answered with, if it answered.
         status: Option<u16>,
     },
-    /// The deck plays a parallel investigator, this card.
-    Parallel {
-        /// The parallel card's code, as the deck names it.
-        investigator: CardCode,
-    },
-    /// The deck holds cards Eldritch can't play, every one listed.
-    Unplayable {
-        /// The cards, each with its count.
-        cards: Vec<UnplayableCard>,
-    },
+    /// The importer refused the deck: it plays a parallel investigator, or
+    /// holds cards Eldritch can't play.
+    Import(ImportRefusal),
     /// The deck is for another investigator than the pick whose replace box
     /// it was imported into.
     OtherInvestigator {
         /// The deck's investigator.
         investigator: CardCode,
     },
-}
-
-impl From<ImportRefusal> for DeckRefusal {
-    fn from(refusal: ImportRefusal) -> Self {
-        match refusal {
-            ImportRefusal::Parallel { investigator } => Self::Parallel { investigator },
-            ImportRefusal::Unplayable { cards } => Self::Unplayable { cards },
-        }
-    }
 }
 
 impl LobbyRefusal {
@@ -367,7 +337,7 @@ impl LobbyRefusal {
             | Self::NotAMember
             | Self::Begun
             | Self::NoPicks
-            | Self::WeaknessPoolShortfall { .. }
+            | Self::WeaknessPoolShortfall(_)
             | Self::DeckRefused { .. }
             | Self::Failed => RefusalKind::NotNow,
         }

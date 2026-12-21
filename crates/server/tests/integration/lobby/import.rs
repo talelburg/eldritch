@@ -10,7 +10,7 @@ use card_dsl::card_data::CardCode;
 use cards::codes::{
     PARALLEL_ROLAND, REVISED_CORE_45_AUTOMATIC, REVISED_CORE_ROLAND, UNIMPLEMENTED_SHOTGUN,
 };
-use cards::decklist::UnplayableCard;
+use cards::decklist::{ImportRefusal, UnplayableCard};
 use cards::impls::{
     automatic_45, daisy_walker, lita_chantler, paranoia, roland_banks, wendy_adams,
 };
@@ -314,7 +314,7 @@ async fn a_deck_holding_unplayable_cards_is_refused_naming_each_and_the_deck_hel
         recv_deck_refusal(&mut members.sam_ws).await,
         (
             Some(roland_banks::CODE),
-            DeckRefusal::Unplayable {
+            DeckRefusal::Import(ImportRefusal::Unplayable {
                 cards: vec![
                     UnplayableCard {
                         code: UNIMPLEMENTED_SHOTGUN,
@@ -327,7 +327,7 @@ async fn a_deck_holding_unplayable_cards_is_refused_naming_each_and_the_deck_hel
                         count: 1,
                     },
                 ]
-            }
+            })
         )
     );
     assert_still_open(&mut members.tal_ws).await;
@@ -380,9 +380,9 @@ async fn a_parallel_roland_is_refused_as_parallel() {
         recv_deck_refusal(&mut members.sam_ws).await,
         (
             None,
-            DeckRefusal::Parallel {
+            DeckRefusal::Import(ImportRefusal::Parallel {
                 investigator: PARALLEL_ROLAND
-            }
+            })
         )
     );
 }

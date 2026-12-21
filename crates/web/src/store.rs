@@ -3,6 +3,8 @@
 use std::collections::BTreeSet;
 
 use card_dsl::card_data::CardCode;
+use cards::decklist::ImportRefusal;
+use cards::weakness_pool::PoolShortfall;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
@@ -830,7 +832,7 @@ pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Opti
             format!("The lobby is full: {MAX_PICKS} investigators are picked.")
         }
         LobbyRefusal::NoPicks => "Nobody has picked an investigator yet.".into(),
-        LobbyRefusal::WeaknessPoolShortfall { needed, available } => format!(
+        LobbyRefusal::WeaknessPoolShortfall(PoolShortfall { needed, available }) => format!(
             "The weakness pool has too few cards: {needed} random basic weaknesses needed, {available} left."
         ),
         LobbyRefusal::Begun => "The campaign has begun, so its investigators can't change.".into(),
@@ -883,7 +885,7 @@ pub fn deck_refusal_text(reason: &DeckRefusal) -> (String, Vec<String>) {
         DeckRefusal::Unreachable { status: None } => {
             "arkham.build couldn't be reached (it timed out), try again.".to_string()
         }
-        DeckRefusal::Parallel { investigator } => format!(
+        DeckRefusal::Import(ImportRefusal::Parallel { investigator }) => format!(
             "This deck plays a parallel investigator ({}), which Eldritch can't play yet.",
             name(investigator)
         ),
@@ -891,12 +893,12 @@ pub fn deck_refusal_text(reason: &DeckRefusal) -> (String, Vec<String>) {
             "This deck is for {}. To play them, import it as a new investigator.",
             name(investigator)
         ),
-        DeckRefusal::Unplayable { .. } => {
+        DeckRefusal::Import(ImportRefusal::Unplayable { .. }) => {
             "Eldritch can't play every card in this deck yet. Swap these out:".to_string()
         }
     };
     let cards = match reason {
-        DeckRefusal::Unplayable { cards } => cards
+        DeckRefusal::Import(ImportRefusal::Unplayable { cards }) => cards
             .iter()
             .map(|card| {
                 let name = card.name.clone().unwrap_or_else(|| card.code.to_string());

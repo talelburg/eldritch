@@ -5,6 +5,7 @@
 use std::net::SocketAddr;
 
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, wendy_adams};
+use cards::weakness_pool::PoolShortfall;
 use game_core::state::{CampaignRecord, ChaosBag, ChaosToken, Difficulty, InvestigatorRecord};
 use protocol::lobby::LobbyRefusal;
 use protocol::{
@@ -145,10 +146,10 @@ async fn a_begin_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_sta
 
     assert_eq!(
         recv_refusal(&mut members.tal_ws).await,
-        LobbyRefusal::WeaknessPoolShortfall {
+        LobbyRefusal::WeaknessPoolShortfall(PoolShortfall {
             needed: 3,
             available: 0
-        }
+        })
     );
     // Still a lobby: an import is applied.
     pick(&mut members.sam_ws, &wendy_adams::CODE).await;

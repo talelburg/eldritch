@@ -114,10 +114,10 @@ fn a_begin_the_weakness_pool_is_too_small_for_says_how_many_it_has() {
     reduce(
         &mut s,
         ServerMessage::LobbyRefused {
-            reason: LobbyRefusal::WeaknessPoolShortfall {
+            reason: LobbyRefusal::WeaknessPoolShortfall(PoolShortfall {
                 needed: 2,
                 available: 1,
-            },
+            }),
         },
     );
     assert_eq!(

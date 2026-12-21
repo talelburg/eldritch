@@ -68,8 +68,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use card_dsl::card_data::CardCode;
 use cards::codes::{GHOUL_PRIEST, HALLWAY, STUDY};
-use cards::decks;
 use cards::impls::{attic, cellar, emergency_cache, parlor, roland_banks};
+use cards::weakness_pool;
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::creation::CreationInputs;
 use game_core::engine::enumerate::{self, TurnAction};
@@ -190,9 +190,12 @@ fn creation_inputs(seats: usize, seed: u64) -> CreationInputs {
         .map(|i| &HAND_BUILT_DECKS[i])
         .collect();
     let pool = REGISTRIES.cards.weakness_pool();
-    let dealt =
-        decks::deal_basic_weaknesses(pool, picked.len(), index_source(seed ^ WEAKNESS_STREAM))
-            .expect("the pool holds a weakness for every seat");
+    let dealt = weakness_pool::deal_basic_weaknesses(
+        pool,
+        picked.len(),
+        index_source(seed ^ WEAKNESS_STREAM),
+    )
+    .expect("the pool holds a weakness for every seat");
     let record = picked.iter().zip(dealt).fold(
         night_of_the_zealot::CAMPAIGN.new_standard_record(),
         |record, (deck, weakness)| {
@@ -211,7 +214,7 @@ fn creation_inputs(seats: usize, seed: u64) -> CreationInputs {
         .collect();
     CreationInputs {
         seed: seed ^ GAME_STREAM,
-        remaining_weakness_pool: decks::remaining_pool(pool, &record),
+        remaining_weakness_pool: weakness_pool::remaining_pool(pool, &record),
         campaign_record: record,
         ..common::gathering_inputs(roster)
     }

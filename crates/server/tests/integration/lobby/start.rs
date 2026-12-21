@@ -229,7 +229,7 @@ async fn every_start_seats_the_weakness_begin_campaign_drew_across_a_restart() {
     assert_eq!(second_deck, first_deck);
     let drawn: Vec<&CardCode> = first_deck
         .iter()
-        .filter(|card| cards::decks::weakness_pool().contains(card))
+        .filter(|card| cards::weakness_pool::weakness_pool().contains(card))
         .collect();
     assert_eq!(drawn.len(), 1, "one basic weakness: {drawn:?}");
 }
@@ -269,7 +269,7 @@ async fn start_carries_the_weakness_pool_less_what_the_living_investigators_hold
     held.extend(dealt(daisy_walker::CODE));
     held.extend(dealt(roland_banks::CODE));
     held.sort();
-    let mut pool = cards::decks::weakness_pool().to_vec();
+    let mut pool = cards::weakness_pool::weakness_pool().to_vec();
     pool.sort();
     assert_eq!(held, pool, "the remaining eight and the two held");
 }

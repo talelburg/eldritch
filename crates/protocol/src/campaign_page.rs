@@ -173,12 +173,7 @@ impl CampaignPage {
             .investigators
             .iter()
             .map(|seated| {
-                let record = self
-                    .record
-                    .investigators()
-                    .get(&seated.investigator)
-                    .cloned()
-                    .unwrap_or_default();
+                let record = self.record.investigator_entry(&seated.investigator);
                 seated.decklist.seated(&record)
             })
             .collect();

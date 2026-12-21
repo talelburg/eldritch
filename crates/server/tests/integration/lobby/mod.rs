@@ -138,7 +138,7 @@ pub(crate) struct TwoMembers {
 /// The mock card registry with the core set's weakness pool, so Begin
 /// campaign can deal every pick its random basic weakness.
 const MOCK_CARDS_WITH_A_POOL: CardRegistry =
-    test_support::TEST_REGISTRY.with_weakness_pool(cards::decks::weakness_pool);
+    test_support::TEST_REGISTRY.with_weakness_pool(cards::weakness_pool::weakness_pool);
 
 /// The mock registries, but with [`MOCK_CARDS_WITH_A_POOL`].
 const MOCK_REGISTRIES: Registries = Registries {

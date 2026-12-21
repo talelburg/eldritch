@@ -3,8 +3,8 @@
 //!
 //! Sam took Daisy, then Tal Roland and Agnes, and Tal pressed Begin campaign.
 
-use cards::decks;
 use cards::impls::{agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, wendy_adams};
+use cards::weakness_pool::{self, PoolShortfall};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::{ChaosBag, ChaosToken, Difficulty};
 
@@ -51,7 +51,7 @@ fn lobby() -> Lobby {
 /// `lobby` begun by `account` with `record`, dealing from the core weakness
 /// pool and drawing its first card left.
 fn begin(lobby: &Lobby, account: AccountId) -> Result<CampaignPage, LobbyRefusal> {
-    lobby.begin(account, record(), decks::weakness_pool(), |_| 0)
+    lobby.begin(account, record(), weakness_pool::weakness_pool(), |_| 0)
 }
 
 fn begun() -> CampaignPage {
@@ -101,10 +101,10 @@ fn begin_campaign_is_refused_when_the_pool_is_too_small() {
         lobby()
             .begin(TAL, record(), &[], |_| 0)
             .map(|page| page.view()),
-        Err(LobbyRefusal::WeaknessPoolShortfall {
+        Err(LobbyRefusal::WeaknessPoolShortfall(PoolShortfall {
             needed: 3,
             available: 0
-        })
+        }))
     );
 }
 

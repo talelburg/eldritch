@@ -16,7 +16,7 @@
 //! the load fails with [`SessionError::Unresumable`] and its rows are kept.
 
 use card_dsl::card_data::CardCode;
-use cards::decks;
+use cards::weakness_pool;
 use game_core::action::{Action, PlayerAction};
 use game_core::creation::{CreationInputs, StartRefusal};
 use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
@@ -316,7 +316,7 @@ impl GameSession {
     /// Set up a new game under `game_id`: start its scenario with `start`'s
     /// roster in the campaign `campaign_record` records, with the registry's
     /// weakness pool less the basic weaknesses the record's living
-    /// investigators hold ([`decks::remaining_pool`]), and check that
+    /// investigators hold ([`weakness_pool::remaining_pool`]), and check that
     /// `start`'s assignment holds exactly the seated
     /// investigators, storing nothing. The returned [`NewGame`] carries the
     /// game's creation inputs, Start's part of its setup fingerprint and the
@@ -352,7 +352,7 @@ impl GameSession {
             assignment,
         } = start;
         let remaining_weakness_pool =
-            decks::remaining_pool(registries.cards.weakness_pool(), &campaign_record);
+            weakness_pool::remaining_pool(registries.cards.weakness_pool(), &campaign_record);
         let inputs = CreationInputs {
             scenario_id,
             roster,

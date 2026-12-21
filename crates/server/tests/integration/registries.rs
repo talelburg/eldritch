@@ -8,8 +8,8 @@
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use cards::decks;
 use cards::impls::dr_milan_christopher;
+use cards::weakness_pool;
 use game_core::scenario::ScenarioId;
 use game_core::state::InvestigatorRecord;
 use protocol::campaign_page::Start;
@@ -73,8 +73,9 @@ async fn every_starter_deck_seats() {
     let creator = common::test_account(&pool).await;
 
     for (n, id) in STARTERS.iter().enumerate() {
-        let basic_weaknesses = decks::deal_basic_weaknesses(decks::weakness_pool(), 1, |_| n)
-            .expect("the pool holds a weakness");
+        let basic_weaknesses =
+            weakness_pool::deal_basic_weaknesses(weakness_pool::weakness_pool(), 1, |_| n)
+                .expect("the pool holds a weakness");
         let roster = vec![starter_decklist(id).seated(&InvestigatorRecord {
             basic_weaknesses,
             ..InvestigatorRecord::default()

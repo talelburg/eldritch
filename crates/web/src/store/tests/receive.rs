@@ -262,7 +262,7 @@ fn page_frame(build: &str, joined: bool) -> String {
         .begin(
             ACCOUNT_1,
             scenarios::night_of_the_zealot::CAMPAIGN.new_standard_record(),
-            cards::decks::weakness_pool(),
+            cards::weakness_pool::weakness_pool(),
             |_| 0,
         )
         .expect("Tal may begin");

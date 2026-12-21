@@ -12,6 +12,8 @@
 //! [`protocol::lobby::Lobby`]'s and [`protocol::campaign_page::CampaignPage`]'s;
 //! this module only moves their rows in and out.
 
+use std::fmt::Display;
+
 use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
 use game_core::scenario::ScenarioId;
@@ -364,7 +366,7 @@ fn imported_deck(
     investigator: CardCode,
     columns: DeckColumns,
 ) -> Result<ImportedDeck, sqlx::Error> {
-    let decode = |what: &str, error: &dyn std::fmt::Display| {
+    let decode = |what: &str, error: &dyn Display| {
         sqlx::Error::Decode(format!("campaign_investigators.{what}: {error}").into())
     };
     let cards =

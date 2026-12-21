@@ -1,7 +1,7 @@
-//! The basic weakness deal at Begin campaign: [`decks::deal_basic_weaknesses`]
+//! The basic weakness deal at Begin campaign: [`weakness_pool::deal_basic_weaknesses`]
 //! gives each investigator one, drawn from the core pool less every copy
 //! already dealt; and
-//! [`decks::remaining_pool`] is what living investigators leave of the pool.
+//! [`weakness_pool::remaining_pool`] is what living investigators leave of the pool.
 //!
 //! Rules: `glossary/Deckbuilding.md`, *"Each required random basic weakness is
 //! added to a player's deck at the end of the deckbuilding process."* The pool
@@ -10,8 +10,8 @@
 use std::collections::BTreeSet;
 
 use card_dsl::card_data::CardCode;
-use cards::decks::{self, PoolShortfall};
 use cards::impls::{amnesia, daisy_walker, paranoia, roland_banks, silver_twilight_acolyte};
+use cards::weakness_pool::{self, PoolShortfall};
 use game_core::state::{
     CampaignRecord, ChaosBag, Difficulty, InvestigatorFate, InvestigatorRecord,
 };
@@ -22,7 +22,11 @@ use game_core::test_support::index_source;
 const SEEDS: u64 = 1_000;
 
 fn deal(investigators: usize, seed: u64) -> Result<Vec<CardCode>, PoolShortfall> {
-    decks::deal_basic_weaknesses(decks::weakness_pool(), investigators, index_source(seed))
+    weakness_pool::deal_basic_weaknesses(
+        weakness_pool::weakness_pool(),
+        investigators,
+        index_source(seed),
+    )
 }
 
 fn copies(cards: &[CardCode], code: &CardCode) -> usize {
@@ -54,7 +58,7 @@ fn two_draws_repeat_only_the_weaknesses_the_pool_holds_twice() {
 /// One card is in the pool, and two investigators need one.
 #[test]
 fn a_pool_with_too_few_cards_is_a_shortfall() {
-    let result = decks::deal_basic_weaknesses(&[paranoia::CODE], 2, index_source(0));
+    let result = weakness_pool::deal_basic_weaknesses(&[paranoia::CODE], 2, index_source(0));
 
     assert_eq!(
         result,
@@ -98,7 +102,7 @@ fn the_remaining_pool_is_the_pool_less_what_living_investigators_hold() {
         ),
     ]);
 
-    let remaining = decks::remaining_pool(decks::weakness_pool(), &record);
+    let remaining = weakness_pool::remaining_pool(weakness_pool::weakness_pool(), &record);
 
     assert_eq!(remaining.len(), 8);
     assert_eq!(copies(&remaining, &amnesia::CODE), 1);
@@ -121,7 +125,7 @@ fn a_killed_investigators_weakness_is_back_in_the_remaining_pool() {
         ),
     ]);
 
-    let remaining = decks::remaining_pool(decks::weakness_pool(), &record);
+    let remaining = weakness_pool::remaining_pool(weakness_pool::weakness_pool(), &record);
 
     assert_eq!(remaining.len(), 9);
     assert_eq!(copies(&remaining, &silver_twilight_acolyte::CODE), 1);
