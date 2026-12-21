@@ -11,6 +11,7 @@ mod import;
 mod leave;
 mod notes;
 mod picks;
+mod ready;
 mod reassign;
 mod seating;
 mod start;
@@ -106,12 +107,55 @@ pub(crate) async fn recv_page(ws: &mut Client) -> (AccountId, CampaignPageView, 
     }
 }
 
-/// Tal presses Begin campaign, and both sockets are sent the campaign page.
-/// Returns the view Sam's socket was sent.
+/// Every pick's holder marks it ready, then Tal presses Begin campaign, and
+/// both sockets are sent the campaign page. Returns the view Sam's socket was
+/// sent.
 pub(crate) async fn begin_seen_by_both(members: &mut TwoMembers) -> CampaignPageView {
+    ready_everyone(members).await;
     common::send(&mut members.tal_ws, &ClientMessage::BeginCampaign).await;
     let _ = recv_page(&mut members.tal_ws).await;
     recv_page(&mut members.sam_ws).await.1
+}
+
+/// Every investigator's holder, Tal or Sam, marks them ready from their own
+/// socket, in the lobby or on the campaign page, and both sockets read the
+/// `Lobby` or `CampaignPage` each mark brings. Who holds whom is read from the
+/// database: a socket that last saw a finished game's board was sent no view
+/// of the page it is back on.
+pub(crate) async fn ready_everyone(members: &mut TwoMembers) {
+    let held: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT investigator, holder FROM campaign_investigators \
+         WHERE campaign_id = ? ORDER BY position",
+    )
+    .bind(&members.campaign_id)
+    .fetch_all(&members.pool)
+    .await
+    .expect("read the campaign's investigators");
+    for (investigator, holder) in held {
+        let (ws, other) = if AccountId(holder) == members.tal {
+            (&mut members.tal_ws, &mut members.sam_ws)
+        } else if AccountId(holder) == members.sam {
+            (&mut members.sam_ws, &mut members.tal_ws)
+        } else {
+            panic!("{investigator} is held by neither Tal nor Sam");
+        };
+        set_ready(ws, &CardCode::new(investigator), true).await;
+        let _ = common::recv_within(ws).await;
+        let _ = common::recv_within(other).await;
+    }
+}
+
+/// Send a `SetReady` of `investigator` on `ws`, marking them ready or taking
+/// the mark back.
+pub(crate) async fn set_ready(ws: &mut Client, investigator: &CardCode, ready: bool) {
+    common::send(
+        ws,
+        &ClientMessage::SetReady {
+            investigator: investigator.clone(),
+            ready,
+        },
+    )
+    .await;
 }
 
 /// The members a view lists, by display name, in the order it lists them.
@@ -455,7 +499,7 @@ async fn recv_refusal(ws: &mut Client) -> LobbyRefusal {
 }
 
 /// The next frame on `ws`, which must be a `CampaignPageRefused`: its reason.
-async fn recv_page_refusal(ws: &mut Client) -> CampaignPageRefusal {
+pub(crate) async fn recv_page_refusal(ws: &mut Client) -> CampaignPageRefusal {
     match common::recv_within(ws).await {
         ServerMessage::CampaignPageRefused { reason } => reason,
         other => panic!("expected a CampaignPageRefused, got {other:?}"),

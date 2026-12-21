@@ -90,25 +90,31 @@ pub(crate) async fn list_campaigns(
         let (mut entry, unreadable) = match row.stage() {
             RowStage::CampaignPage(record) => {
                 let page = match found {
-                    Ok(campaign) => {
-                        campaign::read_page(&state.db, &campaign_id, &campaign, row.creator, record)
-                            .await
-                            .map_err(|error| {
-                                auth::internal_error("reading a campaign page", &error)
-                            })?
-                    }
+                    Ok(campaign) => campaign::read_page(
+                        &state.db,
+                        &campaign_id,
+                        &campaign,
+                        state.scenarios,
+                        row.creator,
+                        record,
+                    )
+                    .await
+                    .map_err(|error| auth::internal_error("reading a campaign page", &error))?,
                     Err(reason) => Err(reason),
                 };
                 let (view, unreadable) = match page {
                     Ok(page) => (page.view(), None),
                     Err(reason) => {
                         let unknown = ScenarioId::new(UNKNOWN_SCENARIO);
-                        let view =
-                            campaign::page_view(&state.db, &campaign_id, unknown, row.creator)
-                                .await
-                                .map_err(|error| {
-                                    auth::internal_error("reading a campaign page", &error)
-                                })?;
+                        let view = campaign::page_view(
+                            &state.db,
+                            &campaign_id,
+                            unknown,
+                            state.scenarios,
+                            row.creator,
+                        )
+                        .await
+                        .map_err(|error| auth::internal_error("reading a campaign page", &error))?;
                         (view, Some(reason))
                     }
                 };

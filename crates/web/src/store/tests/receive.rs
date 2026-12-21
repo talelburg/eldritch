@@ -258,9 +258,13 @@ fn page_frame(build: &str, joined: bool) -> String {
     lobby
         .import(AccountId(2), None, deck)
         .expect("Daisy is free");
+    lobby
+        .set_ready(AccountId(2), &daisy, true)
+        .expect("Sam holds Daisy");
     let page = lobby
         .begin(
             ACCOUNT_1,
+            true,
             scenarios::night_of_the_zealot::CAMPAIGN.new_standard_record(),
             cards::weakness_pool::weakness_pool(),
             |_| 0,

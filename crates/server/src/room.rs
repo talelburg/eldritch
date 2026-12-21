@@ -533,6 +533,13 @@ impl CampaignRoom {
         self.apply_to_lobby(sender, None, command).await
     }
 
+    /// Whether the room's campaign is in its lobby now: where a command both
+    /// the lobby and the campaign page take goes. Begin campaign may land
+    /// before the command does, which the lobby then refuses as begun.
+    pub(crate) async fn in_lobby(&self) -> bool {
+        matches!(self.state.lock().await.stage, RoomStage::Lobby(_))
+    }
+
     /// Import the deck `pasted` names as `sender` asks, in place of the deck
     /// of their pick of `replaces`, or picking its investigator: read it
     /// through `arkham_build` ([`ArkhamBuild::read`]), map and check it
@@ -688,8 +695,10 @@ impl CampaignRoom {
         // TODO(#862): the difficulty the lobby sets.
         // Drawn with randomness of its own, not a game's seed: the stored
         // record holds the result, so no Start or reload draws again.
+        let built = campaign::is_built(self.registries.scenarios, lobby.scenario_id());
         let page = lobby.begin(
             account,
+            built,
             campaign.new_standard_record(),
             self.registries.cards.weakness_pool(),
             id::random_index,
@@ -727,7 +736,7 @@ impl CampaignRoom {
     }
 
     /// Apply one campaign page command, `command`, to the room's page: store
-    /// the seating and lead it left and broadcast the page to every
+    /// the seating, ready marks and lead it left and broadcast the page to every
     /// connection. As [`change_lobby`](Self::change_lobby) applies a lobby
     /// command: on a copy, which replaces the page only once it is stored,
     /// refused by [`permission::check`] under the lock.
@@ -749,7 +758,7 @@ impl CampaignRoom {
         let mut changed = page.clone();
         command(&mut changed)?;
         let view = changed.view();
-        self.store_seating(&view).await.map_err(|error| {
+        self.store_page(&view).await.map_err(|error| {
             self.failed(
                 CampaignPageRefusal::Failed,
                 None,
@@ -766,10 +775,10 @@ impl CampaignRoom {
         Ok(())
     }
 
-    /// Store `view`'s seating and lead in one transaction.
-    async fn store_seating(&self, view: &CampaignPageView) -> Result<(), sqlx::Error> {
+    /// Store `view`'s seating, ready marks and lead in one transaction.
+    async fn store_page(&self, view: &CampaignPageView) -> Result<(), sqlx::Error> {
         let mut tx = self.db.begin().await?;
-        campaign::save_seating(&mut tx, &self.campaign_id, view).await?;
+        campaign::save_page(&mut tx, &self.campaign_id, view).await?;
         tx.commit().await
     }
 
@@ -933,9 +942,15 @@ impl CampaignRoom {
             .as_ref()
             .expect("stage_after_a_finish: a room playing a game knows its campaign");
         let stored = campaign::stored_record(&self.db, &self.campaign_id).await?;
-        let page =
-            campaign::read_page(&self.db, &self.campaign_id, campaign, self.creator, &stored)
-                .await?;
+        let page = campaign::read_page(
+            &self.db,
+            &self.campaign_id,
+            campaign,
+            self.registries.scenarios,
+            self.creator,
+            &stored,
+        )
+        .await?;
         Ok(match page {
             Ok(page) => RoomStage::CampaignPage(Box::new(page)),
             Err(reason) => RoomStage::Unresumable {
@@ -1201,6 +1216,7 @@ mod tests {
         import_roland(&room, tal)
             .await
             .expect("Tal imports Roland's deck");
+        ready_roland(&room, tal).await;
         room.begin(tal).await.expect("Tal begins the campaign");
         room.start(tal).await.expect("Tal starts the game");
 
@@ -1249,6 +1265,15 @@ mod tests {
             .await
     }
 
+    /// `account` marks its pick of Roland ready.
+    async fn ready_roland(room: &CampaignRoom, account: AccountId) {
+        room.change_lobby(account, |lobby| {
+            lobby.set_ready(account, &roland_banks::CODE, true)
+        })
+        .await
+        .expect("Roland's holder marks him ready");
+    }
+
     /// Sam's import, waiting on the room's lock while Tal removes Sam, applies
     /// after the removal: it is refused, and Sam holds nothing.
     #[tokio::test]
@@ -1279,6 +1304,7 @@ mod tests {
         import_roland(&room, tal)
             .await
             .expect("Tal imports Roland's deck");
+        ready_roland(&room, tal).await;
 
         assert_eq!(
             room.start(jo).await,

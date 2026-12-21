@@ -30,6 +30,10 @@ use crate::{AccountId, Assignment};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CampaignPage {
     scenario_id: ScenarioId,
+    /// Whether this build has the next scenario's module: Start waits for it
+    /// otherwise. Worked out whenever the page is read, never stored, so a
+    /// later build that has it lets the campaign go on.
+    scenario_built: bool,
     membership: Membership,
     /// In seating order: the first sits in position 1. Never empty: Begin
     /// campaign needs an investigator.
@@ -41,12 +45,13 @@ pub struct CampaignPage {
 }
 
 impl CampaignPage {
-    /// The page of a campaign whose next scenario is `scenario_id`, as it is
-    /// stored: its `membership`, `investigators` in seating order, `lead` and
-    /// `record`.
+    /// The page of a campaign whose next scenario is `scenario_id`, which is
+    /// `scenario_built` or not, as it is stored: its `membership`,
+    /// `investigators` in seating order, `lead` and `record`.
     #[must_use]
     pub fn new(
         scenario_id: ScenarioId,
+        scenario_built: bool,
         membership: Membership,
         investigators: Vec<CampaignInvestigator>,
         lead: CardCode,
@@ -54,6 +59,7 @@ impl CampaignPage {
     ) -> Self {
         Self {
             scenario_id,
+            scenario_built,
             membership,
             investigators,
             lead,
@@ -87,6 +93,7 @@ impl CampaignPage {
             membership: &self.membership,
             stage: Stage::CampaignPage {
                 investigators: &self.investigators,
+                scenario_built: self.scenario_built,
             },
         }
     }
@@ -150,6 +157,35 @@ impl CampaignPage {
         Ok(())
     }
 
+    /// The holder `account` marks `investigator` ready, or takes the mark
+    /// back, as `ready` says.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::SetReady`].
+    pub fn set_ready(
+        &mut self,
+        account: AccountId,
+        investigator: &CardCode,
+        ready: bool,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.allow(
+            account,
+            CampaignPageCommand::SetReady {
+                investigator,
+                ready,
+            },
+        )?;
+        if let Some(seated) = self
+            .investigators
+            .iter_mut()
+            .find(|seated| seated.investigator == *investigator)
+        {
+            seated.ready = ready;
+        }
+        Ok(())
+    }
+
     /// `account` starts the next scenario: what it starts from. The
     /// investigators, in seating order, become the roster, each with its
     /// imported decklist ([`Decklist::seated`]) and what the campaign record
@@ -161,7 +197,8 @@ impl CampaignPage {
     ///
     /// # Errors
     ///
-    /// [`permission::check`]'s refusal of [`CampaignPageCommand::Start`].
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::Start`],
+    /// which waits for everyone to be ready and the scenario to be built.
     ///
     /// # Panics
     ///
@@ -197,6 +234,7 @@ impl CampaignPage {
     pub fn view(&self) -> CampaignPageView {
         CampaignPageView {
             scenario_id: self.scenario_id.clone(),
+            scenario_built: self.scenario_built,
             membership: self.membership.clone(),
             investigators: self.investigators.clone(),
             lead: self.lead.clone(),
@@ -220,8 +258,8 @@ pub struct Start {
     pub assignment: Assignment,
 }
 
-/// One of a campaign's investigators from Begin campaign: who holds them, and
-/// the deck their pick imported.
+/// One of a campaign's investigators from Begin campaign: who holds them, the
+/// deck their pick imported, and whether they are ready.
 ///
 /// TODO(#1664): investigators sit out, return and are added between
 /// scenarios.
@@ -233,6 +271,9 @@ pub struct CampaignInvestigator {
     pub holder: AccountId,
     /// The deck their pick imported.
     pub decklist: Decklist,
+    /// Whether their holder has marked them ready: their deck is settled for
+    /// the next scenario. A finished scenario takes every mark back.
+    pub ready: bool,
 }
 
 /// Why a campaign page command was refused: the body of
@@ -246,6 +287,20 @@ pub enum CampaignPageRefusal {
     NotCreator,
     /// The account sending the command isn't a member of the campaign.
     SenderNotAMember,
+    /// The command is the investigator's holder's alone: marking them ready.
+    NotHolder {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// Start waits for every investigator to be marked ready, and these
+    /// aren't, in seating order.
+    NotReady {
+        /// The investigators not marked ready.
+        investigators: Vec<CardCode>,
+    },
+    /// Start waits for the next scenario to be built: this build has no
+    /// module for it.
+    NotBuilt,
     /// The command names an investigator the campaign doesn't have.
     NotSeated {
         /// The investigator named.
@@ -277,8 +332,12 @@ impl CampaignPageRefusal {
     #[must_use]
     pub fn kind(&self) -> RefusalKind {
         match self {
-            Self::NotCreator | Self::SenderNotAMember => RefusalKind::NotYours,
-            Self::NotSeated { .. }
+            Self::NotCreator | Self::NotHolder { .. } | Self::SenderNotAMember => {
+                RefusalKind::NotYours
+            }
+            Self::NotReady { .. }
+            | Self::NotBuilt
+            | Self::NotSeated { .. }
             | Self::NoNeighbour { .. }
             | Self::NotBegun
             | Self::Started
@@ -294,6 +353,8 @@ impl CampaignPageRefusal {
 pub struct CampaignPageView {
     /// The scenario Start plays next.
     pub scenario_id: ScenarioId,
+    /// Whether this build has its module: Start waits for it otherwise.
+    pub scenario_built: bool,
     /// The campaign's creator and members.
     #[serde(flatten)]
     pub membership: Membership,
@@ -311,6 +372,7 @@ impl CampaignPageView {
             membership: &self.membership,
             stage: Stage::CampaignPage {
                 investigators: &self.investigators,
+                scenario_built: self.scenario_built,
             },
         }
     }

@@ -8,6 +8,7 @@
 
 mod connection;
 mod header;
+mod ready;
 mod seating;
 mod start;
 
@@ -17,15 +18,17 @@ use protocol::{AccountId, CampaignId, ServerMessage};
 use web::store::{self, ClientState};
 
 use crate::common::{self, BoardHandle, YOU};
-use crate::lobby::{tals_lobby, CAMPAIGN_ID};
+use crate::lobby::{tals_ready_lobby, CAMPAIGN_ID};
 
 /// Tal's campaign of Night of the Zealot, created by [`YOU`] with Sam a
 /// member, begun with `picks` taken in order: each an investigator's card
-/// code and the member who takes it. The first pick leads.
+/// code and the member who takes it, marked ready, as Begin campaign needs.
+/// The first pick leads.
 pub(crate) fn tals_page_with(picks: &[(&str, AccountId)]) -> CampaignPageView {
-    tals_lobby(picks)
+    tals_ready_lobby(picks)
         .begin(
             YOU,
+            true,
             scenarios::night_of_the_zealot::CAMPAIGN.new_standard_record(),
             cards::weakness_pool::weakness_pool(),
             |_| 0,

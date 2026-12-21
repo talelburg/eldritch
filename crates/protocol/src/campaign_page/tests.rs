@@ -15,11 +15,14 @@ use crate::lobby::{Lobby, LobbyRefusal};
 const TAL: AccountId = AccountId(1);
 const SAM: AccountId = AccountId(2);
 
+/// `investigator`, held by `holder` and marked ready, as Begin campaign seats
+/// a ready pick.
 fn seated(investigator: CardCode, holder: AccountId) -> CampaignInvestigator {
     CampaignInvestigator {
         decklist: fixtures::decklist(investigator.clone()),
         investigator,
         holder,
+        ready: true,
     }
 }
 
@@ -29,7 +32,7 @@ fn record() -> CampaignRecord {
 }
 
 /// Tal's lobby, which Sam joined, with Sam's Daisy, then Tal's Roland and
-/// Agnes.
+/// Agnes, each marked ready by their holder.
 fn lobby() -> Lobby {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
@@ -42,8 +45,11 @@ fn lobby() -> Lobby {
         (TAL, agnes_baker::CODE),
     ] {
         lobby
-            .import(account, None, fixtures::deck(investigator))
+            .import(account, None, fixtures::deck(investigator.clone()))
             .expect("a free investigator");
+        lobby
+            .set_ready(account, &investigator, true)
+            .expect("their holder marks them ready");
     }
     lobby
 }
@@ -51,7 +57,13 @@ fn lobby() -> Lobby {
 /// `lobby` begun by `account` with `record`, dealing from the core weakness
 /// pool and drawing its first card left.
 fn begin(lobby: &Lobby, account: AccountId) -> Result<CampaignPage, LobbyRefusal> {
-    lobby.begin(account, record(), weakness_pool::weakness_pool(), |_| 0)
+    lobby.begin(
+        account,
+        true,
+        record(),
+        weakness_pool::weakness_pool(),
+        |_| 0,
+    )
 }
 
 fn begun() -> CampaignPage {
@@ -99,7 +111,7 @@ fn begin_campaign_deals_each_investigator_a_basic_weakness_into_the_record() {
 fn begin_campaign_is_refused_when_the_pool_is_too_small() {
     assert_eq!(
         lobby()
-            .begin(TAL, record(), &[], |_| 0)
+            .begin(TAL, true, record(), &[], |_| 0)
             .map(|page| page.view()),
         Err(LobbyRefusal::WeaknessPoolShortfall(PoolShortfall {
             needed: 3,
@@ -264,6 +276,7 @@ fn a_stored_page_keeps_its_seating_lead_and_record() {
     let view = page.view();
     let restored = CampaignPage::new(
         view.scenario_id.clone(),
+        view.scenario_built,
         view.membership.clone(),
         view.investigators.clone(),
         view.lead.clone(),

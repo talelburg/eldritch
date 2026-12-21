@@ -32,6 +32,7 @@ use axum::http::StatusCode;
 use axum::{routing, Router};
 use axum_extra::extract::cookie::Key;
 use game_core::engine::Registries;
+use game_core::scenario::ScenarioRegistry;
 use scenarios::campaign::Campaign;
 use scenarios::night_of_the_zealot;
 use sqlx::SqlitePool;
@@ -51,6 +52,9 @@ pub struct AppState {
     pub db: SqlitePool,
     /// The campaigns a campaign can be created of, and loaded as.
     campaigns: Campaigns,
+    /// The scenario modules this build has: whether a campaign's next
+    /// scenario is built, as its "Your campaigns" entry reads its page.
+    scenarios: &'static ScenarioRegistry,
     /// The campaigns' rooms, each with its broadcast group, loaded once per
     /// campaign from its stored lobby or game, whose games are created, played
     /// and replayed against the card and scenario registries.
@@ -113,6 +117,7 @@ impl AppState {
             rooms: stored_campaigns::rooms(db.clone(), registries, campaigns),
             db,
             campaigns,
+            scenarios: registries.scenarios,
             dist_dir,
             dev_auth: false,
             identity_providers: Vec::new(),
