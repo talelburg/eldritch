@@ -105,6 +105,7 @@ fn test_cardtype_metadata() -> [CardMetadata; 2] {
             back_text: None,
             pack_code: "_test".to_owned(),
             weakness: None,
+            is_unique: false,
             kind,
         }
     }

@@ -44,6 +44,7 @@ fn probe(code: &str, name: &str, kind: CardKind) -> CardMetadata {
         back_text: None,
         pack_code: "_test".to_owned(),
         weakness: None,
+        is_unique: false,
         kind,
     }
 }

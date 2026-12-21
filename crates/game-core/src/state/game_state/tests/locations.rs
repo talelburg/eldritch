@@ -13,6 +13,7 @@ fn location_meta(code: &str, name: &str, shroud: u8, clues: u8) -> CardMetadata 
         back_text: None,
         pack_code: "core".to_string(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Location {
             shroud,
             printed_clues: ClueValue::PerInvestigator(clues),
@@ -61,6 +62,7 @@ fn enemy_meta(code: &str, name: &str) -> CardMetadata {
         back_text: None,
         pack_code: "core".to_string(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Enemy {
             fight: 1,
             evade: 1,
@@ -106,6 +108,7 @@ fn add_location_panics_on_non_location_metadata() {
         back_text: None,
         pack_code: "core".to_string(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Act {
             printed_clues: Some(ClueValue::PerInvestigator(2)),
             victory: None,

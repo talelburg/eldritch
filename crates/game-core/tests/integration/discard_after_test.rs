@@ -59,6 +59,7 @@ fn weapon_metadata(code: &str) -> CardMetadata {
         back_text: None,
         pack_code: "_mock".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Asset {
             class: Class::Neutral,
             cost: Some(0),

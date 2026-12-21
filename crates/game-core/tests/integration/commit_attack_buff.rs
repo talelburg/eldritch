@@ -40,6 +40,7 @@ fn skill_metadata() -> CardMetadata {
         back_text: None,
         pack_code: "_mock".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Skill {
             class: Class::Guardian,
             xp: Some(0),

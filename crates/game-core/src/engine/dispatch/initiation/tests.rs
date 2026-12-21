@@ -164,6 +164,7 @@ fn event_metadata(code: &str, cost: i8) -> CardMetadata {
         back_text: None,
         pack_code: "_test".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Event {
             class: Class::Neutral,
             cost: Some(cost),

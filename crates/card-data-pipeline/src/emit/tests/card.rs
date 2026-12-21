@@ -52,6 +52,7 @@ fn a_card_is_one_literal_with_every_field() {
             back_text: None,
             pack_code: \"core\".to_owned(),
             weakness: None,
+            is_unique: false,
             kind: CardKind::Enemy { fight: 4, evade: 4, damage: 2, horror: 2, \
          health: Some(HealthValue::PerInvestigator(5)), victory: Some(2), spawn: None, \
          surge: false, peril: false, hunter: true, retaliate: true, \

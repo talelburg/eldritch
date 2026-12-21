@@ -42,6 +42,7 @@ fn probes() -> &'static CardRegistry {
                 back_text: None,
                 pack_code: "_test".to_owned(),
                 weakness: Some(WeaknessKind::Other),
+                is_unique: false,
                 kind: CardKind::Asset {
                     class: Class::Neutral,
                     cost: None,

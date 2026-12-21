@@ -53,6 +53,7 @@ fn probe_enemy(code: CardCode) -> CardMetadata {
         back_text: None,
         pack_code: "_eep".into(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Enemy {
             fight: 1,
             evade: 1,

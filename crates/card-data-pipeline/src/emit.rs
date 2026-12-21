@@ -116,6 +116,7 @@ fn emit_card(out: &mut String, card: &CardMetadata) {
         back_text,
         pack_code,
         weakness,
+        is_unique,
         kind,
     } = card;
     let weakness = opt_lit(weakness.as_ref(), |w| format!("WeaknessKind::{w:?}"));
@@ -128,6 +129,7 @@ fn emit_card(out: &mut String, card: &CardMetadata) {
         ("back_text", opt_lit(back_text.as_deref(), owned_str_lit)),
         ("pack_code", owned_str_lit(pack_code)),
         ("weakness", weakness),
+        ("is_unique", format!("{is_unique:?}")),
         ("kind", kind_lit(kind)),
     ];
     out.push_str("        CardMetadata {\n");

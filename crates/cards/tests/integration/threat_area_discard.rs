@@ -68,6 +68,7 @@ fn probe_card(code: &str, weakness: bool) -> CardMetadata {
         back_text: None,
         pack_code: "test".to_string(),
         weakness: weakness.then_some(WeaknessKind::Other),
+        is_unique: false,
         kind: CardKind::Treachery {
             surge: false,
             peril: false,

@@ -32,6 +32,7 @@ fn card_metadata_serde_roundtrip_preserves_spawn_specific() {
         back_text: None,
         pack_code: "_synth".into(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Enemy {
             fight: 3,
             evade: 2,
@@ -66,6 +67,7 @@ fn card_metadata_serde_roundtrip_preserves_spawn_none() {
         back_text: None,
         pack_code: "core".into(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Treachery {
             surge: false,
             peril: false,

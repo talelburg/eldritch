@@ -34,7 +34,7 @@ fn a_field_the_pipeline_has_never_heard_of_is_refused() {
 
 #[test]
 fn an_ignored_field_is_accepted() {
-    for field in ["illustrator", "is_unique", "exile"] {
+    for field in ["illustrator", "subname", "exile"] {
         build(entry_with(field, "asset", Some("Named")));
     }
 }

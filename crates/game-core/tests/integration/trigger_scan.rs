@@ -84,6 +84,7 @@ fn treachery(code: &'static str, weakness: bool) -> CardMetadata {
         back_text: None,
         pack_code: "_test".to_owned(),
         weakness: weakness.then_some(WeaknessKind::Other),
+        is_unique: false,
         kind: CardKind::Treachery {
             surge: false,
             peril: false,
@@ -102,6 +103,7 @@ fn fast_event(code: &'static str) -> CardMetadata {
         back_text: None,
         pack_code: "_test".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Event {
             class: Class::Neutral,
             cost: Some(0),

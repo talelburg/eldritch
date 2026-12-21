@@ -25,21 +25,22 @@ const NOT_NEEDED: &[&str] = &[
     // The number of an act or agenda. A scenario's setup lists its decks in
     // order, so nothing reads it.
     "stage",
+    // How a deck may be built. `docs/product-decisions.md`: *"Don't build a
+    // deckbuilder"*, and import *"checks that every card has an implementation,
+    // and nothing else refuses a deck"*.
+    "deck_options",
+    "deck_requirements",
+    "restrictions",
 ];
 
 /// Fields the corpus should carry and doesn't yet.
 const NOT_INGESTED_YET: &[&str] = &[
-    // TODO(#765): deck import needs these to validate a deck.
-    "deck_options",
-    "deck_requirements",
-    "is_unique",
-    "permanent",
-    "restrictions",
     // TODO(#579): the rest of the umbrella.
     "double_sided",
     "encounter_position",
     "exceptional",
     "exile",
+    "permanent",
     "subname",
 ];
 
@@ -92,6 +93,8 @@ pub(crate) struct RawCard {
     pub(crate) enemy_horror: Option<i64>,
     pub(crate) health_per_investigator: Option<bool>,
     pub(crate) subtype_code: Option<String>,
+    /// The packs the corpus is built from leave it off a card that isn't unique.
+    pub(crate) is_unique: Option<bool>,
     /// The encounter set the card belongs to. Read only to tell a card the
     /// scenario brings from one a player does.
     // TODO(#579): ingest it.

@@ -38,6 +38,7 @@ fn hidden_room_metadata() -> CardMetadata {
         back_text: None,
         pack_code: "_mock".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Location {
             shroud: 7,
             printed_clues: ClueValue::Fixed(2),

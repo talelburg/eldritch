@@ -36,6 +36,7 @@ fn an_entry_becomes_a_card_value() {
             back_text: None,
             pack_code: "core".to_owned(),
             weakness: None,
+            is_unique: false,
             kind: CardKind::Asset {
                 class: Class::Guardian,
                 cost: Some(4),
@@ -80,6 +81,56 @@ fn the_subtype_says_whether_a_card_is_a_weakness() {
         let mut raw = raw_card("01007");
         raw.subtype_code = subtype.map(str::to_owned);
         assert_eq!(build(raw).weakness, expected, "{subtype:?}");
+    }
+}
+
+#[test]
+fn the_unique_flag_says_whether_a_card_is_unique() {
+    // Both entries from the snapshot, less their flavor and illustrator. It
+    // leaves the flag off a card that isn't unique.
+    let herman_collins = json!({
+        "code": "01138",
+        "encounter_code": "cultists",
+        "encounter_position": 2,
+        "enemy_damage": 1,
+        "enemy_evade": 4,
+        "enemy_fight": 3,
+        "enemy_horror": 1,
+        "faction_code": "mythos",
+        "health": 4,
+        "is_unique": true,
+        "name": "Herman Collins",
+        "pack_code": "core",
+        "position": 138,
+        "quantity": 1,
+        "subname": "The Undertaker",
+        "text": "<b>Spawn</b> - Graveyard.\n[action] Choose and discard 4 cards from your hand: <b>Parley.</b> Add Herman Collins to the victory display.",
+        "traits": "Humanoid. Cultist.",
+        "type_code": "enemy",
+        "victory": 1
+    });
+    let wizard_of_the_order = json!({
+        "code": "01170",
+        "encounter_code": "pentagram",
+        "encounter_position": 4,
+        "enemy_damage": 1,
+        "enemy_evade": 2,
+        "enemy_fight": 4,
+        "faction_code": "mythos",
+        "health": 2,
+        "name": "Wizard of the Order",
+        "pack_code": "core",
+        "position": 170,
+        "quantity": 1,
+        "text": "<b>Spawn</b> - Any empty location.\nRetaliate.\n<b>Forced</b> - At the end of the mythos phase: Place 1 doom on Wizard of the Order.",
+        "traits": "Humanoid. Cultist.",
+        "type_code": "enemy"
+    });
+    for (entry, expected) in [(herman_collins, true), (wizard_of_the_order, false)] {
+        let raw = serde_json::from_value(entry).expect("a snapshot entry deserializes");
+        // Built alone, each gives a note for its Spawn line.
+        let (card, _notes) = build_with_notes(raw);
+        assert_eq!(card.is_unique, expected, "{}", card.name);
     }
 }
 

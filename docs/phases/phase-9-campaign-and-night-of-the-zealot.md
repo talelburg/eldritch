@@ -132,7 +132,7 @@ None waits on a step above, and each is needed by the step named.
 | [#1159](https://github.com/talelburg/eldritch/issues/1159) — Trapped 01108's reverse discards the enemies in the Study (a bug today) | ⏳ |
 | [#1082](https://github.com/talelburg/eldritch/issues/1082) — cards drawn during a reaction window (a bug today) | ✅ PR #1745 |
 | [#1099](https://github.com/talelburg/eldritch/issues/1099) — Mind over Matter's log line (a bug today) | ⏳ |
-| [#765](https://github.com/talelburg/eldritch/issues/765) — `is_unique` ingested, for #1679 and #1657 | ⏳ |
+| [#765](https://github.com/talelburg/eldritch/issues/765) — `is_unique` ingested, for #1679 and #1657 | ✅ PR #1746 |
 | [#1657](https://github.com/talelburg/eldritch/issues/1657) — uniqueness enforced, for step 4 and #1673 | ⏳ |
 | [#1130](https://github.com/talelburg/eldritch/issues/1130) — the order of weaknesses drawn together, for #1673 | ⏳ |
 | [#1646](https://github.com/talelburg/eldritch/issues/1646) — a test can reveal another token, for #862 | ⏳ |

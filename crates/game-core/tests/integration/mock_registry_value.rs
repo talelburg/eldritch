@@ -34,6 +34,7 @@ fn registries() -> Registries {
                 back_text: None,
                 pack_code: "_mock".to_owned(),
                 weakness: None,
+                is_unique: false,
                 kind: CardKind::Investigator {
                     class: Class::Neutral,
                     skills: PROBE_SKILLS,

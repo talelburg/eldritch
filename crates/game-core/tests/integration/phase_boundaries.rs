@@ -84,6 +84,7 @@ fn blank_treachery_metadata() -> CardMetadata {
         back_text: None,
         pack_code: "_synth".into(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Treachery {
             surge: false,
             peril: false,

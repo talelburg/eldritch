@@ -53,6 +53,7 @@ fn hand_asset(code: &str, slots: Vec<Slot>, weakness: bool) -> CardMetadata {
         back_text: None,
         pack_code: "test".to_string(),
         weakness: weakness.then_some(WeaknessKind::Other),
+        is_unique: false,
         kind: CardKind::Asset {
             class: Class::Neutral,
             cost: Some(0),

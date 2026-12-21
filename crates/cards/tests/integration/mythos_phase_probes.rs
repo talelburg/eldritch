@@ -75,6 +75,7 @@ fn treachery_metadata(code: &str, name: &str, text: &str, surge: bool) -> CardMe
         back_text: None,
         pack_code: "_mpp".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Treachery {
             surge,
             peril: false,
