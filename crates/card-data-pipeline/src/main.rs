@@ -159,8 +159,7 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
         printings.extend(entries.into_iter().map(|p| (rel.clone(), p)));
     }
     let reprints = reprints::reprint_map(printings.iter().map(|(_, p)| p))?;
-    let parallels =
-        reprints::parallel_map(printings.iter().map(|(path, p)| (path.as_str(), p)))?;
+    let parallels = reprints::parallel_map(printings.iter().map(|(path, p)| (path.as_str(), p)))?;
 
     Ok(Generated {
         card_count: corpus.cards.len(),
