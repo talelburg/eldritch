@@ -17,7 +17,7 @@ use std::fmt::Display;
 use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
 use game_core::scenario::{ScenarioId, ScenarioRegistry};
-use game_core::state::{CampaignLog, CampaignRecord};
+use game_core::state::{CampaignLog, CampaignRecord, InvestigatorFate};
 use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
@@ -300,12 +300,13 @@ pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) ->
 /// The campaign page of the campaign `campaign_id`, whose next scenario is
 /// `scenario_id`, built if `scenarios` has its module, created by `creator`:
 /// its members with their display names, its investigators in seating order
-/// with their ready marks, and its lead.
+/// with their ready marks and whether they sit out, and its lead, if any.
+/// Each investigator's fate is the default: only [`CampaignPage::new`] reads
+/// the record.
 ///
 /// # Errors
 ///
-/// The database failed, an investigator's stored deck doesn't read, or no
-/// lead is stored.
+/// The database failed, or an investigator's stored deck doesn't read.
 pub(crate) async fn page_view(
     db: &SqlitePool,
     campaign_id: &CampaignId,
@@ -318,15 +319,12 @@ pub(crate) async fn page_view(
             .bind(campaign_id.as_str())
             .fetch_one(db)
             .await?;
-    let lead = lead.ok_or_else(|| {
-        sqlx::Error::Decode("campaigns.lead is NULL on a campaign that has begun".into())
-    })?;
     Ok(CampaignPageView {
         scenario_built: is_built(*scenarios, &scenario_id),
         scenario_id,
         membership: Membership::new(creator, named_members(db, campaign_id).await?),
         investigators: investigators(db, campaign_id).await?,
-        lead: CardCode::new(lead),
+        lead: lead.map(CardCode::new),
     })
 }
 
@@ -364,19 +362,23 @@ pub(crate) async fn investigators(
     db: &SqlitePool,
     campaign_id: &CampaignId,
 ) -> Result<Vec<CampaignInvestigator>, sqlx::Error> {
-    Ok(picks(db, campaign_id)
+    Ok(investigator_rows(db, campaign_id)
         .await?
         .into_iter()
-        .map(|pick| CampaignInvestigator {
-            investigator: pick.investigator,
-            holder: pick.account,
-            decklist: pick.deck.decklist,
-            ready: pick.ready,
+        .map(|row| CampaignInvestigator {
+            investigator: row.pick.investigator,
+            holder: row.pick.account,
+            decklist: row.pick.deck.decklist,
+            ready: row.pick.ready,
+            sitting_out: row.sitting_out,
+            first_seated_for: row.first_seated_for.map(ScenarioId::new),
+            fate: InvestigatorFate::default(),
         })
         .collect())
 }
 
-/// A `campaign_investigators` row's columns as [`picks`] selects them.
+/// A `campaign_investigators` row's columns as [`investigator_rows`] selects
+/// them.
 type PickColumns = (
     String,
     i64,
@@ -387,7 +389,17 @@ type PickColumns = (
     String,
     String,
     bool,
+    bool,
+    Option<String>,
 );
+
+/// A `campaign_investigators` row: the pick it stores, and what only the
+/// campaign page reads.
+struct InvestigatorRow {
+    pick: Pick,
+    sitting_out: bool,
+    first_seated_for: Option<String>,
+}
 
 /// The columns that store a pick's imported deck.
 struct DeckColumns {
@@ -407,8 +419,25 @@ struct DeckColumns {
 /// The database failed, or an investigator's stored decklist, taboo, notes
 /// or warnings don't read.
 async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, sqlx::Error> {
+    Ok(investigator_rows(db, campaign_id)
+        .await?
+        .into_iter()
+        .map(|row| row.pick)
+        .collect())
+}
+
+/// The campaign `campaign_id`'s investigators' rows, in seating order.
+///
+/// # Errors
+///
+/// As [`picks`].
+async fn investigator_rows(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+) -> Result<Vec<InvestigatorRow>, sqlx::Error> {
     let rows: Vec<PickColumns> = sqlx::query_as(
-        "SELECT investigator, holder, decklist, taboo, link, deck_name, notes, warnings, ready \
+        "SELECT investigator, holder, decklist, taboo, link, deck_name, notes, warnings, ready, \
+         sitting_out, first_seated_for \
          FROM campaign_investigators WHERE campaign_id = ? ORDER BY position",
     )
     .bind(campaign_id.as_str())
@@ -416,7 +445,19 @@ async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, s
     .await?;
     rows.into_iter()
         .map(
-            |(investigator, holder, decklist, taboo, link, deck_name, notes, warnings, ready)| {
+            |(
+                investigator,
+                holder,
+                decklist,
+                taboo,
+                link,
+                deck_name,
+                notes,
+                warnings,
+                ready,
+                sitting_out,
+                first_seated_for,
+            )| {
                 let investigator = CardCode::new(investigator);
                 let deck = DeckColumns {
                     decklist,
@@ -426,11 +467,15 @@ async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, s
                     notes,
                     warnings,
                 };
-                Ok(Pick {
-                    deck: imported_deck(investigator.clone(), deck)?,
-                    investigator,
-                    account: AccountId(holder),
-                    ready,
+                Ok(InvestigatorRow {
+                    pick: Pick {
+                        deck: imported_deck(investigator.clone(), deck)?,
+                        investigator,
+                        account: AccountId(holder),
+                        ready,
+                    },
+                    sitting_out,
+                    first_seated_for,
                 })
             },
         )
@@ -559,8 +604,9 @@ pub(crate) async fn begin(
     Ok(())
 }
 
-/// Store `view`'s seating, ready marks and lead as the campaign
-/// `campaign_id`'s, on `db`. Each investigator keeps its holder and deck.
+/// Store `view`'s seating, ready marks, who sits out and the lead as the
+/// campaign `campaign_id`'s, on `db`. Each investigator keeps its holder, its
+/// deck and the scenario it was first seated for.
 ///
 /// # Errors
 ///
@@ -572,18 +618,19 @@ pub(crate) async fn save_page(
 ) -> Result<(), sqlx::Error> {
     for (position, seated) in (0_i64..).zip(&view.investigators) {
         sqlx::query(
-            "UPDATE campaign_investigators SET position = ?, ready = ? \
+            "UPDATE campaign_investigators SET position = ?, ready = ?, sitting_out = ? \
              WHERE campaign_id = ? AND investigator = ?",
         )
         .bind(position)
         .bind(seated.ready)
+        .bind(seated.sitting_out)
         .bind(campaign_id.as_str())
         .bind(seated.investigator.as_str())
         .execute(&mut *db)
         .await?;
     }
     sqlx::query("UPDATE campaigns SET lead = ? WHERE campaign_id = ?")
-        .bind(view.lead.as_str())
+        .bind(view.lead.as_ref().map(CardCode::as_str))
         .bind(campaign_id.as_str())
         .execute(&mut *db)
         .await?;
@@ -675,6 +722,34 @@ pub(crate) async fn set_holder(
     } else {
         Err(sqlx::Error::RowNotFound)
     }
+}
+
+/// Record `scenario_id` as the scenario each of the campaign `campaign_id`'s
+/// investigators `seated` was first seated for, unless one is recorded
+/// already, on `db`: what Start does in the transaction that stores the game.
+/// They are used from then on, whether or not the game finishes.
+///
+/// # Errors
+///
+/// The database failed.
+pub(crate) async fn mark_used(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    seated: &[CardCode],
+    scenario_id: &ScenarioId,
+) -> Result<(), sqlx::Error> {
+    for investigator in seated {
+        sqlx::query(
+            "UPDATE campaign_investigators SET first_seated_for = ? \
+             WHERE campaign_id = ? AND investigator = ? AND first_seated_for IS NULL",
+        )
+        .bind(scenario_id.as_str())
+        .bind(campaign_id.as_str())
+        .bind(investigator.as_str())
+        .execute(&mut *db)
+        .await?;
+    }
+    Ok(())
 }
 
 /// Make `game_id` the campaign `campaign_id`'s current game, on `db`: what

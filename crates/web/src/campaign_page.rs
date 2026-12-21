@@ -5,15 +5,19 @@
 //! it the banner, on the opening that made this account a member; then the
 //! next scenario with Start, or the line naming whom the page waits on, and
 //! the checklist of what Start waits for; then the investigators in seating
-//! order, each with their holder, their ready mark, the lead's ★, for their
-//! holder the button that marks them ready, and for the creator the controls
-//! that order the seating and choose the lead.
+//! order, sitting out, killed and insane included, each with their holder,
+//! whether they sit out or were killed or driven insane, and for those playing
+//! their ready mark and the lead's ★. Their holder gets the button that marks
+//! them ready, their holder and the creator Sit out and Return, and the
+//! creator the controls that order the seating and choose the lead.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
 
 use card_dsl::card_data::CardCode;
+use game_core::state::InvestigatorFate;
 use leptos::prelude::*;
+use protocol::campaign_page::CampaignInvestigator;
 use protocol::lobby::Direction;
 use protocol::permission::{self, CampaignPageCommand, Command, Refused};
 use protocol::ClientMessage;
@@ -229,20 +233,42 @@ fn Seating() -> impl IntoView {
     }
 }
 
+/// What a row says of an investigator who doesn't play the next scenario, or
+/// `None` for one who does.
+fn status_of(seated: &CampaignInvestigator) -> Option<&'static str> {
+    match seated.fate {
+        InvestigatorFate::Killed => Some("Killed"),
+        InvestigatorFate::Insane => Some("Insane"),
+        InvestigatorFate::Alive => seated.sitting_out.then_some("Sitting out"),
+    }
+}
+
 /// One position of the seating, from 0: the investigator sitting there, named
-/// with their holder, their [`ReadyMark`], and the ★ if they lead. The
-/// creator also gets the [`SeatingControls`].
+/// with their holder, and their status if they don't play; for one playing,
+/// their [`ReadyMark`] and the ★ if they lead. The holder and the creator get
+/// the [`PlayingControls`], and the creator also the [`SeatingControls`].
 #[component]
 fn SeatingPosition(position: usize) -> impl IntoView {
     let store = store::use_store();
     let cards = registry::use_cards();
+    // Only an investigator playing has a ready mark.
     let investigator = Memo::new(move |_| {
         store.with(|s| {
             s.campaign_page
                 .as_ref()?
                 .investigators
                 .get(position)
+                .filter(|seated| seated.is_playing())
                 .map(|seated| (seated.investigator.clone(), seated.ready))
+        })
+    });
+    let status = Memo::new(move |_| {
+        store.with(|s| {
+            s.campaign_page
+                .as_ref()?
+                .investigators
+                .get(position)
+                .and_then(status_of)
         })
     });
     let ready = Signal::derive(move || {
@@ -274,7 +300,7 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                     .member_name(seated.holder)
                     .unwrap_or_default()
             );
-            Some((text, page.lead == seated.investigator))
+            Some((text, page.lead.as_ref() == Some(&seated.investigator)))
         })
     });
     let leads = move || seated.with(|seated| seated.as_ref().is_some_and(|(_, lead)| *lead));
@@ -286,6 +312,7 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                 {move || seated.get().map(|(text, _)| text).unwrap_or_default()}
             </span>
             {move || leads().then(|| view! { <span class="lead-star">"★"</span> })}
+            {move || status.get().map(|status| view! { <span class="status">{status}</span> })}
             {move || {
                 investigator
                     .get()
@@ -293,8 +320,102 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                         view! { <ReadyMark investigator=investigator ready=ready toggles=toggles/> }
                     })
             }}
+            <PlayingControls position=position/>
             <SeatingControls position=position/>
         </li>
+    }
+}
+
+/// The holder's and the creator's control on whether the investigator at a
+/// position of the seating plays.
+#[derive(Clone, PartialEq)]
+enum Playing {
+    /// Sit a used investigator who plays out, disabled with its reason while
+    /// it is.
+    SitOut {
+        investigator: CardCode,
+        unavailable: Option<String>,
+    },
+    /// Bring an investigator sitting out back, disabled with its reason while
+    /// it is, such as with four playing.
+    Return {
+        investigator: CardCode,
+        unavailable: Option<String>,
+    },
+}
+
+/// The control on the investigator at `position`, from 0, for an account
+/// [`permission::check`] lets sit them out and bring them back, their holder
+/// and the creator: Sit out on a used investigator playing, and Return on one
+/// sitting out. Nothing on one not used yet, nor on one killed or insane, who
+/// can't return.
+#[component]
+fn PlayingControls(position: usize) -> impl IntoView {
+    let store = store::use_store();
+    let control = Memo::new(move |_| {
+        store.with(|s| {
+            let seated = s.campaign_page.as_ref()?.investigators.get(position)?;
+            let investigator = seated.investigator.clone();
+            let unavailable = |command| match offer(s, command) {
+                Offer::Enabled => Some(None),
+                Offer::Disabled(reason) => Some(Some(reason)),
+                Offer::LeftOut => None,
+            };
+            if seated.is_playing() && seated.is_used() {
+                Some(Playing::SitOut {
+                    unavailable: unavailable(CampaignPageCommand::SitOut(&investigator))?,
+                    investigator,
+                })
+            } else if seated.sitting_out && seated.fate == InvestigatorFate::Alive {
+                Some(Playing::Return {
+                    unavailable: unavailable(CampaignPageCommand::ReturnToPlay(&investigator))?,
+                    investigator,
+                })
+            } else {
+                None
+            }
+        })
+    });
+
+    move || {
+        control.get().map(|control| match control {
+            Playing::SitOut {
+                investigator,
+                unavailable,
+            } => view! {
+                <button
+                    class="sit-out"
+                    title=unavailable.clone().unwrap_or_else(|| "Sit out the next scenario".into())
+                    disabled=unavailable.is_some()
+                    on:click=move |_| {
+                        sender::send(ClientMessage::SitOut {
+                            investigator: investigator.clone(),
+                        });
+                    }
+                >
+                    "Sit out"
+                </button>
+            }
+            .into_any(),
+            Playing::Return {
+                investigator,
+                unavailable,
+            } => view! {
+                <button
+                    class="return-to-play"
+                    title=unavailable.clone().unwrap_or_else(|| "Play the next scenario".into())
+                    disabled=unavailable.is_some()
+                    on:click=move |_| {
+                        sender::send(ClientMessage::ReturnToPlay {
+                            investigator: investigator.clone(),
+                        });
+                    }
+                >
+                    "Return"
+                </button>
+            }
+            .into_any(),
+        })
     }
 }
 
@@ -308,15 +429,15 @@ struct Controls {
     earlier: Option<String>,
     /// Why ▶ is disabled, while it is: in the last position.
     later: Option<String>,
-    /// Whether the investigator already leads, so has no ★ to press.
-    leads: bool,
+    /// Whether a ★ makes them the lead: they play, and don't lead already.
+    can_lead: bool,
 }
 
 /// The controls on the investigator at `position`, from 0, for an account
 /// [`permission::check`] lets order the seating, the creator: ◀ ▶ to move
 /// them along the seating, disabled at the ends with the reason as their
-/// title, and a ★ to make them the lead unless they already lead. Nothing for
-/// any other member.
+/// title, and a ★ to make one playing the lead unless they already lead.
+/// Nothing for any other member.
 #[component]
 fn SeatingControls(position: usize) -> impl IntoView {
     let store = store::use_store();
@@ -336,7 +457,8 @@ fn SeatingControls(position: usize) -> impl IntoView {
                 investigator: investigator.clone(),
                 earlier: shown(Direction::Earlier)?,
                 later: shown(Direction::Later)?,
-                leads: page.lead == *investigator,
+                can_lead: page.lead.as_ref() != Some(investigator)
+                    && offer(s, CampaignPageCommand::SetLead(investigator)) == Offer::Enabled,
             })
         })
     });
@@ -371,7 +493,7 @@ fn SeatingControls(position: usize) -> impl IntoView {
                     >
                         "▶"
                     </button>
-                    {(!controls.leads)
+                    {controls.can_lead
                         .then(|| {
                             view! {
                                 <button

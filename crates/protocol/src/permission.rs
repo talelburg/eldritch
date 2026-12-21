@@ -20,6 +20,7 @@
 
 use card_dsl::card_data::CardCode;
 use game_core::state::investigator::InvestigatorId;
+use game_core::state::InvestigatorFate;
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
 use crate::lobby::{DeckRefusal, Direction, LobbyRefusal, Pick, MAX_PICKS};
@@ -127,6 +128,10 @@ pub enum CampaignPageCommand<'a> {
         /// Whether they are marked ready.
         ready: bool,
     },
+    /// Sit the used, living investigator out of the next scenario.
+    SitOut(&'a CardCode),
+    /// Bring the investigator back from sitting out.
+    ReturnToPlay(&'a CardCode),
     /// Start the next scenario.
     Start,
 }
@@ -445,19 +450,27 @@ pub fn begin_waits(picks: &[Pick]) -> Vec<LobbyRefusal> {
 /// next scenario is `scenario_built` or not.
 ///
 /// Each is the refusal it gives, in the order [`check`] refuses with them:
-/// every investigator marked ready, then the scenario built. Empty when Start
-/// is the creator's to press. The client lists them beside Start.
+/// someone playing, every investigator playing marked ready, then the
+/// scenario built. Empty when Start is the creator's to press. The client
+/// lists them beside Start.
 #[must_use]
 pub fn start_waits(
     investigators: &[CampaignInvestigator],
     scenario_built: bool,
 ) -> Vec<CampaignPageRefusal> {
-    let not_ready: Vec<CardCode> = investigators
+    let playing: Vec<&CampaignInvestigator> = investigators
+        .iter()
+        .filter(|seated| seated.is_playing())
+        .collect();
+    let not_ready: Vec<CardCode> = playing
         .iter()
         .filter(|seated| !seated.ready)
         .map(|seated| seated.investigator.clone())
         .collect();
     let mut waits = Vec::new();
+    if playing.is_empty() {
+        waits.push(CampaignPageRefusal::NobodyPlaying);
+    }
     if !not_ready.is_empty() {
         waits.push(CampaignPageRefusal::NotReady {
             investigators: not_ready,
@@ -494,6 +507,15 @@ fn campaign_page(
                 investigator: investigator.clone(),
             })
     };
+    let holder_or_creator = |seated: &CampaignInvestigator| {
+        if account == seated.holder || account == membership.creator {
+            Ok(())
+        } else {
+            Err(CampaignPageRefusal::NotHolder {
+                investigator: seated.investigator.clone(),
+            })
+        }
+    };
     match command {
         CampaignPageCommand::MoveInSeating(investigator, direction) => {
             creator_only()?;
@@ -512,17 +534,50 @@ fn campaign_page(
         }
         CampaignPageCommand::SetLead(investigator) => {
             creator_only()?;
-            position(investigator).map(|_| ())
+            playing(&investigators[position(investigator)?])
         }
         CampaignPageCommand::SetReady { investigator, .. } => {
             let seated = &investigators[position(investigator)?];
-            if seated.holder == account {
-                Ok(())
-            } else {
-                Err(CampaignPageRefusal::NotHolder {
+            if seated.holder != account {
+                return Err(CampaignPageRefusal::NotHolder {
                     investigator: investigator.clone(),
-                })
+                });
             }
+            playing(seated)
+        }
+        CampaignPageCommand::SitOut(investigator) => {
+            let seated = &investigators[position(investigator)?];
+            holder_or_creator(seated)?;
+            alive(seated)?;
+            if !seated.is_used() {
+                return Err(CampaignPageRefusal::NotUsed {
+                    investigator: investigator.clone(),
+                });
+            }
+            playing(seated)
+        }
+        CampaignPageCommand::ReturnToPlay(investigator) => {
+            let seated = &investigators[position(investigator)?];
+            holder_or_creator(seated)?;
+            alive(seated)?;
+            if !seated.sitting_out {
+                return Err(CampaignPageRefusal::AlreadyPlaying {
+                    investigator: investigator.clone(),
+                });
+            }
+            if !membership.is_member(seated.holder) {
+                return Err(CampaignPageRefusal::HolderLeft {
+                    investigator: investigator.clone(),
+                });
+            }
+            let playing = investigators
+                .iter()
+                .filter(|seated| seated.is_playing())
+                .count();
+            if playing >= MAX_PICKS {
+                return Err(CampaignPageRefusal::Full);
+            }
+            Ok(())
         }
         CampaignPageCommand::Start => {
             creator_only()?;
@@ -531,6 +586,30 @@ fn campaign_page(
                 .next()
                 .map_or(Ok(()), Err)
         }
+    }
+}
+
+/// Refuses `seated` unless they are alive: a killed or insane investigator
+/// plays no more of the campaign.
+fn alive(seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
+    let investigator = seated.investigator.clone();
+    match seated.fate {
+        InvestigatorFate::Alive => Ok(()),
+        InvestigatorFate::Killed => Err(CampaignPageRefusal::Killed { investigator }),
+        InvestigatorFate::Insane => Err(CampaignPageRefusal::Insane { investigator }),
+    }
+}
+
+/// Refuses `seated` unless they play the next scenario: alive, and not
+/// sitting out.
+fn playing(seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
+    alive(seated)?;
+    if seated.sitting_out {
+        Err(CampaignPageRefusal::SittingOut {
+            investigator: seated.investigator.clone(),
+        })
+    } else {
+        Ok(())
     }
 }
 

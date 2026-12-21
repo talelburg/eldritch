@@ -300,7 +300,7 @@ async fn after_start_sam_answers_for_daisy_and_is_refused_for_roland() {
 /// The campaign page is still there, as `before`: the creator starring its
 /// lead again on `ws` is sent it unchanged.
 async fn assert_page_unchanged(ws: &mut Client, before: &CampaignPageView) {
-    set_lead(ws, &before.lead).await;
+    set_lead(ws, before.lead.as_ref().expect("someone leads")).await;
     let (_, after, _) = recv_page(ws).await;
     assert_eq!(&after, before);
 }

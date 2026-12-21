@@ -122,6 +122,20 @@ pub enum ClientMessage {
         /// The investigator's card code.
         investigator: CardCode,
     },
+    /// The holder or the creator sits an investigator out of the next
+    /// scenario:
+    /// [`CampaignPage::sit_out`](campaign_page::CampaignPage::sit_out).
+    SitOut {
+        /// The investigator's card code.
+        investigator: CardCode,
+    },
+    /// The holder or the creator brings an investigator back from sitting
+    /// out:
+    /// [`CampaignPage::return_to_play`](campaign_page::CampaignPage::return_to_play).
+    ReturnToPlay {
+        /// The investigator's card code.
+        investigator: CardCode,
+    },
     /// Start the next scenario from the campaign page:
     /// [`CampaignPage::start`](campaign_page::CampaignPage::start). Every
     /// connected member is then sent a `Hello`.
@@ -633,7 +647,7 @@ impl CampaignEntry {
             .map(|seated| EntryInvestigator {
                 investigator: seated.investigator.clone(),
                 holder: Some(seated.holder),
-                lead: view.lead == seated.investigator,
+                lead: view.lead.as_ref() == Some(&seated.investigator),
             })
             .collect();
         let names = mentioned_names(&view.membership, &investigators, &[]);
@@ -1208,8 +1222,11 @@ mod tests {
                 holder: AccountId(1),
                 decklist: fixtures::decklist(roland_banks::CODE),
                 ready: true,
+                sitting_out: false,
+                first_seated_for: Some(ScenarioId::new("the-gathering")),
+                fate: game_core::state::InvestigatorFate::Alive,
             }],
-            lead: roland_banks::CODE,
+            lead: Some(roland_banks::CODE),
         };
         let msg = ServerMessage::CampaignPage {
             build: "a1b2c3".to_string(),

@@ -1,7 +1,7 @@
 //! Schema migrations: a fresh database brought up by the embedded migrator,
 //! and one that already holds games.
 
-use cards::impls::{daisy_walker, roland_banks};
+use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use protocol::CLOSE_GAME_NOT_FOUND;
 use server::db::MIGRATOR;
 use sqlx::sqlite::SqlitePoolOptions;
@@ -259,4 +259,81 @@ async fn every_pick_imported_deletes_every_campaign_and_keeps_the_accounts() {
         let mut ws = common::connect(addr, gone).await;
         common::assert_closed_with(&mut ws, CLOSE_GAME_NOT_FOUND).await;
     }
+}
+
+/// The scenario each of the campaign `campaign_id`'s investigators was first
+/// seated for, by card code in seating order, and whether any sits out.
+async fn first_seated_for(pool: &SqlitePool, campaign_id: &str) -> Vec<(String, Option<String>)> {
+    let rows: Vec<(String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT investigator, first_seated_for, sitting_out FROM campaign_investigators \
+         WHERE campaign_id = ? ORDER BY position",
+    )
+    .bind(campaign_id)
+    .fetch_all(pool)
+    .await
+    .expect("read the investigators");
+    assert!(
+        rows.iter().all(|(_, _, sitting_out)| !sitting_out),
+        "nobody sits out: {rows:?}"
+    );
+    rows.into_iter()
+        .map(|(investigator, scenario, _)| (investigator, scenario))
+        .collect()
+}
+
+/// A database from before an investigator could sit out (#1738): before it,
+/// every Start seated every investigator, so each investigator of a campaign
+/// with a game is used since the campaign's first game's scenario. One whose
+/// campaign is still in its lobby isn't, and nobody sits out.
+#[tokio::test]
+async fn every_investigator_of_a_campaign_with_a_game_is_used_since_its_first_scenario() {
+    let pool = migrated_to(17).await;
+    let tester = common::test_account(&pool).await;
+    let other = common::add_account(&pool, OTHER_ACCOUNT).await;
+    let investigator = |campaign: &str, code: &str, holder: i64, position: i64| {
+        format!("('{campaign}', '{code}', {holder}, {position}, '{{}}', 'a deck')")
+    };
+    let rows = format!(
+        "INSERT INTO campaigns (campaign_id, campaign, creator, lead, record, record_format, \
+         created_at) VALUES ('played', '{campaign}', {tester}, '{roland}', '{{}}', 1, 0), \
+         ('open', '{campaign}', {tester}, NULL, NULL, NULL, 0); \
+         INSERT INTO games (game_id, campaign_id, format_version, created_build, inputs, \
+         start_fingerprint, setup_fingerprint, created_at) \
+         VALUES ('second', 'played', 4, 'an older build', \
+         '{{\"scenario_id\":\"the-midnight-masks\",\"seed\":18446744073709551615}}', '{{}}', NULL, 2), \
+         ('first', 'played', 4, 'an older build', \
+         '{{\"scenario_id\":\"the-gathering\",\"seed\":18446744073709551615}}', '{{}}', NULL, 1); \
+         INSERT INTO campaign_members (campaign_id, account_id) VALUES ('played', {tester}), \
+         ('played', {other}), ('open', {tester}); \
+         INSERT INTO campaign_investigators (campaign_id, investigator, holder, position, \
+         decklist, deck_name) VALUES {roland_played}, {daisy_played}, {agnes_open};",
+        tester = tester.0,
+        campaign = common::TEST_CAMPAIGN.id,
+        roland = roland_banks::CODE,
+        roland_played = investigator("played", roland_banks::CODE.as_str(), tester.0, 0),
+        daisy_played = investigator("played", daisy_walker::CODE.as_str(), other.0, 1),
+        agnes_open = investigator("open", agnes_baker::CODE.as_str(), tester.0, 0),
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(rows))
+        .execute(&pool)
+        .await
+        .expect("store a campaign with two games, and a lobby");
+
+    MIGRATOR
+        .run(&pool)
+        .await
+        .expect("migrate to the current schema");
+
+    let gathering = Some("the-gathering".to_string());
+    assert_eq!(
+        first_seated_for(&pool, "played").await,
+        [
+            (roland_banks::CODE.to_string(), gathering.clone()),
+            (daisy_walker::CODE.to_string(), gathering)
+        ]
+    );
+    assert_eq!(
+        first_seated_for(&pool, "open").await,
+        [(agnes_baker::CODE.to_string(), None)]
+    );
 }

@@ -531,6 +531,16 @@ async fn handle_client_message(
                 .await
                 .err()
                 .map(page_refused),
+            Ok(ClientMessage::SitOut { investigator }) => room
+                .change_page(account, |page| page.sit_out(account, &investigator))
+                .await
+                .err()
+                .map(page_refused),
+            Ok(ClientMessage::ReturnToPlay { investigator }) => room
+                .change_page(account, |page| page.return_to_play(account, &investigator))
+                .await
+                .err()
+                .map(page_refused),
             // Accepted, the departing account's own connections close, this
             // one among them, through the room's `Departed`.
             Ok(ClientMessage::Leave) => room
