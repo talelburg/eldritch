@@ -895,19 +895,37 @@ a { color: var(--accent); }
    chosen. */
 .difficulty { margin: 0; opacity: 0.8; }
 
-/* The campaign page's next scenario, above Start. */
-.next-scenario { margin: 0; font-size: 1.2rem; font-weight: bold; }
+/* The campaign page's top section (#1643, design D): What happened in the last
+   scenario beside the next one, or the next one alone before the first
+   Start. */
+.page-top {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.8rem;
+    width: 100%; max-width: 60rem;
+}
+.what-happened, .next-box {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0.8rem 1rem;
+}
+.next-box { border-color: var(--accent); background: var(--prompt-bg); }
+.box-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
+.last-scenario { margin: 0.2rem 0; color: var(--accent); font-size: 1.02rem; }
+.what-happened ul { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
 
-/* Campaign page seating: a numbered position per investigator in clockwise
-   order, the ★ on the lead. */
+/* The campaign page's next scenario, above Start. */
+.next-scenario { margin: 0 0 0.5rem; font-size: 1.2rem; font-weight: bold; }
+
+/* Campaign page seating: a row per investigator in clockwise order, with
+   their portrait, the ★ on the lead, and their trauma and fate. */
 .seating {
-    display: flex; gap: 0.75rem; list-style: none; margin: 0; padding: 0;
-    width: 100%; max-width: 60rem; justify-content: center;
+    display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0; padding: 0;
+    width: 100%; max-width: 60rem;
 }
 .seating-position {
-    display: flex; align-items: center; gap: 0.4rem; min-width: 10rem; min-height: 2rem;
-    background: var(--surface); border: 1px dashed var(--line-strong); border-radius: 6px; padding: 0.4rem 0.6rem;
+    display: flex; align-items: center; gap: 0.6rem; min-height: 2rem;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0.5rem 0.6rem;
 }
+.position-portrait { --marker-n: 3.5; display: flex; }
+.position-trauma { font-size: 0.85rem; }
+.position-fate { font-size: 0.85rem; color: var(--weakness); }
 .position-number { font-weight: bold; opacity: 0.6; }
 .seating-position.lead { border: 1px solid var(--accent); }
 .lead-star { color: var(--gold); margin-left: auto; }

@@ -3,20 +3,26 @@
 //!
 //! The lobby's header, with only Delete in the ⋯ menu, for the creator; below
 //! it the banner, on the opening that made this account a member; then the
-//! next scenario with Start, or the line naming whom the page waits on; then
-//! the investigators in seating order, each with their holder, the lead's ★,
-//! and for the creator the controls that order the seating and choose the
-//! lead.
+//! top section, design D of the prototype (#1643): What happened in the last
+//! scenario, from its first finish on, beside the next scenario with Start, or
+//! the line naming whom the page waits on; then the investigators in seating
+//! order, each with their portrait, holder, the lead's ★, trauma and fate, and
+//! for the creator the controls that order the seating and choose the lead.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
 
 use card_dsl::card_data::CardCode;
+use game_core::card_registry::CardRegistry;
+use game_core::scenario::ScenarioEnding;
+use game_core::state::{AdjustmentSource, ExperienceLine, InvestigatorFate};
 use leptos::prelude::*;
 use protocol::lobby::Direction;
 use protocol::permission::{self, CampaignPageCommand, Command, Refused};
+use protocol::scenario_result::WhatHappened;
 use protocol::ClientMessage;
 
+use crate::card_image::{CardImage, Frame};
 use crate::lobby::{CampaignHeader, JoinedBanner, Offer};
 use crate::more_menu::MenuEntry;
 use crate::store::{self, ClientState, Screen, Store};
@@ -44,7 +50,12 @@ pub fn CampaignPageScreen() -> impl IntoView {
                     >
                         <PageHeader/>
                         <PageJoinedBanner/>
-                        <NextScenario/>
+                        <div class="page-top">
+                            <LastScenario/>
+                            <div class="next-box">
+                                <NextScenario/>
+                            </div>
+                        </div>
                         <Seating/>
                     </div>
                 </section>
@@ -115,6 +126,122 @@ fn offer(s: &ClientState, command: CampaignPageCommand<'_>) -> Offer {
             _ => None,
         },
     )
+}
+
+/// What happened in the scenario the campaign finished last: its name and
+/// ending, then a line for each note it recorded, and for each investigator
+/// the trauma they took, the experience they earned with what it was counted
+/// from, and whether they were killed or driven insane. Nothing before the
+/// first Start.
+#[component]
+fn LastScenario() -> impl IntoView {
+    let store = store::use_store();
+    let cards = registry::use_cards();
+    let shown = Memo::new(move |_| {
+        store.with(|s| {
+            let happened = s.campaign_page.as_ref()?.what_happened.as_ref()?;
+            let title = format!(
+                "{}: {}",
+                names::scenario_name(&happened.scenario),
+                ending_words(happened.ending)
+            );
+            Some((title, what_happened_lines(cards, happened)))
+        })
+    });
+
+    move || {
+        shown.get().map(|(title, lines)| {
+            view! {
+                <div class="what-happened">
+                    <div class="box-label">"Last scenario"</div>
+                    <h3 class="last-scenario">{title}</h3>
+                    <ul>{lines.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}</ul>
+                </div>
+            }
+        })
+    }
+}
+
+/// How a scenario ended, as the campaign guide titles it.
+fn ending_words(ending: ScenarioEnding) -> String {
+    match ending {
+        ScenarioEnding::Resolution(resolution) => resolution.to_string(),
+        ScenarioEnding::NoResolution => "No resolution reached".to_string(),
+    }
+}
+
+/// The lines of `happened`, in order: its notes, then each investigator's
+/// trauma, experience and fate, leaving out what didn't happen.
+fn what_happened_lines(cards: &CardRegistry, happened: &WhatHappened) -> Vec<String> {
+    let notes = happened
+        .notes
+        .iter()
+        .map(|note| format!("Campaign log: {}.", note.as_str()));
+    let investigators = happened.investigators.iter().flat_map(|to| {
+        let name = names::card_name(cards, &to.investigator);
+        let trauma = trauma_words(to.physical_trauma, to.mental_trauma)
+            .map(|trauma| format!("{name}: {trauma}."));
+        let experience = to.experience.as_ref().map(|earned| {
+            let lines: Vec<String> = earned
+                .lines
+                .iter()
+                .map(|line| experience_line_words(cards, line))
+                .collect();
+            if lines.is_empty() {
+                format!("{name} earns {} experience.", earned.total)
+            } else {
+                format!(
+                    "{name} earns {} experience: {}.",
+                    earned.total,
+                    lines.join(", ")
+                )
+            }
+        });
+        let fate = fate_words(to.fate).map(|fate| format!("{name} was {}.", fate.to_lowercase()));
+        [trauma, experience, fate].into_iter().flatten()
+    });
+    notes.chain(investigators).collect()
+}
+
+/// One thing experience was counted from: a victory card and its value, the
+/// resolution's bonus or penalty, or a card's adjustment.
+fn experience_line_words(cards: &CardRegistry, line: &ExperienceLine) -> String {
+    match line {
+        ExperienceLine::VictoryCard { code, victory } => {
+            format!("{} {victory}", names::card_name(cards, code))
+        }
+        ExperienceLine::Adjustment {
+            source: AdjustmentSource::Resolution,
+            amount,
+        } if *amount < 0 => format!("penalty {}", amount.unsigned_abs()),
+        ExperienceLine::Adjustment {
+            source: AdjustmentSource::Resolution,
+            amount,
+        } => format!("bonus {amount}"),
+        ExperienceLine::Adjustment {
+            source: AdjustmentSource::Card(code),
+            amount,
+        } => format!("{} {amount}", names::card_name(cards, code)),
+    }
+}
+
+/// "1 physical and 2 mental trauma", or `None` for none.
+fn trauma_words(physical: u8, mental: u8) -> Option<String> {
+    match (physical, mental) {
+        (0, 0) => None,
+        (physical, 0) => Some(format!("{physical} physical trauma")),
+        (0, mental) => Some(format!("{mental} mental trauma")),
+        (physical, mental) => Some(format!("{physical} physical and {mental} mental trauma")),
+    }
+}
+
+/// "Killed" or "Driven insane", or `None` for an investigator still alive.
+fn fate_words(fate: InvestigatorFate) -> Option<&'static str> {
+    match fate {
+        InvestigatorFate::Alive => None,
+        InvestigatorFate::Killed => Some("Killed"),
+        InvestigatorFate::Insane => Some("Driven insane"),
+    }
 }
 
 /// What the page says of the next scenario to this account.
@@ -199,8 +326,22 @@ fn Seating() -> impl IntoView {
     }
 }
 
-/// One position of the seating, from 0: the investigator sitting there, named
-/// with their holder, and the ★ if they lead. The creator also gets the
+/// What a position of the seating shows of the investigator sitting there.
+#[derive(Clone, PartialEq)]
+struct Seated {
+    investigator: CardCode,
+    /// Their name and their holder's.
+    text: String,
+    leads: bool,
+    /// Their trauma, or `None` for none.
+    trauma: Option<String>,
+    /// Killed or driven insane, or `None` while alive.
+    fate: Option<&'static str>,
+}
+
+/// One position of the seating, from 0: the investigator sitting there, with
+/// their portrait, named with their holder, the ★ if they lead, and their
+/// trauma and fate where they have any. The creator also gets the
 /// [`SeatingControls`].
 #[component]
 fn SeatingPosition(position: usize) -> impl IntoView {
@@ -217,18 +358,43 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                     .member_name(seated.holder)
                     .unwrap_or_default()
             );
-            Some((text, page.lead == seated.investigator))
+            let record = page.records.get(&seated.investigator);
+            Some(Seated {
+                investigator: seated.investigator.clone(),
+                text,
+                leads: page.lead == seated.investigator,
+                trauma: record.and_then(|r| trauma_words(r.physical_trauma, r.mental_trauma)),
+                fate: record.and_then(|r| fate_words(r.fate)),
+            })
         })
     });
-    let leads = move || seated.with(|seated| seated.as_ref().is_some_and(|(_, lead)| *lead));
+    let leads = move || seated.with(|seated| seated.as_ref().is_some_and(|seated| seated.leads));
+    let portrait = Memo::new(move |_| seated.with(|s| s.as_ref().map(|s| s.investigator.clone())));
 
     view! {
         <li class="seating-position" class:lead=leads>
+            <span class="position-portrait">
+                {move || {
+                    portrait
+                        .get()
+                        .map(|code| CardImage::front(&code).view(Frame::Marker, ()))
+                }}
+            </span>
             <span class="position-number">{position + 1}</span>
             <span class="position-pick">
-                {move || seated.get().map(|(text, _)| text).unwrap_or_default()}
+                {move || seated.with(|s| s.as_ref().map(|s| s.text.clone()).unwrap_or_default())}
             </span>
             {move || leads().then(|| view! { <span class="lead-star">"★"</span> })}
+            {move || {
+                seated
+                    .with(|s| s.as_ref().and_then(|s| s.trauma.clone()))
+                    .map(|trauma| view! { <span class="position-trauma">{trauma}</span> })
+            }}
+            {move || {
+                seated
+                    .with(|s| s.as_ref().and_then(|s| s.fate))
+                    .map(|fate| view! { <span class="position-fate">{fate}</span> })
+            }}
             <SeatingControls position=position/>
         </li>
     }

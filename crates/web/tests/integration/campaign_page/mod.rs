@@ -10,6 +10,7 @@ mod connection;
 mod header;
 mod seating;
 mod start;
+mod what_happened;
 
 use leptos::task;
 use protocol::campaign_page::CampaignPageView;
