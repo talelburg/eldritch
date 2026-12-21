@@ -108,7 +108,9 @@ async fn the_creator_may_hand_over_every_investigator() {
 #[wasm_bindgen_test]
 async fn an_investigator_whose_holder_left_says_so_and_the_creator_hands_them_on() {
     let mut view = tals_page_with(&PICKS);
-    view.membership.members.retain(|member| member.account != SAM);
+    view.membership
+        .members
+        .retain(|member| member.account != SAM);
     let handle = mount_page(view, YOU, false).await;
 
     assert_eq!(

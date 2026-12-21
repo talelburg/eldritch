@@ -530,51 +530,25 @@ async fn handle_client_message(
                 .await
                 .err()
                 .map(page_refused),
-            Ok(ClientMessage::SitOut { investigator }) => room
-                .change_page(account, |page| page.sit_out(account, &investigator))
-                .await
-                .err()
-                .map(page_refused),
-            Ok(ClientMessage::ReturnToPlay { investigator }) => room
-                .change_page(account, |page| page.return_to_play(account, &investigator))
-                .await
-                .err()
-                .map(page_refused),
             Ok(ClientMessage::AddInvestigator { pasted }) => room
                 .add_investigator(&state.arkham_build, account, &pasted)
                 .await
                 .err()
                 .map(page_refused),
-            Ok(ClientMessage::RemoveInvestigator { investigator }) => room
-                .change_page(account, |page| {
-                    page.remove_investigator(account, &investigator)
-                })
-                .await
-                .err()
-                .map(page_refused),
-            Ok(ClientMessage::HandOver { investigator, to }) => room
-                .change_page(account, |page| page.hand_over(account, &investigator, to))
-                .await
-                .err()
-                .map(page_refused),
-            Ok(ClientMessage::HandOverCreator { to }) => room
-                .change_page(account, |page| page.hand_over_creator(account, to))
+            Ok(
+                message @ (ClientMessage::SitOut { .. }
+                | ClientMessage::ReturnToPlay { .. }
+                | ClientMessage::RemoveInvestigator { .. }
+                | ClientMessage::HandOver { .. }
+                | ClientMessage::HandOverCreator { .. }
+                | ClientMessage::LeaveCampaign
+                | ClientMessage::RemoveMember { .. }),
+            ) => change_who_plays(room, account, message)
                 .await
                 .err()
                 .map(page_refused),
             // Accepted, the departing account's own connections close, this
             // one among them, through the room's `Departed`.
-            Ok(ClientMessage::LeaveCampaign) => room
-                .depart_page(account, account, |page| page.leave(account))
-                .await
-                .err()
-                .map(page_refused),
-            Ok(ClientMessage::RemoveMember { member }) => room
-                .depart_page(account, member, |page| page.remove_member(account, member))
-                .await
-                .err()
-                .map(page_refused),
-            // As `LeaveCampaign` above.
             Ok(ClientMessage::Leave) => room
                 .depart(account, account, |lobby| lobby.leave(account))
                 .await
@@ -593,6 +567,57 @@ async fn handle_client_message(
         // WebSocket-level ping/pong and binary frames are not part of the
         // protocol; ignore them. They still reset the silence deadline.
         _ => None,
+    }
+}
+
+/// Apply the campaign page command `message`, from a connection signed in as
+/// `account`, that changes who plays, who holds an investigator, or who is a
+/// member or the creator: each its [`CampaignPage`] function of the same
+/// name. Accepted, a departing account's own connections close, the sender's
+/// among them if it left, through the room's `Departed`.
+///
+/// [`CampaignPage`]: protocol::campaign_page::CampaignPage
+///
+/// # Errors
+///
+/// As [`CampaignRoom::change_page`].
+async fn change_who_plays(
+    room: &CampaignRoom,
+    account: AccountId,
+    message: ClientMessage,
+) -> Result<(), CampaignPageRefusal> {
+    match message {
+        ClientMessage::SitOut { investigator } => {
+            room.change_page(account, |page| page.sit_out(account, &investigator))
+                .await
+        }
+        ClientMessage::ReturnToPlay { investigator } => {
+            room.change_page(account, |page| page.return_to_play(account, &investigator))
+                .await
+        }
+        ClientMessage::RemoveInvestigator { investigator } => {
+            room.change_page(account, |page| {
+                page.remove_investigator(account, &investigator)
+            })
+            .await
+        }
+        ClientMessage::HandOver { investigator, to } => {
+            room.change_page(account, |page| page.hand_over(account, &investigator, to))
+                .await
+        }
+        ClientMessage::HandOverCreator { to } => {
+            room.change_page(account, |page| page.hand_over_creator(account, to))
+                .await
+        }
+        ClientMessage::LeaveCampaign => {
+            room.depart_page(account, account, |page| page.leave(account))
+                .await
+        }
+        ClientMessage::RemoveMember { member } => {
+            room.depart_page(account, member, |page| page.remove_member(account, member))
+                .await
+        }
+        other => unreachable!("change_who_plays: {other:?} changes nobody"),
     }
 }
 

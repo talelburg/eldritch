@@ -375,10 +375,7 @@ impl CampaignPage {
         investigator: &CardCode,
         to: AccountId,
     ) -> Result<(), CampaignPageRefusal> {
-        self.allow(
-            account,
-            CampaignPageCommand::HandOver { investigator, to },
-        )?;
+        self.allow(account, CampaignPageCommand::HandOver { investigator, to })?;
         if let Some(seated) = self.investigator_mut(investigator) {
             seated.holder = to;
             seated.ready = false;

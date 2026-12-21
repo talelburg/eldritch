@@ -595,9 +595,12 @@ fn campaign_page(
             holder_or_creator(seated)?;
             unused(seated)
         }
-        CampaignPageCommand::HandOver { investigator, to } => {
-            hand_over(membership, account, &investigators[position(investigator)?], to)
-        }
+        CampaignPageCommand::HandOver { investigator, to } => hand_over(
+            membership,
+            account,
+            &investigators[position(investigator)?],
+            to,
+        ),
         CampaignPageCommand::Leave
         | CampaignPageCommand::RemoveMember(_)
         | CampaignPageCommand::HandOverCreator(_) => members(membership, account, command),

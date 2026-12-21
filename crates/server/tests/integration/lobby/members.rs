@@ -200,7 +200,9 @@ async fn the_creator_stays_until_they_hand_the_role_on_and_then_the_new_creator_
     );
     common::send(
         &mut members.tal_ws,
-        &ClientMessage::RemoveMember { member: members.tal },
+        &ClientMessage::RemoveMember {
+            member: members.tal,
+        },
     )
     .await;
     assert_eq!(
@@ -225,7 +227,10 @@ async fn the_creator_stays_until_they_hand_the_role_on_and_then_the_new_creator_
     let (_, assigned) = recv_hello(&mut members.sam_ws).await;
     let _ = recv_hello(&mut members.tal_ws).await;
     assert_eq!(
-        assigned.iter().map(|(_, holder)| holder).collect::<Vec<_>>(),
+        assigned
+            .iter()
+            .map(|(_, holder)| holder)
+            .collect::<Vec<_>>(),
         [members.tal, members.sam],
         "Roland and Daisy seated, each held as before"
     );
@@ -250,7 +255,10 @@ async fn hand_over_the_role_to_sam(members: &mut TwoMembers) {
 async fn the_new_creator_stays_creator_across_a_restart_and_may_delete_the_campaign() {
     let mut members = scenario_result::begun_of(&FINISHING_CAMPAIGN).await;
     hand_over_the_role_to_sam(&mut members).await;
-    assert_eq!(after_a_restart(&members).await.membership.creator, members.sam);
+    assert_eq!(
+        after_a_restart(&members).await.membership.creator,
+        members.sam
+    );
 
     assert_eq!(
         delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await,
