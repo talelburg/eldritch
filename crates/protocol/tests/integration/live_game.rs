@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl;
-use cards::impls::evidence;
+use cards::impls::{cover_up, evidence};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
@@ -20,7 +20,7 @@ use game_core::state::{
     SkillKind,
 };
 use game_core::test_support::{
-    self, enemy, location, seat, MockRegistry, TestSession, TEST_REGISTRIES,
+    self, enemy, location, seat, BoardLookup as _, MockRegistry, TestSession, TEST_REGISTRIES,
 };
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
@@ -955,4 +955,173 @@ fn a_game_that_played_one_of_two_copies_in_hand_replays() {
     let replayed = before.replay(&answer, draws).expect("the answer replays");
 
     assert_same_game(&replayed, &played);
+}
+
+// Reporting a finish: a **finished game**'s ending is set and its outcome is
+// done (GLOSSARY), and the commit of the one answer that makes it so says so.
+
+/// Investigator 1's turn on a board whose only act is terminal, so advancing it
+/// reaches Resolution 1, with a Cover Up 01007 holding 3 clues in their threat
+/// area, as a live game with [`INV`] held by [`HOLDER`]. The server's default,
+/// interactive acknowledges, is on, so the ending doesn't resolve in the answer
+/// that reaches it: the act's reverse waits on an acknowledge, and then so does
+/// the Cover Up's *"Forced – When the game ends, if there are 1 or more clues on
+/// Cover Up, you suffer 1 mental trauma."*
+fn reaching_resolution_one() -> LiveGame {
+    let registries = cards::TEST_REGISTRIES;
+    let session = GameStateBuilder::new()
+        .with_registries(registries)
+        // 1 clue meets the act's clue threshold.
+        .with_seat(
+            seat(1)
+                .clues(1)
+                .threat_area([(cover_up::CODE, test_support::clues(3))]),
+        )
+        .open_turn(INV)
+        .with_act_deck([test_support::act(test_support::terminal_code(1), 1)])
+        .with_interactive_acknowledge(true)
+        .session();
+    let outcome = test_support::awaiting_request(session.prompt().clone());
+    LiveGame::new(
+        session.state().clone(),
+        outcome,
+        start_log(),
+        LogPosition(0),
+        holder_holds_inv(),
+        Membership::new(HOLDER, Vec::new()),
+        registries,
+    )
+}
+
+/// [`HOLDER`]'s answer picking the option `live`'s prompt anchors on `target`.
+fn pick_at(live: &LiveGame, target: &OptionTarget) -> PlayerAction {
+    let option = common::prompt_request(live)
+        .options
+        .iter()
+        .find(|option| option.target.as_ref() == Some(target))
+        .unwrap_or_else(|| panic!("the prompt offers nothing on {target:?}"))
+        .id;
+    PlayerAction::ResolveInput {
+        investigator: INV,
+        response: InputResponse::PickSingle(option),
+    }
+}
+
+/// [`HOLDER`]'s answer advancing the act from the turn menu.
+fn advance_the_act(live: &LiveGame) -> PlayerAction {
+    PlayerAction::ResolveInput {
+        investigator: INV,
+        response: InputResponse::PickSingle(common::turn_option(
+            live.state(),
+            cards::TEST_REGISTRIES.cards,
+            &TurnAction::AdvanceAct { investigator: INV },
+        )),
+    }
+}
+
+/// Submit and commit `action` as [`HOLDER`], and hand back what the commit
+/// reported finished, if anything.
+fn answer(live: &mut LiveGame, action: PlayerAction) -> Option<ScenarioEnding> {
+    let accepted = live
+        .submit(HOLDER, live.prompt(), action)
+        .expect("the engine accepts it");
+    let at_submit = accepted.finished();
+    let committed = live.commit(accepted);
+    assert_eq!(
+        committed.finished(),
+        at_submit,
+        "the commit reports what the accepted answer did"
+    );
+    committed.finished()
+}
+
+/// [`reaching_resolution_one`]'s game once the act has advanced and its
+/// reverse's acknowledge is answered: the ending is latched, and the Cover Up's
+/// acknowledge waits.
+fn resolving_its_ending() -> LiveGame {
+    let mut live = reaching_resolution_one();
+    let advance = advance_the_act(&live);
+    assert_eq!(answer(&mut live, advance), None);
+    let acknowledge = pick_at(&live, &OptionTarget::Act);
+    assert_eq!(
+        answer(&mut live, acknowledge),
+        None,
+        "an ending still resolving is not a finish"
+    );
+    assert_eq!(
+        live.state().ending,
+        Some(ScenarioEnding::Resolution(ResolutionId::new(1))),
+        "the ending is latched"
+    );
+    live
+}
+
+#[test]
+fn an_answer_that_leaves_the_game_being_played_reports_no_finish() {
+    let mut live = at_turn_menu();
+    let take = take_a_resource(live.state());
+
+    assert_eq!(answer(&mut live, take), None);
+}
+
+#[test]
+fn an_answer_that_leaves_the_ending_still_resolving_reports_no_finish() {
+    let live = resolving_its_ending();
+
+    assert!(live.prompt_waiting(), "the Cover Up's acknowledge waits");
+    assert_eq!(live.finished(), None);
+}
+
+#[test]
+fn the_answer_that_finishes_resolving_the_ending_reports_the_finish() {
+    let mut live = resolving_its_ending();
+    let acknowledge = pick_at(&live, &live.state().card(INV, cover_up::CODE));
+
+    let finished = answer(&mut live, acknowledge);
+
+    let resolution_one = Some(ScenarioEnding::Resolution(ResolutionId::new(1)));
+    assert_eq!(finished, resolution_one);
+    assert_eq!(live.finished(), resolution_one, "the game is finished");
+    assert_eq!(
+        live.summary_for(HOLDER).finished,
+        resolution_one,
+        "\"Your campaigns\" reads the same finish"
+    );
+}
+
+#[test]
+fn a_refused_answer_reports_nothing_and_the_finish_is_reported_once() {
+    let mut live = resolving_its_ending();
+    let acknowledge = pick_at(&live, &live.state().card(INV, cover_up::CODE));
+
+    let refused = live.submit(VIEWER, live.prompt(), acknowledge.clone());
+    assert_eq!(refused.err(), Some(Refused::NotYours));
+    assert_eq!(live.finished(), None, "a refused answer changes nothing");
+
+    assert!(answer(&mut live, acknowledge.clone()).is_some());
+    let again = live.submit(HOLDER, live.prompt(), acknowledge);
+    assert!(
+        again.is_err(),
+        "a finished game accepts no answer, so it can't finish twice: {again:?}"
+    );
+}
+
+/// A reload replays the finishing answer into the same finished game, and
+/// [`LiveGame::replay`] hands back only the game: nothing reports the finish
+/// a second time.
+#[test]
+fn replaying_the_finishing_answer_reaches_the_finished_game_without_reporting_it() {
+    let before = resolving_its_ending();
+    let mut played = before.clone();
+    let acknowledge = pick_at(&played, &played.state().card(INV, cover_up::CODE));
+    let accepted = played
+        .submit(HOLDER, played.prompt(), acknowledge)
+        .expect("the engine accepts it");
+    let (logged, draws) = (accepted.answer().clone(), accepted.draws());
+    let _ = played.commit(accepted);
+
+    let replayed = before.replay(&logged, draws).expect("the answer replays");
+
+    assert_same_game(&replayed, &played);
+    assert!(replayed.finished().is_some());
 }
