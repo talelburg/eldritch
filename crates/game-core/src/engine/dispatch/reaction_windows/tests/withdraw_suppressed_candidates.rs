@@ -1,7 +1,6 @@
 use super::*;
 use crate::state::{
-    CardInstanceId, EmitEventFrame, EmitStep, GameStateBuilder, LocationId, TimingPointFrame,
-    TimingSub,
+    CardInstanceId, EmitStep, GameStateBuilder, LocationId, TimingPointFrame, TimingSub,
 };
 use crate::test_support::{self, TEST_REGISTRIES};
 
@@ -108,7 +107,7 @@ fn a_prevented_condition_empties_its_when_cell_window() {
 }
 
 /// No flag, no suppression — the ordinary window is left entirely alone
-/// (its own re-scan withdrawal is `withdraw_lapsed_candidates`' job).
+/// (its own re-scan withdrawal is `revalidate_candidates`' job).
 #[test]
 fn an_unprevented_condition_withdraws_nothing() {
     let mut state = state_with_window(EventTiming::When, false);

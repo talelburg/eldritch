@@ -26,9 +26,9 @@ use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId
 use crate::engine::{abilities_in_effect, ability_source, Cx};
 use crate::event::{Event, LapseReason};
 use crate::state::{
-    CandidateSource, Continuation, FastWindowFrame, FastWindowKind, GameState, InvestigatorId,
-    InvestigatorTurnFrame, PhaseStep, PlayFromHandFrame, ResolutionCandidate, RoundPosition,
-    TimingMode, TimingPointWindowFrame, Verdict,
+    CandidateSource, Continuation, EmitEventFrame, FastWindowFrame, FastWindowKind, GameState,
+    InvestigatorId, InvestigatorTurnFrame, PhaseStep, PlayFromHandFrame, ResolutionCandidate,
+    RoundPosition, TimingMode, TimingPointWindowFrame, Verdict,
 };
 
 /// Push a reaction window frame for `candidates` at `bucket`. The shared push
@@ -65,11 +65,11 @@ fn push_reaction_window(
 /// This is also the one path where re-validation is provably a no-op — the caller
 /// scanned this cell moments ago and nothing between then and here mutates what
 /// the scan reads — so it carries the debug-only tripwire for the re-scan. A
-/// withdrawal *here* means [`trigger_scan::collect_reactions`] disagrees with itself over
+/// withdrawal or an addition *here* means [`trigger_scan::collect_reactions`] disagrees with itself over
 /// unchanged state, which is a bug in the scan, not in the re-check. The other
 /// prompt site can't assert this: its window was queued an emit ago, and the
-/// forced abilities that resolved in between are entitled to have withdrawn
-/// something.
+/// forced abilities that resolved in between are entitled to have changed the
+/// list.
 pub(super) fn open_reaction_run(
     cx: &mut Cx,
     event: &TimingEvent,
@@ -83,12 +83,12 @@ pub(super) fn open_reaction_run(
     push_reaction_window(cx, event, bucket, candidates);
     #[cfg(debug_assertions)]
     {
-        let withdrawn = withdraw_lapsed_candidates(cx);
+        let changes = revalidate_candidates(cx);
         assert_eq!(
-            withdrawn, 0,
-            "open_reaction_run: re-validating the cell the caller just scanned withdrew \
-             {withdrawn} candidate(s) — the reaction scan is not idempotent over unchanged \
-             state (#568)",
+            changes,
+            Revalidation::default(),
+            "open_reaction_run: re-validating the cell the caller just scanned changed its \
+             candidates — the reaction scan is not idempotent over unchanged state",
         );
     }
     open_queued_reaction_window(cx)
@@ -104,7 +104,7 @@ pub(super) fn open_reaction_run(
 ///
 /// `bucket` is the cell the caller collected at. The frame is the same variant a
 /// reaction window uses, so every one records its cell, and both read it back
-/// to re-validate before each prompt (see [`withdraw_lapsed_candidates`]).
+/// to re-validate before each prompt (see [`revalidate_candidates`]).
 pub(super) fn open_forced_resolution(
     cx: &mut Cx,
     event: &TimingEvent,
@@ -219,10 +219,19 @@ fn build_resolution_options(
         .collect()
 }
 
+/// What one [`revalidate_candidates`] changed, which only [`open_reaction_run`]
+/// reads, as a debug-only tripwire.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Revalidation {
+    withdrawn: usize,
+    added: usize,
+}
+
 /// Re-run the scan behind the open reaction window or forced run on top of the
-/// stack and withdraw every candidate it no longer produces, emitting an
-/// [`Event::ReactionOptionLapsed`] for each. Called at both prompt
-/// sites, so the option list a player sees is never older than the board.
+/// stack and bring its candidates up to date: withdraw every one the scan no
+/// longer produces, emitting an [`Event::ReactionOptionLapsed`] for each, then
+/// add every play it newly produces ([`admits_new_plays`]). Called at both
+/// prompt sites, so the option list a player sees is never older than the board.
 ///
 /// # Why an offered option can stop being legal
 ///
@@ -248,14 +257,24 @@ fn build_resolution_options(
 /// The scan that filled the frame — [`trigger_scan::collect_reactions`] for a
 /// reaction window, [`trigger_scan::collect_forced`] for a forced run
 /// ([`rescan`]) — *is* the definition of "may be offered here". Re-running it
-/// and intersecting cannot drift from the gates the first scan applied, and
-/// inherits any gate added later for free. The intersection
+/// cannot drift from the gates the first scan applied, and inherits any gate
+/// added later for free. Matching the stored candidates against the fresh ones
 ///
 /// - **keeps multiplicity** — two copies of a card in hand are two candidates,
-///   and one leaving hand withdraws exactly one of them;
-/// - **never adds** — a card that entered play *during* the window was not in
-///   play when the triggering condition occurred, so a fresh scan naming it is
-///   not an invitation to offer it.
+///   and one leaving hand withdraws exactly one of them, as one drawn adds
+///   exactly one;
+/// - **adds plays** — a Fast event in hand, or on top of a discard pile its
+///   owner may play from, joins the window once it can be played. Rabbit's Foot
+///   01075's ruling (<https://arkhamdb.com/card/01075>): *"If you use this to
+///   draw a card with the same triggering condition (e.g. "Look what I
+///   found!"), you can play that card during the same reaction window."* Being
+///   playable is the test, not having been drawn:
+///   `Appendix_I_Initiation_Sequence.md` has the player *"determine if the card
+///   can be played, or if the ability can be initiated, at this time."* So a
+///   window with no candidate left is still scanned;
+/// - **never adds an ability in play** — a card that entered play *during* the
+///   window was not in play when the triggering condition occurred, so a fresh
+///   scan naming it is not an invitation to offer it.
 ///
 /// # A forced run is re-checked the same way
 ///
@@ -268,8 +287,8 @@ fn build_resolution_options(
 /// >   game state is mandatory each time its specified timing point is met.
 ///
 /// Mandatory, then, only while it can still change the game state — so the
-/// run re-scans its cell with the forced collector before each prompt, exactly
-/// as a reaction window does.
+/// run re-scans its cell with the forced collector before each prompt, as a
+/// reaction window does, but only to withdraw.
 ///
 /// **A lapsed forced ability is withdrawn and logged, not silently skipped.**
 /// It was offered in an earlier prompt, so its disappearance is
@@ -281,13 +300,10 @@ fn build_resolution_options(
 ///
 /// A [`FastWindow`](Continuation::FastWindow) is skipped: it has no reaction
 /// candidates by construction ([`open_fast_window`] pushes an empty list) and no
-/// timing cell to re-scan.
-///
-/// Returns how many candidates were withdrawn, which only [`open_reaction_run`]
-/// reads (as a debug-only tripwire).
-fn withdraw_lapsed_candidates(cx: &mut Cx) -> usize {
+/// timing cell to re-scan, and it lists its plays fresh at each prompt.
+fn revalidate_candidates(cx: &mut Cx) -> Revalidation {
     let Some((event, bucket, mode)) = open_window_cell(cx.state) else {
-        return 0;
+        return Revalidation::default();
     };
     let (event, bucket, mode) = (event.clone(), bucket, mode.clone());
     refresh_provisional_verdict(cx, &event, bucket);
@@ -298,25 +314,24 @@ fn withdraw_lapsed_candidates(cx: &mut Cx) -> usize {
         .and_then(Continuation::pending_candidates)
         .cloned()
         .unwrap_or_default();
-    if stored.is_empty() {
-        return 0;
+    let adds = admits_new_plays(cx, bucket, &mode);
+    if stored.is_empty() && !adds {
+        return Revalidation::default();
     }
 
     let mut fresh = rescan(cx.state, cx.cards, &event, bucket, &mode);
-    let mut kept: Vec<ResolutionCandidate> = Vec::with_capacity(stored.len());
+    let mut candidates: Vec<ResolutionCandidate> = Vec::with_capacity(stored.len());
     let mut lapsed: Vec<ResolutionCandidate> = Vec::new();
     for candidate in stored {
         // Consume the match rather than just testing membership, so N stored
-        // copies survive only as long as N fresh ones do.
+        // copies survive only as long as N fresh ones do, and what is left of
+        // `fresh` is what the window doesn't hold.
         if let Some(pos) = fresh.iter().position(|f| *f == candidate) {
             fresh.remove(pos);
-            kept.push(candidate);
+            candidates.push(candidate);
         } else {
             lapsed.push(candidate);
         }
-    }
-    if lapsed.is_empty() {
-        return 0;
     }
     for candidate in &lapsed {
         cx.events.push(Event::ReactionOptionLapsed {
@@ -325,11 +340,45 @@ fn withdraw_lapsed_candidates(cx: &mut Cx) -> usize {
             reason: lapse_reason(cx.state, cx.cards, candidate, &mode),
         });
     }
+    let kept = candidates.len();
+    if adds {
+        candidates.extend(fresh.into_iter().filter(|c| c.source.is_play()));
+    }
+    let changes = Revalidation {
+        withdrawn: lapsed.len(),
+        added: candidates.len() - kept,
+    };
     cx.state
         .continuations
         .top_mut::<TimingPointWindowFrame>()
-        .candidates = kept;
-    lapsed.len()
+        .candidates = candidates;
+    changes
+}
+
+/// Whether a re-scan of the window on top may add plays to it. It may not in:
+///
+/// - **a forced run**, where a candidate in hand is a forced ability firing
+///   from there (Dark Memory 01013), not a play;
+/// - **a window whose condition was prevented**, whose options
+///   [`withdraw_suppressed_candidates`] has just withdrawn and a fresh scan
+///   would still find;
+/// - **a skill test's `when` cell once the verdict is not the one announced**.
+///   The re-scan asks about the verdict as it [now
+///   stands](condition_as_it_now_stands), and the plays that answer it wait for
+///   the sequence that announces it. The announced verdict is read from the
+///   condition's own [`EmitEventFrame`], since a forced ability can have flipped
+///   it before the window opened.
+fn admits_new_plays(cx: &Cx, bucket: EventTiming, mode: &TimingMode) -> bool {
+    if *mode == TimingMode::Forced || coordinator::condition_is_prevented(cx) {
+        return false;
+    }
+    cx.state
+        .continuations
+        .topmost_of::<EmitEventFrame>()
+        .is_some_and(|condition| {
+            condition_as_it_now_stands(cx.state, cx.cards, &condition.event, bucket)
+                == condition.event
+        })
 }
 
 /// Keep a skill test's stored verdict live while its `when` cell is open: a
@@ -358,7 +407,7 @@ fn refresh_provisional_verdict(cx: &mut Cx, event: &TimingEvent, bucket: EventTi
 /// Withdraw **every** remaining candidate from an open `when`-cell window whose
 /// triggering condition has just been prevented from resolving.
 ///
-/// Unlike [`withdraw_lapsed_candidates`], this is not a re-scan: the withdrawn
+/// Unlike [`revalidate_candidates`], this is not a re-scan: the withdrawn
 /// options are still perfectly initiable, and would still be found by a fresh
 /// scan. What has gone is the condition they reference. The rule and its
 /// citations are on
@@ -471,8 +520,8 @@ fn rescan(
 /// — *"Each eligible ability that triggers in reference to a specified timing
 /// point may be used once each time that timing point occurs."* While the test
 /// still fails, both stay offered. An ability matching either verdict is
-/// unaffected, and the intersection in [`withdraw_lapsed_candidates`] never
-/// adds the other verdict's abilities: those wait for the fresh sequence.
+/// unaffected, and an open window never adds the other verdict's plays
+/// ([`admits_new_plays`]): those wait for the fresh sequence.
 pub(super) fn condition_as_it_now_stands(
     state: &GameState,
     cards: &CardRegistry,
@@ -493,7 +542,7 @@ pub(super) fn condition_as_it_now_stands(
 
 /// Why a withdrawn candidate lapsed, for the client log ([`LapseReason`]).
 /// The withdrawal has already been decided by the re-scan in
-/// [`withdraw_lapsed_candidates`]; this names the reason.
+/// [`revalidate_candidates`]; this names the reason.
 ///
 /// A source that is gone is [`LapseReason::SourceGone`]. Otherwise the
 /// initiation gate is asked the question the scan asked of this candidate —
@@ -576,7 +625,7 @@ fn candidate_source_present(
 
 /// Whether `candidate` still survives a fresh scan of the open reaction window's
 /// or forced run's own timing cell — the single-candidate form of
-/// [`withdraw_lapsed_candidates`], used as the fire-time gate in
+/// [`revalidate_candidates`], used as the fire-time gate in
 /// [`fire_pending_trigger`].
 ///
 /// Membership, not multiplicity: the question is "may *this* option still be
@@ -603,8 +652,9 @@ pub(crate) fn open_queued_reaction_window(cx: &mut Cx) -> EngineOutcome {
     // window and then the point's *forced* abilities above it, and the `drive`
     // loop resolves those before this window is reached (ADR 0003) — the combat
     // callers additionally park the attack loop beneath it. Anything those steps
-    // changed can have withdrawn an option already in the list.
-    withdraw_lapsed_candidates(cx);
+    // changed can have withdrawn an option already in the list, or made a new
+    // play legal.
+    revalidate_candidates(cx);
     if cx
         .state
         .continuations
@@ -1066,8 +1116,9 @@ fn play_fast_event(
 }
 
 /// Advance the resolution run on **top** of the stack after one of its
-/// candidates resolved: withdraw any sibling the just-resolved candidate made
-/// un-initiable ([`withdraw_lapsed_candidates`]), then close the run
+/// candidates resolved: bring the list up to date ([`revalidate_candidates`]),
+/// withdrawing any sibling the just-resolved candidate made un-initiable and
+/// adding any play it made legal, then close the run
 /// (running its continuation) when none remain, else re-emit the pick prompt.
 /// Called by the `drive` loop's window arm — the
 /// window being driven is always the top frame (the stack-is-resolution-order
@@ -1079,10 +1130,11 @@ pub(super) fn advance_resolution(cx: &mut Cx) -> EngineOutcome {
     // and the window closes into a sequence the coordinator abandons.
     withdraw_suppressed_candidates(cx);
     // Short of that, the candidate may have withdrawn its siblings — spent
-    // the shared wallet, or consumed what they would have acted on. Re-ask
+    // the shared wallet, or consumed what they would have acted on — or made a
+    // new play legal, by drawing it. Re-ask
     // before re-prompting, so the list below is the *current* set of legal
     // initiations rather than the scan's.
-    withdraw_lapsed_candidates(cx);
+    revalidate_candidates(cx);
     let window = cx
         .state
         .continuations

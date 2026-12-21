@@ -13,12 +13,9 @@
 //! *"exhaust Rabbit's Foot"* is the ability's cost, paid as it initiates; an
 //! exhausted Rabbit's Foot cannot pay it, so is not offered.
 //!
-//! # Module gap
-//!
-//! TODO(#1082): the ruling (<https://arkhamdb.com/card/01075>) — *"If you use
-//! this to draw a card with the same triggering condition (e.g. "Look what I
-//! found!"), you can play that card during the same reaction window."* — is
-//! not honoured: a reaction window never adds an option once it is open.
+//! Ruling (<https://arkhamdb.com/card/01075>): *"If you use this to draw a card
+//! with the same triggering condition (e.g. "Look what I found!"), you can play
+//! that card during the same reaction window."* The open window adds it.
 
 use card_dsl::dsl::{
     self, Ability, Cost, EventPattern, EventTiming, InvestigatorTarget, TestOutcome,

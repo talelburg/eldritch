@@ -26,7 +26,7 @@
 use card_dsl::card_data::CardCode;
 use cards::impls::{
     barricade, dark_memory, emergency_cache, guts, heirloom_of_hyperborea, look_what_i_found,
-    wendys_amulet, whats_going_on,
+    rabbits_foot, wendys_amulet, whats_going_on,
 };
 use cards::TEST_REGISTRIES;
 use game_core::action::{Action, InputResponse, PlayerAction};
@@ -379,8 +379,8 @@ fn without_the_amulet_the_discard_pile_offers_nothing() {
     );
 }
 
-/// A shroud-4 Study with 3 clues, intellect 2, 5 resources and an empty hand:
-/// an Investigate fails by 2.
+/// `investigator`'s open turn at a shroud-4 location holding 3 clues, with a
+/// lone `Numeric(0)` in the bag: at intellect 2, an Investigate fails by 2.
 fn failed_investigation_board(investigator: Seat) -> TestSession {
     GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -420,6 +420,72 @@ fn look_what_i_found_on_top_of_the_discard_pile_is_offered_in_its_window() {
         codes(&[look_what_i_found::CODE]),
         "then went to the deck"
     );
+}
+
+/// With an empty deck the played event becomes the deck, so Rabbit's Foot 01075
+/// redraws it, and that same reaction window offers it again.
+#[test]
+fn look_what_i_found_redrawn_with_rabbits_foot_is_played_twice_in_one_window() {
+    let in_hand = OptionTarget::HandCardByCode {
+        investigator: INV,
+        code: look_what_i_found::CODE,
+    };
+    let window = failed_investigation_board(
+        seat(1)
+            .at(HERE)
+            .skill(SkillKind::Intellect, 2)
+            .resources(5)
+            .in_play([wendys_amulet::CODE, rabbits_foot::CODE])
+            .hand([look_what_i_found::CODE]),
+    )
+    .take(&TurnAction::Investigate { investigator: INV })
+    .commit(&[]);
+    let foot = window.state().card(INV, rabbits_foot::CODE);
+
+    let played = window.pick(in_hand.clone());
+    assert_eq!(
+        played.state().investigators[&INV].deck,
+        codes(&[look_what_i_found::CODE]),
+        "the event became the deck",
+    );
+    assert_eq!(played.offered_at(&in_hand), 0, "{:?}", played.prompt());
+
+    let redrawn = played.pick(foot);
+    assert_eq!(redrawn.offered_at(&in_hand), 1, "{:?}", redrawn.prompt());
+
+    let done = redrawn.pick(in_hand);
+    done.assert_at_turn_menu(INV);
+    let inv = &done.state().investigators[&INV];
+    assert_eq!(inv.clues, 3, "2 clues, then the last one");
+    assert_eq!(inv.resources, 1, "5 less two costs of 2");
+}
+
+/// Playing the topmost event uncovers the next, which is then the topmost and
+/// joins the window.
+#[test]
+fn an_event_uncovered_on_the_discard_pile_joins_the_window() {
+    let window = failed_investigation_board(
+        seat(1)
+            .at(HERE)
+            .skill(SkillKind::Intellect, 2)
+            .resources(5)
+            .in_play([wendys_amulet::CODE])
+            .discard([look_what_i_found::CODE, look_what_i_found::CODE]),
+    )
+    .take(&TurnAction::Investigate { investigator: INV })
+    .commit(&[]);
+    let pile = OptionTarget::DiscardPile(INV);
+    assert_eq!(window.offered_at(&pile), 1, "only the topmost");
+
+    let first = window.pick(pile.clone());
+    assert_eq!(first.offered_at(&pile), 1, "{:?}", first.prompt());
+
+    let done = first.pick(pile);
+    done.assert_at_turn_menu(INV);
+    let inv = &done.state().investigators[&INV];
+    assert_eq!(inv.clues, 3, "2 clues, then the last one");
+    assert_eq!(inv.resources, 1, "5 less two costs of 2");
+    assert!(inv.discard.is_empty());
 }
 
 #[test]
