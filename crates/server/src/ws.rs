@@ -500,12 +500,12 @@ async fn handle_client_message(
             }
             Ok(ClientMessage::Ping) => Some(Disposition::Reply(Box::new(ServerMessage::Pong))),
             Ok(ClientMessage::Take { investigator }) => room
-                .change_lobby(|lobby| lobby.take(account, investigator))
+                .change_lobby(account, |lobby| lobby.take(account, investigator))
                 .await
                 .err()
                 .map(lobby_refused),
             Ok(ClientMessage::GiveUp { investigator }) => room
-                .change_lobby(|lobby| lobby.give_up(account, &investigator))
+                .change_lobby(account, |lobby| lobby.give_up(account, &investigator))
                 .await
                 .err()
                 .map(lobby_refused),
@@ -520,7 +520,9 @@ async fn handle_client_message(
                 investigator,
                 choice,
             }) => room
-                .change_lobby(|lobby| lobby.set_weakness(account, &investigator, choice))
+                .change_lobby(account, |lobby| {
+                    lobby.set_weakness(account, &investigator, choice)
+                })
                 .await
                 .err()
                 .map(lobby_refused),
@@ -528,24 +530,26 @@ async fn handle_client_message(
                 investigator,
                 direction,
             }) => room
-                .change_page(|page| page.move_in_seating(account, &investigator, direction))
+                .change_page(account, |page| {
+                    page.move_in_seating(account, &investigator, direction)
+                })
                 .await
                 .err()
                 .map(page_refused),
             Ok(ClientMessage::SetLead { investigator }) => room
-                .change_page(|page| page.set_lead(account, &investigator))
+                .change_page(account, |page| page.set_lead(account, &investigator))
                 .await
                 .err()
                 .map(page_refused),
             // Accepted, the departing account's own connections close, this
             // one among them, through the room's `Departed`.
             Ok(ClientMessage::Leave) => room
-                .depart(account, |lobby| lobby.leave(account))
+                .depart(account, account, |lobby| lobby.leave(account))
                 .await
                 .err()
                 .map(lobby_refused),
             Ok(ClientMessage::Remove { member }) => room
-                .depart(member, |lobby| lobby.remove(account, member))
+                .depart(account, member, |lobby| lobby.remove(account, member))
                 .await
                 .err()
                 .map(lobby_refused),

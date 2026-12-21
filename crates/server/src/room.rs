@@ -14,7 +14,7 @@ use game_core::state::CampaignRecord;
 use protocol::campaign_page::{CampaignPage, CampaignPageRefusal, CampaignPageView};
 use protocol::live::{Committed, LiveGame};
 use protocol::lobby::{Lobby, LobbyRefusal, LobbyView, Member};
-use protocol::permission;
+use protocol::permission::{self, Command, Standing};
 use protocol::{
     AccountId, CampaignId, GameId, Refusal, ServerMessage, CLOSE_GAME_DELETED,
     CLOSE_NO_LONGER_A_MEMBER, CLOSE_UNRESUMABLE,
@@ -131,6 +131,68 @@ pub(crate) enum RoomGame {
     /// before the delete evicted it is refused, as one to a campaign that
     /// doesn't exist.
     Deleted,
+}
+
+impl RoomGame {
+    /// What [`permission::check`] reads of the campaign the room holds:
+    /// `None` once it is deleted, or this build can't resume it.
+    fn standing(&self) -> Option<Standing<'_>> {
+        match self {
+            Self::Lobby(lobby) => Some(lobby.standing()),
+            Self::CampaignPage(page) => Some(page.standing()),
+            Self::Live(session) => Some(session.live().standing()),
+            Self::Unresumable { .. } | Self::Deleted => None,
+        }
+    }
+
+    /// The refusal of a lobby command `sender` sent to a room past its lobby,
+    /// as [`permission::lobby_gate`] gives it for the stage the room is at:
+    /// not the sender's for a non-member, and begun for a member.
+    ///
+    /// A deleted or unresumable room refuses it as begun. A deleted room's
+    /// connections never see it: the socket forwards the room's events
+    /// before a reply, and the queued `Deleted` closes it first.
+    fn refuse_lobby(&self, sender: AccountId) -> LobbyRefusal {
+        self.standing().map_or(LobbyRefusal::Begun, |standing| {
+            permission::lobby_gate(standing, sender)
+                .expect_err("refuse_lobby: a room past its lobby refuses every lobby command")
+        })
+    }
+
+    /// The refusal of a campaign page command `sender` sent to a room not on
+    /// its campaign page, as [`permission::campaign_page_gate`] gives it for
+    /// the stage the room is at. A deleted or unresumable room refuses it as
+    /// started, unseen, as [`refuse_lobby`](Self::refuse_lobby) says.
+    fn refuse_page(&self, sender: AccountId) -> CampaignPageRefusal {
+        self.standing()
+            .map_or(CampaignPageRefusal::Started, |standing| {
+                permission::campaign_page_gate(standing, sender).expect_err(
+                    "refuse_page: a room off its campaign page refuses every page command",
+                )
+            })
+    }
+
+    /// The refusal of `by`'s reassignment of `investigator` to `to`, sent to
+    /// a room with no game being played, as [`permission::check`] gives it
+    /// for the stage the room is at. A deleted or unresumable room refuses it
+    /// as not started, unseen, as [`refuse_lobby`](Self::refuse_lobby) says.
+    fn refuse_reassign(
+        &self,
+        by: AccountId,
+        investigator: InvestigatorId,
+        to: AccountId,
+    ) -> Refusal {
+        let checked = self.standing().map(|standing| {
+            permission::check(standing, by, Command::Reassign { investigator, to })
+        });
+        match checked {
+            Some(Err(permission::Refused::Reassign(refusal))) => Refusal::Reassign(refusal),
+            Some(Err(permission::Refused::NotStarted)) | None => Refusal::NotStarted,
+            other => unreachable!(
+                "refuse_reassign: a room with no game being played refuses a reassignment as not started or not a member's, not {other:?}"
+            ),
+        }
+    }
 }
 
 /// One change a room broadcasts to its connections.
@@ -432,13 +494,15 @@ impl GameRoom {
     ///
     /// # Errors
     ///
-    /// The command's own refusal; [`LobbyRefusal::Begun`] once the campaign
-    /// has begun; [`LobbyRefusal::Failed`] if it couldn't be stored.
+    /// The command's own refusal; once the campaign has begun,
+    /// [`RoomGame::refuse_lobby`]'s for `sender`; [`LobbyRefusal::Failed`] if
+    /// it couldn't be stored.
     pub(crate) async fn change_lobby(
         &self,
+        sender: AccountId,
         command: impl FnOnce(&mut Lobby) -> Result<(), LobbyRefusal>,
     ) -> Result<(), LobbyRefusal> {
-        self.apply_to_lobby(None, command).await
+        self.apply_to_lobby(sender, None, command).await
     }
 
     /// Apply `command`, which makes `departing` no longer a member of the
@@ -450,14 +514,16 @@ impl GameRoom {
     ///
     /// # Errors
     ///
-    /// The command's own refusal; [`LobbyRefusal::Begun`] once the campaign
-    /// has begun; [`LobbyRefusal::Failed`] if it couldn't be stored.
+    /// The command's own refusal; once the campaign has begun,
+    /// [`RoomGame::refuse_lobby`]'s for `sender`; [`LobbyRefusal::Failed`] if
+    /// it couldn't be stored.
     pub(crate) async fn depart(
         &self,
+        sender: AccountId,
         departing: AccountId,
         command: impl FnOnce(&mut Lobby) -> Result<(), LobbyRefusal>,
     ) -> Result<(), LobbyRefusal> {
-        self.apply_to_lobby(Some(departing), command).await
+        self.apply_to_lobby(sender, Some(departing), command).await
     }
 
     /// Apply `command` to a copy of the room's lobby, store it, dropping
@@ -466,15 +532,13 @@ impl GameRoom {
     /// as [`RoomEvent::Lobby`] otherwise.
     async fn apply_to_lobby(
         &self,
+        sender: AccountId,
         departing: Option<AccountId>,
         command: impl FnOnce(&mut Lobby) -> Result<(), LobbyRefusal>,
     ) -> Result<(), LobbyRefusal> {
         let mut state = self.state.lock().await;
         let RoomGame::Lobby(lobby) = &mut state.game else {
-            // A deleted room is refused here too. Its connections never see
-            // this refusal: the socket forwards the room's events before a
-            // reply, and the queued `Deleted` closes it first.
-            return Err(LobbyRefusal::Begun);
+            return Err(state.game.refuse_lobby(sender));
         };
         let mut changed = lobby.clone();
         command(&mut changed)?;
@@ -524,13 +588,13 @@ impl GameRoom {
     ///
     /// # Errors
     ///
-    /// [`Lobby::begin`]'s refusal; [`LobbyRefusal::Begun`] once the campaign
-    /// has begun; [`LobbyRefusal::Failed`] if it couldn't be stored.
+    /// [`Lobby::begin`]'s refusal; once the campaign has begun,
+    /// [`RoomGame::refuse_lobby`]'s for `account`; [`LobbyRefusal::Failed`]
+    /// if it couldn't be stored.
     pub(crate) async fn begin(&self, account: AccountId) -> Result<(), LobbyRefusal> {
         let mut state = self.state.lock().await;
         let RoomGame::Lobby(lobby) = &state.game else {
-            // A deleted room too, unseen, as `apply_to_lobby` says.
-            return Err(LobbyRefusal::Begun);
+            return Err(state.game.refuse_lobby(account));
         };
         let campaign = self
             .campaign
@@ -576,21 +640,17 @@ impl GameRoom {
     ///
     /// # Errors
     ///
-    /// The command's own refusal; [`CampaignPageRefusal::NotBegun`] in the
-    /// lobby and [`CampaignPageRefusal::Started`] once a game is being
-    /// played; [`CampaignPageRefusal::Failed`] if it couldn't be stored.
+    /// The command's own refusal; off the campaign page,
+    /// [`RoomGame::refuse_page`]'s for `sender`;
+    /// [`CampaignPageRefusal::Failed`] if it couldn't be stored.
     pub(crate) async fn change_page(
         &self,
+        sender: AccountId,
         command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
     ) -> Result<(), CampaignPageRefusal> {
         let mut state = self.state.lock().await;
-        let page = match &mut state.game {
-            RoomGame::CampaignPage(page) => page,
-            RoomGame::Lobby(_) => return Err(CampaignPageRefusal::NotBegun),
-            // A deleted room too, unseen, as `apply_to_lobby` says.
-            RoomGame::Live(_) | RoomGame::Unresumable { .. } | RoomGame::Deleted => {
-                return Err(CampaignPageRefusal::Started)
-            }
+        let RoomGame::CampaignPage(page) = &mut state.game else {
+            return Err(state.game.refuse_page(sender));
         };
         let mut changed = page.clone();
         command(&mut changed)?;
@@ -632,19 +692,15 @@ impl GameRoom {
     ///
     /// # Errors
     ///
-    /// [`CampaignPage::start`]'s refusal; [`CampaignPageRefusal::NotBegun`]
-    /// in the lobby and [`CampaignPageRefusal::Started`] once a game is being
-    /// played; [`CampaignPageRefusal::Seating`] if the engine refuses the
+    /// [`CampaignPage::start`]'s refusal; off the campaign page,
+    /// [`RoomGame::refuse_page`]'s for `account`;
+    /// [`CampaignPageRefusal::Seating`] if the engine refuses the
     /// seating; and [`CampaignPageRefusal::Failed`] if it couldn't otherwise
     /// be set up, or couldn't be stored.
     pub(crate) async fn start(&self, account: AccountId) -> Result<(), CampaignPageRefusal> {
         let mut state = self.state.lock().await;
-        let page = match &state.game {
-            RoomGame::CampaignPage(page) => page,
-            RoomGame::Lobby(_) => return Err(CampaignPageRefusal::NotBegun),
-            RoomGame::Live(_) | RoomGame::Unresumable { .. } | RoomGame::Deleted => {
-                return Err(CampaignPageRefusal::Started)
-            }
+        let RoomGame::CampaignPage(page) = &state.game else {
+            return Err(state.game.refuse_page(account));
         };
         let start = page.start(account)?;
         let record = page.record().clone();
@@ -692,9 +748,9 @@ impl GameRoom {
     ///
     /// # Errors
     ///
-    /// [`Refusal::Reassign`] with the live game's reason;
-    /// [`Refusal::NotStarted`] with no game being played; [`Refusal::Failed`]
-    /// if it couldn't be stored.
+    /// [`Refusal::Reassign`] with the live game's reason; with no game being
+    /// played, [`RoomGame::refuse_reassign`]'s; [`Refusal::Failed`] if it
+    /// couldn't be stored.
     pub(crate) async fn reassign(
         &self,
         by: AccountId,
@@ -703,9 +759,7 @@ impl GameRoom {
     ) -> Result<(), Refusal> {
         let mut state = self.state.lock().await;
         let RoomGame::Live(session) = &mut state.game else {
-            // A deleted room is refused here too, unseen, as
-            // `apply_to_lobby` says.
-            return Err(Refusal::NotStarted);
+            return Err(state.game.refuse_reassign(by, investigator, to));
         };
         let assigned =
             session
@@ -795,6 +849,7 @@ pub(crate) fn page_message(you: AccountId, view: CampaignPageView, joined: bool)
 mod tests {
     use cards::impls::roland_banks;
     use protocol::membership::Membership;
+    use protocol::ReassignRefusal;
     use scenarios::night_of_the_zealot;
     use sqlx::sqlite::SqlitePoolOptions;
     use tokio::sync::broadcast::error::{RecvError, TryRecvError};
@@ -867,11 +922,15 @@ mod tests {
 
     #[tokio::test]
     async fn the_rooms_capacity_bounds_its_broadcast_channel() {
-        let TalsLobby { room, .. } = tals_lobby().await;
+        let TalsLobby { room, tal, .. } = tals_lobby().await;
         let mut rx = room.tx.subscribe();
 
-        room.change_lobby(|_| Ok(())).await.expect("first change");
-        room.change_lobby(|_| Ok(())).await.expect("second change");
+        room.change_lobby(tal, |_| Ok(()))
+            .await
+            .expect("first change");
+        room.change_lobby(tal, |_| Ok(()))
+            .await
+            .expect("second change");
 
         assert!(matches!(rx.recv().await, Err(RecvError::Lagged(1))));
     }
@@ -921,7 +980,7 @@ mod tests {
     #[tokio::test]
     async fn a_started_game_resyncs_to_the_accounts_hello_on_an_empty_subscription() {
         let TalsLobby { room, tal, sam } = tals_lobby().await;
-        room.change_lobby(|lobby| lobby.take(tal, roland_banks::CODE))
+        room.change_lobby(tal, |lobby| lobby.take(tal, roland_banks::CODE))
             .await
             .expect("Tal takes Roland");
         room.begin(tal).await.expect("Tal begins the campaign");
@@ -952,7 +1011,7 @@ mod tests {
     #[tokio::test]
     async fn an_account_removed_from_the_lobby_resyncs_to_the_no_longer_a_member_close() {
         let TalsLobby { room, tal, sam } = tals_lobby().await;
-        room.depart(sam, |lobby| lobby.remove(tal, sam))
+        room.depart(tal, sam, |lobby| lobby.remove(tal, sam))
             .await
             .expect("Tal removes Sam");
 
@@ -967,12 +1026,12 @@ mod tests {
     #[tokio::test]
     async fn a_take_applied_after_its_sender_was_removed_is_refused() {
         let TalsLobby { room, tal, sam } = tals_lobby().await;
-        room.depart(sam, |lobby| lobby.remove(tal, sam))
+        room.depart(tal, sam, |lobby| lobby.remove(tal, sam))
             .await
             .expect("Tal removes Sam");
 
         assert_eq!(
-            room.change_lobby(|lobby| lobby.take(sam, roland_banks::CODE))
+            room.change_lobby(sam, |lobby| lobby.take(sam, roland_banks::CODE))
                 .await,
             Err(LobbyRefusal::SenderNotAMember)
         );
@@ -981,5 +1040,55 @@ mod tests {
             panic!("Tal is sent the lobby, got {first:?}");
         };
         assert!(view.picks.is_empty());
+    }
+
+    /// Jo never opened the link: each command Jo sends to a stage the
+    /// campaign isn't at is refused as not Jo's, where a member's is refused
+    /// as not possible now.
+    #[tokio::test]
+    async fn a_non_members_command_for_another_stage_is_not_theirs() {
+        let TalsLobby { room, tal, .. } = tals_lobby().await;
+        let jo = add_account(&room.db, "Jo").await.account;
+        room.change_lobby(tal, |lobby| lobby.take(tal, roland_banks::CODE))
+            .await
+            .expect("Tal takes Roland");
+
+        assert_eq!(
+            room.start(jo).await,
+            Err(CampaignPageRefusal::SenderNotAMember)
+        );
+        assert_eq!(room.start(tal).await, Err(CampaignPageRefusal::NotBegun));
+        assert_eq!(
+            room.reassign(jo, InvestigatorId(1), tal).await,
+            Err(Refusal::Reassign(ReassignRefusal::SenderNotAMember))
+        );
+        assert_eq!(
+            room.reassign(tal, InvestigatorId(1), tal).await,
+            Err(Refusal::NotStarted)
+        );
+
+        room.begin(tal).await.expect("Tal begins the campaign");
+        assert_eq!(room.begin(jo).await, Err(LobbyRefusal::SenderNotAMember));
+        assert_eq!(room.begin(tal).await, Err(LobbyRefusal::Begun));
+        assert_eq!(
+            room.change_lobby(jo, |lobby| lobby.leave(jo)).await,
+            Err(LobbyRefusal::SenderNotAMember)
+        );
+        assert_eq!(
+            room.depart(jo, jo, |lobby| lobby.leave(jo)).await,
+            Err(LobbyRefusal::SenderNotAMember)
+        );
+
+        room.start(tal).await.expect("Tal starts the game");
+        assert_eq!(
+            room.change_page(jo, |page| page.set_lead(jo, &roland_banks::CODE))
+                .await,
+            Err(CampaignPageRefusal::SenderNotAMember)
+        );
+        assert_eq!(
+            room.change_page(tal, |page| page.set_lead(tal, &roland_banks::CODE))
+                .await,
+            Err(CampaignPageRefusal::Started)
+        );
     }
 }
