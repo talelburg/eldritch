@@ -127,7 +127,8 @@ pub struct ClientState {
     /// Whether opening this page is what made this account a member of the
     /// campaign, which the lobby's and the campaign page's banner says. Set
     /// by the `Lobby` or `CampaignPage` that says so, and kept through the
-    /// ones after it, which don't.
+    /// ones after it, which don't. The campaign page's first frame sets it
+    /// afresh, so the page doesn't repeat a join the lobby already showed.
     pub joined: bool,
     /// What the toast says: why the last lobby or campaign page command this
     /// client sent was refused, who reassigned an investigator to whom, or
@@ -688,8 +689,13 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         } => {
             state.you = Some(you);
             state.lobby = None;
-            state.campaign_page = Some(view);
-            state.joined |= joined;
+            // The page's first frame says whether opening it joined: one
+            // that ends a lobby doesn't, whatever the lobby's said.
+            if state.campaign_page.replace(view).is_none() {
+                state.joined = joined;
+            } else {
+                state.joined |= joined;
+            }
         }
         ServerMessage::LobbyRefused { reason } => {
             state.toast = Some(lobby_refusal_text(state.lobby.as_ref(), reason));

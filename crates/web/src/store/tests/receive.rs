@@ -273,7 +273,10 @@ fn a_campaign_page_from_this_build_shows_the_page_and_ends_the_lobby() {
         s.campaign_page.map(|page| page.investigators.len()),
         Some(1)
     );
-    assert!(s.joined, "the lobby's join still shows");
+    assert!(
+        !s.joined,
+        "the page's own first frame says whether opening it joined"
+    );
 }
 
 #[test]
