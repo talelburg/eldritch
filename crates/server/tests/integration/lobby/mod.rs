@@ -17,8 +17,10 @@ mod weakness;
 use std::net::SocketAddr;
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{agnes_baker, daisy_walker, roland_banks};
+use cards::decks::WeaknessChoice;
+use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
 use game_core::action::{InputResponse, PlayerAction};
+use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
@@ -179,6 +181,48 @@ pub(crate) async fn daisy_roland_agnes(members: &mut TwoMembers) -> LobbyView {
 /// Gathering, served `registries`.
 pub(crate) async fn tal_and_sam_at_the_gathering(registries: Registries) -> TwoMembers {
     tal_and_sam_at(registries, &night_of_the_zealot::CAMPAIGN).await
+}
+
+/// The production card registry with an empty weakness pool, so no random
+/// basic weakness can be drawn.
+const NO_WEAKNESS_POOL: CardRegistry = cards::REGISTRY.with_weakness_pool(|| &[]);
+
+/// The production registries, but with [`NO_WEAKNESS_POOL`].
+pub(crate) fn no_random_weakness() -> Registries {
+    Registries {
+        cards: &NO_WEAKNESS_POOL,
+        ..server::REGISTRIES
+    }
+}
+
+/// The production registries, but with two cards in the weakness pool: the
+/// fixed weakness of Roland's default deck, Silver Twilight Acolyte 01102, and
+/// Amnesia 01096.
+pub(crate) const TWO_WEAKNESSES: Registries = Registries {
+    cards: &cards::REGISTRY.with_weakness_pool(|| {
+        const POOL: &[CardCode] = &[silver_twilight_acolyte::CODE, amnesia::CODE];
+        POOL
+    }),
+    ..server::REGISTRIES
+};
+
+/// Send a `SetWeakness` of `investigator` to a random basic weakness on `ws`,
+/// its holder's, and read the `Lobby` it brings to both sockets.
+pub(crate) async fn random_weakness_seen_by_both(
+    ws: &mut Client,
+    other: &mut Client,
+    investigator: &CardCode,
+) {
+    common::send(
+        ws,
+        &ClientMessage::SetWeakness {
+            investigator: investigator.clone(),
+            choice: WeaknessChoice::Random,
+        },
+    )
+    .await;
+    let _ = recv_lobby(ws).await;
+    let _ = recv_lobby(other).await;
 }
 
 /// A third account, which opens the campaign's link only after Start.

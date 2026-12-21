@@ -820,6 +820,9 @@ pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Opti
             format!("The lobby is full: {MAX_PICKS} investigators are picked.")
         }
         LobbyRefusal::NoPicks => "Nobody has taken an investigator yet.".into(),
+        LobbyRefusal::WeaknessPoolShortfall { needed, available } => format!(
+            "The weakness pool has too few cards: {needed} random basic weaknesses needed, {available} left."
+        ),
         LobbyRefusal::Begun => "The campaign has begun, so its investigators can't change.".into(),
         // A Remove that crossed the member's own Leave.
         LobbyRefusal::NotAMember => "That member has already left.".into(),

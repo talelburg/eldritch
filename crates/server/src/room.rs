@@ -603,8 +603,9 @@ impl CampaignRoom {
     }
 
     /// **Begin campaign** as `account` asks: make the room's lobby the
-    /// campaign page, with the campaign's record at Standard difficulty,
-    /// store its seating, lead and record in one transaction, then switch the
+    /// campaign page, with the campaign's record at Standard difficulty and
+    /// each investigator's basic weakness dealt from the registry's weakness
+    /// pool, store its seating, lead and record in one transaction, then switch the
     /// room to the page in place and broadcast it, so every connection is
     /// sent its `CampaignPage`. A Begin refused, or that couldn't be stored,
     /// changes nothing.
@@ -623,7 +624,14 @@ impl CampaignRoom {
             .campaign
             .expect("begin: a room holding a lobby knows its campaign");
         // TODO(#862): the difficulty the lobby sets.
-        let page = lobby.begin(account, campaign.new_standard_record())?;
+        // Drawn with randomness of its own, not a game's seed: the stored
+        // record holds the result, so no Start or reload draws again.
+        let page = lobby.begin(
+            account,
+            campaign.new_standard_record(),
+            self.registries.cards.weakness_pool(),
+            id::random_index,
+        )?;
         let view = page.view();
         self.store_begin(&view, page.record())
             .await

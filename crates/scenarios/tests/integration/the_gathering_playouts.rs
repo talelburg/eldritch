@@ -68,18 +68,19 @@ use std::time::{Duration, Instant, SystemTime};
 
 use card_dsl::card_data::CardCode;
 use cards::codes::{GHOUL_PRIEST, HALLWAY, STUDY};
-use cards::decks::{self, WeaknessChoice, DEFAULT_DECKS};
+use cards::decks::{self, BasicWeakness, DefaultDeck, DEFAULT_DECKS};
 use cards::impls::{attic, cellar, emergency_cache, parlor, roland_banks};
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::creation::CreationInputs;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{self, EngineOutcome, InputKind, InputRequest, OptionTarget, Registries};
 use game_core::scenario::{ResolutionId, ScenarioEnding};
-use game_core::state::{GameState, InvestigatorId};
+use game_core::state::{GameState, InvestigatorId, InvestigatorRecord};
 use game_core::test_support::{
     index_source, pick_distinct, play, start_keeping_hands, Invariant, Playout, PlayoutConfig,
     PlayoutStart, TestSession,
 };
+use scenarios::night_of_the_zealot;
 
 use crate::common;
 
@@ -180,23 +181,41 @@ fn json_round_trip(state: &GameState) -> GameState {
 }
 
 /// The creation inputs `seed` chooses at `seats` seats: distinct default-deck
-/// investigators, each with a random basic weakness drawn, the first chosen
-/// leading, and the game's `rng` seeded.
+/// investigators, each dealt a random basic weakness as Begin campaign deals
+/// it, the first chosen leading, and the game's `rng` seeded.
 fn creation_inputs(seats: usize, seed: u64) -> CreationInputs {
-    let picked = pick_distinct(seed, seats, DEFAULT_DECKS.len())
+    let picked: Vec<&DefaultDeck> = pick_distinct(seed, seats, DEFAULT_DECKS.len())
         .into_iter()
-        .map(|i| DEFAULT_DECKS[i].picked(WeaknessChoice::Random))
+        .map(|i| &DEFAULT_DECKS[i])
         .collect();
-    let completed = decks::complete_decks(
-        REGISTRIES.cards.weakness_pool(),
-        picked,
+    let pool = REGISTRIES.cards.weakness_pool();
+    let dealt = decks::deal_basic_weaknesses(
+        pool,
+        &vec![BasicWeakness::Random; picked.len()],
         index_source(seed ^ WEAKNESS_STREAM),
     )
     .expect("the pool holds a weakness for every seat");
+    let record = picked.iter().zip(dealt).fold(
+        night_of_the_zealot::CAMPAIGN.new_standard_record(),
+        |record, (deck, weakness)| {
+            record.with_investigator(
+                deck.investigator.clone(),
+                InvestigatorRecord {
+                    basic_weaknesses: vec![weakness],
+                    ..InvestigatorRecord::default()
+                },
+            )
+        },
+    );
+    let roster = picked
+        .iter()
+        .map(|deck| deck.seated(&record.investigators()[&deck.investigator]))
+        .collect();
     CreationInputs {
         seed: seed ^ GAME_STREAM,
-        remaining_weakness_pool: completed.remaining_pool,
-        ..common::gathering_inputs(completed.roster)
+        remaining_weakness_pool: decks::remaining_pool(pool, &record),
+        campaign_record: record,
+        ..common::gathering_inputs(roster)
     }
 }
 

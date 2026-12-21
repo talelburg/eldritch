@@ -13,7 +13,7 @@
 //! and when, is [`permission::check`]'s to decide.
 
 use card_dsl::card_data::CardCode;
-use cards::decks::WeaknessChoice;
+use cards::decks::{self, BasicWeakness, PoolShortfall, WeaknessChoice};
 use game_core::scenario::ScenarioId;
 use game_core::state::CampaignRecord;
 use serde::{Deserialize, Serialize};
@@ -115,7 +115,7 @@ impl Lobby {
 
     /// `account` sets how its pick of `investigator` meets the card back's
     /// *"1 random basic weakness"*: the default deck's fixed weakness, or a
-    /// random one drawn at Start. Begin campaign fixes it.
+    /// random one drawn at Begin campaign. Begin campaign fixes the choice.
     /// TODO(#1664): investigators sit out, return and are added between
     /// scenarios.
     ///
@@ -174,18 +174,55 @@ impl Lobby {
     /// with its weakness choice, and the first leads (Appendix III step 3:
     /// *"Choose one of those investigators to be the lead investigator for
     /// this game."*, which the creator changes on the page). `record` is the
-    /// campaign record it begins with. The lobby itself is unchanged: the room
+    /// campaign record it begins with, to which each investigator is added
+    /// with the basic weakness [`decks::deal_basic_weaknesses`] deals them,
+    /// in seating order, from `pool` with the randomness `next_index`. Every
+    /// Start seats that weakness. The lobby itself is unchanged: the room
     /// replaces it with the page once the page is stored.
     ///
     /// # Errors
     ///
-    /// [`permission::check`]'s refusal of [`LobbyCommand::BeginCampaign`].
+    /// [`permission::check`]'s refusal of [`LobbyCommand::BeginCampaign`];
+    /// [`LobbyRefusal::NoPicks`] if nobody has picked an investigator; and
+    /// [`LobbyRefusal::WeaknessPoolShortfall`] if `pool` has too few cards for
+    /// the random basic weaknesses.
+    ///
+    /// # Panics
+    ///
+    /// If a pick's investigator has no default deck: the permission gate
+    /// refuses to take one ([`LobbyRefusal::NotInPool`]).
     pub fn begin(
         &self,
         account: AccountId,
-        record: CampaignRecord,
+        mut record: CampaignRecord,
+        pool: &[CardCode],
+        next_index: impl FnMut(usize) -> usize,
     ) -> Result<CampaignPage, LobbyRefusal> {
         self.allow(account, LobbyCommand::BeginCampaign)?;
+        let wanted: Vec<BasicWeakness> = self
+            .picks
+            .iter()
+            .map(|pick| {
+                decks::default_deck(&pick.investigator)
+                    .expect("begin: a pick's investigator has a default deck")
+                    .basic_weakness(pick.weakness)
+            })
+            .collect();
+        let dealt = decks::deal_basic_weaknesses(pool, &wanted, next_index).map_err(
+            |PoolShortfall { needed, available }| LobbyRefusal::WeaknessPoolShortfall {
+                needed,
+                available,
+            },
+        )?;
+        for (pick, weakness) in self.picks.iter().zip(dealt) {
+            let mut investigator = record
+                .investigators()
+                .get(&pick.investigator)
+                .cloned()
+                .unwrap_or_default();
+            investigator.basic_weaknesses = vec![weakness];
+            record = record.with_investigator(pick.investigator.clone(), investigator);
+        }
         let investigators: Vec<CampaignInvestigator> = self
             .picks
             .iter()
@@ -261,6 +298,14 @@ pub enum LobbyRefusal {
     Begun,
     /// Begin campaign needs at least one pick.
     NoPicks,
+    /// Begin campaign deals each investigator a basic weakness, and the
+    /// weakness pool holds too few cards for the random ones.
+    WeaknessPoolShortfall {
+        /// How many investigators need a random basic weakness.
+        needed: usize,
+        /// How many cards the pool holds, less the fixed weaknesses.
+        available: usize,
+    },
     /// The lobby accepted the command but it couldn't be saved. Nothing
     /// changed, and the member may try again. The server logs the cause;
     /// none of it crosses the wire.
@@ -284,6 +329,7 @@ impl LobbyRefusal {
             | Self::NotAMember
             | Self::Begun
             | Self::NoPicks
+            | Self::WeaknessPoolShortfall { .. }
             | Self::Failed => RefusalKind::NotNow,
         }
     }

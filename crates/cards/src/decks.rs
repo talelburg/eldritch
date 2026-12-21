@@ -1,11 +1,11 @@
-//! The decks Start seats: the lists they come from, and the draw that completes
-//! them.
+//! The decks Start seats: the lists they come from, and the basic weaknesses
+//! Begin campaign deals them.
 //!
 //! The lists are the **weakness pool** a random basic weakness is drawn from,
 //! and the **default decks** Start seats each investigator with when the
-//! player brings none of their own. [`complete_decks`] draws each random basic
-//! weakness a pick still needs, from the pool less the copies the decks already
-//! hold, before the engine sees the roster.
+//! player brings none of their own. [`deal_basic_weaknesses`] deals each
+//! investigator theirs once, at Begin campaign, for the campaign record to
+//! keep, and [`DefaultDeck::seated`] seats a deck with what the record keeps.
 //!
 //! See **Default deck** in `GLOSSARY.md`.
 //!
@@ -22,6 +22,7 @@ use std::{error::Error, fmt, iter, sync::OnceLock};
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, WeaknessKind};
 use game_core::action::RosterEntry;
+use game_core::state::{CampaignRecord, InvestigatorFate, InvestigatorRecord};
 use serde::{Deserialize, Serialize};
 
 use crate::codes;
@@ -42,7 +43,7 @@ const POOL_PACK: &str = "core";
 ///
 /// A host reads it through
 /// [`CardRegistry::weakness_pool`](game_core::card_registry::CardRegistry::weakness_pool)
-/// and draws from it with [`complete_decks`].
+/// and draws from it with [`deal_basic_weaknesses`].
 ///
 /// # Panics
 ///
@@ -81,45 +82,22 @@ fn build_weakness_pool(corpus: &[CardMetadata]) -> Vec<CardCode> {
         .collect()
 }
 
-/// An investigator and the deck picked for them, before its random basic
-/// weakness is drawn: what [`complete_decks`] makes a [`RosterEntry`] of.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PickedDeck {
-    /// The investigator card's code.
-    pub investigator: CardCode,
-    /// Every card picked, any fixed weakness included.
-    pub deck: Vec<CardCode>,
-    /// Whether the deck still needs its card back's *"1 random basic
+/// How an investigator comes by their basic weakness at Begin campaign.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BasicWeakness {
+    /// This one, which their deck holds in place of its *"1 random basic
     /// weakness"*.
-    pub needs_weakness: bool,
+    Fixed(CardCode),
+    /// A **random basic weakness**, drawn from the [`weakness_pool`].
+    Random,
 }
 
-/// A deck that is already complete, and needs nothing drawn.
-impl From<RosterEntry> for PickedDeck {
-    fn from(entry: RosterEntry) -> Self {
-        Self {
-            investigator: entry.investigator,
-            deck: entry.deck,
-            needs_weakness: false,
-        }
-    }
-}
-
-/// What [`complete_decks`] made.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CompletedDecks {
-    /// The decks it was given, in order, each now complete.
-    pub roster: Vec<RosterEntry>,
-    /// The **remaining pool**: the copies that are in nobody's deck.
-    pub remaining_pool: Vec<CardCode>,
-}
-
-/// The weakness pool holds too few cards for the decks that need one.
+/// The weakness pool holds too few cards for the investigators that need one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PoolShortfall {
-    /// How many decks need a random basic weakness.
+    /// How many investigators need a random basic weakness.
     pub needed: usize,
-    /// How many cards the pool holds, less the copies already in a deck.
+    /// How many cards the pool holds, less the fixed weaknesses.
     pub available: usize,
 }
 
@@ -135,62 +113,86 @@ impl fmt::Display for PoolShortfall {
 
 impl Error for PoolShortfall {}
 
-/// Draw a random basic weakness from `pool` for each of `picked` that needs
-/// one, so that every deck is complete before the engine sees it.
+/// Deal each of `picks`, in order, its basic weakness: a fixed one as it is,
+/// and a random one drawn from `pool`. Begin campaign deals them once, and the
+/// campaign record keeps them for every Start.
 ///
-/// The decks share the pool, as the Official FAQ has it for one collection
-/// (`data/official-faq/Frequently_Asked_Questions.md` lines 59-61), and draw
-/// without replacement. Every copy already in a deck is taken out first, so a
-/// draw never duplicates a card that only one copy of exists.
+/// The investigators share the pool, as the Official FAQ has it for one
+/// collection, and draw without replacement
+/// (`data/official-faq/Frequently_Asked_Questions.md` lines 59-61: *"a pool of
+/// weaknesses consisting of only the 10 weaknesses in a single copy of the
+/// Core Set. This leaves a pool of 8 weaknesses remaining"*). Every fixed
+/// weakness is taken out of the pool before anything is drawn, so a draw never
+/// duplicates a card that only one copy of exists, whichever investigator
+/// comes first.
 ///
 /// `next_index` is the randomness: given a count, at least 1, it returns an
 /// index below it.
 ///
 /// # Errors
 ///
-/// [`PoolShortfall`] if more decks need a weakness than the pool has left.
+/// [`PoolShortfall`] if more investigators need a random weakness than the
+/// pool has left.
 ///
 /// # Panics
 ///
 /// If `next_index` returns an index that isn't below the count it was given.
-pub fn complete_decks(
+pub fn deal_basic_weaknesses(
     pool: &[CardCode],
-    picked: Vec<PickedDeck>,
+    picks: &[BasicWeakness],
     mut next_index: impl FnMut(usize) -> usize,
-) -> Result<CompletedDecks, PoolShortfall> {
-    let mut remaining_pool = pool.to_vec();
-    for code in picked.iter().flat_map(|pick| &pick.deck) {
-        if let Some(at) = remaining_pool.iter().position(|copy| copy == code) {
-            remaining_pool.remove(at);
-        }
-    }
-    let needed = picked.iter().filter(|pick| pick.needs_weakness).count();
-    let available = remaining_pool.len();
+) -> Result<Vec<CardCode>, PoolShortfall> {
+    let fixed = picks.iter().filter_map(|pick| match pick {
+        BasicWeakness::Fixed(code) => Some(code),
+        BasicWeakness::Random => None,
+    });
+    let mut remaining = without(pool, fixed);
+    let needed = picks
+        .iter()
+        .filter(|pick| **pick == BasicWeakness::Random)
+        .count();
+    let available = remaining.len();
     if needed > available {
         return Err(PoolShortfall { needed, available });
     }
-    let roster = picked
-        .into_iter()
-        .map(|pick| {
-            let mut deck = pick.deck;
-            if pick.needs_weakness {
-                deck.push(remaining_pool.remove(next_index(remaining_pool.len())));
-            }
-            RosterEntry {
-                investigator: pick.investigator,
-                deck,
-            }
+    Ok(picks
+        .iter()
+        .map(|pick| match pick {
+            BasicWeakness::Fixed(code) => code.clone(),
+            BasicWeakness::Random => remaining.remove(next_index(remaining.len())),
         })
-        .collect();
-    Ok(CompletedDecks {
-        roster,
-        remaining_pool,
-    })
+        .collect())
+}
+
+/// The **remaining pool** a game starts with: `pool` less the basic
+/// weaknesses `record` keeps for every investigator still
+/// [`Alive`](InvestigatorFate::Alive).
+#[must_use]
+pub fn remaining_pool(pool: &[CardCode], record: &CampaignRecord) -> Vec<CardCode> {
+    without(
+        pool,
+        record
+            .investigators()
+            .values()
+            .filter(|investigator| investigator.fate == InvestigatorFate::Alive)
+            .flat_map(|investigator| &investigator.basic_weaknesses),
+    )
+}
+
+/// `pool` less one copy of each of `held`, where it has one.
+fn without<'a>(pool: &[CardCode], held: impl IntoIterator<Item = &'a CardCode>) -> Vec<CardCode> {
+    let mut remaining = pool.to_vec();
+    for code in held {
+        if let Some(at) = remaining.iter().position(|copy| copy == code) {
+            remaining.remove(at);
+        }
+    }
+    remaining
 }
 
 /// The investigator's deck as Start seats it: the counted cards and
 /// signatures, plus one basic weakness either fixed in the list or drawn at
-/// Start. See **Default deck** in `GLOSSARY.md`.
+/// Begin campaign. See **Default deck** in `GLOSSARY.md`.
 pub struct DefaultDeck {
     /// The investigator card's code.
     pub investigator: CardCode,
@@ -215,40 +217,44 @@ pub enum WeaknessChoice {
     #[default]
     Fixed,
     /// A **random basic weakness**, drawn from the [`weakness_pool`] at
-    /// Start, in place of the fixed one.
+    /// Begin campaign, in place of the fixed one.
     Random,
 }
 
 impl DefaultDeck {
-    /// This deck as a lobby pick brings it: its cards, then its signatures,
-    /// then the fixed weakness under [`WeaknessChoice::Fixed`], or a random
-    /// one still to be drawn under [`WeaknessChoice::Random`].
+    /// How a pick of this deck under `choice` comes by its basic weakness.
     #[must_use]
-    pub fn picked(&self, choice: WeaknessChoice) -> PickedDeck {
-        let fixed = match choice {
-            WeaknessChoice::Fixed => Some(&self.weakness),
-            WeaknessChoice::Random => None,
-        };
-        PickedDeck {
+    pub fn basic_weakness(&self, choice: WeaknessChoice) -> BasicWeakness {
+        match choice {
+            WeaknessChoice::Fixed => BasicWeakness::Fixed(self.weakness.clone()),
+            WeaknessChoice::Random => BasicWeakness::Random,
+        }
+    }
+
+    /// This deck as Start seats it in a campaign: its cards, then its
+    /// signatures, then the basic weaknesses its investigator's `record`
+    /// keeps.
+    #[must_use]
+    pub fn seated(&self, record: &InvestigatorRecord) -> RosterEntry {
+        RosterEntry {
             investigator: self.investigator.clone(),
             deck: self
                 .cards
                 .iter()
                 .chain(self.signatures)
-                .chain(fixed)
+                .chain(&record.basic_weaknesses)
                 .cloned()
                 .collect(),
-            needs_weakness: choice == WeaknessChoice::Random,
         }
     }
 
     /// The roster entry seating this deck with its fixed weakness.
     #[must_use]
     pub fn roster_entry(&self) -> RosterEntry {
-        let PickedDeck {
-            investigator, deck, ..
-        } = self.picked(WeaknessChoice::Fixed);
-        RosterEntry { investigator, deck }
+        self.seated(&InvestigatorRecord {
+            basic_weaknesses: vec![self.weakness.clone()],
+            ..InvestigatorRecord::default()
+        })
     }
 }
 
@@ -736,12 +742,10 @@ mod tests {
         for (deck, (investigator, signatures)) in DEFAULT_DECKS.iter().zip(expected) {
             assert_eq!(deck.investigator, investigator);
             assert_eq!(deck.signatures, signatures, "{investigator}: signatures");
-            for mode in [WeaknessChoice::Fixed, WeaknessChoice::Random] {
-                let picked = deck.picked(mode);
-                for code in &signatures {
-                    let copies = picked.deck.iter().filter(|&c| c == code).count();
-                    assert_eq!(copies, 1, "{investigator} {mode:?}: copies of {code}");
-                }
+            let seated = deck.seated(&InvestigatorRecord::default());
+            for code in &signatures {
+                let copies = seated.deck.iter().filter(|&c| c == code).count();
+                assert_eq!(copies, 1, "{investigator}: copies of {code}");
             }
         }
     }
@@ -766,28 +770,34 @@ mod tests {
         }
     }
 
-    /// A fixed pick brings the 30 cards, the two signatures and the fixed
-    /// weakness, and needs no draw.
+    /// A fixed pick is dealt the fixed weakness, and a random one has it drawn.
     #[test]
-    fn a_fixed_pick_brings_the_fixed_weakness_and_needs_none() {
+    fn a_fixed_pick_is_dealt_the_fixed_weakness_and_a_random_one_a_draw() {
         for deck in DEFAULT_DECKS {
-            let picked = deck.picked(WeaknessChoice::Fixed);
-            assert_eq!(picked.investigator, deck.investigator);
-            assert_eq!(picked.deck.len(), 30 + 2 + 1, "{}", deck.investigator);
-            assert!(picked.deck.contains(&deck.weakness));
-            assert!(!picked.needs_weakness);
+            assert_eq!(
+                deck.basic_weakness(WeaknessChoice::Fixed),
+                BasicWeakness::Fixed(deck.weakness.clone())
+            );
+            assert_eq!(
+                deck.basic_weakness(WeaknessChoice::Random),
+                BasicWeakness::Random
+            );
         }
     }
 
-    /// A random pick leaves the fixed weakness out and still needs the card
-    /// back's *"1 random basic weakness"*.
+    /// A seated deck is the 30 cards, the two signatures and the basic
+    /// weakness its investigator's record keeps, which needn't be the fixed one.
     #[test]
-    fn a_random_pick_leaves_the_fixed_weakness_out_and_needs_one() {
+    fn a_seated_deck_holds_the_basic_weakness_the_record_keeps() {
         for deck in DEFAULT_DECKS {
-            let picked = deck.picked(WeaknessChoice::Random);
-            assert_eq!(picked.deck.len(), 30 + 2, "{}", deck.investigator);
-            assert!(!picked.deck.contains(&deck.weakness));
-            assert!(picked.needs_weakness);
+            let record = InvestigatorRecord {
+                basic_weaknesses: vec![amnesia::CODE],
+                ..InvestigatorRecord::default()
+            };
+            let seated = deck.seated(&record);
+            assert_eq!(seated.investigator, deck.investigator);
+            assert_eq!(seated.deck.len(), 30 + 2 + 1, "{}", deck.investigator);
+            assert_eq!(seated.deck.last(), Some(&amnesia::CODE));
         }
     }
 

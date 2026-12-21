@@ -5,7 +5,7 @@
 use std::net::SocketAddr;
 
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, wendy_adams};
-use game_core::state::{CampaignRecord, ChaosBag, ChaosToken, Difficulty};
+use game_core::state::{CampaignRecord, ChaosBag, ChaosToken, Difficulty, InvestigatorRecord};
 use protocol::lobby::LobbyRefusal;
 use protocol::{
     CampaignEntryState, ClientMessage, ServerMessage, UnresumableCause, CLOSE_UNRESUMABLE,
@@ -14,8 +14,9 @@ use reqwest::StatusCode;
 use sqlx::SqlitePool;
 
 use super::{
-    begin_seen_by_both, daisy_roland_agnes, delete::delete_as, recv_page, recv_refusal, seating,
-    set_lead, take, tal_and_sam, tal_and_sam_at_the_gathering, JO,
+    begin_seen_by_both, daisy_roland_agnes, delete::delete_as, no_random_weakness,
+    random_weakness_seen_by_both, recv_page, recv_refusal, seating, set_lead, take, tal_and_sam,
+    tal_and_sam_at_the_gathering, JO,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
 use crate::your_games;
@@ -134,6 +135,36 @@ async fn a_lobby_command_after_begin_campaign_is_refused_and_changes_nothing() {
     assert_eq!(after, before);
 }
 
+/// Roland asks for a random basic weakness from an empty pool: Begin campaign
+/// is refused, and the lobby is still there.
+#[tokio::test]
+async fn a_begin_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_stays() {
+    let mut members = tal_and_sam_at_the_gathering(no_random_weakness()).await;
+    daisy_roland_agnes(&mut members).await;
+    random_weakness_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &roland_banks::CODE,
+    )
+    .await;
+
+    common::send(&mut members.tal_ws, &ClientMessage::BeginCampaign).await;
+
+    assert_eq!(
+        recv_refusal(&mut members.tal_ws).await,
+        LobbyRefusal::WeaknessPoolShortfall {
+            needed: 1,
+            available: 0
+        }
+    );
+    // Still a lobby: a Take is applied.
+    take(&mut members.sam_ws, &wendy_adams::CODE).await;
+    assert!(matches!(
+        common::recv_within(&mut members.sam_ws).await,
+        ServerMessage::Lobby { .. }
+    ));
+}
+
 /// A record whose bag holds only the Elder Sign, which no difficulty's bag
 /// is: a game that starts with it started from the stored record.
 fn elder_sign_record() -> CampaignRecord {
@@ -144,6 +175,12 @@ fn elder_sign_record() -> CampaignRecord {
 /// campaign wrote.
 async fn store_record(pool: &SqlitePool, campaign_id: &str, record: &CampaignRecord) {
     let json = serde_json::to_string(record).expect("a record serializes");
+    store_record_json(pool, campaign_id, &json).await;
+}
+
+/// Store `json` as the campaign `campaign_id`'s record, in place of the one
+/// Begin campaign wrote.
+async fn store_record_json(pool: &SqlitePool, campaign_id: &str, json: &str) {
     let edited = sqlx::query("UPDATE campaigns SET record = ? WHERE campaign_id = ?")
         .bind(json)
         .bind(campaign_id)
@@ -190,6 +227,49 @@ async fn after_a_restart_start_seats_the_stored_seating_and_lead_with_the_stored
         elder_sign_record().chaos_bag(),
         "the game's record is the stored one"
     );
+}
+
+/// A record stored before Begin campaign dealt basic weaknesses: Daisy's
+/// entry has no `basic_weaknesses`. It still reads, and Start seats her with
+/// none, drawing nothing.
+#[tokio::test]
+async fn a_record_stored_before_basic_weaknesses_were_dealt_still_reads() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    daisy_roland_agnes(&mut members).await;
+    begin_seen_by_both(&mut members).await;
+    let record = elder_sign_record().with_investigator(
+        daisy_walker::CODE,
+        InvestigatorRecord {
+            physical_trauma: 1,
+            ..InvestigatorRecord::default()
+        },
+    );
+    let mut json = serde_json::to_value(&record).expect("a record serializes");
+    let daisys = &mut json["investigators"][daisy_walker::CODE.as_str()];
+    assert!(
+        daisys
+            .as_object_mut()
+            .expect("an investigator's record is an object")
+            .remove("basic_weaknesses")
+            .is_some(),
+        "the field to leave out: {daisys}"
+    );
+    store_record_json(&members.pool, &members.campaign_id, &json.to_string()).await;
+
+    let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
+    let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
+    let _ = recv_page(&mut tal_ws).await;
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+
+    let ServerMessage::Hello { state, .. } = common::recv_within(&mut tal_ws).await else {
+        panic!("expected the board");
+    };
+    let daisy = &state.campaign_record().investigators()[&daisy_walker::CODE];
+    assert_eq!(
+        daisy.physical_trauma, 1,
+        "the stored record is the one read"
+    );
+    assert!(daisy.basic_weaknesses.is_empty());
 }
 
 /// What every campaign this build can't read comes to, at `addr`: it is

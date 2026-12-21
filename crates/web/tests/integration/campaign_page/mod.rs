@@ -27,6 +27,8 @@ pub(crate) fn tals_page_with(picks: &[(&str, AccountId)]) -> CampaignPageView {
         .begin(
             YOU,
             scenarios::night_of_the_zealot::CAMPAIGN.new_standard_record(),
+            cards::decks::weakness_pool(),
+            |_| 0,
         )
         .expect("Tal begins a campaign with picks")
         .view()

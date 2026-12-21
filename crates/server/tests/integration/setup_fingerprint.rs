@@ -176,7 +176,7 @@ async fn start(pool: &SqlitePool, registries: Registries) -> GameSession {
     let tester = common::test_account(pool).await;
     let deck = vec![FILLER; 8];
     let start = Start {
-        roster: vec![test_support::roster_entry(test_support::TEST_INV, deck).into()],
+        roster: vec![test_support::roster_entry(test_support::TEST_INV, deck)],
         ..common::solo_start(tester)
     };
     common::start_game(pool, registries, "g", tester, start)

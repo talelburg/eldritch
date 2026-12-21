@@ -65,6 +65,11 @@ pub struct InvestigatorRecord {
     /// The story assets and weaknesses they have earned, in the order earned.
     /// TODO(#1664): grant a card here when its offer is accepted.
     pub earned_cards: Vec<CardCode>,
+    /// The basic weaknesses dealt them at Begin campaign, drawn or fixed,
+    /// which every Start seats in their deck. A record stored before they
+    /// were dealt reads with none.
+    #[serde(default)]
+    pub basic_weaknesses: Vec<CardCode>,
     /// Alive, killed or insane.
     pub fate: InvestigatorFate,
 }

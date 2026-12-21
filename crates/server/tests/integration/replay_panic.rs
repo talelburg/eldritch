@@ -91,7 +91,10 @@ fn panicking() -> Registries {
 async fn probe_played(pool: &SqlitePool, game_id: &str) -> CampaignId {
     let tester = common::test_account(pool).await;
     let start = protocol::campaign_page::Start {
-        roster: vec![test_support::roster_entry(test_support::TEST_INV, vec![PROBE]).into()],
+        roster: vec![test_support::roster_entry(
+            test_support::TEST_INV,
+            vec![PROBE],
+        )],
         ..common::solo_start(tester)
     };
     let common::Started {

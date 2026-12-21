@@ -14,9 +14,8 @@ use std::{env, fs, future, iter};
 use axum::body::{self, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
-use cards::decks::PickedDeck;
 use futures_util::{SinkExt as _, StreamExt as _};
-use game_core::action::{InputResponse, PlayerAction};
+use game_core::action::{InputResponse, PlayerAction, RosterEntry};
 use game_core::creation::CreationInputs;
 use game_core::engine::{EngineOutcome, Registries, SetupCx};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
@@ -118,12 +117,12 @@ pub(crate) const TEST_CAMPAIGN: Campaign = Campaign {
 pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[TEST_CAMPAIGN, night_of_the_zealot::CAMPAIGN]);
 
 /// A one-investigator roster using the synthetic `TEST_INV` code.
-pub(crate) fn roster() -> Vec<PickedDeck> {
-    vec![test_support::roster_entry(test_support::TEST_INV, vec![]).into()]
+pub(crate) fn roster() -> Vec<RosterEntry> {
+    vec![test_support::roster_entry(test_support::TEST_INV, vec![])]
 }
 
 /// The assignment in which `account` holds every investigator `roster` seats.
-pub(crate) fn assign_all(account: AccountId, roster: &[PickedDeck]) -> Assignment {
+pub(crate) fn assign_all(account: AccountId, roster: &[RosterEntry]) -> Assignment {
     Assignment::in_seating_order(iter::repeat_n(account, roster.len()))
 }
 

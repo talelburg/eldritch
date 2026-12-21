@@ -373,7 +373,7 @@ fn PoolEntry(deck: &'static DefaultDeck) -> impl IntoView {
 
 /// `deck`'s cards, read-only: the counted cards, then the signatures, a
 /// repeated card shown once with its count, then the basic weakness `weakness`
-/// chooses: the fixed one, or a random one drawn at Start.
+/// chooses: the fixed one, or a random one drawn at Begin campaign.
 #[component]
 fn DeckList(deck: &'static DefaultDeck, weakness: WeaknessChoice) -> impl IntoView {
     let cards = registry::use_cards();

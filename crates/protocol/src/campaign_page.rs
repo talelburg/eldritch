@@ -14,9 +14,10 @@
 //! it, and when, is [`permission::check`]'s to decide.
 
 use card_dsl::card_data::CardCode;
-use cards::decks::{self, PickedDeck, WeaknessChoice};
+use cards::decks::{self, WeaknessChoice};
+use game_core::action::RosterEntry;
 use game_core::scenario::ScenarioId;
-use game_core::state::CampaignRecord;
+use game_core::state::{CampaignRecord, InvestigatorRecord};
 use serde::{Deserialize, Serialize};
 
 use crate::lobby::{Direction, Member};
@@ -151,7 +152,9 @@ impl CampaignPage {
 
     /// `account` starts the next scenario: what it starts from. The
     /// investigators, in seating order, become the roster, each with its
-    /// default deck and its weakness choice; the lead is the lead's position
+    /// default deck and the basic weakness the campaign record keeps for them
+    /// ([`DefaultDeck::seated`](decks::DefaultDeck::seated)), so every Start
+    /// seats the one Begin campaign dealt; the lead is the lead's position
     /// in the seating; and each investigator's holder holds them in the game.
     /// The page itself is unchanged: the room replaces it with the game once
     /// the game is stored.
@@ -173,7 +176,14 @@ impl CampaignPage {
             .iter()
             .map(|seated| {
                 decks::default_deck(&seated.investigator)
-                    .map(|deck| deck.picked(seated.weakness))
+                    .map(|deck| {
+                        deck.seated(
+                            self.record
+                                .investigators()
+                                .get(&seated.investigator)
+                                .unwrap_or(&InvestigatorRecord::default()),
+                        )
+                    })
                     .ok_or_else(|| {
                         CampaignPageRefusal::Seating(format!(
                             "{} has no default deck",
@@ -210,15 +220,14 @@ impl CampaignPage {
 }
 
 /// What [`CampaignPage::start`] starts the game from: the creation inputs the
-/// campaign decides, before any random basic weakness is drawn and without
-/// its campaign record, and who holds each investigator.
+/// campaign decides, without its campaign record, and who holds each
+/// investigator.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Start {
     /// The scenario to play.
     pub scenario_id: ScenarioId,
-    /// The investigators, in seating order, each with its default deck. The
-    /// host draws the random basic weaknesses they still need.
-    pub roster: Vec<PickedDeck>,
+    /// The investigators, in seating order, each with its complete deck.
+    pub roster: Vec<RosterEntry>,
     /// The lead investigator, as an index into [`roster`](Self::roster).
     pub lead: usize,
     /// Each seated investigator held by their holder: the roster index plus
@@ -269,9 +278,8 @@ pub enum CampaignPageRefusal {
     /// The game has started.
     Started,
     /// The investigators couldn't be seated, for this reason: the engine
-    /// refused them, or the weakness pool holds too few cards for the random
-    /// basic weaknesses they need. The game was not started, and the page is
-    /// unchanged.
+    /// refused them, or one has no default deck. The game was not started,
+    /// and the page is unchanged.
     Seating(String),
     /// The page accepted the command but it couldn't be saved. Nothing
     /// changed, and the member may try again. The server logs the cause;

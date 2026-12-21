@@ -11,6 +11,7 @@ use axum::http::{Request, StatusCode};
 use cards::decks::{self, WeaknessChoice};
 use cards::impls::dr_milan_christopher;
 use game_core::scenario::ScenarioId;
+use game_core::state::InvestigatorRecord;
 use protocol::campaign_page::Start;
 use protocol::GameId;
 use scenarios::night_of_the_zealot;
@@ -64,7 +65,8 @@ async fn post_campaigns_creates_night_of_the_zealot_against_the_production_regis
 }
 
 /// Every investigator Start can seat seats a game of The Gathering: each of
-/// the five default decks, in both weakness modes, ten games in all.
+/// the five default decks, in both weakness modes, each with the basic
+/// weakness Begin campaign deals it, ten games in all.
 #[tokio::test]
 async fn every_default_deck_seats_in_both_weakness_modes() {
     let pool = common::memory_pool().await;
@@ -72,7 +74,16 @@ async fn every_default_deck_seats_in_both_weakness_modes() {
 
     for (n, deck) in decks::DEFAULT_DECKS.iter().enumerate() {
         for choice in [WeaknessChoice::Fixed, WeaknessChoice::Random] {
-            let roster = vec![deck.picked(choice)];
+            let basic_weaknesses = decks::deal_basic_weaknesses(
+                decks::weakness_pool(),
+                &[deck.basic_weakness(choice)],
+                |_| 0,
+            )
+            .expect("the pool holds a weakness");
+            let roster = vec![deck.seated(&InvestigatorRecord {
+                basic_weaknesses,
+                ..InvestigatorRecord::default()
+            })];
             let created = GameSession::set_up(
                 server::REGISTRIES,
                 GameId::new(format!("g-{n}-{choice:?}")),
