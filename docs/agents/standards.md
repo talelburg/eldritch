@@ -44,7 +44,7 @@ A native **resolves in the order it is written** ([ADR 0020](../adr/0020-a-nativ
 
 **Why:** each exit owns a rule a hand-rolled write gets wrong. A card leaving play goes where its **owner** says, with its attachments, and emits one event: Crypt Chill 01167 routed its discarded asset by **controller**, so a Parleyed Lita Chantler 01117 landed in the investigator's discard instead of leaving the game, as her ruling requires (#918). Doom is not placed on an empty agenda deck: They're Getting Out 01107 wrote `agenda_doom` itself and skipped that guard while the rule was only a convention (#1008). And a card with uses is discarded the moment they run out, wherever they were spent from (#353).
 
-### Never hand-edit `cards.rs`, `traits.rs` or `ingestion-notes.txt` in `crates/cards/src/generated/`
+### Never hand-edit `cards.rs`, `traits.rs`, `reprints.rs` or `ingestion-notes.txt` in `crates/cards/src/generated/`
 
 They are pipeline output. A line leaves the notes when the pipeline learns to carry the fact, never by deleting it. Change the impl, or the snapshot and `PACK_FILES`, then re-run `cargo run -p card-data-pipeline` — see [`architecture.md`](architecture.md) → Card-data pipeline.
 

@@ -116,6 +116,7 @@ mod player_draw_revelation;
 mod psychosis;
 mod rabbits_foot;
 mod random_basic_weakness;
+mod reprints;
 mod real_registry_test_cards;
 mod registry_smoke;
 mod reject_rollback;
