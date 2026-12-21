@@ -10,6 +10,7 @@ mod begin;
 mod delete;
 mod import;
 mod leave;
+mod members;
 mod notes;
 mod picks;
 mod ready;

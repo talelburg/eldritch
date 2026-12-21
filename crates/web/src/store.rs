@@ -1074,11 +1074,18 @@ pub fn page_not_now_reason(
         CampaignPageRefusal::WeaknessPoolShortfall(PoolShortfall { needed, available }) => format!(
             "The weakness pool has too few cards: {needed} random basic weakness needed, {available} left."
         ),
+        CampaignPageRefusal::NotAMember => "That member has already left.".into(),
+        CampaignPageRefusal::AlreadyHolds { investigator } => {
+            format!("{} is theirs already.", name(investigator))
+        }
         CampaignPageRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
         CampaignPageRefusal::Started => "The game has started.".into(),
         // A refused deck is shown under the add box. The page offers only its
-        // own investigators, and only once begun.
+        // own investigators, and only once begun, and hands the creator's
+        // role only to another member.
         CampaignPageRefusal::DeckRefused(_)
+        | CampaignPageRefusal::AlreadyCreator
+        | CampaignPageRefusal::CreatorStays
         | CampaignPageRefusal::NotSeated { .. }
         | CampaignPageRefusal::NotBegun
         | CampaignPageRefusal::Failed

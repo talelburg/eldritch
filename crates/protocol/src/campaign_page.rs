@@ -317,9 +317,113 @@ impl CampaignPage {
             account,
             CampaignPageCommand::RemoveInvestigator(investigator),
         )?;
+        self.remove(investigator);
+        self.keep_a_lead_playing();
+        Ok(())
+    }
+
+    /// Drop `investigator`'s row, keeping their record entry: what removing
+    /// an investigator not yet used does, whoever asks.
+    fn remove(&mut self, investigator: &CardCode) {
         self.investigators
             .retain(|seated| seated.investigator != *investigator);
+    }
+
+    /// The holder or the creator, `account`, hands `investigator` to the
+    /// member `to`, who holds them from then on, as a reassignment during a
+    /// game does (GLOSSARY **Reassignment**). The handover takes their ready
+    /// mark back, so the new holder confirms the deck they've been given.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::HandOver`].
+    pub fn hand_over(
+        &mut self,
+        account: AccountId,
+        investigator: &CardCode,
+        to: AccountId,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.allow(
+            account,
+            CampaignPageCommand::HandOver { investigator, to },
+        )?;
+        if let Some(seated) = self.investigator_mut(investigator) {
+            seated.holder = to;
+            seated.ready = false;
+        }
+        Ok(())
+    }
+
+    /// The member `account` leaves the campaign, as #1632 settled: each
+    /// investigator of theirs a Start has seated sits out, still held by
+    /// them, so opening the link again gets them back; each not yet used is
+    /// removed, their record entry kept. If they led, the first investigator
+    /// playing leads.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::Leave`]:
+    /// the creator stays.
+    pub fn leave(&mut self, account: AccountId) -> Result<(), CampaignPageRefusal> {
+        self.allow(account, CampaignPageCommand::Leave)?;
+        self.depart(account);
+        Ok(())
+    }
+
+    /// The creator `by` removes the member `member` from the campaign, which
+    /// does what their [`leave`](Self::leave) would.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of
+    /// [`CampaignPageCommand::RemoveMember`].
+    pub fn remove_member(
+        &mut self,
+        by: AccountId,
+        member: AccountId,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.allow(by, CampaignPageCommand::RemoveMember(member))?;
+        self.depart(member);
+        Ok(())
+    }
+
+    /// `account` stops being a member: their used investigators sit out,
+    /// unready, and those not yet used are removed.
+    fn depart(&mut self, account: AccountId) {
+        self.membership.remove(account);
+        let (used, unused): (Vec<_>, Vec<_>) = self
+            .investigators
+            .iter()
+            .filter(|seated| seated.holder == account)
+            .map(|seated| (seated.investigator.clone(), seated.is_used()))
+            .partition(|(_, used)| *used);
+        for (investigator, _) in used {
+            if let Some(seated) = self.investigator_mut(&investigator) {
+                seated.sitting_out = true;
+                seated.ready = false;
+            }
+        }
+        for (investigator, _) in unused {
+            self.remove(&investigator);
+        }
         self.keep_a_lead_playing();
+    }
+
+    /// The creator `account` hands the creator's role to the member `to`,
+    /// who from then on orders the seating, chooses the lead, presses Start
+    /// and may delete the campaign. `account` stays a member.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of
+    /// [`CampaignPageCommand::HandOverCreator`].
+    pub fn hand_over_creator(
+        &mut self,
+        account: AccountId,
+        to: AccountId,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.allow(account, CampaignPageCommand::HandOverCreator(to))?;
+        self.membership.creator = to;
         Ok(())
     }
 
@@ -514,8 +618,8 @@ pub enum CampaignPageRefusal {
     /// The account sending the command isn't a member of the campaign.
     SenderNotAMember,
     /// The command is the investigator's holder's alone, marking them ready,
-    /// or their holder's and the creator's, sitting them out and returning
-    /// them.
+    /// or their holder's and the creator's, sitting them out, returning them
+    /// and handing them over.
     NotHolder {
         /// The investigator named.
         investigator: CardCode,
@@ -591,6 +695,20 @@ pub enum CampaignPageRefusal {
     /// Marking a late joiner ready draws their random basic weakness, and the
     /// pool less the copies investigators still alive hold has none left.
     WeaknessPoolShortfall(PoolShortfall),
+    /// The creator never leaves and is never removed: they hand the role to
+    /// another member first, so a campaign never loses its creator.
+    CreatorStays,
+    /// The account named isn't a member of the campaign, so can't be removed,
+    /// hold an investigator or be its creator.
+    NotAMember,
+    /// The member an investigator would be handed to holds them already.
+    AlreadyHolds {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// The member the creator's role would be handed to is the creator
+    /// already.
+    AlreadyCreator,
     /// The command names an investigator the campaign doesn't have.
     NotSeated {
         /// The investigator named.
@@ -622,9 +740,10 @@ impl CampaignPageRefusal {
     #[must_use]
     pub fn kind(&self) -> RefusalKind {
         match self {
-            Self::NotCreator | Self::NotHolder { .. } | Self::SenderNotAMember => {
-                RefusalKind::NotYours
-            }
+            Self::NotCreator
+            | Self::NotHolder { .. }
+            | Self::SenderNotAMember
+            | Self::CreatorStays => RefusalKind::NotYours,
             Self::NotReady { .. }
             | Self::NotBuilt
             | Self::NobodyPlaying
@@ -639,6 +758,9 @@ impl CampaignPageRefusal {
             | Self::Taken { .. }
             | Self::DeckRefused(_)
             | Self::WeaknessPoolShortfall(_)
+            | Self::NotAMember
+            | Self::AlreadyHolds { .. }
+            | Self::AlreadyCreator
             | Self::NotSeated { .. }
             | Self::NoNeighbour { .. }
             | Self::NotBegun

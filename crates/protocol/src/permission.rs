@@ -137,6 +137,19 @@ pub enum CampaignPageCommand<'a> {
     AddInvestigator(&'a CardCode),
     /// Remove the investigator, not yet used, from the campaign.
     RemoveInvestigator(&'a CardCode),
+    /// Hand `investigator` to the member `to`, who holds them from then on.
+    HandOver {
+        /// The investigator who changes hands.
+        investigator: &'a CardCode,
+        /// The member who would hold them.
+        to: AccountId,
+    },
+    /// The sender leaves the campaign.
+    Leave,
+    /// Remove the member from the campaign.
+    RemoveMember(AccountId),
+    /// Hand the creator's role to the member.
+    HandOverCreator(AccountId),
     /// Start the next scenario.
     Start,
 }
@@ -521,6 +534,13 @@ fn campaign_page(
             })
         }
     };
+    let member = |account: AccountId| {
+        if membership.is_member(account) {
+            Ok(())
+        } else {
+            Err(CampaignPageRefusal::NotAMember)
+        }
+    };
     match command {
         CampaignPageCommand::MoveInSeating(investigator, direction) => {
             creator_only()?;
@@ -582,6 +602,46 @@ fn campaign_page(
             let seated = &investigators[position(investigator)?];
             holder_or_creator(seated)?;
             unused(seated)
+        }
+        // As a reassignment during a game: the creator or the holder, to
+        // any member (GLOSSARY **Reassignment**). Any investigator, used or
+        // not, playing or not: the creator hands on one whose holder has left.
+        CampaignPageCommand::HandOver { investigator, to } => {
+            let seated = &investigators[position(investigator)?];
+            holder_or_creator(seated)?;
+            member(to)?;
+            if to == seated.holder {
+                Err(CampaignPageRefusal::AlreadyHolds {
+                    investigator: investigator.clone(),
+                })
+            } else {
+                Ok(())
+            }
+        }
+        // The creator never departs, so a campaign never loses its creator:
+        // they hand the role on first.
+        CampaignPageCommand::Leave => {
+            if account == membership.creator {
+                Err(CampaignPageRefusal::CreatorStays)
+            } else {
+                Ok(())
+            }
+        }
+        CampaignPageCommand::RemoveMember(removed) => {
+            creator_only()?;
+            if removed == membership.creator {
+                return Err(CampaignPageRefusal::CreatorStays);
+            }
+            member(removed)
+        }
+        CampaignPageCommand::HandOverCreator(to) => {
+            creator_only()?;
+            member(to)?;
+            if to == membership.creator {
+                Err(CampaignPageRefusal::AlreadyCreator)
+            } else {
+                Ok(())
+            }
         }
         CampaignPageCommand::Start => {
             creator_only()?;

@@ -313,7 +313,7 @@ Where a campaign is between Begin campaign and its end, whenever no game is bein
 _Avoid_: "Lobby", which is over once the campaign begins.
 
 **Ready**:
-An investigator's holder saying their deck is settled for the next scenario. It holds for one scenario only: importing a deck, handing the investigator to another member, sitting them out, and the scenario finishing each take it back, while seating and the lead don't. Begin campaign and Start wait until every investigator playing is ready. An investigator added after Begin campaign is dealt their random basic weakness the first time they are marked ready. Comes with #1664.
+An investigator's holder saying their deck is settled for the next scenario. It holds for one scenario only: importing a deck, handing the investigator to another member, sitting them out, and the scenario finishing each take it back, while seating and the lead don't. Begin campaign and Start wait until every investigator playing is ready. An investigator added after Begin campaign is dealt their random basic weakness the first time they are marked ready.
 _Avoid_: Reading it as a rules term: a card in play that isn't exhausted is also **ready**.
 
 **Used investigator**:
@@ -321,15 +321,15 @@ An investigator who has been seated by a Start in this campaign, from that Start
 _Avoid_: "Joined" for used: an investigator added on the campaign page has joined, and isn't used until a Start seats them.
 
 **Sitting out**:
-A living **used investigator** who isn't playing the next scenario. Their holder or the creator sits them out and brings them back, and they keep their place in the seating, their record and their basic weakness, which stays out of the pool. A member who leaves holding a used investigator leaves them sitting out, still held. `glossary/Campaign_Play.md`: *"players can freely drop in and out of the campaign in between scenarios."* Comes with #1664.
+A living **used investigator** who isn't playing the next scenario. Their holder or the creator sits them out and brings them back, and they keep their place in the seating, their record and their basic weakness, which stays out of the pool. A member who leaves, or is removed, holding a used investigator leaves them sitting out, still held, so opening the link again gets them back; while their holder is away they return only once handed to a member. `glossary/Campaign_Play.md`: *"players can freely drop in and out of the campaign in between scenarios."*
 _Avoid_: "Left" or "removed" for the investigator: those are a member's. An investigator not yet used is removed, not sat out.
 
 **Pick**:
-An investigator a member has picked in a lobby by importing a **decklist** for them. It belongs to the member who picked it, and only they can give it up or import another deck in its place. At Begin campaign the picks become the campaign's investigators, in the order picked, each held by the member who picked it and dealt a random basic weakness. **#1664 changes this:** the campaign page takes picks of investigators not yet used in the campaign. Once the investigator has played, the creator can hand them to someone else too. This note then replaces the entry.
+An investigator a member has picked in a lobby by importing a **decklist** for them. It belongs to the member who picked it, and only they can give it up or import another deck in its place. At Begin campaign the picks become the campaign's investigators, in the order picked, each held by the member who picked it and dealt a random basic weakness. Between scenarios the campaign page's add box takes investigators not yet used in the campaign the same way. From Begin campaign on, the holder or the creator can hand any investigator to another member (**Reassignment**), so the one who picked them needn't hold them.
 _Avoid_: "Seat" for a pick, which **Seating** and **Account** both rule out. "Claim" too.
 
 **Creator**:
-The account that created a campaign. Only the creator orders the seating, picks the lead investigator, presses Begin campaign and Start, removes a member from the lobby, and deletes the campaign with its games. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. #1664 and #1665 add End campaign, abandoning an unfinished game, and handing the role to another member.
+The account that created a campaign. Only the creator orders the seating, picks the lead investigator, presses Begin campaign and Start, removes a member from the lobby or the campaign page, and deletes the campaign with its games. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. The creator never leaves and is never removed: on the campaign page they hand the role to another member first, who has all of it from then on. #1664 and #1665 add End campaign and abandoning an unfinished game.
 _Avoid_: "Host", which already names whoever runs the server and keeps the allowlist. And avoid "owner": the creator holds an investigator only by assignment, never by virtue of creating.
 
 **Member**:
@@ -337,7 +337,7 @@ An account that has opened a campaign's link; the link is the invitation, and th
 _Avoid_: Reading membership as control. A member answers prompts only for investigators assigned to them.
 
 **Reassignment**:
-Moving an investigator, while the game is in progress, from the account that holds it to another member. The creator or the current holder does it, and it takes effect at once, so the new holder answers the prompt that is already waiting. It changes who answers, never what happens in the game. The new holder is stored on the campaign's investigator, the one place a holder is stored (ADR 0026), so it outlives the game: the next game starts with it, and abandoning this one (#1665) doesn't undo it. Leaving or being removed applies only in the lobby. After Start, an account steps away by reassigning its investigators and stays a member. **#1664 widens this** to a campaign between scenarios, by the same rule.
+Moving an investigator, while the game is in progress, from the account that holds it to another member. The creator or the current holder does it, and it takes effect at once, so the new holder answers the prompt that is already waiting. It changes who answers, never what happens in the game. The new holder is stored on the campaign's investigator, the one place a holder is stored (ADR 0026), so it outlives the game: the next game starts with it, and abandoning this one (#1665) doesn't undo it. Between scenarios the campaign page hands an investigator over by the same rule, used or not, and the handover takes their ready mark back. Leaving or being removed applies in the lobby and on the campaign page. While a game is played, an account steps away by reassigning its investigators and stays a member.
 _Avoid_: Bare "reassign", which **Assign / Place** already uses for damage and horror. Always give it an investigator as its object: "reassign Wendy". Also avoid "transfer" and "kick".
 
 **Stored game**:

@@ -332,19 +332,19 @@ enum Outbound {
 /// built for its account, or its close.
 fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
     let message = match event {
+        RoomEvent::Departed {
+            account: departing, ..
+        } if departing == account => return Outbound::Close(Close::NO_LONGER_A_MEMBER),
+        // Every other connection is sent the lobby or the page without the
+        // departed.
+        RoomEvent::Departed { left, .. } => return outbound(*left, account),
         RoomEvent::Applied(committed) => ServerMessage::Applied(committed.applied_for(account)),
         RoomEvent::Started { live, online } => live.hello_for(account, (*online).clone()),
         RoomEvent::Members(members) => ServerMessage::Members((*members).clone()),
         RoomEvent::Assigned(assigned) => (*assigned).clone(),
         RoomEvent::Presence(online) => ServerMessage::Presence((*online).clone()),
         RoomEvent::Deleted => return Outbound::Close(Close::CAMPAIGN_DELETED),
-        RoomEvent::Departed {
-            account: departing, ..
-        } if departing == account => return Outbound::Close(Close::NO_LONGER_A_MEMBER),
-        // Every other connection is sent the lobby without the departed.
-        RoomEvent::Lobby(view) | RoomEvent::Departed { view, .. } => {
-            room::lobby_message(account, (*view).clone(), false)
-        }
+        RoomEvent::Lobby(view) => room::lobby_message(account, (*view).clone(), false),
         RoomEvent::CampaignPage(view) => room::page_message(account, (*view).clone(), false),
     };
     Outbound::Send(Box::new(message))
@@ -551,8 +551,29 @@ async fn handle_client_message(
                 .await
                 .err()
                 .map(page_refused),
+            Ok(ClientMessage::HandOver { investigator, to }) => room
+                .change_page(account, |page| page.hand_over(account, &investigator, to))
+                .await
+                .err()
+                .map(page_refused),
+            Ok(ClientMessage::HandOverCreator { to }) => room
+                .change_page(account, |page| page.hand_over_creator(account, to))
+                .await
+                .err()
+                .map(page_refused),
             // Accepted, the departing account's own connections close, this
             // one among them, through the room's `Departed`.
+            Ok(ClientMessage::LeaveCampaign) => room
+                .depart_page(account, account, |page| page.leave(account))
+                .await
+                .err()
+                .map(page_refused),
+            Ok(ClientMessage::RemoveMember { member }) => room
+                .depart_page(account, member, |page| page.remove_member(account, member))
+                .await
+                .err()
+                .map(page_refused),
+            // As `LeaveCampaign` above.
             Ok(ClientMessage::Leave) => room
                 .depart(account, account, |lobby| lobby.leave(account))
                 .await
