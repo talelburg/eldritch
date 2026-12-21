@@ -4,7 +4,8 @@
 
 use std::cmp;
 
-use crate::engine::dispatch::{cards, combat};
+use crate::engine::dispatch::cards::waiting_weaknesses;
+use crate::engine::dispatch::combat;
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::Cx;
 use crate::event::Event;
@@ -138,7 +139,8 @@ pub(in crate::engine::dispatch) fn draw_one_with_deckout(
 /// deliberately do not — they use [`draw_cards`].
 ///
 /// **Tail position** (ADR 0003): the deck-out horror is dealt through
-/// [`combat::deal_harm`], and the drawn weaknesses wait beneath it, so a caller returns the outcome and puts no work after the call.
+/// [`combat::deal_harm`], and the drawn weaknesses wait beneath it, so a caller
+/// returns the outcome and puts no work after the call.
 ///
 /// Caller guarantees `investigator` exists in `state.investigators`.
 #[must_use = "a deck-out draw may push frames: return its outcome (ADR 0003)"]
@@ -190,7 +192,7 @@ pub(in crate::engine) fn draw_with_deckout(
     // The drawn weaknesses wait beneath the deck-out horror's deal, so the
     // horror, part of the "completion of the entire draw", is placed before
     // the first is revealed or their order is asked.
-    cards::resolve_entering_weaknesses(cx, investigator, first_drawn);
+    waiting_weaknesses::queue_entering_weaknesses(cx, investigator, first_drawn);
     if deck_ran_out {
         return combat::deal_harm(cx, investigator, 0, 1, DamageSource::EmptyDeck, false);
     }

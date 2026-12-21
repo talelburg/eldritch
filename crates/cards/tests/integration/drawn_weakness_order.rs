@@ -30,10 +30,11 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{GameStateBuilder, Investigator, InvestigatorId, LocationId, Status};
-use game_core::test_support::{self, seat, Seat, TestSession};
+use game_core::test_support::{self, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
 
 const INV: InvestigatorId = InvestigatorId(1);
+const TEAMMATE: InvestigatorId = InvestigatorId(2);
 const HERE: LocationId = LocationId(10);
 
 /// `drawer` at `HERE`, on their open turn, has drawn `count` cards with one
@@ -49,8 +50,12 @@ fn drew(drawer: Seat, count: u8) -> TestSession {
 }
 
 fn hand_card(hand_index: u8) -> OptionTarget {
+    hand_card_of(INV, hand_index)
+}
+
+fn hand_card_of(investigator: InvestigatorId, hand_index: u8) -> OptionTarget {
     OptionTarget::HandCard {
-        investigator: INV,
+        investigator,
         hand_index,
     }
 }
@@ -179,15 +184,6 @@ fn a_teammate_near_defeat_drew_the_enforcer() -> TestSession {
         .resolve(TEAMMATE, &dsl::draw_cards(InvestigatorTarget::You, 2_u8))
 }
 
-const TEAMMATE: InvestigatorId = InvestigatorId(2);
-
-fn teammates_card(hand_index: u8) -> OptionTarget {
-    OptionTarget::HandCard {
-        investigator: TEAMMATE,
-        hand_index,
-    }
-}
-
 /// The drawer is asked, though it is another investigator's turn. Mob Enforcer
 /// first is in play before the horror defeats its bearer, and stays there.
 #[test]
@@ -201,11 +197,11 @@ fn an_enemy_weakness_picked_first_is_in_play_when_its_bearer_is_defeated() {
     assert_eq!(
         offered(&session),
         [
-            ("Mob Enforcer", Some(teammates_card(0))),
-            ("Abandoned and Alone", Some(teammates_card(1))),
+            ("Mob Enforcer", Some(hand_card_of(TEAMMATE, 0))),
+            ("Abandoned and Alone", Some(hand_card_of(TEAMMATE, 1))),
         ]
     );
-    let session = session.pick(teammates_card(0));
+    let session = session.pick(hand_card_of(TEAMMATE, 0));
 
     assert_eq!(
         session.state().investigators[&TEAMMATE].status,
@@ -223,7 +219,7 @@ fn an_enemy_weakness_picked_first_is_in_play_when_its_bearer_is_defeated() {
 /// revealed, and nothing more is asked.
 #[test]
 fn a_weakness_waiting_when_its_drawer_is_defeated_is_removed_from_the_game() {
-    let session = a_teammate_near_defeat_drew_the_enforcer().pick(teammates_card(1));
+    let session = a_teammate_near_defeat_drew_the_enforcer().pick(hand_card_of(TEAMMATE, 1));
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&TEAMMATE];
@@ -234,6 +230,12 @@ fn a_weakness_waiting_when_its_drawer_is_defeated_is_removed_from_the_game() {
         session.events(),
         Event::CardRevealed { code, .. } if *code == mob_enforcer::CODE
     );
+}
+
+/// The Necronomicon has entered play with its printed 3 horror.
+fn assert_the_necronomicon_entered_play(session: &TestSession) {
+    let necronomicon = session.state().card_in_play(INV, the_necronomicon::CODE);
+    assert_eq!(necronomicon.accumulated_horror, 3);
 }
 
 /// The Necronomicon is in the choice, although it is an asset, and picked
@@ -257,13 +259,10 @@ fn an_asset_weakness_is_offered_beside_a_treachery() {
     let session = session.pick(hand_card(1));
 
     session.assert_at_turn_menu(INV);
+    assert_the_necronomicon_entered_play(&session);
     let inv = drawer(&session);
     assert_eq!(inv.resources, 0);
     assert!(inv.hand.is_empty());
-    assert!(inv
-        .threat_area
-        .iter()
-        .any(|card| card.code == the_necronomicon::CODE));
     assert_event_sequence!(
         session.events(),
         Event::ResourcesDiscarded { .. },
@@ -305,12 +304,9 @@ fn amnesia_over_the_necronomicon_and_paranoia() -> TestSession {
 /// Whether both weaknesses that waited behind Amnesia have resolved.
 fn assert_the_necronomicon_and_paranoia_resolved(session: &TestSession) {
     session.assert_at_turn_menu(INV);
+    assert_the_necronomicon_entered_play(session);
     let inv = drawer(session);
     assert_eq!(inv.resources, 0, "Paranoia resolved");
-    assert!(inv
-        .threat_area
-        .iter()
-        .any(|card| card.code == the_necronomicon::CODE));
     assert!(inv.hand.is_empty());
     assert_eq!(
         sorted(&inv.discard),

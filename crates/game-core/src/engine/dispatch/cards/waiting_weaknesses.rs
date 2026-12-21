@@ -1,7 +1,7 @@
 //! The weaknesses that entered an investigator's hand together during play,
 //! waiting there to be revealed and resolved one at a time.
 //!
-//! [`resolve_entering_weaknesses`] queues them on a [`WaitingWeaknessesFrame`],
+//! [`queue_entering_weaknesses`] queues them on a [`WaitingWeaknessesFrame`],
 //! and the frame resolves them in the order their drawer picks.
 //! `data/official-faq/Frequently_Asked_Questions.md`:
 //!
@@ -124,7 +124,7 @@ fn weakness_resolution(
 ///
 /// MUST NOT be called from the setup opening-hand / mulligan path — those *set
 /// aside* weaknesses, they do not resolve them.
-pub(in crate::engine) fn resolve_entering_weaknesses(
+pub(in crate::engine) fn queue_entering_weaknesses(
     cx: &mut Cx,
     investigator: InvestigatorId,
     first_entered: usize,
@@ -149,7 +149,7 @@ pub(in crate::engine) fn resolve_entering_weaknesses(
 
 /// Where a waiting weakness is, by its index there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Place {
+enum WaitingPlace {
     Hand(usize),
     Discard(usize),
 }
@@ -157,15 +157,15 @@ enum Place {
 /// Where each of `waiting` is, in order: in `inv`'s hand, or in their discard
 /// pile if it isn't in hand, or `None` if it is in neither. Two copies of one
 /// card are never both found at one place.
-fn places(inv: &Investigator, waiting: &[CardCode]) -> Vec<Option<Place>> {
-    let mut found: Vec<Option<Place>> = Vec::with_capacity(waiting.len());
+fn locate(inv: &Investigator, waiting: &[CardCode]) -> Vec<Option<WaitingPlace>> {
+    let mut found: Vec<Option<WaitingPlace>> = Vec::with_capacity(waiting.len());
     for code in waiting {
-        let in_hand = (0..inv.hand.len()).map(|i| (&inv.hand[i], Place::Hand(i)));
+        let in_hand = (0..inv.hand.len()).map(|i| (&inv.hand[i], WaitingPlace::Hand(i)));
         // The pile's top is its last card, and the copy discarded while it
         // waited is above any older one.
         let in_discard = (0..inv.discard.len())
             .rev()
-            .map(|i| (&inv.discard[i], Place::Discard(i)));
+            .map(|i| (&inv.discard[i], WaitingPlace::Discard(i)));
         let place = in_hand
             .chain(in_discard)
             .find(|(card, place)| *card == code && !found.contains(&Some(*place)))
@@ -181,18 +181,18 @@ fn places(inv: &Investigator, waiting: &[CardCode]) -> Vec<Option<Place>> {
 /// Copies of one card in the discard pile are offered once. They have no board
 /// anchor to tell them apart, and a stored game finds the option picked by its
 /// label (ADR 0022).
-fn offers(state: &GameState, frame: &WaitingWeaknessesFrame) -> Vec<(usize, Place)> {
+fn offers(state: &GameState, frame: &WaitingWeaknessesFrame) -> Vec<(usize, WaitingPlace)> {
     let Some(inv) = state.investigators.get(&frame.investigator) else {
         return Vec::new();
     };
     let mut discarded: Vec<&CardCode> = Vec::new();
-    places(inv, &frame.waiting)
+    locate(inv, &frame.waiting)
         .into_iter()
         .enumerate()
         .filter_map(|(i, place)| place.map(|place| (i, place)))
         .filter(|&(i, place)| match place {
-            Place::Hand(_) => true,
-            Place::Discard(_) => {
+            WaitingPlace::Hand(_) => true,
+            WaitingPlace::Discard(_) => {
                 let code = &frame.waiting[i];
                 let new = !discarded.contains(&code);
                 discarded.push(code);
@@ -204,7 +204,8 @@ fn offers(state: &GameState, frame: &WaitingWeaknessesFrame) -> Vec<(usize, Plac
 
 /// The `drive` loop's step for a [`WaitingWeaknessesFrame`] on top: drop what
 /// is no longer waiting, then ask the drawer which weakness resolves next, or
-/// start the last one unasked. With none left the frame is spent.
+/// start the only one there is to pick unasked. With none left the frame is
+/// spent.
 ///
 /// Reached first once the draw is complete, its empty-deck horror included, and
 /// again after each weakness has resolved in full. A drawer defeated meanwhile
@@ -216,7 +217,7 @@ pub(in crate::engine::dispatch) fn drive(cx: &mut Cx) -> EngineOutcome {
 /// [`drive`] on the frame it was handed (ADR 0025).
 fn drive_owned(cx: &mut Cx, mut frame: WaitingWeaknessesFrame) -> Step<WaitingWeaknessesFrame> {
     if let Some(inv) = cx.state.investigators.get(&frame.investigator) {
-        let mut places = places(inv, &frame.waiting).into_iter();
+        let mut places = locate(inv, &frame.waiting).into_iter();
         frame
             .waiting
             .retain(|_| places.next().is_some_and(|place| place.is_some()));
@@ -247,11 +248,11 @@ pub(in crate::engine::dispatch) fn request(
         .map(|(id, (index, place))| {
             let label = choice::card_name(cards, &frame.waiting[index]);
             ChoiceOption::new(OptionId(id), label).maybe_at(match place {
-                Place::Hand(hand_index) => Some(OptionTarget::HandCard {
+                WaitingPlace::Hand(hand_index) => Some(OptionTarget::HandCard {
                     investigator: frame.investigator,
-                    hand_index: u8::try_from(hand_index).expect("a hand fits in u8"),
+                    hand_index: u8::try_from(hand_index).expect("request: a hand fits in u8"),
                 }),
-                Place::Discard(_) => None,
+                WaitingPlace::Discard(_) => None,
             })
         })
         .collect();
@@ -300,7 +301,7 @@ fn start(
     cx: &mut Cx,
     mut frame: WaitingWeaknessesFrame,
     index: usize,
-    place: Place,
+    place: WaitingPlace,
 ) -> Step<WaitingWeaknessesFrame> {
     let investigator = frame.investigator;
     let code = frame.waiting.remove(index);
@@ -310,8 +311,8 @@ fn start(
         .get_mut(&investigator)
         .expect("start: a waiting weakness was found at its drawer");
     match place {
-        Place::Hand(i) => inv.hand.remove(i),
-        Place::Discard(i) => inv.discard.remove(i),
+        WaitingPlace::Hand(i) => inv.hand.remove(i),
+        WaitingPlace::Discard(i) => inv.discard.remove(i),
     };
     let (resolution, card_type) = weakness_resolution(cx.cards, &code)
         .expect("start: only a weakness that resolves was queued");

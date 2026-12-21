@@ -48,4 +48,4 @@ A new frame kind is written owned unless it shares one of those blockers.
 
 A driver that pushes a child prompt and keeps its frame beneath it would need a `Keep` that also returns the child's `AwaitingInput`. Every driver that needs that is in the blocked set above, chiefly the coordinators, so the variant would have no caller. It is the known next variant, added with the first owned driver that needs it.
 
-*Folded: #1699, #1704.*
+*Folded: #1699, #1704, #1130.*

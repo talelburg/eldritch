@@ -711,7 +711,8 @@ pub(crate) fn resolve_input(
     // value: an `AttackLoop` at `PickOrder`, a `DealDamage` at `Distribute`, an
     // `InvestigatorTurn` that is not ending, a `TimingPointWindow` with
     // candidates, a `TimingPoint` at `ChooseEnding`, an `Elimination` at
-    // `ChooseTrauma`, a `WaitingWeaknesses` with two or more. So each kind routes on its variant alone.
+    // `ChooseTrauma`, a `WaitingWeaknesses` with two or more. So each kind
+    // routes on its variant alone.
     match top {
         Continuation::SubstitutionPrompt(_) => skill_test::resume_substitution_choice(cx, response),
         // Event reaction windows + the forced run (`TimingPointWindow`) and the

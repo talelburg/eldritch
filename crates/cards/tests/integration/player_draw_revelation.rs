@@ -107,7 +107,7 @@ fn drawing_a_non_weakness_leaves_it_in_hand() {
 /// step 1 removes it from the game with the rest of its bearer's cards. It is
 /// never revealed, and its Revelation never resolves.
 #[test]
-fn a_weakness_resolving_when_its_bearer_is_defeated_is_removed_from_the_game() {
+fn a_drawn_weakness_whose_bearer_is_defeated_first_is_removed_from_the_game() {
     // Sanity 8: 7 horror already, so the deck-out horror is the eighth.
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)

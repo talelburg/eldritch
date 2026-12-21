@@ -3889,8 +3889,8 @@ pub struct HandDiscardCostFrame {
 /// Pushed once the whole draw is in hand, or a search has taken its card. The
 /// `drive` loop meets it on top after the draw completes and again after each
 /// weakness has resolved in full (`cards::waiting_weaknesses::drive`): with two
-/// or more waiting it asks which resolves next, and it starts the last one
-/// unasked.
+/// or more to pick from it asks which resolves next, and it starts a lone one
+/// unasked. Copies of one card in the discard pile are one pick.
 ///
 /// It only names the weaknesses. The cards stay in their zones, a player's
 /// cards in hand, until each starts to resolve, so the frame holds none in
@@ -3905,8 +3905,9 @@ pub struct WaitingWeaknessesFrame {
 }
 
 impl WaitingWeaknessesFrame {
-    /// Whether the frame is a prompt: two or more weaknesses wait, so which
-    /// resolves next is a choice.
+    /// Whether the frame may rest as a prompt: two or more weaknesses wait. Its
+    /// driver still starts one unasked if all that wait are copies of one card
+    /// in the discard pile, which leave nothing to pick between.
     pub(crate) fn asks_the_order(&self) -> bool {
         self.waiting.len() > 1
     }

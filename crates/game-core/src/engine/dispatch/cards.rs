@@ -20,7 +20,7 @@ pub(super) use setup::{
     is_weakness_code, mulligan_request, prompt_mulligan, replace_opening_hand_weaknesses,
     resume_mulligan, INITIAL_HAND_SIZE,
 };
-pub(in crate::engine) use waiting_weaknesses::resolve_entering_weaknesses;
+pub(in crate::engine) use waiting_weaknesses::queue_entering_weaknesses;
 
 use crate::engine::Cx;
 use crate::event::Event;
